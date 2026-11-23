@@ -211,13 +211,13 @@ test("update refuses a capacity below the people already registered or checking 
   });
 
   await expect(
-    t.withIdentity({ subject: admin.user.subject }).mutation(api.events.update, {
+    t.withIdentity({ subject: admin.user.subject }).mutation(api.events.edit.update, {
       eventId: event._id,
       capacity: 2,
     }),
   ).rejects.toThrow("Capacity can't be lower than the 3 people already registered or checking out");
 
-  await t.withIdentity({ subject: admin.user.subject }).mutation(api.events.update, {
+  await t.withIdentity({ subject: admin.user.subject }).mutation(api.events.edit.update, {
     eventId: event._id,
     capacity: 3,
   });
@@ -519,7 +519,7 @@ test("raising an unlimited Event to a limit leaves live unheld checkouts to comp
 
   const admin = await t.run(async (ctx) => await insertAdmin(ctx, event.orgId));
 
-  await t.withIdentity({ subject: admin.user.subject }).mutation(api.events.update, {
+  await t.withIdentity({ subject: admin.user.subject }).mutation(api.events.edit.update, {
     eventId: event._id,
     capacity: 1,
   });
@@ -561,20 +561,24 @@ test("a visitor's own Seat hold is not counted against their spots remaining", a
   const prepared = await prepare(t, event.slug, "ana@example.com", submissionKey);
   expect(prepared.kind).toBe("paid");
 
-  const mine = await t.query(api.events.getPublic, { eventSlug: event.slug, submissionKey });
+  const mine = await t.query(api.events.queries.getPublic, {
+    eventSlug: event.slug,
+    submissionKey,
+  });
+
   expect(mine?.event.spotsRemaining).toBe(1);
 
-  const anonymous = await t.query(api.events.getPublic, { eventSlug: event.slug });
+  const anonymous = await t.query(api.events.queries.getPublic, { eventSlug: event.slug });
   expect(anonymous?.event.spotsRemaining).toBe(0);
 
-  const otherSubmission = await t.query(api.events.getPublic, {
+  const otherSubmission = await t.query(api.events.queries.getPublic, {
     eventSlug: event.slug,
     submissionKey: nextSubmissionKey(),
   });
 
   expect(otherSubmission?.event.spotsRemaining).toBe(0);
 
-  const invalidKey = await t.query(api.events.getPublic, {
+  const invalidKey = await t.query(api.events.queries.getPublic, {
     eventSlug: event.slug,
     submissionKey: "not-a-submission-key",
   });
@@ -609,7 +613,10 @@ test("an old pile of attempts does not hide the submission's current Seat hold",
   const prepared = await prepare(t, event.slug, "ana@example.com", submissionKey);
   expect(prepared.kind).toBe("paid");
 
-  const mine = await t.query(api.events.getPublic, { eventSlug: event.slug, submissionKey });
+  const mine = await t.query(api.events.queries.getPublic, {
+    eventSlug: event.slug,
+    submissionKey,
+  });
 
   expect(mine?.event.spotsRemaining).toBe(1);
 });
@@ -619,7 +626,7 @@ test("a lapsed hold is released at its expiry and frees the public spot", async 
 
   const checkoutId = paidCheckoutId(await prepare(t, event.slug, "ana@example.com"));
 
-  const before = await t.query(api.events.getPublic, { eventSlug: event.slug });
+  const before = await t.query(api.events.queries.getPublic, { eventSlug: event.slug });
   expect(before?.event.spotsRemaining).toBe(0);
 
   await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -632,7 +639,7 @@ test("a lapsed hold is released at its expiry and frees the public spot", async 
   expect(released.event?.heldCount).toBe(0);
   expect(released.checkout?.status).toBe("expired");
 
-  const after = await t.query(api.events.getPublic, { eventSlug: event.slug });
+  const after = await t.query(api.events.queries.getPublic, { eventSlug: event.slug });
   expect(after?.event.spotsRemaining).toBe(1);
 
   const page = await t.query(api.organizations.listPublicEvents, {

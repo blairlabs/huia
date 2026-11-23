@@ -15,7 +15,7 @@ export function DuplicateEventDialog({
   eventId: Id<"events">;
   eventName: string;
 }) {
-  const duplicate = useMutation(api.events.duplicate);
+  const duplicate = useMutation(api.events.edit.duplicate);
   const navigate = useNavigate();
 
   return (

@@ -25,7 +25,7 @@ export function OverviewPage({
   const today = useToday(org.timeZone);
 
   const { data: workingSet } = useQuery(
-    convexQuery(api.events.workingSetForOrg, { orgId: org._id }),
+    convexQuery(api.events.queries.workingSetForOrg, { orgId: org._id }),
   );
 
   const { data: dailyRows } = useQuery({

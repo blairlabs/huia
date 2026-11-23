@@ -4,7 +4,7 @@ import { components, internal } from "@/convex/_generated/api";
 import type { Doc, Id, TableNames } from "@/convex/_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
-import { insertEvent } from "@/convex/events";
+import { insertEvent } from "@/convex/events/edit";
 import { badgeConfigSchema, normalizeBadgeConfig } from "@/shared/badge-config";
 import { DELETE_BATCH_SIZE, deleteTableBatch } from "@/convex/lib/batch";
 import { checkInTicket } from "@/convex/lib/checkIn";

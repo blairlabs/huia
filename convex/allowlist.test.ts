@@ -520,7 +520,7 @@ test("no query returns the secret and Regenerate replaces it", async () => {
   expect(settings).toMatchObject({ url: ENDPOINT, hasSecret: true });
   expect(JSON.stringify(settings)).not.toContain(second);
 
-  const event_ = await asAdmin.query(api.events.getById, { eventId: event._id });
+  const event_ = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
   expect(JSON.stringify(event_)).not.toContain(second);
 
   allowedResponse(true);
@@ -555,7 +555,7 @@ test("the toggle can't be turned on until the URL and secret are saved", async (
   const { asAdmin, event } = await setUp({ allowlistOnly: false });
 
   const turnOn = () =>
-    asAdmin.mutation(api.events.update, { eventId: event._id, allowlistOnly: true });
+    asAdmin.mutation(api.events.edit.update, { eventId: event._id, allowlistOnly: true });
 
   const notReady = /Save the allowlist URL and secret/u;
 
@@ -565,7 +565,9 @@ test("the toggle can't be turned on until the URL and secret are saved", async (
   await asAdmin.mutation(api.allowlist.regenerateSecret, {});
   await turnOn();
 
-  await expect(asAdmin.query(api.events.getById, { eventId: event._id })).resolves.toMatchObject({
+  await expect(
+    asAdmin.query(api.events.queries.getById, { eventId: event._id }),
+  ).resolves.toMatchObject({
     allowlistOnly: true,
   });
 });

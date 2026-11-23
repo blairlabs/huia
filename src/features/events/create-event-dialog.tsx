@@ -7,7 +7,7 @@ import { eventNameSchema } from "@/shared/events";
 import { SingleFieldDialog } from "@/features/events/single-field-dialog";
 
 export function CreateEventDialog({ compact = false }: { compact?: boolean }) {
-  const create = useMutation(api.events.create);
+  const create = useMutation(api.events.edit.create);
   const navigate = useNavigate();
 
   return (

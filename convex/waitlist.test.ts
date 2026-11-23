@@ -609,7 +609,9 @@ test("raising Capacity on a Full Event emails its Waitlist that a spot opened", 
   registerRateLimiter(t);
   const { identity, event } = await seedFullEvent(t);
 
-  await t.withIdentity(identity).mutation(api.events.update, { eventId: event._id, capacity: 2 });
+  await t
+    .withIdentity(identity)
+    .mutation(api.events.edit.update, { eventId: event._id, capacity: 2 });
 
   expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([
     { eventId: event._id, reason: "spot-opened" },
@@ -670,7 +672,7 @@ test("opening registrations on a Full Event leaves its Waitlist waiting", async 
   await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "closed" }));
   await t
     .withIdentity(identity)
-    .mutation(api.events.setStatus, { eventId: event._id, status: "accepting" });
+    .mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "accepting" });
 
   expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([]);
 });

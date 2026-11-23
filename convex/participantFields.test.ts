@@ -294,7 +294,7 @@ test("reordered Participant Fields reach the public registration form in the new
     fieldIds: [third._id, first._id, second._id],
   });
 
-  const publicEvent = await t.query(api.events.getPublic, { eventSlug: event.slug });
+  const publicEvent = await t.query(api.events.queries.getPublic, { eventSlug: event.slug });
   expect(publicEvent?.fields.map((field) => field._id)).toEqual([third._id, first._id, second._id]);
 
   const managed = await asAdmin.query(api.participantFields.listForEvent, { eventId: event._id });

@@ -12,7 +12,7 @@ export function DeleteEventDialog({
   onDeleted?: () => void | Promise<void>;
   children: React.ReactElement;
 }) {
-  const remove = useMutation(api.events.remove);
+  const remove = useMutation(api.events.lifecycle.remove);
 
   return (
     <ActionConfirmationDialog

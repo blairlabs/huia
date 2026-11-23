@@ -1,0 +1,404 @@
+import { v, ConvexError } from "convex/values";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { memberMutation, zMemberMutation } from "@/convex/lib/functions";
+import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
+import { deriveEventLifecycle, type EventStatus } from "@/shared/event-status";
+import { CAPPED_LIST_READ_LIMIT } from "@/shared/capped-list";
+import { LIST_LIMIT } from "@/shared/limits";
+import { allowlistEndpoint, findAllowlist } from "@/convex/lib/allowlist";
+import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
+import {
+  eventLastDaySort,
+  eventScheduleError,
+  nextEventSchedule,
+  type EventScheduleEdit,
+  type EventScheduleField,
+} from "@/shared/event-schedule";
+import { validationError } from "@/convex/lib/zodMutations";
+import { assertCoordinates } from "@/convex/lib/geo";
+import { isEventFull } from "@/shared/seats";
+import {
+  eventDashboardUrl,
+  scheduleEventNotification,
+} from "@/convex/notifications/notificationTriggers";
+import { notifyCapacityChange } from "@/convex/lib/capacityChange";
+import { listParticipantFields } from "@/convex/lib/participantFields";
+import { uniqueSlug } from "@/convex/lib/slug";
+import { randomToken } from "@/shared/random-token";
+import { richTextContentSchema } from "@/convex/lib/richText";
+import { claimSponsorLogoStorage } from "@/convex/lib/storageReferences";
+
+const SCHEDULE_FIELDS: EventScheduleField[] = ["startDate", "endDate", "startTime", "endTime"];
+
+export function eventStatusFields(
+  status: EventStatus,
+  previewToken?: string,
+): Pick<Doc<"events">, "status" | "isPublic" | "previewToken"> {
+  const lifecycle = deriveEventLifecycle(status);
+
+  return {
+    status,
+    isPublic: lifecycle.isPublic,
+    previewToken: lifecycle.previewLinkAvailable ? (previewToken ?? randomToken()) : undefined,
+  };
+}
+
+function withoutSystemFields<T extends { _id: unknown; _creationTime: number }>(
+  document: T,
+): Omit<T, "_id" | "_creationTime"> {
+  const fields: Omit<T, "_id" | "_creationTime"> & Partial<Pick<T, "_id" | "_creationTime">> = {
+    ...document,
+  };
+
+  delete fields._id;
+  delete fields._creationTime;
+
+  return fields;
+}
+
+function uniqueEventSlug(
+  ctx: MutationCtx,
+  base: string,
+  excludeId?: Id<"events">,
+): Promise<string> {
+  return uniqueSlug(
+    base,
+    "event",
+    (slug) =>
+      ctx.db
+        .query("events")
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
+        .unique(),
+    excludeId,
+  );
+}
+
+type NewEventFields = Pick<Doc<"events">, "orgId" | "name"> &
+  Partial<
+    Pick<
+      Doc<"events">,
+      | "status"
+      | "description"
+      | "location"
+      | "startDate"
+      | "endDate"
+      | "startTime"
+      | "endTime"
+      | "contactEmail"
+      | "ticketPriceCents"
+      | "allowMultipleRegistrationsPerEmail"
+      | "capacity"
+    >
+  >;
+
+export async function insertEvent(
+  ctx: MutationCtx,
+  {
+    ticketPriceCents = 0,
+    allowMultipleRegistrationsPerEmail = false,
+    capacity = 0,
+    status = "draft",
+    ...fields
+  }: NewEventFields,
+): Promise<Id<"events">> {
+  const eventId = await ctx.db.insert("events", {
+    ...fields,
+    ...eventStatusFields(status),
+    slug: await uniqueEventSlug(ctx, fields.name),
+    ticketPriceCents,
+    capacity,
+    allowMultipleRegistrationsPerEmail,
+    allowlistOnly: false,
+    registeredCount: 0,
+    checkedInCount: 0,
+    waitlistCount: 0,
+    heldCount: 0,
+    lastDaySort: eventLastDaySort(fields),
+    updatedAt: Date.now(),
+  });
+
+  return eventId;
+}
+
+export const create = zMemberMutation({
+  permission: "events:manage",
+  args: createEventArgs,
+  handler: async (ctx, { name }) => await insertEvent(ctx, { orgId: ctx.org._id, name }),
+});
+
+export const duplicate = zMemberMutation({
+  permission: "events:manage",
+  args: duplicateEventArgs,
+  handler: async (ctx, { eventId, name: trimmedName }) => {
+    const source = await requireEventWithMembership(ctx, eventId);
+
+    if (source.deletingAt !== undefined) {
+      throw new ConvexError("An event being deleted can't be duplicated");
+    }
+
+    const discountCodes = await ctx.db
+      .query("discountCodes")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(CAPPED_LIST_READ_LIMIT);
+
+    if (discountCodes.length > LIST_LIMIT) {
+      throw new ConvexError(
+        `This event has more than ${LIST_LIMIT} discount codes and can't be duplicated`,
+      );
+    }
+
+    const now = Date.now();
+
+    const duplicatedEventId = await ctx.db.insert("events", {
+      ...withoutSystemFields(source),
+      name: trimmedName,
+      slug: await uniqueEventSlug(ctx, trimmedName),
+      ...eventStatusFields("draft"),
+      imageUploadId: undefined,
+      releasedRegistrationCount: undefined,
+      deletingAt: undefined,
+      registeredCount: 0,
+      checkedInCount: 0,
+      waitlistCount: 0,
+      heldCount: 0,
+      updatedAt: now,
+    });
+
+    const fields = await listParticipantFields(ctx, eventId);
+
+    for (const field of fields) {
+      await ctx.db.insert("participantFields", {
+        ...withoutSystemFields(field),
+        eventId: duplicatedEventId,
+        answerCount: 0,
+        updatedAt: now,
+      });
+    }
+
+    for (const discountCode of discountCodes) {
+      await ctx.db.insert("discountCodes", {
+        ...withoutSystemFields(discountCode),
+        eventId: duplicatedEventId,
+        usedCount: 0,
+        updatedAt: now,
+      });
+    }
+
+    const template = await ctx.db
+      .query("badgeTemplates")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .unique();
+
+    if (template) {
+      const duplicatedTemplateId = await ctx.db.insert("badgeTemplates", {
+        ...withoutSystemFields(template),
+        eventId: duplicatedEventId,
+        updatedAt: now,
+      });
+
+      await Promise.all(
+        template.sponsorLogos.flatMap((logo) => [
+          claimSponsorLogoStorage(ctx, {
+            orgId: source.orgId,
+            eventId,
+            templateId: template._id,
+            storageId: logo.storageId,
+          }),
+          claimSponsorLogoStorage(ctx, {
+            orgId: source.orgId,
+            eventId: duplicatedEventId,
+            templateId: duplicatedTemplateId,
+            storageId: logo.storageId,
+          }),
+        ]),
+      );
+    }
+
+    return duplicatedEventId;
+  },
+});
+
+export const update = zMemberMutation({
+  permission: "events:manage",
+  args: updateEventArgs.extend({ description: richTextContentSchema.optional() }),
+  handler: async (
+    ctx,
+    {
+      eventId,
+      name,
+      description,
+      slug,
+      location,
+      latitude,
+      longitude,
+      startDate,
+      endDate,
+      startTime,
+      endTime,
+      contactEmail,
+      ticketPriceCents,
+      allowMultipleRegistrationsPerEmail,
+      allowlistOnly,
+      capacity,
+      waitlistConfirmationText,
+    },
+  ) => {
+    const event = await requireEventEditable(ctx, eventId);
+
+    const patch: Partial<Doc<"events">> = { updatedAt: Date.now() };
+
+    if (name !== undefined) patch.name = name;
+
+    if (description !== undefined) {
+      patch.description = description;
+    }
+
+    if (allowMultipleRegistrationsPerEmail !== undefined) {
+      patch.allowMultipleRegistrationsPerEmail = allowMultipleRegistrationsPerEmail;
+    }
+
+    if (allowlistOnly === true && !allowlistEndpoint(await findAllowlist(ctx, event.orgId))) {
+      throw validationError(
+        ["allowlistOnly"],
+        "Save the allowlist URL and secret in Settings before turning this on",
+      );
+    }
+
+    if (allowlistOnly !== undefined) patch.allowlistOnly = allowlistOnly;
+
+    if (contactEmail !== undefined) patch.contactEmail = contactEmail || undefined;
+
+    const scheduleEdit: EventScheduleEdit = { startDate, endDate, startTime, endTime };
+
+    const editedScheduleField = SCHEDULE_FIELDS.findLast(
+      (field) => scheduleEdit[field] !== undefined,
+    );
+
+    if (editedScheduleField) {
+      const schedule = nextEventSchedule(event, scheduleEdit);
+      const scheduleError = eventScheduleError(schedule, editedScheduleField);
+
+      if (scheduleError) throw validationError([scheduleError.path], scheduleError.message);
+
+      Object.assign(patch, schedule);
+      patch.lastDaySort = eventLastDaySort(schedule);
+    }
+
+    const clearsLocation = location === null || location === "";
+
+    if (clearsLocation) {
+      if (
+        (latitude !== undefined && latitude !== null) ||
+        (longitude !== undefined && longitude !== null)
+      ) {
+        throw new ConvexError("Add a location name for the map pin");
+      }
+
+      patch.location = undefined;
+      patch.latitude = undefined;
+      patch.longitude = undefined;
+    } else if (location !== undefined) {
+      patch.location = location;
+
+      if (location !== event.location) {
+        patch.latitude = undefined;
+        patch.longitude = undefined;
+      }
+    }
+
+    if (latitude !== undefined || longitude !== undefined) {
+      const nextLatitude = latitude ?? undefined;
+      const nextLongitude = longitude ?? undefined;
+
+      if (!clearsLocation) {
+        if ((nextLatitude === undefined) !== (nextLongitude === undefined)) {
+          throw new ConvexError("A map pin needs both a latitude and a longitude");
+        }
+
+        if (nextLatitude !== undefined && nextLongitude !== undefined) {
+          assertCoordinates(nextLatitude, nextLongitude);
+          patch.latitude = nextLatitude;
+          patch.longitude = nextLongitude;
+        } else {
+          patch.latitude = undefined;
+          patch.longitude = undefined;
+        }
+      }
+    }
+
+    const nextLocation = location === undefined ? event.location : patch.location;
+    const nextLatitude = "latitude" in patch ? patch.latitude : event.latitude;
+    const nextLongitude = "longitude" in patch ? patch.longitude : event.longitude;
+
+    if (
+      nextLatitude !== undefined &&
+      nextLongitude !== undefined &&
+      (nextLocation === undefined || nextLocation.trim() === "")
+    ) {
+      throw new ConvexError("Add a location name for the map pin");
+    }
+
+    if (slug !== undefined) {
+      patch.slug = await uniqueEventSlug(ctx, slug, eventId);
+    }
+
+    if (waitlistConfirmationText !== undefined) {
+      patch.waitlistConfirmationText = waitlistConfirmationText || undefined;
+    }
+
+    if (ticketPriceCents !== undefined) patch.ticketPriceCents = ticketPriceCents;
+
+    if (capacity !== undefined) {
+      const next = capacity;
+      const committed = event.registeredCount + event.heldCount;
+
+      if (next > 0 && next < committed) {
+        throw new ConvexError(
+          `Capacity can't be lower than the ${committed} people already registered or checking out`,
+        );
+      }
+
+      patch.capacity = next;
+    }
+
+    const wasFull = isEventFull(event);
+
+    await ctx.db.patch("events", eventId, patch);
+
+    const updated = await ctx.db.get("events", eventId);
+
+    if (!updated) return;
+
+    const meaningfulChange = Object.keys(patch).some((key) => key !== "updatedAt");
+
+    if (meaningfulChange) {
+      await scheduleEventNotification(ctx, {
+        orgId: updated.orgId,
+        kind: "event.updated",
+        event: updated,
+        url: eventDashboardUrl(eventId, "settings"),
+      });
+    }
+
+    await notifyCapacityChange(ctx, updated, wasFull);
+  },
+});
+
+export const regeneratePreviewToken = memberMutation({
+  permission: "events:manage",
+  args: { eventId: v.id("events") },
+  handler: async (ctx, { eventId }) => {
+    const event = await requireEventEditable(ctx, eventId);
+
+    if (!deriveEventLifecycle(event.status).previewLinkAvailable) {
+      throw new ConvexError("Preview links are only available for draft events");
+    }
+
+    const previewToken = randomToken();
+
+    await ctx.db.patch("events", eventId, { previewToken, updatedAt: Date.now() });
+
+    return previewToken;
+  },
+});

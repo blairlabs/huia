@@ -92,11 +92,11 @@ function EventImageUpload({
   eventId: Id<"events">;
   currentPreview?: CurrentPreview | null;
 }) {
-  const generateUploadUrl = useMutation(api.events.generateImageUploadUrl);
-  const registerImageStorage = useMutation(api.events.registerImageStorage);
-  const setImage = useMutation(api.events.setImage);
-  const cleanupImageUpload = useMutation(api.events.cleanupImageUpload);
-  const removeImage = useMutation(api.events.removeImage);
+  const generateUploadUrl = useMutation(api.events.images.generateImageUploadUrl);
+  const registerImageStorage = useMutation(api.events.images.registerImageStorage);
+  const setImage = useMutation(api.events.images.setImage);
+  const cleanupImageUpload = useMutation(api.events.images.cleanupImageUpload);
+  const removeImage = useMutation(api.events.images.removeImage);
   const hasImage = Boolean(currentPreview);
 
   const { uploading, removing, handleFiles, handleRemove } = useImageSlot({
@@ -157,7 +157,7 @@ export function EventGeneralSettings({
   isAdmin: boolean;
   onDeleted: () => void | Promise<void>;
 }) {
-  const update = useMutation(api.events.update);
+  const update = useMutation(api.events.edit.update);
   const eventId = event._id;
   const startDate = eventDateToInput(event.startDate);
   const endDate = eventDateToInput(event.endDate);
@@ -300,7 +300,7 @@ export function EventGeneralSettings({
 }
 
 function EventStatusControl({ event, isAdmin }: { event: EventDoc; isAdmin: boolean }) {
-  const setStatus = useMutation(api.events.setStatus);
+  const setStatus = useMutation(api.events.lifecycle.setStatus);
 
   const [state, dispatch] = useReducer(
     eventStatusEditorReducer,
@@ -399,7 +399,7 @@ export function EventLifecycleSettings({ event, isAdmin }: { event: EventDoc; is
 }
 
 function TicketPricingSection({ event }: { event: EventDoc }) {
-  const update = useMutation(api.events.update);
+  const update = useMutation(api.events.edit.update);
   const save = useAutoSave();
   const isPaid = event.ticketPriceCents > 0;
   const [wantsPaid, setWantsPaid] = useState(isPaid);
@@ -469,7 +469,7 @@ export function EventPricingSettings({ event }: { event: EventDoc }) {
 }
 
 export function EventWaitlistSettings({ event }: { event: EventDoc }) {
-  const update = useMutation(api.events.update);
+  const update = useMutation(api.events.edit.update);
 
   return (
     <SettingsPage title="Waitlist" description="What people see when they join the waitlist.">
@@ -500,7 +500,7 @@ export function EventWaitlistSettings({ event }: { event: EventDoc }) {
 }
 
 function RegistrationLimitsSection({ event }: { event: EventDoc }) {
-  const update = useMutation(api.events.update);
+  const update = useMutation(api.events.edit.update);
   const save = useAutoSave();
   const hasLimit = event.capacity > 0;
   const [wantsLimit, setWantsLimit] = useState(hasLimit);
@@ -590,7 +590,7 @@ function AllowlistSetupNotice({ allowlistOnly }: { allowlistOnly: boolean }) {
 }
 
 function AllowlistSection({ event }: { event: EventDoc }) {
-  const update = useMutation(api.events.update);
+  const update = useMutation(api.events.edit.update);
   const { data: allowlist } = useQuery(convexQuery(api.allowlist.getSettings, {}));
   const ready = allowlist?.url !== null && allowlist?.hasSecret === true;
 

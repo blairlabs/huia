@@ -152,8 +152,8 @@ test("helpers only see non-draft events and never receive preview tokens", async
   const { org, publicEvent, closedEvent, draftEvent, asAdmin, asHelper } =
     await setUpHelperScenario();
 
-  const adminList = await asAdmin.query(api.events.listForOrg, { orgId: org._id });
-  const helperList = await asHelper.query(api.events.listForOrg, { orgId: org._id });
+  const adminList = await asAdmin.query(api.events.queries.listForOrg, { orgId: org._id });
+  const helperList = await asHelper.query(api.events.queries.listForOrg, { orgId: org._id });
 
   expect(adminList.rows.map((e) => e._id)).toContain(draftEvent._id);
   expect(helperList.rows.map((e) => e._id).toSorted()).toEqual(
@@ -161,12 +161,14 @@ test("helpers only see non-draft events and never receive preview tokens", async
   );
   expect(helperList.rows.every((e) => !("previewToken" in e))).toBe(true);
 
-  const helperWorkingSet = await asHelper.query(api.events.workingSetForOrg, { orgId: org._id });
+  const helperWorkingSet = await asHelper.query(api.events.queries.workingSetForOrg, {
+    orgId: org._id,
+  });
 
   expect(helperWorkingSet.events.some((e) => e._id === draftEvent._id)).toBe(false);
 
-  expect(await asHelper.query(api.events.getById, { eventId: draftEvent._id })).toBeNull();
-  const visible = await asHelper.query(api.events.getById, { eventId: publicEvent._id });
+  expect(await asHelper.query(api.events.queries.getById, { eventId: draftEvent._id })).toBeNull();
+  const visible = await asHelper.query(api.events.queries.getById, { eventId: publicEvent._id });
 
   expect(visible?._id).toBe(publicEvent._id);
   expect(visible && "previewToken" in visible).toBe(false);

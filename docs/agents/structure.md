@@ -61,7 +61,7 @@ Server-free code imported by both `src/` and `convex/`: validators, limits, badg
 
 ## `convex/`
 
-Single-file domains stay flat (`convex/events.ts`). Large domains get a folder: `convex/notifications/`, `convex/communications/`, `convex/checkouts/`, `convex/dev/`.
+Single-file domains stay flat (`convex/badges.ts`). Large domains get a folder: `convex/events/`, `convex/notifications/`, `convex/communications/`, `convex/checkouts/`, `convex/dev/`.
 
 - Convex file names are camelCase. Hyphens are not allowed in Convex paths.
 - Every folder segment is part of the function path: `convex/checkouts/lifecycle.ts` exports `internal.checkouts.lifecycle.complete`, and the CLI name is `checkouts/lifecycle:complete`. Never name a module `index.ts`, because it becomes `api.<folder>.index.<fn>`.

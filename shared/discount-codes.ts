@@ -7,10 +7,26 @@ export const discountCodeTypeSchema = z.enum(["percent", "amount", "free"]);
 
 export type DiscountCodeType = z.infer<typeof discountCodeTypeSchema>;
 
+export const DISCOUNT_CODE_MIN_LENGTH = 8;
+
+const GENERATED_DISCOUNT_CODE_LENGTH = 10;
+
+const GENERATED_DISCOUNT_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export function generateDiscountCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(GENERATED_DISCOUNT_CODE_LENGTH));
+
+  return Array.from(
+    bytes,
+    (byte) => GENERATED_DISCOUNT_CODE_ALPHABET[byte % GENERATED_DISCOUNT_CODE_ALPHABET.length],
+  ).join("");
+}
+
 const codeSchema = z
   .string()
   .trim()
   .min(1, "Code is required")
+  .min(DISCOUNT_CODE_MIN_LENGTH, `Code must be at least ${DISCOUNT_CODE_MIN_LENGTH} characters`)
   .transform((code) => code.toUpperCase());
 
 export const MAX_USES_MESSAGE = "Max uses must be a whole number of at least 1";

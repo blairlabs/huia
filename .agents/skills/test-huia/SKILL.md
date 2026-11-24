@@ -28,7 +28,7 @@ Open the app and click **Continue with SSO**. The issuer's login page lists acco
 `pnpm db:seed` writes the UOACYS organisation, 50 registrations, and:
 
 - a free meetup with custom participant fields, answers, a sent and a scheduled campaign, and a badge template;
-- a paid NZ$25 workshop with discount codes `EARLYBIRD` (20% off), `FRIENDS` ($5 off) and inactive `CREW`;
+- a paid NZ$25 workshop with discount codes `EARLYBIRD` (20% off), `FRIENDS5` ($5 off) and inactive `CREWPASS`;
 - a waitlist event with entries, a past closed event mostly checked in, a draft, and two more free events.
 
 Dates are relative to the seed day.

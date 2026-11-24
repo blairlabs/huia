@@ -5,13 +5,14 @@ import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
-import { InboxIcon, Trash2Icon } from "lucide-react";
+import { InboxIcon, PaperclipIcon, Trash2Icon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Brand } from "@/components/brand";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { downloadBlob } from "@/lib/download";
 import { formatDateTime } from "@/lib/format";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { toastError } from "@/lib/toast";
@@ -183,6 +184,30 @@ function EmailPreview({ id, timeZone }: { id: Id<"devOutbox">; timeZone: string 
           <>
             <dt className="text-muted-foreground">Reply to</dt>
             <dd>{email.replyTo}</dd>
+          </>
+        ) : null}
+        {email.attachments?.length ? (
+          <>
+            <dt className="text-muted-foreground">Attachments</dt>
+            <dd className="flex flex-wrap gap-2">
+              {email.attachments.map((attachment) => (
+                <Button
+                  key={attachment.filename}
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() =>
+                    downloadBlob(
+                      new Blob([attachment.text], { type: attachment.contentType }),
+                      attachment.filename,
+                    )
+                  }
+                >
+                  <PaperclipIcon aria-hidden />
+                  {attachment.filename}
+                </Button>
+              ))}
+            </dd>
           </>
         ) : null}
         <dt className="text-muted-foreground">Sent</dt>

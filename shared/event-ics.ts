@@ -1,5 +1,4 @@
-import { downloadBlob } from "@/lib/download";
-import { MINUTE_MS, type EventSchedule } from "@/shared/event-schedule";
+import { eventSchedule, MINUTE_MS, type EventSchedule } from "@/shared/event-schedule";
 import { zonedWallClockToInstant } from "@/shared/time-zone";
 
 function pad(value: number): string {
@@ -32,6 +31,8 @@ function icsUtcStamp(ts: number = Date.now()): string {
 
   return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
 }
+
+export const ICS_CONTENT_TYPE = "text/calendar; charset=utf-8";
 
 export type EventIcsInput = {
   uid: string;
@@ -93,10 +94,6 @@ export function buildEventIcs(input: EventIcsInput): string {
   return lines.join("\r\n");
 }
 
-export function downloadIcs(ics: string, filename: string) {
-  downloadBlob(new Blob([ics], { type: "text/calendar;charset=utf-8" }), filename);
-}
-
 export function icsFilename(eventName: string): string {
   const slug =
     eventName
@@ -105,4 +102,31 @@ export function icsFilename(eventName: string): string {
       .replaceAll(/^-+|-+$/g, "") || "event";
 
   return `${slug}.ics`;
+}
+
+export type TicketCalendarEvent = EventSchedule & { name: string; location?: string };
+
+export function ticketCalendarIcs({
+  accessToken,
+  ticketUrl,
+  event,
+  timeZone,
+}: {
+  accessToken: string;
+  ticketUrl: string;
+  event: TicketCalendarEvent;
+  timeZone: string;
+}): string | null {
+  const { startDate } = event;
+
+  if (startDate === undefined) return null;
+
+  return buildEventIcs({
+    uid: `ticket-${accessToken}@huia.app`,
+    title: event.name,
+    schedule: { ...eventSchedule(event), startDate },
+    timeZone,
+    location: event.location,
+    description: ticketUrl,
+  });
 }

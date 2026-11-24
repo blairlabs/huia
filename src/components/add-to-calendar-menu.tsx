@@ -1,11 +1,12 @@
+import { useSyncExternalStore } from "react";
 import { CalendarPlusIcon, ChevronDownIcon } from "lucide-react";
 import { IconText } from "@/components/icon-text";
 import { TextLink } from "@/components/text-link";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuItem, MenuLinkItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { downloadBlob } from "@/lib/download";
-import { eventCalendarLinks, type EventCalendarLinks } from "@/shared/event-calendar-links";
+import { eventCalendarLinks } from "@/shared/event-calendar-links";
 import {
   buildEventIcs,
   eventCalendarDetails,
@@ -15,9 +16,29 @@ import {
   type EventCalendarDetails,
 } from "@/shared/event-ics";
 
-const ROW_LABEL_INSET_PX = 16 + 12;
+const ROW_LABEL_INSET_REM = 1 + 0.75;
 
-const MENU_ITEM_TEXT_INSET_PX = 1 + 4 + 8;
+const MENU_ITEM_TEXT_INSET_REM = 0.25 + 0.5;
+
+const MENU_POPUP_BORDER_PX = 1;
+
+function rowLabelAlignOffset(): number {
+  const remPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+  return (ROW_LABEL_INSET_REM - MENU_ITEM_TEXT_INSET_REM) * remPx - MENU_POPUP_BORDER_PX;
+}
+
+function subscribeToNothing(): () => void {
+  return () => {};
+}
+
+function browserOrigin(): string {
+  return window.location.origin;
+}
+
+function serverOrigin(): null {
+  return null;
+}
 
 type AddToCalendarProps = {
   uid: string;
@@ -28,13 +49,21 @@ type AddToCalendarProps = {
 };
 
 function AddToCalendarItems({ uid, event, timeZone, icsPath, linkPath }: AddToCalendarProps) {
+  const origin = useSyncExternalStore(subscribeToNothing, browserOrigin, serverOrigin);
+
   function calendarDetails(path: string | null): EventCalendarDetails | null {
     return eventCalendarDetails({
       event,
       timeZone,
-      description: path === null ? undefined : new URL(path, window.location.origin).href,
+      description: path === null || origin === null ? undefined : new URL(path, origin).href,
     });
   }
+
+  const linkDetails = calendarDetails(linkPath);
+
+  if (linkDetails === null) return null;
+
+  const links = eventCalendarLinks(linkDetails);
 
   function downloadIcs() {
     const details = calendarDetails(icsPath);
@@ -47,19 +76,15 @@ function AddToCalendarItems({ uid, event, timeZone, icsPath, linkPath }: AddToCa
     );
   }
 
-  function openCalendar(service: keyof EventCalendarLinks) {
-    const details = calendarDetails(linkPath);
-
-    if (details === null) return;
-
-    window.open(eventCalendarLinks(details)[service], "_blank", "noopener,noreferrer");
-  }
-
   return (
     <>
       <MenuItem onClick={downloadIcs}>Apple Calendar (.ics)</MenuItem>
-      <MenuItem onClick={() => openCalendar("google")}>Google Calendar</MenuItem>
-      <MenuItem onClick={() => openCalendar("outlook")}>Outlook</MenuItem>
+      <MenuLinkItem href={links.google} target="_blank" rel="noopener noreferrer">
+        Google Calendar
+      </MenuLinkItem>
+      <MenuLinkItem href={links.outlook} target="_blank" rel="noopener noreferrer">
+        Outlook
+      </MenuLinkItem>
     </>
   );
 }
@@ -114,7 +139,7 @@ export function AddToCalendarMenu({
       <AddToCalendarTrigger variant={variant} className={className} />
       <MenuPopup
         align="start"
-        alignOffset={variant === "row" ? ROW_LABEL_INSET_PX - MENU_ITEM_TEXT_INSET_PX : 0}
+        alignOffset={variant === "row" ? rowLabelAlignOffset : 0}
         className="min-w-(--anchor-width)"
       >
         <AddToCalendarItems {...props} />

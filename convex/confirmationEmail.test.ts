@@ -86,6 +86,57 @@ test("a confirmation for a dated event attaches the event's .ics", async () => {
   expect(lines).toContain(`UID:ticket-${ticket.accessToken}@huia.app`);
 });
 
+async function outboxCalendarLinks(t: Awaited<ReturnType<typeof setUp>>["t"]) {
+  const [email] = await t.run(async (ctx) => await ctx.db.query("devOutbox").take(1));
+
+  const hrefs = [...(email?.html ?? "").matchAll(/href="([^"]+)"/g)].map(([, href]) =>
+    (href ?? "").replaceAll("&amp;", "&"),
+  );
+
+  const link = (host: string) => {
+    const href = hrefs.find((candidate) => candidate.startsWith(host));
+
+    if (href === undefined) throw new Error(`No ${host} link in the email`);
+
+    return href;
+  };
+
+  return {
+    google: link("https://calendar.google.com/"),
+    outlook: link("https://outlook.live.com/"),
+  };
+}
+
+test("a confirmation's Google and Outlook links point to the event page, never the ticket", async () => {
+  const { t, ticket, sendConfirmation } = await setUp({ startDate: NOV_18, slug: "spring-gala" });
+
+  await sendConfirmation();
+
+  const { google, outlook } = await outboxCalendarLinks(t);
+
+  expect(new URL(google).searchParams.get("details")).toMatch(/\/events\/spring-gala$/);
+  expect(new URL(outlook).searchParams.get("body")).toMatch(/\/events\/spring-gala$/);
+  expect(google).not.toContain(ticket.accessToken);
+  expect(outlook).not.toContain(ticket.accessToken);
+
+  const [attachments] = await outboxAttachments(t);
+
+  expect(attachments?.[0]?.text).toContain(`/t/${ticket.accessToken}`);
+});
+
+test("a draft event's calendar links carry no event page", async () => {
+  const { t, ticket, sendConfirmation } = await setUp({ startDate: NOV_18, status: "draft" });
+
+  await sendConfirmation();
+
+  const { google, outlook } = await outboxCalendarLinks(t);
+
+  expect(new URL(google).searchParams.has("details")).toBe(false);
+  expect(new URL(outlook).searchParams.has("body")).toBe(false);
+  expect(google).not.toContain(ticket.accessToken);
+  expect(outlook).not.toContain(ticket.accessToken);
+});
+
 test("a confirmation for an undated event has no attachment", async () => {
   const { t, sendConfirmation } = await setUp();
 

@@ -24,8 +24,7 @@ function CalendarLinks({ links }: { links: EventCalendarLinks }) {
       Add to calendar:{" "}
       <Link href={links.google} className="text-foreground underline">
         Google Calendar
-      </Link>
-      {" · "}
+      </Link>{" "}
       <Link href={links.outlook} className="text-foreground underline">
         Outlook
       </Link>

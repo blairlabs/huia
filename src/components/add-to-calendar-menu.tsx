@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from "react";
 import { CalendarPlusIcon, ChevronDownIcon } from "lucide-react";
-import { IconText } from "@/components/icon-text";
-import { TextLink } from "@/components/text-link";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Menu, MenuItem, MenuLinkItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
@@ -99,16 +97,17 @@ function AddToCalendarTrigger({
   if (variant === "row") {
     return (
       <MenuTrigger
-        nativeButton={false}
-        render={<TextLink />}
-        className={cn("cursor-pointer text-start font-medium", className)}
+        render={
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className={cn("h-5 gap-3 border-0 px-0 text-sm sm:h-5 [&_svg]:mx-0", className)}
+          />
+        }
       >
-        <IconText
-          icon={<CalendarPlusIcon className="text-muted-foreground" aria-hidden />}
-          className="gap-3"
-        >
-          Add to calendar
-        </IconText>
+        <CalendarPlusIcon className="size-4 text-muted-foreground opacity-100" aria-hidden />
+        Add to calendar
       </MenuTrigger>
     );
   }

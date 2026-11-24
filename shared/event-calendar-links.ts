@@ -47,7 +47,8 @@ export function outlookCalendarUrl(details: EventCalendarDetails): string {
     ? { startdt: isoDay(span.startDay), enddt: isoDay(span.endDayExclusive), allday: "true" }
     : { startdt: isoInstant(span.start), enddt: isoInstant(span.end ?? span.start) };
 
-  return `https://outlook.live.com/calendar/0/action/compose?${calendarQuery({
+  return `https://outlook.live.com/calendar/0/deeplink/compose?${calendarQuery({
+    path: "/calendar/action/compose",
     rru: "addevent",
     subject: details.title,
     ...when,

@@ -65,5 +65,7 @@ test("calendar links carry the title, location and description with spaces as %2
   expect(new URL(google).searchParams.get("details")).toBe("https://huia.test/t/abc");
   expect(outlook.get("subject")).toBe("Harbour Tech & Friends");
   expect(outlook.get("location")).toBe("Shed 6, Wellington");
-  expect(outlook.get("rru")).toBe("addevent");
+  expect(outlookCalendarUrl(input)).toMatch(
+    /^https:\/\/outlook\.live\.com\/calendar\/0\/deeplink\/compose\?path=%2Fcalendar%2Faction%2Fcompose&rru=addevent&/,
+  );
 });

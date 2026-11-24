@@ -253,8 +253,8 @@ export const seedEvents: readonly SeedEvent[] = [
     registrations: seedPeopleSlice(26, 8),
     discountCodes: [
       { code: "EARLYBIRD", type: "percent", value: 20, maxUses: 10, usedCount: 4, active: true },
-      { code: "FRIENDS", type: "amount", value: 500, usedCount: 1, active: true },
-      { code: "CREW", type: "free", value: 0, maxUses: 5, usedCount: 0, active: false },
+      { code: "FRIENDS5", type: "amount", value: 500, usedCount: 1, active: true },
+      { code: "CREWPASS", type: "free", value: 0, maxUses: 5, usedCount: 0, active: false },
     ],
   },
   {

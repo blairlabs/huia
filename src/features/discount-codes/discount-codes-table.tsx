@@ -3,12 +3,13 @@ import { useCallback, useMemo, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { type ColumnDef, useTable } from "@tanstack/react-table";
-import { PlusIcon, TicketPercentIcon } from "lucide-react";
+import { DicesIcon, PlusIcon, TicketPercentIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { FilteredCount } from "@/components/data-table/filtered-count";
@@ -32,6 +33,7 @@ import {
   formStateForCode,
 } from "@/features/discount-codes/discount-code-form";
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
+import { DISCOUNT_CODE_MIN_LENGTH, generateDiscountCode } from "@/shared/discount-codes";
 import { EmptyState } from "@/components/empty-state";
 
 function formatValue(code: DiscountCode): string {
@@ -73,6 +75,25 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
             required
             autoFocus
             autoCapitalize="characters"
+            description={`At least ${DISCOUNT_CODE_MIN_LENGTH} characters`}
+            endAddon={
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="Generate a random code"
+                      onClick={() => field.handleChange(generateDiscountCode())}
+                    />
+                  }
+                >
+                  <DicesIcon />
+                </TooltipTrigger>
+                <TooltipPopup>Generate a random code</TooltipPopup>
+              </Tooltip>
+            }
           />
         )}
       </form.AppField>

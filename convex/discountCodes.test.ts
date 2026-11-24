@@ -203,7 +203,7 @@ test("an admin cannot save a validity window that ends before it starts", async 
   await expect(
     asAdmin.mutation(api.discountCodes.create, {
       eventId: event._id,
-      code: "SAVE",
+      code: "SUMMERSALE",
       type: "percent",
       value: 20,
       validFrom: Date.parse("2026-11-02T00:00:00.000Z"),
@@ -219,7 +219,7 @@ test("an admin cannot save a validity window with timestamps that are not dates"
   await expect(
     asAdmin.mutation(api.discountCodes.create, {
       eventId: event._id,
-      code: "SAVE",
+      code: "SUMMERSALE",
       type: "percent",
       value: 20,
       validFrom: 1e20,
@@ -230,7 +230,7 @@ test("an admin cannot save a validity window with timestamps that are not dates"
   await expect(
     asAdmin.mutation(api.discountCodes.create, {
       eventId: event._id,
-      code: "SAVE",
+      code: "SUMMERSALE",
       type: "percent",
       value: 20,
       validUntil: 1e20,
@@ -360,7 +360,7 @@ test("an admin cannot save a fractional maxUses", async () => {
   await expect(
     asAdmin.mutation(api.discountCodes.create, {
       eventId: event._id,
-      code: "SAVE",
+      code: "SUMMERSALE",
       type: "percent",
       value: 20,
       maxUses: 1.5,
@@ -370,7 +370,7 @@ test("an admin cannot save a fractional maxUses", async () => {
 
   const codeId = await asAdmin.mutation(api.discountCodes.create, {
     eventId: event._id,
-    code: "SAVE",
+    code: "SUMMERSALE",
     type: "percent",
     value: 20,
     active: true,
@@ -603,4 +603,30 @@ test("a full Event gives a correct and a wrong discount code the same result and
 
   expect(correct.result).toEqual({ kind: "full" });
   expect(wrong).toEqual(correct);
+});
+
+test("an admin cannot save a code shorter than the minimum length", async () => {
+  const { event, asAdmin } = await setUpEventWithAdmin();
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.create, {
+      eventId: event._id,
+      code: "SAVE10",
+      type: "percent",
+      value: 20,
+      active: true,
+    }),
+  ).rejects.toThrow("Code must be at least 8 characters");
+
+  const codeId = await asAdmin.mutation(api.discountCodes.create, {
+    eventId: event._id,
+    code: "SUMMERSALE",
+    type: "percent",
+    value: 20,
+    active: true,
+  });
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.update, { discountCodeId: codeId, code: "SAVE10" }),
+  ).rejects.toThrow("Code must be at least 8 characters");
 });

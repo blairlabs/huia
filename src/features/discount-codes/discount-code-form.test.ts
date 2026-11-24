@@ -6,13 +6,14 @@ import {
   discountCodeFormSchema,
   formStateForCode,
 } from "@/features/discount-codes/discount-code-form";
+import { DISCOUNT_CODE_MIN_LENGTH, generateDiscountCode } from "@/shared/discount-codes";
 
 const TICKET_PRICE_CENTS = 2_500;
 
 function issuesFor(values: Partial<ReturnType<typeof formStateForCode>>) {
   const result = discountCodeFormSchema(TICKET_PRICE_CENTS).safeParse({
     ...formStateForCode(),
-    code: "save",
+    code: "SUMMERSALE",
     value: "20",
     ...values,
   });
@@ -21,6 +22,16 @@ function issuesFor(values: Partial<ReturnType<typeof formStateForCode>>) {
 }
 
 describe("discountCodeFormSchema", () => {
+  it("rejects a code shorter than the minimum length", () => {
+    expect(issuesFor({ code: " save10 " })).toEqual([
+      { path: ["code"], message: `Code must be at least ${DISCOUNT_CODE_MIN_LENGTH} characters` },
+    ]);
+  });
+
+  it("accepts a generated code", () => {
+    expect(issuesFor({ code: generateDiscountCode() })).toEqual([]);
+  });
+
   it("shows a field error for a fractional maxUses", () => {
     expect(issuesFor({ maxUses: "1.5" })).toEqual([
       { path: ["maxUses"], message: "Max uses must be a whole number of at least 1" },
@@ -37,13 +48,13 @@ describe("discountCodeFormSchema", () => {
     expect(
       discountCodeFormSchema(TICKET_PRICE_CENTS).parse({
         ...formStateForCode(),
-        code: " save ",
+        code: " summer sale ",
         type: "amount",
         value: "5.00",
         maxUses: "3",
       }),
     ).toEqual({
-      code: "SAVE",
+      code: "SUMMER SALE",
       type: "amount",
       value: 500,
       maxUses: 3,
@@ -74,7 +85,7 @@ describe("discountCodeFormSchema", () => {
     expect(
       discountCodeFormSchema(TICKET_PRICE_CENTS).parse({
         ...formStateForCode(),
-        code: "save",
+        code: "summersale",
         type: "amount",
         value: "0.4",
       }).value,

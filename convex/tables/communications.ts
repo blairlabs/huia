@@ -1,6 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { vEmailId } from "@convex-dev/resend";
+import { richTextContent } from "@/convex/lib/richText";
 
 const templateFieldSnapshot = v.object({
   _id: v.id("participantFields"),
@@ -32,7 +33,6 @@ export const communicationTables = {
   emailCampaigns: defineTable({
     eventId: v.id("events"),
     subject: v.string(),
-    body: v.string(),
     fields: v.array(templateFieldSnapshot),
     status: campaignStatus,
     scheduledFor: v.optional(v.number()),
@@ -54,6 +54,19 @@ export const communicationTables = {
   })
     .index("by_event", ["eventId"])
     .index("by_status_and_updated_at", ["status", "updatedAt"]),
+
+  emailCampaignBodies: defineTable({
+    campaignId: v.id("emailCampaigns"),
+    eventId: v.id("events"),
+    body: richTextContent,
+  })
+    .index("by_campaign", ["campaignId"])
+    .index("by_event", ["eventId"]),
+
+  campaignTestSends: defineTable({
+    userId: v.id("users"),
+    sentAt: v.number(),
+  }).index("by_user_and_sent_at", ["userId", "sentAt"]),
 
   emailDeliveries: defineTable({
     campaignId: v.id("emailCampaigns"),

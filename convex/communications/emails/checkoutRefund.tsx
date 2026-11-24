@@ -1,10 +1,11 @@
 import { render } from "react-email";
+import type { EmailBrand } from "@/convex/lib/emailBrand";
 import { EmailLayout, Paragraph } from "@/convex/communications/emails/layout";
 
 export async function renderCheckoutRefundEmail(args: {
   attendeeName: string;
   eventName: string;
-  orgName: string;
+  brand: EmailBrand;
   contactEmail: string | null;
   outcome: "refunded" | "refund_failed";
 }) {
@@ -19,12 +20,16 @@ export async function renderCheckoutRefundEmail(args: {
   return {
     subject: `${heading}: ${args.eventName}`,
     html: await render(
-      <EmailLayout heading={heading} preview={`${heading} for ${args.eventName}`}>
+      <EmailLayout
+        brand={args.brand}
+        heading={heading}
+        preview={`${heading} for ${args.eventName}`}
+      >
         <Paragraph>Hi {args.attendeeName},</Paragraph>
         <Paragraph>{message}</Paragraph>
         <Paragraph>Event: {args.eventName}</Paragraph>
         <Paragraph>
-          Contact {args.orgName}
+          Contact {args.brand.name}
           {args.contactEmail ? ` at ${args.contactEmail}` : " through their website"} with any
           questions.
         </Paragraph>

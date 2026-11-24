@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery } from "@/convex/_generated/server";
+import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { canEmailWaitlist } from "@/convex/lib/waitlistEmails";
 
 export const confirmationData = internalQuery({
@@ -28,7 +29,7 @@ export const confirmationData = internalQuery({
       attendeeEmail: registration.attendeeEmail,
       eventName: event.name,
       contactEmail: event.contactEmail ?? null,
-      orgName: org.name,
+      brand: await emailBrandFor(ctx, org),
       refundPolicyUrl: org.refundPolicyUrl ?? null,
     };
   },
@@ -57,7 +58,7 @@ export const waitlistOpenData = internalQuery({
       eventName: event.name,
       eventSlug: event.slug,
       contactEmail: event.contactEmail ?? null,
-      orgName: org.name,
+      brand: await emailBrandFor(ctx, org),
     };
   },
 });
@@ -78,7 +79,7 @@ export const checkoutRefundData = internalQuery({
       attendeeName: checkout.attendeeName,
       attendeeEmail: checkout.attendeeEmail,
       eventName: event?.name ?? checkout.deletedEvent?.name ?? "Deleted event",
-      orgName: org.name,
+      brand: await emailBrandFor(ctx, org),
       contactEmail: event?.contactEmail ?? checkout.deletedEvent?.contactEmail ?? null,
     };
   },

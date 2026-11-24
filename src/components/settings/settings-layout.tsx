@@ -91,12 +91,14 @@ export function SettingsGroup({
 
 export function SettingsRow({
   label,
+  labelId,
   description,
   htmlFor,
   control = "field",
   children,
 }: {
   label: ReactNode;
+  labelId?: string;
   description?: ReactNode;
   htmlFor?: string;
   control?: "compact" | "field" | "narrow" | "pair" | "block";
@@ -114,7 +116,9 @@ export function SettingsRow({
         {htmlFor ? (
           <Label htmlFor={htmlFor}>{label}</Label>
         ) : (
-          <span className="font-medium text-base/4.5 sm:text-sm/4">{label}</span>
+          <span id={labelId} className="font-medium text-base/4.5 sm:text-sm/4">
+            {label}
+          </span>
         )}
         {description ? <Text variant="caption">{description}</Text> : null}
       </div>

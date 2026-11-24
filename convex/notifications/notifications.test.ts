@@ -1426,7 +1426,10 @@ test("a scheduled campaign and a finished campaign notify", async () => {
     .mutation(api.communications.campaigns.createAndSend, {
       eventId: event._id,
       subject: "A scheduled update",
-      body: "Hello",
+      body: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }],
+      },
       scheduledFor: Date.now() + 60_000,
     });
 
@@ -1539,13 +1542,21 @@ test("a failed Campaign delivery sends one Campaign failure notice", async () =>
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: event._id,
       subject: "Venue details",
-      body: "Hello",
       fields: [],
       status: "sending",
       createdByUserId: user._id,
       recipientCount: 2,
       batchesStarted: 1,
       updatedAt: now,
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      campaignId,
+      eventId: event._id,
+      body: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }],
+      },
     });
 
     return await Promise.all(

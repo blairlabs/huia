@@ -43,6 +43,23 @@ export function buildVariableMap(
   return vars;
 }
 
+export function buildTestVariableMap(
+  admin: { name?: string; email: string },
+  fields: Pick<TemplateField, "key" | "label">[],
+) {
+  const vars: Record<string, string> = {};
+
+  vars.name = admin.name?.trim() || admin.email;
+  vars.email = admin.email;
+
+  for (const field of fields) {
+    if (isReservedVariableKey(field.key)) continue;
+    vars[field.key] = `[${field.label}]`;
+  }
+
+  return vars;
+}
+
 export function interpolate(template: string, vars: Record<string, string>): string {
   return template.replaceAll(VARIABLE_PATTERN, (_, key: string) => vars[key] ?? "");
 }

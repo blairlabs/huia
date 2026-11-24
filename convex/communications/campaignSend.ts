@@ -1,12 +1,18 @@
 "use node";
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { internalAction, type ActionCtx } from "@/convex/_generated/server";
 import { renderBroadcastEmail } from "@/convex/communications/emails/broadcast";
-import { isEmailConfigured } from "@/convex/lib/resend";
-import { buildVariableMap, interpolate } from "@/shared/template-variables";
+import type { EmailBrand } from "@/convex/lib/emailBrand";
+import { memberAction } from "@/convex/lib/functions";
+import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
+import { richTextContent } from "@/convex/lib/richText";
+import { parseOrThrow, validationError } from "@/convex/lib/zodMutations";
+import { campaignBodyError, campaignSubjectSchema } from "@/shared/campaigns";
+import type { EmailSuppressionReason } from "@/shared/email-suppression";
+import { buildTestVariableMap, buildVariableMap, interpolate } from "@/shared/template-variables";
 
 type BatchSendData = NonNullable<Awaited<ReturnType<typeof loadBatch>>>;
 
@@ -29,8 +35,9 @@ async function renderRecipient(data: BatchSendData, recipient: Recipient) {
 
   const html = await renderBroadcastEmail({
     subject,
-    bodyText: interpolate(data.body, vars),
-    orgName: data.orgName,
+    body: data.body,
+    vars,
+    brand: data.brand,
     eventName: data.eventName,
   });
 
@@ -108,5 +115,87 @@ export const sendBatch = internalAction({
         batchNumber,
       });
     }
+  },
+});
+
+type PreparedTestSend =
+  | { kind: "suppressed"; reason: EmailSuppressionReason }
+  | {
+      kind: "ready";
+      eventName: string;
+      contactEmail: string | null;
+      brand: EmailBrand;
+      fields: { key: string; label: string }[];
+    };
+
+type SendTestResult =
+  | { status: "sent"; to: string }
+  | { status: "suppressed"; reason: EmailSuppressionReason; to: string };
+
+export const sendTest = memberAction({
+  permission: "campaigns:manage",
+  args: {
+    eventId: v.id("events"),
+    subject: v.string(),
+    body: richTextContent,
+  },
+  handler: async (ctx, args): Promise<SendTestResult> => {
+    const parsedSubject = parseOrThrow(campaignSubjectSchema, args.subject);
+    const bodyError = campaignBodyError(args.body);
+
+    if (bodyError) throw validationError(["body"], bodyError);
+
+    if (!isEmailConfigured()) {
+      throw new ConvexError("Email delivery is not configured");
+    }
+
+    const prepared: PreparedTestSend = await ctx.runMutation(
+      internal.communications.campaigns.prepareTestSend,
+      {
+        eventId: args.eventId,
+        orgId: ctx.org._id,
+        userId: ctx.user._id,
+        toAddress: ctx.user.email,
+      },
+    );
+
+    if (prepared.kind === "suppressed") {
+      return { status: "suppressed" as const, reason: prepared.reason, to: ctx.user.email };
+    }
+
+    const vars = buildTestVariableMap(
+      { name: ctx.user.name, email: ctx.user.email },
+      prepared.fields,
+    );
+
+    const subject = `[Test] ${interpolate(parsedSubject, vars)}`;
+
+    const html = await renderBroadcastEmail({
+      subject,
+      body: args.body,
+      vars,
+      brand: prepared.brand,
+      eventName: prepared.eventName,
+    });
+
+    const sent = await sendEmail(ctx, {
+      to: ctx.user.email,
+      toName: ctx.user.name,
+      replyTo: prepared.contactEmail,
+      subject,
+      html,
+      seed: {
+        purpose: "campaign-test",
+        eventId: args.eventId,
+        userId: ctx.user._id,
+        testId: crypto.randomUUID(),
+      },
+    });
+
+    if ("suppressed" in sent) {
+      return { status: "suppressed" as const, reason: sent.suppressed, to: ctx.user.email };
+    }
+
+    return { status: "sent" as const, to: ctx.user.email };
   },
 });

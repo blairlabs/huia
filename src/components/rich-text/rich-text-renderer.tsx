@@ -1,7 +1,11 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
-import { richTextListClass, type RichTextContent } from "@/components/rich-text/rich-text-content";
+import {
+  richTextContentClass,
+  type RichTextContent,
+} from "@/components/rich-text/rich-text-content";
 import { cn } from "@/lib/utils";
+import { safePublicLinkHref } from "@/shared/rich-text-links";
 
 type RichTextNode = NonNullable<RichTextContent["content"]>[number];
 
@@ -9,7 +13,7 @@ export function RichTextRenderer({ content }: { content?: RichTextContent }) {
   if (!content) return null;
 
   return (
-    <div className={cn("max-w-none", richTextListClass)}>
+    <div className={cn("max-w-none", richTextContentClass)}>
       {renderRichTextNodes(content.content)}
     </div>
   );
@@ -61,10 +65,6 @@ type AttributeValue =
   | AttributeValue[]
   | { [key: string]: AttributeValue };
 
-function isText(value: AttributeValue): value is string {
-  return typeof value === "string";
-}
-
 function orderedListStart(start: AttributeValue): number | undefined {
   if (!isListStart(start)) return undefined;
 
@@ -110,25 +110,4 @@ function renderRichTextMarks(node: RichTextNode): ReactNode {
   }
 
   return content;
-}
-
-function safePublicLinkHref(href: AttributeValue): string | null {
-  if (!isText(href)) return null;
-  const trimmed = href.trim();
-
-  if (!trimmed || /[\s\\]/.test(trimmed)) return null;
-
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
-
-  try {
-    const url = new URL(trimmed);
-
-    if (url.protocol === "http:" || url.protocol === "https:" || url.protocol === "mailto:") {
-      return url.href;
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
 }

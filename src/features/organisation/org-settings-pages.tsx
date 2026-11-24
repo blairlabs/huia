@@ -87,9 +87,14 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
               onSave={(name) => update({ name })}
             />
           </SettingsRow>
-          <SettingsRow label="Public description" control="block">
+          <SettingsRow
+            label="Public description"
+            labelId="org-public-description-label"
+            control="block"
+          >
             <AutoSaveRichText
               value={org.publicDescription}
+              aria-labelledby="org-public-description-label"
               disabled={!isAdmin}
               errorLabel="Could not save the public description"
               validate={(value) => publicDescriptionError(richTextFieldSchema.parse(value))}

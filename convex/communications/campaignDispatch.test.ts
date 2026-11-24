@@ -4,6 +4,7 @@ import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
+import type { RichTextContent } from "@/convex/lib/richText";
 import schema from "@/convex/schema";
 import { nextOutboxStatus } from "@/convex/dev/outbox";
 import {
@@ -11,6 +12,7 @@ import {
   insertOrganization,
   insertAdmin,
   insertRegistration,
+  richTextDoc,
 } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
@@ -30,6 +32,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 async function setUpCampaign(recipientCount: number) {
@@ -50,13 +54,18 @@ async function setUpCampaign(recipientCount: number) {
     const seededCampaignId = await ctx.db.insert("emailCampaigns", {
       eventId: seededEvent._id,
       subject: "Event update",
-      body: "Hello {{ name }}",
       fields: [],
       status: "scheduled",
       createdByUserId: seededAdmin._id,
       recipientCount: 0,
       batchesStarted: 0,
       updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      campaignId: seededCampaignId,
+      eventId: seededEvent._id,
+      body: richTextDoc("Hello {{ name }}"),
     });
 
     return { event: seededEvent, campaignId: seededCampaignId, user: seededAdmin };
@@ -267,4 +276,345 @@ test("outbox status only moves forward", () => {
       expect(nextOutboxStatus(current, event)).toBe(rank[event] > rank[current] ? event : null);
     }
   }
+});
+
+test("listForEvent returns projected summary fields while getCampaign loads the stored body", async () => {
+  const { t, event, campaignId, user } = await setUpCampaign(0);
+
+  const list = await t
+    .withIdentity({ subject: user.subject })
+    .query(api.communications.campaigns.listForEvent, { eventId: event._id });
+
+  expect(list.items).toHaveLength(1);
+  expect(Object.keys(list.items[0] ?? {}).toSorted()).toEqual([
+    "_creationTime",
+    "_id",
+    "recipientCount",
+    "status",
+    "subject",
+  ]);
+
+  const detail = await t
+    .withIdentity({ subject: user.subject })
+    .query(api.communications.campaigns.getCampaign, { eventId: event._id, campaignId });
+
+  expect(detail?.campaign.body).toEqual(richTextDoc("Hello {{ name }}"));
+});
+
+test("prepareTestSend allows zero participants, enforces draft gate, checks suppressions, and enforces a rolling 10-minute cap", async () => {
+  const t = convexTest(schema, modules);
+
+  const fixture = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, org._id);
+    const activeEvent = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+    const draftEvent = await insertEvent(ctx, { orgId: org._id, status: "draft" });
+
+    await ctx.db.patch("organizations", org._id, { accentColor: "#0e7490" });
+
+    await ctx.db.insert("participantFields", {
+      eventId: activeEvent._id,
+      key: "dietary",
+      label: "Dietary requirements",
+      type: "text",
+      filledBy: "participant",
+      required: false,
+      order: 0,
+      answerCount: 0,
+      updatedAt: Date.now(),
+    });
+
+    return { org, user, activeEvent, draftEvent };
+  });
+
+  await expect(
+    t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.draftEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    }),
+  ).rejects.toThrow("Publish the event before emailing participants");
+
+  const expectedReady = {
+    kind: "ready",
+    eventName: "Test Event",
+    contactEmail: null,
+    brand: {
+      name: "Test Organisation",
+      accentColor: "#0e7490",
+      iconUrl: null,
+      logoUrl: null,
+    },
+    fields: [{ key: "dietary", label: "Dietary requirements" }],
+  };
+
+  for (let count = 0; count < 3; count += 1) {
+    const prepared = await t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    });
+
+    expect(prepared).toEqual(expectedReady);
+  }
+
+  vi.advanceTimersByTime(6 * 60 * 1000);
+
+  for (let count = 0; count < 2; count += 1) {
+    const prepared = await t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    });
+
+    expect(prepared).toEqual(expectedReady);
+  }
+
+  await expect(
+    t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    }),
+  ).rejects.toThrow("You've sent too many test emails");
+
+  vi.advanceTimersByTime(3 * 60 * 1000 + 59 * 1000);
+
+  await expect(
+    t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    }),
+  ).rejects.toThrow("You've sent too many test emails");
+
+  vi.advanceTimersByTime(2000);
+
+  for (let count = 0; count < 3; count += 1) {
+    const prepared = await t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    });
+
+    expect(prepared.kind).toBe("ready");
+  }
+
+  await expect(
+    t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    }),
+  ).rejects.toThrow("You've sent too many test emails");
+
+  vi.advanceTimersByTime(6 * 60 * 1000);
+
+  const afterSecondBatchExpired = await t.mutation(
+    internal.communications.campaigns.prepareTestSend,
+    {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    },
+  );
+
+  expect(afterSecondBatchExpired.kind).toBe("ready");
+
+  const campaigns = await t.run(async (ctx) => await ctx.db.query("emailCampaigns").collect());
+  expect(campaigns).toHaveLength(0);
+
+  await t.run(async (ctx) => {
+    await ctx.db.insert("emailSuppressions", {
+      address: fixture.user.email.toLowerCase(),
+      reason: "hard_bounce",
+    });
+  });
+
+  const suppressed = await t.mutation(internal.communications.campaigns.prepareTestSend, {
+    eventId: fixture.activeEvent._id,
+    orgId: fixture.org._id,
+    userId: fixture.user._id,
+    toAddress: fixture.user.email,
+  });
+
+  expect(suppressed).toEqual({ kind: "suppressed", reason: "hard_bounce" });
+});
+
+test("sendTest delivers a branded test email to the admin without writing campaign, delivery, notification, or audit records", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+
+  const t = convexTest(schema, modules);
+
+  const fixture = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    await ctx.db.patch("organizations", org._id, { accentColor: "#0e7490" });
+    const { user } = await insertAdmin(ctx, org._id);
+    await ctx.db.patch("users", user._id, { name: "Olivia Owner" });
+
+    const event = await insertEvent(ctx, {
+      orgId: org._id,
+      status: "accepting",
+    });
+
+    await ctx.db.patch("events", event._id, { contactEmail: "team@huia.test" });
+
+    await ctx.db.insert("participantFields", {
+      eventId: event._id,
+      key: "dietary",
+      label: "Dietary requirements",
+      type: "text",
+      filledBy: "participant",
+      required: false,
+      order: 0,
+      answerCount: 0,
+      updatedAt: Date.now(),
+    });
+
+    return { user: { ...user, name: "Olivia Owner" }, event };
+  });
+
+  const body: RichTextContent = {
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "Hi {{ name }} ({{ email }}) — ", marks: [{ type: "bold" }] },
+          { type: "text", text: "Dietary: {{ dietary }} " },
+          {
+            type: "text",
+            text: "Schedule",
+            marks: [{ type: "link", attrs: { href: "https://huia.test/schedule" } }],
+          },
+        ],
+      },
+    ],
+  };
+
+  await expect(
+    t
+      .withIdentity({ subject: fixture.user.subject })
+      .action(api.communications.campaignSend.sendTest, {
+        eventId: fixture.event._id,
+        subject: "   ",
+        body,
+      }),
+  ).rejects.toThrow("A subject is required");
+
+  await expect(
+    t
+      .withIdentity({ subject: fixture.user.subject })
+      .action(api.communications.campaignSend.sendTest, {
+        eventId: fixture.event._id,
+        subject: "Hello {{ name }}",
+        body: { type: "doc", content: [{ type: "paragraph" }] },
+      }),
+  ).rejects.toThrow("A message is required");
+
+  await expect(
+    t
+      .withIdentity({ subject: fixture.user.subject })
+      .action(api.communications.campaignSend.sendTest, {
+        eventId: fixture.event._id,
+        subject: "Hello {{ name }}",
+        body: { type: "doc", content: [{ type: "paragraph", text: "Hidden text" }] },
+      }),
+  ).rejects.toThrow("Message contains unsupported formatting");
+
+  let deepList: NonNullable<RichTextContent["content"]>[number] = {
+    type: "paragraph",
+    content: [{ type: "text", text: "Six levels" }],
+  };
+
+  for (let level = 0; level < 6; level += 1) {
+    deepList = {
+      type: "bulletList",
+      content: [
+        {
+          type: "listItem",
+          content: deepList.type === "paragraph" ? [deepList] : [{ type: "paragraph" }, deepList],
+        },
+      ],
+    };
+  }
+
+  const deepSent = await t
+    .withIdentity({ subject: fixture.user.subject })
+    .action(api.communications.campaignSend.sendTest, {
+      eventId: fixture.event._id,
+      subject: "Nested",
+      body: { type: "doc", content: [deepList] },
+    });
+
+  expect(deepSent).toEqual({ status: "sent", to: fixture.user.email });
+
+  const sent = await t
+    .withIdentity({ subject: fixture.user.subject })
+    .action(api.communications.campaignSend.sendTest, {
+      eventId: fixture.event._id,
+      subject: "Hello {{ name }}",
+      body,
+    });
+
+  expect(sent).toEqual({ status: "sent", to: fixture.user.email });
+
+  const sideEffects = await t.run(async (ctx) => ({
+    outbox: await ctx.db.query("devOutbox").collect(),
+    campaigns: await ctx.db.query("emailCampaigns").collect(),
+    deliveries: await ctx.db.query("emailDeliveries").collect(),
+    auditLog: await ctx.db.query("auditLog").collect(),
+    notifications: await ctx.db.query("notificationEmailDeliveries").collect(),
+  }));
+
+  expect(sideEffects.outbox).toHaveLength(2);
+  expect(sideEffects.outbox[1]?.to).toContain(fixture.user.email);
+  expect(sideEffects.outbox[1]?.replyTo).toBe("team@huia.test");
+  expect(sideEffects.outbox[1]?.subject).toBe(`[Test] Hello ${fixture.user.name}`);
+  expect(sideEffects.outbox[1]?.html).toContain(fixture.user.name);
+  expect(sideEffects.outbox[1]?.html).toContain(fixture.user.email);
+  expect(sideEffects.outbox[1]?.html).toContain("[Dietary requirements]");
+  expect(sideEffects.outbox[1]?.html).toContain('href="https://huia.test/schedule"');
+  expect(sideEffects.outbox[1]?.html).toContain("rgb(14,116,144)");
+
+  expect(sideEffects.campaigns).toHaveLength(0);
+  expect(sideEffects.deliveries).toHaveLength(0);
+  expect(sideEffects.auditLog).toHaveLength(0);
+  expect(sideEffects.notifications).toHaveLength(0);
+
+  await t.run(async (ctx) => {
+    await ctx.db.insert("emailSuppressions", {
+      address: fixture.user.email.toLowerCase(),
+      reason: "hard_bounce",
+    });
+  });
+
+  const suppressed = await t
+    .withIdentity({ subject: fixture.user.subject })
+    .action(api.communications.campaignSend.sendTest, {
+      eventId: fixture.event._id,
+      subject: "Hello {{ name }}",
+      body,
+    });
+
+  expect(suppressed).toEqual({
+    status: "suppressed",
+    reason: "hard_bounce",
+    to: fixture.user.email,
+  });
+
+  const outboxAfterSuppressed = await t.run(
+    async (ctx) => await ctx.db.query("devOutbox").collect(),
+  );
+
+  expect(outboxAfterSuppressed).toHaveLength(2);
 });

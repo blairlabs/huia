@@ -3,14 +3,18 @@ import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { QueryCtx } from "@/convex/_generated/server";
+import { internalMutation, type QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
+import { emailBrandFor } from "@/convex/lib/emailBrand";
+import { findEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { getEventWithMembership, requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import { isPublicEventStatus } from "@/shared/event-status";
 import { listActiveParticipantFields } from "@/convex/lib/participantFields";
+import { richTextContentSchema } from "@/convex/lib/richText";
+import { validationError } from "@/convex/lib/zodMutations";
 import { LIST_LIMIT } from "@/shared/limits";
-import { createCampaignArgs } from "@/shared/campaigns";
+import { campaignBodyError, createCampaignArgs } from "@/shared/campaigns";
 import { availableVariables } from "@/shared/template-variables";
 import {
   eventDashboardUrl,
@@ -22,6 +26,9 @@ import { applyCampaignEvent } from "@/convex/communications/campaignDispatch";
 import { initialCampaignState } from "@/convex/communications/campaignState";
 
 const PROBLEM_COUNT_CAP = 100;
+const TEST_SEND_LIMIT = 5;
+const TEST_SEND_WINDOW_MS = 10 * 60 * 1000;
+const TEST_SEND_PRUNE_BATCH = 10;
 
 async function getCampaignForEventWithMembership(
   ctx: QueryCtx & Pick<MemberContext, "org" | "can">,
@@ -58,7 +65,20 @@ export const listForEvent = memberQuery({
       .order("desc")
       .take(LIST_LIMIT + 1);
 
-    return cappedList(rows);
+    const capped = cappedList(rows);
+
+    return {
+      hasMore: capped.hasMore,
+      items: capped.items.map((campaign) => ({
+        _id: campaign._id,
+        _creationTime: campaign._creationTime,
+        subject: campaign.subject,
+        status: campaign.status,
+        recipientCount: campaign.recipientCount,
+        scheduledFor: campaign.scheduledFor,
+        sentAt: campaign.sentAt,
+      })),
+    };
   },
 });
 
@@ -80,6 +100,13 @@ export const getCampaign = memberQuery({
 
     if (!campaign) return null;
 
+    const bodyRow = await ctx.db
+      .query("emailCampaignBodies")
+      .withIndex("by_campaign", (q) => q.eq("campaignId", campaignId))
+      .unique();
+
+    if (!bodyRow) return null;
+
     const problemCounts = await Promise.all(
       PROBLEM_DELIVERY_STATUSES.map(async (status) => {
         const rows = await ctx.db
@@ -96,7 +123,7 @@ export const getCampaign = memberQuery({
     const problems = problemCounts.reduce((sum, count) => sum + count, 0);
 
     return {
-      campaign,
+      campaign: { ...campaign, body: bodyRow.body },
       problemCount: Math.min(problems, PROBLEM_COUNT_CAP),
       problemCountCapped: problems > PROBLEM_COUNT_CAP,
     };
@@ -168,13 +195,17 @@ export const composeData = memberQuery({
 export const createAndSend = zMemberMutation({
   permission: "campaigns:manage",
   audit: { action: "Created campaign", table: "emailCampaigns" },
-  args: createCampaignArgs,
+  args: createCampaignArgs.extend({ body: richTextContentSchema }),
   handler: async (ctx, args) => {
     const event = await requireEventWithMembership(ctx, args.eventId);
 
     if (!isPublicEventStatus(event.status)) {
       throw new ConvexError("Publish the event before emailing participants");
     }
+
+    const bodyError = campaignBodyError(args.body);
+
+    if (bodyError) throw validationError(["body"], bodyError);
 
     const { subject, body } = args;
 
@@ -190,7 +221,6 @@ export const createAndSend = zMemberMutation({
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: args.eventId,
       subject,
-      body,
       fields,
       status: initialCampaignState(isScheduled).kind,
       scheduledFor: isScheduled ? args.scheduledFor : undefined,
@@ -198,6 +228,12 @@ export const createAndSend = zMemberMutation({
       recipientCount: 0,
       batchesStarted: 0,
       updatedAt: now,
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      campaignId,
+      eventId: args.eventId,
+      body,
     });
 
     if (isScheduled && args.scheduledFor !== undefined) {
@@ -224,6 +260,66 @@ export const createAndSend = zMemberMutation({
     }
 
     return campaignId;
+  },
+});
+
+export const prepareTestSend = internalMutation({
+  args: {
+    eventId: v.id("events"),
+    orgId: v.id("organizations"),
+    userId: v.id("users"),
+    toAddress: v.string(),
+  },
+  handler: async (ctx, { eventId, orgId, userId, toAddress }) => {
+    const event = await ctx.db.get("events", eventId);
+
+    if (!event || event.orgId !== orgId) {
+      throw new ConvexError("Event not found");
+    }
+
+    if (!isPublicEventStatus(event.status)) {
+      throw new ConvexError("Publish the event before emailing participants");
+    }
+
+    const suppression = await findEmailSuppression(ctx, toAddress);
+
+    if (suppression) {
+      return { kind: "suppressed" as const, reason: suppression.reason };
+    }
+
+    const now = Date.now();
+    const windowStart = now - TEST_SEND_WINDOW_MS;
+
+    const recentSends = await ctx.db
+      .query("campaignTestSends")
+      .withIndex("by_user_and_sent_at", (q) => q.eq("userId", userId).gt("sentAt", windowStart))
+      .take(TEST_SEND_LIMIT);
+
+    if (recentSends.length >= TEST_SEND_LIMIT) {
+      throw new ConvexError("You've sent too many test emails. Try again in a few minutes.");
+    }
+
+    const expiredSends = await ctx.db
+      .query("campaignTestSends")
+      .withIndex("by_user_and_sent_at", (q) => q.eq("userId", userId).lte("sentAt", windowStart))
+      .take(TEST_SEND_PRUNE_BATCH);
+
+    await Promise.all(expiredSends.map((entry) => ctx.db.delete("campaignTestSends", entry._id)));
+    await ctx.db.insert("campaignTestSends", { userId, sentAt: now });
+
+    const org = await ctx.db.get("organizations", orgId);
+
+    if (!org) throw new ConvexError("Organisation not found");
+
+    const fields = await listActiveParticipantFields(ctx, eventId);
+
+    return {
+      kind: "ready" as const,
+      eventName: event.name,
+      contactEmail: event.contactEmail ?? null,
+      brand: await emailBrandFor(ctx, org),
+      fields: fields.map(({ key, label }) => ({ key, label })),
+    };
   },
 });
 

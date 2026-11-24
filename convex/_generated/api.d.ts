@@ -65,6 +65,7 @@ import type * as lib_capacityChange from "../lib/capacityChange.js";
 import type * as lib_checkIn from "../lib/checkIn.js";
 import type * as lib_commitTransition from "../lib/commitTransition.js";
 import type * as lib_confirmationResends from "../lib/confirmationResends.js";
+import type * as lib_emailBrand from "../lib/emailBrand.js";
 import type * as lib_emailSendSeed from "../lib/emailSendSeed.js";
 import type * as lib_emailSuppressions from "../lib/emailSuppressions.js";
 import type * as lib_emulatorUrl from "../lib/emulatorUrl.js";
@@ -198,6 +199,7 @@ declare const fullApi: ApiFromModules<{
   "lib/checkIn": typeof lib_checkIn;
   "lib/commitTransition": typeof lib_commitTransition;
   "lib/confirmationResends": typeof lib_confirmationResends;
+  "lib/emailBrand": typeof lib_emailBrand;
   "lib/emailSendSeed": typeof lib_emailSendSeed;
   "lib/emailSuppressions": typeof lib_emailSuppressions;
   "lib/emulatorUrl": typeof lib_emulatorUrl;

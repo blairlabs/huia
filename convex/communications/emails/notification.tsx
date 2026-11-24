@@ -46,6 +46,7 @@ function NotificationEmailBody({
 
   return (
     <EmailLayout
+      brand={brand}
       preview={summary}
       heading={message.title}
       footer={<NotificationFooter brand={brand} />}
@@ -80,6 +81,7 @@ export async function renderNotificationTestEmail(
     subject: notificationSubject(brand, "test notification"),
     html: await render(
       <EmailLayout
+        brand={brand}
         preview={`Email is connected to ${name}.`}
         heading="Test notification"
         footer={<NotificationFooter brand={brand} />}
@@ -102,6 +104,7 @@ export async function renderNotificationVerificationEmail(args: {
     subject: notificationSubject(args.brand, "Verify your email"),
     html: await render(
       <EmailLayout
+        brand={args.brand}
         preview={`Verify your email for ${name}`}
         heading="Verify your email"
         footer={

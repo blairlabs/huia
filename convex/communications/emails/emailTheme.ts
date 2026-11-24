@@ -1,4 +1,7 @@
 import { pixelBasedPreset, type TailwindConfig } from "react-email";
+import { accentForeground, contrastRatio, isValidHexColor } from "@/shared/color";
+
+const MIN_BUTTON_CONTRAST = 4.5;
 
 export const emailDesignTokens = {
   colors: {
@@ -29,3 +32,31 @@ export const emailTailwindConfig: TailwindConfig = {
     },
   },
 };
+
+export function emailButtonForeground(accent: string): string {
+  const candidate = accentForeground(accent);
+
+  if (contrastRatio(accent, candidate) >= MIN_BUTTON_CONTRAST) return candidate;
+
+  return contrastRatio(accent, "#000000") >= contrastRatio(accent, "#ffffff")
+    ? "#000000"
+    : "#ffffff";
+}
+
+export function emailTailwindConfigFor(accentColor?: string | null): TailwindConfig {
+  const accent = accentColor && isValidHexColor(accentColor) ? accentColor.toLowerCase() : null;
+
+  if (!accent) return emailTailwindConfig;
+
+  return {
+    ...emailTailwindConfig,
+    theme: {
+      ...emailTailwindConfig.theme,
+      colors: {
+        ...emailDesignTokens.colors,
+        primary: accent,
+        "primary-foreground": emailButtonForeground(accent),
+      },
+    },
+  };
+}

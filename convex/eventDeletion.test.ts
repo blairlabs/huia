@@ -11,6 +11,7 @@ import {
   insertEvent,
   insertOrganization,
   insertRegistration,
+  richTextDoc,
 } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -40,13 +41,18 @@ async function seedQueuedDelivery(t: TestApp, resendEmailId: EmailId) {
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: event._id,
       subject: "Event update",
-      body: "Hello {{ name }}",
       fields: [],
       status: "sent",
       createdByUserId: user._id,
       recipientCount: 1,
       batchesStarted: 1,
       updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      campaignId,
+      eventId: event._id,
+      body: richTextDoc("Hello {{ name }}"),
     });
 
     const deliveryId = await ctx.db.insert("emailDeliveries", {
@@ -114,6 +120,16 @@ test("deleting an event logs a queued email it could not cancel and keeps deleti
     expect.objectContaining({ deliveryId }),
   );
   expect(await eventById(t, event._id)).toBeNull();
+
+  const remainingBodies = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("emailCampaignBodies")
+        .withIndex("by_event", (q) => q.eq("eventId", event._id))
+        .take(10),
+  );
+
+  expect(remainingBodies).toHaveLength(0);
 });
 
 test("deleting an event ignores a queued email that already left the queue", async () => {

@@ -1,8 +1,6 @@
-import { ACCENT_DARK_FOREGROUND, ACCENT_LIGHT_FOREGROUND } from "@/shared/design-colors";
+import { hexToRgb, srgbToLinear, type Rgb } from "@/shared/color";
 
 export type Oklch = { l: number; c: number; h: number };
-
-export type Rgb = { r: number; g: number; b: number };
 
 export type Hsv = { h: number; s: number; v: number };
 
@@ -72,14 +70,6 @@ function hueSectorToRgb(hue: number, chroma: number, secondary: number, match: n
     r: Math.round((r + match) * 255),
     g: Math.round((g + match) * 255),
     b: Math.round((b + match) * 255),
-  };
-}
-
-export function hexToRgb(hex: string): Rgb {
-  return {
-    r: parseInt(hex.slice(1, 3), 16),
-    g: parseInt(hex.slice(3, 5), 16),
-    b: parseInt(hex.slice(5, 7), 16),
   };
 }
 
@@ -170,34 +160,6 @@ export function parseHexColor(input: string): string | undefined {
   }
 
   return undefined;
-}
-
-export function relativeLuminance(hex: string): number {
-  const { r, g, b } = hexToRgb(hex);
-
-  return (
-    0.2126 * srgbToLinear(r / 255) + 0.7152 * srgbToLinear(g / 255) + 0.0722 * srgbToLinear(b / 255)
-  );
-}
-
-export function contrastRatio(a: string, b: string): number {
-  const la = relativeLuminance(a);
-  const lb = relativeLuminance(b);
-  const lighter = Math.max(la, lb);
-  const darker = Math.min(la, lb);
-
-  return (lighter + 0.05) / (darker + 0.05);
-}
-
-export function accentForeground(accentColor: string): string {
-  const dark = ACCENT_DARK_FOREGROUND;
-  const light = ACCENT_LIGHT_FOREGROUND;
-
-  return contrastRatio(accentColor, dark) >= contrastRatio(accentColor, light) ? dark : light;
-}
-
-function srgbToLinear(c: number): number {
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
 function linearToSrgb(value: number): number {

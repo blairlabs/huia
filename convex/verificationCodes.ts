@@ -3,6 +3,7 @@ import { internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
 import { publicMutation } from "@/convex/lib/functions";
 import { createAltchaChallenge, verifyAltchaPayload } from "@/convex/lib/altcha";
+import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { requirePublicEventBySlug } from "@/convex/lib/events";
 import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
 import { issueVerificationCode, spendVerificationAttempt } from "@/convex/lib/verificationCodes";
@@ -55,7 +56,7 @@ export const issue = internalMutation({
       email,
       code,
       eventName: event.name,
-      orgName: org.name,
+      brand: await emailBrandFor(ctx, org),
       contactEmail: event.contactEmail ?? null,
     });
 

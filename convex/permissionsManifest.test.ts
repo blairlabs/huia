@@ -11,6 +11,7 @@ import {
   insertHelper,
   insertOrganization,
   insertRegistration,
+  richTextDoc,
   type TestConvexApp,
 } from "@/convex/test/huiaFixtures";
 import { hasPermission, type Permission } from "@/shared/permissions";
@@ -78,6 +79,7 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "checkouts/disputes:disputedTicket": { kind: "member", permission: "participants:read" },
   "checkouts/lifecycle:refundFailuresForEvent": { kind: "member", permission: "payments:read" },
   "checkouts/lifecycle:statusBySession": { kind: "public" },
+  "communications/campaignSend:sendTest": { kind: "member", permission: "campaigns:manage" },
   "communications/campaigns:cancelScheduled": { kind: "member", permission: "campaigns:manage" },
   "communications/campaigns:composeData": { kind: "member", permission: "campaigns:manage" },
   "communications/campaigns:createAndSend": { kind: "member", permission: "campaigns:manage" },
@@ -415,7 +417,7 @@ afterEach(() => {
 
 test("every exported public Convex function is declared in the permissions manifest", () => {
   const discoveredKeys = discoverPublicFunctions().map((fn) => fn.key);
-  const manifestKeys = Object.keys(PUBLIC_FUNCTION_MANIFEST).toSorted();
+  const manifestKeys = Object.keys(PUBLIC_FUNCTION_MANIFEST).toSorted((a, b) => a.localeCompare(b));
 
   expect(discoveredKeys).toEqual(manifestKeys);
 });
@@ -477,13 +479,18 @@ test("every member-gated and user-gated public Convex function enforces its mani
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: event._id,
       subject: "Hello",
-      body: "Body",
       fields: [],
       status: "sent",
       createdByUserId: admin.user._id,
       recipientCount: 0,
       batchesStarted: 0,
       updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      campaignId,
+      eventId: event._id,
+      body: richTextDoc("Body"),
     });
 
     const notificationId = await ctx.db.insert("notifications", {

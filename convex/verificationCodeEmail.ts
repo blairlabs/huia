@@ -6,6 +6,7 @@ import {
   renderVerificationCodeEmail,
   verificationCodeEmailSubject,
 } from "@/convex/communications/emails/verificationCode";
+import { emailBrandValidator } from "@/convex/lib/emailBrand";
 import { sendEmail } from "@/convex/lib/resend";
 import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 
@@ -15,7 +16,7 @@ export const deliver = internalAction({
     email: v.string(),
     code: v.string(),
     eventName: v.string(),
-    orgName: v.string(),
+    brand: emailBrandValidator,
     contactEmail: v.union(v.string(), v.null()),
   },
   handler: async (ctx, args) => {
@@ -26,7 +27,7 @@ export const deliver = internalAction({
       html: await renderVerificationCodeEmail({
         code: args.code,
         eventName: args.eventName,
-        orgName: args.orgName,
+        brand: args.brand,
         expiresInMinutes: VERIFICATION_CODE_TTL_MS / 60_000,
       }),
       seed: { purpose: "verification-code", verificationCodeId: args.verificationCodeId },

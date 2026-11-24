@@ -216,13 +216,21 @@ test("a campaign skips a suppressed participant without reporting a campaign fai
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: event._id,
       subject: "Event update",
-      body: "Hello",
       fields: [],
       status: "sending",
       createdByUserId: user._id,
       recipientCount: 1,
       batchesStarted: 1,
       updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      campaignId,
+      eventId: event._id,
+      body: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }],
+      },
     });
 
     return {

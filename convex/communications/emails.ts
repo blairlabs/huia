@@ -49,7 +49,7 @@ export async function sendConfirmationEmail(
         html: await renderConfirmationEmail({
           attendeeName: data.attendeeName,
           eventName: data.eventName,
-          orgName: data.orgName,
+          brand: data.brand,
           refundPolicyUrl: data.refundPolicyUrl,
           ticketUrl,
         }),
@@ -119,7 +119,7 @@ export const sendWaitlistOpen = internalAction({
         reason,
         recipientName: data.recipientName,
         eventName: data.eventName,
-        orgName: data.orgName,
+        brand: data.brand,
         registrationUrl,
       });
 

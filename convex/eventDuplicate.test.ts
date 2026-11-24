@@ -161,13 +161,21 @@ async function seedOriginal(t: TestApp) {
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: event._id,
       subject: "Reminder",
-      body: "Hello {{ name }}",
       fields: [],
       status: "sent",
       createdByUserId: user._id,
       recipientCount: 1,
       batchesStarted: 1,
       updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      campaignId,
+      eventId: event._id,
+      body: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Hello {{ name }}" }] }],
+      },
     });
 
     await ctx.db.insert("emailDeliveries", {

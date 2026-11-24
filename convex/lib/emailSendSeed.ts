@@ -48,6 +48,12 @@ const emailSendSeedValidator = v.union(
   confirmationResendReservationValidator.extend({ purpose: v.literal("confirmation-resend") }),
   v.object({ purpose: v.literal("campaign-delivery"), deliveryId: v.id("emailDeliveries") }),
   v.object({
+    purpose: v.literal("campaign-test"),
+    eventId: v.id("events"),
+    userId: v.id("users"),
+    testId: v.string(),
+  }),
+  v.object({
     purpose: v.literal("verification-code"),
     verificationCodeId: v.id("verificationCodes"),
   }),
@@ -80,6 +86,8 @@ export function emailIdempotencyKey(seed: EmailSendSeed): string {
       return `confirmation-resend:${seed.resendId}:${seed.resendNumber}`;
     case "campaign-delivery":
       return `campaign-delivery:${seed.deliveryId}`;
+    case "campaign-test":
+      return `campaign-test:${seed.eventId}:${seed.userId}:${seed.testId}`;
     case "verification-code":
       return `verification-code:${seed.verificationCodeId}`;
     case "waitlist-open":

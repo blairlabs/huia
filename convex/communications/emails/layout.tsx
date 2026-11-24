@@ -116,7 +116,7 @@ export function Paragraph({ children }: { children: ReactNode }) {
 
 export function PrimaryButton({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Section className="my-6">
+    <Section className="mt-6">
       <Button
         href={href}
         className="rounded-lg bg-primary px-5 py-3 text-base text-primary-foreground no-underline"

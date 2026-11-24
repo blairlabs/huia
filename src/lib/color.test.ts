@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   hexToHsl,
   hexToHsv,
-  hexToRgb,
   hslToHex,
   hsvToHex,
   oklchToSrgb,
@@ -12,6 +11,7 @@ import {
   syncHslFromColor,
   syncHsvFromColor,
 } from "@/lib/color";
+import { hexToRgb } from "@/shared/color";
 
 describe("oklchToSrgb", () => {
   it("keeps an out-of-gamut colour inside sRGB at the same lightness and hue", () => {

@@ -1,13 +1,19 @@
-import { useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref } from "react";
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {
   EditorContent,
-  getSchema,
   useEditor,
   useEditorState,
   type Editor,
   type JSONContent,
 } from "@tiptap/react";
-import { StarterKit } from "@tiptap/starter-kit";
 import {
   BoldIcon,
   Heading2Icon,
@@ -18,8 +24,8 @@ import {
   ListOrderedIcon,
 } from "lucide-react";
 import { z } from "zod";
+import { InlineFieldError } from "@/components/forms/field-errors";
 import { Row, Stack } from "@/components/layout";
-import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,32 +36,13 @@ import {
   prepareEditorContent,
   richTextContentClass,
 } from "@/components/rich-text/rich-text-content";
+import { richTextExtensions, richTextSchema } from "@/components/rich-text/rich-text-schema";
 import { useTiptapContentSync } from "@/components/rich-text/use-tiptap-content-sync";
 import { cn } from "@/lib/utils";
-import { safeEmailLinkHref } from "@/shared/rich-text-links";
+import { safeAbsoluteLinkHref } from "@/shared/rich-text-links";
 
 const proseClass = cn("max-w-none text-sm focus:outline-none min-h-40", richTextContentClass);
 const linkHrefSchema = z.string();
-
-const richTextExtensions = [
-  StarterKit.configure({
-    heading: { levels: [2, 3] },
-    link: {
-      openOnClick: false,
-      autolink: true,
-      protocols: ["http", "https", "mailto"],
-      isAllowedUri: (url) => safeEmailLinkHref(url) !== null,
-    },
-    blockquote: false,
-    code: false,
-    codeBlock: false,
-    horizontalRule: false,
-    strike: false,
-    underline: false,
-  }),
-];
-
-const richTextSchema = getSchema(richTextExtensions);
 
 export type RichTextEditorHandle = {
   insertText: (text: string) => void;
@@ -89,6 +76,9 @@ function LinkToolbarControl({
   isActive: boolean;
   disabled: boolean;
 }) {
+  const inputId = useId();
+  const errorId = useId();
+  const returnFocusToEditorRef = useRef(false);
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -107,12 +97,13 @@ function LinkToolbarControl({
 
     if (!trimmed) {
       if (isActive) editor.chain().focus().extendMarkRange("link").unsetLink().run();
+      returnFocusToEditorRef.current = true;
       setOpen(false);
 
       return;
     }
 
-    const href = safeEmailLinkHref(trimmed);
+    const href = safeAbsoluteLinkHref(trimmed);
 
     if (!href) {
       setError("Enter an http://, https://, or mailto: link");
@@ -137,19 +128,20 @@ function LinkToolbarControl({
     }
 
     setError(null);
+    returnFocusToEditorRef.current = true;
     setOpen(false);
   }
 
   function removeLink() {
     editor.chain().focus().extendMarkRange("link").unsetLink().run();
     setError(null);
+    returnFocusToEditorRef.current = true;
     setOpen(false);
   }
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <ToolbarButton
-        aria-label="Link"
         disabled={disabled}
         render={
           <PopoverTrigger
@@ -167,16 +159,30 @@ function LinkToolbarControl({
       >
         <Link2Icon />
       </ToolbarButton>
-      <PopoverPopup align="start" className="w-80">
+      <PopoverPopup
+        align="start"
+        className="w-80"
+        finalFocus={() => {
+          if (returnFocusToEditorRef.current) {
+            returnFocusToEditorRef.current = false;
+
+            return editor.view.dom;
+          }
+
+          return true;
+        }}
+      >
         <Stack gap={3}>
           <Stack gap={1}>
-            <Label htmlFor="rich-text-link-url">Link URL</Label>
+            <Label htmlFor={inputId}>Link URL</Label>
             <Input
-              id="rich-text-link-url"
-              type="url"
+              id={inputId}
+              type="text"
+              inputMode="url"
               placeholder="https://example.com"
               value={url}
               aria-invalid={error !== null || undefined}
+              aria-describedby={error ? errorId : undefined}
               onChange={(e) => {
                 setUrl(e.target.value);
 
@@ -189,7 +195,7 @@ function LinkToolbarControl({
                 }
               }}
             />
-            {error ? <Text variant="error">{error}</Text> : null}
+            <InlineFieldError id={errorId} message={error ?? undefined} />
           </Stack>
           <Row gap={2} className="justify-end">
             {isActive ? (
@@ -207,14 +213,24 @@ function LinkToolbarControl({
   );
 }
 
-function buildEditorAttributes(opts: { id?: string; ariaLabelledBy?: string; invalid: boolean }) {
+function buildEditorAttributes(opts: {
+  id?: string;
+  ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
+  invalid: boolean;
+  required: boolean;
+}) {
   const entries: [string, string][] = [["class", proseClass]];
 
   if (opts.id) entries.push(["id", opts.id]);
 
   if (opts.ariaLabelledBy) entries.push(["aria-labelledby", opts.ariaLabelledBy]);
 
+  if (opts.ariaDescribedBy) entries.push(["aria-describedby", opts.ariaDescribedBy]);
+
   if (opts.invalid) entries.push(["aria-invalid", "true"]);
+
+  if (opts.required) entries.push(["aria-required", "true"]);
 
   return Object.fromEntries(entries);
 }
@@ -226,8 +242,10 @@ export function RichTextEditor({
   onBlur,
   disabled = false,
   invalid = false,
+  required = false,
   id,
   "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": ariaDescribedBy,
   toolbarEnd,
 }: {
   ref?: Ref<RichTextEditorHandle>;
@@ -236,18 +254,27 @@ export function RichTextEditor({
   onBlur?: () => void;
   disabled?: boolean;
   invalid?: boolean;
+  required?: boolean;
   id?: string;
   "aria-labelledby"?: string;
+  "aria-describedby"?: string;
   toolbarEnd?: ReactNode;
 }) {
-  const normalizedValue = useMemo(() => prepareEditorContent(richTextSchema, value), [value]);
+  const [initialContent] = useState(() => prepareEditorContent(richTextSchema, value));
+  const lastEmittedRef = useRef<JSONContent | undefined>(undefined);
 
   const editor = useEditor({
     extensions: richTextExtensions,
-    content: normalizedValue ?? "",
+    content: initialContent ?? "",
     editable: !disabled,
-    editorProps: { attributes: buildEditorAttributes({ id, ariaLabelledBy, invalid }) },
-    onUpdate: ({ editor: e }) => onChange(e.getJSON()),
+    editorProps: {
+      attributes: buildEditorAttributes({ id, ariaLabelledBy, ariaDescribedBy, invalid, required }),
+    },
+    onUpdate: ({ editor: e }) => {
+      const next = e.getJSON();
+      lastEmittedRef.current = next;
+      onChange(next);
+    },
     onBlur: () => onBlur?.(),
     immediatelyRender: false,
   });
@@ -262,7 +289,11 @@ export function RichTextEditor({
     [editor],
   );
 
-  useTiptapContentSync(editor, normalizedValue, { emitUpdate: false });
+  useTiptapContentSync(editor, value, {
+    emitUpdate: false,
+    lastEmittedRef,
+    prepare: prepareEditorContent,
+  });
 
   useEffect(() => {
     editor?.setEditable(!disabled, false);
@@ -270,9 +301,17 @@ export function RichTextEditor({
 
   useEffect(() => {
     editor?.setOptions({
-      editorProps: { attributes: buildEditorAttributes({ id, ariaLabelledBy, invalid }) },
+      editorProps: {
+        attributes: buildEditorAttributes({
+          id,
+          ariaLabelledBy,
+          ariaDescribedBy,
+          invalid,
+          required,
+        }),
+      },
     });
-  }, [ariaLabelledBy, editor, id, invalid]);
+  }, [ariaDescribedBy, ariaLabelledBy, editor, id, invalid, required]);
 
   const active = useEditorState({
     editor,

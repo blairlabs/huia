@@ -10,6 +10,7 @@ import {
   renderNotificationVerificationEmail,
   type NotificationEmail,
 } from "@/convex/communications/emails/notification";
+import { emailBrandValidator } from "@/convex/lib/emailBrand";
 import type { NotificationEmailSeed } from "@/convex/lib/emailSendSeed";
 import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
@@ -18,7 +19,6 @@ import {
   notificationContentValidator,
   notificationDeliveryRequestValidator,
 } from "@/convex/notifications/notificationMessage";
-import { notificationBrandValidator } from "@/convex/notifications/targets";
 
 type NotificationEmailSend = {
   notificationId: Id<"notifications">;
@@ -88,7 +88,7 @@ const notificationEmailTarget = {
   notificationId: v.id("notifications"),
   fingerprint: v.string(),
   address: v.string(),
-  brand: notificationBrandValidator,
+  brand: emailBrandValidator,
 };
 
 export const sendNotificationEmail = internalAction({

@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
 import type { RichTextContent, RichTextNode } from "@/convex/lib/richText";
 import { EmailLayout, FooterText, Paragraph } from "@/convex/communications/emails/layout";
-import { safeEmailLinkHref, type RichTextAttrValue } from "@/shared/rich-text-links";
+import { safeAbsoluteLinkHref, type RichTextAttrValue } from "@/shared/rich-text-links";
 import { interpolate } from "@/shared/template-variables";
 
 interface BroadcastEmailProps {
@@ -50,7 +50,7 @@ function renderMarks(node: RichTextNode, vars: Record<string, string>): ReactNod
     if (mark.type === "italic") content = <em>{content}</em>;
 
     if (mark.type === "link") {
-      const href = safeEmailLinkHref(mark.attrs?.href);
+      const href = safeAbsoluteLinkHref(mark.attrs?.href);
 
       if (href) {
         content = (

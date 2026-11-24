@@ -18,7 +18,6 @@ import {
 import {
   hexToHsl,
   hexToHsv,
-  hexToRgb,
   hslToHex,
   hsvToHex,
   parseHexColor,
@@ -30,7 +29,7 @@ import {
 } from "@/lib/color";
 import { cssVars } from "@/lib/css-vars";
 import { cn } from "@/lib/utils";
-import { HEX_COLOR } from "@/shared/color";
+import { HEX_COLOR, hexToRgb } from "@/shared/color";
 import { COLOR_PICKER_FALLBACK } from "@/shared/design-colors";
 
 type EyeDropperInstance = {

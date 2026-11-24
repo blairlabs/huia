@@ -1,11 +1,5 @@
-import {
-  accentForeground,
-  contrastRatio,
-  hexToOklch,
-  oklchToHex,
-  oklchToSrgb,
-  rgbToHex,
-} from "@/lib/color";
+import { hexToOklch, oklchToHex, oklchToSrgb, rgbToHex } from "@/lib/color";
+import { accentForeground, contrastRatio } from "@/shared/color";
 import { THEME_DARK_BACKGROUND, THEME_DARK_CARD } from "@/features/organisation/theme-colors";
 
 const DARK_SURFACES = [THEME_DARK_BACKGROUND, THEME_DARK_CARD].map(oklchToHex);

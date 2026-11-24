@@ -69,10 +69,13 @@ function makeParagraph(inline: JSONContent[]): JSONContent {
 function normalizeListItem(node: JSONContent): JSONContent {
   const blocks = normalizeBlockNodes(node.content);
 
-  return {
-    type: "listItem",
-    content: blocks.length > 0 ? blocks : [{ type: "paragraph" }],
-  };
+  if (blocks.length === 0) {
+    return { type: "listItem", content: [{ type: "paragraph" }] };
+  }
+
+  const content = blocks[0]?.type === "paragraph" ? blocks : [{ type: "paragraph" }, ...blocks];
+
+  return { type: "listItem", content };
 }
 
 function normalizeBlockNodes(nodes: readonly JSONContent[] | undefined): JSONContent[] {

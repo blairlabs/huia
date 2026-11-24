@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { contrastRatio, hexToOklch, oklchToHex, relativeLuminance } from "@/lib/color";
+import { hexToOklch, oklchToHex } from "@/lib/color";
+import { contrastRatio, relativeLuminance } from "@/shared/color";
 import { deriveDarkAccent, orgAccentCss } from "@/lib/org-accent";
 import { THEME_DARK_BACKGROUND, THEME_DARK_CARD } from "@/features/organisation/theme-colors";
 

@@ -1,18 +1,19 @@
 import { expect, test } from "vite-plus/test";
 import { campaignBodyError } from "@/shared/campaigns";
 import { CAMPAIGN_BODY_MAX_CHARS } from "@/shared/limits";
-import { safeEmailLinkHref, safePublicLinkHref } from "@/shared/rich-text-links";
+import { safeAbsoluteLinkHref, safePublicLinkHref } from "@/shared/rich-text-links";
 import { buildTestVariableMap } from "@/shared/template-variables";
 
-test("safeEmailLinkHref allows only absolute http, https, and mailto URLs", () => {
-  expect(safeEmailLinkHref("https://example.com/path?a=1")).toBe("https://example.com/path?a=1");
-  expect(safeEmailLinkHref("http://example.com")).toBe("http://example.com/");
-  expect(safeEmailLinkHref("mailto:hello@example.com")).toBe("mailto:hello@example.com");
-  expect(safeEmailLinkHref("/events/meetup")).toBeNull();
-  expect(safeEmailLinkHref("//example.com")).toBeNull();
-  expect(safeEmailLinkHref("javascript:alert(1)")).toBeNull();
-  expect(safeEmailLinkHref("https://example.com/has space")).toBeNull();
-  expect(safeEmailLinkHref("")).toBeNull();
+test("safeAbsoluteLinkHref allows only absolute http, https, and mailto URLs", () => {
+  expect(safeAbsoluteLinkHref("https://example.com/path?a=1")).toBe("https://example.com/path?a=1");
+  expect(safeAbsoluteLinkHref("http://example.com")).toBe("http://example.com/");
+  expect(safeAbsoluteLinkHref("mailto:hello@example.com")).toBe("mailto:hello@example.com");
+  expect(safeAbsoluteLinkHref("ftp://example.com")).toBeNull();
+  expect(safeAbsoluteLinkHref("/events/meetup")).toBeNull();
+  expect(safeAbsoluteLinkHref("//example.com")).toBeNull();
+  expect(safeAbsoluteLinkHref("javascript:alert(1)")).toBeNull();
+  expect(safeAbsoluteLinkHref("https://example.com/has space")).toBeNull();
+  expect(safeAbsoluteLinkHref("")).toBeNull();
 });
 
 test("safePublicLinkHref additionally allows root-relative paths", () => {

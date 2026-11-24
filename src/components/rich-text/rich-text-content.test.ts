@@ -1,29 +1,9 @@
-import { getSchema } from "@tiptap/react";
-import { StarterKit } from "@tiptap/starter-kit";
 import { expect, test } from "vite-plus/test";
 import {
   prepareEditorContent,
   richTextFieldSchema,
 } from "@/components/rich-text/rich-text-content";
-import { safeEmailLinkHref } from "@/shared/rich-text-links";
-
-const editorSchema = getSchema([
-  StarterKit.configure({
-    heading: { levels: [2, 3] },
-    link: {
-      openOnClick: false,
-      autolink: true,
-      protocols: ["http", "https", "mailto"],
-      isAllowedUri: (url) => safeEmailLinkHref(url) !== null,
-    },
-    blockquote: false,
-    code: false,
-    codeBlock: false,
-    horizontalRule: false,
-    strike: false,
-    underline: false,
-  }),
-]);
+import { richTextLinkOptions, richTextSchema } from "@/components/rich-text/rich-text-schema";
 
 test("prepareEditorContent unwraps unsupported blocks and strips unsupported marks without dropping text", () => {
   const legacyDoc = {
@@ -51,7 +31,7 @@ test("prepareEditorContent unwraps unsupported blocks and strips unsupported mar
     ],
   };
 
-  const prepared = prepareEditorContent(editorSchema, legacyDoc);
+  const prepared = prepareEditorContent(richTextSchema, legacyDoc);
 
   expect(prepared).toEqual({
     type: "doc",
@@ -66,7 +46,7 @@ test("prepareEditorContent unwraps unsupported blocks and strips unsupported mar
     ],
   });
 
-  expect(() => editorSchema.nodeFromJSON(prepared)).not.toThrow();
+  expect(() => richTextSchema.nodeFromJSON(prepared)).not.toThrow();
 });
 
 test("prepareEditorContent normalizes a legacy H1-only document to H2", () => {
@@ -77,12 +57,90 @@ test("prepareEditorContent normalizes a legacy H1-only document to H2", () => {
     ],
   };
 
-  expect(prepareEditorContent(editorSchema, legacyHeadingOnly)).toEqual({
+  expect(prepareEditorContent(richTextSchema, legacyHeadingOnly)).toEqual({
     type: "doc",
     content: [
       { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Legacy heading" }] },
     ],
   });
+});
+
+test("prepareEditorContent ensures listItem starts with a paragraph when unwrapping non-paragraph first blocks", () => {
+  const legacyList = {
+    type: "doc",
+    content: [
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [
+              {
+                type: "heading",
+                attrs: { level: 1 },
+                content: [{ type: "text", text: "Item heading" }],
+              },
+            ],
+          },
+          {
+            type: "listItem",
+            content: [
+              {
+                type: "bulletList",
+                content: [
+                  {
+                    type: "listItem",
+                    content: [{ type: "paragraph", content: [{ type: "text", text: "Nested" }] }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  const prepared = prepareEditorContent(richTextSchema, legacyList);
+
+  expect(prepared).toEqual({
+    type: "doc",
+    content: [
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [
+              { type: "paragraph" },
+              {
+                type: "heading",
+                attrs: { level: 2 },
+                content: [{ type: "text", text: "Item heading" }],
+              },
+            ],
+          },
+          {
+            type: "listItem",
+            content: [
+              { type: "paragraph" },
+              {
+                type: "bulletList",
+                content: [
+                  {
+                    type: "listItem",
+                    content: [{ type: "paragraph", content: [{ type: "text", text: "Nested" }] }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+
+  expect(() => richTextSchema.nodeFromJSON(prepared)).not.toThrow();
 });
 
 test("prepareEditorContent leaves valid formatted documents untouched and structurally equal", () => {
@@ -104,13 +162,27 @@ test("prepareEditorContent leaves valid formatted documents untouched and struct
     ],
   };
 
-  const fromTiptap = editorSchema.nodeFromJSON(raw);
+  const fromTiptap = richTextSchema.nodeFromJSON(raw);
   const serialized = richTextFieldSchema.parse(fromTiptap.toJSON());
 
   if (!serialized) throw new Error("Expected serialized rich text document");
 
-  const prepared = prepareEditorContent(editorSchema, serialized);
+  const prepared = prepareEditorContent(richTextSchema, serialized);
 
   expect(prepared).toBe(serialized);
-  expect(fromTiptap.eq(editorSchema.nodeFromJSON(prepared))).toBe(true);
+  expect(fromTiptap.eq(richTextSchema.nodeFromJSON(prepared))).toBe(true);
+});
+
+test("richTextLinkOptions enforces http, https, and mailto for both setLink and autolink/paste", () => {
+  expect(richTextLinkOptions.isAllowedUri("https://example.com")).toBe(true);
+  expect(richTextLinkOptions.isAllowedUri("http://example.com")).toBe(true);
+  expect(richTextLinkOptions.isAllowedUri("mailto:hello@example.com")).toBe(true);
+  expect(richTextLinkOptions.isAllowedUri("ftp://example.com")).toBe(false);
+  expect(richTextLinkOptions.isAllowedUri("javascript:alert(1)")).toBe(false);
+
+  expect(richTextLinkOptions.shouldAutoLink("https://example.com")).toBe(true);
+  expect(richTextLinkOptions.shouldAutoLink("http://example.com")).toBe(true);
+  expect(richTextLinkOptions.shouldAutoLink("mailto:hello@example.com")).toBe(true);
+  expect(richTextLinkOptions.shouldAutoLink("ftp://example.com")).toBe(false);
+  expect(richTextLinkOptions.shouldAutoLink("javascript:alert(1)")).toBe(false);
 });

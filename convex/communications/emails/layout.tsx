@@ -23,7 +23,12 @@ function BrandHeader({ brand }: { brand: EmailBrand }) {
   if (brand.logoUrl) {
     return (
       <Section className="mb-5">
-        <Img src={brand.logoUrl} alt={brand.name} className="block max-h-9 w-auto max-w-full" />
+        <Img
+          src={brand.logoUrl}
+          alt={brand.name}
+          height="36"
+          className="block max-h-9 w-auto max-w-full"
+        />
       </Section>
     );
   }
@@ -76,7 +81,13 @@ export function EmailLayout({
         <Preview>{preview}</Preview>
         <Body className="m-0 bg-muted px-4 py-6 font-sans text-foreground">
           <Container className="max-w-email overflow-hidden rounded-lg border border-solid border-border bg-background">
-            <Section className="h-1 bg-primary" />
+            <Section>
+              <Row>
+                <Column className="h-1 bg-primary text-[1px] leading-[4px]" height="4" align="left">
+                  &nbsp;
+                </Column>
+              </Row>
+            </Section>
             <Section className="p-6">
               <BrandHeader brand={brand} />
               {heading ? (

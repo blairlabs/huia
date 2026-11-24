@@ -29,11 +29,8 @@ import {
   isNotificationReadyToDeliver,
   notificationFingerprint,
 } from "@/convex/notifications/notificationConnection";
-import {
-  brandFor,
-  storedFingerprint,
-  type NotificationTarget,
-} from "@/convex/notifications/targets";
+import { emailBrandFor } from "@/convex/lib/emailBrand";
+import { storedFingerprint, type NotificationTarget } from "@/convex/notifications/targets";
 import { redactNotificationError } from "@/convex/notifications/notificationError";
 import {
   notificationDeliveryFields,
@@ -98,7 +95,7 @@ export const deliveryContext = internalQuery({
       notificationId: notification._id,
       connection,
       enabledEvents: notification.enabledEvents,
-      brand: await brandFor(ctx, org),
+      brand: await emailBrandFor(ctx, org),
       fingerprint: notificationFingerprint(connection),
       verified: true,
     };

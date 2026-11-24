@@ -26,11 +26,8 @@ import {
 } from "@/convex/notifications/emailVerification";
 import { newVerificationCode } from "@/shared/verification-code";
 import { sendNotification } from "@/convex/notifications/delivery";
-import {
-  brandFor,
-  storedFingerprint,
-  type NotificationTarget,
-} from "@/convex/notifications/targets";
+import { emailBrandFor } from "@/convex/lib/emailBrand";
+import { storedFingerprint, type NotificationTarget } from "@/convex/notifications/targets";
 import {
   EMAIL_VERIFICATION_REJECTION_MESSAGES,
   emailVerificationValue,
@@ -281,7 +278,7 @@ export const testTarget = internalQuery({
     return {
       notificationId: notification._id,
       connection,
-      brand: await brandFor(ctx, org),
+      brand: await emailBrandFor(ctx, org),
       fingerprint: notificationFingerprint(connection),
       verified: isNotificationReadyToDeliver(notification),
     };

@@ -10,9 +10,13 @@ import {
 } from "@/convex/communications/emails/notification";
 import { renderVerificationCodeEmail } from "@/convex/communications/emails/verificationCode";
 import { renderWaitlistOpenEmail } from "@/convex/communications/emails/waitlistOpen";
-import { emailDesignTokens } from "@/convex/communications/emails/emailTheme";
+import {
+  emailButtonForeground,
+  emailDesignTokens,
+} from "@/convex/communications/emails/emailTheme";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
 import type { RichTextContent } from "@/convex/lib/richText";
+import { contrastRatio } from "@/shared/color";
 import { ACCENT_DARK_FOREGROUND, ACCENT_LIGHT_FOREGROUND } from "@/shared/design-colors";
 
 const BRAND: EmailBrand = { name: "Test Organisation" };
@@ -213,6 +217,7 @@ test("brand header shows logo alone, falls back to icon plus name, then name alo
 
   expect(withLogo).toContain('src="https://cdn.huia.test/logo.png"');
   expect(withLogo).toContain('alt="Harbour Club"');
+  expect(withLogo).toContain('height="36"');
   expect(withLogo).not.toContain('src="https://cdn.huia.test/icon.png"');
 
   const withIconOnly = await renderBroadcastEmail({
@@ -275,6 +280,54 @@ test("accent colour sets the top bar and button contrast text", async () => {
 
   expectSharedShell(midToneAccentHtml, "#7a7a7a");
   expect(midToneAccentHtml).toContain(`color:${rgb("#000000")}`);
+
+  const codeOnlyHtml = await renderVerificationCodeEmail({
+    code: "123456",
+    eventName: "Test Event",
+    expiresInMinutes: 15,
+    brand: { name: "Teal Club", accentColor: "#0e7490" },
+  });
+
+  expect(codeOnlyHtml).toMatch(
+    /<td[^>]*height="4"[^>]*style="[^"]*height:4px[^"]*background-color:rgb\(14,116,144\)[^"]*"[^>]*>(?:&nbsp;|\u00A0)<\/td>/,
+  );
+});
+
+test("emailButtonForeground meets WCAG AA 4.5:1 across a coarse sRGB grid", () => {
+  for (let r = 0; r <= 255; r += 15) {
+    for (let g = 0; g <= 255; g += 15) {
+      for (let b = 0; b <= 255; b += 15) {
+        const hex = `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+        const fg = emailButtonForeground(hex);
+
+        expect(contrastRatio(hex, fg)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  }
+});
+
+test("a template token split across formatted text nodes is left literal", async () => {
+  const html = await renderBroadcastEmail({
+    subject: "Update",
+    body: {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "{{ na", marks: [{ type: "bold" }] },
+            { type: "text", text: "me }}" },
+          ],
+        },
+      ],
+    },
+    vars: { name: "Ada" },
+    brand: BRAND,
+    eventName: "Meetup",
+  });
+
+  expect(html).toContain("<strong>{{ na</strong>me }}");
+  expect(html).not.toContain("Ada");
 });
 
 test("a notification email links its button and fallback to the dashboard", async () => {

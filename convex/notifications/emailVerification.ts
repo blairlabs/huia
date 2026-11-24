@@ -10,8 +10,8 @@ import {
   type EmailVerificationEvent,
   type EmailVerificationTransition,
 } from "@/shared/notification-verification";
+import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { notificationFingerprint } from "@/convex/notifications/notificationConnection";
-import { brandFor } from "@/convex/notifications/targets";
 
 const ERROR_MAX_CHARS = 300;
 
@@ -68,7 +68,7 @@ export const verificationEmailData = internalQuery({
       code: state.code.code,
       expiresAt: state.code.expiresAt,
       fingerprint: notificationFingerprint(notification.connection),
-      brand: await brandFor(ctx, org),
+      brand: await emailBrandFor(ctx, org),
     };
   },
 });

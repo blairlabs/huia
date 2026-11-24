@@ -29,7 +29,7 @@ import { initialCampaignState } from "@/convex/communications/campaignState";
 const PROBLEM_COUNT_CAP = 100;
 
 const campaignTestSends = new RateLimiter(components.rateLimiter, {
-  campaignTestSend: { kind: "token bucket", rate: 5, period: 10 * MINUTE, capacity: 5 },
+  campaignTestSend: { kind: "fixed window", rate: 5, period: 10 * MINUTE },
 });
 
 async function getCampaignForEventWithMembership(

@@ -18,6 +18,7 @@ import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { ToolbarButton } from "@/components/ui/toolbar";
 import { nounForCount } from "@/lib/describe-list-count";
 import {
   campaignBodyError,
@@ -70,6 +71,7 @@ export function ComposeForm({
   const subjectRef = useRef<HTMLInputElement>(null);
   const bodyEditorRef = useRef<RichTextEditorHandle>(null);
   const bodyLabelId = useId();
+  const bodyErrorId = useId();
   const [body, setBody] = useState<RichTextContent>(EMPTY_RICH_TEXT_CONTENT);
   const [bodyTouched, setBodyTouched] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
@@ -128,20 +130,11 @@ export function ComposeForm({
 
   async function handleSendTest() {
     setBodyTouched(true);
+    form.setFieldMeta("subject", (meta) => ({ ...meta, isTouched: true }));
+    await form.validateField("subject", "submit");
 
     const parsedSubject = campaignSubjectSchema.safeParse(form.state.values.subject);
     const nextBodyError = campaignBodyError(body);
-
-    if (!parsedSubject.success) {
-      const message = parsedSubject.error.issues[0]?.message ?? "A subject is required";
-
-      form.setFieldMeta("subject", (meta) => ({
-        ...meta,
-        isTouched: true,
-        errors: [message],
-        errorMap: { ...meta.errorMap, onSubmit: message },
-      }));
-    }
 
     if (!parsedSubject.success || nextBodyError) return;
 
@@ -177,7 +170,7 @@ export function ComposeForm({
       }}
     >
       <Stack gap={4}>
-        <form.AppField name="subject">
+        <form.AppField name="subject" validators={{ onSubmit: campaignSubjectSchema }}>
           {(field) => (
             <field.TextField
               ref={subjectRef}
@@ -199,9 +192,10 @@ export function ComposeForm({
           <RichTextEditor
             ref={bodyEditorRef}
             value={body}
+            required
             aria-labelledby={bodyLabelId}
+            aria-describedby={bodyError ? bodyErrorId : undefined}
             invalid={bodyError !== undefined}
-            onBlur={() => setBodyTouched(true)}
             onChange={(content) =>
               setBody(richTextFieldSchema.parse(content) ?? EMPTY_RICH_TEXT_CONTENT)
             }
@@ -209,11 +203,12 @@ export function ComposeForm({
               <ComposeVariableMenu
                 label="Insert variable in message"
                 variables={variables}
+                inToolbar
                 onInsert={(key) => bodyEditorRef.current?.insertText(`{{ ${key} }}`)}
               />
             }
           />
-          {bodyError ? <FieldErrors errors={[bodyError]} /> : null}
+          {bodyError ? <FieldErrors id={bodyErrorId} errors={[bodyError]} /> : null}
         </Field>
 
         <form.AppField name="schedule">
@@ -268,29 +263,73 @@ function ComposeVariableMenu({
   label,
   variables,
   onInsert,
+  inToolbar = false,
 }: {
   label: string;
   variables: TemplateVariable[];
   onInsert: (key: string) => void;
+  inToolbar?: boolean;
 }) {
+  const selectedRef = useRef(false);
+
+  const trigger = inToolbar ? (
+    <ToolbarButton
+      render={
+        <MenuTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={label}
+              className="text-muted-foreground"
+            />
+          }
+        />
+      }
+    >
+      <BracesIcon />
+    </ToolbarButton>
+  ) : (
+    <MenuTrigger
+      render={
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={label}
+          className="text-muted-foreground"
+        />
+      }
+    >
+      <BracesIcon />
+    </MenuTrigger>
+  );
+
   return (
     <Menu>
-      <MenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={label}
-            className="text-muted-foreground"
-          />
-        }
+      {trigger}
+      <MenuPopup
+        align="end"
+        className="max-w-(--available-width)"
+        finalFocus={() => {
+          if (selectedRef.current) {
+            selectedRef.current = false;
+
+            return false;
+          }
+
+          return true;
+        }}
       >
-        <BracesIcon />
-      </MenuTrigger>
-      <MenuPopup align="end" className="max-w-(--available-width)">
         {variables.map((variable) => (
-          <MenuItem key={variable.key} onClick={() => onInsert(variable.key)}>
+          <MenuItem
+            key={variable.key}
+            onClick={() => {
+              selectedRef.current = true;
+              onInsert(variable.key);
+            }}
+          >
             <span className="min-w-0 wrap-anywhere">{variable.label}</span>
             <Text variant="caption" as="span" className="ms-auto min-w-0 wrap-anywhere font-mono">
               {`{{ ${variable.key} }}`}

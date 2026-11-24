@@ -33,7 +33,7 @@ export const emailTailwindConfig: TailwindConfig = {
   },
 };
 
-function emailButtonForeground(accent: string): string {
+export function emailButtonForeground(accent: string): string {
   const candidate = accentForeground(accent);
 
   if (contrastRatio(accent, candidate) >= MIN_BUTTON_CONTRAST) return candidate;

@@ -12,13 +12,19 @@ function errorMessage(error: FieldErrorValue): string | null {
   return isTextError(error) ? error : error.message || null;
 }
 
-export function FieldErrors({ errors }: { errors: ReadonlyArray<FieldErrorValue> }) {
+export function FieldErrors({
+  id,
+  errors,
+}: {
+  id?: string;
+  errors: ReadonlyArray<FieldErrorValue>;
+}) {
   const messages = [...new Set(errors.map(errorMessage).filter((message) => message !== null))];
 
   if (messages.length === 0) return null;
 
   return (
-    <FieldError match>
+    <FieldError match id={id}>
       {messages.map((message) => (
         <span key={message} className="block">
           {message}

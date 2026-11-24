@@ -1,8 +1,7 @@
-import { RateLimiter, MINUTE } from "@convex-dev/rate-limiter";
 import { countRegistrations } from "@/shared/seats";
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { components, internal } from "@/convex/_generated/api";
+import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, type QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
@@ -27,10 +26,9 @@ import { applyCampaignEvent } from "@/convex/communications/campaignDispatch";
 import { initialCampaignState } from "@/convex/communications/campaignState";
 
 const PROBLEM_COUNT_CAP = 100;
-
-const campaignTestSends = new RateLimiter(components.rateLimiter, {
-  campaignTestSend: { kind: "fixed window", rate: 5, period: 10 * MINUTE },
-});
+const TEST_SEND_LIMIT = 5;
+const TEST_SEND_WINDOW_MS = 10 * 60 * 1000;
+const TEST_SEND_PRUNE_BATCH = 10;
 
 async function getCampaignForEventWithMembership(
   ctx: QueryCtx & Pick<MemberContext, "org" | "can">,
@@ -67,7 +65,20 @@ export const listForEvent = memberQuery({
       .order("desc")
       .take(LIST_LIMIT + 1);
 
-    return cappedList(rows);
+    const capped = cappedList(rows);
+
+    return {
+      hasMore: capped.hasMore,
+      items: capped.items.map((campaign) => ({
+        _id: campaign._id,
+        _creationTime: campaign._creationTime,
+        subject: campaign.subject,
+        status: campaign.status,
+        recipientCount: campaign.recipientCount,
+        scheduledFor: campaign.scheduledFor,
+        sentAt: campaign.sentAt,
+      })),
+    };
   },
 });
 
@@ -89,6 +100,13 @@ export const getCampaign = memberQuery({
 
     if (!campaign) return null;
 
+    const bodyRow = await ctx.db
+      .query("emailCampaignBodies")
+      .withIndex("by_campaign", (q) => q.eq("campaignId", campaignId))
+      .unique();
+
+    if (!bodyRow) return null;
+
     const problemCounts = await Promise.all(
       PROBLEM_DELIVERY_STATUSES.map(async (status) => {
         const rows = await ctx.db
@@ -105,7 +123,7 @@ export const getCampaign = memberQuery({
     const problems = problemCounts.reduce((sum, count) => sum + count, 0);
 
     return {
-      campaign,
+      campaign: { ...campaign, body: bodyRow.body },
       problemCount: Math.min(problems, PROBLEM_COUNT_CAP),
       problemCountCapped: problems > PROBLEM_COUNT_CAP,
     };
@@ -203,7 +221,6 @@ export const createAndSend = zMemberMutation({
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: args.eventId,
       subject,
-      body,
       fields,
       status: initialCampaignState(isScheduled).kind,
       scheduledFor: isScheduled ? args.scheduledFor : undefined,
@@ -211,6 +228,12 @@ export const createAndSend = zMemberMutation({
       recipientCount: 0,
       batchesStarted: 0,
       updatedAt: now,
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      campaignId,
+      eventId: args.eventId,
+      body,
     });
 
     if (isScheduled && args.scheduledFor !== undefined) {
@@ -264,11 +287,25 @@ export const prepareTestSend = internalMutation({
       return { kind: "suppressed" as const, reason: suppression.reason };
     }
 
-    const limit = await campaignTestSends.limit(ctx, "campaignTestSend", { key: userId });
+    const now = Date.now();
+    const windowStart = now - TEST_SEND_WINDOW_MS;
 
-    if (!limit.ok) {
+    const recentSends = await ctx.db
+      .query("campaignTestSends")
+      .withIndex("by_user_and_sent_at", (q) => q.eq("userId", userId).gt("sentAt", windowStart))
+      .take(TEST_SEND_LIMIT);
+
+    if (recentSends.length >= TEST_SEND_LIMIT) {
       throw new ConvexError("You've sent too many test emails. Try again in a few minutes.");
     }
+
+    const expiredSends = await ctx.db
+      .query("campaignTestSends")
+      .withIndex("by_user_and_sent_at", (q) => q.eq("userId", userId).lte("sentAt", windowStart))
+      .take(TEST_SEND_PRUNE_BATCH);
+
+    await Promise.all(expiredSends.map((entry) => ctx.db.delete("campaignTestSends", entry._id)));
+    await ctx.db.insert("campaignTestSends", { userId, sentAt: now });
 
     const org = await ctx.db.get("organizations", orgId);
 

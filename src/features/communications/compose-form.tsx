@@ -272,36 +272,22 @@ function ComposeVariableMenu({
 }) {
   const selectedRef = useRef(false);
 
+  const button = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      className="text-muted-foreground"
+    />
+  );
+
   const trigger = inToolbar ? (
-    <ToolbarButton
-      render={
-        <MenuTrigger
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={label}
-              className="text-muted-foreground"
-            />
-          }
-        />
-      }
-    >
+    <ToolbarButton render={<MenuTrigger render={button} />}>
       <BracesIcon />
     </ToolbarButton>
   ) : (
-    <MenuTrigger
-      render={
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={label}
-          className="text-muted-foreground"
-        />
-      }
-    >
+    <MenuTrigger render={button}>
       <BracesIcon />
     </MenuTrigger>
   );

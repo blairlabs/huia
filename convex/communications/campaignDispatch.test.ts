@@ -1,5 +1,4 @@
 /// <reference types="vite/client" />
-import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
@@ -55,13 +54,18 @@ async function setUpCampaign(recipientCount: number) {
     const seededCampaignId = await ctx.db.insert("emailCampaigns", {
       eventId: seededEvent._id,
       subject: "Event update",
-      body: richTextDoc("Hello {{ name }}"),
       fields: [],
       status: "scheduled",
       createdByUserId: seededAdmin._id,
       recipientCount: 0,
       batchesStarted: 0,
       updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      campaignId: seededCampaignId,
+      eventId: seededEvent._id,
+      body: richTextDoc("Hello {{ name }}"),
     });
 
     return { event: seededEvent, campaignId: seededCampaignId, user: seededAdmin };
@@ -274,10 +278,31 @@ test("outbox status only moves forward", () => {
   }
 });
 
-test("prepareTestSend allows zero participants, enforces draft gate, checks suppressions, and rate limits", async () => {
-  vi.spyOn(Math, "random").mockReturnValue(0);
+test("listForEvent returns projected summary fields while getCampaign loads the stored body", async () => {
+  const { t, event, campaignId, user } = await setUpCampaign(0);
+
+  const list = await t
+    .withIdentity({ subject: user.subject })
+    .query(api.communications.campaigns.listForEvent, { eventId: event._id });
+
+  expect(list.items).toHaveLength(1);
+  expect(Object.keys(list.items[0] ?? {}).toSorted()).toEqual([
+    "_creationTime",
+    "_id",
+    "recipientCount",
+    "status",
+    "subject",
+  ]);
+
+  const detail = await t
+    .withIdentity({ subject: user.subject })
+    .query(api.communications.campaigns.getCampaign, { eventId: event._id, campaignId });
+
+  expect(detail?.campaign.body).toEqual(richTextDoc("Hello {{ name }}"));
+});
+
+test("prepareTestSend allows zero participants, enforces draft gate, checks suppressions, and enforces a rolling 10-minute cap", async () => {
   const t = convexTest(schema, modules);
-  registerRateLimiter(t);
 
   const fixture = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
@@ -311,7 +336,20 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
     }),
   ).rejects.toThrow("Publish the event before emailing participants");
 
-  for (let count = 0; count < 5; count += 1) {
+  const expectedReady = {
+    kind: "ready",
+    eventName: "Test Event",
+    contactEmail: null,
+    brand: {
+      name: "Test Organisation",
+      accentColor: "#0e7490",
+      iconUrl: null,
+      logoUrl: null,
+    },
+    fields: [{ key: "dietary", label: "Dietary requirements" }],
+  };
+
+  for (let count = 0; count < 3; count += 1) {
     const prepared = await t.mutation(internal.communications.campaigns.prepareTestSend, {
       eventId: fixture.activeEvent._id,
       orgId: fixture.org._id,
@@ -319,18 +357,20 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       toAddress: fixture.user.email,
     });
 
-    expect(prepared).toEqual({
-      kind: "ready",
-      eventName: "Test Event",
-      contactEmail: null,
-      brand: {
-        name: "Test Organisation",
-        accentColor: "#0e7490",
-        iconUrl: null,
-        logoUrl: null,
-      },
-      fields: [{ key: "dietary", label: "Dietary requirements" }],
+    expect(prepared).toEqual(expectedReady);
+  }
+
+  vi.advanceTimersByTime(6 * 60 * 1000);
+
+  for (let count = 0; count < 2; count += 1) {
+    const prepared = await t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
     });
+
+    expect(prepared).toEqual(expectedReady);
   }
 
   await expect(
@@ -342,7 +382,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
     }),
   ).rejects.toThrow("You've sent too many test emails");
 
-  vi.advanceTimersByTime(2 * 60 * 1000);
+  vi.advanceTimersByTime(3 * 60 * 1000 + 59 * 1000);
 
   await expect(
     t.mutation(internal.communications.campaigns.prepareTestSend, {
@@ -353,16 +393,41 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
     }),
   ).rejects.toThrow("You've sent too many test emails");
 
-  vi.advanceTimersByTime(8 * 60 * 1000);
+  vi.advanceTimersByTime(2000);
 
-  const afterWindow = await t.mutation(internal.communications.campaigns.prepareTestSend, {
-    eventId: fixture.activeEvent._id,
-    orgId: fixture.org._id,
-    userId: fixture.user._id,
-    toAddress: fixture.user.email,
-  });
+  for (let count = 0; count < 3; count += 1) {
+    const prepared = await t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    });
 
-  expect(afterWindow.kind).toBe("ready");
+    expect(prepared.kind).toBe("ready");
+  }
+
+  await expect(
+    t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    }),
+  ).rejects.toThrow("You've sent too many test emails");
+
+  vi.advanceTimersByTime(6 * 60 * 1000);
+
+  const afterSecondBatchExpired = await t.mutation(
+    internal.communications.campaigns.prepareTestSend,
+    {
+      eventId: fixture.activeEvent._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    },
+  );
+
+  expect(afterSecondBatchExpired.kind).toBe("ready");
 
   const campaigns = await t.run(async (ctx) => await ctx.db.query("emailCampaigns").collect());
   expect(campaigns).toHaveLength(0);
@@ -389,7 +454,6 @@ test("sendTest delivers a branded test email to the admin without writing campai
   vi.stubEnv("RESEND_API_KEY", "");
 
   const t = convexTest(schema, modules);
-  registerRateLimiter(t);
 
   const fixture = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
@@ -457,6 +521,43 @@ test("sendTest delivers a branded test email to the admin without writing campai
       }),
   ).rejects.toThrow("A message is required");
 
+  await expect(
+    t
+      .withIdentity({ subject: fixture.user.subject })
+      .action(api.communications.campaignSend.sendTest, {
+        eventId: fixture.event._id,
+        subject: "Hello {{ name }}",
+        body: { type: "doc", content: [{ type: "paragraph", text: "Hidden text" }] },
+      }),
+  ).rejects.toThrow("Message contains unsupported formatting");
+
+  let deepList: NonNullable<RichTextContent["content"]>[number] = {
+    type: "paragraph",
+    content: [{ type: "text", text: "Six levels" }],
+  };
+
+  for (let level = 0; level < 6; level += 1) {
+    deepList = {
+      type: "bulletList",
+      content: [
+        {
+          type: "listItem",
+          content: deepList.type === "paragraph" ? [deepList] : [{ type: "paragraph" }, deepList],
+        },
+      ],
+    };
+  }
+
+  const deepSent = await t
+    .withIdentity({ subject: fixture.user.subject })
+    .action(api.communications.campaignSend.sendTest, {
+      eventId: fixture.event._id,
+      subject: "Nested",
+      body: { type: "doc", content: [deepList] },
+    });
+
+  expect(deepSent).toEqual({ status: "sent", to: fixture.user.email });
+
   const sent = await t
     .withIdentity({ subject: fixture.user.subject })
     .action(api.communications.campaignSend.sendTest, {
@@ -475,15 +576,15 @@ test("sendTest delivers a branded test email to the admin without writing campai
     notifications: await ctx.db.query("notificationEmailDeliveries").collect(),
   }));
 
-  expect(sideEffects.outbox).toHaveLength(1);
-  expect(sideEffects.outbox[0]?.to).toContain(fixture.user.email);
-  expect(sideEffects.outbox[0]?.replyTo).toBe("team@huia.test");
-  expect(sideEffects.outbox[0]?.subject).toBe(`[Test] Hello ${fixture.user.name}`);
-  expect(sideEffects.outbox[0]?.html).toContain(fixture.user.name);
-  expect(sideEffects.outbox[0]?.html).toContain(fixture.user.email);
-  expect(sideEffects.outbox[0]?.html).toContain("[Dietary requirements]");
-  expect(sideEffects.outbox[0]?.html).toContain('href="https://huia.test/schedule"');
-  expect(sideEffects.outbox[0]?.html).toContain("rgb(14,116,144)");
+  expect(sideEffects.outbox).toHaveLength(2);
+  expect(sideEffects.outbox[1]?.to).toContain(fixture.user.email);
+  expect(sideEffects.outbox[1]?.replyTo).toBe("team@huia.test");
+  expect(sideEffects.outbox[1]?.subject).toBe(`[Test] Hello ${fixture.user.name}`);
+  expect(sideEffects.outbox[1]?.html).toContain(fixture.user.name);
+  expect(sideEffects.outbox[1]?.html).toContain(fixture.user.email);
+  expect(sideEffects.outbox[1]?.html).toContain("[Dietary requirements]");
+  expect(sideEffects.outbox[1]?.html).toContain('href="https://huia.test/schedule"');
+  expect(sideEffects.outbox[1]?.html).toContain("rgb(14,116,144)");
 
   expect(sideEffects.campaigns).toHaveLength(0);
   expect(sideEffects.deliveries).toHaveLength(0);
@@ -515,5 +616,5 @@ test("sendTest delivers a branded test email to the admin without writing campai
     async (ctx) => await ctx.db.query("devOutbox").collect(),
   );
 
-  expect(outboxAfterSuppressed).toHaveLength(1);
+  expect(outboxAfterSuppressed).toHaveLength(2);
 });

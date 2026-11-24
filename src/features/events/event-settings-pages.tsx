@@ -268,9 +268,10 @@ export function EventGeneralSettings({
       <SettingsSection title="Public page">
         <SettingsGroup>
           <EventImageUpload eventId={eventId} currentPreview={event.imagePreview} />
-          <SettingsRow label="Public content" control="block">
+          <SettingsRow label="Public content" labelId="event-public-content-label" control="block">
             <AutoSaveRichText
               value={event.description}
+              aria-labelledby="event-public-content-label"
               errorLabel="Could not save the public content"
               onSave={(content) =>
                 update({ eventId, description: richTextFieldSchema.parse(content) })

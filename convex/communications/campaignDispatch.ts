@@ -297,10 +297,18 @@ export const batchSendData = internalQuery({
   },
   handler: async (ctx, { campaignId, deliveryIds }) => {
     const campaign = await ctx.db.get("emailCampaigns", campaignId);
+
+    const bodyRow = campaign
+      ? await ctx.db
+          .query("emailCampaignBodies")
+          .withIndex("by_campaign", (q) => q.eq("campaignId", campaignId))
+          .unique()
+      : null;
+
     const event = campaign ? await ctx.db.get("events", campaign.eventId) : null;
     const org = event ? await ctx.db.get("organizations", event.orgId) : null;
 
-    if (!campaign || !event || !org) return null;
+    if (!campaign || !bodyRow || !event || !org) return null;
 
     const deliveries = await Promise.all(
       deliveryIds.map((deliveryId) => ctx.db.get("emailDeliveries", deliveryId)),
@@ -333,7 +341,7 @@ export const batchSendData = internalQuery({
 
     return {
       subject: campaign.subject,
-      body: campaign.body,
+      body: bodyRow.body,
       fields: campaign.fields,
       eventName: event.name,
       contactEmail: event.contactEmail ?? null,

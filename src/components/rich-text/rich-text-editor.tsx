@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
@@ -289,10 +290,15 @@ export function RichTextEditor({
     [editor],
   );
 
+  const handleExternalSync = useCallback(() => {
+    lastEmittedRef.current = undefined;
+  }, []);
+
   useTiptapContentSync(editor, value, {
     emitUpdate: false,
     lastEmittedRef,
     prepare: prepareEditorContent,
+    onExternalSync: handleExternalSync,
   });
 
   useEffect(() => {

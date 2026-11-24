@@ -252,6 +252,13 @@ export const cascadeDelete = internalMutation({
       }),
     );
 
+    const campaignBodies = await ctx.db
+      .query("emailCampaignBodies")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .take(DELETE_BATCH);
+
+    await Promise.all(campaignBodies.map((body) => ctx.db.delete("emailCampaignBodies", body._id)));
+
     const deliveries = await ctx.db
       .query("emailDeliveries")
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
@@ -272,6 +279,7 @@ export const cascadeDelete = internalMutation({
     if (
       regs.length === DELETE_BATCH ||
       campaigns.length === DELETE_BATCH ||
+      campaignBodies.length === DELETE_BATCH ||
       deliveries.length === DELETE_BATCH ||
       confirmationResends.length === DELETE_BATCH ||
       tickets.length === DELETE_BATCH ||

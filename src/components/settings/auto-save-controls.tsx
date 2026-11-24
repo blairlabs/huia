@@ -302,9 +302,11 @@ export function AutoSaveRichText({
   errorLabel,
   validate,
   disabled,
+  "aria-labelledby": ariaLabelledBy,
 }: FieldSaveOptions<JSONContent | undefined> & {
   value: JSONContent | undefined;
   disabled?: boolean;
+  "aria-labelledby"?: string;
 }) {
   const errorId = useId();
 
@@ -316,8 +318,15 @@ export function AutoSaveRichText({
   });
 
   return (
-    <div className="flex w-full flex-col gap-1.5" aria-describedby={error ? errorId : undefined}>
-      <RichTextEditor value={draft} onChange={change} disabled={disabled} />
+    <div className="flex w-full flex-col gap-1.5">
+      <RichTextEditor
+        value={draft}
+        onChange={change}
+        disabled={disabled}
+        invalid={Boolean(error)}
+        aria-labelledby={ariaLabelledBy}
+        aria-describedby={error ? errorId : undefined}
+      />
       <InlineFieldError id={errorId} message={error} />
     </div>
   );

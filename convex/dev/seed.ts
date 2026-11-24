@@ -293,10 +293,11 @@ async function insertCampaign(
 ) {
   const now = Date.now();
 
+  const body = richText(campaign.body);
+
   const base = {
     eventId: event._id,
     subject: campaign.subject,
-    body: richText(campaign.body),
     fields: fields.map(({ _id, key, label }) => ({ _id, key, label })),
     createdByUserId,
     updatedAt: now,
@@ -312,6 +313,8 @@ async function insertCampaign(
       recipientCount: 0,
       batchesStarted: 0,
     });
+
+    await ctx.db.insert("emailCampaignBodies", { campaignId, eventId: event._id, body });
 
     const dispatchFunctionId = await ctx.scheduler.runAt(
       scheduledFor,
@@ -331,6 +334,8 @@ async function insertCampaign(
     recipientCount: registrations.length,
     batchesStarted: 1,
   });
+
+  await ctx.db.insert("emailCampaignBodies", { campaignId, eventId: event._id, body });
 
   for (const [index, { registrationId, email }] of registrations.entries()) {
     const outcome = campaign.outcomes[index] ?? { status: "delivered" };

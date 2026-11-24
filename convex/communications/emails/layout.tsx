@@ -27,7 +27,7 @@ function BrandHeader({ brand }: { brand: EmailBrand }) {
           src={brand.logoUrl}
           alt={brand.name}
           height="36"
-          className="block max-h-9 w-auto max-w-full"
+          className="block h-auto max-h-9 w-auto max-w-full"
         />
       </Section>
     );

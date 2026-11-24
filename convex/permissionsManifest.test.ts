@@ -479,13 +479,18 @@ test("every member-gated and user-gated public Convex function enforces its mani
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: event._id,
       subject: "Hello",
-      body: richTextDoc("Body"),
       fields: [],
       status: "sent",
       createdByUserId: admin.user._id,
       recipientCount: 0,
       batchesStarted: 0,
       updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      campaignId,
+      eventId: event._id,
+      body: richTextDoc("Body"),
     });
 
     const notificationId = await ctx.db.insert("notifications", {

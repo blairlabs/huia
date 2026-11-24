@@ -245,6 +245,10 @@ function resendRetryDelayMs(response: Response, attempt: number): number {
 
   if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) return retryAfterSeconds * 1_000;
 
+  return resendBackoffMs(attempt);
+}
+
+function resendBackoffMs(attempt: number): number {
   return RESEND_RETRY_BASE_MS * 2 ** (attempt - 1);
 }
 
@@ -264,32 +268,45 @@ async function postEmailToResend(
   idempotencyKey: string,
 ): Promise<string> {
   for (let attempt = 1; ; attempt++) {
-    const response = await fetch(RESEND_EMAILS_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify(payload),
-    });
+    const isLastAttempt = attempt >= RESEND_SEND_ATTEMPTS;
+    let response: Response;
+
+    try {
+      response = await fetch(RESEND_EMAILS_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.RESEND_API_KEY}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch (error) {
+      if (isLastAttempt) throw error;
+
+      await waitBeforeResendRetry(resendBackoffMs(attempt));
+
+      continue;
+    }
 
     if (!response.ok) {
-      if (attempt >= RESEND_SEND_ATTEMPTS || !isRetryableResendStatus(response.status)) {
+      if (isLastAttempt || !isRetryableResendStatus(response.status)) {
         throw new Error(`Resend rejected the email (${response.status}): ${await response.text()}`);
       }
 
-      const delayMs = resendRetryDelayMs(response, attempt);
-
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, delayMs);
-      });
+      await waitBeforeResendRetry(resendRetryDelayMs(response, attempt));
 
       continue;
     }
 
     return resendSendResponse.parse(await response.json()).id;
   }
+}
+
+async function waitBeforeResendRetry(delayMs: number): Promise<void> {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, delayMs);
+  });
 }
 
 function base64FromText(text: string): string {

@@ -113,10 +113,11 @@ test("a suspended ticket's email has no calendar attachment", async () => {
   expect(await outboxAttachments(t)).toEqual([[]]);
 });
 
-test("Resend gets the .ics once, retries a rate limit, and the component tracks the send", async () => {
+test("Resend gets the .ics once, retries a network error and a rate limit, and the component tracks the send", async () => {
   vi.stubEnv("RESEND_API_KEY", "re_test");
   vi.useFakeTimers();
   fetchMock
+    .mockRejectedValueOnce(new TypeError("fetch failed"))
     .mockResolvedValueOnce(new Response("rate limited", { status: 429 }))
     .mockResolvedValueOnce(Response.json({ id: "re_123" }));
 
@@ -136,9 +137,9 @@ test("Resend gets the .ics once, retries a rate limit, and the component tracks 
   await expect(first).resolves.toEqual({ status: "sent" });
   await expect(sendConfirmation()).resolves.toEqual({ status: "sent" });
 
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
 
-  const [url, init] = fetchMock.mock.calls[1] ?? [];
+  const [url, init] = fetchMock.mock.calls[2] ?? [];
   const headers = new Headers(init?.headers);
   const body = resendRequestBody.parse(await new Response(init?.body).json());
 

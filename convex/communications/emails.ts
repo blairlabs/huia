@@ -20,7 +20,14 @@ import {
 import { waitlistEmailReason } from "@/convex/lib/waitlistEmails";
 import { confirmationResendAudit } from "@/convex/lib/confirmationResends";
 import { isEmailConfigured, sendEmail, sendEmailWithAttachments } from "@/convex/lib/resend";
-import { ICS_CONTENT_TYPE, icsFilename, ticketCalendarIcs } from "@/shared/event-ics";
+import {
+  buildEventIcs,
+  eventCalendarDetails,
+  ICS_CONTENT_TYPE,
+  icsFilename,
+  ticketCalendarUid,
+} from "@/shared/event-ics";
+import { eventCalendarLinks } from "@/shared/event-calendar-links";
 
 export async function sendConfirmationEmail(
   ctx: ActionCtx,
@@ -43,13 +50,12 @@ export async function sendConfirmationEmail(
   const appUrl = findAppUrl() ?? "";
   const ticketUrl = `${appUrl}/t/${accessToken}`;
 
-  const calendarIcs = data.restriction
+  const calendar = data.restriction
     ? null
-    : ticketCalendarIcs({
-        accessToken,
-        ticketUrl,
+    : eventCalendarDetails({
         event: data.calendarEvent,
         timeZone: data.timeZone,
+        description: ticketUrl,
       });
 
   const message = data.restriction
@@ -62,6 +68,7 @@ export async function sendConfirmationEmail(
           brand: data.brand,
           refundPolicyUrl: data.refundPolicyUrl,
           ticketUrl,
+          calendarLinks: calendar && eventCalendarLinks(calendar),
         }),
       };
 
@@ -76,13 +83,13 @@ export async function sendConfirmationEmail(
         ? { purpose: "confirmation-resend", ...resend }
         : { purpose: "confirmation", ticketId: data.ticketId },
     },
-    calendarIcs === null
+    calendar === null
       ? []
       : [
           {
             filename: icsFilename(data.eventName),
             contentType: ICS_CONTENT_TYPE,
-            text: calendarIcs,
+            text: buildEventIcs({ uid: ticketCalendarUid(accessToken), ...calendar }),
           },
         ],
   );

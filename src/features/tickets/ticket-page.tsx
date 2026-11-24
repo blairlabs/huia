@@ -29,7 +29,8 @@ import { PublicBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicCoverLayout } from "@/components/public/public-cover-layout";
 import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatDateTime, formatEventDates } from "@/lib/format";
-import { AddToCalendarButton } from "@/features/tickets/add-to-calendar-button";
+import { AddToCalendarMenu } from "@/components/add-to-calendar-menu";
+import { ticketCalendarUid } from "@/shared/event-ics";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   CHECK_IN_SCAN_MS,
@@ -305,8 +306,10 @@ function TicketView({ token, data }: { token: string; data: TicketData }) {
           </div>
 
           <Row gap={2} className="public-enter justify-end [--enter-delay:60ms]">
-            <AddToCalendarButton
-              accessToken={token}
+            <AddToCalendarMenu
+              uid={ticketCalendarUid(token)}
+              icsPath={`/t/${token}`}
+              linkPath={event.slug === null ? null : `/events/${event.slug}`}
               event={event}
               timeZone={org.timeZone}
               className="flex-1"

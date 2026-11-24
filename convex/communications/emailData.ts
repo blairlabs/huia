@@ -3,6 +3,7 @@ import { internalQuery } from "@/convex/_generated/server";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { canEmailWaitlist } from "@/convex/lib/waitlistEmails";
 import { eventSchedule } from "@/shared/event-schedule";
+import { isPublicEventStatus } from "@/shared/event-status";
 
 export const confirmationData = internalQuery({
   args: { accessToken: v.string() },
@@ -30,6 +31,7 @@ export const confirmationData = internalQuery({
       attendeeEmail: registration.attendeeEmail,
       eventName: event.name,
       calendarEvent: { ...eventSchedule(event), name: event.name, location: event.location },
+      publicEventSlug: isPublicEventStatus(event.status) ? event.slug : null,
       timeZone: org.timeZone,
       contactEmail: event.contactEmail ?? null,
       brand: await emailBrandFor(ctx, org),

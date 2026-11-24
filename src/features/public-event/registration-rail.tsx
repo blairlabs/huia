@@ -9,6 +9,8 @@ import { Card, CardPanel } from "@/components/ui/card";
 import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
 import { formatEventDates } from "@/lib/format";
 import { formatTicketPrice } from "@/shared/money";
+import { eventCalendarUid } from "@/shared/event-ics";
+import { AddToCalendarMenu } from "@/components/add-to-calendar-menu";
 import { RegistrationForm } from "@/features/registration/registration-form";
 import { WaitlistForm } from "@/features/public-event/waitlist-form";
 import type { PublicEventAvailability } from "@/features/public-event/public-event";
@@ -164,6 +166,17 @@ export function RegistrationRail({
                   {event.location}
                 </IconText>
               ) : null}
+              {availability.kind === "preview" ? null : (
+                <AddToCalendarMenu
+                  uid={eventCalendarUid(event._id)}
+                  icsPath={`/events/${eventSlug}`}
+                  linkPath={`/events/${eventSlug}`}
+                  event={event}
+                  timeZone={org.timeZone}
+                  variant="row"
+                  className="self-start"
+                />
+              )}
             </Stack>
 
             <RailAction

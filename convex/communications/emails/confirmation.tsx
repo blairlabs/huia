@@ -1,5 +1,6 @@
-import { render } from "react-email";
+import { Link, render, Text } from "react-email";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
+import type { EventCalendarLinks } from "@/shared/event-calendar-links";
 import {
   EmailLayout,
   FooterText,
@@ -14,6 +15,21 @@ interface ConfirmationEmailProps {
   brand: EmailBrand;
   refundPolicyUrl: string | null;
   ticketUrl: string;
+  calendarLinks: EventCalendarLinks | null;
+}
+
+function CalendarLinks({ links }: { links: EventCalendarLinks }) {
+  return (
+    <Text className="m-0 mt-4 text-sm text-muted-foreground">
+      Add to calendar:{" "}
+      <Link href={links.google} className="text-foreground underline">
+        Google Calendar
+      </Link>{" "}
+      <Link href={links.outlook} className="text-foreground underline">
+        Outlook
+      </Link>
+    </Text>
+  );
 }
 
 function ConfirmationEmail({
@@ -22,6 +38,7 @@ function ConfirmationEmail({
   brand,
   refundPolicyUrl,
   ticketUrl,
+  calendarLinks,
 }: ConfirmationEmailProps) {
   return (
     <EmailLayout
@@ -42,6 +59,7 @@ function ConfirmationEmail({
         is ready — open it to see your QR code for check-in on the day.
       </Paragraph>
       <PrimaryButton href={ticketUrl}>View your ticket</PrimaryButton>
+      {calendarLinks ? <CalendarLinks links={calendarLinks} /> : null}
     </EmailLayout>
   );
 }

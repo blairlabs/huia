@@ -52,11 +52,33 @@ test("the confirmation email links its button and fallback to the ticket", async
     brand: BRAND,
     refundPolicyUrl: "https://huia.test/refunds",
     ticketUrl,
+    calendarLinks: null,
   });
 
   expectSharedShell(html);
   expectButtonWithFallbackLink(html, ticketUrl);
   expect(html).toContain('href="https://huia.test/refunds"');
+  expect(html).not.toContain("Google Calendar");
+});
+
+test("the confirmation email links a dated ticket to Google Calendar and Outlook", async () => {
+  const html = await renderConfirmationEmail({
+    attendeeName: "Ada",
+    eventName: "Test Event",
+    brand: BRAND,
+    refundPolicyUrl: null,
+    ticketUrl: "https://huia.test/t/token",
+    calendarLinks: {
+      google: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      outlook:
+        "https://outlook.live.com/calendar/0/deeplink/compose?path=%2Fcalendar%2Faction%2Fcompose&rru=addevent",
+    },
+  });
+
+  expect(html).toContain('href="https://calendar.google.com/calendar/render?action=TEMPLATE"');
+  expect(html).toContain(
+    'href="https://outlook.live.com/calendar/0/deeplink/compose?path=%2Fcalendar%2Faction%2Fcompose&amp;rru=addevent"',
+  );
 });
 
 test("the waitlist open email links its fallback instead of printing the URL", async () => {
@@ -254,6 +276,7 @@ test("accent colour sets the top bar and button contrast text", async () => {
     brand: { name: "Teal Club", accentColor: "#0e7490" },
     refundPolicyUrl: null,
     ticketUrl: "https://huia.test/t/token",
+    calendarLinks: null,
   });
 
   expectSharedShell(darkAccentHtml, "#0e7490");
@@ -265,6 +288,7 @@ test("accent colour sets the top bar and button contrast text", async () => {
     brand: { name: "Sun Club", accentColor: "#facc15" },
     refundPolicyUrl: null,
     ticketUrl: "https://huia.test/t/token",
+    calendarLinks: null,
   });
 
   expectSharedShell(lightAccentHtml, "#facc15");
@@ -276,6 +300,7 @@ test("accent colour sets the top bar and button contrast text", async () => {
     brand: { name: "Midtone Club", accentColor: "#7a7a7a" },
     refundPolicyUrl: null,
     ticketUrl: "https://huia.test/t/token",
+    calendarLinks: null,
   });
 
   expectSharedShell(midToneAccentHtml, "#7a7a7a");

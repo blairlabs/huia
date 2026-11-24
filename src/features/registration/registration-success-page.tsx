@@ -23,7 +23,8 @@ import {
   type SettledPaymentOutcome,
 } from "@/features/registration/payment-result";
 import { publicEventQuery, type PublicEvent } from "@/features/public-event/use-public-event";
-import { AddToCalendarButton } from "@/features/tickets/add-to-calendar-button";
+import { AddToCalendarMenu } from "@/components/add-to-calendar-menu";
+import { ticketCalendarUid } from "@/shared/event-ics";
 
 function StatusHeading({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -138,8 +139,10 @@ function PaymentStatusActions({
           View your ticket
         </Button>
         {data ? (
-          <AddToCalendarButton
-            accessToken={outcome.accessToken}
+          <AddToCalendarMenu
+            uid={ticketCalendarUid(outcome.accessToken)}
+            icsPath={`/t/${outcome.accessToken}`}
+            linkPath={`/events/${eventSlug}`}
             event={data.event}
             timeZone={data.org.timeZone}
             variant="outline"

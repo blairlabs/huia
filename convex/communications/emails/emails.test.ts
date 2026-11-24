@@ -70,12 +70,15 @@ test("the confirmation email links a dated ticket to Google Calendar and Outlook
     ticketUrl: "https://huia.test/t/token",
     calendarLinks: {
       google: "https://calendar.google.com/calendar/render?action=TEMPLATE",
-      outlook: "https://outlook.live.com/calendar/0/action/compose?rru=addevent",
+      outlook:
+        "https://outlook.live.com/calendar/0/deeplink/compose?path=%2Fcalendar%2Faction%2Fcompose&rru=addevent",
     },
   });
 
   expect(html).toContain('href="https://calendar.google.com/calendar/render?action=TEMPLATE"');
-  expect(html).toContain('href="https://outlook.live.com/calendar/0/action/compose?rru=addevent"');
+  expect(html).toContain(
+    'href="https://outlook.live.com/calendar/0/deeplink/compose?path=%2Fcalendar%2Faction%2Fcompose&amp;rru=addevent"',
+  );
 });
 
 test("the waitlist open email links its fallback instead of printing the URL", async () => {

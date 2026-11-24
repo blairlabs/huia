@@ -132,7 +132,7 @@ export function eventCalendarDetails({
 }: {
   event: CalendarEvent;
   timeZone: string;
-  description: string;
+  description: string | undefined;
 }): EventCalendarDetails | null {
   const { startDate } = event;
 

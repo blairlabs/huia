@@ -23,20 +23,21 @@ type AddToCalendarProps = {
   uid: string;
   event: CalendarEvent;
   timeZone: string;
-  path: string;
+  icsPath: string;
+  linkPath: string | null;
 };
 
-function AddToCalendarItems({ uid, event, timeZone, path }: AddToCalendarProps) {
-  function calendarDetails(): EventCalendarDetails | null {
+function AddToCalendarItems({ uid, event, timeZone, icsPath, linkPath }: AddToCalendarProps) {
+  function calendarDetails(path: string | null): EventCalendarDetails | null {
     return eventCalendarDetails({
       event,
       timeZone,
-      description: new URL(path, window.location.origin).href,
+      description: path === null ? undefined : new URL(path, window.location.origin).href,
     });
   }
 
   function downloadIcs() {
-    const details = calendarDetails();
+    const details = calendarDetails(icsPath);
 
     if (details === null) return;
 
@@ -47,7 +48,7 @@ function AddToCalendarItems({ uid, event, timeZone, path }: AddToCalendarProps) 
   }
 
   function openCalendar(service: keyof EventCalendarLinks) {
-    const details = calendarDetails();
+    const details = calendarDetails(linkPath);
 
     if (details === null) return;
 

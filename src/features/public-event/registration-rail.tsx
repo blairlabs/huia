@@ -169,7 +169,8 @@ export function RegistrationRail({
               {availability.kind === "preview" ? null : (
                 <AddToCalendarMenu
                   uid={eventCalendarUid(event._id)}
-                  path={`/events/${eventSlug}`}
+                  icsPath={`/events/${eventSlug}`}
+                  linkPath={`/events/${eventSlug}`}
                   event={event}
                   timeZone={org.timeZone}
                   variant="row"

@@ -308,7 +308,8 @@ function TicketView({ token, data }: { token: string; data: TicketData }) {
           <Row gap={2} className="public-enter justify-end [--enter-delay:60ms]">
             <AddToCalendarMenu
               uid={ticketCalendarUid(token)}
-              path={`/t/${token}`}
+              icsPath={`/t/${token}`}
+              linkPath={event.slug === null ? null : `/events/${event.slug}`}
               event={event}
               timeZone={org.timeZone}
               className="flex-1"

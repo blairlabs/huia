@@ -141,7 +141,8 @@ function PaymentStatusActions({
         {data ? (
           <AddToCalendarMenu
             uid={ticketCalendarUid(outcome.accessToken)}
-            path={`/t/${outcome.accessToken}`}
+            icsPath={`/t/${outcome.accessToken}`}
+            linkPath={`/events/${eventSlug}`}
             event={data.event}
             timeZone={data.org.timeZone}
             variant="outline"

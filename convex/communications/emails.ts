@@ -68,7 +68,15 @@ export async function sendConfirmationEmail(
           brand: data.brand,
           refundPolicyUrl: data.refundPolicyUrl,
           ticketUrl,
-          calendarLinks: calendar && eventCalendarLinks(calendar),
+          calendarLinks:
+            calendar &&
+            eventCalendarLinks({
+              ...calendar,
+              description:
+                data.publicEventSlug === null
+                  ? undefined
+                  : `${appUrl}/events/${data.publicEventSlug}`,
+            }),
         }),
       };
 

@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { emailAttachment } from "@/convex/lib/emailAttachment";
 
 export const devTables = {
   devOutbox: defineTable({
@@ -8,6 +9,7 @@ export const devTables = {
     replyTo: v.optional(v.string()),
     subject: v.string(),
     html: v.string(),
+    attachments: v.optional(v.array(emailAttachment)),
     idempotencyKey: v.string(),
     status: v.union(
       v.literal("queued"),

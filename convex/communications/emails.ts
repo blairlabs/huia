@@ -19,7 +19,8 @@ import {
 } from "@/convex/communications/emails/waitlistOpen";
 import { waitlistEmailReason } from "@/convex/lib/waitlistEmails";
 import { confirmationResendAudit } from "@/convex/lib/confirmationResends";
-import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
+import { isEmailConfigured, sendEmail, sendEmailWithAttachments } from "@/convex/lib/resend";
+import { ICS_CONTENT_TYPE, icsFilename, ticketCalendarIcs } from "@/shared/event-ics";
 
 export async function sendConfirmationEmail(
   ctx: ActionCtx,
@@ -42,6 +43,15 @@ export async function sendConfirmationEmail(
   const appUrl = findAppUrl() ?? "";
   const ticketUrl = `${appUrl}/t/${accessToken}`;
 
+  const calendarIcs = data.restriction
+    ? null
+    : ticketCalendarIcs({
+        accessToken,
+        ticketUrl,
+        event: data.calendarEvent,
+        timeZone: data.timeZone,
+      });
+
   const message = data.restriction
     ? await renderTicketValidityEmail({ ...data, status: data.restriction, ticketUrl })
     : {
@@ -55,27 +65,31 @@ export async function sendConfirmationEmail(
         }),
       };
 
-  if (audit && resend) {
-    return await ctx.runMutation(internal.lib.confirmationResends.queueMemberResend, {
-      audit,
-      resend,
+  const sent = await sendEmailWithAttachments(
+    ctx,
+    {
       to: data.attendeeEmail,
       replyTo: data.contactEmail,
-      ...message,
-    });
-  }
-
-  const sent = await sendEmail(ctx, {
-    to: data.attendeeEmail,
-    replyTo: data.contactEmail,
-    subject: message.subject,
-    html: message.html,
-    seed: resend
-      ? { purpose: "confirmation-resend", ...resend }
-      : { purpose: "confirmation", ticketId: data.ticketId },
-  });
+      subject: message.subject,
+      html: message.html,
+      seed: resend
+        ? { purpose: "confirmation-resend", ...resend }
+        : { purpose: "confirmation", ticketId: data.ticketId },
+    },
+    calendarIcs === null
+      ? []
+      : [
+          {
+            filename: icsFilename(data.eventName),
+            contentType: ICS_CONTENT_TYPE,
+            text: calendarIcs,
+          },
+        ],
+  );
 
   if ("suppressed" in sent) return { status: "suppressed", reason: sent.suppressed };
+
+  if (audit) await ctx.runMutation(internal.lib.confirmationResends.recordMemberResend, { audit });
 
   return { status: "sent" };
 }

@@ -87,6 +87,11 @@ export const communicationTables = {
     .index("by_resend_email_id", ["resendEmailId"])
     .index("by_dev_outbox_id", ["devOutboxId"]),
 
+  manualEmails: defineTable({
+    idempotencyKey: v.string(),
+    resendEmailId: vEmailId,
+  }).index("by_idempotency_key", ["idempotencyKey"]),
+
   emailSuppressions: defineTable({
     address: v.string(),
     reason: emailSuppressionReason,

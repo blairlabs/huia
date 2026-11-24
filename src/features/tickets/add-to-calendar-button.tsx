@@ -1,9 +1,12 @@
 import { CalendarPlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { EventSchedule } from "@/shared/event-schedule";
-import { buildEventIcs, downloadIcs, icsFilename } from "@/features/tickets/ics";
-
-type CalendarEvent = EventSchedule & { name: string; location?: string };
+import { downloadBlob } from "@/lib/download";
+import {
+  ICS_CONTENT_TYPE,
+  icsFilename,
+  ticketCalendarIcs,
+  type TicketCalendarEvent,
+} from "@/shared/event-ics";
 
 export function AddToCalendarButton({
   accessToken,
@@ -13,28 +16,24 @@ export function AddToCalendarButton({
   className,
 }: {
   accessToken: string;
-  event: CalendarEvent;
+  event: TicketCalendarEvent;
   timeZone: string;
   variant?: "default" | "outline";
   className?: string;
 }) {
-  const { startDate } = event;
-
-  if (startDate == null) return null;
+  if (event.startDate == null) return null;
 
   function handleClick() {
-    if (startDate == null) return;
-
-    const ics = buildEventIcs({
-      uid: `ticket-${accessToken}@huia.app`,
-      title: event.name,
-      schedule: { ...event, startDate },
+    const ics = ticketCalendarIcs({
+      accessToken,
+      ticketUrl: new URL(`/t/${accessToken}`, window.location.origin).href,
+      event,
       timeZone,
-      location: event.location,
-      description: new URL(`/t/${accessToken}`, window.location.origin).href,
     });
 
-    downloadIcs(ics, icsFilename(event.name));
+    if (ics === null) return;
+
+    downloadBlob(new Blob([ics], { type: ICS_CONTENT_TYPE }), icsFilename(event.name));
   }
 
   return (

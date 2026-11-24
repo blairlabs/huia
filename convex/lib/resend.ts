@@ -1,8 +1,10 @@
 import { Resend, type EmailId, type EmailStatus } from "@convex-dev/resend";
+import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env } from "@/convex/_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import type { EmailAttachment } from "@/convex/lib/emailAttachment";
 import { emailIdempotencyKey, type EmailSendSeed } from "@/convex/lib/emailSendSeed";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
@@ -75,15 +77,17 @@ export type EmailHandle = { resendEmailId: EmailId } | { devOutboxId: Id<"devOut
 
 export type SendEmailResult = EmailHandle | { suppressed: EmailSuppressionReason };
 
-export async function sendEmail(
+type PreparedEmail = {
+  transport: EmailTransport;
+  from: string;
+  recipient: string;
+  idempotencyKey: string;
+};
+
+async function prepareEmail(
   ctx: MutationCtx | ActionCtx,
   email: OutgoingEmail,
-): Promise<SendEmailResult> {
-  const from = getEmailFromAddress();
-  const transport = emailTransport();
-  const idempotencyKey = emailIdempotencyKey(email.seed);
-  const recipient = formatRecipient(email.toName, email.to);
-
+): Promise<PreparedEmail | { suppressed: EmailSuppressionReason }> {
   const suppression: Doc<"emailSuppressions"> | null = await ctx.runQuery(
     internal.lib.emailSuppressions.find,
     { recipient: email.to },
@@ -91,34 +95,207 @@ export async function sendEmail(
 
   if (suppression) return { suppressed: suppression.reason };
 
-  switch (transport) {
+  const transport = emailTransport();
+
+  if (transport === null) throw new Error("Email delivery is not configured");
+
+  return {
+    transport,
+    from: getEmailFromAddress(),
+    recipient: formatRecipient(email.toName, email.to),
+    idempotencyKey: emailIdempotencyKey(email.seed),
+  };
+}
+
+async function captureInDevOutbox(
+  ctx: MutationCtx | ActionCtx,
+  prepared: PreparedEmail,
+  email: OutgoingEmail,
+  attachments?: EmailAttachment[],
+): Promise<EmailHandle> {
+  return {
+    devOutboxId: await ctx.runMutation(internal.dev.outbox.capture, {
+      from: prepared.from,
+      to: prepared.recipient,
+      replyTo: email.replyTo ?? undefined,
+      subject: email.subject,
+      html: email.html,
+      attachments,
+      idempotencyKey: prepared.idempotencyKey,
+    }),
+  };
+}
+
+export async function sendEmail(
+  ctx: MutationCtx | ActionCtx,
+  email: OutgoingEmail,
+): Promise<SendEmailResult> {
+  const prepared = await prepareEmail(ctx, email);
+
+  if ("suppressed" in prepared) return prepared;
+
+  switch (prepared.transport) {
     case "resend":
       return {
         resendEmailId: await resend.sendEmail(ctx, {
-          from,
-          to: recipient,
+          from: prepared.from,
+          to: prepared.recipient,
           replyTo: email.replyTo ? [email.replyTo] : undefined,
           subject: email.subject,
           html: email.html,
-          idempotencyKey,
+          idempotencyKey: prepared.idempotencyKey,
         }),
       };
     case "devOutbox":
-      return {
-        devOutboxId: await ctx.runMutation(internal.dev.outbox.capture, {
-          from,
-          to: recipient,
-          replyTo: email.replyTo ?? undefined,
-          subject: email.subject,
-          html: email.html,
-          idempotencyKey,
-        }),
-      };
-    case null:
-      throw new Error("Email delivery is not configured");
+      return await captureInDevOutbox(ctx, prepared, email);
     default: {
-      const unknown: never = transport;
+      const unknown: never = prepared.transport;
       throw new Error(`Unknown email transport: ${String(unknown)}`);
     }
   }
+}
+
+export async function sendEmailWithAttachments(
+  ctx: ActionCtx,
+  email: OutgoingEmail,
+  attachments: EmailAttachment[],
+): Promise<SendEmailResult> {
+  if (attachments.length === 0) return await sendEmail(ctx, email);
+
+  const prepared = await prepareEmail(ctx, email);
+
+  if ("suppressed" in prepared) return prepared;
+
+  switch (prepared.transport) {
+    case "resend":
+      return { resendEmailId: await sendManualEmail(ctx, prepared, email, attachments) };
+    case "devOutbox":
+      return await captureInDevOutbox(ctx, prepared, email, attachments);
+    default: {
+      const unknown: never = prepared.transport;
+      throw new Error(`Unknown email transport: ${String(unknown)}`);
+    }
+  }
+}
+
+async function sendManualEmail(
+  ctx: ActionCtx,
+  prepared: PreparedEmail,
+  email: OutgoingEmail,
+  attachments: EmailAttachment[],
+): Promise<EmailId> {
+  const replyTo = email.replyTo ? [email.replyTo] : undefined;
+
+  const claim = await ctx.runMutation(internal.lib.manualEmails.claim, {
+    idempotencyKey: prepared.idempotencyKey,
+    from: prepared.from,
+    to: prepared.recipient,
+    replyTo,
+    subject: email.subject,
+  });
+
+  if (!claim.needsSend) return claim.resendEmailId;
+
+  try {
+    const resendId = await postEmailToResend(
+      {
+        from: prepared.from,
+        to: [prepared.recipient],
+        reply_to: replyTo,
+        subject: email.subject,
+        html: email.html,
+        attachments: attachments.map((attachment) => ({
+          filename: attachment.filename,
+          content_type: attachment.contentType,
+          content: base64FromText(attachment.text),
+        })),
+      },
+      prepared.idempotencyKey,
+    );
+
+    await ctx.runMutation(components.resend.lib.updateManualEmail, {
+      emailId: claim.resendEmailId,
+      status: "sent",
+      resendId,
+    });
+  } catch (error) {
+    await ctx.runMutation(components.resend.lib.updateManualEmail, {
+      emailId: claim.resendEmailId,
+      status: "failed",
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+
+  return claim.resendEmailId;
+}
+
+const RESEND_EMAILS_URL = "https://api.resend.com/emails";
+
+const RESEND_SEND_ATTEMPTS = 4;
+
+const RESEND_RETRY_BASE_MS = 1_000;
+
+function isRetryableResendStatus(status: number): boolean {
+  return status === 409 || status === 429 || status >= 500;
+}
+
+function resendRetryDelayMs(response: Response, attempt: number): number {
+  const retryAfterSeconds = Number(response.headers.get("retry-after"));
+
+  if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) return retryAfterSeconds * 1_000;
+
+  return RESEND_RETRY_BASE_MS * 2 ** (attempt - 1);
+}
+
+type ResendEmailPayload = {
+  from: string;
+  to: string[];
+  reply_to?: string[];
+  subject: string;
+  html: string;
+  attachments: { filename: string; content_type: string; content: string }[];
+};
+
+const resendSendResponse = z.object({ id: z.string() });
+
+async function postEmailToResend(
+  payload: ResendEmailPayload,
+  idempotencyKey: string,
+): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(RESEND_EMAILS_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      if (attempt >= RESEND_SEND_ATTEMPTS || !isRetryableResendStatus(response.status)) {
+        throw new Error(`Resend rejected the email (${response.status}): ${await response.text()}`);
+      }
+
+      const delayMs = resendRetryDelayMs(response, attempt);
+
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, delayMs);
+      });
+
+      continue;
+    }
+
+    return resendSendResponse.parse(await response.json()).id;
+  }
+}
+
+function base64FromText(text: string): string {
+  let binary = "";
+
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCodePoint(byte);
+
+  return btoa(binary);
 }

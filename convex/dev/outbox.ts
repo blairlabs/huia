@@ -5,6 +5,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, type MutationCtx } from "@/convex/_generated/server";
 import { recordEmailEvent } from "@/convex/communications/campaignDispatch";
 import { deleteTableBatch } from "@/convex/lib/batch";
+import { emailAttachment } from "@/convex/lib/emailAttachment";
 import { localDevMutation, localDevQuery } from "@/convex/lib/functions";
 import { assertLocalDeployment } from "@/convex/lib/localMode";
 import { defineStatusMachine } from "@/shared/status-machine";
@@ -106,6 +107,7 @@ export const capture = internalMutation({
     replyTo: v.optional(v.string()),
     subject: v.string(),
     html: v.string(),
+    attachments: v.optional(v.array(emailAttachment)),
     idempotencyKey: v.string(),
   },
   handler: async (ctx, args) => {

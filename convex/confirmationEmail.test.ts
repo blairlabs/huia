@@ -1,0 +1,163 @@
+/// <reference types="vite/client" />
+import { register as registerResend } from "@convex-dev/resend/test";
+import { convexTest } from "convex-test";
+import { z } from "zod";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { components, internal } from "@/convex/_generated/api";
+import type { Doc } from "@/convex/_generated/dataModel";
+import schema from "@/convex/schema";
+import { insertEvent, insertOrganization, insertRegistration } from "@/convex/test/huiaFixtures";
+
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+const NOV_18 = Date.UTC(2026, 10, 18);
+
+const fetchMock = vi.fn<typeof fetch>();
+
+const resendRequestBody = z.object({
+  attachments: z.array(
+    z.object({ filename: z.string(), content_type: z.string(), content: z.string() }),
+  ),
+});
+
+beforeEach(() => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  fetchMock.mockReset();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+async function setUp(event: Partial<Doc<"events">> = {}) {
+  const t = convexTest(schema, modules);
+  registerResend(t);
+
+  const { ticket } = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const inserted = await insertEvent(ctx, { orgId: organization._id });
+    await ctx.db.patch("events", inserted._id, { name: "Spring Gala", ...event });
+    const updated = await ctx.db.get("events", inserted._id);
+
+    if (!updated) throw new Error("Event fixture is missing");
+
+    return await insertRegistration(ctx, { event: updated, email: "ana@example.com" });
+  });
+
+  const sendConfirmation = () =>
+    t.action(internal.communications.emails.sendConfirmation, {
+      accessToken: ticket.accessToken,
+    });
+
+  return { t, ticket, sendConfirmation };
+}
+
+async function outboxAttachments(t: Awaited<ReturnType<typeof setUp>>["t"]) {
+  const emails = await t.run(async (ctx) => await ctx.db.query("devOutbox").take(5));
+
+  return emails.map((email) => email.attachments ?? []);
+}
+
+test("a confirmation for a dated event attaches the event's .ics", async () => {
+  const { t, ticket, sendConfirmation } = await setUp({
+    startDate: NOV_18,
+    location: "Town Hall",
+  });
+
+  await sendConfirmation();
+
+  const [attachments] = await outboxAttachments(t);
+
+  expect(attachments).toEqual([
+    expect.objectContaining({
+      filename: "spring-gala.ics",
+      contentType: "text/calendar; charset=utf-8",
+    }),
+  ]);
+
+  const lines = attachments?.[0]?.text.split("\r\n");
+
+  expect(lines).toContain("DTSTART;VALUE=DATE:20261118");
+  expect(lines).toContain("LOCATION:Town Hall");
+  expect(lines).toContain(`UID:ticket-${ticket.accessToken}@huia.app`);
+});
+
+test("a confirmation for an undated event has no attachment", async () => {
+  const { t, sendConfirmation } = await setUp();
+
+  await sendConfirmation();
+
+  expect(await outboxAttachments(t)).toEqual([[]]);
+});
+
+test("a suspended ticket's email has no calendar attachment", async () => {
+  const { t, ticket, sendConfirmation } = await setUp({ startDate: NOV_18 });
+
+  await t.run(async (ctx) => {
+    const disputeId = await ctx.db.insert("paymentDisputes", {
+      stripeDisputeId: "dp_test_1",
+      status: "needs_response",
+      amountCents: 2500,
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.patch("tickets", ticket._id, { restriction: { kind: "suspended", disputeId } });
+  });
+
+  await sendConfirmation();
+
+  expect(await outboxAttachments(t)).toEqual([[]]);
+});
+
+test("Resend gets the .ics once, retries a rate limit, and the component tracks the send", async () => {
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.useFakeTimers();
+  fetchMock
+    .mockResolvedValueOnce(new Response("rate limited", { status: 429 }))
+    .mockResolvedValueOnce(Response.json({ id: "re_123" }));
+
+  const { t, sendConfirmation } = await setUp({ startDate: NOV_18 });
+
+  const first = sendConfirmation();
+  const progress = { settled: false };
+
+  const markSettled = () => {
+    progress.settled = true;
+  };
+
+  void first.then(markSettled, markSettled);
+
+  while (!progress.settled) await vi.advanceTimersByTimeAsync(500);
+
+  await expect(first).resolves.toEqual({ status: "sent" });
+  await expect(sendConfirmation()).resolves.toEqual({ status: "sent" });
+
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  const [url, init] = fetchMock.mock.calls[1] ?? [];
+  const headers = new Headers(init?.headers);
+  const body = resendRequestBody.parse(await new Response(init?.body).json());
+
+  expect(url).toBe("https://api.resend.com/emails");
+  expect(headers.get("Idempotency-Key")).toBe(
+    new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("Idempotency-Key"),
+  );
+  expect(body.attachments).toEqual([
+    expect.objectContaining({
+      filename: "spring-gala.ics",
+      content_type: "text/calendar; charset=utf-8",
+    }),
+  ]);
+  expect(atob(body.attachments[0]?.content ?? "")).toContain("DTSTART;VALUE=DATE:20261118");
+
+  const claims = await t.run(async (ctx) => await ctx.db.query("manualEmails").take(5));
+
+  expect(claims).toHaveLength(1);
+  await expect(
+    t.query(components.resend.lib.get, { emailId: claims[0]?.resendEmailId ?? "" }),
+  ).resolves.toMatchObject({ status: "sent", resendId: "re_123" });
+});

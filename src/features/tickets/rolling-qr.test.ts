@@ -40,7 +40,7 @@ describe("rolling QR machine", () => {
     ]);
   });
 
-  it("waits for a payload without scheduling another refresh", () => {
+  it("retries after the minimum delay when a payload is temporarily unavailable", () => {
     const transition = transitionRollingQr({
       type: "payload-received",
       payload: null,
@@ -49,7 +49,9 @@ describe("rolling QR machine", () => {
     });
 
     expect(transition.state).toEqual({ kind: "loading" });
-    expect(transition.effects).toEqual([]);
+    expect(transition.effects).toEqual([
+      { type: "refreshAfter", delayMs: QR_MINIMUM_REFRESH_DELAY_MS },
+    ]);
   });
 
   it("retries after a fixed delay when the refresh fails", () => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { useConvex, useAction, useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -32,7 +32,8 @@ import { DataTableEmptyState } from "@/components/data-table/data-table-empty-st
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { DataTablePagination } from "@/components/data-table/data-table-pagination";
 import { DateTimeCell } from "@/components/data-table/date-time-cell";
-import { RowActionsCell } from "@/components/data-table/row-actions-cell";
+import { editDeleteActions } from "@/components/row-actions";
+import { RowActionsMenu } from "@/components/row-actions-menu";
 import { selectionColumn } from "@/components/data-table/selection-column";
 import { SortableHeader } from "@/components/data-table/sortable-header";
 import { useCrossPageSelection } from "@/components/data-table/use-cross-page-selection";
@@ -54,7 +55,16 @@ import {
   type CsvRegistration,
 } from "@/features/participants/participant-csv";
 import { ParticipantsTableSkeleton } from "@/features/participants/participants-table-skeleton";
+import { SessionCheckInFilterPopover } from "@/features/participants/session-check-in-filter";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
+import {
+  activeSessionCheckInRules,
+  checkInSessionLabel,
+  isMultiSessionEvent,
+  isTicketCheckedInForSession,
+  normalizeSessionCheckInFilter,
+  type CheckInSession,
+} from "@/shared/check-in-sessions";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { countRegistrations } from "@/shared/seats";
@@ -63,24 +73,26 @@ import {
   participantSortSchema,
   type CheckInFilter,
   type ParticipantSort,
+  type SessionCheckInFilter,
 } from "@/shared/table-page";
 
 function ActionsCell({
   reg,
-  fields,
   onPrint,
   printing,
-  onDeleted,
+  onEdit,
+  onDelete,
+  onVoid,
 }: {
   reg: Registration;
-  fields: ParticipantField[];
   onPrint: (reg: Registration) => void;
   printing: boolean;
-  onDeleted: (registrationId: Id<"registrations">) => void;
+  onEdit: (reg: Registration) => void;
+  onDelete: (reg: Registration) => void;
+  onVoid: (reg: Registration) => void;
 }) {
   const resendConfirmation = useAction(api.registrations.resendConfirmation);
   const [resending, setResending] = useState(false);
-  const [voidOpen, setVoidOpen] = useState(false);
   const decideTicket = useMutation(api.checkouts.disputes.decideDisputedTicket);
 
   const { data: dispute } = useQuery(
@@ -100,15 +112,6 @@ function ActionsCell({
       toastError(error, "Could not restore ticket");
     }
   }
-
-  const editableFields = useMemo(
-    () =>
-      fields.filter(
-        (field) =>
-          isActiveParticipantField(field) || answerHasValue(reg.fieldValues[field._id]?.value),
-      ),
-    [fields, reg.fieldValues],
-  );
 
   async function handleResend() {
     if (resending) return;
@@ -137,13 +140,13 @@ function ActionsCell({
   }
 
   return (
-    <>
-      <RowActionsCell
-        extraActions={[
+    <div className="flex justify-end">
+      <RowActionsMenu
+        actions={[
           ...(dispute?.canDecide
             ? [
                 { label: "Restore ticket", icon: TicketIcon, onClick: () => void restoreTicket() },
-                { label: "Void ticket", icon: BanIcon, onClick: () => setVoidOpen(true) },
+                { label: "Void ticket", icon: BanIcon, onClick: () => onVoid(reg) },
               ]
             : []),
           {
@@ -158,30 +161,84 @@ function ActionsCell({
             icon: MailIcon,
             onClick: () => void handleResend(),
           },
+          ...editDeleteActions(
+            () => onEdit(reg),
+            () => onDelete(reg),
+          ),
         ]}
-        renderEdit={({ open, onOpenChange }) => (
-          <EditParticipantDialog
-            reg={reg}
-            fields={editableFields}
-            open={open}
-            onOpenChange={onOpenChange}
-          />
-        )}
-        renderDelete={({ open, onOpenChange }) => (
-          <DeleteParticipantDialog
-            reg={reg}
-            open={open}
-            onOpenChange={onOpenChange}
-            onDeleted={() => onDeleted(reg._id)}
-          />
-        )}
       />
+    </div>
+  );
+}
+
+function ParticipantRowDialogs({
+  fields,
+  sessions,
+  editingReg,
+  onCloseEdit,
+  deletingReg,
+  onCloseDelete,
+  onDeleted,
+  voidingReg,
+  voidOpen,
+  onCloseVoid,
+}: {
+  fields: ParticipantField[];
+  sessions: readonly CheckInSession[];
+  editingReg: Registration | null;
+  onCloseEdit: () => void;
+  deletingReg: Registration | null;
+  onCloseDelete: () => void;
+  onDeleted: (registrationId: Id<"registrations">) => void;
+  voidingReg: Registration | null;
+  voidOpen: boolean;
+  onCloseVoid: () => void;
+}) {
+  const decideTicket = useMutation(api.checkouts.disputes.decideDisputedTicket);
+
+  const editableFields = useMemo(
+    () =>
+      editingReg
+        ? fields.filter(
+            (field) =>
+              isActiveParticipantField(field) ||
+              answerHasValue(editingReg.fieldValues[field._id]?.value),
+          )
+        : [],
+    [fields, editingReg],
+  );
+
+  return (
+    <>
+      {editingReg ? (
+        <EditParticipantDialog
+          key={editingReg._id}
+          reg={editingReg}
+          fields={editableFields}
+          sessions={sessions}
+          open
+          onOpenChange={(open) => {
+            if (!open) onCloseEdit();
+          }}
+        />
+      ) : null}
+      {deletingReg ? (
+        <DeleteParticipantDialog
+          key={deletingReg._id}
+          reg={deletingReg}
+          open
+          onOpenChange={(open) => {
+            if (!open) onCloseDelete();
+          }}
+          onDeleted={() => onDeleted(deletingReg._id)}
+        />
+      ) : null}
       <ActionConfirmationDialog
         title="Permanently void ticket?"
         description={
           <>
-            This prevents {reg.attendeeName} from entering and releases their place if the event has
-            not started. This cannot be undone and does not issue a refund.
+            This prevents {voidingReg?.attendeeName} from entering and releases their place if the
+            event has not started. This cannot be undone and does not issue a refund.
           </>
         }
         confirmLabel="Void ticket"
@@ -189,9 +246,13 @@ function ActionsCell({
         confirmVariant="destructive"
         errorLabel="Could not void ticket"
         open={voidOpen}
-        onOpenChange={setVoidOpen}
+        onOpenChange={(open) => {
+          if (!open) onCloseVoid();
+        }}
         onConfirm={async () => {
-          if (reg.ticket) await decideTicket({ ticketId: reg.ticket._id, decision: "void" });
+          if (voidingReg?.ticket) {
+            await decideTicket({ ticketId: voidingReg.ticket._id, decision: "void" });
+          }
         }}
       />
     </>
@@ -235,35 +296,70 @@ const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
   header: "Check-in",
   enableSorting: false,
   cell: ({ row }) =>
-    row.original.ticket?.checkIn.kind === "checked-in" ? (
+    row.original.ticket?.hasCheckIn ? (
       <Badge variant="success">Checked in</Badge>
     ) : (
       <Text variant="muted">—</Text>
     ),
 };
 
-function buildActionsColumn(
-  fields: ParticipantField[],
-  onPrint: (reg: Registration) => void,
-  printingRegistrationId: Id<"registrations"> | null,
-  onDeleted: (registrationId: Id<"registrations">) => void,
-): ColumnDef<DataTableFeatures, Registration> {
-  return {
-    id: "actions",
-    meta: { className: "w-12" },
-    enableHiding: false,
-    enableSorting: false,
-    cell: ({ row }) => (
-      <ActionsCell
-        reg={row.original}
-        fields={fields}
-        onPrint={onPrint}
-        printing={printingRegistrationId === row.original._id}
-        onDeleted={onDeleted}
-      />
-    ),
-  };
+function buildCheckInColumns(
+  sessions: readonly CheckInSession[],
+): ColumnDef<DataTableFeatures, Registration>[] {
+  if (sessions.length <= 1) return [checkInColumn];
+
+  return sessions.map((session) => {
+    const label = checkInSessionLabel(session);
+
+    return {
+      id: `checkIn_${session.id}`,
+      meta: { label },
+      header: label,
+      enableSorting: false,
+      cell: ({ row }) =>
+        isTicketCheckedInForSession(row.original.ticket?.checkIns, session.id) ? (
+          <Badge variant="success">Checked in</Badge>
+        ) : (
+          <Text variant="muted">—</Text>
+        ),
+    };
+  });
 }
+
+type ParticipantActionsContextValue = {
+  onPrint: (reg: Registration) => void;
+  printingRegistrationId: Id<"registrations"> | null;
+  onEdit: (reg: Registration) => void;
+  onDelete: (reg: Registration) => void;
+  onVoid: (reg: Registration) => void;
+};
+
+const ParticipantActionsContext = createContext<ParticipantActionsContextValue | null>(null);
+
+function ParticipantActionsTableCell({ row }: { row: { original: Registration } }) {
+  const ctx = useContext(ParticipantActionsContext);
+
+  if (!ctx) return null;
+
+  return (
+    <ActionsCell
+      reg={row.original}
+      onPrint={ctx.onPrint}
+      printing={ctx.printingRegistrationId === row.original._id}
+      onEdit={ctx.onEdit}
+      onDelete={ctx.onDelete}
+      onVoid={ctx.onVoid}
+    />
+  );
+}
+
+const actionsColumn: ColumnDef<DataTableFeatures, Registration> = {
+  id: "actions",
+  meta: { className: "w-12" },
+  enableHiding: false,
+  enableSorting: false,
+  cell: ParticipantActionsTableCell,
+};
 
 const statusOptions = [
   { value: "all", label: "All" },
@@ -295,10 +391,10 @@ function sortForColumn(columnId: string): ParticipantSort | undefined {
 function buildSortableColumns(
   timeZone: string,
   searching: boolean,
-  checkIn: CheckInFilter | undefined,
+  hasCheckInFilter: boolean,
 ): ColumnDef<DataTableFeatures, Registration>[] {
   const searchReason = searching ? SEARCH_SORT_REASON : undefined;
-  const textReason = searchReason ?? (checkIn ? CHECK_IN_SORT_REASON : undefined);
+  const textReason = searchReason ?? (hasCheckInFilter ? CHECK_IN_SORT_REASON : undefined);
 
   return [
     {
@@ -331,14 +427,114 @@ function buildSortableColumns(
   ];
 }
 
-function participantPageTotal(event: Doc<"events">, checkIn: CheckInFilter | undefined) {
+function emptyMatchCopy(canNext: boolean, pageNumber: number) {
+  if (canNext) {
+    return {
+      title: "No matches on this page",
+      description: "Go to the next page to keep looking.",
+    };
+  }
+
+  if (pageNumber > 1) {
+    return {
+      title: "No more matching participants",
+      description: "Go back to an earlier page or adjust your filters.",
+    };
+  }
+
+  return {
+    title: "No matching participants",
+    description: "Try adjusting your search or filters.",
+  };
+}
+
+function participantPageTotal(
+  event: Doc<"events">,
+  checkIn: CheckInFilter | undefined,
+  sessionCheckIn: SessionCheckInFilter | undefined,
+): number | null {
   const registered = countRegistrations(event);
+
+  const sessionRules = isMultiSessionEvent(event)
+    ? activeSessionCheckInRules(event.checkInSessions, sessionCheckIn)
+    : [];
+
+  if (sessionRules.length > 0) return null;
 
   if (checkIn === "checked-in") return event.checkedInCount;
 
   if (checkIn === "not-checked-in") return Math.max(0, registered - event.checkedInCount);
 
   return registered;
+}
+
+function ParticipantsCheckInFilter({
+  event,
+  searching,
+  checkIn,
+  sessionCheckIn,
+  onSearchChange,
+}: {
+  event: Doc<"events">;
+  searching: boolean;
+  checkIn: CheckInFilter | undefined;
+  sessionCheckIn: SessionCheckInFilter | undefined;
+  onSearchChange: (next: ParticipantsSearch) => void;
+}) {
+  if (isMultiSessionEvent(event)) {
+    return (
+      <SessionCheckInFilterPopover
+        sessions={event.checkInSessions}
+        checkIn={searching ? undefined : checkIn}
+        sessionCheckIn={searching ? undefined : sessionCheckIn}
+        disabled={searching}
+        onChange={({ checkIn: nextCheckIn, sessionCheckIn: nextSessionCheckIn }) => {
+          const patch: ParticipantsSearch = {
+            checkIn: nextCheckIn,
+            sessionCheckIn: nextSessionCheckIn,
+          };
+
+          if (nextCheckIn || nextSessionCheckIn) patch.sort = "registered";
+          onSearchChange(patch);
+        }}
+      />
+    );
+  }
+
+  return (
+    <ColumnRadioFilter
+      menuLabel="Check-in status"
+      value={searching ? "all" : (checkIn ?? "all")}
+      options={statusOptions}
+      labels={statusLabels}
+      disabled={searching}
+      onChange={(value) =>
+        onSearchChange(
+          value === "all"
+            ? { checkIn: undefined, sessionCheckIn: undefined }
+            : { checkIn: value, sessionCheckIn: undefined, sort: "registered" },
+        )
+      }
+    />
+  );
+}
+
+function resolveParticipantsQueryState(event: Doc<"events">, search: ParticipantsSearch) {
+  const multiSession = isMultiSessionEvent(event);
+  const sort = search.sort ?? "registered";
+  const order = search.order ?? "desc";
+  const term = search.q?.trim() ?? "";
+  const checkIn = term ? undefined : search.checkIn;
+
+  const sessionCheckIn =
+    multiSession && !term
+      ? normalizeSessionCheckInFilter(event.checkInSessions, search.sessionCheckIn)
+      : undefined;
+
+  const hasCheckInFilter = Boolean(checkIn || sessionCheckIn);
+  const listSort = hasCheckInFilter ? "registered" : sort;
+
+  return { order, term, checkIn, sessionCheckIn, hasCheckInFilter, listSort };
 }
 
 export function ParticipantsDataTable({
@@ -359,28 +555,40 @@ export function ParticipantsDataTable({
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [printBadgesOpen, setPrintBadgesOpen] = useState(false);
+  const [editingReg, setEditingReg] = useState<Registration | null>(null);
+  const [deletingReg, setDeletingReg] = useState<Registration | null>(null);
+  const [voidingReg, setVoidingReg] = useState<Registration | null>(null);
+  const [voidOpen, setVoidOpen] = useState(false);
   const selection = useCrossPageSelection<"registrations">();
 
   const { typedTerm, searching, onInputChange } = useSearchTermInput(search.q, (q) =>
     onSearchChange({ q }),
   );
 
-  const sort = search.sort ?? "registered";
-  const order = search.order ?? "desc";
-  const term = search.q?.trim() ?? "";
-  const checkIn = term ? undefined : search.checkIn;
-  const listSort = checkIn ? "registered" : sort;
+  const queryState = resolveParticipantsQueryState(event, search);
 
   const pages = useTablePage({
-    resetKey: JSON.stringify([listSort, order, checkIn, term]),
+    resetKey: JSON.stringify([
+      queryState.listSort,
+      queryState.order,
+      queryState.checkIn,
+      queryState.sessionCheckIn,
+      queryState.term,
+    ]),
+    keepEmptyPages: Boolean(queryState.sessionCheckIn),
     query: (paginationOpts) =>
-      term
-        ? convexQuery(api.registrations.searchPage, { eventId, term, paginationOpts })
+      queryState.term
+        ? convexQuery(api.registrations.searchPage, {
+            eventId,
+            term: queryState.term,
+            paginationOpts,
+          })
         : convexQuery(api.registrations.listPage, {
             eventId,
-            sort: listSort,
-            order,
-            checkIn,
+            sort: queryState.listSort,
+            order: queryState.order,
+            checkIn: queryState.checkIn,
+            sessionCheckIn: queryState.sessionCheckIn,
             paginationOpts,
           }),
   });
@@ -388,31 +596,32 @@ export function ParticipantsDataTable({
   const columns = useMemo(
     () => [
       selectionColumn<Registration>(),
-      ...buildSortableColumns(timeZone, searching, search.checkIn),
+      ...buildSortableColumns(timeZone, searching, queryState.hasCheckInFilter),
       ...buildFieldColumns(fields),
       ticketValidityColumn,
-      checkInColumn,
-      buildActionsColumn(
-        fields,
-        (reg) => void printBadge(reg),
-        printingRegistrationId,
-        selection.deselect,
-      ),
+      ...buildCheckInColumns(event.checkInSessions),
+      actionsColumn,
     ],
-    [
-      timeZone,
-      searching,
-      search.checkIn,
-      fields,
-      printBadge,
-      printingRegistrationId,
-      selection.deselect,
-    ],
+    [timeZone, searching, queryState.hasCheckInFilter, fields, event.checkInSessions],
   );
 
-  const sorting: SortingState = term
+  const actionsContext = useMemo<ParticipantActionsContextValue>(
+    () => ({
+      onPrint: (reg) => void printBadge(reg),
+      printingRegistrationId,
+      onEdit: setEditingReg,
+      onDelete: setDeletingReg,
+      onVoid: (reg) => {
+        setVoidingReg(reg);
+        setVoidOpen(true);
+      },
+    }),
+    [printBadge, printingRegistrationId],
+  );
+
+  const sorting: SortingState = queryState.term
     ? []
-    : [{ id: SORT_COLUMN_IDS[listSort], desc: order === "desc" }];
+    : [{ id: SORT_COLUMN_IDS[queryState.listSort], desc: queryState.order === "desc" }];
 
   function changeSorting(updater: Updater<SortingState>) {
     const [next] = functionalUpdate(updater, sorting);
@@ -441,7 +650,11 @@ export function ParticipantsDataTable({
         convex.query(api.registrations.exportPage, { eventId, paginationOpts }),
       fetchSelected: (registrationIds) =>
         convex.query(api.registrations.exportByIds, { eventId, registrationIds }),
-      buildCsv: (rows, options) => buildParticipantsCsv(rows, fields, timeZone, options),
+      buildCsv: (rows, options) =>
+        buildParticipantsCsv(rows, fields, timeZone, {
+          ...options,
+          checkInSessions: event.checkInSessions,
+        }),
       filename: participantsCsvFilename(eventId),
       errorMessages: {
         all: "Could not export participants",
@@ -451,8 +664,9 @@ export function ParticipantsDataTable({
 
   if (pages.rows === undefined) return <ParticipantsTableSkeleton />;
 
-  const total = participantPageTotal(event, checkIn);
+  const total = participantPageTotal(event, queryState.checkIn, queryState.sessionCheckIn);
   const registered = countRegistrations(event);
+  const noMatchCopy = emptyMatchCopy(pages.canNext, pages.pageNumber);
 
   return (
     <Stack gap={6}>
@@ -462,93 +676,110 @@ export function ParticipantsDataTable({
           {registered} {registered === 1 ? "registration" : "registrations"}
         </Text>
       </Stack>
-      <DataTablePage
-        toolbar={
-          <>
-            <Input
-              size="sm"
-              placeholder="Search by name or email…"
-              value={typedTerm}
-              onChange={(e) => onInputChange(e.target.value)}
-              className="max-w-xs"
-            />
-            <ColumnRadioFilter
-              menuLabel="Check-in status"
-              value={searching ? "all" : (search.checkIn ?? "all")}
-              options={statusOptions}
-              labels={statusLabels}
-              disabled={searching}
-              onChange={(value) =>
-                onSearchChange(
-                  value === "all" ? { checkIn: undefined } : { checkIn: value, sort: "registered" },
-                )
-              }
-            />
-            <div className="ml-auto flex flex-wrap gap-2">
-              <ImportParticipantsDialog eventId={eventId} fields={fields} />
-              <CsvExportButton
-                onClick={() => void exportAll()}
-                exporting={exportingAll}
-                disabled={exportingSelected}
-                count={exportedAllCount}
+      <ParticipantActionsContext value={actionsContext}>
+        <DataTablePage
+          toolbar={
+            <>
+              <Input
+                size="sm"
+                placeholder="Search by name or email…"
+                value={typedTerm}
+                onChange={(e) => onInputChange(e.target.value)}
+                className="max-w-xs"
               />
-              <ColumnVisibilityToggle table={table} />
-            </div>
-          </>
-        }
-        bulkBar={
-          <BulkActionsBar
-            selectedCount={selection.selectedCount}
-            onExportSelected={() => void exportSelected(selection.selectedIds)}
-            exportingSelected={exportingSelected}
-            exportDisabled={exportingAll}
-            onDelete={() => setBulkDeleteOpen(true)}
-          >
-            <Button variant="outline" size="sm" onClick={() => setPrintBadgesOpen(true)}>
-              <PrinterIcon />
-              Print badges
-            </Button>
-          </BulkActionsBar>
-        }
-        table={table}
-        emptyState={
-          <DataTableEmptyState
-            icon={UsersIcon}
-            isEmpty={registered === 0}
-            emptyTitle="No participants yet"
-            emptyDescription="Participants will appear here once they register."
-            noMatchTitle="No matching participants"
-            noMatchDescription="Try adjusting your search or filters."
+              <ParticipantsCheckInFilter
+                event={event}
+                searching={searching}
+                checkIn={search.checkIn}
+                sessionCheckIn={queryState.sessionCheckIn}
+                onSearchChange={onSearchChange}
+              />
+              <div className="ml-auto flex flex-wrap gap-2">
+                <ImportParticipantsDialog eventId={eventId} fields={fields} />
+                <CsvExportButton
+                  onClick={() => void exportAll()}
+                  exporting={exportingAll}
+                  disabled={exportingSelected}
+                  count={exportedAllCount}
+                />
+                <ColumnVisibilityToggle table={table} />
+              </div>
+            </>
+          }
+          bulkBar={
+            <BulkActionsBar
+              selectedCount={selection.selectedCount}
+              onExportSelected={() => void exportSelected(selection.selectedIds)}
+              exportingSelected={exportingSelected}
+              exportDisabled={exportingAll}
+              onDelete={() => setBulkDeleteOpen(true)}
+            >
+              <Button variant="outline" size="sm" onClick={() => setPrintBadgesOpen(true)}>
+                <PrinterIcon />
+                Print badges
+              </Button>
+            </BulkActionsBar>
+          }
+          table={table}
+          emptyState={
+            <DataTableEmptyState
+              icon={UsersIcon}
+              isEmpty={registered === 0}
+              emptyTitle="No participants yet"
+              emptyDescription="Participants will appear here once they register."
+              noMatchTitle={noMatchCopy.title}
+              noMatchDescription={noMatchCopy.description}
+            />
+          }
+          footer={
+            <DataTablePagination
+              pageNumber={pages.pageNumber}
+              pageCount={
+                queryState.term || total === null
+                  ? null
+                  : Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE))
+              }
+              canPrevious={pages.canPrevious}
+              canNext={pages.canNext}
+              onPrevious={pages.previous}
+              onNext={pages.next}
+            />
+          }
+        >
+          <BulkDeleteParticipantsDialog
+            registrationIds={selection.selectedIds}
+            open={bulkDeleteOpen}
+            onOpenChange={setBulkDeleteOpen}
+            onDeleted={selection.clearSelection}
+            onPartial={selection.setSelectedIds}
           />
-        }
-        footer={
-          <DataTablePagination
-            pageNumber={pages.pageNumber}
-            pageCount={term ? null : Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE))}
-            canPrevious={pages.canPrevious}
-            canNext={pages.canNext}
-            onPrevious={pages.previous}
-            onNext={pages.next}
+          <PrintBadgesDialog
+            eventId={eventId}
+            registrationIds={selection.selectedIds}
+            open={printBadgesOpen}
+            onOpenChange={setPrintBadgesOpen}
+            printBadges={printBadges}
+            batchOutput={batchOutput}
+            busy={batchOutput !== null || printingRegistrationId !== null}
           />
-        }
-      >
-        <BulkDeleteParticipantsDialog
-          registrationIds={selection.selectedIds}
-          open={bulkDeleteOpen}
-          onOpenChange={setBulkDeleteOpen}
-          onDeleted={selection.clearSelection}
-          onPartial={selection.setSelectedIds}
-        />
-        <PrintBadgesDialog
-          eventId={eventId}
-          registrationIds={selection.selectedIds}
-          open={printBadgesOpen}
-          onOpenChange={setPrintBadgesOpen}
-          printBadges={printBadges}
-          batchOutput={batchOutput}
-          busy={batchOutput !== null || printingRegistrationId !== null}
-        />
-      </DataTablePage>
+          <ParticipantRowDialogs
+            fields={fields}
+            sessions={event.checkInSessions}
+            editingReg={
+              editingReg
+                ? (pages.rows.find((row) => row._id === editingReg._id) ?? editingReg)
+                : null
+            }
+            onCloseEdit={() => setEditingReg(null)}
+            deletingReg={deletingReg}
+            onCloseDelete={() => setDeletingReg(null)}
+            onDeleted={selection.deselect}
+            voidingReg={voidingReg}
+            voidOpen={voidOpen}
+            onCloseVoid={() => setVoidOpen(false)}
+          />
+        </DataTablePage>
+      </ParticipantActionsContext>
     </Stack>
   );
 }

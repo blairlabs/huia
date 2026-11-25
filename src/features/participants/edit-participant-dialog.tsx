@@ -1,13 +1,23 @@
+import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useAppFormContext } from "@/components/forms/form";
 import { FormDialog } from "@/components/form-dialog";
+import { Stack } from "@/components/layout";
+import { Fieldset, FieldsetLegend } from "@/components/ui/fieldset";
 import { ParticipantAnswerField } from "@/features/participants/participant-answer-field";
 import {
   participantSchema,
   type ParticipantFormValues,
 } from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
+import {
+  checkInSessionLabel,
+  diffSessionCheckIns,
+  isCheckInSessionDeleting,
+  isTicketCheckedInForSession,
+  type CheckInSession,
+} from "@/shared/check-in-sessions";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 
 function initialAnswers(reg: Registration, fields: ParticipantField[]) {
@@ -17,24 +27,50 @@ function initialAnswers(reg: Registration, fields: ParticipantField[]) {
   ) as Record<string, ParticipantAnswerValue>;
 }
 
-function defaultValues(reg: Registration, fields: ParticipantField[]) {
+function initialSessionCheckIns(reg: Registration, sessions: readonly CheckInSession[]) {
+  return Object.fromEntries(
+    sessions.map((session) => [
+      session.id,
+      isTicketCheckedInForSession(reg.ticket?.checkIns, session.id),
+    ]),
+  );
+}
+
+function defaultValues(
+  reg: Registration,
+  fields: ParticipantField[],
+  sessions: readonly CheckInSession[],
+): ParticipantFormValues {
   return {
     attendeeName: reg.attendeeName,
     attendeeEmail: reg.attendeeEmail,
-    checkedIn: reg.ticket?.checkIn.kind === "checked-in",
+    sessionCheckIns: initialSessionCheckIns(reg, sessions),
     answers: initialAnswers(reg, fields),
   };
 }
 
-function EditParticipantFields({ reg, fields }: { reg: Registration; fields: ParticipantField[] }) {
+function EditParticipantFields({
+  reg,
+  fields,
+  sessions,
+  initialCheckIns,
+}: {
+  reg: Registration;
+  fields: ParticipantField[];
+  sessions: readonly CheckInSession[];
+  initialCheckIns: Readonly<Record<string, boolean>>;
+}) {
   const form = useAppFormContext({
     defaultValues: {
       attendeeName: "",
       attendeeEmail: "",
-      checkedIn: false,
+      sessionCheckIns: {},
       answers: {},
     } satisfies ParticipantFormValues,
   });
+
+  const restricted = Boolean(reg.ticket?.restriction);
+  const soleSession = sessions.length === 1 ? sessions[0] : undefined;
 
   return (
     <>
@@ -53,15 +89,43 @@ function EditParticipantFields({ reg, fields }: { reg: Registration; fields: Par
           />
         )}
       </form.AppField>
-      <form.AppField name="checkedIn">
-        {(field) => (
-          <field.CheckboxField
-            id={`participant-${reg._id}-checked-in`}
-            label="Checked in"
-            disabled={Boolean(reg.ticket?.restriction)}
-          />
-        )}
-      </form.AppField>
+      {soleSession ? (
+        <form.AppField name={`sessionCheckIns.${soleSession.id}`}>
+          {(field) => (
+            <field.CheckboxField
+              id={`participant-${reg._id}-checked-in`}
+              label="Checked in"
+              disabled={restricted || isCheckInSessionDeleting(soleSession)}
+            />
+          )}
+        </form.AppField>
+      ) : (
+        <Fieldset>
+          <Stack gap={2}>
+            <FieldsetLegend className="text-sm font-medium">Check-in sessions</FieldsetLegend>
+            {sessions.map((session) => {
+              const fieldName: `sessionCheckIns.${string}` = `sessionCheckIns.${session.id}`;
+              const isNewSession = !Object.hasOwn(initialCheckIns, session.id);
+
+              return (
+                <form.AppField
+                  key={session.id}
+                  name={fieldName}
+                  defaultValue={isNewSession ? false : undefined}
+                >
+                  {(field) => (
+                    <field.CheckboxField
+                      id={`participant-${reg._id}-session-${session.id}`}
+                      label={checkInSessionLabel(session)}
+                      disabled={restricted || isCheckInSessionDeleting(session)}
+                    />
+                  )}
+                </form.AppField>
+              );
+            })}
+          </Stack>
+        </Fieldset>
+      )}
       {fields.map((participantField) => (
         <ParticipantAnswerField
           key={participantField._id}
@@ -76,16 +140,22 @@ function EditParticipantFields({ reg, fields }: { reg: Registration; fields: Par
 export function EditParticipantDialog({
   reg,
   fields,
+  sessions,
   open,
   onOpenChange,
 }: {
   reg: Registration;
   fields: ParticipantField[];
+  sessions: readonly CheckInSession[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const update = useMutation(api.registrations.update);
   const schema = participantSchema(fields);
+
+  const [mountedDefaults] = useState<ParticipantFormValues>(() =>
+    defaultValues(reg, fields, sessions),
+  );
 
   return (
     <FormDialog<ParticipantFormValues>
@@ -95,22 +165,33 @@ export function EditParticipantDialog({
       submitLabel="Save changes"
       errorLabel="Could not update participant"
       requireDirty
-      defaultValues={defaultValues(reg, fields)}
-      getDefaultValues={() => defaultValues(reg, fields)}
+      defaultValues={mountedDefaults}
       validators={{ onSubmit: schema }}
       revalidateOnChange
       onSubmit={async ({ value }) => {
         const parsed = schema.parse(value);
+
+        const sessionUpdates = diffSessionCheckIns(
+          sessions,
+          mountedDefaults.sessionCheckIns,
+          parsed.sessionCheckIns,
+        );
+
         await update({
           registrationId: reg._id,
           attendeeName: parsed.attendeeName,
           attendeeEmail: parsed.attendeeEmail,
-          checkedIn: parsed.checkedIn,
           answers: parsed.answers,
+          sessionCheckIns: sessionUpdates,
         });
       }}
     >
-      <EditParticipantFields reg={reg} fields={fields} />
+      <EditParticipantFields
+        reg={reg}
+        fields={fields}
+        sessions={sessions}
+        initialCheckIns={mountedDefaults.sessionCheckIns}
+      />
     </FormDialog>
   );
 }

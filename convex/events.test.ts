@@ -435,7 +435,9 @@ test("a preview link returns a draft event's public page", async () => {
   expect(preview?.event.name).toBe("Test Event");
   expect(preview?.event.status).toBe("draft");
   expect(preview?.org.name).toBe("Test Organisation");
-  expect(preview?.event.previewToken).toBeUndefined();
+  expect(preview?.event).not.toHaveProperty("previewToken");
+  expect(preview?.event).not.toHaveProperty("checkInSessions");
+  expect(preview?.event).not.toHaveProperty("activeCheckInSessionId");
 });
 
 test("a new draft gets a working preview link without regeneration", async () => {

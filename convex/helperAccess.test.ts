@@ -190,7 +190,7 @@ test("check-in manual lookup returns only name, email, and ticket check-in and r
       ticket: {
         _id: publicReg.ticket._id,
         restriction: null,
-        checkIn: { kind: "not-checked-in" },
+        checkIns: {},
       },
     },
   ]);
@@ -225,8 +225,8 @@ test("helpers can check in by QR or ticket ID and undo check-in on non-draft eve
 
   const afterQr = await t.run(async (ctx) => await ctx.db.get("tickets", publicReg.ticket._id));
 
-  expect(afterQr?.checkIn).toMatchObject({
-    kind: "checked-in",
+  expect(afterQr?.hasCheckIn).toBe(true);
+  expect(afterQr?.checkIns[publicEvent.activeCheckInSessionId]).toMatchObject({
     by: helper.membership._id,
   });
 
@@ -234,7 +234,8 @@ test("helpers can check in by QR or ticket ID and undo check-in on non-draft eve
 
   const afterUndo = await t.run(async (ctx) => await ctx.db.get("tickets", publicReg.ticket._id));
 
-  expect(afterUndo?.checkIn).toEqual({ kind: "not-checked-in" });
+  expect(afterUndo?.hasCheckIn).toBe(false);
+  expect(afterUndo?.checkIns).toEqual({});
 
   const manualResult = await asHelper.mutation(api.tickets.checkInByTicketId, {
     eventId: publicEvent._id,

@@ -5,125 +5,228 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
+import {
+  findCheckInSession,
+  getActiveCheckInSession,
+  hasAnyTicketCheckIn,
+  isCheckInSessionDeleting,
+  isMultiSessionEvent,
+  isTicketCheckedInForSession,
+  ticketCheckInForSession,
+  type CheckInSession,
+} from "@/shared/check-in-sessions";
 
-export type TicketCheckInState = Doc<"tickets">["checkIn"];
+export type TicketCheckIns = Doc<"tickets">["checkIns"];
 
-type CheckInRequested = { type: "check-in-requested"; at: number; membershipId: Id<"memberships"> };
+type CheckInRequested = {
+  type: "check-in-requested";
+  sessionId: string;
+  at: number;
+  membershipId: Id<"memberships">;
+};
 
-type UndoRequested = { type: "undo-requested"; at: number };
+type UndoRequested = {
+  type: "undo-requested";
+  sessionId: string;
+  at: number;
+};
 
 export type TicketCheckInEvent = CheckInRequested | UndoRequested;
 
 export type CheckInOutcome =
-  | { kind: "checked-in"; checkedInAt: number; membershipId: Id<"memberships"> }
-  | { kind: "already-checked-in"; checkedInAt: number };
+  | {
+      kind: "checked-in";
+      sessionId: string;
+      checkedInAt: number;
+      membershipId: Id<"memberships">;
+      nextCheckIns: TicketCheckIns;
+      becameUniqueAttendee: boolean;
+    }
+  | { kind: "already-checked-in"; sessionId: string; checkedInAt: number };
 
 export type UndoCheckInOutcome =
-  | { kind: "undone"; previousCheckedInAt: number }
-  | { kind: "not-checked-in" };
+  | {
+      kind: "undone";
+      sessionId: string;
+      previousCheckedInAt: number;
+      nextCheckIns: TicketCheckIns;
+      lostLastCheckIn: boolean;
+    }
+  | { kind: "not-checked-in"; sessionId: string };
 
 export type TicketCheckInTransition = CheckInOutcome | UndoCheckInOutcome;
 
+export type TicketCheckInResult = CheckInOutcome & {
+  sessionName: string;
+  isMultiSession: boolean;
+};
+
+export type UndoTicketCheckInResult = UndoCheckInOutcome & {
+  sessionName: string;
+  isMultiSession: boolean;
+};
+
 export type TicketCheckInOptions = {
+  sessionId?: string;
   notify?: boolean;
   now?: number;
 };
 
 export function transitionTicketCheckIn(
-  state: TicketCheckInState,
+  checkIns: TicketCheckIns,
   event: CheckInRequested,
 ): CheckInOutcome;
 export function transitionTicketCheckIn(
-  state: TicketCheckInState,
+  checkIns: TicketCheckIns,
   event: UndoRequested,
 ): UndoCheckInOutcome;
 export function transitionTicketCheckIn(
-  state: TicketCheckInState,
+  checkIns: TicketCheckIns,
   event: TicketCheckInEvent,
 ): TicketCheckInTransition;
 export function transitionTicketCheckIn(
-  state: TicketCheckInState,
+  checkIns: TicketCheckIns,
   event: TicketCheckInEvent,
 ): TicketCheckInTransition {
+  const existing = ticketCheckInForSession(checkIns, event.sessionId);
+
   switch (event.type) {
     case "check-in-requested": {
-      if (state.kind === "checked-in") {
-        return { kind: "already-checked-in", checkedInAt: state.at };
+      if (existing) {
+        return { kind: "already-checked-in", sessionId: event.sessionId, checkedInAt: existing.at };
       }
 
-      return { kind: "checked-in", checkedInAt: event.at, membershipId: event.membershipId };
+      const becameUniqueAttendee = !hasAnyTicketCheckIn(checkIns);
+
+      return {
+        kind: "checked-in",
+        sessionId: event.sessionId,
+        checkedInAt: event.at,
+        membershipId: event.membershipId,
+        nextCheckIns: {
+          ...checkIns,
+          [event.sessionId]: { at: event.at, by: event.membershipId },
+        },
+        becameUniqueAttendee,
+      };
     }
 
     case "undo-requested": {
-      if (state.kind === "not-checked-in") return { kind: "not-checked-in" };
+      if (!existing) return { kind: "not-checked-in", sessionId: event.sessionId };
 
-      return { kind: "undone", previousCheckedInAt: state.at };
+      const nextCheckIns: TicketCheckIns = { ...checkIns };
+      delete nextCheckIns[event.sessionId];
+
+      return {
+        kind: "undone",
+        sessionId: event.sessionId,
+        previousCheckedInAt: existing.at,
+        nextCheckIns,
+        lostLastCheckIn: !hasAnyTicketCheckIn(nextCheckIns),
+      };
     }
   }
+}
+
+function resolveSession(event: Doc<"events">, sessionId?: string): CheckInSession {
+  const session =
+    sessionId === undefined
+      ? getActiveCheckInSession(event)
+      : findCheckInSession(event.checkInSessions, sessionId);
+
+  if (!session) throw new ConvexError("Check-in session not found");
+
+  if (isCheckInSessionDeleting(session)) {
+    throw new ConvexError("This check-in session is being deleted");
+  }
+
+  return session;
+}
+
+function updateSessionCheckInCount(
+  sessions: readonly CheckInSession[],
+  sessionId: string,
+  delta: number,
+): CheckInSession[] {
+  return sessions.map((session) =>
+    session.id === sessionId
+      ? { ...session, checkedInCount: Math.max(0, session.checkedInCount + delta) }
+      : session,
+  );
 }
 
 async function applyTicketCheckInEvent(
   ctx: MutationCtx,
   ticket: Doc<"tickets">,
   event: Doc<"events">,
+  session: CheckInSession,
   checkInEvent: CheckInRequested,
   notify: boolean,
-): Promise<CheckInOutcome>;
+): Promise<TicketCheckInResult>;
 async function applyTicketCheckInEvent(
   ctx: MutationCtx,
   ticket: Doc<"tickets">,
   event: Doc<"events">,
+  session: CheckInSession,
   checkInEvent: UndoRequested,
   notify: boolean,
-): Promise<UndoCheckInOutcome>;
+): Promise<UndoTicketCheckInResult>;
 async function applyTicketCheckInEvent(
   ctx: MutationCtx,
   ticket: Doc<"tickets">,
   event: Doc<"events">,
+  session: CheckInSession,
   checkInEvent: TicketCheckInEvent,
   notify: boolean,
-): Promise<TicketCheckInTransition> {
+): Promise<TicketCheckInResult | UndoTicketCheckInResult> {
   const now = checkInEvent.at;
-  const transition = transitionTicketCheckIn(ticket.checkIn, checkInEvent);
+  const transition = transitionTicketCheckIn(ticket.checkIns, checkInEvent);
+  const multiSession = isMultiSessionEvent(event);
 
   switch (transition.kind) {
     case "checked-in": {
       await ctx.db.patch("tickets", ticket._id, {
-        checkIn: {
-          kind: "checked-in",
-          at: transition.checkedInAt,
-          by: transition.membershipId,
-        },
+        checkIns: transition.nextCheckIns,
+        hasCheckIn: true,
         updatedAt: now,
       });
       await ctx.db.patch("events", event._id, {
-        checkedInCount: event.checkedInCount + 1,
+        checkedInCount: transition.becameUniqueAttendee
+          ? event.checkedInCount + 1
+          : event.checkedInCount,
+        checkInSessions: updateSessionCheckInCount(event.checkInSessions, session.id, 1),
         updatedAt: now,
       });
 
-      if (notify) await notifyCheckIn(ctx, ticket, event, "registration.checked_in");
+      if (notify) await notifyCheckIn(ctx, ticket, event, session.id, "registration.checked_in");
 
-      return transition;
+      return { ...transition, sessionName: session.name, isMultiSession: multiSession };
     }
 
     case "undone": {
       await ctx.db.patch("tickets", ticket._id, {
-        checkIn: { kind: "not-checked-in" },
+        checkIns: transition.nextCheckIns,
+        hasCheckIn: !transition.lostLastCheckIn,
         updatedAt: now,
       });
       await ctx.db.patch("events", event._id, {
-        checkedInCount: Math.max(0, event.checkedInCount - 1),
+        checkedInCount: transition.lostLastCheckIn
+          ? Math.max(0, event.checkedInCount - 1)
+          : event.checkedInCount,
+        checkInSessions: updateSessionCheckInCount(event.checkInSessions, session.id, -1),
         updatedAt: now,
       });
 
-      if (notify) await notifyCheckIn(ctx, ticket, event, "registration.check_in_undone");
+      if (notify) {
+        await notifyCheckIn(ctx, ticket, event, session.id, "registration.check_in_undone");
+      }
 
-      return transition;
+      return { ...transition, sessionName: session.name, isMultiSession: multiSession };
     }
 
     case "already-checked-in":
     case "not-checked-in":
-      return transition;
+      return { ...transition, sessionName: session.name, isMultiSession: multiSession };
   }
 }
 
@@ -133,7 +236,7 @@ export async function checkInTicket(
   event: Doc<"events">,
   membershipId: Id<"memberships">,
   options: TicketCheckInOptions = {},
-): Promise<CheckInOutcome> {
+): Promise<TicketCheckInResult> {
   if (ticket.restriction) {
     throw new ConvexError(
       ticket.restriction.kind === "void"
@@ -142,11 +245,19 @@ export async function checkInTicket(
     );
   }
 
+  const session = resolveSession(event, options.sessionId);
+
   return await applyTicketCheckInEvent(
     ctx,
     ticket,
     event,
-    { type: "check-in-requested", at: options.now ?? Date.now(), membershipId },
+    session,
+    {
+      type: "check-in-requested",
+      sessionId: session.id,
+      at: options.now ?? Date.now(),
+      membershipId,
+    },
     options.notify ?? true,
   );
 }
@@ -156,8 +267,10 @@ export async function undoTicketCheckIn(
   ticket: Doc<"tickets">,
   event: Doc<"events">,
   options: TicketCheckInOptions = {},
-): Promise<UndoCheckInOutcome> {
-  if (ticket.restriction && ticket.checkIn.kind === "checked-in") {
+): Promise<UndoTicketCheckInResult> {
+  const session = resolveSession(event, options.sessionId);
+
+  if (ticket.restriction && isTicketCheckedInForSession(ticket.checkIns, session.id)) {
     throw new ConvexError("Cannot undo check-in while this ticket is suspended or void");
   }
 
@@ -165,7 +278,8 @@ export async function undoTicketCheckIn(
     ctx,
     ticket,
     event,
-    { type: "undo-requested", at: options.now ?? Date.now() },
+    session,
+    { type: "undo-requested", sessionId: session.id, at: options.now ?? Date.now() },
     options.notify ?? true,
   );
 }
@@ -174,6 +288,7 @@ async function notifyCheckIn(
   ctx: MutationCtx,
   ticket: Doc<"tickets">,
   event: Doc<"events">,
+  sessionId: string,
   kind: "registration.checked_in" | "registration.check_in_undone",
 ): Promise<void> {
   const [registration, updated] = await Promise.all([
@@ -183,11 +298,18 @@ async function notifyCheckIn(
 
   if (!registration || !updated) return;
 
+  const session = isMultiSessionEvent(updated)
+    ? findCheckInSession(updated.checkInSessions, sessionId)
+    : undefined;
+
   await scheduleEventNotification(ctx, {
     orgId: event.orgId,
     kind,
     event: updated,
     person: registration.attendeeName,
+    checkInSession: session
+      ? { name: session.name, checkedInCount: session.checkedInCount }
+      : undefined,
     url: eventDashboardUrl(event._id, "participants"),
   });
 }

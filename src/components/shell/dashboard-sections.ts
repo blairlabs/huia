@@ -132,6 +132,7 @@ export const EVENT_SECTIONS: readonly DashboardSection[] = [
       { segment: "pricing", label: "Pricing" },
       { segment: "waitlist", label: "Waitlist" },
       { segment: "registration", label: "Registration" },
+      { segment: "check-in", label: "Check-in" },
     ],
   },
 ];

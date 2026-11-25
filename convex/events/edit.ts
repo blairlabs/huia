@@ -25,6 +25,11 @@ import {
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { uniqueSlug } from "@/convex/lib/slug";
+import {
+  createCheckInSessionId,
+  createDefaultCheckInSessions,
+  liveCheckInSessions,
+} from "@/shared/check-in-sessions";
 import { randomToken } from "@/shared/random-token";
 import { richTextContentSchema } from "@/convex/lib/richText";
 import { claimSponsorLogoStorage } from "@/convex/lib/storageReferences";
@@ -105,6 +110,7 @@ export async function insertEvent(
   const eventId = await ctx.db.insert("events", {
     ...fields,
     ...eventStatusFields(status),
+    ...createDefaultCheckInSessions(),
     slug: await uniqueEventSlug(ctx, fields.name),
     ticketPriceCents,
     capacity,
@@ -155,11 +161,27 @@ export const duplicate = zMemberMutation({
 
     const now = Date.now();
 
+    const duplicatedSessions = liveCheckInSessions(source.checkInSessions).map((session) => ({
+      id: createCheckInSessionId(),
+      name: session.name,
+      checkedInCount: 0,
+    }));
+
+    const firstSession = duplicatedSessions[0];
+
+    if (!firstSession) throw new ConvexError("Event must have at least one check-in session");
+
+    const checkInSessionFields = {
+      checkInSessions: duplicatedSessions,
+      activeCheckInSessionId: firstSession.id,
+    };
+
     const duplicatedEventId = await ctx.db.insert("events", {
       ...withoutSystemFields(source),
       name: trimmedName,
       slug: await uniqueEventSlug(ctx, trimmedName),
       ...eventStatusFields("draft"),
+      ...checkInSessionFields,
       imageUploadId: undefined,
       releasedRegistrationCount: undefined,
       deletingAt: undefined,

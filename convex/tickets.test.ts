@@ -77,8 +77,8 @@ test("a current rolling QR code checks the ticket in", async () => {
   }));
 
   expect(state.event?.checkedInCount).toBe(1);
-  expect(state.ticket?.checkIn).toMatchObject({
-    kind: "checked-in",
+  expect(state.ticket?.hasCheckIn).toBe(true);
+  expect(state.ticket?.checkIns[event.activeCheckInSessionId]).toMatchObject({
     at: checkedIn.checkedInAt,
   });
 });
@@ -102,7 +102,8 @@ test("an expired rolling QR code is rejected", async () => {
   }));
 
   expect(state.event?.checkedInCount).toBe(0);
-  expect(state.ticket?.checkIn).toEqual({ kind: "not-checked-in" });
+  expect(state.ticket?.hasCheckIn).toBe(false);
+  expect(state.ticket?.checkIns).toEqual({});
 });
 
 test("checking in twice is idempotent and counts the participant once", async () => {
@@ -141,10 +142,17 @@ test("check-in moves a fresh ticket to checked in", async () => {
 
   expect(
     transitionTicketCheckIn(
-      { kind: "not-checked-in" },
-      { type: "check-in-requested", at: 10, membershipId },
+      {},
+      { type: "check-in-requested", sessionId: "s_1", at: 10, membershipId },
     ),
-  ).toEqual({ kind: "checked-in", checkedInAt: 10, membershipId });
+  ).toEqual({
+    kind: "checked-in",
+    sessionId: "s_1",
+    checkedInAt: 10,
+    membershipId,
+    nextCheckIns: { s_1: { at: 10, by: membershipId } },
+    becameUniqueAttendee: true,
+  });
 });
 
 test("check-in on an already checked-in ticket is an idempotent result", async () => {
@@ -152,10 +160,10 @@ test("check-in on an already checked-in ticket is an idempotent result", async (
 
   expect(
     transitionTicketCheckIn(
-      { kind: "checked-in", at: 5, by: membershipId },
-      { type: "check-in-requested", at: 10, membershipId },
+      { s_1: { at: 5, by: membershipId } },
+      { type: "check-in-requested", sessionId: "s_1", at: 10, membershipId },
     ),
-  ).toEqual({ kind: "already-checked-in", checkedInAt: 5 });
+  ).toEqual({ kind: "already-checked-in", sessionId: "s_1", checkedInAt: 5 });
 });
 
 test("undo returns a checked-in ticket and ignores a fresh one", async () => {
@@ -163,15 +171,22 @@ test("undo returns a checked-in ticket and ignores a fresh one", async () => {
 
   expect(
     transitionTicketCheckIn(
-      { kind: "checked-in", at: 5, by: membershipId },
-      { type: "undo-requested", at: 10 },
+      { s_1: { at: 5, by: membershipId } },
+      { type: "undo-requested", sessionId: "s_1", at: 10 },
     ),
-  ).toEqual({ kind: "undone", previousCheckedInAt: 5 });
-  expect(
-    transitionTicketCheckIn({ kind: "not-checked-in" }, { type: "undo-requested", at: 10 }),
   ).toEqual({
-    kind: "not-checked-in",
+    kind: "undone",
+    sessionId: "s_1",
+    previousCheckedInAt: 5,
+    nextCheckIns: {},
+    lostLastCheckIn: true,
   });
+  expect(transitionTicketCheckIn({}, { type: "undo-requested", sessionId: "s_1", at: 10 })).toEqual(
+    {
+      kind: "not-checked-in",
+      sessionId: "s_1",
+    },
+  );
 });
 
 test("undoing a check-in clears the ticket and decrements the counter", async () => {
@@ -189,7 +204,8 @@ test("undoing a check-in clears the ticket and decrements the counter", async ()
   }));
 
   expect(state.event?.checkedInCount).toBe(0);
-  expect(state.ticket?.checkIn).toEqual({ kind: "not-checked-in" });
+  expect(state.ticket?.hasCheckIn).toBe(false);
+  expect(state.ticket?.checkIns).toEqual({});
 });
 
 test("undoing a check-in that never happened changes nothing", async () => {
@@ -203,7 +219,8 @@ test("undoing a check-in that never happened changes nothing", async () => {
   }));
 
   expect(state.event?.checkedInCount).toBe(0);
-  expect(state.ticket?.checkIn).toEqual({ kind: "not-checked-in" });
+  expect(state.ticket?.hasCheckIn).toBe(false);
+  expect(state.ticket?.checkIns).toEqual({});
 });
 
 test("a ticket can be checked in again after an undo", async () => {
@@ -228,8 +245,8 @@ test("a ticket can be checked in again after an undo", async () => {
   }));
 
   expect(state.event?.checkedInCount).toBe(1);
-  expect(state.ticket?.checkIn).toMatchObject({
-    kind: "checked-in",
+  expect(state.ticket?.hasCheckIn).toBe(true);
+  expect(state.ticket?.checkIns[event.activeCheckInSessionId]).toMatchObject({
     at: checkedIn.checkedInAt,
   });
 });

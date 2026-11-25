@@ -45,6 +45,7 @@ describe("dashboard sections", () => {
       { label: "Pricing", to: `${EVENTS_PATH}/evt_1/settings/pricing` },
       { label: "Waitlist", to: `${EVENTS_PATH}/evt_1/settings/waitlist` },
       { label: "Registration", to: `${EVENTS_PATH}/evt_1/settings/registration` },
+      { label: "Check-in", to: `${EVENTS_PATH}/evt_1/settings/check-in` },
     ]);
   });
 

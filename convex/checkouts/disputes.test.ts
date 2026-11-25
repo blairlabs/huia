@@ -151,7 +151,7 @@ test("a lost dispute releases capacity exactly once and retains Registration and
   }));
 
   expect(current.ticket?.restriction?.kind).toBe("void");
-  expect(current.ticket?.checkIn.kind).toBe("checked-in");
+  expect(current.ticket?.hasCheckIn).toBe(true);
   expect(current.registration).not.toBeNull();
   expect(current.event?.registeredCount).toBe(0);
   expect(current.event?.releasedRegistrationCount).toBe(1);
@@ -331,8 +331,8 @@ test("editing a checked-in disputed Registration preserves attendance", async ()
   expect(
     (await t.run(async (ctx) => await ctx.db.get("registrations", registration._id)))?.attendeeName,
   ).toBe("Updated buyer");
-  expect((await t.run(async (ctx) => await ctx.db.get("tickets", ticket._id)))?.checkIn.kind).toBe(
-    "checked-in",
+  expect((await t.run(async (ctx) => await ctx.db.get("tickets", ticket._id)))?.hasCheckIn).toBe(
+    true,
   );
 });
 

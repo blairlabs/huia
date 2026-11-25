@@ -88,8 +88,23 @@ export async function requireEventWithMembership(
 
 export function eventCountsAfterDeletes(
   event: Doc<"events">,
-  deleted: { registrations: number; checkedIn: number; releasedRegistrations?: number },
+  deleted: {
+    registrations: number;
+    checkedIn: number;
+    releasedRegistrations?: number;
+    sessionCheckIns?: ReadonlyMap<string, number>;
+  },
 ) {
+  const checkInSessions = deleted.sessionCheckIns?.size
+    ? event.checkInSessions.map((session) => {
+        const removed = deleted.sessionCheckIns?.get(session.id) ?? 0;
+
+        return removed > 0
+          ? { ...session, checkedInCount: Math.max(0, session.checkedInCount - removed) }
+          : session;
+      })
+    : event.checkInSessions;
+
   return {
     registeredCount: Math.max(0, event.registeredCount - deleted.registrations),
     releasedRegistrationCount: Math.max(
@@ -97,6 +112,7 @@ export function eventCountsAfterDeletes(
       (event.releasedRegistrationCount ?? 0) - (deleted.releasedRegistrations ?? 0),
     ),
     checkedInCount: Math.max(0, event.checkedInCount - deleted.checkedIn),
+    checkInSessions,
     updatedAt: Date.now(),
   };
 }

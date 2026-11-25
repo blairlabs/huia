@@ -15,3 +15,7 @@ export type WaitlistSort = z.infer<typeof waitlistSortSchema>;
 export const checkInFilterSchema = z.enum(["checked-in", "not-checked-in"]);
 
 export type CheckInFilter = z.infer<typeof checkInFilterSchema>;
+
+export const sessionCheckInFilterSchema = z.record(z.string().min(1), checkInFilterSchema);
+
+export type SessionCheckInFilter = z.infer<typeof sessionCheckInFilterSchema>;

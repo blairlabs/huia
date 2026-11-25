@@ -66,6 +66,7 @@ export type NotificationFacts = {
   person?: string;
   count?: number;
   amountCents?: number;
+  checkInSession?: { name: string; checkedInCount: number };
   dispute?: { status: DisputeStatus; checkedInAt: number | null; stripeUrl: string };
   campaign?: { subject: string; recipientCount: number };
   discount?: { code: string; maxUses?: number };
@@ -103,7 +104,18 @@ function waitlistFields(event: NotificationEventSummary): NotificationMessageFie
   return [...eventFields(event), field("Waitlist", String(event.waitlistCount), true)];
 }
 
-function checkedInFields(event: NotificationEventSummary): NotificationMessageField[] {
+function checkedInFields(
+  event: NotificationEventSummary,
+  session?: { name: string; checkedInCount: number },
+): NotificationMessageField[] {
+  if (session) {
+    return [
+      ...eventFields(event),
+      field("Session", session.name, true),
+      field("Checked in", String(session.checkedInCount), true),
+    ];
+  }
+
   return [...eventFields(event), field("Checked in", String(event.checkedInCount), true)];
 }
 
@@ -156,13 +168,17 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       break;
     case "registration.checked_in":
       title = "Checked in";
-      summary = "checked in.";
-      fields = event ? checkedInFields(event) : fields;
+      summary = facts.checkInSession
+        ? `checked in to ${safeText(facts.checkInSession.name, 80)}.`
+        : "checked in.";
+      fields = event ? checkedInFields(event, facts.checkInSession) : fields;
       break;
     case "registration.check_in_undone":
       title = "Check-in undone";
-      summary = "had their check-in undone.";
-      fields = event ? checkedInFields(event) : fields;
+      summary = facts.checkInSession
+        ? `had their check-in undone for ${safeText(facts.checkInSession.name, 80)}.`
+        : "had their check-in undone.";
+      fields = event ? checkedInFields(event, facts.checkInSession) : fields;
       break;
     case "registration.imported":
       title = "Registrations imported";

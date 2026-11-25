@@ -135,7 +135,10 @@ test("the check-in filter returns every matching Participant across pages", asyn
 
       if (index % 3 === 0) {
         await ctx.db.patch("tickets", ticket._id, {
-          checkIn: { kind: "checked-in", at: index, by: admin.membership._id },
+          checkIns: {
+            [event.activeCheckInSessionId]: { at: index, by: admin.membership._id },
+          },
+          hasCheckIn: true,
         });
         ids.push(registration._id);
       }
@@ -167,9 +170,9 @@ test("the check-in filter returns every matching Participant across pages", asyn
   );
 
   expect(checkedIn.map((row) => row._id)).toEqual(checkedInIds);
-  expect(checkedIn.every((row) => row.ticket?.checkIn.kind === "checked-in")).toBe(true);
+  expect(checkedIn.every((row) => row.ticket?.hasCheckIn === true)).toBe(true);
   expect(notCheckedIn).toHaveLength(120 - checkedInIds.length);
-  expect(notCheckedIn.every((row) => row.ticket?.checkIn.kind === "not-checked-in")).toBe(true);
+  expect(notCheckedIn.every((row) => row.ticket?.hasCheckIn === false)).toBe(true);
 
   await expect(
     client.query(api.registrations.listPage, {
@@ -315,7 +318,10 @@ test("a full last page of the check-in filter reports the end", async () => {
 
       if (index < TABLE_PAGE_SIZE) {
         await ctx.db.patch("tickets", ticket._id, {
-          checkIn: { kind: "checked-in", at: index, by: admin.membership._id },
+          checkIns: {
+            [event.activeCheckInSessionId]: { at: index, by: admin.membership._id },
+          },
+          hasCheckIn: true,
         });
       }
     }

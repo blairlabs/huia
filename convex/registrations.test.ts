@@ -4,6 +4,7 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
+import { createDefaultCheckInSessions } from "@/shared/check-in-sessions";
 import schema from "@/convex/schema";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
@@ -51,6 +52,7 @@ async function seedEventWithRegistrations(
       capacity: 0,
       allowMultipleRegistrationsPerEmail: false,
       allowlistOnly: false,
+      ...createDefaultCheckInSessions(),
       registeredCount: count,
       checkedInCount: 0,
       waitlistCount: 0,
@@ -80,7 +82,8 @@ async function seedEventWithRegistrations(
         eventId,
         accessToken: `token-${index}`,
         totpSecret: `secret-${index}`,
-        checkIn: { kind: "not-checked-in" },
+        checkIns: {},
+        hasCheckIn: false,
         updatedAt: Date.now(),
       });
       registrationIds.push(registrationId);

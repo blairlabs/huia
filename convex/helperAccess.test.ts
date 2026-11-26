@@ -212,6 +212,28 @@ test("check-in manual lookup returns only name, email, active-session state, and
   expect(first.ticket && "totpSecret" in first.ticket).toBe(false);
   expect(first.ticket && "checkIns" in first.ticket).toBe(false);
 
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", publicEvent._id, {
+      checkInSessions: [
+        ...publicEvent.checkInSessions,
+        { id: "s_other", name: "Other session", checkedInCount: 0 },
+      ],
+      activeCheckInSessionId: "s_other",
+    });
+    await ctx.db.patch("tickets", publicReg.ticket._id, {
+      checkIns: {
+        [publicEvent.activeCheckInSessionId]: { at: 1, by: helper.membership._id },
+      },
+    });
+  });
+
+  const inactiveMatches = await asHelper.query(api.registrations.searchForCheckIn, {
+    eventId: publicEvent._id,
+    term: "Alice",
+  });
+
+  expect(inactiveMatches[0]?.ticket?.activeSessionCheckedIn).toBe(false);
+
   await expect(
     asHelper.query(api.registrations.searchForCheckIn, {
       eventId: draftEvent._id,

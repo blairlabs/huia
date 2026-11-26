@@ -339,7 +339,11 @@ export function EventCheckInSettings({ event }: { event: EventDoc }) {
   const anyDeleting = event.checkInSessions.some(isCheckInSessionDeleting);
 
   return (
-    <SettingsPage title="Check-in" autoSave={false}>
+    <SettingsPage
+      title="Check-in"
+      description="Control whether participants check in once or across multiple sessions."
+      autoSave={false}
+    >
       {multiSession ? (
         <SettingsSection
           title="Sessions"

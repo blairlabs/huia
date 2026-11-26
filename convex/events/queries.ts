@@ -147,6 +147,17 @@ function withoutPreviewToken(event: Doc<"events">) {
   return publicEvent;
 }
 
+function toPublicEvent(event: Doc<"events">) {
+  const {
+    previewToken: _preview,
+    checkInSessions: _sessions,
+    activeCheckInSessionId: _active,
+    ...rest
+  } = event;
+
+  return rest;
+}
+
 async function publicEventPayload(
   ctx: QueryCtx,
   {
@@ -164,7 +175,7 @@ async function publicEventPayload(
 
   return {
     event: {
-      ...withoutPreviewToken(event),
+      ...toPublicEvent(event),
       spotsRemaining: remaining === null ? null : remaining + ownSeatHolds,
       imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
     },

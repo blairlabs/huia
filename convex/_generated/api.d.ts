@@ -47,6 +47,7 @@ import type * as dev_seedFixtures from "../dev/seedFixtures.js";
 import type * as dev_seedImages from "../dev/seedImages.js";
 import type * as dev_seedPeople from "../dev/seedPeople.js";
 import type * as discountCodes from "../discountCodes.js";
+import type * as events_checkInSessions from "../events/checkInSessions.js";
 import type * as events_edit from "../events/edit.js";
 import type * as events_images from "../events/images.js";
 import type * as events_lifecycle from "../events/lifecycle.js";
@@ -183,6 +184,7 @@ declare const fullApi: ApiFromModules<{
   "dev/seedImages": typeof dev_seedImages;
   "dev/seedPeople": typeof dev_seedPeople;
   discountCodes: typeof discountCodes;
+  "events/checkInSessions": typeof events_checkInSessions;
   "events/edit": typeof events_edit;
   "events/images": typeof events_images;
   "events/lifecycle": typeof events_lifecycle;

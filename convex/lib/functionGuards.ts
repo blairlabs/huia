@@ -12,6 +12,7 @@ import { permissionValidator } from "@/shared/permissions";
 export type ResolvedTicket = {
   ticket: Doc<"tickets">;
   registration: Doc<"registrations">;
+  event: Doc<"events">;
 };
 
 export type VerifiedSubmissionContext = {
@@ -40,11 +41,14 @@ export const resolveTicketByAccessToken = internalQuery({
 
     if (!ticket) return null;
 
-    const registration = await ctx.db.get("registrations", ticket.registrationId);
+    const [registration, event] = await Promise.all([
+      ctx.db.get("registrations", ticket.registrationId),
+      ctx.db.get("events", ticket.eventId),
+    ]);
 
-    if (!registration) return null;
+    if (!registration || !event) return null;
 
-    return { ticket, registration };
+    return { ticket, registration, event };
   },
 });
 

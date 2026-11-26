@@ -31,6 +31,18 @@ export const fieldValues = v.record(
   }),
 );
 
+export const checkInSessionValidator = v.object({
+  id: v.string(),
+  name: v.string(),
+  checkedInCount: v.number(),
+  deletingAt: v.optional(v.number()),
+});
+
+export const ticketCheckInRecord = v.object({
+  at: v.number(),
+  by: v.id("memberships"),
+});
+
 export const eventTables = {
   events: defineTable({
     orgId: v.id("organizations"),
@@ -57,6 +69,8 @@ export const eventTables = {
     bannerStorageId: v.optional(v.id("_storage")),
     imageUploadId: v.optional(v.id("eventImageUploads")),
     previewToken: v.optional(v.string()),
+    checkInSessions: v.array(checkInSessionValidator),
+    activeCheckInSessionId: v.string(),
     releasedRegistrationCount: v.optional(v.number()),
     registeredCount: v.number(),
     checkedInCount: v.number(),
@@ -155,18 +169,14 @@ export const eventTables = {
     ),
     accessToken: v.string(),
     totpSecret: v.string(),
-    checkIn: v.union(
-      v.object({ kind: v.literal("not-checked-in") }),
-      v.object({
-        kind: v.literal("checked-in"),
-        at: v.number(),
-        by: v.id("memberships"),
-      }),
-    ),
+    checkIns: v.record(v.string(), ticketCheckInRecord),
+    hasCheckIn: v.boolean(),
     updatedAt: v.number(),
   })
     .index("by_registration", ["registrationId"])
-    .index("by_event_and_check_in_kind", ["eventId", "checkIn.kind"])
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event lists tickets in registration order for multi-session filtering and cascade delete; by_event_and_has_check_in filters checked-in vs not-checked-in.
+    .index("by_event", ["eventId"])
+    .index("by_event_and_has_check_in", ["eventId", "hasCheckIn"])
     .index("by_access_token", ["accessToken"]),
 
   confirmationResends: defineTable({

@@ -8,7 +8,7 @@ export function participantSchema(fields: ParticipantField[]) {
     .object({
       attendeeName: personNameSchema,
       attendeeEmail: personEmailSchema,
-      checkedIn: z.boolean(),
+      sessionCheckIns: z.record(z.string(), z.boolean()),
       answers: participantAnswersSchema,
     })
     .superRefine((value, ctx) => {

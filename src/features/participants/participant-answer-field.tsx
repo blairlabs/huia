@@ -107,7 +107,7 @@ export function ParticipantAnswerField({
     defaultValues: {
       attendeeName: "",
       attendeeEmail: "",
-      checkedIn: false,
+      sessionCheckIns: {},
       answers: {},
     } satisfies ParticipantFormValues,
   });

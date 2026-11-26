@@ -89,6 +89,7 @@ export const checkoutTables = {
     checkoutId: v.optional(v.id("checkoutSessions")),
     status: paymentDisputeStatus,
     amountCents: v.number(),
+    checkedInAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_stripe_dispute_id", ["stripeDisputeId"])

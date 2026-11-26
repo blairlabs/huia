@@ -53,7 +53,7 @@ async function eventChildren(t: TestApp, eventId: Id<"events">) {
       .take(10),
     tickets: await ctx.db
       .query("tickets")
-      .withIndex("by_event_and_check_in_kind", (q) => q.eq("eventId", eventId))
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(10),
     campaigns: await ctx.db
       .query("emailCampaigns")

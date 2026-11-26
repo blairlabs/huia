@@ -174,8 +174,18 @@ test("helpers only see non-draft events and never receive preview tokens", async
   expect(visible && "previewToken" in visible).toBe(false);
 });
 
-test("check-in manual lookup returns only name, email, and ticket check-in and restriction state", async () => {
-  const { publicEvent, draftEvent, publicReg, asHelper } = await setUpHelperScenario();
+test("check-in manual lookup returns only name, email, active-session state, and restriction state", async () => {
+  const { t, publicEvent, draftEvent, publicReg, helper, asHelper } = await setUpHelperScenario();
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("tickets", publicReg.ticket._id, {
+      checkIns: {
+        [publicEvent.activeCheckInSessionId]: { at: 1, by: helper.membership._id },
+        s_other: { at: 2, by: helper.membership._id },
+      },
+      hasCheckIn: true,
+    });
+  });
 
   const matches = await asHelper.query(api.registrations.searchForCheckIn, {
     eventId: publicEvent._id,
@@ -190,7 +200,7 @@ test("check-in manual lookup returns only name, email, and ticket check-in and r
       ticket: {
         _id: publicReg.ticket._id,
         restriction: null,
-        checkIn: { kind: "not-checked-in" },
+        activeSessionCheckedIn: true,
       },
     },
   ]);
@@ -200,6 +210,29 @@ test("check-in manual lookup returns only name, email, and ticket check-in and r
   expect("fieldValues" in first).toBe(false);
   expect(first.ticket && "accessToken" in first.ticket).toBe(false);
   expect(first.ticket && "totpSecret" in first.ticket).toBe(false);
+  expect(first.ticket && "checkIns" in first.ticket).toBe(false);
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", publicEvent._id, {
+      checkInSessions: [
+        ...publicEvent.checkInSessions,
+        { id: "s_other", name: "Other session", checkedInCount: 0 },
+      ],
+      activeCheckInSessionId: "s_other",
+    });
+    await ctx.db.patch("tickets", publicReg.ticket._id, {
+      checkIns: {
+        [publicEvent.activeCheckInSessionId]: { at: 1, by: helper.membership._id },
+      },
+    });
+  });
+
+  const inactiveMatches = await asHelper.query(api.registrations.searchForCheckIn, {
+    eventId: publicEvent._id,
+    term: "Alice",
+  });
+
+  expect(inactiveMatches[0]?.ticket?.activeSessionCheckedIn).toBe(false);
 
   await expect(
     asHelper.query(api.registrations.searchForCheckIn, {
@@ -225,8 +258,8 @@ test("helpers can check in by QR or ticket ID and undo check-in on non-draft eve
 
   const afterQr = await t.run(async (ctx) => await ctx.db.get("tickets", publicReg.ticket._id));
 
-  expect(afterQr?.checkIn).toMatchObject({
-    kind: "checked-in",
+  expect(afterQr?.hasCheckIn).toBe(true);
+  expect(afterQr?.checkIns[publicEvent.activeCheckInSessionId]).toMatchObject({
     by: helper.membership._id,
   });
 
@@ -234,7 +267,8 @@ test("helpers can check in by QR or ticket ID and undo check-in on non-draft eve
 
   const afterUndo = await t.run(async (ctx) => await ctx.db.get("tickets", publicReg.ticket._id));
 
-  expect(afterUndo?.checkIn).toEqual({ kind: "not-checked-in" });
+  expect(afterUndo?.hasCheckIn).toBe(false);
+  expect(afterUndo?.checkIns).toEqual({});
 
   const manualResult = await asHelper.mutation(api.tickets.checkInByTicketId, {
     eventId: publicEvent._id,

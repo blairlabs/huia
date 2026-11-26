@@ -10,6 +10,7 @@ import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import type { MembershipRole } from "@/shared/permissions";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
 import type { RichTextContent } from "@/convex/lib/richText";
+import { createDefaultCheckInSessions, type CheckInSession } from "@/shared/check-in-sessions";
 
 export function richTextDoc(text: string): RichTextContent {
   return {
@@ -61,8 +62,16 @@ export async function insertEvent(
     capacity?: number;
     allowMultipleRegistrationsPerEmail?: boolean;
     allowlistOnly?: boolean;
+    checkInSessions?: CheckInSession[];
+    activeCheckInSessionId?: string;
   },
 ): Promise<Doc<"events">> {
+  const defaultSessions = createDefaultCheckInSessions();
+  const checkInSessions = args.checkInSessions ?? defaultSessions.checkInSessions;
+
+  const activeCheckInSessionId =
+    args.activeCheckInSessionId ?? checkInSessions[0]?.id ?? defaultSessions.activeCheckInSessionId;
+
   const id = await ctx.db.insert("events", {
     orgId: args.orgId,
     slug: args.slug ?? nextFixtureKey("event"),
@@ -73,6 +82,8 @@ export async function insertEvent(
     capacity: args.capacity ?? 0,
     allowMultipleRegistrationsPerEmail: args.allowMultipleRegistrationsPerEmail ?? true,
     allowlistOnly: args.allowlistOnly ?? false,
+    checkInSessions,
+    activeCheckInSessionId,
     lastDaySort: 0,
     registeredCount: 0,
     checkedInCount: 0,
@@ -154,7 +165,8 @@ export async function insertRegistration(
     eventId: args.event._id,
     accessToken: nextFixtureKey("token"),
     totpSecret: nextFixtureKey("secret"),
-    checkIn: { kind: "not-checked-in" },
+    checkIns: {},
+    hasCheckIn: false,
     updatedAt: now,
   });
 

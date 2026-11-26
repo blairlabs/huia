@@ -43,6 +43,7 @@ export async function scheduleEventNotification(
     person?: string;
     count?: number;
     amountCents?: number;
+    checkInSession?: NotificationFacts["checkInSession"];
     dispute?: NotificationFacts["dispute"];
     campaign?: NotificationFacts["campaign"];
     discount?: NotificationFacts["discount"];
@@ -59,6 +60,7 @@ export async function scheduleEventNotification(
     person: args.person,
     count: args.count,
     amountCents: args.amountCents,
+    checkInSession: args.checkInSession,
     dispute: args.dispute,
     campaign: args.campaign,
     discount: args.discount,

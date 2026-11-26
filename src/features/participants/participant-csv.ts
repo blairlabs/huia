@@ -1,6 +1,7 @@
 import { buildCsvTable, csvDateTimeHeader, csvFilename, formatCsvDateTime } from "@/lib/csv";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
+import type { CheckInSession } from "@/shared/check-in-sessions";
 import { centsToPrice, CURRENCY_CODE } from "@/shared/money";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 
@@ -9,12 +10,15 @@ type CsvField = {
   label: string;
 };
 
+type CsvSession = Pick<CheckInSession, "id" | "name">;
+
 export type CsvRegistration = { _id: string } & Pick<
   FunctionReturnType<typeof api.registrations.exportByIds>[number],
   | "_creationTime"
   | "attendeeName"
   | "attendeeEmail"
   | "checkedIn"
+  | "checkedInSessionIds"
   | "fieldValues"
   | "amountPaidCents"
   | "discountCode"
@@ -32,29 +36,44 @@ export function buildParticipantsCsv(
   registrations: CsvRegistration[],
   fields: CsvField[],
   timeZone: string,
-  options: { includeHeader?: boolean } = {},
+  options: { includeHeader?: boolean; checkInSessions?: readonly CsvSession[] } = {},
 ) {
+  const sessions = options.checkInSessions ?? [];
+  const multiSession = sessions.length > 1;
+
+  const checkInHeaders = multiSession
+    ? sessions.map((session) => `Check-in: ${session.name}`)
+    : ["Checked in"];
+
   const headers = [
     "Registration ID",
     "Name",
     "Email",
     csvDateTimeHeader("Registered at", timeZone),
-    "Checked in",
+    ...checkInHeaders,
     `Amount paid (${CURRENCY_CODE})`,
     "Discount code",
     ...fields.map((field) => field.label),
   ];
 
-  const rows = registrations.map((reg) => [
-    reg._id,
-    reg.attendeeName,
-    reg.attendeeEmail,
-    formatCsvDateTime(reg._creationTime, timeZone),
-    reg.checkedIn ? "TRUE" : "FALSE",
-    reg.amountPaidCents === null ? "" : centsToPrice(reg.amountPaidCents).toFixed(2),
-    reg.discountCode ?? "",
-    ...fields.map((field) => csvValue(reg.fieldValues[field._id]?.value)),
-  ]);
+  const rows = registrations.map((reg) => {
+    const checkedInSessions = new Set(reg.checkedInSessionIds);
+
+    const checkInCells = multiSession
+      ? sessions.map((session) => (checkedInSessions.has(session.id) ? "TRUE" : "FALSE"))
+      : [reg.checkedIn ? "TRUE" : "FALSE"];
+
+    return [
+      reg._id,
+      reg.attendeeName,
+      reg.attendeeEmail,
+      formatCsvDateTime(reg._creationTime, timeZone),
+      ...checkInCells,
+      reg.amountPaidCents === null ? "" : centsToPrice(reg.amountPaidCents).toFixed(2),
+      reg.discountCode ?? "",
+      ...fields.map((field) => csvValue(reg.fieldValues[field._id]?.value)),
+    ];
+  });
 
   return buildCsvTable(headers, rows, options);
 }

@@ -109,7 +109,8 @@ test.each(["anonymous", "unrecognised", "revoked", "other-organisation"] as cons
     }));
 
     expect(remaining.registration).not.toBeNull();
-    expect(remaining.ticket?.checkIn).toEqual({ kind: "not-checked-in" });
+    expect(remaining.ticket?.hasCheckIn).toBe(false);
+    expect(remaining.ticket?.checkIns).toEqual({});
     expect(remaining.event?.registeredCount).toBe(1);
     expect(remaining.event?.checkedInCount).toBe(0);
   },

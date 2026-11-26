@@ -1,4 +1,4 @@
-import type { PaginationOptions } from "convex/server";
+import type { PaginationOptions, PaginationResult } from "convex/server";
 import { auditActor } from "@/convex/lib/auditLog";
 import { isEventFull, spotsRemaining } from "@/shared/seats";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
@@ -20,6 +20,7 @@ import {
 import schema from "@/convex/schema";
 import { participantAnswers } from "@/convex/tables/events";
 import { paginator } from "convex-helpers/server/pagination";
+import { stream } from "convex-helpers/server/stream";
 import {
   checkVerificationCode,
   consumeVerificationCode,
@@ -52,8 +53,22 @@ import {
   personIndexFields,
   searchableTerm,
 } from "@/convex/lib/tablePages";
-import { checkInFilterSchema, participantSortSchema, sortOrderSchema } from "@/shared/table-page";
-import type { ParticipantSort } from "@/shared/table-page";
+import {
+  checkInFilterSchema,
+  participantSortSchema,
+  sessionCheckInFilterSchema,
+  sortOrderSchema,
+} from "@/shared/table-page";
+import type { CheckInFilter, ParticipantSort } from "@/shared/table-page";
+import {
+  activeSessionCheckInRules,
+  findCheckInSession,
+  isCheckInSessionDeleting,
+  isMultiSessionEvent,
+  isTicketCheckedInForSession,
+  matchesSessionCheckInRules,
+  type SessionCheckInRule,
+} from "@/shared/check-in-sessions";
 import {
   answerHasValue,
   participantAnswersSchema,
@@ -95,6 +110,7 @@ const IMPORT_BATCH_LIMIT = 50;
 const EXPORT_SELECTED_LIMIT = 500;
 const EXPORT_PAGE_LIMIT = 500;
 const CHECK_IN_SEARCH_LIMIT = 20;
+const FILTERED_PAGE_MAX_ROWS_READ = 2_000;
 
 export const completeRegistration = zInternalMutation({
   args: z.object({
@@ -185,6 +201,76 @@ export const register = verifiedSubmissionAction({
     ),
 });
 
+const SCOPED_CURSOR_PREFIX = "huia-reg-v1:";
+const scopedCursorPayloadSchema = z.tuple([z.string(), z.string()]);
+
+type TicketFilterIndex = "has_true" | "has_false" | "all";
+
+function ticketFilterIndex(
+  checkIn: CheckInFilter | undefined,
+  requiresCheckedIn: boolean,
+): TicketFilterIndex {
+  if (requiresCheckedIn || checkIn === "checked-in") return "has_true";
+
+  if (checkIn === "not-checked-in") return "has_false";
+
+  return "all";
+}
+
+function listPageCursorScope(
+  eventId: Id<"events">,
+  sort: ParticipantSort,
+  order: "asc" | "desc",
+  checkIn: CheckInFilter | undefined,
+  sessionRules: readonly SessionCheckInRule[],
+): string {
+  if (sessionRules.length === 0) {
+    return checkIn ? `${eventId}:has:${checkIn}:${order}` : `${eventId}:reg:${sort}:${order}`;
+  }
+
+  const requiresCheckedIn = sessionRules.some((rule) => rule.status === "checked-in");
+  const index = ticketFilterIndex(checkIn, requiresCheckedIn);
+  const rulesKey = sessionRules.map((rule) => `${rule.sessionId}=${rule.status}`).join(",");
+
+  return `${eventId}:sess:${index}:${order}:${rulesKey}`;
+}
+
+function unwrapListPageCursor(cursor: string | null, expectedScope: string): string | null {
+  if (cursor === null || !cursor.startsWith(SCOPED_CURSOR_PREFIX)) return null;
+
+  try {
+    const parsed = scopedCursorPayloadSchema.safeParse(
+      JSON.parse(cursor.slice(SCOPED_CURSOR_PREFIX.length)),
+    );
+
+    if (!parsed.success) return null;
+
+    const [scope, rawCursor] = parsed.data;
+
+    return scope === expectedScope ? rawCursor : null;
+  } catch {
+    return null;
+  }
+}
+
+function wrapListPageCursor(cursor: string, scope: string): string {
+  if (!cursor) return cursor;
+
+  return `${SCOPED_CURSOR_PREFIX}${JSON.stringify([scope, cursor])}`;
+}
+
+function wrapListPageResult<T>(
+  result: PaginationResult<unknown>,
+  page: T[],
+  scope: string,
+): PaginationResult<T> {
+  return {
+    page,
+    isDone: result.isDone,
+    continueCursor: wrapListPageCursor(result.continueCursor, scope),
+  };
+}
+
 export const listPage = memberQuery({
   permission: "participants:read",
   args: {
@@ -192,38 +278,98 @@ export const listPage = memberQuery({
     sort: zodToConvex(participantSortSchema),
     order: zodToConvex(sortOrderSchema),
     checkIn: v.optional(zodToConvex(checkInFilterSchema)),
+    sessionCheckIn: v.optional(zodToConvex(sessionCheckInFilterSchema)),
     paginationOpts: paginationOptsValidator,
   },
-  handler: async (ctx, { eventId, sort, order, checkIn, paginationOpts }) => {
-    await requireEventWithMembership(ctx, eventId);
+  handler: async (ctx, { eventId, sort, order, checkIn, sessionCheckIn, paginationOpts }) => {
+    const event = await requireEventWithMembership(ctx, eventId);
     assertTablePageSize(paginationOpts);
 
-    if (checkIn) {
+    if (paginationOpts.endCursor !== undefined && paginationOpts.endCursor !== null) {
+      throw new ConvexError("Cursor ranges are not supported for participants pagination");
+    }
+
+    const sessionRules = isMultiSessionEvent(event)
+      ? activeSessionCheckInRules(event.checkInSessions, sessionCheckIn)
+      : [];
+
+    const scope = listPageCursorScope(eventId, sort, order, checkIn, sessionRules);
+
+    const effectivePaginationOpts = {
+      ...paginationOpts,
+      cursor: unwrapListPageCursor(paginationOpts.cursor, scope),
+      endCursor: undefined,
+    };
+
+    if (checkIn || sessionRules.length > 0) {
       if (sort !== "registered") {
         throw new ConvexError("Only Registered can sort while filtering by check-in");
       }
 
-      const tickets = await paginateToExactEnd(
-        (opts) =>
-          paginator(ctx.db, schema)
-            .query("tickets")
-            .withIndex("by_event_and_check_in_kind", (q) =>
-              q.eq("eventId", eventId).eq("checkIn.kind", checkIn),
-            )
-            .order(order)
-            .paginate(opts),
-        paginationOpts,
+      if (sessionRules.length === 0 && checkIn) {
+        const hasCheckIn = checkIn === "checked-in";
+
+        const tickets = await paginateToExactEnd(
+          (opts) =>
+            paginator(ctx.db, schema)
+              .query("tickets")
+              .withIndex("by_event_and_has_check_in", (q) =>
+                q.eq("eventId", eventId).eq("hasCheckIn", hasCheckIn),
+              )
+              .order(order)
+              .paginate(opts),
+          effectivePaginationOpts,
+        );
+
+        return wrapListPageResult(tickets, await registrationsForTickets(ctx, tickets.page), scope);
+      }
+
+      const requiresCheckedIn = sessionRules.some((rule) => rule.status === "checked-in");
+
+      if (checkIn === "not-checked-in" && requiresCheckedIn) {
+        return emptyPage<RegistrationWithTicket>();
+      }
+
+      const ticketStream = filteredTicketStream(ctx, eventId, order, checkIn, requiresCheckedIn);
+
+      const filtered = ticketStream.filterWith((ticket) =>
+        Promise.resolve(matchesSessionCheckInRules(ticket.checkIns, sessionRules)),
       );
 
-      return { ...tickets, page: await registrationsForTickets(ctx, tickets.page) };
+      const maximumRowsRead = Math.min(
+        effectivePaginationOpts.maximumRowsRead ?? FILTERED_PAGE_MAX_ROWS_READ,
+        FILTERED_PAGE_MAX_ROWS_READ,
+      );
+
+      const tickets = await filtered.paginate({ ...effectivePaginationOpts, maximumRowsRead });
+
+      const exactTickets =
+        !tickets.isDone && tickets.page.length === effectivePaginationOpts.numItems
+          ? await (async () => {
+              const next = await filtered.paginate({
+                numItems: 1,
+                cursor: tickets.continueCursor,
+                maximumRowsRead: Math.min(maximumRowsRead, 200),
+                maximumBytesRead: effectivePaginationOpts.maximumBytesRead,
+              });
+
+              return next.isDone && next.page.length === 0 ? { ...tickets, isDone: true } : tickets;
+            })()
+          : tickets;
+
+      return wrapListPageResult(
+        exactTickets,
+        await registrationsForTickets(ctx, exactTickets.page),
+        scope,
+      );
     }
 
     const registrations = await paginateToExactEnd(
       (opts) => registrationsSortedBy(ctx, eventId, sort).order(order).paginate(opts),
-      paginationOpts,
+      effectivePaginationOpts,
     );
 
-    return { ...registrations, page: await withTickets(ctx, registrations.page) };
+    return wrapListPageResult(registrations, await withTickets(ctx, registrations.page), scope);
   },
 });
 
@@ -268,7 +414,7 @@ export const searchForCheckIn = memberQuery({
   permission: "check-in:read",
   args: { eventId: v.id("events"), term: v.string() },
   handler: async (ctx, { eventId, term }) => {
-    await requireEventWithMembership(ctx, eventId);
+    const event = await requireEventWithMembership(ctx, eventId);
     const search = searchableTerm(term);
 
     if (!search) return [];
@@ -290,10 +436,10 @@ export const searchForCheckIn = memberQuery({
             ? {
                 _id: ticket._id,
                 restriction: ticket.restriction ? { kind: ticket.restriction.kind } : null,
-                checkIn:
-                  ticket.checkIn.kind === "checked-in"
-                    ? { kind: "checked-in" as const, at: ticket.checkIn.at }
-                    : { kind: "not-checked-in" as const },
+                activeSessionCheckedIn: isTicketCheckedInForSession(
+                  ticket.checkIns,
+                  event.activeCheckInSessionId,
+                ),
               }
             : null,
         };
@@ -646,7 +792,12 @@ export const remove = memberMutation({
   handler: async (ctx, { registrationId }) => {
     const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
     const wasFull = isEventFull(event);
-    const wasCheckedIn = await deleteRegistration(ctx, reg);
+    const checkedInSessions = await deleteRegistration(ctx, reg);
+    const sessionCheckIns = new Map<string, number>();
+
+    for (const sessionId of checkedInSessions) {
+      sessionCheckIns.set(sessionId, (sessionCheckIns.get(sessionId) ?? 0) + 1);
+    }
 
     await countRegistrationDays(ctx, event.orgId, [reg.createdDay], -1);
     await ctx.db.patch(
@@ -655,7 +806,8 @@ export const remove = memberMutation({
       eventCountsAfterDeletes(event, {
         registrations: reg.capacityReleasedAt === undefined ? 1 : 0,
         releasedRegistrations: reg.capacityReleasedAt === undefined ? 0 : 1,
-        checkedIn: wasCheckedIn ? 1 : 0,
+        checkedIn: checkedInSessions.length > 0 ? 1 : 0,
+        sessionCheckIns,
       }),
     );
 
@@ -701,13 +853,20 @@ export const removeMany = bulkMemberMutation({
     const event = await requireEventWithMembership(ctx, registrations[0].eventId);
     const wasFull = isEventFull(event);
     let checkedInDeleted = 0;
+    const sessionCheckIns = new Map<string, number>();
 
     for (const reg of registrations) {
       if (reg.eventId !== event._id) {
         throw new ConvexError("Registrations must belong to the same event");
       }
 
-      if (await deleteRegistration(ctx, reg)) checkedInDeleted += 1;
+      const checkedInSessions = await deleteRegistration(ctx, reg);
+
+      if (checkedInSessions.length > 0) checkedInDeleted += 1;
+
+      for (const sessionId of checkedInSessions) {
+        sessionCheckIns.set(sessionId, (sessionCheckIns.get(sessionId) ?? 0) + 1);
+      }
     }
 
     await countRegistrationDays(
@@ -725,6 +884,7 @@ export const removeMany = bulkMemberMutation({
         releasedRegistrations: registrations.filter((reg) => reg.capacityReleasedAt !== undefined)
           .length,
         checkedIn: checkedInDeleted,
+        sessionCheckIns,
       }),
     );
 
@@ -753,7 +913,8 @@ export const update = zMemberMutation({
     attendeeName: personNameSchema,
     attendeeEmail: personEmailSchema,
     answers: participantAnswersSchema,
-    checkedIn: z.boolean(),
+    checkedIn: z.boolean().optional(),
+    sessionCheckIns: z.record(z.string().min(1), z.boolean()).optional(),
   }),
   handler: async (ctx, args) => {
     const { reg, event, membership } = await requireOrganiserForRegistration(
@@ -803,11 +964,56 @@ export const update = zMemberMutation({
 
     await syncFieldAnswerCountsOnUpdate(ctx, reg.fieldValues, fieldValues);
 
-    const alreadyCheckedIn = ticket.checkIn.kind === "checked-in";
+    if (args.sessionCheckIns !== undefined) {
+      for (const sessionId of Object.keys(args.sessionCheckIns)) {
+        const session = findCheckInSession(event.checkInSessions, sessionId);
 
-    if (args.checkedIn !== alreadyCheckedIn) {
-      if (args.checkedIn) await checkInTicket(ctx, ticket, event, membership._id);
-      else await undoTicketCheckIn(ctx, ticket, event);
+        if (!session) throw new ConvexError("Check-in session not found");
+
+        if (isCheckInSessionDeleting(session)) {
+          throw new ConvexError("This check-in session is being deleted");
+        }
+      }
+
+      for (const session of event.checkInSessions) {
+        if (!Object.hasOwn(args.sessionCheckIns, session.id)) continue;
+
+        const desired = args.sessionCheckIns[session.id];
+        const freshTicket = await ctx.db.get("tickets", ticket._id);
+        const freshEvent = await ctx.db.get("events", event._id);
+
+        if (!freshTicket || !freshEvent) break;
+
+        const alreadyCheckedIn = isTicketCheckedInForSession(freshTicket.checkIns, session.id);
+
+        if (desired !== alreadyCheckedIn) {
+          if (desired) {
+            await checkInTicket(ctx, freshTicket, freshEvent, membership._id, {
+              sessionId: session.id,
+              now,
+            });
+          } else {
+            await undoTicketCheckIn(ctx, freshTicket, freshEvent, {
+              sessionId: session.id,
+              now,
+            });
+          }
+        }
+      }
+    } else if (args.checkedIn !== undefined) {
+      const targetSessionId = event.activeCheckInSessionId;
+      const alreadyCheckedIn = isTicketCheckedInForSession(ticket.checkIns, targetSessionId);
+
+      if (args.checkedIn !== alreadyCheckedIn) {
+        if (args.checkedIn) {
+          await checkInTicket(ctx, ticket, event, membership._id, {
+            sessionId: targetSessionId,
+            now,
+          });
+        } else {
+          await undoTicketCheckIn(ctx, ticket, event, { sessionId: targetSessionId, now });
+        }
+      }
     }
 
     const updated = await ctx.db.get("events", event._id);
@@ -972,9 +1178,42 @@ async function registrationExportRow(ctx: QueryCtx, reg: Doc<"registrations">) {
   return {
     ...registrationBadgeRow(reg),
     _creationTime: reg._creationTime,
-    checkedIn: ticket?.checkIn.kind === "checked-in",
+    checkedIn: ticket?.hasCheckIn ?? false,
+    checkedInSessionIds: ticket ? Object.keys(ticket.checkIns) : [],
     ...payment,
   };
+}
+
+function filteredTicketStream(
+  ctx: QueryCtx,
+  eventId: Id<"events">,
+  order: "asc" | "desc",
+  checkIn: CheckInFilter | undefined,
+  requiresCheckedIn: boolean,
+) {
+  switch (ticketFilterIndex(checkIn, requiresCheckedIn)) {
+    case "has_true":
+      return stream(ctx.db, schema)
+        .query("tickets")
+        .withIndex("by_event_and_has_check_in", (q) =>
+          q.eq("eventId", eventId).eq("hasCheckIn", true),
+        )
+        .order(order);
+
+    case "has_false":
+      return stream(ctx.db, schema)
+        .query("tickets")
+        .withIndex("by_event_and_has_check_in", (q) =>
+          q.eq("eventId", eventId).eq("hasCheckIn", false),
+        )
+        .order(order);
+
+    case "all":
+      return stream(ctx.db, schema)
+        .query("tickets")
+        .withIndex("by_event", (q) => q.eq("eventId", eventId))
+        .order(order);
+  }
 }
 
 function registrationsSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: ParticipantSort) {
@@ -1014,12 +1253,12 @@ function mergeFieldDeltas(
 async function deleteRegistration(
   ctx: MutationCtx,
   reg: Pick<Doc<"registrations">, "_id" | "fieldValues">,
-): Promise<boolean> {
+): Promise<string[]> {
   const ticket = await ticketForRegistration(ctx, reg._id);
   await decrementFieldAnswerCountsFromValues(ctx, reg.fieldValues);
 
   if (ticket) await ctx.db.delete("tickets", ticket._id);
   await ctx.db.delete("registrations", reg._id);
 
-  return ticket?.checkIn.kind === "checked-in";
+  return ticket ? Object.keys(ticket.checkIns) : [];
 }

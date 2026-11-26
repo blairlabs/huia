@@ -230,7 +230,8 @@ export async function insertRegistrationWithTicket(
     eventId: args.event._id,
     accessToken,
     totpSecret: randomToken(),
-    checkIn: { kind: "not-checked-in" },
+    checkIns: {},
+    hasCheckIn: false,
     updatedAt: now,
   });
 

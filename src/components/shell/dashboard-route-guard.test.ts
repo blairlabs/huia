@@ -31,6 +31,7 @@ describe("dashboard route guard", () => {
       "/dashboard/events/evt_1/badges",
       "/dashboard/events/evt_1/communications/new",
       "/dashboard/events/evt_1/settings/pricing",
+      "/dashboard/events/evt_1/settings/check-in",
     ];
 
     for (const path of paths) {
@@ -71,6 +72,7 @@ describe("dashboard route guard", () => {
       "/dashboard/events/evt_1/communications/new",
       "/dashboard/events/evt_1/settings",
       "/dashboard/events/evt_1/settings/pricing",
+      "/dashboard/events/evt_1/settings/check-in",
     ];
 
     for (const path of adminOnlyPaths) {

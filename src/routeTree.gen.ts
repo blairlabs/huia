@@ -51,6 +51,7 @@ import { Route as DashboardEventsEventCommunicationsIndexRouteImport } from './r
 import { Route as DashboardEventsEventCommunicationsCampaignIdRouteImport } from './routes/dashboard/events/$event/communications.$campaignId'
 import { Route as DashboardEventsEventCommunicationsNewRouteImport } from './routes/dashboard/events/$event/communications.new'
 import { Route as DashboardEventsEventSettingsIndexRouteImport } from './routes/dashboard/events/$event/settings.index'
+import { Route as DashboardEventsEventSettingsCheckInRouteImport } from './routes/dashboard/events/$event/settings.check-in'
 import { Route as DashboardEventsEventSettingsLifecycleRouteImport } from './routes/dashboard/events/$event/settings.lifecycle'
 import { Route as DashboardEventsEventSettingsPricingRouteImport } from './routes/dashboard/events/$event/settings.pricing'
 import { Route as DashboardEventsEventSettingsRegistrationRouteImport } from './routes/dashboard/events/$event/settings.registration'
@@ -288,6 +289,12 @@ const DashboardEventsEventSettingsIndexRoute =
     path: '/',
     getParentRoute: () => DashboardEventsEventSettingsRoute,
   } as any)
+const DashboardEventsEventSettingsCheckInRoute =
+  DashboardEventsEventSettingsCheckInRouteImport.update({
+    id: '/check-in',
+    path: '/check-in',
+    getParentRoute: () => DashboardEventsEventSettingsRoute,
+  } as any)
 const DashboardEventsEventSettingsLifecycleRoute =
   DashboardEventsEventSettingsLifecycleRouteImport.update({
     id: '/lifecycle',
@@ -352,6 +359,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/notifications/': typeof DashboardSettingsNotificationsIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
   '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
+  '/dashboard/events/$event/settings/check-in': typeof DashboardEventsEventSettingsCheckInRoute
   '/dashboard/events/$event/settings/lifecycle': typeof DashboardEventsEventSettingsLifecycleRoute
   '/dashboard/events/$event/settings/pricing': typeof DashboardEventsEventSettingsPricingRoute
   '/dashboard/events/$event/settings/registration': typeof DashboardEventsEventSettingsRegistrationRoute
@@ -393,6 +401,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
   '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
+  '/dashboard/events/$event/settings/check-in': typeof DashboardEventsEventSettingsCheckInRoute
   '/dashboard/events/$event/settings/lifecycle': typeof DashboardEventsEventSettingsLifecycleRoute
   '/dashboard/events/$event/settings/pricing': typeof DashboardEventsEventSettingsPricingRoute
   '/dashboard/events/$event/settings/registration': typeof DashboardEventsEventSettingsRegistrationRoute
@@ -442,6 +451,7 @@ export interface FileRoutesById {
   '/dashboard/settings/notifications/': typeof DashboardSettingsNotificationsIndexRoute
   '/dashboard/events/$event/communications/$campaignId': typeof DashboardEventsEventCommunicationsCampaignIdRoute
   '/dashboard/events/$event/communications/new': typeof DashboardEventsEventCommunicationsNewRoute
+  '/dashboard/events/$event/settings/check-in': typeof DashboardEventsEventSettingsCheckInRoute
   '/dashboard/events/$event/settings/lifecycle': typeof DashboardEventsEventSettingsLifecycleRoute
   '/dashboard/events/$event/settings/pricing': typeof DashboardEventsEventSettingsPricingRoute
   '/dashboard/events/$event/settings/registration': typeof DashboardEventsEventSettingsRegistrationRoute
@@ -490,6 +500,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/notifications/'
     | '/dashboard/events/$event/communications/$campaignId'
     | '/dashboard/events/$event/communications/new'
+    | '/dashboard/events/$event/settings/check-in'
     | '/dashboard/events/$event/settings/lifecycle'
     | '/dashboard/events/$event/settings/pricing'
     | '/dashboard/events/$event/settings/registration'
@@ -531,6 +542,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/notifications'
     | '/dashboard/events/$event/communications/$campaignId'
     | '/dashboard/events/$event/communications/new'
+    | '/dashboard/events/$event/settings/check-in'
     | '/dashboard/events/$event/settings/lifecycle'
     | '/dashboard/events/$event/settings/pricing'
     | '/dashboard/events/$event/settings/registration'
@@ -579,6 +591,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/notifications/'
     | '/dashboard/events/$event/communications/$campaignId'
     | '/dashboard/events/$event/communications/new'
+    | '/dashboard/events/$event/settings/check-in'
     | '/dashboard/events/$event/settings/lifecycle'
     | '/dashboard/events/$event/settings/pricing'
     | '/dashboard/events/$event/settings/registration'
@@ -894,6 +907,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardEventsEventSettingsIndexRouteImport
       parentRoute: typeof DashboardEventsEventSettingsRoute
     }
+    '/dashboard/events/$event/settings/check-in': {
+      id: '/dashboard/events/$event/settings/check-in'
+      path: '/check-in'
+      fullPath: '/dashboard/events/$event/settings/check-in'
+      preLoaderRoute: typeof DashboardEventsEventSettingsCheckInRouteImport
+      parentRoute: typeof DashboardEventsEventSettingsRoute
+    }
     '/dashboard/events/$event/settings/lifecycle': {
       id: '/dashboard/events/$event/settings/lifecycle'
       path: '/lifecycle'
@@ -995,6 +1015,7 @@ const DashboardEventsEventCommunicationsRouteWithChildren =
   )
 
 interface DashboardEventsEventSettingsRouteChildren {
+  DashboardEventsEventSettingsCheckInRoute: typeof DashboardEventsEventSettingsCheckInRoute
   DashboardEventsEventSettingsLifecycleRoute: typeof DashboardEventsEventSettingsLifecycleRoute
   DashboardEventsEventSettingsPricingRoute: typeof DashboardEventsEventSettingsPricingRoute
   DashboardEventsEventSettingsRegistrationRoute: typeof DashboardEventsEventSettingsRegistrationRoute
@@ -1004,6 +1025,8 @@ interface DashboardEventsEventSettingsRouteChildren {
 
 const DashboardEventsEventSettingsRouteChildren: DashboardEventsEventSettingsRouteChildren =
   {
+    DashboardEventsEventSettingsCheckInRoute:
+      DashboardEventsEventSettingsCheckInRoute,
     DashboardEventsEventSettingsLifecycleRoute:
       DashboardEventsEventSettingsLifecycleRoute,
     DashboardEventsEventSettingsPricingRoute:

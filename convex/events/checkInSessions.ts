@@ -1,0 +1,349 @@
+import { ConvexError, v } from "convex/values";
+import { paginator } from "convex-helpers/server/pagination";
+import { zid } from "convex-helpers/server/zod4";
+import { z } from "zod";
+import { internal } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { internalMutation, type MutationCtx } from "@/convex/_generated/server";
+import type { MemberContext } from "@/convex/lib/auth";
+import { requireEventEditable } from "@/convex/lib/events";
+import { memberMutation, zMemberMutation } from "@/convex/lib/functions";
+import { isReorderOf } from "@/convex/lib/reorder";
+import { validationError } from "@/convex/lib/zodMutations";
+import schema from "@/convex/schema";
+import {
+  CHECK_IN_SESSION_LIMIT_MESSAGE,
+  checkInSessionNameSchema,
+  createCheckInSessionId,
+  findCheckInSession,
+  hasAnyTicketCheckIn,
+  hasDuplicateCheckInSessionName,
+  isCheckInSessionDeleting,
+  liveCheckInSessions,
+  nextDefaultCheckInSessionName,
+} from "@/shared/check-in-sessions";
+import { MAX_CHECK_IN_SESSIONS } from "@/shared/limits";
+
+const SESSION_PURGE_BATCH = 200;
+
+async function requireEventSessionsEditable(
+  ctx: MutationCtx & Pick<MemberContext, "can" | "org">,
+  eventId: Id<"events">,
+): Promise<Doc<"events">> {
+  const event = await requireEventEditable(ctx, eventId);
+
+  if (event.deletingAt !== undefined) {
+    throw new ConvexError("An event being deleted can't be edited");
+  }
+
+  return event;
+}
+
+async function purgeSessionBatch(
+  ctx: MutationCtx,
+  eventId: Id<"events">,
+  sessionId: string,
+  cursor: string | null,
+  now: number,
+): Promise<{
+  uniqueRemoved: number;
+  sessionRemoved: number;
+  isDone: boolean;
+  continueCursor: string;
+}> {
+  const page = await paginator(ctx.db, schema)
+    .query("tickets")
+    .withIndex("by_event_and_has_check_in", (q) => q.eq("eventId", eventId).eq("hasCheckIn", true))
+    .paginate({ numItems: SESSION_PURGE_BATCH, cursor });
+
+  let uniqueRemoved = 0;
+  let sessionRemoved = 0;
+
+  for (const ticket of page.page) {
+    if (!Object.hasOwn(ticket.checkIns, sessionId)) continue;
+
+    sessionRemoved += 1;
+    const nextCheckIns = { ...ticket.checkIns };
+    delete nextCheckIns[sessionId];
+    const stillHasCheckIn = hasAnyTicketCheckIn(nextCheckIns);
+
+    await ctx.db.patch("tickets", ticket._id, {
+      checkIns: nextCheckIns,
+      hasCheckIn: stillHasCheckIn,
+      updatedAt: now,
+    });
+
+    if (!stillHasCheckIn) uniqueRemoved += 1;
+  }
+
+  return {
+    uniqueRemoved,
+    sessionRemoved,
+    isDone: page.isDone,
+    continueCursor: page.continueCursor,
+  };
+}
+
+function decrementDeletingSession(
+  sessions: Doc<"events">["checkInSessions"],
+  sessionId: string,
+  sessionRemoved: number,
+  deletingAt: number,
+): Doc<"events">["checkInSessions"] {
+  const next: Doc<"events">["checkInSessions"] = [];
+
+  for (const session of sessions) {
+    if (session.id === sessionId) {
+      next.push({
+        id: session.id,
+        name: session.name,
+        checkedInCount: Math.max(0, session.checkedInCount - sessionRemoved),
+        deletingAt: session.deletingAt ?? deletingAt,
+      });
+    } else {
+      next.push(session);
+    }
+  }
+
+  return next;
+}
+
+export const create = zMemberMutation({
+  permission: "events:manage",
+  audit: { action: "Created check-in session", table: "events" },
+  args: z.object({
+    eventId: zid("events"),
+    name: checkInSessionNameSchema.optional(),
+  }),
+  handler: async (ctx, { eventId, name }) => {
+    const event = await requireEventSessionsEditable(ctx, eventId);
+
+    if (event.checkInSessions.length >= MAX_CHECK_IN_SESSIONS) {
+      throw new ConvexError(CHECK_IN_SESSION_LIMIT_MESSAGE);
+    }
+
+    const sessionName = name ?? nextDefaultCheckInSessionName(event.checkInSessions);
+
+    if (hasDuplicateCheckInSessionName(event.checkInSessions, sessionName)) {
+      throw validationError(["name"], "A check-in session with this name already exists");
+    }
+
+    const session = {
+      id: createCheckInSessionId(),
+      name: sessionName,
+      checkedInCount: 0,
+    };
+
+    await ctx.db.patch("events", eventId, {
+      checkInSessions: [...event.checkInSessions, session],
+      updatedAt: Date.now(),
+    });
+
+    return session.id;
+  },
+});
+
+export const rename = zMemberMutation({
+  permission: "events:manage",
+  audit: { action: "Renamed check-in session", table: "events" },
+  args: z.object({
+    eventId: zid("events"),
+    sessionId: z.string().min(1),
+    name: checkInSessionNameSchema,
+  }),
+  handler: async (ctx, { eventId, sessionId, name }) => {
+    const event = await requireEventSessionsEditable(ctx, eventId);
+    const session = findCheckInSession(event.checkInSessions, sessionId);
+
+    if (!session) throw new ConvexError("Check-in session not found");
+
+    if (isCheckInSessionDeleting(session)) {
+      throw new ConvexError("This check-in session is being deleted");
+    }
+
+    if (hasDuplicateCheckInSessionName(event.checkInSessions, name, sessionId)) {
+      throw validationError(["name"], "A check-in session with this name already exists");
+    }
+
+    if (session.name === name) return;
+
+    await ctx.db.patch("events", eventId, {
+      checkInSessions: event.checkInSessions.map((entry) =>
+        entry.id === sessionId
+          ? { id: entry.id, name, checkedInCount: entry.checkedInCount }
+          : entry,
+      ),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const reorder = memberMutation({
+  permission: "events:manage",
+  audit: { action: "Reordered check-in sessions", table: "events" },
+  args: { eventId: v.id("events"), sessionIds: v.array(v.string()) },
+  handler: async (ctx, { eventId, sessionIds }) => {
+    const event = await requireEventSessionsEditable(ctx, eventId);
+
+    if (event.checkInSessions.some(isCheckInSessionDeleting)) {
+      throw new ConvexError("Wait for session deletion to finish before reordering");
+    }
+
+    const currentIds = event.checkInSessions.map((session) => session.id);
+
+    if (!isReorderOf(sessionIds, currentIds)) {
+      throw new ConvexError("The check-in sessions changed while you were reordering. Try again.");
+    }
+
+    if (sessionIds.every((id, index) => id === currentIds[index])) return;
+
+    const byId = new Map(event.checkInSessions.map((session) => [session.id, session]));
+
+    const reordered = sessionIds
+      .map((id) => byId.get(id))
+      .filter((session) => session !== undefined);
+
+    await ctx.db.patch("events", eventId, {
+      checkInSessions: reordered,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const setActive = memberMutation({
+  permission: "events:manage",
+  audit: { action: "Switched active check-in session", table: "events" },
+  args: { eventId: v.id("events"), sessionId: v.string() },
+  handler: async (ctx, { eventId, sessionId }) => {
+    const event = await requireEventSessionsEditable(ctx, eventId);
+    const session = findCheckInSession(event.checkInSessions, sessionId);
+
+    if (!session) throw new ConvexError("Check-in session not found");
+
+    if (isCheckInSessionDeleting(session)) {
+      throw new ConvexError("This check-in session is being deleted");
+    }
+
+    if (event.activeCheckInSessionId === sessionId) return;
+
+    await ctx.db.patch("events", eventId, {
+      activeCheckInSessionId: sessionId,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const remove = memberMutation({
+  permission: "events:manage",
+  audit: { action: "Deleted check-in session", table: "events" },
+  args: {
+    eventId: v.id("events"),
+    sessionId: v.string(),
+    expectedCheckedInCount: v.number(),
+  },
+  handler: async (ctx, { eventId, sessionId, expectedCheckedInCount }) => {
+    const event = await requireEventSessionsEditable(ctx, eventId);
+    const target = findCheckInSession(event.checkInSessions, sessionId);
+
+    if (!target) throw new ConvexError("Check-in session not found");
+
+    if (isCheckInSessionDeleting(target)) {
+      throw new ConvexError("This check-in session is already being deleted");
+    }
+
+    const liveSessions = liveCheckInSessions(event.checkInSessions);
+
+    if (liveSessions.length <= 1) {
+      throw new ConvexError("Cannot delete the only check-in session");
+    }
+
+    if (target.checkedInCount !== expectedCheckedInCount) {
+      throw new ConvexError(
+        `Check-in count changed (${target.checkedInCount} recorded). Confirm again to delete this session.`,
+      );
+    }
+
+    const firstRemaining = liveSessions.find((session) => session.id !== sessionId);
+
+    if (!firstRemaining) throw new ConvexError("Cannot delete the only check-in session");
+
+    const activeCheckInSessionId =
+      event.activeCheckInSessionId === sessionId ? firstRemaining.id : event.activeCheckInSessionId;
+
+    const now = Date.now();
+    let uniqueRemoved = 0;
+    let nextSessions = event.checkInSessions.filter((session) => session.id !== sessionId);
+
+    if (target.checkedInCount > 0) {
+      const batch = await purgeSessionBatch(ctx, eventId, sessionId, null, now);
+      uniqueRemoved = batch.uniqueRemoved;
+      const remainingCount = Math.max(0, target.checkedInCount - batch.sessionRemoved);
+      const done = batch.isDone || remainingCount === 0;
+
+      if (!done) {
+        nextSessions = decrementDeletingSession(
+          event.checkInSessions,
+          sessionId,
+          batch.sessionRemoved,
+          now,
+        );
+
+        await ctx.scheduler.runAfter(0, internal.events.checkInSessions.purgeDeletedSessionBatch, {
+          eventId,
+          sessionId,
+          cursor: batch.continueCursor,
+        });
+      }
+    }
+
+    await ctx.db.patch("events", eventId, {
+      checkInSessions: nextSessions,
+      activeCheckInSessionId,
+      checkedInCount: Math.max(0, event.checkedInCount - uniqueRemoved),
+      updatedAt: now,
+    });
+  },
+});
+
+export const purgeDeletedSessionBatch = internalMutation({
+  args: {
+    eventId: v.id("events"),
+    sessionId: v.string(),
+    cursor: v.union(v.string(), v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, { eventId, sessionId, cursor }) => {
+    const event = await ctx.db.get("events", eventId);
+
+    if (!event || event.deletingAt !== undefined) return null;
+
+    const target = findCheckInSession(event.checkInSessions, sessionId);
+
+    if (!target || !isCheckInSessionDeleting(target)) return null;
+
+    const now = Date.now();
+    const batch = await purgeSessionBatch(ctx, eventId, sessionId, cursor, now);
+    const remainingCount = Math.max(0, target.checkedInCount - batch.sessionRemoved);
+    const done = batch.isDone || remainingCount === 0;
+
+    const nextSessions = done
+      ? event.checkInSessions.filter((session) => session.id !== sessionId)
+      : decrementDeletingSession(event.checkInSessions, sessionId, batch.sessionRemoved, now);
+
+    await ctx.db.patch("events", eventId, {
+      checkInSessions: nextSessions,
+      checkedInCount: Math.max(0, event.checkedInCount - batch.uniqueRemoved),
+      updatedAt: now,
+    });
+
+    if (!done) {
+      await ctx.scheduler.runAfter(0, internal.events.checkInSessions.purgeDeletedSessionBatch, {
+        eventId,
+        sessionId,
+        cursor: batch.continueCursor,
+      });
+    }
+
+    return null;
+  },
+});

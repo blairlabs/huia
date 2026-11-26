@@ -1,0 +1,123 @@
+import { useState } from "react";
+import { useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { Row } from "@/components/layout";
+import { Text } from "@/components/text";
+import { toast, toastError } from "@/lib/toast";
+import { liveCheckInSessions, type CheckInSession } from "@/shared/check-in-sessions";
+
+export function ActiveSessionSelect({
+  id,
+  eventId,
+  sessions,
+  activeSession,
+  successMessage,
+}: {
+  id: string;
+  eventId: Id<"events">;
+  sessions: readonly CheckInSession[];
+  activeSession: CheckInSession;
+  successMessage: (sessionName: string) => string;
+}) {
+  const setActive = useMutation(api.events.checkInSessions.setActive);
+  const [switching, setSwitching] = useState(false);
+
+  const selectable = liveCheckInSessions(sessions);
+  const options = selectable.map((session) => ({ value: session.id, label: session.name }));
+
+  async function handleSwitch(nextSessionId: string) {
+    const next = selectable.find((session) => session.id === nextSessionId);
+
+    if (!next || next.id === activeSession.id) return;
+
+    setSwitching(true);
+
+    try {
+      await setActive({ eventId, sessionId: next.id });
+      toast.success(successMessage(next.name));
+    } catch (err) {
+      toastError(err, "Could not switch active session");
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  return (
+    <Select
+      items={options}
+      value={activeSession.id}
+      disabled={switching || options.length <= 1}
+      onValueChange={(value) => {
+        if (value) void handleSwitch(value);
+      }}
+    >
+      <SelectTrigger id={id} size="sm" className="w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectPopup align="end">
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectPopup>
+    </Select>
+  );
+}
+
+export function ActiveSessionControl({
+  id,
+  eventId,
+  sessions,
+  activeSession,
+  canSwitch,
+  successMessage,
+}: {
+  id: string;
+  eventId: Id<"events">;
+  sessions: readonly CheckInSession[];
+  activeSession: CheckInSession;
+  canSwitch: boolean;
+  successMessage: (sessionName: string) => string;
+}) {
+  return (
+    <Row gap={2} className="min-w-0">
+      {canSwitch ? (
+        <Label variant="secondary" htmlFor={id} className="max-sm:sr-only">
+          Active
+        </Label>
+      ) : (
+        <Text variant="caption" as="span" className="max-sm:sr-only">
+          Active
+        </Text>
+      )}
+      {canSwitch ? (
+        <div className="w-36 sm:w-40">
+          <ActiveSessionSelect
+            id={id}
+            eventId={eventId}
+            sessions={sessions}
+            activeSession={activeSession}
+            successMessage={successMessage}
+          />
+        </div>
+      ) : (
+        <Badge variant="outline" className="max-w-48">
+          <span className="truncate" title={activeSession.name}>
+            {activeSession.name}
+          </span>
+        </Badge>
+      )}
+    </Row>
+  );
+}

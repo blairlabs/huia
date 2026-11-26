@@ -18,6 +18,7 @@ const REGISTRATION: CsvRegistration = {
   attendeeName: "Ada Lovelace",
   attendeeEmail: "ada@example.com",
   checkedIn: true,
+  checkedInSessionIds: ["s_1"],
   amountPaidCents: 2_250,
   discountCode: "EARLY",
   fieldValues: {
@@ -73,6 +74,38 @@ describe("buildParticipantsCsv", () => {
   it("writes a header for an empty table", () => {
     expect(buildParticipantsCsv([], FIELDS, TIME_ZONE)).toBe(
       "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount code,Diet,Shirt",
+    );
+  });
+
+  it("exports one Check-in: <session name> column per session in order for multi-session events", () => {
+    const sessions = [
+      { id: "s_2", name: "Day 1" },
+      { id: "s_1", name: "Day 2" },
+    ];
+
+    expect(
+      buildParticipantsCsv(
+        [
+          { ...REGISTRATION, checkedInSessionIds: ["s_2"] },
+          {
+            ...REGISTRATION,
+            _id: "registration-2",
+            attendeeName: "Grace Hopper",
+            attendeeEmail: "grace@example.com",
+            checkedIn: false,
+            checkedInSessionIds: [],
+          },
+        ],
+        FIELDS,
+        TIME_ZONE,
+        { checkInSessions: sessions },
+      ),
+    ).toBe(
+      [
+        "Registration ID,Name,Email,Registered at (Pacific/Auckland),Check-in: Day 1,Check-in: Day 2,Amount paid (NZD),Discount code,Diet,Shirt",
+        "registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,FALSE,22.50,EARLY,Vegan,FALSE",
+        "registration-2,Grace Hopper,grace@example.com,2026-01-02 16:04,FALSE,FALSE,22.50,EARLY,Vegan,FALSE",
+      ].join("\r\n"),
     );
   });
 });

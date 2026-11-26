@@ -149,8 +149,12 @@ A permanently invalid Ticket retaining its Registration and Check-in history. Vo
 The QR code on a Ticket. It changes every 30 seconds, so a screenshot stops working.
 _Avoid_: Static QR, barcode
 
+**Check-in session**:
+One attendance slot on an Event, such as "Session 1", "Day 1", "Morning", or "Evening". Inside Check-in screens, the short label **Session** is used. Every Event starts with one Check-in session; adding more enables multi-session Check-in with one Event-wide active session.
+_Avoid_: Slot, sitting, day, wave
+
 **Check-in**:
-An Admin or Helper marking a Ticket as attended, by scanning its Rolling QR code or by hand. An Admin or Helper can undo a Check-in.
+An Admin or Helper marking a Ticket as attended for a Check-in session, by scanning its Rolling QR code or by hand. A Ticket can record at most one Check-in per Check-in session, and an Admin or Helper can undo a Check-in.
 _Avoid_: Scan (the act), redeem, admit
 
 ### Badges
@@ -188,7 +192,9 @@ The service a Notification delivers through. Discord webhooks, Pushover, and ema
 
 - The **Organisation** has many **Memberships**, many **Events**, and many **Notifications**.
 - An **Event** has a **Capacity**, and a pending **Checkout** holds a seat against it.
+- An **Event** has one or more **Check-in sessions**, with one active at a time.
 - An **Event** has many **Participant Fields**, **Discount Codes**, **Checkouts**, **Registrations**, and **Waitlist Entries**, and at most one **Badge Template**.
 - A **Registration** belongs to one **Participant** and has one **Ticket**.
 - A completed **Checkout** creates one **Registration**.
+- A **Ticket** can record one **Check-in** per **Check-in session**.
 - A **Check-in** records which **Membership** checked the **Ticket** in.

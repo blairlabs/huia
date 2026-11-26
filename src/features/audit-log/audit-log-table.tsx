@@ -55,7 +55,7 @@ function changeValue(field: string, value: string | undefined, timeZone: string)
 
   if (auditTimestampFields.has(field)) return formatDateTimeMinute(Number(value), timeZone);
 
-  if (field === "Check-in") {
+  if (field === "Check-in" || field.startsWith("Check-in: ")) {
     if (value === "checked-in") return "Checked in";
 
     if (value === "not-checked-in") return "Not checked in";

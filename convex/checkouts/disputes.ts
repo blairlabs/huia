@@ -9,6 +9,7 @@ import { requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, memberQuery } from "@/convex/lib/functions";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { zonedWallClockToInstant } from "@/shared/time-zone";
+import { earliestTicketCheckInAt } from "@/shared/check-in-sessions";
 import { isEventFull } from "@/shared/seats";
 import {
   eventDashboardUrl,
@@ -198,6 +199,18 @@ export const recordDispute = internalMutation({
       );
     }
 
+    const validSessionIds = event
+      ? new Set(event.checkInSessions.map((session) => session.id))
+      : undefined;
+
+    const checkedInAt =
+      existing?.checkedInAt ??
+      (ticket ? earliestTicketCheckInAt(ticket.checkIns, validSessionIds) : null);
+
+    if (existing?.checkedInAt === undefined && checkedInAt !== null) {
+      await ctx.db.patch("paymentDisputes", disputeId, { checkedInAt });
+    }
+
     await scheduleEventNotification(ctx, {
       orgId: notificationOrgId,
       kind: "payment.disputed",
@@ -207,7 +220,7 @@ export const recordDispute = internalMutation({
       amountCents: args.amountCents,
       dispute: {
         status: args.status,
-        checkedInAt: ticket?.checkIn.kind === "checked-in" ? ticket.checkIn.at : null,
+        checkedInAt,
         stripeUrl: `https://dashboard.stripe.com/disputes/${args.stripeDisputeId}`,
       },
       url: event ? eventDashboardUrl(event._id, "participants") : undefined,

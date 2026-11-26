@@ -7,6 +7,7 @@ import type { MemberActionContext } from "@/convex/lib/auth";
 import type { auditTargetValidator } from "@/convex/tables/auditLog";
 
 import type { auditFilterKind } from "@/shared/audit-log";
+import { findCheckInSession, isMultiSessionEvent } from "@/shared/check-in-sessions";
 import { membershipRoleValidator } from "@/shared/permissions";
 
 type AuditTarget = Infer<typeof auditTargetValidator>;
@@ -38,9 +39,11 @@ const auditFields = {
     waitlistConfirmationText: "Waitlist confirmation text",
     bannerStorageId: "Image",
     previewToken: "Preview link",
+    checkInSessions: "Check-in sessions",
+    activeCheckInSessionId: "Active check-in session",
   },
   memberships: { role: "Role", status: "Status" },
-  tickets: { checkIn: "Check-in", restriction: "Ticket status" },
+  tickets: { checkIns: "Check-in", restriction: "Ticket status" },
   registrations: {
     attendeeName: "Name",
     attendeeEmail: "Email",
@@ -135,17 +138,161 @@ const privateFields = new Set([
 const simpleAuditValue = z.union([z.string(), z.number(), z.boolean()]);
 const stateAuditValue = z.object({ kind: z.string() });
 
-function auditValue(field: string, value: Value | undefined): string | undefined {
+const checkInSessionsAuditValue = z.array(
+  z.object({ id: z.string(), name: z.string(), deletingAt: z.number().optional() }),
+);
+
+const checkInsAuditValue = z.record(z.string(), z.unknown());
+
+type AuditSessionSummary = { id: string; name: string };
+
+function liveAuditSessions(value: Value | undefined): AuditSessionSummary[] | undefined {
+  const parsed = checkInSessionsAuditValue.safeParse(value);
+
+  if (!parsed.success) return undefined;
+
+  return parsed.data
+    .filter((session) => session.deletingAt === undefined)
+    .map(({ id, name }) => ({ id, name }));
+}
+
+function summarizeSessionSlice(
+  sessions: readonly AuditSessionSummary[],
+  startIndex: number,
+): string {
+  const joined = sessions
+    .slice(startIndex)
+    .map((session) => session.name)
+    .join(", ");
+
+  return (startIndex > 0 ? `… ${joined}` : joined).slice(0, 300);
+}
+
+function diffCheckInSessionsAudit(
+  beforeValue: Value | undefined,
+  afterValue: Value | undefined,
+): { before?: string; after?: string } | null {
+  const before = liveAuditSessions(beforeValue);
+  const after = liveAuditSessions(afterValue);
+
+  if (!before && !after) return null;
+
+  if (!before) return { after: summarizeSessionSlice(after ?? [], 0) };
+
+  if (!after) return { before: summarizeSessionSlice(before, 0) };
+
+  const unchanged =
+    before.length === after.length &&
+    before.every((session, index) => {
+      const candidate = after[index];
+
+      return (
+        candidate !== undefined && candidate.id === session.id && candidate.name === session.name
+      );
+    });
+
+  if (unchanged) return null;
+
+  const fullBefore = before.map((session) => session.name).join(", ");
+  const fullAfter = after.map((session) => session.name).join(", ");
+
+  if (fullBefore.length <= 300 && fullAfter.length <= 300) {
+    return { before: fullBefore, after: fullAfter };
+  }
+
+  const beforeById = new Map(before.map((session) => [session.id, session.name]));
+  const afterById = new Map(after.map((session) => [session.id, session.name]));
+
+  const added = after.filter((session) => !beforeById.has(session.id));
+
+  if (added.length > 0 && before.length < after.length) {
+    return {
+      before: `${before.length} sessions`,
+      after: `Added ${added.map((session) => session.name).join(", ")}`.slice(0, 300),
+    };
+  }
+
+  const removed = before.filter((session) => !afterById.has(session.id));
+
+  if (removed.length > 0 && after.length < before.length) {
+    return {
+      before: `Removed ${removed.map((session) => session.name).join(", ")}`.slice(0, 300),
+      after: `${after.length} sessions`,
+    };
+  }
+
+  const renamed = before
+    .map((session) => ({ before: session.name, after: afterById.get(session.id) }))
+    .filter(
+      (entry): entry is { before: string; after: string } =>
+        entry.after !== undefined && entry.after !== entry.before,
+    );
+
+  if (renamed.length > 0) {
+    return {
+      before: renamed
+        .map((entry) => entry.before)
+        .join(", ")
+        .slice(0, 300),
+      after: renamed
+        .map((entry) => entry.after)
+        .join(", ")
+        .slice(0, 300),
+    };
+  }
+
+  const firstDiff = Math.max(
+    0,
+    before.findIndex((session, index) => after[index]?.id !== session.id),
+  );
+
+  return {
+    before: summarizeSessionSlice(before, firstDiff),
+    after: summarizeSessionSlice(after, firstDiff),
+  };
+}
+
+function formatActiveSessionAudit(
+  sessionIdValue: Value | undefined,
+  sessionsValue: Value | undefined,
+): string | undefined {
+  const parsedId = z.string().safeParse(sessionIdValue);
+
+  if (!parsedId.success) return undefined;
+
+  const sessionId = parsedId.data;
+  const parsed = checkInSessionsAuditValue.safeParse(sessionsValue);
+
+  if (!parsed.success) return sessionId.slice(0, 300);
+
+  return (findCheckInSession(parsed.data, sessionId)?.name ?? sessionId).slice(0, 300);
+}
+
+function ticketCheckInSessionKeys(value: Value | undefined): Set<string> {
+  const parsed = checkInsAuditValue.safeParse(value);
+
+  return parsed.success ? new Set(Object.keys(parsed.data)) : new Set();
+}
+
+function auditValue(
+  field: string,
+  value: Value | undefined,
+  docFields?: ReadonlyMap<string, Value | undefined>,
+): string | undefined {
   if (value === undefined || (field === "fieldValues" && JSON.stringify(value) === "{}"))
     return undefined;
 
   if (privateFields.has(field) || field.endsWith("StorageId")) return "Set";
 
+  if (field === "activeCheckInSessionId") {
+    return formatActiveSessionAudit(value, docFields?.get("checkInSessions"));
+  }
+
   const simple = simpleAuditValue.safeParse(value);
 
   if (simple.success) return String(simple.data).slice(0, 300);
 
-  if (field === "checkIn" || field === "restriction") {
+  if (field === "restriction") {
     return stateAuditValue.safeParse(value).data?.kind ?? "Set";
   }
 
@@ -391,8 +538,66 @@ export function captureMemberAudit(
 
         if (JSON.stringify(before) === JSON.stringify(after)) continue;
 
-        const oldValue = auditValue(field, before);
-        const newValue = auditValue(field, after);
+        if (table === "tickets" && field === "checkIns") {
+          const beforeKeys = ticketCheckInSessionKeys(before);
+          const afterKeys = ticketCheckInSessionKeys(after);
+          const event = "eventId" in document ? await ctx.db.get("events", document.eventId) : null;
+
+          if (event && isMultiSessionEvent(event)) {
+            const orderedIds = [
+              ...event.checkInSessions.map((session) => session.id),
+              ...[...beforeKeys, ...afterKeys].filter(
+                (sessionId) => !findCheckInSession(event.checkInSessions, sessionId),
+              ),
+            ];
+
+            for (const sessionId of new Set(orderedIds)) {
+              const wasIn = beforeKeys.has(sessionId);
+              const isIn = afterKeys.has(sessionId);
+
+              if (wasIn === isIn) continue;
+
+              const sessionName =
+                findCheckInSession(event.checkInSessions, sessionId)?.name ?? sessionId;
+
+              const sessionField = `Check-in: ${sessionName}`;
+              changed = true;
+              changes.set(sessionField, {
+                field: sessionField,
+                before: wasIn ? "checked-in" : "not-checked-in",
+                after: isIn ? "checked-in" : "not-checked-in",
+              });
+            }
+          } else {
+            const wasIn = beforeKeys.size > 0;
+            const isIn = afterKeys.size > 0;
+
+            if (wasIn !== isIn) {
+              changed = true;
+              changes.set(label, {
+                field: label,
+                before: wasIn ? "checked-in" : "not-checked-in",
+                after: isIn ? "checked-in" : "not-checked-in",
+              });
+            }
+          }
+
+          continue;
+        }
+
+        if (table === "events" && field === "checkInSessions") {
+          const diff = diffCheckInSessionsAudit(before, after);
+
+          if (diff) {
+            changed = true;
+            changes.set(label, { field: label, ...diff });
+          }
+
+          continue;
+        }
+
+        const oldValue = auditValue(field, before, beforeFields);
+        const newValue = auditValue(field, after, afterFields);
 
         if (oldValue === undefined && newValue === undefined) continue;
 

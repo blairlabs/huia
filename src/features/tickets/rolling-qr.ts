@@ -38,7 +38,9 @@ export function transitionRollingQr(event: RollingQrEvent): RollingQrTransition 
 
 function receivePayload(event: PayloadReceived): RollingQrTransition {
   if (event.payload === null || event.expiresAt === null) {
-    return appliedWithEffects({ kind: "loading" });
+    return appliedWithEffects({ kind: "loading" }, [
+      { type: "refreshAfter", delayMs: QR_MINIMUM_REFRESH_DELAY_MS },
+    ]);
   }
 
   return appliedWithEffects({ kind: "ready", payload: event.payload }, [

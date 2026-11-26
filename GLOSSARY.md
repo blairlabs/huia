@@ -157,6 +157,10 @@ _Avoid_: Slot, sitting, day, wave
 An Admin or Helper marking a Ticket as attended for a Check-in session, by scanning its Rolling QR code or by hand. A Ticket can record at most one Check-in per Check-in session, and an Admin or Helper can undo a Check-in.
 _Avoid_: Scan (the act), redeem, admit
 
+**Door list**:
+A printable PDF backup of Participants for use when Huia or the venue network is unavailable. It has checkbox columns for live Check-in sessions and marks invalid Tickets, never digital Check-in state. Only Admins can generate it.
+_Avoid_: Check-in list, attendance sheet, printable
+
 ### Badges
 
 **Badge**:

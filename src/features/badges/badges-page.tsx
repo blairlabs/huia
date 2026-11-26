@@ -20,7 +20,7 @@ import { BadgesSkeleton } from "@/features/badges/badges-skeleton";
 import { BadgesCustomizer } from "@/features/badges/badges-customizer";
 import { generateBadgePdfBlob } from "@/features/badges/pdf/generate-pdf";
 import { normalizeBadgeExportConfig } from "@/features/badges/export-config";
-import { printPdfBlob } from "@/features/badges/print-pdf";
+import { printPdfBlob } from "@/lib/print-pdf";
 import { savedBadgeConfig, testSheetParticipants } from "@/features/badges/badge-print-output";
 import { useBadgePrint } from "@/features/badges/use-badge-print";
 import { PreviewParticipantPicker } from "@/features/badges/preview-participant-picker";

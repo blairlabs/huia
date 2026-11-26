@@ -18,6 +18,7 @@ import {
 import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Text } from "@/components/text";
 import { ActiveSessionControl } from "@/features/check-in/active-session-select";
+import { DoorListButton } from "@/features/door-list/door-list-button";
 import {
   UndoCheckInDialog,
   type UndoCheckInTarget,
@@ -282,15 +283,20 @@ export function CheckInPage() {
       autoSave={false}
       className="max-w-none"
       action={
-        multiSession && event && activeSession ? (
-          <ActiveSessionControl
-            id="check-in-active-session"
-            eventId={eventId}
-            sessions={event.checkInSessions}
-            activeSession={activeSession}
-            canSwitch={can("events:manage")}
-            successMessage={(name) => `Switched active session to ${name}`}
-          />
+        event ? (
+          <Row gap={2} className="flex-wrap justify-end">
+            <DoorListButton event={event} />
+            {multiSession && activeSession ? (
+              <ActiveSessionControl
+                id="check-in-active-session"
+                eventId={eventId}
+                sessions={event.checkInSessions}
+                activeSession={activeSession}
+                canSwitch={can("events:manage")}
+                successMessage={(name) => `Switched active session to ${name}`}
+              />
+            ) : null}
+          </Row>
         ) : undefined
       }
     >

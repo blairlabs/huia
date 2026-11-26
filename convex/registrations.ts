@@ -69,6 +69,7 @@ import {
   matchesSessionCheckInRules,
   type SessionCheckInRule,
 } from "@/shared/check-in-sessions";
+import { MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
   answerHasValue,
   participantAnswersSchema,
@@ -486,6 +487,43 @@ export const badgePage = memberQuery({
     const entries = await registrationPageConfig.handler(ctx, args);
 
     return { ...entries, page: entries.page.map(registrationBadgeRow) };
+  },
+});
+
+export const doorListPage = memberQuery({
+  args: {
+    ...registrationPageConfig.args,
+    fieldIds: v.array(v.id("participantFields")),
+  },
+  permission: "participants:read",
+  handler: async (ctx, args) => {
+    if (args.fieldIds.length > MAX_PARTICIPANT_FIELDS_TOTAL) {
+      throw new ConvexError("Too many participant fields selected");
+    }
+
+    const entries = await registrationPageConfig.handler(ctx, args);
+    const selectedFieldIds = new Set<string>(args.fieldIds);
+
+    return {
+      ...entries,
+      page: await Promise.all(
+        entries.page.map(async (registration) => {
+          const ticket = await ticketForRegistration(ctx, registration._id);
+
+          return {
+            _id: registration._id,
+            attendeeName: registration.attendeeName,
+            attendeeEmail: registration.attendeeEmail,
+            fieldValues: Object.fromEntries(
+              Object.entries(registration.fieldValues).filter(([fieldId]) =>
+                selectedFieldIds.has(fieldId),
+              ),
+            ),
+            ticketRestriction: ticket?.restriction ? { kind: ticket.restriction.kind } : null,
+          };
+        }),
+      ),
+    };
   },
 });
 

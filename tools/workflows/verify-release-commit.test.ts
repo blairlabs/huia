@@ -20,6 +20,7 @@ function fixture(ciPassed: number | string) {
   git(root, "clone", origin, work);
   git(work, "config", "user.email", "t@example.com");
   git(work, "config", "user.name", "t");
+  git(work, "config", "commit.gpgsign", "false");
   git(work, "commit", "--allow-empty", "-m", "on main");
   git(work, "push", "origin", "main");
   const onMain = git(work, "rev-parse", "HEAD");

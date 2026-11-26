@@ -41,12 +41,12 @@
       },
       {
         // cleanup() revokes the URL after the print iframe loads, even when print() throws.
-        "files": ["src/features/badges/print-pdf.ts"],
+        "files": ["src/lib/print-pdf.ts"],
         "rules": ["react-doctor/no-create-object-url-without-revoke"],
       },
       {
-        // generate-pdf.tsx loads these modules with a dynamic import.
-        "files": ["src/features/badges/pdf/**"],
+        // PDF generation modules load through a dynamic import.
+        "files": ["src/features/badges/pdf/**", "src/features/door-list/pdf/**"],
         "rules": ["react-doctor/prefer-dynamic-import"],
       },
       {

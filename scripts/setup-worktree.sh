@@ -17,7 +17,4 @@ fi
 pnpm install --frozen-lockfile
 pnpm -C site install --frozen-lockfile
 
-if ! pnpm db:seed; then
-  echo "setup-worktree: warning: could not seed the local database." >&2
-  echo "setup-worktree: run 'pnpm db:seed' when ready; the app still starts without it." >&2
-fi
+pnpm db:seed

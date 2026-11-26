@@ -42,13 +42,16 @@ Huia puts it all in one place that anyone on the team can use. It runs on a $5 s
 - Registration forms with your own questions, and paid checkout through Stripe with discount codes
 - A place limit on the event, and a waitlist before registration opens or when the event is full
 - Allowlist-only events, where an endpoint you run decides who may register or join the waitlist
-- A confirmation email and a private ticket page, with dates you can add straight to a calendar
+- Confirmation emails with an .ics attachment, a private ticket page, and Google and Outlook links
+- Event revenue and a payments page with search, status filters, CSV export, and links to Stripe
 - Refunds when a payment cannot be fulfilled, and disputes that can suspend or void the ticket
 - Spreadsheet import for participants and waitlist entries, including answers for participant rows
-- Email campaigns to participants, sent now or scheduled for later, with delivery status on each
+- Branded rich-text email campaigns to participants with scheduling, test sends, and delivery status
 - Badges you design in the browser, printed for everyone or reprinted for one person at a time
-- Tickets with a QR code that changes every 30 seconds, scanned at the door to check someone in
+- Tickets with a QR code that changes every 30 seconds, for check-in across one or more sessions
 - Discord, Pushover, or email messages as people register, pay, or check in, so the team sees them
+- Admin and helper roles, so helpers can check people in and reprint badges without full access
+- An admin-only audit log of who changed what and when, with search, filters, and CSV export
 
 ## Licence
 

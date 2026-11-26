@@ -7,14 +7,9 @@ import { ActionConfirmationDialog } from "@/components/action-confirmation-dialo
 import { EmptyState } from "@/components/empty-state";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
-import { Stack } from "@/components/layout";
+import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import {
-  SettingsGroup,
-  SettingsPage,
-  SettingsRow,
-  SettingsSection,
-} from "@/components/settings/settings-layout";
+import { SettingsPage, SettingsSection } from "@/components/settings/settings-layout";
 import {
   DeleteRowButton,
   EditRowButton,
@@ -23,7 +18,7 @@ import {
 } from "@/components/sortable-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ActiveSessionSelect } from "@/features/check-in/active-session-select";
+import { ActiveSessionControl } from "@/features/check-in/active-session-select";
 import type { EventDoc } from "@/lib/convex-queries";
 import { toast, toastError } from "@/lib/toast";
 import {
@@ -314,13 +309,24 @@ function SessionRow({
   const deleting = isCheckInSessionDeleting(session);
 
   return (
-    <SortableListRow handle={handle} actions={actions}>
+    <SortableListRow
+      handle={handle}
+      actions={
+        <>
+          <Text
+            variant="caption"
+            as="span"
+            className="mr-2 inline-block min-w-20 text-right tabular-nums"
+          >
+            {session.checkedInCount} checked in
+          </Text>
+          {actions}
+        </>
+      }
+    >
       <span className="truncate text-sm font-medium">{session.name}</span>
       {deleting ? <Badge variant="warning">Deleting…</Badge> : null}
       {!deleting && isActive ? <Badge variant="success">Active</Badge> : null}
-      <Text variant="caption" as="span">
-        {session.checkedInCount} checked in
-      </Text>
     </SortableListRow>
   );
 }
@@ -331,95 +337,76 @@ export function EventCheckInSettings({ event }: { event: EventDoc }) {
   const multiSession = isMultiSessionEvent(event);
   const activeSession = getActiveCheckInSession(event);
   const anyDeleting = event.checkInSessions.some(isCheckInSessionDeleting);
-  const singleSessionCount = activeSession.checkedInCount;
 
   return (
-    <SettingsPage
-      title="Check-in"
-      description="Control whether participants check in once or across multiple sessions."
-      autoSave={false}
-    >
+    <SettingsPage title="Check-in" autoSave={false}>
       {multiSession ? (
-        <>
-          <SettingsSection
-            title="Active session"
-            description="QR scans and manual door check-in apply to the active session."
-          >
-            <SettingsGroup>
-              <SettingsRow label="Active session" htmlFor={`active-session-${event._id}`}>
-                <ActiveSessionSelect
-                  id={`active-session-${event._id}`}
-                  eventId={event._id}
-                  sessions={event.checkInSessions}
-                  activeSession={activeSession}
-                  successMessage={(name) => `Active session set to ${name}`}
-                />
-              </SettingsRow>
-            </SettingsGroup>
-          </SettingsSection>
-          <SettingsSection
-            title="Sessions"
-            description="Drag to reorder. Deleting down to one session returns to single check-in mode."
-            action={
+        <SettingsSection
+          title="Sessions"
+          action={
+            <Row gap={2} className="flex-wrap justify-end">
+              <ActiveSessionControl
+                id={`active-session-${event._id}`}
+                eventId={event._id}
+                sessions={event.checkInSessions}
+                activeSession={activeSession}
+                canSwitch
+                successMessage={(name) => `Active session set to ${name}`}
+              />
               <AddCheckInSessionDialog
                 event={event}
                 disabled={event.checkInSessions.length >= MAX_CHECK_IN_SESSIONS}
               />
-            }
-          >
-            <SortableList
-              items={event.checkInSessions}
-              getId={(session) => session.id}
-              getLabel={(session) => session.name}
-              onReorder={async (sessionIds) => {
-                if (anyDeleting) return;
-                await reorder({ eventId: event._id, sessionIds });
-              }}
-              errorLabel="Could not reorder check-in sessions"
-              renderItem={(session, handle) => (
-                <SessionRow
-                  session={session}
-                  isActive={session.id === activeSession.id}
-                  handle={anyDeleting ? undefined : handle}
-                  actions={
-                    <>
-                      <RenameCheckInSessionDialog
-                        event={event}
-                        session={session}
-                        disabled={isCheckInSessionDeleting(session)}
-                      />
-                      <DeleteCheckInSessionButton event={event} session={session} />
-                    </>
-                  }
-                />
-              )}
-              renderOverlay={(session, handle) => (
-                <SessionRow
-                  session={session}
-                  isActive={session.id === activeSession.id}
-                  handle={handle}
-                  actions={
-                    <>
-                      <EditRowButton label="Rename session" />
-                      <DeleteRowButton label="Delete session" />
-                    </>
-                  }
-                />
-              )}
-            />
-          </SettingsSection>
-        </>
+            </Row>
+          }
+        >
+          <SortableList
+            items={event.checkInSessions}
+            getId={(session) => session.id}
+            getLabel={(session) => session.name}
+            onReorder={async (sessionIds) => {
+              if (anyDeleting) return;
+              await reorder({ eventId: event._id, sessionIds });
+            }}
+            errorLabel="Could not reorder check-in sessions"
+            renderItem={(session, handle) => (
+              <SessionRow
+                session={session}
+                isActive={session.id === activeSession.id}
+                handle={anyDeleting ? undefined : handle}
+                actions={
+                  <>
+                    <RenameCheckInSessionDialog
+                      event={event}
+                      session={session}
+                      disabled={isCheckInSessionDeleting(session)}
+                    />
+                    <DeleteCheckInSessionButton event={event} session={session} />
+                  </>
+                }
+              />
+            )}
+            renderOverlay={(session, handle) => (
+              <SessionRow
+                session={session}
+                isActive={session.id === activeSession.id}
+                handle={handle}
+                actions={
+                  <>
+                    <EditRowButton label="Rename session" />
+                    <DeleteRowButton label="Delete session" />
+                  </>
+                }
+              />
+            )}
+          />
+        </SettingsSection>
       ) : (
         <SettingsSection title="Check-in sessions">
           <EmptyState
             bordered
             icon={BadgeCheckIcon}
             title="Single check-in mode"
-            description={
-              singleSessionCount > 0
-                ? `Participants check in once per event. Add a session to track attendance more than once. Existing check-ins (${singleSessionCount}) will stay on ${activeSession.name}.`
-                : "Participants check in once per event. Add a session to track attendance more than once."
-            }
             action={<AddCheckInSessionDialog event={event} />}
           />
         </SettingsSection>

@@ -9,6 +9,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { Row } from "@/components/layout";
+import { Text } from "@/components/text";
 import { toast, toastError } from "@/lib/toast";
 import { liveCheckInSessions, type CheckInSession } from "@/shared/check-in-sessions";
 
@@ -68,5 +72,52 @@ export function ActiveSessionSelect({
         ))}
       </SelectPopup>
     </Select>
+  );
+}
+
+export function ActiveSessionControl({
+  id,
+  eventId,
+  sessions,
+  activeSession,
+  canSwitch,
+  successMessage,
+}: {
+  id: string;
+  eventId: Id<"events">;
+  sessions: readonly CheckInSession[];
+  activeSession: CheckInSession;
+  canSwitch: boolean;
+  successMessage: (sessionName: string) => string;
+}) {
+  return (
+    <Row gap={2} className="min-w-0">
+      {canSwitch ? (
+        <Label variant="secondary" htmlFor={id} className="max-sm:sr-only">
+          Active
+        </Label>
+      ) : (
+        <Text variant="caption" as="span" className="max-sm:sr-only">
+          Active
+        </Text>
+      )}
+      {canSwitch ? (
+        <div className="w-36 sm:w-40">
+          <ActiveSessionSelect
+            id={id}
+            eventId={eventId}
+            sessions={sessions}
+            activeSession={activeSession}
+            successMessage={successMessage}
+          />
+        </div>
+      ) : (
+        <Badge variant="outline" className="max-w-48">
+          <span className="truncate" title={activeSession.name}>
+            {activeSession.name}
+          </span>
+        </Badge>
+      )}
+    </Row>
   );
 }

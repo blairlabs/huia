@@ -1,7 +1,6 @@
 import { FunnelIcon } from "lucide-react";
 import { SegmentedChoice, type SegmentedChoiceOption } from "@/components/forms/segmented-choice";
 import { Row, Stack } from "@/components/layout";
-import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
@@ -112,7 +111,6 @@ export function SessionCheckInFilterPopover({
           </Row>
 
           <Stack gap={2}>
-            <Text variant="caption">Presets</Text>
             <Row gap={2} className="flex-wrap">
               <Button
                 variant={preset === "all" ? "secondary" : "outline"}
@@ -144,7 +142,6 @@ export function SessionCheckInFilterPopover({
           <Separator />
 
           <Stack gap={2}>
-            <Text variant="caption">Per session (all must match)</Text>
             <Stack gap={3} className="max-h-64 overflow-y-auto pr-1">
               {sessions.map((session) => {
                 const value: SessionRuleOption = sessionCheckIn?.[session.id] ?? "any";

@@ -14,12 +14,11 @@ import { Row, Stack } from "@/components/layout";
 import {
   SettingsGroup,
   SettingsPage,
-  SettingsRow,
   SettingsSection,
 } from "@/components/settings/settings-layout";
 import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Text } from "@/components/text";
-import { ActiveSessionSelect } from "@/features/check-in/active-session-select";
+import { ActiveSessionControl } from "@/features/check-in/active-session-select";
 import {
   UndoCheckInDialog,
   type UndoCheckInTarget,
@@ -57,50 +56,6 @@ function ManualLookupEmptyState({ searching }: { searching: boolean }) {
       title="Find a participant"
       description="Search by name or email to find their ticket and check them in."
     />
-  );
-}
-
-function ActiveSessionBanner({
-  eventId,
-  sessions,
-  activeSession,
-  canSwitch,
-}: {
-  eventId: Id<"events">;
-  sessions: readonly CheckInSession[];
-  activeSession: CheckInSession;
-  canSwitch: boolean;
-}) {
-  return (
-    <SettingsGroup>
-      <SettingsRow
-        label="Active session"
-        htmlFor={canSwitch ? "check-in-active-session" : undefined}
-        description={
-          canSwitch
-            ? `${activeSession.checkedInCount} checked in. Applies to all door scanners.`
-            : `${activeSession.checkedInCount} checked in.`
-        }
-      >
-        {canSwitch ? (
-          <ActiveSessionSelect
-            id="check-in-active-session"
-            eventId={eventId}
-            sessions={sessions}
-            activeSession={activeSession}
-            successMessage={(name) => `Switched active session to ${name}`}
-          />
-        ) : (
-          <Row gap={2} className="sm:justify-end">
-            <Badge variant="success" size="lg" className="max-w-56">
-              <span className="truncate" title={activeSession.name}>
-                {activeSession.name}
-              </span>
-            </Badge>
-          </Row>
-        )}
-      </SettingsRow>
-    </SettingsGroup>
   );
 }
 
@@ -364,16 +319,19 @@ export function CheckInPage() {
       description="Scan a ticket's rolling QR code, or find a participant by name or email."
       autoSave={false}
       className="max-w-none"
+      action={
+        multiSession && event && activeSession ? (
+          <ActiveSessionControl
+            id="check-in-active-session"
+            eventId={eventId}
+            sessions={event.checkInSessions}
+            activeSession={activeSession}
+            canSwitch={can("events:manage")}
+            successMessage={(name) => `Switched active session to ${name}`}
+          />
+        ) : undefined
+      }
     >
-      {multiSession && event && activeSession ? (
-        <ActiveSessionBanner
-          eventId={eventId}
-          sessions={event.checkInSessions}
-          activeSession={activeSession}
-          canSwitch={can("events:manage")}
-        />
-      ) : null}
-
       <div className="grid items-start gap-10 lg:grid-cols-2 lg:gap-8">
         <SettingsSection title="Scan QR code">
           <QrScanner onScan={handleScan} />

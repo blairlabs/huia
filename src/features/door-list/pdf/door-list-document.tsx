@@ -3,7 +3,12 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { badgeFontFamiliesPdf } from "@/features/badges/badge-font-css";
 import { mmToPt } from "@/shared/badge-geometry";
 import { DOOR_LIST_PDF_COLORS } from "@/shared/door-list-pdf-colors";
-import { doorListOrientation, formatDoorListAnswer } from "@/shared/door-list";
+import {
+  doorListAnswerNeedsAppendix,
+  doorListOrientation,
+  formatDoorListAnswer,
+  wrapDoorListCellText,
+} from "@/shared/door-list";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 
 export type DoorListPdfSession = {
@@ -141,6 +146,22 @@ const styles = StyleSheet.create({
     fontWeight: 700,
     textTransform: "uppercase",
   },
+  appendix: {
+    marginTop: mmToPt(5),
+  },
+  appendixTitle: {
+    fontSize: 10,
+    fontWeight: 700,
+    marginBottom: mmToPt(2),
+  },
+  appendixItem: {
+    marginBottom: mmToPt(3),
+  },
+  appendixLabel: {
+    fontSize: 8,
+    fontWeight: 700,
+    marginBottom: mmToPt(1),
+  },
   emptyState: {
     paddingVertical: mmToPt(8),
     textAlign: "center",
@@ -204,11 +225,13 @@ function FlexibleCell({
 }: {
   header?: boolean;
   widthMm: number;
-  children: React.ReactNode;
+  children: string;
 }) {
   return (
     <View style={[styles.cell, { width: mmToPt(widthMm) }]}>
-      <Text style={header ? styles.headerText : styles.bodyText}>{children}</Text>
+      <Text style={header ? styles.headerText : styles.bodyText}>
+        {wrapDoorListCellText(children, widthMm)}
+      </Text>
     </View>
   );
 }
@@ -249,6 +272,26 @@ export function DoorListPdfDocument({
   const legend = sessions.map((session, index) => `${index + 1}: ${session.name}`).join(" · ");
   const participantLabel = participants.length === 1 ? "participant" : "participants";
 
+  const appendixNotes = participants.flatMap((participant) =>
+    fields.flatMap((field) => {
+      const answer = formatDoorListAnswer(participant.fieldValues[field._id]?.value);
+
+      return doorListAnswerNeedsAppendix(answer, columnWidths.fieldMm)
+        ? [{ key: `${participant._id}:${field._id}`, participant, field, answer }]
+        : [];
+    }),
+  );
+
+  const appendixNoteNumbers = new Map(appendixNotes.map((note, index) => [note.key, index + 1]));
+
+  function answerForCell(participant: DoorListPdfParticipant, field: DoorListPdfField): string {
+    const noteNumber = appendixNoteNumbers.get(`${participant._id}:${field._id}`);
+
+    if (noteNumber) return `See note ${noteNumber}`;
+
+    return formatDoorListAnswer(participant.fieldValues[field._id]?.value);
+  }
+
   return (
     <Document>
       <Page size="A4" orientation={orientation} style={[styles.page, { paddingTop: mmToPt(10) }]}>
@@ -286,7 +329,9 @@ export function DoorListPdfDocument({
             <View key={participant._id} style={styles.row} wrap={false}>
               <View style={[styles.cell, { width: mmToPt(columnWidths.nameMm) }]}>
                 <View style={styles.nameContent}>
-                  <Text style={styles.nameText}>{participant.attendeeName}</Text>
+                  <Text style={styles.nameText}>
+                    {wrapDoorListCellText(participant.attendeeName, columnWidths.nameMm)}
+                  </Text>
                   <DoorListRestrictionBadge restriction={participant.ticketRestriction} />
                 </View>
               </View>
@@ -300,12 +345,28 @@ export function DoorListPdfDocument({
               ) : null}
               {fields.map((field) => (
                 <FlexibleCell key={field._id} widthMm={columnWidths.fieldMm}>
-                  {formatDoorListAnswer(participant.fieldValues[field._id]?.value)}
+                  {answerForCell(participant, field)}
                 </FlexibleCell>
               ))}
             </View>
           ))
         )}
+
+        {appendixNotes.length > 0 ? (
+          <View style={styles.appendix}>
+            <Text style={styles.appendixTitle}>Long answers</Text>
+            {appendixNotes.map((note, index) => (
+              <View key={note.key} style={styles.appendixItem}>
+                <Text style={styles.appendixLabel}>
+                  {index + 1}. {note.participant.attendeeName} · {note.field.label}
+                </Text>
+                <Text style={styles.bodyText}>
+                  {wrapDoorListCellText(note.answer, PAGE_WIDTH_MM[orientation])}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         <Text
           fixed

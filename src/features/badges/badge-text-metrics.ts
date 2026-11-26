@@ -1,7 +1,7 @@
 import type { Font } from "fontkit";
 import { splitGraphemes } from "@/lib/format";
 import {
-  BADGE_CJK_FONTS,
+  BADGE_FALLBACK_FONTS,
   BADGE_FONTS,
   closestBadgeFontWeight,
 } from "@/features/badges/badge-font-assets";
@@ -52,8 +52,8 @@ function latinFontSources(family: string, weight: BadgeLineFontWeight): string[]
   );
 }
 
-function cjkFontSources(weight: BadgeLineFontWeight): string[] {
-  return BADGE_CJK_FONTS.map((font) => font.weights[weight]).filter(
+function fallbackFontSources(weight: BadgeLineFontWeight): string[] {
+  return BADGE_FALLBACK_FONTS.map((font) => font.weights[weight]).filter(
     (src): src is string => src !== undefined,
   );
 }
@@ -129,7 +129,7 @@ export function createBadgeFontLoader(loadBytes: FontBytesLoader = fetchFontByte
     const weight = resolveBadgeFontWeight(request.fontFamily, request.fontWeight);
     const stack = await Promise.all(latinFontSources(request.fontFamily, weight).map(loadFont));
 
-    for (const src of cjkFontSources(weight)) {
+    for (const src of fallbackFontSources(weight)) {
       if (!hasUncoveredCjk(stack, request.texts)) break;
       stack.push(await loadFont(src));
     }

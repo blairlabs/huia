@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   compareDoorListParticipants,
+  doorListAnswerNeedsAppendix,
   doorListOrientation,
   doorListPdfFilename,
   formatDoorListAnswer,
   sortDoorListParticipants,
+  wrapDoorListCellText,
 } from "@/shared/door-list";
 
 function participant(id: string, attendeeName: string, attendeeEmail = `${id}@example.com`) {
@@ -79,5 +81,36 @@ describe("doorListPdfFilename", () => {
 
   it("falls back when the event name has no usable characters", () => {
     expect(doorListPdfFilename("!!!")).toBe("door-list.pdf");
+  });
+});
+
+describe("doorListAnswerNeedsAppendix", () => {
+  it("moves long answers to the appendix", () => {
+    expect(doorListAnswerNeedsAppendix("a".repeat(501), 40)).toBe(true);
+  });
+
+  it("moves answers with many explicit lines to the appendix before they outgrow a row", () => {
+    expect(doorListAnswerNeedsAppendix(Array.from({ length: 31 }, () => "x").join("\n"), 40)).toBe(
+      true,
+    );
+    expect(doorListAnswerNeedsAppendix(Array.from({ length: 30 }, () => "x").join("\n"), 40)).toBe(
+      false,
+    );
+  });
+
+  it("keeps compact answers in the table", () => {
+    expect(doorListAnswerNeedsAppendix("Nut allergy", 40)).toBe(false);
+  });
+});
+
+describe("wrapDoorListCellText", () => {
+  it("hard-wraps space-free text inside the cell width", () => {
+    expect(wrapDoorListCellText("rachel.williams@example.com", 20)).toBe(
+      "rachel.wi\nlliams@ex\nample.com",
+    );
+  });
+
+  it("leaves ordinary wrapped words intact", () => {
+    expect(wrapDoorListCellText("Nut allergy", 20)).toBe("Nut allergy");
   });
 });

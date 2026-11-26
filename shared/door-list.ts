@@ -14,6 +14,10 @@ export type DoorListOrientationInput = {
   fieldCount: number;
 };
 
+const doorListGraphemeSegmenter = new Intl.Segmenter(APP_LOCALE, {
+  granularity: "grapheme",
+});
+
 const doorListCollator = new Intl.Collator(APP_LOCALE, {
   sensitivity: "base",
   numeric: true,
@@ -64,4 +68,45 @@ export function formatDoorListAnswer(value: ParticipantAnswerValue | undefined):
 
 export function doorListPdfFilename(eventName: string): string {
   return eventPdfFilename(eventName, "door-list");
+}
+
+function doorListCellMaxChars(widthMm: number): number {
+  return Math.max(8, Math.floor((widthMm - 3) * 0.55));
+}
+
+export function doorListCellLineCount(text: string, widthMm: number): number {
+  const maxChars = doorListCellMaxChars(widthMm);
+
+  return text.split("\n").reduce((lineCount, line) => {
+    const chars = Array.from(doorListGraphemeSegmenter.segment(line)).length;
+
+    return lineCount + Math.max(1, Math.ceil(chars / maxChars));
+  }, 0);
+}
+
+export function doorListAnswerNeedsAppendix(answer: string, widthMm: number): boolean {
+  return answer.length > 500 || doorListCellLineCount(answer, widthMm) > 30;
+}
+
+export function wrapDoorListCellText(text: string, widthMm: number): string {
+  const maxChars = doorListCellMaxChars(widthMm);
+
+  return text
+    .split(/(\s+)/)
+    .map((part) => {
+      const chars = Array.from(
+        doorListGraphemeSegmenter.segment(part),
+        (segment) => segment.segment,
+      );
+
+      if (part.trim() === "" || chars.length <= maxChars) return part;
+      const lines: string[] = [];
+
+      for (let index = 0; index < chars.length; index += maxChars) {
+        lines.push(chars.slice(index, index + maxChars).join(""));
+      }
+
+      return lines.join("\n");
+    })
+    .join("");
 }

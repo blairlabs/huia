@@ -1,6 +1,6 @@
 import {
-  BADGE_CJK_FONTS,
-  BADGE_CJK_FONT_FAMILIES,
+  BADGE_FALLBACK_FONTS,
+  BADGE_FALLBACK_FONT_FAMILIES,
   BADGE_FONTS,
   badgeLatinExtendedFontFamily,
   type BadgeFontSources,
@@ -54,17 +54,19 @@ export const BADGE_FONT_FACE_CSS = [
       unicodeRange: BADGE_LATIN_EXTENDED_UNICODE_RANGE,
     }),
   ]),
-  ...BADGE_CJK_FONTS.map((font) => fontFaceRules({ family: font.family, weights: font.weights })),
+  ...BADGE_FALLBACK_FONTS.map((font) =>
+    fontFaceRules({ family: font.family, weights: font.weights }),
+  ),
 ].join("\n");
 
 export function badgeFontStack(primary: string): string {
   return [
     `"${primary}"`,
-    ...BADGE_CJK_FONT_FAMILIES.map((family) => `"${family}"`),
+    ...BADGE_FALLBACK_FONT_FAMILIES.map((family) => `"${family}"`),
     "sans-serif",
   ].join(", ");
 }
 
 export function badgeFontFamiliesPdf(primary: string): string[] {
-  return [primary, badgeLatinExtendedFontFamily(primary), ...BADGE_CJK_FONT_FAMILIES];
+  return [primary, badgeLatinExtendedFontFamily(primary), ...BADGE_FALLBACK_FONT_FAMILIES];
 }

@@ -48,11 +48,13 @@ export type BadgeFallbackFontDefinition = {
 
 export const BADGE_FONT_FAMILIES = ["Geist", "Geist Mono", "Geist Serif"] as const;
 
+export const BADGE_CJK_FONT_FAMILIES = ["Noto Sans SC", "Noto Sans JP", "Noto Sans KR"] as const;
+
+export const BADGE_ARABIC_FONT_FAMILY = "Noto Sans Arabic";
+
 export const BADGE_FALLBACK_FONT_FAMILIES = [
-  "Noto Sans SC",
-  "Noto Sans JP",
-  "Noto Sans KR",
-  "Noto Sans Arabic",
+  ...BADGE_CJK_FONT_FAMILIES,
+  BADGE_ARABIC_FONT_FAMILY,
 ] as const;
 
 export function badgeLatinExtendedFontFamily(family: string): string {
@@ -92,7 +94,7 @@ export const BADGE_FONTS: BadgeFontDefinition[] = [
   },
 ];
 
-export const BADGE_FALLBACK_FONTS: BadgeFallbackFontDefinition[] = [
+export const BADGE_CJK_FONTS: BadgeFallbackFontDefinition[] = [
   {
     family: "Noto Sans SC",
     weights: { 400: notoScRegular, 500: notoScMedium, 600: notoScSemibold, 700: notoScBold },
@@ -105,15 +107,21 @@ export const BADGE_FALLBACK_FONTS: BadgeFallbackFontDefinition[] = [
     family: "Noto Sans KR",
     weights: { 400: notoKrRegular, 500: notoKrMedium, 600: notoKrSemibold, 700: notoKrBold },
   },
-  {
-    family: "Noto Sans Arabic",
-    weights: {
-      400: notoArabicRegular,
-      500: notoArabicMedium,
-      600: notoArabicSemibold,
-      700: notoArabicBold,
-    },
+];
+
+export const BADGE_ARABIC_FONT: BadgeFallbackFontDefinition = {
+  family: BADGE_ARABIC_FONT_FAMILY,
+  weights: {
+    400: notoArabicRegular,
+    500: notoArabicMedium,
+    600: notoArabicSemibold,
+    700: notoArabicBold,
   },
+};
+
+export const BADGE_FALLBACK_FONTS: BadgeFallbackFontDefinition[] = [
+  ...BADGE_CJK_FONTS,
+  BADGE_ARABIC_FONT,
 ];
 
 export const ALL_BADGE_FONTS = [...BADGE_FONTS, ...BADGE_FALLBACK_FONTS];

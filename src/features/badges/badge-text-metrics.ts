@@ -1,7 +1,8 @@
 import type { Font } from "fontkit";
 import { splitGraphemes } from "@/lib/format";
 import {
-  BADGE_FALLBACK_FONTS,
+  BADGE_ARABIC_FONT,
+  BADGE_CJK_FONTS,
   BADGE_FONTS,
   closestBadgeFontWeight,
 } from "@/features/badges/badge-font-assets";
@@ -52,8 +53,8 @@ function latinFontSources(family: string, weight: BadgeLineFontWeight): string[]
   );
 }
 
-function fallbackFontSources(weight: BadgeLineFontWeight): string[] {
-  return BADGE_FALLBACK_FONTS.map((font) => font.weights[weight]).filter(
+function cjkFontSources(weight: BadgeLineFontWeight): string[] {
+  return BADGE_CJK_FONTS.map((font) => font.weights[weight]).filter(
     (src): src is string => src !== undefined,
   );
 }
@@ -69,6 +70,8 @@ function hasGlyph(fonts: Font[], codePoint: number): boolean {
 const CJK_TEXT =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u;
 
+const ARABIC_TEXT = /\p{Script=Arabic}/u;
+
 const SOFT_HYPHEN = "\u00AD";
 
 function codePoints(text: string): number[] {
@@ -83,10 +86,10 @@ function isDrawable(fonts: Font[], grapheme: string): boolean {
   return codePoints(grapheme).every((codePoint) => hasGlyph(fonts, codePoint));
 }
 
-function hasUncoveredCjk(fonts: Font[], texts: string[]): boolean {
+function hasUncoveredText(fonts: Font[], texts: string[], pattern: RegExp): boolean {
   return texts.some((text) =>
     splitGraphemes(text.normalize("NFC")).some(
-      (grapheme) => CJK_TEXT.test(grapheme) && !isDrawable(fonts, grapheme),
+      (grapheme) => pattern.test(grapheme) && !isDrawable(fonts, grapheme),
     ),
   );
 }
@@ -129,9 +132,15 @@ export function createBadgeFontLoader(loadBytes: FontBytesLoader = fetchFontByte
     const weight = resolveBadgeFontWeight(request.fontFamily, request.fontWeight);
     const stack = await Promise.all(latinFontSources(request.fontFamily, weight).map(loadFont));
 
-    for (const src of fallbackFontSources(weight)) {
-      if (!hasUncoveredCjk(stack, request.texts)) break;
+    for (const src of cjkFontSources(weight)) {
+      if (!hasUncoveredText(stack, request.texts, CJK_TEXT)) break;
       stack.push(await loadFont(src));
+    }
+
+    const arabicSrc = BADGE_ARABIC_FONT.weights[weight];
+
+    if (arabicSrc && hasUncoveredText(stack, request.texts, ARABIC_TEXT)) {
+      stack.push(await loadFont(arabicSrc));
     }
 
     return stack;

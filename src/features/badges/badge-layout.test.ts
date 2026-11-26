@@ -141,6 +141,32 @@ describe("badge layout", () => {
     expect(loaded.filter((src) => src.includes("noto-sans"))).toHaveLength(1);
   });
 
+  it("loads the Arabic font only for Arabic text", async () => {
+    const loaded: string[] = [];
+
+    const load = createBadgeFontLoader(async (src) => {
+      loaded.push(src);
+
+      return new Uint8Array(await readFile(`${PROJECT_ROOT}${src.replace(/^\//u, "")}`));
+    });
+
+    await load([{ fontFamily: "Geist", fontWeight: 400, texts: ["محمد"] }]);
+
+    expect(loaded.filter((src) => src.includes("noto-sans-arabic"))).toHaveLength(1);
+    expect(loaded.filter((src) => src.includes("noto-sans-sc"))).toHaveLength(0);
+    expect(loaded.filter((src) => src.includes("noto-sans-jp"))).toHaveLength(0);
+    expect(loaded.filter((src) => src.includes("noto-sans-kr"))).toHaveLength(0);
+  });
+
+  it("keeps Arabic names in a single-badge layout", async () => {
+    const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
+    const { layout, measure } = await layoutFor(config, NO_BRANDING, person("محمد"));
+    const [text] = layout.texts;
+
+    expect(text.text).toBe("محمد");
+    expect(measure(text.text, text).widthPt).toBeGreaterThan(0);
+  });
+
   it("falls back to the CJK fonts for names the Latin fonts cannot set", async () => {
     const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
     const { layout, measure } = await layoutFor(config, NO_BRANDING, person("山田太郎"));

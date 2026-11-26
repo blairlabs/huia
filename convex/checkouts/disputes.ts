@@ -203,6 +203,14 @@ export const recordDispute = internalMutation({
       ? new Set(event.checkInSessions.map((session) => session.id))
       : undefined;
 
+    const checkedInAt =
+      existing?.checkedInAt ??
+      (ticket ? earliestTicketCheckInAt(ticket.checkIns, validSessionIds) : null);
+
+    if (existing?.checkedInAt === undefined && checkedInAt !== null) {
+      await ctx.db.patch("paymentDisputes", disputeId, { checkedInAt });
+    }
+
     await scheduleEventNotification(ctx, {
       orgId: notificationOrgId,
       kind: "payment.disputed",
@@ -212,7 +220,7 @@ export const recordDispute = internalMutation({
       amountCents: args.amountCents,
       dispute: {
         status: args.status,
-        checkedInAt: ticket ? earliestTicketCheckInAt(ticket.checkIns, validSessionIds) : null,
+        checkedInAt,
         stripeUrl: `https://dashboard.stripe.com/disputes/${args.stripeDisputeId}`,
       },
       url: event ? eventDashboardUrl(event._id, "participants") : undefined,

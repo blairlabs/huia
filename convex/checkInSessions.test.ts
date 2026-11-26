@@ -834,6 +834,25 @@ test("payment disputes report the earliest check-in across sessions and block un
       sessionCheckIns: { [s1]: true, [s2]: false },
     }),
   ).rejects.toThrow("Cannot undo check-in");
+
+  deliveredBodies.length = 0;
+  await asAdmin.mutation(api.events.checkInSessions.remove, {
+    eventId: event._id,
+    sessionId: s2,
+    expectedCheckedInCount: 1,
+  });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  await t.mutation(internal.checkouts.disputes.recordDispute, {
+    stripeDisputeId: "dp_multi",
+    stripePaymentIntentId: "pi_multi_dispute",
+    checkoutId,
+    status: "under_review",
+    amountCents: 2500,
+  });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  expect(deliveredBodies.some((body) => body.includes(new Date(tEarly).toISOString()))).toBe(true);
 });
 
 test("editing participant details without sessionCheckIns preserves concurrent door check-ins, and toggling sessions audits each session", async () => {

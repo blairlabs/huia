@@ -4,10 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { toast, toastError } from "@/lib/toast";
-import { CheckIcon, PrinterIcon, SearchIcon, UserSearchIcon } from "lucide-react";
+import { PrinterIcon, SearchIcon, UserSearchIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
@@ -30,10 +29,8 @@ import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { EmptyState } from "@/components/empty-state";
 import {
-  checkInSessionLabel,
   getActiveCheckInSession,
   isMultiSessionEvent,
-  isTicketCheckedInForSession,
   type CheckInSession,
 } from "@/shared/check-in-sessions";
 
@@ -62,7 +59,6 @@ function ManualLookupEmptyState({ searching }: { searching: boolean }) {
 function ManualLookupRow({
   reg,
   activeSession,
-  otherSessions,
   multiSession,
   printing,
   onPrint,
@@ -70,7 +66,6 @@ function ManualLookupRow({
 }: {
   reg: CheckInSearchMatch;
   activeSession: CheckInSession | null;
-  otherSessions: readonly CheckInSession[];
   multiSession: boolean;
   printing: boolean;
   onPrint: () => void;
@@ -83,9 +78,7 @@ function ManualLookupRow({
     expectedSessionId: activeSession?.id,
   });
 
-  const isCheckedIn = activeSession
-    ? isTicketCheckedInForSession(reg.ticket?.checkIns, activeSession.id)
-    : false;
+  const isCheckedIn = reg.ticket?.activeSessionCheckedIn === true;
 
   const sessionName = multiSession && activeSession ? activeSession.name : undefined;
   const expectedSessionId = activeSession?.id;
@@ -101,29 +94,6 @@ function ManualLookupRow({
         <Text variant="caption" as="span" className="wrap-anywhere">
           {reg.attendeeEmail}
         </Text>
-        {otherSessions.length > 0 ? (
-          <Row gap={1} className="mt-1.5 flex-wrap">
-            {otherSessions.map((session) => {
-              const attended = isTicketCheckedInForSession(reg.ticket?.checkIns, session.id);
-              const label = checkInSessionLabel(session);
-
-              return (
-                <Badge
-                  key={session.id}
-                  size="sm"
-                  variant={attended ? "success" : "outline"}
-                  className="max-w-44"
-                  aria-label={`${label}: ${attended ? "Checked in" : "Not checked in"}`}
-                >
-                  {attended ? <CheckIcon aria-hidden /> : null}
-                  <span className="truncate" title={label}>
-                    {label}
-                  </span>
-                </Badge>
-              );
-            })}
-          </Row>
-        ) : null}
       </Stack>
       <Row gap={2} className="shrink-0">
         <Button
@@ -177,7 +147,6 @@ function ManualLookupPanel({
   isSearching,
   results,
   activeSession,
-  otherSessions,
   multiSession,
   printingRegistrationId,
   onPrint,
@@ -189,7 +158,6 @@ function ManualLookupPanel({
   isSearching: boolean;
   results: CheckInSearchMatch[];
   activeSession: CheckInSession | null;
-  otherSessions: readonly CheckInSession[];
   multiSession: boolean;
   printingRegistrationId: Id<"registrations"> | null;
   onPrint: (registrationId: Id<"registrations">, attendeeName: string) => void;
@@ -211,7 +179,6 @@ function ManualLookupPanel({
                 key={reg._id}
                 reg={reg}
                 activeSession={activeSession}
-                otherSessions={otherSessions}
                 multiSession={multiSession}
                 printing={printingRegistrationId === reg._id}
                 onPrint={() => onPrint(reg._id, reg.attendeeName)}
@@ -266,11 +233,6 @@ export function CheckInPage() {
 
   const multiSession = event ? isMultiSessionEvent(event) : false;
   const activeSession = event ? getActiveCheckInSession(event) : null;
-
-  const otherSessions =
-    event && activeSession && multiSession
-      ? event.checkInSessions.filter((session) => session.id !== activeSession.id)
-      : [];
 
   const activeSessionId = activeSession?.id;
 
@@ -344,7 +306,6 @@ export function CheckInPage() {
           isSearching={isSearching}
           results={results}
           activeSession={activeSession}
-          otherSessions={otherSessions}
           multiSession={multiSession}
           printingRegistrationId={printingRegistrationId}
           onPrint={(registrationId, attendeeName) =>

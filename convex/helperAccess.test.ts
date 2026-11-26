@@ -174,8 +174,18 @@ test("helpers only see non-draft events and never receive preview tokens", async
   expect(visible && "previewToken" in visible).toBe(false);
 });
 
-test("check-in manual lookup returns only name, email, and ticket check-in and restriction state", async () => {
-  const { publicEvent, draftEvent, publicReg, asHelper } = await setUpHelperScenario();
+test("check-in manual lookup returns only name, email, active-session state, and restriction state", async () => {
+  const { t, publicEvent, draftEvent, publicReg, helper, asHelper } = await setUpHelperScenario();
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("tickets", publicReg.ticket._id, {
+      checkIns: {
+        [publicEvent.activeCheckInSessionId]: { at: 1, by: helper.membership._id },
+        s_other: { at: 2, by: helper.membership._id },
+      },
+      hasCheckIn: true,
+    });
+  });
 
   const matches = await asHelper.query(api.registrations.searchForCheckIn, {
     eventId: publicEvent._id,
@@ -190,7 +200,7 @@ test("check-in manual lookup returns only name, email, and ticket check-in and r
       ticket: {
         _id: publicReg.ticket._id,
         restriction: null,
-        checkIns: {},
+        activeSessionCheckedIn: true,
       },
     },
   ]);
@@ -200,6 +210,7 @@ test("check-in manual lookup returns only name, email, and ticket check-in and r
   expect("fieldValues" in first).toBe(false);
   expect(first.ticket && "accessToken" in first.ticket).toBe(false);
   expect(first.ticket && "totpSecret" in first.ticket).toBe(false);
+  expect(first.ticket && "checkIns" in first.ticket).toBe(false);
 
   await expect(
     asHelper.query(api.registrations.searchForCheckIn, {

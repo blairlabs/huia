@@ -414,7 +414,7 @@ export const searchForCheckIn = memberQuery({
   permission: "check-in:read",
   args: { eventId: v.id("events"), term: v.string() },
   handler: async (ctx, { eventId, term }) => {
-    await requireEventWithMembership(ctx, eventId);
+    const event = await requireEventWithMembership(ctx, eventId);
     const search = searchableTerm(term);
 
     if (!search) return [];
@@ -436,11 +436,9 @@ export const searchForCheckIn = memberQuery({
             ? {
                 _id: ticket._id,
                 restriction: ticket.restriction ? { kind: ticket.restriction.kind } : null,
-                checkIns: Object.fromEntries(
-                  Object.entries(ticket.checkIns).map(([sessionId, entry]) => [
-                    sessionId,
-                    { at: entry.at },
-                  ]),
+                activeSessionCheckedIn: Object.hasOwn(
+                  ticket.checkIns,
+                  event.activeCheckInSessionId,
                 ),
               }
             : null,

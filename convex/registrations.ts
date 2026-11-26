@@ -436,7 +436,7 @@ export const searchForCheckIn = memberQuery({
             ? {
                 _id: ticket._id,
                 restriction: ticket.restriction ? { kind: ticket.restriction.kind } : null,
-                activeSessionCheckedIn: Object.hasOwn(
+                activeSessionCheckedIn: isTicketCheckedInForSession(
                   ticket.checkIns,
                   event.activeCheckInSessionId,
                 ),

@@ -1,4 +1,5 @@
-import { Navigate, Outlet, createFileRoute, useRouterState } from "@tanstack/react-router";
+import { Navigate, Outlet, createFileRoute } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { useConvexAuth } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -9,6 +10,8 @@ import { DashboardLayout } from "@/components/shell/dashboard-layout";
 import { dashboardRedirectForAccess } from "@/components/shell/dashboard-route-guard";
 import { NoAccess } from "@/components/shell/no-access";
 import { orgAccentCss } from "@/lib/org-accent";
+import { useDashboardPathname } from "@/components/shell/use-dashboard-pathname";
+import { startAdminEventLoads } from "@/features/events/admin-event-load";
 
 export const Route = createFileRoute("/dashboard")({ component: DashboardRoot });
 
@@ -23,11 +26,17 @@ function DashboardRoot() {
 }
 
 function DashboardSession() {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const pathname = useDashboardPathname();
+  const { adminEventLoads, queryClient } = Route.useRouteContext();
   const { data: user } = useQuery(currentUserQuery());
   const { data: access } = useQuery(convexQuery(api.memberships.current));
 
   const { data: org } = useQuery(organisationQuery(access?.kind === "member"));
+  const memberId = access?.kind === "member" ? user?._id : undefined;
+
+  useEffect(() => {
+    if (memberId) return startAdminEventLoads({ adminEventLoads, queryClient });
+  }, [adminEventLoads, queryClient, memberId]);
 
   if (!user || access === undefined) return <Splash />;
 

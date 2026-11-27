@@ -7,7 +7,9 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { EventOverviewActions } from "@/features/events/event-overview-actions";
 import { EventStats, RefundFailuresAlert } from "@/features/events/event-overview-panels";
-import { EventOverviewSkeleton } from "@/features/events/event-overview-skeleton";
+import { EventViewLoading } from "@/features/events/event-view-loading";
+import { loadAdminEvent } from "@/features/events/admin-event-load";
+import { RouteErrorScreen } from "@/components/route-error";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { env } from "@/lib/env";
@@ -15,6 +17,12 @@ import { isPublicEventStatus } from "@/shared/event-status";
 import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/event-status";
 
 export const Route = createFileRoute("/dashboard/events/$event/")({
+  codeSplitGroupings: [["component"]],
+  loader: {
+    staleReloadMode: "blocking",
+    handler: (args) => loadAdminEvent(args, "overview"),
+  },
+  errorComponent: RouteErrorScreen,
   component: EventOverview,
 });
 
@@ -37,7 +45,7 @@ function EventOverview() {
   const isLoading = event === undefined || org === undefined;
   const isNotFound = !event || !org;
 
-  if (isLoading) return <EventOverviewSkeleton />;
+  if (isLoading) return <EventViewLoading title={event?.name ?? "Overview"} />;
 
   if (isNotFound) throw notFound();
 

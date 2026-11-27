@@ -9,6 +9,7 @@ import type {
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 
 type PageQuery<Row> = {
+  gcTime?: number;
   queryKey: readonly [
     "convexQuery",
     FunctionReference<"query", "public", DefaultFunctionArgs, PaginationResult<Row>>,
@@ -38,7 +39,7 @@ export function useTablePage<Row>({
   const cursors = stack.resetKey === resetKey ? stack.cursors : FIRST_PAGE;
   const pageIndex = cursors.length - 1;
 
-  const { queryKey } = query({
+  const { queryKey, gcTime = 0 } = query({
     numItems: TABLE_PAGE_SIZE,
     cursor: cursors[pageIndex] ?? null,
   });
@@ -46,7 +47,7 @@ export function useTablePage<Row>({
   const { data, isPlaceholderData } = useQuery<PaginationResult<Row>>({
     queryKey,
     staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 0,
+    gcTime,
     placeholderData: keepPreviousData,
   });
 

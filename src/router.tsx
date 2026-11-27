@@ -25,7 +25,7 @@ export function getRouter() {
 
   const router = createTanStackRouter({
     routeTree,
-    context: { queryClient } satisfies RouterContext,
+    context: { queryClient, adminEventLoads: {} } satisfies RouterContext,
     notFoundMode: "root",
     scrollRestoration: true,
     defaultPreload: "intent",

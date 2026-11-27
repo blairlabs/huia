@@ -28,7 +28,7 @@ export function StatCard({
         {loading ? (
           <LineSkeleton className="text-3xl font-semibold tabular-nums w-16" />
         ) : (
-          <p className="text-3xl font-semibold tabular-nums">
+          <p className="min-h-[1lh] text-3xl font-semibold tabular-nums">
             {value === undefined ? null : (
               <NumberFlow value={value} format={format} suffix={suffix} locales={APP_LOCALE} />
             )}

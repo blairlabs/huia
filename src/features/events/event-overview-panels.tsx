@@ -9,6 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Meter } from "@/components/ui/meter";
 import { formatDateTimeMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useDelayedVisibility } from "@/hooks/use-delayed-visibility";
 import { centsToPrice, CURRENCY_CODE, formatPrice } from "@/shared/money";
 
 const NZD_STAT_FORMAT: Format = { style: "currency", currency: CURRENCY_CODE };
@@ -86,10 +87,13 @@ export function EventStats({
   showRevenue: boolean;
   revenue: FunctionReturnType<typeof api.payments.revenueForEvent> | undefined;
 }) {
-  const isStatsLoading = stats === undefined;
+  const isLoading = stats === undefined || (showRevenue && revenue === undefined);
+  const showSkeleton = useDelayedVisibility(isLoading);
+  const isStatsLoading = showSkeleton && stats === undefined;
 
   return (
     <div
+      aria-busy={isLoading || undefined}
       className={cn("grid gap-4", showRevenue ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3")}
     >
       <StatCard
@@ -121,7 +125,7 @@ export function EventStats({
           value={revenue ? centsToPrice(revenue.paidCents) : undefined}
           format={NZD_STAT_FORMAT}
           suffix={revenue?.capped ? "+" : undefined}
-          loading={revenue === undefined}
+          loading={showSkeleton && revenue === undefined}
         />
       ) : null}
     </div>

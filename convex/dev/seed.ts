@@ -28,7 +28,7 @@ import {
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { personSchema } from "@/shared/person";
 import { slugify } from "@/convex/lib/slug";
-import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
+import { DEFAULT_TIME_ZONE, zonedWallClockToInstant } from "@/shared/time-zone";
 import { createCheckInSessionId } from "@/shared/check-in-sessions";
 import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { NotificationEventType } from "@/shared/notification-events";
@@ -218,7 +218,6 @@ type SeededRegistration = { registrationId: Id<"registrations">; email: string }
 
 type SeededDispute = {
   checkoutId: Id<"checkoutSessions">;
-  stripePaymentIntentId: string;
   status: DisputeStatus;
   amountCents: number;
 };
@@ -239,14 +238,9 @@ async function insertPaidCheckout(
   registrationId: Id<"registrations">,
   person: { name: string; email: string; fieldValues: Doc<"registrations">["fieldValues"] },
   code: Doc<"discountCodes"> | undefined,
-): Promise<{
-  checkoutId: Id<"checkoutSessions">;
-  stripePaymentIntentId: string;
-  amountCents: number;
-}> {
+): Promise<{ checkoutId: Id<"checkoutSessions">; amountCents: number }> {
   const now = Date.now();
   const amountCents = discountedPrice(event.ticketPriceCents, code);
-  const stripePaymentIntentId = `pi_seed_${registrationId}`;
 
   const checkoutId = await ctx.db.insert("checkoutSessions", {
     eventId: event._id,
@@ -260,15 +254,13 @@ async function insertPaidCheckout(
     amountCents,
     status: "completed",
     detail: { kind: "completed", registrationId, completedAt: now, ticketHandoffOpen: false },
-    stripeSessionId: `cs_seed_${registrationId}`,
-    stripePaymentIntentId,
     submissionKey: `seed-${registrationId}`,
     stripeExpiresAt: Math.floor(now / 1000),
     expiresAt: now,
     updatedAt: now,
   });
 
-  return { checkoutId, stripePaymentIntentId, amountCents };
+  return { checkoutId, amountCents };
 }
 
 async function insertRegistrations(
@@ -283,6 +275,7 @@ async function insertRegistrations(
   const seeded: SeededRegistration[] = [];
   const disputes: SeededDispute[] = [];
   const checkIns: { registrationId: Id<"registrations">; sessionId: string; at: number }[] = [];
+  const timeZone = (await ctx.db.get("organizations", event.orgId))?.timeZone ?? DEFAULT_TIME_ZONE;
 
   for (const registration of fixture.registrations ?? []) {
     const { name, email } = parseOrThrow(personSchema, registration);
@@ -338,7 +331,10 @@ async function insertRegistrations(
       checkIns.push({
         registrationId,
         sessionId,
-        at: event.startDate + session * DAY_MS + minute * MINUTE_MS,
+        at: zonedWallClockToInstant(
+          event.startDate + session * DAY_MS + minute * MINUTE_MS,
+          timeZone,
+        ),
       });
     }
   }

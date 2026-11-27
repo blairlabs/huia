@@ -13,6 +13,7 @@ import type { RegistrationDay } from "@/features/overview/registration-series";
 import {
   nearestDayIndex,
   pointToPixels,
+  registrationsLabel,
   SCRUB_LAYER_CLASS,
   SCRUB_MOTION_CLASS,
   scrubTooltipText,
@@ -33,10 +34,6 @@ function smoothPath(points: ReadonlyArray<readonly [number, number]>): string {
 
     return `${path} C${midX},${previousY} ${midX},${y} ${x},${y}`;
   }, "");
-}
-
-function registrationsLabel(count: number): string {
-  return `${count} registration${count === 1 ? "" : "s"}`;
 }
 
 function useChartBox() {
@@ -152,7 +149,7 @@ export function RegistrationsAreaChart({
       <div
         ref={chartRef}
         aria-hidden="true"
-        className="relative touch-none select-none"
+        className="relative touch-[pan-y_pinch-zoom] select-none"
         onPointerLeave={(event) => {
           if (event.currentTarget.hasPointerCapture(event.pointerId)) return;
           setHovered(null);

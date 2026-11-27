@@ -35,6 +35,10 @@ export function tooltipAnchorX(x: number, boxWidth: number, inset: number): numb
   return Math.min(Math.max(x, limit), boxWidth - limit);
 }
 
+export function registrationsLabel(count: number): string {
+  return `${count} registration${count === 1 ? "" : "s"}`;
+}
+
 export function scrubTooltipText(count: number, dayLabel: string): string {
-  return `${count} registration${count === 1 ? "" : "s"} · ${dayLabel}`;
+  return `${registrationsLabel(count)} · ${dayLabel}`;
 }

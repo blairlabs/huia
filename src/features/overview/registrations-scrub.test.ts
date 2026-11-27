@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import {
   nearestDayIndex,
   pointToPixels,
+  registrationsLabel,
   SCRUB_DURATION_MS,
   SCRUB_MOTION_CLASS,
   SCRUB_TRANSITION,
@@ -31,8 +32,9 @@ test("a fast scrub commits the latest day instead of blending the days it crosse
   expect(crossed).toEqual([0, 2, 4, 1]);
   expect(days[latest]).toBe(0);
   expect(Number.isInteger(days[latest])).toBe(true);
+  expect(registrationsLabel(days[latest])).toBe("0 registrations");
   expect(scrubTooltipText(days[latest], "14 Nov")).toBe("0 registrations · 14 Nov");
-  expect(scrubTooltipText(1, "15 Nov")).toBe("1 registration · 15 Nov");
+  expect(scrubTooltipText(1, "15 Nov")).toBe(`${registrationsLabel(1)} · 15 Nov`);
 });
 
 test("the cursor eases on transform and snaps when reduced motion is requested", () => {

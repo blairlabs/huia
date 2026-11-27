@@ -2,7 +2,7 @@ import { FormFieldset } from "@/components/forms/form-fieldset";
 import { useCallback, useMemo, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
-import { type ColumnDef, useTable } from "@tanstack/react-table";
+import { type ColumnDef, type ColumnVisibilityState, useTable } from "@tanstack/react-table";
 import { DicesIcon, PlusIcon, TicketPercentIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -11,6 +11,7 @@ import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
+import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { FilteredCount } from "@/components/data-table/filtered-count";
 import { selectionColumn } from "@/components/data-table/selection-column";
@@ -308,6 +309,7 @@ function buildColumns(
     {
       id: "actions",
       meta: { className: "w-12", label: "Actions" },
+      enableHiding: false,
       enableSorting: false,
       cell: ({ row }) => (
         <ActionsCell code={row.original} eventId={eventId} ticketPriceCents={ticketPriceCents} />
@@ -332,6 +334,7 @@ export function DiscountCodesDataTable({
   const [createOpen, setCreateOpen] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkPending, setBulkPending] = useState(false);
+  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
 
   const onToggleActive = useCallback(
     (discountCodeId: Id<"discountCodes">, active: boolean) => {
@@ -351,6 +354,8 @@ export function DiscountCodesDataTable({
     features: dataTableFeatures,
     data: list.rows,
     columns,
+    state: { columnVisibility },
+    onColumnVisibilityChange: setColumnVisibility,
     enableRowSelection: true,
     getRowId: (row) => row._id,
   });
@@ -399,10 +404,13 @@ export function DiscountCodesDataTable({
         />
       }
       toolbar={
-        <Button className="ml-auto" onClick={() => setCreateOpen(true)}>
-          <PlusIcon />
-          Add code
-        </Button>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <ColumnVisibilityToggle table={table} />
+          <Button onClick={() => setCreateOpen(true)}>
+            <PlusIcon />
+            Add code
+          </Button>
+        </div>
       }
       bulkBar={
         <BulkActionsBar

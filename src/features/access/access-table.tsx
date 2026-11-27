@@ -9,7 +9,6 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
   type ColumnDef,
-  type ColumnVisibilityState,
   type SortingState,
   type Updater,
   functionalUpdate,
@@ -22,7 +21,6 @@ import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
 import { DataTablePagination } from "@/components/data-table/data-table-pagination";
-import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { SortableHeader } from "@/components/data-table/sortable-header";
@@ -202,7 +200,6 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
   const [accessFilter, setAccessFilter] = useState<AccessFilter>("all");
   const [sorting, setSorting] = useState<SortingState>([]);
   const [pageIndex, setPageIndex] = useState(0);
-  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [exporting, setExporting] = useState(false);
   const convex = useConvex();
   const people = list.rows;
@@ -267,9 +264,8 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
   const table = useTable({
     features: dataTableFeatures,
     data: pageRows,
-    state: { sorting, columnVisibility },
+    state: { sorting },
     onSortingChange: changeSorting,
-    onColumnVisibilityChange: setColumnVisibility,
     columns,
     manualSorting: true,
     manualFiltering: true,
@@ -307,7 +303,6 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
             />
             <div className="ml-auto flex flex-wrap gap-2">
               <CsvExportButton onClick={() => void exportPeople()} exporting={exporting} />
-              <ColumnVisibilityToggle table={table} />
             </div>
           </>
         }

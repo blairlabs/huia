@@ -10,7 +10,6 @@ import {
 import { ChevronDownIcon, ChevronRightIcon, HistoryIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
@@ -391,7 +390,6 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
               count={exportedAllCount}
               onClick={() => void exportAll()}
             />
-            <ColumnVisibilityToggle table={table} />
           </Row>
         </>
       }

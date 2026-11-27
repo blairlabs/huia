@@ -282,7 +282,7 @@ test("a ticket links to its event page and organisation links only while the eve
   const instagram = {
     id: "instagram-1",
     platform: "instagram" as const,
-    url: "https://instagram.com/uoacys",
+    url: "https://instagram.com/example.collective",
   };
 
   const { published, draft } = await t.run(async (ctx) => {

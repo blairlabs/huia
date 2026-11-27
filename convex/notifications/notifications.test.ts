@@ -90,7 +90,7 @@ function resendEvent(
     created_at,
     from: "tickets@events.local",
     to: EMAIL_ADDRESS,
-    subject: "UOACYS: New registration",
+    subject: "Example Organisation: New registration",
   };
 
   switch (type) {
@@ -2042,7 +2042,7 @@ function deliveredEvent(id: EmailId): EmailEvent {
       created_at,
       from: "tickets@events.local",
       to: EMAIL_ADDRESS,
-      subject: "UOACYS: New registration",
+      subject: "Example Organisation: New registration",
     },
   };
 }

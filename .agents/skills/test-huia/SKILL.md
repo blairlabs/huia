@@ -19,17 +19,22 @@ Only the agent integrating the change starts the dev server. If you are a subage
 
 Open the app and click **Continue with SSO**. The issuer's login page lists accounts; pick one, and sign out to switch. Email and password sign-in works for an Admin created with `npx convex run setup:createAdmin '{"email":"…","password":"…","name":"…"}'`.
 
-- `olivia@huia.test` is the seeded admin and sees the dashboard.
-- `sam@huia.test` has signed in but has no access, so he sees the holding screen.
+- `olivia@wrenfield.example.org` is the seeded admin and sees the dashboard.
+- `sam@wrenfield.example.org` has signed in but has no access, so he sees the holding screen.
 - Grant or revoke Sam on **Access**.
 
 ## Seeded data
 
-`pnpm db:seed` writes the UOACYS organisation, 50 registrations, and:
+`pnpm db:seed` writes Wrenfield Commons, a fictional community group, with three email notifications (one unverified), 50 registrations, and:
 
-- a free meetup with custom participant fields, answers, a sent and a scheduled campaign, and a badge template;
-- a paid NZ$25 workshop with discount codes `EARLYBIRD` (20% off), `FRIENDS5` ($5 off) and inactive `CREWPASS`;
-- a waitlist event with entries, a past closed event mostly checked in, a draft, and two more free events.
+- Wrenfield Tech Night, a free evening with custom participant fields, answers, a sent and a scheduled campaign, and a badge template;
+- Woodworking for Beginners, a paid NZ$25 workshop with completed payments, discount codes `EARLYBIRD` (20% off), `FRIENDS5` ($5 off) and inactive `HELPERS`, and two disputed payments: one Suspended ticket and one Void ticket;
+- Midwinter Dinner on the waitlist with entries;
+- Spring Night Market, a past closed two-day event with Friday night and Saturday night check-in sessions, mostly checked in;
+- Kids Coding Club, capacity-limited to 25 with several children per caregiver email;
+- Community Hackathon as a draft, and Python for Beginners.
+
+Nobody has a profile picture and the organisation has no icon, so avatars show their generated fallbacks.
 
 Dates are relative to the seed day.
 

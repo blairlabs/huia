@@ -1,6 +1,7 @@
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { DEFAULT_BADGE_FONT_FAMILY, type BadgeConfig } from "@/shared/badge-config";
 import type { DeliveryStatus } from "@/shared/delivery-status";
+import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { EventStatus } from "@/shared/event-status";
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { SeedImage } from "@/convex/dev/seedFixtures";
@@ -22,9 +23,13 @@ export type SeedParticipantField = Pick<
   "key" | "label" | "type" | "required" | "options"
 >;
 
+export type SeedCheckIn = { session: number; minute: number };
+
 export type SeedRegistration = SeedPerson & {
   answers?: Record<string, SeedAnswer>;
-  checkedInAtMinute?: number;
+  checkIns?: SeedCheckIn[];
+  discountCode?: string;
+  dispute?: Extract<DisputeStatus, "under_review" | "lost">;
 };
 
 export type SeedDiscountCode = Pick<
@@ -64,6 +69,7 @@ export type SeedEvent = {
   durationDays?: number;
   startTime?: number;
   endTime?: number;
+  checkInSessions?: string[];
   description: string[];
   cover?: SeedImage;
   waitlistConfirmationText?: string;
@@ -76,12 +82,20 @@ export type SeedEvent = {
 };
 
 const DIETARY = ["None", "Vegetarian", "Vegan", "Gluten free"];
-const COMPANIES = ["Xero", "Trade Me", "Datacom", "Freelance", "Victoria University", "Spark"];
+
+const COMPANIES = [
+  "Kestrel Software",
+  "Millrace Bakery",
+  "Wrenfield Library",
+  "Freelance",
+  "Tidepool Design",
+  "Larkspur Freight",
+];
 
 const TOPICS = [
-  "Accessibility in government services",
+  "Accessible forms for community groups",
   "",
-  "Running Postgres on a budget",
+  "Running a website on a shoestring",
   "",
   "Te reo Māori in product copy",
   "",
@@ -101,12 +115,33 @@ function meetupRegistrations(): SeedRegistration[] {
 }
 
 function nightMarketRegistrations(): SeedRegistration[] {
-  const notCheckedIn = new Set([4, 9, 13]);
+  const missedFriday = new Set([2, 9, 13]);
+  const missedSaturday = new Set([4, 6, 9, 11]);
 
   return seedPeopleSlice(10, 16).map((person, i) =>
     Object.assign({}, person, {
-      checkedInAtMinute: notCheckedIn.has(i) ? undefined : 17 * 60 + 30 + i * 4,
+      checkIns: [
+        ...(missedFriday.has(i) ? [] : [{ session: 0, minute: 17 * 60 + 30 + i * 4 }]),
+        ...(missedSaturday.has(i) ? [] : [{ session: 1, minute: 16 * 60 + i * 5 }]),
+      ],
     }),
+  );
+}
+
+function workshopRegistrations(): SeedRegistration[] {
+  const payments = [
+    { discountCode: "EARLYBIRD" },
+    { discountCode: "EARLYBIRD" },
+    { discountCode: "EARLYBIRD" },
+    { discountCode: "EARLYBIRD" },
+    {},
+    { discountCode: "FRIENDS5" },
+    { dispute: "under_review" },
+    { dispute: "lost" },
+  ] satisfies Pick<SeedRegistration, "discountCode" | "dispute">[];
+
+  return seedPeopleSlice(26, payments.length).map((person, i) =>
+    Object.assign({}, person, payments[i]),
   );
 }
 
@@ -158,7 +193,7 @@ const meetupBadge: BadgeConfig = {
     },
     {
       id: "event",
-      template: "Harbour Tech Meetup",
+      template: "Wrenfield Tech Night",
       position: "bottom",
       fontFamily: DEFAULT_BADGE_FONT_FAMILY,
       fontSizePt: 10,
@@ -172,16 +207,16 @@ const meetupBadge: BadgeConfig = {
 export const seedEvents: readonly SeedEvent[] = [
   {
     key: "meetup",
-    name: "Harbour Tech Meetup",
+    name: "Wrenfield Tech Night",
     status: "open",
     ticketPriceCents: 0,
-    location: "Shed 6, Queens Wharf, Wellington",
-    contactEmail: "hello@harbour.example.com",
+    location: "Wrenfield Community Hall, 14 Elm Street",
+    contactEmail: "hello@wrenfield.example.org",
     startInDays: 21,
     startTime: 17 * 60 + 30,
     endTime: 21 * 60,
     description: [
-      "An evening of lightning talks and pizza on the waterfront.",
+      "An evening of lightning talks and pizza in the community hall.",
       "Five speakers, five minutes each, then plenty of time to talk. Doors open at 5:30pm.",
     ],
     cover: { from: "#0e7490", to: "#f59e0b" },
@@ -211,11 +246,11 @@ export const seedEvents: readonly SeedEvent[] = [
     campaigns: [
       {
         status: "sent",
-        subject: "Venue details for Harbour Tech Meetup",
+        subject: "Venue details for Wrenfield Tech Night",
         body: [
           "Kia ora {{ name }},",
-          "We're in Shed 6 on Queens Wharf. Doors open at 5:30pm and the first talk starts at 6.",
-          "See you there, Harbour Events",
+          "We're in the main room of the community hall on Elm Street. Doors open at 5:30pm and the first talk starts at 6.",
+          "See you there, Wrenfield Commons",
         ],
         daysBeforeSeed: 2,
         outcomes: {
@@ -227,11 +262,11 @@ export const seedEvents: readonly SeedEvent[] = [
       },
       {
         status: "scheduled",
-        subject: "See you tomorrow at Harbour Tech Meetup",
+        subject: "See you tomorrow at Wrenfield Tech Night",
         body: [
           "Kia ora {{ name }},",
-          "A quick reminder that Harbour Tech Meetup is tomorrow. Bring your ticket on your phone.",
-          "Harbour Events",
+          "A quick reminder that Wrenfield Tech Night is tomorrow. Bring your ticket on your phone.",
+          "Wrenfield Commons",
         ],
         sendInHours: 19 * 24 + 21,
       },
@@ -240,32 +275,33 @@ export const seedEvents: readonly SeedEvent[] = [
   },
   {
     key: "workshop",
-    name: "Harbour Design Workshop",
+    name: "Woodworking for Beginners",
     status: "open",
     ticketPriceCents: 2500,
-    location: "Tapu Te Ranga Room, Te Papa, Wellington",
+    location: "The Shed, 4 Mill Lane, Wrenfield",
+    contactEmail: "workshops@wrenfield.example.org",
     startInDays: 35,
     description: [
-      "A hands-on afternoon of service design, with a paid ticket to test checkout.",
-      "Bring a laptop. Afternoon tea is included.",
+      "Build a small step stool in an afternoon, with tools and timber provided.",
+      "Wear closed shoes. Afternoon tea is included.",
     ],
     cover: { from: "#7c3aed", to: "#f472b6" },
-    registrations: seedPeopleSlice(26, 8),
+    registrations: workshopRegistrations(),
     discountCodes: [
       { code: "EARLYBIRD", type: "percent", value: 20, maxUses: 10, usedCount: 4, active: true },
       { code: "FRIENDS5", type: "amount", value: 500, usedCount: 1, active: true },
-      { code: "CREWPASS", type: "free", value: 0, maxUses: 5, usedCount: 0, active: false },
+      { code: "HELPERS", type: "free", value: 0, maxUses: 5, usedCount: 0, active: false },
     ],
   },
   {
     key: "gala",
-    name: "Harbour Winter Gala",
+    name: "Midwinter Dinner",
     status: "waitlist",
     ticketPriceCents: 0,
-    location: "Wellington Town Hall",
+    location: "Wrenfield Community Hall, 14 Elm Street",
     startInDays: 60,
     description: [
-      "Our end-of-year celebration. Tickets went fast last year, so registration opens to the waitlist first.",
+      "A shared dinner to thank everyone who pitched in this year. Seats went fast last year, so registration opens to the waitlist first.",
     ],
     cover: { from: "#1e3a8a", to: "#a5b4fc" },
     waitlistConfirmationText: "We'll email you the moment registration opens.",
@@ -273,33 +309,35 @@ export const seedEvents: readonly SeedEvent[] = [
   },
   {
     key: "nightMarket",
-    name: "Harbour Night Market",
+    name: "Spring Night Market",
     status: "closed",
     ticketPriceCents: 0,
-    location: "Frank Kitts Park, Wellington",
+    location: "Riverside Green, Wrenfield",
     startInDays: -10,
-    description: ["Kai, live music and stalls from local makers on the waterfront."],
+    durationDays: 2,
+    checkInSessions: ["Friday night", "Saturday night"],
+    description: ["Food, live music and stalls from local makers over two evenings by the river."],
     cover: { from: "#312e81", to: "#facc15" },
     registrations: nightMarketRegistrations(),
   },
   {
     key: "hackathon",
-    name: "Harbour Spring Hackathon",
+    name: "Community Hackathon",
     status: "draft",
     ticketPriceCents: 0,
-    location: "BizDojo, Willis Street, Wellington",
+    location: "Wrenfield Library, Level 2",
     startInDays: 90,
     durationDays: 2,
-    description: ["Two days of building for local charities. Still being planned."],
+    description: ["Two days of building tools for local volunteer groups. Still being planned."],
   },
   {
     key: "kidsCoding",
-    name: "Kids Coding Saturday",
+    name: "Kids Coding Club",
     status: "open",
     ticketPriceCents: 0,
     capacity: 25,
     allowMultipleRegistrationsPerEmail: true,
-    location: "Tūranga Central Library, Christchurch",
+    location: "Wrenfield Library, Level 2",
     startInDays: 14,
     description: [
       "Scratch and micro:bit projects for 8 to 13 year olds. Parents and caregivers stay on site.",
@@ -321,7 +359,7 @@ export const seedEvents: readonly SeedEvent[] = [
     name: "Python for Beginners",
     status: "open",
     ticketPriceCents: 0,
-    location: "Tūranga Central Library, Christchurch",
+    location: "Wrenfield Library, Level 2",
     startInDays: 28,
     description: ["Write your first Python program in an afternoon. No experience needed."],
     registrations: seedPeopleSlice(40, 4),

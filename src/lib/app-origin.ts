@@ -1,5 +1,17 @@
 import { clientIp } from "@/lib/client-ip";
-import { CLIENT_IP_HEADER, clientIpHeaderName } from "@/shared/auth";
+import { clientIpHeaderName } from "@/shared/auth";
+
+const AUTH_REQUEST_HEADERS = [
+  "authorization",
+  "content-type",
+  "cookie",
+  "origin",
+  "referer",
+  "sec-fetch-dest",
+  "sec-fetch-mode",
+  "sec-fetch-site",
+  "user-agent",
+];
 
 export async function readCappedBody(request: Request, maxBytes: number): Promise<string | null> {
   const reader = request.body?.getReader();
@@ -61,16 +73,18 @@ export function atAppOrigin(
   peerAddress: string | undefined,
 ): Request {
   const url = new URL(request.url);
-  const proxied = new Request(new URL(`${url.pathname}${url.search}`, appUrl), request);
   const ip = clientIp(request, peerAddress);
+  const headers = new Headers();
 
-  const forged = Array.from(proxied.headers.keys()).filter((name) =>
-    name.startsWith(CLIENT_IP_HEADER),
-  );
+  for (const name of AUTH_REQUEST_HEADERS) {
+    const value = request.headers.get(name);
 
-  for (const name of forged) proxied.headers.delete(name);
+    if (value !== null) headers.set(name, value);
+  }
 
-  if (ip) proxied.headers.set(clientIpHeaderName(proxySecret), ip);
+  if (ip) headers.set(clientIpHeaderName(proxySecret), ip);
 
-  return proxied;
+  return new Request(new Request(new URL(`${url.pathname}${url.search}`, appUrl), request), {
+    headers,
+  });
 }

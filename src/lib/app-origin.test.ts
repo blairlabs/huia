@@ -1,4 +1,7 @@
+import { createServer, type IncomingHttpHeaders } from "node:http";
+import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
 import { expect, test } from "vite-plus/test";
+import { z } from "zod";
 import { atAppOrigin, forwardWithClientIp, isFromOrigin, readCappedBody } from "@/lib/app-origin";
 
 const APP_URL = "https://events.example.org";
@@ -132,4 +135,95 @@ function post(body: string) {
 test("a code request body over the cap is refused before it is read in full", async () => {
   await expect(readCappedBody(post("x".repeat(16)), 16)).resolves.toBe("x".repeat(16));
   await expect(readCappedBody(post("x".repeat(17)), 16)).resolves.toBeNull();
+});
+
+const PROXY_HEADERS = {
+  "cf-connecting-ip": "203.0.113.30",
+  "cf-ipcountry": "NZ",
+  "cf-ray": "8f00000000000000-AKL",
+  "cf-visitor": '{"scheme":"https"}',
+  "cdn-loop": "cloudflare",
+  forwarded: "for=203.0.113.30;proto=https",
+  "true-client-ip": "203.0.113.30",
+  via: "1.1 google",
+  "x-forwarded-for": "203.0.113.30, 172.70.0.1",
+  "x-forwarded-host": "events.example.org",
+  "x-forwarded-proto": "https",
+  "x-real-ip": "203.0.113.30",
+};
+
+async function captureUpstreamHeaders(
+  send: (upstreamUrl: string) => Promise<Response>,
+): Promise<IncomingHttpHeaders> {
+  let received: IncomingHttpHeaders = {};
+
+  const server = createServer((request, response) => {
+    received = request.headers;
+    request.resume();
+    request.on("end", () => response.end("{}"));
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = z.object({ port: z.number() }).parse(server.address());
+
+  try {
+    await send(`http://127.0.0.1:${port}`);
+  } finally {
+    server.close();
+  }
+
+  return received;
+}
+
+test("a sign-in that arrived through Cloudflare reaches Convex without proxy headers, so Cloudflare does not refuse it", async () => {
+  const request = new Request("http://huia:3000/api/auth/sign-in/email", {
+    method: "POST",
+    headers: {
+      ...PROXY_HEADERS,
+      origin: APP_URL,
+      cookie: "better-auth.session_token=abc",
+      "content-type": "application/json",
+      "user-agent": "Mozilla/5.0",
+    },
+    body: '{"email":"ana@example.com","password":"hunter22"}',
+  });
+
+  const received = await captureUpstreamHeaders((convexSiteUrl) =>
+    convexBetterAuthReactStart({ convexUrl: "http://127.0.0.1:1", convexSiteUrl }).handler(
+      atAppOrigin(request, APP_URL, "s3cret", "10.0.0.5"),
+    ),
+  );
+
+  for (const name of Object.keys(PROXY_HEADERS)) expect(received[name]).toBeUndefined();
+  expect(received.cookie).toBe("better-auth.session_token=abc");
+  expect(received.origin).toBe(APP_URL);
+  expect(received["content-type"]).toBe("application/json");
+  expect(received["user-agent"]).toBe("Mozilla/5.0");
+  expect(received["x-huia-client-ip-s3cret"]).toBe("203.0.113.30");
+  expect(received["x-better-auth-forwarded-host"]).toBe("events.example.org");
+});
+
+test("a Verification code request that arrived through Cloudflare reaches Convex without proxy headers", async () => {
+  const request = new Request("http://huia:3000/api/verification-code", {
+    method: "POST",
+    headers: { ...PROXY_HEADERS, origin: APP_URL },
+  });
+
+  const received = await captureUpstreamHeaders((convexSiteUrl) =>
+    fetch(
+      forwardWithClientIp(
+        request,
+        `${convexSiteUrl}/api/verification-code`,
+        "{}",
+        "s3cret",
+        "10.0.0.5",
+      ),
+    ),
+  );
+
+  for (const name of Object.keys(PROXY_HEADERS)) expect(received[name]).toBeUndefined();
+  expect(received["x-huia-client-ip-s3cret"]).toBe("203.0.113.30");
 });

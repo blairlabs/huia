@@ -53,7 +53,10 @@ export function FieldHint({
           setOpen(true);
         }}
       >
-        <Icon aria-hidden="true" className="size-3.5" />
+        <Icon
+          aria-hidden="true"
+          className={cn("size-3.5", tone === "warning" && "-translate-y-[0.5px]")}
+        />
       </TooltipTrigger>
       <TooltipPopup className={cn("text-left text-pretty", config.popup)}>{children}</TooltipPopup>
     </Tooltip>

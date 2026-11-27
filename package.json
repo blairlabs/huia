@@ -64,7 +64,7 @@
     "altcha-lib": "^2.8.0",
     "better-auth": "1.7.25",
     "class-variance-authority": "^0.7.1",
-    "cnfast": "^0.2.0",
+    "cn": "^0.5.2",
     "convex": "^1.50.0",
     "convex-helpers": "^0.1.135",
     "fontkit": "^3.0.0",

@@ -116,9 +116,11 @@ const styles = StyleSheet.create({
     paddingVertical: mmToPt(1.5),
     justifyContent: "center",
   },
-  sessionCell: {
+  columnDivider: {
     borderLeftWidth: 0.5,
     borderColor: COLORS.sessionBorder,
+  },
+  sessionCell: {
     alignItems: "center",
   },
   headerText: {
@@ -265,15 +267,17 @@ function DoorListNameCell({
 
 function FlexibleCell({
   header,
+  divider = true,
   widthMm,
   children,
 }: {
   header?: boolean;
+  divider?: boolean;
   widthMm: number;
   children: string;
 }) {
   return (
-    <View style={[styles.cell, { width: mmToPt(widthMm) }]}>
+    <View style={[styles.cell, divider ? styles.columnDivider : {}, { width: mmToPt(widthMm) }]}>
       <Text
         hyphenationPenalty={NO_BREAKS_INSIDE_WORDS}
         style={header ? styles.headerText : styles.bodyText}
@@ -294,7 +298,9 @@ function SessionCell({
   label?: string;
 }) {
   return (
-    <View style={[styles.cell, styles.sessionCell, { width: mmToPt(widthMm) }]}>
+    <View
+      style={[styles.cell, styles.columnDivider, styles.sessionCell, { width: mmToPt(widthMm) }]}
+    >
       {header ? (
         <Text hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.sessionHeaderText}>
           {label ? wrapDoorListCellText(label, widthMm) : label}
@@ -373,7 +379,7 @@ export function DoorListPdfDocument({
             </View>
           ) : null}
           <View style={styles.tableHeader}>
-            <FlexibleCell header widthMm={columnWidths.nameMm}>
+            <FlexibleCell header divider={false} widthMm={columnWidths.nameMm}>
               Name
             </FlexibleCell>
             {sessions.map((session, index) => (

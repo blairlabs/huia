@@ -26,8 +26,12 @@ function NavItemWithSubitems({
   siblings: readonly NavItem[];
 }) {
   const startsOpen = navGroupContainsPath(pathname, item, siblings);
-  const [toggled, setToggled] = useState<boolean | null>(null);
-  const open = toggled ?? startsOpen;
+  const [override, setOverride] = useState<{ pathname: string; open: boolean } | null>(null);
+  const overrideApplies = override !== null && override.pathname === pathname;
+
+  if (override !== null && !overrideApplies) setOverride(null);
+
+  const open = overrideApplies && override !== null ? override.open : startsOpen;
   const landing = items[0]?.to ?? item.to;
   const subId = `nav-group-${item.to}`;
 
@@ -41,7 +45,7 @@ function NavItemWithSubitems({
         aria-expanded={open}
         aria-controls={subId}
         aria-label={open ? `Collapse ${item.label}` : `Expand ${item.label}`}
-        onClick={() => setToggled(!(toggled ?? startsOpen))}
+        onClick={() => setOverride({ pathname, open: !open })}
       >
         <ChevronRightIcon className={cn("text-muted-foreground", open && "rotate-90")} />
       </SidebarMenuAction>
@@ -70,7 +74,7 @@ export function NavMenu({ items }: { items: NavItem[] }) {
       {items.map((item) =>
         item.items ? (
           <NavItemWithSubitems
-            key={`${item.to}:${pathname}`}
+            key={item.to}
             item={item}
             items={item.items}
             pathname={pathname}

@@ -7,6 +7,7 @@ import { paymentsSearchSchema, type PaymentsSearch } from "@/features/payments/p
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/events/$event/payments")({
+  codeSplitGroupings: [["component"]],
   validateSearch: paymentsSearchSchema,
   loaderDeps: ({ search }) => ({
     initial: !search.q?.trim() && search.order !== "asc" && !search.filter,

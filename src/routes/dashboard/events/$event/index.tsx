@@ -17,6 +17,7 @@ import { isPublicEventStatus } from "@/shared/event-status";
 import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/event-status";
 
 export const Route = createFileRoute("/dashboard/events/$event/")({
+  codeSplitGroupings: [["component"]],
   loader: (args) => loadAdminEvent(args, "overview"),
   errorComponent: RouteErrorScreen,
   component: EventOverview,

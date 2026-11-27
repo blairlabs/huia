@@ -16,6 +16,7 @@ import type { ParticipantField } from "@/features/participants/participant-types
 const EMPTY_FIELDS: ParticipantField[] = [];
 
 export const Route = createFileRoute("/dashboard/events/$event/participants")({
+  codeSplitGroupings: [["component"]],
   validateSearch: participantsSearchSchema,
   loaderDeps: ({ search }) => ({
     initial:

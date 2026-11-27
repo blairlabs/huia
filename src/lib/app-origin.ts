@@ -1,18 +1,5 @@
+import { clientIp } from "@/lib/client-ip";
 import { CLIENT_IP_HEADER, clientIpHeaderName } from "@/shared/auth";
-
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-
-function clientIp(request: Request): string | null {
-  const fromCloudflare = request.headers.get("cf-connecting-ip")?.trim();
-
-  if (fromCloudflare) return fromCloudflare;
-
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-
-  if (forwarded) return forwarded;
-
-  return LOOPBACK_HOSTS.has(new URL(request.url).hostname) ? "127.0.0.1" : null;
-}
 
 export async function readCappedBody(request: Request, maxBytes: number): Promise<string | null> {
   const reader = request.body?.getReader();
@@ -53,8 +40,9 @@ export function forwardWithClientIp(
   url: string,
   body: string,
   proxySecret: string | undefined,
+  peerAddress: string | undefined,
 ): Request {
-  const ip = clientIp(request);
+  const ip = clientIp(request, peerAddress);
 
   const headers = new Headers({
     "content-type": "application/json",
@@ -70,10 +58,11 @@ export function atAppOrigin(
   request: Request,
   appUrl: string,
   proxySecret: string | undefined,
+  peerAddress: string | undefined,
 ): Request {
   const url = new URL(request.url);
   const proxied = new Request(new URL(`${url.pathname}${url.search}`, appUrl), request);
-  const ip = clientIp(request);
+  const ip = clientIp(request, peerAddress);
 
   const forged = Array.from(proxied.headers.keys()).filter((name) =>
     name.startsWith(CLIENT_IP_HEADER),

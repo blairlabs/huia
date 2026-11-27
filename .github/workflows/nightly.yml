@@ -184,6 +184,21 @@ jobs:
       - if: ${{ !cancelled() }}
         run: pnpm -C site audit --prod --audit-level high
 
+  cloudflare-ip-ranges:
+    name: Cloudflare IP ranges
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node scripts/check-cloudflare-ips.ts
+
   image-scan:
     name: Published image scan
     if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}

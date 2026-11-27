@@ -1,6 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import { Spinner } from "@/components/ui/spinner";
-import { useDelayedVisibility } from "@/hooks/use-delayed-visibility";
+import { delayedReveal, useDelayedVisibility } from "@/hooks/use-delayed-visibility";
+import { cn } from "@/lib/utils";
 import { pendingEventPage } from "@/components/shell/use-dashboard-pathname";
 
 export function EventNavigationProgress() {
@@ -19,7 +20,10 @@ function ProgressCue({ label }: { label: string }) {
   return (
     <output className="ml-auto flex shrink-0">
       {visible ? (
-        <span data-event-navigation-progress className="flex items-center px-1">
+        <span
+          data-event-navigation-progress
+          className={cn("flex items-center px-1", delayedReveal)}
+        >
           <Spinner
             aria-hidden
             className="size-3.5 text-muted-foreground motion-reduce:animate-none"

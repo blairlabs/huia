@@ -285,7 +285,7 @@ function buildFieldColumns(
 
 const ticketValidityColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "ticketValidity",
-  meta: { label: "Ticket", loadingClassName: "w-14" },
+  meta: { label: "Ticket", loadingClassName: "w-20" },
   header: "Ticket",
   enableSorting: false,
   cell: ({ row }) => <TicketStatusBadge restriction={row.original.ticket?.restriction} />,
@@ -356,7 +356,7 @@ function ParticipantActionsTableCell({ row }: { row: { original: Registration } 
 
 const actionsColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "actions",
-  meta: { className: "w-12" },
+  meta: { className: "w-12", loadingClassName: "w-7" },
   enableHiding: false,
   enableSorting: false,
   cell: ParticipantActionsTableCell,
@@ -418,7 +418,7 @@ function buildSortableColumns(
     },
     {
       id: "registered",
-      meta: { label: "Registered", loadingClassName: "w-36" },
+      meta: { label: "Registered", loadingClassName: "w-40" },
       accessorFn: (row) => row._creationTime,
       header: ({ column }) => (
         <SortableHeader label="Registered" column={column} disabledReason={searchReason} />

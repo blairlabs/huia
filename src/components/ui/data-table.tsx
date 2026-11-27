@@ -28,7 +28,7 @@ import {
 import { Frame } from "@/components/ui/frame";
 import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDelayedVisibility } from "@/hooks/use-delayed-visibility";
+import { delayedReveal, useDelayedVisibility } from "@/hooks/use-delayed-visibility";
 import { cn } from "@/lib/utils";
 
 export const dataTableFeatures = tableFeatures({
@@ -134,11 +134,11 @@ function LoadingRows<TData extends RowData>({
     <TableRow key={row} aria-hidden className="h-[3.25rem]">
       {columns.map((column) => {
         const width = column.columnDef.meta?.loadingClassName;
-        const className = cn("h-4", width ?? "w-20");
+        const className = cn("h-4", delayedReveal, width ?? "w-20");
 
         return (
           <TableCell key={column.id}>
-            {column.getCanHide() ? <Placeholder className={className} /> : null}
+            {column.getCanHide() || width ? <Placeholder className={className} /> : null}
           </TableCell>
         );
       })}

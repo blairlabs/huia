@@ -90,7 +90,7 @@ export function DashboardBreadcrumbs() {
 function BreadcrumbEntry({ crumb, isLast }: { crumb: Crumb; isLast: boolean }) {
   if (crumb.loading) {
     return (
-      <BreadcrumbPage className="flex min-w-0 items-center">
+      <BreadcrumbPage className="delayed-reveal flex min-w-0 items-center">
         <LineSkeleton className={crumb.skeletonClassName ?? "w-20"} />
       </BreadcrumbPage>
     );

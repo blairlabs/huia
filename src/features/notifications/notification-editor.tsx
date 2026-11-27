@@ -2,10 +2,10 @@ import { notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
+import { PageLoading } from "@/components/page-loading";
 import { SettingsPage } from "@/components/settings/settings-layout";
 import { Text } from "@/components/text";
 import { NotificationForm } from "@/features/notifications/notification-form";
-import { NotificationsSkeleton } from "@/features/notifications/notifications-skeleton";
 import { useOrg } from "@/lib/use-org";
 
 export function NotificationEditor({ notificationId }: { notificationId?: string }) {
@@ -17,7 +17,7 @@ export function NotificationEditor({ notificationId }: { notificationId?: string
 
   if (!isAdmin) return <Text variant="muted">Only admins can manage notifications.</Text>;
 
-  if (notifications === undefined) return <NotificationsSkeleton />;
+  if (notifications === undefined) return <PageLoading label="Loading notification" />;
 
   const notification = notifications.find((item) => item._id === notificationId);
 

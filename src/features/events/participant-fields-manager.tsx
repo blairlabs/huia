@@ -166,18 +166,20 @@ const FIELDS_DESCRIPTION = "Questions participants answer when they register.";
 
 function ParticipantFieldsManagerSkeleton() {
   return (
-    <SettingsSection
-      title={FIELDS_TITLE}
-      description={FIELDS_DESCRIPTION}
-      action={
-        <Skeleton className="h-7 w-[5.75rem] shrink-0 rounded-[min(var(--radius-md),12px)]" />
-      }
-    >
-      <SettingsGroup>
-        <FieldRowSkeleton showRequiredBadge />
-        <FieldRowSkeleton />
-      </SettingsGroup>
-    </SettingsSection>
+    <div className="delayed-reveal">
+      <SettingsSection
+        title={FIELDS_TITLE}
+        description={FIELDS_DESCRIPTION}
+        action={
+          <Skeleton className="h-7 w-[5.75rem] shrink-0 rounded-[min(var(--radius-md),12px)]" />
+        }
+      >
+        <SettingsGroup>
+          <FieldRowSkeleton showRequiredBadge />
+          <FieldRowSkeleton />
+        </SettingsGroup>
+      </SettingsSection>
+    </div>
   );
 }
 

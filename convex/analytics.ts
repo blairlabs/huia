@@ -1,6 +1,6 @@
 import { countRegistrations } from "@/shared/seats";
 import { v } from "convex/values";
-import { assertOrgOwnership, getEventWithMembership } from "@/convex/lib/events";
+import { getEventWithMembership } from "@/convex/lib/events";
 import { memberQuery } from "@/convex/lib/functions";
 import { DAY_MS, REGISTRATION_DAYS_WINDOW } from "@/shared/registration-days";
 
@@ -25,9 +25,9 @@ export const forEvent = memberQuery({
 
 export const dailyRegistrationsForOrg = memberQuery({
   permission: "analytics:read",
-  args: { orgId: v.id("organizations"), today: v.number() },
-  handler: async (ctx, { orgId, today }) => {
-    assertOrgOwnership(ctx, orgId);
+  args: { today: v.number() },
+  handler: async (ctx, { today }) => {
+    const orgId = ctx.org._id;
 
     const rows = await ctx.db
       .query("registrationDays")

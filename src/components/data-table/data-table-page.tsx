@@ -12,6 +12,7 @@ export function DataTablePage<TData extends RowData>({
   emptyState,
   expandedRow,
   loadingRows,
+  loadingRowClassName,
   footer,
   children,
 }: {
@@ -22,6 +23,7 @@ export function DataTablePage<TData extends RowData>({
   emptyState: ReactNode;
   expandedRow?: { id: string; content: ReactNode };
   loadingRows?: number;
+  loadingRowClassName?: string;
   footer: ReactNode;
   children?: ReactNode;
 }) {
@@ -49,6 +51,7 @@ export function DataTablePage<TData extends RowData>({
         emptyState={emptyState}
         expandedRow={expandedRow}
         loadingRows={loadingRows}
+        loadingRowClassName={loadingRowClassName}
       />
       {footer}
       {children}

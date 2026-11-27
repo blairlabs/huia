@@ -3,14 +3,29 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { PlusIcon } from "lucide-react";
+import { PageLoading } from "@/components/page-loading";
+import { RouteErrorScreen } from "@/components/route-error";
 import { SettingsPage, SettingsSection } from "@/components/settings/settings-layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { NotificationList } from "@/features/notifications/notification-list";
-import { NotificationsSkeleton } from "@/features/notifications/notifications-skeleton";
+import { organisationQuery } from "@/lib/convex-queries";
+import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/settings/notifications/")({
+  codeSplitGroupings: [["component"]],
+  loader: {
+    staleReloadMode: "blocking",
+    handler: (args) =>
+      loadDashboardRoute(args, async ({ query }) => {
+        await Promise.all([
+          query(organisationQuery()),
+          query(convexQuery(api.notifications.manage.list, {})),
+        ]);
+      }),
+  },
+  errorComponent: RouteErrorScreen,
   component: NotificationsSettings,
 });
 
@@ -25,7 +40,7 @@ function NotificationsSettings() {
     return <Text variant="muted">Only admins can manage notifications.</Text>;
   }
 
-  if (org === undefined || isPending) return <NotificationsSkeleton />;
+  if (org === undefined || isPending) return <PageLoading label="Loading notifications" />;
 
   if (org === null) throw notFound();
 

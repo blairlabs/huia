@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { AutoSaveProvider } from "@/components/settings/auto-save";
 import { ProfileSection } from "@/features/account/account-settings";
+import { replayShellEntrance } from "@/components/shell/shell-entered";
 import { currentUserQuery } from "@/lib/convex-queries";
 import { signOut } from "@/lib/auth-client";
 
@@ -29,7 +30,13 @@ export function NoAccess() {
             </AutoSaveProvider>
           ) : null}
           <Row>
-            <Button variant="outline" onClick={() => void signOut()}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                replayShellEntrance();
+                void signOut();
+              }}
+            >
               Sign out
             </Button>
           </Row>

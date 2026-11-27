@@ -14,10 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { navGroupContainsPath } from "@/components/shell/dashboard-sections";
 import type { NavItem, NavSubItem } from "@/components/shell/nav-types";
-import {
-  adminEventPageLabel,
-  useDashboardPathname,
-} from "@/components/shell/use-dashboard-pathname";
+import { useDashboardPathname } from "@/components/shell/use-dashboard-pathname";
 
 const NavLink = createLink(function NavAnchor({
   children,
@@ -123,7 +120,7 @@ export function NavMenu({ items }: { items: NavItem[] }) {
             <NavLink
               to={item.to}
               current={current}
-              onClick={isMobile && adminEventPageLabel(item.to) ? closeMobileSidebar : undefined}
+              onClick={isMobile ? closeMobileSidebar : undefined}
             >
               <SidebarMenuButton isActive={current} render={<span />}>
                 <item.icon />

@@ -37,7 +37,7 @@ import { BulkDeleteWaitlistEntriesDialog } from "@/features/waitlist/bulk-delete
 import { DeleteWaitlistEntryDialog } from "@/features/waitlist/delete-waitlist-entry-dialog";
 import { EditWaitlistEntryDialog } from "@/features/waitlist/edit-waitlist-entry-dialog";
 import { ImportWaitlistDialog } from "@/features/waitlist/import-waitlist-dialog";
-import { ParticipantsTableSkeleton } from "@/features/participants/participants-table-skeleton";
+import { waitlistListQuery } from "@/features/events/event-table-queries";
 import {
   buildWaitlistCsv,
   waitlistCsvFilename,
@@ -94,7 +94,7 @@ function buildColumns(
     selectionColumn<WaitlistEntry>(),
     {
       accessorKey: "name",
-      meta: { label: "Name" },
+      meta: { label: "Name", loadingClassName: "w-32" },
       header: ({ column }) => (
         <SortableHeader label="Name" column={column} disabledReason={disabledReason} />
       ),
@@ -102,14 +102,14 @@ function buildColumns(
     },
     {
       accessorKey: "email",
-      meta: { label: "Email" },
+      meta: { label: "Email", loadingClassName: "w-44" },
       header: ({ column }) => (
         <SortableHeader label="Email" column={column} disabledReason={disabledReason} />
       ),
     },
     {
       id: "joinedAt",
-      meta: { label: "Joined" },
+      meta: { label: "Joined", loadingClassName: "w-32" },
       accessorFn: (row) => row._creationTime,
       header: ({ column }) => (
         <SortableHeader label="Joined" column={column} disabledReason={disabledReason} />
@@ -118,7 +118,7 @@ function buildColumns(
     },
     {
       id: "notified",
-      meta: { label: "Notified" },
+      meta: { label: "Notified", loadingClassName: "w-20" },
       header: "Notified",
       enableSorting: false,
       cell: ({ row }) => {
@@ -170,7 +170,7 @@ export function WaitlistDataTable({
     query: (paginationOpts) =>
       term
         ? convexQuery(api.waitlist.searchPage, { eventId, term, paginationOpts })
-        : convexQuery(api.waitlist.listPage, { eventId, sort, order, paginationOpts }),
+        : waitlistListQuery(eventId, paginationOpts, { sort, order }),
   });
 
   const columns = useMemo(
@@ -214,9 +214,9 @@ export function WaitlistDataTable({
       },
     });
 
-  if (pages.rows === undefined) return <ParticipantsTableSkeleton />;
-
   const total = event.waitlistCount;
+
+  const loadingRows = pages.rows === undefined ? Math.min(8, Math.max(1, total)) : undefined;
 
   return (
     <Stack gap={6}>
@@ -227,6 +227,7 @@ export function WaitlistDataTable({
         </Text>
       </Stack>
       <DataTablePage
+        loadingRows={loadingRows}
         toolbar={
           <>
             <Input

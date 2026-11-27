@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { notFound } from "@tanstack/react-router";
 import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
@@ -11,12 +12,13 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { PageLoading } from "@/components/page-loading";
 import {
   SettingsGroup,
   SettingsPage,
   SettingsSection,
 } from "@/components/settings/settings-layout";
-import { BadgesSkeleton } from "@/features/badges/badges-skeleton";
+import { FIRST_TABLE_PAGE, participantsListQuery } from "@/features/events/event-table-queries";
 import { BadgesCustomizer } from "@/features/badges/badges-customizer";
 import { generateBadgePdfBlob } from "@/features/badges/pdf/generate-pdf";
 import { normalizeBadgeExportConfig } from "@/features/badges/export-config";
@@ -39,7 +41,6 @@ import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { asId } from "@/lib/ids";
 import { countRegistrations } from "@/shared/seats";
-import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 
 const BadgePreview = lazy(() =>
@@ -55,28 +56,22 @@ export function BadgesPage() {
   const { org } = useOrg();
   const { data: template } = useQuery(convexQuery(api.badges.getTemplate, { eventId }));
 
-  const { data: registrations } = useQuery({
-    ...convexQuery(api.registrations.listPage, {
-      eventId,
-      sort: "registered",
-      order: "desc",
-      paginationOpts: { numItems: TABLE_PAGE_SIZE, cursor: null },
-    }),
-    gcTime: 0,
-  });
+  const { data: registrations } = useQuery(participantsListQuery(eventId, FIRST_TABLE_PAGE));
 
   const { data: fields } = useQuery(
     convexQuery(api.participantFields.listForParticipantTable, { eventId }),
   );
 
+  if (event === null || org === null) throw notFound();
+
   if (
-    event == null ||
-    org == null ||
+    event === undefined ||
+    org === undefined ||
     template === undefined ||
     registrations === undefined ||
     fields === undefined
   ) {
-    return <BadgesSkeleton />;
+    return <PageLoading label="Loading badges" />;
   }
 
   return (
@@ -247,8 +242,8 @@ function BadgesEditor({
                   {(liveConfig) => (
                     <Suspense
                       fallback={
-                        <div className="flex justify-center py-8">
-                          <Spinner />
+                        <div className="mx-auto flex aspect-[110/150] w-full max-w-sm items-center justify-center">
+                          <Spinner className="delayed-reveal size-4 text-muted-foreground motion-reduce:animate-none" />
                         </div>
                       }
                     >

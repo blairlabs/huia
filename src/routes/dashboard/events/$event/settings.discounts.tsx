@@ -4,14 +4,32 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { Stack } from "@/components/layout";
+import { PageLoading } from "@/components/page-loading";
+import { RouteErrorScreen } from "@/components/route-error";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/text";
-import { DiscountCodesTableSkeleton } from "@/features/discount-codes/discount-codes-table-skeleton";
 import { DiscountCodesDataTable } from "@/features/discount-codes/discount-codes-table";
+import { eventByIdQuery } from "@/lib/convex-queries";
+import { loadDashboardRoute } from "@/lib/dashboard-load";
+import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
 import { EmptyState } from "@/components/empty-state";
 
 export const Route = createFileRoute("/dashboard/events/$event/settings/discounts")({
+  codeSplitGroupings: [["component"]],
+  loader: {
+    staleReloadMode: "blocking",
+    handler: (args) =>
+      loadDashboardRoute(args, async ({ query }) => {
+        const eventId = asId<"events">(args.params.event);
+
+        await Promise.all([
+          query(eventByIdQuery(eventId)),
+          query(convexQuery(api.discountCodes.listForEvent, { eventId })),
+        ]);
+      }),
+  },
+  errorComponent: RouteErrorScreen,
   component: Discounts,
 });
 
@@ -22,7 +40,7 @@ function Discounts() {
 
   const isLoading = codes === undefined || event === undefined;
 
-  if (isLoading) return <DiscountCodesTableSkeleton />;
+  if (isLoading) return <PageLoading label="Loading discount codes" />;
 
   const hasCodes = codes.rows.length > 0;
   const ticketPriceCents = event?.ticketPriceCents ?? 0;

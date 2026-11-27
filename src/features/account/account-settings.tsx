@@ -13,7 +13,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@/components/settings/settings-layout";
-import { SettingsPageSkeleton } from "@/components/settings/settings-skeleton";
+import { PageLoading } from "@/components/page-loading";
 import { useTheme } from "@/components/theme-context";
 import { Input } from "@/components/ui/input";
 import { ImageSettingRow } from "@/components/settings/image-setting-row";
@@ -140,7 +140,7 @@ export function ProfileSection({ user }: { user: Doc<"users"> }) {
 export function AccountSettings() {
   const { data: user } = useQuery(currentUserQuery());
 
-  if (!user) return <SettingsPageSkeleton sections={[3, 1]} />;
+  if (!user) return <PageLoading label="Loading account settings" />;
 
   return (
     <SettingsPage

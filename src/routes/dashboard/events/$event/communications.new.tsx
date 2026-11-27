@@ -5,13 +5,31 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Stack } from "@/components/layout";
+import { PageLoading } from "@/components/page-loading";
+import { RouteErrorScreen } from "@/components/route-error";
 import { Text } from "@/components/text";
 import { ComposeForm } from "@/features/communications/compose-form";
-import { CommunicationComposeSkeleton } from "@/features/communications/communications-skeleton";
+import { eventByIdQuery } from "@/lib/convex-queries";
+import { loadDashboardRoute } from "@/lib/dashboard-load";
+import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/events/$event/communications/new")({
+  codeSplitGroupings: [["component"]],
+  loader: {
+    staleReloadMode: "blocking",
+    handler: (args) =>
+      loadDashboardRoute(args, async ({ query }) => {
+        const eventId = asId<"events">(args.params.event);
+
+        await Promise.all([
+          query(eventByIdQuery(eventId)),
+          query(convexQuery(api.communications.campaigns.composeData, { eventId })),
+        ]);
+      }),
+  },
+  errorComponent: RouteErrorScreen,
   component: NewEmail,
 });
 
@@ -22,7 +40,7 @@ function NewEmail() {
     convexQuery(api.communications.campaigns.composeData, { eventId }),
   );
 
-  if (composeData === undefined) return <CommunicationComposeSkeleton />;
+  if (composeData === undefined) return <PageLoading label="Loading email composer" />;
 
   return (
     <Stack gap={6}>

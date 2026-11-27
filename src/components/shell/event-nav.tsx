@@ -42,7 +42,7 @@ export function EventNav({ eventId }: { eventId: Id<"events"> }) {
       <SidebarGroup>
         <SidebarGroupLabel className="truncate">
           {isLoading ? (
-            <LineSkeleton className="text-xs font-medium w-28" />
+            <LineSkeleton className="delayed-reveal text-xs font-medium w-28" />
           ) : (
             (event?.name ?? "Event")
           )}

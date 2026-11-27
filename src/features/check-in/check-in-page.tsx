@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { notFound } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -10,6 +11,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
+import { PageLoading } from "@/components/page-loading";
 import {
   SettingsGroup,
   SettingsPage,
@@ -272,6 +274,10 @@ export function CheckInPage() {
     [checkInByTicketId, eventId],
   );
 
+  if (event === null) throw notFound();
+
+  if (event === undefined) return <PageLoading label="Loading check-in" />;
+
   const hasSearch = debouncedSearch.length > 0;
   const isSearching = hasSearch && matches === undefined;
   const results = matches ?? [];
@@ -283,21 +289,19 @@ export function CheckInPage() {
       autoSave={false}
       className="max-w-none"
       action={
-        event ? (
-          <Row gap={2} className="flex-wrap justify-end">
-            <DoorListButton event={event} />
-            {multiSession && activeSession ? (
-              <ActiveSessionControl
-                id="check-in-active-session"
-                eventId={eventId}
-                sessions={event.checkInSessions}
-                activeSession={activeSession}
-                canSwitch={can("events:manage")}
-                successMessage={(name) => `Switched active session to ${name}`}
-              />
-            ) : null}
-          </Row>
-        ) : undefined
+        <Row gap={2} className="flex-wrap justify-end">
+          <DoorListButton event={event} />
+          {multiSession && activeSession ? (
+            <ActiveSessionControl
+              id="check-in-active-session"
+              eventId={eventId}
+              sessions={event.checkInSessions}
+              activeSession={activeSession}
+              canSwitch={can("events:manage")}
+              successMessage={(name) => `Switched active session to ${name}`}
+            />
+          ) : null}
+        </Row>
       }
     >
       <div className="grid items-start gap-10 lg:grid-cols-2 lg:gap-8">

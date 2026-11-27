@@ -7,7 +7,7 @@ import { api } from "@/convex/_generated/api";
 import { Brand } from "@/components/brand";
 import { BaseSubmitButton } from "@/components/forms/submit-button";
 import { Container, Stack } from "@/components/layout";
-import { Splash } from "@/components/splash";
+import { PageLoading } from "@/components/page-loading";
 import { Text } from "@/components/text";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -42,7 +42,7 @@ export function SignInScreen({ redirectError }: { redirectError: string | undefi
     redirectError ? signInErrorMessage(redirectError, undefined) : null,
   );
 
-  if (isLoading) return <Splash />;
+  if (isLoading || options === undefined) return <PageLoading label="Loading sign-in" />;
 
   if (isAuthenticated) return <Navigate to="/dashboard" />;
 

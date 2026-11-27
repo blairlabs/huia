@@ -1,8 +1,24 @@
+import { convexQuery } from "@convex-dev/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { api } from "@/convex/_generated/api";
+import { RouteErrorScreen } from "@/components/route-error";
 import { EventRegistrationSettings } from "@/features/events/event-settings-pages";
+import { loadDashboardRoute } from "@/lib/dashboard-load";
+import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/events/$event/settings/registration")({
+  codeSplitGroupings: [["component"]],
+  loader: {
+    staleReloadMode: "blocking",
+    handler: (args) =>
+      loadDashboardRoute(args, async ({ query }) => {
+        const eventId = asId<"events">(args.params.event);
+
+        await query(convexQuery(api.participantFields.listForEvent, { eventId }));
+      }),
+  },
+  errorComponent: RouteErrorScreen,
   component: RegistrationSettings,
 });
 

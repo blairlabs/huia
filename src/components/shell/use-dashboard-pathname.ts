@@ -1,29 +1,24 @@
 import { useRouterState, type RouterState } from "@tanstack/react-router";
+import { DASHBOARD_PATH } from "@/components/shell/dashboard-sections";
 
-export function pendingEventPage({ isLoading, location, matches }: RouterState) {
-  const committed = matches.at(-1)?.pathname;
+function isDashboardPathname(pathname: string) {
+  const path = pathname.replace(/\/+$/u, "");
 
-  if (!isLoading || !committed || committed === location.pathname) return undefined;
-
-  return adminEventPageLabel(location.pathname);
+  return path === DASHBOARD_PATH || path.startsWith(`${DASHBOARD_PATH}/`);
 }
 
-export function adminEventPageLabel(pathname: string) {
-  const eventPage = /^\/dashboard\/events\/[^/]+(?:\/(participants|payments))?\/?$/u.exec(pathname);
+export function pendingDashboardNavigation({ isLoading, location, matches }: RouterState) {
+  const committed = matches.at(-1)?.pathname;
 
-  if (!eventPage) return undefined;
+  if (!isLoading || !committed || committed === location.pathname) return false;
 
-  if (eventPage[1] === "participants") return "Participants";
-
-  if (eventPage[1] === "payments") return "Payments";
-
-  return "Overview";
+  return isDashboardPathname(committed) && isDashboardPathname(location.pathname);
 }
 
 export function useDashboardPathname() {
   return useRouterState({
     select: (state) =>
-      pendingEventPage(state)
+      pendingDashboardNavigation(state)
         ? (state.matches.at(-1)?.pathname ?? state.location.pathname)
         : state.location.pathname,
   });

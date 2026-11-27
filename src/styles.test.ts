@@ -47,4 +47,21 @@ describe("Huia colour theme", () => {
     expect(styles).toContain("--color-hero: var(--hero)");
     expect(styles).toContain("--hero: oklch(14.5% 0 none)");
   });
+
+  it("compiles delayed-reveal, shell-pending, and shell-reveal utilities", async () => {
+    const tailwindTheme = readFileSync(
+      new URL("../node_modules/tailwindcss/theme.css", import.meta.url),
+      "utf8",
+    );
+
+    const compiler = await compile(
+      `${tailwindTheme}\n${styles.replaceAll(/^@import .*;$/gm, "")}\n@tailwind utilities;`,
+    );
+
+    const css = compiler.build(["delayed-reveal", "shell-pending", "shell-reveal"]);
+
+    expect(css).toContain(".delayed-reveal");
+    expect(css).toContain(".shell-pending");
+    expect(css).toContain(".shell-reveal");
+  });
 });

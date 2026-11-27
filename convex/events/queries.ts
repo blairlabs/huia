@@ -2,11 +2,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { memberQuery, publicQuery } from "@/convex/lib/functions";
-import {
-  assertOrgOwnership,
-  getEventWithMembership,
-  getPublicEventBySlug,
-} from "@/convex/lib/events";
+import { getEventWithMembership, getPublicEventBySlug } from "@/convex/lib/events";
 import { deriveEventLifecycle } from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { imageStoragePreview } from "@/convex/lib/images";
@@ -30,9 +26,9 @@ async function eventImagePreview(
 
 export const listForOrg = memberQuery({
   permission: "events:read",
-  args: { orgId: v.id("organizations") },
-  handler: async (ctx, { orgId }) => {
-    assertOrgOwnership(ctx, orgId);
+  args: {},
+  handler: async (ctx) => {
+    const orgId = ctx.org._id;
 
     if (ctx.can("events:read-drafts")) {
       return toCappedList(
@@ -60,13 +56,10 @@ export const listForOrg = memberQuery({
 
 export const workingSetForOrg = memberQuery({
   permission: "events:read",
-  args: { orgId: v.id("organizations") },
-  handler: async (ctx, { orgId }) => {
-    assertOrgOwnership(ctx, orgId);
-
-    const org = await ctx.db.get("organizations", orgId);
-
-    if (!org) return { events: [], hasEvents: false };
+  args: {},
+  handler: async (ctx) => {
+    const org = ctx.org;
+    const orgId = org._id;
 
     const now = Date.now();
     const today = todayInTimeZone(org.timeZone, now);

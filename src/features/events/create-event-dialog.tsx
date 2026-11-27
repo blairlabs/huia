@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { PlusIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
@@ -9,6 +9,7 @@ import { SingleFieldDialog } from "@/features/events/single-field-dialog";
 export function CreateEventDialog({ compact = false }: { compact?: boolean }) {
   const create = useMutation(api.events.edit.create);
   const navigate = useNavigate();
+  const router = useRouter();
 
   return (
     <SingleFieldDialog
@@ -29,6 +30,14 @@ export function CreateEventDialog({ compact = false }: { compact?: boolean }) {
       schema={eventNameSchema}
       onSubmit={async (name) => {
         const eventId = await create({ name });
+
+        await router
+          .preloadRoute({
+            to: "/dashboard/events/$event",
+            params: { event: eventId },
+          })
+          .catch(() => undefined);
+
         await navigate({
           to: "/dashboard/events/$event",
           params: { event: eventId },

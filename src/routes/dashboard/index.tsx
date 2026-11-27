@@ -1,14 +1,51 @@
+import { convexQuery } from "@convex-dev/react-query";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { DashboardContentSkeleton } from "@/components/skeletons/dashboard-content-skeleton";
-import { useOrg } from "@/lib/use-org";
+import { api } from "@/convex/_generated/api";
+import { PageLoading } from "@/components/page-loading";
+import { RouteErrorScreen } from "@/components/route-error";
 import { OverviewPage } from "@/features/overview/overview-page";
+import { organisationQuery, type OrgDoc } from "@/lib/convex-queries";
+import { loadDashboardRoute } from "@/lib/dashboard-load";
+import { useOrg } from "@/lib/use-org";
+import { todayInTimeZone } from "@/shared/time-zone";
 
-export const Route = createFileRoute("/dashboard/")({ component: OrgOverview });
+export const Route = createFileRoute("/dashboard/")({
+  codeSplitGroupings: [["component"]],
+  loader: {
+    staleReloadMode: "blocking",
+    handler: (args) =>
+      loadDashboardRoute(args, async ({ query, stop }) => {
+        const cachedOrg = args.context.queryClient.getQueryData<OrgDoc | null>(
+          organisationQuery().queryKey,
+        );
+
+        const cachedToday = cachedOrg ? todayInTimeZone(cachedOrg.timeZone) : undefined;
+
+        const [org] = await Promise.all([
+          query(organisationQuery()),
+          query(convexQuery(api.events.queries.workingSetForOrg, {})),
+          cachedToday === undefined
+            ? undefined
+            : query(convexQuery(api.analytics.dailyRegistrationsForOrg, { today: cachedToday })),
+        ]);
+
+        if (org && cachedToday === undefined && !stop.aborted) {
+          await query(
+            convexQuery(api.analytics.dailyRegistrationsForOrg, {
+              today: todayInTimeZone(org.timeZone),
+            }),
+          );
+        }
+      }),
+  },
+  errorComponent: RouteErrorScreen,
+  component: OrgOverview,
+});
 
 function OrgOverview() {
   const { org } = useOrg();
 
-  if (org === undefined) return <DashboardContentSkeleton />;
+  if (org === undefined) return <PageLoading label="Loading overview" />;
 
   if (org === null) throw notFound();
 

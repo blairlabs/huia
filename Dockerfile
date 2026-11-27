@@ -38,6 +38,10 @@ ENV NODE_ENV=production \
     VITE_SENTRY_RELEASE=$VITE_SENTRY_RELEASE \
     HUIA_SENTRY_DSN=$HUIA_SENTRY_DSN
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade \
+        libpam-modules libpam-modules-bin libpam-runtime libpam0g \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-compose /docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
 COPY --from=production-deps /app/node_modules ./node_modules

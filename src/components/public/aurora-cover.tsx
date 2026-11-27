@@ -1,41 +1,35 @@
 import { useEffect, useRef, useState } from "react";
 import { nextAuroraDrawTime } from "@/components/public/aurora-frame-pacing";
+import { silkVeilPalette, type NormalizedRgb } from "@/components/public/aurora-palette";
 import { tallestCoverRem } from "@/components/public/public-cover-styles";
-import { oklchToSrgb, rgbToOklch } from "@/lib/color";
 import { cn } from "@/lib/utils";
 
-type Rgb = [number, number, number];
-
 const RESOLUTION_SCALE = 0.35;
-const PRISM_RESOLUTION_SCALE = 0.2;
 const REDUCED_MOTION_TIME = 12;
 const COVER_REFERENCE_PX = 320;
 const PATTERN_SCALE = (2.2 / COVER_REFERENCE_PX).toFixed(6);
 
-const prismTones = {
-  light: { lightness: [0.86, 0.92], chroma: 1.4, hueShift: 31 },
-  dark: { lightness: [0.3, 0.34], chroma: 1, hueShift: 17 },
-} as const;
-
 const vertexSource = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 
-const fragmentSource = `precision mediump float;
-uniform vec2 r;uniform vec2 view;uniform float t;uniform float unit;uniform vec3 accent;uniform vec3 base;uniform float prism;uniform vec3 tintA;uniform vec3 tintB;
+const fragmentSource = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 r;uniform vec2 view;uniform float t;uniform float unit;uniform vec3 accent;uniform vec3 base;uniform float prism;uniform vec3 tintA;uniform vec3 tintB;uniform vec3 tintC;uniform float strength;
 float dither(vec2 p){p=mod(p,64.);return fract(52.982919*fract(dot(p,vec2(.06711056,.00583715))));}
+float gauss(float x,float w){float d=x/w;return exp(-(d*d));}
 vec3 hueShift(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
 void main(){
   vec2 css=vec2(gl_FragCoord.x,r.y-gl_FragCoord.y)/unit;
-  vec2 p=vec2(css.x-r.x/unit*.5,${(COVER_REFERENCE_PX / 2).toFixed(1)}-css.y)*${PATTERN_SCALE};
-  vec2 haze=p;
-  float s=t*.12;
-  for(int i=1;i<8;i++){
-    float k=float(i);
-    p+=vec2(sin(p.y*.9*k+s+k*1.3),cos(p.x*.8*k-s*.8+k*.7))*(.55/k);
-    if(i==3)haze=p;
-    if(prism>=1.&&i>=3)break;
-  }
   vec3 col=base;
   if(prism<1.){
+    vec2 p=vec2(css.x-r.x/unit*.5,${(COVER_REFERENCE_PX / 2).toFixed(1)}-css.y)*${PATTERN_SCALE};
+    float s=t*.12;
+    for(int i=1;i<8;i++){
+      float k=float(i);
+      p+=vec2(sin(p.y*.9*k+s+k*1.3),cos(p.x*.8*k-s*.8+k*.7))*(.55/k);
+    }
     float a=.5+.5*sin(p.x+p.y);
     float b=.5+.5*sin(p.x*.7-p.y*1.1+1.7);
     vec3 deep=mix(base,accent,.25)*.7;
@@ -46,21 +40,27 @@ void main(){
     col=mix(col,light,smoothstep(.75,1.,a*b)*.7);
   }
   if(prism>0.){
-    vec2 v=css/view;
-    float d=v.x*.8+v.y*.45;
-    float edge=1.+.03*sin(v.y*1.3+s*.5);
-    float w=8./view.x;
-    float band=max(.55*smoothstep(edge,edge+w,d),smoothstep(edge+.07,edge+.07+w,d));
-    band*=.8+.2*smoothstep(edge,edge+.2,d);
-    float h=.5+.5*sin(haze.x*.7-haze.y*1.1+1.7);
-    float m=max(band,smoothstep(.3,1.,h)*.3);
-    col=mix(col,mix(base,mix(tintA,tintB,h*.6),m),prism);
+    vec2 safeView=max(view,vec2(1.));
+    vec2 uv=css/safeView;
+    float aspect=safeView.x/safeView.y;
+    vec2 q=(uv-.5)*vec2(min(aspect,1.65),1.);
+    float sv=t*.22;
+    float fold=uv.x*.52+uv.y*.74;
+    float bend=.07*sin(q.x*1.85-q.y*1.25+sv)+.038*cos(q.y*2.1+q.x*1.05-sv*.7);
+    float veilA=gauss(fold+bend-.18,.20);
+    float veilB=gauss(fold-bend*.75-1.12,.24);
+    float ridge=gauss(fold+bend*1.12-.36,.10)*.34;
+    float quietCenter=1.-.42*gauss(length(q-vec2(.04,.02)),.44);
+    vec3 silk=mix(tintA,tintB,clamp(.5+.45*sin(q.x*1.5+q.y*1.15-sv*.45),0.,1.));
+    silk=mix(silk,tintC,veilB*.65);
+    float field=clamp((veilA*.85+veilB*.76+ridge)*quietCenter,0.,1.);
+    col=mix(col,mix(base,silk,field*strength),prism);
   }
   col+=(dither(gl_FragCoord.xy)-.5)/255.;
   gl_FragColor=vec4(col,1.);
 }`;
 
-function readCssColor(el: Element, property: string): Rgb {
+function readCssColor(el: Element, property: string): NormalizedRgb {
   const value = getComputedStyle(el).getPropertyValue(property).trim();
   const ctx = document.createElement("canvas").getContext("2d");
 
@@ -151,6 +151,8 @@ function createRenderer(
     prism: gl.getUniformLocation(program, "prism"),
     tintA: gl.getUniformLocation(program, "tintA"),
     tintB: gl.getUniformLocation(program, "tintB"),
+    tintC: gl.getUniformLocation(program, "tintC"),
+    strength: gl.getUniformLocation(program, "strength"),
   };
 
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -184,16 +186,14 @@ function createRenderer(
   function syncColors() {
     const accent = readCssColor(canvas, "--primary");
     const base = readCssColor(canvas, "--background");
-    const accentTone = rgbToOklch(accent);
-    const tone = rgbToOklch(base).l > 0.5 ? prismTones.light : prismTones.dark;
-
-    const tint = (lightness: number, hueShift: number) =>
-      oklchToSrgb({ l: lightness, c: accentTone.c * tone.chroma, h: accentTone.h + hueShift });
+    const palette = silkVeilPalette(accent, base);
 
     gl?.uniform3fv(uniforms.accent, accent);
     gl?.uniform3fv(uniforms.base, base);
-    gl?.uniform3fv(uniforms.tintA, tint(tone.lightness[0], 0));
-    gl?.uniform3fv(uniforms.tintB, tint(tone.lightness[1], tone.hueShift));
+    gl?.uniform3fv(uniforms.tintA, palette.tintA);
+    gl?.uniform3fv(uniforms.tintB, palette.tintB);
+    gl?.uniform3fv(uniforms.tintC, palette.tintC);
+    gl?.uniform1f(uniforms.strength, palette.strength);
   }
 
   function syncPrism() {
@@ -212,18 +212,14 @@ function createRenderer(
     if (motion.matches) prismStart = Number.NEGATIVE_INFINITY;
   }
 
-  function usesPrismResolution(now: number) {
-    return prism || (!motion.matches && now - prismStart < prismFadeMs);
+  function isFading(now: number) {
+    return !motion.matches && now - prismStart < prismFadeMs;
   }
 
   function resize() {
     resizePending = false;
 
-    const resolution = usesPrismResolution(performance.now())
-      ? PRISM_RESOLUTION_SCALE
-      : RESOLUTION_SCALE;
-
-    const scale = Math.min(window.devicePixelRatio, 2) * resolution;
+    const scale = Math.min(window.devicePixelRatio, 2) * RESOLUTION_SCALE;
 
     const width = Math.max(1, Math.round(canvas.clientWidth * scale));
     const height = Math.max(1, Math.round(canvas.clientHeight * scale));
@@ -281,12 +277,12 @@ function createRenderer(
   }
 
   function loop(now: number) {
-    if (!prismExitSettled && !usesPrismResolution(now)) {
+    const fading = isFading(now);
+
+    if (!prismExitSettled && !prism && !fading) {
       prismExitSettled = true;
-      resizePending = true;
     }
 
-    const fading = now - prismStart < prismFadeMs;
     const next = nextAuroraDrawTime(lastDraw, now, prism && !resizePending && !fading);
 
     if (next !== null) {
@@ -294,7 +290,7 @@ function createRenderer(
       draw(now);
     }
 
-    if (onScreen || !prismExitSettled) frame = requestAnimationFrame(loop);
+    if (prism || onScreen || !prismExitSettled) frame = requestAnimationFrame(loop);
   }
 
   function schedule() {
@@ -308,7 +304,7 @@ function createRenderer(
       return;
     }
 
-    if ((onScreen || !prismExitSettled) && document.visibilityState === "visible") {
+    if ((prism || onScreen || !prismExitSettled) && document.visibilityState === "visible") {
       frame = requestAnimationFrame(loop);
     }
   }
@@ -331,7 +327,7 @@ function createRenderer(
   syncColors();
 
   const resizeObserver = new ResizeObserver(() => {
-    if (!onScreen || document.visibilityState !== "visible") {
+    if (!(prism || onScreen) || document.visibilityState !== "visible") {
       resizePending = true;
       schedule();
 

@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { EntityAvatar } from "@/components/entity-avatar";
+import { personAvatarSeed } from "@/lib/avatar-fallback";
 import { SegmentedChoice } from "@/components/forms/segmented-choice";
 import { AutoSaveInput } from "@/components/settings/auto-save-controls";
 import {
@@ -78,7 +79,12 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
     <ImageSettingRow
       label="Photo"
       preview={
-        <EntityAvatar seed={user._id} name={displayName} src={user.profilePictureUrl} size={40} />
+        <EntityAvatar
+          seed={personAvatarSeed(user)}
+          name={displayName}
+          src={user.profilePictureUrl}
+          size={40}
+        />
       }
       hasImage={Boolean(user.profilePictureUrl)}
       maxBytes={AVATAR_SOURCE_MAX_BYTES}

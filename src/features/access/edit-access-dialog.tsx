@@ -3,6 +3,7 @@ import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { toast } from "@/lib/toast";
 import { EntityAvatar } from "@/components/entity-avatar";
+import { personAvatarSeed } from "@/lib/avatar-fallback";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
 import { Row, Stack } from "@/components/layout";
@@ -49,7 +50,7 @@ function EditAccessFields({ person, isCurrentUser }: { person: Person; isCurrent
       <Row gap={2}>
         <EntityAvatar
           size={32}
-          seed={person.user.email}
+          seed={personAvatarSeed(person.user)}
           name={name}
           src={person.user.profilePictureUrl}
         />

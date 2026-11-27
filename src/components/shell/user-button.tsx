@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { EntityAvatar } from "@/components/entity-avatar";
+import { personAvatarSeed } from "@/lib/avatar-fallback";
 import { replayShellEntrance } from "@/components/shell/shell-entered";
 import { signOut } from "@/lib/auth-client";
 import { currentUserQuery } from "@/lib/convex-queries";
@@ -30,7 +31,11 @@ export function UserButton() {
           <MenuTrigger
             render={
               <SidebarMenuButton size="lg">
-                <EntityAvatar seed={user.email} name={name} src={user.profilePictureUrl} />
+                <EntityAvatar
+                  seed={personAvatarSeed(user)}
+                  name={name}
+                  src={user.profilePictureUrl}
+                />
                 <span className="flex-1 truncate text-left text-sm font-medium">{name}</span>
               </SidebarMenuButton>
             }

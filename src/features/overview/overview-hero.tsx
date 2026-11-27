@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Meter, MeterIndicator, MeterTrack } from "@/components/ui/meter";
 import { Row } from "@/components/layout";
+import { LineSkeleton } from "@/components/line-skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/text";
 import { TextLink } from "@/components/text-link";
 import { DitherField } from "@/components/dither-field";
@@ -154,6 +156,45 @@ export function OverviewHeroEmpty() {
         </div>
         <CreateEventDialog />
       </div>
+    </HeroFrame>
+  );
+}
+
+export function NextUpStripSkeleton() {
+  return (
+    <Row className="flex-col items-stretch gap-3 border-t bg-hero/75 px-6 py-6 backdrop-blur-sm @2xl:flex-row @2xl:items-center @2xl:gap-6 sm:px-8">
+      <div className="flex min-w-0 flex-col gap-2.5 @2xl:flex-1">
+        <LineSkeleton className="w-48 font-medium" />
+        <LineSkeleton className="w-40 text-sm" />
+      </div>
+      <Row className="flex-col items-stretch gap-2 @2xl:flex-row @2xl:items-center @2xl:gap-6">
+        <Skeleton className="h-11 w-full rounded-lg @2xl:w-48" />
+        <Skeleton className="h-8 w-full rounded-lg @2xl:w-28" />
+      </Row>
+    </Row>
+  );
+}
+
+export function OverviewHeroSkeleton() {
+  return (
+    <HeroFrame>
+      <div className="flex flex-col gap-6 p-6 sm:p-8">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <div className="flex flex-col gap-1">
+            <LineSkeleton className="w-36 text-sm" />
+            <LineSkeleton className="h-12 w-20 text-5xl font-semibold tracking-tighter tabular-nums" />
+          </div>
+          <Skeleton className="h-6 w-24 rounded-4xl" />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Skeleton className="block h-28 w-full rounded-lg @2xl:h-42" />
+          <Row className="justify-between">
+            <LineSkeleton className="w-16 text-xs" />
+            <LineSkeleton className="w-10 text-xs" />
+          </Row>
+        </div>
+      </div>
+      <NextUpStripSkeleton />
     </HeroFrame>
   );
 }

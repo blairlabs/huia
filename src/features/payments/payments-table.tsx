@@ -31,7 +31,7 @@ import { useCsvExport } from "@/hooks/use-csv-export";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
-import { ParticipantsTableSkeleton } from "@/features/participants/participants-table-skeleton";
+import { PaymentsTableSkeleton } from "@/features/payments/payments-table-skeleton";
 import {
   buildPaymentsCsv,
   paymentsCsvFilename,
@@ -214,7 +214,7 @@ export function PaymentsDataTable({
       },
     });
 
-  if (pages.rows === undefined) return <ParticipantsTableSkeleton />;
+  if (pages.rows === undefined) return <PaymentsTableSkeleton />;
 
   const isEmpty = !term && !filter && pages.pageNumber === 1 && pages.rows.length === 0;
 

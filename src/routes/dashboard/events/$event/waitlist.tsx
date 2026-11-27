@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { ParticipantsTableSkeleton } from "@/features/participants/participants-table-skeleton";
+import { WaitlistTableSkeleton } from "@/features/waitlist/waitlist-table-skeleton";
 import { WaitlistDataTable } from "@/features/waitlist/waitlist-table";
 import { waitlistSearchSchema, type WaitlistSearch } from "@/features/waitlist/waitlist-search";
 import { useEvent } from "@/lib/use-event";
@@ -16,7 +16,7 @@ function Waitlist() {
 
   if (event === null) throw notFound();
 
-  if (event === undefined) return <ParticipantsTableSkeleton />;
+  if (event === undefined) return <WaitlistTableSkeleton />;
 
   return (
     <WaitlistDataTable

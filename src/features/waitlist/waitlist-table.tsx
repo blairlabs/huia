@@ -37,7 +37,7 @@ import { BulkDeleteWaitlistEntriesDialog } from "@/features/waitlist/bulk-delete
 import { DeleteWaitlistEntryDialog } from "@/features/waitlist/delete-waitlist-entry-dialog";
 import { EditWaitlistEntryDialog } from "@/features/waitlist/edit-waitlist-entry-dialog";
 import { ImportWaitlistDialog } from "@/features/waitlist/import-waitlist-dialog";
-import { ParticipantsTableSkeleton } from "@/features/participants/participants-table-skeleton";
+import { WaitlistTableSkeleton } from "@/features/waitlist/waitlist-table-skeleton";
 import {
   buildWaitlistCsv,
   waitlistCsvFilename,
@@ -214,7 +214,7 @@ export function WaitlistDataTable({
       },
     });
 
-  if (pages.rows === undefined) return <ParticipantsTableSkeleton />;
+  if (pages.rows === undefined) return <WaitlistTableSkeleton />;
 
   const total = event.waitlistCount;
 

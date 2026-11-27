@@ -10,7 +10,7 @@ export const Route = createFileRoute("/dashboard/settings/")({
 function OrgGeneral() {
   const { org, isAdmin } = useOrg();
 
-  if (org === undefined) return <SettingsPageSkeleton sections={[2, 1]} />;
+  if (org === undefined) return <SettingsPageSkeleton sections={[["field", "block"], ["field"]]} />;
 
   if (org === null) throw notFound();
 

@@ -10,7 +10,8 @@ export const Route = createFileRoute("/dashboard/settings/branding")({
 function OrgBranding() {
   const { org, isAdmin } = useOrg();
 
-  if (org === undefined) return <SettingsPageSkeleton sections={[2, 1]} />;
+  if (org === undefined)
+    return <SettingsPageSkeleton sections={[["captioned", "captioned"], ["swatch"]]} />;
 
   if (org === null) throw notFound();
 

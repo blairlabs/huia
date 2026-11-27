@@ -15,7 +15,17 @@ function OrgAllowlist() {
   const { data: settings } = useQuery(convexQuery(api.allowlist.getSettings, {}));
 
   if (org === undefined || settings === undefined) {
-    return <SettingsPageSkeleton sections={[2, 2, 2]} />;
+    return (
+      <SettingsPageSkeleton
+        stackedAction
+        sections={[
+          ["field", "compact"],
+          ["textarea", "compact"],
+          ["field", "compact"],
+        ]}
+        sectionDescriptions={[true, true]}
+      />
+    );
   }
 
   if (org === null) throw notFound();

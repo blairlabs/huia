@@ -7,10 +7,10 @@ export function EventsListSkeleton({ showAction = true }: { showAction?: boolean
   return (
     <Stack gap={6}>
       <Row className="justify-between">
-        <LineSkeleton className="text-2xl font-semibold tracking-tight w-40" />
-        {showAction ? <Skeleton className="h-8 w-24 rounded-lg" /> : null}
+        <LineSkeleton className="text-2xl font-semibold tracking-tight w-24" />
+        {showAction ? <Skeleton className="h-9 w-28 rounded-lg sm:h-8" /> : null}
       </Row>
-      <EventsTableSkeleton rows={4} />
+      <EventsTableSkeleton rows={7} />
     </Stack>
   );
 }

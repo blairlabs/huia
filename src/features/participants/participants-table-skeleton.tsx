@@ -1,16 +1,8 @@
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Row, Stack } from "@/components/layout";
-import { TableSkeleton } from "@/components/skeletons/table-skeleton";
-
-function ParticipantActionsCellSkeleton() {
-  return (
-    <Row gap={1} className="justify-end">
-      <Skeleton className="size-7 rounded-lg" />
-      <Skeleton className="size-7 rounded-lg" />
-    </Row>
-  );
-}
+import { Stack } from "@/components/layout";
+import { PageHeadingSkeleton } from "@/components/skeletons/skeleton-parts";
+import { DataTableSkeleton, SelectCellSkeleton } from "@/components/skeletons/table-skeleton";
 
 function ParticipantNameCell() {
   return <LineSkeleton className="text-sm font-medium w-32" />;
@@ -20,53 +12,54 @@ function ParticipantEmailCell() {
   return <LineSkeleton className="text-sm text-muted-foreground w-48" />;
 }
 
-function ParticipantCheckedInCell() {
+function ParticipantFieldCell() {
+  return <LineSkeleton className="text-sm w-32" />;
+}
+
+function ParticipantTicketCell() {
+  return <Skeleton className="h-5 w-14 rounded-4xl" />;
+}
+
+function ParticipantCheckInCell() {
   return <Skeleton className="h-5 w-16 rounded-4xl" />;
 }
 
-export function ParticipantsTableSkeleton() {
+function ParticipantActionsCellSkeleton() {
+  return <Skeleton className="ms-auto size-7 rounded-lg" />;
+}
+
+export function ParticipantsTableSkeleton({ rows = 10 }: { rows?: number }) {
   return (
     <Stack gap={6}>
-      <Stack gap={1}>
-        <LineSkeleton className="text-2xl font-semibold tracking-tight w-40" />
-        <LineSkeleton className="text-sm text-muted-foreground w-28" />
-      </Stack>
-
-      <Stack gap={4}>
-        <Row gap={2}>
-          <Skeleton className="h-8 w-64 rounded-lg" />
-          <Skeleton className="h-7 w-20 rounded-lg" />
-          <div className="ml-auto">
-            <Skeleton className="h-7 w-24 rounded-lg" />
-          </div>
-        </Row>
-
-        <TableSkeleton
-          framed
-          columns={[
-            {
-              id: "name",
-              header: <LineSkeleton className="text-sm font-medium w-12" />,
-              cell: ParticipantNameCell,
-            },
-            {
-              id: "email",
-              header: <LineSkeleton className="text-sm font-medium w-12" />,
-              cell: ParticipantEmailCell,
-            },
-            {
-              id: "checked-in",
-              header: <LineSkeleton className="text-sm font-medium w-16" />,
-              cell: ParticipantCheckedInCell,
-            },
-            {
-              id: "actions",
-              className: "w-12",
-              cell: ParticipantActionsCellSkeleton,
-            },
-          ]}
-        />
-      </Stack>
+      <PageHeadingSkeleton title={{ base: 1, sm: 1 }} description={{ base: 1, sm: 1 }} />
+      <DataTableSkeleton
+        rows={rows}
+        filters={2}
+        actions={3}
+        columns={[
+          {
+            id: "select",
+            className: "w-10",
+            header: <SelectCellSkeleton />,
+            cell: <SelectCellSkeleton />,
+          },
+          { id: "name", header: "Name", cell: ParticipantNameCell },
+          { id: "email", header: "Email", cell: ParticipantEmailCell },
+          { id: "registered", header: "Registered", cell: ParticipantFieldCell },
+          {
+            id: "field",
+            header: <LineSkeleton className="w-16 text-sm font-medium" />,
+            cell: ParticipantFieldCell,
+          },
+          { id: "ticket", header: "Ticket", cell: ParticipantTicketCell },
+          { id: "check-in", header: "Check-in", cell: ParticipantCheckInCell },
+          {
+            id: "actions",
+            className: "w-12",
+            cell: ParticipantActionsCellSkeleton,
+          },
+        ]}
+      />
     </Stack>
   );
 }

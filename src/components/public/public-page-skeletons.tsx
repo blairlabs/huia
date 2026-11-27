@@ -52,12 +52,20 @@ function CenteredCardSkeleton({
 
 export function SuccessSkeleton() {
   return (
-    <CenteredCardSkeleton contentClassName="py-10" actions={null}>
-      <Skeleton className="size-8 rounded-full" />
+    <CenteredCardSkeleton
+      contentClassName="py-10"
+      actions={
+        <Row className="justify-center">
+          <Skeleton className="h-9 w-32 rounded-lg" />
+        </Row>
+      }
+    >
       <Stack gap={1} className="items-center">
-        <LineSkeleton className="text-2xl font-semibold tracking-tight w-48" />
+        <LineSkeleton className="text-2xl font-semibold tracking-tight w-56" />
+        <LineSkeleton className="text-2xl font-semibold tracking-tight w-40" />
         <LineSkeleton className="text-sm text-muted-foreground w-56" />
       </Stack>
+      <LineSkeleton className="text-sm w-32" />
     </CenteredCardSkeleton>
   );
 }

@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { ParticipantsTableSkeleton } from "@/features/participants/participants-table-skeleton";
+import { PaymentsTableSkeleton } from "@/features/payments/payments-table-skeleton";
 import { PaymentsDataTable } from "@/features/payments/payments-table";
 import { paymentsSearchSchema, type PaymentsSearch } from "@/features/payments/payments-search";
 import { useEvent } from "@/lib/use-event";
@@ -16,7 +16,7 @@ function Payments() {
 
   if (event === null) throw notFound();
 
-  if (event === undefined) return <ParticipantsTableSkeleton />;
+  if (event === undefined) return <PaymentsTableSkeleton />;
 
   return (
     <PaymentsDataTable

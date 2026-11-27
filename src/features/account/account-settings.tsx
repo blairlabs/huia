@@ -140,7 +140,8 @@ export function ProfileSection({ user }: { user: Doc<"users"> }) {
 export function AccountSettings() {
   const { data: user } = useQuery(currentUserQuery());
 
-  if (!user) return <SettingsPageSkeleton sections={[3, 1]} />;
+  if (!user)
+    return <SettingsPageSkeleton sections={[["captioned", "field", "field"], ["compact"]]} />;
 
   return (
     <SettingsPage

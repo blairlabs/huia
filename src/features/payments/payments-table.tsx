@@ -1,8 +1,9 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useConvex } from "convex/react";
 import { convexQuery } from "@convex-dev/react-query";
 import {
   type ColumnDef,
+  type ColumnVisibilityState,
   type SortingState,
   type Updater,
   functionalUpdate,
@@ -19,6 +20,7 @@ import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Text } from "@/components/text";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
+import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
@@ -160,6 +162,7 @@ export function PaymentsDataTable({
   const eventId = event._id;
   const convex = useConvex();
   const timeZone = useOrgTimeZone();
+  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const selection = useCrossPageSelection<"checkoutSessions">();
 
   const { typedTerm, searching, onInputChange } = useSearchTermInput(search.q, (q) =>
@@ -191,11 +194,12 @@ export function PaymentsDataTable({
     features: dataTableFeatures,
     data: pages.rows ?? EMPTY_TABLE_ROWS,
     columns,
-    state: { sorting, rowSelection: selection.rowSelection },
+    state: { sorting, columnVisibility, rowSelection: selection.rowSelection },
     manualSorting: true,
     manualFiltering: true,
     enableRowSelection: true,
     onSortingChange: changeSorting,
+    onColumnVisibilityChange: setColumnVisibility,
     onRowSelectionChange: selection.onRowSelectionChange,
     getRowId: (row) => row._id,
   });
@@ -242,13 +246,14 @@ export function PaymentsDataTable({
               disabled={searching}
               onChange={(value) => onSearchChange({ filter: value === "all" ? undefined : value })}
             />
-            <div className="ml-auto">
+            <div className="ml-auto flex flex-wrap gap-2">
               <CsvExportButton
                 onClick={() => void exportAll()}
                 exporting={exportingAll}
                 disabled={exportingSelected}
                 count={exportedAllCount}
               />
+              <ColumnVisibilityToggle table={table} />
             </div>
           </>
         }

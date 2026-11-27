@@ -340,7 +340,7 @@ export function EventCheckInSettings({ event }: { event: EventDoc }) {
 
   return (
     <SettingsPage
-      title="Check-in"
+      title="Check-in sessions"
       description="Control whether participants check in once or across multiple sessions."
       autoSave={false}
     >

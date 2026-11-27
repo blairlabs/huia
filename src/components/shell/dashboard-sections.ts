@@ -10,7 +10,6 @@ import {
   PrinterIcon,
   ReceiptIcon,
   SettingsIcon,
-  TicketPercentIcon,
   UserIcon,
   UsersIcon,
   type LucideIcon,
@@ -21,12 +20,12 @@ import type { Permission } from "@/shared/permissions";
 export type DashboardPage = {
   readonly segment: string;
   readonly label: string;
+  readonly permission?: Permission;
 };
 
 export type DashboardSection = {
   readonly segment: string;
   readonly label: string;
-  readonly breadcrumbLabel?: string;
   readonly icon: LucideIcon;
   readonly permission?: Permission;
   readonly exact?: boolean;
@@ -103,21 +102,14 @@ export const EVENT_SECTIONS: readonly DashboardSection[] = [
     icon: UsersIcon,
     permission: "participants:read",
   },
-  { segment: "payments", label: "Payments", icon: ReceiptIcon, permission: "payments:read" },
   { segment: "waitlist", label: "Waitlist", icon: HourglassIcon, permission: "waitlist:manage" },
+  { segment: "payments", label: "Payments", icon: ReceiptIcon, permission: "payments:read" },
   {
     segment: "communications",
     label: "Communications",
     icon: MailIcon,
     nested: true,
     permission: "campaigns:manage",
-  },
-  {
-    segment: "discounts",
-    label: "Discounts",
-    breadcrumbLabel: "Discount codes",
-    icon: TicketPercentIcon,
-    permission: "discounts:manage",
   },
   { segment: "badges", label: "Badges", icon: PrinterIcon, permission: "badges:manage" },
   { segment: "check-in", label: "Check-in", icon: BadgeCheckIcon, permission: "check-in:read" },
@@ -130,9 +122,10 @@ export const EVENT_SECTIONS: readonly DashboardSection[] = [
       { segment: "", label: "General" },
       { segment: "lifecycle", label: "Lifecycle" },
       { segment: "pricing", label: "Pricing" },
-      { segment: "waitlist", label: "Waitlist" },
+      { segment: "discounts", label: "Discount codes", permission: "discounts:manage" },
       { segment: "registration", label: "Registration" },
-      { segment: "check-in", label: "Check-in" },
+      { segment: "waitlist", label: "Waitlist confirmation" },
+      { segment: "check-in", label: "Check-in sessions" },
     ],
   },
 ];
@@ -192,10 +185,55 @@ export function visibleNavItems(
       to,
       icon: section.icon,
       exact: section.exact,
-      items: section.pages?.map((page) => ({
-        label: page.label,
-        to: joinPath(to, page.segment),
-      })),
+      items: visiblePages(section.pages, can, to),
     };
   });
+}
+
+function visiblePages(
+  pages: readonly DashboardPage[] | undefined,
+  can: (permission: Permission) => boolean,
+  parentPath: string,
+): NavItem["items"] {
+  if (pages === undefined) return undefined;
+
+  const items: NonNullable<NavItem["items"]> = [];
+
+  for (const page of pages) {
+    if (page.permission !== undefined && !can(page.permission)) continue;
+
+    items.push({ label: page.label, to: joinPath(parentPath, page.segment) });
+  }
+
+  return items.length > 0 ? items : undefined;
+}
+
+export function navGroupContainsPath(
+  pathname: string,
+  item: NavItem,
+  siblings: readonly NavItem[],
+): boolean {
+  const children = item.items;
+
+  if (children === undefined || children.length === 0) return false;
+
+  let matchedLength = -1;
+
+  for (const child of children) {
+    if (pathname === child.to || pathname.startsWith(`${child.to}/`)) {
+      matchedLength = Math.max(matchedLength, child.to.length);
+    }
+  }
+
+  if (matchedLength < 0) return false;
+
+  for (const other of siblings) {
+    if (other.to === item.to) continue;
+
+    const otherMatches = pathname === other.to || pathname.startsWith(`${other.to}/`);
+
+    if (otherMatches && other.to.length > matchedLength) return false;
+  }
+
+  return true;
 }

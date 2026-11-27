@@ -6,6 +6,7 @@ import {
   ORG_SECTIONS,
   SETTINGS_SECTIONS,
   sectionForPath,
+  type DashboardSection,
 } from "@/components/shell/dashboard-sections";
 import { accessHasPermission, type CurrentAccess, type Permission } from "@/shared/permissions";
 
@@ -50,9 +51,7 @@ export function dashboardRedirectForAccess(pathname: string, access: CurrentAcce
       return allows(EVENT_OVERVIEW.permission) ? null : `${EVENTS_PATH}/${rest}/check-in`;
     }
 
-    const section = sectionForPath(EVENT_SECTIONS, rest.slice(slashIndex + 1));
-
-    return allows(section?.permission ?? UNKNOWN_ROUTE_PERMISSION) ? null : EVENTS_PATH;
+    return allows(eventSectionPermission(rest.slice(slashIndex + 1))) ? null : EVENTS_PATH;
   }
 
   if (orgSection.segment === "settings") {
@@ -63,4 +62,38 @@ export function dashboardRedirectForAccess(pathname: string, access: CurrentAcce
   }
 
   return allows(orgSection.permission) ? null : EVENTS_PATH;
+}
+
+function eventSectionPermission(sectionPath: string): Permission {
+  const section = sectionForPath(EVENT_SECTIONS, sectionPath);
+
+  if (!section) return UNKNOWN_ROUTE_PERMISSION;
+
+  return pagePermission(section, sectionPath) ?? section.permission ?? UNKNOWN_ROUTE_PERMISSION;
+}
+
+function pagePermission(section: DashboardSection, sectionPath: string): Permission | undefined {
+  if (section.pages === undefined) return undefined;
+
+  const pagePath = pagePathForSection(sectionPath, section.segment);
+
+  if (pagePath === undefined) return undefined;
+
+  const page = section.pages.find((entry) => pageMatches(entry.segment, pagePath));
+
+  return page?.permission;
+}
+
+function pagePathForSection(sectionPath: string, segment: string): string | undefined {
+  if (sectionPath === segment) return "";
+
+  const prefix = `${segment}/`;
+
+  if (!sectionPath.startsWith(prefix)) return undefined;
+
+  return sectionPath.slice(prefix.length);
+}
+
+function pageMatches(segment: string, pagePath: string): boolean {
+  return segment === pagePath || (segment !== "" && pagePath.startsWith(`${segment}/`));
 }

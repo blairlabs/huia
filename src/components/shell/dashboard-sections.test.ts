@@ -7,6 +7,7 @@ import {
   SETTINGS_PATH,
   SETTINGS_SECTIONS,
   labelForSegment,
+  navGroupContainsPath,
   sectionForPath,
   settingsPageLabel,
   visibleNavItems,
@@ -27,25 +28,25 @@ describe("dashboard sections", () => {
     expect(items.map((item) => item.label)).toEqual([
       "Overview",
       "Participants",
-      "Payments",
       "Waitlist",
+      "Payments",
       "Communications",
-      "Discounts",
       "Badges",
       "Check-in",
       "Settings",
     ]);
 
     expect(items[0]).toMatchObject({ to: `${EVENTS_PATH}/evt_1`, exact: true });
-    expect(items[7]?.to).toBe(`${EVENTS_PATH}/evt_1/check-in`);
+    expect(items[6]?.to).toBe(`${EVENTS_PATH}/evt_1/check-in`);
 
-    expect(items[8]?.items).toEqual([
+    expect(items[7]?.items).toEqual([
       { label: "General", to: `${EVENTS_PATH}/evt_1/settings` },
       { label: "Lifecycle", to: `${EVENTS_PATH}/evt_1/settings/lifecycle` },
       { label: "Pricing", to: `${EVENTS_PATH}/evt_1/settings/pricing` },
-      { label: "Waitlist", to: `${EVENTS_PATH}/evt_1/settings/waitlist` },
+      { label: "Discount codes", to: `${EVENTS_PATH}/evt_1/settings/discounts` },
       { label: "Registration", to: `${EVENTS_PATH}/evt_1/settings/registration` },
-      { label: "Check-in", to: `${EVENTS_PATH}/evt_1/settings/check-in` },
+      { label: "Waitlist confirmation", to: `${EVENTS_PATH}/evt_1/settings/waitlist` },
+      { label: "Check-in sessions", to: `${EVENTS_PATH}/evt_1/settings/check-in` },
     ]);
   });
 
@@ -82,6 +83,45 @@ describe("dashboard sections", () => {
       `${SETTINGS_PATH}/links`,
       `${SETTINGS_PATH}/allowlist`,
     ]);
+  });
+
+  it("opens a group for the landing, a child, and paths under a child", () => {
+    const eventItems = visibleNavItems(EVENT_SECTIONS, `${EVENTS_PATH}/evt_1`, canFor(admin));
+    const settings = eventItems.find((item) => item.label === "Settings");
+
+    if (settings === undefined) throw new Error("Settings missing");
+
+    expect(navGroupContainsPath(`${EVENTS_PATH}/evt_1`, settings, eventItems)).toBe(false);
+    expect(navGroupContainsPath(`${EVENTS_PATH}/evt_1/settings`, settings, eventItems)).toBe(true);
+    expect(
+      navGroupContainsPath(`${EVENTS_PATH}/evt_1/settings/pricing`, settings, eventItems),
+    ).toBe(true);
+    expect(
+      navGroupContainsPath(`${EVENTS_PATH}/evt_1/settings/discounts/extra`, settings, eventItems),
+    ).toBe(true);
+    expect(navGroupContainsPath(`${EVENTS_PATH}/evt_1/check-in`, settings, eventItems)).toBe(false);
+
+    const settingsItems = visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(admin));
+    const organisation = settingsItems.find((item) => item.label === "Organisation");
+
+    if (organisation === undefined) throw new Error("Organisation missing");
+
+    expect(navGroupContainsPath(SETTINGS_PATH, organisation, settingsItems)).toBe(true);
+    expect(navGroupContainsPath(`${SETTINGS_PATH}/branding`, organisation, settingsItems)).toBe(
+      true,
+    );
+    expect(navGroupContainsPath(`${SETTINGS_PATH}/links/extra`, organisation, settingsItems)).toBe(
+      true,
+    );
+    expect(
+      navGroupContainsPath(`${SETTINGS_PATH}/notifications`, organisation, settingsItems),
+    ).toBe(false);
+    expect(
+      navGroupContainsPath(`${SETTINGS_PATH}/notifications/new`, organisation, settingsItems),
+    ).toBe(false);
+    expect(navGroupContainsPath(`${SETTINGS_PATH}/account`, organisation, settingsItems)).toBe(
+      false,
+    );
   });
 
   it("finds a section by the first segment of a path", () => {

@@ -30,7 +30,7 @@ import { ColumnVisibilityToggle } from "@/components/data-table/column-visibilit
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
-import { DataTablePagination } from "@/components/data-table/data-table-pagination";
+import { DataTableFooter } from "@/components/data-table/data-table-footer";
 import { DateTimeCell } from "@/components/data-table/date-time-cell";
 import { editDeleteActions } from "@/components/row-actions";
 import { RowActionsMenu } from "@/components/row-actions-menu";
@@ -672,14 +672,11 @@ export function ParticipantsDataTable({
       ? Math.min(8, Math.max(1, total ?? registered))
       : undefined;
 
+  const shownCount = pages.rows?.length;
+
   return (
     <Stack gap={6}>
-      <Stack gap={1}>
-        <Text variant="title">Participants</Text>
-        <Text variant="muted">
-          {registered} {registered === 1 ? "registration" : "registrations"}
-        </Text>
-      </Stack>
+      <Text variant="title">Participants</Text>
       <ParticipantActionsContext value={actionsContext}>
         <DataTablePage
           loadingRows={loadingRows}
@@ -738,17 +735,27 @@ export function ParticipantsDataTable({
             />
           }
           footer={
-            <DataTablePagination
-              pageNumber={pages.pageNumber}
-              pageCount={
-                queryState.term || total === null
-                  ? null
-                  : Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE))
+            <DataTableFooter
+              count={
+                shownCount === undefined
+                  ? undefined
+                  : {
+                      rowsShown: shownCount,
+                      rowsTotal: queryState.term ? null : total,
+                      noun: { singular: "registration", plural: "registrations" },
+                    }
               }
-              canPrevious={pages.canPrevious}
-              canNext={pages.canNext}
-              onPrevious={pages.previous}
-              onNext={pages.next}
+              page={{
+                pageNumber: pages.pageNumber,
+                pageCount:
+                  queryState.term || total === null
+                    ? null
+                    : Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE)),
+                canPrevious: pages.canPrevious,
+                canNext: pages.canNext,
+                onPrevious: pages.previous,
+                onNext: pages.next,
+              }}
             />
           }
         >

@@ -2,10 +2,8 @@ import type { ReactNode } from "react";
 import type { RowData, Table as TanstackTable } from "@tanstack/react-table";
 import { DataTable, type DataTableFeatures } from "@/components/ui/data-table";
 import { Row, Stack } from "@/components/layout";
-import { Text } from "@/components/text";
 
 export function DataTablePage<TData extends RowData>({
-  title,
   toolbar,
   bulkBar,
   table,
@@ -16,7 +14,6 @@ export function DataTablePage<TData extends RowData>({
   footer,
   children,
 }: {
-  title?: ReactNode;
   toolbar: ReactNode;
   bulkBar?: ReactNode;
   table: TanstackTable<DataTableFeatures, TData>;
@@ -31,7 +28,6 @@ export function DataTablePage<TData extends RowData>({
 
   const controls = (
     <Row gap={2} className="flex-wrap">
-      {title ? <Text variant="muted">{title}</Text> : null}
       {toolbar}
     </Row>
   );

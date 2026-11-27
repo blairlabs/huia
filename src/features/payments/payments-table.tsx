@@ -24,7 +24,7 @@ import { ColumnVisibilityToggle } from "@/components/data-table/column-visibilit
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
-import { DataTablePagination } from "@/components/data-table/data-table-pagination";
+import { DataTableFooter } from "@/components/data-table/data-table-footer";
 import { DateTimeCell } from "@/components/data-table/date-time-cell";
 import { selectionColumn } from "@/components/data-table/selection-column";
 import { SortableHeader } from "@/components/data-table/sortable-header";
@@ -277,13 +277,15 @@ export function PaymentsDataTable({
           />
         }
         footer={
-          <DataTablePagination
-            pageNumber={pages.pageNumber}
-            pageCount={null}
-            canPrevious={pages.canPrevious}
-            canNext={pages.canNext}
-            onPrevious={pages.previous}
-            onNext={pages.next}
+          <DataTableFooter
+            page={{
+              pageNumber: pages.pageNumber,
+              pageCount: null,
+              canPrevious: pages.canPrevious,
+              canNext: pages.canNext,
+              onPrevious: pages.previous,
+              onNext: pages.next,
+            }}
           />
         }
       />

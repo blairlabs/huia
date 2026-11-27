@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { ToolbarButton } from "@/components/ui/toolbar";
-import { nounForCount } from "@/lib/describe-list-count";
+import { nounForCount } from "@/lib/list-noun";
 import {
   campaignBodyError,
   campaignScheduledForSchema,

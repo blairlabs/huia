@@ -21,7 +21,7 @@ import { ColumnVisibilityToggle } from "@/components/data-table/column-visibilit
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
-import { DataTablePagination } from "@/components/data-table/data-table-pagination";
+import { DataTableFooter } from "@/components/data-table/data-table-footer";
 import { DateTimeCell } from "@/components/data-table/date-time-cell";
 import { RowActionsCell } from "@/components/data-table/row-actions-cell";
 import { selectionColumn } from "@/components/data-table/selection-column";
@@ -218,14 +218,11 @@ export function WaitlistDataTable({
 
   const loadingRows = pages.rows === undefined ? Math.min(8, Math.max(1, total)) : undefined;
 
+  const shownCount = pages.rows?.length;
+
   return (
     <Stack gap={6}>
-      <Stack gap={1}>
-        <Text variant="title">Waitlist</Text>
-        <Text variant="muted">
-          {total} {total === 1 ? "waitlist entry" : "waitlist entries"}
-        </Text>
-      </Stack>
+      <Text variant="title">Waitlist</Text>
       <DataTablePage
         loadingRows={loadingRows}
         toolbar={
@@ -270,13 +267,24 @@ export function WaitlistDataTable({
           />
         }
         footer={
-          <DataTablePagination
-            pageNumber={pages.pageNumber}
-            pageCount={term ? null : Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE))}
-            canPrevious={pages.canPrevious}
-            canNext={pages.canNext}
-            onPrevious={pages.previous}
-            onNext={pages.next}
+          <DataTableFooter
+            count={
+              shownCount === undefined
+                ? undefined
+                : {
+                    rowsShown: shownCount,
+                    rowsTotal: term ? null : total,
+                    noun: { singular: "waitlist entry", plural: "waitlist entries" },
+                  }
+            }
+            page={{
+              pageNumber: pages.pageNumber,
+              pageCount: term ? null : Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE)),
+              canPrevious: pages.canPrevious,
+              canNext: pages.canNext,
+              onPrevious: pages.previous,
+              onNext: pages.next,
+            }}
           />
         }
       >

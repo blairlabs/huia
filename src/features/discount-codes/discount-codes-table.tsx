@@ -13,14 +13,13 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
 import { DataTablePage } from "@/components/data-table/data-table-page";
-import { FilteredCount } from "@/components/data-table/filtered-count";
+import { DataTableFooter } from "@/components/data-table/data-table-footer";
 import { selectionColumn } from "@/components/data-table/selection-column";
 import { SortableHeader } from "@/components/data-table/sortable-header";
 import { useBulkSelection } from "@/components/data-table/use-bulk-selection";
 import { RowActionsCell } from "@/components/data-table/row-actions-cell";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
-import { describeListCount } from "@/lib/describe-list-count";
 import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
 import { formatDateTime } from "@/lib/format";
 import { centsToPrice, formatPrice, NZD_INPUT_FORMAT } from "@/shared/money";
@@ -395,12 +394,13 @@ export function DiscountCodesDataTable({
 
   return (
     <DataTablePage
-      title={describeListCount(list, { singular: "code", plural: "codes" })}
       footer={
-        <FilteredCount
-          filteredCount={table.getFilteredRowModel().rows.length}
-          totalCount={list.rows.length}
-          noun="code(s)"
+        <DataTableFooter
+          count={{
+            rowsShown: table.getFilteredRowModel().rows.length,
+            rowsTotal: list.total,
+            noun: { singular: "code", plural: "codes" },
+          }}
         />
       }
       toolbar={

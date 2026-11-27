@@ -35,7 +35,6 @@ function AuditLogSettings() {
       title="Audit log"
       description="Review what admins and helpers changed, and when."
       autoSave={false}
-      className="max-w-6xl gap-6"
     >
       <AuditLogTable timeZone={timeZone} />
     </SettingsPage>

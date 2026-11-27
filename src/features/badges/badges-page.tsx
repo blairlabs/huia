@@ -207,7 +207,6 @@ function BadgesEditor({
       title="Badges"
       description="Design the badge template for this event's participants."
       autoSave={false}
-      className="max-w-none"
     >
       <div className="grid items-start gap-10 lg:grid-cols-[1fr_22rem] lg:gap-8">
         <div className="min-w-0">

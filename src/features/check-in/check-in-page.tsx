@@ -281,7 +281,6 @@ export function CheckInPage() {
       title="Check-in"
       description="Scan a ticket's rolling QR code, or find a participant by name or email."
       autoSave={false}
-      className="max-w-none"
       action={
         <Row gap={2} className="flex-wrap justify-end">
           <DoorListButton event={event} />

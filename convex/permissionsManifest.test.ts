@@ -448,7 +448,7 @@ test("every member-gated and user-gated public Convex function enforces its mani
       updatedAt: Date.now(),
     });
 
-    const event = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
     const { registration, ticket } = await insertRegistration(ctx, { event });
 
     const fieldId = await ctx.db.insert("participantFields", {

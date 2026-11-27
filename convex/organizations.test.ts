@@ -216,7 +216,7 @@ test("the sitemap lists every non-draft Event and no drafts", async () => {
   await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
 
-    for (const status of ["draft", "waitlist", "accepting", "closed"] as const) {
+    for (const status of ["draft", "waitlist", "open", "closed"] as const) {
       await insertEvent(ctx, { orgId: org._id, slug: status, status });
     }
   });
@@ -224,8 +224,8 @@ test("the sitemap lists every non-draft Event and no drafts", async () => {
   const sitemap = await t.query(api.organizations.getSitemap);
 
   expect(sitemap?.events.map((event) => event.slug).toSorted()).toEqual([
-    "accepting",
     "closed",
+    "open",
     "waitlist",
   ]);
 });

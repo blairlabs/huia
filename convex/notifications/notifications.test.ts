@@ -135,7 +135,7 @@ function captureRequests(): CapturedRequest[] {
 async function seedEvent(
   t: TestConvex<typeof schema>,
   options: {
-    status?: "draft" | "waitlist" | "accepting" | "closed";
+    status?: "draft" | "waitlist" | "open" | "closed";
     accentColor?: string;
     ticketPriceCents?: number;
     capacity?: number;
@@ -153,7 +153,7 @@ async function seedEvent(
     const event = await insertEvent(ctx, {
       orgId: org._id,
       slug: "notification-event",
-      status: options.status ?? "accepting",
+      status: options.status ?? "open",
       ticketPriceCents: options.ticketPriceCents,
       capacity: options.capacity,
     });
@@ -302,7 +302,7 @@ function eventSummary(overrides: Partial<NotificationEventSummary> = {}): Notifi
     checkedInCount: 0,
     heldCount: 0,
     capacity: 0,
-    status: "accepting",
+    status: "open",
     ...overrides,
   };
 }
@@ -1205,7 +1205,7 @@ test("publishing a draft notifies", async () => {
   await createDiscordNotification(t, identity, ["event.published"]);
   await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
-    status: "accepting",
+    status: "open",
   });
   await t.finishAllScheduledFunctions(() => {});
 
@@ -1223,7 +1223,7 @@ test("opening registration from the waitlist notifies", async () => {
   await createDiscordNotification(t, identity, ["event.registration_opened"]);
   await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
-    status: "accepting",
+    status: "open",
   });
   await t.finishAllScheduledFunctions(() => {});
 

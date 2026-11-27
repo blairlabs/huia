@@ -173,7 +173,7 @@ export const seedEvents: readonly SeedEvent[] = [
   {
     key: "meetup",
     name: "Harbour Tech Meetup",
-    status: "accepting",
+    status: "open",
     ticketPriceCents: 0,
     location: "Shed 6, Queens Wharf, Wellington",
     contactEmail: "hello@harbour.example.com",
@@ -241,7 +241,7 @@ export const seedEvents: readonly SeedEvent[] = [
   {
     key: "workshop",
     name: "Harbour Design Workshop",
-    status: "accepting",
+    status: "open",
     ticketPriceCents: 2500,
     location: "Tapu Te Ranga Room, Te Papa, Wellington",
     startInDays: 35,
@@ -295,7 +295,7 @@ export const seedEvents: readonly SeedEvent[] = [
   {
     key: "kidsCoding",
     name: "Kids Coding Saturday",
-    status: "accepting",
+    status: "open",
     ticketPriceCents: 0,
     capacity: 25,
     allowMultipleRegistrationsPerEmail: true,
@@ -319,7 +319,7 @@ export const seedEvents: readonly SeedEvent[] = [
   {
     key: "python",
     name: "Python for Beginners",
-    status: "accepting",
+    status: "open",
     ticketPriceCents: 0,
     location: "Tūranga Central Library, Christchurch",
     startInDays: 28,

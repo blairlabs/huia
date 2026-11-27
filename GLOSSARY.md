@@ -69,15 +69,15 @@ An Event status. A draft Event is visible only to Admins.
 _Avoid_: Unpublished, hidden
 
 **Waitlist**:
-An Event status. A waitlist Event has a Public page where people join its Waitlist instead of registering. It can only move to Accepting registrations.
+An Event status. A waitlist Event has a Public page where people join its Waitlist instead of registering. It can only move to Open.
 _Avoid_: Pre-registration, interest list
 
-**Accepting registrations**:
+**Open**:
 An Event status. The Event has a Public page and accepts new Registrations. Moving an Event here emails everyone on its Waitlist unless it is Full.
-_Avoid_: Published, live, registration open, sales open
+_Avoid_: Accepting registrations, Published, Live, Sales open
 
 **Closed**:
-An Event status. The Event keeps its Public page but accepts no new Registrations. It can reopen to Accepting registrations.
+An Event status. The Event keeps its Public page but accepts no new Registrations. It can reopen to Open.
 _Avoid_: Ended, archived, unpublished
 
 **Capacity**:
@@ -89,7 +89,7 @@ An Event with no free places, including Seat holds. Deleting a Registration, rel
 _Avoid_: Sold out, at capacity, closed
 
 **Waitlist Entry**:
-A person's name and email on an Event's Waitlist. People join while the Event has Waitlist status, or while it is Accepting registrations but Full. An entry is emailed once when the Event is Accepting registrations and not Full: when it starts accepting, or when a seat frees on a Full Event. Joining again after that email re-queues it for the next freed seat. Emails are unique per Event. A Waitlist Entry is not a Registration.
+A person's name and email on an Event's Waitlist. People join while the Event has Waitlist status, or while it is Open but Full. An entry is emailed once when the Event is Open and not Full: when it becomes Open, or when a seat frees on a Full Event. Joining again after that email re-queues it for the next freed seat. Emails are unique per Event. A Waitlist Entry is not a Registration.
 _Avoid_: Signup, lead, subscriber
 
 **Participant**:

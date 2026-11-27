@@ -37,7 +37,7 @@ import {
   requireEventWithMembership,
   requirePublicEventBySlug,
 } from "@/convex/lib/events";
-import { isAcceptingRegistrations } from "@/shared/event-status";
+import { isOpenStatus } from "@/shared/event-status";
 import { checkInTicket, undoTicketCheckIn } from "@/convex/lib/checkIn";
 import {
   reserveConfirmationResend,
@@ -126,7 +126,7 @@ export const completeRegistration = zInternalMutation({
   handler: async (ctx, { allowlistRevision, ...args }) => {
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
-    if (!isAcceptingRegistrations(event.status)) {
+    if (!isOpenStatus(event.status)) {
       throw new ConvexError("Registration is closed for this event");
     }
 

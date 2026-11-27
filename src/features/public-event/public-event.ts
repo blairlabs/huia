@@ -3,8 +3,8 @@ import type { EventStatus } from "@/shared/event-status";
 export type PublicEventAvailability =
   | { readonly kind: "preview" }
   | { readonly kind: "waitlist-open" }
-  | { readonly kind: "accepting-available" }
-  | { readonly kind: "accepting-full" }
+  | { readonly kind: "open-available" }
+  | { readonly kind: "open-full" }
   | { readonly kind: "closed" };
 
 export function publicEventAvailability({
@@ -25,10 +25,10 @@ export function publicEventAvailability({
       return { kind: "preview" };
     case "waitlist":
       return { kind: "waitlist-open" };
-    case "accepting":
+    case "open":
       return spotsRemaining === 0 && ownSeatHoldsCounted
-        ? { kind: "accepting-full" }
-        : { kind: "accepting-available" };
+        ? { kind: "open-full" }
+        : { kind: "open-available" };
     case "closed":
       return { kind: "closed" };
   }

@@ -15,7 +15,7 @@ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
-import { isAcceptingRegistrations } from "@/shared/event-status";
+import { isOpenStatus } from "@/shared/event-status";
 import {
   canEmailWaitlist,
   canJoinWaitlist,
@@ -203,7 +203,7 @@ export const completeJoin = zInternalMutation({
 
     if (!canJoinWaitlist(event)) {
       throw new ConvexError(
-        isAcceptingRegistrations(event.status)
+        isOpenStatus(event.status)
           ? "A spot is available. Register now."
           : "Waitlist is not open for this event",
       );

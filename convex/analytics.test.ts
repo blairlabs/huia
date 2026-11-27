@@ -33,7 +33,7 @@ test("the overview working set finds an upcoming Event behind LIST_LIMIT past Ev
     const eventId = await insertEvent(ctx, {
       orgId,
       name: "Upcoming",
-      status: "accepting",
+      status: "open",
       startDate: today + 7 * DAY_MS,
     });
 
@@ -41,7 +41,7 @@ test("the overview working set finds an upcoming Event behind LIST_LIMIT past Ev
       await insertEvent(ctx, {
         orgId,
         name: `Past ${index}`,
-        status: "accepting",
+        status: "open",
         startDate: today - 30 * DAY_MS,
       });
     }
@@ -92,7 +92,7 @@ test("daily registrations count each Registration on its day and drop deleted on
   const today = todayInTimeZone(DEFAULT_TIME_ZONE);
 
   const eventId = await t.run(
-    async (ctx) => await insertEvent(ctx, { orgId, name: "Meetup", status: "accepting" }),
+    async (ctx) => await insertEvent(ctx, { orgId, name: "Meetup", status: "open" }),
   );
 
   const first = await registerOnce(t, eventId, "first@example.com");
@@ -130,7 +130,7 @@ test("deleting an Event removes its Registrations from the daily counts", async 
   const today = todayInTimeZone(DEFAULT_TIME_ZONE);
 
   const eventId = await t.run(
-    async (ctx) => await insertEvent(ctx, { orgId, name: "Meetup", status: "accepting" }),
+    async (ctx) => await insertEvent(ctx, { orgId, name: "Meetup", status: "open" }),
   );
 
   await registerOnce(t, eventId, "first@example.com");
@@ -161,7 +161,7 @@ test("a Registration is removed from the day it was counted on after the time zo
   expect(todayInTimeZone("Pacific/Honolulu")).toBe(today - DAY_MS);
 
   const eventId = await t.run(
-    async (ctx) => await insertEvent(ctx, { orgId, name: "Meetup", status: "accepting" }),
+    async (ctx) => await insertEvent(ctx, { orgId, name: "Meetup", status: "open" }),
   );
 
   const registrationId = await registerOnce(t, eventId, "first@example.com");

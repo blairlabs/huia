@@ -12,7 +12,7 @@ import { participantFieldTypeSchema } from "@/shared/participant-fields";
 export const eventStatus = v.union(
   v.literal("draft"),
   v.literal("waitlist"),
-  v.literal("accepting"),
+  v.literal("open"),
   v.literal("closed"),
 );
 

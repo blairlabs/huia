@@ -68,7 +68,7 @@ function RailAction({
   registerRef: Ref<HTMLButtonElement>;
 }) {
   switch (availability.kind) {
-    case "accepting-available":
+    case "open-available":
       return (
         <>
           <SpotsMeter event={event} />
@@ -83,7 +83,7 @@ function RailAction({
           Register
         </Button>
       );
-    case "accepting-full":
+    case "open-full":
       return (
         <>
           <RegistrationStatus
@@ -189,7 +189,7 @@ export function RegistrationRail({
           </Stack>
         </div>
 
-        {availability.kind === "accepting-available" || registering ? (
+        {availability.kind === "open-available" || registering ? (
           <div ref={formRef} hidden={!registering} className={revealClassName}>
             <RegistrationForm
               event={event}

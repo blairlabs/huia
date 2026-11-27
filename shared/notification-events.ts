@@ -142,14 +142,14 @@ export const NOTIFICATION_EVENT_DEFINITIONS: readonly NotificationEventDefinitio
     kind: "event.registration_opened",
     group: "event",
     label: "Registration opened",
-    description: "An event starts accepting registrations.",
+    description: "An event becomes open.",
     recommended: true,
   },
   {
     kind: "event.closed",
     group: "event",
     label: "Closed",
-    description: "An event stops accepting registrations.",
+    description: "An event is no longer open.",
     recommended: true,
   },
   {

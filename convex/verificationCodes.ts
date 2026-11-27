@@ -9,7 +9,7 @@ import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
 import { issueVerificationCode, spendVerificationAttempt } from "@/convex/lib/verificationCodes";
 import { canJoinWaitlist } from "@/convex/lib/waitlistEmails";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
-import { isAcceptingRegistrations } from "@/shared/event-status";
+import { isOpenStatus } from "@/shared/event-status";
 import { personEmailSchema } from "@/shared/person";
 
 const SWEEP_BATCH = 200;
@@ -36,7 +36,7 @@ export const issue = internalMutation({
   handler: async (ctx, args) => {
     const { event, org } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
-    if (!isAcceptingRegistrations(event.status) && !canJoinWaitlist(event)) {
+    if (!isOpenStatus(event.status) && !canJoinWaitlist(event)) {
       throw new ConvexError("Registration is closed for this event");
     }
 

@@ -20,10 +20,10 @@ const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 const LEGAL_TRANSITIONS = [
   ["draft", "waitlist", "publish-to-waitlist"],
-  ["draft", "accepting", "publish-accepting"],
-  ["waitlist", "accepting", "open-registrations"],
-  ["accepting", "closed", "close-registrations"],
-  ["closed", "accepting", "reopen-registrations"],
+  ["draft", "open", "publish-open"],
+  ["waitlist", "open", "open-registrations"],
+  ["open", "closed", "close-registrations"],
+  ["closed", "open", "reopen-registrations"],
 ] as const satisfies ReadonlyArray<readonly [EventStatus, EventStatus, EventLifecycleEvent]>;
 
 const TOWN_HALL = {
@@ -36,7 +36,7 @@ const START_DATE = Date.UTC(2026, 10, 18);
 const END_DATE = Date.UTC(2026, 10, 20);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-async function setUpEvent(status: Doc<"events">["status"] = "accepting") {
+async function setUpEvent(status: Doc<"events">["status"] = "open") {
   const t = convexTest(schema, modules);
 
   const { event, user } = await t.run(async (ctx) => {
@@ -520,7 +520,7 @@ test("publishing an event turns off its preview link", async () => {
 
   await asAdmin.mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
-    status: "accepting",
+    status: "open",
   });
 
   const stored = await t.run(async (ctx) => await ctx.db.get("events", event._id));
@@ -580,10 +580,10 @@ test("setting the status an Event already has is a no-op", () => {
 });
 
 test("the status editor offers the current status and the ones it can move to", () => {
-  expect(nextEventStatuses("draft")).toEqual(["waitlist", "accepting"]);
-  expect(nextEventStatuses("waitlist")).toEqual(["accepting"]);
-  expect(nextEventStatuses("accepting")).toEqual(["closed"]);
-  expect(nextEventStatuses("closed")).toEqual(["accepting"]);
+  expect(nextEventStatuses("draft")).toEqual(["waitlist", "open"]);
+  expect(nextEventStatuses("waitlist")).toEqual(["open"]);
+  expect(nextEventStatuses("open")).toEqual(["closed"]);
+  expect(nextEventStatuses("closed")).toEqual(["open"]);
 });
 
 test("the lifecycle derives public visibility and the preview link from the status", () => {
@@ -673,12 +673,12 @@ test("a stored Event whose visibility disagrees with its status is rejected", as
   });
 
   await expect(
-    asAdmin.mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "accepting" }),
+    asAdmin.mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "open" }),
   ).rejects.toThrow("Event visibility does not match its status");
 });
 
 test("a stored Event that is not a Draft cannot keep a preview link", async () => {
-  const { t, event, asAdmin } = await setUpEvent("accepting");
+  const { t, event, asAdmin } = await setUpEvent("open");
 
   await t.run(async (ctx) => {
     await ctx.db.patch("events", event._id, { previewToken: "stale-preview-token" });

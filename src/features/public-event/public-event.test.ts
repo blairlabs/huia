@@ -39,55 +39,55 @@ describe("publicEventAvailability", () => {
     expect(
       publicEventAvailability({
         mode: "public",
-        status: "accepting",
+        status: "open",
         spotsRemaining: null,
         ownSeatHoldsCounted: true,
       }),
-    ).toEqual({ kind: "accepting-available" });
+    ).toEqual({ kind: "open-available" });
   });
 
   it("offers registration while spots remain", () => {
     expect(
       publicEventAvailability({
         mode: "public",
-        status: "accepting",
+        status: "open",
         spotsRemaining: 2,
         ownSeatHoldsCounted: true,
       }),
-    ).toEqual({ kind: "accepting-available" });
+    ).toEqual({ kind: "open-available" });
   });
 
   it("is full when no spots remain and the visitor's own seat holds are counted", () => {
     expect(
       publicEventAvailability({
         mode: "public",
-        status: "accepting",
+        status: "open",
         spotsRemaining: 0,
         ownSeatHoldsCounted: true,
       }),
-    ).toEqual({ kind: "accepting-full" });
+    ).toEqual({ kind: "open-full" });
   });
 
   it("stays available while the visitor's keyed result is still a placeholder", () => {
     expect(
       publicEventAvailability({
         mode: "public",
-        status: "accepting",
+        status: "open",
         spotsRemaining: 0,
         ownSeatHoldsCounted: false,
       }),
-    ).toEqual({ kind: "accepting-available" });
+    ).toEqual({ kind: "open-available" });
   });
 
   it("is available to a visitor whose own seat hold is already counted back in", () => {
     expect(
       publicEventAvailability({
         mode: "public",
-        status: "accepting",
+        status: "open",
         spotsRemaining: 1,
         ownSeatHoldsCounted: true,
       }),
-    ).toEqual({ kind: "accepting-available" });
+    ).toEqual({ kind: "open-available" });
   });
 
   it("is closed after the Event stops taking registrations", () => {

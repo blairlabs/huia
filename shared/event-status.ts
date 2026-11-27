@@ -5,19 +5,19 @@ export type EventStatus = Doc<"events">["status"];
 export const EVENT_STATUSES = [
   "draft",
   "waitlist",
-  "accepting",
+  "open",
   "closed",
 ] as const satisfies readonly EventStatus[];
 
 export const PUBLIC_EVENT_STATUSES = [
   "waitlist",
-  "accepting",
+  "open",
   "closed",
 ] as const satisfies readonly EventStatus[];
 
 export type EventLifecycleEvent =
   | "publish-to-waitlist"
-  | "publish-accepting"
+  | "publish-open"
   | "open-registrations"
   | "close-registrations"
   | "reopen-registrations";
@@ -25,7 +25,7 @@ export type EventLifecycleEvent =
 export type EventLifecycle =
   | { readonly status: "draft"; readonly isPublic: false; readonly previewLinkAvailable: true }
   | { readonly status: "waitlist"; readonly isPublic: true; readonly previewLinkAvailable: false }
-  | { readonly status: "accepting"; readonly isPublic: true; readonly previewLinkAvailable: false }
+  | { readonly status: "open"; readonly isPublic: true; readonly previewLinkAvailable: false }
   | { readonly status: "closed"; readonly isPublic: true; readonly previewLinkAvailable: false };
 
 type EventStatusTransition = {
@@ -37,16 +37,16 @@ type EventStatusTransition = {
 const eventLifecycles: Record<EventStatus, EventLifecycle> = {
   draft: { status: "draft", isPublic: false, previewLinkAvailable: true },
   waitlist: { status: "waitlist", isPublic: true, previewLinkAvailable: false },
-  accepting: { status: "accepting", isPublic: true, previewLinkAvailable: false },
+  open: { status: "open", isPublic: true, previewLinkAvailable: false },
   closed: { status: "closed", isPublic: true, previewLinkAvailable: false },
 };
 
 const eventStatusTransitions: readonly EventStatusTransition[] = [
   { from: "draft", to: "waitlist", event: "publish-to-waitlist" },
-  { from: "draft", to: "accepting", event: "publish-accepting" },
-  { from: "waitlist", to: "accepting", event: "open-registrations" },
-  { from: "accepting", to: "closed", event: "close-registrations" },
-  { from: "closed", to: "accepting", event: "reopen-registrations" },
+  { from: "draft", to: "open", event: "publish-open" },
+  { from: "waitlist", to: "open", event: "open-registrations" },
+  { from: "open", to: "closed", event: "close-registrations" },
+  { from: "closed", to: "open", event: "reopen-registrations" },
 ];
 
 export type EventStatusTransitionResult =
@@ -87,8 +87,8 @@ export function isPublicEventStatus(status: EventStatus): boolean {
   return deriveEventLifecycle(status).isPublic;
 }
 
-export function isAcceptingRegistrations(status: EventStatus): boolean {
-  return status === "accepting";
+export function isOpenStatus(status: EventStatus): boolean {
+  return status === "open";
 }
 
 export function isWaitlistStatus(status: EventStatus): boolean {

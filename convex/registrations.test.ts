@@ -46,7 +46,7 @@ async function seedEventWithRegistrations(
       orgId,
       slug: "list-test-event",
       name: "List Test Event",
-      status: "accepting",
+      status: "open",
       isPublic: true,
       ticketPriceCents: 0,
       capacity: 0,

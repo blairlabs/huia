@@ -218,7 +218,7 @@ test("a rejected email gets no Waitlist Entry and no Checkout", async () => {
 
   await expect(joinWaitlist(t, event)).resolves.toMatchObject({ kind: "not-allowlisted" });
 
-  await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "accepting" }));
+  await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "open" }));
 
   const verification = await insertVerificationCode(t, {
     eventSlug: event.slug,

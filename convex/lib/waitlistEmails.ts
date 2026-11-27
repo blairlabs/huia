@@ -2,7 +2,7 @@ import { type Infer, v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
-import { isAcceptingRegistrations, isWaitlistStatus } from "@/shared/event-status";
+import { isOpenStatus, isWaitlistStatus } from "@/shared/event-status";
 import { isEventFull } from "@/shared/seats";
 
 export const waitlistEmailReason = v.union(
@@ -18,15 +18,11 @@ type WaitlistEvent = Pick<
 >;
 
 export function canJoinWaitlist(event: WaitlistEvent): boolean {
-  return (
-    isWaitlistStatus(event.status) || (isAcceptingRegistrations(event.status) && isEventFull(event))
-  );
+  return isWaitlistStatus(event.status) || (isOpenStatus(event.status) && isEventFull(event));
 }
 
 export function canEmailWaitlist(event: WaitlistEvent): boolean {
-  return (
-    event.deletingAt === undefined && isAcceptingRegistrations(event.status) && !isEventFull(event)
-  );
+  return event.deletingAt === undefined && isOpenStatus(event.status) && !isEventFull(event);
 }
 
 export async function queueWaitlistEmails(

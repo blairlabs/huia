@@ -1,0 +1,67 @@
+name: Deploy UOACYS
+
+on:
+  workflow_run:
+    workflows: [Publish image]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  deploy:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'v') &&
+      !contains(github.event.workflow_run.head_branch, '-')
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 20
+    concurrency:
+      group: uoacys-production
+      cancel-in-progress: false
+    environment: uoacys-production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.event.workflow_run.head_branch }}
+      IMAGE: australia-southeast1-docker.pkg.dev/huia-releases/huia/huia
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the newest stable tag
+        run: |
+          newest="$(git tag --list --sort=-v:refname | grep -m 1 -E '^v[0-9]+\.[0-9]+\.[0-9]+$')"
+          [ "$TAG" = "$newest" ] || { echo "::error::$TAG is not the newest stable tag ($newest)."; exit 1; }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --prod --ignore-scripts
+
+      - name: Deploy Convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.UOACYS_CONVEX_DEPLOY_KEY }}
+        run: pnpm exec convex deploy --typecheck disable --codegen disable --message "$TAG"
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: projects/613597211222/locations/global/workloadIdentityPools/github-actions/providers/huia-uoacys-deployer
+          service_account: huia-uoacys-deployer@huia-uoacys.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Deploy Cloud Run
+        run: |
+          digest="$(gcloud artifacts docker images describe "$IMAGE:$TAG" --format='value(image_summary.digest)')"
+          gcloud run deploy huia --image="$IMAGE@$digest" \
+            --project=huia-uoacys --region=australia-southeast1 --quiet
+
+      - name: Check health
+        run: |
+          url="$(gcloud run services describe huia \
+            --project=huia-uoacys --region=australia-southeast1 --format='value(status.url)')"
+          curl --fail --silent --show-error --retry 3 "$url/healthz"

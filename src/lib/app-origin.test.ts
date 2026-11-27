@@ -10,7 +10,7 @@ test("a request that reached the server over plain HTTP is proxied at the public
     body: "payload",
   });
 
-  const proxied = atAppOrigin(request, APP_URL, "s3cret");
+  const proxied = atAppOrigin(request, APP_URL, "s3cret", "10.0.0.5");
 
   expect(proxied.url).toBe(`${APP_URL}/api/auth/callback/oidc?code=abc&state=xyz`);
   expect(proxied.headers.get("cookie")).toBe("better-auth.state=1");
@@ -27,6 +27,7 @@ test("a browser on the dev server is counted as loopback", () => {
       new Request(url, { headers: { "x-huia-client-ip": "10.0.0.1" } }),
       APP_URL,
       "s3cret",
+      undefined,
     );
 
     expect(proxied.headers.get("x-huia-client-ip-s3cret")).toBe("127.0.0.1");
@@ -39,6 +40,7 @@ test("a request with no trusted address keeps the shared rate-limit bucket", () 
     new Request("http://huia:3000/api/auth/sign-in/email"),
     APP_URL,
     "s3cret",
+    undefined,
   );
 
   expect(proxied.headers.get("x-huia-client-ip-s3cret")).toBeNull();
@@ -56,14 +58,16 @@ test("the client IP travels under a header name only the proxy knows", () => {
     }),
     APP_URL,
     "s3cret",
+    "10.0.0.5",
   );
 
   const viaTunnel = atAppOrigin(
     new Request("http://huia:3000/api/auth/sign-in/email", {
-      headers: { ...forged, "cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "1.1.1.1" },
+      headers: { ...forged, "cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "172.70.0.1" },
     }),
     APP_URL,
     "s3cret",
+    "10.0.0.5",
   );
 
   expect(viaCaddy.headers.get("x-huia-client-ip-s3cret")).toBe("198.51.100.7");
@@ -87,6 +91,7 @@ test("a forwarded Verification code request carries only the body and the proxy-
     "https://deployment.convex.site/api/verification-code",
     '{"email":"ana@example.com"}',
     "s3cret",
+    "10.0.0.5",
   );
 
   expect(forwarded.url).toBe("https://deployment.convex.site/api/verification-code");
@@ -114,6 +119,7 @@ test("a forwarded request without a client IP still carries the proxy-only heade
     "https://deployment.convex.site/api/verification-code",
     "{}",
     "s3cret",
+    undefined,
   );
 
   expect(forwarded.headers.get("x-huia-client-ip-s3cret")).toBe("");

@@ -1,4 +1,5 @@
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
+import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { atAppOrigin, forwardWithClientIp, isFromOrigin, readCappedBody } from "@/lib/app-origin";
 import { env } from "@/lib/env";
@@ -51,7 +52,7 @@ export function proxyAuthRequest(request: Request): Promise<Response> {
     convexSiteUrl: requireServerEnv("VITE_CONVEX_SITE_URL"),
   });
 
-  return auth.handler(atAppOrigin(request, env.VITE_APP_URL, proxySecret()));
+  return auth.handler(atAppOrigin(request, env.VITE_APP_URL, proxySecret(), getRequestIP()));
 }
 
 export async function proxyVerificationCodeRequest(request: Request): Promise<Response> {
@@ -77,7 +78,8 @@ export async function proxyVerificationCodeRequest(request: Request): Promise<Re
   }
 
   const url = new URL(VERIFICATION_CODE_REQUEST_PATH, requireServerEnv("VITE_CONVEX_SITE_URL"));
-  const upstream = await fetch(forwardWithClientIp(request, url.href, body, secret));
+  const forwarded = forwardWithClientIp(request, url.href, body, secret, getRequestIP());
+  const upstream = await fetch(forwarded);
 
   const contentType = upstream.headers.get("content-type") ?? "application/json";
 

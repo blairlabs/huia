@@ -1,6 +1,6 @@
 import { Font } from "@react-pdf/renderer";
 import {
-  BADGE_CJK_FONTS,
+  BADGE_FALLBACK_FONTS,
   BADGE_FONTS,
   badgeLatinExtendedFontFamily,
   type BadgeFontSources,
@@ -28,7 +28,7 @@ export function registerBadgeFonts() {
     registerFontFamily(badgeLatinExtendedFontFamily(font.family), font.latinExtendedWeights);
   }
 
-  for (const font of BADGE_CJK_FONTS) {
+  for (const font of BADGE_FALLBACK_FONTS) {
     registerFontFamily(font.family, font.weights);
   }
 

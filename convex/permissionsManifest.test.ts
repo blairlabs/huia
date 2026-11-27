@@ -167,6 +167,7 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "payments:searchPage": { kind: "member", permission: "payments:read" },
   "registrations:badgePage": { kind: "member", permission: "badges:manage" },
   "registrations:badgesByRegistrationIds": { kind: "member", permission: "badges:manage" },
+  "registrations:doorListPage": { kind: "member", permission: "participants:read" },
   "registrations:exportByIds": { kind: "member", permission: "participants:read" },
   "registrations:exportPage": { kind: "member", permission: "participants:read" },
   "registrations:importBatch": { kind: "member", permission: "participants:manage" },

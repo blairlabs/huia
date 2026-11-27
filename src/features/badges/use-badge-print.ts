@@ -20,7 +20,7 @@ import {
   type BadgePrintOutput,
 } from "@/features/badges/badge-print-output";
 import { generateBadgePdfBlob } from "@/features/badges/pdf/generate-pdf";
-import { printPdfBlob } from "@/features/badges/print-pdf";
+import { printPdfBlob } from "@/lib/print-pdf";
 import { downloadBlob } from "@/lib/download";
 import { fetchInChunks } from "@/lib/chunk";
 import { reprintBadgeConfig } from "@/features/badges/reprint-config";

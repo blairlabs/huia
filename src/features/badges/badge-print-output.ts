@@ -1,4 +1,5 @@
 import { sheetGrid } from "@/shared/badge-geometry";
+import { eventPdfFilename } from "@/shared/pdf-filename";
 import { normalizeBadgeExportConfig } from "@/features/badges/export-config";
 import { templateToConfig } from "@/features/badges/badge-template-config";
 import { DEFAULT_BADGE_CONFIG } from "@/features/badges/badge-types";
@@ -28,10 +29,5 @@ export function testSheetParticipants(
 }
 
 export function badgesPdfFilename(eventName: string): string {
-  const slug = eventName
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, "-")
-    .replaceAll(/^-+|-+$/g, "");
-
-  return slug ? `${slug}-badges.pdf` : "badges.pdf";
+  return eventPdfFilename(eventName, "badges");
 }

@@ -15,6 +15,10 @@ import geistMonoLatinExtendedMedium from "@fontsource/geist-mono/files/geist-mon
 import geistMonoLatinExtendedSemibold from "@fontsource/geist-mono/files/geist-mono-latin-ext-600-normal.woff?url";
 import geistMonoLatinExtendedBold from "@fontsource/geist-mono/files/geist-mono-latin-ext-700-normal.woff?url";
 import geistSerifRegular from "@/features/badges/fonts/GeistSerif-Regular.woff2?url";
+import notoArabicRegular from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff?url";
+import notoArabicMedium from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-500-normal.woff?url";
+import notoArabicSemibold from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-600-normal.woff?url";
+import notoArabicBold from "@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-700-normal.woff?url";
 import notoScRegular from "@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-400-normal.woff?url";
 import notoScMedium from "@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-500-normal.woff?url";
 import notoScSemibold from "@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-600-normal.woff?url";
@@ -37,7 +41,7 @@ export type BadgeFontDefinition = {
   latinExtendedWeights: BadgeFontSources;
 };
 
-export type BadgeCjkFontDefinition = {
+export type BadgeFallbackFontDefinition = {
   family: string;
   weights: BadgeFontSources;
 };
@@ -45,6 +49,13 @@ export type BadgeCjkFontDefinition = {
 export const BADGE_FONT_FAMILIES = ["Geist", "Geist Mono", "Geist Serif"] as const;
 
 export const BADGE_CJK_FONT_FAMILIES = ["Noto Sans SC", "Noto Sans JP", "Noto Sans KR"] as const;
+
+export const BADGE_ARABIC_FONT_FAMILY = "Noto Sans Arabic";
+
+export const BADGE_FALLBACK_FONT_FAMILIES = [
+  ...BADGE_CJK_FONT_FAMILIES,
+  BADGE_ARABIC_FONT_FAMILY,
+] as const;
 
 export function badgeLatinExtendedFontFamily(family: string): string {
   return `${family} Latin Extended`;
@@ -83,7 +94,7 @@ export const BADGE_FONTS: BadgeFontDefinition[] = [
   },
 ];
 
-export const BADGE_CJK_FONTS: BadgeCjkFontDefinition[] = [
+export const BADGE_CJK_FONTS: BadgeFallbackFontDefinition[] = [
   {
     family: "Noto Sans SC",
     weights: { 400: notoScRegular, 500: notoScMedium, 600: notoScSemibold, 700: notoScBold },
@@ -98,7 +109,22 @@ export const BADGE_CJK_FONTS: BadgeCjkFontDefinition[] = [
   },
 ];
 
-export const ALL_BADGE_FONTS = [...BADGE_FONTS, ...BADGE_CJK_FONTS];
+export const BADGE_ARABIC_FONT: BadgeFallbackFontDefinition = {
+  family: BADGE_ARABIC_FONT_FAMILY,
+  weights: {
+    400: notoArabicRegular,
+    500: notoArabicMedium,
+    600: notoArabicSemibold,
+    700: notoArabicBold,
+  },
+};
+
+export const BADGE_FALLBACK_FONTS: BadgeFallbackFontDefinition[] = [
+  ...BADGE_CJK_FONTS,
+  BADGE_ARABIC_FONT,
+];
+
+export const ALL_BADGE_FONTS = [...BADGE_FONTS, ...BADGE_FALLBACK_FONTS];
 
 const BADGE_FONT_WEIGHTS = [400, 500, 600, 700] as const;
 

@@ -48,6 +48,7 @@ import { DeleteParticipantDialog } from "@/features/participants/delete-particip
 import { EditParticipantDialog } from "@/features/participants/edit-participant-dialog";
 import { FieldValueCell } from "@/features/participants/field-value-cell";
 import { PrintBadgesDialog } from "@/features/participants/print-badges-dialog";
+import { DoorListButton } from "@/features/door-list/door-list-button";
 import { ImportParticipantsDialog } from "@/features/participants/import-participants-dialog";
 import {
   buildParticipantsCsv,
@@ -695,6 +696,7 @@ export function ParticipantsDataTable({
                 onSearchChange={onSearchChange}
               />
               <div className="ml-auto flex flex-wrap gap-2">
+                <DoorListButton event={event} />
                 <ImportParticipantsDialog eventId={eventId} fields={fields} />
                 <CsvExportButton
                   onClick={() => void exportAll()}

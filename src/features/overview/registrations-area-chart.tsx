@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { formatCalendarDay } from "@/lib/format";
 import {
   Table,
@@ -10,9 +10,20 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { RegistrationDay } from "@/features/overview/registration-series";
+import {
+  nearestDayIndex,
+  pointToPixels,
+  SCRUB_LAYER_CLASS,
+  SCRUB_MOTION_CLASS,
+  scrubTooltipText,
+  scrubTransition,
+  tooltipAnchorX,
+} from "@/features/overview/registrations-scrub";
 
 const WIDTH = 640;
 const PAD_TOP = 28;
+
+type ChartBox = { width: number; height: number; inset: number };
 
 function smoothPath(points: ReadonlyArray<readonly [number, number]>): string {
   return points.reduce((path, [x, y], index) => {
@@ -28,6 +39,50 @@ function registrationsLabel(count: number): string {
   return `${count} registration${count === 1 ? "" : "s"}`;
 }
 
+function useChartBox() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<ChartBox>({ width: 0, height: 0, inset: 64 });
+
+  useEffect(() => {
+    const element = ref.current;
+
+    if (!element) return;
+
+    const observer = new ResizeObserver(() => {
+      const fontSize = Number.parseFloat(getComputedStyle(element).fontSize);
+      const next = element.getBoundingClientRect();
+      const inset = (Number.isFinite(fontSize) ? fontSize : 16) * 4;
+
+      setBox((current) =>
+        current.width === next.width && current.height === next.height && current.inset === inset
+          ? current
+          : { width: next.width, height: next.height, inset },
+      );
+    });
+
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, []);
+
+  return [ref, box] as const;
+}
+
+function subscribeReducedMotion(onChange: () => void) {
+  const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+  media.addEventListener("change", onChange);
+
+  return () => media.removeEventListener("change", onChange);
+}
+
+function usePrefersReducedMotion(): boolean {
+  return useSyncExternalStore(
+    subscribeReducedMotion,
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => false,
+  );
+}
+
 export function RegistrationsAreaChart({
   days,
   height = 168,
@@ -36,6 +91,8 @@ export function RegistrationsAreaChart({
   height?: number;
 }) {
   const gradientId = useId();
+  const [chartRef, box] = useChartBox();
+  const reduced = usePrefersReducedMotion();
   const [hovered, setHovered] = useState<number | null>(null);
   const max = Math.max(1, ...days.map((row) => row.count));
   const plotHeight = height - PAD_TOP;
@@ -49,13 +106,25 @@ export function RegistrationsAreaChart({
   );
 
   const line = smoothPath(points);
+  const markerPoint = hovered === null ? undefined : points[hovered];
+  const markerRow = hovered === null ? undefined : days[hovered];
 
-  const markerIndex = hovered;
-
-  const marker =
-    markerIndex === null ? null : { row: days[markerIndex], point: points[markerIndex] };
+  const pixels =
+    markerPoint === undefined || box.width === 0
+      ? null
+      : pointToPixels(markerPoint, { width: WIDTH, height }, box);
 
   const total = days.reduce((sum, row) => sum + row.count, 0);
+  const motion = reduced ? scrubTransition(true) : undefined;
+
+  function place(event: PointerEvent<HTMLDivElement>) {
+    if (days.length === 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+
+    if (rect.width <= 0) return;
+
+    setHovered(nearestDayIndex((event.clientX - rect.left) / rect.width, days.length));
+  }
 
   return (
     <div className="flex flex-col gap-2">
@@ -81,15 +150,34 @@ export function RegistrationsAreaChart({
         </Table>
       </div>
       <div
+        ref={chartRef}
         aria-hidden="true"
-        className="relative"
-        onPointerLeave={() => setHovered(null)}
-        onPointerMove={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          const share = (event.clientX - rect.left) / rect.width;
-
-          setHovered(Math.max(0, Math.min(days.length - 1, Math.round(share * (days.length - 1)))));
+        className="relative touch-none select-none"
+        onPointerLeave={(event) => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) return;
+          setHovered(null);
         }}
+        onPointerDown={(event) => {
+          if (event.pointerType !== "mouse") event.currentTarget.setPointerCapture(event.pointerId);
+          place(event);
+        }}
+        onPointerMove={(event) => {
+          if (event.pointerType !== "mouse" && event.buttons === 0) return;
+          place(event);
+        }}
+        onPointerUp={(event) => {
+          if (event.pointerType === "mouse") return;
+
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+
+            return;
+          }
+
+          setHovered(null);
+        }}
+        onPointerCancel={() => setHovered(null)}
+        onLostPointerCapture={() => setHovered(null)}
       >
         <svg
           viewBox={`0 0 ${WIDTH} ${height}`}
@@ -112,35 +200,32 @@ export function RegistrationsAreaChart({
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
           />
-          {hovered === null ? null : (
-            <line
-              x1={points[hovered][0]}
-              x2={points[hovered][0]}
-              y1={PAD_TOP}
-              y2={height}
-              stroke="currentColor"
-              strokeOpacity={0.35}
-              vectorEffect="non-scaling-stroke"
-            />
-          )}
         </svg>
-        {marker ? (
+        {pixels && markerRow ? (
           <>
             <span
-              className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-hero bg-foreground"
+              className={`pointer-events-none absolute bottom-0 left-0 w-px bg-foreground/35 ${SCRUB_LAYER_CLASS}`}
               style={{
-                left: `${(marker.point[0] / WIDTH) * 100}%`,
-                top: `${(marker.point[1] / height) * 100}%`,
+                top: `${(PAD_TOP / height) * 100}%`,
+                transform: `translate3d(${pixels.x - 0.5}px, 0, 0)`,
+                transition: motion,
               }}
             />
             <span
-              className="pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-md bg-popover/85 px-2 py-1 text-xs whitespace-nowrap text-popover-foreground tabular-nums ring-1 ring-border"
+              className={`pointer-events-none absolute top-0 left-0 size-2.5 rounded-full border-2 border-hero bg-foreground ${SCRUB_LAYER_CLASS}`}
               style={{
-                left: `clamp(4rem, ${(marker.point[0] / WIDTH) * 100}%, calc(100% - 4rem))`,
-                top: `calc(${(marker.point[1] / height) * 100}% - 8px)`,
+                transform: `translate3d(${pixels.x}px, ${pixels.y}px, 0) translate(-50%, -50%)`,
+                transition: motion,
+              }}
+            />
+            <span
+              className={`pointer-events-none absolute top-0 left-0 rounded-md bg-popover/85 px-2 py-1 text-xs whitespace-nowrap text-popover-foreground tabular-nums ring-1 ring-border ${SCRUB_MOTION_CLASS}`}
+              style={{
+                transform: `translate3d(${tooltipAnchorX(pixels.x, box.width, box.inset)}px, ${pixels.y - 8}px, 0) translate(-50%, -100%)`,
+                transition: motion,
               }}
             >
-              {registrationsLabel(marker.row.count)} · {formatCalendarDay(marker.row.day)}
+              {scrubTooltipText(markerRow.count, formatCalendarDay(markerRow.day))}
             </span>
           </>
         ) : null}

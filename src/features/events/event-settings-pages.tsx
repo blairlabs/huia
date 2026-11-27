@@ -473,7 +473,10 @@ export function EventWaitlistSettings({ event }: { event: EventDoc }) {
   const update = useMutation(api.events.edit.update);
 
   return (
-    <SettingsPage title="Waitlist" description="What people see when they join the waitlist.">
+    <SettingsPage
+      title="Waitlist confirmation"
+      description="What people see when they join the waitlist."
+    >
       <SettingsSection title="Confirmation">
         <SettingsGroup>
           <SettingsRow

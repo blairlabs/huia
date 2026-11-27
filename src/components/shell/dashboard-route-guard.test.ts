@@ -31,7 +31,9 @@ describe("dashboard route guard", () => {
       "/dashboard/events/evt_1/badges",
       "/dashboard/events/evt_1/communications/new",
       "/dashboard/events/evt_1/settings/pricing",
+      "/dashboard/events/evt_1/settings/discounts",
       "/dashboard/events/evt_1/settings/check-in",
+      "/dashboard/events/evt_1/discounts",
     ];
 
     for (const path of paths) {
@@ -67,6 +69,7 @@ describe("dashboard route guard", () => {
       "/dashboard/events/evt_1/payments",
       "/dashboard/events/evt_1/waitlist",
       "/dashboard/events/evt_1/discounts",
+      "/dashboard/events/evt_1/settings/discounts",
       "/dashboard/events/evt_1/badges",
       "/dashboard/events/evt_1/communications",
       "/dashboard/events/evt_1/communications/new",

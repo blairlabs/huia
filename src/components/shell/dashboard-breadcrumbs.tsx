@@ -215,7 +215,7 @@ function buildCrumbs({
     return page ? [...base, eventCrumb, parent, { label: page }] : [...base, eventCrumb, parent];
   }
 
-  const sectionLabel = eventSection?.breadcrumbLabel ?? eventSection?.label;
+  const sectionLabel = eventSection?.label;
 
   return sectionLabel ? [...base, eventCrumb, { label: sectionLabel }] : [...base, eventCrumb];
 }

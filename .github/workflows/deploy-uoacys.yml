@@ -10,7 +10,6 @@ permissions: {}
 jobs:
   deploy:
     if: >-
-      vars.UOACYS_AUTO_DEPLOY == 'true' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.head_branch, 'v') &&

@@ -56,7 +56,7 @@ export function AccentPreview({ accent }: { accent: string }) {
           buttonForeground={accentForeground(accent)}
         />
         <ModeCard
-          label="Dark mode (auto-adjusted)"
+          label="Dark mode"
           surface={DARK_CARD}
           buttonColor={dark.color}
           buttonForeground={dark.foreground}

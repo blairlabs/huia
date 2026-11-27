@@ -259,10 +259,7 @@ function BadgesEditor({
             </SettingsGroup>
           </SettingsSection>
 
-          <SettingsSection
-            title="Print"
-            description="A test sheet uses your current edits. All badges use the saved badge template."
-          >
+          <SettingsSection title="Print">
             <SettingsGroup>
               <div className="flex flex-col gap-3 p-4">
                 {draftError ? <Alert variant="error">{draftError}</Alert> : null}

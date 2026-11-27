@@ -14,6 +14,7 @@ import {
   SettingsSection,
 } from "@/components/settings/settings-layout";
 import { Button } from "@/components/ui/button";
+import { FieldHint } from "@/components/ui/field-hint";
 import { Input } from "@/components/ui/input";
 import { formatDateTime } from "@/lib/format";
 import { schemaValidator } from "@/lib/schema-validator";
@@ -47,11 +48,7 @@ async function copySecret(secret: string) {
   }
 }
 
-function testResultDescription(
-  result: { email: string; verdict: AllowlistVerdict } | null,
-): string {
-  if (result === null) return "Sends one request to your endpoint.";
-
+function testResultDescription(result: { email: string; verdict: AllowlistVerdict }): string {
   if (result.verdict.kind === "error") return `Couldn't check: ${result.verdict.error}`;
 
   return `${result.email} ${VERDICT_LABELS[result.verdict.kind]}.`;
@@ -78,7 +75,11 @@ function SecretRow({ hasSecret }: { hasSecret: boolean }) {
     <>
       <SettingsRow
         label="Secret"
-        description="Huia sends it as a Bearer token. It's shown once, when you generate it."
+        hint={
+          <FieldHint label="About the secret">
+            Huia sends it as a Bearer token. It's shown once, when you generate it.
+          </FieldHint>
+        }
         control="compact"
       >
         {hasSecret ? (
@@ -158,7 +159,7 @@ function TestRow() {
     <SettingsRow
       label="Test with an email"
       htmlFor="allowlist-test-email"
-      description={testResultDescription(result)}
+      description={result === null ? undefined : testResultDescription(result)}
     >
       <form
         className="flex gap-2"
@@ -199,11 +200,11 @@ export function AllowlistSettings({
     >
       <SettingsSection
         title="Endpoint"
-        description={
-          <>
+        hint={
+          <FieldHint label="About the allowlist request">
             Huia sends <code>POST {'{ "email": "…" }'}</code> with the secret and expects{" "}
             <code>{'{ "allowed": true | false }'}</code> within 5 seconds.
-          </>
+          </FieldHint>
         }
       >
         <SettingsGroup>
@@ -222,10 +223,7 @@ export function AllowlistSettings({
         </SettingsGroup>
       </SettingsSection>
 
-      <SettingsSection
-        title="Not on the allowlist"
-        description="Shown with the email entered when your endpoint says no."
-      >
+      <SettingsSection title="Not on the allowlist">
         <SettingsGroup>
           <SettingsRow label="Message" htmlFor="allowlist-message" control="block">
             <AutoSaveTextarea
@@ -237,11 +235,7 @@ export function AllowlistSettings({
               onSave={(refusalMessage) => update({ refusalMessage })}
             />
           </SettingsRow>
-          <SettingsRow
-            label="Link"
-            htmlFor="allowlist-link"
-            description="Optional, such as a page to join the club."
-          >
+          <SettingsRow label="Link" htmlFor="allowlist-link">
             <AutoSaveInput
               id="allowlist-link"
               type="url"

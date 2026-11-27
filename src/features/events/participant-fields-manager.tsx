@@ -105,7 +105,8 @@ function ParticipantFieldFormFields({
               {(field) => (
                 <field.TextareaField
                   id={`${idPrefix}-options`}
-                  label="Options (one per line)"
+                  label="Options"
+                  description="One option per line."
                   required
                   disabled={optionsDisabled}
                 />
@@ -162,14 +163,12 @@ function FieldRowSkeleton({ showRequiredBadge = false }: { showRequiredBadge?: b
 }
 
 const FIELDS_TITLE = "Participant fields";
-const FIELDS_DESCRIPTION = "Questions participants answer when they register.";
 
 function ParticipantFieldsManagerSkeleton() {
   return (
     <div className="delayed-reveal">
       <SettingsSection
         title={FIELDS_TITLE}
-        description={FIELDS_DESCRIPTION}
         action={
           <Skeleton className="h-7 w-[5.75rem] shrink-0 rounded-[min(var(--radius-md),12px)]" />
         }
@@ -197,7 +196,6 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
     <>
       <SettingsSection
         title={FIELDS_TITLE}
-        description={FIELDS_DESCRIPTION}
         action={
           <AddFieldDialog eventId={eventId} disabled={active.length >= MAX_PARTICIPANT_FIELDS} />
         }
@@ -209,7 +207,6 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
             bordered
             icon={ListPlusIcon}
             title="No participant fields yet"
-            description="Add a field to collect extra details when participants register."
             action={<AddFieldDialog eventId={eventId} />}
           />
         )}
@@ -218,7 +215,7 @@ export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> })
       {archived.length > 0 ? (
         <SettingsSection
           title="Archived fields"
-          description={`${archived.length} archived field(s). Recover one to ask it again.`}
+          description={`${archived.length} archived ${archived.length === 1 ? "field" : "fields"}.`}
           action={
             <Button variant="outline" size="sm" onClick={() => setShowArchived((show) => !show)}>
               {showArchived ? "Hide archived" : "Show archived"}

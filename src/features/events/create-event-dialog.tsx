@@ -20,7 +20,6 @@ export function CreateEventDialog({ compact = false }: { compact?: boolean }) {
         </Button>
       }
       title="Create event"
-      description="You can edit all the details after creating it."
       fieldId="event-name"
       fieldLabel="Event name"
       inputProps={{ placeholder: "Annual Conference 2026" }}

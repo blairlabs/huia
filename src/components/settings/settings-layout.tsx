@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
@@ -51,19 +52,30 @@ export function SettingsPage({
 export function SettingsSection({
   title,
   description,
+  hint,
   action,
   children,
 }: {
   title: string;
   description?: ReactNode;
+  hint?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const heading = <h2 className="text-sm font-medium">{title}</h2>;
+
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 className="text-sm font-medium">{title}</h2>
+          {hint ? (
+            <Row gap={1} className="min-w-0">
+              {heading}
+              {hint}
+            </Row>
+          ) : (
+            heading
+          )}
           {description ? <Text variant="caption">{description}</Text> : null}
         </div>
         {action}
@@ -93,6 +105,7 @@ export function SettingsRow({
   label,
   labelId,
   description,
+  hint,
   htmlFor,
   control = "field",
   children,
@@ -100,10 +113,19 @@ export function SettingsRow({
   label: ReactNode;
   labelId?: string;
   description?: ReactNode;
+  hint?: ReactNode;
   htmlFor?: string;
   control?: "compact" | "field" | "narrow" | "pair" | "block";
   children: ReactNode;
 }) {
+  const labelNode = htmlFor ? (
+    <Label htmlFor={htmlFor}>{label}</Label>
+  ) : (
+    <span id={labelId} className="font-medium text-base/4.5 sm:text-sm/4">
+      {label}
+    </span>
+  );
+
   return (
     <div
       className={cn(
@@ -113,12 +135,13 @@ export function SettingsRow({
       )}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {htmlFor ? (
-          <Label htmlFor={htmlFor}>{label}</Label>
+        {hint ? (
+          <Row gap={1} className="min-w-0">
+            {labelNode}
+            {hint}
+          </Row>
         ) : (
-          <span id={labelId} className="font-medium text-base/4.5 sm:text-sm/4">
-            {label}
-          </span>
+          labelNode
         )}
         {description ? <Text variant="caption">{description}</Text> : null}
       </div>

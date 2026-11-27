@@ -29,7 +29,6 @@ export function NotificationList({
             Add notification
           </Button>
         }
-        description="Add a notification to get a message about registrations, check-ins, payments, and event changes."
       />
     );
   }

@@ -28,36 +28,38 @@ export function DataTableFooter({ count, page }: { count?: DataTableCount; page?
   const shownPageCount = page ? displayedPageCount(page) : null;
 
   return (
-    <Pagination className="flex-wrap justify-between gap-x-4 gap-y-2">
-      <Row gap={3} className="flex-wrap">
-        {countText === null ? null : (
-          <Text variant="muted" className="tabular-nums">
-            {countText}
-          </Text>
-        )}
-        {page === undefined ? null : (
+    <Pagination className="flex-col-reverse gap-y-2 sm:flex-row sm:items-center sm:justify-between sm:gap-x-4">
+      {countText === null ? null : (
+        <Text variant="muted" className="tabular-nums">
+          {countText}
+        </Text>
+      )}
+      {page === undefined ? null : (
+        <Row gap={3} className="w-full justify-between sm:w-auto">
           <Text variant="muted" className="tabular-nums">
             {shownPageCount === null
               ? `Page ${page.pageNumber}`
               : `Page ${page.pageNumber} of ${shownPageCount}`}
           </Text>
-        )}
-      </Row>
-      {page === undefined ? null : (
-        <PaginationContent>
-          <PaginationItem>
-            <PaginationPrevious
-              render={
-                <Button variant="outline" disabled={!page.canPrevious} onClick={page.onPrevious} />
-              }
-            />
-          </PaginationItem>
-          <PaginationItem>
-            <PaginationNext
-              render={<Button variant="outline" disabled={!page.canNext} onClick={page.onNext} />}
-            />
-          </PaginationItem>
-        </PaginationContent>
+          <PaginationContent>
+            <PaginationItem>
+              <PaginationPrevious
+                render={
+                  <Button
+                    variant="outline"
+                    disabled={!page.canPrevious}
+                    onClick={page.onPrevious}
+                  />
+                }
+              />
+            </PaginationItem>
+            <PaginationItem>
+              <PaginationNext
+                render={<Button variant="outline" disabled={!page.canNext} onClick={page.onNext} />}
+              />
+            </PaginationItem>
+          </PaginationContent>
+        </Row>
       )}
     </Pagination>
   );

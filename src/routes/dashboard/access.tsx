@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
-import { Stack } from "@/components/layout";
+import { ContentPage } from "@/components/content-page";
 import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
 import { Text } from "@/components/text";
@@ -33,12 +33,11 @@ function Access() {
   if (people === undefined || !currentUser) return <PageLoading label="Loading access" />;
 
   return (
-    <Stack gap={6}>
-      <Stack gap={1}>
-        <Text variant="title">Access</Text>
-        <Text variant="muted">People who have signed in.</Text>
-      </Stack>
+    <ContentPage
+      title="Access"
+      description={<Text variant="muted">People who have signed in.</Text>}
+    >
       <AccessTable list={people} currentUserId={currentUser._id} />
-    </Stack>
+    </ContentPage>
   );
 }

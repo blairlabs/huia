@@ -12,11 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
 import { PageLoading } from "@/components/page-loading";
-import {
-  SettingsGroup,
-  SettingsPage,
-  SettingsSection,
-} from "@/components/settings/settings-layout";
+import { SettingsGroup, SettingsSection } from "@/components/settings/settings-layout";
+import { ContentPage } from "@/components/content-page";
 import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Text } from "@/components/text";
 import { ActiveSessionControl } from "@/features/check-in/active-session-select";
@@ -277,10 +274,13 @@ export function CheckInPage() {
   const results = matches ?? [];
 
   return (
-    <SettingsPage
+    <ContentPage
       title="Check-in"
-      description="Scan a ticket's rolling QR code, or find a participant by name or email."
-      autoSave={false}
+      description={
+        <Text variant="muted">
+          Scan a ticket's rolling QR code, or find a participant by name or email.
+        </Text>
+      }
       action={
         <Row gap={2} className="flex-wrap justify-end">
           <DoorListButton event={event} />
@@ -319,6 +319,6 @@ export function CheckInPage() {
           }
         />
       </div>
-    </SettingsPage>
+    </ContentPage>
   );
 }

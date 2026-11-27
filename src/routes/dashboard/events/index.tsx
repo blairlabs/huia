@@ -3,10 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { CalendarIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { Row, Stack } from "@/components/layout";
+import { ContentPage } from "@/components/content-page";
 import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
-import { Text } from "@/components/text";
 import { EventsTable } from "@/features/events/events-table";
 import { CreateEventDialog } from "@/features/events/create-event-dialog";
 import { organisationQuery } from "@/lib/convex-queries";
@@ -47,12 +46,7 @@ function EventsList() {
   const hasEvents = events.rows.length > 0;
 
   return (
-    <Stack gap={6}>
-      <Row className="justify-between">
-        <Text variant="title">Events</Text>
-        {canManageEvents ? <CreateEventDialog /> : null}
-      </Row>
-
+    <ContentPage title="Events" action={canManageEvents ? <CreateEventDialog /> : null}>
       {hasEvents ? (
         <EventsTable events={events.rows} timeZone={org.timeZone} openToCheckIn={openToCheckIn} />
       ) : (
@@ -68,6 +62,6 @@ function EventsList() {
           action={canManageEvents ? <CreateEventDialog compact /> : undefined}
         />
       )}
-    </Stack>
+    </ContentPage>
   );
 }

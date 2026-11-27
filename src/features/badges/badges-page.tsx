@@ -13,11 +13,9 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { PageLoading } from "@/components/page-loading";
-import {
-  SettingsGroup,
-  SettingsPage,
-  SettingsSection,
-} from "@/components/settings/settings-layout";
+import { SettingsGroup, SettingsSection } from "@/components/settings/settings-layout";
+import { ContentPage } from "@/components/content-page";
+import { Text } from "@/components/text";
 import { FIRST_TABLE_PAGE, participantsListQuery } from "@/features/events/event-table-queries";
 import { BadgesCustomizer } from "@/features/badges/badges-customizer";
 import { generateBadgePdfBlob } from "@/features/badges/pdf/generate-pdf";
@@ -203,10 +201,11 @@ function BadgesEditor({
   }
 
   return (
-    <SettingsPage
+    <ContentPage
       title="Badges"
-      description="Design the badge template for this event's participants."
-      autoSave={false}
+      description={
+        <Text variant="muted">Design the badge template for this event's participants.</Text>
+      }
     >
       <div className="grid items-start gap-10 lg:grid-cols-[1fr_22rem] lg:gap-8">
         <div className="min-w-0">
@@ -282,6 +281,6 @@ function BadgesEditor({
           </SettingsSection>
         </div>
       </div>
-    </SettingsPage>
+    </ContentPage>
   );
 }

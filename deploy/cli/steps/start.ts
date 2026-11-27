@@ -51,7 +51,7 @@ async function waitForHttps(appUrl: string): Promise<void> {
   const deadline = Date.now() + HTTPS_TIMEOUT_MS;
 
   while (Date.now() < deadline) {
-    const healthy = await fetch(new URL("/healthz", appUrl), {
+    const healthy = await fetch(new URL("/health", appUrl), {
       signal: AbortSignal.timeout(10_000),
     }).then(
       (response) => response.ok,

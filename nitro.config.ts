@@ -1,7 +1,7 @@
 import { defineConfig } from "nitro";
 
 export default defineConfig({
-  handlers: [{ route: "/healthz", handler: "./health.ts" }],
+  handlers: [{ route: "/health", handler: "./health.ts" }],
   routeRules: {
     "/**": {
       headers: {

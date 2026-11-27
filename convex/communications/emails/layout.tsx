@@ -80,7 +80,7 @@ export function EmailLayout({
         <Head />
         <Preview>{preview}</Preview>
         <Body className="m-0 bg-muted px-4 py-6 font-sans text-foreground">
-          <Container className="max-w-email overflow-hidden rounded-lg border border-solid border-border bg-background">
+          <Container className="max-w-email overflow-hidden border border-solid border-border bg-background">
             <Section>
               <Row>
                 <Column className="h-1 bg-primary text-[1px] leading-[4px]" height="4" align="left">

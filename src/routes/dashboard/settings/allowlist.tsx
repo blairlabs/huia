@@ -2,11 +2,26 @@ import { convexQuery } from "@convex-dev/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { api } from "@/convex/_generated/api";
-import { SettingsPageSkeleton } from "@/components/settings/settings-skeleton";
+import { PageLoading } from "@/components/page-loading";
+import { RouteErrorScreen } from "@/components/route-error";
 import { AllowlistSettings } from "@/features/organisation/allowlist-settings";
+import { organisationQuery } from "@/lib/convex-queries";
+import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/settings/allowlist")({
+  codeSplitGroupings: [["component"]],
+  loader: {
+    staleReloadMode: "blocking",
+    handler: (args) =>
+      loadDashboardRoute(args, async ({ query }) => {
+        await Promise.all([
+          query(organisationQuery()),
+          query(convexQuery(api.allowlist.getSettings, {})),
+        ]);
+      }),
+  },
+  errorComponent: RouteErrorScreen,
   component: OrgAllowlist,
 });
 
@@ -15,7 +30,7 @@ function OrgAllowlist() {
   const { data: settings } = useQuery(convexQuery(api.allowlist.getSettings, {}));
 
   if (org === undefined || settings === undefined) {
-    return <SettingsPageSkeleton sections={[2, 2, 2]} />;
+    return <PageLoading label="Loading allowlist settings" />;
   }
 
   if (org === null) throw notFound();

@@ -5,20 +5,20 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { currentUserQuery, organisationQuery } from "@/lib/convex-queries";
-import { Splash } from "@/components/splash";
+import { startDashboardLoads } from "@/lib/dashboard-load";
 import { DashboardLayout } from "@/components/shell/dashboard-layout";
 import { dashboardRedirectForAccess } from "@/components/shell/dashboard-route-guard";
 import { NoAccess } from "@/components/shell/no-access";
+import { ShellFrame } from "@/components/shell/shell-frame";
 import { orgAccentCss } from "@/lib/org-accent";
 import { useDashboardPathname } from "@/components/shell/use-dashboard-pathname";
-import { startAdminEventLoads } from "@/features/events/admin-event-load";
 
 export const Route = createFileRoute("/dashboard")({ component: DashboardRoot });
 
 function DashboardRoot() {
   const { isLoading, isAuthenticated } = useConvexAuth();
 
-  if (isLoading) return <Splash />;
+  if (isLoading) return <ShellFrame />;
 
   if (!isAuthenticated) return <Navigate to="/login" />;
 
@@ -27,7 +27,7 @@ function DashboardRoot() {
 
 function DashboardSession() {
   const pathname = useDashboardPathname();
-  const { adminEventLoads, queryClient } = Route.useRouteContext();
+  const { dashboardLoads, queryClient } = Route.useRouteContext();
   const { data: user } = useQuery(currentUserQuery());
   const { data: access } = useQuery(convexQuery(api.memberships.current));
 
@@ -35,10 +35,10 @@ function DashboardSession() {
   const memberId = access?.kind === "member" ? user?._id : undefined;
 
   useEffect(() => {
-    if (memberId) return startAdminEventLoads({ adminEventLoads, queryClient });
-  }, [adminEventLoads, queryClient, memberId]);
+    if (memberId) return startDashboardLoads({ dashboardLoads, queryClient });
+  }, [dashboardLoads, queryClient, memberId]);
 
-  if (!user || access === undefined) return <Splash />;
+  if (!user || access === undefined) return <ShellFrame />;
 
   if (access.kind !== "member") return <NoAccess />;
 
@@ -47,7 +47,7 @@ function DashboardSession() {
   if (redirectTo) return <Navigate to={redirectTo} replace />;
 
   return (
-    <DashboardLayout accentCss={org ? orgAccentCss(org) : null}>
+    <DashboardLayout accentCss={org ? orgAccentCss(org) : null} isOrgReady={org !== undefined}>
       <Outlet />
     </DashboardLayout>
   );

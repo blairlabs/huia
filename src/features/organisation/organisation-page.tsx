@@ -79,7 +79,7 @@ const skeletonCards = ["first", "second", "third"] as const;
 
 function EventCardsSkeleton() {
   return (
-    <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+    <div className="delayed-reveal grid gap-6 md:grid-cols-2 lg:grid-cols-3">
       {skeletonCards.map((key) => (
         <Card key={key}>
           <Skeleton className="aspect-[16/9] rounded-none" />

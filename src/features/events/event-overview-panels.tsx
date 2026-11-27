@@ -9,7 +9,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Meter } from "@/components/ui/meter";
 import { formatDateTimeMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useDelayedVisibility } from "@/hooks/use-delayed-visibility";
 import { centsToPrice, CURRENCY_CODE, formatPrice } from "@/shared/money";
 
 const NZD_STAT_FORMAT: Format = { style: "currency", currency: CURRENCY_CODE };
@@ -87,9 +86,9 @@ export function EventStats({
   showRevenue: boolean;
   revenue: FunctionReturnType<typeof api.payments.revenueForEvent> | undefined;
 }) {
-  const isLoading = stats === undefined || (showRevenue && revenue === undefined);
-  const showSkeleton = useDelayedVisibility(isLoading);
-  const isStatsLoading = showSkeleton && stats === undefined;
+  const isStatsLoading = stats === undefined;
+  const isRevenueLoading = showRevenue && revenue === undefined;
+  const isLoading = isStatsLoading || isRevenueLoading;
 
   return (
     <div
@@ -102,11 +101,14 @@ export function EventStats({
         suffix={capacity > 0 ? ` / ${capacity}` : undefined}
         loading={isStatsLoading}
         footer={
-          capacity > 0 && stats ? (
+          capacity > 0 ? (
             <Meter
+              aria-hidden={isStatsLoading || undefined}
               aria-label="Registrations against capacity"
-              getAriaValueText={() => `${stats.registrations} of ${capacity} places taken`}
-              value={Math.min(stats.registrations, capacity)}
+              getAriaValueText={() =>
+                stats ? `${stats.registrations} of ${capacity} places taken` : ""
+              }
+              value={stats ? Math.min(stats.registrations, capacity) : 0}
               max={capacity}
             />
           ) : null
@@ -125,7 +127,7 @@ export function EventStats({
           value={revenue ? centsToPrice(revenue.paidCents) : undefined}
           format={NZD_STAT_FORMAT}
           suffix={revenue?.capped ? "+" : undefined}
-          loading={showSkeleton && revenue === undefined}
+          loading={isRevenueLoading}
         />
       ) : null}
     </div>

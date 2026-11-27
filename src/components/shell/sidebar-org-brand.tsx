@@ -16,7 +16,7 @@ export function SidebarOrgBrand() {
     return (
       <SidebarMenu>
         <SidebarMenuItem>
-          <SidebarMenuButton size="lg" className="pointer-events-none">
+          <SidebarMenuButton size="lg" className="delayed-reveal pointer-events-none">
             <Skeleton className="size-8 shrink-0 rounded-md" />
             <LineSkeleton className="flex-1 text-sm leading-tight font-medium w-24" />
           </SidebarMenuButton>

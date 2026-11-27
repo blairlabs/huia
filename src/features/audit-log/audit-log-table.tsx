@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useConvex, usePaginatedQuery } from "convex/react";
 import type { PaginationResult } from "convex/server";
-import { convexQuery } from "@convex-dev/react-query";
 import {
   functionalUpdate,
   useTable,
@@ -30,6 +29,7 @@ import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
 import { buildCsvTable, csvDateTimeHeader } from "@/lib/csv";
 import { eventDateToInput, eventTimeToInput, formatDateTimeMinute } from "@/lib/format";
 import { membershipRoleLabel } from "@/shared/permissions";
+import { auditLogListQuery } from "@/features/events/event-table-queries";
 import { AuditLogFilters } from "@/features/audit-log/audit-log-filters";
 import { useAuditLogFilters } from "@/features/audit-log/use-audit-log-filters";
 
@@ -126,7 +126,7 @@ function BulkAuditTargets({ entryId, timeZone }: { entryId: Entry["_id"]; timeZo
         </Button>
       ) : null}
       {status === "LoadingFirstPage" || status === "LoadingMore" ? (
-        <Skeleton className="h-20 w-full" />
+        <Skeleton className="delayed-reveal h-20 w-full" />
       ) : null}
     </>
   );
@@ -164,7 +164,7 @@ function auditColumns(
   return [
     {
       id: "time",
-      meta: { label: "Time" },
+      meta: { label: "Time", loadingClassName: "w-32" },
       accessorKey: "_creationTime",
       header: ({ column }) => (
         <SortableHeader
@@ -177,7 +177,7 @@ function auditColumns(
     },
     {
       id: "actor",
-      meta: { label: "Person" },
+      meta: { label: "Person", loadingClassName: "w-36" },
       header: "Person",
       cell: ({ row }) => (
         <Row gap={2}>
@@ -199,7 +199,7 @@ function auditColumns(
     {
       id: "action",
       header: "Action",
-      meta: { label: "Action" },
+      meta: { label: "Action", loadingClassName: "w-44" },
       enableHiding: false,
       cell: ({ row }) => (
         <Stack gap={0}>
@@ -213,7 +213,7 @@ function auditColumns(
     {
       id: "event",
       header: "Event",
-      meta: { label: "Event" },
+      meta: { label: "Event", loadingClassName: "w-28" },
       cell: ({ row }) => row.original.eventName ?? "—",
     },
     {
@@ -258,8 +258,7 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
   const pages = useTablePage({
     resetKey: JSON.stringify(criteria),
     keepEmptyPages: true,
-    query: (paginationOpts) =>
-      convexQuery(api.auditLog.listPage, { filters: criteria, paginationOpts }),
+    query: (paginationOpts) => auditLogListQuery(criteria, paginationOpts),
   });
 
   const relevanceSearch =
@@ -372,6 +371,8 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
 
   return (
     <DataTablePage
+      loadingRows={pages.rows === undefined ? 6 : undefined}
+      loadingRowClassName="h-[3.5rem]"
       toolbar={
         <>
           <Input
@@ -404,22 +405,18 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
           : undefined
       }
       emptyState={
-        pages.rows === undefined ? (
-          <Skeleton className="mx-auto h-24 w-full" />
-        ) : (
-          <DataTableEmptyState
-            icon={HistoryIcon}
-            isEmpty={!filters.hasFilters && !criteria.term && pages.pageNumber === 1}
-            emptyTitle="No audit entries yet"
-            emptyDescription="Actions by admins and helpers will appear here."
-            noMatchTitle={pages.canNext ? "No matches on this page" : "No matching entries"}
-            noMatchDescription={
-              pages.canNext
-                ? "Go to the next page to keep looking."
-                : "Try adjusting the search or filters."
-            }
-          />
-        )
+        <DataTableEmptyState
+          icon={HistoryIcon}
+          isEmpty={!filters.hasFilters && !criteria.term && pages.pageNumber === 1}
+          emptyTitle="No audit entries yet"
+          emptyDescription="Actions by admins and helpers will appear here."
+          noMatchTitle={pages.canNext ? "No matches on this page" : "No matching entries"}
+          noMatchDescription={
+            pages.canNext
+              ? "Go to the next page to keep looking."
+              : "Try adjusting the search or filters."
+          }
+        />
       }
       footer={
         <DataTablePagination

@@ -2,14 +2,17 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
-import { ParticipantsDataTable } from "@/features/participants/participants-table";
-import { loadAdminEvent } from "@/features/events/admin-event-load";
-import { EventViewLoading } from "@/features/events/event-view-loading";
+import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
+import { FIRST_TABLE_PAGE, participantsListQuery } from "@/features/events/event-table-queries";
+import { ParticipantsDataTable } from "@/features/participants/participants-table";
 import {
   participantsSearchSchema,
   type ParticipantsSearch,
 } from "@/features/participants/participants-search";
+import { eventByIdQuery } from "@/lib/convex-queries";
+import { loadDashboardRoute } from "@/lib/dashboard-load";
+import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
 import type { ParticipantField } from "@/features/participants/participant-types";
 
@@ -28,7 +31,16 @@ export const Route = createFileRoute("/dashboard/events/$event/participants")({
   }),
   loader: {
     staleReloadMode: "blocking",
-    handler: (args) => loadAdminEvent(args, "participants", args.deps.initial),
+    handler: (args) =>
+      loadDashboardRoute(args, async ({ query }) => {
+        const eventId = asId<"events">(args.params.event);
+
+        await Promise.all([
+          query(eventByIdQuery(eventId)),
+          query(convexQuery(api.participantFields.listForParticipantTable, { eventId })),
+          args.deps.initial ? query(participantsListQuery(eventId, FIRST_TABLE_PAGE)) : undefined,
+        ]);
+      }),
   },
   errorComponent: RouteErrorScreen,
   component: Participants,
@@ -45,7 +57,7 @@ function Participants() {
 
   if (event === null) throw notFound();
 
-  if (event === undefined) return <EventViewLoading title="Participants" />;
+  if (event === undefined) return <PageLoading label="Loading participants" />;
 
   return (
     <ParticipantsDataTable

@@ -1,9 +1,12 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { PaymentsDataTable } from "@/features/payments/payments-table";
-import { loadAdminEvent } from "@/features/events/admin-event-load";
-import { EventViewLoading } from "@/features/events/event-view-loading";
+import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
+import { FIRST_TABLE_PAGE, paymentsListQuery } from "@/features/events/event-table-queries";
+import { PaymentsDataTable } from "@/features/payments/payments-table";
 import { paymentsSearchSchema, type PaymentsSearch } from "@/features/payments/payments-search";
+import { eventByIdQuery } from "@/lib/convex-queries";
+import { loadDashboardRoute } from "@/lib/dashboard-load";
+import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
 
 export const Route = createFileRoute("/dashboard/events/$event/payments")({
@@ -14,7 +17,15 @@ export const Route = createFileRoute("/dashboard/events/$event/payments")({
   }),
   loader: {
     staleReloadMode: "blocking",
-    handler: (args) => loadAdminEvent(args, "payments", args.deps.initial),
+    handler: (args) =>
+      loadDashboardRoute(args, async ({ query }) => {
+        const eventId = asId<"events">(args.params.event);
+
+        await Promise.all([
+          query(eventByIdQuery(eventId)),
+          args.deps.initial ? query(paymentsListQuery(eventId, FIRST_TABLE_PAGE)) : undefined,
+        ]);
+      }),
   },
   errorComponent: RouteErrorScreen,
   component: Payments,
@@ -27,10 +38,7 @@ function Payments() {
 
   if (event === null) throw notFound();
 
-  if (event === undefined)
-    return (
-      <EventViewLoading title="Payments" description="Track checkouts, refunds, and disputes." />
-    );
+  if (event === undefined) return <PageLoading label="Loading payments" />;
 
   return (
     <PaymentsDataTable

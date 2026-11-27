@@ -28,8 +28,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { StatCard } from "@/components/stat-card";
+import { PageLoading } from "@/components/page-loading";
 import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
-import { CommunicationDetailSkeleton } from "@/features/communications/communications-skeleton";
 import { SendScheduledEmailDialog } from "@/features/communications/send-scheduled-email-dialog";
 import { CampaignStatusBadge } from "@/features/communications/status-badge";
 import { formatDateTime } from "@/lib/format";
@@ -196,7 +196,7 @@ export function CampaignPage({ event, campaignId }: { event: string; campaignId:
 
   const cancelScheduled = useMutation(api.communications.campaigns.cancelScheduled);
 
-  if (data === undefined) return <CommunicationDetailSkeleton />;
+  if (data === undefined) return <PageLoading label="Loading email campaign" />;
 
   if (data === null) throw notFound();
 

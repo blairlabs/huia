@@ -1,16 +1,28 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { SettingsPageSkeleton } from "@/components/settings/settings-skeleton";
+import { PageLoading } from "@/components/page-loading";
+import { RouteErrorScreen } from "@/components/route-error";
 import { OrgGeneralSettings } from "@/features/organisation/org-settings-pages";
+import { organisationQuery } from "@/lib/convex-queries";
+import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 
 export const Route = createFileRoute("/dashboard/settings/")({
+  codeSplitGroupings: [["component"]],
+  loader: {
+    staleReloadMode: "blocking",
+    handler: (args) =>
+      loadDashboardRoute(args, async ({ query }) => {
+        await query(organisationQuery());
+      }),
+  },
+  errorComponent: RouteErrorScreen,
   component: OrgGeneral,
 });
 
 function OrgGeneral() {
   const { org, isAdmin } = useOrg();
 
-  if (org === undefined) return <SettingsPageSkeleton sections={[2, 1]} />;
+  if (org === undefined) return <PageLoading label="Loading organisation settings" />;
 
   if (org === null) throw notFound();
 

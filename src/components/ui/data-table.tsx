@@ -28,7 +28,6 @@ import {
 import { Frame } from "@/components/ui/frame";
 import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDelayedVisibility } from "@/hooks/use-delayed-visibility";
 import { cn } from "@/lib/utils";
 
 export const dataTableFeatures = tableFeatures({
@@ -50,6 +49,7 @@ interface DataTableProps<TData extends RowData> {
   emptyState?: ReactNode;
   expandedRow?: { id: string; content: ReactNode };
   loadingRows?: number;
+  loadingRowClassName?: string;
 }
 
 export function DataTable<TData extends RowData>({
@@ -57,11 +57,14 @@ export function DataTable<TData extends RowData>({
   emptyState,
   expandedRow,
   loadingRows,
+  loadingRowClassName,
 }: DataTableProps<TData>) {
   const visibleColumnCount = table.getVisibleLeafColumns().length;
 
   const placeholder =
-    loadingRows === undefined ? null : <LoadingRows table={table} count={loadingRows} />;
+    loadingRows === undefined ? null : (
+      <LoadingRows table={table} count={loadingRows} rowClassName={loadingRowClassName} />
+    );
 
   return (
     <Frame>
@@ -122,23 +125,23 @@ export function DataTable<TData extends RowData>({
 function LoadingRows<TData extends RowData>({
   table,
   count,
+  rowClassName,
 }: {
   table: TanstackTable<DataTableFeatures, TData>;
   count: number;
+  rowClassName?: string;
 }) {
-  const showSkeleton = useDelayedVisibility(true);
-  const Placeholder = showSkeleton ? Skeleton : "div";
   const columns = table.getVisibleLeafColumns();
 
   return Array.from({ length: count }, (_, row) => (
-    <TableRow key={row} aria-hidden className="h-[3.25rem]">
+    <TableRow key={row} aria-hidden className={cn("h-[3.25rem]", rowClassName)}>
       {columns.map((column) => {
         const width = column.columnDef.meta?.loadingClassName;
-        const className = cn("h-4", width ?? "w-20");
+        const className = cn("delayed-reveal h-4", width ?? "w-20");
 
         return (
           <TableCell key={column.id}>
-            {column.getCanHide() ? <Placeholder className={className} /> : null}
+            {column.getCanHide() ? <Skeleton className={className} /> : null}
           </TableCell>
         );
       })}

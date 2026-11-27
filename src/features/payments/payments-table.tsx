@@ -224,6 +224,7 @@ export function PaymentsDataTable({
       </Stack>
       <DataTablePage
         loadingRows={pages.rows === undefined ? 5 : undefined}
+        loadingRowClassName="h-[3.5rem]"
         toolbar={
           <>
             <Input

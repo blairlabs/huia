@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
 import { Row, Stack } from "@/components/layout";
 import { IconText } from "@/components/icon-text";
+import { PageLoading } from "@/components/page-loading";
 import { Text } from "@/components/text";
 import { env } from "@/lib/env";
 import { useToday } from "@/features/organisation/use-today";
 import { EventsTable } from "@/features/events/events-table";
 import { OverviewHero, OverviewHeroEmpty } from "@/features/overview/overview-hero";
-import { OverviewSkeleton } from "@/features/overview/overview-skeleton";
 import { nextUpEvent } from "@/features/overview/overview-events";
 import { fillRegistrationDays } from "@/features/overview/registration-series";
 
@@ -24,21 +24,19 @@ export function OverviewPage({
 }) {
   const today = useToday(org.timeZone);
 
-  const { data: workingSet } = useQuery(
-    convexQuery(api.events.queries.workingSetForOrg, { orgId: org._id }),
-  );
+  const { data: workingSet } = useQuery(convexQuery(api.events.queries.workingSetForOrg, {}));
 
   const { data: dailyRows } = useQuery({
-    ...convexQuery(api.analytics.dailyRegistrationsForOrg, { orgId: org._id, today }),
+    ...convexQuery(api.analytics.dailyRegistrationsForOrg, { today }),
     placeholderData: keepPreviousData,
   });
 
-  if (!workingSet || !dailyRows) return <OverviewSkeleton />;
+  if (!workingSet || !dailyRows) return <PageLoading label="Loading overview" />;
 
   const { events, hasEvents } = workingSet;
 
   return (
-    <Stack gap={6} className="animate-fade-in">
+    <Stack gap={6}>
       <Row className="items-start justify-between">
         <Text variant="title">{org.name}</Text>
         <Button

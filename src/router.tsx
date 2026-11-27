@@ -3,6 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { ConvexQueryClient } from "@convex-dev/react-query";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { convex } from "@/lib/convex";
+import { preloadRouteComponents } from "@/lib/preload-route-components";
 import type { RouterContext } from "@/lib/router-context";
 import type { PublicCover } from "@/components/public/public-cover-styles";
 import { routeTree } from "@/routeTree.gen";
@@ -25,7 +26,7 @@ export function getRouter() {
 
   const router = createTanStackRouter({
     routeTree,
-    context: { queryClient, adminEventLoads: {} } satisfies RouterContext,
+    context: { queryClient, dashboardLoads: {} } satisfies RouterContext,
     notFoundMode: "root",
     scrollRestoration: true,
     defaultPreload: "intent",
@@ -33,6 +34,10 @@ export function getRouter() {
   });
 
   setupRouterSsrQueryIntegration({ router, queryClient });
+
+  if (typeof window !== "undefined") {
+    preloadRouteComponents(router, window.location.pathname);
+  }
 
   return router;
 }

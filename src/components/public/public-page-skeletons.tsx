@@ -28,7 +28,7 @@ function CenteredCardSkeleton({
   children: ReactNode;
 }) {
   return (
-    <>
+    <div className="delayed-reveal">
       <Container size="6xl" className="relative pb-0">
         <div className={breadcrumbPillClassName}>
           <PublicBreadcrumbSkeleton className="items-center" />
@@ -46,7 +46,7 @@ function CenteredCardSkeleton({
           {actions}
         </Stack>
       </Container>
-    </>
+    </div>
   );
 }
 

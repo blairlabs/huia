@@ -4,14 +4,29 @@ import { convexQuery } from "@convex-dev/react-query";
 import { CalendarIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Row, Stack } from "@/components/layout";
+import { PageLoading } from "@/components/page-loading";
+import { RouteErrorScreen } from "@/components/route-error";
 import { Text } from "@/components/text";
 import { EventsTable } from "@/features/events/events-table";
-import { EventsListSkeleton } from "@/features/events/events-list-skeleton";
 import { CreateEventDialog } from "@/features/events/create-event-dialog";
+import { organisationQuery } from "@/lib/convex-queries";
+import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 import { EmptyState } from "@/components/empty-state";
 
 export const Route = createFileRoute("/dashboard/events/")({
+  codeSplitGroupings: [["component"]],
+  loader: {
+    staleReloadMode: "blocking",
+    handler: (args) =>
+      loadDashboardRoute(args, async ({ query }) => {
+        await Promise.all([
+          query(organisationQuery()),
+          query(convexQuery(api.events.queries.listForOrg, {})),
+        ]);
+      }),
+  },
+  errorComponent: RouteErrorScreen,
   component: EventsList,
 });
 
@@ -20,14 +35,12 @@ function EventsList() {
   const canManageEvents = can("events:manage");
   const openToCheckIn = !can("analytics:read");
 
-  const { data: events } = useQuery(
-    convexQuery(api.events.queries.listForOrg, org ? { orgId: org._id } : "skip"),
-  );
+  const { data: events } = useQuery(convexQuery(api.events.queries.listForOrg, {}));
 
   const isLoading = org === undefined || events === undefined;
   const isNotFound = org === null;
 
-  if (isLoading) return <EventsListSkeleton showAction={org === undefined || canManageEvents} />;
+  if (isLoading) return <PageLoading label="Loading events" />;
 
   if (isNotFound) throw notFound();
 

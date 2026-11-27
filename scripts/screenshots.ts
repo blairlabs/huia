@@ -4,8 +4,8 @@ import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { chromium, type Browser, type BrowserContextOptions } from "playwright-core";
-import { seedUsers } from "../convex/dev/seedFixtures.ts";
+import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
+import { seedOrg, seedUsers } from "../convex/dev/seedFixtures.ts";
 import { exitOnError } from "./lib/cli.ts";
 import { ROOT, readConvexTarget } from "./lib/convex.ts";
 import { readSavedPorts } from "./lib/ports.ts";
@@ -19,6 +19,7 @@ type Screenshot = {
   viewport: { width: number; height: number };
   deviceScaleFactor: number;
   outputs: readonly string[];
+  prepare?(page: Page): Promise<void>;
 };
 
 const SCREENSHOTS: readonly Screenshot[] = [
@@ -29,6 +30,7 @@ const SCREENSHOTS: readonly Screenshot[] = [
     viewport: { width: 1440, height: 980 },
     deviceScaleFactor: 2,
     outputs: ["docs/assets/huia-dashboard-dark.png", "site/src/assets/dashboard.png"],
+    prepare: normalizeSeedOrgAvatar,
   },
 ];
 
@@ -37,6 +39,32 @@ const STABLE_ATTEMPTS = 20;
 const STOP_TIMEOUT_MS = 10_000;
 
 type DevServer = { appUrl: string; stop(): Promise<void> };
+
+async function normalizeSeedOrgAvatar(page: Page): Promise<void> {
+  const avatar = page
+    .locator('[data-sidebar="sidebar"]')
+    .getByRole("link", { name: seedOrg.name, exact: true })
+    .locator('[data-slot="avatar-fallback"] canvas');
+
+  await avatar.waitFor({ state: "visible", timeout: 10_000 }).catch((cause: unknown) => {
+    throw new Error(`Could not find the ${seedOrg.name} sidebar fallback avatar for capture.`, {
+      cause,
+    });
+  });
+
+  await avatar.evaluate((canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement))
+      throw new TypeError("Expected a fallback avatar canvas.");
+
+    const context = canvas.getContext("2d");
+
+    if (!context) throw new Error("Could not clear the fallback avatar canvas for capture.");
+
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    canvas.style.background =
+      "radial-gradient(circle at 34% 28%, #67e8f9, #0e7490 44%, #082f49 70%, #070d15 96%)";
+  });
+}
 
 async function answers(url: string): Promise<boolean> {
   try {
@@ -162,6 +190,8 @@ async function capture(
       performance.now = () => 0;
       document.documentElement.setAttribute("class", document.documentElement.className);
     });
+
+    await shot.prepare?.(page);
 
     let previous: Buffer | undefined;
 

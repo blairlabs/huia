@@ -49,7 +49,7 @@ export function PublicBreadcrumb({
             render={<Link to="/" />}
             className="inline-flex min-w-0 items-center gap-2 leading-none"
           >
-            <EntityAvatar seed={org.name} name={org.name} src={org.iconUrl} size={20} />
+            <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} size={20} />
             <span className="truncate">{org.name}</span>
           </BreadcrumbLink>
         </BreadcrumbItem>

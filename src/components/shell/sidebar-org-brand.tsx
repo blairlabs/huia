@@ -32,7 +32,7 @@ export function SidebarOrgBrand() {
       <SidebarMenuItem>
         <Link to={homePath}>
           <SidebarMenuButton size="lg">
-            <EntityAvatar seed={org.name} name={org.name} src={org.iconUrl} />
+            <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} />
             <span className="flex-1 truncate text-left text-sm font-medium">{org.name}</span>
           </SidebarMenuButton>
         </Link>

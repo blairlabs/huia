@@ -77,7 +77,7 @@ export function OrganizationFollow({
   return (
     <Stack gap={3} className={className}>
       <Row gap={3} className="min-w-0">
-        <EntityAvatar seed={org.name} name={org.name} src={org.iconUrl} size={36} />
+        <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} size={36} />
         <Stack gap={0} className="min-w-0">
           <Text variant="caption" as="span">
             {title}

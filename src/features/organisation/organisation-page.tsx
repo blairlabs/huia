@@ -212,7 +212,7 @@ function OrgPageContent({
           <Stack gap={3}>
             <div className="-mt-11 w-fit rounded-full bg-background ring-4 ring-background">
               <EntityAvatar
-                seed={page.org.name}
+                seed={page.org._id}
                 name={page.org.name}
                 src={page.org.iconUrl}
                 size={88}

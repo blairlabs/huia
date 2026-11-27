@@ -28,7 +28,7 @@ import { deriveCheckoutState, discountUseToConsume } from "@/convex/checkouts/st
 import { holdSeat } from "@/convex/checkouts/seatHold";
 import { stripePaymentDashboardUrl } from "@/convex/checkouts/stripeDashboard";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
-import { isAcceptingRegistrations } from "@/shared/event-status";
+import { isOpenStatus } from "@/shared/event-status";
 import { checkoutHoldsSeat, isCheckoutAttemptKey } from "@/shared/checkout-attempt";
 import {
   findConflictingRegistration,
@@ -179,7 +179,7 @@ async function loadCheckoutDraft(
 ): Promise<CheckoutDraft> {
   const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
-  if (!isAcceptingRegistrations(event.status)) {
+  if (!isOpenStatus(event.status)) {
     throw new ConvexError("Registration is closed for this event");
   }
 

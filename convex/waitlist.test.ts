@@ -314,7 +314,7 @@ test("queueNotificationBatch skips an already-notified entry without rewriting i
 
   const seeded = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
 
     const notifiedId = await ctx.db.insert("waitlistEntries", {
       eventId: event._id,
@@ -358,7 +358,7 @@ test("queueNotificationBatch reaches an idle entry behind a full batch of notifi
 
   const seeded = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
 
     for (let index = 0; index < NOTIFICATION_BATCH_LIMIT; index += 1) {
       await ctx.db.insert("waitlistEntries", {
@@ -398,7 +398,7 @@ test("queueNotificationBatch retries a failed entry and clears its error", async
 
   const seeded = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
 
     const entryId = await ctx.db.insert("waitlistEntries", {
       eventId: event._id,
@@ -486,7 +486,7 @@ async function seedFullEvent(
   return await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
     const { user } = await insertAdmin(ctx, org._id);
-    const event = await insertEvent(ctx, { orgId: org._id, status: "accepting", capacity: 1 });
+    const event = await insertEvent(ctx, { orgId: org._id, status: "open", capacity: 1 });
     const { registration } = await insertRegistration(ctx, { event });
 
     const entryId = await ctx.db.insert("waitlistEntries", {
@@ -512,7 +512,7 @@ async function scheduledArgs(t: TestConvexApp, functionName: string) {
   );
 }
 
-test("join adds a person to the Waitlist of an accepting Event that is Full", async () => {
+test("join adds a person to the Waitlist of an open Event that is Full", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const { event } = await seedFullEvent(t);
@@ -529,7 +529,7 @@ test("join adds a person to the Waitlist of an accepting Event that is Full", as
   expect(updated?.waitlistCount).toBe(2);
 });
 
-test("join turns a person away when an accepting Event has a free spot", async () => {
+test("join turns a person away when an open Event has a free spot", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
 
@@ -537,7 +537,7 @@ test("join turns a person away when an accepting Event has a free spot", async (
     async (ctx) =>
       await insertEvent(ctx, {
         orgId: (await insertOrganization(ctx))._id,
-        status: "accepting",
+        status: "open",
         capacity: 1,
       }),
   );
@@ -624,7 +624,7 @@ test("releasing a Seat hold on a Full Event emails its Waitlist that a spot open
 
   const event = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
-    const seeded = await insertEvent(ctx, { orgId: org._id, status: "accepting", capacity: 1 });
+    const seeded = await insertEvent(ctx, { orgId: org._id, status: "open", capacity: 1 });
 
     await ctx.db.insert("waitlistEntries", {
       eventId: seeded._id,
@@ -672,7 +672,7 @@ test("opening registrations on a Full Event leaves its Waitlist waiting", async 
   await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "closed" }));
   await t
     .withIdentity(identity)
-    .mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "accepting" });
+    .mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "open" });
 
   expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([]);
 });

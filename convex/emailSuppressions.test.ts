@@ -369,7 +369,7 @@ test("the dev mailbox can simulate a permanent bounce that suppresses the addres
 async function insertQueuedWaitlistEntry(t: TestConvexApp, name: string, email: string) {
   return await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: organization._id, status: "accepting" });
+    const event = await insertEvent(ctx, { orgId: organization._id, status: "open" });
 
     return await ctx.db.insert("waitlistEntries", {
       eventId: event._id,

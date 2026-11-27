@@ -69,7 +69,7 @@ async function eventChildren(t: TestApp, eventId: Id<"events">) {
 async function seedOriginal(t: TestApp) {
   return await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: organization._id, status: "accepting" });
+    const event = await insertEvent(ctx, { orgId: organization._id, status: "open" });
     const { user, membership } = await insertAdmin(ctx, organization._id);
     const { registration, ticket } = await insertRegistration(ctx, { event });
 

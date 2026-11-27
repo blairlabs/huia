@@ -365,9 +365,7 @@ export function EventLifecycleSettings({ event, isAdmin }: { event: EventDoc; is
   const lifecycle = deriveEventLifecycle(event.status);
 
   const statusDescription =
-    event.status === "waitlist"
-      ? "Waitlist events can only move to accepting registrations."
-      : undefined;
+    event.status === "waitlist" ? "Waitlist events can only move to Open." : undefined;
 
   return (
     <SettingsPage

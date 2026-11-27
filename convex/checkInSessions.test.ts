@@ -36,7 +36,7 @@ async function setUpMultiSession() {
     const org = await insertOrganization(ctx);
     const admin = await insertAdmin(ctx, org._id);
     const helper = await insertHelper(ctx, org._id);
-    const event = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
 
     return { org, admin, helper, event };
   });

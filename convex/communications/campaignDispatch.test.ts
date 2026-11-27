@@ -307,7 +307,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
   const fixture = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
     const { user } = await insertAdmin(ctx, org._id);
-    const activeEvent = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+    const activeEvent = await insertEvent(ctx, { orgId: org._id, status: "open" });
     const draftEvent = await insertEvent(ctx, { orgId: org._id, status: "draft" });
 
     await ctx.db.patch("organizations", org._id, { accentColor: "#0e7490" });
@@ -463,7 +463,7 @@ test("sendTest delivers a branded test email to the admin without writing campai
 
     const event = await insertEvent(ctx, {
       orgId: org._id,
-      status: "accepting",
+      status: "open",
     });
 
     await ctx.db.patch("events", event._id, { contactEmail: "team@huia.test" });

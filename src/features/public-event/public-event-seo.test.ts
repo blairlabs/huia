@@ -14,7 +14,7 @@ function publicEvent(event: Partial<PublicEventSeoInput["event"]> = {}): PublicE
     event: {
       slug: "quiz-night",
       name: "Quiz Night",
-      status: "accepting",
+      status: "open",
       ticketPriceCents: 1500,
       spotsRemaining: null,
       imageUrl: "https://cdn.example/banner.jpg",
@@ -97,7 +97,7 @@ describe("eventJsonLd", () => {
 
   it.each([
     ["waitlist", null, "https://schema.org/PreOrder"],
-    ["accepting", 0, "https://schema.org/SoldOut"],
+    ["open", 0, "https://schema.org/SoldOut"],
     ["closed", null, "https://schema.org/SoldOut"],
   ] as const)("maps a %s Event with %s spots to %s", (status, spotsRemaining, availability) => {
     expect(eventJsonLd(APP_URL, publicEvent({ status, spotsRemaining }), "")).toMatchObject({

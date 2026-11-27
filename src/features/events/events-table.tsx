@@ -56,7 +56,7 @@ function CapacityCell({ event }: { event: EventsTableEvent }) {
 }
 
 function StatusCell({ event, size }: { event: EventsTableEvent; size?: "sm" }) {
-  if (event.status === "accepting" && isEventFull(event)) {
+  if (event.status === "open" && isEventFull(event)) {
     return (
       <Badge variant="info" size={size}>
         Full

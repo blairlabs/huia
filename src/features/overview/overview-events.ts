@@ -8,5 +8,5 @@ export type OverviewEvent = FunctionReturnType<
 export function nextUpEvent<Event extends Pick<OverviewEvent, "status">>(
   events: ReadonlyArray<Event>,
 ): Event | null {
-  return events.find((event) => event.status === "accepting" || event.status === "closed") ?? null;
+  return events.find((event) => event.status === "open" || event.status === "closed") ?? null;
 }

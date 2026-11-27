@@ -45,7 +45,7 @@ export const setStatus = memberMutation({
 
     if (!updated) return;
 
-    if (transition.to === "accepting") {
+    if (transition.to === "open") {
       await queueWaitlistEmails(ctx, updated, "registration-opened");
     }
 
@@ -58,7 +58,7 @@ export const setStatus = memberMutation({
       });
     }
 
-    if (transition.to === "accepting") {
+    if (transition.to === "open") {
       await scheduleEventNotification(ctx, {
         orgId: updated.orgId,
         kind: "event.registration_opened",
@@ -68,7 +68,7 @@ export const setStatus = memberMutation({
       });
     }
 
-    if (transition.event === "publish-to-waitlist" || transition.event === "publish-accepting") {
+    if (transition.event === "publish-to-waitlist" || transition.event === "publish-open") {
       await scheduleEventNotification(ctx, {
         orgId: updated.orgId,
         kind: "event.published",

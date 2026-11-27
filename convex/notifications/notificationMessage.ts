@@ -223,7 +223,7 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       break;
     case "event.closed":
       title = "Registration closed";
-      summary = "The event is no longer accepting registrations.";
+      summary = "The event is no longer open.";
       break;
     case "event.full":
       title = "Event full";

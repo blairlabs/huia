@@ -7,8 +7,8 @@ export function eventStatusLabel(status: EventStatus): string {
       return "Draft";
     case "waitlist":
       return "Waitlist";
-    case "accepting":
-      return "Accepting registrations";
+    case "open":
+      return "Open";
     case "closed":
       return "Closed";
   }
@@ -16,7 +16,7 @@ export function eventStatusLabel(status: EventStatus): string {
 
 export function eventStatusBadgeVariant(status: EventStatus): BadgeProps["variant"] {
   switch (status) {
-    case "accepting":
+    case "open":
       return "success";
     case "waitlist":
       return "warning";

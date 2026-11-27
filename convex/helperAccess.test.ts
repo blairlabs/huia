@@ -21,7 +21,7 @@ async function setUpHelperScenario() {
     const org = await insertOrganization(ctx);
     const admin = await insertAdmin(ctx, org._id);
     const helper = await insertHelper(ctx, org._id);
-    const publicEvent = await insertEvent(ctx, { orgId: org._id, status: "accepting" });
+    const publicEvent = await insertEvent(ctx, { orgId: org._id, status: "open" });
     const closedEvent = await insertEvent(ctx, { orgId: org._id, status: "closed" });
     const draftEvent = await insertEvent(ctx, { orgId: org._id, status: "draft" });
     await ctx.db.patch("events", draftEvent._id, { previewToken: "secret-draft-token" });

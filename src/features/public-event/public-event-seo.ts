@@ -13,8 +13,8 @@ import { zonedWallClockToInstant } from "@/shared/time-zone";
 const OFFER_AVAILABILITY: Record<PublicEventAvailability["kind"], string | null> = {
   preview: null,
   "waitlist-open": "https://schema.org/PreOrder",
-  "accepting-available": "https://schema.org/InStock",
-  "accepting-full": "https://schema.org/SoldOut",
+  "open-available": "https://schema.org/InStock",
+  "open-full": "https://schema.org/SoldOut",
   closed: "https://schema.org/SoldOut",
 };
 

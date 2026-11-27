@@ -190,7 +190,7 @@ test("organisation links reject mismatched platforms without changing saved link
   const { identity } = await seedOrgWithAdmin(t);
   await expect(
     t.withIdentity(identity).mutation(api.organizations.saveOrganizationLink, {
-      link: { id: "bad", platform: "x", url: "https://instagram.com/uoacys" },
+      link: { id: "bad", platform: "x", url: "https://instagram.com/example.collective" },
     }),
   ).rejects.toThrow("X link must be on x.com or twitter.com");
   expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([]);

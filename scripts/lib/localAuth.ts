@@ -32,7 +32,6 @@ type SeedAccount = {
   email: string;
   givenName: string;
   familyName: string;
-  picturePath?: string;
 };
 
 function splitName(name: string | undefined, email: string): [string, string] {
@@ -55,7 +54,6 @@ function accountForUser(user: LocalUser): SeedAccount {
     email: user.email,
     givenName,
     familyName,
-    picturePath: `/avatars/${encodeURIComponent(user.subject)}`,
   };
 }
 
@@ -112,7 +110,6 @@ function buildSeed(local: LocalAuthState | undefined) {
         email: user.email,
         givenName,
         familyName,
-        picturePath: `/avatars/${encodeURIComponent(user.subject)}`,
       });
     }
   }

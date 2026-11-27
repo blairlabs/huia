@@ -29,13 +29,13 @@ test("the OIDC names win over the Authentik names", () => {
   vi.stubEnv("OIDC_ISSUER", "https://sso.example.com/");
   vi.stubEnv("OIDC_CLIENT_ID", "huia");
   vi.stubEnv("OIDC_CLIENT_SECRET", "secret");
-  vi.stubEnv("OIDC_NAME", "UOACYS");
+  vi.stubEnv("OIDC_NAME", "Example SSO");
 
   expect(findOidcProvider()).toEqual({
     issuer: "https://sso.example.com/",
     clientId: "huia",
     clientSecret: "secret",
-    name: "UOACYS",
+    name: "Example SSO",
   });
 });
 

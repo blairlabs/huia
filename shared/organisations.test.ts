@@ -8,29 +8,29 @@ function check(field: "website" | "instagram" | "x" | "linkedin", value: string)
 }
 
 test("a platform link accepts the platform's domain and its subdomains", () => {
-  expect(check("instagram", "https://instagram.com/uoacys")).toEqual({
-    value: "https://instagram.com/uoacys",
+  expect(check("instagram", "https://instagram.com/example.collective")).toEqual({
+    value: "https://instagram.com/example.collective",
   });
-  expect(check("linkedin", "https://nz.linkedin.com/company/uoacys")).toEqual({
-    value: "https://nz.linkedin.com/company/uoacys",
+  expect(check("linkedin", "https://nz.linkedin.com/company/example.collective")).toEqual({
+    value: "https://nz.linkedin.com/company/example.collective",
   });
-  expect(check("x", "https://twitter.com/uoacys")).toEqual({
-    value: "https://twitter.com/uoacys",
+  expect(check("x", "https://twitter.com/example.collective")).toEqual({
+    value: "https://twitter.com/example.collective",
   });
 });
 
 test("a platform link rejects lookalike domains", () => {
-  expect(check("instagram", "https://notinstagram.com/uoacys")).toEqual({
+  expect(check("instagram", "https://notinstagram.com/example.collective")).toEqual({
     error: "Instagram link must be on instagram.com",
   });
-  expect(check("instagram", "https://instagram.com.example.net/uoacys")).toEqual({
+  expect(check("instagram", "https://instagram.com.example.net/example.collective")).toEqual({
     error: "Instagram link must be on instagram.com",
   });
 });
 
 test("a website link accepts any https domain but not http", () => {
-  expect(check("website", "https://uoacys.nz")).toEqual({ value: "https://uoacys.nz/" });
-  expect(check("website", "http://uoacys.nz")).toEqual({
+  expect(check("website", "https://example.org")).toEqual({ value: "https://example.org/" });
+  expect(check("website", "http://example.org")).toEqual({
     error: "Website link must start with https://",
   });
 });

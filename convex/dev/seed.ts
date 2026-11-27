@@ -29,8 +29,11 @@ import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { personSchema } from "@/shared/person";
 import { slugify } from "@/convex/lib/slug";
 import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
+import { createCheckInSessionId } from "@/shared/check-in-sessions";
+import type { DisputeStatus } from "@/shared/payment-disputes";
+import type { NotificationEventType } from "@/shared/notification-events";
 import schema from "@/convex/schema";
-import { personIndexFields } from "@/convex/lib/tablePages";
+import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -45,7 +48,6 @@ const SEED_MARKER = "dataset";
 const STATE_LIMIT = 1000;
 
 const IMAGE_SIZES = {
-  icon: [256, 256],
   logo: [800, 200],
   cover: [960, 540],
 } as const;
@@ -69,10 +71,7 @@ function richText(paragraphs: readonly string[]) {
 }
 
 function imageSpecs(): { key: string; image: SeedImage; size: readonly [number, number] }[] {
-  const orgImages = [
-    { key: "org-icon", image: seedOrg.icon, size: IMAGE_SIZES.icon },
-    { key: "org-logo", image: seedOrg.logo, size: IMAGE_SIZES.logo },
-  ];
+  const orgImages = [{ key: "org-logo", image: seedOrg.logo, size: IMAGE_SIZES.logo }];
 
   const eventImages = seedEvents.flatMap((event) =>
     event.cover ? [{ key: `event-${event.key}`, image: event.cover, size: IMAGE_SIZES.cover }] : [],
@@ -186,7 +185,6 @@ async function applyBranding(ctx: MutationCtx, org: Id<"organizations">, images:
     accentColor: normalizeHexColor(seedOrg.accentColor),
     publicDescription: richText([seedOrg.publicDescription]),
     links: seedOrg.links,
-    iconStorageId: images["org-icon"],
     logoStorageId: images["org-logo"],
     updatedAt: Date.now(),
   });
@@ -218,16 +216,73 @@ async function insertFields(ctx: MutationCtx, eventId: Id<"events">, fixture: Se
 
 type SeededRegistration = { registrationId: Id<"registrations">; email: string };
 
+type SeededDispute = {
+  checkoutId: Id<"checkoutSessions">;
+  stripePaymentIntentId: string;
+  status: DisputeStatus;
+  amountCents: number;
+};
+
+function discountedPrice(priceCents: number, code: Doc<"discountCodes"> | undefined): number {
+  if (!code) return priceCents;
+
+  if (code.type === "free") return 0;
+
+  if (code.type === "percent") return Math.round(priceCents * (1 - code.value / 100));
+
+  return Math.max(0, priceCents - code.value);
+}
+
+async function insertPaidCheckout(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  registrationId: Id<"registrations">,
+  person: { name: string; email: string; fieldValues: Doc<"registrations">["fieldValues"] },
+  code: Doc<"discountCodes"> | undefined,
+): Promise<{
+  checkoutId: Id<"checkoutSessions">;
+  stripePaymentIntentId: string;
+  amountCents: number;
+}> {
+  const now = Date.now();
+  const amountCents = discountedPrice(event.ticketPriceCents, code);
+  const stripePaymentIntentId = `pi_seed_${registrationId}`;
+
+  const checkoutId = await ctx.db.insert("checkoutSessions", {
+    eventId: event._id,
+    attendeeName: person.name,
+    attendeeEmail: person.email,
+    searchText: personSearchText(person.name, person.email),
+    fieldValues: person.fieldValues,
+    discount: code
+      ? { codeId: code._id, code: code.code, amountCents: event.ticketPriceCents - amountCents }
+      : undefined,
+    amountCents,
+    status: "completed",
+    detail: { kind: "completed", registrationId, completedAt: now, ticketHandoffOpen: false },
+    stripeSessionId: `cs_seed_${registrationId}`,
+    stripePaymentIntentId,
+    submissionKey: `seed-${registrationId}`,
+    stripeExpiresAt: Math.floor(now / 1000),
+    expiresAt: now,
+    updatedAt: now,
+  });
+
+  return { checkoutId, stripePaymentIntentId, amountCents };
+}
+
 async function insertRegistrations(
   ctx: MutationCtx,
   event: Doc<"events">,
   fields: Doc<"participantFields">[],
   fixture: SeedEvent,
   organiser: Doc<"memberships">,
-): Promise<SeededRegistration[]> {
+  codes: Map<string, Doc<"discountCodes">>,
+): Promise<{ registrations: SeededRegistration[]; disputes: SeededDispute[] }> {
   const fieldIdByKey = new Map(fields.map((field) => [field.key, field._id]));
   const seeded: SeededRegistration[] = [];
-  const checkIns: { registrationId: Id<"registrations">; at: number }[] = [];
+  const disputes: SeededDispute[] = [];
+  const checkIns: { registrationId: Id<"registrations">; sessionId: string; at: number }[] = [];
 
   for (const registration of fixture.registrations ?? []) {
     const { name, email } = parseOrThrow(personSchema, registration);
@@ -255,10 +310,35 @@ async function insertRegistrations(
     await incrementFieldAnswerCountsFromValues(ctx, fieldValues);
     seeded.push({ registrationId, email });
 
-    if (registration.checkedInAtMinute !== undefined && event.startDate !== undefined) {
+    if (event.ticketPriceCents > 0) {
+      const code = registration.discountCode ? codes.get(registration.discountCode) : undefined;
+
+      if (registration.discountCode && !code) {
+        throw new ConvexError(`Seed discount code ${registration.discountCode} missing`);
+      }
+
+      const checkout = await insertPaidCheckout(
+        ctx,
+        event,
+        registrationId,
+        { name, email, fieldValues },
+        code,
+      );
+
+      if (registration.dispute) disputes.push({ ...checkout, status: registration.dispute });
+    }
+
+    for (const { session, minute } of registration.checkIns ?? []) {
+      const sessionId = event.checkInSessions[session]?.id;
+
+      if (!sessionId || event.startDate === undefined) {
+        throw new ConvexError(`Seed check-in session ${session} missing`);
+      }
+
       checkIns.push({
         registrationId,
-        at: event.startDate + registration.checkedInAtMinute * MINUTE_MS,
+        sessionId,
+        at: event.startDate + session * DAY_MS + minute * MINUTE_MS,
       });
     }
   }
@@ -268,7 +348,7 @@ async function insertRegistrations(
     updatedAt: Date.now(),
   });
 
-  for (const { registrationId, at } of checkIns) {
+  for (const { registrationId, sessionId, at } of checkIns) {
     const ticket = await ctx.db
       .query("tickets")
       .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
@@ -277,10 +357,10 @@ async function insertRegistrations(
     const fresh = await ctx.db.get("events", event._id);
 
     if (!ticket || !fresh) throw new ConvexError("Seed ticket missing");
-    await checkInTicket(ctx, ticket, fresh, organiser._id, { notify: false, now: at });
+    await checkInTicket(ctx, ticket, fresh, organiser._id, { notify: false, now: at, sessionId });
   }
 
-  return seeded;
+  return { registrations: seeded, disputes };
 }
 
 async function insertCampaign(
@@ -351,7 +431,12 @@ async function insertCampaign(
   }
 }
 
-async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, images: ImageIds) {
+async function seedEvent(
+  ctx: MutationCtx,
+  ids: SeededIds,
+  fixture: SeedEvent,
+  images: ImageIds,
+): Promise<SeededDispute[]> {
   const startDate = utcMidnightInDays(fixture.startInDays);
   const durationDays = fixture.durationDays ?? 1;
 
@@ -371,17 +456,46 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
     description: richText(fixture.description),
   });
 
+  const sessions = fixture.checkInSessions?.map((name) => ({
+    id: createCheckInSessionId(),
+    name,
+    checkedInCount: 0,
+  }));
+
   await ctx.db.patch("events", eventId, {
     bannerStorageId: images[`event-${fixture.key}`],
     waitlistConfirmationText: fixture.waitlistConfirmationText,
+    ...(sessions && { checkInSessions: sessions, activeCheckInSessionId: sessions[0].id }),
   });
   const event = await ctx.db.get("events", eventId);
 
   if (!event) throw new ConvexError("Seed event missing");
 
+  const codes = new Map<string, Doc<"discountCodes">>();
+
+  for (const code of fixture.discountCodes ?? []) {
+    const codeId = await ctx.db.insert("discountCodes", {
+      eventId,
+      ...code,
+      updatedAt: Date.now(),
+    });
+
+    const doc = await ctx.db.get("discountCodes", codeId);
+
+    if (doc) codes.set(doc.code, doc);
+  }
+
   const fields = await insertFields(ctx, eventId, fixture);
   const organiser = ids.adminMembership;
-  const registrations = await insertRegistrations(ctx, event, fields, fixture, organiser);
+
+  const { registrations, disputes } = await insertRegistrations(
+    ctx,
+    event,
+    fields,
+    fixture,
+    organiser,
+    codes,
+  );
 
   for (const person of fixture.waitlist ?? []) {
     const { name, email } = parseOrThrow(personSchema, person);
@@ -396,10 +510,6 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
 
   await ctx.db.patch("events", eventId, { waitlistCount: fixture.waitlist?.length ?? 0 });
 
-  for (const code of fixture.discountCodes ?? []) {
-    await ctx.db.insert("discountCodes", { eventId, ...code, updatedAt: Date.now() });
-  }
-
   for (const campaign of fixture.campaigns ?? []) {
     await insertCampaign(ctx, event, fields, registrations, campaign, organiser.userId);
   }
@@ -409,6 +519,47 @@ async function seedEvent(ctx: MutationCtx, ids: SeededIds, fixture: SeedEvent, i
       eventId,
       sponsorLogos: [],
       ...normalizeBadgeConfig(badgeConfigSchema.parse(fixture.badgeTemplate)),
+      updatedAt: Date.now(),
+    });
+  }
+
+  return disputes;
+}
+
+const seedNotifications: {
+  label: string;
+  address: string;
+  enabledEvents: NotificationEventType[];
+  verified: boolean;
+}[] = [
+  {
+    label: "Events inbox",
+    address: "events@wrenfield.example.org",
+    enabledEvents: ["registration.created", "waitlist.joined", "event.full", "campaign.failed"],
+    verified: true,
+  },
+  {
+    label: "Treasurer",
+    address: "treasurer@wrenfield.example.org",
+    enabledEvents: ["payment.received", "payment.disputed", "payment.refund_failed"],
+    verified: true,
+  },
+  {
+    label: "Door helpers",
+    address: "door@wrenfield.example.org",
+    enabledEvents: ["registration.checked_in"],
+    verified: false,
+  },
+];
+
+async function insertNotifications(ctx: MutationCtx, orgId: Id<"organizations">) {
+  for (const { label, address, enabledEvents, verified } of seedNotifications) {
+    await ctx.db.insert("notifications", {
+      orgId,
+      label,
+      enabledEvents,
+      connection: { channel: "email", address },
+      verification: verified ? { kind: "verified", verifiedAt: Date.now() } : { kind: "none" },
       updatedAt: Date.now(),
     });
   }
@@ -443,25 +594,27 @@ export const authAccounts = internalQuery({
 
 export const writeDataset = internalMutation({
   args: { images: v.record(v.string(), v.id("_storage")) },
-  handler: async (ctx, { images }): Promise<{ seeded: boolean }> => {
+  handler: async (ctx, { images }): Promise<{ seeded: boolean; disputes: SeededDispute[] }> => {
     assertLocalDeployment("Dev seed functions only run on a local Convex backend");
 
     if (await hasSeedMarker(ctx)) {
       await Promise.all(Object.values(images).map((id) => ctx.storage.delete(id)));
 
-      return { seeded: false };
+      return { seeded: false, disputes: [] };
     }
 
     const ids = await seedPeople(ctx);
     await applyBranding(ctx, ids.org, images);
+    await insertNotifications(ctx, ids.org);
+    const disputes: SeededDispute[] = [];
 
     for (const event of seedEvents) {
-      await seedEvent(ctx, ids, event, images);
+      disputes.push(...(await seedEvent(ctx, ids, event, images)));
     }
 
     await ctx.db.insert("devSeedState", { key: SEED_MARKER, seededAt: Date.now() });
 
-    return { seeded: true };
+    return { seeded: true, disputes };
   },
 });
 
@@ -478,7 +631,16 @@ export const seed = internalAction({
       images[key] = await ctx.storage.store(new Blob([png], { type: "image/png" }));
     }
 
-    return await ctx.runMutation(internal.dev.seed.writeDataset, { images });
+    const { seeded, disputes } = await ctx.runMutation(internal.dev.seed.writeDataset, { images });
+
+    for (const [index, dispute] of disputes.entries()) {
+      await ctx.runMutation(internal.checkouts.disputes.recordDispute, {
+        ...dispute,
+        stripeDisputeId: `dp_seed_${index + 1}`,
+      });
+    }
+
+    return { seeded };
   },
 });
 

@@ -11,87 +11,53 @@ jobs:
   deploy:
     if: >-
       vars.UOACYS_AUTO_DEPLOY == 'true' &&
-      github.repository == 'blairlabs/huia' &&
-      github.ref == 'refs/heads/main' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.head_branch, 'v') &&
-      github.event.workflow_run.head_repository.full_name == github.repository
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+      !contains(github.event.workflow_run.head_branch, '-')
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 20
     concurrency:
       group: uoacys-production
       cancel-in-progress: false
     environment: uoacys-production
     permissions:
-      actions: read
       contents: read
       id-token: write
-      packages: read
+    env:
+      TAG: ${{ github.event.workflow_run.head_branch }}
+      IMAGE: australia-southeast1-docker.pkg.dev/huia-releases/huia/huia
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
         with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-
-      - name: Verify the publish run and select its exact source
-        id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/resolve-uoacys-release.sh
-
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-        if: steps.release.outputs.sha != ''
-        with:
-          package_json_file: .uoacys-release/package.json
-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        if: steps.release.outputs.sha != ''
         with:
           node-version: 24
           package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --prod --ignore-scripts
 
-      - name: Install the release's locked production dependencies
-        if: steps.release.outputs.sha != ''
-        working-directory: .uoacys-release
-        run: pnpm install --frozen-lockfile --prod --ignore-scripts
+      - name: Deploy Convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.UOACYS_CONVEX_DEPLOY_KEY }}
+        run: pnpm exec convex deploy --typecheck disable --codegen disable --message "$TAG"
 
-      - name: Log in to GHCR
-        if: steps.release.outputs.sha != ''
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Authenticate to Google Cloud
-        if: steps.release.outputs.sha != ''
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: projects/613597211222/locations/global/workloadIdentityPools/github-actions/providers/huia-uoacys-deployer
           service_account: huia-uoacys-deployer@huia-uoacys.iam.gserviceaccount.com
-          project_id: huia-uoacys
-
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-        if: steps.release.outputs.sha != ''
 
-      - name: Bind the release image and check the serving UOACYS service
-        id: target
-        if: steps.release.outputs.sha != ''
-        env:
-          RELEASE_SHA: ${{ steps.release.outputs.sha }}
-          RELEASE_TAG: ${{ steps.release.outputs.tag }}
-        run: bash scripts/deploy-uoacys.sh prepare
+      - name: Deploy Cloud Run
+        run: |
+          digest="$(gcloud artifacts docker images describe "$IMAGE:$TAG" --format='value(image_summary.digest)')"
+          gcloud run deploy huia --image="$IMAGE@$digest" \
+            --project=huia-uoacys --region=australia-southeast1 --quiet
 
-      - name: Deploy Convex, then roll Cloud Run to the release digest
-        if: steps.release.outputs.sha != ''
-        env:
-          RELEASE_SHA: ${{ steps.release.outputs.sha }}
-          RELEASE_TAG: ${{ steps.release.outputs.tag }}
-          RELEASE_DIGEST: ${{ steps.target.outputs.digest }}
-          PLATFORM_DIGEST: ${{ steps.target.outputs.platform_digest }}
-          SERVICE_GENERATION: ${{ steps.target.outputs.generation }}
-          SERVICE_URL: ${{ steps.target.outputs.url }}
-          CONVEX_DEPLOY_KEY: ${{ secrets.UOACYS_CONVEX_DEPLOY_KEY }}
-        run: bash scripts/deploy-uoacys.sh deploy
+      - name: Check health
+        run: |
+          url="$(gcloud run services describe huia \
+            --project=huia-uoacys --region=australia-southeast1 --format='value(status.url)')"
+          curl --fail --silent --show-error --retry 3 "$url/healthz"

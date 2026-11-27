@@ -74,9 +74,7 @@ jobs:
         run: |
           shellcheck --version
           "$RUNNER_TEMP/actionlint" -color
-          shellcheck scripts/setup-worktree.sh scripts/verify-release-commit.sh scripts/*uoacys*.sh .githooks/pre-commit .githooks/commit-msg deploy/install.sh
-      - name: Test UOACYS rollout offline
-        run: bash scripts/test-uoacys-deploy.sh
+          shellcheck scripts/setup-worktree.sh scripts/verify-release-commit.sh .githooks/pre-commit .githooks/commit-msg deploy/install.sh
       - name: Install verified zizmor
         run: |
           curl --fail --silent --show-error --location --max-time 120 \

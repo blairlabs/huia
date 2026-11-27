@@ -8,7 +8,7 @@ import type { DoorListPdfField } from "@/features/door-list/pdf/door-list-docume
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { downloadBlob } from "@/lib/download";
-import { formatDateTimeMinute } from "@/lib/format";
+import { formatDateTimeMinute, formatEventDates } from "@/lib/format";
 import { toastError } from "@/lib/toast";
 import { liveCheckInSessions } from "@/shared/check-in-sessions";
 import { doorListPdfFilename } from "@/shared/door-list";
@@ -65,6 +65,7 @@ export function useDoorListPrint(event: Doc<"events">) {
 
           const blob = await generateDoorListPdfBlob({
             eventName: event.name,
+            eventDates: formatEventDates(event, timeZone),
             generatedAt: formatDateTimeMinute(Date.now(), timeZone),
             sessions: liveCheckInSessions(event.checkInSessions),
             fields,
@@ -82,7 +83,7 @@ export function useDoorListPrint(event: Doc<"events">) {
         }
       });
     },
-    [convex, event._id, event.checkInSessions, event.name, run, timeZone],
+    [convex, event, run, timeZone],
   );
 
   return {

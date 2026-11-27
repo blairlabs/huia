@@ -2,7 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   compareDoorListParticipants,
   doorListAnswerNeedsAppendix,
-  doorListOrientation,
+  doorListColumnWidthsMm,
+  doorListLayout,
   doorListPdfFilename,
   formatDoorListAnswer,
   sortDoorListParticipants,
@@ -44,23 +45,99 @@ describe("sortDoorListParticipants", () => {
   });
 });
 
-describe("doorListOrientation", () => {
-  it("uses portrait for a compact list", () => {
-    expect(doorListOrientation({ sessionCount: 3, includeEmail: true, fieldCount: 1 })).toBe(
-      "portrait",
-    );
+function sessionNames(
+  count: number,
+  name: (index: number) => string = (index) => `Day ${index + 1}`,
+) {
+  return Array.from({ length: count }, (_, index) => name(index));
+}
+
+describe("doorListLayout", () => {
+  it("names sessions in a portrait list when they fit", () => {
+    expect(
+      doorListLayout({
+        sessionNames: ["Friday dinner", "Saturday workshops", "Sunday brunch"],
+        includeEmail: false,
+        fieldCount: 1,
+      }),
+    ).toMatchObject({ orientation: "portrait", sessionHeaders: "names" });
   });
 
-  it("uses landscape when many sessions make the compact list too wide", () => {
-    expect(doorListOrientation({ sessionCount: 20, includeEmail: false, fieldCount: 0 })).toBe(
-      "landscape",
-    );
+  it("names a single session even when its name is long", () => {
+    expect(
+      doorListLayout({
+        sessionNames: ["Whakawhanaungatanga and welcome for everyone arriving on Friday evening"],
+        includeEmail: false,
+        fieldCount: 0,
+      }),
+    ).toMatchObject({ orientation: "portrait", sessionHeaders: "names" });
+  });
+
+  it("turns to landscape to keep session names", () => {
+    expect(
+      doorListLayout({
+        sessionNames: sessionNames(12, (index) => `Workshop ${index + 1}`),
+        includeEmail: false,
+        fieldCount: 0,
+      }),
+    ).toMatchObject({ orientation: "landscape", sessionHeaders: "names" });
+  });
+
+  it("numbers sessions when their names cannot fit", () => {
+    expect(
+      doorListLayout({
+        sessionNames: sessionNames(20, (index) => `Day ${index + 1} morning`),
+        includeEmail: false,
+        fieldCount: 0,
+      }),
+    ).toEqual({ orientation: "landscape", sessionMm: 8, sessionHeaders: "numbers" });
+  });
+
+  it("numbers sessions when a single word is too long for a column", () => {
+    expect(
+      doorListLayout({
+        sessionNames: ["Whakawhanaungatanga", "Lunch", "Close"],
+        includeEmail: false,
+        fieldCount: 0,
+      }),
+    ).toEqual({ orientation: "portrait", sessionMm: 8, sessionHeaders: "numbers" });
   });
 
   it("uses landscape when optional columns make the list too wide", () => {
-    expect(doorListOrientation({ sessionCount: 3, includeEmail: true, fieldCount: 3 })).toBe(
-      "landscape",
-    );
+    expect(
+      doorListLayout({ sessionNames: sessionNames(3), includeEmail: true, fieldCount: 3 }),
+    ).toMatchObject({ orientation: "landscape", sessionHeaders: "names" });
+  });
+});
+
+describe("doorListColumnWidthsMm", () => {
+  it("keeps minimum widths and fills the rest of the page", () => {
+    const layout = { orientation: "landscape", sessionMm: 20, sessionHeaders: "names" } as const;
+
+    const widths = doorListColumnWidthsMm({
+      layout,
+      sessionCount: 3,
+      includeEmail: true,
+      fieldCount: 3,
+    });
+
+    expect(widths.nameMm).toBeGreaterThanOrEqual(45);
+    expect(widths.emailMm).toBeGreaterThanOrEqual(45);
+    expect(widths.fieldMm).toBeGreaterThanOrEqual(30);
+    expect(widths.nameMm + widths.emailMm + widths.fieldMm * 3).toBeCloseTo(277 - 60);
+  });
+
+  it("shrinks every column to fit when the page is too narrow for the minimums", () => {
+    const layout = { orientation: "landscape", sessionMm: 8, sessionHeaders: "numbers" } as const;
+
+    const widths = doorListColumnWidthsMm({
+      layout,
+      sessionCount: 20,
+      includeEmail: true,
+      fieldCount: 2,
+    });
+
+    expect(widths.nameMm + widths.emailMm + widths.fieldMm * 2).toBeCloseTo(277 - 160);
   });
 });
 

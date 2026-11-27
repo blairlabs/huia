@@ -8,11 +8,32 @@ export type DoorListSortableParticipant = {
   attendeeEmail: string;
 };
 
-export type DoorListOrientationInput = {
-  sessionCount: number;
+export type DoorListOrientation = "portrait" | "landscape";
+
+export type DoorListLayoutInput = {
+  sessionNames: string[];
   includeEmail: boolean;
   fieldCount: number;
 };
+
+export type DoorListLayout = {
+  orientation: DoorListOrientation;
+  sessionMm: number;
+  sessionHeaders: "names" | "numbers";
+};
+
+export const DOOR_LIST_PAGE_WIDTH_MM = { portrait: 190, landscape: 277 } as const;
+
+const IDEAL_COLUMN_MM = { name: 55, email: 55, field: 38 } as const;
+const MINIMUM_COLUMN_MM = { name: 45, email: 45, field: 30 } as const;
+const COLUMN_WEIGHT = { name: 1.2, email: 1.4, field: 1.5 } as const;
+const NUMBERED_SESSION_MM = 8;
+const NAMED_SESSION_MIN_MM = 12;
+const NAMED_SESSION_MAX_MM = 26;
+const SESSION_LABEL_MM_PER_CHAR = 1.4;
+const SESSION_LABEL_SINGLE_LINE_CHARS = 12;
+const SESSION_LABEL_MAX_LINES = 3;
+const SESSION_CELL_PADDING_MM = 3;
 
 const doorListGraphemeSegmenter = new Intl.Segmenter(APP_LOCALE, {
   granularity: "grapheme",
@@ -48,14 +69,99 @@ export function sortDoorListParticipants<TParticipant extends DoorListSortablePa
   return participants.toSorted(compareDoorListParticipants);
 }
 
-export function doorListOrientation({
+function columnsMm(
+  widths: { name: number; email: number; field: number },
+  includeEmail: boolean,
+  fieldCount: number,
+): number {
+  return widths.name + (includeEmail ? widths.email : 0) + fieldCount * widths.field;
+}
+
+function graphemeCount(text: string): number {
+  return Array.from(doorListGraphemeSegmenter.segment(text)).length;
+}
+
+function namedSessionMm(sessionNames: string[]): number | null {
+  const labelMm = Math.max(
+    0,
+    ...sessionNames.map((name) => {
+      const longestWord = Math.max(...name.trim().split(/\s+/).map(graphemeCount));
+
+      const nameChars = graphemeCount(name);
+
+      return Math.max(
+        longestWord,
+        Math.min(
+          nameChars,
+          Math.max(SESSION_LABEL_SINGLE_LINE_CHARS, nameChars / SESSION_LABEL_MAX_LINES),
+        ),
+      );
+    }),
+  );
+
+  const widthMm = Math.max(
+    NAMED_SESSION_MIN_MM,
+    labelMm * SESSION_LABEL_MM_PER_CHAR + SESSION_CELL_PADDING_MM,
+  );
+
+  return widthMm <= NAMED_SESSION_MAX_MM ? widthMm : null;
+}
+
+export function doorListLayout({
+  sessionNames,
+  includeEmail,
+  fieldCount,
+}: DoorListLayoutInput): DoorListLayout {
+  const idealColumnsMm = columnsMm(IDEAL_COLUMN_MM, includeEmail, fieldCount);
+  const minimumColumnsMm = columnsMm(MINIMUM_COLUMN_MM, includeEmail, fieldCount);
+
+  const namedMm =
+    namedSessionMm(sessionNames) ?? (sessionNames.length === 1 ? NAMED_SESSION_MAX_MM : null);
+
+  if (namedMm !== null) {
+    const namedSessionsMm = sessionNames.length * namedMm;
+
+    if (idealColumnsMm + namedSessionsMm <= DOOR_LIST_PAGE_WIDTH_MM.portrait) {
+      return { orientation: "portrait", sessionMm: namedMm, sessionHeaders: "names" };
+    }
+
+    if (minimumColumnsMm + namedSessionsMm <= DOOR_LIST_PAGE_WIDTH_MM.landscape) {
+      return { orientation: "landscape", sessionMm: namedMm, sessionHeaders: "names" };
+    }
+  }
+
+  return {
+    orientation:
+      idealColumnsMm + sessionNames.length * NUMBERED_SESSION_MM <= DOOR_LIST_PAGE_WIDTH_MM.portrait
+        ? "portrait"
+        : "landscape",
+    sessionMm: NUMBERED_SESSION_MM,
+    sessionHeaders: "numbers",
+  };
+}
+
+export function doorListColumnWidthsMm({
+  layout,
   sessionCount,
   includeEmail,
   fieldCount,
-}: DoorListOrientationInput): "portrait" | "landscape" {
-  const idealWidthMm = 55 + sessionCount * 8 + (includeEmail ? 55 : 0) + fieldCount * 38;
+}: {
+  layout: DoorListLayout;
+  sessionCount: number;
+  includeEmail: boolean;
+  fieldCount: number;
+}) {
+  const availableMm = DOOR_LIST_PAGE_WIDTH_MM[layout.orientation] - sessionCount * layout.sessionMm;
+  const minimumMm = columnsMm(MINIMUM_COLUMN_MM, includeEmail, fieldCount);
+  const scale = Math.min(1, availableMm / minimumMm);
+  const extraMm = Math.max(0, availableMm - minimumMm);
+  const totalWeight = columnsMm(COLUMN_WEIGHT, includeEmail, fieldCount);
 
-  return idealWidthMm <= 190 ? "portrait" : "landscape";
+  return {
+    nameMm: MINIMUM_COLUMN_MM.name * scale + (extraMm * COLUMN_WEIGHT.name) / totalWeight,
+    emailMm: MINIMUM_COLUMN_MM.email * scale + (extraMm * COLUMN_WEIGHT.email) / totalWeight,
+    fieldMm: MINIMUM_COLUMN_MM.field * scale + (extraMm * COLUMN_WEIGHT.field) / totalWeight,
+  };
 }
 
 export function formatDoorListAnswer(value: ParticipantAnswerValue | undefined): string {
@@ -74,14 +180,16 @@ function doorListCellMaxChars(widthMm: number): number {
   return Math.max(8, Math.floor((widthMm - 3) * 0.55));
 }
 
-export function doorListCellLineCount(text: string, widthMm: number): number {
+function doorListCellLineCount(text: string, widthMm: number): number {
   const maxChars = doorListCellMaxChars(widthMm);
 
   return text.split("\n").reduce((lineCount, line) => {
-    const chars = Array.from(doorListGraphemeSegmenter.segment(line)).length;
-
-    return lineCount + Math.max(1, Math.ceil(chars / maxChars));
+    return lineCount + Math.max(1, Math.ceil(graphemeCount(line) / maxChars));
   }, 0);
+}
+
+export function doorListTextFitsOnOneLine(text: string, widthMm: number): boolean {
+  return doorListCellLineCount(text, widthMm) === 1;
 }
 
 export function doorListAnswerNeedsAppendix(answer: string, widthMm: number): boolean {

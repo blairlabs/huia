@@ -1,11 +1,14 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { Id } from "@/convex/_generated/dataModel";
 import { badgeFontFamiliesPdf } from "@/features/badges/badge-font-css";
+import { TICKET_RESTRICTION_LABELS } from "@/features/tickets/ticket-restriction-labels";
 import { mmToPt } from "@/shared/badge-geometry";
-import { DOOR_LIST_PDF_COLORS } from "@/shared/door-list-pdf-colors";
 import {
+  DOOR_LIST_PAGE_WIDTH_MM,
   doorListAnswerNeedsAppendix,
-  doorListOrientation,
+  doorListColumnWidthsMm,
+  doorListLayout,
+  doorListTextFitsOnOneLine,
   formatDoorListAnswer,
   wrapDoorListCellText,
 } from "@/shared/door-list";
@@ -31,6 +34,7 @@ export type DoorListPdfParticipant = {
 
 export type DoorListPdfDocumentProps = {
   eventName: string;
+  eventDates: string;
   generatedAt: string;
   sessions: DoorListPdfSession[];
   fields: DoorListPdfField[];
@@ -38,53 +42,72 @@ export type DoorListPdfDocumentProps = {
   participants: DoorListPdfParticipant[];
 };
 
-const PAGE_WIDTH_MM = { portrait: 190, landscape: 277 } as const;
+const COLORS = {
+  ink: "#18181b",
+  muted: "#52525b",
+  tableHeader: "#f4f4f5",
+  rowBorder: "#a1a1aa",
+  sessionBorder: "#d4d4d8",
+  warningBackground: "#fff7eb",
+  warningInk: "#bb4d00",
+  errorBackground: "#ffeeef",
+  errorInk: "#c10007",
+} as const;
+
+const NO_BREAKS_INSIDE_WORDS = 10_000;
 const fontFamily = badgeFontFamiliesPdf("Geist");
 
 const styles = StyleSheet.create({
   page: {
+    paddingTop: mmToPt(8),
     paddingHorizontal: mmToPt(10),
     paddingBottom: mmToPt(13),
     fontFamily,
     fontSize: 8,
-    color: DOOR_LIST_PDF_COLORS.ink,
+    color: COLORS.ink,
   },
   pageHeader: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    columnGap: mmToPt(4),
     marginBottom: mmToPt(2),
-  },
-  title: {
-    fontSize: 13,
-    fontWeight: 700,
-    marginBottom: mmToPt(1.5),
   },
   eventName: {
-    fontSize: 10,
-    fontWeight: 600,
-    marginBottom: mmToPt(1),
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: 700,
   },
-  metadata: {
+  participantCount: {
     fontSize: 7,
-    color: DOOR_LIST_PDF_COLORS.muted,
-    marginBottom: mmToPt(1.5),
+    color: COLORS.muted,
   },
-  legend: {
-    fontSize: 6.5,
-    color: DOOR_LIST_PDF_COLORS.muted,
+  sessionKey: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: mmToPt(3),
+    rowGap: mmToPt(0.5),
     marginBottom: mmToPt(2),
+    fontSize: 6.5,
+    color: COLORS.muted,
+  },
+  sessionKeyNumber: {
+    fontWeight: 700,
+    color: COLORS.ink,
   },
   tableHeader: {
     flexDirection: "row",
     borderTopWidth: 0.8,
     borderBottomWidth: 0.8,
-    borderColor: DOOR_LIST_PDF_COLORS.ink,
-    backgroundColor: DOOR_LIST_PDF_COLORS.tableHeader,
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.tableHeader,
     minHeight: mmToPt(7),
     alignItems: "stretch",
   },
   row: {
     flexDirection: "row",
     borderBottomWidth: 0.5,
-    borderColor: DOOR_LIST_PDF_COLORS.rowBorder,
+    borderColor: COLORS.rowBorder,
     minHeight: mmToPt(8),
     alignItems: "stretch",
   },
@@ -94,9 +117,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   sessionCell: {
-    width: mmToPt(8),
     borderLeftWidth: 0.5,
-    borderColor: DOOR_LIST_PDF_COLORS.sessionBorder,
+    borderColor: COLORS.sessionBorder,
     alignItems: "center",
   },
   headerText: {
@@ -104,9 +126,18 @@ const styles = StyleSheet.create({
     fontWeight: 700,
   },
   sessionHeaderText: {
-    fontSize: 7,
+    fontSize: 6.5,
     fontWeight: 700,
     textAlign: "center",
+  },
+  nameInline: {
+    flexDirection: "row",
+    alignItems: "center",
+    columnGap: mmToPt(1.5),
+  },
+  nameStacked: {
+    alignItems: "flex-start",
+    rowGap: mmToPt(0.8),
   },
   nameText: {
     fontSize: 8.5,
@@ -119,32 +150,24 @@ const styles = StyleSheet.create({
     width: mmToPt(4),
     height: mmToPt(4),
     borderWidth: 0.8,
-    borderColor: DOOR_LIST_PDF_COLORS.ink,
+    borderColor: COLORS.ink,
   },
   restrictionBadge: {
-    alignSelf: "flex-start",
-    borderRadius: 2,
-    paddingHorizontal: mmToPt(1),
-    paddingVertical: mmToPt(0.4),
-    marginLeft: mmToPt(1),
-  },
-  nameContent: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
+    borderRadius: 3,
+    paddingHorizontal: 2.5,
+    paddingVertical: 1,
   },
   suspendedBadge: {
-    backgroundColor: DOOR_LIST_PDF_COLORS.suspendedBackground,
-    color: DOOR_LIST_PDF_COLORS.suspendedInk,
+    backgroundColor: COLORS.warningBackground,
+    color: COLORS.warningInk,
   },
   voidBadge: {
-    backgroundColor: DOOR_LIST_PDF_COLORS.voidBackground,
-    color: DOOR_LIST_PDF_COLORS.voidInk,
+    backgroundColor: COLORS.errorBackground,
+    color: COLORS.errorInk,
   },
   restrictionText: {
-    fontSize: 6,
-    fontWeight: 700,
-    textTransform: "uppercase",
+    fontSize: 6.5,
+    fontWeight: 500,
   },
   appendix: {
     marginTop: mmToPt(5),
@@ -158,46 +181,40 @@ const styles = StyleSheet.create({
     marginBottom: mmToPt(3),
   },
   appendixLabel: {
-    fontSize: 8,
-    fontWeight: 700,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: mmToPt(2),
     marginBottom: mmToPt(1),
+    fontSize: 8,
+  },
+  appendixParticipant: {
+    fontWeight: 700,
+  },
+  appendixField: {
+    color: COLORS.muted,
   },
   emptyState: {
     paddingVertical: mmToPt(8),
     textAlign: "center",
-    color: DOOR_LIST_PDF_COLORS.muted,
+    color: COLORS.muted,
   },
-  pageNumber: {
+  pageFooter: {
     position: "absolute",
+    left: mmToPt(10),
     right: mmToPt(10),
     bottom: mmToPt(6),
+    flexDirection: "row",
+    justifyContent: "space-between",
+    columnGap: mmToPt(4),
     fontSize: 7,
-    color: DOOR_LIST_PDF_COLORS.muted,
+    color: COLORS.muted,
+  },
+  footerDetails: {
+    flexDirection: "row",
+    flexShrink: 1,
+    columnGap: mmToPt(4),
   },
 });
-
-type DoorListColumnWidths = { nameMm: number; emailMm: number; fieldMm: number };
-
-function doorListColumnWidthsMm({
-  orientation,
-  sessionCount,
-  includeEmail,
-  fieldCount,
-}: {
-  orientation: "portrait" | "landscape";
-  sessionCount: number;
-  includeEmail: boolean;
-  fieldCount: number;
-}): DoorListColumnWidths {
-  const availableMm = Math.max(30, PAGE_WIDTH_MM[orientation] - sessionCount * 8);
-  const totalWeight = 1.2 + (includeEmail ? 1.4 : 0) + fieldCount * 1.5;
-
-  return {
-    nameMm: (availableMm * 1.2) / totalWeight,
-    emailMm: (availableMm * 1.4) / totalWeight,
-    fieldMm: (availableMm * 1.5) / totalWeight,
-  };
-}
 
 function DoorListRestrictionBadge({
   restriction,
@@ -213,7 +230,35 @@ function DoorListRestrictionBadge({
         restriction.kind === "void" ? styles.voidBadge : styles.suspendedBadge,
       ]}
     >
-      <Text style={styles.restrictionText}>{restriction.kind}</Text>
+      <Text style={styles.restrictionText}>{TICKET_RESTRICTION_LABELS[restriction.kind]}</Text>
+    </View>
+  );
+}
+
+function DoorListNameCell({
+  participant,
+  widthMm,
+}: {
+  participant: DoorListPdfParticipant;
+  widthMm: number;
+}) {
+  const restriction = participant.ticketRestriction;
+
+  const inline =
+    !restriction ||
+    doorListTextFitsOnOneLine(
+      `${participant.attendeeName} ${TICKET_RESTRICTION_LABELS[restriction.kind]}`,
+      widthMm,
+    );
+
+  return (
+    <View style={[styles.cell, { width: mmToPt(widthMm) }]}>
+      <View style={inline ? styles.nameInline : styles.nameStacked}>
+        <Text hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.nameText}>
+          {wrapDoorListCellText(participant.attendeeName, widthMm)}
+        </Text>
+        <DoorListRestrictionBadge restriction={restriction} />
+      </View>
     </View>
   );
 }
@@ -229,18 +274,31 @@ function FlexibleCell({
 }) {
   return (
     <View style={[styles.cell, { width: mmToPt(widthMm) }]}>
-      <Text style={header ? styles.headerText : styles.bodyText}>
+      <Text
+        hyphenationPenalty={NO_BREAKS_INSIDE_WORDS}
+        style={header ? styles.headerText : styles.bodyText}
+      >
         {wrapDoorListCellText(children, widthMm)}
       </Text>
     </View>
   );
 }
 
-function SessionCell({ header, label }: { header?: boolean; label?: string }) {
+function SessionCell({
+  widthMm,
+  header,
+  label,
+}: {
+  widthMm: number;
+  header?: boolean;
+  label?: string;
+}) {
   return (
-    <View style={[styles.cell, styles.sessionCell]}>
+    <View style={[styles.cell, styles.sessionCell, { width: mmToPt(widthMm) }]}>
       {header ? (
-        <Text style={styles.sessionHeaderText}>{label}</Text>
+        <Text hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.sessionHeaderText}>
+          {label}
+        </Text>
       ) : (
         <View style={styles.checkbox} />
       )}
@@ -250,26 +308,27 @@ function SessionCell({ header, label }: { header?: boolean; label?: string }) {
 
 export function DoorListPdfDocument({
   eventName,
+  eventDates,
   generatedAt,
   sessions,
   fields,
   includeEmail,
   participants,
 }: DoorListPdfDocumentProps) {
-  const orientation = doorListOrientation({
-    sessionCount: sessions.length,
+  const layout = doorListLayout({
+    sessionNames: sessions.map((session) => session.name),
     includeEmail,
     fieldCount: fields.length,
   });
 
   const columnWidths = doorListColumnWidthsMm({
-    orientation,
+    layout,
     sessionCount: sessions.length,
     includeEmail,
     fieldCount: fields.length,
   });
 
-  const legend = sessions.map((session, index) => `${index + 1}: ${session.name}`).join(" · ");
+  const numberedSessions = layout.sessionHeaders === "numbers";
   const participantLabel = participants.length === 1 ? "participant" : "participants";
 
   const appendixNotes = participants.flatMap((participant) =>
@@ -293,21 +352,37 @@ export function DoorListPdfDocument({
   }
 
   return (
-    <Document>
-      <Page size="A4" orientation={orientation} style={[styles.page, { paddingTop: mmToPt(10) }]}>
-        <View fixed style={styles.pageHeader}>
-          <Text style={styles.title}>Door list</Text>
-          <Text style={styles.eventName}>{eventName}</Text>
-          <Text style={styles.metadata}>
-            Generated {generatedAt} · {participants.length} {participantLabel}
-          </Text>
-          {legend ? <Text style={styles.legend}>{legend}</Text> : null}
+    <Document title={eventName}>
+      <Page size="A4" orientation={layout.orientation} style={styles.page}>
+        <View fixed>
+          <View style={styles.pageHeader}>
+            <Text hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.eventName}>
+              {eventName}
+            </Text>
+            <Text style={styles.participantCount}>
+              {participants.length} {participantLabel}
+            </Text>
+          </View>
+          {numberedSessions ? (
+            <View style={styles.sessionKey}>
+              {sessions.map((session, index) => (
+                <Text key={session.id}>
+                  <Text style={styles.sessionKeyNumber}>{index + 1}</Text> {session.name}
+                </Text>
+              ))}
+            </View>
+          ) : null}
           <View style={styles.tableHeader}>
             <FlexibleCell header widthMm={columnWidths.nameMm}>
               Name
             </FlexibleCell>
             {sessions.map((session, index) => (
-              <SessionCell key={session.id} header label={String(index + 1)} />
+              <SessionCell
+                key={session.id}
+                header
+                widthMm={layout.sessionMm}
+                label={numberedSessions ? String(index + 1) : session.name}
+              />
             ))}
             {includeEmail ? (
               <FlexibleCell header widthMm={columnWidths.emailMm}>
@@ -327,16 +402,9 @@ export function DoorListPdfDocument({
         ) : (
           participants.map((participant) => (
             <View key={participant._id} style={styles.row} wrap={false}>
-              <View style={[styles.cell, { width: mmToPt(columnWidths.nameMm) }]}>
-                <View style={styles.nameContent}>
-                  <Text style={styles.nameText}>
-                    {wrapDoorListCellText(participant.attendeeName, columnWidths.nameMm)}
-                  </Text>
-                  <DoorListRestrictionBadge restriction={participant.ticketRestriction} />
-                </View>
-              </View>
+              <DoorListNameCell participant={participant} widthMm={columnWidths.nameMm} />
               {sessions.map((session) => (
-                <SessionCell key={session.id} />
+                <SessionCell key={session.id} widthMm={layout.sessionMm} />
               ))}
               {includeEmail ? (
                 <FlexibleCell widthMm={columnWidths.emailMm}>
@@ -357,22 +425,27 @@ export function DoorListPdfDocument({
             <Text style={styles.appendixTitle}>Long answers</Text>
             {appendixNotes.map((note, index) => (
               <View key={note.key} style={styles.appendixItem}>
-                <Text style={styles.appendixLabel}>
-                  {index + 1}. {note.participant.attendeeName} · {note.field.label}
-                </Text>
-                <Text style={styles.bodyText}>
-                  {wrapDoorListCellText(note.answer, PAGE_WIDTH_MM[orientation])}
+                <View style={styles.appendixLabel}>
+                  <Text style={styles.appendixParticipant}>
+                    {index + 1}. {note.participant.attendeeName}
+                  </Text>
+                  <Text style={styles.appendixField}>{note.field.label}</Text>
+                </View>
+                <Text hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.bodyText}>
+                  {wrapDoorListCellText(note.answer, DOOR_LIST_PAGE_WIDTH_MM[layout.orientation])}
                 </Text>
               </View>
             ))}
           </View>
         ) : null}
 
-        <Text
-          fixed
-          style={styles.pageNumber}
-          render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`}
-        />
+        <View fixed style={styles.pageFooter}>
+          <View style={styles.footerDetails}>
+            <Text>{eventDates}</Text>
+            <Text>Generated {generatedAt}</Text>
+          </View>
+          <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
+        </View>
       </Page>
     </Document>
   );

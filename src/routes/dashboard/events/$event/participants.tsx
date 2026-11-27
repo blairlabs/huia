@@ -26,7 +26,10 @@ export const Route = createFileRoute("/dashboard/events/$event/participants")({
       !search.checkIn &&
       !search.sessionCheckIn,
   }),
-  loader: (args) => loadAdminEvent(args, "participants", args.deps.initial),
+  loader: {
+    staleReloadMode: "blocking",
+    handler: (args) => loadAdminEvent(args, "participants", args.deps.initial),
+  },
   errorComponent: RouteErrorScreen,
   component: Participants,
 });

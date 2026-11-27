@@ -12,7 +12,10 @@ export const Route = createFileRoute("/dashboard/events/$event/payments")({
   loaderDeps: ({ search }) => ({
     initial: !search.q?.trim() && search.order !== "asc" && !search.filter,
   }),
-  loader: (args) => loadAdminEvent(args, "payments", args.deps.initial),
+  loader: {
+    staleReloadMode: "blocking",
+    handler: (args) => loadAdminEvent(args, "payments", args.deps.initial),
+  },
   errorComponent: RouteErrorScreen,
   component: Payments,
 });

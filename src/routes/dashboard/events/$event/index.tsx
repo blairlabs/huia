@@ -18,7 +18,10 @@ import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/eve
 
 export const Route = createFileRoute("/dashboard/events/$event/")({
   codeSplitGroupings: [["component"]],
-  loader: (args) => loadAdminEvent(args, "overview"),
+  loader: {
+    staleReloadMode: "blocking",
+    handler: (args) => loadAdminEvent(args, "overview"),
+  },
   errorComponent: RouteErrorScreen,
   component: EventOverview,
 });

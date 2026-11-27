@@ -28,11 +28,11 @@ export async function handleVerificationCodeRequest(
   const proxySecret = requireAuthSecret("AUTH_PROXY_SECRET", true);
   const forwardedIp = request.headers.get(clientIpHeaderName(proxySecret));
 
-  if (forwardedIp === null) return refused("Request Verification codes through the app", 403);
+  if (forwardedIp === null) return refused("Request verification codes through the app", 403);
 
   const body = verificationCodeRequestSchema.safeParse(await request.json().catch(() => null));
 
-  if (!body.success) return refused("Invalid Verification code request");
+  if (!body.success) return refused("Invalid verification code request");
 
   const requester = requesterOf(forwardedIp.trim());
 

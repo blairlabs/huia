@@ -129,7 +129,7 @@ export function EditAccessDialog({
         await grant({ userId: person.user._id, role: parsed.role });
 
         if (currentRole) {
-          toast.success(`Role updated to ${membershipRoleLabel(parsed.role)}`);
+          toast.success(`Role updated to ${membershipRoleLabel(parsed.role).toLowerCase()}`);
         } else {
           toast.success(`${membershipRoleLabel(parsed.role)} access granted`);
         }

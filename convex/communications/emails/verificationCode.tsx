@@ -10,7 +10,7 @@ interface VerificationCodeEmailProps {
 }
 
 export function verificationCodeEmailSubject(code: string, eventName: string): string {
-  return `${code} is your Verification code for ${eventName}`;
+  return `${code} is your verification code for ${eventName}`;
 }
 
 function VerificationCodeEmail({
@@ -23,7 +23,7 @@ function VerificationCodeEmail({
     <EmailLayout
       brand={brand}
       preview={verificationCodeEmailSubject(code, eventName)}
-      heading="Your Verification code"
+      heading="Your verification code"
       footer={
         <FooterText>
           {`You're receiving this because someone entered this address on ${brand.name}'s page for ${eventName}. If it wasn't you, ignore this email.`}

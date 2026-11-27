@@ -28,7 +28,7 @@ let checkedMissingProxySecret = false;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 const MISSING_PROXY_SECRET =
-  "HUIA_AUTH_PROXY_SECRET is not set, so every visitor shares one sign-in rate limit and Convex refuses every Verification code request. Set it to AUTH_PROXY_SECRET from Convex.";
+  "HUIA_AUTH_PROXY_SECRET is not set, so every visitor shares one sign-in rate limit and Convex refuses every verification code request. Set it to AUTH_PROXY_SECRET from Convex.";
 
 function servesPublicOrigin(): boolean {
   return !LOOPBACK_HOSTS.has(new URL(env.VITE_APP_URL).hostname);

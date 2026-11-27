@@ -237,7 +237,7 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       break;
     case "payment.disputed":
       title = "Payment dispute updated";
-      summary = `has a payment dispute: ${facts.dispute ? disputeStatusLabels[facts.dispute.status] : "Update"}.`;
+      summary = `has a payment dispute: ${(facts.dispute ? disputeStatusLabels[facts.dispute.status] : "update").toLowerCase()}.`;
       fields.push(field("Amount", amount, true));
 
       if (facts.dispute) {
@@ -317,14 +317,14 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
     case "membership.granted":
       title = "Access granted";
       summary = facts.role
-        ? `was granted ${membershipRoleLabel(facts.role)} access.`
+        ? `was granted ${membershipRoleLabel(facts.role).toLowerCase()} access.`
         : "was granted access.";
       fields = facts.role ? [field("Role", membershipRoleLabel(facts.role), true)] : [];
       break;
     case "membership.revoked":
       title = "Access revoked";
       summary = facts.role
-        ? `had ${membershipRoleLabel(facts.role)} access revoked.`
+        ? `had ${membershipRoleLabel(facts.role).toLowerCase()} access revoked.`
         : "had access revoked.";
       fields = facts.role ? [field("Role", membershipRoleLabel(facts.role), true)] : [];
       break;

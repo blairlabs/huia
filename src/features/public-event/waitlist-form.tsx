@@ -88,7 +88,7 @@ export function WaitlistForm({
 
         setFormState({ kind: "code", name: parsed.name, ...(await requestCode(parsed.email)) });
       } catch (err) {
-        toastError(err, "Could not send a Verification code");
+        toastError(err, "Could not send a verification code");
       }
     },
   });

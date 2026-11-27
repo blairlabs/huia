@@ -317,6 +317,7 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
             rowsShown: pageRows.length,
             rowsMatched: filteredAndSorted.length,
             rowsTotal: list.total,
+            cappedRows: list.truncated ? list.rows.length : undefined,
             noun: PEOPLE_NOUN,
           }}
           page={{

@@ -399,6 +399,7 @@ export function DiscountCodesDataTable({
           count={{
             rowsShown: table.getFilteredRowModel().rows.length,
             rowsTotal: list.total,
+            cappedRows: list.truncated ? list.rows.length : undefined,
             noun: { singular: "code", plural: "codes" },
           }}
         />

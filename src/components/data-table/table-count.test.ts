@@ -39,4 +39,25 @@ describe("describeTableCount", () => {
   it("stays quiet when the size of the set is unknown", () => {
     expect(describeTableCount({ rowsShown: 50, rowsTotal: null, noun: PEOPLE })).toBeNull();
   });
+
+  it("discloses the cap when a capped list hides the rest of the set", () => {
+    expect(
+      describeTableCount({
+        rowsShown: 50,
+        rowsMatched: 500,
+        rowsTotal: null,
+        cappedRows: 500,
+        noun: PEOPLE,
+      }),
+    ).toBe("Showing the first 500 people");
+    expect(
+      describeTableCount({
+        rowsShown: 12,
+        rowsMatched: 12,
+        rowsTotal: null,
+        cappedRows: 500,
+        noun: PEOPLE,
+      }),
+    ).toBe("Showing 12 of the first 500 people");
+  });
 });

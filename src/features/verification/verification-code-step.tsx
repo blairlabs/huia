@@ -98,7 +98,7 @@ export function VerificationCodeStep({
           </OTPField>
           {error === null ? (
             <FieldDescription>
-              Enter the {VERIFICATION_CODE_LENGTH}-digit Verification code.
+              Enter the {VERIFICATION_CODE_LENGTH}-digit verification code.
             </FieldDescription>
           ) : (
             <FieldError match role="alert">

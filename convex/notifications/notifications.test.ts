@@ -387,6 +387,21 @@ test("a Pushover message carries the dashboard link", () => {
   expect(payload.url_title).toBe("Open dashboard");
 });
 
+test("payment dispute notification summary uses sentence case", () => {
+  const message = buildNotificationMessage({
+    kind: "payment.disputed",
+    person: "Ada Lovelace",
+    amountCents: 2_500,
+    dispute: {
+      status: "needs_response",
+      checkedInAt: null,
+      stripeUrl: "https://dashboard.stripe.com/disputes/dp_123",
+    },
+  });
+
+  expect(message.summary).toBe("has a payment dispute: response needed.");
+});
+
 test("parseDiscordWebhookUrl accepts a real-shaped Discord webhook URL", () => {
   expect(parseDiscordWebhookUrl(`  ${DISCORD_URL}  `)).toBe(DISCORD_URL);
   expect(parseDiscordWebhookUrl(DISCORD_URL.replace("/api/", "/api/v10/"))).toBe(
@@ -1387,7 +1402,7 @@ test("granting and revoking access notifies", async () => {
 
   expect(requests).toHaveLength(1);
   expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Access granted");
-  expect(JSON.parse(requests[0].body).embeds[0].description).toContain("Helper access");
+  expect(JSON.parse(requests[0].body).embeds[0].description).toContain("helper access");
 
   const membership = await t.run(
     async (ctx) =>
@@ -1406,7 +1421,7 @@ test("granting and revoking access notifies", async () => {
 
   expect(requests).toHaveLength(2);
   expect(JSON.parse(requests[1].body).embeds[0].title).toBe("Access revoked");
-  expect(JSON.parse(requests[1].body).embeds[0].description).toContain("Helper access");
+  expect(JSON.parse(requests[1].body).embeds[0].description).toContain("helper access");
 });
 
 test("a scheduled campaign and a finished campaign notify", async () => {

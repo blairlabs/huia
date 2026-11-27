@@ -8,7 +8,10 @@ import {
   renderNotificationTestEmail,
   renderNotificationVerificationEmail,
 } from "@/convex/communications/emails/notification";
-import { renderVerificationCodeEmail } from "@/convex/communications/emails/verificationCode";
+import {
+  renderVerificationCodeEmail,
+  verificationCodeEmailSubject,
+} from "@/convex/communications/emails/verificationCode";
 import { renderWaitlistOpenEmail } from "@/convex/communications/emails/waitlistOpen";
 import {
   emailButtonForeground,
@@ -123,6 +126,10 @@ test("the verification code email carries the branded shell", async () => {
   });
 
   expectSharedShell(html, "#0e7490");
+  expect(verificationCodeEmailSubject("654321", "Test Event")).toBe(
+    "654321 is your verification code for Test Event",
+  );
+  expect(html).toContain("Your verification code");
   expect(html).toContain("654321");
   expect(html).toContain('src="https://cdn.huia.test/logo.png"');
 });

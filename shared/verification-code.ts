@@ -20,9 +20,9 @@ export const verificationCodeSchema = z
 export type VerificationCodeRejection = "no-code" | "expired" | "wrong-code" | "locked-out";
 
 export const VERIFICATION_CODE_REJECTION_MESSAGES: Record<VerificationCodeRejection, string> = {
-  "no-code": "That Verification code has expired or was already used. Send a new code.",
-  expired: "That Verification code has expired. Send a new code.",
-  "wrong-code": "That Verification code is not correct",
+  "no-code": "That verification code has expired or was already used. Send a new code.",
+  expired: "That verification code has expired. Send a new code.",
+  "wrong-code": "That verification code is not correct",
   "locked-out": "Too many incorrect tries. Send a new code.",
 };
 

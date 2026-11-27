@@ -372,7 +372,7 @@ export function RegistrationForm({
       try {
         setStep({ kind: "code", ...(await requestCode(parsed.attendeeEmail)) });
       } catch (err) {
-        toastError(err, "Could not send a Verification code");
+        toastError(err, "Could not send a verification code");
       }
     },
   });

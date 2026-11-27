@@ -149,7 +149,7 @@ export function RegistrationsAreaChart({
       <div
         ref={chartRef}
         aria-hidden="true"
-        className="relative touch-[pan-y_pinch-zoom] select-none"
+        className="relative touch-pan-y touch-pinch-zoom select-none"
         onPointerLeave={(event) => {
           if (event.currentTarget.hasPointerCapture(event.pointerId)) return;
           setHovered(null);

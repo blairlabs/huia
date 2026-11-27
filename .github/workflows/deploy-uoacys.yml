@@ -64,4 +64,4 @@ jobs:
         run: |
           url="$(gcloud run services describe huia \
             --project=huia-uoacys --region=australia-southeast1 --format='value(status.url)')"
-          curl --fail --silent --show-error --retry 3 "$url/healthz"
+          curl --fail --silent --show-error --retry 3 "$url/health"

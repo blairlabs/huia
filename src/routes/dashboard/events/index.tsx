@@ -62,7 +62,7 @@ function EventsList() {
           title="No events yet"
           description={
             canManageEvents
-              ? "Create your first event to get started."
+              ? "Create your first event."
               : "Published events will appear here when they are ready for check-in."
           }
           action={canManageEvents ? <CreateEventDialog compact /> : undefined}

@@ -36,11 +36,7 @@ function Access() {
     <Stack gap={6}>
       <Stack gap={1}>
         <Text variant="title">Access</Text>
-        <Text variant="muted">
-          People who have signed in. Admins manage events, settings, and access; helpers can check
-          participants in and reprint badges at the door. The last admin cannot be demoted or
-          revoked.
-        </Text>
+        <Text variant="muted">People who have signed in.</Text>
       </Stack>
       <AccessTable list={people} currentUserId={currentUser._id} />
     </Stack>

@@ -50,13 +50,7 @@ function ManualLookupEmptyState({ searching }: { searching: boolean }) {
     );
   }
 
-  return (
-    <EmptyState
-      icon={UserSearchIcon}
-      title="Find a participant"
-      description="Search by name or email to find their ticket and check them in."
-    />
-  );
+  return <EmptyState icon={UserSearchIcon} title="Find a participant" />;
 }
 
 function ManualLookupRow({

@@ -39,7 +39,7 @@ export function SingleFieldDialog({
 }: {
   trigger: ReactElement;
   title: ReactNode;
-  description: ReactNode;
+  description?: ReactNode;
   fieldId: string;
   fieldLabel: ReactNode;
   inputProps?: SingleFieldInputProps;
@@ -74,7 +74,7 @@ export function SingleFieldDialog({
       <DialogPopup>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
         <form
           onSubmit={(e) => {

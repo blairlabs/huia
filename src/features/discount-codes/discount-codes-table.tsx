@@ -441,7 +441,6 @@ export function DiscountCodesDataTable({
         <EmptyState
           icon={TicketPercentIcon}
           title="No discount codes yet"
-          description="Add your first code to offer percent, amount, or free ticket discounts at checkout."
           action={
             <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}>
               <PlusIcon />

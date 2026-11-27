@@ -218,7 +218,7 @@ export function OrgLinkSettings({ org, isAdmin }: { org: Org; isAdmin: boolean }
   return (
     <OrgSettingsPage
       title="Links"
-      description="Manage organisation links and policy links shown on public pages."
+      description="Organisation links and policy links shown on public pages."
       isAdmin={isAdmin}
     >
       <OrganizationLinksSection links={org.links} isAdmin={isAdmin} />

@@ -188,7 +188,7 @@ export function OrganizationLinksSection({
   return (
     <SettingsSection
       title="Organisation links"
-      description="Links shown on your public pages, in this order. You can add several for the same platform."
+      description="Links shown on your public pages."
       action={isAdmin ? <AddLinkButton disabled={links.length >= ORGANIZATION_LINK_LIMIT} /> : null}
     >
       {links.length > 0 ? (

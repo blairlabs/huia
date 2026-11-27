@@ -148,9 +148,7 @@ export function OverviewHeroEmpty() {
           <Text variant="title" as="h2">
             No events yet
           </Text>
-          <p className="max-w-sm text-muted-foreground">
-            Create your first event. Its registrations will be charted here.
-          </p>
+          <p className="max-w-sm text-muted-foreground">Create your first event.</p>
         </div>
         <CreateEventDialog />
       </div>

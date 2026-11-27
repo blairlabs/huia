@@ -8,6 +8,7 @@ import { Text } from "@/components/text";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import { FieldHint } from "@/components/ui/field-hint";
 import { Switch } from "@/components/ui/switch";
 import type { CurrentPreview } from "@/components/ui/upload";
 import { ImageSettingRow, ImageThumbnail } from "@/components/settings/image-setting-row";
@@ -286,7 +287,11 @@ export function EventGeneralSettings({
           <SettingsGroup tone="destructive">
             <SettingsRow
               label="Delete event"
-              description="Permanently deletes the event and all of its registrations."
+              hint={
+                <FieldHint tone="warning" label="Warning about deleting the event">
+                  Permanently deletes the event and all of its registrations.
+                </FieldHint>
+              }
               control="compact"
             >
               <DeleteEventDialog eventId={eventId} onDeleted={onDeleted}>
@@ -379,11 +384,7 @@ export function EventLifecycleSettings({ event, isAdmin }: { event: EventDoc; is
             <EventStatusControl key={event.status} event={event} isAdmin={isAdmin} />
           </SettingsRow>
           {isAdmin && lifecycle.previewLinkAvailable ? (
-            <SettingsRow
-              label="Preview link"
-              description="Share this link with anyone who needs to see the draft before it goes live. Publishing the event turns it off."
-              control="block"
-            >
+            <SettingsRow label="Preview link" control="block">
               <EventPreviewLink
                 eventId={event._id}
                 eventSlug={event.slug}
@@ -477,12 +478,7 @@ export function EventWaitlistSettings({ event }: { event: EventDoc }) {
     >
       <SettingsSection title="Confirmation">
         <SettingsGroup>
-          <SettingsRow
-            label="Confirmation text"
-            htmlFor="waitlist-confirmation"
-            description="Shown after someone joins the waitlist. Leave blank for the default message."
-            control="block"
-          >
+          <SettingsRow label="Confirmation text" htmlFor="waitlist-confirmation" control="block">
             <AutoSaveTextarea
               id="waitlist-confirmation"
               rows={4}
@@ -539,7 +535,12 @@ function RegistrationLimitsSection({ event }: { event: EventDoc }) {
         <SettingsRow
           label="Limit capacity"
           htmlFor="limit-capacity"
-          description="A paid checkout in progress holds a spot until it's paid or expires (about 35 minutes)."
+          hint={
+            <FieldHint tone="warning" label="Warning about seat holds">
+              A paid checkout in progress holds a spot until it's paid or expires (about 35
+              minutes).
+            </FieldHint>
+          }
           control="compact"
         >
           <Switch
@@ -553,7 +554,11 @@ function RegistrationLimitsSection({ event }: { event: EventDoc }) {
             label="Capacity"
             htmlFor="capacity"
             control="narrow"
-            description="Lowering it doesn't cancel checkouts already in progress."
+            hint={
+              <FieldHint tone="warning" label="Warning about lowering capacity">
+                Lowering it doesn't cancel checkouts already in progress.
+              </FieldHint>
+            }
           >
             <AutoSaveNumber
               id="capacity"

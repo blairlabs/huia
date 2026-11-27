@@ -122,7 +122,6 @@ function EventPicker({
   return (
     <SettingsSection
       title="Events"
-      description="Choose which activity sends a message."
       action={
         <Button
           type="button"
@@ -222,7 +221,7 @@ function NotificationFormFields() {
 
   return (
     <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:gap-12">
-      <SettingsSection title="Destination" description="Choose where messages are delivered.">
+      <SettingsSection title="Destination">
         <Stack gap={6}>
           <form.AppField name="channel">
             {(field) => (
@@ -244,7 +243,6 @@ function NotificationFormFields() {
                 id="notification-label"
                 label="Label"
                 placeholder="Events channel"
-                description="Optional. Useful when you have more than one."
                 maxLength={80}
               />
             )}

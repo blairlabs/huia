@@ -40,9 +40,9 @@ type DevServer = { appUrl: string; stop(): Promise<void> };
 
 async function answers(url: string): Promise<boolean> {
   try {
-    await fetch(url, { signal: AbortSignal.timeout(2000) });
+    const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
 
-    return true;
+    return response.ok;
   } catch {
     return false;
   }
@@ -54,7 +54,8 @@ async function runningDevServer(): Promise<string | undefined> {
   if (app === undefined || auth === undefined) return undefined;
 
   const appUrl = localUrl(app);
-  const ready = (await answers(appUrl)) && (await answers(`${loopbackUrl(auth)}/health`));
+  const ownsApp = await answers(`${appUrl}/@fs${ROOT}/package.json`);
+  const ready = ownsApp && (await answers(`${loopbackUrl(auth)}/health`));
 
   return ready ? appUrl : undefined;
 }
@@ -83,6 +84,10 @@ async function startDevServer(): Promise<DevServer> {
     await Promise.race([exited, sleep(STOP_TIMEOUT_MS)]);
     signalGroup(child, "SIGKILL");
   };
+
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => void stop().finally(() => process.exit(1)));
+  }
 
   const deadline = Date.now() + READY_TIMEOUT_MS;
 

@@ -103,6 +103,16 @@ describe("doorListLayout", () => {
     ).toEqual({ orientation: "portrait", sessionMm: 8, sessionHeaders: "numbers" });
   });
 
+  it("numbers sessions when full-width names are too wide for a column", () => {
+    expect(
+      doorListLayout({
+        sessionNames: ["青少年文化交流工作坊上午场", "青少年文化交流工作坊下午场"],
+        includeEmail: false,
+        fieldCount: 0,
+      }),
+    ).toMatchObject({ sessionHeaders: "numbers" });
+  });
+
   it("uses landscape when optional columns make the list too wide", () => {
     expect(
       doorListLayout({ sessionNames: sessionNames(3), includeEmail: true, fieldCount: 3 }),
@@ -184,6 +194,12 @@ describe("wrapDoorListCellText", () => {
   it("hard-wraps space-free text inside the cell width", () => {
     expect(wrapDoorListCellText("rachel.williams@example.com", 20)).toBe(
       "rachel.wi\nlliams@ex\nample.com",
+    );
+  });
+
+  it("counts full-width characters as wider when hard-wrapping", () => {
+    expect(wrapDoorListCellText("青少年文化交流工作坊上午场", 20)).toBe(
+      "青少年文\n化交流工\n作坊上午\n场",
     );
   });
 

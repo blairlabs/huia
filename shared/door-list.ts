@@ -77,17 +77,28 @@ function columnsMm(
   return widths.name + (includeEmail ? widths.email : 0) + fieldCount * widths.field;
 }
 
-function graphemeCount(text: string): number {
-  return Array.from(doorListGraphemeSegmenter.segment(text)).length;
+const WIDE_GRAPHEME =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u;
+
+function graphemes(text: string): string[] {
+  return Array.from(doorListGraphemeSegmenter.segment(text), (segment) => segment.segment);
+}
+
+function graphemeWidthUnits(grapheme: string): number {
+  return WIDE_GRAPHEME.test(grapheme) ? 2 : 1;
+}
+
+function textWidthUnits(text: string): number {
+  return graphemes(text).reduce((units, grapheme) => units + graphemeWidthUnits(grapheme), 0);
 }
 
 function namedSessionMm(sessionNames: string[]): number | null {
   const labelMm = Math.max(
     0,
     ...sessionNames.map((name) => {
-      const longestWord = Math.max(...name.trim().split(/\s+/).map(graphemeCount));
+      const longestWord = Math.max(...name.trim().split(/\s+/).map(textWidthUnits));
 
-      const nameChars = graphemeCount(name);
+      const nameChars = textWidthUnits(name);
 
       return Math.max(
         longestWord,
@@ -184,7 +195,7 @@ function doorListCellLineCount(text: string, widthMm: number): number {
   const maxChars = doorListCellMaxChars(widthMm);
 
   return text.split("\n").reduce((lineCount, line) => {
-    return lineCount + Math.max(1, Math.ceil(graphemeCount(line) / maxChars));
+    return lineCount + Math.max(1, Math.ceil(textWidthUnits(line) / maxChars));
   }, 0);
 }
 
@@ -197,21 +208,25 @@ export function doorListAnswerNeedsAppendix(answer: string, widthMm: number): bo
 }
 
 export function wrapDoorListCellText(text: string, widthMm: number): string {
-  const maxChars = doorListCellMaxChars(widthMm);
+  const maxUnits = doorListCellMaxChars(widthMm);
 
   return text
     .split(/(\s+)/)
     .map((part) => {
-      const chars = Array.from(
-        doorListGraphemeSegmenter.segment(part),
-        (segment) => segment.segment,
-      );
+      if (part.trim() === "" || textWidthUnits(part) <= maxUnits) return part;
+      const lines = [""];
+      let lineUnits = 0;
 
-      if (part.trim() === "" || chars.length <= maxChars) return part;
-      const lines: string[] = [];
+      for (const grapheme of graphemes(part)) {
+        const units = graphemeWidthUnits(grapheme);
 
-      for (let index = 0; index < chars.length; index += maxChars) {
-        lines.push(chars.slice(index, index + maxChars).join(""));
+        if (lineUnits + units > maxUnits && lineUnits > 0) {
+          lines.push("");
+          lineUnits = 0;
+        }
+
+        lines[lines.length - 1] += grapheme;
+        lineUnits += units;
       }
 
       return lines.join("\n");

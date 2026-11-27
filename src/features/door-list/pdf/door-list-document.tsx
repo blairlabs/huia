@@ -297,7 +297,7 @@ function SessionCell({
     <View style={[styles.cell, styles.sessionCell, { width: mmToPt(widthMm) }]}>
       {header ? (
         <Text hyphenationPenalty={NO_BREAKS_INSIDE_WORDS} style={styles.sessionHeaderText}>
-          {label}
+          {label ? wrapDoorListCellText(label, widthMm) : label}
         </Text>
       ) : (
         <View style={styles.checkbox} />

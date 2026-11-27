@@ -27,6 +27,9 @@ import {
 } from "@/components/ui/table";
 import { Frame } from "@/components/ui/frame";
 import { EmptyState } from "@/components/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useDelayedVisibility } from "@/hooks/use-delayed-visibility";
+import { cn } from "@/lib/utils";
 
 export const dataTableFeatures = tableFeatures({
   columnFilteringFeature,
@@ -37,7 +40,7 @@ export const dataTableFeatures = tableFeatures({
   filteredRowModel: createFilteredRowModel(),
   sortedRowModel: createSortedRowModel(),
   sortFns: { alphanumeric: sortFn_alphanumeric, datetime: sortFn_datetime, text: sortFn_text },
-  columnMeta: metaHelper<{ className?: string; label?: string }>(),
+  columnMeta: metaHelper<{ className?: string; label?: string; loadingClassName?: string }>(),
 });
 
 export type DataTableFeatures = typeof dataTableFeatures;
@@ -46,18 +49,23 @@ interface DataTableProps<TData extends RowData> {
   table: TanstackTable<DataTableFeatures, TData>;
   emptyState?: ReactNode;
   expandedRow?: { id: string; content: ReactNode };
+  loadingRows?: number;
 }
 
 export function DataTable<TData extends RowData>({
   table,
   emptyState,
   expandedRow,
+  loadingRows,
 }: DataTableProps<TData>) {
   const visibleColumnCount = table.getVisibleLeafColumns().length;
 
+  const placeholder =
+    loadingRows === undefined ? null : <LoadingRows table={table} count={loadingRows} />;
+
   return (
     <Frame>
-      <Table variant="card">
+      <Table variant="card" aria-busy={placeholder ? true : undefined}>
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id}>
@@ -72,40 +80,68 @@ export function DataTable<TData extends RowData>({
           ))}
         </TableHeader>
         <TableBody>
-          {table.getRowModel().rows.length > 0 ? (
-            table.getRowModel().rows.map((row) => (
-              <Fragment key={row.id}>
-                <TableRow data-state={row.getIsSelected() ? "selected" : undefined}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-                {expandedRow?.id === row.id ? (
-                  <TableRow>
-                    <TableCell colSpan={visibleColumnCount} className="bg-muted/25 p-0">
-                      {expandedRow.content}
-                    </TableCell>
+          {placeholder ??
+            (table.getRowModel().rows.length > 0 ? (
+              table.getRowModel().rows.map((row) => (
+                <Fragment key={row.id}>
+                  <TableRow data-state={row.getIsSelected() ? "selected" : undefined}>
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell key={cell.id}>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </TableCell>
+                    ))}
                   </TableRow>
-                ) : null}
-              </Fragment>
-            ))
-          ) : (
-            <TableRow>
-              <TableCell colSpan={visibleColumnCount}>
-                {emptyState ?? (
-                  <EmptyState
-                    icon={SearchIcon}
-                    title="No results"
-                    description="Try adjusting your filters or search."
-                  />
-                )}
-              </TableCell>
-            </TableRow>
-          )}
+                  {expandedRow?.id === row.id ? (
+                    <TableRow>
+                      <TableCell colSpan={visibleColumnCount} className="bg-muted/25 p-0">
+                        {expandedRow.content}
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                </Fragment>
+              ))
+            ) : (
+              <TableRow>
+                <TableCell colSpan={visibleColumnCount}>
+                  {emptyState ?? (
+                    <EmptyState
+                      icon={SearchIcon}
+                      title="No results"
+                      description="Try adjusting your filters or search."
+                    />
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
         </TableBody>
       </Table>
     </Frame>
   );
+}
+
+function LoadingRows<TData extends RowData>({
+  table,
+  count,
+}: {
+  table: TanstackTable<DataTableFeatures, TData>;
+  count: number;
+}) {
+  const showSkeleton = useDelayedVisibility(true);
+  const Placeholder = showSkeleton ? Skeleton : "div";
+  const columns = table.getVisibleLeafColumns();
+
+  return Array.from({ length: count }, (_, row) => (
+    <TableRow key={row} aria-hidden className="h-[3.25rem]">
+      {columns.map((column) => {
+        const width = column.columnDef.meta?.loadingClassName;
+        const className = cn("h-4", width ?? "w-20");
+
+        return (
+          <TableCell key={column.id}>
+            {column.getCanHide() ? <Placeholder className={className} /> : null}
+          </TableCell>
+        );
+      })}
+    </TableRow>
+  ));
 }

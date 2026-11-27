@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
@@ -7,6 +7,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { asOptionalId, useRouteParams } from "@/lib/ids";
 import { eventByIdQuery, organisationQuery } from "@/lib/convex-queries";
 import { useOrg } from "@/lib/use-org";
+import { useDashboardPathname } from "@/components/shell/use-dashboard-pathname";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -35,7 +36,7 @@ type Crumb = {
 };
 
 export function DashboardBreadcrumbs() {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const pathname = useDashboardPathname();
   const { event, campaignId } = useRouteParams();
   const eventId = asOptionalId<"events">(event);
   const emailCampaignId = asOptionalId<"emailCampaigns">(campaignId);

@@ -55,7 +55,7 @@ import {
   participantsCsvFilename,
   type CsvRegistration,
 } from "@/features/participants/participant-csv";
-import { ParticipantsTableSkeleton } from "@/features/participants/participants-table-skeleton";
+import { participantsListQuery } from "@/features/events/event-table-queries";
 import { SessionCheckInFilterPopover } from "@/features/participants/session-check-in-filter";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 import {
@@ -285,7 +285,7 @@ function buildFieldColumns(
 
 const ticketValidityColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "ticketValidity",
-  meta: { label: "Ticket" },
+  meta: { label: "Ticket", loadingClassName: "w-14" },
   header: "Ticket",
   enableSorting: false,
   cell: ({ row }) => <TicketStatusBadge restriction={row.original.ticket?.restriction} />,
@@ -293,7 +293,7 @@ const ticketValidityColumn: ColumnDef<DataTableFeatures, Registration> = {
 
 const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "checkIn",
-  meta: { label: "Check-in" },
+  meta: { label: "Check-in", loadingClassName: "w-12" },
   header: "Check-in",
   enableSorting: false,
   cell: ({ row }) =>
@@ -400,7 +400,7 @@ function buildSortableColumns(
   return [
     {
       accessorKey: "attendeeName",
-      meta: { label: "Name" },
+      meta: { label: "Name", loadingClassName: "w-32" },
       header: ({ column }) => (
         <SortableHeader label="Name" column={column} disabledReason={textReason} />
       ),
@@ -408,7 +408,7 @@ function buildSortableColumns(
     },
     {
       accessorKey: "attendeeEmail",
-      meta: { label: "Email" },
+      meta: { label: "Email", loadingClassName: "w-52" },
       header: ({ column }) => (
         <SortableHeader label="Email" column={column} disabledReason={textReason} />
       ),
@@ -418,7 +418,7 @@ function buildSortableColumns(
     },
     {
       id: "registered",
-      meta: { label: "Registered" },
+      meta: { label: "Registered", loadingClassName: "w-36" },
       accessorFn: (row) => row._creationTime,
       header: ({ column }) => (
         <SortableHeader label="Registered" column={column} disabledReason={searchReason} />
@@ -541,11 +541,13 @@ function resolveParticipantsQueryState(event: Doc<"events">, search: Participant
 export function ParticipantsDataTable({
   event,
   fields,
+  fieldsLoading,
   search,
   onSearchChange,
 }: {
   event: Doc<"events">;
   fields: ParticipantField[];
+  fieldsLoading: boolean;
   search: ParticipantsSearch;
   onSearchChange: (next: ParticipantsSearch) => void;
 }) {
@@ -584,13 +586,11 @@ export function ParticipantsDataTable({
             term: queryState.term,
             paginationOpts,
           })
-        : convexQuery(api.registrations.listPage, {
-            eventId,
+        : participantsListQuery(eventId, paginationOpts, {
             sort: queryState.listSort,
             order: queryState.order,
             checkIn: queryState.checkIn,
             sessionCheckIn: queryState.sessionCheckIn,
-            paginationOpts,
           }),
   });
 
@@ -633,7 +633,7 @@ export function ParticipantsDataTable({
 
   const table = useTable({
     features: dataTableFeatures,
-    data: pages.rows ?? EMPTY_TABLE_ROWS,
+    data: fieldsLoading ? EMPTY_TABLE_ROWS : (pages.rows ?? EMPTY_TABLE_ROWS),
     columns,
     state: { sorting, columnVisibility, rowSelection: selection.rowSelection },
     manualSorting: true,
@@ -663,11 +663,14 @@ export function ParticipantsDataTable({
       },
     });
 
-  if (pages.rows === undefined) return <ParticipantsTableSkeleton />;
-
   const total = participantPageTotal(event, queryState.checkIn, queryState.sessionCheckIn);
   const registered = countRegistrations(event);
   const noMatchCopy = emptyMatchCopy(pages.canNext, pages.pageNumber);
+
+  const loadingRows =
+    fieldsLoading || pages.rows === undefined
+      ? Math.min(8, Math.max(1, total ?? registered))
+      : undefined;
 
   return (
     <Stack gap={6}>
@@ -679,6 +682,7 @@ export function ParticipantsDataTable({
       </Stack>
       <ParticipantActionsContext value={actionsContext}>
         <DataTablePage
+          loadingRows={loadingRows}
           toolbar={
             <>
               <Input
@@ -769,7 +773,7 @@ export function ParticipantsDataTable({
             sessions={event.checkInSessions}
             editingReg={
               editingReg
-                ? (pages.rows.find((row) => row._id === editingReg._id) ?? editingReg)
+                ? (pages.rows?.find((row) => row._id === editingReg._id) ?? editingReg)
                 : null
             }
             onCloseEdit={() => setEditingReg(null)}

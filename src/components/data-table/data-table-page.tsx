@@ -11,6 +11,7 @@ export function DataTablePage<TData extends RowData>({
   table,
   emptyState,
   expandedRow,
+  loadingRows,
   footer,
   children,
 }: {
@@ -20,17 +21,35 @@ export function DataTablePage<TData extends RowData>({
   table: TanstackTable<DataTableFeatures, TData>;
   emptyState: ReactNode;
   expandedRow?: { id: string; content: ReactNode };
+  loadingRows?: number;
   footer: ReactNode;
   children?: ReactNode;
 }) {
+  const loading = loadingRows !== undefined;
+
+  const controls = (
+    <Row gap={2} className="flex-wrap">
+      {title ? <Text variant="muted">{title}</Text> : null}
+      {toolbar}
+    </Row>
+  );
+
   return (
     <Stack gap={4}>
-      <Row gap={2} className="flex-wrap">
-        {title ? <Text variant="muted">{title}</Text> : null}
-        {toolbar}
-      </Row>
-      {bulkBar}
-      <DataTable table={table} emptyState={emptyState} expandedRow={expandedRow} />
+      {loading ? (
+        <fieldset disabled className="min-w-0">
+          {controls}
+        </fieldset>
+      ) : (
+        controls
+      )}
+      {loading ? null : bulkBar}
+      <DataTable
+        table={table}
+        emptyState={emptyState}
+        expandedRow={expandedRow}
+        loadingRows={loadingRows}
+      />
       {footer}
       {children}
     </Stack>

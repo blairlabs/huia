@@ -31,7 +31,7 @@ import { useCsvExport } from "@/hooks/use-csv-export";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
-import { ParticipantsTableSkeleton } from "@/features/participants/participants-table-skeleton";
+import { paymentsListQuery } from "@/features/events/event-table-queries";
 import {
   buildPaymentsCsv,
   paymentsCsvFilename,
@@ -63,7 +63,7 @@ function buildColumns(
     selectionColumn<Payment>(),
     {
       id: "participant",
-      meta: { label: "Participant" },
+      meta: { label: "Participant", loadingClassName: "w-48" },
       header: "Participant",
       enableSorting: false,
       cell: ({ row }) => (
@@ -77,7 +77,7 @@ function buildColumns(
     },
     {
       id: "status",
-      meta: { label: "Status" },
+      meta: { label: "Status", loadingClassName: "w-20" },
       header: "Status",
       enableSorting: false,
       cell: ({ row }) =>
@@ -89,7 +89,7 @@ function buildColumns(
     },
     {
       id: "started",
-      meta: { label: "Started" },
+      meta: { label: "Started", loadingClassName: "w-36" },
       accessorFn: (row) => row._creationTime,
       header: ({ column }) => (
         <SortableHeader
@@ -102,7 +102,7 @@ function buildColumns(
     },
     {
       id: "amount",
-      meta: { label: "Amount", className: "text-right" },
+      meta: { label: "Amount", className: "text-right", loadingClassName: "ml-auto w-16" },
       header: () => <div className="text-right">Amount</div>,
       enableSorting: false,
       cell: ({ row }) => {
@@ -175,7 +175,7 @@ export function PaymentsDataTable({
     query: (paginationOpts) =>
       term
         ? convexQuery(api.payments.searchPage, { eventId, term, paginationOpts })
-        : convexQuery(api.payments.listPage, { eventId, filter, order, paginationOpts }),
+        : paymentsListQuery(eventId, paginationOpts, { filter, order }),
   });
 
   const columns = useMemo(() => buildColumns(timeZone, searching), [timeZone, searching]);
@@ -214,9 +214,7 @@ export function PaymentsDataTable({
       },
     });
 
-  if (pages.rows === undefined) return <ParticipantsTableSkeleton />;
-
-  const isEmpty = !term && !filter && pages.pageNumber === 1 && pages.rows.length === 0;
+  const isEmpty = !term && !filter && pages.pageNumber === 1 && pages.rows?.length === 0;
 
   return (
     <Stack gap={6}>
@@ -225,6 +223,7 @@ export function PaymentsDataTable({
         <Text variant="muted">Track checkouts, refunds, and disputes.</Text>
       </Stack>
       <DataTablePage
+        loadingRows={pages.rows === undefined ? 5 : undefined}
         toolbar={
           <>
             <Input

@@ -9,6 +9,7 @@ import { cssVars } from "@/lib/css-vars";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { BrowserWarningBanner } from "@/components/shell/browser-warning-banner";
 import { DashboardBreadcrumbs } from "@/components/shell/dashboard-breadcrumbs";
+import { EventNavigationProgress } from "@/components/shell/event-navigation-progress";
 
 export function DashboardLayout({
   children,
@@ -38,6 +39,7 @@ export function DashboardLayout({
           </Tooltip>
           <Separator orientation="vertical" className="mx-1.5 my-auto h-4" />
           <DashboardBreadcrumbs />
+          <EventNavigationProgress />
         </header>
         <Container className="flex-1">{children}</Container>
       </SidebarInset>

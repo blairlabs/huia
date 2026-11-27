@@ -19,6 +19,7 @@ import { DataTableEmptyState } from "@/components/data-table/data-table-empty-st
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { Row, Stack } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
+import { personAvatarSeed } from "@/lib/avatar-fallback";
 import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
 import { DataTablePagination } from "@/components/data-table/data-table-pagination";
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
@@ -95,7 +96,7 @@ function NameCell({ person, isCurrentUser }: { person: Person; isCurrentUser: bo
     <Row gap={2}>
       <EntityAvatar
         size={28}
-        seed={person.user.email}
+        seed={personAvatarSeed(person.user)}
         name={name}
         src={person.user.profilePictureUrl}
       />

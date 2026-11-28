@@ -39,8 +39,7 @@ ENV NODE_ENV=production \
     HUIA_SENTRY_DSN=$HUIA_SENTRY_DSN
 WORKDIR /app
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade \
-        libpam-modules libpam-modules-bin libpam-runtime libpam0g \
+    && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-compose /docker-compose /usr/local/lib/docker/cli-plugins/docker-compose

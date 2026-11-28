@@ -262,6 +262,13 @@ async function stopServer(server: Server): Promise<string> {
   }
 }
 
+async function rethrowWithExit(server: Server, cause: unknown): Promise<never> {
+  const exit = await stopServer(server);
+  const message = cause instanceof Error ? cause.message : String(cause);
+
+  throw new Error(`${message} (server ${exit})`, { cause });
+}
+
 async function coldStarts(convex: ConvexEnv): Promise<number[]> {
   const times: number[] = [];
 
@@ -275,9 +282,11 @@ async function coldStarts(convex: ConvexEnv): Promise<number[]> {
         () => exitedMessage(server),
       );
       times.push(Number(process.hrtime.bigint() - started) / 1e6);
-    } finally {
-      await stopServer(server);
+    } catch (cause) {
+      return await rethrowWithExit(server, cause);
     }
+
+    await stopServer(server);
   }
 
   return times.map((time) => Math.round(time));
@@ -298,13 +307,14 @@ async function idle(convex: ConvexEnv): Promise<Report["idle"]> {
     const before = readProc(pid);
     await sleep(IDLE_SECONDS * 1000);
     const after = readProc(pid);
+    await stopServer(server);
 
     return {
       rssMb: Math.round(after.rssBytes / MEGABYTE),
       cpuSeconds: Number((after.cpuSeconds - before.cpuSeconds).toFixed(2)),
     };
-  } finally {
-    await stopServer(server);
+  } catch (cause) {
+    return await rethrowWithExit(server, cause);
   }
 }
 
@@ -394,10 +404,16 @@ async function loadPoint(
       }
     })();
 
-    const { requests, p95, p99 } = await runK6(scriptPath, concurrency);
-    sampling.finished = true;
-    await sampler;
+    let k6: K6Result;
 
+    try {
+      k6 = await runK6(scriptPath, concurrency);
+    } finally {
+      sampling.finished = true;
+      await sampler.catch(() => {});
+    }
+
+    const { requests, p95, p99 } = k6;
     const after = readProc(pid);
     const cpuSeconds = after.cpuSeconds - before.cpuSeconds;
     const meanRss = samples.reduce((sum, bytes) => sum + bytes, 0) / samples.length;
@@ -416,8 +432,7 @@ async function loadPoint(
 
     return { ...measured, exit: await stopServer(server) };
   } catch (cause) {
-    await stopServer(server);
-    throw cause;
+    return await rethrowWithExit(server, cause);
   }
 }
 

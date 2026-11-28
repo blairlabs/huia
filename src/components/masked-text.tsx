@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -13,18 +13,15 @@ export function MaskedText({ children, className }: { children: ReactNode; class
 }
 
 export function MaskedValue({ children, className }: { children: ReactNode; className?: string }) {
-  const [revealed, setRevealed] = useState(false);
-
   return (
     <Button
       variant="link"
       size={null}
       className={cn(
         "h-auto max-w-full justify-start outline-offset-2 hover:no-underline",
-        revealed ? "" : mask,
+        mask,
         className,
       )}
-      onClick={() => setRevealed(true)}
     >
       {children}
     </Button>

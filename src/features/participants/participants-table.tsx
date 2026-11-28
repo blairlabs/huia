@@ -282,9 +282,14 @@ function buildFieldColumns(
     cell: ({ getValue }) => {
       const value = getValue();
 
-      const cell = <FieldValueCell value={isAnswerValue(value) ? value : undefined} />;
+      const answer = isAnswerValue(value) ? value : undefined;
+      const cell = <FieldValueCell value={answer} />;
 
-      return field.type === "phone" ? <MaskedValue>{cell}</MaskedValue> : cell;
+      return field.type === "phone" && isPhoneAnswer(answer) ? (
+        <MaskedValue>{cell}</MaskedValue>
+      ) : (
+        cell
+      );
     },
     enableSorting: false,
   }));

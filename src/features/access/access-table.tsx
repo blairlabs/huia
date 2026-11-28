@@ -22,7 +22,6 @@ import { personAvatarSeed } from "@/lib/avatar-fallback";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { CopyTextButton } from "@/components/copy-text-button";
-import { MaskedText } from "@/components/masked-text";
 import { SortableHeader } from "@/components/data-table/sortable-header";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import type { RowAction } from "@/components/row-actions";
@@ -165,9 +164,7 @@ function accessColumns(currentUserId: string): ColumnDef<DataTableFeatures, Pers
       meta: { label: "Email" },
       header: ({ column }) => <SortableHeader label="Email" column={column} />,
       cell: ({ row }) => (
-        <MaskedText>
-          <CopyTextButton subject="email address" value={row.original.user.email} />
-        </MaskedText>
+        <CopyTextButton masked subject="email address" value={row.original.user.email} />
       ),
     },
     {

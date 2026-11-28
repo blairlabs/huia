@@ -23,12 +23,11 @@ import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { answerHasValue } from "@/shared/participant-answers";
-import { isPhoneAnswer } from "@/shared/phone";
+import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
 import { useBadgePrint } from "@/features/badges/use-badge-print";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { CopyTextButton } from "@/components/copy-text-button";
-import { MaskedText, MaskedValue } from "@/components/masked-text";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
@@ -283,12 +282,16 @@ function buildFieldColumns(
       const value = getValue();
 
       const answer = isAnswerValue(value) ? value : undefined;
-      const cell = <FieldValueCell value={answer} />;
 
       return field.type === "phone" && isPhoneAnswer(answer) ? (
-        <MaskedValue>{cell}</MaskedValue>
+        <CopyTextButton
+          masked
+          subject="phone number"
+          value={phoneAnswerDisplay(answer)}
+          className="tabular-nums"
+        />
       ) : (
-        cell
+        <FieldValueCell value={answer} />
       );
     },
     enableSorting: false,
@@ -425,9 +428,7 @@ function buildSortableColumns(
         <SortableHeader label="Email" column={column} disabledReason={textReason} />
       ),
       cell: ({ row }) => (
-        <MaskedText>
-          <CopyTextButton subject="email address" value={row.original.attendeeEmail} />
-        </MaskedText>
+        <CopyTextButton masked subject="email address" value={row.original.attendeeEmail} />
       ),
     },
     {

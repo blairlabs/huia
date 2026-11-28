@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useId, useState, type MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
@@ -5,18 +7,23 @@ import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
+const maskedClass = "blur-[5px]";
+
 export function CopyTextButton({
   value,
   subject,
   className,
+  masked = false,
 }: {
   value: string;
-  subject: "code" | "email address";
+  subject: "code" | "email address" | "phone number";
   className?: string;
+  masked?: boolean;
 }) {
   const triggerId = useId();
   const failureMessage = `Could not copy the ${subject}. Select it to copy manually.`;
   const [open, setOpen] = useState(false);
+  const [revealed, setRevealed] = useState(false);
   const [feedback, setFeedback] = useState<{ copied: boolean; activation: number } | null>(null);
 
   useEffect(() => {
@@ -28,6 +35,8 @@ export function CopyTextButton({
   }, [feedback]);
 
   async function copy(event: MouseEvent<HTMLButtonElement>) {
+    if (masked) setRevealed(true);
+
     const selection = window.getSelection();
 
     if (
@@ -68,9 +77,11 @@ export function CopyTextButton({
               variant="link"
               size={null}
               aria-label={`Copy ${subject} ${value}`}
+              aria-pressed={masked ? revealed : undefined}
               className={cn(
                 "w-fit rounded-sm border-0 text-sm font-normal select-text",
                 subject === "code" ? "font-mono" : "text-muted-foreground hover:text-foreground",
+                masked && !revealed && maskedClass,
                 className,
               )}
               onClick={(event) => void copy(event)}
@@ -79,8 +90,15 @@ export function CopyTextButton({
         >
           {value}
         </TooltipTrigger>
-        <TooltipPopup className="text-center">
-          {feedback ? feedbackLabel : "Click to copy"}
+        <TooltipPopup className="text-center data-ending-style:scale-100 data-starting-style:scale-100">
+          <span className="grid">
+            <span aria-hidden className="invisible col-start-1 row-start-1">
+              Click to copy
+            </span>
+            <span className="col-start-1 row-start-1">
+              {feedback ? feedbackLabel : "Click to copy"}
+            </span>
+          </span>
         </TooltipPopup>
       </Tooltip>
       <output aria-live="polite" className="sr-only">

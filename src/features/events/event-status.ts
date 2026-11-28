@@ -26,6 +26,12 @@ export function eventStatusBadgeVariant(status: EventStatus): BadgeProps["varian
   }
 }
 
+export type PublishTarget = "open" | "waitlist";
+
+export function suggestedPublishTarget(event: { readonly startDate?: number }): PublishTarget {
+  return event.startDate === undefined ? "waitlist" : "open";
+}
+
 export type EventStatusEditorState = {
   readonly savedStatus: EventStatus;
   readonly selectedStatus: EventStatus;

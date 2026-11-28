@@ -14,7 +14,6 @@ import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { env } from "@/lib/env";
-import { isPublicEventStatus } from "@/shared/event-status";
 import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/event-status";
 
 export const Route = createFileRoute("/dashboard/events/$event/")({
@@ -65,7 +64,6 @@ function EventOverview() {
   if (isNotFound) throw notFound();
 
   const publicUrl = `${env.VITE_APP_URL}/events/${event.slug}`;
-  const isPublic = isPublicEventStatus(event.status);
 
   return (
     <ContentPage
@@ -75,15 +73,7 @@ function EventOverview() {
           {eventStatusLabel(event.status)}
         </Badge>
       }
-      action={
-        <EventOverviewActions
-          eventId={eventId}
-          eventName={event.name}
-          publicUrl={publicUrl}
-          isPublic={isPublic}
-          isAdmin={isAdmin}
-        />
-      }
+      action={<EventOverviewActions event={event} publicUrl={publicUrl} isAdmin={isAdmin} />}
     >
       {refunds ? <RefundFailuresAlert {...refunds} timeZone={org.timeZone} /> : null}
 

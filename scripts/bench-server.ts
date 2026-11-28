@@ -408,10 +408,14 @@ async function loadPoint(
 
     try {
       k6 = await runK6(scriptPath, concurrency);
-    } finally {
+    } catch (cause) {
       sampling.finished = true;
       await sampler.catch(() => {});
+      throw cause;
     }
+
+    sampling.finished = true;
+    await sampler;
 
     const { requests, p95, p99 } = k6;
     const after = readProc(pid);

@@ -72,7 +72,6 @@ function buildColumns(
           <CopyTextButton
             subject="email address"
             value={row.original.attendeeEmail}
-            showText
             className="text-xs sm:text-xs"
           />
         </Stack>

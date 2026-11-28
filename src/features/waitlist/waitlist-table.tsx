@@ -105,9 +105,7 @@ function buildColumns(
       header: ({ column }) => (
         <SortableHeader label="Email" column={column} disabledReason={disabledReason} />
       ),
-      cell: ({ row }) => (
-        <CopyTextButton subject="email address" value={row.original.email} showText />
-      ),
+      cell: ({ row }) => <CopyTextButton subject="email address" value={row.original.email} />,
     },
     {
       id: "joinedAt",

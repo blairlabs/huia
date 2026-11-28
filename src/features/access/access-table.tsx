@@ -163,9 +163,7 @@ function accessColumns(currentUserId: string): ColumnDef<DataTableFeatures, Pers
       id: "email",
       meta: { label: "Email" },
       header: ({ column }) => <SortableHeader label="Email" column={column} />,
-      cell: ({ row }) => (
-        <CopyTextButton subject="email address" value={row.original.user.email} showText />
-      ),
+      cell: ({ row }) => <CopyTextButton subject="email address" value={row.original.user.email} />,
     },
     {
       id: "role",

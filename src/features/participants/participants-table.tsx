@@ -412,7 +412,7 @@ function buildSortableColumns(
         <SortableHeader label="Email" column={column} disabledReason={textReason} />
       ),
       cell: ({ row }) => (
-        <CopyTextButton subject="email address" value={row.original.attendeeEmail} showText />
+        <CopyTextButton subject="email address" value={row.original.attendeeEmail} />
       ),
     },
     {

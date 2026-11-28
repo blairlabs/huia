@@ -1,59 +1,88 @@
-import { CopyIcon } from "lucide-react";
-import type { MouseEvent } from "react";
+import { useEffect, useId, useState, type MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { copyText } from "@/lib/clipboard";
-import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export function CopyTextButton({
   value,
   subject,
-  showText = false,
   className,
 }: {
   value: string;
   subject: "code" | "email address";
-  showText?: boolean;
   className?: string;
 }) {
+  const triggerId = useId();
+  const [open, setOpen] = useState(false);
+  const [feedback, setFeedback] = useState<{ copied: boolean; activation: number } | null>(null);
+
+  useEffect(() => {
+    if (!feedback) return;
+
+    const timer = window.setTimeout(() => setFeedback(null), feedback.copied ? 2000 : 6000);
+
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
   async function copy(event: MouseEvent<HTMLButtonElement>) {
     const selection = window.getSelection();
 
-    if (
-      showText &&
-      event.detail > 0 &&
-      selection &&
-      !selection.isCollapsed &&
-      event.currentTarget.contains(selection.anchorNode)
-    )
-      return;
+    if (event.detail > 0 && selection && !selection.isCollapsed) return;
 
-    if (await copyText(value)) toast.success(`Copied ${value}`);
-    else toast.error(`Could not copy the ${subject}. Select it to copy manually.`);
+    const activation = event.timeStamp;
+    const copied = await copyText(value);
+
+    setFeedback({ copied, activation });
+  }
+
+  const copyFailed = feedback?.copied === false;
+  const failureMessage = `Could not copy the ${subject}. Select it to copy manually.`;
+  let announcement = "";
+  let popupLabel = "Click to copy";
+
+  if (feedback) {
+    announcement = feedback.copied ? `Copied ${value}` : failureMessage;
+    popupLabel = feedback.copied ? "Copied" : "Click to copy";
   }
 
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Copy ${subject} ${value}`}
-            className={cn(
-              showText &&
-                "h-auto w-fit select-text gap-1.5 rounded-sm border-0 font-normal text-sm text-muted-foreground hover:bg-transparent hover:text-foreground sm:h-auto sm:w-fit",
-              className,
-            )}
-            onClick={(event) => void copy(event)}
-          >
-            {showText ? value : null}
-            <CopyIcon aria-hidden="true" className={showText ? "size-3.5" : undefined} />
-          </Button>
-        }
-      />
-      <TooltipPopup>Copy {subject}</TooltipPopup>
-    </Tooltip>
+    <>
+      <Tooltip
+        open={open || feedback !== null}
+        triggerId={triggerId}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+
+          if (!nextOpen) setFeedback(null);
+        }}
+      >
+        <TooltipTrigger
+          id={triggerId}
+          closeOnClick={false}
+          render={
+            <Button
+              variant="link"
+              size={null}
+              aria-label={`Copy ${subject} ${value}`}
+              className={cn(
+                "w-fit rounded-sm border-0 text-sm font-normal select-text",
+                subject === "code" ? "font-mono" : "text-muted-foreground hover:text-foreground",
+                className,
+              )}
+              onClick={(event) => void copy(event)}
+            />
+          }
+        >
+          {value}
+        </TooltipTrigger>
+        <TooltipPopup className={cn("text-center", copyFailed ? "w-56" : "w-24")}>
+          {copyFailed ? failureMessage : popupLabel}
+        </TooltipPopup>
+      </Tooltip>
+      <output aria-live="polite" className="sr-only">
+        {feedback && <span key={feedback.activation}>{announcement}</span>}
+      </output>
+    </>
   );
 }

@@ -7,7 +7,6 @@ import { DicesIcon, PlusIcon, TicketPercentIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { Row } from "@/components/layout";
 import { CopyTextButton } from "@/components/copy-text-button";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Switch } from "@/components/ui/switch";
@@ -36,15 +35,6 @@ import {
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 import { DISCOUNT_CODE_MIN_LENGTH, generateDiscountCode } from "@/shared/discount-codes";
 import { EmptyState } from "@/components/empty-state";
-
-function DiscountCodeCell({ code }: { code: string }) {
-  return (
-    <Row gap={1}>
-      <span className="font-mono text-sm select-text">{code}</span>
-      <CopyTextButton subject="code" value={code} />
-    </Row>
-  );
-}
 
 function formatValue(code: DiscountCode): string {
   if (code.type === "free") return "Free";
@@ -283,7 +273,7 @@ function buildColumns(
       accessorKey: "code",
       meta: { label: "Code" },
       header: ({ column }) => <SortableHeader label="Code" column={column} />,
-      cell: ({ row }) => <DiscountCodeCell code={row.original.code} />,
+      cell: ({ row }) => <CopyTextButton subject="code" value={row.original.code} />,
     },
     {
       accessorKey: "type",

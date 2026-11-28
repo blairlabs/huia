@@ -51,7 +51,7 @@ function FilterPicker({
           <Button
             variant="ghost"
             size="sm"
-            className="max-w-40"
+            className="min-w-0 max-w-40 shrink"
             aria-label={value ? `${label}, ${value.label}` : label}
           />
         }
@@ -184,6 +184,7 @@ function DateRangeFilter({
           <Button
             variant="ghost"
             size="sm"
+            className="min-w-0 shrink"
             aria-label={range.from || range.through ? `Date range, ${label}` : "Date range"}
           />
         }
@@ -259,7 +260,7 @@ export function AuditLogFilters({ state }: { state: ReturnType<typeof useAuditLo
 
   return (
     <>
-      <Row gap={1} className="hidden shrink-0 @min-[42rem]:flex">
+      <Row gap={1} className="hidden min-w-0 @min-[42rem]:flex">
         {controls}
         {state.hasFilters ? (
           <Button size="icon-sm" variant="ghost" aria-label="Clear filters" onClick={state.clear}>

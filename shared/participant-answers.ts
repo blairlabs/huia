@@ -2,42 +2,70 @@ import { z, type RefinementCtx } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { PARTICIPANT_ANSWER_MAX_CHARS, PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS } from "@/shared/limits";
 import type { ParticipantFieldType } from "@/shared/participant-fields";
+import {
+  isPhoneAnswer,
+  isPhoneAnswerInput,
+  phoneAnswerError,
+  phoneAnswerText,
+  storedPhoneAnswer,
+} from "@/shared/phone";
 
-export const participantAnswerValueSchema = z.union([z.string(), z.boolean(), z.null()]);
+export const phoneAnswerInputSchema = z.object({ country: z.string().min(1), text: z.string() });
+
+export const phoneAnswerSchema = z.object({ country: z.string().min(1), e164: z.string() });
+
+export const participantAnswerInputSchema = z.union([
+  z.string(),
+  z.boolean(),
+  z.null(),
+  phoneAnswerInputSchema,
+]);
+
+export const participantAnswerValueSchema = z.union([
+  z.string(),
+  z.boolean(),
+  z.null(),
+  phoneAnswerSchema,
+]);
+
+export type ParticipantAnswerInput = z.infer<typeof participantAnswerInputSchema>;
 
 export type ParticipantAnswerValue = z.infer<typeof participantAnswerValueSchema>;
 
-export const participantAnswersSchema = z.record(z.string(), participantAnswerValueSchema);
+export type AnyParticipantAnswer = ParticipantAnswerInput | ParticipantAnswerValue | undefined;
+
+export const participantAnswersSchema = z.record(z.string(), participantAnswerInputSchema);
 
 export type AnswerFieldForValidation = Pick<
   Doc<"participantFields">,
   "_id" | "label" | "type" | "required" | "options"
 >;
 
-export function answerHasValue(value: ParticipantAnswerValue | undefined): boolean {
+export function answerHasValue(value: AnyParticipantAnswer): boolean {
   if (value === undefined || value === null || value === false) return false;
 
   if (value === true) return true;
 
+  if (isPhoneAnswer(value) || isPhoneAnswerInput(value)) return phoneAnswerText(value) !== "";
+
   return value.trim() !== "";
 }
 
-export function isAnswerEmpty(
-  raw: ParticipantAnswerValue | undefined,
-  fieldType: ParticipantFieldType,
-): boolean {
+export function isAnswerEmpty(raw: AnyParticipantAnswer, fieldType: ParticipantFieldType): boolean {
   if (raw === undefined || raw === null) return true;
 
   if (raw === false) return fieldType === "checkbox";
 
   if (raw === true) return false;
 
+  if (isPhoneAnswer(raw) || isPhoneAnswerInput(raw)) return phoneAnswerText(raw) === "";
+
   return raw.trim() === "";
 }
 
 function answerTypeError(
   field: AnswerFieldForValidation,
-  raw: ParticipantAnswerValue | undefined,
+  raw: AnyParticipantAnswer,
   archived: boolean,
 ): string | null {
   if (raw === undefined || raw === null) return null;
@@ -46,7 +74,15 @@ function answerTypeError(
 
   if (field.type === "checkbox") return isYesNo ? null : `${field.label} must be a yes/no value`;
 
-  if (isYesNo) return `${field.label} must be text`;
+  if (field.type === "phone") {
+    if (!isPhoneAnswer(raw) && !isPhoneAnswerInput(raw))
+      return `${field.label} must be a phone number`;
+
+    return phoneAnswerError(field.label, raw);
+  }
+
+  if (isYesNo || isPhoneAnswer(raw) || isPhoneAnswerInput(raw))
+    return `${field.label} must be text`;
 
   if (raw.length > PARTICIPANT_ANSWER_MAX_CHARS) {
     return `${field.label} must be ${PARTICIPANT_ANSWER_MAX_CHARS} characters or fewer`;
@@ -59,7 +95,7 @@ function answerTypeError(
 
 export function participantAnswerError(
   field: AnswerFieldForValidation,
-  raw: ParticipantAnswerValue | undefined,
+  raw: AnyParticipantAnswer,
   { archived = false }: { archived?: boolean } = {},
 ): string | null {
   const typeError = answerTypeError(field, raw, archived);
@@ -73,19 +109,25 @@ export function participantAnswerError(
 
 export const PARTICIPANT_ANSWERS_TOTAL_MESSAGE = `Answers must be ${PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS} characters or fewer in total`;
 
-export function storedAnswerValue(raw: ParticipantAnswerValue | undefined): ParticipantAnswerValue {
-  if (raw === undefined || raw === true || raw === false) return raw ?? null;
+export function storedAnswerValue(raw: AnyParticipantAnswer): ParticipantAnswerValue {
+  if (raw === undefined || raw === null || raw === true || raw === false) return raw ?? null;
 
-  return raw === null || raw.trim() === "" ? null : raw;
+  if (isPhoneAnswer(raw)) return raw;
+
+  if (isPhoneAnswerInput(raw)) return storedPhoneAnswer(raw);
+
+  return raw.trim() === "" ? null : raw;
 }
 
-function answerTextLength(raw: ParticipantAnswerValue | undefined): number {
+function answerTextLength(raw: AnyParticipantAnswer): number {
   const stored = storedAnswerValue(raw);
 
-  return stored === null || stored === true || stored === false ? 0 : stored.length;
+  if (stored === null || stored === true || stored === false) return 0;
+
+  return isPhoneAnswer(stored) ? phoneAnswerText(stored).length : stored.length;
 }
 
-export function answersExceedTotal(values: Iterable<ParticipantAnswerValue | undefined>): boolean {
+export function answersExceedTotal(values: Iterable<AnyParticipantAnswer>): boolean {
   let total = 0;
 
   for (const raw of values) total += answerTextLength(raw);
@@ -94,7 +136,7 @@ export function answersExceedTotal(values: Iterable<ParticipantAnswerValue | und
 }
 
 export function validateParticipantAnswers(
-  answers: Record<string, ParticipantAnswerValue>,
+  answers: Record<string, AnyParticipantAnswer>,
   fields: AnswerFieldForValidation[],
   ctx: RefinementCtx,
 ) {

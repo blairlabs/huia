@@ -8,7 +8,13 @@ import {
 
 export const participantFieldFilledBySchema = z.enum(["participant", "admin"]);
 
-export const participantFieldTypeSchema = z.enum(["text", "textarea", "select", "checkbox"]);
+export const participantFieldTypeSchema = z.enum([
+  "text",
+  "textarea",
+  "select",
+  "checkbox",
+  "phone",
+]);
 
 export type ParticipantFieldType = z.infer<typeof participantFieldTypeSchema>;
 

@@ -14,6 +14,7 @@ type AnswerFieldRenderer = {
     options: Array<{ label: string; value: string }>;
   }) => ReactNode;
   CheckboxField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
+  PhoneField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
 };
 
 function TextAnswerField({
@@ -89,11 +90,26 @@ function CheckboxAnswerField({
   );
 }
 
+function PhoneAnswerField({
+  field,
+  participantField,
+  id,
+}: {
+  field: AnswerFieldRenderer;
+  participantField: ParticipantField;
+  id: string;
+}) {
+  return (
+    <field.PhoneField id={id} label={participantField.label} required={participantField.required} />
+  );
+}
+
 const answerFieldByType = {
   text: TextAnswerField,
   textarea: TextareaAnswerField,
   select: SelectAnswerField,
   checkbox: CheckboxAnswerField,
+  phone: PhoneAnswerField,
 } as const;
 
 export function ParticipantAnswerField({

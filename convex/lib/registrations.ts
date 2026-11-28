@@ -6,7 +6,8 @@ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
   answersExceedTotal,
   PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
-  type ParticipantAnswerValue,
+  type AnyParticipantAnswer,
+  type ParticipantAnswerInput,
   participantAnswerError,
   storedAnswerValue,
 } from "@/shared/participant-answers";
@@ -21,13 +22,24 @@ import {
 } from "@/convex/notifications/notificationTriggers";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { personIndexFields } from "@/convex/lib/tablePages";
+import { isPhoneAnswer, phoneAnswerSearchText } from "@/shared/phone";
 
 export type FieldValues = Doc<"registrations">["fieldValues"];
+
+export function fieldValuesSearchText(fieldValues: FieldValues): string {
+  return Object.values(fieldValues)
+    .flatMap((answer) =>
+      answer.typeSnapshot === "phone" && isPhoneAnswer(answer.value)
+        ? [phoneAnswerSearchText(answer.value)]
+        : [],
+    )
+    .join(" ");
+}
 
 export async function validateAndBuildFieldValues(
   ctx: MutationCtx,
   event: Doc<"events">,
-  answers: Record<string, ParticipantAnswerValue>,
+  answers: Record<string, ParticipantAnswerInput>,
 ): Promise<FieldValues> {
   const fields = await listActiveParticipantFields(ctx, event._id);
 
@@ -45,7 +57,7 @@ export async function validateAndBuildFieldValues(
 
 export function assertParticipantAnswer(
   field: Doc<"participantFields">,
-  raw: ParticipantAnswerValue | undefined,
+  raw: AnyParticipantAnswer,
   options?: { archived?: boolean },
 ): void {
   const message = participantAnswerError(field, raw, options);
@@ -55,7 +67,7 @@ export function assertParticipantAnswer(
 
 export function buildFieldValuesFromFields(
   fields: Doc<"participantFields">[],
-  answers: Record<string, ParticipantAnswerValue>,
+  answers: Record<string, ParticipantAnswerInput>,
 ) {
   const fieldValues: FieldValues = {};
 
@@ -216,7 +228,7 @@ export async function insertRegistrationWithTicket(
     eventId: args.event._id,
     attendeeName: args.name,
     attendeeEmail: args.email,
-    ...personIndexFields(args.name, args.email),
+    ...personIndexFields(args.name, args.email, fieldValuesSearchText(args.fieldValues)),
     fieldValues: args.fieldValues,
     createdDay,
     updatedAt: now,

@@ -23,6 +23,7 @@ import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { answerHasValue } from "@/shared/participant-answers";
+import { isPhoneAnswer } from "@/shared/phone";
 import { useBadgePrint } from "@/features/badges/use-badge-print";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
@@ -262,7 +263,11 @@ function ParticipantRowDialogs({
 
 function isAnswerValue(value: unknown): value is ParticipantAnswerValue | undefined {
   return (
-    value === undefined || value === null || typeof value === "string" || typeof value === "boolean"
+    value === undefined ||
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    isPhoneAnswer(value)
   );
 }
 

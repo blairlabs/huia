@@ -10,7 +10,6 @@ import {
 import { ChevronDownIcon, ChevronRightIcon, HistoryIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
@@ -21,7 +20,6 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCsvExport } from "@/hooks/use-csv-export";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
@@ -372,27 +370,21 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
     <DataTablePage
       loadingRows={pages.rows === undefined ? 6 : undefined}
       loadingRowClassName="h-[3.5rem]"
-      toolbar={
-        <>
-          <Input
-            size="sm"
-            aria-label="Search audit log"
-            placeholder="Search actions or record IDs…"
-            value={search.typedTerm}
-            onChange={(e) => search.onInputChange(e.target.value)}
-            className="w-full sm:max-w-56"
-          />
-          <AuditLogFilters state={filters} />
-          <Row gap={2} className="ml-auto">
-            <CsvExportButton
-              exporting={exportingAll}
-              disabled={search.typedTerm.trim() !== (criteria.term ?? "")}
-              count={exportedAllCount}
-              onClick={() => void exportAll()}
-            />
-          </Row>
-        </>
-      }
+      toolbar={{
+        search: {
+          label: "Search audit log",
+          placeholder: "Search audit log…",
+          value: search.typedTerm,
+          onChange: search.onInputChange,
+        },
+        filters: <AuditLogFilters state={filters} />,
+        exportAction: {
+          exporting: exportingAll,
+          disabled: search.typedTerm.trim() !== (criteria.term ?? ""),
+          count: exportedAllCount,
+          onClick: () => void exportAll(),
+        },
+      }}
       table={table}
       expandedRow={
         expandedEntry

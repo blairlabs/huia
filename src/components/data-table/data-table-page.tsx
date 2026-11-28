@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
 import type { RowData, Table as TanstackTable } from "@tanstack/react-table";
 import { DataTable, type DataTableFeatures } from "@/components/ui/data-table";
-import { Row, Stack } from "@/components/layout";
+import { Stack } from "@/components/layout";
+import {
+  DataTableToolbar,
+  type DataTableToolbarOptions,
+} from "@/components/data-table/data-table-toolbar";
 
 export function DataTablePage<TData extends RowData>({
   toolbar,
@@ -14,7 +18,7 @@ export function DataTablePage<TData extends RowData>({
   footer,
   children,
 }: {
-  toolbar: ReactNode;
+  toolbar: DataTableToolbarOptions;
   bulkBar?: ReactNode;
   table: TanstackTable<DataTableFeatures, TData>;
   emptyState: ReactNode;
@@ -26,30 +30,22 @@ export function DataTablePage<TData extends RowData>({
 }) {
   const loading = loadingRows !== undefined;
 
-  const controls = (
-    <Row gap={2} className="flex-wrap">
-      {toolbar}
-    </Row>
-  );
-
   return (
-    <Stack gap={4}>
-      {loading ? (
-        <fieldset disabled className="min-w-0">
-          {controls}
-        </fieldset>
-      ) : (
-        controls
-      )}
-      {loading ? null : bulkBar}
+    <Stack gap={4} className="min-w-0">
       <DataTable
         table={table}
+        beforeRows={
+          <>
+            <DataTableToolbar table={table} options={toolbar} disabled={loading} />
+            {loading ? null : bulkBar}
+          </>
+        }
+        afterRows={footer}
         emptyState={emptyState}
         expandedRow={expandedRow}
         loadingRows={loadingRows}
         loadingRowClassName={loadingRowClassName}
       />
-      {footer}
       {children}
     </Stack>
   );

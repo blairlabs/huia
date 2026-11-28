@@ -14,14 +14,11 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
-import { Input } from "@/components/ui/input";
 import { Stack } from "@/components/layout";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Text } from "@/components/text";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
-import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
-import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
@@ -229,15 +226,9 @@ export function PaymentsDataTable({
       <DataTablePage
         loadingRows={pages.rows === undefined ? 5 : undefined}
         loadingRowClassName="h-[3.5rem]"
-        toolbar={
-          <>
-            <Input
-              size="sm"
-              placeholder="Search by name or email…"
-              value={typedTerm}
-              onChange={(e) => onInputChange(e.target.value)}
-              className="max-w-xs"
-            />
+        toolbar={{
+          search: { label: "Search payments", value: typedTerm, onChange: onInputChange },
+          filters: (
             <ColumnRadioFilter
               menuLabel="Status"
               value={searching ? "all" : (search.filter ?? "all")}
@@ -246,17 +237,15 @@ export function PaymentsDataTable({
               disabled={searching}
               onChange={(value) => onSearchChange({ filter: value === "all" ? undefined : value })}
             />
-            <div className="ml-auto flex flex-wrap gap-2">
-              <CsvExportButton
-                onClick={() => void exportAll()}
-                exporting={exportingAll}
-                disabled={exportingSelected}
-                count={exportedAllCount}
-              />
-              <ColumnVisibilityToggle table={table} />
-            </div>
-          </>
-        }
+          ),
+          exportAction: {
+            onClick: () => void exportAll(),
+            exporting: exportingAll,
+            disabled: exportingSelected,
+            count: exportedAllCount,
+          },
+          showColumns: true,
+        }}
         bulkBar={
           <BulkActionsBar
             selectedCount={selection.selectedCount}

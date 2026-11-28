@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogClose,
+  type DialogCreateHandle,
   DialogFooter,
   DialogHeader,
   DialogPanel,
@@ -32,7 +33,7 @@ import {
 } from "@/components/ui/table";
 import { CsvFileInput } from "@/components/csv-import/csv-file-input";
 import { CsvImportProgressBar } from "@/components/csv-import/csv-import-progress";
-import { CsvImportTrigger } from "@/components/csv-import/csv-import-trigger";
+import type { RefObject } from "react";
 import { Stack } from "@/components/layout";
 import { IconText } from "@/components/icon-text";
 import { Text } from "@/components/text";
@@ -137,9 +138,13 @@ function describeImportedParticipants(count: number) {
 export function ImportParticipantsDialog({
   eventId,
   fields,
+  handle,
+  returnFocus,
 }: {
   eventId: Id<"events">;
   fields: ParticipantField[];
+  handle: ReturnType<typeof DialogCreateHandle>;
+  returnFocus: RefObject<HTMLButtonElement | null>;
 }) {
   const importBatch = useMutation(api.registrations.importBatch);
   const importByRegistrationId = useMutation(api.registrations.importByRegistrationId);
@@ -211,9 +216,8 @@ export function ImportParticipantsDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <CsvImportTrigger />
-      <DialogPopup size="lg" showCloseButton={!importing}>
+    <Dialog handle={handle} open={open} onOpenChange={handleOpenChange}>
+      <DialogPopup size="lg" showCloseButton={!importing} finalFocus={returnFocus}>
         <DialogHeader>
           <DialogTitle>Import participants</DialogTitle>
         </DialogHeader>

@@ -33,7 +33,12 @@ export function ColumnRadioFilter<T extends string>({
     <Menu>
       <MenuTrigger
         render={
-          <Button variant="outline" size="sm" disabled={disabled}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            aria-label={`${menuLabel}: ${labels[value]}`}
+          >
             <FunnelIcon />
             {labels[value]}
           </Button>

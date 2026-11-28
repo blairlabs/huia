@@ -6,7 +6,6 @@ import { useConvex } from "convex/react";
 import { toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import {
   type ColumnDef,
   type SortingState,
@@ -21,7 +20,6 @@ import { Row } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { personAvatarSeed } from "@/lib/avatar-fallback";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
-import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { SortableHeader } from "@/components/data-table/sortable-header";
 import { RowActionsMenu } from "@/components/row-actions-menu";
@@ -275,18 +273,16 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
   return (
     <DataTablePage
       table={table}
-      toolbar={
-        <>
-          <Input
-            size="sm"
-            placeholder="Search by name or email…"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPageIndex(0);
-            }}
-            className="max-w-xs"
-          />
+      toolbar={{
+        search: {
+          label: "Search people",
+          value: search,
+          onChange: (value) => {
+            setSearch(value);
+            setPageIndex(0);
+          },
+        },
+        filters: (
           <ColumnRadioFilter
             menuLabel="Role"
             value={accessFilter}
@@ -297,11 +293,9 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
               setPageIndex(0);
             }}
           />
-          <div className="ml-auto flex flex-wrap gap-2">
-            <CsvExportButton onClick={() => void exportPeople()} exporting={exporting} />
-          </div>
-        </>
-      }
+        ),
+        exportAction: { onClick: () => void exportPeople(), exporting },
+      }}
       emptyState={
         <DataTableEmptyState
           icon={UsersIcon}

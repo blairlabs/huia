@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useRef, useState } from "react";
 import { useConvex, useAction, useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -12,13 +12,13 @@ import {
   functionalUpdate,
   useTable,
 } from "@tanstack/react-table";
-import { MailIcon, PrinterIcon, UsersIcon, TicketIcon, BanIcon } from "lucide-react";
+import { MailIcon, PrinterIcon, UsersIcon, TicketIcon, BanIcon, UploadIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DialogCreateHandle } from "@/components/ui/dialog";
 import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -26,8 +26,6 @@ import { answerHasValue } from "@/shared/participant-answers";
 import { useBadgePrint } from "@/features/badges/use-badge-print";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
-import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
-import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
@@ -48,7 +46,7 @@ import { DeleteParticipantDialog } from "@/features/participants/delete-particip
 import { EditParticipantDialog } from "@/features/participants/edit-participant-dialog";
 import { FieldValueCell } from "@/features/participants/field-value-cell";
 import { PrintBadgesDialog } from "@/features/participants/print-badges-dialog";
-import { DoorListButton } from "@/features/door-list/door-list-button";
+import { useDoorListDialog } from "@/features/door-list/use-door-list-dialog";
 import { ImportParticipantsDialog } from "@/features/participants/import-participants-dialog";
 import {
   buildParticipantsCsv,
@@ -555,6 +553,9 @@ export function ParticipantsDataTable({
   const convex = useConvex();
   const timeZone = useOrgTimeZone();
   const { printBadge, printBadges, printingRegistrationId, batchOutput } = useBadgePrint();
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const [importHandle] = useState(DialogCreateHandle);
+  const doorList = useDoorListDialog(event, moreTriggerRef);
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [printBadgesOpen, setPrintBadgesOpen] = useState(false);
@@ -680,15 +681,9 @@ export function ParticipantsDataTable({
       <ParticipantActionsContext value={actionsContext}>
         <DataTablePage
           loadingRows={loadingRows}
-          toolbar={
-            <>
-              <Input
-                size="sm"
-                placeholder="Search by name or email…"
-                value={typedTerm}
-                onChange={(e) => onInputChange(e.target.value)}
-                className="max-w-xs"
-              />
+          toolbar={{
+            search: { label: "Search participants", value: typedTerm, onChange: onInputChange },
+            filters: (
               <ParticipantsCheckInFilter
                 event={event}
                 searching={searching}
@@ -696,19 +691,29 @@ export function ParticipantsDataTable({
                 sessionCheckIn={queryState.sessionCheckIn}
                 onSearchChange={onSearchChange}
               />
-              <div className="ml-auto flex flex-wrap gap-2">
-                <DoorListButton event={event} />
-                <ImportParticipantsDialog eventId={eventId} fields={fields} />
-                <CsvExportButton
-                  onClick={() => void exportAll()}
-                  exporting={exportingAll}
-                  disabled={exportingSelected}
-                  count={exportedAllCount}
-                />
-                <ColumnVisibilityToggle table={table} />
-              </div>
-            </>
-          }
+            ),
+            exportAction: {
+              onClick: () => void exportAll(),
+              exporting: exportingAll,
+              disabled: exportingSelected,
+              count: exportedAllCount,
+            },
+            moreActions: [
+              ...(doorList.available
+                ? [
+                    {
+                      label: "Print door list",
+                      icon: PrinterIcon,
+                      disabled: doorList.disabled,
+                      onSelect: doorList.open,
+                    },
+                  ]
+                : []),
+              { label: "Import", icon: UploadIcon, onSelect: () => importHandle.open(null) },
+            ],
+            moreTriggerRef,
+            showColumns: true,
+          }}
           bulkBar={
             <BulkActionsBar
               selectedCount={selection.selectedCount}
@@ -759,6 +764,13 @@ export function ParticipantsDataTable({
             />
           }
         >
+          {doorList.dialog}
+          <ImportParticipantsDialog
+            eventId={eventId}
+            fields={fields}
+            handle={importHandle}
+            returnFocus={moreTriggerRef}
+          />
           <BulkDeleteParticipantsDialog
             registrationIds={selection.selectedIds}
             open={bulkDeleteOpen}

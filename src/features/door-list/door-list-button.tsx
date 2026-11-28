@@ -1,49 +1,28 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { convexQuery } from "@convex-dev/react-query";
+import { useRef } from "react";
 import { PrinterIcon } from "lucide-react";
-import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { DoorListDialog } from "@/features/door-list/door-list-dialog";
-import { useOrg } from "@/lib/use-org";
+import { useDoorListDialog } from "@/features/door-list/use-door-list-dialog";
 
 export function DoorListButton({ event }: { event: Doc<"events"> }) {
-  const { can } = useOrg();
-  const [open, setOpen] = useState(false);
-  const [dialogKey, setDialogKey] = useState(0);
-  const canPrintDoorList = can("participants:read");
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const doorList = useDoorListDialog(event, triggerRef);
 
-  const { data: fields } = useQuery(
-    convexQuery(
-      api.participantFields.listForParticipantTable,
-      canPrintDoorList ? { eventId: event._id } : "skip",
-    ),
-  );
-
-  if (!canPrintDoorList) return null;
+  if (!doorList.available) return null;
 
   return (
     <>
       <Button
+        ref={triggerRef}
         variant="outline"
         size="sm"
-        disabled={fields === undefined}
-        onClick={() => {
-          setDialogKey((current) => current + 1);
-          setOpen(true);
-        }}
+        disabled={doorList.disabled}
+        onClick={doorList.open}
       >
         <PrinterIcon />
         Print door list
       </Button>
-      <DoorListDialog
-        key={dialogKey}
-        event={event}
-        fields={fields ?? []}
-        open={open}
-        onOpenChange={setOpen}
-      />
+      {doorList.dialog}
     </>
   );
 }

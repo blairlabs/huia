@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
+  type DialogCreateHandle,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -15,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { CsvFileInput } from "@/components/csv-import/csv-file-input";
 import { CsvImportProgressBar } from "@/components/csv-import/csv-import-progress";
-import { CsvImportTrigger } from "@/components/csv-import/csv-import-trigger";
+import type { RefObject } from "react";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Label } from "@/components/ui/label";
@@ -63,7 +64,15 @@ function describeImportedWaitlist(count: number) {
   return `${count} waitlist entr${count === 1 ? "y" : "ies"}`;
 }
 
-export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
+export function ImportWaitlistDialog({
+  eventId,
+  handle,
+  returnFocus,
+}: {
+  eventId: Id<"events">;
+  handle: ReturnType<typeof DialogCreateHandle>;
+  returnFocus: RefObject<HTMLButtonElement | null>;
+}) {
   const importBatch = useMutation(api.waitlist.importBatch);
 
   const { open, csv, failedRows, progress, importing, handleFile, handleImport, handleOpenChange } =
@@ -78,9 +87,8 @@ export function ImportWaitlistDialog({ eventId }: { eventId: Id<"events"> }) {
     });
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <CsvImportTrigger />
-      <DialogPopup showCloseButton={!importing}>
+    <Dialog handle={handle} open={open} onOpenChange={handleOpenChange}>
+      <DialogPopup showCloseButton={!importing} finalFocus={returnFocus}>
         <DialogHeader>
           <DialogTitle>Import waitlist CSV</DialogTitle>
           <DialogDescription>Upload a CSV with Name and Email columns.</DialogDescription>

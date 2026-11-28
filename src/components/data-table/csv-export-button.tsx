@@ -1,5 +1,13 @@
 import { DownloadIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MenuItem } from "@/components/ui/menu";
+
+export type CsvExportProps = {
+  onClick: () => void;
+  exporting: boolean;
+  disabled?: boolean;
+  count?: number;
+};
 
 function exportLabel(exporting: boolean, count: number | undefined): string {
   if (!exporting) return "Export";
@@ -12,18 +20,28 @@ export function CsvExportButton({
   exporting,
   disabled = false,
   count,
-}: {
-  onClick: () => void;
-  exporting: boolean;
-  disabled?: boolean;
-  count?: number;
-}) {
-  const label = exportLabel(exporting, count);
-
+  variant = "outline",
+  className,
+}: CsvExportProps & { variant?: "outline" | "ghost"; className?: string }) {
   return (
-    <Button variant="outline" size="sm" onClick={onClick} disabled={exporting || disabled}>
+    <Button
+      variant={variant}
+      size="sm"
+      onClick={onClick}
+      disabled={exporting || disabled}
+      className={className}
+    >
       <DownloadIcon />
-      {label}
+      {exportLabel(exporting, count)}
     </Button>
+  );
+}
+
+export function CsvExportMenuItem({ onClick, exporting, disabled, count }: CsvExportProps) {
+  return (
+    <MenuItem onClick={onClick} disabled={exporting || disabled}>
+      <DownloadIcon />
+      {exportLabel(exporting, count)}
+    </MenuItem>
   );
 }

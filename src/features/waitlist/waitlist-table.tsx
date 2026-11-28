@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useConvex } from "convex/react";
 import { convexQuery } from "@convex-dev/react-query";
 import {
@@ -9,16 +9,14 @@ import {
   functionalUpdate,
   useTable,
 } from "@tanstack/react-table";
-import { HourglassIcon } from "lucide-react";
+import { HourglassIcon, UploadIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
-import { Input } from "@/components/ui/input";
+import { DialogCreateHandle } from "@/components/ui/dialog";
 import { Stack } from "@/components/layout";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
-import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
-import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
@@ -153,6 +151,8 @@ export function WaitlistDataTable({
   const eventId = event._id;
   const convex = useConvex();
   const timeZone = useOrgTimeZone();
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const [importHandle] = useState(DialogCreateHandle);
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const selection = useCrossPageSelection<"waitlistEntries">();
@@ -225,27 +225,20 @@ export function WaitlistDataTable({
       <Text variant="title">Waitlist</Text>
       <DataTablePage
         loadingRows={loadingRows}
-        toolbar={
-          <>
-            <Input
-              size="sm"
-              placeholder="Search by name or email…"
-              value={typedTerm}
-              onChange={(e) => onInputChange(e.target.value)}
-              className="max-w-xs"
-            />
-            <div className="ml-auto flex flex-wrap gap-2">
-              <ImportWaitlistDialog eventId={eventId} />
-              <CsvExportButton
-                onClick={() => void exportAll()}
-                exporting={exportingAll}
-                disabled={exportingSelected}
-                count={exportedAllCount}
-              />
-              <ColumnVisibilityToggle table={table} />
-            </div>
-          </>
-        }
+        toolbar={{
+          search: { label: "Search waitlist", value: typedTerm, onChange: onInputChange },
+          exportAction: {
+            onClick: () => void exportAll(),
+            exporting: exportingAll,
+            disabled: exportingSelected,
+            count: exportedAllCount,
+          },
+          moreActions: [
+            { label: "Import", icon: UploadIcon, onSelect: () => importHandle.open(null) },
+          ],
+          moreTriggerRef,
+          showColumns: true,
+        }}
         bulkBar={
           <BulkActionsBar
             selectedCount={selection.selectedCount}
@@ -294,6 +287,11 @@ export function WaitlistDataTable({
           onOpenChange={setBulkDeleteOpen}
           onDeleted={selection.clearSelection}
           onPartial={selection.setSelectedIds}
+        />
+        <ImportWaitlistDialog
+          eventId={eventId}
+          handle={importHandle}
+          returnFocus={moreTriggerRef}
         />
       </DataTablePage>
     </Stack>

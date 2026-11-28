@@ -189,8 +189,8 @@ export function RegistrationRail({
           </Stack>
         </div>
 
-        {availability.kind === "open-available" || registering ? (
-          <div ref={formRef} hidden={!registering} className={revealClassName}>
+        {registering ? (
+          <div ref={formRef} className={revealClassName}>
             <RegistrationForm
               event={event}
               fields={data.fields}

@@ -1,4 +1,4 @@
-import type { MouseEventHandler, Ref } from "react";
+import { useState, type MouseEventHandler, type Ref } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -144,6 +144,9 @@ export function RegistrationRail({
   formRef: Ref<HTMLDivElement>;
 }) {
   const { event, org } = data;
+  const [opened, setOpened] = useState(registering);
+
+  if (registering && !opened) setOpened(true);
 
   return (
     <Card>
@@ -189,8 +192,8 @@ export function RegistrationRail({
           </Stack>
         </div>
 
-        {registering ? (
-          <div ref={formRef} className={revealClassName}>
+        {opened ? (
+          <div ref={formRef} hidden={!registering} className={revealClassName}>
             <RegistrationForm
               event={event}
               fields={data.fields}

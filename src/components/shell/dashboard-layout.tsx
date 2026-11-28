@@ -36,7 +36,7 @@ export function DashboardLayout({
       <SidebarProvider style={cssVars({ "--sidebar-width": "calc(var(--spacing) * 60)" })}>
         {accentCss ? <style>{accentCss}</style> : null}
         <AppSidebar />
-        <SidebarInset className="md:border md:border-border/80">
+        <SidebarInset className="min-w-0 md:border md:border-border/80">
           <BrowserWarningBanner />
           <header className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
             <Tooltip>

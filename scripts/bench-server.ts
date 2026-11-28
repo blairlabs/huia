@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -16,6 +16,15 @@ const LOAD_SECONDS = Number(process.env.BENCH_LOAD_SECONDS ?? 20);
 const IDLE_SECONDS = Number(process.env.BENCH_IDLE_SECONDS ?? 60);
 const COLD_RUNS = Number(process.env.BENCH_COLD_RUNS ?? 5);
 const EVENT_SLUG = process.env.BENCH_EVENT_SLUG ?? "wrenfield-tech-night";
+const IMAGE = process.env.BENCH_IMAGE;
+
+const CONTAINER_LIMITS = [
+  "--memory",
+  process.env.BENCH_MEMORY ?? "512m",
+  "--cpus",
+  process.env.BENCH_CPUS ?? "1",
+];
+
 const CLOCK_TICKS = 100;
 const PAGE_BYTES = 4096;
 const MEGABYTE = 1024 * 1024;
@@ -31,6 +40,8 @@ type LoadPoint = {
   cpuPerRequestMs: number;
   meanRssMb: number;
   peakRssMb: number;
+  peakCgroupMb: number | null;
+  exit: string;
 };
 
 type Report = {
@@ -119,12 +130,59 @@ function peakRssMb(pid: number): number {
   return (Number(match[1]) * 1024) / MEGABYTE;
 }
 
-type Server = { child: ChildProcess; pid: number; output: () => string };
+function peakCgroupMb(pid: number): number | null {
+  try {
+    const line = readFileSync(`/proc/${pid}/cgroup`, "utf8")
+      .split("\n")
+      .find((entry) => entry.startsWith("0::"));
+
+    const cgroup = line?.slice(3).trim();
+
+    if (!cgroup) return null;
+
+    const peak = readFileSync(path.join("/sys/fs/cgroup", cgroup, "memory.peak"), "utf8");
+
+    return Math.round(Number(peak) / MEGABYTE);
+  } catch {
+    return null;
+  }
+}
+
+type Server = { child: ChildProcess; container: string | undefined; output: () => string };
 
 const OUTPUT_LIMIT = 4000;
 
+let containers = 0;
+
+function docker(args: readonly string[]): string {
+  return execFileSync("docker", args, { encoding: "utf8" }).trim();
+}
+
+function dockerRunArgs(container: string, image: string): string[] {
+  return [
+    "run",
+    "--name",
+    container,
+    "--network",
+    "host",
+    ...CONTAINER_LIMITS,
+    ...["PORT", "VITE_APP_URL", "VITE_CONVEX_URL", "VITE_CONVEX_SITE_URL"].flatMap((name) => [
+      "--env",
+      name,
+    ]),
+    image,
+  ];
+}
+
 function startServer(convex: ConvexEnv): Server {
-  const child = spawn(process.execPath, [".output/server/index.mjs"], {
+  const container = IMAGE ? `huia-bench-${process.pid}-${(containers += 1)}` : undefined;
+
+  const [command, args] =
+    container && IMAGE
+      ? ["docker", dockerRunArgs(container, IMAGE)]
+      : ["bun", [".output/server/index.mjs"]];
+
+  const child = spawn(command, args, {
     cwd: ROOT,
     env: serverEnv(convex),
     stdio: ["ignore", "ignore", "pipe"],
@@ -137,7 +195,13 @@ function startServer(convex: ConvexEnv): Server {
     output = `${output}${chunk}`.slice(-OUTPUT_LIMIT);
   });
 
-  return { child, pid: child.pid ?? 0, output: () => output.trim() };
+  return { child, container, output: () => output.trim() };
+}
+
+function serverPid(server: Server): number {
+  if (!server.container) return server.child.pid ?? 0;
+
+  return Number(docker(["inspect", "--format", "{{.State.Pid}}", server.container]));
 }
 
 function exitedMessage(server: Server): string | undefined {
@@ -173,12 +237,36 @@ async function waitFor(
   throw new Error(`Nothing answered on ${APP_URL} within ${timeoutMs} ms.`);
 }
 
-async function stopServer(server: Server): Promise<void> {
+async function stopServer(server: Server): Promise<string> {
   server.child.kill("SIGTERM");
   await new Promise<void>((resolve) => {
     if (server.child.exitCode === null) server.child.once("exit", () => resolve());
     else resolve();
   });
+
+  if (!server.container) return `exit ${server.child.exitCode ?? server.child.signalCode}`;
+
+  try {
+    const [oomKilled, exitCode] = docker([
+      "inspect",
+      "--format",
+      "{{.State.OOMKilled}} {{.State.ExitCode}}",
+      server.container,
+    ]).split(" ");
+
+    docker(["rm", "-f", server.container]);
+
+    return `exit ${exitCode}${oomKilled === "true" ? ", OOM killed" : ""}`;
+  } catch {
+    return `exit ${server.child.exitCode ?? server.child.signalCode}`;
+  }
+}
+
+async function rethrowWithExit(server: Server, cause: unknown): Promise<never> {
+  const exit = await stopServer(server);
+  const message = cause instanceof Error ? cause.message : String(cause);
+
+  throw new Error(`${message} (server ${exit})`, { cause });
 }
 
 async function coldStarts(convex: ConvexEnv): Promise<number[]> {
@@ -194,9 +282,11 @@ async function coldStarts(convex: ConvexEnv): Promise<number[]> {
         () => exitedMessage(server),
       );
       times.push(Number(process.hrtime.bigint() - started) / 1e6);
-    } finally {
-      await stopServer(server);
+    } catch (cause) {
+      return await rethrowWithExit(server, cause);
     }
+
+    await stopServer(server);
   }
 
   return times.map((time) => Math.round(time));
@@ -204,26 +294,27 @@ async function coldStarts(convex: ConvexEnv): Promise<number[]> {
 
 async function idle(convex: ConvexEnv): Promise<Report["idle"]> {
   const server = startServer(convex);
-  const { pid } = server;
 
   try {
     await waitFor(
       async () => (await get("/health")).ok,
       () => exitedMessage(server),
     );
+    const pid = serverPid(server);
     await get("/").then((response) => response.arrayBuffer());
     await sleep(2000);
 
     const before = readProc(pid);
     await sleep(IDLE_SECONDS * 1000);
     const after = readProc(pid);
+    await stopServer(server);
 
     return {
       rssMb: Math.round(after.rssBytes / MEGABYTE),
       cpuSeconds: Number((after.cpuSeconds - before.cpuSeconds).toFixed(2)),
     };
-  } finally {
-    await stopServer(server);
+  } catch (cause) {
+    return await rethrowWithExit(server, cause);
   }
 }
 
@@ -289,13 +380,13 @@ async function loadPoint(
   concurrency: number,
 ): Promise<LoadPoint> {
   const server = startServer(convex);
-  const { pid } = server;
 
   try {
     await waitFor(
       async () => (await get("/health")).ok,
       () => exitedMessage(server),
     );
+    const pid = serverPid(server);
     await get(`/events/${EVENT_SLUG}`).then((response) => response.arrayBuffer());
 
     for (let warm = 0; warm < 20; warm += 1) {
@@ -313,15 +404,25 @@ async function loadPoint(
       }
     })();
 
-    const { requests, p95, p99 } = await runK6(scriptPath, concurrency);
+    let k6: K6Result;
+
+    try {
+      k6 = await runK6(scriptPath, concurrency);
+    } catch (cause) {
+      sampling.finished = true;
+      await sampler.catch(() => {});
+      throw cause;
+    }
+
     sampling.finished = true;
     await sampler;
 
+    const { requests, p95, p99 } = k6;
     const after = readProc(pid);
     const cpuSeconds = after.cpuSeconds - before.cpuSeconds;
     const meanRss = samples.reduce((sum, bytes) => sum + bytes, 0) / samples.length;
 
-    return {
+    const measured = {
       concurrency,
       requests,
       rps: Math.round(requests / LOAD_SECONDS),
@@ -330,9 +431,12 @@ async function loadPoint(
       cpuPerRequestMs: Number(((cpuSeconds * 1000) / requests).toFixed(2)),
       meanRssMb: Math.round(meanRss / MEGABYTE),
       peakRssMb: Math.round(peakRssMb(pid)),
+      peakCgroupMb: server.container ? peakCgroupMb(pid) : null,
     };
-  } finally {
-    await stopServer(server);
+
+    return { ...measured, exit: await stopServer(server) };
+  } catch (cause) {
+    return await rethrowWithExit(server, cause);
   }
 }
 
@@ -348,12 +452,14 @@ function printTable(report: Report): void {
   console.log(
     `\nIdle after ${IDLE_SECONDS}s quiet: ${report.idle.rssMb} MB RSS, ${report.idle.cpuSeconds} s CPU.`,
   );
-  console.log("\n| concurrency | rps | p95 | p99 | cpu/request | mean RSS | peak RSS |");
-  console.log("| --- | --- | --- | --- | --- | --- | --- |");
+  console.log(
+    "\n| concurrency | rps | p95 | p99 | cpu/request | mean RSS | peak RSS | peak cgroup | exit |",
+  );
+  console.log("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
 
   for (const point of report.load) {
     console.log(
-      `| ${point.concurrency} | ${point.rps} | ${point.p95} ms | ${point.p99} ms | ${point.cpuPerRequestMs} ms | ${point.meanRssMb} MB | ${point.peakRssMb} MB |`,
+      `| ${point.concurrency} | ${point.rps} | ${point.p95} ms | ${point.p99} ms | ${point.cpuPerRequestMs} ms | ${point.meanRssMb} MB | ${point.peakRssMb} MB | ${point.peakCgroupMb === null ? "-" : `${point.peakCgroupMb} MB`} | ${point.exit} |`,
     );
   }
 }

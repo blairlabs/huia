@@ -76,6 +76,7 @@ import type * as lib_functionGuards from "../lib/functionGuards.js";
 import type * as lib_functions from "../lib/functions.js";
 import type * as lib_geo from "../lib/geo.js";
 import type * as lib_images from "../lib/images.js";
+import type * as lib_jwks from "../lib/jwks.js";
 import type * as lib_localMode from "../lib/localMode.js";
 import type * as lib_manualEmails from "../lib/manualEmails.js";
 import type * as lib_memberships from "../lib/memberships.js";
@@ -213,6 +214,7 @@ declare const fullApi: ApiFromModules<{
   "lib/functions": typeof lib_functions;
   "lib/geo": typeof lib_geo;
   "lib/images": typeof lib_images;
+  "lib/jwks": typeof lib_jwks;
   "lib/localMode": typeof lib_localMode;
   "lib/manualEmails": typeof lib_manualEmails;
   "lib/memberships": typeof lib_memberships;

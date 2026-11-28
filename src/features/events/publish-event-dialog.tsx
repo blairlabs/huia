@@ -104,7 +104,7 @@ export function PublishEventDialog({ event, publicUrl }: { event: EventDoc; publ
         if (next) setTarget(suggestedPublishTarget(event));
       }}
     >
-      <DialogTrigger render={<Button variant="success" />}>
+      <DialogTrigger render={<Button />}>
         <GlobeIcon aria-hidden />
         Publish
       </DialogTrigger>
@@ -154,7 +154,7 @@ export function PublishEventDialog({ event, publicUrl }: { event: EventDoc; publ
           <DialogClose disabled={pending} render={<Button variant="ghost" />}>
             Cancel
           </DialogClose>
-          <Button variant="success" loading={pending} onClick={() => void publish()}>
+          <Button loading={pending} onClick={() => void publish()}>
             {PUBLISH_LABELS[target]}
           </Button>
         </DialogFooter>

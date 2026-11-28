@@ -28,6 +28,9 @@ pass" alone is insufficient; broad repo-wide checks are not required.
 For UI changes, include clear before/after screenshots. Include a short
 recording when motion, timing, transitions, or interaction details are needed to
 demonstrate the change. Upload evidence to GitHub and embed or link it here.
-Never commit PR-only assets. -->
+Never commit PR-only assets.
+
+For UI changes on the `/dashboard` route, run `pnpm screenshots` and commit the
+regenerated images. -->
 
 <!-- If you used an agent, end with the model and harness that did the work. -->

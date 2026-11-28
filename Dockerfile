@@ -32,11 +32,9 @@ FROM docker/compose-bin:v5.8.0@sha256:c9f99a4efa43ca83e5acc056da938c38504010c10a
 
 FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS runtime
 ARG VITE_SENTRY_RELEASE
-ARG HUIA_SENTRY_DSN
 ENV NODE_ENV=production \
     PORT=3000 \
-    VITE_SENTRY_RELEASE=$VITE_SENTRY_RELEASE \
-    HUIA_SENTRY_DSN=$HUIA_SENTRY_DSN
+    VITE_SENTRY_RELEASE=$VITE_SENTRY_RELEASE
 WORKDIR /app
 RUN apk upgrade --no-cache
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker

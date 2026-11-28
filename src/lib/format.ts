@@ -2,10 +2,33 @@ import { APP_LOCALE } from "@/shared/locale";
 import { formatEventSchedule, MINUTES_PER_DAY, type EventSchedule } from "@/shared/event-schedule";
 import { todayInTimeZone } from "@/shared/time-zone";
 
+const eventDateTexts = new Map<string, string>();
+
+const EVENT_DATE_TEXTS_LIMIT = 512;
+
 export function formatEventDates(schedule: EventSchedule, timeZone: string): string {
   const currentYear = new Date(todayInTimeZone(timeZone)).getUTCFullYear();
 
-  return formatEventSchedule(schedule, currentYear) ?? "Date to be announced";
+  const key = [
+    currentYear,
+    timeZone,
+    schedule.startDate,
+    schedule.endDate,
+    schedule.startTime,
+    schedule.endTime,
+  ].join("|");
+
+  const cached = eventDateTexts.get(key);
+
+  if (cached !== undefined) return cached;
+
+  const text = formatEventSchedule(schedule, currentYear) ?? "Date to be announced";
+
+  if (eventDateTexts.size >= EVENT_DATE_TEXTS_LIMIT) eventDateTexts.clear();
+
+  eventDateTexts.set(key, text);
+
+  return text;
 }
 
 function pad(value: number): string {

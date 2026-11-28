@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { copyText } from "@/lib/clipboard";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export function CopyTextButton({
@@ -14,13 +15,14 @@ export function CopyTextButton({
   className?: string;
 }) {
   const triggerId = useId();
+  const failureMessage = `Could not copy the ${subject}. Select it to copy manually.`;
   const [open, setOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ copied: boolean; activation: number } | null>(null);
 
   useEffect(() => {
     if (!feedback) return;
 
-    const timer = window.setTimeout(() => setFeedback(null), feedback.copied ? 2000 : 6000);
+    const timer = window.setTimeout(() => setFeedback(null), 2000);
 
     return () => window.clearTimeout(timer);
   }, [feedback]);
@@ -39,30 +41,23 @@ export function CopyTextButton({
     const activation = event.timeStamp;
     const copied = await copyText(value);
 
+    if (!copied) toast.error(failureMessage);
+
     setFeedback({ copied, activation });
   }
 
-  const copyFailed = feedback?.copied === false;
-  const failureMessage = `Could not copy the ${subject}. Select it to copy manually.`;
-  let announcement = "";
-  let popupLabel = "Click to copy";
-
-  if (feedback) {
-    announcement = feedback.copied ? `Copied ${value}` : failureMessage;
-    popupLabel = feedback.copied ? "Copied" : "Click to copy";
-  }
+  const feedbackLabel = feedback?.copied ? "Copied" : "Couldn't copy";
+  const announcement = feedback?.copied ? `Copied ${value}` : failureMessage;
 
   return (
     <>
       <Tooltip
         open={open || feedback !== null}
         triggerId={triggerId}
-        onOpenChange={(nextOpen, details) => {
+        onOpenChange={(nextOpen) => {
           setOpen(nextOpen);
 
-          if (nextOpen || details.reason === "trigger-hover") return;
-
-          setFeedback((previous) => (previous?.copied === false ? previous : null));
+          if (!nextOpen) setFeedback(null);
         }}
       >
         <TooltipTrigger
@@ -84,8 +79,8 @@ export function CopyTextButton({
         >
           {value}
         </TooltipTrigger>
-        <TooltipPopup className={cn("text-center", copyFailed ? "w-56" : "w-24")}>
-          {copyFailed ? failureMessage : popupLabel}
+        <TooltipPopup className="text-center">
+          {feedback ? feedbackLabel : "Click to copy"}
         </TooltipPopup>
       </Tooltip>
       <output aria-live="polite" className="sr-only">

@@ -30,7 +30,7 @@ FROM docker:29.10.0-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509
 
 FROM docker/compose-bin:v5.8.0@sha256:c9f99a4efa43ca83e5acc056da938c38504010c10a2dd804569032be5d3b0dd5 AS docker-compose
 
-FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
+FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS runtime
 ARG VITE_SENTRY_RELEASE
 ARG HUIA_SENTRY_DSN
 ENV NODE_ENV=production \
@@ -47,10 +47,9 @@ COPY convex ./convex
 COPY shared ./shared
 COPY deploy ./deploy
 COPY --from=build /app/.output ./.output
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
-        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
-    && printf '#!/bin/sh\nexec node /app/deploy/cli/main.ts "$@"\n' >/usr/local/bin/huia \
+RUN rm /usr/local/bin/bunx \
+    && printf '#!/bin/sh\nexec bun /app/deploy/cli/main.ts "$@"\n' >/usr/local/bin/huia \
     && chmod 755 /usr/local/bin/huia
-USER node
+USER bun
 EXPOSE 3000
-CMD ["node", ".output/server/index.mjs"]
+CMD ["bun", ".output/server/index.mjs"]

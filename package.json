@@ -12,7 +12,7 @@
     "db:reset": "node scripts/db.ts reset",
     "build": "vp build .",
     "preview": "vp preview",
-    "start": "node .output/server/index.mjs",
+    "start": "bun .output/server/index.mjs",
     "lint": "vp lint --deny-warnings --report-unused-disable-directives-severity=error",
     "format": "vp fmt . '!**/_generated/**' '!**/routeTree.gen.ts'",
     "check": "pnpm lint && pnpm format --check",

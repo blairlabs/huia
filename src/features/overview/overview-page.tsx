@@ -7,6 +7,7 @@ import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
 import { Row, Stack } from "@/components/layout";
+import { ContentPage } from "@/components/content-page";
 import { IconText } from "@/components/icon-text";
 import { PageLoading } from "@/components/page-loading";
 import { Text } from "@/components/text";
@@ -36,9 +37,9 @@ export function OverviewPage({
   const { events, hasEvents } = workingSet;
 
   return (
-    <Stack gap={6}>
-      <Row className="items-start justify-between">
-        <Text variant="title">{org.name}</Text>
+    <ContentPage
+      title={org.name}
+      action={
         <Button
           variant="outline"
           render={<Link to={env.VITE_APP_URL} target="_blank" rel="noreferrer" />}
@@ -46,8 +47,8 @@ export function OverviewPage({
           <EyeIcon />
           View public page
         </Button>
-      </Row>
-
+      }
+    >
       {hasEvents ? (
         <OverviewHero
           days={fillRegistrationDays(dailyRows, today)}
@@ -87,6 +88,6 @@ export function OverviewPage({
           )}
         </Stack>
       ) : null}
-    </Stack>
+    </ContentPage>
   );
 }

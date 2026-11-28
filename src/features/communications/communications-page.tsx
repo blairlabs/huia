@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { MailIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { Row, Stack } from "@/components/layout";
+import { ContentPage } from "@/components/content-page";
 import { PageLoading } from "@/components/page-loading";
 import { Text } from "@/components/text";
 import { TextLink } from "@/components/text-link";
@@ -38,13 +38,11 @@ export function CommunicationsPage() {
   }
 
   return (
-    <Stack gap={6}>
-      <Row className="items-start justify-between">
-        <Stack gap={1}>
-          <Text variant="title">Communications</Text>
-          <Text variant="muted">Email your participants, now or scheduled.</Text>
-        </Stack>
-        {isAdmin ? (
+    <ContentPage
+      title="Communications"
+      description={<Text variant="muted">Email your participants, now or scheduled.</Text>}
+      action={
+        isAdmin ? (
           <Button
             render={
               <Link to="/dashboard/events/$event/communications/new" params={{ event: eventId }} />
@@ -53,9 +51,9 @@ export function CommunicationsPage() {
             <MailIcon />
             New email
           </Button>
-        ) : null}
-      </Row>
-
+        ) : null
+      }
+    >
       {campaigns.items.length === 0 ? (
         <NoEmailsEmptyState eventId={eventId} isAdmin={isAdmin} />
       ) : (
@@ -106,6 +104,6 @@ export function CommunicationsPage() {
       {campaigns.hasMore ? (
         <Text variant="muted">Showing the {LIST_LIMIT} most recent emails.</Text>
       ) : null}
-    </Stack>
+    </ContentPage>
   );
 }

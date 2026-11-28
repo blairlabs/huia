@@ -8,7 +8,6 @@ import { AutoSaveProvider, SaveStatus } from "@/components/settings/auto-save";
 
 export function SettingsPage({
   title,
-  className,
   description,
   autoSave = true,
   action,
@@ -16,7 +15,6 @@ export function SettingsPage({
   children,
 }: {
   title: string;
-  className?: string;
   description?: ReactNode;
   autoSave?: boolean;
   action?: ReactNode;
@@ -25,12 +23,7 @@ export function SettingsPage({
 }) {
   return (
     <AutoSaveProvider>
-      <div
-        className={cn(
-          "mx-auto flex w-full max-w-3xl flex-col gap-10 px-0 py-2 sm:px-2 sm:py-4",
-          className,
-        )}
-      >
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-0 py-2 sm:px-2 sm:py-4">
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
             <div className="flex min-w-0 flex-col gap-1.5">

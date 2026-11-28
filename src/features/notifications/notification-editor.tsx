@@ -24,11 +24,7 @@ export function NotificationEditor({ notificationId }: { notificationId?: string
   if (notificationId && !notification) throw notFound();
 
   return (
-    <SettingsPage
-      className="max-w-5xl"
-      title={notification ? "Edit notification" : "Add notification"}
-      autoSave={false}
-    >
+    <SettingsPage title={notification ? "Edit notification" : "Add notification"} autoSave={false}>
       <NotificationForm key={notificationId ?? "new"} notification={notification} />
     </SettingsPage>
   );

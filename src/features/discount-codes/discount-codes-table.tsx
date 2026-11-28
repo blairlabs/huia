@@ -3,10 +3,11 @@ import { useCallback, useMemo, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
 import { type ColumnDef, type ColumnVisibilityState, useTable } from "@tanstack/react-table";
-import { DicesIcon, PlusIcon, TicketPercentIcon } from "lucide-react";
+import { CopyIcon, DicesIcon, PlusIcon, TicketPercentIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import { Row } from "@/components/layout";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
@@ -20,6 +21,7 @@ import { RowActionsCell } from "@/components/data-table/row-actions-cell";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
 import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
+import { copyText } from "@/lib/clipboard";
 import { formatDateTime } from "@/lib/format";
 import { centsToPrice, formatPrice, NZD_INPUT_FORMAT } from "@/shared/money";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
@@ -34,6 +36,34 @@ import {
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 import { DISCOUNT_CODE_MIN_LENGTH, generateDiscountCode } from "@/shared/discount-codes";
 import { EmptyState } from "@/components/empty-state";
+
+function DiscountCodeCell({ code }: { code: string }) {
+  async function copyCode() {
+    if (await copyText(code)) toast.success(`Copied ${code}`);
+    else toast.error("Could not copy the code. Select it to copy manually.");
+  }
+
+  return (
+    <Row gap={1}>
+      <span className="font-mono text-sm select-text">{code}</span>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`Copy code ${code}`}
+              onClick={() => void copyCode()}
+            >
+              <CopyIcon aria-hidden="true" />
+            </Button>
+          }
+        />
+        <TooltipPopup>Copy code</TooltipPopup>
+      </Tooltip>
+    </Row>
+  );
+}
 
 function formatValue(code: DiscountCode): string {
   if (code.type === "free") return "Free";
@@ -272,7 +302,7 @@ function buildColumns(
       accessorKey: "code",
       meta: { label: "Code" },
       header: ({ column }) => <SortableHeader label="Code" column={column} />,
-      cell: ({ row }) => <span className="font-mono text-sm">{row.original.code}</span>,
+      cell: ({ row }) => <DiscountCodeCell code={row.original.code} />,
     },
     {
       accessorKey: "type",

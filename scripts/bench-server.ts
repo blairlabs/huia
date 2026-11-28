@@ -56,6 +56,7 @@ export const options = {
   duration: __ENV.DURATION,
   discardResponseBodies: true,
   summaryTrendStats: ["p(95)", "p(99)"],
+  thresholds: { http_req_failed: ["rate==0"] },
 };
 
 const trends = Object.fromEntries(Object.keys(ROUTES).map((name) => [name, new Trend("page_" + name, true)]));
@@ -64,7 +65,7 @@ let counter = 0;
 
 export default function () {
   const name = MIX[counter++ % MIX.length];
-  const res = http.get(ROUTES[name]);
+  const res = http.get(ROUTES[name], { responseCallback: http.expectedStatuses(200) });
   trends[name].add(res.timings.duration);
 }
 
@@ -118,19 +119,43 @@ function peakRssMb(pid: number): number {
   return (Number(match[1]) * 1024) / MEGABYTE;
 }
 
-function startServer(convex: ConvexEnv): ChildProcess {
-  return spawn(process.execPath, [".output/server/index.mjs"], {
+type Server = { child: ChildProcess; pid: number; output: () => string };
+
+const OUTPUT_LIMIT = 4000;
+
+function startServer(convex: ConvexEnv): Server {
+  const child = spawn(process.execPath, [".output/server/index.mjs"], {
     cwd: ROOT,
     env: serverEnv(convex),
-    stdio: "ignore",
+    stdio: ["ignore", "ignore", "pipe"],
   });
+
+  let output = "";
+
+  child.stderr?.setEncoding("utf8");
+  child.stderr?.on("data", (chunk: string) => {
+    output = `${output}${chunk}`.slice(-OUTPUT_LIMIT);
+  });
+
+  return { child, pid: child.pid ?? 0, output: () => output.trim() };
+}
+
+function exitedMessage(server: Server): string | undefined {
+  if (server.child.exitCode === null) return undefined;
+
+  return `The server exited with code ${server.child.exitCode}.
+${server.output()}`;
 }
 
 function get(pathname: string): Promise<Response> {
   return fetch(`${APP_URL}${pathname}`, { signal: AbortSignal.timeout(2000) });
 }
 
-async function waitFor(check: () => Promise<boolean>, timeoutMs = 30_000): Promise<void> {
+async function waitFor(
+  check: () => Promise<boolean>,
+  failed: () => string | undefined,
+  timeoutMs = 30_000,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
 
   while (Date.now() < deadline) {
@@ -138,16 +163,21 @@ async function waitFor(check: () => Promise<boolean>, timeoutMs = 30_000): Promi
       if (await check()) return;
     } catch {}
 
+    const failure = failed();
+
+    if (failure !== undefined) throw new Error(failure);
+
     await sleep(20);
   }
 
   throw new Error(`Nothing answered on ${APP_URL} within ${timeoutMs} ms.`);
 }
 
-async function stopServer(child: ChildProcess): Promise<void> {
-  child.kill("SIGTERM");
+async function stopServer(server: Server): Promise<void> {
+  server.child.kill("SIGTERM");
   await new Promise<void>((resolve) => {
-    child.once("exit", () => resolve());
+    if (server.child.exitCode === null) server.child.once("exit", () => resolve());
+    else resolve();
   });
 }
 
@@ -156,13 +186,16 @@ async function coldStarts(convex: ConvexEnv): Promise<number[]> {
 
   for (let run = 0; run < COLD_RUNS; run += 1) {
     const started = process.hrtime.bigint();
-    const child = startServer(convex);
+    const server = startServer(convex);
 
     try {
-      await waitFor(async () => (await get("/")).ok);
+      await waitFor(
+        async () => (await get("/")).ok,
+        () => exitedMessage(server),
+      );
       times.push(Number(process.hrtime.bigint() - started) / 1e6);
     } finally {
-      await stopServer(child);
+      await stopServer(server);
     }
   }
 
@@ -170,11 +203,14 @@ async function coldStarts(convex: ConvexEnv): Promise<number[]> {
 }
 
 async function idle(convex: ConvexEnv): Promise<Report["idle"]> {
-  const child = startServer(convex);
-  const pid = child.pid ?? 0;
+  const server = startServer(convex);
+  const { pid } = server;
 
   try {
-    await waitFor(async () => (await get("/health")).ok);
+    await waitFor(
+      async () => (await get("/health")).ok,
+      () => exitedMessage(server),
+    );
     await get("/").then((response) => response.arrayBuffer());
     await sleep(2000);
 
@@ -187,7 +223,7 @@ async function idle(convex: ConvexEnv): Promise<Report["idle"]> {
       cpuSeconds: Number((after.cpuSeconds - before.cpuSeconds).toFixed(2)),
     };
   } finally {
-    await stopServer(child);
+    await stopServer(server);
   }
 }
 
@@ -252,11 +288,14 @@ async function loadPoint(
   scriptPath: string,
   concurrency: number,
 ): Promise<LoadPoint> {
-  const child = startServer(convex);
-  const pid = child.pid ?? 0;
+  const server = startServer(convex);
+  const { pid } = server;
 
   try {
-    await waitFor(async () => (await get("/health")).ok);
+    await waitFor(
+      async () => (await get("/health")).ok,
+      () => exitedMessage(server),
+    );
     await get(`/events/${EVENT_SLUG}`).then((response) => response.arrayBuffer());
 
     for (let warm = 0; warm < 20; warm += 1) {
@@ -293,7 +332,7 @@ async function loadPoint(
       peakRssMb: Math.round(peakRssMb(pid)),
     };
   } finally {
-    await stopServer(child);
+    await stopServer(server);
   }
 }
 

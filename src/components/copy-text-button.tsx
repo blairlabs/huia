@@ -54,6 +54,9 @@ export function CopyTextButton({
   }
 
   const feedbackLabel = feedback?.copied ? "Copied" : "Couldn't copy";
+  const clickLabel = masked && !revealed ? "Click to unblur" : "Click to copy";
+  const label = feedback ? feedbackLabel : clickLabel;
+  const reservedLabel = masked ? "Click to unblur" : clickLabel;
   const announcement = feedback?.copied ? `Copied ${value}` : failureMessage;
 
   return (
@@ -91,11 +94,9 @@ export function CopyTextButton({
         <TooltipPopup className="text-center data-ending-style:scale-100 data-starting-style:scale-100">
           <span className="grid">
             <span aria-hidden className="invisible col-start-1 row-start-1">
-              Click to copy
+              {reservedLabel}
             </span>
-            <span className="col-start-1 row-start-1">
-              {feedback ? feedbackLabel : "Click to copy"}
-            </span>
+            <span className="col-start-1 row-start-1">{label}</span>
           </span>
         </TooltipPopup>
       </Tooltip>

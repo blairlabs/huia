@@ -1,31 +1,29 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "@/lib/toast";
-import { CopyIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
 import { eventNameSchema } from "@/shared/events";
 import { SingleFieldDialog } from "@/features/events/single-field-dialog";
 
 export function DuplicateEventDialog({
   eventId,
   eventName,
+  open,
+  onOpenChange,
 }: {
   eventId: Id<"events">;
   eventName: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const duplicate = useMutation(api.events.edit.duplicate);
   const navigate = useNavigate();
 
   return (
     <SingleFieldDialog
-      trigger={
-        <Button variant="outline">
-          <CopyIcon />
-          Duplicate
-        </Button>
-      }
+      open={open}
+      onOpenChange={onOpenChange}
       title="Duplicate event"
       description="Copies the event details, participant fields, discount codes, and badge template. Registrations, waitlist entries, checkouts, tickets, and campaigns are not copied."
       fieldId="duplicate-event-name"

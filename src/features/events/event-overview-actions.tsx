@@ -1,87 +1,60 @@
 import { useState } from "react";
-import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon, EyeIcon, GlobeIcon, SettingsIcon } from "lucide-react";
-import { api } from "@/convex/_generated/api";
-import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
+import { CopyIcon, EllipsisIcon, EyeIcon, SettingsIcon } from "lucide-react";
 import { Row } from "@/components/layout";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
-import { toast } from "@/lib/toast";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuLinkItem,
+  MenuPopup,
+  MenuTrigger,
+} from "@/components/ui/menu";
 import { DuplicateEventDialog } from "@/features/events/duplicate-event-dialog";
-import { type PublishTarget, suggestedPublishTarget } from "@/features/events/event-status";
+import { PublishEventDialog } from "@/features/events/publish-event-dialog";
 import type { EventDoc } from "@/lib/convex-queries";
 
-const PUBLISH_COPY: Record<
-  PublishTarget,
-  { label: string; title: string; description: string; toast: string }
-> = {
-  open: {
-    label: "Open registrations",
-    title: "Open registrations?",
-    description:
-      "The event becomes publicly visible at its URL and starts accepting registrations. Its preview link stops working, so anyone you shared it with can no longer open it.",
-    toast: "Event opened for registrations",
-  },
-  waitlist: {
-    label: "Publish to the waitlist",
-    title: "Publish to the waitlist?",
-    description:
-      "The event becomes publicly visible at its URL, and people can join its waitlist instead of registering. Its preview link stops working, so anyone you shared it with can no longer open it. You can open registrations later.",
-    toast: "Event published to the waitlist",
-  },
-};
-
-const PUBLISH_TARGETS: readonly PublishTarget[] = ["open", "waitlist"];
-
-function PublishDraftMenu({ event }: { event: EventDoc }) {
-  const setStatus = useMutation(api.events.lifecycle.setStatus);
-  const [target, setTarget] = useState<PublishTarget>(() => suggestedPublishTarget(event));
-  const [confirming, setConfirming] = useState(false);
-
-  const suggested = suggestedPublishTarget(event);
-  const orderedTargets = [suggested, ...PUBLISH_TARGETS.filter((value) => value !== suggested)];
-  const copy = PUBLISH_COPY[target];
-
-  function choose(next: PublishTarget) {
-    setTarget(next);
-    setConfirming(true);
-  }
+function EventActionsMenu({ event }: { event: EventDoc }) {
+  const [duplicating, setDuplicating] = useState(false);
 
   return (
     <>
       <Menu>
-        <MenuTrigger render={<Button type="button" />}>
-          <GlobeIcon aria-hidden />
-          Publish
-          <ChevronDownIcon aria-hidden />
-        </MenuTrigger>
-        <MenuPopup align="end">
-          {orderedTargets.map((value) => (
-            <MenuItem key={value} onClick={() => choose(value)}>
-              {PUBLISH_COPY[value].label}
-              {value === suggested ? (
-                <Badge variant="outline" className="ms-auto">
-                  Suggested
-                </Badge>
-              ) : null}
+        <MenuTrigger
+          render={
+            <Button variant="ghost" size="icon-sm" title="Actions" aria-label="Actions">
+              <EllipsisIcon />
+            </Button>
+          }
+        />
+        <MenuPopup align="end" className="w-48">
+          <MenuGroup>
+            <MenuGroupLabel>Actions</MenuGroupLabel>
+            <MenuItem onClick={() => setDuplicating(true)}>
+              <CopyIcon />
+              Duplicate event
             </MenuItem>
-          ))}
+            <MenuLinkItem
+              render={
+                <Link
+                  to="/dashboard/events/$event/settings/lifecycle"
+                  params={{ event: event._id }}
+                />
+              }
+            >
+              <SettingsIcon />
+              Change status
+            </MenuLinkItem>
+          </MenuGroup>
         </MenuPopup>
       </Menu>
-      <ActionConfirmationDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={copy.title}
-        description={copy.description}
-        confirmLabel={copy.label}
-        pendingLabel="Publishing…"
-        errorLabel="Could not publish the event"
-        onConfirm={async () => {
-          await setStatus({ eventId: event._id, status: target });
-          toast.success(copy.toast);
-        }}
+      <DuplicateEventDialog
+        eventId={event._id}
+        eventName={event.name}
+        open={duplicating}
+        onOpenChange={setDuplicating}
       />
     </>
   );
@@ -102,25 +75,14 @@ export function EventOverviewActions({
 
   return (
     <Row gap={2} className="flex-wrap justify-end">
-      {isAdmin && isDraft ? <PublishDraftMenu event={event} /> : null}
-      {isAdmin && !isDraft ? (
-        <Button
-          variant="outline"
-          render={
-            <Link to="/dashboard/events/$event/settings/lifecycle" params={{ event: event._id }} />
-          }
-        >
-          <SettingsIcon aria-hidden />
-          Change status
-        </Button>
-      ) : null}
-      {isAdmin ? <DuplicateEventDialog eventId={event._id} eventName={event.name} /> : null}
       {isDraft ? null : (
         <Button render={<Link to={publicUrl} target="_blank" rel="noreferrer" />}>
           <EyeIcon aria-hidden />
           View
         </Button>
       )}
+      {isAdmin ? <EventActionsMenu event={event} /> : null}
+      {isAdmin && isDraft ? <PublishEventDialog event={event} publicUrl={publicUrl} /> : null}
     </Row>
   );
 }

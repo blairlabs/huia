@@ -23,21 +23,7 @@ type SingleFieldInputProps = Omit<
   "id" | "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
 >;
 
-export function SingleFieldDialog({
-  trigger,
-  title,
-  description,
-  fieldId,
-  fieldLabel,
-  inputProps,
-  submitLabel,
-  pendingLabel,
-  errorMessage,
-  initialValue = "",
-  schema,
-  onSubmit,
-}: {
-  trigger: ReactElement;
+type SingleFieldDialogBaseProps = {
   title: ReactNode;
   description?: ReactNode;
   fieldId: string;
@@ -49,8 +35,34 @@ export function SingleFieldDialog({
   initialValue?: string;
   schema: z.ZodType<string, string>;
   onSubmit: (value: string) => Promise<void>;
-}) {
-  const [open, setOpen] = useState(false);
+};
+
+type SingleFieldDialogProps = SingleFieldDialogBaseProps &
+  (
+    | { trigger: ReactElement; open?: never; onOpenChange?: never }
+    | { trigger?: undefined; open: boolean; onOpenChange: (open: boolean) => void }
+  );
+
+export function SingleFieldDialog(props: SingleFieldDialogProps) {
+  const {
+    trigger,
+    title,
+    description,
+    fieldId,
+    fieldLabel,
+    inputProps,
+    submitLabel,
+    pendingLabel,
+    errorMessage,
+    initialValue = "",
+    schema,
+    onSubmit,
+  } = props;
+
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const isControlled = props.trigger === undefined;
+  const open = isControlled ? props.open : uncontrolledOpen;
+  const setOpen = isControlled ? props.onOpenChange : setUncontrolledOpen;
   const singleFieldSchema = z.object({ value: schema });
 
   const form = useAppForm({
@@ -70,7 +82,7 @@ export function SingleFieldDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={trigger} />
+      {trigger ? <DialogTrigger render={trigger} /> : null}
       <DialogPopup>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

@@ -1,6 +1,6 @@
 # Error tracking
 
-Huia reports browser errors to any tracker that speaks the Sentry protocol: Sentry, self-hosted Sentry or GlitchTip. It is off by default, and a released image carries no tracker settings. Turning it on uses your own account and project.
+Huia sends browser errors to the Sentry DSN you configure. It is off by default, and a released image carries no DSN. Turning it on uses your own account and project.
 
 Error tracking is for whoever runs the deployment. Business events an Admin can act on, such as a Payment dispute or a failed refund, go to Notifications instead.
 
@@ -13,7 +13,7 @@ Set the DSN in the container environment, either by hand or with `huia setup err
 | `VITE_SENTRY_DSN`     | Container environment | Turns browser reporting on. Without it the SDK is never loaded.        |
 | `VITE_SENTRY_RELEASE` | Container environment | Optional release name sent with each event, to tell deployments apart. |
 
-The DSN names the instance as well as the project, so the same variable works for sentry.io, a self-hosted Sentry and GlitchTip, with no separate tracker URL.
+The DSN is passed to the Sentry SDK as given, so it is the only setting the browser needs.
 
 `huia setup error-tracking` explains what the browser sends, then asks for a DSN you paste from your project. Leave it blank to keep reporting off.
 
@@ -23,14 +23,14 @@ The browser reports errors only. It records no performance traces, no session re
 
 Released images ship no source maps, so crash stacks read as minified code.
 
-To get readable stacks, build your own image with your own tracker settings. The build uploads maps to the tracker and then deletes them, so the image never serves them.
+To get readable stacks, build your own image with your own Sentry settings. The build uploads maps to Sentry and then deletes them, so the image never serves them.
 
 | Variable              | Where           | Purpose                                                            |
 | --------------------- | --------------- | ------------------------------------------------------------------ |
 | `SENTRY_AUTH_TOKEN`   | BuildKit secret | Uploads source maps. Pass it as a BuildKit secret, never an `ARG`. |
 | `SENTRY_ORG`          | Build argument  | Organisation slug for the upload.                                  |
 | `SENTRY_PROJECT`      | Build argument  | Project slug for the upload.                                       |
-| `SENTRY_URL`          | Build argument  | Tracker URL for the upload. Leave unset for sentry.io.             |
+| `SENTRY_URL`          | Build argument  | Sentry URL for the upload. Leave unset for sentry.io.              |
 | `VITE_SENTRY_RELEASE` | Build argument  | Release name for the upload; must match the running image.         |
 
 ```sh
@@ -57,9 +57,9 @@ Huia has no backend reporting code. Turn on Convex's own exception reporting and
   ```
 
 - **Convex Cloud Pro**: Deployment Settings → Integrations → Sentry.
-- **Convex Cloud free**: not available. Server bugs reach the tracker only through the browser, as described below, and the full error stays in the Convex dashboard logs.
+- **Convex Cloud free**: not available. Server bugs reach Sentry only through the browser, as described below, and the full error stays in the Convex dashboard logs.
 
-## What reaches the tracker
+## What reaches Sentry
 
 **From the browser**, for an error that is not a message meant for the person using Huia:
 
@@ -84,13 +84,13 @@ It reports every thrown `ConvexError` too, including messages meant for the pers
 
 Huia keeps email addresses, Participant Field answers and Ticket tokens out of its own error messages. Two kinds of message can still carry them: a Convex argument validation error quotes the rejected value, and an error from Stripe or Resend may quote an address.
 
-## Required tracker settings
+## Required Sentry settings
 
-The backend integration has no scrubbing hook, so set these in the tracker:
+The backend integration has no scrubbing hook, so set these in Sentry:
 
-1. Turn off IP address storage. In Sentry: Project Settings → Security & Privacy → Prevent Storing of IP Addresses. Check that your GlitchTip version has an equivalent before relying on it.
-2. Turn on server-side data scrubbing for email addresses. GlitchTip's scrubbing is less thorough than Sentry's.
-3. Add an inbound filter that drops events whose message contains `Uncaught ConvexError`, so expected failures don't bury real ones or use up your quota. On sentry.io this filter needs a Business plan. Where your tracker has no message filter, mute those issues instead.
+1. Turn off IP address storage. In Sentry: Project Settings → Security & Privacy → Prevent Storing of IP Addresses.
+2. Turn on server-side data scrubbing for email addresses.
+3. Add an inbound filter that drops events whose message contains `Uncaught ConvexError`, so expected failures don't bury real ones or use up your quota. On sentry.io this filter needs a Business plan; elsewhere, mute those issues instead.
 
 ## Known gaps
 

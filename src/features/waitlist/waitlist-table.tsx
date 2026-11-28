@@ -19,6 +19,7 @@ import { Stack } from "@/components/layout";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
+import { CopyTextButton } from "@/components/copy-text-button";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
 import { DateTimeCell } from "@/components/data-table/date-time-cell";
 import { RowActionsCell } from "@/components/data-table/row-actions-cell";
@@ -103,6 +104,9 @@ function buildColumns(
       meta: { label: "Email", loadingClassName: "w-44" },
       header: ({ column }) => (
         <SortableHeader label="Email" column={column} disabledReason={disabledReason} />
+      ),
+      cell: ({ row }) => (
+        <CopyTextButton subject="email address" value={row.original.email} showText />
       ),
     },
     {

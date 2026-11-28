@@ -23,9 +23,14 @@ export type DataTablePage = {
 export function DataTableFooter({ count, page }: { count?: DataTableCount; page?: DataTablePage }) {
   const countText = count ? describeTableCount(count) : null;
 
-  if (countText === null && page === undefined) return null;
+  if (page === undefined)
+    return countText === null ? null : (
+      <Text variant="muted" className="py-1 tabular-nums">
+        {countText}
+      </Text>
+    );
 
-  const shownPageCount = page ? displayedPageCount(page) : null;
+  const shownPageCount = displayedPageCount(page);
 
   return (
     <Pagination className="flex-col-reverse gap-y-2 sm:flex-row sm:items-center sm:justify-between sm:gap-x-4">
@@ -34,33 +39,27 @@ export function DataTableFooter({ count, page }: { count?: DataTableCount; page?
           {countText}
         </Text>
       )}
-      {page === undefined ? null : (
-        <Row gap={3} className="w-full justify-between sm:w-auto">
-          <Text variant="muted" className="tabular-nums">
-            {shownPageCount === null
-              ? `Page ${page.pageNumber}`
-              : `Page ${page.pageNumber} of ${shownPageCount}`}
-          </Text>
-          <PaginationContent>
-            <PaginationItem>
-              <PaginationPrevious
-                render={
-                  <Button
-                    variant="outline"
-                    disabled={!page.canPrevious}
-                    onClick={page.onPrevious}
-                  />
-                }
-              />
-            </PaginationItem>
-            <PaginationItem>
-              <PaginationNext
-                render={<Button variant="outline" disabled={!page.canNext} onClick={page.onNext} />}
-              />
-            </PaginationItem>
-          </PaginationContent>
-        </Row>
-      )}
+      <Row gap={3} className="w-full justify-between sm:ml-auto sm:w-auto">
+        <Text variant="muted" className="tabular-nums">
+          {shownPageCount === null
+            ? `Page ${page.pageNumber}`
+            : `Page ${page.pageNumber} of ${shownPageCount}`}
+        </Text>
+        <PaginationContent>
+          <PaginationItem>
+            <PaginationPrevious
+              render={
+                <Button variant="outline" disabled={!page.canPrevious} onClick={page.onPrevious} />
+              }
+            />
+          </PaginationItem>
+          <PaginationItem>
+            <PaginationNext
+              render={<Button variant="outline" disabled={!page.canNext} onClick={page.onNext} />}
+            />
+          </PaginationItem>
+        </PaginationContent>
+      </Row>
     </Pagination>
   );
 }

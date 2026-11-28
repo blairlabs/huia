@@ -410,6 +410,13 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
       }
       footer={
         <DataTableFooter
+          count={
+            pages.rows && {
+              rowsShown: pages.rows.length,
+              rowsTotal: null,
+              noun: { singular: "entry", plural: "entries" },
+            }
+          }
           page={{
             pageNumber: pages.pageNumber,
             pageCount: null,

@@ -31,13 +31,19 @@ describe("describeTableCount", () => {
     );
   });
 
-  it("stays quiet when the table already shows everything", () => {
-    expect(describeTableCount({ rowsShown: 12, rowsTotal: 12, noun: PEOPLE })).toBeNull();
-    expect(describeTableCount({ rowsShown: 0, rowsTotal: 0, noun: PEOPLE })).toBeNull();
+  it("gives the total when the table already shows everything, including zero", () => {
+    expect(describeTableCount({ rowsShown: 12, rowsTotal: 12, noun: PEOPLE })).toBe("12 people");
+    expect(describeTableCount({ rowsShown: 1, rowsTotal: 1, noun: PEOPLE })).toBe("1 person");
+    expect(describeTableCount({ rowsShown: 0, rowsTotal: 0, noun: PEOPLE })).toBe("0 people");
   });
 
-  it("stays quiet when the size of the set is unknown", () => {
-    expect(describeTableCount({ rowsShown: 50, rowsTotal: null, noun: PEOPLE })).toBeNull();
+  it("counts only the visible rows when the size of the set is unknown", () => {
+    expect(describeTableCount({ rowsShown: 50, rowsTotal: null, noun: PEOPLE })).toBe(
+      "Showing 50 people",
+    );
+    expect(describeTableCount({ rowsShown: 0, rowsTotal: null, noun: PEOPLE })).toBe(
+      "Showing 0 people",
+    );
   });
 
   it("discloses the cap when a capped list hides the rest of the set", () => {

@@ -58,10 +58,19 @@ jobs:
         run: |
           digest="$(gcloud artifacts docker images describe "$IMAGE:$TAG" --format='value(image_summary.digest)')"
           gcloud run deploy huia --image="$IMAGE@$digest" \
-            --project=huia-uoacys --region=australia-southeast1 --quiet
+            --project=huia-uoacys --region=australia-southeast1 \
+            --no-traffic --tag=candidate --quiet
 
-      - name: Check health
+      - name: Check health of the new revision
         run: |
           url="$(gcloud run services describe huia \
-            --project=huia-uoacys --region=australia-southeast1 --format='value(status.url)')"
-          curl --fail --silent --show-error --retry 3 "$url/health"
+            --project=huia-uoacys --region=australia-southeast1 --format=json \
+            | jq -r '.status.traffic[] | select(.tag == "candidate") | .url')"
+          [ -n "$url" ] || { echo "::error::No candidate tag URL; the new revision was not tagged."; exit 1; }
+          echo "Checking $url/health"
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-connrefused "$url/health"
+
+      - name: Send traffic to the new revision
+        run: |
+          gcloud run services update-traffic huia --to-latest \
+            --project=huia-uoacys --region=australia-southeast1 --quiet

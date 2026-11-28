@@ -1,28 +1,40 @@
 # Error tracking
 
-Huia can report bugs and broken configuration to any tracker that speaks the Sentry protocol: Sentry, GlitchTip or self-hosted Sentry. It is off until you configure it.
+Huia reports browser errors to any tracker that speaks the Sentry protocol: Sentry, self-hosted Sentry or GlitchTip. It is off by default, and a released image carries no tracker settings. Turning it on uses your own account and project.
 
 Error tracking is for whoever runs the deployment. Business events an Admin can act on, such as a Payment dispute or a failed refund, go to Notifications instead.
 
 ## Browser
 
-The browser DSN is read when the container starts, so one image serves every deployment.
+Set the DSN in the container environment, either by hand or with `huia setup error-tracking`. It is read when the container starts, so one image serves every deployment.
 
-| Variable              | Where                 | Purpose                                                               |
-| --------------------- | --------------------- | --------------------------------------------------------------------- |
-| `VITE_SENTRY_DSN`     | Container environment | Turns browser reporting on. Without it the SDK is never loaded.       |
-| `HUIA_SENTRY_DSN`     | Build argument        | The Huia project's DSN, shipped in the image. `huia setup` offers it. |
-| `VITE_SENTRY_RELEASE` | Build argument        | Release name sent with each event, such as the commit SHA.            |
-| `SENTRY_AUTH_TOKEN`   | BuildKit secret       | Uploads sourcemaps. Pass it as a BuildKit secret, never an `ARG`.     |
-| `SENTRY_ORG`          | Build argument        | Organisation slug for the sourcemap upload.                           |
-| `SENTRY_PROJECT`      | Build argument        | Project slug for the sourcemap upload.                                |
-| `SENTRY_URL`          | Build argument        | Tracker URL for the upload. Leave unset for sentry.io.                |
+| Variable              | Where                 | Purpose                                                                |
+| --------------------- | --------------------- | ---------------------------------------------------------------------- |
+| `VITE_SENTRY_DSN`     | Container environment | Turns browser reporting on. Without it the SDK is never loaded.        |
+| `VITE_SENTRY_RELEASE` | Container environment | Optional release name sent with each event, to tell deployments apart. |
 
-`huia setup error-tracking` explains what the browser sends, then sets `VITE_SENTRY_DSN` to the shipped DSN or one you enter. A deployment's own DSN replaces the shipped one.
+The DSN names the instance as well as the project, so the same variable works for sentry.io, a self-hosted Sentry and GlitchTip, with no separate tracker URL.
+
+`huia setup error-tracking` explains what the browser sends, then asks for a DSN you paste from your project. Leave it blank to keep reporting off.
+
+The browser reports errors only. It records no performance traces, no session replays, no console output and no clicks or typing.
+
+## Source maps
+
+Released images ship no source maps, so crash stacks read as minified code.
+
+To get readable stacks, build your own image with your own tracker settings. The build uploads maps to the tracker and then deletes them, so the image never serves them.
+
+| Variable              | Where           | Purpose                                                            |
+| --------------------- | --------------- | ------------------------------------------------------------------ |
+| `SENTRY_AUTH_TOKEN`   | BuildKit secret | Uploads source maps. Pass it as a BuildKit secret, never an `ARG`. |
+| `SENTRY_ORG`          | Build argument  | Organisation slug for the upload.                                  |
+| `SENTRY_PROJECT`      | Build argument  | Project slug for the upload.                                       |
+| `SENTRY_URL`          | Build argument  | Tracker URL for the upload. Leave unset for sentry.io.             |
+| `VITE_SENTRY_RELEASE` | Build argument  | Release name for the upload; must match the running image.         |
 
 ```sh
 docker build \
-  --build-arg HUIA_SENTRY_DSN=https://key@errors.example.com/1 \
   --build-arg VITE_SENTRY_RELEASE="$(git rev-parse HEAD)" \
   --build-arg SENTRY_ORG=example --build-arg SENTRY_PROJECT=huia \
   --build-arg SENTRY_URL=https://errors.example.com \
@@ -30,9 +42,7 @@ docker build \
   .
 ```
 
-Sourcemaps are built only when the token, organisation, project and release are all set. They are uploaded and then deleted, so the image never serves them. The publish workflow passes the token only for pushes to `main` and release tags, never for pull requests.
-
-The browser reports errors only. It records no performance traces, no session replays, no console output and no clicks or typing.
+Maps are built only when the token, organisation, project and release are all set. The DSN stays a runtime variable, so the image you build still serves any deployment.
 
 ## Convex backend
 

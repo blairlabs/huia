@@ -657,6 +657,13 @@ test("a phone answer stores E.164 with the chosen country and rejects numbers th
   });
 
   expect(found.map((registration) => registration._id)).toContain(result.registrationId);
+
+  const nationalDigits = await asAdmin.query(api.registrations.searchForEvent, {
+    eventId: event._id,
+    term: "0211234567",
+  });
+
+  expect(nationalDigits.map((registration) => registration._id)).toContain(result.registrationId);
 });
 
 test("a phone answer imported from a CSV is parsed in the importing country and bad rows are reported", async () => {

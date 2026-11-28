@@ -151,13 +151,26 @@ export function phoneAnswerSearchText(value: PhoneAnswer): string {
 
   if (!parsed) return value.e164;
 
-  return [parsed.number.slice(1), parsed.formatNational(), parsed.nationalNumber].join(" ");
+  const national = parsed.formatNational();
+
+  return [
+    parsed.number.slice(1),
+    national,
+    parsed.nationalNumber,
+    national.replaceAll(/\D/gu, ""),
+  ].join(" ");
 }
 
 export function phoneCountryFromInternational(text: string): string | undefined {
   if (!text.trim().startsWith("+")) return undefined;
 
   return parsePhoneNumberFromString(text.trim())?.country;
+}
+
+export function replacePhoneCountry(value: PhoneAnswerInput, country: string): PhoneAnswerInput {
+  const parsed = parsePhoneNumberFromString(value.text);
+
+  return { country, text: formatPhoneInput(parsed?.nationalNumber ?? value.text, country) };
 }
 
 export function formatPhoneInput(text: string, country: string): string {

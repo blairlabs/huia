@@ -15,8 +15,8 @@ import {
   ComboboxTrigger,
 } from "@/components/ui/combobox";
 import {
-  formatPhoneInput,
   phoneCountries,
+  replacePhoneCountry,
   replacePhoneInput,
   type PhoneAnswerInput,
   type PhoneCountry,
@@ -149,7 +149,7 @@ export function PhoneInput({
   }
 
   function handleCountryChange(country: PhoneCountry) {
-    onChange({ country: country.code, text: formatPhoneInput(text, country.code) });
+    onChange(replacePhoneCountry({ country: selected?.code ?? country.code, text }, country.code));
   }
 
   if (!selected) return null;

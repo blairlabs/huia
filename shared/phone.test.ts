@@ -10,6 +10,7 @@ import {
   phoneCountryForLocale,
   phoneCountryFromInternational,
   phoneInputFromStored,
+  replacePhoneCountry,
   replacePhoneInput,
   storedPhoneAnswer,
 } from "@/shared/phone";
@@ -100,6 +101,17 @@ describe("formatPhoneInput", () => {
   it("keeps international input in its own shape", () => {
     expect(formatPhoneInput("+64211234567", "US")).toBe("+64 21 123 4567");
   });
+
+  it("reads the entered number as national digits when the country changes", () => {
+    expect(replacePhoneCountry({ country: "NZ", text: "+64 21 123 4567" }, "US")).toEqual({
+      country: "US",
+      text: "(211) 234-567",
+    });
+    expect(replacePhoneCountry({ country: "US", text: "021 555 7788" }, "NZ")).toEqual({
+      country: "NZ",
+      text: "021 555 7788",
+    });
+  });
 });
 
 describe("replacePhoneInput", () => {
@@ -128,5 +140,6 @@ describe("stored answer display", () => {
     expect(search).toContain("64211234567");
     expect(search).toContain("021 123 4567");
     expect(search).toContain("211234567");
+    expect(search).toContain("0211234567");
   });
 });

@@ -39,7 +39,9 @@ import { IconText } from "@/components/icon-text";
 import { Text } from "@/components/text";
 import { useCsvImport } from "@/components/csv-import/use-csv-import";
 import type { ParticipantField } from "@/features/participants/participant-types";
-import type { ParticipantAnswerValue } from "@/shared/participant-answers";
+import type { ParticipantAnswerInput } from "@/shared/participant-answers";
+import { PhoneCountryPicker } from "@/components/ui/phone-input";
+import { useViewerPhoneCountry } from "@/hooks/use-viewer-phone-country";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 
 const IMPORT_BATCH_SIZE = 50;
@@ -60,7 +62,7 @@ function headerValue(row: string[], indexValue: string | undefined) {
   return row[index] ?? "";
 }
 
-function checkboxValue(raw: string): ParticipantAnswerValue {
+function checkboxValue(raw: string): ParticipantAnswerInput {
   const value = raw.trim().toLowerCase();
 
   if (["1", "true", "yes", "y", "checked"].includes(value)) return true;
@@ -70,8 +72,14 @@ function checkboxValue(raw: string): ParticipantAnswerValue {
   return raw.trim();
 }
 
-function answerValue(field: ParticipantField, raw: string): ParticipantAnswerValue {
+function answerValue(
+  field: ParticipantField,
+  raw: string,
+  phoneCountry: string,
+): ParticipantAnswerInput {
   if (field.type === "checkbox") return checkboxValue(raw);
+
+  if (field.type === "phone") return { country: phoneCountry, text: raw.trim() };
 
   return raw.trim();
 }
@@ -109,13 +117,18 @@ function mappingComplete(mappings: MappingState, fields: ParticipantField[]) {
   return fields.every((field) => !field.required || Boolean(mappings[targetForField(field)]));
 }
 
-function buildRows(csv: ParsedCsv, mappings: MappingState, fields: ParticipantField[]) {
+function buildRows(
+  csv: ParsedCsv,
+  mappings: MappingState,
+  fields: ParticipantField[],
+  phoneCountry: string,
+) {
   return csv.rows.map((row, index) => {
-    const answers = fields.reduce<Record<string, ParticipantAnswerValue>>((acc, field) => {
+    const answers = fields.reduce<Record<string, ParticipantAnswerInput>>((acc, field) => {
       const mappedHeader = mappings[targetForField(field)];
 
       if (mappedHeader) {
-        acc[field._id] = answerValue(field, headerValue(row, mappedHeader));
+        acc[field._id] = answerValue(field, headerValue(row, mappedHeader), phoneCountry);
       }
 
       return acc;
@@ -135,6 +148,103 @@ function describeImportedParticipants(count: number) {
   return `${count} participant(s)`;
 }
 
+function MappingPanel({
+  csv,
+  fields,
+  mappings,
+  importing,
+  phoneCountry,
+  sendConfirmationEmails,
+  onSendConfirmationEmailsChange,
+  onPhoneCountryChange,
+  onMappingChange,
+}: {
+  csv: ParsedCsv;
+  fields: ParticipantField[];
+  mappings: MappingState;
+  importing: boolean;
+  phoneCountry: string;
+  sendConfirmationEmails: boolean;
+  onSendConfirmationEmailsChange: (checked: boolean) => void;
+  onPhoneCountryChange: (country: string) => void;
+  onMappingChange: (target: string, value: string) => void;
+}) {
+  const hasPhoneField = fields.some((field) => field.type === "phone");
+
+  return (
+    <Stack gap={3}>
+      <Text className="text-sm font-medium">Column mappings</Text>
+      <div className="overflow-hidden rounded-md border">
+        <MappingSelect
+          id="csv-map-registration-id"
+          label="Registration ID"
+          headers={csv.headers}
+          value={mappings.registrationId ?? ""}
+          disabled
+          onChange={(value) => onMappingChange("registrationId", value)}
+        />
+        <MappingSelect
+          id="csv-map-name"
+          label="Name"
+          required={!mappings.registrationId}
+          headers={csv.headers}
+          value={mappings.name ?? ""}
+          disabled={importing}
+          onChange={(value) => onMappingChange("name", value)}
+        />
+        <MappingSelect
+          id="csv-map-email"
+          label="Email"
+          required={!mappings.registrationId}
+          headers={csv.headers}
+          value={mappings.email ?? ""}
+          disabled={importing}
+          onChange={(value) => onMappingChange("email", value)}
+        />
+        {fields.map((field) => (
+          <MappingSelect
+            key={field._id}
+            id={`csv-map-${field._id}`}
+            label={field.label}
+            required={!mappings.registrationId && field.required}
+            headers={csv.headers}
+            value={mappings[targetForField(field)] ?? ""}
+            disabled={importing}
+            onChange={(value) => onMappingChange(targetForField(field), value)}
+          />
+        ))}
+        {hasPhoneField ? (
+          <PhoneCountryRow
+            country={phoneCountry}
+            disabled={importing}
+            onChange={onPhoneCountryChange}
+          />
+        ) : null}
+      </div>
+      {mappings.registrationId ? (
+        <Text variant="caption">
+          Updates mapped fields by registration ID. Every row must resolve before any changes are
+          applied. Maximum 500 rows.
+        </Text>
+      ) : (
+        <Label className="font-normal">
+          <IconText
+            icon={
+              <Checkbox
+                checked={sendConfirmationEmails}
+                disabled={importing}
+                onCheckedChange={(checked) => onSendConfirmationEmailsChange(checked)}
+              />
+            }
+          >
+            Send registration and ticket emails to imported participants
+          </IconText>
+        </Label>
+      )}
+    </Stack>
+  );
+}
+
 export function ImportParticipantsDialog({
   eventId,
   fields,
@@ -150,6 +260,10 @@ export function ImportParticipantsDialog({
   const importByRegistrationId = useMutation(api.registrations.importByRegistrationId);
   const [mappings, setMappings] = useState<MappingState>({});
   const [sendConfirmationEmails, setSendConfirmationEmails] = useState(false);
+  const [chosenPhoneCountry, setChosenPhoneCountry] = useState<string | null>(null);
+
+  const viewerPhoneCountry = useViewerPhoneCountry();
+  const phoneCountry = chosenPhoneCountry ?? viewerPhoneCountry;
 
   const activeFields = useMemo(() => fields.filter(isActiveParticipantField), [fields]);
 
@@ -166,7 +280,7 @@ export function ImportParticipantsDialog({
     handleOpenChange,
   } = useCsvImport({
     parse: parseCsvFile,
-    buildRows: (parsed) => buildRows(parsed, mappings, activeFields),
+    buildRows: (parsed) => buildRows(parsed, mappings, activeFields, phoneCountry),
     runBatch: (rows, auditBatchId) =>
       mappings.registrationId
         ? importByRegistrationId({
@@ -239,69 +353,17 @@ export function ImportParticipantsDialog({
             </Stack>
 
             {csv ? (
-              <Stack gap={3}>
-                <Text className="text-sm font-medium">Column mappings</Text>
-                <div className="overflow-hidden rounded-md border">
-                  <MappingSelect
-                    id="csv-map-registration-id"
-                    label="Registration ID"
-                    headers={csv.headers}
-                    value={mappings.registrationId ?? ""}
-                    disabled
-                    onChange={(value) => updateMapping("registrationId", value)}
-                  />
-                  <MappingSelect
-                    id="csv-map-name"
-                    label="Name"
-                    required={!mappings.registrationId}
-                    headers={csv.headers}
-                    value={mappings.name ?? ""}
-                    disabled={importing}
-                    onChange={(value) => updateMapping("name", value)}
-                  />
-                  <MappingSelect
-                    id="csv-map-email"
-                    label="Email"
-                    required={!mappings.registrationId}
-                    headers={csv.headers}
-                    value={mappings.email ?? ""}
-                    disabled={importing}
-                    onChange={(value) => updateMapping("email", value)}
-                  />
-                  {activeFields.map((field) => (
-                    <MappingSelect
-                      key={field._id}
-                      id={`csv-map-${field._id}`}
-                      label={field.label}
-                      required={!mappings.registrationId && field.required}
-                      headers={csv.headers}
-                      value={mappings[targetForField(field)] ?? ""}
-                      disabled={importing}
-                      onChange={(value) => updateMapping(targetForField(field), value)}
-                    />
-                  ))}
-                </div>
-                {mappings.registrationId ? (
-                  <Text variant="caption">
-                    Updates mapped fields by registration ID. Every row must resolve before any
-                    changes are applied. Maximum 500 rows.
-                  </Text>
-                ) : (
-                  <Label className="font-normal">
-                    <IconText
-                      icon={
-                        <Checkbox
-                          checked={sendConfirmationEmails}
-                          disabled={importing}
-                          onCheckedChange={(checked) => setSendConfirmationEmails(checked)}
-                        />
-                      }
-                    >
-                      Send registration and ticket emails to imported participants
-                    </IconText>
-                  </Label>
-                )}
-              </Stack>
+              <MappingPanel
+                csv={csv}
+                fields={activeFields}
+                mappings={mappings}
+                importing={importing}
+                phoneCountry={phoneCountry}
+                sendConfirmationEmails={sendConfirmationEmails}
+                onSendConfirmationEmailsChange={setSendConfirmationEmails}
+                onPhoneCountryChange={setChosenPhoneCountry}
+                onMappingChange={updateMapping}
+              />
             ) : null}
 
             {progress.total > 0 ? (
@@ -341,6 +403,30 @@ export function ImportParticipantsDialog({
         </DialogFooter>
       </DialogPopup>
     </Dialog>
+  );
+}
+
+function PhoneCountryRow({
+  country,
+  disabled,
+  onChange,
+}: {
+  country: string;
+  disabled: boolean;
+  onChange: (country: string) => void;
+}) {
+  return (
+    <div className="grid gap-2 border-t p-3 sm:grid-cols-[minmax(0,1fr)_minmax(14rem,1.25fr)] sm:items-center">
+      <Label className="text-sm">
+        <span className="font-medium">Phone country</span>
+      </Label>
+      <PhoneCountryPicker
+        value={country}
+        disabled={disabled}
+        onChange={onChange}
+        className="w-full justify-between rounded-lg border border-input bg-background px-3 py-2 shadow-xs/5"
+      />
+    </div>
   );
 }
 

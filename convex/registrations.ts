@@ -51,6 +51,7 @@ import {
   emptyPage,
   paginateToExactEnd,
   personIndexFields,
+  personSearchText,
   searchableTerm,
 } from "@/convex/lib/tablePages";
 import {
@@ -97,6 +98,7 @@ import {
   validateAndBuildFieldValues,
   withTickets,
   assertParticipantAnswer,
+  fieldValuesSearchText,
   type FieldValues,
   type RegistrationWithTicket,
 } from "@/convex/lib/registrations";
@@ -665,7 +667,15 @@ export const importByRegistrationId = bulkMemberMutation({
     if (failed.length > 0) return { imported: 0, failed };
 
     for (const { reg, fieldValues } of candidates) {
-      await ctx.db.patch("registrations", reg._id, { fieldValues, updatedAt: Date.now() });
+      await ctx.db.patch("registrations", reg._id, {
+        fieldValues,
+        searchText: personSearchText(
+          reg.attendeeName,
+          reg.attendeeEmail,
+          fieldValuesSearchText(fieldValues),
+        ),
+        updatedAt: Date.now(),
+      });
       await syncFieldAnswerCountsOnUpdate(ctx, reg.fieldValues, fieldValues);
     }
 
@@ -769,7 +779,11 @@ export const importBatch = bulkMemberMutation({
       if (candidate.reg) {
         await ctx.db.patch("registrations", candidate.reg._id, {
           attendeeName: candidate.name,
-          ...personIndexFields(candidate.name, candidate.reg.attendeeEmail),
+          ...personIndexFields(
+            candidate.name,
+            candidate.reg.attendeeEmail,
+            fieldValuesSearchText(candidate.fieldValues),
+          ),
           fieldValues: candidate.fieldValues,
           updatedAt: Date.now(),
         });
@@ -995,7 +1009,7 @@ export const update = zMemberMutation({
     await ctx.db.patch("registrations", reg._id, {
       attendeeName: name,
       attendeeEmail: email,
-      ...personIndexFields(name, email),
+      ...personIndexFields(name, email, fieldValuesSearchText(fieldValues)),
       fieldValues,
       updatedAt: now,
     });

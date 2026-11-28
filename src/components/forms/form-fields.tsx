@@ -31,8 +31,10 @@ import { ColorPicker, type ColorPickerProps } from "@/components/ui/color-picker
 import { Row, Stack } from "@/components/layout";
 import { IconText } from "@/components/icon-text";
 import { Switch } from "@/components/ui/switch";
+import { PhoneInput } from "@/components/ui/phone-input";
+import type { PhoneAnswerInput } from "@/shared/phone";
 
-type FieldValue = string | boolean | null;
+type FieldValue = string | boolean | null | PhoneAnswerInput;
 
 type FieldErrorValue = React.ComponentProps<typeof FieldErrors>["errors"][number];
 
@@ -126,6 +128,33 @@ function TextField({ label, description, required, id, endAddon, ...props }: Tex
       ) : (
         control
       )}
+    </FieldShell>
+  );
+}
+
+type PhoneFieldProps = BaseFieldProps & { disabled?: boolean };
+
+function PhoneField({ label, description, required, id, ...props }: PhoneFieldProps) {
+  const { field, isInvalid } = useFieldState<PhoneAnswerInput | null>();
+  const fieldId = id ?? field.name;
+
+  return (
+    <FieldShell
+      label={label}
+      description={description}
+      required={required}
+      htmlFor={fieldId}
+      isInvalid={isInvalid}
+      errors={field.state.meta.errors}
+    >
+      <PhoneInput
+        id={fieldId}
+        value={field.state.value}
+        invalid={isInvalid}
+        onChange={(next) => field.handleChange(next)}
+        onBlur={field.handleBlur}
+        {...props}
+      />
     </FieldShell>
   );
 }
@@ -530,6 +559,7 @@ export {
   ColorPickerField,
   DateTimeField,
   NumberInputField,
+  PhoneField,
   SelectField,
   SubmitButton,
   SwitchField,

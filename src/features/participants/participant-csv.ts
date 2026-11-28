@@ -4,6 +4,7 @@ import type { api } from "@/convex/_generated/api";
 import type { CheckInSession } from "@/shared/check-in-sessions";
 import { centsToPrice, CURRENCY_CODE } from "@/shared/money";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
+import { isPhoneAnswer } from "@/shared/phone";
 
 type CsvField = {
   _id: string;
@@ -29,7 +30,9 @@ function csvValue(value: ParticipantAnswerValue | undefined): string {
 
   if (value === false) return "FALSE";
 
-  return value ?? "";
+  if (value === null || value === undefined) return "";
+
+  return isPhoneAnswer(value) ? value.e164 : value;
 }
 
 export function buildParticipantsCsv(

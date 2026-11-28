@@ -37,7 +37,7 @@ import {
   validateAndBuildFieldValues,
 } from "@/convex/lib/registrations";
 import { personSchema } from "@/shared/person";
-import type { ParticipantAnswerValue } from "@/shared/participant-answers";
+import type { ParticipantAnswerInput } from "@/shared/participant-answers";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { personSearchText } from "@/convex/lib/tablePages";
 import {
@@ -173,7 +173,7 @@ async function loadCheckoutDraft(
     eventSlug: string;
     attendeeName: string;
     attendeeEmail: string;
-    answers: Record<string, ParticipantAnswerValue>;
+    answers: Record<string, ParticipantAnswerInput>;
   },
   submissionKey: string,
 ): Promise<CheckoutDraft> {

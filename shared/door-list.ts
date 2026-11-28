@@ -1,5 +1,6 @@
 import { APP_LOCALE } from "@/shared/locale";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
+import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
 import { eventPdfFilename } from "@/shared/pdf-filename";
 
 export type DoorListSortableParticipant = {
@@ -179,6 +180,8 @@ export function formatDoorListAnswer(value: ParticipantAnswerValue | undefined):
   if (value === true) return "Yes";
 
   if (value === false || value === null || value === undefined) return "";
+
+  if (isPhoneAnswer(value)) return phoneAnswerDisplay(value);
 
   return value;
 }

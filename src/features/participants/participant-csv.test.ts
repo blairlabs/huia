@@ -10,6 +10,7 @@ const TIME_ZONE = "Pacific/Auckland";
 const FIELDS = [
   { _id: "diet", label: "Diet" },
   { _id: "shirt", label: "Shirt" },
+  { _id: "mobile", label: "Mobile" },
 ];
 
 const REGISTRATION: CsvRegistration = {
@@ -24,13 +25,18 @@ const REGISTRATION: CsvRegistration = {
   fieldValues: {
     diet: { value: "Vegan", labelSnapshot: "Diet", typeSnapshot: "text" },
     shirt: { value: false, labelSnapshot: "Shirt", typeSnapshot: "checkbox" },
+    mobile: {
+      value: { country: "NZ", e164: "+64211234567" },
+      labelSnapshot: "Mobile",
+      typeSnapshot: "phone",
+    },
   },
 };
 
 describe("buildParticipantsCsv", () => {
   it("writes the participant columns in order", () => {
     expect(buildParticipantsCsv([REGISTRATION], FIELDS, TIME_ZONE)).toBe(
-      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount code,Diet,Shirt\r\nregistration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,22.50,EARLY,Vegan,FALSE",
+      'Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount code,Diet,Shirt,Mobile\r\nregistration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,22.50,EARLY,Vegan,FALSE,"\'+64211234567"',
     );
   });
 
@@ -42,7 +48,9 @@ describe("buildParticipantsCsv", () => {
         TIME_ZONE,
         { includeHeader: false },
       ),
-    ).toBe("registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,,,Vegan,FALSE");
+    ).toBe(
+      'registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,,,Vegan,FALSE,"\'+64211234567"',
+    );
   });
 
   it("escapes formula-shaped names with a line break and text answers", () => {
@@ -54,6 +62,7 @@ describe("buildParticipantsCsv", () => {
           fieldValues: {
             diet: { value: "+1\n2", labelSnapshot: "Diet", typeSnapshot: "text" },
             shirt: { value: "@x", labelSnapshot: "Shirt", typeSnapshot: "text" },
+            mobile: { value: null, labelSnapshot: "Mobile", typeSnapshot: "phone" },
           },
         },
       ],
@@ -67,13 +76,13 @@ describe("buildParticipantsCsv", () => {
 
   it("leaves the header off for a later chunk", () => {
     expect(buildParticipantsCsv([REGISTRATION], FIELDS, TIME_ZONE, { includeHeader: false })).toBe(
-      "registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,22.50,EARLY,Vegan,FALSE",
+      'registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,22.50,EARLY,Vegan,FALSE,"\'+64211234567"',
     );
   });
 
   it("writes a header for an empty table", () => {
     expect(buildParticipantsCsv([], FIELDS, TIME_ZONE)).toBe(
-      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount code,Diet,Shirt",
+      "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount code,Diet,Shirt,Mobile",
     );
   });
 
@@ -102,9 +111,9 @@ describe("buildParticipantsCsv", () => {
       ),
     ).toBe(
       [
-        "Registration ID,Name,Email,Registered at (Pacific/Auckland),Check-in: Day 1,Check-in: Day 2,Amount paid (NZD),Discount code,Diet,Shirt",
-        "registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,FALSE,22.50,EARLY,Vegan,FALSE",
-        "registration-2,Grace Hopper,grace@example.com,2026-01-02 16:04,FALSE,FALSE,22.50,EARLY,Vegan,FALSE",
+        "Registration ID,Name,Email,Registered at (Pacific/Auckland),Check-in: Day 1,Check-in: Day 2,Amount paid (NZD),Discount code,Diet,Shirt,Mobile",
+        'registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,FALSE,22.50,EARLY,Vegan,FALSE,"\'+64211234567"',
+        'registration-2,Grace Hopper,grace@example.com,2026-01-02 16:04,FALSE,FALSE,22.50,EARLY,Vegan,FALSE,"\'+64211234567"',
       ].join("\r\n"),
     );
   });

@@ -18,13 +18,18 @@ import {
   isTicketCheckedInForSession,
   type CheckInSession,
 } from "@/shared/check-in-sessions";
-import type { ParticipantAnswerValue } from "@/shared/participant-answers";
+import type { ParticipantAnswerInput, ParticipantAnswerValue } from "@/shared/participant-answers";
+import { isPhoneAnswer, phoneInputFromStored } from "@/shared/phone";
+
+function initialAnswer(value: ParticipantAnswerValue): ParticipantAnswerInput {
+  return isPhoneAnswer(value) ? phoneInputFromStored(value) : value;
+}
 
 function initialAnswers(reg: Registration, fields: ParticipantField[]) {
   // SAFETY: fieldValues values are already ParticipantAnswerValue by the Convex validator; Object.fromEntries erases that.
   return Object.fromEntries(
-    fields.map((field) => [field._id, reg.fieldValues[field._id]?.value ?? null]),
-  ) as Record<string, ParticipantAnswerValue>;
+    fields.map((field) => [field._id, initialAnswer(reg.fieldValues[field._id]?.value ?? null)]),
+  ) as Record<string, ParticipantAnswerInput>;
 }
 
 function initialSessionCheckIns(reg: Registration, sessions: readonly CheckInSession[]) {

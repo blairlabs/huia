@@ -614,3 +614,101 @@ test("a blank answer is stored as no answer, so it never counts toward the total
 
   expect(stored?.fieldValues[textId]?.value).toBeNull();
 });
+
+test("a phone answer stores E.164 with the chosen country and rejects numbers that are not valid there", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  const phoneId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Mobile",
+    type: "phone",
+    required: true,
+  });
+
+  const base = {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+  };
+
+  await expect(
+    registerVerified(t, { ...base, answers: { [phoneId]: "021 123 4567" } }),
+  ).rejects.toThrow("Mobile must be a phone number");
+
+  await expect(
+    registerVerified(t, { ...base, answers: { [phoneId]: { country: "NZ", text: "021 123 45" } } }),
+  ).rejects.toThrow("Mobile must be a valid New Zealand phone number");
+
+  const result = await registerVerified(t, {
+    ...base,
+    answers: { [phoneId]: { country: "NZ", text: "021 123 4567" } },
+  });
+
+  const stored = await t.run(
+    async (ctx) => await ctx.db.get("registrations", result.registrationId),
+  );
+
+  expect(stored?.fieldValues[phoneId]?.value).toEqual({ country: "NZ", e164: "+64211234567" });
+  expect(stored?.searchText).toContain("021 123 4567");
+
+  const found = await asAdmin.query(api.registrations.searchForEvent, {
+    eventId: event._id,
+    term: "021 123 4567",
+  });
+
+  expect(found.map((registration) => registration._id)).toContain(result.registrationId);
+
+  const nationalDigits = await asAdmin.query(api.registrations.searchForEvent, {
+    eventId: event._id,
+    term: "0211234567",
+  });
+
+  expect(nationalDigits.map((registration) => registration._id)).toContain(result.registrationId);
+});
+
+test("a phone answer imported from a CSV is parsed in the importing country and bad rows are reported", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  const phoneId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Mobile",
+    type: "phone",
+    required: false,
+  });
+
+  const result = await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    sendConfirmationEmails: false,
+    rows: [
+      {
+        rowNumber: 2,
+        attendeeName: "Ana Ngata",
+        attendeeEmail: "ana@example.com",
+        answers: { [phoneId]: { country: "NZ", text: "021 123 4567" } },
+      },
+      {
+        rowNumber: 3,
+        attendeeName: "Bea Ngata",
+        attendeeEmail: "bea@example.com",
+        answers: { [phoneId]: { country: "NZ", text: "12" } },
+      },
+    ],
+  });
+
+  expect(result.imported).toBe(1);
+  expect(result.failed).toEqual([
+    { rowNumber: 3, email: "bea@example.com", reason: "Mobile is too short for New Zealand" },
+  ]);
+
+  const stored = await t.run(
+    async (ctx) =>
+      await ctx.db
+        .query("registrations")
+        .withIndex("by_event_and_email", (q) =>
+          q.eq("eventId", event._id).eq("attendeeEmail", "ana@example.com"),
+        )
+        .unique(),
+  );
+
+  expect(stored?.fieldValues[phoneId]?.value).toEqual({ country: "NZ", e164: "+64211234567" });
+});

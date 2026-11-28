@@ -1,5 +1,6 @@
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
+import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
 
 type TemplateRegistration = Pick<Doc<"registrations">, "attendeeName" | "attendeeEmail"> & {
   fieldValues: Record<string, Pick<Doc<"registrations">["fieldValues"][string], "value">>;
@@ -22,6 +23,8 @@ export function formatAnswer(value: ParticipantAnswerValue): string {
   if (value === false) return "No";
 
   if (value === null) return "";
+
+  if (isPhoneAnswer(value)) return phoneAnswerDisplay(value);
 
   return value;
 }

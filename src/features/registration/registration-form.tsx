@@ -273,6 +273,14 @@ const ParticipantAnswerFields = withForm({
                         required={participantField.required}
                       />
                     );
+                  case "phone":
+                    return (
+                      <field.PhoneField
+                        id={id}
+                        label={participantField.label}
+                        required={participantField.required}
+                      />
+                    );
                 }
               }}
             </form.AppField>
@@ -352,7 +360,7 @@ export function RegistrationForm({
     });
 
   const defaultAnswers = fields.reduce<Record<string, AnswerValue>>((answers, field) => {
-    answers[field._id] = field.type === "checkbox" ? false : "";
+    answers[field._id] = field.type === "checkbox" ? false : null;
 
     return answers;
   }, {});

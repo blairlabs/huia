@@ -39,6 +39,7 @@ const fieldTypeLabels: Record<ParticipantFieldType, string> = {
   textarea: "Long text",
   select: "Dropdown",
   checkbox: "Checkbox",
+  phone: "Phone",
 };
 
 const fieldTypeOptions = Object.entries(fieldTypeLabels).map(([value, label]) => ({

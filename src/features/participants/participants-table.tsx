@@ -28,6 +28,7 @@ import { useBadgePrint } from "@/features/badges/use-badge-print";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { CopyTextButton } from "@/components/copy-text-button";
+import { MaskedText } from "@/components/masked-text";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
@@ -281,7 +282,9 @@ function buildFieldColumns(
     cell: ({ getValue }) => {
       const value = getValue();
 
-      return <FieldValueCell value={isAnswerValue(value) ? value : undefined} />;
+      const cell = <FieldValueCell value={isAnswerValue(value) ? value : undefined} />;
+
+      return field.type === "phone" ? <MaskedText>{cell}</MaskedText> : cell;
     },
     enableSorting: false,
   }));
@@ -417,7 +420,9 @@ function buildSortableColumns(
         <SortableHeader label="Email" column={column} disabledReason={textReason} />
       ),
       cell: ({ row }) => (
-        <CopyTextButton subject="email address" value={row.original.attendeeEmail} />
+        <MaskedText>
+          <CopyTextButton subject="email address" value={row.original.attendeeEmail} />
+        </MaskedText>
       ),
     },
     {

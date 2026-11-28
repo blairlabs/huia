@@ -7,7 +7,7 @@ import { updateServiceEnv } from "../settings.ts";
 async function askDsn(): Promise<string> {
   for (;;) {
     const dsn = await ask(
-      "DSN from your Sentry, self-hosted Sentry or GlitchTip project, a URL like https://key@errors.example.org/1 (press Enter to leave reporting off)",
+      "DSN from your Sentry project, a URL like https://key@errors.example.org/1 (press Enter to leave reporting off)",
     );
 
     if (!dsn || z.url({ protocol: /^https?$/ }).safeParse(dsn).success) return dsn;
@@ -18,9 +18,8 @@ async function askDsn(): Promise<string> {
 
 export async function errorTrackingStep(): Promise<void> {
   console.log(`
-Huia reports browser errors to any tracker that speaks the Sentry protocol: Sentry,
-a self-hosted Sentry or GlitchTip. Released images carry no tracker settings, so this
-turns reporting on with your own account and project.
+Huia sends browser errors to the Sentry DSN you paste here. Released images carry no
+DSN, so this turns reporting on with your own account and project.
 
 When something breaks, the browser sends:
 
@@ -33,7 +32,7 @@ It never sends who is signed in, cookies, form input or request bodies, and it r
 no performance traces, no session replays and no console output.
 
 Released images carry no source maps, so stack traces read as minified code unless you
-build your own image with your own tracker, as docs/error-tracking.md describes.
+build your own image with your own Sentry settings, as docs/error-tracking.md describes.
 `);
 
   const dsn = (await confirm("Turn on error reporting?", false)) ? await askDsn() : "";

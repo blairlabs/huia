@@ -28,7 +28,13 @@ export function CopyTextButton({
   async function copy(event: MouseEvent<HTMLButtonElement>) {
     const selection = window.getSelection();
 
-    if (event.detail > 0 && selection && !selection.isCollapsed) return;
+    if (
+      event.detail > 0 &&
+      selection &&
+      !selection.isCollapsed &&
+      selection.containsNode(event.currentTarget, true)
+    )
+      return;
 
     const activation = event.timeStamp;
     const copied = await copyText(value);
@@ -51,10 +57,12 @@ export function CopyTextButton({
       <Tooltip
         open={open || feedback !== null}
         triggerId={triggerId}
-        onOpenChange={(nextOpen) => {
+        onOpenChange={(nextOpen, details) => {
           setOpen(nextOpen);
 
-          if (!nextOpen) setFeedback(null);
+          if (nextOpen || details.reason === "trigger-hover") return;
+
+          setFeedback((previous) => (previous?.copied === false ? previous : null));
         }}
       >
         <TooltipTrigger

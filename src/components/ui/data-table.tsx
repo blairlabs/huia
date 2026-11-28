@@ -46,6 +46,8 @@ export type DataTableFeatures = typeof dataTableFeatures;
 
 interface DataTableProps<TData extends RowData> {
   table: TanstackTable<DataTableFeatures, TData>;
+  beforeRows?: ReactNode;
+  afterRows?: ReactNode;
   emptyState?: ReactNode;
   expandedRow?: { id: string; content: ReactNode };
   loadingRows?: number;
@@ -54,6 +56,8 @@ interface DataTableProps<TData extends RowData> {
 
 export function DataTable<TData extends RowData>({
   table,
+  beforeRows,
+  afterRows,
   emptyState,
   expandedRow,
   loadingRows,
@@ -68,6 +72,7 @@ export function DataTable<TData extends RowData>({
 
   return (
     <Frame>
+      {beforeRows}
       <Table variant="card" aria-busy={placeholder ? true : undefined}>
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
@@ -118,6 +123,7 @@ export function DataTable<TData extends RowData>({
             ))}
         </TableBody>
       </Table>
+      {afterRows ? <div className="px-2 pt-2 pb-1">{afterRows}</div> : null}
     </Frame>
   );
 }

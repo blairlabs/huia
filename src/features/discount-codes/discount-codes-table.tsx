@@ -11,7 +11,6 @@ import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
-import { ColumnVisibilityToggle } from "@/components/data-table/column-visibility-toggle";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
 import { selectionColumn } from "@/components/data-table/selection-column";
@@ -404,15 +403,15 @@ export function DiscountCodesDataTable({
           }}
         />
       }
-      toolbar={
-        <div className="ml-auto flex flex-wrap gap-2">
-          <ColumnVisibilityToggle table={table} />
-          <Button onClick={() => setCreateOpen(true)}>
+      toolbar={{
+        primary: (
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
             <PlusIcon />
             Add code
           </Button>
-        </div>
-      }
+        ),
+        showColumns: true,
+      }}
       bulkBar={
         <BulkActionsBar
           selectedCount={selectedCount}

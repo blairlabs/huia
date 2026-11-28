@@ -83,15 +83,21 @@ export function SessionCheckInFilterPopover({
     });
   }
 
+  const triggerLabel = filterTriggerLabel(sessions, checkIn, sessionCheckIn);
+
   return (
     <Popover>
       <PopoverTrigger
         render={
-          <Button variant="outline" size="sm" disabled={disabled}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            className="min-w-0 shrink"
+            aria-label={`Check-in status: ${triggerLabel}`}
+          >
             <FunnelIcon />
-            <span className="max-w-56 truncate">
-              {filterTriggerLabel(sessions, checkIn, sessionCheckIn)}
-            </span>
+            <span className="max-w-24 truncate md:max-w-36 xl:max-w-56">{triggerLabel}</span>
           </Button>
         }
       />

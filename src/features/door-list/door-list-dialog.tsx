@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { DownloadIcon, PrinterIcon } from "lucide-react";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -28,11 +28,13 @@ export function DoorListDialog({
   fields,
   open,
   onOpenChange,
+  returnFocus,
 }: {
   event: Doc<"events">;
   fields: ParticipantField[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  returnFocus: RefObject<HTMLButtonElement | null>;
 }) {
   const { printDoorList, doorListOutput } = useDoorListPrint(event);
   const [includeEmail, setIncludeEmail] = useState(false);
@@ -54,7 +56,7 @@ export function DoorListDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogPopup className="sm:max-w-md">
+      <DialogPopup className="sm:max-w-md" finalFocus={returnFocus}>
         <DialogHeader>
           <DialogTitle>Print door list</DialogTitle>
           <DialogDescription>

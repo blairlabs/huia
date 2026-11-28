@@ -9,6 +9,13 @@ import { VERIFICATION_CODE_REQUEST_PATH } from "@/shared/verification-code";
 
 const http = httpRouter();
 
+// JWKS skips Better Auth's IP-keyed rate limiter https://github.com/better-auth/better-auth/blob/main/packages/better-auth/src/api/rate-limiter/index.ts
+http.route({
+  path: "/api/auth/convex/jwks",
+  method: "GET",
+  handler: httpAction(async (ctx) => await createAuth(ctx).api.getConvexJwks({ asResponse: true })),
+});
+
 authComponent.registerRoutes(http, createAuth);
 
 http.route({

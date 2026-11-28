@@ -8,7 +8,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
-import { env } from "@/lib/env";
+import { eventPreviewUrl } from "@/lib/event-urls";
 
 export function EventPreviewLink({
   eventId,
@@ -35,9 +35,7 @@ export function EventPreviewLink({
     }
   }
 
-  const previewUrl = previewToken
-    ? `${env.VITE_APP_URL}/events/${encodeURIComponent(eventSlug)}/preview?token=${encodeURIComponent(previewToken)}`
-    : null;
+  const previewUrl = previewToken ? eventPreviewUrl(eventSlug, previewToken) : null;
 
   return (
     <Stack gap={2}>

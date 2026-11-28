@@ -12,12 +12,18 @@ import {
   MenuPopup,
   MenuTrigger,
 } from "@/components/ui/menu";
+import { eventPreviewUrl } from "@/lib/event-urls";
 import { DuplicateEventDialog } from "@/features/events/duplicate-event-dialog";
 import { PublishEventDialog } from "@/features/events/publish-event-dialog";
 import type { EventDoc } from "@/lib/convex-queries";
 
 function EventActionsMenu({ event }: { event: EventDoc }) {
   const [duplicating, setDuplicating] = useState(false);
+
+  const previewUrl =
+    event.status === "draft" && event.previewToken
+      ? eventPreviewUrl(event.slug, event.previewToken)
+      : null;
 
   return (
     <>
@@ -32,10 +38,12 @@ function EventActionsMenu({ event }: { event: EventDoc }) {
         <MenuPopup align="end" className="w-48">
           <MenuGroup>
             <MenuGroupLabel>Actions</MenuGroupLabel>
-            <MenuItem onClick={() => setDuplicating(true)}>
-              <CopyIcon />
-              Duplicate event
-            </MenuItem>
+            {previewUrl ? (
+              <MenuLinkItem render={<Link to={previewUrl} target="_blank" rel="noreferrer" />}>
+                <EyeIcon />
+                Open preview
+              </MenuLinkItem>
+            ) : null}
             <MenuLinkItem
               render={
                 <Link
@@ -47,6 +55,10 @@ function EventActionsMenu({ event }: { event: EventDoc }) {
               <SettingsIcon />
               Change status
             </MenuLinkItem>
+            <MenuItem onClick={() => setDuplicating(true)}>
+              <CopyIcon />
+              Duplicate event
+            </MenuItem>
           </MenuGroup>
         </MenuPopup>
       </Menu>

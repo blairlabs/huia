@@ -17,11 +17,10 @@ import {
 import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
-import { Row, Stack } from "@/components/layout";
+import { Row } from "@/components/layout";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { personAvatarSeed } from "@/lib/avatar-fallback";
-import { describeFilteredListCount, describeListCount } from "@/lib/describe-list-count";
-import { DataTablePagination } from "@/components/data-table/data-table-pagination";
+import { DataTableFooter } from "@/components/data-table/data-table-footer";
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { SortableHeader } from "@/components/data-table/sortable-header";
@@ -273,68 +272,65 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
     getRowId: (person) => person.user._id,
   });
 
-  const isFiltering = search.trim().length > 0 || accessFilter !== "all";
-
   return (
-    <Stack gap={4}>
-      <Text variant="muted">{describeListCount(list, PEOPLE_NOUN)}</Text>
-      <DataTablePage
-        table={table}
-        toolbar={
-          <>
-            <Input
-              size="sm"
-              placeholder="Search by name or email…"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPageIndex(0);
-              }}
-              className="max-w-xs"
-            />
-            <ColumnRadioFilter
-              menuLabel="Role"
-              value={accessFilter}
-              options={ACCESS_FILTER_OPTIONS}
-              labels={ACCESS_FILTER_LABELS}
-              onChange={(value) => {
-                setAccessFilter(value);
-                setPageIndex(0);
-              }}
-            />
-            <div className="ml-auto flex flex-wrap gap-2">
-              <CsvExportButton onClick={() => void exportPeople()} exporting={exporting} />
-            </div>
-          </>
-        }
-        emptyState={
-          <DataTableEmptyState
-            icon={UsersIcon}
-            isEmpty={people.length === 0}
-            emptyTitle="No one has signed in yet"
-            emptyDescription="People appear here once they sign in with their organisation account."
-            noMatchTitle="No matching people"
-            noMatchDescription="Try adjusting your search or role filter."
+    <DataTablePage
+      table={table}
+      toolbar={
+        <>
+          <Input
+            size="sm"
+            placeholder="Search by name or email…"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPageIndex(0);
+            }}
+            className="max-w-xs"
           />
-        }
-        footer={
-          <Stack gap={4}>
-            {isFiltering ? (
-              <Text variant="muted">
-                {describeFilteredListCount(list, filteredAndSorted.length, PEOPLE_NOUN)}
-              </Text>
-            ) : null}
-            <DataTablePagination
-              pageNumber={currentPage + 1}
-              pageCount={pageCount}
-              canPrevious={currentPage > 0}
-              canNext={currentPage + 1 < pageCount}
-              onPrevious={() => setPageIndex(currentPage - 1)}
-              onNext={() => setPageIndex(currentPage + 1)}
-            />
-          </Stack>
-        }
-      />
-    </Stack>
+          <ColumnRadioFilter
+            menuLabel="Role"
+            value={accessFilter}
+            options={ACCESS_FILTER_OPTIONS}
+            labels={ACCESS_FILTER_LABELS}
+            onChange={(value) => {
+              setAccessFilter(value);
+              setPageIndex(0);
+            }}
+          />
+          <div className="ml-auto flex flex-wrap gap-2">
+            <CsvExportButton onClick={() => void exportPeople()} exporting={exporting} />
+          </div>
+        </>
+      }
+      emptyState={
+        <DataTableEmptyState
+          icon={UsersIcon}
+          isEmpty={people.length === 0}
+          emptyTitle="No one has signed in yet"
+          emptyDescription="People appear here once they sign in with their organisation account."
+          noMatchTitle="No matching people"
+          noMatchDescription="Try adjusting your search or role filter."
+        />
+      }
+      footer={
+        <DataTableFooter
+          count={{
+            rowsShown: pageRows.length,
+            rowsMatched: filteredAndSorted.length,
+            rowsTotal: list.total,
+            cappedRows: list.truncated ? list.rows.length : undefined,
+            noun: PEOPLE_NOUN,
+          }}
+          page={{
+            pageNumber: currentPage + 1,
+            pageCount,
+            canPrevious: currentPage > 0,
+            canNext: currentPage + 1 < pageCount,
+            onPrevious: () => setPageIndex(currentPage - 1),
+            onNext: () => setPageIndex(currentPage + 1),
+          }}
+        />
+      }
+    />
   );
 }

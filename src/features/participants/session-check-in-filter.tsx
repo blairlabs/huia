@@ -93,6 +93,7 @@ export function SessionCheckInFilterPopover({
             variant="ghost"
             size="sm"
             disabled={disabled}
+            className="min-w-0 shrink"
             aria-label={`Check-in status: ${triggerLabel}`}
           >
             <FunnelIcon />

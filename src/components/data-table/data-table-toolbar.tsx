@@ -50,7 +50,7 @@ export function DataTableToolbar<TData extends RowData>({
     <fieldset disabled={disabled} className="@container min-w-0 px-1 pt-1 pb-2">
       <Row gap={1} className="min-w-0">
         {search ? (
-          <InputGroup className="w-full min-w-0 max-w-60 flex-1 border-transparent bg-foreground/4 shadow-none before:hidden hover:bg-foreground/6 has-[input:focus-visible]:border-ring sm:min-w-40 dark:bg-foreground/4">
+          <InputGroup className="w-full min-w-0 max-w-60 flex-1 border-transparent bg-foreground/4 shadow-none before:hidden hover:bg-foreground/6 has-[input:focus-visible]:border-ring @min-[42rem]:min-w-40 sm:min-w-32 dark:bg-foreground/4">
             <InputGroupAddon>
               <SearchIcon aria-hidden="true" />
             </InputGroupAddon>

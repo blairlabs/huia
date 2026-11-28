@@ -7,6 +7,7 @@ import { DicesIcon, PlusIcon, TicketPercentIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import { CopyTextButton } from "@/components/copy-text-button";
 import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
@@ -272,7 +273,7 @@ function buildColumns(
       accessorKey: "code",
       meta: { label: "Code" },
       header: ({ column }) => <SortableHeader label="Code" column={column} />,
-      cell: ({ row }) => <span className="font-mono text-sm">{row.original.code}</span>,
+      cell: ({ row }) => <CopyTextButton subject="code" value={row.original.code} />,
     },
     {
       accessorKey: "type",

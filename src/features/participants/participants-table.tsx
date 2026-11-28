@@ -27,6 +27,7 @@ import { isPhoneAnswer } from "@/shared/phone";
 import { useBadgePrint } from "@/features/badges/use-badge-print";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
+import { CopyTextButton } from "@/components/copy-text-button";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
@@ -416,7 +417,7 @@ function buildSortableColumns(
         <SortableHeader label="Email" column={column} disabledReason={textReason} />
       ),
       cell: ({ row }) => (
-        <span className="text-muted-foreground">{row.original.attendeeEmail}</span>
+        <CopyTextButton subject="email address" value={row.original.attendeeEmail} />
       ),
     },
     {

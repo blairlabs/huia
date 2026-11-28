@@ -14,6 +14,7 @@ import {
   SettingsSection,
 } from "@/components/settings/settings-layout";
 import { Button } from "@/components/ui/button";
+import { copyText } from "@/lib/clipboard";
 import { FieldHint } from "@/components/ui/field-hint";
 import { Input } from "@/components/ui/input";
 import { formatDateTime } from "@/lib/format";
@@ -40,12 +41,8 @@ const VERDICT_LABELS = {
 } as const;
 
 async function copySecret(secret: string) {
-  try {
-    await navigator.clipboard.writeText(secret);
-    toast.success("Secret copied");
-  } catch (err) {
-    toastError(err, "Could not copy the secret");
-  }
+  if (await copyText(secret)) toast.success("Secret copied");
+  else toast.error("Could not copy the secret");
 }
 
 function testResultDescription(result: { email: string; verdict: AllowlistVerdict }): string {

@@ -23,6 +23,7 @@ export function CopyTextButton({
   const [open, setOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [feedback, setFeedback] = useState<{ copied: boolean; activation: number } | null>(null);
+  const blurred = masked && !revealed;
 
   useEffect(() => {
     if (!feedback) return;
@@ -33,7 +34,11 @@ export function CopyTextButton({
   }, [feedback]);
 
   async function copy(event: MouseEvent<HTMLButtonElement>) {
-    if (masked) setRevealed(true);
+    if (blurred) {
+      setRevealed(true);
+
+      return;
+    }
 
     const selection = window.getSelection();
 
@@ -54,9 +59,9 @@ export function CopyTextButton({
   }
 
   const feedbackLabel = feedback?.copied ? "Copied" : "Couldn't copy";
-  const clickLabel = masked && !revealed ? "Click to unblur" : "Click to copy";
+  const clickLabel = blurred ? "Click to unblur" : "Click to copy";
   const label = feedback ? feedbackLabel : clickLabel;
-  const reservedLabel = masked ? "Click to unblur" : clickLabel;
+  const reservedLabel = masked ? "Click to unblur" : "Click to copy";
   const announcement = feedback?.copied ? `Copied ${value}` : failureMessage;
 
   return (
@@ -82,7 +87,7 @@ export function CopyTextButton({
               className={cn(
                 "w-fit rounded-sm border-0 text-sm font-normal select-text",
                 subject === "code" ? "font-mono" : "text-muted-foreground hover:text-foreground",
-                masked && !revealed && maskedClass,
+                blurred && maskedClass,
                 className,
               )}
               onClick={(event) => void copy(event)}

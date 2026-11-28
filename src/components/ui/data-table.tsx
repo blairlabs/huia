@@ -39,12 +39,7 @@ export const dataTableFeatures = tableFeatures({
   filteredRowModel: createFilteredRowModel(),
   sortedRowModel: createSortedRowModel(),
   sortFns: { alphanumeric: sortFn_alphanumeric, datetime: sortFn_datetime, text: sortFn_text },
-  columnMeta: metaHelper<{
-    className?: string;
-    label?: string;
-    loadingClassName?: string;
-    sticky?: boolean;
-  }>(),
+  columnMeta: metaHelper<{ className?: string; label?: string; loadingClassName?: string }>(),
 });
 
 export type DataTableFeatures = typeof dataTableFeatures;
@@ -58,9 +53,6 @@ interface DataTableProps<TData extends RowData> {
   loadingRows?: number;
   loadingRowClassName?: string;
 }
-
-const STICKY_CELL =
-  "sticky end-0 z-1 bg-card shadow-[-10px_0_10px_-10px_rgba(0,0,0,0.24)] dark:shadow-[-10px_0_10px_-10px_rgba(0,0,0,0.7)]";
 
 export function DataTable<TData extends RowData>({
   table,
@@ -79,20 +71,14 @@ export function DataTable<TData extends RowData>({
     );
 
   return (
-    <Frame className="@container">
+    <Frame>
       {beforeRows}
       <Table variant="card" aria-busy={placeholder ? true : undefined}>
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id}>
               {headerGroup.headers.map((header) => (
-                <TableHead
-                  key={header.id}
-                  className={cn(
-                    header.column.columnDef.meta?.className,
-                    header.column.columnDef.meta?.sticky && "sticky end-0 z-1 bg-muted",
-                  )}
-                >
+                <TableHead key={header.id} className={header.column.columnDef.meta?.className}>
                   {header.isPlaceholder
                     ? null
                     : flexRender(header.column.columnDef.header, header.getContext())}
@@ -108,10 +94,7 @@ export function DataTable<TData extends RowData>({
                 <Fragment key={row.id}>
                   <TableRow data-state={row.getIsSelected() ? "selected" : undefined}>
                     {row.getVisibleCells().map((cell) => (
-                      <TableCell
-                        key={cell.id}
-                        className={cell.column.columnDef.meta?.sticky ? STICKY_CELL : undefined}
-                      >
+                      <TableCell key={cell.id}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </TableCell>
                     ))}

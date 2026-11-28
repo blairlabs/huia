@@ -270,6 +270,13 @@ export function PaymentsDataTable({
         }
         footer={
           <DataTableFooter
+            count={
+              pages.rows && {
+                rowsShown: pages.rows.length,
+                rowsTotal: null,
+                noun: { singular: "payment", plural: "payments" },
+              }
+            }
             page={{
               pageNumber: pages.pageNumber,
               pageCount: null,

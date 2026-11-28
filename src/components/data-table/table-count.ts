@@ -14,9 +14,9 @@ export function describeTableCount({
   rowsTotal,
   cappedRows,
   noun,
-}: DataTableCount): string | null {
+}: DataTableCount): string {
   if (rowsTotal === null) {
-    if (cappedRows === undefined) return null;
+    if (cappedRows === undefined) return `Showing ${rowsShown} ${nounForCount(rowsShown, noun)}`;
 
     const nounPlural = nounForCount(cappedRows, noun);
 
@@ -28,7 +28,7 @@ export function describeTableCount({
   const filtering = rowsMatched < rowsTotal;
   const paginating = rowsShown < rowsMatched;
 
-  if (!filtering && !paginating) return null;
+  if (!filtering && !paginating) return `${rowsTotal} ${nounForCount(rowsTotal, noun)}`;
 
   const numerator = filtering ? rowsMatched : rowsShown;
 

@@ -35,14 +35,7 @@ import {
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 import { DISCOUNT_CODE_MIN_LENGTH, generateDiscountCode } from "@/shared/discount-codes";
 import { EmptyState } from "@/components/empty-state";
-
-function formatValue(code: DiscountCode): string {
-  if (code.type === "free") return "Free";
-
-  if (code.type === "percent") return `${code.value}% off`;
-
-  return `${formatPrice(code.value)} off`;
-}
+import { formatDiscountOffer } from "@/features/discount-codes/discount-code-display";
 
 function formatUses(code: DiscountCode): string {
   if (code.maxUses === undefined) return `${code.usedCount} used`;
@@ -276,16 +269,11 @@ function buildColumns(
       cell: ({ row }) => <CopyTextButton subject="code" value={row.original.code} />,
     },
     {
-      accessorKey: "type",
-      meta: { label: "Type" },
-      header: ({ column }) => <SortableHeader label="Type" column={column} />,
-      cell: ({ row }) => <span className="text-sm capitalize">{row.original.type}</span>,
-    },
-    {
-      id: "value",
-      meta: { label: "Value" },
-      header: "Value",
-      cell: ({ row }) => <span className="text-sm">{formatValue(row.original)}</span>,
+      id: "offer",
+      accessorFn: formatDiscountOffer,
+      meta: { label: "Offer" },
+      header: ({ column }) => <SortableHeader label="Offer" column={column} />,
+      cell: ({ getValue }) => <span className="text-sm tabular-nums">{String(getValue())}</span>,
     },
     {
       id: "window",

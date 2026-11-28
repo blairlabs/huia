@@ -82,7 +82,7 @@ export function CopyTextButton({
             <Button
               variant="link"
               size={null}
-              aria-label={`Copy ${subject} ${value}`}
+              aria-label={`${blurred ? "Reveal" : "Copy"} ${subject} ${value}`}
               aria-pressed={masked ? revealed : undefined}
               className={cn(
                 "w-fit rounded-sm border-0 text-sm font-normal select-text",

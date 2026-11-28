@@ -215,7 +215,7 @@ function auditColumns(
     },
     {
       id: "details",
-      meta: { className: "w-12" },
+      meta: { className: "w-12", sticky: true },
       enableHiding: false,
       cell: ({ row }) => {
         const entry = row.original;
@@ -228,13 +228,14 @@ function auditColumns(
           <Button
             variant="ghost"
             size="sm"
+            className="gap-0 px-1 @[40rem]:gap-1.5 @[40rem]:px-2.5"
             aria-label={`${expanded ? "Hide" : "Show"} details for ${entry.action.toLowerCase()}`}
             aria-expanded={expanded}
             aria-controls={expanded ? `audit-details-${entry._id}` : undefined}
             onClick={() => toggleDetails(entry._id)}
           >
             {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
-            Details
+            <span className="hidden @[40rem]:inline">Details</span>
           </Button>
         );
       },

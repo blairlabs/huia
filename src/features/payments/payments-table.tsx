@@ -127,7 +127,7 @@ function buildColumns(
     },
     {
       id: "actions",
-      meta: { className: "w-12" },
+      meta: { className: "w-12", sticky: true },
       enableSorting: false,
       enableHiding: false,
       cell: ({ row }) => {

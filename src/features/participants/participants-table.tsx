@@ -368,7 +368,7 @@ function ParticipantActionsTableCell({ row }: { row: { original: Registration } 
 
 const actionsColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "actions",
-  meta: { className: "w-12" },
+  meta: { className: "w-12", sticky: true },
   enableHiding: false,
   enableSorting: false,
   cell: ParticipantActionsTableCell,

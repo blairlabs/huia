@@ -9,6 +9,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { cn } from "@/lib/utils";
 
 type PublicBreadcrumbOrg = Pick<
   Awaited<ReturnType<typeof toPublicOrg>>,
@@ -19,13 +20,13 @@ type PublicBreadcrumbEvent = { name: string; slug: string | null };
 
 function EventCrumb({ event, current }: { event: PublicBreadcrumbEvent; current: boolean }) {
   if (current || event.slug === null) {
-    return <BreadcrumbPage className="truncate leading-none">{event.name}</BreadcrumbPage>;
+    return <BreadcrumbPage className="min-w-0 truncate leading-none">{event.name}</BreadcrumbPage>;
   }
 
   return (
     <BreadcrumbLink
       render={<Link to="/events/$event" params={{ event: event.slug }} />}
-      className="truncate leading-none"
+      className="min-w-0 truncate leading-none"
     >
       {event.name}
     </BreadcrumbLink>
@@ -41,27 +42,31 @@ export function PublicBreadcrumb({
   event: PublicBreadcrumbEvent;
   page?: string;
 }) {
+  const eventIsHeading = page === undefined;
+
   return (
-    <Breadcrumb>
-      <BreadcrumbList className="leading-none">
-        <BreadcrumbItem className="min-w-0">
+    <Breadcrumb className="min-w-0">
+      <BreadcrumbList className="min-w-0 flex-nowrap">
+        <BreadcrumbItem className="min-w-0 shrink-[2]">
           <BreadcrumbLink
             render={<Link to="/" />}
             className="inline-flex min-w-0 items-center gap-2 leading-none"
           >
             <EntityAvatar seed={org._id} name={org.name} src={org.iconUrl} size={20} />
-            <span className="truncate">{org.name}</span>
+            <span className="min-w-0 truncate">{org.name}</span>
           </BreadcrumbLink>
         </BreadcrumbItem>
-        <BreadcrumbSeparator className="inline-flex items-center" />
-        <BreadcrumbItem className="min-w-0">
-          <EventCrumb event={event} current={page === undefined} />
+        <BreadcrumbSeparator
+          className={cn("inline-flex shrink-0 items-center", eventIsHeading && "max-sm:hidden")}
+        />
+        <BreadcrumbItem className={cn("min-w-0 shrink-[2]", eventIsHeading && "max-sm:hidden")}>
+          <EventCrumb event={event} current={eventIsHeading} />
         </BreadcrumbItem>
         {page === undefined ? null : (
           <>
-            <BreadcrumbSeparator className="inline-flex items-center" />
-            <BreadcrumbItem className="min-w-0">
-              <BreadcrumbPage className="truncate leading-none">{page}</BreadcrumbPage>
+            <BreadcrumbSeparator className="inline-flex shrink-0 items-center" />
+            <BreadcrumbItem className="min-w-0 shrink-[0.25]">
+              <BreadcrumbPage className="min-w-0 truncate leading-none">{page}</BreadcrumbPage>
             </BreadcrumbItem>
           </>
         )}

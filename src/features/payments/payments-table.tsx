@@ -20,7 +20,6 @@ import { Text } from "@/components/text";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
 import { CopyTextButton } from "@/components/copy-text-button";
-import { MaskedText } from "@/components/masked-text";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { DataTableFooter } from "@/components/data-table/data-table-footer";
@@ -70,13 +69,12 @@ function buildColumns(
       cell: ({ row }) => (
         <Stack gap={1} className="min-w-0">
           <span className="font-medium">{row.original.attendeeName}</span>
-          <MaskedText>
-            <CopyTextButton
-              subject="email address"
-              value={row.original.attendeeEmail}
-              className="text-xs sm:text-xs"
-            />
-          </MaskedText>
+          <CopyTextButton
+            masked
+            subject="email address"
+            value={row.original.attendeeEmail}
+            className="text-xs sm:text-xs"
+          />
         </Stack>
       ),
     },

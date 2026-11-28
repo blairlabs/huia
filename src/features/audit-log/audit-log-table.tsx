@@ -208,12 +208,6 @@ function auditColumns(
       ),
     },
     {
-      id: "event",
-      header: "Event",
-      meta: { label: "Event", loadingClassName: "w-28" },
-      cell: ({ row }) => row.original.eventName ?? "—",
-    },
-    {
       id: "details",
       meta: { className: "w-12" },
       enableHiding: false,

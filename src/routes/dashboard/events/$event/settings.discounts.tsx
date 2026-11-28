@@ -6,7 +6,8 @@ import { api } from "@/convex/_generated/api";
 import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
 import { Button } from "@/components/ui/button";
-import { SettingsPage } from "@/components/settings/settings-layout";
+import { ContentPage } from "@/components/content-page";
+import { Text } from "@/components/text";
 import { DiscountCodesDataTable } from "@/features/discount-codes/discount-codes-table";
 import { eventByIdQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
@@ -45,10 +46,11 @@ function Discounts() {
   const ticketPriceCents = event?.ticketPriceCents ?? 0;
 
   return (
-    <SettingsPage
+    <ContentPage
       title="Discount codes"
-      description="Offer percent, amount, or free ticket codes at checkout."
-      autoSave={false}
+      description={
+        <Text variant="muted">Offer percent, amount, or free ticket codes at checkout.</Text>
+      }
     >
       {ticketPriceCents > 0 || hasCodes ? (
         <DiscountCodesDataTable
@@ -75,6 +77,6 @@ function Discounts() {
           }
         />
       )}
-    </SettingsPage>
+    </ContentPage>
   );
 }

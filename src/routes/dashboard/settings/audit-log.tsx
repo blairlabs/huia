@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RouteErrorScreen } from "@/components/route-error";
-import { SettingsPage } from "@/components/settings/settings-layout";
+import { ContentPage } from "@/components/content-page";
+import { Text } from "@/components/text";
 import { AuditLogTable } from "@/features/audit-log/audit-log-table";
 import {
   auditLogListQuery,
@@ -31,12 +32,11 @@ function AuditLogSettings() {
   const timeZone = useOrgTimeZone();
 
   return (
-    <SettingsPage
+    <ContentPage
       title="Audit log"
-      description="Review what admins and helpers changed, and when."
-      autoSave={false}
+      description={<Text variant="muted">Review what admins and helpers changed, and when.</Text>}
     >
       <AuditLogTable timeZone={timeZone} />
-    </SettingsPage>
+    </ContentPage>
   );
 }

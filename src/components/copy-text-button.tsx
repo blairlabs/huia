@@ -24,6 +24,7 @@ export function CopyTextButton({
   const [revealed, setRevealed] = useState(false);
   const [feedback, setFeedback] = useState<{ copied: boolean; activation: number } | null>(null);
   const pointerOrFocusInside = useRef(false);
+  const openedByCopy = useRef(false);
   const blurred = masked && !revealed;
 
   async function copy(event: MouseEvent<HTMLButtonElement>) {
@@ -48,7 +49,10 @@ export function CopyTextButton({
 
     if (!copied) toast.error(failureMessage);
 
-    if (pointerOrFocusInside.current) setOpen(true);
+    if (pointerOrFocusInside.current) {
+      openedByCopy.current = true;
+      setOpen(true);
+    }
 
     setFeedback({ copied, activation });
   }
@@ -65,10 +69,11 @@ export function CopyTextButton({
         open={open}
         triggerId={triggerId}
         onOpenChange={(nextOpen) => {
-          pointerOrFocusInside.current = nextOpen;
           setOpen(nextOpen);
 
-          if (nextOpen) setFeedback(null);
+          if (!nextOpen) openedByCopy.current = false;
+
+          if (nextOpen && !openedByCopy.current) setFeedback(null);
         }}
       >
         <TooltipTrigger
@@ -87,6 +92,18 @@ export function CopyTextButton({
                 className,
               )}
               onClick={(event) => void copy(event)}
+              onPointerEnter={() => {
+                pointerOrFocusInside.current = true;
+              }}
+              onPointerLeave={() => {
+                pointerOrFocusInside.current = false;
+              }}
+              onFocus={() => {
+                pointerOrFocusInside.current = true;
+              }}
+              onBlur={() => {
+                pointerOrFocusInside.current = false;
+              }}
             />
           }
         >

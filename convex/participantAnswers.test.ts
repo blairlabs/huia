@@ -2,7 +2,7 @@
 import { convexTest } from "convex-test";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { api } from "@/convex/_generated/api";
+import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import {
@@ -311,6 +311,53 @@ test("a blank select cell imports a new registration", async () => {
   });
 
   expect(imported.imported).toBe(1);
+});
+
+test("a rename reaches an answer held by a paid checkout when it completes", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  const { t, event, asAdmin, selectId } = await setUpEventWithFields({ ticketPriceCents: 2_500 });
+
+  const prepared = await prepareVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [selectId]: shirt("s") },
+    submissionKey: nextSubmissionKey(),
+  });
+
+  if (prepared.kind !== "paid") throw new Error("Expected a paid checkout");
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId: selectId,
+    options: [
+      { id: "s", label: "Small" },
+      { id: "m", label: "M" },
+    ],
+  });
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: "cs_select_rename",
+  });
+
+  await t.mutation(internal.checkouts.lifecycle.complete, {
+    stripeSessionId: "cs_select_rename",
+  });
+
+  const registration = await t.run(async (ctx) => {
+    const [only] = await ctx.db
+      .query("registrations")
+      .withIndex("by_event_and_email", (q) =>
+        q.eq("eventId", event._id).eq("attendeeEmail", "ana@example.com"),
+      )
+      .take(1);
+
+    return only;
+  });
+
+  expect(registration.fieldValues[selectId]?.value).toEqual({ optionId: "s", label: "Small" });
+  expect(registration.searchText).toContain("Small");
+  vi.unstubAllEnvs();
 });
 
 test("a select Participant Field needs at least one option", async () => {

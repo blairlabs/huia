@@ -243,6 +243,25 @@ export async function confirmRegistration(
   return result;
 }
 
+async function relabelledFieldValues(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  fieldValues: FieldValues,
+): Promise<FieldValues> {
+  const fields = await listActiveParticipantFields(ctx, event._id);
+  const fieldsById = new Map(fields.map((field) => [field._id, field]));
+  const current: FieldValues = {};
+
+  for (const [rawFieldId, answer] of Object.entries(fieldValues)) {
+    const fieldId = ctx.db.normalizeId("participantFields", rawFieldId);
+    const field = fieldId ? fieldsById.get(fieldId) : undefined;
+
+    current[rawFieldId] = field ? answerFieldValue(field, answer?.value) : answer;
+  }
+
+  return current;
+}
+
 export async function insertRegistrationWithTicket(
   ctx: MutationCtx,
   args: {
@@ -254,14 +273,18 @@ export async function insertRegistrationWithTicket(
   },
 ): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
   const now = Date.now();
-  const createdDay = await registrationDayAt(ctx, args.event.orgId, now);
+
+  const [createdDay, fieldValues] = await Promise.all([
+    registrationDayAt(ctx, args.event.orgId, now),
+    relabelledFieldValues(ctx, args.event, args.fieldValues),
+  ]);
 
   const registrationId = await ctx.db.insert("registrations", {
     eventId: args.event._id,
     attendeeName: args.name,
     attendeeEmail: args.email,
-    ...personIndexFields(args.name, args.email, fieldValuesSearchText(args.fieldValues)),
-    fieldValues: args.fieldValues,
+    ...personIndexFields(args.name, args.email, fieldValuesSearchText(fieldValues)),
+    fieldValues,
     createdDay,
     updatedAt: now,
   });

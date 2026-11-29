@@ -8,7 +8,7 @@ import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import { Container, Row, Stack } from "@/components/layout";
 import { IconText } from "@/components/icon-text";
 import { RichTextRenderer } from "@/components/rich-text/rich-text-renderer";
-import { PolicyLinks } from "@/components/public/policy-links";
+import { PolicyFooter } from "@/components/public/policy-links";
 import { OrganizationLinks } from "@/components/public/organization-links";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { Text } from "@/components/text";
@@ -255,7 +255,7 @@ function OrgPageContent({
     <>
       <div aria-hidden className={cn(coverHeights.organisation, "h-(--cover-height)")} />
 
-      <Container as="main" size="5xl" className="relative pt-0 pb-24">
+      <Container as="main" size="5xl" className="relative flex-1 pt-0 pb-12">
         <Stack gap={8}>
           <Stack gap={3}>
             <div className="-mt-11 w-fit rounded-full bg-background ring-4 ring-background">
@@ -273,7 +273,6 @@ function OrgPageContent({
             {hasRichTextContent(page.org.publicDescription) ? (
               <RichTextRenderer content={page.org.publicDescription} />
             ) : null}
-            <PolicyLinks org={page.org} className="text-muted-foreground" />
           </Stack>
 
           <Stack gap={4}>
@@ -288,6 +287,8 @@ function OrgPageContent({
           </Stack>
         </Stack>
       </Container>
+
+      <PolicyFooter org={page.org} size="5xl" />
     </>
   );
 }

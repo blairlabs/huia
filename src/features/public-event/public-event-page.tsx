@@ -12,7 +12,7 @@ import { EventMap } from "@/components/map/event-map";
 import { OrganizationFollow } from "@/components/public/organization-links";
 import { PublicBreadcrumb } from "@/components/public/public-breadcrumbs";
 import { PublicCoverLayout } from "@/components/public/public-cover-layout";
-import { PolicyLinks } from "@/components/public/policy-links";
+import { PolicyFooter } from "@/components/public/policy-links";
 import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import { formatTicketPrice } from "@/shared/money";
 import { formatEventDates } from "@/lib/format";
@@ -123,7 +123,7 @@ function PublicEventView({
     <PublicCoverLayout
       breadcrumb={<PublicBreadcrumb org={org} event={{ name: ev.name, slug: eventSlug }} />}
     >
-      <Container as="main" size="6xl" className="pt-6 pb-32 lg:pb-24">
+      <Container as="main" size="6xl" className="flex-1 pt-6 pb-12">
         {availability.kind === "preview" ? <PreviewAlert /> : null}
 
         <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
@@ -173,12 +173,14 @@ function PublicEventView({
 
             <EventLocation event={ev} accentColor={org.accentColor} />
 
-            <EventContact event={ev} org={org} />
+            <EventContact event={ev} />
 
             <OrganizationFollow org={org} title="Organised by" className="px-1 lg:hidden" />
           </Stack>
         </div>
       </Container>
+
+      <PolicyFooter org={org} size="6xl" />
 
       {canRegister && !showForm ? (
         <MobileRegisterBar event={ev} org={org} onRegister={openRegistration} />
@@ -228,23 +230,20 @@ function EventLocation({
   );
 }
 
-function EventContact({ event, org }: { event: PublicEventDetails; org: PublicEventOrg }) {
+function EventContact({ event }: { event: PublicEventDetails }) {
+  if (!event.contactEmail) return null;
+
   return (
-    <Stack gap={2}>
-      {event.contactEmail ? (
-        <Text variant="muted">
-          Questions? Email{" "}
-          <TextLink
-            underline="always"
-            className="text-foreground"
-            href={`mailto:${event.contactEmail}`}
-          >
-            {event.contactEmail}
-          </TextLink>
-        </Text>
-      ) : null}
-      <PolicyLinks org={org} className="text-muted-foreground" />
-    </Stack>
+    <Text variant="muted">
+      Questions? Email{" "}
+      <TextLink
+        underline="always"
+        className="text-foreground"
+        href={`mailto:${event.contactEmail}`}
+      >
+        {event.contactEmail}
+      </TextLink>
+    </Text>
   );
 }
 
@@ -258,7 +257,7 @@ function MobileRegisterBar({
   onRegister: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-background/90 backdrop-blur lg:hidden">
+    <div className="sticky bottom-0 z-10 border-t bg-background/90 backdrop-blur lg:hidden">
       <Row className="mx-auto max-w-6xl justify-between gap-4 px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+--spacing(3))]">
         <Stack gap={0} className="min-w-0">
           <span className="font-semibold tabular-nums">

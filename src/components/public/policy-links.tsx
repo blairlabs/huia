@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { Row } from "@/components/layout";
+import { Container, Stack } from "@/components/layout";
 import { TextLink } from "@/components/text-link";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +28,7 @@ export function PolicyLink({
   );
 }
 
-export function PolicyLinks({ org, className }: { org: PolicyOrg; className?: string }) {
+export function PolicyFooter({ org, size }: { org: PolicyOrg; size: "5xl" | "6xl" }) {
   const links = [
     org.termsUrl ? { href: org.termsUrl, label: "Event terms and conditions" } : null,
     org.privacyUrl ? { href: org.privacyUrl, label: "Events privacy policy" } : null,
@@ -38,12 +38,17 @@ export function PolicyLinks({ org, className }: { org: PolicyOrg; className?: st
   if (links.length === 0) return null;
 
   return (
-    <Row gap={4} className={className}>
-      {links.map((link) => (
-        <PolicyLink key={link.href} href={link.href}>
-          {link.label}
-        </PolicyLink>
-      ))}
-    </Row>
+    <Container as="footer" size={size} className="relative pt-0">
+      <Stack
+        gap={2}
+        className="items-start text-muted-foreground sm:flex-row sm:items-center sm:gap-4"
+      >
+        {links.map((link) => (
+          <PolicyLink key={link.href} href={link.href}>
+            {link.label}
+          </PolicyLink>
+        ))}
+      </Stack>
+    </Container>
   );
 }

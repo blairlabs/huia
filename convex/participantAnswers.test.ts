@@ -26,6 +26,7 @@ import {
   participantAnswersSchema,
   validateParticipantAnswers,
 } from "@/shared/participant-answers";
+import { isPhoneAnswer, phoneInputFromStored } from "@/shared/phone";
 import { z } from "zod";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -712,3 +713,65 @@ test("a phone answer imported from a CSV is parsed in the importing country and 
 
   expect(stored?.fieldValues[phoneId]?.value).toEqual({ country: "NZ", e164: "+64211234567" });
 });
+
+test("a phone answer with an extension is refused rather than stored without it", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  const phoneId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Mobile",
+    type: "phone",
+    required: true,
+  });
+
+  await expect(
+    registerVerified(t, {
+      eventSlug: event.slug,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      answers: { [phoneId]: { country: "NZ", text: "021 123 4567 ext 5" } },
+    }),
+  ).rejects.toThrow("Mobile can't include an extension");
+});
+
+test.each(["+800 1234 5678", "+870 773 111 632"])(
+  "the non-geographic phone answer %s survives an unrelated edit unchanged",
+  async (text) => {
+    const { t, event, asAdmin } = await setUpEventWithFields();
+
+    const phoneId = await asAdmin.mutation(api.participantFields.create, {
+      eventId: event._id,
+      label: "Mobile",
+      type: "phone",
+      required: true,
+    });
+
+    const { registrationId } = await registerVerified(t, {
+      eventSlug: event.slug,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      answers: { [phoneId]: { country: "NZ", text } },
+    });
+
+    const storedPhone = async () => {
+      const registration = await t.run(
+        async (ctx) => await ctx.db.get("registrations", registrationId),
+      );
+
+      return registration?.fieldValues[phoneId]?.value;
+    };
+
+    const registered = await storedPhone();
+
+    if (!isPhoneAnswer(registered)) throw new Error("Expected a stored phone answer");
+
+    await asAdmin.mutation(api.registrations.update, {
+      registrationId,
+      attendeeName: "Ana Ngata-Smith",
+      attendeeEmail: "ana@example.com",
+      answers: { [phoneId]: phoneInputFromStored(registered) },
+    });
+
+    expect(await storedPhone()).toEqual(registered);
+  },
+);

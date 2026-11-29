@@ -7,8 +7,8 @@ import {
   phoneAnswerSearchText,
   phoneAnswerText,
   phoneCountries,
-  phoneCountryForLocale,
   phoneCountryFromInternational,
+  phoneCountryOrDefault,
   phoneInputFromStored,
   replacePhoneCountry,
   replacePhoneInput,
@@ -17,16 +17,21 @@ import {
 
 const NZ_NUMBER = { country: "NZ", text: "021 123 4567" };
 
-describe("phoneCountryForLocale", () => {
-  it("takes the region from the locale", () => {
-    expect(phoneCountryForLocale("en-NZ")).toBe("NZ");
-    expect(phoneCountryForLocale("en-US")).toBe("US");
+describe("phoneCountryOrDefault", () => {
+  it("keeps a supported country and otherwise falls back to New Zealand", () => {
+    expect(phoneCountryOrDefault("AU")).toBe("AU");
+    expect(phoneCountryOrDefault(undefined)).toBe(FALLBACK_PHONE_COUNTRY);
+    expect(phoneCountryOrDefault("")).toBe(FALLBACK_PHONE_COUNTRY);
+    expect(phoneCountryOrDefault("ZZ")).toBe(FALLBACK_PHONE_COUNTRY);
   });
+});
 
-  it("falls back to New Zealand", () => {
-    expect(phoneCountryForLocale(undefined)).toBe(FALLBACK_PHONE_COUNTRY);
-    expect(phoneCountryForLocale("eo")).toBe(FALLBACK_PHONE_COUNTRY);
-    expect(phoneCountryForLocale("not a locale")).toBe(FALLBACK_PHONE_COUNTRY);
+describe("default phone country", () => {
+  it("stores a national number typed against the default country in New Zealand", () => {
+    const typed = replacePhoneInput({ country: FALLBACK_PHONE_COUNTRY, text: "" }, "0211234567");
+
+    expect(typed).toEqual(NZ_NUMBER);
+    expect(storedPhoneAnswer(typed)).toEqual({ country: "NZ", e164: "+64211234567" });
   });
 });
 
@@ -87,6 +92,16 @@ describe("phoneAnswerError", () => {
     );
   });
 
+  it("refuses a number with an extension instead of dropping it", () => {
+    const withExtension = { country: "NZ", text: "021 123 4567 ext 5" };
+
+    expect(phoneAnswerError("Mobile", withExtension)).toBe("Mobile can't include an extension");
+    expect(phoneAnswerError("Mobile", { country: "NZ", text: "021 123 4567 x5" })).toBe(
+      "Mobile can't include an extension",
+    );
+    expect(storedPhoneAnswer(withExtension)).toBeNull();
+  });
+
   it("leaves an empty answer to the required check", () => {
     expect(phoneAnswerError("Mobile", { country: "NZ", text: "" })).toBeNull();
   });
@@ -115,6 +130,23 @@ describe("formatPhoneInput", () => {
 });
 
 describe("replacePhoneInput", () => {
+  it.each([" ext 5", " x5", " #5", ";ext=5"])(
+    "preserves a pasted or typed extension (%s) so validation can reject it",
+    (extension) => {
+      const text = NZ_NUMBER.text + extension;
+      const pasted = replacePhoneInput(NZ_NUMBER, text);
+      let typed = NZ_NUMBER;
+
+      for (const character of extension) typed = replacePhoneInput(typed, typed.text + character);
+
+      expect(pasted.text).toBe(text);
+      expect(typed).toEqual(pasted);
+      expect(replacePhoneCountry(typed, "AU").text).toBe(text);
+      expect(phoneAnswerError("Mobile", typed)).toBe("Mobile can't include an extension");
+      expect(storedPhoneAnswer(typed)).toBeNull();
+    },
+  );
+
   it("switches the country when the visitor types a leading +", () => {
     expect(replacePhoneInput(NZ_NUMBER, "+1 212 555 0123")).toEqual({
       country: "US",
@@ -132,6 +164,26 @@ describe("stored answer display", () => {
     expect(phoneAnswerDisplay(stored)).toBe("+64 21 123 4567");
     expect(phoneInputFromStored(stored)).toEqual({ country: "NZ", text: "021 123 4567" });
     expect(phoneAnswerText(stored)).toBe("+64211234567");
+  });
+
+  it.each(["+80012345678", "+870773111632"])(
+    "reopens the non-geographic number %s in international form so saving keeps it",
+    (e164) => {
+      const stored = { country: "NZ", e164 };
+      const reopened = phoneInputFromStored(stored);
+
+      expect(reopened.text.startsWith("+")).toBe(true);
+      expect(phoneAnswerError("Mobile", reopened)).toBeNull();
+      expect(storedPhoneAnswer(reopened)).toEqual(stored);
+    },
+  );
+
+  it("still shows and reopens a stored number whose country disagrees with it", () => {
+    const stored = { country: "NZ", e164: "+442079460958" };
+
+    expect(phoneAnswerDisplay(stored)).toBe("+44 20 7946 0958");
+    expect(phoneInputFromStored(stored)).toEqual({ country: "NZ", text: "+44 20 7946 0958" });
+    expect(storedPhoneAnswer(phoneInputFromStored(stored))?.e164).toBe("+442079460958");
   });
 
   it("makes a stored number findable by its digits and national shape", () => {

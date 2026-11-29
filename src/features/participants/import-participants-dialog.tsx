@@ -41,8 +41,8 @@ import { useCsvImport } from "@/components/csv-import/use-csv-import";
 import type { ParticipantField } from "@/features/participants/participant-types";
 import type { ParticipantAnswerInput } from "@/shared/participant-answers";
 import { PhoneCountryPicker } from "@/components/ui/phone-input";
-import { useViewerPhoneCountry } from "@/hooks/use-viewer-phone-country";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
+import { useOrgPhoneCountry } from "@/hooks/use-org-phone-country";
 
 const IMPORT_BATCH_SIZE = 50;
 const ID_IMPORT_LIMIT = 500;
@@ -258,12 +258,11 @@ export function ImportParticipantsDialog({
 }) {
   const importBatch = useMutation(api.registrations.importBatch);
   const importByRegistrationId = useMutation(api.registrations.importByRegistrationId);
+  const orgPhoneCountry = useOrgPhoneCountry();
   const [mappings, setMappings] = useState<MappingState>({});
   const [sendConfirmationEmails, setSendConfirmationEmails] = useState(false);
   const [chosenPhoneCountry, setChosenPhoneCountry] = useState<string | null>(null);
-
-  const viewerPhoneCountry = useViewerPhoneCountry();
-  const phoneCountry = chosenPhoneCountry ?? viewerPhoneCountry;
+  const phoneCountry = chosenPhoneCountry ?? orgPhoneCountry;
 
   const activeFields = useMemo(() => fields.filter(isActiveParticipantField), [fields]);
 

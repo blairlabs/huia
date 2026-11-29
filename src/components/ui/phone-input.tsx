@@ -4,7 +4,6 @@ import { useRef } from "react";
 import { cn } from "@/lib/utils";
 import { ChevronsUpDownIcon } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { useViewerPhoneCountry } from "@/hooks/use-viewer-phone-country";
 import {
   Combobox,
   ComboboxEmpty,
@@ -14,6 +13,7 @@ import {
   ComboboxPopup,
   ComboboxTrigger,
 } from "@/components/ui/combobox";
+import { useOrgPhoneCountry } from "@/hooks/use-org-phone-country";
 import {
   phoneCountries,
   replacePhoneCountry,
@@ -120,14 +120,13 @@ export function PhoneInput({
   disabled?: boolean;
 }) {
   const countries = phoneCountries();
-  const viewerCountry = useViewerPhoneCountry();
-
+  const orgCountry = useOrgPhoneCountry();
   const inputRef = useRef<HTMLInputElement>(null);
   const text = value?.text ?? "";
 
   const selected =
     countries.find((country) => country.code === (value?.country ?? "")) ??
-    countries.find((country) => country.code === viewerCountry) ??
+    countries.find((country) => country.code === orgCountry) ??
     countries[0];
 
   function handleTextChange(next: string) {
@@ -135,7 +134,11 @@ export function PhoneInput({
 
     const digits = digitCount(next.slice(0, inputRef.current?.selectionStart ?? next.length));
 
-    onChange(replacePhoneInput({ country: selected.code, text }, next));
+    const formatted = replacePhoneInput({ country: selected.code, text }, next);
+
+    onChange(formatted);
+
+    if (formatted.text === next) return;
 
     requestAnimationFrame(() => {
       const input = inputRef.current;

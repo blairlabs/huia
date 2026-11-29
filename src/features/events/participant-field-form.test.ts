@@ -39,7 +39,9 @@ describe("participantFieldFormSchema", () => {
       ),
     });
 
-    expect(result.success && result.data.options).toEqual(fullOptionList());
+    expect(result.success ? result.data.options?.map((option) => option.label) : null).toEqual(
+      fullOptionList(),
+    );
   });
 
   it("rejects more than the maximum number of options on the options field", () => {

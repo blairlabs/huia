@@ -27,28 +27,49 @@ export const participantFieldLabelSchema = z
     `Participant field labels can be at most ${PARTICIPANT_FIELD_LABEL_MAX_CHARS} characters.`,
   );
 
+export const participantFieldOptionSchema = z.object({
+  id: z.string().min(1),
+  label: z.string(),
+});
+
+export type ParticipantFieldOption = z.infer<typeof participantFieldOptionSchema>;
+
 export const participantFieldOptionsSchema = z
-  .array(z.string())
-  .transform((options) => options.map((option) => option.trim()).filter(Boolean))
+  .array(participantFieldOptionSchema)
+  .transform((options) =>
+    options
+      .map((option) => ({ id: option.id, label: option.label.trim() }))
+      .filter((option) => option.label !== ""),
+  )
   .pipe(
     z
       .array(
-        z
-          .string()
-          .max(
-            PARTICIPANT_FIELD_OPTION_MAX_CHARS,
-            `Participant field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters.`,
-          ),
+        z.object({
+          id: z.string(),
+          label: z
+            .string()
+            .max(
+              PARTICIPANT_FIELD_OPTION_MAX_CHARS,
+              `Participant field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters.`,
+            ),
+        }),
       )
       .max(
         MAX_PARTICIPANT_FIELD_OPTIONS,
         `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`,
+      )
+      .refine(
+        (options) => new Set(options.map((option) => option.id)).size === options.length,
+        "Participant field options must have unique ids",
       ),
   );
 
 export const SELECT_OPTIONS_REQUIRED_MESSAGE = "Add at least one option";
 
-export function selectOptionsMissing(type: ParticipantFieldType, options: string[] | undefined) {
+export function selectOptionsMissing(
+  type: ParticipantFieldType,
+  options: ParticipantFieldOption[] | undefined,
+) {
   return type === "select" && !options?.length;
 }
 

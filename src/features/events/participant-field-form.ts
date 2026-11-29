@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  type ParticipantFieldOption,
   type ParticipantFieldType,
   SELECT_OPTIONS_REQUIRED_MESSAGE,
   participantFieldLabelSchema,
@@ -25,19 +26,24 @@ export function participantFieldFormValues(field: {
   type: ParticipantFieldType;
   required: boolean;
   filledBy?: "participant" | "admin";
-  options?: string[];
+  options?: ParticipantFieldOption[];
 }): ParticipantFieldFormValues {
   return {
     label: field.label,
     type: field.type,
     required: field.required,
     filledBy: field.filledBy ?? "participant",
-    options: (field.options ?? []).map((option) => participantFieldOptionDraft(option)),
+    options: (field.options ?? []).map((option) => ({
+      id: option.id,
+      text: option.label,
+    })),
   };
 }
 
 function parseOptions(options: ParticipantFieldOptionDraft[]) {
-  return participantFieldOptionsSchema.safeParse(options.map((option) => option.text));
+  return participantFieldOptionsSchema.safeParse(
+    options.map((option) => ({ id: option.id, label: option.text })),
+  );
 }
 
 const optionDraftSchema = z.object({ id: z.string(), text: z.string() });

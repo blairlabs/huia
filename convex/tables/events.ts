@@ -93,7 +93,7 @@ export const eventTables = {
     type: fieldType,
     filledBy: v.optional(v.union(v.literal("participant"), v.literal("admin"))),
     required: v.boolean(),
-    options: v.optional(v.array(v.string())),
+    options: v.optional(v.array(v.object({ id: v.string(), label: v.string() }))),
     order: v.number(),
     answerCount: v.number(),
     archivedAt: v.optional(v.number()),

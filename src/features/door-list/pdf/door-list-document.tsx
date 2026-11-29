@@ -22,6 +22,7 @@ export type DoorListPdfSession = {
 export type DoorListPdfField = {
   _id: Id<"participantFields">;
   label: string;
+  options?: { id: string; label: string }[];
 };
 
 export type DoorListPdfParticipant = {
@@ -339,7 +340,7 @@ export function DoorListPdfDocument({
 
   const appendixNotes = participants.flatMap((participant) =>
     fields.flatMap((field) => {
-      const answer = formatDoorListAnswer(participant.fieldValues[field._id]?.value);
+      const answer = formatDoorListAnswer(participant.fieldValues[field._id]?.value, field.options);
 
       return doorListAnswerNeedsAppendix(answer, columnWidths.fieldMm)
         ? [{ key: `${participant._id}:${field._id}`, participant, field, answer }]

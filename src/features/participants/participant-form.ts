@@ -1,9 +1,17 @@
 import { z } from "zod";
 import { personEmailSchema, personNameSchema } from "@/shared/person";
-import { participantAnswersSchema, validateParticipantAnswers } from "@/shared/participant-answers";
+import {
+  participantAnswersSchema,
+  selectOptionId,
+  validateParticipantAnswers,
+  type ParticipantAnswerValue,
+} from "@/shared/participant-answers";
 import type { ParticipantField } from "@/features/participants/participant-types";
 
-export function participantSchema(fields: ParticipantField[]) {
+export function participantSchema(
+  fields: ParticipantField[],
+  storedAnswers: Record<string, ParticipantAnswerValue | undefined> = {},
+) {
   return z
     .object({
       attendeeName: personNameSchema,
@@ -12,7 +20,11 @@ export function participantSchema(fields: ParticipantField[]) {
       answers: participantAnswersSchema,
     })
     .superRefine((value, ctx) => {
-      validateParticipantAnswers(value.answers, fields, ctx);
+      const keptOptionIds = Object.fromEntries(
+        fields.map((field) => [field._id, selectOptionId(storedAnswers[field._id])]),
+      );
+
+      validateParticipantAnswers(value.answers, fields, ctx, { keptOptionIds });
     });
 }
 

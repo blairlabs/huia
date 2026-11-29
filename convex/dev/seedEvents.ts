@@ -106,7 +106,7 @@ function meetupRegistrations(): SeedRegistration[] {
     Object.assign({}, person, {
       answers: {
         company: i % 5 === 4 ? "" : COMPANIES[i % COMPANIES.length],
-        "dietary-requirements": DIETARY[i % 7 < 4 ? i % 7 : 0],
+        "dietary-requirements": seedOptionAnswer(DIETARY[i % 7 < 4 ? i % 7 : 0]),
         "talk-topics": TOPICS[i % TOPICS.length],
         "happy-to-be-photographed": i % 3 !== 1,
       },
@@ -151,12 +151,16 @@ function seedPersonEmail(index: number): string {
 
 function kidsCodingRegistrations(): SeedRegistration[] {
   return [
-    { name: "Kauri Ngata", email: seedPersonEmail(0), answers: { age: "8–9" } },
-    { name: "Moana Ngata", email: seedPersonEmail(0), answers: { age: "12–13" } },
-    { name: "Leo Wilson", email: seedPersonEmail(3), answers: { age: "10–11" } },
-    { name: "Ivy Chen", email: seedPersonEmail(9), answers: { age: "10–11" } },
-    { name: "Finn Chen", email: seedPersonEmail(9), answers: { age: "8–9" } },
-    { name: "Tui Faleolo", email: seedPersonEmail(14), answers: { age: "12–13" } },
+    { name: "Kauri Ngata", email: seedPersonEmail(0), answers: { age: seedOptionAnswer("8–9") } },
+    { name: "Moana Ngata", email: seedPersonEmail(0), answers: { age: seedOptionAnswer("12–13") } },
+    { name: "Leo Wilson", email: seedPersonEmail(3), answers: { age: seedOptionAnswer("10–11") } },
+    { name: "Ivy Chen", email: seedPersonEmail(9), answers: { age: seedOptionAnswer("10–11") } },
+    { name: "Finn Chen", email: seedPersonEmail(9), answers: { age: seedOptionAnswer("8–9") } },
+    {
+      name: "Tui Faleolo",
+      email: seedPersonEmail(14),
+      answers: { age: seedOptionAnswer("12–13") },
+    },
   ];
 }
 
@@ -204,6 +208,21 @@ const meetupBadge: BadgeConfig = {
   ],
 };
 
+function seedOptionId(label: string): string {
+  return `option-${label
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/gu, "-")
+    .replaceAll(/^-|-$/gu, "")}`;
+}
+
+function seedOptions(labels: readonly string[]) {
+  return labels.map((label) => ({ id: seedOptionId(label), label }));
+}
+
+function seedOptionAnswer(label: string) {
+  return { optionId: seedOptionId(label), label };
+}
+
 export const seedEvents: readonly SeedEvent[] = [
   {
     key: "meetup",
@@ -227,7 +246,7 @@ export const seedEvents: readonly SeedEvent[] = [
         label: "Dietary requirements",
         type: "select",
         required: true,
-        options: DIETARY,
+        options: seedOptions(DIETARY),
       },
       {
         key: "talk-topics",
@@ -349,7 +368,7 @@ export const seedEvents: readonly SeedEvent[] = [
         label: "Age",
         type: "select",
         required: true,
-        options: ["8–9", "10–11", "12–13"],
+        options: seedOptions(["8–9", "10–11", "12–13"]),
       },
     ],
     registrations: kidsCodingRegistrations(),

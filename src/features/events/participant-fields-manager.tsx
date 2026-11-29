@@ -53,13 +53,13 @@ function ParticipantFieldFormFields({
   typeDisabled,
   typeDisabledHint,
   labelPlaceholder,
-  optionsDisabled,
+  fieldId,
 }: {
   idPrefix: string;
   typeDisabled?: boolean;
   typeDisabledHint?: string;
   labelPlaceholder?: string;
-  optionsDisabled?: boolean;
+  fieldId?: Id<"participantFields">;
 }) {
   const form = useAppFormContext({ defaultValues: emptyParticipantFieldForm() });
 
@@ -104,12 +104,7 @@ function ParticipantFieldFormFields({
         {(type) =>
           type === "select" ? (
             <form.AppField name="options">
-              {() => (
-                <ParticipantFieldOptionsField
-                  id={`${idPrefix}-options`}
-                  disabled={optionsDisabled}
-                />
-              )}
+              {() => <ParticipantFieldOptionsField id={`${idPrefix}-options`} fieldId={fieldId} />}
             </form.AppField>
           ) : null
         }
@@ -359,7 +354,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
         typeDisabledHint: field.hasAnswers
           ? "Type cannot be changed after answers exist."
           : undefined,
-        optionsDisabled: field.hasAnswers,
+        fieldId: field._id,
       }}
     />
   );

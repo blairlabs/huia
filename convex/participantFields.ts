@@ -1,4 +1,7 @@
 import { ConvexError, v } from "convex/values";
+import { paginationOptsValidator } from "convex/server";
+import { internal } from "@/convex/_generated/api";
+import { internalMutation } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
@@ -13,7 +16,9 @@ import {
   updateParticipantFieldArgs,
 } from "@/shared/participant-fields";
 import { validationError } from "@/convex/lib/zodMutations";
-import { answerHasValue } from "@/shared/participant-answers";
+import { answerHasValue, isSelectAnswer, selectAnswerLabel } from "@/shared/participant-answers";
+import { fieldValuesSearchText } from "@/convex/lib/registrations";
+import { personIndexFields } from "@/convex/lib/tablePages";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";
 import { isReorderOf } from "@/convex/lib/reorder";
@@ -143,6 +148,28 @@ export const listForParticipantTable = memberQuery({
   },
 });
 
+export const optionUsage = memberQuery({
+  permission: "participants:manage",
+  args: { fieldId: v.id("participantFields") },
+  handler: async (ctx, { fieldId }) => {
+    const field = await ctx.db.get("participantFields", fieldId);
+
+    if (!field) throw new ConvexError("Field not found");
+
+    const counts: Record<string, number> = {};
+
+    for await (const registration of ctx.db
+      .query("registrations")
+      .withIndex("by_event", (q) => q.eq("eventId", field.eventId))) {
+      const answer = registration.fieldValues[fieldId]?.value;
+
+      if (isSelectAnswer(answer)) counts[answer.optionId] = (counts[answer.optionId] ?? 0) + 1;
+    }
+
+    return counts;
+  },
+});
+
 export const create = zMemberMutation({
   permission: "participants:manage",
   audit: { action: "Created participant field", table: "participantFields" },
@@ -191,13 +218,88 @@ export const update = zMemberMutation({
       throw new ConvexError("Cannot change field type after answers exist");
     }
 
-    if (rest.options !== undefined && field.type === "select" && hasAnswers(field)) {
-      throw new ConvexError("Cannot change field options after answers exist");
-    }
-
     const patch = { ...rest, updatedAt: Date.now() } satisfies Partial<Doc<"participantFields">>;
 
     await ctx.db.patch("participantFields", fieldId, patch);
+
+    if (
+      patch.options &&
+      field.answerCount > 0 &&
+      optionLabelsChanged(field.options, patch.options)
+    ) {
+      await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
+        fieldId,
+        paginationOpts: { numItems: RELABEL_BATCH, cursor: null },
+      });
+    }
+  },
+});
+
+function optionLabelsChanged(
+  before: Doc<"participantFields">["options"],
+  after: Doc<"participantFields">["options"],
+) {
+  const previous = new Map((before ?? []).map((option) => [option.id, option.label]));
+
+  return (after ?? []).some(
+    (option) => previous.has(option.id) && previous.get(option.id) !== option.label,
+  );
+}
+
+const RELABEL_BATCH = 100;
+
+export const relabelAnswers = internalMutation({
+  args: {
+    fieldId: v.id("participantFields"),
+    paginationOpts: paginationOptsValidator,
+  },
+  returns: v.null(),
+  handler: async (ctx, { fieldId, paginationOpts }) => {
+    const field = await ctx.db.get("participantFields", fieldId);
+
+    if (!field) return null;
+
+    const page = await ctx.db
+      .query("registrations")
+      .withIndex("by_event", (q) => q.eq("eventId", field.eventId))
+      .paginate(paginationOpts);
+
+    await Promise.all(
+      page.page.flatMap((registration) => {
+        const answer = registration.fieldValues[fieldId]?.value;
+
+        if (!isSelectAnswer(answer)) return [];
+
+        const label = selectAnswerLabel(field.options, answer);
+
+        if (label === answer.label) return [];
+
+        const fieldValues = {
+          ...registration.fieldValues,
+          [fieldId]: { ...registration.fieldValues[fieldId], value: { ...answer, label } },
+        };
+
+        return [
+          ctx.db.patch("registrations", registration._id, {
+            fieldValues,
+            ...personIndexFields(
+              registration.attendeeName,
+              registration.attendeeEmail,
+              fieldValuesSearchText(fieldValues),
+            ),
+          }),
+        ];
+      }),
+    );
+
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
+        fieldId,
+        paginationOpts: { numItems: RELABEL_BATCH, cursor: page.continueCursor },
+      });
+    }
+
+    return null;
   },
 });
 

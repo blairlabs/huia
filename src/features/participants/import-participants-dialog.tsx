@@ -81,6 +81,16 @@ function answerValue(
 
   if (field.type === "phone") return { country: phoneCountry, text: raw.trim() };
 
+  if (field.type === "select") {
+    const label = raw.trim();
+
+    if (label === "") return "";
+
+    const option = field.options?.find((candidate) => candidate.label === label);
+
+    return option ? { optionId: option.id, label: option.label } : { optionId: "", label };
+  }
+
   return raw.trim();
 }
 

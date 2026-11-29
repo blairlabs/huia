@@ -291,7 +291,7 @@ function buildFieldColumns(
           className="tabular-nums"
         />
       ) : (
-        <FieldValueCell value={answer} />
+        <FieldValueCell value={answer} options={field.options} />
       );
     },
     enableSorting: false,

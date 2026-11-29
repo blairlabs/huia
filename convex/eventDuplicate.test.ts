@@ -79,7 +79,11 @@ async function seedOriginal(t: TestApp) {
       label: "Shirt size",
       type: "select",
       required: true,
-      options: ["S", "M", "L"],
+      options: [
+        { id: "s", label: "S" },
+        { id: "m", label: "M" },
+        { id: "l", label: "L" },
+      ],
       order: 0,
       answerCount: 7,
       updatedAt: Date.now(),

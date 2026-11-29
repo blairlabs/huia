@@ -32,10 +32,10 @@ export function templateToConfig(template: TemplateConfigSource): BadgeConfig {
 
 export function resolveParticipant(
   registration: BadgeRegistration,
-  fields: Pick<Doc<"participantFields">, "_id" | "key">[],
+  fields: Pick<Doc<"participantFields">, "_id" | "key" | "options">[],
 ): BadgeParticipant {
   const answersByKey = fields.reduce<Record<string, string>>((answers, field) => {
-    const value = formatAnswer(registration.fieldValues[field._id]?.value ?? null);
+    const value = formatAnswer(registration.fieldValues[field._id]?.value ?? null, field.options);
 
     if (value && !isReservedVariableKey(field.key)) answers[field.key] = value;
 

@@ -5,10 +5,12 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
   answersExceedTotal,
+  isSelectAnswer,
   PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
   type AnyParticipantAnswer,
   type ParticipantAnswerInput,
   participantAnswerError,
+  type SelectAnswer,
   storedAnswerValue,
 } from "@/shared/participant-answers";
 import { validationError } from "@/convex/lib/zodMutations";
@@ -28,11 +30,12 @@ export type FieldValues = Doc<"registrations">["fieldValues"];
 
 export function fieldValuesSearchText(fieldValues: FieldValues): string {
   return Object.values(fieldValues)
-    .flatMap((answer) =>
-      answer.typeSnapshot === "phone" && isPhoneAnswer(answer.value)
-        ? [phoneAnswerSearchText(answer.value)]
-        : [],
-    )
+    .flatMap((answer) => {
+      if (answer.typeSnapshot === "phone" && isPhoneAnswer(answer.value))
+        return [phoneAnswerSearchText(answer.value)];
+
+      return isSelectAnswer(answer.value) ? [answer.value.label] : [];
+    })
     .join(" ");
 }
 
@@ -58,11 +61,33 @@ export async function validateAndBuildFieldValues(
 export function assertParticipantAnswer(
   field: Doc<"participantFields">,
   raw: AnyParticipantAnswer,
-  options?: { archived?: boolean },
+  options?: { archived?: boolean; keptOptionId?: string | null },
 ): void {
   const message = participantAnswerError(field, raw, options);
 
   if (message) throw validationError(["answers", field._id], message);
+}
+
+function canonicalSelectAnswer(
+  field: Doc<"participantFields">,
+  answer: SelectAnswer,
+): SelectAnswer {
+  const option = field.options?.find((candidate) => candidate.id === answer.optionId);
+
+  return option ? { optionId: option.id, label: option.label } : answer;
+}
+
+export function answerFieldValue(
+  field: Doc<"participantFields">,
+  raw: AnyParticipantAnswer,
+): FieldValues[string] {
+  const stored = storedAnswerValue(raw);
+
+  return {
+    labelSnapshot: field.label,
+    typeSnapshot: field.type,
+    value: isSelectAnswer(stored) ? canonicalSelectAnswer(field, stored) : stored,
+  };
 }
 
 export function buildFieldValuesFromFields(
@@ -76,11 +101,7 @@ export function buildFieldValuesFromFields(
 
     assertParticipantAnswer(field, raw);
 
-    fieldValues[field._id] = {
-      labelSnapshot: field.label,
-      typeSnapshot: field.type,
-      value: storedAnswerValue(raw),
-    };
+    fieldValues[field._id] = answerFieldValue(field, raw);
   }
 
   assertFieldValuesWithinTotal(fieldValues);

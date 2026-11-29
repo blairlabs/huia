@@ -299,6 +299,8 @@ type SelectFieldProps = BaseFieldProps & {
   placeholder?: string;
   disabled?: boolean;
   options: Array<{ label: string; value: string }>;
+  selectedValue?: string;
+  onSelectedValueChange?: (value: string) => void;
 };
 
 function SelectField({
@@ -309,9 +311,12 @@ function SelectField({
   placeholder = "Select…",
   disabled,
   options,
+  selectedValue,
+  onSelectedValueChange,
 }: SelectFieldProps) {
-  const { field, isInvalid } = useFieldState<string>();
+  const { field, isInvalid } = useFieldState<FieldValue>();
   const fieldId = id ?? field.name;
+  const current = selectedValue ?? (isText(field.state.value) ? field.state.value : "");
 
   return (
     <FieldShell
@@ -325,9 +330,12 @@ function SelectField({
       <Select
         name={field.name}
         items={options}
-        value={field.state.value || null}
+        value={current || null}
         disabled={disabled}
-        onValueChange={(value) => field.handleChange(value ?? "")}
+        onValueChange={(value) => {
+          if (onSelectedValueChange) onSelectedValueChange(value ?? "");
+          else field.handleChange(value ?? "");
+        }}
       >
         <SelectTrigger
           id={fieldId}

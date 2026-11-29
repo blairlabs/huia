@@ -74,6 +74,7 @@ import { MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
   answerHasValue,
   participantAnswersSchema,
+  selectOptionId,
   storedAnswerValue,
 } from "@/shared/participant-answers";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
@@ -97,6 +98,7 @@ import {
   ticketForRegistration,
   validateAndBuildFieldValues,
   withTickets,
+  answerFieldValue,
   assertParticipantAnswer,
   fieldValuesSearchText,
   type FieldValues,
@@ -749,12 +751,10 @@ export const importBatch = bulkMemberMutation({
           for (const field of fields) {
             if (!Object.hasOwn(row.answers, field._id)) continue;
             const raw = row.answers[field._id];
-            assertParticipantAnswer(field, raw);
-            fieldValues[field._id] = {
-              labelSnapshot: field.label,
-              typeSnapshot: field.type,
-              value: storedAnswerValue(raw),
-            };
+            assertParticipantAnswer(field, raw, {
+              keptOptionId: selectOptionId(reg.fieldValues[field._id]?.value),
+            });
+            fieldValues[field._id] = answerFieldValue(field, raw);
           }
         }
 
@@ -990,13 +990,12 @@ export const update = zMemberMutation({
 
       const raw = args.answers[field._id];
 
-      assertParticipantAnswer(field, raw, { archived: isArchived });
+      assertParticipantAnswer(field, raw, {
+        archived: isArchived,
+        keptOptionId: selectOptionId(reg.fieldValues[field._id]?.value),
+      });
 
-      fieldValues[field._id] = {
-        labelSnapshot: field.label,
-        typeSnapshot: field.type,
-        value: storedAnswerValue(raw),
-      };
+      fieldValues[field._id] = answerFieldValue(field, raw);
     }
 
     assertFieldValuesWithinTotal(fieldValues);

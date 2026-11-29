@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { useAppFormContext } from "@/components/forms/form";
+import { useFieldContext } from "@/components/forms/form-context";
+import { isSelectAnswer, type ParticipantAnswerInput } from "@/shared/participant-answers";
 import type { ParticipantFormValues } from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 
@@ -12,6 +14,8 @@ type AnswerFieldRenderer = {
     required?: boolean;
     placeholder?: string;
     options: Array<{ label: string; value: string }>;
+    selectedValue?: string;
+    onSelectedValueChange?: (value: string) => void;
   }) => ReactNode;
   CheckboxField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
   PhoneField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
@@ -58,16 +62,32 @@ function SelectAnswerField({
   participantField: ParticipantField;
   id: string;
 }) {
+  const options = participantField.options ?? [];
+  const state = useFieldContext<ParticipantAnswerInput>();
+  const answer = isSelectAnswer(state.state.value) ? state.state.value : undefined;
+  const removed = answer && !options.some((option) => option.id === answer.optionId);
+
   return (
     <field.SelectField
       id={id}
       label={participantField.label}
       required={participantField.required}
       placeholder="Select an option"
-      options={(participantField.options ?? []).map((option) => ({
-        label: option,
-        value: option,
-      }))}
+      options={[
+        ...options.map((option) => ({ label: option.label, value: option.id })),
+        ...(removed
+          ? [{ label: `${answer.label} (no longer offered)`, value: answer.optionId }]
+          : []),
+      ]}
+      selectedValue={answer?.optionId ?? ""}
+      onSelectedValueChange={(optionId) => {
+        const option = options.find((candidate) => candidate.id === optionId);
+
+        state.handleChange({
+          optionId,
+          label: option?.label ?? answer?.label ?? "",
+        });
+      }}
     />
   );
 }

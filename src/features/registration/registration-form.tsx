@@ -16,7 +16,11 @@ import { AnimatedHeight } from "@/components/animated-height";
 import { api } from "@/convex/_generated/api";
 import { formatTicketPrice } from "@/shared/money";
 import { personEmailSchema, personNameSchema } from "@/shared/person";
-import { participantAnswersSchema, validateParticipantAnswers } from "@/shared/participant-answers";
+import {
+  isSelectAnswer,
+  participantAnswersSchema,
+  validateParticipantAnswers,
+} from "@/shared/participant-answers";
 import {
   clearCheckoutAttempt,
   currentCheckoutAttempt,
@@ -260,9 +264,20 @@ const ParticipantAnswerFields = withForm({
                         label={participantField.label}
                         required={participantField.required}
                         options={(participantField.options ?? []).map((option) => ({
-                          label: option,
-                          value: option,
+                          label: option.label,
+                          value: option.id,
                         }))}
+                        selectedValue={
+                          isSelectAnswer(field.state.value) ? field.state.value.optionId : ""
+                        }
+                        onSelectedValueChange={(optionId) =>
+                          field.handleChange({
+                            optionId,
+                            label:
+                              participantField.options?.find((option) => option.id === optionId)
+                                ?.label ?? "",
+                          })
+                        }
                       />
                     );
                   case "checkbox":

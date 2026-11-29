@@ -14,7 +14,7 @@ export function PublicCoverLayout({
       <Container as="header" size="6xl" className="relative pb-0">
         <div className={breadcrumbPillClassName}>{breadcrumb}</div>
       </Container>
-      <div className="relative">{children}</div>
+      <div className="relative flex flex-1 flex-col">{children}</div>
     </>
   );
 }

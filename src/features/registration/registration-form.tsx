@@ -27,6 +27,7 @@ import {
   currentCheckoutAttempt,
   saveCheckoutAttempt,
 } from "@/features/registration/checkout-attempt";
+import { setDiscountCodeRefusal } from "@/features/registration/discount-code-refusal";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { WaitlistJoined } from "@/features/public-event/waitlist-form";
 import { AltchaWidget } from "@/features/verification/altcha-widget";
@@ -183,14 +184,6 @@ function FullAfterVerification({
 }
 
 const DISCOUNT_CODE_INPUT_ID = "discount-code";
-
-function setDiscountCodeRefusal(form: AnyFormApi, message: string | undefined) {
-  form.setFieldMeta("discountCode", (meta) => ({
-    ...meta,
-    isTouched: true,
-    errorMap: { ...meta.errorMap, onServer: message },
-  }));
-}
 
 function focusDiscountCode() {
   requestAnimationFrame(() => {

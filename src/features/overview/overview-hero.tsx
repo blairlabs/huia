@@ -84,14 +84,14 @@ function NextUpStrip({ event, timeZone }: { event: OverviewEvent; timeZone: stri
       <div className="flex min-w-0 flex-col gap-2.5 @2xl:flex-1">
         <TextLink
           render={<Link to="/dashboard/events/$event" params={params} />}
-          className="block overflow-x-clip font-medium text-ellipsis whitespace-nowrap [text-box:trim-both_cap_alphabetic] focus-visible:ring-offset-4 focus-visible:ring-offset-hero"
+          className="line-clamp-2 py-1.5 -my-1.5 font-medium [text-box:trim-both_cap_alphabetic] @2xl:block @2xl:truncate focus-visible:ring-offset-4 focus-visible:ring-offset-hero"
         >
           {event.name}
         </TextLink>
         <Text
           variant="muted"
           as="span"
-          className="block overflow-x-clip text-ellipsis whitespace-nowrap [text-box:trim-both_cap_alphabetic]"
+          className="line-clamp-2 py-1.5 -my-1.5 [text-box:trim-both_cap_alphabetic] @2xl:block @2xl:truncate"
         >
           {formatEventDates(event, timeZone)}
         </Text>

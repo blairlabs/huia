@@ -8,10 +8,12 @@ export const Route = createFileRoute("/dashboard/events/$event/settings/lifecycl
 });
 
 function LifecycleSettings() {
-  const { isAdmin } = useOrg();
+  const { can } = useOrg();
   const { event } = useEvent();
 
   if (!event) return null;
 
-  return <EventLifecycleSettings key={event._id} event={event} isAdmin={isAdmin} />;
+  return (
+    <EventLifecycleSettings key={event._id} event={event} canManageEvent={can("events:manage")} />
+  );
 }

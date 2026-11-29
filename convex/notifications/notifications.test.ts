@@ -1202,6 +1202,7 @@ test("closing an event notifies", async () => {
   await createDiscordNotification(t, identity, ["event.closed"]);
   await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
+    from: "open",
     status: "closed",
   });
   await t.finishAllScheduledFunctions(() => {});
@@ -1220,6 +1221,7 @@ test("publishing a draft notifies", async () => {
   await createDiscordNotification(t, identity, ["event.published"]);
   await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
+    from: "draft",
     status: "open",
   });
   await t.finishAllScheduledFunctions(() => {});
@@ -1238,6 +1240,7 @@ test("opening registration from the waitlist notifies", async () => {
   await createDiscordNotification(t, identity, ["event.registration_opened"]);
   await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
+    from: "waitlist",
     status: "open",
   });
   await t.finishAllScheduledFunctions(() => {});

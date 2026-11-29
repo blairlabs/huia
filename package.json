@@ -19,7 +19,6 @@
     "check:changed": "node scripts/check-changed.ts",
     "check:pr-body": "node scripts/check-pr-body.ts",
     "check:licenses": "node scripts/check-licenses.ts",
-    "check:cloudflare-ips": "node scripts/check-cloudflare-ips.ts",
     "commitlint": "commitlint",
     "typecheck": "tsc --noEmit",
     "typecheck:convex": "tsc -p convex --noEmit",

@@ -23,7 +23,7 @@ import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { answerHasValue } from "@/shared/participant-answers";
-import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
+import { isPhoneAnswer } from "@/shared/phone";
 import { useBadgePrint } from "@/features/badges/use-badge-print";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
 import { ColumnRadioFilter } from "@/components/data-table/column-radio-filter";
@@ -283,16 +283,7 @@ function buildFieldColumns(
 
       const answer = isAnswerValue(value) ? value : undefined;
 
-      return field.type === "phone" && isPhoneAnswer(answer) ? (
-        <CopyTextButton
-          masked
-          subject="phone number"
-          value={phoneAnswerDisplay(answer)}
-          className="tabular-nums"
-        />
-      ) : (
-        <FieldValueCell value={answer} />
-      );
+      return <FieldValueCell value={answer} />;
     },
     enableSorting: false,
   }));

@@ -1,4 +1,5 @@
 import { CheckIcon } from "lucide-react";
+import { CopyTextButton } from "@/components/copy-text-button";
 import { Text } from "@/components/text";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
@@ -12,7 +13,14 @@ export function FieldValueCell({ value }: { value: ParticipantAnswerValue | unde
   if (value === false) return <Text variant="muted">—</Text>;
 
   if (isPhoneAnswer(value)) {
-    return <span className="tabular-nums">{phoneAnswerDisplay(value)}</span>;
+    return (
+      <CopyTextButton
+        masked
+        subject="phone number"
+        value={phoneAnswerDisplay(value)}
+        className="tabular-nums"
+      />
+    );
   }
 
   return <span>{value}</span>;

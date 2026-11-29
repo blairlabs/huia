@@ -49,11 +49,9 @@ function EventCover({ event, accentColor }: { event: PublicEvent; accentColor: s
           width={pattern.tileWidth}
           height={pattern.tileHeight}
           patternUnits="userSpaceOnUse"
-          patternTransform={`translate(${pattern.tileWidth / 2} ${pattern.tileHeight / 2})`}
+          patternTransform={`translate(${pattern.offsetX} ${pattern.offsetY})`}
         >
-          <g
-            transform={`translate(${pattern.contentX} ${pattern.contentY}) scale(${pattern.scale})`}
-          >
+          <g transform={`scale(${pattern.scaleX} ${pattern.scaleY})`}>
             <path
               d={pattern.path}
               fill="none"

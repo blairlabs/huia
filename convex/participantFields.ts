@@ -6,11 +6,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { commitTransition } from "@/convex/lib/commitTransition";
-import {
-  getEventWithMembership,
-  requireEventEditable,
-  requireEventWithMembership,
-} from "@/convex/lib/events";
+import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
@@ -155,19 +151,6 @@ export const listForParticipantTable = memberQuery({
   },
 });
 
-export const optionUsage = memberQuery({
-  permission: "participants:manage",
-  args: { fieldId: v.id("participantFields") },
-  handler: async (ctx, { fieldId }) => {
-    const field = await ctx.db.get("participantFields", fieldId);
-
-    if (!field) throw new ConvexError("Field not found");
-    await requireEventWithMembership(ctx, field.eventId);
-
-    return field.optionAnswerCounts;
-  },
-});
-
 export const create = zMemberMutation({
   permission: "participants:manage",
   audit: { action: "Created participant field", table: "participantFields" },
@@ -254,6 +237,16 @@ export const update = zMemberMutation({
   },
 });
 
+function takeOptionByLabel(pool: NonNullable<Doc<"participantFields">["options"]>, label: string) {
+  const index = pool.findIndex(
+    (candidate) => optionLabelKey(candidate.label) === optionLabelKey(label),
+  );
+
+  if (index === -1) return null;
+
+  return pool.splice(index, 1)[0] ?? null;
+}
+
 function mergeOptions(
   field: Doc<"participantFields">,
   options: Doc<"participantFields">["options"] = [],
@@ -280,24 +273,12 @@ function mergeOptions(
 
     if (tombstones.some((tombstone) => tombstone.id === option.id)) continue;
 
-    const restoredActive = removedActive.find(
-      (candidate) => optionLabelKey(candidate.label) === optionLabelKey(option.label),
-    );
+    const restored =
+      takeOptionByLabel(removedActive, option.label) ??
+      takeOptionByLabel(reusableTombstones, option.label);
 
-    if (restoredActive) {
-      removedActive.splice(removedActive.indexOf(restoredActive), 1);
-      kept.push({ id: restoredActive.id, label: option.label });
-
-      continue;
-    }
-
-    const restoredTombstone = reusableTombstones.find(
-      (tombstone) => optionLabelKey(tombstone.label) === optionLabelKey(option.label),
-    );
-
-    if (restoredTombstone) {
-      reusableTombstones.splice(reusableTombstones.indexOf(restoredTombstone), 1);
-      kept.push({ id: restoredTombstone.id, label: option.label });
+    if (restored) {
+      kept.push({ id: restored.id, label: option.label });
 
       continue;
     }

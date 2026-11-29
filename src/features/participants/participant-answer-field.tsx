@@ -1,12 +1,7 @@
 import type { ReactNode } from "react";
 import { useAppFormContext } from "@/components/forms/form";
 import { useFieldContext } from "@/components/forms/form-context";
-import {
-  isSelectAnswer,
-  selectAnswerLabel,
-  type ParticipantAnswerInput,
-} from "@/shared/participant-answers";
-import { activeParticipantFieldOptions } from "@/shared/participant-fields";
+import { selectAnswerControl, type ParticipantAnswerInput } from "@/shared/participant-answers";
 import type { ParticipantFormValues } from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 
@@ -67,11 +62,11 @@ function SelectAnswerField({
   participantField: ParticipantField;
   id: string;
 }) {
-  const options = activeParticipantFieldOptions(participantField.options);
   const state = useFieldContext<ParticipantAnswerInput>();
-  const answer = isSelectAnswer(state.state.value) ? state.state.value : undefined;
-  const removed = answer && !options.some((option) => option.id === answer.optionId);
-  const removedLabel = answer ? selectAnswerLabel(participantField.options, answer) : "";
+
+  const control = selectAnswerControl(participantField.options, state.state.value, {
+    includeRemoved: true,
+  });
 
   return (
     <field.SelectField
@@ -79,21 +74,9 @@ function SelectAnswerField({
       label={participantField.label}
       required={participantField.required}
       placeholder="Select an option"
-      options={[
-        ...options.map((option) => ({ label: option.label, value: option.id })),
-        ...(removed
-          ? [{ label: `${removedLabel} (no longer offered)`, value: answer.optionId }]
-          : []),
-      ]}
-      selectedValue={answer?.optionId ?? ""}
-      onSelectedValueChange={(optionId) => {
-        const option = options.find((candidate) => candidate.id === optionId);
-
-        state.handleChange({
-          optionId,
-          label: option?.label ?? removedLabel,
-        });
-      }}
+      options={control.options}
+      selectedValue={control.selectedValue}
+      onSelectedValueChange={(optionId) => state.handleChange(control.answerForOptionId(optionId))}
     />
   );
 }

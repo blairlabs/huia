@@ -77,6 +77,31 @@ export function selectAnswerLabel(
   return options?.find((option) => option.id === value.optionId)?.label ?? value.label;
 }
 
+export function selectAnswerControl(
+  fieldOptions: ParticipantFieldOption[] | undefined,
+  value: AnyParticipantAnswer,
+  { includeRemoved }: { includeRemoved: boolean },
+) {
+  const active = activeParticipantFieldOptions(fieldOptions);
+  const selected = isSelectAnswer(value) ? value : undefined;
+  const removed = Boolean(selected && !active.some((option) => option.id === selected.optionId));
+  const removedLabel = selected ? selectAnswerLabel(fieldOptions, selected) : "";
+
+  return {
+    options: [
+      ...active.map((option) => ({ label: option.label, value: option.id })),
+      ...(removed && includeRemoved && selected
+        ? [{ label: `${removedLabel} (no longer offered)`, value: selected.optionId }]
+        : []),
+    ],
+    selectedValue: selected?.optionId ?? "",
+    answerForOptionId: (optionId: string): SelectAnswer => ({
+      optionId,
+      label: active.find((option) => option.id === optionId)?.label ?? removedLabel,
+    }),
+  };
+}
+
 export const participantAnswersSchema = z.record(z.string(), participantAnswerInputSchema);
 
 export type AnswerFieldForValidation = Pick<

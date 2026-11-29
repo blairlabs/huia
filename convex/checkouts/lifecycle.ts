@@ -585,17 +585,12 @@ export const prepare = internalMutation({
     if (check.kind === "code-rejected") return check;
 
     const now = Date.now();
-
-    const [forSubmission, org] = await Promise.all([
-      Promise.resolve(draft.attempts),
-      ctx.db.get("organizations", draft.event.orgId),
-    ]);
-
+    const org = await ctx.db.get("organizations", draft.event.orgId);
     const refundPolicyUrl = org?.refundPolicyUrl ?? null;
 
     const completedAccessToken = await completedAttemptAccessToken(
       ctx,
-      forSubmission,
+      draft.attempts,
       draft.event._id,
       {
         name: draft.name,
@@ -626,7 +621,7 @@ export const prepare = internalMutation({
 
     if (gate) return gate;
 
-    const attempts = await loadAllowedAttempts(ctx, draft, forSubmission, now);
+    const attempts = await loadAllowedAttempts(ctx, draft, draft.attempts, now);
 
     const price = await resolveCheckoutPrice(
       ctx,

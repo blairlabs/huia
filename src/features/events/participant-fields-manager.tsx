@@ -58,17 +58,15 @@ function ParticipantFieldFormFields({
   typeDisabled,
   typeDisabledHint,
   labelPlaceholder,
-  fieldId,
   savedOptions,
-  initialUsage,
+  optionUsage,
 }: {
   idPrefix: string;
   typeDisabled?: boolean;
   typeDisabledHint?: string;
   labelPlaceholder?: string;
-  fieldId?: Id<"participantFields">;
   savedOptions?: readonly ParticipantFieldOptionDraft[];
-  initialUsage?: Readonly<Record<string, number>>;
+  optionUsage?: Readonly<Record<string, number>>;
 }) {
   const form = useAppFormContext({ defaultValues: emptyParticipantFieldForm() });
 
@@ -116,9 +114,8 @@ function ParticipantFieldFormFields({
               {() => (
                 <ParticipantFieldOptionsField
                   id={`${idPrefix}-options`}
-                  fieldId={fieldId}
                   savedOptions={savedOptions}
-                  initialUsage={initialUsage}
+                  optionUsage={optionUsage}
                 />
               )}
             </form.AppField>
@@ -306,7 +303,7 @@ function FieldFormDialog({
   errorLabel,
   requireDirty,
   defaultValues,
-  onOpenValues,
+  onOpen,
   onSubmit,
   fieldFormProps,
 }: {
@@ -317,18 +314,16 @@ function FieldFormDialog({
   errorLabel: string;
   requireDirty?: boolean;
   defaultValues: () => ParticipantFieldFormValues;
-  onOpenValues?: (values: ParticipantFieldFormValues) => void;
+  onOpen?: () => void;
   onSubmit: (parsed: z.output<typeof participantFieldFormSchema>) => Promise<void>;
   fieldFormProps: ComponentProps<typeof ParticipantFieldFormFields>;
 }) {
   const [open, setOpen] = useState(false);
 
   function readDefaultValues() {
-    const values = defaultValues();
+    onOpen?.();
 
-    onOpenValues?.(values);
-
-    return values;
+    return defaultValues();
   }
 
   return (
@@ -369,7 +364,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
       errorLabel="Could not update field"
       requireDirty
       defaultValues={() => participantFieldFormValues(field)}
-      onOpenValues={() => {
+      onOpen={() => {
         opened.current = {
           options: activeParticipantFieldOptions(field.options),
           revision: field.optionsRevision,
@@ -402,9 +397,8 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
         typeDisabledHint: field.hasAnswers
           ? "Type cannot be changed after answers exist."
           : undefined,
-        fieldId: field._id,
         savedOptions: participantFieldFormValues(field).options,
-        initialUsage: field.optionAnswerCounts,
+        optionUsage: field.optionAnswerCounts,
       }}
     />
   );

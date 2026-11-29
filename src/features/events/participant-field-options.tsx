@@ -7,11 +7,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useQuery } from "@tanstack/react-query";
-import { convexQuery } from "@convex-dev/react-query";
 import { PlusIcon, XIcon } from "lucide-react";
-import type { Id } from "@/convex/_generated/dataModel";
-import { api } from "@/convex/_generated/api";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { FieldErrors } from "@/components/forms/field-errors";
 import { useFieldContext } from "@/components/forms/form-context";
@@ -32,7 +28,6 @@ function OptionRow({
   option,
   index,
   lastIndex,
-  removeDisabled,
   inputRef,
   onChange,
   onRemove,
@@ -42,7 +37,6 @@ function OptionRow({
   option: ParticipantFieldOptionDraft;
   index: number;
   lastIndex: number;
-  removeDisabled: boolean;
   inputRef: (element: HTMLInputElement | null) => void;
   onChange: (text: string) => void;
   onRemove: () => void;
@@ -97,7 +91,6 @@ function OptionRow({
       <Button
         variant="ghost"
         size="icon-xs"
-        disabled={removeDisabled}
         aria-label={`Remove option ${index + 1}`}
         className="text-muted-foreground opacity-64 group-hover:opacity-100 focus-visible:opacity-100"
         onClick={onRemove}
@@ -110,14 +103,12 @@ function OptionRow({
 
 export function ParticipantFieldOptionsField({
   id,
-  fieldId,
   savedOptions,
-  initialUsage,
+  optionUsage,
 }: {
   id: string;
-  fieldId?: Id<"participantFields">;
   savedOptions?: readonly ParticipantFieldOptionDraft[];
-  initialUsage?: Readonly<Record<string, number>>;
+  optionUsage?: Readonly<Record<string, number>>;
 }) {
   const field = useFieldContext<ParticipantFieldOptionDraft[]>();
   const options = field.state.value;
@@ -126,13 +117,6 @@ export function ParticipantFieldOptionsField({
   const focusId = useRef<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [confirming, setConfirming] = useState<ParticipantFieldOptionDraft | null>(null);
-
-  const { data: queriedUsage } = useQuery({
-    ...convexQuery(api.participantFields.optionUsage, fieldId ? { fieldId } : "skip"),
-  });
-
-  const usage = queriedUsage ?? initialUsage;
-  const usageLoading = Boolean(fieldId) && usage === undefined;
 
   const labelId = `${id}-label`;
 
@@ -153,9 +137,7 @@ export function ParticipantFieldOptionsField({
   }
 
   function requestRemove(option: ParticipantFieldOptionDraft) {
-    if (usageLoading) return;
-
-    if ((usage?.[option.id] ?? 0) > 0) {
+    if ((optionUsage?.[option.id] ?? 0) > 0) {
       setConfirming(option);
 
       return;
@@ -187,8 +169,7 @@ export function ParticipantFieldOptionsField({
     }
 
     changeText(option, saved.text);
-
-    if (!usageLoading) requestRemove({ ...option, text: saved.text });
+    requestRemove({ ...option, text: saved.text });
   }
 
   function moveOption(from: number, to: number) {
@@ -201,7 +182,7 @@ export function ParticipantFieldOptionsField({
   }
 
   const atLimit = options.length >= MAX_PARTICIPANT_FIELD_OPTIONS;
-  const confirmedCount = confirming ? (usage?.[confirming.id] ?? 0) : 0;
+  const confirmedCount = confirming ? (optionUsage?.[confirming.id] ?? 0) : 0;
 
   return (
     <Field invalid={isInvalid}>
@@ -238,7 +219,6 @@ export function ParticipantFieldOptionsField({
                     option={option}
                     index={index}
                     lastIndex={options.length - 1}
-                    removeDisabled={usageLoading}
                     inputRef={(element) => {
                       if (!element) return;
 

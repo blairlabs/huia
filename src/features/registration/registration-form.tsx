@@ -19,7 +19,7 @@ import { personEmailSchema, personNameSchema } from "@/shared/person";
 import {
   isSelectAnswer,
   participantAnswersSchema,
-  selectAnswerLabel,
+  selectAnswerControl,
   validateParticipantAnswers,
 } from "@/shared/participant-answers";
 import {
@@ -41,7 +41,6 @@ import {
 } from "@/features/verification/allowlist-refusal";
 import { submissionRefusalMessage } from "@/features/verification/submission-refusal";
 import type { AllowlistRefusal } from "@/shared/allowlist";
-import { activeParticipantFieldOptions } from "@/shared/participant-fields";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
 
@@ -260,48 +259,31 @@ const ParticipantAnswerFields = withForm({
                       />
                     );
                   case "select": {
-                    const active = activeParticipantFieldOptions(participantField.options);
-
                     const selected = isSelectAnswer(field.state.value)
                       ? field.state.value
                       : undefined;
 
                     const kept = keptAnswers[participantField._id];
 
-                    const keptRemoved =
-                      selected &&
-                      isSelectAnswer(kept) &&
-                      kept.optionId === selected.optionId &&
-                      !active.some((option) => option.id === selected.optionId);
+                    const includeRemoved = Boolean(
+                      selected && isSelectAnswer(kept) && kept.optionId === selected.optionId,
+                    );
 
-                    const removedLabel = selected
-                      ? selectAnswerLabel(participantField.options, selected)
-                      : "";
+                    const control = selectAnswerControl(
+                      participantField.options,
+                      field.state.value,
+                      { includeRemoved },
+                    );
 
                     return (
                       <field.SelectField
                         id={id}
                         label={participantField.label}
                         required={participantField.required}
-                        options={[
-                          ...active.map((option) => ({ label: option.label, value: option.id })),
-                          ...(keptRemoved
-                            ? [
-                                {
-                                  label: `${removedLabel} (no longer offered)`,
-                                  value: selected.optionId,
-                                },
-                              ]
-                            : []),
-                        ]}
-                        selectedValue={selected?.optionId ?? ""}
+                        options={control.options}
+                        selectedValue={control.selectedValue}
                         onSelectedValueChange={(optionId) =>
-                          field.handleChange({
-                            optionId,
-                            label:
-                              active.find((option) => option.id === optionId)?.label ??
-                              removedLabel,
-                          })
+                          field.handleChange(control.answerForOptionId(optionId))
                         }
                       />
                     );

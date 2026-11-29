@@ -41,7 +41,7 @@ export function activeParticipantFieldOptions(options: ParticipantFieldOption[] 
 }
 
 export function optionLabelKey(label: string) {
-  return label.trim().toLowerCase();
+  return label.trim().replaceAll(/\s+/g, " ").toLowerCase();
 }
 
 export const participantFieldOptionInputSchema = z.object({

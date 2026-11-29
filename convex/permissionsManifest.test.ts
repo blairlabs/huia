@@ -157,7 +157,6 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "participantFields:create": { kind: "member", permission: "participants:manage" },
   "participantFields:listForEvent": { kind: "member", permission: "participants:read" },
   "participantFields:listForParticipantTable": { kind: "member", permission: "participants:read" },
-  "participantFields:optionUsage": { kind: "member", permission: "participants:manage" },
   "participantFields:reorder": { kind: "member", permission: "participants:manage" },
   "participantFields:restore": { kind: "member", permission: "participants:manage" },
   "participantFields:update": { kind: "member", permission: "participants:manage" },

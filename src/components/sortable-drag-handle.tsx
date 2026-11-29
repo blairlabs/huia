@@ -1,6 +1,6 @@
-import type { KeyboardEvent } from "react";
 import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core";
 import { GripVerticalIcon } from "lucide-react";
+import type { KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 
 export function SortableDragHandle({
@@ -22,7 +22,7 @@ export function SortableDragHandle({
       className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
       {...attributes}
       {...listeners}
-      onKeyDown={onKeyDown}
+      {...(onKeyDown ? { onKeyDown } : {})}
     >
       <GripVerticalIcon />
     </Button>

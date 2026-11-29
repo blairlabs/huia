@@ -428,6 +428,40 @@ test("a removed option keeps the label it was renamed to before the sweep ran", 
   expect(reg.fieldValues[fieldId]?.value).toEqual({ optionId: "s", label: "Small" });
 });
 
+test("a removed option cannot answer a new registration", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  const fieldId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Size",
+    type: "select",
+    required: false,
+    options: SHIRT_OPTIONS.slice(0, 2),
+  });
+
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [fieldId]: shirt("s") },
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [{ id: "m", label: "M" }],
+    optionsRevision: 0,
+  });
+
+  await expect(
+    registerVerified(t, {
+      eventSlug: event.slug,
+      attendeeName: "Bo Chen",
+      attendeeEmail: "bo@example.com",
+      answers: { [fieldId]: shirt("s") },
+    }),
+  ).rejects.toThrow("is not one of the Size options");
+});
+
 test("a stale options revision is refused", async () => {
   const { event, asAdmin } = await setUpEventWithFields();
 

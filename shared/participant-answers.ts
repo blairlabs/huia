@@ -1,7 +1,11 @@
 import { z, type RefinementCtx } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { PARTICIPANT_ANSWER_MAX_CHARS, PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS } from "@/shared/limits";
-import type { ParticipantFieldOption, ParticipantFieldType } from "@/shared/participant-fields";
+import {
+  activeParticipantFieldOptions,
+  type ParticipantFieldOption,
+  type ParticipantFieldType,
+} from "@/shared/participant-fields";
 import {
   isPhoneAnswer,
   isPhoneAnswerInput,
@@ -124,7 +128,8 @@ function answerTypeError(
 
     if (archived) return null;
 
-    if ((field.options ?? []).some((option) => option.id === raw.optionId)) return null;
+    if (activeParticipantFieldOptions(field.options).some((option) => option.id === raw.optionId))
+      return null;
 
     if (keptOption && matchesKeptOption(raw, keptOption)) return null;
 

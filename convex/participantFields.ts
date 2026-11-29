@@ -336,14 +336,18 @@ export const relabelAnswers = internalMutation({
           attempt: 0,
         });
       }
-    } catch {
+    } catch (error) {
       if (attempt < RELABEL_MAX_ATTEMPTS) {
         await ctx.scheduler.runAfter(RELABEL_RETRY_MS, internal.participantFields.relabelAnswers, {
           fieldId,
           paginationOpts,
           attempt: attempt + 1,
         });
+
+        return null;
       }
+
+      console.error("Relabel sweep gave up on a page", fieldId, paginationOpts.cursor, error);
     }
 
     return null;

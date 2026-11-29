@@ -1,32 +1,45 @@
 import { hexToOklch } from "@/lib/color";
 
+export const EVENT_COVER_WIDTH = 320;
+export const EVENT_COVER_HEIGHT = 180;
+
 const FAMILIES = ["arcs", "crosses", "brick", "waves"] as const;
 
 export type EventCoverFamily = (typeof FAMILIES)[number];
 
-const FAMILY_TILES: Record<
-  EventCoverFamily,
-  { path: string; tileWidth: number; tileHeight: number }
-> = {
+type Point = { x: number; y: number };
+
+type Motif = {
+  path: string;
+  source: Point;
+  tile: Point;
+  centre: Point;
+};
+
+const FAMILY_MOTIFS: Record<EventCoverFamily, Motif> = {
   arcs: {
     path: "M28 0A28 28 0 0 1 0 28M28 0A28 28 0 0 0 56 28M0 28A28 28 0 0 1 28 56M56 28A28 28 0 0 0 28 56",
-    tileWidth: 56,
-    tileHeight: 56,
+    source: { x: 56, y: 56 },
+    tile: { x: 64, y: 64 },
+    centre: { x: 28, y: 28 },
   },
   crosses: {
     path: "M20 10V30M10 20H30M0 0V8M0 0H8M40 0V8M40 0H32M0 40V32M0 40H8M40 40V32M40 40H32",
-    tileWidth: 40,
-    tileHeight: 40,
+    source: { x: 40, y: 40 },
+    tile: { x: 40, y: 36 },
+    centre: { x: 20, y: 0 },
   },
   brick: {
     path: "M5 2H75A3 3 0 0 1 78 5V15A3 3 0 0 1 75 18H5A3 3 0 0 1 2 15V5A3 3 0 0 1 5 2ZM5 22H35A3 3 0 0 1 38 25V35A3 3 0 0 1 35 38H5A3 3 0 0 1 2 35V25A3 3 0 0 1 5 22ZM45 22H75A3 3 0 0 1 78 25V35A3 3 0 0 1 75 38H45A3 3 0 0 1 42 35V25A3 3 0 0 1 45 22Z",
-    tileWidth: 80,
-    tileHeight: 40,
+    source: { x: 80, y: 40 },
+    tile: { x: 80, y: 36 },
+    centre: { x: 40, y: 30 },
   },
   waves: {
     path: "M0 12C10 4 30 20 40 12M0 28C10 20 30 36 40 28",
-    tileWidth: 40,
-    tileHeight: 40,
+    source: { x: 40, y: 40 },
+    tile: { x: 40, y: 36 },
+    centre: { x: 20, y: 0 },
   },
 };
 
@@ -37,6 +50,10 @@ export type EventCoverPattern = {
   strokeOpacity: number;
   tileWidth: number;
   tileHeight: number;
+  scaleX: number;
+  scaleY: number;
+  offsetX: number;
+  offsetY: number;
 };
 
 const STROKE_LIGHTNESS = 0.62;
@@ -65,14 +82,27 @@ function coverStroke(accentColor: string | null | undefined, hueShift: number): 
   return `oklch(${STROKE_LIGHTNESS} ${chroma.toFixed(3)} ${hue.toFixed(1)})`;
 }
 
+function centredPhase(extent: number, tile: number, centre: number, source: number): number {
+  const phase = (extent / 2 - (centre * tile) / source) % tile;
+
+  return phase < 0 ? phase + tile : phase;
+}
+
 export function eventCoverPattern(seed: string, accentColor?: string | null): EventCoverPattern {
   const hash = hashSeed(seed);
   const family = FAMILIES[hash % FAMILIES.length];
   const hueShift = HUE_SHIFT_STEPS[(hash >>> 3) % HUE_SHIFT_STEPS.length];
+  const { path, source, tile, centre } = FAMILY_MOTIFS[family];
 
   return {
     family,
-    ...FAMILY_TILES[family],
+    path,
+    tileWidth: tile.x,
+    tileHeight: tile.y,
+    scaleX: tile.x / source.x,
+    scaleY: tile.y / source.y,
+    offsetX: centredPhase(EVENT_COVER_WIDTH, tile.x, centre.x, source.x),
+    offsetY: centredPhase(EVENT_COVER_HEIGHT, tile.y, centre.y, source.y),
     stroke: coverStroke(accentColor, hueShift),
     strokeOpacity: STROKE_OPACITIES[(hash >>> 7) % STROKE_OPACITIES.length],
   };

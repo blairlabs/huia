@@ -24,7 +24,11 @@ import { useToday } from "@/features/organisation/use-today";
 import { coverHeights } from "@/components/public/public-cover-styles";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/empty-state";
-import { eventCoverPattern } from "@/features/organisation/event-cover-pattern";
+import {
+  EVENT_COVER_HEIGHT,
+  EVENT_COVER_WIDTH,
+  eventCoverPattern,
+} from "@/features/organisation/event-cover-pattern";
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
 
@@ -34,7 +38,7 @@ function EventCover({ event, accentColor }: { event: PublicEvent; accentColor: s
 
   return (
     <svg
-      viewBox="0 0 320 180"
+      viewBox={`0 0 ${EVENT_COVER_WIDTH} ${EVENT_COVER_HEIGHT}`}
       preserveAspectRatio="xMidYMid slice"
       aria-hidden
       className="size-full"
@@ -45,18 +49,22 @@ function EventCover({ event, accentColor }: { event: PublicEvent; accentColor: s
           width={pattern.tileWidth}
           height={pattern.tileHeight}
           patternUnits="userSpaceOnUse"
+          patternTransform={`translate(${pattern.offsetX} ${pattern.offsetY})`}
         >
-          <path
-            d={pattern.path}
-            fill="none"
-            stroke={pattern.stroke}
-            strokeOpacity={pattern.strokeOpacity}
-            strokeWidth={1.4}
-            strokeLinecap="round"
-          />
+          <g transform={`scale(${pattern.scaleX} ${pattern.scaleY})`}>
+            <path
+              d={pattern.path}
+              fill="none"
+              stroke={pattern.stroke}
+              strokeOpacity={pattern.strokeOpacity}
+              strokeWidth={1.4}
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </g>
         </pattern>
       </defs>
-      <rect width="320" height="180" fill={`url(#${patternId})`} />
+      <rect width={EVENT_COVER_WIDTH} height={EVENT_COVER_HEIGHT} fill={`url(#${patternId})`} />
     </svg>
   );
 }

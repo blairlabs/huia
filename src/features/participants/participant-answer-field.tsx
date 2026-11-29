@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 import { useAppFormContext } from "@/components/forms/form";
 import { useFieldContext } from "@/components/forms/form-context";
-import { selectAnswerControl, type ParticipantAnswerInput } from "@/shared/participant-answers";
-import type { ParticipantFormValues } from "@/features/participants/participant-form";
+import type { ParticipantAnswerInput } from "@/shared/participant-answers";
+import {
+  selectAnswerControl,
+  type ParticipantFormValues,
+} from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 
 type AnswerFieldRenderer = {
@@ -14,8 +17,7 @@ type AnswerFieldRenderer = {
     required?: boolean;
     placeholder?: string;
     options: Array<{ label: string; value: string }>;
-    selectedValue?: string;
-    onSelectedValueChange?: (value: string) => void;
+    selection?: { value: string; onChange: (value: string) => void };
   }) => ReactNode;
   CheckboxField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
   PhoneField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
@@ -62,11 +64,14 @@ function SelectAnswerField({
   participantField: ParticipantField;
   id: string;
 }) {
-  const state = useFieldContext<ParticipantAnswerInput>();
+  const answerField = useFieldContext<ParticipantAnswerInput>();
 
-  const control = selectAnswerControl(participantField.options, state.state.value, {
-    includeRemoved: true,
-  });
+  const control = selectAnswerControl(
+    participantField.options,
+    answerField.state.value,
+    answerField.handleChange,
+    { includeRemoved: true },
+  );
 
   return (
     <field.SelectField
@@ -75,8 +80,7 @@ function SelectAnswerField({
       required={participantField.required}
       placeholder="Select an option"
       options={control.options}
-      selectedValue={control.selectedValue}
-      onSelectedValueChange={(optionId) => state.handleChange(control.answerForOptionId(optionId))}
+      selection={control.selection}
     />
   );
 }

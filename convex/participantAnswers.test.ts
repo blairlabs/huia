@@ -672,6 +672,26 @@ test("option labels must be different", async () => {
       label: "Size",
       type: "select",
       required: false,
+      options: [{ id: "$bad", label: "Small" }],
+    }),
+  ).rejects.toThrow("option ids must start with a letter or digit");
+
+  await expect(
+    asAdmin.mutation(api.participantFields.create, {
+      eventId: event._id,
+      label: "Size",
+      type: "select",
+      required: false,
+      options: [{ id: "_bad", label: "Small" }],
+    }),
+  ).rejects.toThrow("option ids must start with a letter or digit");
+
+  await expect(
+    asAdmin.mutation(api.participantFields.create, {
+      eventId: event._id,
+      label: "Size",
+      type: "select",
+      required: false,
       options: [
         { id: "s", label: "Extra Small" },
         { id: "s2", label: " extra   small " },

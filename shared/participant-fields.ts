@@ -28,8 +28,17 @@ export const participantFieldLabelSchema = z
     `Participant field labels can be at most ${PARTICIPANT_FIELD_LABEL_MAX_CHARS} characters.`,
   );
 
+const PARTICIPANT_FIELD_OPTION_ID_PATTERN = /^[a-z0-9][\w-]{0,63}$/i;
+
+const participantFieldOptionIdSchema = z
+  .string()
+  .regex(
+    PARTICIPANT_FIELD_OPTION_ID_PATTERN,
+    "Participant field option ids must start with a letter or digit and use only letters, digits, hyphens, or underscores.",
+  );
+
 export const participantFieldOptionSchema = z.object({
-  id: z.string().min(1),
+  id: participantFieldOptionIdSchema,
   label: z.string(),
   removedAt: z.number().optional(),
 });
@@ -45,7 +54,7 @@ export function optionLabelKey(label: string) {
 }
 
 export const participantFieldOptionInputSchema = z.object({
-  id: z.string().min(1),
+  id: participantFieldOptionIdSchema,
   label: z.string(),
 });
 

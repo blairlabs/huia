@@ -19,9 +19,9 @@ import { personEmailSchema, personNameSchema } from "@/shared/person";
 import {
   isSelectAnswer,
   participantAnswersSchema,
-  selectAnswerControl,
   validateParticipantAnswers,
 } from "@/shared/participant-answers";
+import { selectAnswerControl } from "@/features/participants/participant-form";
 import {
   clearCheckoutAttempt,
   currentCheckoutAttempt,
@@ -272,6 +272,7 @@ const ParticipantAnswerFields = withForm({
                     const control = selectAnswerControl(
                       participantField.options,
                       field.state.value,
+                      field.handleChange,
                       { includeRemoved },
                     );
 
@@ -281,10 +282,7 @@ const ParticipantAnswerFields = withForm({
                         label={participantField.label}
                         required={participantField.required}
                         options={control.options}
-                        selectedValue={control.selectedValue}
-                        onSelectedValueChange={(optionId) =>
-                          field.handleChange(control.answerForOptionId(optionId))
-                        }
+                        selection={control.selection}
                       />
                     );
                   }

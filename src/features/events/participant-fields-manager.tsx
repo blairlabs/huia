@@ -320,16 +320,15 @@ function FieldFormDialog({
 }) {
   const [open, setOpen] = useState(false);
 
-  function readDefaultValues() {
-    onOpen?.();
-
-    return defaultValues();
+  function handleOpenChange(next: boolean) {
+    if (next) onOpen?.();
+    setOpen(next);
   }
 
   return (
     <FormDialog<ParticipantFieldFormValues>
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={handleOpenChange}
       trigger={trigger}
       title={title}
       submitLabel={submitLabel}
@@ -338,7 +337,7 @@ function FieldFormDialog({
       requireDirty={requireDirty}
       requireNonEmpty={["label"]}
       defaultValues={defaultValues()}
-      getDefaultValues={readDefaultValues}
+      getDefaultValues={defaultValues}
       validators={{ onSubmit: participantFieldFormSchema }}
       onSubmit={async ({ value }) => await onSubmit(participantFieldFormSchema.parse(value))}
     >

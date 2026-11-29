@@ -43,6 +43,30 @@ function motifCoordinate(position: number, offset: number, tile: number, scale: 
   return wrap(position - offset, tile) / scale;
 }
 
+function arcMidpoint(
+  [startX, startY]: [number, number],
+  [endX, endY]: [number, number],
+  radius: number,
+  centreLeftOfChord: boolean,
+): [number, number] {
+  const halfX = (startX - endX) / 2;
+  const halfY = (startY - endY) / 2;
+
+  const reach =
+    Math.sqrt(radius ** 2 / (halfX ** 2 + halfY ** 2) - 1) * (centreLeftOfChord ? 1 : -1);
+
+  const chordX = (startX + endX) / 2;
+  const chordY = (startY + endY) / 2;
+  const centreX = chordX + reach * halfY;
+  const centreY = chordY - reach * halfX;
+  const length = Math.hypot(chordX - centreX, chordY - centreY);
+
+  return [
+    centreX + ((chordX - centreX) / length) * radius,
+    centreY + ((chordY - centreY) / length) * radius,
+  ];
+}
+
 const PATH_ARITY = new Map([
   ["M", 2],
   ["H", 1],
@@ -74,7 +98,12 @@ function pathPoints(path: string) {
       else if (command === "C") {
         points.push([group[0], group[1]], [group[2], group[3]]);
         current = [group[4], group[5]];
-      } else current = [group.at(-2) ?? 0, group.at(-1) ?? 0];
+      } else if (command === "A") {
+        const end: [number, number] = [group[5], group[6]];
+
+        points.push(arcMidpoint(current, end, group[0], group[3] !== group[4]));
+        current = end;
+      } else current = [group[0], group[1]];
 
       points.push(current);
     }

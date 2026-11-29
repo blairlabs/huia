@@ -54,7 +54,7 @@ export function forwardWithClientIp(
   proxySecret: string | undefined,
   peerAddress: string | undefined,
 ): Request {
-  const ip = clientIp(request, peerAddress);
+  const ip = clientIp(request, peerAddress, proxySecret);
 
   const headers = new Headers({
     "content-type": "application/json",
@@ -73,7 +73,7 @@ export function atAppOrigin(
   peerAddress: string | undefined,
 ): Request {
   const url = new URL(request.url);
-  const ip = clientIp(request, peerAddress);
+  const ip = clientIp(request, peerAddress, proxySecret);
   const headers = new Headers();
 
   for (const name of AUTH_REQUEST_HEADERS) {

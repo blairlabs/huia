@@ -19,8 +19,8 @@ const FAMILY_TILES: Record<
     tileHeight: 40,
   },
   brick: {
-    path: "M0 0H40M0 20H40M20 0V20M0 20V40",
-    tileWidth: 40,
+    path: "M5 2H75A3 3 0 0 1 78 5V15A3 3 0 0 1 75 18H5A3 3 0 0 1 2 15V5A3 3 0 0 1 5 2ZM5 22H35A3 3 0 0 1 38 25V35A3 3 0 0 1 35 38H5A3 3 0 0 1 2 35V25A3 3 0 0 1 5 22ZM45 22H75A3 3 0 0 1 78 25V35A3 3 0 0 1 75 38H45A3 3 0 0 1 42 35V25A3 3 0 0 1 45 22Z",
+    tileWidth: 80,
     tileHeight: 40,
   },
   waves: {

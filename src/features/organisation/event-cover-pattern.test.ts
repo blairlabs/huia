@@ -28,6 +28,10 @@ describe("eventCoverPattern", () => {
     expect(eventCoverPattern("jx7f2m9xq1", null).stroke).toBe("oklch(0.62 0 0)");
   });
 
+  it("keeps an achromatic accent neutral", () => {
+    expect(eventCoverPattern("jx7f2m9xq1", "#000000").stroke).toMatch(/^oklch\(0\.62 0\.000 /u);
+  });
+
   it("keeps the stroke subtle in every case", () => {
     for (const id of EVENT_IDS) {
       const pattern = eventCoverPattern(id, "#0e7490");

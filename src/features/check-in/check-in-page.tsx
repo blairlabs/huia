@@ -14,6 +14,7 @@ import { Row, Stack } from "@/components/layout";
 import { PageLoading } from "@/components/page-loading";
 import { SettingsGroup, SettingsSection } from "@/components/settings/settings-layout";
 import { ContentPage } from "@/components/content-page";
+import { CopyTextButton } from "@/components/copy-text-button";
 import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Text } from "@/components/text";
 import { ActiveSessionControl } from "@/features/check-in/active-session-select";
@@ -85,9 +86,12 @@ function ManualLookupRow({
           <span className="text-sm font-medium wrap-anywhere">{reg.attendeeName}</span>
           <TicketStatusBadge restriction={reg.ticket?.restriction} />
         </Row>
-        <Text variant="caption" as="span" className="wrap-anywhere">
-          {reg.attendeeEmail}
-        </Text>
+        <CopyTextButton
+          masked
+          subject="email address"
+          value={reg.attendeeEmail}
+          className="wrap-anywhere whitespace-normal text-left text-xs sm:text-xs"
+        />
       </Stack>
       <Row gap={2} className="shrink-0">
         <Button

@@ -6,6 +6,7 @@ import { IconText } from "@/components/icon-text";
 import { StatCard } from "@/components/stat-card";
 import { TextLink } from "@/components/text-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { CopyTextButton } from "@/components/copy-text-button";
 import { Meter } from "@/components/ui/meter";
 import { formatDateTimeMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -44,7 +45,12 @@ export function RefundFailuresAlert({
             >
               <span className="min-w-0">
                 <span className="font-medium text-foreground">{refund.attendeeName}</span>{" "}
-                <span className="break-all">{refund.attendeeEmail}</span>
+                <CopyTextButton
+                  masked
+                  subject="email address"
+                  value={refund.attendeeEmail}
+                  className="break-all"
+                />
               </span>
               <span className="flex flex-wrap items-baseline gap-x-3 whitespace-nowrap tabular-nums">
                 <span>{formatPrice(refund.amountCents)}</span>

@@ -1,16 +1,23 @@
-import { listActiveParticipantFields } from "@/convex/lib/participantFields";
+import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
 import { ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
   answersExceedTotal,
+  isSelectAnswer,
+  isSelectLabelInput,
+  keptSelectAnswer,
   PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
   type AnyParticipantAnswer,
   type ParticipantAnswerInput,
+  type ParticipantAnswerValue,
   participantAnswerError,
+  type SelectAnswer,
+  type SelectLabelInput,
   storedAnswerValue,
 } from "@/shared/participant-answers";
+import { optionLabelKey } from "@/shared/participant-fields";
 import { validationError } from "@/convex/lib/zodMutations";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "@/shared/random-token";
@@ -28,11 +35,12 @@ export type FieldValues = Doc<"registrations">["fieldValues"];
 
 export function fieldValuesSearchText(fieldValues: FieldValues): string {
   return Object.values(fieldValues)
-    .flatMap((answer) =>
-      answer.typeSnapshot === "phone" && isPhoneAnswer(answer.value)
-        ? [phoneAnswerSearchText(answer.value)]
-        : [],
-    )
+    .flatMap((answer) => {
+      if (answer.typeSnapshot === "phone" && isPhoneAnswer(answer.value))
+        return [phoneAnswerSearchText(answer.value)];
+
+      return isSelectAnswer(answer.value) ? [answer.value.label] : [];
+    })
     .join(" ");
 }
 
@@ -40,6 +48,7 @@ export async function validateAndBuildFieldValues(
   ctx: MutationCtx,
   event: Doc<"events">,
   answers: Record<string, ParticipantAnswerInput>,
+  keptValues: FieldValues = {},
 ): Promise<FieldValues> {
   const fields = await listActiveParticipantFields(ctx, event._id);
 
@@ -52,35 +61,85 @@ export async function validateAndBuildFieldValues(
   return buildFieldValuesFromFields(
     fields.filter((field) => field.filledBy !== "admin"),
     answers,
+    keptValues,
   );
 }
 
-export function assertParticipantAnswer(
+function assertParticipantAnswer(
   field: Doc<"participantFields">,
   raw: AnyParticipantAnswer,
-  options?: { archived?: boolean },
+  options?: { archived?: boolean; keptOption?: SelectAnswer | null },
 ): void {
   const message = participantAnswerError(field, raw, options);
 
   if (message) throw validationError(["answers", field._id], message);
 }
 
+function canonicalSelectAnswer(
+  field: Doc<"participantFields">,
+  answer: SelectAnswer | SelectLabelInput,
+  keptAnswer: SelectAnswer | null,
+): ParticipantAnswerValue {
+  if (isSelectLabelInput(answer)) {
+    if (keptAnswer && optionLabelKey(answer.unmatchedLabel) === optionLabelKey(keptAnswer.label)) {
+      return keptAnswer;
+    }
+
+    return null;
+  }
+
+  const option = field.options?.find((candidate) => candidate.id === answer.optionId);
+
+  if (option) return { optionId: option.id, label: option.label };
+
+  if (keptAnswer && keptAnswer.optionId === answer.optionId) return keptAnswer;
+
+  return answer;
+}
+
+function answerFieldValue(
+  field: Doc<"participantFields">,
+  raw: AnyParticipantAnswer,
+  keptValue?: FieldValues[string],
+): FieldValues[string] {
+  const kept = keptSelectAnswer(keptValue?.value, field.options);
+
+  const value =
+    isSelectAnswer(raw) || isSelectLabelInput(raw)
+      ? canonicalSelectAnswer(field, raw, kept)
+      : storedAnswerValue(raw);
+
+  return {
+    labelSnapshot: field.label,
+    typeSnapshot: field.type,
+    value,
+  };
+}
+
+export function validatedAnswerFieldValue(
+  field: Doc<"participantFields">,
+  raw: AnyParticipantAnswer,
+  { archived = false, keptValue }: { archived?: boolean; keptValue?: FieldValues[string] } = {},
+): FieldValues[string] {
+  assertParticipantAnswer(field, raw, {
+    archived,
+    keptOption: keptSelectAnswer(keptValue?.value, field.options),
+  });
+
+  return answerFieldValue(field, raw, keptValue);
+}
+
 export function buildFieldValuesFromFields(
   fields: Doc<"participantFields">[],
   answers: Record<string, ParticipantAnswerInput>,
+  keptValues: FieldValues = {},
 ) {
   const fieldValues: FieldValues = {};
 
   for (const field of fields) {
-    const raw = answers[field._id];
-
-    assertParticipantAnswer(field, raw);
-
-    fieldValues[field._id] = {
-      labelSnapshot: field.label,
-      typeSnapshot: field.type,
-      value: storedAnswerValue(raw),
-    };
+    fieldValues[field._id] = validatedAnswerFieldValue(field, answers[field._id], {
+      keptValue: keptValues[field._id],
+    });
   }
 
   assertFieldValuesWithinTotal(fieldValues);
@@ -164,12 +223,13 @@ export async function confirmRegistration(
   if (!event) throw new ConvexError("Event not found");
 
   const wasFull = isEventFull(event);
+  const fieldValues = await relabelledFieldValues(ctx, event, args.fieldValues);
 
   const result = await insertRegistrationWithTicket(ctx, {
     event,
     name: args.name,
     email: args.email,
-    fieldValues: args.fieldValues,
+    fieldValues,
     sendConfirmationEmail: true,
   });
 
@@ -181,7 +241,7 @@ export async function confirmRegistration(
     updatedAt: Date.now(),
   });
 
-  await incrementFieldAnswerCountsFromValues(ctx, args.fieldValues);
+  await incrementFieldAnswerCountsFromValues(ctx, fieldValues);
 
   const updated = await ctx.db.get("events", event._id);
 
@@ -209,6 +269,25 @@ export async function confirmRegistration(
   }
 
   return result;
+}
+
+async function relabelledFieldValues(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  fieldValues: FieldValues,
+): Promise<FieldValues> {
+  const fields = await listParticipantFields(ctx, event._id);
+  const fieldsById = new Map(fields.map((field) => [field._id, field]));
+  const current: FieldValues = {};
+
+  for (const [rawFieldId, answer] of Object.entries(fieldValues)) {
+    const fieldId = ctx.db.normalizeId("participantFields", rawFieldId);
+    const field = fieldId ? fieldsById.get(fieldId) : undefined;
+
+    current[rawFieldId] = field ? answerFieldValue(field, answer?.value) : answer;
+  }
+
+  return current;
 }
 
 export async function insertRegistrationWithTicket(

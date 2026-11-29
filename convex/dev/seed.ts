@@ -203,6 +203,8 @@ async function insertFields(ctx: MutationCtx, eventId: Id<"events">, fixture: Se
       ...field,
       order,
       answerCount: 0,
+      optionAnswerCounts: {},
+      optionsRevision: 0,
       updatedAt: Date.now(),
     });
 

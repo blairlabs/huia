@@ -37,7 +37,7 @@ import {
   validateAndBuildFieldValues,
 } from "@/convex/lib/registrations";
 import { personSchema } from "@/shared/person";
-import type { ParticipantAnswerInput } from "@/shared/participant-answers";
+import { isSelectAnswer, type ParticipantAnswerInput } from "@/shared/participant-answers";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { personSearchText } from "@/convex/lib/tablePages";
 import {
@@ -55,10 +55,16 @@ function checkoutFingerprint(input: {
   fieldValues: FieldValues;
   discountCodeId?: Id<"discountCodes"> | null;
 }): string {
+  const answers = Object.entries(input.fieldValues).map(([fieldId, answer]) => {
+    const value = answer?.value;
+
+    return [fieldId, isSelectAnswer(value) ? value.optionId : value];
+  });
+
   return JSON.stringify({
     name: input.name,
     email: input.email,
-    fieldValues: input.fieldValues,
+    answers,
     discountCodeId: input.discountCodeId ?? null,
   });
 }
@@ -154,6 +160,7 @@ type CheckoutDraft = {
   email: string;
   fieldValues: FieldValues;
   submissionKey: string;
+  attempts: Doc<"checkoutSessions">[];
 };
 
 type CheckoutPrice = {
@@ -192,9 +199,16 @@ async function loadCheckoutDraft(
     email: args.attendeeEmail,
   });
 
-  const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
+  const attempts = await loadAttemptsForSubmission(ctx, event._id, submissionKey);
 
-  return { event, name, email, fieldValues, submissionKey };
+  const fieldValues = await validateAndBuildFieldValues(
+    ctx,
+    event,
+    args.answers,
+    attempts[0]?.fieldValues ?? {},
+  );
+
+  return { event, name, email, fieldValues, submissionKey, attempts };
 }
 
 async function loadAttemptsForSubmission(
@@ -571,17 +585,12 @@ export const prepare = internalMutation({
     if (check.kind === "code-rejected") return check;
 
     const now = Date.now();
-
-    const [forSubmission, org] = await Promise.all([
-      loadAttemptsForSubmission(ctx, draft.event._id, submissionKey),
-      ctx.db.get("organizations", draft.event.orgId),
-    ]);
-
+    const org = await ctx.db.get("organizations", draft.event.orgId);
     const refundPolicyUrl = org?.refundPolicyUrl ?? null;
 
     const completedAccessToken = await completedAttemptAccessToken(
       ctx,
-      forSubmission,
+      draft.attempts,
       draft.event._id,
       {
         name: draft.name,
@@ -612,7 +621,7 @@ export const prepare = internalMutation({
 
     if (gate) return gate;
 
-    const attempts = await loadAllowedAttempts(ctx, draft, forSubmission, now);
+    const attempts = await loadAllowedAttempts(ctx, draft, draft.attempts, now);
 
     const price = await resolveCheckoutPrice(
       ctx,

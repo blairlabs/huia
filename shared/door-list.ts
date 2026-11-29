@@ -1,5 +1,10 @@
 import { APP_LOCALE } from "@/shared/locale";
-import type { ParticipantAnswerValue } from "@/shared/participant-answers";
+import {
+  isSelectAnswer,
+  type ParticipantAnswerValue,
+  selectAnswerLabel,
+} from "@/shared/participant-answers";
+import type { ParticipantFieldOption } from "@/shared/participant-fields";
 import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
 import { eventPdfFilename } from "@/shared/pdf-filename";
 
@@ -176,12 +181,17 @@ export function doorListColumnWidthsMm({
   };
 }
 
-export function formatDoorListAnswer(value: ParticipantAnswerValue | undefined): string {
+export function formatDoorListAnswer(
+  value: ParticipantAnswerValue | undefined,
+  options?: ParticipantFieldOption[],
+): string {
   if (value === true) return "Yes";
 
   if (value === false || value === null || value === undefined) return "";
 
   if (isPhoneAnswer(value)) return phoneAnswerDisplay(value);
+
+  if (isSelectAnswer(value)) return selectAnswerLabel(options, value);
 
   return value;
 }

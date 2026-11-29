@@ -1,38 +1,93 @@
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
-import { answerHasValue } from "@/shared/participant-answers";
+import { answerHasValue, isSelectAnswer } from "@/shared/participant-answers";
 import type { FieldValues } from "@/convex/lib/registrations";
+
+export type FieldAnswerDelta = { count: number; options: Map<string, number> };
+
+function emptyDelta(): FieldAnswerDelta {
+  return { count: 0, options: new Map() };
+}
+
+export function mergeFieldAnswerDeltas(
+  target: Map<Id<"participantFields">, FieldAnswerDelta>,
+  source: Map<Id<"participantFields">, FieldAnswerDelta>,
+) {
+  for (const [fieldId, delta] of source) {
+    const current = target.get(fieldId) ?? emptyDelta();
+
+    current.count += delta.count;
+
+    for (const [optionId, amount] of delta.options) {
+      current.options.set(optionId, (current.options.get(optionId) ?? 0) + amount);
+    }
+
+    target.set(fieldId, current);
+  }
+}
 
 export async function applyFieldAnswerCountDeltas(
   ctx: MutationCtx,
-  deltas: Map<Id<"participantFields">, number>,
+  deltas: Map<Id<"participantFields">, FieldAnswerDelta>,
 ) {
   await Promise.all(
     [...deltas].map(async ([fieldId, delta]) => {
-      if (delta === 0) return;
+      const optionChanges = [...delta.options].filter(([, amount]) => amount !== 0);
+
+      if (delta.count === 0 && optionChanges.length === 0) return;
       const field = await ctx.db.get("participantFields", fieldId);
 
       if (!field) return;
+
+      const optionAnswerCounts = { ...field.optionAnswerCounts };
+
+      for (const [optionId, amount] of optionChanges) {
+        const count = Math.max(0, (optionAnswerCounts[optionId] ?? 0) + amount);
+
+        if (count === 0) delete optionAnswerCounts[optionId];
+        else optionAnswerCounts[optionId] = count;
+      }
+
       await ctx.db.patch("participantFields", fieldId, {
-        answerCount: Math.max(0, field.answerCount + delta),
+        answerCount: Math.max(0, field.answerCount + delta.count),
+        optionAnswerCounts,
         updatedAt: Date.now(),
       });
     }),
   );
 }
 
+function addAnswerDelta(
+  ctx: MutationCtx,
+  deltas: Map<Id<"participantFields">, FieldAnswerDelta>,
+  rawFieldId: string,
+  value: FieldValues[string]["value"],
+  sign: 1 | -1,
+) {
+  const fieldId = ctx.db.normalizeId("participantFields", rawFieldId);
+
+  if (!fieldId) return;
+
+  const delta = deltas.get(fieldId) ?? emptyDelta();
+
+  if (answerHasValue(value)) delta.count += sign;
+
+  if (isSelectAnswer(value) && value.optionId !== "") {
+    delta.options.set(value.optionId, (delta.options.get(value.optionId) ?? 0) + sign);
+  }
+
+  deltas.set(fieldId, delta);
+}
+
 export function answerCountDeltasFromValues(
   ctx: MutationCtx,
   fieldValues: FieldValues,
   sign: 1 | -1,
-): Map<Id<"participantFields">, number> {
-  const deltas = new Map<Id<"participantFields">, number>();
+): Map<Id<"participantFields">, FieldAnswerDelta> {
+  const deltas = new Map<Id<"participantFields">, FieldAnswerDelta>();
 
   for (const [rawFieldId, answer] of Object.entries(fieldValues)) {
-    if (!answerHasValue(answer.value)) continue;
-    const fieldId = ctx.db.normalizeId("participantFields", rawFieldId);
-
-    if (fieldId) deltas.set(fieldId, sign);
+    addAnswerDelta(ctx, deltas, rawFieldId, answer.value, sign);
   }
 
   return deltas;
@@ -52,23 +107,16 @@ export async function decrementFieldAnswerCountsFromValues(
   await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(ctx, fieldValues, -1));
 }
 
-// fallow-ignore-next-line complexity -- the loop computes one delta per Participant Field touched by the update.
 export async function syncFieldAnswerCountsOnUpdate(
   ctx: MutationCtx,
   before: FieldValues,
   after: FieldValues,
 ) {
-  const deltas = new Map<Id<"participantFields">, number>();
+  const deltas = new Map<Id<"participantFields">, FieldAnswerDelta>();
 
   for (const rawFieldId of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    const delta =
-      Number(answerHasValue(after[rawFieldId]?.value)) -
-      Number(answerHasValue(before[rawFieldId]?.value));
-
-    if (delta === 0) continue;
-    const fieldId = ctx.db.normalizeId("participantFields", rawFieldId);
-
-    if (fieldId) deltas.set(fieldId, delta);
+    addAnswerDelta(ctx, deltas, rawFieldId, before[rawFieldId]?.value, -1);
+    addAnswerDelta(ctx, deltas, rawFieldId, after[rawFieldId]?.value, 1);
   }
 
   await applyFieldAnswerCountDeltas(ctx, deltas);

@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -24,14 +24,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DeleteParticipantFieldDialog } from "@/features/events/delete-participant-field-dialog";
 import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
-import type { ParticipantFieldType } from "@/shared/participant-fields";
+import {
+  activeParticipantFieldOptions,
+  type ParticipantFieldOption,
+  type ParticipantFieldType,
+} from "@/shared/participant-fields";
 import {
   emptyParticipantFieldForm,
   participantFieldFormSchema,
   type ParticipantFieldFormValues,
   participantFieldFormValues,
+  type ParticipantFieldOptionDraft,
 } from "@/features/events/participant-field-form";
 import { EmptyState } from "@/components/empty-state";
+import { ParticipantFieldOptionsField } from "@/features/events/participant-field-options";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 
 const fieldTypeLabels: Record<ParticipantFieldType, string> = {
@@ -52,13 +58,15 @@ function ParticipantFieldFormFields({
   typeDisabled,
   typeDisabledHint,
   labelPlaceholder,
-  optionsDisabled,
+  savedOptions,
+  optionUsage,
 }: {
   idPrefix: string;
   typeDisabled?: boolean;
   typeDisabledHint?: string;
   labelPlaceholder?: string;
-  optionsDisabled?: boolean;
+  savedOptions?: readonly ParticipantFieldOptionDraft[];
+  optionUsage?: Readonly<Record<string, number>>;
 }) {
   const form = useAppFormContext({ defaultValues: emptyParticipantFieldForm() });
 
@@ -102,14 +110,12 @@ function ParticipantFieldFormFields({
       <form.Subscribe selector={(state) => state.values.type}>
         {(type) =>
           type === "select" ? (
-            <form.AppField name="optionsText">
-              {(field) => (
-                <field.TextareaField
+            <form.AppField name="options">
+              {() => (
+                <ParticipantFieldOptionsField
                   id={`${idPrefix}-options`}
-                  label="Options"
-                  description="One option per line."
-                  required
-                  disabled={optionsDisabled}
+                  savedOptions={savedOptions}
+                  optionUsage={optionUsage}
                 />
               )}
             </form.AppField>
@@ -297,6 +303,7 @@ function FieldFormDialog({
   errorLabel,
   requireDirty,
   defaultValues,
+  onOpen,
   onSubmit,
   fieldFormProps,
 }: {
@@ -307,15 +314,21 @@ function FieldFormDialog({
   errorLabel: string;
   requireDirty?: boolean;
   defaultValues: () => ParticipantFieldFormValues;
+  onOpen?: () => void;
   onSubmit: (parsed: z.output<typeof participantFieldFormSchema>) => Promise<void>;
   fieldFormProps: ComponentProps<typeof ParticipantFieldFormFields>;
 }) {
   const [open, setOpen] = useState(false);
 
+  function handleOpenChange(next: boolean) {
+    if (next) onOpen?.();
+    setOpen(next);
+  }
+
   return (
     <FormDialog<ParticipantFieldFormValues>
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={handleOpenChange}
       trigger={trigger}
       title={title}
       submitLabel={submitLabel}
@@ -336,6 +349,11 @@ function FieldFormDialog({
 function EditFieldDialog({ field }: { field: ParticipantField }) {
   const update = useMutation(api.participantFields.update);
 
+  const opened = useRef<{ options: ParticipantFieldOption[]; revision: number }>({
+    options: activeParticipantFieldOptions(field.options),
+    revision: field.optionsRevision,
+  });
+
   return (
     <FieldFormDialog
       trigger={<EditRowButton label="Edit field" />}
@@ -345,14 +363,31 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
       errorLabel="Could not update field"
       requireDirty
       defaultValues={() => participantFieldFormValues(field)}
+      onOpen={() => {
+        opened.current = {
+          options: activeParticipantFieldOptions(field.options),
+          revision: field.optionsRevision,
+        };
+      }}
       onSubmit={async (parsed) => {
+        const { options: saved, revision } = opened.current;
+        const next = parsed.options ?? [];
+
+        const optionsChanged =
+          next.length !== saved.length ||
+          next.some(
+            (option, index) =>
+              option.id !== saved[index]?.id || option.label !== saved[index]?.label,
+          );
+
         await update({
           fieldId: field._id,
           label: parsed.label,
           type: field.hasAnswers ? undefined : parsed.type,
           required: parsed.required,
           filledBy: parsed.filledBy,
-          options: field.hasAnswers && field.type === "select" ? undefined : parsed.options,
+          options: optionsChanged ? next : undefined,
+          optionsRevision: optionsChanged ? revision : undefined,
         });
       }}
       fieldFormProps={{
@@ -361,7 +396,8 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
         typeDisabledHint: field.hasAnswers
           ? "Type cannot be changed after answers exist."
           : undefined,
-        optionsDisabled: field.hasAnswers,
+        savedOptions: participantFieldFormValues(field).options,
+        optionUsage: field.optionAnswerCounts,
       }}
     />
   );

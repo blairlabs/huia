@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 import { useAppFormContext } from "@/components/forms/form";
-import type { ParticipantFormValues } from "@/features/participants/participant-form";
+import { useFieldContext } from "@/components/forms/form-context";
+import type { ParticipantAnswerInput } from "@/shared/participant-answers";
+import {
+  selectAnswerControl,
+  type ParticipantFormValues,
+} from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 
 type AnswerFieldRenderer = {
@@ -12,6 +17,7 @@ type AnswerFieldRenderer = {
     required?: boolean;
     placeholder?: string;
     options: Array<{ label: string; value: string }>;
+    selection?: { value: string; onChange: (value: string) => void };
   }) => ReactNode;
   CheckboxField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
   PhoneField: (props: { id: string; label: string; required?: boolean }) => ReactNode;
@@ -58,16 +64,23 @@ function SelectAnswerField({
   participantField: ParticipantField;
   id: string;
 }) {
+  const answerField = useFieldContext<ParticipantAnswerInput>();
+
+  const control = selectAnswerControl(
+    participantField.options,
+    answerField.state.value,
+    answerField.handleChange,
+    { includeRemoved: true },
+  );
+
   return (
     <field.SelectField
       id={id}
       label={participantField.label}
       required={participantField.required}
       placeholder="Select an option"
-      options={(participantField.options ?? []).map((option) => ({
-        label: option,
-        value: option,
-      }))}
+      options={control.options}
+      selection={control.selection}
     />
   );
 }

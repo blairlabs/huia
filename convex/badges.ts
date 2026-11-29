@@ -119,7 +119,10 @@ export const getBadgeForCheckIn = memberQuery({
       for (const field of fields) {
         if (isReservedVariableKey(field.key) || !referencedKeys.has(field.key)) continue;
 
-        const value = formatAnswer(registration.fieldValues[field._id]?.value ?? null);
+        const value = formatAnswer(
+          registration.fieldValues[field._id]?.value ?? null,
+          field.options,
+        );
 
         if (value) answersByKey[field.key] = value;
       }

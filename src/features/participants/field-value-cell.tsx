@@ -1,11 +1,21 @@
 import { CheckIcon } from "lucide-react";
 import { CopyTextButton } from "@/components/copy-text-button";
 import { Text } from "@/components/text";
-import type { ParticipantAnswerValue } from "@/shared/participant-answers";
+import {
+  isSelectAnswer,
+  selectAnswerLabel,
+  type ParticipantAnswerValue,
+} from "@/shared/participant-answers";
+import type { ParticipantFieldOption } from "@/shared/participant-fields";
 import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
 
-// fallow-ignore-next-line complexity -- each branch renders one Participant answer shape.
-export function FieldValueCell({ value }: { value: ParticipantAnswerValue | undefined }) {
+export function FieldValueCell({
+  value,
+  options,
+}: {
+  value: ParticipantAnswerValue | undefined;
+  options?: ParticipantFieldOption[];
+}) {
   if (value === null || value === undefined) return <Text variant="muted">—</Text>;
 
   if (value === true) return <CheckIcon className="size-4 text-foreground" />;
@@ -22,6 +32,8 @@ export function FieldValueCell({ value }: { value: ParticipantAnswerValue | unde
       />
     );
   }
+
+  if (isSelectAnswer(value)) return <span>{selectAnswerLabel(options, value)}</span>;
 
   return <span>{value}</span>;
 }

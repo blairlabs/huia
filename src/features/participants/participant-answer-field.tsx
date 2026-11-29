@@ -71,6 +71,7 @@ function SelectAnswerField({
   const state = useFieldContext<ParticipantAnswerInput>();
   const answer = isSelectAnswer(state.state.value) ? state.state.value : undefined;
   const removed = answer && !options.some((option) => option.id === answer.optionId);
+  const removedLabel = answer ? selectAnswerLabel(participantField.options, answer) : "";
 
   return (
     <field.SelectField
@@ -81,12 +82,7 @@ function SelectAnswerField({
       options={[
         ...options.map((option) => ({ label: option.label, value: option.id })),
         ...(removed
-          ? [
-              {
-                label: `${selectAnswerLabel(participantField.options, answer)} (no longer offered)`,
-                value: answer.optionId,
-              },
-            ]
+          ? [{ label: `${removedLabel} (no longer offered)`, value: answer.optionId }]
           : []),
       ]}
       selectedValue={answer?.optionId ?? ""}
@@ -95,7 +91,7 @@ function SelectAnswerField({
 
         state.handleChange({
           optionId,
-          label: option?.label ?? answer?.label ?? "",
+          label: option?.label ?? removedLabel,
         });
       }}
     />

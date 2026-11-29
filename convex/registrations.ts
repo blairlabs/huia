@@ -71,11 +71,7 @@ import {
   type SessionCheckInRule,
 } from "@/shared/check-in-sessions";
 import { MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
-import {
-  answerHasValue,
-  keptSelectAnswer,
-  participantAnswersSchema,
-} from "@/shared/participant-answers";
+import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zid, zodToConvex } from "convex-helpers/server/zod4";
 import { parseOrThrow, userFacingErrorMessage, zInternalMutation } from "@/convex/lib/zodMutations";
@@ -96,9 +92,8 @@ import {
   insertRegistrationWithTicket,
   ticketForRegistration,
   validateAndBuildFieldValues,
+  validatedAnswerFieldValue,
   withTickets,
-  answerFieldValue,
-  assertParticipantAnswer,
   fieldValuesSearchText,
   type FieldValues,
   type RegistrationWithTicket,
@@ -106,9 +101,9 @@ import {
 import {
   answerCountDeltasFromValues,
   applyFieldAnswerCountDeltas,
-  mergeFieldAnswerDeltas,
   type FieldAnswerDelta,
   decrementFieldAnswerCountsFromValues,
+  mergeFieldAnswerDeltas,
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
 
@@ -648,11 +643,10 @@ export const importByRegistrationId = bulkMemberMutation({
           const field = fieldsById.get(fieldId);
 
           if (!field) throw new ConvexError("Field not found");
-          assertParticipantAnswer(field, raw, {
+          fieldValues[field._id] = validatedAnswerFieldValue(field, raw, {
             archived: !isActiveParticipantField(field),
-            keptOption: keptSelectAnswer(reg.fieldValues[field._id]?.value),
+            keptValue: reg.fieldValues[field._id],
           });
-          fieldValues[field._id] = answerFieldValue(field, raw, reg.fieldValues[field._id]);
         }
 
         assertFieldValuesWithinTotal(fieldValues);
@@ -750,11 +744,9 @@ export const importBatch = bulkMemberMutation({
         if (reg) {
           for (const field of fields) {
             if (!Object.hasOwn(row.answers, field._id)) continue;
-            const raw = row.answers[field._id];
-            assertParticipantAnswer(field, raw, {
-              keptOption: keptSelectAnswer(reg.fieldValues[field._id]?.value),
+            fieldValues[field._id] = validatedAnswerFieldValue(field, row.answers[field._id], {
+              keptValue: reg.fieldValues[field._id],
             });
-            fieldValues[field._id] = answerFieldValue(field, raw, reg.fieldValues[field._id]);
           }
         }
 
@@ -991,14 +983,10 @@ export const update = zMemberMutation({
 
       if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) continue;
 
-      const raw = args.answers[field._id];
-
-      assertParticipantAnswer(field, raw, {
+      fieldValues[field._id] = validatedAnswerFieldValue(field, args.answers[field._id], {
         archived: isArchived,
-        keptOption: keptSelectAnswer(reg.fieldValues[field._id]?.value),
+        keptValue: reg.fieldValues[field._id],
       });
-
-      fieldValues[field._id] = answerFieldValue(field, raw, reg.fieldValues[field._id]);
     }
 
     assertFieldValuesWithinTotal(fieldValues);

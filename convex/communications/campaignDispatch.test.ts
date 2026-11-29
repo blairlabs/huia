@@ -14,6 +14,7 @@ import {
   insertRegistration,
   richTextDoc,
 } from "@/convex/test/huiaFixtures";
+import { buildVariableMap } from "@/shared/template-variables";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
@@ -320,9 +321,9 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       filledBy: "participant",
       required: false,
       order: 0,
+      answerCount: 0,
       optionAnswerCounts: {},
       optionsRevision: 0,
-      answerCount: 0,
       updatedAt: Date.now(),
     });
 
@@ -478,9 +479,9 @@ test("sendTest delivers a branded test email to the admin without writing campai
       filledBy: "participant",
       required: false,
       order: 0,
+      answerCount: 0,
       optionAnswerCounts: {},
       optionsRevision: 0,
-      answerCount: 0,
       updatedAt: Date.now(),
     });
 
@@ -621,4 +622,79 @@ test("sendTest delivers a branded test email to the admin without writing campai
   );
 
   expect(outboxAfterSuppressed).toHaveLength(2);
+});
+
+test("batchSendData includes live select options so campaign variables read renamed labels", async () => {
+  const t = convexTest(schema, modules);
+
+  const fixture = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, org._id);
+    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
+
+    const fieldId = await ctx.db.insert("participantFields", {
+      eventId: event._id,
+      key: "shirt",
+      label: "Shirt",
+      type: "select",
+      filledBy: "participant",
+      required: false,
+      options: [{ id: "s", label: "Small" }],
+      order: 0,
+      answerCount: 1,
+      optionAnswerCounts: { s: 1 },
+      optionsRevision: 1,
+      updatedAt: Date.now(),
+    });
+
+    const { registration } = await insertRegistration(ctx, {
+      event,
+      fieldValues: {
+        [fieldId]: {
+          labelSnapshot: "Shirt",
+          typeSnapshot: "select",
+          value: { optionId: "s", label: "S" },
+        },
+      },
+    });
+
+    const campaignId = await ctx.db.insert("emailCampaigns", {
+      eventId: event._id,
+      subject: "Size: {{ shirt }}",
+      fields: [{ _id: fieldId, key: "shirt", label: "Shirt" }],
+      status: "sending",
+      createdByUserId: user._id,
+      recipientCount: 1,
+      batchesStarted: 1,
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      eventId: event._id,
+      campaignId,
+      body: richTextDoc("Your shirt is {{ shirt }}."),
+    });
+
+    const deliveryId = await ctx.db.insert("emailDeliveries", {
+      campaignId,
+      eventId: event._id,
+      registrationId: registration._id,
+      toAddress: registration.attendeeEmail,
+      status: "pending",
+      updatedAt: Date.now(),
+    });
+
+    return { campaignId, deliveryId };
+  });
+
+  const data = await t.query(internal.communications.campaignDispatch.batchSendData, {
+    campaignId: fixture.campaignId,
+    deliveryIds: [fixture.deliveryId],
+  });
+
+  if (!data) throw new Error("Expected batch send data");
+
+  expect(buildVariableMap(data.recipients[0].registration, data.fields)).toMatchObject({
+    shirt: "Small",
+  });
 });

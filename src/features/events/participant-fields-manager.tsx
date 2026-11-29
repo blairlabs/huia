@@ -60,6 +60,7 @@ function ParticipantFieldFormFields({
   labelPlaceholder,
   fieldId,
   savedOptions,
+  initialUsage,
 }: {
   idPrefix: string;
   typeDisabled?: boolean;
@@ -67,6 +68,7 @@ function ParticipantFieldFormFields({
   labelPlaceholder?: string;
   fieldId?: Id<"participantFields">;
   savedOptions?: readonly ParticipantFieldOptionDraft[];
+  initialUsage?: Readonly<Record<string, number>>;
 }) {
   const form = useAppFormContext({ defaultValues: emptyParticipantFieldForm() });
 
@@ -116,6 +118,7 @@ function ParticipantFieldFormFields({
                   id={`${idPrefix}-options`}
                   fieldId={fieldId}
                   savedOptions={savedOptions}
+                  initialUsage={initialUsage}
                 />
               )}
             </form.AppField>
@@ -354,7 +357,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
 
   const opened = useRef<{ options: ParticipantFieldOption[]; revision: number }>({
     options: activeParticipantFieldOptions(field.options),
-    revision: field.optionsRevision ?? 0,
+    revision: field.optionsRevision,
   });
 
   return (
@@ -369,7 +372,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
       onOpenValues={() => {
         opened.current = {
           options: activeParticipantFieldOptions(field.options),
-          revision: field.optionsRevision ?? 0,
+          revision: field.optionsRevision,
         };
       }}
       onSubmit={async (parsed) => {
@@ -401,6 +404,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
           : undefined,
         fieldId: field._id,
         savedOptions: participantFieldFormValues(field).options,
+        initialUsage: field.optionAnswerCounts,
       }}
     />
   );

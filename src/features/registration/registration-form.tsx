@@ -19,6 +19,7 @@ import { personEmailSchema, personNameSchema } from "@/shared/person";
 import {
   isSelectAnswer,
   participantAnswersSchema,
+  selectAnswerLabel,
   validateParticipantAnswers,
 } from "@/shared/participant-answers";
 import {
@@ -229,8 +230,8 @@ const NO_FIELDS: RegistrationField[] = [];
 
 const ParticipantAnswerFields = withForm({
   defaultValues: EMPTY_REGISTRATION,
-  props: { fields: NO_FIELDS },
-  render: function ParticipantAnswerFieldsRender({ form, fields }) {
+  props: { fields: NO_FIELDS, keptAnswers: NO_ANSWERS },
+  render: function ParticipantAnswerFieldsRender({ form, fields, keptAnswers }) {
     return (
       <>
         {fields.map((participantField) => {
@@ -258,29 +259,54 @@ const ParticipantAnswerFields = withForm({
                         required={participantField.required}
                       />
                     );
-                  case "select":
+                  case "select": {
+                    const active = activeParticipantFieldOptions(participantField.options);
+
+                    const selected = isSelectAnswer(field.state.value)
+                      ? field.state.value
+                      : undefined;
+
+                    const kept = keptAnswers[participantField._id];
+
+                    const keptRemoved =
+                      selected &&
+                      isSelectAnswer(kept) &&
+                      kept.optionId === selected.optionId &&
+                      !active.some((option) => option.id === selected.optionId);
+
+                    const removedLabel = selected
+                      ? selectAnswerLabel(participantField.options, selected)
+                      : "";
+
                     return (
                       <field.SelectField
                         id={id}
                         label={participantField.label}
                         required={participantField.required}
-                        options={activeParticipantFieldOptions(participantField.options).map(
-                          (option) => ({ label: option.label, value: option.id }),
-                        )}
-                        selectedValue={
-                          isSelectAnswer(field.state.value) ? field.state.value.optionId : ""
-                        }
+                        options={[
+                          ...active.map((option) => ({ label: option.label, value: option.id })),
+                          ...(keptRemoved
+                            ? [
+                                {
+                                  label: `${removedLabel} (no longer offered)`,
+                                  value: selected.optionId,
+                                },
+                              ]
+                            : []),
+                        ]}
+                        selectedValue={selected?.optionId ?? ""}
                         onSelectedValueChange={(optionId) =>
                           field.handleChange({
                             optionId,
                             label:
-                              activeParticipantFieldOptions(participantField.options).find(
-                                (option) => option.id === optionId,
-                              )?.label ?? "",
+                              active.find((option) => option.id === optionId)?.label ??
+                              removedLabel,
                           })
                         }
                       />
                     );
+                  }
+
                   case "checkbox":
                     return (
                       <field.CheckboxField
@@ -356,6 +382,7 @@ export function RegistrationForm({
   const createCheckout = useAction(api.checkouts.actions.createCheckout);
   const navigate = useNavigate();
   const submissionKeyRef = useRef<string | null>(null);
+  const [attemptAnswers, setAttemptAnswers] = useState<Record<string, AnswerValue>>({});
 
   useEffect(() => {
     const returning = currentCheckoutAttempt(event.slug);
@@ -372,7 +399,7 @@ export function RegistrationForm({
       discountCode: z.string(),
     })
     .superRefine((value, ctx) => {
-      validateParticipantAnswers(value.answers, fields, ctx);
+      validateParticipantAnswers(value.answers, fields, ctx, { keptAnswers: attemptAnswers });
     });
 
   const defaultAnswers = fields.reduce<Record<string, AnswerValue>>((answers, field) => {
@@ -440,7 +467,13 @@ export function RegistrationForm({
   async function submitWithCode(verificationCode: string): Promise<string | null> {
     if (step.kind !== "code") return null;
 
-    const parsed = registrationSchema.parse(form.state.values);
+    const parsedResult = registrationSchema.safeParse(form.state.values);
+
+    if (!parsedResult.success) {
+      return parsedResult.error.issues[0]?.message ?? "Please check your registration details";
+    }
+
+    const parsed = parsedResult.data;
     const person = { name: parsed.attendeeName, email: parsed.attendeeEmail };
     const verification = { verificationCode, verificationRequest: step.verificationRequest };
 
@@ -455,6 +488,7 @@ export function RegistrationForm({
     if (isPaid) {
       submissionKeyRef.current ??= crypto.randomUUID();
       saveCheckoutAttempt(event.slug, submissionKeyRef.current);
+      setAttemptAnswers(payload.answers);
 
       const result = await createCheckout({
         ...payload,
@@ -466,6 +500,7 @@ export function RegistrationForm({
         case "registered":
           clearCheckoutAttempt(event.slug);
           submissionKeyRef.current = null;
+          setAttemptAnswers({});
           toast.success("You're registered!");
           await navigate({ to: "/t/$token", params: { token: result.accessToken } });
 
@@ -538,7 +573,7 @@ export function RegistrationForm({
                 )}
               </form.AppField>
 
-              <ParticipantAnswerFields form={form} fields={fields} />
+              <ParticipantAnswerFields form={form} fields={fields} keptAnswers={attemptAnswers} />
             </Stack>
           </Fieldset>
           {isPaid ? (

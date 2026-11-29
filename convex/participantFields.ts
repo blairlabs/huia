@@ -15,9 +15,11 @@ import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/funct
 import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
   OPTIONS_CHANGED_MESSAGE,
+  SELECT_OPTIONS_REQUIRED_MESSAGE,
   optionLabelKey,
   participantFieldOptionsError,
   createParticipantFieldArgs,
+  selectOptionsMissing,
   updateParticipantFieldArgs,
 } from "@/shared/participant-fields";
 import { validationError } from "@/convex/lib/zodMutations";
@@ -206,6 +208,7 @@ export const update = zMemberMutation({
     if (!field) throw new ConvexError("Field not found");
     await requireEventEditable(ctx, field.eventId);
 
+    const nextType = rest.type ?? field.type;
     const hasAnswers = await fieldAnswerLock(ctx, field.eventId);
 
     if (rest.type !== undefined && rest.type !== field.type && hasAnswers(field)) {
@@ -221,69 +224,80 @@ export const update = zMemberMutation({
       }
 
       const next = mergeOptions(field, options);
-      const optionsError = participantFieldOptionsError(next, rest.type ?? field.type);
+
+      const optionsError = participantFieldOptionsError(next, {
+        requireActive: nextType === "select",
+      });
 
       if (optionsError) throw validationError(["options"], optionsError);
 
       patch.options = next;
       patch.optionsRevision = field.optionsRevision + 1;
+    } else if (selectOptionsMissing(nextType, field.options)) {
+      throw validationError(["options"], SELECT_OPTIONS_REQUIRED_MESSAGE);
     }
-
-    const changedIds = patch.options ? changedOptionIds(field.options, patch.options) : [];
 
     await ctx.db.patch("participantFields", fieldId, patch);
 
-    if (changedIds.length > 0 && field.answerCount > 0) {
-      await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
-        fieldId,
-        paginationOpts: { numItems: RELABEL_BATCH, cursor: null },
-        attempt: 0,
-        optionIds: changedIds,
-      });
+    if (patch.options && field.answerCount > 0) {
+      const optionIds = changedOptionIds(field.options, patch.options);
+
+      if (optionIds.length > 0) {
+        await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
+          fieldId,
+          paginationOpts: { numItems: RELABEL_BATCH, cursor: null },
+          attempt: 0,
+          optionIds,
+        });
+      }
     }
   },
 });
-
-const MAX_REMOVED_OPTIONS = 100;
 
 function mergeOptions(
   field: Doc<"participantFields">,
   options: Doc<"participantFields">["options"] = [],
 ) {
   const current = field.options ?? [];
-  const { optionAnswerCounts: counts } = field;
-  const requested = new Set(options.map((option) => option.id));
+  const counts = field.optionAnswerCounts;
+  const active = current.filter((option) => option.removedAt === undefined);
+  const tombstones = current.filter((option) => option.removedAt !== undefined);
+  const incomingIds = new Set(options.map((option) => option.id));
+  const reusableTombstones = tombstones.filter((option) => (counts[option.id] ?? 0) > 0);
 
-  const answered = current
-    .filter((option) => option.removedAt === undefined)
-    .filter((option) => !requested.has(option.id))
-    .filter((option) => (counts[option.id] ?? 0) > 0)
-    .map((option) => ({ id: option.id, label: option.label, removedAt: Date.now() }));
-
-  const reusable = [
-    ...current.filter((option) => option.removedAt !== undefined),
-    ...answered,
-  ].filter((option) => (counts[option.id] ?? 0) > 0);
+  const removedActive = active.filter(
+    (option) => !incomingIds.has(option.id) && (counts[option.id] ?? 0) > 0,
+  );
 
   const kept: NonNullable<Doc<"participantFields">["options"]> = [];
 
   for (const option of options) {
-    if (current.some((candidate) => candidate.id === option.id)) {
-      if (
-        current.some((candidate) => candidate.id === option.id && candidate.removedAt === undefined)
-      )
-        kept.push({ id: option.id, label: option.label });
+    if (active.some((candidate) => candidate.id === option.id)) {
+      kept.push({ id: option.id, label: option.label });
 
       continue;
     }
 
-    const restored = reusable.find(
+    if (tombstones.some((tombstone) => tombstone.id === option.id)) continue;
+
+    const restoredActive = removedActive.find(
       (candidate) => optionLabelKey(candidate.label) === optionLabelKey(option.label),
     );
 
-    if (restored) {
-      reusable.splice(reusable.indexOf(restored), 1);
-      kept.push({ id: restored.id, label: option.label });
+    if (restoredActive) {
+      removedActive.splice(removedActive.indexOf(restoredActive), 1);
+      kept.push({ id: restoredActive.id, label: option.label });
+
+      continue;
+    }
+
+    const restoredTombstone = reusableTombstones.find(
+      (tombstone) => optionLabelKey(tombstone.label) === optionLabelKey(option.label),
+    );
+
+    if (restoredTombstone) {
+      reusableTombstones.splice(reusableTombstones.indexOf(restoredTombstone), 1);
+      kept.push({ id: restoredTombstone.id, label: option.label });
 
       continue;
     }
@@ -291,7 +305,15 @@ function mergeOptions(
     kept.push({ id: option.id, label: option.label });
   }
 
-  return [...kept, ...reusable.slice(0, MAX_REMOVED_OPTIONS)];
+  const now = Date.now();
+
+  const answered = removedActive.map((option) => ({
+    id: option.id,
+    label: option.label,
+    removedAt: now,
+  }));
+
+  return [...kept, ...reusableTombstones, ...answered];
 }
 
 function changedOptionIds(

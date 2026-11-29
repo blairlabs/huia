@@ -91,7 +91,7 @@ function answerValue(
       (candidate) => optionLabelKey(candidate.label) === optionLabelKey(label),
     );
 
-    return option ? { optionId: option.id, label: option.label } : { optionId: "", label };
+    return option ? { optionId: option.id, label: option.label } : { unmatchedLabel: label };
   }
 
   return raw.trim();

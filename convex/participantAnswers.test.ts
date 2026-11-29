@@ -17,11 +17,15 @@ import {
   type TestConvexApp,
 } from "@/convex/test/huiaFixtures";
 import {
+  MAX_PARTICIPANT_FIELD_OPTIONS_TOTAL,
   PARTICIPANT_ANSWER_MAX_CHARS,
   PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS,
   PERSON_NAME_MAX_CHARS,
 } from "@/shared/limits";
-import { OPTIONS_CHANGED_MESSAGE } from "@/shared/participant-fields";
+import {
+  OPTIONS_CHANGED_MESSAGE,
+  SELECT_OPTIONS_REQUIRED_MESSAGE,
+} from "@/shared/participant-fields";
 import {
   PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
   participantAnswersSchema,
@@ -67,9 +71,9 @@ async function setUpEventWithFields({ ticketPriceCents = 0 } = {}) {
         required: false,
         options,
         order: 0,
+        answerCount: 0,
         optionAnswerCounts: {},
         optionsRevision: 0,
-        answerCount: 0,
         updatedAt: Date.now(),
       });
 
@@ -290,7 +294,7 @@ test("a blank select cell imports, and re-importing a removed option's label kee
       {
         rowNumber: 2,
         registrationId: registration.registrationId,
-        answers: { [fieldId]: { optionId: "", label: "S" } },
+        answers: { [fieldId]: { unmatchedLabel: "S" } },
       },
     ],
   });
@@ -1007,9 +1011,9 @@ async function addTextareaFields(t: TestConvexApp, eventId: Id<"events">, labels
               type: "textarea",
               required: false,
               order: 1,
+              answerCount: 0,
               optionAnswerCounts: {},
               optionsRevision: 0,
-              answerCount: 0,
               updatedAt: Date.now(),
             }),
         ),
@@ -1244,4 +1248,208 @@ test("a phone answer imported from a CSV is parsed in the importing country and 
   );
 
   expect(stored?.fieldValues[phoneId]?.value).toEqual({ country: "NZ", e164: "+64211234567" });
+});
+
+test("optionUsage enforces organisation ownership on the field's event", async () => {
+  const { t, selectId } = await setUpEventWithFields();
+
+  const outsider = await t.run(async (ctx) => {
+    const otherOrg = await insertOrganization(ctx);
+
+    return await insertAdmin(ctx, otherOrg._id);
+  });
+
+  await expect(
+    t
+      .withIdentity({ subject: outsider.user.subject })
+      .query(api.participantFields.optionUsage, { fieldId: selectId }),
+  ).rejects.toThrow("You do not have access to this organisation");
+});
+
+test("merged option validation rejects a tombstone-only payload that leaves zero active options", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  const fieldId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Size",
+    type: "select",
+    required: false,
+    options: SHIRT_OPTIONS.slice(0, 2),
+  });
+
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [fieldId]: shirt("s") },
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [{ id: "m", label: "M" }],
+    optionsRevision: 0,
+  });
+
+  await expect(
+    asAdmin.mutation(api.participantFields.update, {
+      fieldId,
+      options: [{ id: "s", label: "S" }],
+      optionsRevision: 1,
+    }),
+  ).rejects.toThrow(SELECT_OPTIONS_REQUIRED_MESSAGE);
+});
+
+test("removing and re-adding an answered label in one edit reuses its id", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  const fieldId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Size",
+    type: "select",
+    required: false,
+    options: SHIRT_OPTIONS.slice(0, 2),
+  });
+
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [fieldId]: shirt("s") },
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [
+      { id: "m", label: "M" },
+      { id: "fresh", label: "S" },
+    ],
+    optionsRevision: 0,
+  });
+
+  const fields = await asAdmin.query(api.participantFields.listForEvent, { eventId: event._id });
+
+  expect(fields.find((field) => field._id === fieldId)?.options).toEqual([
+    { id: "m", label: "M" },
+    { id: "s", label: "S" },
+  ]);
+  expect(await asAdmin.query(api.participantFields.optionUsage, { fieldId })).toEqual({ s: 1 });
+});
+
+test("zero-count tombstones are pruned and total options including tombstones are capped", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  const fieldId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Size",
+    type: "select",
+    required: false,
+    options: SHIRT_OPTIONS.slice(0, 2),
+  });
+
+  const reg = await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [fieldId]: shirt("s") },
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [{ id: "m", label: "M" }],
+    optionsRevision: 0,
+  });
+
+  await asAdmin.mutation(api.registrations.remove, { registrationId: reg.registrationId });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [
+      { id: "m", label: "M" },
+      { id: "l", label: "L" },
+    ],
+    optionsRevision: 1,
+  });
+
+  const pruned = await t.run(async (ctx) => await ctx.db.get("participantFields", fieldId));
+  expect(pruned?.options).toEqual([
+    { id: "m", label: "M" },
+    { id: "l", label: "L" },
+  ]);
+
+  const tombstones = Array.from({ length: MAX_PARTICIPANT_FIELD_OPTIONS_TOTAL }, (_, i) => ({
+    id: `old-${i}`,
+    label: `Old ${i}`,
+    removedAt: Date.now(),
+  }));
+
+  const optionAnswerCounts = Object.fromEntries(tombstones.map((option) => [option.id, 1]));
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("participantFields", fieldId, {
+      options: [{ id: "m", label: "M" }, ...tombstones],
+      optionAnswerCounts,
+    });
+  });
+
+  await expect(
+    asAdmin.mutation(api.participantFields.update, {
+      fieldId,
+      options: [{ id: "m", label: "Medium" }],
+      optionsRevision: 2,
+    }),
+  ).rejects.toThrow(`at most ${MAX_PARTICIPANT_FIELD_OPTIONS_TOTAL} options`);
+});
+
+test("re-importing a removed option that was renamed before the sweep accepts its resolved label", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  const fieldId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Size",
+    type: "select",
+    required: false,
+    options: SHIRT_OPTIONS.slice(0, 2),
+  });
+
+  const registration = await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [fieldId]: shirt("s") },
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [
+      { id: "s", label: "Small" },
+      { id: "m", label: "M" },
+    ],
+    optionsRevision: 0,
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [{ id: "m", label: "M" }],
+    optionsRevision: 1,
+  });
+
+  const roundTrip = await asAdmin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [
+      {
+        rowNumber: 2,
+        registrationId: registration.registrationId,
+        answers: { [fieldId]: { unmatchedLabel: " small " } },
+      },
+    ],
+  });
+
+  expect(roundTrip.failed).toEqual([]);
+  expect(roundTrip.imported).toBe(1);
+
+  const stored = await t.run(
+    async (ctx) => await ctx.db.get("registrations", registration.registrationId),
+  );
+
+  expect(stored?.fieldValues[fieldId]?.value).toEqual({ optionId: "s", label: "Small" });
 });

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
 import {
   MAX_PARTICIPANT_FIELD_OPTIONS,
+  MAX_PARTICIPANT_FIELD_OPTIONS_TOTAL,
   PARTICIPANT_FIELD_LABEL_MAX_CHARS,
   PARTICIPANT_FIELD_OPTION_MAX_CHARS,
 } from "@/shared/limits";
@@ -48,6 +49,37 @@ export const participantFieldOptionInputSchema = z.object({
   label: z.string(),
 });
 
+export const SELECT_OPTIONS_REQUIRED_MESSAGE = "Add at least one option";
+
+export function participantFieldOptionsError(
+  options: ParticipantFieldOption[],
+  { requireActive = false }: { requireActive?: boolean } = {},
+): string | null {
+  const active = activeParticipantFieldOptions(options);
+
+  if (requireActive && active.length === 0) {
+    return SELECT_OPTIONS_REQUIRED_MESSAGE;
+  }
+
+  if (new Set(options.map((option) => option.id)).size !== options.length) {
+    return "Participant field options must have unique ids";
+  }
+
+  if (active.length > MAX_PARTICIPANT_FIELD_OPTIONS) {
+    return `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`;
+  }
+
+  if (options.length > MAX_PARTICIPANT_FIELD_OPTIONS_TOTAL) {
+    return `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS_TOTAL} options, including removed ones with answers.`;
+  }
+
+  if (new Set(active.map((option) => optionLabelKey(option.label))).size !== active.length) {
+    return "Participant field options must have different labels";
+  }
+
+  return null;
+}
+
 export const participantFieldOptionsSchema = z
   .array(participantFieldOptionInputSchema)
   .transform((options) =>
@@ -69,42 +101,17 @@ export const participantFieldOptionsSchema = z
         }),
       )
       .superRefine((options, ctx) => {
-        const message = participantFieldOptionsError(options, "select");
+        const message = participantFieldOptionsError(options);
 
         if (message) ctx.addIssue({ code: "custom", message });
       }),
   );
-
-export const SELECT_OPTIONS_REQUIRED_MESSAGE = "Add at least one option";
 
 export function selectOptionsMissing(
   type: ParticipantFieldType,
   options: ParticipantFieldOption[] | undefined,
 ) {
   return type === "select" && activeParticipantFieldOptions(options).length === 0;
-}
-
-export function participantFieldOptionsError(
-  options: ParticipantFieldOption[],
-  type: ParticipantFieldType = "select",
-): string | null {
-  const active = activeParticipantFieldOptions(options);
-
-  if (new Set(options.map((option) => option.id)).size !== options.length) {
-    return "Participant field options must have unique ids";
-  }
-
-  if (active.length > MAX_PARTICIPANT_FIELD_OPTIONS) {
-    return `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`;
-  }
-
-  if (new Set(active.map((option) => optionLabelKey(option.label))).size !== active.length) {
-    return "Participant field options must have different labels";
-  }
-
-  if (selectOptionsMissing(type, active)) return SELECT_OPTIONS_REQUIRED_MESSAGE;
-
-  return null;
 }
 
 export const OPTIONS_CHANGED_MESSAGE =

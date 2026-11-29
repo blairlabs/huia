@@ -32,6 +32,7 @@ function OptionRow({
   option,
   index,
   lastIndex,
+  removeDisabled,
   inputRef,
   onChange,
   onRemove,
@@ -41,6 +42,7 @@ function OptionRow({
   option: ParticipantFieldOptionDraft;
   index: number;
   lastIndex: number;
+  removeDisabled: boolean;
   inputRef: (element: HTMLInputElement | null) => void;
   onChange: (text: string) => void;
   onRemove: () => void;
@@ -83,7 +85,7 @@ function OptionRow({
         onChange={(event) => onChange(event.target.value)}
         onBlur={onBlur}
         onKeyDown={(event) => {
-          if (event.key !== "Enter") return;
+          if (event.key !== "Enter" || option.text.trim() !== "") return;
 
           event.preventDefault();
           onBlur();
@@ -95,6 +97,7 @@ function OptionRow({
       <Button
         variant="ghost"
         size="icon-xs"
+        disabled={removeDisabled}
         aria-label={`Remove option ${index + 1}`}
         className="text-muted-foreground opacity-64 group-hover:opacity-100 focus-visible:opacity-100"
         onClick={onRemove}
@@ -109,10 +112,12 @@ export function ParticipantFieldOptionsField({
   id,
   fieldId,
   savedOptions,
+  initialUsage,
 }: {
   id: string;
   fieldId?: Id<"participantFields">;
   savedOptions?: readonly ParticipantFieldOptionDraft[];
+  initialUsage?: Readonly<Record<string, number>>;
 }) {
   const field = useFieldContext<ParticipantFieldOptionDraft[]>();
   const options = field.state.value;
@@ -122,9 +127,12 @@ export function ParticipantFieldOptionsField({
   const [announcement, setAnnouncement] = useState("");
   const [confirming, setConfirming] = useState<ParticipantFieldOptionDraft | null>(null);
 
-  const { data: usage } = useQuery({
+  const { data: queriedUsage } = useQuery({
     ...convexQuery(api.participantFields.optionUsage, fieldId ? { fieldId } : "skip"),
   });
+
+  const usage = queriedUsage ?? initialUsage;
+  const usageLoading = Boolean(fieldId) && usage === undefined;
 
   const labelId = `${id}-label`;
 
@@ -145,7 +153,9 @@ export function ParticipantFieldOptionsField({
   }
 
   function requestRemove(option: ParticipantFieldOptionDraft) {
-    if (usage === undefined ? fieldId !== undefined : (usage[option.id] ?? 0) > 0) {
+    if (usageLoading) return;
+
+    if ((usage?.[option.id] ?? 0) > 0) {
       setConfirming(option);
 
       return;
@@ -177,7 +187,8 @@ export function ParticipantFieldOptionsField({
     }
 
     changeText(option, saved.text);
-    requestRemove({ ...option, text: saved.text });
+
+    if (!usageLoading) requestRemove({ ...option, text: saved.text });
   }
 
   function moveOption(from: number, to: number) {
@@ -227,11 +238,14 @@ export function ParticipantFieldOptionsField({
                     option={option}
                     index={index}
                     lastIndex={options.length - 1}
+                    removeDisabled={usageLoading}
                     inputRef={(element) => {
-                      if (!element || focusId.current !== option.id) return;
+                      if (!element) return;
 
-                      focusId.current = null;
-                      element.focus();
+                      if (focusId.current === option.id) {
+                        focusId.current = null;
+                        element.focus();
+                      }
                     }}
                     onChange={(text) => changeText(option, text)}
                     onRemove={() => requestRemove(option)}

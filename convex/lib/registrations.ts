@@ -6,13 +6,15 @@ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
   answersExceedTotal,
   isSelectAnswer,
+  isSelectLabelInput,
   keptSelectAnswer,
-  selectAnswerLabel,
   PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
   type AnyParticipantAnswer,
   type ParticipantAnswerInput,
+  type ParticipantAnswerValue,
   participantAnswerError,
   type SelectAnswer,
+  type SelectLabelInput,
   storedAnswerValue,
 } from "@/shared/participant-answers";
 import { optionLabelKey } from "@/shared/participant-fields";
@@ -63,7 +65,7 @@ export async function validateAndBuildFieldValues(
   );
 }
 
-export function assertParticipantAnswer(
+function assertParticipantAnswer(
   field: Doc<"participantFields">,
   raw: AnyParticipantAnswer,
   options?: { archived?: boolean; keptOption?: SelectAnswer | null },
@@ -75,41 +77,56 @@ export function assertParticipantAnswer(
 
 function canonicalSelectAnswer(
   field: Doc<"participantFields">,
-  answer: SelectAnswer,
+  answer: SelectAnswer | SelectLabelInput,
   keptAnswer: SelectAnswer | null,
-): SelectAnswer {
+): ParticipantAnswerValue {
+  if (isSelectLabelInput(answer)) {
+    if (keptAnswer && optionLabelKey(answer.unmatchedLabel) === optionLabelKey(keptAnswer.label)) {
+      return keptAnswer;
+    }
+
+    return null;
+  }
+
   const option = field.options?.find((candidate) => candidate.id === answer.optionId);
 
   if (option) return { optionId: option.id, label: option.label };
 
-  if (keptAnswer && keptAnswer.optionId === answer.optionId) {
-    return { optionId: keptAnswer.optionId, label: selectAnswerLabel(field.options, keptAnswer) };
-  }
-
-  if (
-    keptAnswer &&
-    answer.optionId === "" &&
-    optionLabelKey(answer.label) === optionLabelKey(selectAnswerLabel(field.options, keptAnswer))
-  )
-    return { optionId: keptAnswer.optionId, label: selectAnswerLabel(field.options, keptAnswer) };
+  if (keptAnswer && keptAnswer.optionId === answer.optionId) return keptAnswer;
 
   return answer;
 }
 
-export function answerFieldValue(
+function answerFieldValue(
   field: Doc<"participantFields">,
   raw: AnyParticipantAnswer,
   keptValue?: FieldValues[string],
 ): FieldValues[string] {
-  const stored = storedAnswerValue(raw);
+  const kept = keptSelectAnswer(keptValue?.value, field.options);
+
+  const value =
+    isSelectAnswer(raw) || isSelectLabelInput(raw)
+      ? canonicalSelectAnswer(field, raw, kept)
+      : storedAnswerValue(raw);
 
   return {
     labelSnapshot: field.label,
     typeSnapshot: field.type,
-    value: isSelectAnswer(stored)
-      ? canonicalSelectAnswer(field, stored, keptSelectAnswer(keptValue?.value))
-      : stored,
+    value,
   };
+}
+
+export function validatedAnswerFieldValue(
+  field: Doc<"participantFields">,
+  raw: AnyParticipantAnswer,
+  { archived = false, keptValue }: { archived?: boolean; keptValue?: FieldValues[string] } = {},
+): FieldValues[string] {
+  assertParticipantAnswer(field, raw, {
+    archived,
+    keptOption: keptSelectAnswer(keptValue?.value, field.options),
+  });
+
+  return answerFieldValue(field, raw, keptValue);
 }
 
 export function buildFieldValuesFromFields(
@@ -120,12 +137,9 @@ export function buildFieldValuesFromFields(
   const fieldValues: FieldValues = {};
 
   for (const field of fields) {
-    const raw = answers[field._id];
-    const keptValue = keptValues[field._id];
-
-    assertParticipantAnswer(field, raw, { keptOption: keptSelectAnswer(keptValue?.value) });
-
-    fieldValues[field._id] = answerFieldValue(field, raw, keptValue);
+    fieldValues[field._id] = validatedAnswerFieldValue(field, answers[field._id], {
+      keptValue: keptValues[field._id],
+    });
   }
 
   assertFieldValuesWithinTotal(fieldValues);

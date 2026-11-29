@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type MouseEvent } from "react";
+import { useId, useRef, useState, type MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { copyText } from "@/lib/clipboard";
@@ -23,17 +23,16 @@ export function CopyTextButton({
   const [open, setOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [feedback, setFeedback] = useState<{ copied: boolean; activation: number } | null>(null);
-
-  useEffect(() => {
-    if (!feedback) return;
-
-    const timer = window.setTimeout(() => setFeedback(null), 2000);
-
-    return () => window.clearTimeout(timer);
-  }, [feedback]);
+  const pointerOrFocusInside = useRef(false);
+  const openedByCopy = useRef(false);
+  const blurred = masked && !revealed;
 
   async function copy(event: MouseEvent<HTMLButtonElement>) {
-    if (masked) setRevealed(true);
+    if (blurred) {
+      setRevealed(true);
+
+      return;
+    }
 
     const selection = window.getSelection();
 
@@ -50,24 +49,31 @@ export function CopyTextButton({
 
     if (!copied) toast.error(failureMessage);
 
+    if (pointerOrFocusInside.current) {
+      openedByCopy.current = true;
+      setOpen(true);
+    }
+
     setFeedback({ copied, activation });
   }
 
   const feedbackLabel = feedback?.copied ? "Copied" : "Couldn't copy";
-  const clickLabel = masked && !revealed ? "Click to unblur" : "Click to copy";
+  const clickLabel = blurred ? "Click to unblur" : "Click to copy";
   const label = feedback ? feedbackLabel : clickLabel;
-  const reservedLabel = masked ? "Click to unblur" : clickLabel;
+  const reservedLabel = masked ? "Click to unblur" : "Click to copy";
   const announcement = feedback?.copied ? `Copied ${value}` : failureMessage;
 
   return (
     <>
       <Tooltip
-        open={open || feedback !== null}
+        open={open}
         triggerId={triggerId}
         onOpenChange={(nextOpen) => {
           setOpen(nextOpen);
 
-          if (!nextOpen) setFeedback(null);
+          if (!nextOpen) openedByCopy.current = false;
+
+          if (nextOpen && !openedByCopy.current) setFeedback(null);
         }}
       >
         <TooltipTrigger
@@ -77,15 +83,27 @@ export function CopyTextButton({
             <Button
               variant="link"
               size={null}
-              aria-label={`Copy ${subject} ${value}`}
+              aria-label={`${blurred ? "Reveal" : "Copy"} ${subject} ${value}`}
               aria-pressed={masked ? revealed : undefined}
               className={cn(
                 "w-fit rounded-sm border-0 text-sm font-normal select-text",
                 subject === "code" ? "font-mono" : "text-muted-foreground hover:text-foreground",
-                masked && !revealed && maskedClass,
+                blurred && maskedClass,
                 className,
               )}
               onClick={(event) => void copy(event)}
+              onPointerEnter={() => {
+                pointerOrFocusInside.current = true;
+              }}
+              onPointerLeave={() => {
+                pointerOrFocusInside.current = false;
+              }}
+              onFocus={() => {
+                pointerOrFocusInside.current = true;
+              }}
+              onBlur={() => {
+                pointerOrFocusInside.current = false;
+              }}
             />
           }
         >

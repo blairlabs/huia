@@ -49,16 +49,21 @@ function EventCover({ event, accentColor }: { event: PublicEvent; accentColor: s
           width={pattern.tileWidth}
           height={pattern.tileHeight}
           patternUnits="userSpaceOnUse"
-          patternTransform={`translate(${pattern.offsetX} ${pattern.offsetY})`}
+          patternTransform={`translate(${pattern.tileWidth / 2} ${pattern.tileHeight / 2})`}
         >
-          <path
-            d={pattern.path}
-            fill="none"
-            stroke={pattern.stroke}
-            strokeOpacity={pattern.strokeOpacity}
-            strokeWidth={1.4}
-            strokeLinecap="round"
-          />
+          <g
+            transform={`translate(${pattern.contentX} ${pattern.contentY}) scale(${pattern.scale})`}
+          >
+            <path
+              d={pattern.path}
+              fill="none"
+              stroke={pattern.stroke}
+              strokeOpacity={pattern.strokeOpacity}
+              strokeWidth={1.4}
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </g>
         </pattern>
       </defs>
       <rect width={EVENT_COVER_WIDTH} height={EVENT_COVER_HEIGHT} fill={`url(#${patternId})`} />

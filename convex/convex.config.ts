@@ -8,6 +8,7 @@ const app = defineApp({
   env: {
     BETTER_AUTH_SECRET: v.optional(v.string()),
     AUTH_PROXY_SECRET: v.optional(v.string()),
+    JWKS: v.optional(v.string()),
     OIDC_ISSUER: v.optional(v.string()),
     OIDC_CLIENT_ID: v.optional(v.string()),
     OIDC_CLIENT_SECRET: v.optional(v.string()),

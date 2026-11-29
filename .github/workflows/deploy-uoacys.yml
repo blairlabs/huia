@@ -43,34 +43,104 @@ jobs:
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile --prod --ignore-scripts
 
-      - name: Deploy Convex
-        env:
-          CONVEX_DEPLOY_KEY: ${{ secrets.UOACYS_CONVEX_DEPLOY_KEY }}
-        run: pnpm exec convex deploy --typecheck disable --codegen disable --message "$TAG"
-
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: projects/613597211222/locations/global/workloadIdentityPools/github-actions/providers/huia-uoacys-deployer
           service_account: huia-uoacys-deployer@huia-uoacys.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
-      - name: Deploy Cloud Run
+      - name: Resolve the image digest
+        id: image
         run: |
           digest="$(gcloud artifacts docker images describe "$IMAGE:$TAG" --format='value(image_summary.digest)')"
-          gcloud run deploy huia --image="$IMAGE@$digest" \
+          [ -n "$digest" ] || { echo "::error::Artifact Registry returned no digest for $IMAGE:$TAG."; exit 1; }
+          echo "Image digest: $digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Record the revision serving traffic
+        id: previous
+        run: |
+          revision="$(gcloud run services describe huia \
+            --project=huia-uoacys --region=australia-southeast1 --format=json \
+            | jq -r '[(.status.traffic // [])[] | select(.percent == 100) | .revisionName] | first // empty')"
+          [ -n "$revision" ] || { echo "::error::No revision serves 100 percent of traffic, so there is nothing to roll back to. Fix the split by hand first."; exit 1; }
+          echo "Serving before this deploy: $revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy the image to Cloud Run without traffic
+        id: candidate
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          gcloud run deploy huia --image="$IMAGE@$DIGEST" \
             --project=huia-uoacys --region=australia-southeast1 \
             --no-traffic --tag=candidate --quiet
+          service="$(gcloud run services describe huia \
+            --project=huia-uoacys --region=australia-southeast1 --format=json)"
+          created="$(jq -r '.status.latestCreatedRevisionName // empty' <<<"$service")"
+          tagged="$(jq -r '[(.status.traffic // [])[] | select(.tag == "candidate") | .revisionName] | first // empty' <<<"$service")"
+          url="$(jq -r '[(.status.traffic // [])[] | select(.tag == "candidate") | .url] | first // empty' <<<"$service")"
+          [ -n "$created" ] || { echo "::error::Cloud Run reported no created revision."; exit 1; }
+          [ "$tagged" = "$created" ] || { echo "::error::The candidate tag is on '$tagged', not the revision just created ($created)."; exit 1; }
+          [ -n "$url" ] || { echo "::error::The candidate tag has no URL."; exit 1; }
+          jq --arg img "$IMAGE@$DIGEST" -e 'any((.spec.template.spec.containers // [])[]; .image == $img)' <<<"$service" >/dev/null \
+            || { echo "::error::The Cloud Run service template does not reference $IMAGE@$DIGEST."; exit 1; }
+          echo "Candidate: $created at $url"
+          {
+            echo "revision=$created"
+            echo "url=$url"
+          } >> "$GITHUB_OUTPUT"
 
-      - name: Check health of the new revision
-        run: |
-          url="$(gcloud run services describe huia \
-            --project=huia-uoacys --region=australia-southeast1 --format=json \
-            | jq -r '.status.traffic[] | select(.tag == "candidate") | .url')"
-          [ -n "$url" ] || { echo "::error::No candidate tag URL; the new revision was not tagged."; exit 1; }
-          echo "Checking $url/health"
-          curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-connrefused "$url/health"
+      - name: Deploy Convex
+        id: convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.UOACYS_CONVEX_DEPLOY_KEY }}
+        run: pnpm exec convex deploy --typecheck disable --codegen disable --message "$TAG"
 
-      - name: Send traffic to the new revision
+      - name: Check health of the candidate
+        env:
+          URL: ${{ steps.candidate.outputs.url }}
         run: |
-          gcloud run services update-traffic huia --to-latest \
+          [ -n "$URL" ] || { echo "::error::No candidate URL was recorded."; exit 1; }
+          base_url="${URL%/}"
+          echo "Checking $base_url/health"
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 --retry 5 --retry-delay 3 --retry-all-errors --output /dev/null "$base_url/health"
+          echo "Checking that $base_url/ renders the organisation page from Convex"
+          page="$(curl --fail --silent --show-error --connect-timeout 10 --max-time 30 --retry 5 --retry-delay 3 --retry-all-errors "$base_url/")"
+          grep -Eq '"@type"[[:space:]]*:[[:space:]]*"Organization"' <<<"$page" || { echo "::error::$base_url/ response is missing the Organization JSON-LD marker, so the server render or its Convex connection may be broken."; exit 1; }
+
+      - name: Send traffic to the candidate
+        id: promote
+        env:
+          REVISION: ${{ steps.candidate.outputs.revision }}
+        run: |
+          [ -n "$REVISION" ] || { echo "::error::No candidate revision was recorded, so there is nothing to promote."; exit 1; }
+          gcloud run services update-traffic huia --to-revisions="$REVISION=100" --remove-tags=candidate \
             --project=huia-uoacys --region=australia-southeast1 --quiet
+
+      - name: Put traffic back on the previous revision
+        if: (failure() || cancelled()) && steps.previous.outputs.revision != '' && steps.promote.outcome != 'success'
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.revision }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+          CONVEX_OUTCOME: ${{ steps.convex.outcome }}
+        run: |
+          service="$(gcloud run services describe huia \
+            --project=huia-uoacys --region=australia-southeast1 --format=json)"
+          tags=()
+          if jq -e 'any((.spec.traffic // [])[], (.status.traffic // [])[]; .tag == "candidate")' <<<"$service" >/dev/null; then
+            tags=(--remove-tags=candidate)
+          fi
+          gcloud run services update-traffic huia --to-revisions="$PREVIOUS=100" "${tags[@]}" \
+            --project=huia-uoacys --region=australia-southeast1 --quiet
+          echo "::warning::$TAG did not deploy. Traffic is back on $PREVIOUS and the candidate tag is gone."
+          if [ "$CONVEX_OUTCOME" = success ]; then
+            echo "::error::Convex has already deployed $TAG, so the backend is ahead of the frontend on $PREVIOUS until a fixed release deploys."
+          elif [ "$CONVEX_OUTCOME" = cancelled ]; then
+            echo "::warning::Convex deploy for $TAG was cancelled; check the Convex dashboard to confirm whether the backend matches $PREVIOUS or $TAG."
+          else
+            echo "Convex did not deploy $TAG, so the backend still matches $PREVIOUS."
+          fi
+          if [ -n "$DIGEST" ] && jq --arg img "$IMAGE@$DIGEST" -e 'any((.spec.template.spec.containers // [])[]; .image == $img)' <<<"$service" >/dev/null; then
+            echo "The service template still points at the $TAG image; a configuration change from the console would build a revision from it."
+          fi

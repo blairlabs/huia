@@ -41,13 +41,17 @@ const eventLifecycles: Record<EventStatus, EventLifecycle> = {
   closed: { status: "closed", isPublic: true, previewLinkAvailable: false },
 };
 
-const eventStatusTransitions: readonly EventStatusTransition[] = [
+const eventStatusTransitions = [
   { from: "draft", to: "waitlist", event: "publish-to-waitlist" },
   { from: "draft", to: "open", event: "publish-open" },
   { from: "waitlist", to: "open", event: "open-registrations" },
   { from: "open", to: "closed", event: "close-registrations" },
   { from: "closed", to: "open", event: "reopen-registrations" },
-];
+] as const satisfies readonly EventStatusTransition[];
+
+type PublishTransition = Extract<(typeof eventStatusTransitions)[number], { from: "draft" }>;
+
+export type PublishTarget = PublishTransition["to"];
 
 export type EventStatusTransitionResult =
   | { readonly kind: "unchanged"; readonly status: EventStatus }
@@ -95,6 +99,8 @@ export function isWaitlistStatus(status: EventStatus): boolean {
   return status === "waitlist";
 }
 
+export function nextEventStatuses(status: "draft"): readonly PublishTarget[];
+export function nextEventStatuses(status: EventStatus): readonly EventStatus[];
 export function nextEventStatuses(status: EventStatus): readonly EventStatus[] {
   const statuses: EventStatus[] = [];
 

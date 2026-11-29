@@ -670,9 +670,11 @@ test("opening registrations on a Full Event leaves its Waitlist waiting", async 
   const { identity, event } = await seedFullEvent(t);
 
   await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "closed" }));
-  await t
-    .withIdentity(identity)
-    .mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "open" });
+  await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
+    eventId: event._id,
+    from: "closed",
+    status: "open",
+  });
 
   expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([]);
 });

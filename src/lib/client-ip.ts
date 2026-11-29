@@ -1,4 +1,5 @@
-import { CLOUDFLARE_IPV4_RANGES, CLOUDFLARE_IPV6_RANGES } from "@/shared/cloudflare-ip-ranges";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { PROXY_SECRET_HEADER } from "@/shared/auth";
 
 interface Address {
   bytes: number[];
@@ -116,15 +117,25 @@ export function inRange(address: Address, range: Range): boolean {
 }
 
 const PRIVATE_RANGES = PRIVATE_NETWORKS.map(parseRange);
-const CLOUDFLARE_RANGES = [...CLOUDFLARE_IPV4_RANGES, ...CLOUDFLARE_IPV6_RANGES].map(parseRange);
 const CLOUD_RUN_FRONT_END = parseRange("169.254.0.0/16");
 const FORWARDING_PEER_RANGES = [...PRIVATE_RANGES, CLOUD_RUN_FRONT_END];
-const CLOUDFLARE_DELIVERY_RANGES = [...CLOUDFLARE_RANGES, ...PRIVATE_RANGES];
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 function inAnyRange(address: Address, ranges: Range[]): boolean {
   return ranges.some((range) => inRange(address, range));
+}
+
+function sha256(value: string): Buffer {
+  return createHash("sha256").update(value).digest();
+}
+
+function carriesProxySecret(request: Request, proxySecret: string | undefined): boolean {
+  const presented = request.headers.get(PROXY_SECRET_HEADER);
+
+  if (!proxySecret || presented === null) return false;
+
+  return timingSafeEqual(sha256(presented), sha256(proxySecret));
 }
 
 function deliveringAddress(request: Request, peer: Address): Address | null {
@@ -135,7 +146,11 @@ function deliveringAddress(request: Request, peer: Address): Address | null {
   return parseIp(forwarded.split(",").at(-1) ?? "");
 }
 
-export function clientIp(request: Request, peerAddress: string | undefined): string | null {
+export function clientIp(
+  request: Request,
+  peerAddress: string | undefined,
+  proxySecret: string | undefined,
+): string | null {
   const peer = parseIp(peerAddress ?? "");
 
   if (!peer) return LOOPBACK_HOSTS.has(new URL(request.url).hostname) ? "127.0.0.1" : null;
@@ -144,7 +159,9 @@ export function clientIp(request: Request, peerAddress: string | undefined): str
 
   if (!delivering) return null;
 
-  if (!inAnyRange(delivering, CLOUDFLARE_DELIVERY_RANGES)) return delivering.text;
+  if (!inAnyRange(delivering, PRIVATE_RANGES) && !carriesProxySecret(request, proxySecret)) {
+    return delivering.text;
+  }
 
   return parseIp(request.headers.get("cf-connecting-ip") ?? "")?.text ?? delivering.text;
 }

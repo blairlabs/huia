@@ -1,5 +1,17 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
+import { z } from "zod";
 import { requireAuthSecret } from "@/convex/auth";
+import { configuredJwks, createAuthConfig } from "@/convex/auth.config";
+
+const customJwtProviderSchema = z.object({
+  type: z.literal("customJwt"),
+  algorithm: z.literal("RS256"),
+  jwks: z.string(),
+});
+
+const publicJwksSchema = z.object({
+  keys: z.array(z.looseObject({ kid: z.string(), alg: z.string(), kty: z.string() })).min(1),
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -10,4 +22,46 @@ test("outside local mode, sign-in refuses to start without a strong proxy secret
 
   expect(() => requireAuthSecret("AUTH_PROXY_SECRET", true)).toThrow("AUTH_PROXY_SECRET");
   expect(requireAuthSecret("AUTH_PROXY_SECRET", false)).toBe("short");
+});
+
+test("when JWKS is unset, auth config falls back to the JWKS route without throwing", () => {
+  vi.stubEnv("CONVEX_SITE_URL", "https://deployment.convex.site");
+  vi.stubEnv("JWKS", "");
+
+  expect(configuredJwks()).toBeUndefined();
+
+  const provider = customJwtProviderSchema.parse(createAuthConfig().providers[0]);
+
+  expect(provider.jwks).toBe("https://deployment.convex.site/api/auth/convex/jwks");
+});
+
+test("when JWKS is set, auth config embeds only the public keys as a data URI", () => {
+  vi.stubEnv("CONVEX_SITE_URL", "https://deployment.convex.site");
+
+  const stored = JSON.stringify([
+    {
+      id: "key-1",
+      alg: "RS256",
+      createdAt: 1,
+      publicKey: JSON.stringify({ kty: "RSA", n: "abc", e: "AQAB" }),
+      privateKey: "encrypted-private-material",
+    },
+  ]);
+
+  vi.stubEnv("JWKS", stored);
+
+  const provider = customJwtProviderSchema.parse(createAuthConfig().providers[0]);
+
+  expect(provider.jwks.startsWith("data:text/plain;charset=utf-8;base64,")).toBe(true);
+
+  const encoded = provider.jwks.slice("data:text/plain;charset=utf-8;base64,".length);
+  const decoded = Buffer.from(encoded, "base64").toString("utf8");
+
+  expect(decoded).not.toContain("encrypted-private-material");
+  expect(decoded).not.toContain("privateKey");
+
+  const parsed = publicJwksSchema.parse(JSON.parse(decoded));
+
+  expect(parsed.keys[0]?.kid).toBe("key-1");
+  expect(parsed.keys[0]?.alg).toBe("RS256");
 });

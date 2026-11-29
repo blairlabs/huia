@@ -520,6 +520,7 @@ test("publishing an event turns off its preview link", async () => {
 
   await asAdmin.mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
+    from: "draft",
     status: "open",
   });
 
@@ -624,7 +625,11 @@ test("setting the status an Event already has leaves it untouched", async () => 
 
   const before = await t.run(async (ctx) => await ctx.db.get("events", event._id));
 
-  await asAdmin.mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "draft" });
+  await asAdmin.mutation(api.events.lifecycle.setStatus, {
+    eventId: event._id,
+    from: "draft",
+    status: "draft",
+  });
 
   const after = await t.run(async (ctx) => await ctx.db.get("events", event._id));
 
@@ -644,6 +649,7 @@ test("publishing a Draft makes it public and retires its preview link", async ()
 
   await asAdmin.mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
+    from: "draft",
     status: "waitlist",
   });
 
@@ -661,8 +667,43 @@ test("a status change the transition table omits is rejected", async () => {
   const { event, asAdmin } = await setUpEvent("closed");
 
   await expect(
-    asAdmin.mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "waitlist" }),
+    asAdmin.mutation(api.events.lifecycle.setStatus, {
+      eventId: event._id,
+      from: "closed",
+      status: "waitlist",
+    }),
   ).rejects.toThrow("Cannot change event status from closed to waitlist");
+});
+
+test("a status change made from a status the Event has since left is rejected", async () => {
+  const { t, event, asAdmin } = await setUpEvent("waitlist");
+
+  await expect(
+    asAdmin.mutation(api.events.lifecycle.setStatus, {
+      eventId: event._id,
+      from: "draft",
+      status: "open",
+    }),
+  ).rejects.toThrow("This event's status has changed. Check its new status and try again.");
+
+  const stored = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  expect(stored?.status).toBe("waitlist");
+  expect(stored?.updatedAt).toBe(event.updatedAt);
+});
+
+test("a status change made from the Event's current status applies", async () => {
+  const { t, event, asAdmin } = await setUpEvent("waitlist");
+
+  await asAdmin.mutation(api.events.lifecycle.setStatus, {
+    eventId: event._id,
+    from: "waitlist",
+    status: "open",
+  });
+
+  const stored = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  expect(stored?.status).toBe("open");
 });
 
 test("a stored Event whose visibility disagrees with its status is rejected", async () => {
@@ -673,7 +714,11 @@ test("a stored Event whose visibility disagrees with its status is rejected", as
   });
 
   await expect(
-    asAdmin.mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "open" }),
+    asAdmin.mutation(api.events.lifecycle.setStatus, {
+      eventId: event._id,
+      from: "draft",
+      status: "open",
+    }),
   ).rejects.toThrow("Event visibility does not match its status");
 });
 
@@ -685,6 +730,10 @@ test("a stored Event that is not a Draft cannot keep a preview link", async () =
   });
 
   await expect(
-    asAdmin.mutation(api.events.lifecycle.setStatus, { eventId: event._id, status: "closed" }),
+    asAdmin.mutation(api.events.lifecycle.setStatus, {
+      eventId: event._id,
+      from: "open",
+      status: "closed",
+    }),
   ).rejects.toThrow("Only a draft can have a preview link");
 });

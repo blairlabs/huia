@@ -5,13 +5,14 @@ import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { v } from "convex/values";
 import { components } from "@/convex/_generated/api";
 import type { DataModel } from "@/convex/_generated/dataModel";
-import { env } from "@/convex/_generated/server";
-import authConfig from "@/convex/auth.config";
+import { env, internalAction } from "@/convex/_generated/server";
+import { configuredJwks, createAuthConfig } from "@/convex/auth.config";
 import { findAppUrl } from "@/convex/lib/appUrl";
 import { publicQuery } from "@/convex/lib/functions";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import { findOidcProvider, oidcDiscoveryUrl, type OidcProvider } from "@/convex/lib/oidc";
 import {
+  CLIENT_IPV6_SUBNET,
   clientIpHeaderName,
   MAX_PASSWORD_LENGTH,
   MIN_AUTH_SECRET_LENGTH,
@@ -66,6 +67,8 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
   const appUrl = findAppUrl();
   const handlesRequests = "runQuery" in ctx;
   const proxySecret = requireAuthSecret("AUTH_PROXY_SECRET", handlesRequests);
+  const jwks = configuredJwks();
+  const authConfig = createAuthConfig(jwks);
 
   return betterAuth({
     baseURL: appUrl,
@@ -79,11 +82,17 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
       maxPasswordLength: MAX_PASSWORD_LENGTH,
     },
     rateLimit: { enabled: true, storage: "database" },
-    advanced: { ipAddress: { ipAddressHeaders: [clientIpHeaderName(proxySecret)] } },
+    advanced: {
+      ipAddress: {
+        ipAddressHeaders: [clientIpHeaderName(proxySecret)],
+        ipv6Subnet: CLIENT_IPV6_SUBNET,
+      },
+    },
     plugins: [
       ...oidcPlugins(findOidcProvider()),
       convex({
         authConfig,
+        jwks,
         jwt: {
           definePayload: ({ user }) => ({
             name: user.name,
@@ -95,6 +104,16 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
     ],
   });
 }
+
+export const getLatestJwks = internalAction({
+  args: {},
+  handler: async (ctx) => await createAuth(ctx).api.getLatestJwks(),
+});
+
+export const rotateKeys = internalAction({
+  args: {},
+  handler: async (ctx) => await createAuth(ctx).api.rotateKeys(),
+});
 
 export const signInOptions = publicQuery({
   args: {},

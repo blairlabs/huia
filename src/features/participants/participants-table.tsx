@@ -22,7 +22,7 @@ import { DialogCreateHandle } from "@/components/ui/dialog";
 import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { answerHasValue } from "@/shared/participant-answers";
+import { answerHasValue, participantAnswerValueSchema } from "@/shared/participant-answers";
 import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
 import { useBadgePrint } from "@/features/badges/use-badge-print";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
@@ -66,7 +66,6 @@ import {
   normalizeSessionCheckInFilter,
   type CheckInSession,
 } from "@/shared/check-in-sessions";
-import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { countRegistrations } from "@/shared/seats";
 import {
@@ -260,16 +259,6 @@ function ParticipantRowDialogs({
   );
 }
 
-function isAnswerValue(value: unknown): value is ParticipantAnswerValue | undefined {
-  return (
-    value === undefined ||
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "boolean" ||
-    isPhoneAnswer(value)
-  );
-}
-
 function buildFieldColumns(
   fields: ParticipantField[],
 ): ColumnDef<DataTableFeatures, Registration>[] {
@@ -279,20 +268,21 @@ function buildFieldColumns(
     header: field.label,
     accessorFn: (row: Registration) => row.fieldValues[field._id]?.value ?? null,
     cell: ({ getValue }) => {
-      const value = getValue();
+      const parsed = participantAnswerValueSchema.nullable().safeParse(getValue());
+      const value = parsed.success ? (parsed.data ?? undefined) : undefined;
 
-      const answer = isAnswerValue(value) ? value : undefined;
+      if (field.type === "phone" && isPhoneAnswer(value)) {
+        return (
+          <CopyTextButton
+            masked
+            subject="phone number"
+            value={phoneAnswerDisplay(value)}
+            className="tabular-nums"
+          />
+        );
+      }
 
-      return field.type === "phone" && isPhoneAnswer(answer) ? (
-        <CopyTextButton
-          masked
-          subject="phone number"
-          value={phoneAnswerDisplay(answer)}
-          className="tabular-nums"
-        />
-      ) : (
-        <FieldValueCell value={answer} options={field.options} />
-      );
+      return <FieldValueCell value={value} options={field.options} />;
     },
     enableSorting: false,
   }));

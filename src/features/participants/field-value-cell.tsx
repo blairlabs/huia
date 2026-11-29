@@ -1,11 +1,13 @@
 import { CheckIcon } from "lucide-react";
 import { Text } from "@/components/text";
-import type { ParticipantAnswerValue } from "@/shared/participant-answers";
-import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
-import { isSelectAnswer, selectAnswerLabel } from "@/shared/participant-answers";
+import {
+  isSelectAnswer,
+  selectAnswerLabel,
+  type ParticipantAnswerValue,
+} from "@/shared/participant-answers";
 import type { ParticipantFieldOption } from "@/shared/participant-fields";
+import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
 
-// fallow-ignore-next-line complexity -- each branch renders one Participant answer shape.
 export function FieldValueCell({
   value,
   options,

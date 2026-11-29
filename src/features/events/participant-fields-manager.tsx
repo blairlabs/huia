@@ -345,7 +345,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
           type: field.hasAnswers ? undefined : parsed.type,
           required: parsed.required,
           filledBy: parsed.filledBy,
-          options: field.hasAnswers && field.type === "select" ? undefined : parsed.options,
+          options: parsed.options,
         });
       }}
       fieldFormProps={{

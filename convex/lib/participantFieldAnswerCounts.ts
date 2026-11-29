@@ -15,14 +15,16 @@ export async function applyFieldAnswerCountDeltas(
 ) {
   await Promise.all(
     [...deltas].map(async ([fieldId, delta]) => {
-      if (delta.count === 0 && delta.options.size === 0) return;
+      const optionChanges = [...delta.options].filter(([, amount]) => amount !== 0);
+
+      if (delta.count === 0 && optionChanges.length === 0) return;
       const field = await ctx.db.get("participantFields", fieldId);
 
       if (!field) return;
 
       const optionAnswerCounts = { ...field.optionAnswerCounts };
 
-      for (const [optionId, amount] of delta.options) {
+      for (const [optionId, amount] of optionChanges) {
         const count = Math.max(0, (optionAnswerCounts[optionId] ?? 0) + amount);
 
         if (count === 0) delete optionAnswerCounts[optionId];

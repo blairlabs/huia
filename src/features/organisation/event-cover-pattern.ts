@@ -1,5 +1,8 @@
 import { hexToOklch } from "@/lib/color";
 
+export const EVENT_COVER_WIDTH = 320;
+export const EVENT_COVER_HEIGHT = 180;
+
 const FAMILIES = ["arcs", "crosses", "brick", "waves"] as const;
 
 export type EventCoverFamily = (typeof FAMILIES)[number];
@@ -37,6 +40,8 @@ export type EventCoverPattern = {
   strokeOpacity: number;
   tileWidth: number;
   tileHeight: number;
+  offsetX: number;
+  offsetY: number;
 };
 
 const STROKE_LIGHTNESS = 0.62;
@@ -55,6 +60,12 @@ function hashSeed(seed: string): number {
   return hash >>> 0;
 }
 
+function coverPhase(extent: number, tile: number): number {
+  const remainder = extent % tile;
+
+  return Math.floor((remainder === 0 ? tile : remainder) / 2);
+}
+
 function coverStroke(accentColor: string | null | undefined, hueShift: number): string {
   if (!accentColor) return `oklch(${STROKE_LIGHTNESS} 0 0)`;
 
@@ -70,9 +81,13 @@ export function eventCoverPattern(seed: string, accentColor?: string | null): Ev
   const family = FAMILIES[hash % FAMILIES.length];
   const hueShift = HUE_SHIFT_STEPS[(hash >>> 3) % HUE_SHIFT_STEPS.length];
 
+  const tile = FAMILY_TILES[family];
+
   return {
     family,
-    ...FAMILY_TILES[family],
+    ...tile,
+    offsetX: coverPhase(EVENT_COVER_WIDTH, tile.tileWidth),
+    offsetY: coverPhase(EVENT_COVER_HEIGHT, tile.tileHeight),
     stroke: coverStroke(accentColor, hueShift),
     strokeOpacity: STROKE_OPACITIES[(hash >>> 7) % STROKE_OPACITIES.length],
   };

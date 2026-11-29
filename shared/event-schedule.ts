@@ -97,32 +97,39 @@ function wallClock(day: number, minutes: number | null | undefined): Date {
   return new Date(day + (minutes ?? 0) * MINUTE_MS);
 }
 
-function textWithoutCurrentYear(
-  parts: ReadonlyArray<{ type: string; value: string }>,
-  currentYear: number,
+function hidesCurrentYear(part: Intl.DateTimeFormatPart, currentYear: number | undefined): boolean {
+  return part.type === "year" && Number(part.value) === currentYear;
+}
+
+function stableLiteral(value: string): string {
+  return value.replaceAll(/\s+/gu, " ");
+}
+
+function dateText(
+  parts: ReadonlyArray<Intl.DateTimeFormatPart>,
+  currentYear: number | undefined,
 ): string {
   let text = "";
 
   for (const [index, part] of parts.entries()) {
     const next = parts[index + 1];
+    const value = part.type === "literal" ? stableLiteral(part.value) : part.value;
 
     const hidesYear =
-      (part.type === "year" && Number(part.value) === currentYear) ||
+      hidesCurrentYear(part, currentYear) ||
       (part.type === "literal" &&
-        part.value.trim() === "" &&
-        next?.type === "year" &&
-        Number(next.value) === currentYear);
+        value.trim() === "" &&
+        next !== undefined &&
+        hidesCurrentYear(next, currentYear));
 
-    if (!hidesYear) text += part.value;
+    if (!hidesYear) text += value;
   }
 
   return text;
 }
 
 function formatDay(formatter: Intl.DateTimeFormat, date: Date, currentYear: number | undefined) {
-  return currentYear === undefined
-    ? formatter.format(date)
-    : textWithoutCurrentYear(formatter.formatToParts(date), currentYear);
+  return dateText(formatter.formatToParts(date), currentYear);
 }
 
 function formatDayRange(
@@ -131,9 +138,7 @@ function formatDayRange(
   end: Date,
   currentYear: number | undefined,
 ) {
-  return currentYear === undefined
-    ? formatter.formatRange(start, end)
-    : textWithoutCurrentYear(formatter.formatRangeToParts(start, end), currentYear);
+  return dateText(formatter.formatRangeToParts(start, end), currentYear);
 }
 
 export function formatEventSchedule(

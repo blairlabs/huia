@@ -24,10 +24,52 @@ import { useToday } from "@/features/organisation/use-today";
 import { coverHeights } from "@/components/public/public-cover-styles";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/empty-state";
+import { eventCoverPattern } from "@/features/organisation/event-cover-pattern";
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
 
-function EventCard({ event, timeZone }: { event: PublicEvent; timeZone: string }) {
+function EventCover({ event, accentColor }: { event: PublicEvent; accentColor: string | null }) {
+  const pattern = eventCoverPattern(event._id, accentColor);
+  const patternId = `event-cover-${event._id}`;
+
+  return (
+    <svg
+      viewBox="0 0 320 180"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden
+      className="size-full"
+    >
+      <defs>
+        <pattern
+          id={patternId}
+          width={pattern.tileWidth}
+          height={pattern.tileHeight}
+          patternUnits="userSpaceOnUse"
+        >
+          <path
+            d={pattern.path}
+            fill="none"
+            stroke={pattern.stroke}
+            strokeOpacity={pattern.strokeOpacity}
+            strokeWidth={1.4}
+            strokeLinecap="round"
+          />
+        </pattern>
+      </defs>
+      <rect width="320" height="180" fill={`url(#${patternId})`} />
+    </svg>
+  );
+}
+
+function EventCard({
+  event,
+  timeZone,
+  accentColor,
+}: {
+  event: PublicEvent;
+  timeZone: string;
+  accentColor: string | null;
+}) {
   return (
     <Card className="h-full overflow-hidden transition-shadow hover:shadow-md">
       <Link to="/events/$event" params={{ event: event.slug }} className="block">
@@ -40,9 +82,7 @@ function EventCard({ event, timeZone }: { event: PublicEvent; timeZone: string }
               loading="lazy"
             />
           ) : (
-            <div className="flex size-full items-center justify-center text-sm text-muted-foreground">
-              {event.name}
-            </div>
+            <EventCover event={event} accentColor={accentColor} />
           )}
         </div>
       </Link>
@@ -148,10 +188,12 @@ function UpcomingEvents({
   events,
   orgName,
   timeZone,
+  accentColor,
 }: {
   events: ReturnType<typeof usePublicEventPages>;
   orgName: string;
   timeZone: string;
+  accentColor: string | null;
 }) {
   if (events.status === "LoadingFirstPage") return <EventCardsSkeleton />;
 
@@ -170,7 +212,7 @@ function UpcomingEvents({
     <Stack gap={6}>
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {events.results.map((event) => (
-          <EventCard key={event._id} event={event} timeZone={timeZone} />
+          <EventCard key={event._id} event={event} timeZone={timeZone} accentColor={accentColor} />
         ))}
       </div>
       {events.status === "Exhausted" ? null : (
@@ -231,7 +273,12 @@ function OrgPageContent({
           <Stack gap={4}>
             <Text variant="heading">Upcoming events</Text>
 
-            <UpcomingEvents events={events} orgName={page.org.name} timeZone={page.org.timeZone} />
+            <UpcomingEvents
+              events={events}
+              orgName={page.org.name}
+              timeZone={page.org.timeZone}
+              accentColor={page.org.accentColor ?? null}
+            />
           </Stack>
         </Stack>
       </Container>

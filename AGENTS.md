@@ -7,6 +7,7 @@ Core priorities, in order: **performance**, **reliability**, **maintainability**
 - Convex is the source of truth for roles and all authorisation; enforce every check server-side in Convex functions.
 - Query data through `convexQuery` from `@convex-dev/react-query` and TanStack Query: `useSuspenseQuery` where the server render needs the data, `useQuery` elsewhere. A loader that must server-render a query uses `context.queryClient.query({ ...convexQuery(...), staleTime: "static" })`. Mutations, actions, `usePaginatedQuery` and imperative `useConvex()` calls stay on `convex/react`.
 - Schema is not in production: change it freely and reset the dev DB. No migrations or fallbacks.
+- A field the live deployment's documents won't have must be optional with a defaulting read, or the documents updated before tagging.
 - Extract duplicated logic. Change existing code rather than bolting on workarounds.
 - Prefer a rule option or a scoped `overrides` entry to an inline disable.
 - Domain terms in UI copy and errors come from [GLOSSARY.md](GLOSSARY.md).

@@ -176,7 +176,7 @@ export function ParticipantFieldOptionsField({
     }
 
     changeText(option, saved.text);
-    requestRemove(option);
+    requestRemove({ ...option, text: saved.text });
   }
 
   function moveOption(from: number, to: number) {

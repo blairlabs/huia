@@ -35,7 +35,10 @@ import {
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 import { DISCOUNT_CODE_MIN_LENGTH, generateDiscountCode } from "@/shared/discount-codes";
 import { EmptyState } from "@/components/empty-state";
-import { formatDiscountOffer } from "@/features/discount-codes/discount-code-display";
+import {
+  compareDiscountOffers,
+  formatDiscountOffer,
+} from "@/features/discount-codes/discount-code-display";
 
 function formatUses(code: DiscountCode): string {
   if (code.maxUses === undefined) return `${code.usedCount} used`;
@@ -270,10 +273,13 @@ function buildColumns(
     },
     {
       id: "offer",
-      accessorFn: formatDiscountOffer,
+      accessorKey: "value",
+      sortFn: (rowA, rowB) => compareDiscountOffers(rowA.original, rowB.original),
       meta: { label: "Offer", className: "w-28" },
       header: ({ column }) => <SortableHeader label="Offer" column={column} />,
-      cell: ({ getValue }) => <span className="text-sm tabular-nums">{String(getValue())}</span>,
+      cell: ({ row }) => (
+        <span className="text-sm tabular-nums">{formatDiscountOffer(row.original)}</span>
+      ),
     },
     {
       id: "window",

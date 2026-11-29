@@ -156,7 +156,11 @@ export function EditParticipantDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const update = useMutation(api.registrations.update);
-  const schema = participantSchema(fields);
+
+  const schema = participantSchema(
+    fields,
+    Object.fromEntries(fields.map((field) => [field._id, reg.fieldValues[field._id]?.value])),
+  );
 
   const [mountedDefaults] = useState<ParticipantFormValues>(() =>
     defaultValues(reg, fields, sessions),

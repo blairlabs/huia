@@ -1,7 +1,12 @@
 import { z, type RefinementCtx } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { PARTICIPANT_ANSWER_MAX_CHARS, PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS } from "@/shared/limits";
-import type { ParticipantFieldType } from "@/shared/participant-fields";
+import {
+  activeParticipantFieldOptions,
+  optionLabelKey,
+  type ParticipantFieldOption,
+  type ParticipantFieldType,
+} from "@/shared/participant-fields";
 import {
   isPhoneAnswer,
   isPhoneAnswerInput,
@@ -14,11 +19,21 @@ export const phoneAnswerInputSchema = z.object({ country: z.string().min(1), tex
 
 export const phoneAnswerSchema = z.object({ country: z.string().min(1), e164: z.string() });
 
+export const selectAnswerSchema = z.object({ optionId: z.string().min(1), label: z.string() });
+
+export type SelectAnswer = z.infer<typeof selectAnswerSchema>;
+
+export const selectLabelInputSchema = z.object({ unmatchedLabel: z.string().min(1) });
+
+export type SelectLabelInput = z.infer<typeof selectLabelInputSchema>;
+
 export const participantAnswerInputSchema = z.union([
   z.string(),
   z.boolean(),
   z.null(),
   phoneAnswerInputSchema,
+  selectAnswerSchema,
+  selectLabelInputSchema,
 ]);
 
 export const participantAnswerValueSchema = z.union([
@@ -26,6 +41,7 @@ export const participantAnswerValueSchema = z.union([
   z.boolean(),
   z.null(),
   phoneAnswerSchema,
+  selectAnswerSchema,
 ]);
 
 export type ParticipantAnswerInput = z.infer<typeof participantAnswerInputSchema>;
@@ -33,6 +49,33 @@ export type ParticipantAnswerInput = z.infer<typeof participantAnswerInputSchema
 export type ParticipantAnswerValue = z.infer<typeof participantAnswerValueSchema>;
 
 export type AnyParticipantAnswer = ParticipantAnswerInput | ParticipantAnswerValue | undefined;
+
+export function isSelectAnswer(value: AnyParticipantAnswer): value is SelectAnswer {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "optionId" in value &&
+    "label" in value &&
+    typeof value.optionId === "string" &&
+    typeof value.label === "string"
+  );
+}
+
+export function isSelectLabelInput(value: AnyParticipantAnswer): value is SelectLabelInput {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "unmatchedLabel" in value &&
+    typeof value.unmatchedLabel === "string"
+  );
+}
+
+export function selectAnswerLabel(
+  options: ParticipantFieldOption[] | undefined,
+  value: SelectAnswer,
+): string {
+  return options?.find((option) => option.id === value.optionId)?.label ?? value.label;
+}
 
 export const participantAnswersSchema = z.record(z.string(), participantAnswerInputSchema);
 
@@ -48,6 +91,10 @@ export function answerHasValue(value: AnyParticipantAnswer): boolean {
 
   if (isPhoneAnswer(value) || isPhoneAnswerInput(value)) return phoneAnswerText(value) !== "";
 
+  if (isSelectLabelInput(value)) return value.unmatchedLabel.trim() !== "";
+
+  if (isSelectAnswer(value)) return value.optionId !== "";
+
   return value.trim() !== "";
 }
 
@@ -60,13 +107,17 @@ export function isAnswerEmpty(raw: AnyParticipantAnswer, fieldType: ParticipantF
 
   if (isPhoneAnswer(raw) || isPhoneAnswerInput(raw)) return phoneAnswerText(raw) === "";
 
+  if (isSelectLabelInput(raw)) return raw.unmatchedLabel.trim() === "";
+
+  if (isSelectAnswer(raw)) return raw.optionId === "";
+
   return raw.trim() === "";
 }
 
 function answerTypeError(
   field: AnswerFieldForValidation,
   raw: AnyParticipantAnswer,
-  archived: boolean,
+  { archived, keptOption }: { archived: boolean; keptOption: SelectAnswer | null },
 ): string | null {
   if (raw === undefined || raw === null) return null;
 
@@ -81,24 +132,60 @@ function answerTypeError(
     return phoneAnswerError(field.label, raw);
   }
 
-  if (isYesNo || isPhoneAnswer(raw) || isPhoneAnswerInput(raw))
+  if (field.type === "select") {
+    if (isSelectLabelInput(raw)) {
+      if (raw.unmatchedLabel.length > PARTICIPANT_ANSWER_MAX_CHARS) {
+        return `${field.label} must be ${PARTICIPANT_ANSWER_MAX_CHARS} characters or fewer`;
+      }
+
+      if (keptOption && optionLabelKey(raw.unmatchedLabel) === optionLabelKey(keptOption.label)) {
+        return null;
+      }
+
+      return `"${raw.unmatchedLabel}" is not one of the ${field.label} options`;
+    }
+
+    if (!isSelectAnswer(raw)) return `${field.label} must be one of its options`;
+
+    if (raw.label.length > PARTICIPANT_ANSWER_MAX_CHARS) {
+      return `${field.label} must be ${PARTICIPANT_ANSWER_MAX_CHARS} characters or fewer`;
+    }
+
+    if (archived) return null;
+
+    if (activeParticipantFieldOptions(field.options).some((option) => option.id === raw.optionId))
+      return null;
+
+    if (keptOption && raw.optionId === keptOption.optionId) return null;
+
+    return `"${raw.label}" is not one of the ${field.label} options`;
+  }
+
+  if (
+    isYesNo ||
+    isPhoneAnswer(raw) ||
+    isPhoneAnswerInput(raw) ||
+    isSelectAnswer(raw) ||
+    isSelectLabelInput(raw)
+  )
     return `${field.label} must be text`;
 
   if (raw.length > PARTICIPANT_ANSWER_MAX_CHARS) {
     return `${field.label} must be ${PARTICIPANT_ANSWER_MAX_CHARS} characters or fewer`;
   }
 
-  if (field.type !== "select" || archived || raw.trim() === "") return null;
-
-  return (field.options ?? []).includes(raw) ? null : `Select a valid ${field.label}`;
+  return null;
 }
 
 export function participantAnswerError(
   field: AnswerFieldForValidation,
   raw: AnyParticipantAnswer,
-  { archived = false }: { archived?: boolean } = {},
+  {
+    archived = false,
+    keptOption = null,
+  }: { archived?: boolean; keptOption?: SelectAnswer | null } = {},
 ): string | null {
-  const typeError = answerTypeError(field, raw, archived);
+  const typeError = answerTypeError(field, raw, { archived, keptOption });
 
   if (typeError) return typeError;
 
@@ -112,7 +199,9 @@ export const PARTICIPANT_ANSWERS_TOTAL_MESSAGE = `Answers must be ${PARTICIPANT_
 export function storedAnswerValue(raw: AnyParticipantAnswer): ParticipantAnswerValue {
   if (raw === undefined || raw === null || raw === true || raw === false) return raw ?? null;
 
-  if (isPhoneAnswer(raw)) return raw;
+  if (isSelectLabelInput(raw)) return null;
+
+  if (isPhoneAnswer(raw) || isSelectAnswer(raw)) return raw;
 
   if (isPhoneAnswerInput(raw)) return storedPhoneAnswer(raw);
 
@@ -120,11 +209,26 @@ export function storedAnswerValue(raw: AnyParticipantAnswer): ParticipantAnswerV
 }
 
 function answerTextLength(raw: AnyParticipantAnswer): number {
+  if (isSelectLabelInput(raw)) return raw.unmatchedLabel.length;
+
   const stored = storedAnswerValue(raw);
 
   if (stored === null || stored === true || stored === false) return 0;
 
-  return isPhoneAnswer(stored) ? phoneAnswerText(stored).length : stored.length;
+  if (isPhoneAnswer(stored)) return phoneAnswerText(stored).length;
+
+  if (isSelectAnswer(stored)) return stored.label.length;
+
+  return stored.length;
+}
+
+export function keptSelectAnswer(
+  value: AnyParticipantAnswer,
+  options?: ParticipantFieldOption[],
+): SelectAnswer | null {
+  if (!isSelectAnswer(value) || value.optionId === "") return null;
+
+  return { optionId: value.optionId, label: selectAnswerLabel(options, value) };
 }
 
 export function answersExceedTotal(values: Iterable<AnyParticipantAnswer>): boolean {
@@ -139,9 +243,12 @@ export function validateParticipantAnswers(
   answers: Record<string, AnyParticipantAnswer>,
   fields: AnswerFieldForValidation[],
   ctx: RefinementCtx,
+  { keptAnswers = {} }: { keptAnswers?: Record<string, AnyParticipantAnswer> } = {},
 ) {
   for (const field of fields) {
-    const message = participantAnswerError(field, answers[field._id]);
+    const message = participantAnswerError(field, answers[field._id], {
+      keptOption: keptSelectAnswer(keptAnswers[field._id], field.options),
+    });
 
     if (message) ctx.addIssue({ code: "custom", message, path: ["answers", field._id] });
   }

@@ -71,11 +71,7 @@ import {
   type SessionCheckInRule,
 } from "@/shared/check-in-sessions";
 import { MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
-import {
-  answerHasValue,
-  participantAnswersSchema,
-  storedAnswerValue,
-} from "@/shared/participant-answers";
+import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zid, zodToConvex } from "convex-helpers/server/zod4";
 import { parseOrThrow, userFacingErrorMessage, zInternalMutation } from "@/convex/lib/zodMutations";
@@ -96,8 +92,8 @@ import {
   insertRegistrationWithTicket,
   ticketForRegistration,
   validateAndBuildFieldValues,
+  validatedAnswerFieldValue,
   withTickets,
-  assertParticipantAnswer,
   fieldValuesSearchText,
   type FieldValues,
   type RegistrationWithTicket,
@@ -105,7 +101,9 @@ import {
 import {
   answerCountDeltasFromValues,
   applyFieldAnswerCountDeltas,
+  type FieldAnswerDelta,
   decrementFieldAnswerCountsFromValues,
+  mergeFieldAnswerDeltas,
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
 
@@ -645,12 +643,10 @@ export const importByRegistrationId = bulkMemberMutation({
           const field = fieldsById.get(fieldId);
 
           if (!field) throw new ConvexError("Field not found");
-          assertParticipantAnswer(field, raw, { archived: !isActiveParticipantField(field) });
-          fieldValues[field._id] = {
-            labelSnapshot: field.label,
-            typeSnapshot: field.type,
-            value: storedAnswerValue(raw),
-          };
+          fieldValues[field._id] = validatedAnswerFieldValue(field, raw, {
+            archived: !isActiveParticipantField(field),
+            keptValue: reg.fieldValues[field._id],
+          });
         }
 
         assertFieldValuesWithinTotal(fieldValues);
@@ -708,7 +704,7 @@ export const importBatch = bulkMemberMutation({
     const enforceUniqueEmails = !event.allowMultipleRegistrationsPerEmail;
     const importedEmails = new Set<string>();
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
-    const fieldDeltas = new Map<Id<"participantFields">, number>();
+    const fieldDeltas = new Map<Id<"participantFields">, FieldAnswerDelta>();
 
     const successfulCandidates: {
       name: string;
@@ -748,13 +744,9 @@ export const importBatch = bulkMemberMutation({
         if (reg) {
           for (const field of fields) {
             if (!Object.hasOwn(row.answers, field._id)) continue;
-            const raw = row.answers[field._id];
-            assertParticipantAnswer(field, raw);
-            fieldValues[field._id] = {
-              labelSnapshot: field.label,
-              typeSnapshot: field.type,
-              value: storedAnswerValue(raw),
-            };
+            fieldValues[field._id] = validatedAnswerFieldValue(field, row.answers[field._id], {
+              keptValue: reg.fieldValues[field._id],
+            });
           }
         }
 
@@ -803,7 +795,10 @@ export const importBatch = bulkMemberMutation({
 
     for (const candidate of successfulCandidates) {
       if (!candidate.reg)
-        mergeFieldDeltas(fieldDeltas, answerCountDeltasFromValues(ctx, candidate.fieldValues, 1));
+        mergeFieldAnswerDeltas(
+          fieldDeltas,
+          answerCountDeltasFromValues(ctx, candidate.fieldValues, 1),
+        );
     }
 
     const imported = successfulCandidates.length;
@@ -988,15 +983,10 @@ export const update = zMemberMutation({
 
       if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) continue;
 
-      const raw = args.answers[field._id];
-
-      assertParticipantAnswer(field, raw, { archived: isArchived });
-
-      fieldValues[field._id] = {
-        labelSnapshot: field.label,
-        typeSnapshot: field.type,
-        value: storedAnswerValue(raw),
-      };
+      fieldValues[field._id] = validatedAnswerFieldValue(field, args.answers[field._id], {
+        archived: isArchived,
+        keptValue: reg.fieldValues[field._id],
+      });
     }
 
     assertFieldValuesWithinTotal(fieldValues);
@@ -1291,15 +1281,6 @@ async function registrationsForTickets(ctx: QueryCtx, tickets: Doc<"tickets">[])
   );
 
   return rows.filter((row) => row !== null);
-}
-
-function mergeFieldDeltas(
-  target: Map<Id<"participantFields">, number>,
-  source: Map<Id<"participantFields">, number>,
-) {
-  for (const [fieldId, delta] of source) {
-    target.set(fieldId, (target.get(fieldId) ?? 0) + delta);
-  }
 }
 
 async function deleteRegistration(

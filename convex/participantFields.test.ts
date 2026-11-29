@@ -43,6 +43,8 @@ async function insertField(
     type: "text",
     required: false,
     order,
+    optionAnswerCounts: {},
+    optionsRevision: 0,
     answerCount: 0,
     archivedAt,
     updatedAt: Date.now(),
@@ -180,10 +182,10 @@ test("Participant Field labels are capped on create and update", async () => {
 test("Participant Field options are capped on create and update", async () => {
   const { event, asAdmin } = await setUpEvent();
 
-  const options = Array.from(
-    { length: MAX_PARTICIPANT_FIELD_OPTIONS + 1 },
-    (_, index) => `Option ${index}`,
-  );
+  const options = Array.from({ length: MAX_PARTICIPANT_FIELD_OPTIONS + 1 }, (_, index) => ({
+    id: `option-${index}`,
+    label: `Option ${index}`,
+  }));
 
   await expect(
     asAdmin.mutation(api.participantFields.create, {
@@ -217,7 +219,7 @@ test("Participant Field options are capped on create and update", async () => {
 
 test("Participant Field option text is capped on create and update", async () => {
   const { event, asAdmin } = await setUpEvent();
-  const longOption = "x".repeat(PARTICIPANT_FIELD_OPTION_MAX_CHARS + 1);
+  const longOption = { id: "long", label: "x".repeat(PARTICIPANT_FIELD_OPTION_MAX_CHARS + 1) };
 
   await expect(
     asAdmin.mutation(api.participantFields.create, {
@@ -236,7 +238,7 @@ test("Participant Field option text is capped on create and update", async () =>
     label: "Short enough options",
     type: "select",
     required: false,
-    options: ["x".repeat(PARTICIPANT_FIELD_OPTION_MAX_CHARS)],
+    options: [{ id: "long", label: "x".repeat(PARTICIPANT_FIELD_OPTION_MAX_CHARS) }],
   });
 
   await expect(

@@ -1,4 +1,7 @@
 import { ConvexError, v } from "convex/values";
+import { paginationOptsValidator } from "convex/server";
+import { internal } from "@/convex/_generated/api";
+import { internalMutation } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
@@ -7,13 +10,18 @@ import { getEventWithMembership, requireEventEditable } from "@/convex/lib/event
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
+  OPTIONS_CHANGED_MESSAGE,
   SELECT_OPTIONS_REQUIRED_MESSAGE,
+  optionLabelKey,
+  participantFieldOptionsError,
   createParticipantFieldArgs,
   selectOptionsMissing,
   updateParticipantFieldArgs,
 } from "@/shared/participant-fields";
 import { validationError } from "@/convex/lib/zodMutations";
-import { answerHasValue } from "@/shared/participant-answers";
+import { answerHasValue, isSelectAnswer, selectAnswerLabel } from "@/shared/participant-answers";
+import { fieldValuesSearchText } from "@/convex/lib/registrations";
+import { personIndexFields } from "@/convex/lib/tablePages";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";
 import { isReorderOf } from "@/convex/lib/reorder";
@@ -166,6 +174,8 @@ export const create = zMemberMutation({
       options,
       order,
       answerCount: 0,
+      optionAnswerCounts: {},
+      optionsRevision: 0,
       updatedAt: Date.now(),
     });
   },
@@ -181,23 +191,199 @@ export const update = zMemberMutation({
     if (!field) throw new ConvexError("Field not found");
     await requireEventEditable(ctx, field.eventId);
 
-    if (selectOptionsMissing(rest.type ?? field.type, rest.options ?? field.options)) {
-      throw validationError(["options"], SELECT_OPTIONS_REQUIRED_MESSAGE);
-    }
-
+    const nextType = rest.type ?? field.type;
     const hasAnswers = await fieldAnswerLock(ctx, field.eventId);
 
     if (rest.type !== undefined && rest.type !== field.type && hasAnswers(field)) {
       throw new ConvexError("Cannot change field type after answers exist");
     }
 
-    if (rest.options !== undefined && field.type === "select" && hasAnswers(field)) {
-      throw new ConvexError("Cannot change field options after answers exist");
+    const { options, optionsRevision, ...fields } = rest;
+    const patch: Partial<Doc<"participantFields">> = { ...fields, updatedAt: Date.now() };
+
+    if (options) {
+      if (optionsRevision !== field.optionsRevision) {
+        throw new ConvexError(OPTIONS_CHANGED_MESSAGE);
+      }
+
+      const next = mergeOptions(field, options);
+
+      const optionsError = participantFieldOptionsError(next, {
+        requireActive: nextType === "select",
+      });
+
+      if (optionsError) throw validationError(["options"], optionsError);
+
+      patch.options = next;
+      patch.optionsRevision = field.optionsRevision + 1;
+    } else if (selectOptionsMissing(nextType, field.options)) {
+      throw validationError(["options"], SELECT_OPTIONS_REQUIRED_MESSAGE);
     }
 
-    const patch = { ...rest, updatedAt: Date.now() } satisfies Partial<Doc<"participantFields">>;
-
     await ctx.db.patch("participantFields", fieldId, patch);
+
+    if (patch.options && field.answerCount > 0) {
+      const optionIds = changedOptionIds(field.options, patch.options);
+
+      if (optionIds.length > 0) {
+        await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
+          fieldId,
+          paginationOpts: { numItems: RELABEL_BATCH, cursor: null },
+          attempt: 0,
+          optionIds,
+        });
+      }
+    }
+  },
+});
+
+function takeOptionByLabel(pool: NonNullable<Doc<"participantFields">["options"]>, label: string) {
+  const index = pool.findIndex(
+    (candidate) => optionLabelKey(candidate.label) === optionLabelKey(label),
+  );
+
+  if (index === -1) return null;
+
+  return pool.splice(index, 1)[0] ?? null;
+}
+
+function mergeOptions(
+  field: Doc<"participantFields">,
+  options: Doc<"participantFields">["options"] = [],
+) {
+  const current = field.options ?? [];
+  const counts = field.optionAnswerCounts;
+  const active = current.filter((option) => option.removedAt === undefined);
+  const tombstones = current.filter((option) => option.removedAt !== undefined);
+  const incomingIds = new Set(options.map((option) => option.id));
+  const reusableTombstones = tombstones.filter((option) => (counts[option.id] ?? 0) > 0);
+
+  const removedActive = active.filter(
+    (option) => !incomingIds.has(option.id) && (counts[option.id] ?? 0) > 0,
+  );
+
+  const kept: NonNullable<Doc<"participantFields">["options"]> = [];
+
+  for (const option of options) {
+    if (active.some((candidate) => candidate.id === option.id)) {
+      kept.push({ id: option.id, label: option.label });
+
+      continue;
+    }
+
+    if (tombstones.some((tombstone) => tombstone.id === option.id)) continue;
+
+    const restored =
+      takeOptionByLabel(removedActive, option.label) ??
+      takeOptionByLabel(reusableTombstones, option.label);
+
+    if (restored) {
+      kept.push({ id: restored.id, label: option.label });
+
+      continue;
+    }
+
+    kept.push({ id: option.id, label: option.label });
+  }
+
+  const now = Date.now();
+
+  const answered = removedActive.map((option) => ({
+    id: option.id,
+    label: option.label,
+    removedAt: now,
+  }));
+
+  return [...kept, ...reusableTombstones, ...answered];
+}
+
+function changedOptionIds(
+  before: Doc<"participantFields">["options"],
+  after: Doc<"participantFields">["options"],
+) {
+  const previous = new Map((before ?? []).map((option) => [option.id, option.label]));
+
+  return (after ?? [])
+    .filter((option) => previous.has(option.id) && previous.get(option.id) !== option.label)
+    .map((option) => option.id);
+}
+
+const RELABEL_BATCH = 100;
+
+const RELABEL_RETRY_MS = 5_000;
+const RELABEL_MAX_ATTEMPTS = 5;
+
+export const relabelAnswers = internalMutation({
+  args: {
+    fieldId: v.id("participantFields"),
+    paginationOpts: paginationOptsValidator,
+    attempt: v.number(),
+    optionIds: v.array(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, { fieldId, paginationOpts, attempt, optionIds }) => {
+    const field = await ctx.db.get("participantFields", fieldId);
+
+    if (!field) return null;
+
+    try {
+      const page = await ctx.db
+        .query("registrations")
+        .withIndex("by_event", (q) => q.eq("eventId", field.eventId))
+        .paginate(paginationOpts);
+
+      await Promise.all(
+        page.page.flatMap((registration) => {
+          const answer = registration.fieldValues[fieldId]?.value;
+
+          if (!isSelectAnswer(answer)) return [];
+
+          const label = selectAnswerLabel(field.options, answer);
+
+          if (label === answer.label) return [];
+
+          const fieldValues = {
+            ...registration.fieldValues,
+            [fieldId]: { ...registration.fieldValues[fieldId], value: { ...answer, label } },
+          };
+
+          return [
+            ctx.db.patch("registrations", registration._id, {
+              fieldValues,
+              ...personIndexFields(
+                registration.attendeeName,
+                registration.attendeeEmail,
+                fieldValuesSearchText(fieldValues),
+              ),
+            }),
+          ];
+        }),
+      );
+
+      if (!page.isDone) {
+        await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
+          fieldId,
+          paginationOpts: { numItems: RELABEL_BATCH, cursor: page.continueCursor },
+          attempt: 0,
+          optionIds,
+        });
+      }
+    } catch (error) {
+      if (attempt < RELABEL_MAX_ATTEMPTS) {
+        await ctx.scheduler.runAfter(RELABEL_RETRY_MS, internal.participantFields.relabelAnswers, {
+          fieldId,
+          paginationOpts,
+          attempt: attempt + 1,
+          optionIds,
+        });
+
+        return null;
+      }
+
+      console.error("Relabel sweep gave up", fieldId, optionIds, paginationOpts.cursor, error);
+    }
+
+    return null;
   },
 });
 

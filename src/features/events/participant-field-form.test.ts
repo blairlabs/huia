@@ -16,30 +16,47 @@ function parse(values: Partial<ReturnType<typeof emptyParticipantFieldForm>>) {
   });
 }
 
+function draft(text: string, index: number) {
+  return { id: `option-${index}`, text };
+}
+
+function drafts(texts: string[]) {
+  return texts.map(draft);
+}
+
 function fullOptionList() {
   return Array.from({ length: MAX_PARTICIPANT_FIELD_OPTIONS }, (_, i) => `Option ${i + 1}`);
 }
 
 describe("participantFieldFormSchema", () => {
-  it("accepts a full option list with blank and trailing lines", () => {
-    const result = parse({ type: "select", optionsText: `${fullOptionList().join("\n\n")}\n` });
+  it("accepts a full option list with blank entries", () => {
+    const result = parse({
+      type: "select",
+      options: drafts(
+        fullOptionList()
+          .flatMap((option) => [option, ""])
+          .concat(" "),
+      ),
+    });
 
-    expect(result.success && result.data.options).toEqual(fullOptionList());
+    expect(result.success ? result.data.options?.map((option) => option.label) : null).toEqual(
+      fullOptionList(),
+    );
   });
 
   it("rejects more than the maximum number of options on the options field", () => {
     const result = parse({
       type: "select",
-      optionsText: [...fullOptionList(), "One more"].join("\n"),
+      options: drafts([...fullOptionList(), "One more"]),
     });
 
     expect(result.success ? [] : result.error.issues.map(({ path }) => path)).toEqual([
-      ["optionsText"],
+      ["options"],
     ]);
   });
 
   it("requires at least one option for a select field", () => {
-    const result = parse({ type: "select", optionsText: "\n \n" });
+    const result = parse({ type: "select", options: drafts(["", " "]) });
 
     expect(result.success ? [] : result.error.issues.map(({ message }) => message)).toEqual([
       "Add at least one option",
@@ -49,7 +66,7 @@ describe("participantFieldFormSchema", () => {
   it("ignores hidden options once the type is no longer select", () => {
     const result = parse({
       type: "text",
-      optionsText: "x".repeat(PARTICIPANT_FIELD_OPTION_MAX_CHARS + 1),
+      options: drafts(["x".repeat(PARTICIPANT_FIELD_OPTION_MAX_CHARS + 1)]),
     });
 
     expect(result.success && result.data.options).toBeUndefined();

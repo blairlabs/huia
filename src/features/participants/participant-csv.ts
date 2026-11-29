@@ -3,12 +3,18 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import type { CheckInSession } from "@/shared/check-in-sessions";
 import { centsToPrice, CURRENCY_CODE } from "@/shared/money";
-import type { ParticipantAnswerValue } from "@/shared/participant-answers";
+import {
+  isSelectAnswer,
+  type ParticipantAnswerValue,
+  selectAnswerLabel,
+} from "@/shared/participant-answers";
+import type { ParticipantFieldOption } from "@/shared/participant-fields";
 import { isPhoneAnswer } from "@/shared/phone";
 
 type CsvField = {
   _id: string;
   label: string;
+  options?: ParticipantFieldOption[];
 };
 
 type CsvSession = Pick<CheckInSession, "id" | "name">;
@@ -25,14 +31,21 @@ export type CsvRegistration = { _id: string } & Pick<
   | "discountCode"
 >;
 
-function csvValue(value: ParticipantAnswerValue | undefined): string {
+function csvValue(
+  value: ParticipantAnswerValue | undefined,
+  options?: ParticipantFieldOption[],
+): string {
   if (value === true) return "TRUE";
 
   if (value === false) return "FALSE";
 
   if (value === null || value === undefined) return "";
 
-  return isPhoneAnswer(value) ? value.e164 : value;
+  if (isPhoneAnswer(value)) return value.e164;
+
+  if (isSelectAnswer(value)) return selectAnswerLabel(options, value);
+
+  return value;
 }
 
 export function buildParticipantsCsv(
@@ -74,7 +87,7 @@ export function buildParticipantsCsv(
       ...checkInCells,
       reg.amountPaidCents === null ? "" : centsToPrice(reg.amountPaidCents).toFixed(2),
       reg.discountCode ?? "",
-      ...fields.map((field) => csvValue(reg.fieldValues[field._id]?.value)),
+      ...fields.map((field) => csvValue(reg.fieldValues[field._id]?.value, field.options)),
     ];
   });
 

@@ -27,6 +27,7 @@ import { buildCsvTable, csvDateTimeHeader } from "@/lib/csv";
 import { eventDateToInput, eventTimeToInput, formatDateTimeMinute } from "@/lib/format";
 import { membershipRoleLabel } from "@/shared/permissions";
 import { auditLogListQuery } from "@/features/events/event-table-queries";
+import { auditActionCaption, auditEntryEventName } from "@/features/audit-log/audit-log-display";
 import { AuditLogFilters } from "@/features/audit-log/audit-log-filters";
 import { useAuditLogFilters } from "@/features/audit-log/use-audit-log-filters";
 
@@ -130,8 +131,18 @@ function BulkAuditTargets({ entryId, timeZone }: { entryId: Entry["_id"]; timeZo
 }
 
 function AuditDetails({ entry, timeZone }: { entry: Entry; timeZone: string }) {
+  const eventName = auditEntryEventName(entry);
+
   return (
     <Stack gap={3} className="px-4 py-4" id={`audit-details-${entry._id}`}>
+      {eventName ? (
+        <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+          <span className="font-medium">Event</span>
+          <Text variant="muted" as="span">
+            {eventName}
+          </Text>
+        </div>
+      ) : null}
       {entry.paginatedTargets ? (
         <BulkAuditTargets entryId={entry._id} timeZone={timeZone} />
       ) : (
@@ -142,14 +153,6 @@ function AuditDetails({ entry, timeZone }: { entry: Entry; timeZone: string }) {
       )}
     </Stack>
   );
-}
-
-function auditTargetLabel(entry: Entry) {
-  if (entry.paginatedTargets) return "Bulk action";
-
-  if (entry.targets.length > 1) return `${entry.targets.length} records`;
-
-  return entry.targets[0]?.label;
 }
 
 function auditColumns(
@@ -198,14 +201,20 @@ function auditColumns(
       header: "Action",
       meta: { label: "Action", loadingClassName: "w-44" },
       enableHiding: false,
-      cell: ({ row }) => (
-        <Stack gap={0}>
-          <span className="font-medium">{row.original.action}</span>
-          <Text variant="caption" as="span">
-            {auditTargetLabel(row.original)}
-          </Text>
-        </Stack>
-      ),
+      cell: ({ row }) => {
+        const caption = auditActionCaption(row.original);
+
+        return (
+          <Stack gap={0}>
+            <span className="font-medium">{row.original.action}</span>
+            {caption ? (
+              <Text variant="caption" as="span">
+                {caption}
+              </Text>
+            ) : null}
+          </Stack>
+        );
+      },
     },
     {
       id: "details",

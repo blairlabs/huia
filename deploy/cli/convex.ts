@@ -47,6 +47,10 @@ export async function readConvexEnv(deployKey: string, name: string): Promise<st
 
 const urlsSchema = z.object({ cloudUrl: z.url(), siteUrl: z.url() });
 
+const jwksSchema = z
+  .array(z.looseObject({ id: z.string(), publicKey: z.string(), privateKey: z.string() }))
+  .min(1);
+
 export async function readDeploymentUrls(deployKey: string) {
   const result = await runOrThrow(
     CONVEX_BIN,
@@ -55,6 +59,16 @@ export async function readDeploymentUrls(deployKey: string) {
   );
 
   return urlsSchema.parse(JSON.parse(result.stdout));
+}
+
+export async function readLatestJwks(deployKey: string): Promise<string> {
+  const result = await runOrThrow(
+    CONVEX_BIN,
+    ["run", "auth:getLatestJwks"],
+    withKey(deployKey, { capture: true }),
+  );
+
+  return JSON.stringify(jwksSchema.parse(JSON.parse(result.stdout)));
 }
 
 const actionResponseSchema = z.union([

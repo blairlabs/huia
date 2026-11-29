@@ -34,6 +34,8 @@ async function setUpHelperScenario() {
       filledBy: "participant",
       required: false,
       order: 0,
+      optionAnswerCounts: {},
+      optionsRevision: 0,
       answerCount: 1,
       updatedAt: Date.now(),
     });
@@ -46,6 +48,8 @@ async function setUpHelperScenario() {
       filledBy: "participant",
       required: false,
       order: 1,
+      optionAnswerCounts: {},
+      optionsRevision: 0,
       answerCount: 1,
       updatedAt: Date.now(),
     });
@@ -58,6 +62,8 @@ async function setUpHelperScenario() {
       filledBy: "admin",
       required: false,
       order: 2,
+      optionAnswerCounts: {},
+      optionsRevision: 0,
       answerCount: 1,
       updatedAt: Date.now(),
     });

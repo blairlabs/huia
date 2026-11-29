@@ -16,12 +16,13 @@ import { eventPreviewUrl } from "@/lib/event-urls";
 import { DuplicateEventDialog } from "@/features/events/duplicate-event-dialog";
 import { PublishEventDialog } from "@/features/events/publish-event-dialog";
 import type { EventDoc } from "@/lib/convex-queries";
+import { deriveEventLifecycle } from "@/shared/event-status";
 
 function EventActionsMenu({ event }: { event: EventDoc }) {
   const [duplicating, setDuplicating] = useState(false);
 
   const previewUrl =
-    event.status === "draft" && event.previewToken
+    deriveEventLifecycle(event.status).previewLinkAvailable && event.previewToken
       ? eventPreviewUrl(event.slug, event.previewToken)
       : null;
 
@@ -75,26 +76,30 @@ function EventActionsMenu({ event }: { event: EventDoc }) {
 export function EventOverviewActions({
   event,
   publicUrl,
-  isAdmin,
+  timeZone,
+  canManageEvent,
 }: {
   event: EventDoc;
   publicUrl: string;
-  isAdmin: boolean;
+  timeZone: string;
+  canManageEvent: boolean;
 }) {
-  const isDraft = event.status === "draft";
+  const { isPublic } = deriveEventLifecycle(event.status);
 
-  if (isDraft && !isAdmin) return null;
+  if (!isPublic && !canManageEvent) return null;
 
   return (
     <Row gap={2} className="flex-wrap justify-end">
-      {isDraft ? null : (
+      {isPublic ? (
         <Button render={<Link to={publicUrl} target="_blank" rel="noreferrer" />}>
           <EyeIcon aria-hidden />
           View
         </Button>
-      )}
-      {isAdmin ? <EventActionsMenu event={event} /> : null}
-      {isAdmin && isDraft ? <PublishEventDialog event={event} publicUrl={publicUrl} /> : null}
+      ) : null}
+      {canManageEvent ? <EventActionsMenu event={event} /> : null}
+      {canManageEvent ? (
+        <PublishEventDialog event={event} publicUrl={publicUrl} timeZone={timeZone} />
+      ) : null}
     </Row>
   );
 }

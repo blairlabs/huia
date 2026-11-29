@@ -22,7 +22,7 @@ The image is private while Huia is in beta, so the server logs in to GitHub's re
    sudo bash install.sh v0.1.0
    ```
 
-The script pulls the image, records its digest as the installed release, writes `/usr/local/bin/huia`, and starts `huia setup`. Run `huia` with `sudo`, because it drives Docker. The server never clones this repository: the command, the Compose files and the backend code all come from the image.
+The script pulls the image, records its digest as the installed release, writes `/usr/local/bin/huia`, and starts `huia setup`. Run `huia` with `sudo`, because it drives Docker. The server never clones this repository: the command, the Compose files and the backend code all come from the image. The image carries its own Bun runtime, so the server needs nothing beyond Docker to run it.
 
 ## Setup
 
@@ -87,7 +87,11 @@ Sign-in also needs two random values of at least 32 characters on the Convex dep
 └── cloudflared/      compose.yaml and .env with the tunnel token (tunnel only)
 ```
 
-Each directory is a Compose project on a shared `proxy` network. If you already run Caddy and a tunnel in that layout, copy `deploy/huia` into your own infrastructure repository instead and route traffic to `huia:3000`. Sign-in and Verification code limits count each visitor by address. Huia reads `X-Forwarded-For` only when the connection comes from a private, loopback or Cloud Run front-end (`169.254.0.0/16`) address, and then takes its last entry as the delivering address. It trusts `CF-Connecting-IP` only when that delivering address is private, loopback or in Cloudflare's published ranges, bundled in `shared/cloudflare-ip-ranges.ts` and checked nightly against Cloudflare's lists. Otherwise the connecting address counts, so a forged header from a direct visitor has no effect. The bundled Caddyfile still strips `CF-Connecting-IP` with `header_up -Cf-Connecting-Ip`, and a Cloudflare tunnel should route straight to `huia:3000`, as the bundled tunnel does.
+Each directory is a Compose project on a shared `proxy` network. If you already run Caddy and a tunnel in that layout, copy `deploy/huia` into your own infrastructure repository instead and route traffic to `huia:3000`. Sign-in and Verification code limits count each visitor by address. Huia reads `X-Forwarded-For` only when the connection comes from a private, loopback or Cloud Run front-end (`169.254.0.0/16`) address, and then takes its last entry as the delivering address. It reads `CF-Connecting-IP` when that delivering address is private or loopback, and otherwise only when the request carries an `x-huia-proxy-secret` header equal to the container's `HUIA_AUTH_PROXY_SECRET`. Without it, the delivering address counts, so a forged header from a direct visitor has no effect.
+
+A proxy on a public address, such as a Cloudflare Worker in front of the container, must send that header on every request with the same secret as `HUIA_AUTH_PROXY_SECRET`. When it doesn't, or the value differs, `CF-Connecting-IP` is ignored and every visitor shares the proxy's address in the sign-in and Verification code limits, so one busy visitor uses up the allowance for everyone.
+
+The bundled Caddyfile still strips `CF-Connecting-IP` with `header_up -Cf-Connecting-Ip`, and a Cloudflare tunnel should route straight to `huia:3000`, as the bundled tunnel does.
 
 ## Container environment
 

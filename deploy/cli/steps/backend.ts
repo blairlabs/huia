@@ -6,6 +6,7 @@ import {
   deployBackend,
   readConvexEnv,
   readDeploymentUrls,
+  readLatestJwks,
   setConvexEnv,
 } from "../convex.ts";
 import { ask } from "../prompt.ts";
@@ -95,6 +96,11 @@ export async function backendStep(): Promise<void> {
   updateSettings({ AUTH_PROXY_SECRET: proxySecret });
 
   await deployBackend(deployKey);
+
+  if (!(await readConvexEnv(deployKey, "JWKS"))) {
+    await setConvexEnv(deployKey, { JWKS: await readLatestJwks(deployKey) });
+  }
+
   const urls = await readDeploymentUrls(deployKey);
   updateSettings({ CONVEX_URL: urls.cloudUrl, CONVEX_SITE_URL: urls.siteUrl });
 }

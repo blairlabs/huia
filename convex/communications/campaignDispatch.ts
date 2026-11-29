@@ -5,6 +5,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_generated/server";
 import { getEmailStatus, sendEmail, type EmailHandle } from "@/convex/lib/resend";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
+import { listParticipantFields } from "@/convex/lib/participantFields";
 import { recordEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
@@ -339,10 +340,15 @@ export const batchSendData = internalQuery({
       });
     }
 
+    const liveFields = await listParticipantFields(ctx, campaign.eventId);
+    const optionsByFieldId = new Map(liveFields.map((field) => [field._id, field.options]));
+
     return {
       subject: campaign.subject,
       body: bodyRow.body,
-      fields: campaign.fields,
+      fields: campaign.fields.map((field) =>
+        Object.assign(field, { options: optionsByFieldId.get(field._id) }),
+      ),
       eventName: event.name,
       contactEmail: event.contactEmail ?? null,
       brand: await emailBrandFor(ctx, org),

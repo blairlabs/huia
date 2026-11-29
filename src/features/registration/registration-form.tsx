@@ -16,7 +16,12 @@ import { AnimatedHeight } from "@/components/animated-height";
 import { api } from "@/convex/_generated/api";
 import { formatTicketPrice } from "@/shared/money";
 import { personEmailSchema, personNameSchema } from "@/shared/person";
-import { participantAnswersSchema, validateParticipantAnswers } from "@/shared/participant-answers";
+import {
+  isSelectAnswer,
+  participantAnswersSchema,
+  validateParticipantAnswers,
+} from "@/shared/participant-answers";
+import { selectAnswerControl } from "@/features/participants/participant-form";
 import {
   clearCheckoutAttempt,
   currentCheckoutAttempt,
@@ -224,8 +229,8 @@ const NO_FIELDS: RegistrationField[] = [];
 
 const ParticipantAnswerFields = withForm({
   defaultValues: EMPTY_REGISTRATION,
-  props: { fields: NO_FIELDS },
-  render: function ParticipantAnswerFieldsRender({ form, fields }) {
+  props: { fields: NO_FIELDS, keptAnswers: NO_ANSWERS },
+  render: function ParticipantAnswerFieldsRender({ form, fields, keptAnswers }) {
     return (
       <>
         {fields.map((participantField) => {
@@ -253,18 +258,35 @@ const ParticipantAnswerFields = withForm({
                         required={participantField.required}
                       />
                     );
-                  case "select":
+                  case "select": {
+                    const selected = isSelectAnswer(field.state.value)
+                      ? field.state.value
+                      : undefined;
+
+                    const kept = keptAnswers[participantField._id];
+
+                    const includeRemoved = Boolean(
+                      selected && isSelectAnswer(kept) && kept.optionId === selected.optionId,
+                    );
+
+                    const control = selectAnswerControl(
+                      participantField.options,
+                      field.state.value,
+                      field.handleChange,
+                      { includeRemoved },
+                    );
+
                     return (
                       <field.SelectField
                         id={id}
                         label={participantField.label}
                         required={participantField.required}
-                        options={(participantField.options ?? []).map((option) => ({
-                          label: option,
-                          value: option,
-                        }))}
+                        options={control.options}
+                        selection={control.selection}
                       />
                     );
+                  }
+
                   case "checkbox":
                     return (
                       <field.CheckboxField
@@ -340,6 +362,7 @@ export function RegistrationForm({
   const createCheckout = useAction(api.checkouts.actions.createCheckout);
   const navigate = useNavigate();
   const submissionKeyRef = useRef<string | null>(null);
+  const [attemptAnswers, setAttemptAnswers] = useState<Record<string, AnswerValue>>({});
 
   useEffect(() => {
     const returning = currentCheckoutAttempt(event.slug);
@@ -356,7 +379,7 @@ export function RegistrationForm({
       discountCode: z.string(),
     })
     .superRefine((value, ctx) => {
-      validateParticipantAnswers(value.answers, fields, ctx);
+      validateParticipantAnswers(value.answers, fields, ctx, { keptAnswers: attemptAnswers });
     });
 
   const defaultAnswers = fields.reduce<Record<string, AnswerValue>>((answers, field) => {
@@ -424,7 +447,13 @@ export function RegistrationForm({
   async function submitWithCode(verificationCode: string): Promise<string | null> {
     if (step.kind !== "code") return null;
 
-    const parsed = registrationSchema.parse(form.state.values);
+    const parsedResult = registrationSchema.safeParse(form.state.values);
+
+    if (!parsedResult.success) {
+      return parsedResult.error.issues[0]?.message ?? "Please check your registration details";
+    }
+
+    const parsed = parsedResult.data;
     const person = { name: parsed.attendeeName, email: parsed.attendeeEmail };
     const verification = { verificationCode, verificationRequest: step.verificationRequest };
 
@@ -439,6 +468,7 @@ export function RegistrationForm({
     if (isPaid) {
       submissionKeyRef.current ??= crypto.randomUUID();
       saveCheckoutAttempt(event.slug, submissionKeyRef.current);
+      setAttemptAnswers(payload.answers);
 
       const result = await createCheckout({
         ...payload,
@@ -450,6 +480,7 @@ export function RegistrationForm({
         case "registered":
           clearCheckoutAttempt(event.slug);
           submissionKeyRef.current = null;
+          setAttemptAnswers({});
           toast.success("You're registered!");
           await navigate({ to: "/t/$token", params: { token: result.accessToken } });
 
@@ -522,7 +553,7 @@ export function RegistrationForm({
                 )}
               </form.AppField>
 
-              <ParticipantAnswerFields form={form} fields={fields} />
+              <ParticipantAnswerFields form={form} fields={fields} keptAnswers={attemptAnswers} />
             </Stack>
           </Fieldset>
           {isPaid ? (

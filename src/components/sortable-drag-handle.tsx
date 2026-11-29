@@ -1,15 +1,18 @@
 import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core";
 import { GripVerticalIcon } from "lucide-react";
+import type { KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 
 export function SortableDragHandle({
   attributes,
   listeners,
   label = "Drag to reorder",
+  onKeyDown,
 }: {
   attributes?: DraggableAttributes;
   listeners?: DraggableSyntheticListeners;
   label?: string;
+  onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <Button
@@ -19,6 +22,7 @@ export function SortableDragHandle({
       className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
       {...attributes}
       {...listeners}
+      {...(onKeyDown ? { onKeyDown } : {})}
     >
       <GripVerticalIcon />
     </Button>

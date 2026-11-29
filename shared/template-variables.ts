@@ -1,12 +1,17 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import type { ParticipantAnswerValue } from "@/shared/participant-answers";
+import {
+  isSelectAnswer,
+  type ParticipantAnswerValue,
+  selectAnswerLabel,
+} from "@/shared/participant-answers";
+import type { ParticipantFieldOption } from "@/shared/participant-fields";
 import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
 
 type TemplateRegistration = Pick<Doc<"registrations">, "attendeeName" | "attendeeEmail"> & {
   fieldValues: Record<string, Pick<Doc<"registrations">["fieldValues"][string], "value">>;
 };
 
-type TemplateField = Pick<Doc<"participantFields">, "_id" | "key" | "label">;
+type TemplateField = Pick<Doc<"participantFields">, "_id" | "key" | "label" | "options">;
 
 export type TemplateVariable = { key: string; label: string };
 
@@ -17,7 +22,10 @@ export function isReservedVariableKey(key: string): boolean {
   return RESERVED_VARIABLE_KEYS.has(key);
 }
 
-export function formatAnswer(value: ParticipantAnswerValue): string {
+export function formatAnswer(
+  value: ParticipantAnswerValue,
+  options?: ParticipantFieldOption[],
+): string {
   if (value === true) return "Yes";
 
   if (value === false) return "No";
@@ -26,12 +34,14 @@ export function formatAnswer(value: ParticipantAnswerValue): string {
 
   if (isPhoneAnswer(value)) return phoneAnswerDisplay(value);
 
+  if (isSelectAnswer(value)) return selectAnswerLabel(options, value);
+
   return value;
 }
 
 export function buildVariableMap(
   registration: TemplateRegistration,
-  fields: Pick<TemplateField, "_id" | "key">[],
+  fields: Pick<TemplateField, "_id" | "key" | "options">[],
 ) {
   const vars: Record<string, string> = {};
 
@@ -40,7 +50,10 @@ export function buildVariableMap(
 
   for (const field of fields) {
     if (isReservedVariableKey(field.key)) continue;
-    vars[field.key] = formatAnswer(registration.fieldValues[field._id]?.value ?? null);
+    vars[field.key] = formatAnswer(
+      registration.fieldValues[field._id]?.value ?? null,
+      field.options,
+    );
   }
 
   return vars;

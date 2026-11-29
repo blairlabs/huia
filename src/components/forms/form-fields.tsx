@@ -295,10 +295,16 @@ function TextareaField({
   );
 }
 
+type SelectFieldSelection = {
+  value: string;
+  onChange: (value: string) => void;
+};
+
 type SelectFieldProps = BaseFieldProps & {
   placeholder?: string;
   disabled?: boolean;
   options: Array<{ label: string; value: string }>;
+  selection?: SelectFieldSelection;
 };
 
 function SelectField({
@@ -309,9 +315,12 @@ function SelectField({
   placeholder = "Select…",
   disabled,
   options,
+  selection,
 }: SelectFieldProps) {
-  const { field, isInvalid } = useFieldState<string>();
+  const { field, isInvalid } = useFieldState<FieldValue>();
   const fieldId = id ?? field.name;
+  const fallbackValue = isText(field.state.value) ? field.state.value : "";
+  const current = selection ? selection.value : fallbackValue;
 
   return (
     <FieldShell
@@ -325,9 +334,12 @@ function SelectField({
       <Select
         name={field.name}
         items={options}
-        value={field.state.value || null}
+        value={current || null}
         disabled={disabled}
-        onValueChange={(value) => field.handleChange(value ?? "")}
+        onValueChange={(value) => {
+          if (selection) selection.onChange(value ?? "");
+          else field.handleChange(value ?? "");
+        }}
       >
         <SelectTrigger
           id={fieldId}

@@ -7,6 +7,12 @@ import { cn } from "@/lib/utils";
 
 const maskedClass = "blur-[5px]";
 
+type CopyFeedback = {
+  copied: boolean;
+  activation: number;
+  value: string;
+};
+
 export function CopyTextButton({
   value,
   subject,
@@ -22,7 +28,7 @@ export function CopyTextButton({
   const failureMessage = `Could not copy the ${subject}. Select it to copy manually.`;
   const [open, setOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
-  const [feedback, setFeedback] = useState<{ copied: boolean; activation: number } | null>(null);
+  const [feedback, setFeedback] = useState<CopyFeedback | null>(null);
   const pointerOrFocusInside = useRef(false);
   const openedByCopy = useRef(false);
   const blurred = masked && !revealed;
@@ -54,14 +60,14 @@ export function CopyTextButton({
       setOpen(true);
     }
 
-    setFeedback({ copied, activation });
+    setFeedback({ copied, activation, value });
   }
 
   const feedbackLabel = feedback?.copied ? "Copied" : "Couldn't copy";
   const clickLabel = blurred ? "Click to unblur" : "Click to copy";
   const label = feedback ? feedbackLabel : clickLabel;
   const reservedLabel = masked ? "Click to unblur" : "Click to copy";
-  const announcement = feedback?.copied ? `Copied ${value}` : failureMessage;
+  const announcement = feedback?.copied ? `Copied ${feedback.value}` : failureMessage;
 
   return (
     <>
@@ -84,7 +90,6 @@ export function CopyTextButton({
               variant="link"
               size={null}
               aria-label={`${blurred ? "Reveal" : "Copy"} ${subject} ${value}`}
-              aria-pressed={masked ? revealed : undefined}
               className={cn(
                 "w-fit rounded-sm border-0 text-sm font-normal select-text",
                 subject === "code" ? "font-mono" : "text-muted-foreground hover:text-foreground",

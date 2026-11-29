@@ -66,7 +66,7 @@ test("the client IP travels under a header name only the proxy knows", () => {
 
   const viaTunnel = atAppOrigin(
     new Request("http://huia:3000/api/auth/sign-in/email", {
-      headers: { ...forged, "cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "172.70.0.1" },
+      headers: { ...forged, "cf-connecting-ip": "203.0.113.9" },
     }),
     APP_URL,
     "s3cret",
@@ -149,6 +149,7 @@ const PROXY_HEADERS = {
   "x-forwarded-for": "203.0.113.30, 172.70.0.1",
   "x-forwarded-host": "events.example.org",
   "x-forwarded-proto": "https",
+  "x-huia-proxy-secret": "s3cret",
   "x-real-ip": "203.0.113.30",
 };
 

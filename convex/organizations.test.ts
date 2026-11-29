@@ -3,6 +3,7 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
+import { FALLBACK_PHONE_COUNTRY } from "@/shared/phone";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
@@ -27,6 +28,40 @@ test("an admin can change the organisation time zone", async () => {
 
   const org = await t.run((ctx) => ctx.db.get("organizations", orgId));
   expect(org?.timeZone).toBe("Europe/London");
+});
+
+test("an admin sets the organisation phone country, and the public page carries it", async () => {
+  const t = convexTest(schema, modules);
+  const { orgId, identity } = await seedOrgWithAdmin(t);
+
+  expect((await t.query(api.organizations.getPublicPage, {}))?.org.phoneCountry).toBe(
+    FALLBACK_PHONE_COUNTRY,
+  );
+
+  await t.withIdentity(identity).mutation(api.organizations.updatePhoneCountry, {
+    phoneCountry: "AU",
+  });
+
+  const org = await t.run((ctx) => ctx.db.get("organizations", orgId));
+  expect(org?.phoneCountry).toBe("AU");
+  expect((await t.query(api.organizations.getPublicPage, {}))?.org.phoneCountry).toBe("AU");
+  expect((await t.withIdentity(identity).query(api.organizations.get, {}))?.phoneCountry).toBe(
+    "AU",
+  );
+});
+
+test("updatePhoneCountry refuses a country the number parser does not support", async () => {
+  const t = convexTest(schema, modules);
+  const { orgId, identity } = await seedOrgWithAdmin(t);
+
+  await expect(
+    t.withIdentity(identity).mutation(api.organizations.updatePhoneCountry, {
+      phoneCountry: "ZZ",
+    }),
+  ).rejects.toThrow("Choose a supported phone country");
+
+  const org = await t.run((ctx) => ctx.db.get("organizations", orgId));
+  expect(org?.phoneCountry).toBe(FALLBACK_PHONE_COUNTRY);
 });
 
 test("updateTimeZone rejects an unknown zone", async () => {

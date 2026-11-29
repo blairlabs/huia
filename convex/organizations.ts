@@ -11,6 +11,7 @@ import {
   organizationLinkSchema,
   publicDescriptionError,
   updateOrganisationArgs,
+  updatePhoneCountryArgs,
   updateTimeZoneArgs,
 } from "@/shared/organisations";
 import { validationError } from "@/convex/lib/zodMutations";
@@ -88,6 +89,7 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
     _id: org._id,
     name: org.name,
     timeZone: org.timeZone,
+    phoneCountry: org.phoneCountry,
     accentColor: org.accentColor,
     publicDescription: org.publicDescription,
     termsUrl: org.termsUrl,
@@ -262,6 +264,15 @@ export const updateTimeZone = zMemberMutation({
   args: updateTimeZoneArgs,
   handler: async (ctx, { timeZone }) => {
     await ctx.db.patch("organizations", ctx.org._id, { timeZone, updatedAt: Date.now() });
+  },
+});
+
+export const updatePhoneCountry = zMemberMutation({
+  permission: "org:manage",
+  audit: { action: "Changed organisation phone country", table: "organizations" },
+  args: updatePhoneCountryArgs,
+  handler: async (ctx, { phoneCountry }) => {
+    await ctx.db.patch("organizations", ctx.org._id, { phoneCountry, updatedAt: Date.now() });
   },
 });
 

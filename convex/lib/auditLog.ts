@@ -71,6 +71,7 @@ const auditFields = {
   organizations: {
     name: "Name",
     timeZone: "Time zone",
+    phoneCountry: "Phone country",
     iconStorageId: "Icon",
     logoStorageId: "Logo",
     accentColor: "Accent colour",

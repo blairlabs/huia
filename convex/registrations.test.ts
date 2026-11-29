@@ -4,6 +4,7 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
+import { FALLBACK_PHONE_COUNTRY } from "@/shared/phone";
 import { createDefaultCheckInSessions } from "@/shared/check-in-sessions";
 import schema from "@/convex/schema";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
@@ -22,6 +23,7 @@ async function seedEventWithRegistrations(
     const orgId = await ctx.db.insert("organizations", {
       name: "List Test Events",
       timeZone: DEFAULT_TIME_ZONE,
+      phoneCountry: FALLBACK_PHONE_COUNTRY,
       links: [],
       updatedAt: Date.now(),
     });

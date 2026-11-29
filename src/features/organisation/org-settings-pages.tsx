@@ -20,6 +20,7 @@ import { richTextFieldSchema } from "@/components/rich-text/rich-text-content";
 import { LogoUpload } from "@/features/organisation/logo-upload";
 import { AccentPreview } from "@/features/organisation/accent-preview";
 import { supportedTimeZones } from "@/lib/format";
+import { phoneCountries, phoneCountryOrDefault } from "@/shared/phone";
 import {
   POLICY_URL_FIELDS,
   POLICY_URL_LABELS,
@@ -63,7 +64,17 @@ function OrgSettingsPage({
 export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
   const update = useMutation(api.organizations.updateBranding);
   const updateTimeZone = useMutation(api.organizations.updateTimeZone);
+  const updatePhoneCountry = useMutation(api.organizations.updatePhoneCountry);
   const zones = useMemo(() => supportedTimeZones(), []);
+
+  const phoneCountryOptions = useMemo(
+    () =>
+      phoneCountries().map((country) => ({
+        value: country.code,
+        label: `${country.name} (${country.dialCode})`,
+      })),
+    [],
+  );
 
   const timeZoneOptions = (zones.includes(org.timeZone) ? zones : [org.timeZone, ...zones]).map(
     (zone) => ({ value: zone, label: zone }),
@@ -72,7 +83,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
   return (
     <OrgSettingsPage
       title="General"
-      description="The organisation's name, how it introduces itself, and how it tells time."
+      description="The organisation's name, how it introduces itself, how it tells time, and how it reads phone numbers."
       isAdmin={isAdmin}
     >
       <SettingsSection title="Details">
@@ -116,6 +127,21 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
               disabled={!isAdmin}
               errorLabel="Could not save the time zone"
               onSave={(timeZone) => updateTimeZone({ timeZone })}
+            />
+          </SettingsRow>
+        </SettingsGroup>
+      </SettingsSection>
+
+      <SettingsSection title="Phone numbers">
+        <SettingsGroup>
+          <SettingsRow label="Phone country" htmlFor="phone-country" control="narrow">
+            <AutoSaveSelect
+              id="phone-country"
+              value={phoneCountryOrDefault(org.phoneCountry)}
+              options={phoneCountryOptions}
+              disabled={!isAdmin}
+              errorLabel="Could not save the phone country"
+              onSave={(phoneCountry) => updatePhoneCountry({ phoneCountry })}
             />
           </SettingsRow>
         </SettingsGroup>

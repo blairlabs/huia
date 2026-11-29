@@ -52,24 +52,8 @@ export function isPhoneCountry(code: string): code is CountryCode {
   return isSupportedCountry(code);
 }
 
-function regionFromLocale(locale: string): string | undefined {
-  try {
-    return new Intl.Locale(locale).maximize().region;
-  } catch {
-    return undefined;
-  }
-}
-
-export function phoneCountryForLocale(locale: string | undefined): string {
-  const region = locale ? regionFromLocale(locale) : undefined;
-
-  return region && isSupportedCountry(region) ? region : FALLBACK_PHONE_COUNTRY;
-}
-
-export function viewerPhoneCountry(): string {
-  const locale = typeof navigator === "undefined" ? undefined : navigator.language;
-
-  return phoneCountryForLocale(locale ?? APP_LOCALE);
+export function phoneCountryOrDefault(code: string | undefined): string {
+  return code && isPhoneCountry(code) ? code : FALLBACK_PHONE_COUNTRY;
 }
 
 export function isPhoneAnswerInput(value: unknown): value is PhoneAnswerInput {
@@ -105,7 +89,13 @@ export function phoneAnswerError(
   if (!isPhoneCountry(value.country)) return `${label} needs a supported country`;
 
   const country = phoneCountryName(value.country);
-  const parsed = parsePhoneNumberFromString(text, value.country);
+
+  const parsed = parsePhoneNumberFromString(text, {
+    defaultCountry: value.country,
+    extract: false,
+  });
+
+  if (parsed?.ext) return `${label} can't include an extension`;
 
   if (parsed?.isValid()) return null;
 
@@ -123,9 +113,12 @@ export function storedPhoneAnswer(value: PhoneAnswerInput | PhoneAnswer): PhoneA
 
   if (!text || !isPhoneCountry(value.country)) return null;
 
-  const parsed = parsePhoneNumberFromString(text, value.country);
+  const parsed = parsePhoneNumberFromString(text, {
+    defaultCountry: value.country,
+    extract: false,
+  });
 
-  if (!parsed || !parsed.isValid()) return null;
+  if (!parsed || parsed.ext || !parsed.isValid()) return null;
 
   return { country: parsed.country ?? value.country, e164: parsed.number };
 }
@@ -139,7 +132,12 @@ export function phoneAnswerText(value: PhoneAnswerInput | PhoneAnswer): string {
 export function phoneInputFromStored(value: PhoneAnswer): PhoneAnswerInput {
   const parsed = parsePhoneNumberFromString(value.e164);
 
-  return { country: value.country, text: parsed?.formatNational() ?? value.e164 };
+  if (!parsed) return { country: value.country, text: value.e164 };
+
+  return {
+    country: value.country,
+    text: parsed.country === value.country ? parsed.formatNational() : parsed.formatInternational(),
+  };
 }
 
 export function phoneAnswerDisplay(value: PhoneAnswer): string {
@@ -173,15 +171,20 @@ export function replacePhoneCountry(value: PhoneAnswerInput, country: string): P
   return { country, text: formatPhoneInput(parsed?.nationalNumber ?? value.text, country) };
 }
 
+const phoneNumberCharacters = /^[+().\s\p{Nd}\p{Pd}]*$/u;
+
 export function formatPhoneInput(text: string, country: string): string {
-  return new AsYouType(isPhoneCountry(country) ? country : undefined).input(text);
+  const body = text.trimEnd();
+
+  if (!phoneNumberCharacters.test(body)) return text;
+
+  const formatted = new AsYouType(isPhoneCountry(country) ? country : undefined).input(body);
+
+  return formatted + text.slice(body.length);
 }
 
 export function replacePhoneInput(value: PhoneAnswerInput, text: string): PhoneAnswerInput {
-  const internationalCountry = phoneCountryFromInternational(text);
+  const country = phoneCountryFromInternational(text) ?? value.country;
 
-  if (internationalCountry)
-    return { country: internationalCountry, text: formatPhoneInput(text, internationalCountry) };
-
-  return { country: value.country, text: formatPhoneInput(text, value.country) };
+  return { country, text: formatPhoneInput(text, country) };
 }

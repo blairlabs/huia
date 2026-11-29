@@ -8,6 +8,7 @@ import {
 } from "@/shared/limits";
 import { richTextPlainTextLength, type RichTextPlainTextNode } from "@/shared/rich-text-plain-text";
 import { timeZoneSchema } from "@/shared/time-zone";
+import { isPhoneCountry } from "@/shared/phone";
 
 export const organisationNameSchema = z.string().trim().min(1, "Organisation name is required");
 
@@ -151,3 +152,16 @@ export const updateOrganisationArgs = z.object({
 });
 
 export const updateTimeZoneArgs = z.object({ timeZone: timeZoneSchema });
+
+export const phoneCountrySchema = z
+  .string()
+  .trim()
+  .transform((code, ctx) => {
+    if (isPhoneCountry(code)) return code;
+
+    ctx.addIssue({ code: "custom", message: "Choose a supported phone country" });
+
+    return z.NEVER;
+  });
+
+export const updatePhoneCountryArgs = z.object({ phoneCountry: phoneCountrySchema });

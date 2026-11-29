@@ -5,6 +5,7 @@ import { getOrganization } from "@/convex/lib/auth";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import { grantAdminMembership } from "@/convex/lib/memberships";
 import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
+import { FALLBACK_PHONE_COUNTRY } from "@/shared/phone";
 
 export type IdentityProfile = Pick<UserIdentity, "subject" | "email" | "name" | "pictureUrl">;
 
@@ -67,6 +68,7 @@ export async function ensureOrg(ctx: MutationCtx): Promise<Id<"organizations">> 
   return await ctx.db.insert("organizations", {
     name: PLACEHOLDER_ORG_NAME,
     timeZone: DEFAULT_TIME_ZONE,
+    phoneCountry: FALLBACK_PHONE_COUNTRY,
     links: [],
     updatedAt: Date.now(),
   });

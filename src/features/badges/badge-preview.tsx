@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { computeBadgeLayout, type BadgeLayout } from "@/features/badges/badge-layout";
 import { rectPath } from "@/features/badges/badge-cut-guides";
@@ -61,14 +61,6 @@ function BadgeSvg({ layout }: { layout: BadgeLayout }) {
   );
 }
 
-function BadgeFrame({ children }: { children: ReactNode }) {
-  return (
-    <div className="mx-auto w-full max-w-sm rounded-2xl border bg-muted p-1">
-      <div className="overflow-hidden rounded-xl">{children}</div>
-    </div>
-  );
-}
-
 function useLastValidConfig(config: BadgeConfig): BadgeConfig {
   const [lastValid, setLastValid] = useState(config);
   const valid = isBadgeSizeValid(config);
@@ -118,8 +110,8 @@ export function BadgePreview({ branding, config, participant }: BadgePreviewProp
   }
 
   return (
-    <BadgeFrame>
+    <div className="mx-auto w-full max-w-sm overflow-hidden rounded-xl border">
       <BadgeSvg layout={layout} />
-    </BadgeFrame>
+    </div>
   );
 }

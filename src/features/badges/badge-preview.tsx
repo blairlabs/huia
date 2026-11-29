@@ -1,7 +1,7 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { computeBadgeLayout, type BadgeLayout } from "@/features/badges/badge-layout";
-import { RING_COLOR_HEX, CUT_GUIDE_STROKE_PT, rectPath } from "@/features/badges/badge-cut-guides";
+import { rectPath } from "@/features/badges/badge-cut-guides";
 import { BADGE_FONT_FACE_CSS, badgeFontStack } from "@/features/badges/badge-font-css";
 import { useMeasuredBadgeConfig } from "@/features/badges/use-badge-text-measurer";
 import { isBadgeSizeValid } from "@/features/badges/badge-types";
@@ -17,7 +17,6 @@ const PAPER_COLOR = "#ffffff";
 
 function BadgeSvg({ layout }: { layout: BadgeLayout }) {
   const clipId = useId();
-  const bleed = CUT_GUIDE_STROKE_PT / 2;
 
   const outline = rectPath({ x: 0, y: 0, width: layout.widthPt, height: layout.heightPt });
 
@@ -25,7 +24,7 @@ function BadgeSvg({ layout }: { layout: BadgeLayout }) {
     <svg
       aria-label="Badge preview"
       role="img"
-      viewBox={`${-bleed} ${-bleed} ${layout.widthPt + bleed * 2} ${layout.heightPt + bleed * 2}`}
+      viewBox={`0 0 ${layout.widthPt} ${layout.heightPt}`}
       className="block h-auto w-full select-none"
     >
       <style>{BADGE_FONT_FACE_CSS}</style>
@@ -58,8 +57,23 @@ function BadgeSvg({ layout }: { layout: BadgeLayout }) {
           </text>
         ))}
       </g>
-      <path d={outline} fill="none" stroke={RING_COLOR_HEX} strokeWidth={CUT_GUIDE_STROKE_PT} />
     </svg>
+  );
+}
+
+function BadgeFrame({ children }: { children: ReactNode }) {
+  return (
+    <div
+      className="mx-auto w-full max-w-sm rounded-2xl border bg-muted p-(--badge-frame-gap) [--badge-frame-gap:--spacing(1)]"
+      data-slot="badge-frame"
+    >
+      <div
+        className="overflow-hidden rounded-[calc(var(--radius-2xl)-var(--badge-frame-gap)-1px)]"
+        data-slot="badge-paper"
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -112,10 +126,8 @@ export function BadgePreview({ branding, config, participant }: BadgePreviewProp
   }
 
   return (
-    <div className="flex justify-center">
-      <div className="w-full max-w-sm">
-        <BadgeSvg layout={layout} />
-      </div>
-    </div>
+    <BadgeFrame>
+      <BadgeSvg layout={layout} />
+    </BadgeFrame>
   );
 }

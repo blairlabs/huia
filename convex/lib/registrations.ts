@@ -196,12 +196,13 @@ export async function confirmRegistration(
   if (!event) throw new ConvexError("Event not found");
 
   const wasFull = isEventFull(event);
+  const fieldValues = await relabelledFieldValues(ctx, event, args.fieldValues);
 
   const result = await insertRegistrationWithTicket(ctx, {
     event,
     name: args.name,
     email: args.email,
-    fieldValues: args.fieldValues,
+    fieldValues,
     sendConfirmationEmail: true,
   });
 
@@ -213,7 +214,7 @@ export async function confirmRegistration(
     updatedAt: Date.now(),
   });
 
-  await incrementFieldAnswerCountsFromValues(ctx, args.fieldValues);
+  await incrementFieldAnswerCountsFromValues(ctx, fieldValues);
 
   const updated = await ctx.db.get("events", event._id);
 
@@ -273,18 +274,14 @@ export async function insertRegistrationWithTicket(
   },
 ): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
   const now = Date.now();
-
-  const [createdDay, fieldValues] = await Promise.all([
-    registrationDayAt(ctx, args.event.orgId, now),
-    relabelledFieldValues(ctx, args.event, args.fieldValues),
-  ]);
+  const createdDay = await registrationDayAt(ctx, args.event.orgId, now);
 
   const registrationId = await ctx.db.insert("registrations", {
     eventId: args.event._id,
     attendeeName: args.name,
     attendeeEmail: args.email,
-    ...personIndexFields(args.name, args.email, fieldValuesSearchText(fieldValues)),
-    fieldValues,
+    ...personIndexFields(args.name, args.email, fieldValuesSearchText(args.fieldValues)),
+    fieldValues: args.fieldValues,
     createdDay,
     updatedAt: now,
   });

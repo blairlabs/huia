@@ -24,7 +24,7 @@ function PublicRouteLayout() {
 
   return (
     <PublicPage org={page?.org}>
-      <div className={cn("relative flex min-h-dvh flex-col", prism && prismSurfaceClassName)}>
+      <div className={cn("relative flex min-h-svh flex-col", prism && prismSurfaceClassName)}>
         <AuroraCover
           accentColor={page?.org.accentColor}
           prism={prism}

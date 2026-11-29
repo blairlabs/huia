@@ -91,10 +91,16 @@ export function isAnswerEmpty(raw: AnyParticipantAnswer, fieldType: ParticipantF
   return raw.trim() === "";
 }
 
+function matchesKeptOption(raw: SelectAnswer, keptOption: SelectAnswer): boolean {
+  if (raw.optionId !== "") return raw.optionId === keptOption.optionId;
+
+  return raw.label !== "" && raw.label === keptOption.label;
+}
+
 function answerTypeError(
   field: AnswerFieldForValidation,
   raw: AnyParticipantAnswer,
-  { archived, keptOptionId }: { archived: boolean; keptOptionId: string | null },
+  { archived, keptOption }: { archived: boolean; keptOption: SelectAnswer | null },
 ): string | null {
   if (raw === undefined || raw === null) return null;
 
@@ -120,7 +126,7 @@ function answerTypeError(
 
     if ((field.options ?? []).some((option) => option.id === raw.optionId)) return null;
 
-    if (keptOptionId === raw.optionId) return null;
+    if (keptOption && matchesKeptOption(raw, keptOption)) return null;
 
     return `"${raw.label}" is not one of the ${field.label} options`;
   }
@@ -140,10 +146,10 @@ export function participantAnswerError(
   raw: AnyParticipantAnswer,
   {
     archived = false,
-    keptOptionId = null,
-  }: { archived?: boolean; keptOptionId?: string | null } = {},
+    keptOption = null,
+  }: { archived?: boolean; keptOption?: SelectAnswer | null } = {},
 ): string | null {
-  const typeError = answerTypeError(field, raw, { archived, keptOptionId });
+  const typeError = answerTypeError(field, raw, { archived, keptOption });
 
   if (typeError) return typeError;
 
@@ -176,8 +182,8 @@ function answerTextLength(raw: AnyParticipantAnswer): number {
   return stored.length;
 }
 
-export function selectOptionId(value: ParticipantAnswerValue | undefined): string | null {
-  return isSelectAnswer(value) && value.optionId !== "" ? value.optionId : null;
+export function keptSelectAnswer(value: AnyParticipantAnswer): SelectAnswer | null {
+  return isSelectAnswer(value) && (value.optionId !== "" || value.label !== "") ? value : null;
 }
 
 export function answersExceedTotal(values: Iterable<AnyParticipantAnswer>): boolean {
@@ -192,11 +198,11 @@ export function validateParticipantAnswers(
   answers: Record<string, AnyParticipantAnswer>,
   fields: AnswerFieldForValidation[],
   ctx: RefinementCtx,
-  { keptOptionIds = {} }: { keptOptionIds?: Record<string, string | null> } = {},
+  { keptAnswers = {} }: { keptAnswers?: Record<string, AnyParticipantAnswer> } = {},
 ) {
   for (const field of fields) {
     const message = participantAnswerError(field, answers[field._id], {
-      keptOptionId: keptOptionIds[field._id] ?? null,
+      keptOption: keptSelectAnswer(keptAnswers[field._id]),
     });
 
     if (message) ctx.addIssue({ code: "custom", message, path: ["answers", field._id] });

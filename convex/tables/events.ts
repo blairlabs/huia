@@ -96,6 +96,7 @@ export const eventTables = {
     options: v.optional(v.array(v.object({ id: v.string(), label: v.string() }))),
     order: v.number(),
     answerCount: v.number(),
+    optionAnswerCounts: v.optional(v.record(v.string(), v.number())),
     archivedAt: v.optional(v.number()),
     updatedAt: v.number(),
   }).index("by_event", ["eventId"]),

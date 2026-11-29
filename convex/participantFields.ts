@@ -156,17 +156,7 @@ export const optionUsage = memberQuery({
 
     if (!field) throw new ConvexError("Field not found");
 
-    const counts: Record<string, number> = {};
-
-    for await (const registration of ctx.db
-      .query("registrations")
-      .withIndex("by_event", (q) => q.eq("eventId", field.eventId))) {
-      const answer = registration.fieldValues[fieldId]?.value;
-
-      if (isSelectAnswer(answer)) counts[answer.optionId] = (counts[answer.optionId] ?? 0) + 1;
-    }
-
-    return counts;
+    return field.optionAnswerCounts ?? {};
   },
 });
 
@@ -193,6 +183,7 @@ export const create = zMemberMutation({
       options,
       order,
       answerCount: 0,
+      optionAnswerCounts: {},
       updatedAt: Date.now(),
     });
   },

@@ -199,6 +199,7 @@ export const duplicate = zMemberMutation({
         ...withoutSystemFields(field),
         eventId: duplicatedEventId,
         answerCount: 0,
+        optionAnswerCounts: {},
         updatedAt: now,
       });
     }

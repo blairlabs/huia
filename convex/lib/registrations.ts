@@ -6,6 +6,7 @@ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
   answersExceedTotal,
   isSelectAnswer,
+  keptSelectAnswer,
   PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
   type AnyParticipantAnswer,
   type ParticipantAnswerInput,
@@ -61,7 +62,7 @@ export async function validateAndBuildFieldValues(
 export function assertParticipantAnswer(
   field: Doc<"participantFields">,
   raw: AnyParticipantAnswer,
-  options?: { archived?: boolean; keptOptionId?: string | null },
+  options?: { archived?: boolean; keptOption?: SelectAnswer | null },
 ): void {
   const message = participantAnswerError(field, raw, options);
 
@@ -71,37 +72,47 @@ export function assertParticipantAnswer(
 function canonicalSelectAnswer(
   field: Doc<"participantFields">,
   answer: SelectAnswer,
+  keptAnswer: SelectAnswer | null,
 ): SelectAnswer {
   const option = field.options?.find((candidate) => candidate.id === answer.optionId);
 
-  return option ? { optionId: option.id, label: option.label } : answer;
+  if (option) return { optionId: option.id, label: option.label };
+
+  if (keptAnswer && answer.optionId === "" && answer.label === keptAnswer.label) return keptAnswer;
+
+  return answer;
 }
 
 export function answerFieldValue(
   field: Doc<"participantFields">,
   raw: AnyParticipantAnswer,
+  keptValue?: FieldValues[string],
 ): FieldValues[string] {
   const stored = storedAnswerValue(raw);
 
   return {
     labelSnapshot: field.label,
     typeSnapshot: field.type,
-    value: isSelectAnswer(stored) ? canonicalSelectAnswer(field, stored) : stored,
+    value: isSelectAnswer(stored)
+      ? canonicalSelectAnswer(field, stored, keptSelectAnswer(keptValue?.value))
+      : stored,
   };
 }
 
 export function buildFieldValuesFromFields(
   fields: Doc<"participantFields">[],
   answers: Record<string, ParticipantAnswerInput>,
+  keptValues: FieldValues = {},
 ) {
   const fieldValues: FieldValues = {};
 
   for (const field of fields) {
     const raw = answers[field._id];
+    const keptValue = keptValues[field._id];
 
-    assertParticipantAnswer(field, raw);
+    assertParticipantAnswer(field, raw, { keptOption: keptSelectAnswer(keptValue?.value) });
 
-    fieldValues[field._id] = answerFieldValue(field, raw);
+    fieldValues[field._id] = answerFieldValue(field, raw, keptValue);
   }
 
   assertFieldValuesWithinTotal(fieldValues);

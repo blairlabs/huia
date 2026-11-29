@@ -73,9 +73,8 @@ import {
 import { MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
   answerHasValue,
+  keptSelectAnswer,
   participantAnswersSchema,
-  selectOptionId,
-  storedAnswerValue,
 } from "@/shared/participant-answers";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zid, zodToConvex } from "convex-helpers/server/zod4";
@@ -107,6 +106,7 @@ import {
 import {
   answerCountDeltasFromValues,
   applyFieldAnswerCountDeltas,
+  type FieldAnswerDelta,
   decrementFieldAnswerCountsFromValues,
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
@@ -647,12 +647,11 @@ export const importByRegistrationId = bulkMemberMutation({
           const field = fieldsById.get(fieldId);
 
           if (!field) throw new ConvexError("Field not found");
-          assertParticipantAnswer(field, raw, { archived: !isActiveParticipantField(field) });
-          fieldValues[field._id] = {
-            labelSnapshot: field.label,
-            typeSnapshot: field.type,
-            value: storedAnswerValue(raw),
-          };
+          assertParticipantAnswer(field, raw, {
+            archived: !isActiveParticipantField(field),
+            keptOption: keptSelectAnswer(reg.fieldValues[field._id]?.value),
+          });
+          fieldValues[field._id] = answerFieldValue(field, raw, reg.fieldValues[field._id]);
         }
 
         assertFieldValuesWithinTotal(fieldValues);
@@ -710,7 +709,7 @@ export const importBatch = bulkMemberMutation({
     const enforceUniqueEmails = !event.allowMultipleRegistrationsPerEmail;
     const importedEmails = new Set<string>();
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
-    const fieldDeltas = new Map<Id<"participantFields">, number>();
+    const fieldDeltas = new Map<Id<"participantFields">, FieldAnswerDelta>();
 
     const successfulCandidates: {
       name: string;
@@ -752,9 +751,9 @@ export const importBatch = bulkMemberMutation({
             if (!Object.hasOwn(row.answers, field._id)) continue;
             const raw = row.answers[field._id];
             assertParticipantAnswer(field, raw, {
-              keptOptionId: selectOptionId(reg.fieldValues[field._id]?.value),
+              keptOption: keptSelectAnswer(reg.fieldValues[field._id]?.value),
             });
-            fieldValues[field._id] = answerFieldValue(field, raw);
+            fieldValues[field._id] = answerFieldValue(field, raw, reg.fieldValues[field._id]);
           }
         }
 
@@ -992,10 +991,10 @@ export const update = zMemberMutation({
 
       assertParticipantAnswer(field, raw, {
         archived: isArchived,
-        keptOptionId: selectOptionId(reg.fieldValues[field._id]?.value),
+        keptOption: keptSelectAnswer(reg.fieldValues[field._id]?.value),
       });
 
-      fieldValues[field._id] = answerFieldValue(field, raw);
+      fieldValues[field._id] = answerFieldValue(field, raw, reg.fieldValues[field._id]);
     }
 
     assertFieldValuesWithinTotal(fieldValues);
@@ -1293,11 +1292,19 @@ async function registrationsForTickets(ctx: QueryCtx, tickets: Doc<"tickets">[])
 }
 
 function mergeFieldDeltas(
-  target: Map<Id<"participantFields">, number>,
-  source: Map<Id<"participantFields">, number>,
+  target: Map<Id<"participantFields">, FieldAnswerDelta>,
+  source: Map<Id<"participantFields">, FieldAnswerDelta>,
 ) {
   for (const [fieldId, delta] of source) {
-    target.set(fieldId, (target.get(fieldId) ?? 0) + delta);
+    const current = target.get(fieldId) ?? { count: 0, options: new Map<string, number>() };
+
+    current.count += delta.count;
+
+    for (const [optionId, amount] of delta.options) {
+      current.options.set(optionId, (current.options.get(optionId) ?? 0) + amount);
+    }
+
+    target.set(fieldId, current);
   }
 }
 

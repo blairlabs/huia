@@ -2,7 +2,6 @@ import { z } from "zod";
 import { personEmailSchema, personNameSchema } from "@/shared/person";
 import {
   participantAnswersSchema,
-  selectOptionId,
   validateParticipantAnswers,
   type ParticipantAnswerValue,
 } from "@/shared/participant-answers";
@@ -20,11 +19,7 @@ export function participantSchema(
       answers: participantAnswersSchema,
     })
     .superRefine((value, ctx) => {
-      const keptOptionIds = Object.fromEntries(
-        fields.map((field) => [field._id, selectOptionId(storedAnswers[field._id])]),
-      );
-
-      validateParticipantAnswers(value.answers, fields, ctx, { keptOptionIds });
+      validateParticipantAnswers(value.answers, fields, ctx, { keptAnswers: storedAnswers });
     });
 }
 

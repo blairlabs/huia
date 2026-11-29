@@ -84,7 +84,7 @@ function answerValue(
   if (field.type === "select") {
     const label = raw.trim();
 
-    if (label === "") return "";
+    if (label === "") return null;
 
     const option = field.options?.find((candidate) => candidate.label === label);
 

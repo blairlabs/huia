@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
-import { eventCoverPattern } from "@/features/organisation/event-cover-pattern";
+import {
+  EVENT_COVER_HEIGHT,
+  EVENT_COVER_WIDTH,
+  eventCoverPattern,
+} from "@/features/organisation/event-cover-pattern";
 
 const EVENT_IDS = Array.from({ length: 40 }, (_, index) => `event_${index}7xk2m9`);
 
@@ -30,6 +34,15 @@ describe("eventCoverPattern", () => {
 
   it("keeps an achromatic accent neutral", () => {
     expect(eventCoverPattern("jx7f2m9xq1", "#000000").stroke).toMatch(/^oklch\(0\.62 0\.000 /u);
+  });
+
+  it("tiles the cover exactly, leaving no partial tile on any edge", () => {
+    const tiles = EVENT_IDS.map((id) => eventCoverPattern(id, "#0e7490"));
+
+    for (const { family, tileWidth, tileHeight } of tiles) {
+      expect({ family, width: EVENT_COVER_WIDTH % tileWidth }).toEqual({ family, width: 0 });
+      expect({ family, height: EVENT_COVER_HEIGHT % tileHeight }).toEqual({ family, height: 0 });
+    }
   });
 
   it("keeps the stroke subtle in every case", () => {

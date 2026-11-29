@@ -43,12 +43,17 @@ export function optionLabelKey(label: string) {
   return label.trim().toLowerCase();
 }
 
+export const participantFieldOptionInputSchema = z.object({
+  id: z.string().min(1),
+  label: z.string(),
+});
+
 export const participantFieldOptionsSchema = z
-  .array(participantFieldOptionSchema)
+  .array(participantFieldOptionInputSchema)
   .transform((options) =>
     options
-      .map((option) => ({ ...option, label: option.label.trim() }))
-      .filter((option) => option.removedAt !== undefined || option.label !== ""),
+      .map((option) => ({ id: option.id, label: option.label.trim() }))
+      .filter((option) => option.label !== ""),
   )
   .pipe(
     z
@@ -61,7 +66,6 @@ export const participantFieldOptionsSchema = z
               PARTICIPANT_FIELD_OPTION_MAX_CHARS,
               `Participant field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters.`,
             ),
-          removedAt: z.number().optional(),
         }),
       )
       .refine(
@@ -69,17 +73,33 @@ export const participantFieldOptionsSchema = z
         "Participant field options must have unique ids",
       )
       .refine(
-        (options) => activeParticipantFieldOptions(options).length <= MAX_PARTICIPANT_FIELD_OPTIONS,
+        (options) => options.length <= MAX_PARTICIPANT_FIELD_OPTIONS,
         `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`,
       )
       .refine(
         (options) =>
-          new Set(
-            activeParticipantFieldOptions(options).map((option) => optionLabelKey(option.label)),
-          ).size === activeParticipantFieldOptions(options).length,
+          new Set(options.map((option) => optionLabelKey(option.label))).size === options.length,
         "Participant field options must have different labels",
       ),
   );
+
+export function participantFieldOptionsError(options: ParticipantFieldOption[]): string | null {
+  const active = activeParticipantFieldOptions(options);
+
+  if (new Set(options.map((option) => option.id)).size !== options.length) {
+    return "Participant field options must have unique ids";
+  }
+
+  if (new Set(active.map((option) => optionLabelKey(option.label))).size !== active.length) {
+    return "Participant field options must have different labels";
+  }
+
+  if (active.length > MAX_PARTICIPANT_FIELD_OPTIONS) {
+    return `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`;
+  }
+
+  return null;
+}
 
 export const SELECT_OPTIONS_REQUIRED_MESSAGE = "Add at least one option";
 

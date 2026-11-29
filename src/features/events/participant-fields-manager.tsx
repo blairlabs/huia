@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -26,6 +26,7 @@ import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import {
   activeParticipantFieldOptions,
+  type ParticipantFieldOption,
   type ParticipantFieldType,
 } from "@/shared/participant-fields";
 import {
@@ -302,6 +303,7 @@ function FieldFormDialog({
   errorLabel,
   requireDirty,
   defaultValues,
+  onOpenValues,
   onSubmit,
   fieldFormProps,
 }: {
@@ -312,10 +314,19 @@ function FieldFormDialog({
   errorLabel: string;
   requireDirty?: boolean;
   defaultValues: () => ParticipantFieldFormValues;
+  onOpenValues?: (values: ParticipantFieldFormValues) => void;
   onSubmit: (parsed: z.output<typeof participantFieldFormSchema>) => Promise<void>;
   fieldFormProps: ComponentProps<typeof ParticipantFieldFormFields>;
 }) {
   const [open, setOpen] = useState(false);
+
+  function readDefaultValues() {
+    const values = defaultValues();
+
+    onOpenValues?.(values);
+
+    return values;
+  }
 
   return (
     <FormDialog<ParticipantFieldFormValues>
@@ -329,7 +340,7 @@ function FieldFormDialog({
       requireDirty={requireDirty}
       requireNonEmpty={["label"]}
       defaultValues={defaultValues()}
-      getDefaultValues={defaultValues}
+      getDefaultValues={readDefaultValues}
       validators={{ onSubmit: participantFieldFormSchema }}
       onSubmit={async ({ value }) => await onSubmit(participantFieldFormSchema.parse(value))}
     >
@@ -341,6 +352,11 @@ function FieldFormDialog({
 function EditFieldDialog({ field }: { field: ParticipantField }) {
   const update = useMutation(api.participantFields.update);
 
+  const opened = useRef<{ options: ParticipantFieldOption[]; revision: number }>({
+    options: activeParticipantFieldOptions(field.options),
+    revision: field.optionsRevision ?? 0,
+  });
+
   return (
     <FieldFormDialog
       trigger={<EditRowButton label="Edit field" />}
@@ -350,8 +366,14 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
       errorLabel="Could not update field"
       requireDirty
       defaultValues={() => participantFieldFormValues(field)}
+      onOpenValues={() => {
+        opened.current = {
+          options: activeParticipantFieldOptions(field.options),
+          revision: field.optionsRevision ?? 0,
+        };
+      }}
       onSubmit={async (parsed) => {
-        const saved = activeParticipantFieldOptions(field.options);
+        const { options: saved, revision } = opened.current;
         const next = parsed.options ?? [];
 
         const optionsChanged =
@@ -368,7 +390,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
           required: parsed.required,
           filledBy: parsed.filledBy,
           options: optionsChanged ? next : undefined,
-          optionsRevision: optionsChanged ? (field.optionsRevision ?? 0) : undefined,
+          optionsRevision: optionsChanged ? revision : undefined,
         });
       }}
       fieldFormProps={{

@@ -462,6 +462,103 @@ test("a removed option cannot answer a new registration", async () => {
   ).rejects.toThrow("is not one of the Size options");
 });
 
+test("re-adding a removed label keeps the answers on the option", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  const fieldId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Size",
+    type: "select",
+    required: false,
+    options: SHIRT_OPTIONS.slice(0, 2),
+  });
+
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [fieldId]: shirt("s") },
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [{ id: "m", label: "M" }],
+    optionsRevision: 0,
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [
+      { id: "m", label: "M" },
+      { id: "fresh", label: "S" },
+    ],
+    optionsRevision: 1,
+  });
+
+  const fields = await asAdmin.query(api.participantFields.listForEvent, { eventId: event._id });
+
+  expect(fields.find((field) => field._id === fieldId)?.options).toEqual([
+    { id: "m", label: "M" },
+    { id: "s", label: "S" },
+  ]);
+
+  expect(await asAdmin.query(api.participantFields.optionUsage, { fieldId })).toEqual({ s: 1 });
+});
+
+function smuggledOption(id: string, label: string, removedAt: number) {
+  return { id, label, removedAt };
+}
+
+test("a removedAt sent by a client is refused outright", async () => {
+  const { event, asAdmin } = await setUpEventWithFields();
+
+  await expect(
+    asAdmin.mutation(api.participantFields.create, {
+      eventId: event._id,
+      label: "Size",
+      type: "select",
+      required: false,
+      options: [
+        smuggledOption("s", "Small", Date.now()),
+        smuggledOption("s2", "Small", Date.now()),
+      ],
+    }),
+  ).rejects.toThrow("removedAt");
+});
+
+test("a paid checkout retry still passes after its option is removed", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  const { t, event, asAdmin, selectId } = await setUpEventWithFields({ ticketPriceCents: 2_500 });
+  const submissionKey = nextSubmissionKey();
+
+  const prepared = await prepareVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [selectId]: shirt("s") },
+    submissionKey,
+  });
+
+  expect(prepared.kind).toBe("paid");
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId: selectId,
+    options: [{ id: "m", label: "M" }],
+    optionsRevision: 0,
+  });
+
+  const retried = await prepareVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [selectId]: shirt("s") },
+    submissionKey,
+  });
+
+  expect(retried.kind).toBe("paid");
+  vi.unstubAllEnvs();
+});
+
 test("a stale options revision is refused", async () => {
   const { event, asAdmin } = await setUpEventWithFields();
 

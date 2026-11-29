@@ -12,6 +12,8 @@ import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/l
 import {
   OPTIONS_CHANGED_MESSAGE,
   SELECT_OPTIONS_REQUIRED_MESSAGE,
+  optionLabelKey,
+  participantFieldOptionsError,
   createParticipantFieldArgs,
   selectOptionsMissing,
   updateParticipantFieldArgs,
@@ -219,6 +221,9 @@ export const update = zMemberMutation({
       }
 
       const next = mergeOptions(field, options);
+      const optionsError = participantFieldOptionsError(next);
+
+      if (optionsError) throw validationError(["options"], optionsError);
 
       patch.options = next;
       patch.optionsRevision = (field.optionsRevision ?? 0) + 1;
@@ -235,6 +240,7 @@ export const update = zMemberMutation({
         fieldId,
         paginationOpts: { numItems: RELABEL_BATCH, cursor: null },
         attempt: 0,
+        optionIds: changedOptionIds(field.options, patch.options),
       });
     }
   },
@@ -246,25 +252,45 @@ function mergeOptions(
 ) {
   const current = field.options ?? [];
   const counts = field.optionAnswerCounts ?? {};
+  const tombstones = current.filter((option) => option.removedAt !== undefined);
+  const reusable = [...tombstones];
+  const kept: NonNullable<Doc<"participantFields">["options"]> = [];
 
-  const kept = options.map((option) => {
-    const existing = current.find((candidate) => candidate.id === option.id);
+  for (const option of options) {
+    if (tombstones.some((tombstone) => tombstone.id === option.id)) continue;
 
-    return existing?.removedAt === undefined
-      ? { id: option.id, label: option.label }
-      : { id: option.id, label: option.label, removedAt: existing.removedAt };
-  });
+    const restored = reusable.find(
+      (tombstone) => optionLabelKey(tombstone.label) === optionLabelKey(option.label),
+    );
+
+    if (restored) {
+      reusable.splice(reusable.indexOf(restored), 1);
+      kept.push({ id: restored.id, label: option.label });
+
+      continue;
+    }
+
+    kept.push({ id: option.id, label: option.label });
+  }
 
   const answered = current
-    .filter(
-      (option) => option.removedAt === undefined && !kept.some((next) => next.id === option.id),
-    )
+    .filter((option) => option.removedAt === undefined)
+    .filter((option) => !kept.some((next) => next.id === option.id))
     .filter((option) => (counts[option.id] ?? 0) > 0)
     .map((option) => ({ id: option.id, label: option.label, removedAt: Date.now() }));
 
-  const tombstones = current.filter((option) => option.removedAt !== undefined);
+  return [...kept, ...reusable, ...answered];
+}
 
-  return [...kept, ...tombstones, ...answered];
+function changedOptionIds(
+  before: Doc<"participantFields">["options"],
+  after: Doc<"participantFields">["options"],
+) {
+  const previous = new Map((before ?? []).map((option) => [option.id, option.label]));
+
+  return (after ?? [])
+    .filter((option) => previous.has(option.id) && previous.get(option.id) !== option.label)
+    .map((option) => option.id);
 }
 
 function optionLabelsChanged(
@@ -288,9 +314,10 @@ export const relabelAnswers = internalMutation({
     fieldId: v.id("participantFields"),
     paginationOpts: paginationOptsValidator,
     attempt: v.number(),
+    optionIds: v.array(v.string()),
   },
   returns: v.null(),
-  handler: async (ctx, { fieldId, paginationOpts, attempt }) => {
+  handler: async (ctx, { fieldId, paginationOpts, attempt, optionIds }) => {
     const field = await ctx.db.get("participantFields", fieldId);
 
     if (!field) return null;
@@ -334,6 +361,7 @@ export const relabelAnswers = internalMutation({
           fieldId,
           paginationOpts: { numItems: RELABEL_BATCH, cursor: page.continueCursor },
           attempt: 0,
+          optionIds,
         });
       }
     } catch (error) {
@@ -342,12 +370,13 @@ export const relabelAnswers = internalMutation({
           fieldId,
           paginationOpts,
           attempt: attempt + 1,
+          optionIds,
         });
 
         return null;
       }
 
-      console.error("Relabel sweep gave up on a page", fieldId, paginationOpts.cursor, error);
+      console.error("Relabel sweep gave up", fieldId, optionIds, paginationOpts.cursor, error);
     }
 
     return null;

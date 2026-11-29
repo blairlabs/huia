@@ -44,6 +44,7 @@ export async function validateAndBuildFieldValues(
   ctx: MutationCtx,
   event: Doc<"events">,
   answers: Record<string, ParticipantAnswerInput>,
+  keptValues: FieldValues = {},
 ): Promise<FieldValues> {
   const fields = await listActiveParticipantFields(ctx, event._id);
 
@@ -56,6 +57,7 @@ export async function validateAndBuildFieldValues(
   return buildFieldValuesFromFields(
     fields.filter((field) => field.filledBy !== "admin"),
     answers,
+    keptValues,
   );
 }
 

@@ -82,10 +82,11 @@ async function seedOriginal(t: TestApp) {
       options: [
         { id: "s", label: "S" },
         { id: "m", label: "M" },
-        { id: "l", label: "L" },
+        { id: "xs", label: "XS", removedAt: Date.now() },
       ],
       order: 0,
       answerCount: 7,
+      optionAnswerCounts: { s: 4, xs: 3 },
       updatedAt: Date.now(),
     });
 
@@ -278,6 +279,10 @@ test("duplicating an event copies its reusable setup into a fresh draft", async 
   expect(children.fields.map((field) => field.key).toSorted((a, b) => a.localeCompare(b))).toEqual([
     "dietary-needs",
     "shirt-size",
+  ]);
+  expect(children.fields.find((field) => field.key === "shirt-size")?.options).toEqual([
+    { id: "s", label: "S" },
+    { id: "m", label: "M" },
   ]);
   expect(children.fields.every((field) => field.answerCount === 0)).toBe(true);
 

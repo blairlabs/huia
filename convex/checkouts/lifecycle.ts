@@ -160,6 +160,7 @@ type CheckoutDraft = {
   email: string;
   fieldValues: FieldValues;
   submissionKey: string;
+  attempts: Doc<"checkoutSessions">[];
 };
 
 type CheckoutPrice = {
@@ -198,9 +199,16 @@ async function loadCheckoutDraft(
     email: args.attendeeEmail,
   });
 
-  const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
+  const attempts = await loadAttemptsForSubmission(ctx, event._id, submissionKey);
 
-  return { event, name, email, fieldValues, submissionKey };
+  const fieldValues = await validateAndBuildFieldValues(
+    ctx,
+    event,
+    args.answers,
+    attempts[0]?.fieldValues ?? {},
+  );
+
+  return { event, name, email, fieldValues, submissionKey, attempts };
 }
 
 async function loadAttemptsForSubmission(
@@ -579,7 +587,7 @@ export const prepare = internalMutation({
     const now = Date.now();
 
     const [forSubmission, org] = await Promise.all([
-      loadAttemptsForSubmission(ctx, draft.event._id, submissionKey),
+      Promise.resolve(draft.attempts),
       ctx.db.get("organizations", draft.event.orgId),
     ]);
 

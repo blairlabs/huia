@@ -24,6 +24,7 @@ import {
 } from "@/convex/notifications/notificationTriggers";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { listParticipantFields } from "@/convex/lib/participantFields";
+import { activeParticipantFieldOptions } from "@/shared/participant-fields";
 import { uniqueSlug } from "@/convex/lib/slug";
 import {
   createCheckInSessionId,
@@ -198,8 +199,10 @@ export const duplicate = zMemberMutation({
       await ctx.db.insert("participantFields", {
         ...withoutSystemFields(field),
         eventId: duplicatedEventId,
+        options: field.options ? activeParticipantFieldOptions(field.options) : undefined,
         answerCount: 0,
         optionAnswerCounts: {},
+        optionsRevision: 0,
         updatedAt: now,
       });
     }

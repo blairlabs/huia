@@ -72,7 +72,13 @@ function EventCard({
 }) {
   return (
     <Card className="h-full overflow-hidden transition-shadow hover:shadow-md">
-      <Link to="/events/$event" params={{ event: event.slug }} className="block">
+      <Link
+        to="/events/$event"
+        params={{ event: event.slug }}
+        className="block"
+        aria-hidden
+        tabIndex={-1}
+      >
         <div className="aspect-[16/9] bg-muted">
           {event.imageUrl ? (
             <img

@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
   eventScheduleError,
   formatEventSchedule,
@@ -6,8 +6,12 @@ import {
 } from "@/shared/event-schedule";
 
 function when(schedule: EventSchedule, currentYear?: number) {
-  return formatEventSchedule(schedule, currentYear)?.replaceAll(/\s/gu, " ") ?? null;
+  return formatEventSchedule(schedule, currentYear);
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const NOV_18 = Date.UTC(2026, 10, 18);
 const NOV_19 = Date.UTC(2026, 10, 19);
@@ -89,4 +93,24 @@ test("an end time can be earlier than the start time only on a later day", () =>
       "endTime",
     ),
   ).toBeUndefined();
+});
+
+test("a date range keeps one space either side of the dash whatever ICU formats it", () => {
+  vi.spyOn(Intl.DateTimeFormat.prototype, "formatRangeToParts").mockReturnValue([
+    { type: "weekday", value: "Wednesday", source: "startRange" },
+    { type: "literal", value: ", ", source: "startRange" },
+    { type: "day", value: "18", source: "startRange" },
+    { type: "literal", value: "\u2009\u2013\u2009", source: "shared" },
+    { type: "weekday", value: "Friday", source: "endRange" },
+    { type: "literal", value: ", ", source: "endRange" },
+    { type: "day", value: "20", source: "endRange" },
+    { type: "literal", value: "\u2009", source: "shared" },
+    { type: "month", value: "November", source: "shared" },
+    { type: "literal", value: "\u2009", source: "shared" },
+    { type: "year", value: "2026", source: "shared" },
+  ]);
+
+  expect(when({ startDate: NOV_18, endDate: NOV_20 }, 2026)).toBe(
+    "Wednesday, 18 \u2013 Friday, 20 November",
+  );
 });

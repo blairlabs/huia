@@ -15,7 +15,7 @@ import { Stack } from "@/components/layout";
 import { SortableDragHandle } from "@/components/sortable-drag-handle";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { InputPrimitive } from "@/components/ui/input";
 import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import { cn } from "@/lib/utils";
 import {
@@ -72,9 +72,8 @@ function OptionRow({
           onMove(delta);
         }}
       />
-      <Input
+      <InputPrimitive
         ref={inputRef}
-        unstyled
         value={option.text}
         onChange={(event) => onChange(event.target.value)}
         onBlur={onBlur}
@@ -86,7 +85,7 @@ function OptionRow({
         }}
         aria-label={`Option ${index + 1}`}
         placeholder={`Option ${index + 1}`}
-        className="h-8 min-w-0 flex-1 px-1 text-sm"
+        className="h-8 min-w-0 flex-1 bg-transparent px-1 text-sm text-foreground outline-none placeholder:text-muted-foreground/72"
       />
       <Button
         variant="ghost"

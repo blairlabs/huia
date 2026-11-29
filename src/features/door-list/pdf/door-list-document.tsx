@@ -13,6 +13,7 @@ import {
   wrapDoorListCellText,
 } from "@/shared/door-list";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
+import type { ParticipantFieldOption } from "@/shared/participant-fields";
 
 export type DoorListPdfSession = {
   id: string;
@@ -22,7 +23,7 @@ export type DoorListPdfSession = {
 export type DoorListPdfField = {
   _id: Id<"participantFields">;
   label: string;
-  options?: { id: string; label: string }[];
+  options?: ParticipantFieldOption[];
 };
 
 export type DoorListPdfParticipant = {

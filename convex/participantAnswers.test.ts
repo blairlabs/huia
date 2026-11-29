@@ -21,6 +21,7 @@ import {
   PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS,
   PERSON_NAME_MAX_CHARS,
 } from "@/shared/limits";
+import { OPTIONS_CHANGED_MESSAGE } from "@/shared/participant-fields";
 import {
   PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
   participantAnswersSchema,
@@ -153,7 +154,11 @@ test("select options can change once a Registration has answered the field", asy
     { id: "m", label: "Medium" },
   ];
 
-  await asAdmin.mutation(api.participantFields.update, { fieldId, options: renamed });
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: renamed,
+    optionsRevision: 0,
+  });
   await t.finishAllScheduledFunctions(() => {});
 
   const reg = await t.run(async (ctx) => {
@@ -171,13 +176,24 @@ test("select options can change once a Registration has answered the field", asy
 
   const grown = [...renamed, { id: "l", label: "Large" }];
 
-  await asAdmin.mutation(api.participantFields.update, { fieldId, options: grown });
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: grown,
+    optionsRevision: 1,
+  });
 
-  await asAdmin.mutation(api.participantFields.update, { fieldId, options: renamed.slice(1) });
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: renamed.slice(1),
+    optionsRevision: 2,
+  });
 
   const fields = await asAdmin.query(api.participantFields.listForEvent, { eventId: event._id });
 
-  expect(fields.find((field) => field._id === fieldId)?.options).toEqual(renamed.slice(1));
+  const savedOptions = fields.find((field) => field._id === fieldId)?.options ?? [];
+
+  expect(savedOptions.filter((option) => option.removedAt === undefined)).toEqual(renamed.slice(1));
+  expect(savedOptions.find((option) => option.id === "s")?.removedAt).toBeTruthy();
 
   const afterRemoval = await t.run(async (ctx) => {
     const [only] = await ctx.db
@@ -226,6 +242,7 @@ test("option usage counts answers per option and survives removing one", async (
   await asAdmin.mutation(api.participantFields.update, {
     fieldId,
     options: SHIRT_OPTIONS.slice(1),
+    optionsRevision: 0,
   });
 
   expect(await asAdmin.query(api.participantFields.optionUsage, { fieldId })).toEqual({
@@ -262,6 +279,7 @@ test("a blank select cell imports, and re-importing a removed option's label kee
   await asAdmin.mutation(api.participantFields.update, {
     fieldId,
     options: [{ id: "m", label: "M" }],
+    optionsRevision: 0,
   });
 
   const roundTrip = await asAdmin.mutation(api.registrations.importByRegistrationId, {
@@ -333,6 +351,7 @@ test("a rename reaches an answer held by a paid checkout when it completes", asy
       { id: "s", label: "Small" },
       { id: "m", label: "M" },
     ],
+    optionsRevision: 0,
   });
 
   await t.mutation(internal.checkouts.lifecycle.attachSession, {
@@ -358,6 +377,102 @@ test("a rename reaches an answer held by a paid checkout when it completes", asy
   expect(registration.fieldValues[selectId]?.value).toEqual({ optionId: "s", label: "Small" });
   expect(registration.searchText).toContain("Small");
   vi.unstubAllEnvs();
+});
+
+test("a removed option keeps the label it was renamed to before the sweep ran", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  const fieldId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Size",
+    type: "select",
+    required: false,
+    options: SHIRT_OPTIONS.slice(0, 2),
+  });
+
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [fieldId]: shirt("s") },
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [
+      { id: "s", label: "Small" },
+      { id: "m", label: "M" },
+    ],
+    optionsRevision: 0,
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [{ id: "m", label: "M" }],
+    optionsRevision: 1,
+  });
+
+  await t.finishAllScheduledFunctions(() => {});
+
+  const reg = await t.run(async (ctx) => {
+    const [only] = await ctx.db
+      .query("registrations")
+      .withIndex("by_event_and_email", (q) =>
+        q.eq("eventId", event._id).eq("attendeeEmail", "ana@example.com"),
+      )
+      .take(1);
+
+    return only;
+  });
+
+  expect(reg.fieldValues[fieldId]?.value).toEqual({ optionId: "s", label: "Small" });
+});
+
+test("a stale options revision is refused", async () => {
+  const { event, asAdmin } = await setUpEventWithFields();
+
+  const fieldId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Size",
+    type: "select",
+    required: false,
+    options: SHIRT_OPTIONS.slice(0, 2),
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: SHIRT_OPTIONS,
+    optionsRevision: 0,
+  });
+
+  await expect(
+    asAdmin.mutation(api.participantFields.update, {
+      fieldId,
+      options: [{ id: "s", label: "Small" }],
+      optionsRevision: 0,
+    }),
+  ).rejects.toThrow(OPTIONS_CHANGED_MESSAGE);
+
+  const field = await asAdmin.query(api.participantFields.listForEvent, { eventId: event._id });
+
+  expect(field.find((candidate) => candidate._id === fieldId)?.options).toEqual(SHIRT_OPTIONS);
+});
+
+test("option labels must be different", async () => {
+  const { event, asAdmin } = await setUpEventWithFields();
+
+  await expect(
+    asAdmin.mutation(api.participantFields.create, {
+      eventId: event._id,
+      label: "Size",
+      type: "select",
+      required: false,
+      options: [
+        { id: "s", label: "Small" },
+        { id: "s2", label: " small " },
+      ],
+    }),
+  ).rejects.toThrow("Participant field options must have different labels");
 });
 
 test("a select Participant Field needs at least one option", async () => {
@@ -450,6 +565,7 @@ test("select options can change while a paid checkout holds an answer", async ()
       { id: "m", label: "M" },
       { id: "l", label: "L" },
     ],
+    optionsRevision: 0,
   });
   vi.unstubAllEnvs();
 });

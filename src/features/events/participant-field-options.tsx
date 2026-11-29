@@ -106,9 +106,11 @@ function OptionRow({
 export function ParticipantFieldOptionsField({
   id,
   fieldId,
+  savedOptions,
 }: {
   id: string;
   fieldId?: Id<"participantFields">;
+  savedOptions?: readonly ParticipantFieldOptionDraft[];
 }) {
   const field = useFieldContext<ParticipantFieldOptionDraft[]>();
   const options = field.state.value;
@@ -149,6 +151,32 @@ export function ParticipantFieldOptionsField({
     }
 
     removeOption(option);
+  }
+
+  function changeText(option: ParticipantFieldOptionDraft, text: string) {
+    update(
+      options.map((current) => (current.id === option.id ? { id: current.id, text } : current)),
+    );
+  }
+
+  function restoreOrRemove(option: ParticipantFieldOptionDraft) {
+    if (option.text.trim() !== "") {
+      field.handleBlur();
+
+      return;
+    }
+
+    const saved = savedOptions?.find((candidate) => candidate.id === option.id);
+
+    if (!saved) {
+      removeOption(option);
+      setAnnouncement("Blank option removed");
+
+      return;
+    }
+
+    changeText(option, saved.text);
+    requestRemove(option);
   }
 
   function moveOption(from: number, to: number) {
@@ -212,16 +240,10 @@ export function ParticipantFieldOptionsField({
                         element.focus();
                       }
                     }}
-                    onChange={(text) =>
-                      update(
-                        options.map((current) =>
-                          current.id === option.id ? { id: current.id, text } : current,
-                        ),
-                      )
-                    }
+                    onChange={(text) => changeText(option, text)}
                     onRemove={() => requestRemove(option)}
                     onMove={(delta) => moveOption(index, index + delta)}
-                    onBlur={field.handleBlur}
+                    onBlur={() => restoreOrRemove(option)}
                   />
                 ))}
               </fieldset>

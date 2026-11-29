@@ -3,6 +3,7 @@ import {
   type ParticipantFieldOption,
   type ParticipantFieldType,
   SELECT_OPTIONS_REQUIRED_MESSAGE,
+  activeParticipantFieldOptions,
   participantFieldLabelSchema,
   participantFieldOptionsSchema,
   participantFieldTypeSchema,
@@ -33,7 +34,7 @@ export function participantFieldFormValues(field: {
     type: field.type,
     required: field.required,
     filledBy: field.filledBy ?? "participant",
-    options: (field.options ?? []).map((option) => ({
+    options: activeParticipantFieldOptions(field.options).map((option) => ({
       id: option.id,
       text: option.label,
     })),

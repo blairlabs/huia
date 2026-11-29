@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useAppFormContext } from "@/components/forms/form";
 import { useFieldContext } from "@/components/forms/form-context";
 import { isSelectAnswer, type ParticipantAnswerInput } from "@/shared/participant-answers";
+import { activeParticipantFieldOptions } from "@/shared/participant-fields";
 import type { ParticipantFormValues } from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 
@@ -62,7 +63,7 @@ function SelectAnswerField({
   participantField: ParticipantField;
   id: string;
 }) {
-  const options = participantField.options ?? [];
+  const options = activeParticipantFieldOptions(participantField.options);
   const state = useFieldContext<ParticipantAnswerInput>();
   const answer = isSelectAnswer(state.state.value) ? state.state.value : undefined;
   const removed = answer && !options.some((option) => option.id === answer.optionId);

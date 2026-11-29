@@ -38,6 +38,7 @@ import { Stack } from "@/components/layout";
 import { IconText } from "@/components/icon-text";
 import { Text } from "@/components/text";
 import { useCsvImport } from "@/components/csv-import/use-csv-import";
+import { activeParticipantFieldOptions, optionLabelKey } from "@/shared/participant-fields";
 import type { ParticipantField } from "@/features/participants/participant-types";
 import type { ParticipantAnswerInput } from "@/shared/participant-answers";
 import { PhoneCountryPicker } from "@/components/ui/phone-input";
@@ -86,7 +87,9 @@ function answerValue(
 
     if (label === "") return null;
 
-    const option = field.options?.find((candidate) => candidate.label === label);
+    const option = activeParticipantFieldOptions(field.options).find(
+      (candidate) => optionLabelKey(candidate.label) === optionLabelKey(label),
+    );
 
     return option ? { optionId: option.id, label: option.label } : { optionId: "", label };
   }

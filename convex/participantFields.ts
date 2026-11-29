@@ -10,6 +10,7 @@ import { getEventWithMembership, requireEventEditable } from "@/convex/lib/event
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
+  OPTIONS_CHANGED_MESSAGE,
   SELECT_OPTIONS_REQUIRED_MESSAGE,
   createParticipantFieldArgs,
   selectOptionsMissing,
@@ -209,7 +210,19 @@ export const update = zMemberMutation({
       throw new ConvexError("Cannot change field type after answers exist");
     }
 
-    const patch = { ...rest, updatedAt: Date.now() } satisfies Partial<Doc<"participantFields">>;
+    const { options, optionsRevision, ...fields } = rest;
+    const patch: Partial<Doc<"participantFields">> = { ...fields, updatedAt: Date.now() };
+
+    if (options) {
+      if (optionsRevision !== (field.optionsRevision ?? 0)) {
+        throw new ConvexError(OPTIONS_CHANGED_MESSAGE);
+      }
+
+      const next = mergeOptions(field, options);
+
+      patch.options = next;
+      patch.optionsRevision = (field.optionsRevision ?? 0) + 1;
+    }
 
     await ctx.db.patch("participantFields", fieldId, patch);
 
@@ -221,10 +234,38 @@ export const update = zMemberMutation({
       await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
         fieldId,
         paginationOpts: { numItems: RELABEL_BATCH, cursor: null },
+        attempt: 0,
       });
     }
   },
 });
+
+function mergeOptions(
+  field: Doc<"participantFields">,
+  options: Doc<"participantFields">["options"] = [],
+) {
+  const current = field.options ?? [];
+  const counts = field.optionAnswerCounts ?? {};
+
+  const kept = options.map((option) => {
+    const existing = current.find((candidate) => candidate.id === option.id);
+
+    return existing?.removedAt === undefined
+      ? { id: option.id, label: option.label }
+      : { id: option.id, label: option.label, removedAt: existing.removedAt };
+  });
+
+  const answered = current
+    .filter(
+      (option) => option.removedAt === undefined && !kept.some((next) => next.id === option.id),
+    )
+    .filter((option) => (counts[option.id] ?? 0) > 0)
+    .map((option) => ({ id: option.id, label: option.label, removedAt: Date.now() }));
+
+  const tombstones = current.filter((option) => option.removedAt !== undefined);
+
+  return [...kept, ...tombstones, ...answered];
+}
 
 function optionLabelsChanged(
   before: Doc<"participantFields">["options"],
@@ -239,55 +280,70 @@ function optionLabelsChanged(
 
 const RELABEL_BATCH = 100;
 
+const RELABEL_RETRY_MS = 5_000;
+const RELABEL_MAX_ATTEMPTS = 5;
+
 export const relabelAnswers = internalMutation({
   args: {
     fieldId: v.id("participantFields"),
     paginationOpts: paginationOptsValidator,
+    attempt: v.number(),
   },
   returns: v.null(),
-  handler: async (ctx, { fieldId, paginationOpts }) => {
+  handler: async (ctx, { fieldId, paginationOpts, attempt }) => {
     const field = await ctx.db.get("participantFields", fieldId);
 
     if (!field) return null;
 
-    const page = await ctx.db
-      .query("registrations")
-      .withIndex("by_event", (q) => q.eq("eventId", field.eventId))
-      .paginate(paginationOpts);
+    try {
+      const page = await ctx.db
+        .query("registrations")
+        .withIndex("by_event", (q) => q.eq("eventId", field.eventId))
+        .paginate(paginationOpts);
 
-    await Promise.all(
-      page.page.flatMap((registration) => {
-        const answer = registration.fieldValues[fieldId]?.value;
+      await Promise.all(
+        page.page.flatMap((registration) => {
+          const answer = registration.fieldValues[fieldId]?.value;
 
-        if (!isSelectAnswer(answer)) return [];
+          if (!isSelectAnswer(answer)) return [];
 
-        const label = selectAnswerLabel(field.options, answer);
+          const label = selectAnswerLabel(field.options, answer);
 
-        if (label === answer.label) return [];
+          if (label === answer.label) return [];
 
-        const fieldValues = {
-          ...registration.fieldValues,
-          [fieldId]: { ...registration.fieldValues[fieldId], value: { ...answer, label } },
-        };
+          const fieldValues = {
+            ...registration.fieldValues,
+            [fieldId]: { ...registration.fieldValues[fieldId], value: { ...answer, label } },
+          };
 
-        return [
-          ctx.db.patch("registrations", registration._id, {
-            fieldValues,
-            ...personIndexFields(
-              registration.attendeeName,
-              registration.attendeeEmail,
-              fieldValuesSearchText(fieldValues),
-            ),
-          }),
-        ];
-      }),
-    );
+          return [
+            ctx.db.patch("registrations", registration._id, {
+              fieldValues,
+              ...personIndexFields(
+                registration.attendeeName,
+                registration.attendeeEmail,
+                fieldValuesSearchText(fieldValues),
+              ),
+            }),
+          ];
+        }),
+      );
 
-    if (!page.isDone) {
-      await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
-        fieldId,
-        paginationOpts: { numItems: RELABEL_BATCH, cursor: page.continueCursor },
-      });
+      if (!page.isDone) {
+        await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
+          fieldId,
+          paginationOpts: { numItems: RELABEL_BATCH, cursor: page.continueCursor },
+          attempt: 0,
+        });
+      }
+    } catch {
+      if (attempt < RELABEL_MAX_ATTEMPTS) {
+        await ctx.scheduler.runAfter(RELABEL_RETRY_MS, internal.participantFields.relabelAnswers, {
+          fieldId,
+          paginationOpts,
+          attempt: attempt + 1,
+        });
+      }
     }
 
     return null;

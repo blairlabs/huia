@@ -37,7 +37,7 @@ import {
   validateAndBuildFieldValues,
 } from "@/convex/lib/registrations";
 import { personSchema } from "@/shared/person";
-import type { ParticipantAnswerInput } from "@/shared/participant-answers";
+import { isSelectAnswer, type ParticipantAnswerInput } from "@/shared/participant-answers";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { personSearchText } from "@/convex/lib/tablePages";
 import {
@@ -55,10 +55,16 @@ function checkoutFingerprint(input: {
   fieldValues: FieldValues;
   discountCodeId?: Id<"discountCodes"> | null;
 }): string {
+  const answers = Object.entries(input.fieldValues).map(([fieldId, answer]) => {
+    const value = answer?.value;
+
+    return [fieldId, isSelectAnswer(value) ? value.optionId : value];
+  });
+
   return JSON.stringify({
     name: input.name,
     email: input.email,
-    fieldValues: input.fieldValues,
+    answers,
     discountCodeId: input.discountCodeId ?? null,
   });
 }

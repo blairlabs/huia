@@ -24,12 +24,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DeleteParticipantFieldDialog } from "@/features/events/delete-participant-field-dialog";
 import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
-import type { ParticipantFieldType } from "@/shared/participant-fields";
+import {
+  activeParticipantFieldOptions,
+  type ParticipantFieldType,
+} from "@/shared/participant-fields";
 import {
   emptyParticipantFieldForm,
   participantFieldFormSchema,
   type ParticipantFieldFormValues,
   participantFieldFormValues,
+  type ParticipantFieldOptionDraft,
 } from "@/features/events/participant-field-form";
 import { EmptyState } from "@/components/empty-state";
 import { ParticipantFieldOptionsField } from "@/features/events/participant-field-options";
@@ -54,12 +58,14 @@ function ParticipantFieldFormFields({
   typeDisabledHint,
   labelPlaceholder,
   fieldId,
+  savedOptions,
 }: {
   idPrefix: string;
   typeDisabled?: boolean;
   typeDisabledHint?: string;
   labelPlaceholder?: string;
   fieldId?: Id<"participantFields">;
+  savedOptions?: readonly ParticipantFieldOptionDraft[];
 }) {
   const form = useAppFormContext({ defaultValues: emptyParticipantFieldForm() });
 
@@ -104,7 +110,13 @@ function ParticipantFieldFormFields({
         {(type) =>
           type === "select" ? (
             <form.AppField name="options">
-              {() => <ParticipantFieldOptionsField id={`${idPrefix}-options`} fieldId={fieldId} />}
+              {() => (
+                <ParticipantFieldOptionsField
+                  id={`${idPrefix}-options`}
+                  fieldId={fieldId}
+                  savedOptions={savedOptions}
+                />
+              )}
             </form.AppField>
           ) : null
         }
@@ -339,13 +351,24 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
       requireDirty
       defaultValues={() => participantFieldFormValues(field)}
       onSubmit={async (parsed) => {
+        const saved = activeParticipantFieldOptions(field.options);
+        const next = parsed.options ?? [];
+
+        const optionsChanged =
+          next.length !== saved.length ||
+          next.some(
+            (option, index) =>
+              option.id !== saved[index]?.id || option.label !== saved[index]?.label,
+          );
+
         await update({
           fieldId: field._id,
           label: parsed.label,
           type: field.hasAnswers ? undefined : parsed.type,
           required: parsed.required,
           filledBy: parsed.filledBy,
-          options: parsed.options,
+          options: optionsChanged ? next : undefined,
+          optionsRevision: optionsChanged ? (field.optionsRevision ?? 0) : undefined,
         });
       }}
       fieldFormProps={{
@@ -355,6 +378,7 @@ function EditFieldDialog({ field }: { field: ParticipantField }) {
           ? "Type cannot be changed after answers exist."
           : undefined,
         fieldId: field._id,
+        savedOptions: participantFieldFormValues(field).options,
       }}
     />
   );

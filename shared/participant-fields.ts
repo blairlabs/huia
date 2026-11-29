@@ -30,16 +30,25 @@ export const participantFieldLabelSchema = z
 export const participantFieldOptionSchema = z.object({
   id: z.string().min(1),
   label: z.string(),
+  removedAt: z.number().optional(),
 });
 
 export type ParticipantFieldOption = z.infer<typeof participantFieldOptionSchema>;
+
+export function activeParticipantFieldOptions(options: ParticipantFieldOption[] | undefined) {
+  return (options ?? []).filter((option) => option.removedAt === undefined);
+}
+
+export function optionLabelKey(label: string) {
+  return label.trim().toLowerCase();
+}
 
 export const participantFieldOptionsSchema = z
   .array(participantFieldOptionSchema)
   .transform((options) =>
     options
-      .map((option) => ({ id: option.id, label: option.label.trim() }))
-      .filter((option) => option.label !== ""),
+      .map((option) => ({ ...option, label: option.label.trim() }))
+      .filter((option) => option.removedAt !== undefined || option.label !== ""),
   )
   .pipe(
     z
@@ -52,15 +61,23 @@ export const participantFieldOptionsSchema = z
               PARTICIPANT_FIELD_OPTION_MAX_CHARS,
               `Participant field options can be at most ${PARTICIPANT_FIELD_OPTION_MAX_CHARS} characters.`,
             ),
+          removedAt: z.number().optional(),
         }),
-      )
-      .max(
-        MAX_PARTICIPANT_FIELD_OPTIONS,
-        `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`,
       )
       .refine(
         (options) => new Set(options.map((option) => option.id)).size === options.length,
         "Participant field options must have unique ids",
+      )
+      .refine(
+        (options) => activeParticipantFieldOptions(options).length <= MAX_PARTICIPANT_FIELD_OPTIONS,
+        `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`,
+      )
+      .refine(
+        (options) =>
+          new Set(
+            activeParticipantFieldOptions(options).map((option) => optionLabelKey(option.label)),
+          ).size === activeParticipantFieldOptions(options).length,
+        "Participant field options must have different labels",
       ),
   );
 
@@ -70,8 +87,11 @@ export function selectOptionsMissing(
   type: ParticipantFieldType,
   options: ParticipantFieldOption[] | undefined,
 ) {
-  return type === "select" && !options?.length;
+  return type === "select" && activeParticipantFieldOptions(options).length === 0;
 }
+
+export const OPTIONS_CHANGED_MESSAGE =
+  "The options changed while you were editing. Reopen the field and try again.";
 
 export const createParticipantFieldArgs = z
   .object({
@@ -94,5 +114,6 @@ export const updateParticipantFieldArgs = z.object({
   required: z.boolean().optional(),
   filledBy: participantFieldFilledBySchema.optional(),
   options: participantFieldOptionsSchema.optional(),
+  optionsRevision: z.number().optional(),
   order: z.number().optional(),
 });

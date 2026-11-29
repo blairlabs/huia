@@ -40,6 +40,7 @@ import {
 } from "@/features/verification/allowlist-refusal";
 import { submissionRefusalMessage } from "@/features/verification/submission-refusal";
 import type { AllowlistRefusal } from "@/shared/allowlist";
+import { activeParticipantFieldOptions } from "@/shared/participant-fields";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
 
@@ -263,10 +264,9 @@ const ParticipantAnswerFields = withForm({
                         id={id}
                         label={participantField.label}
                         required={participantField.required}
-                        options={(participantField.options ?? []).map((option) => ({
-                          label: option.label,
-                          value: option.id,
-                        }))}
+                        options={activeParticipantFieldOptions(participantField.options).map(
+                          (option) => ({ label: option.label, value: option.id }),
+                        )}
                         selectedValue={
                           isSelectAnswer(field.state.value) ? field.state.value.optionId : ""
                         }
@@ -274,8 +274,9 @@ const ParticipantAnswerFields = withForm({
                           field.handleChange({
                             optionId,
                             label:
-                              participantField.options?.find((option) => option.id === optionId)
-                                ?.label ?? "",
+                              activeParticipantFieldOptions(participantField.options).find(
+                                (option) => option.id === optionId,
+                              )?.label ?? "",
                           })
                         }
                       />

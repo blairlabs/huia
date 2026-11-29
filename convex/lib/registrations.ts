@@ -1,4 +1,4 @@
-import { listActiveParticipantFields } from "@/convex/lib/participantFields";
+import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
 import { ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -77,6 +77,8 @@ function canonicalSelectAnswer(
   const option = field.options?.find((candidate) => candidate.id === answer.optionId);
 
   if (option) return { optionId: option.id, label: option.label };
+
+  if (keptAnswer && keptAnswer.optionId === answer.optionId) return keptAnswer;
 
   if (keptAnswer && answer.optionId === "" && answer.label === keptAnswer.label) return keptAnswer;
 
@@ -249,7 +251,7 @@ async function relabelledFieldValues(
   event: Doc<"events">,
   fieldValues: FieldValues,
 ): Promise<FieldValues> {
-  const fields = await listActiveParticipantFields(ctx, event._id);
+  const fields = await listParticipantFields(ctx, event._id);
   const fieldsById = new Map(fields.map((field) => [field._id, field]));
   const current: FieldValues = {};
 

@@ -355,7 +355,7 @@ export function DoorListPdfDocument({
 
     if (noteNumber) return `See note ${noteNumber}`;
 
-    return formatDoorListAnswer(participant.fieldValues[field._id]?.value);
+    return formatDoorListAnswer(participant.fieldValues[field._id]?.value, field.options);
   }
 
   return (

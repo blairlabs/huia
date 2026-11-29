@@ -3,7 +3,8 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
-import { FALLBACK_PHONE_COUNTRY } from "@/shared/phone";
+import { FALLBACK_PHONE_COUNTRY, phoneCountryOrDefault } from "@/shared/phone";
+import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
@@ -62,6 +63,26 @@ test("updatePhoneCountry refuses a country the number parser does not support", 
 
   const org = await t.run((ctx) => ctx.db.get("organizations", orgId));
   expect(org?.phoneCountry).toBe(FALLBACK_PHONE_COUNTRY);
+});
+
+test("an organisation document without phoneCountry passes the schema and reads as NZ", async () => {
+  const t = convexTest(schema, modules);
+
+  await t.run((ctx) =>
+    ctx.db.insert("organizations", {
+      name: "Legacy Organisation",
+      timeZone: DEFAULT_TIME_ZONE,
+      links: [],
+      updatedAt: Date.now(),
+    }),
+  );
+
+  const org = await t.run((ctx) => ctx.db.query("organizations").first());
+  expect(org?.phoneCountry).toBeUndefined();
+  expect((await t.query(api.organizations.getPublicPage, {}))?.org.phoneCountry).toBe(
+    FALLBACK_PHONE_COUNTRY,
+  );
+  expect(phoneCountryOrDefault(org?.phoneCountry)).toBe(FALLBACK_PHONE_COUNTRY);
 });
 
 test("updateTimeZone rejects an unknown zone", async () => {

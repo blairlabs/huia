@@ -26,6 +26,7 @@ import {
 import { spotsRemaining } from "@/shared/seats";
 import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 import { eventSchedule } from "@/shared/event-schedule";
+import { phoneCountryOrDefault } from "@/shared/phone";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 
 function validateIconStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
@@ -89,7 +90,7 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
     _id: org._id,
     name: org.name,
     timeZone: org.timeZone,
-    phoneCountry: org.phoneCountry,
+    phoneCountry: phoneCountryOrDefault(org.phoneCountry),
     accentColor: org.accentColor,
     publicDescription: org.publicDescription,
     termsUrl: org.termsUrl,

@@ -19,8 +19,10 @@ export function BrowserWarningBanner() {
 
   return (
     <WarningBanner storageKey="browser-warning-dismissed">
-      This browser isn&rsquo;t supported. Use Chrome for the best experience, or continue at your
-      own risk.
+      <span>
+        This browser isn&rsquo;t supported. Use Chrome for the best experience.{" "}
+        <span className="max-sm:hidden">Or continue at your own risk.</span>
+      </span>
     </WarningBanner>
   );
 }

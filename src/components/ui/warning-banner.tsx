@@ -68,7 +68,7 @@ export function WarningBanner({
       <TriangleAlertIcon />
       <AlertDescription className="text-foreground">{children}</AlertDescription>
       {storageKey ? (
-        <AlertAction className="sm:-my-1 sm:row-end-auto">
+        <AlertAction className="max-sm:col-start-3 max-sm:row-start-1 max-sm:-mt-1.5 max-sm:self-start sm:-my-1 sm:row-end-auto">
           <Button variant="ghost" size="icon-sm" aria-label="Dismiss" onClick={dismiss}>
             <XIcon />
           </Button>

@@ -7,6 +7,7 @@ import {
   answersExceedTotal,
   isSelectAnswer,
   keptSelectAnswer,
+  selectAnswerLabel,
   PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
   type AnyParticipantAnswer,
   type ParticipantAnswerInput,
@@ -14,6 +15,7 @@ import {
   type SelectAnswer,
   storedAnswerValue,
 } from "@/shared/participant-answers";
+import { optionLabelKey } from "@/shared/participant-fields";
 import { validationError } from "@/convex/lib/zodMutations";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "@/shared/random-token";
@@ -80,9 +82,16 @@ function canonicalSelectAnswer(
 
   if (option) return { optionId: option.id, label: option.label };
 
-  if (keptAnswer && keptAnswer.optionId === answer.optionId) return keptAnswer;
+  if (keptAnswer && keptAnswer.optionId === answer.optionId) {
+    return { optionId: keptAnswer.optionId, label: selectAnswerLabel(field.options, keptAnswer) };
+  }
 
-  if (keptAnswer && answer.optionId === "" && answer.label === keptAnswer.label) return keptAnswer;
+  if (
+    keptAnswer &&
+    answer.optionId === "" &&
+    optionLabelKey(answer.label) === optionLabelKey(selectAnswerLabel(field.options, keptAnswer))
+  )
+    return { optionId: keptAnswer.optionId, label: selectAnswerLabel(field.options, keptAnswer) };
 
   return answer;
 }

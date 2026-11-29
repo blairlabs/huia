@@ -106,6 +106,7 @@ import {
 import {
   answerCountDeltasFromValues,
   applyFieldAnswerCountDeltas,
+  mergeFieldAnswerDeltas,
   type FieldAnswerDelta,
   decrementFieldAnswerCountsFromValues,
   syncFieldAnswerCountsOnUpdate,
@@ -802,7 +803,10 @@ export const importBatch = bulkMemberMutation({
 
     for (const candidate of successfulCandidates) {
       if (!candidate.reg)
-        mergeFieldDeltas(fieldDeltas, answerCountDeltasFromValues(ctx, candidate.fieldValues, 1));
+        mergeFieldAnswerDeltas(
+          fieldDeltas,
+          answerCountDeltasFromValues(ctx, candidate.fieldValues, 1),
+        );
     }
 
     const imported = successfulCandidates.length;
@@ -1289,23 +1293,6 @@ async function registrationsForTickets(ctx: QueryCtx, tickets: Doc<"tickets">[])
   );
 
   return rows.filter((row) => row !== null);
-}
-
-function mergeFieldDeltas(
-  target: Map<Id<"participantFields">, FieldAnswerDelta>,
-  source: Map<Id<"participantFields">, FieldAnswerDelta>,
-) {
-  for (const [fieldId, delta] of source) {
-    const current = target.get(fieldId) ?? { count: 0, options: new Map<string, number>() };
-
-    current.count += delta.count;
-
-    for (const [optionId, amount] of delta.options) {
-      current.options.set(optionId, (current.options.get(optionId) ?? 0) + amount);
-    }
-
-    target.set(fieldId, current);
-  }
 }
 
 async function deleteRegistration(

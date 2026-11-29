@@ -43,6 +43,8 @@ async function insertField(
     type: "text",
     required: false,
     order,
+    optionAnswerCounts: {},
+    optionsRevision: 0,
     answerCount: 0,
     archivedAt,
     updatedAt: Date.now(),

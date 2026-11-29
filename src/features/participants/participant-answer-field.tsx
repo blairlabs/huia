@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
 import { useAppFormContext } from "@/components/forms/form";
 import { useFieldContext } from "@/components/forms/form-context";
-import { isSelectAnswer, type ParticipantAnswerInput } from "@/shared/participant-answers";
+import {
+  isSelectAnswer,
+  selectAnswerLabel,
+  type ParticipantAnswerInput,
+} from "@/shared/participant-answers";
 import { activeParticipantFieldOptions } from "@/shared/participant-fields";
 import type { ParticipantFormValues } from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
@@ -77,7 +81,12 @@ function SelectAnswerField({
       options={[
         ...options.map((option) => ({ label: option.label, value: option.id })),
         ...(removed
-          ? [{ label: `${answer.label} (no longer offered)`, value: answer.optionId }]
+          ? [
+              {
+                label: `${selectAnswerLabel(participantField.options, answer)} (no longer offered)`,
+                value: answer.optionId,
+              },
+            ]
           : []),
       ]}
       selectedValue={answer?.optionId ?? ""}

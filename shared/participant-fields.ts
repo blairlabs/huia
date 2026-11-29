@@ -68,38 +68,12 @@ export const participantFieldOptionsSchema = z
             ),
         }),
       )
-      .refine(
-        (options) => new Set(options.map((option) => option.id)).size === options.length,
-        "Participant field options must have unique ids",
-      )
-      .refine(
-        (options) => options.length <= MAX_PARTICIPANT_FIELD_OPTIONS,
-        `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`,
-      )
-      .refine(
-        (options) =>
-          new Set(options.map((option) => optionLabelKey(option.label))).size === options.length,
-        "Participant field options must have different labels",
-      ),
+      .superRefine((options, ctx) => {
+        const message = participantFieldOptionsError(options, "select");
+
+        if (message) ctx.addIssue({ code: "custom", message });
+      }),
   );
-
-export function participantFieldOptionsError(options: ParticipantFieldOption[]): string | null {
-  const active = activeParticipantFieldOptions(options);
-
-  if (new Set(options.map((option) => option.id)).size !== options.length) {
-    return "Participant field options must have unique ids";
-  }
-
-  if (new Set(active.map((option) => optionLabelKey(option.label))).size !== active.length) {
-    return "Participant field options must have different labels";
-  }
-
-  if (active.length > MAX_PARTICIPANT_FIELD_OPTIONS) {
-    return `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`;
-  }
-
-  return null;
-}
 
 export const SELECT_OPTIONS_REQUIRED_MESSAGE = "Add at least one option";
 
@@ -108,6 +82,29 @@ export function selectOptionsMissing(
   options: ParticipantFieldOption[] | undefined,
 ) {
   return type === "select" && activeParticipantFieldOptions(options).length === 0;
+}
+
+export function participantFieldOptionsError(
+  options: ParticipantFieldOption[],
+  type: ParticipantFieldType = "select",
+): string | null {
+  const active = activeParticipantFieldOptions(options);
+
+  if (new Set(options.map((option) => option.id)).size !== options.length) {
+    return "Participant field options must have unique ids";
+  }
+
+  if (active.length > MAX_PARTICIPANT_FIELD_OPTIONS) {
+    return `A participant field can have at most ${MAX_PARTICIPANT_FIELD_OPTIONS} options.`;
+  }
+
+  if (new Set(active.map((option) => optionLabelKey(option.label))).size !== active.length) {
+    return "Participant field options must have different labels";
+  }
+
+  if (selectOptionsMissing(type, active)) return SELECT_OPTIONS_REQUIRED_MESSAGE;
+
+  return null;
 }
 
 export const OPTIONS_CHANGED_MESSAGE =

@@ -67,6 +67,8 @@ async function setUpEventWithFields({ ticketPriceCents = 0 } = {}) {
         required: false,
         options,
         order: 0,
+        optionAnswerCounts: {},
+        optionsRevision: 0,
         answerCount: 0,
         updatedAt: Date.now(),
       });
@@ -1005,6 +1007,8 @@ async function addTextareaFields(t: TestConvexApp, eventId: Id<"events">, labels
               type: "textarea",
               required: false,
               order: 1,
+              optionAnswerCounts: {},
+              optionsRevision: 0,
               answerCount: 0,
               updatedAt: Date.now(),
             }),

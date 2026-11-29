@@ -320,6 +320,8 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       filledBy: "participant",
       required: false,
       order: 0,
+      optionAnswerCounts: {},
+      optionsRevision: 0,
       answerCount: 0,
       updatedAt: Date.now(),
     });
@@ -476,6 +478,8 @@ test("sendTest delivers a branded test email to the admin without writing campai
       filledBy: "participant",
       required: false,
       order: 0,
+      optionAnswerCounts: {},
+      optionsRevision: 0,
       answerCount: 0,
       updatedAt: Date.now(),
     });

@@ -460,6 +460,8 @@ test("every member-gated and user-gated public Convex function enforces its mani
       filledBy: "participant",
       required: false,
       order: 0,
+      optionAnswerCounts: {},
+      optionsRevision: 0,
       answerCount: 0,
       updatedAt: Date.now(),
     });

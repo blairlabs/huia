@@ -6,16 +6,18 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { commitTransition } from "@/convex/lib/commitTransition";
-import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
+import {
+  getEventWithMembership,
+  requireEventEditable,
+  requireEventWithMembership,
+} from "@/convex/lib/events";
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
   OPTIONS_CHANGED_MESSAGE,
-  SELECT_OPTIONS_REQUIRED_MESSAGE,
   optionLabelKey,
   participantFieldOptionsError,
   createParticipantFieldArgs,
-  selectOptionsMissing,
   updateParticipantFieldArgs,
 } from "@/shared/participant-fields";
 import { validationError } from "@/convex/lib/zodMutations";
@@ -158,8 +160,9 @@ export const optionUsage = memberQuery({
     const field = await ctx.db.get("participantFields", fieldId);
 
     if (!field) throw new ConvexError("Field not found");
+    await requireEventWithMembership(ctx, field.eventId);
 
-    return field.optionAnswerCounts ?? {};
+    return field.optionAnswerCounts;
   },
 });
 
@@ -187,6 +190,7 @@ export const create = zMemberMutation({
       order,
       answerCount: 0,
       optionAnswerCounts: {},
+      optionsRevision: 0,
       updatedAt: Date.now(),
     });
   },
@@ -202,10 +206,6 @@ export const update = zMemberMutation({
     if (!field) throw new ConvexError("Field not found");
     await requireEventEditable(ctx, field.eventId);
 
-    if (selectOptionsMissing(rest.type ?? field.type, rest.options ?? field.options)) {
-      throw validationError(["options"], SELECT_OPTIONS_REQUIRED_MESSAGE);
-    }
-
     const hasAnswers = await fieldAnswerLock(ctx, field.eventId);
 
     if (rest.type !== undefined && rest.type !== field.type && hasAnswers(field)) {
@@ -216,59 +216,69 @@ export const update = zMemberMutation({
     const patch: Partial<Doc<"participantFields">> = { ...fields, updatedAt: Date.now() };
 
     if (options) {
-      if (optionsRevision !== (field.optionsRevision ?? 0)) {
+      if (optionsRevision !== field.optionsRevision) {
         throw new ConvexError(OPTIONS_CHANGED_MESSAGE);
       }
 
       const next = mergeOptions(field, options);
-      const optionsError = participantFieldOptionsError(next);
+      const optionsError = participantFieldOptionsError(next, rest.type ?? field.type);
 
       if (optionsError) throw validationError(["options"], optionsError);
 
       patch.options = next;
-      patch.optionsRevision = (field.optionsRevision ?? 0) + 1;
+      patch.optionsRevision = field.optionsRevision + 1;
     }
+
+    const changedIds = patch.options ? changedOptionIds(field.options, patch.options) : [];
 
     await ctx.db.patch("participantFields", fieldId, patch);
 
-    if (
-      patch.options &&
-      field.answerCount > 0 &&
-      optionLabelsChanged(field.options, patch.options)
-    ) {
+    if (changedIds.length > 0 && field.answerCount > 0) {
       await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
         fieldId,
         paginationOpts: { numItems: RELABEL_BATCH, cursor: null },
         attempt: 0,
-        optionIds: changedOptionIds(field.options, patch.options),
+        optionIds: changedIds,
       });
     }
   },
 });
+
+const MAX_REMOVED_OPTIONS = 100;
 
 function mergeOptions(
   field: Doc<"participantFields">,
   options: Doc<"participantFields">["options"] = [],
 ) {
   const current = field.options ?? [];
-  const counts = field.optionAnswerCounts ?? {};
-  const tombstones = current.filter((option) => option.removedAt !== undefined);
-  const reusable = [...tombstones];
+  const { optionAnswerCounts: counts } = field;
+  const requested = new Set(options.map((option) => option.id));
+
+  const answered = current
+    .filter((option) => option.removedAt === undefined)
+    .filter((option) => !requested.has(option.id))
+    .filter((option) => (counts[option.id] ?? 0) > 0)
+    .map((option) => ({ id: option.id, label: option.label, removedAt: Date.now() }));
+
+  const reusable = [
+    ...current.filter((option) => option.removedAt !== undefined),
+    ...answered,
+  ].filter((option) => (counts[option.id] ?? 0) > 0);
+
   const kept: NonNullable<Doc<"participantFields">["options"]> = [];
 
   for (const option of options) {
-    if (
-      current.some((candidate) => candidate.id === option.id && candidate.removedAt === undefined)
-    ) {
-      kept.push({ id: option.id, label: option.label });
+    if (current.some((candidate) => candidate.id === option.id)) {
+      if (
+        current.some((candidate) => candidate.id === option.id && candidate.removedAt === undefined)
+      )
+        kept.push({ id: option.id, label: option.label });
 
       continue;
     }
 
-    if (tombstones.some((tombstone) => tombstone.id === option.id)) continue;
-
     const restored = reusable.find(
-      (tombstone) => optionLabelKey(tombstone.label) === optionLabelKey(option.label),
+      (candidate) => optionLabelKey(candidate.label) === optionLabelKey(option.label),
     );
 
     if (restored) {
@@ -281,13 +291,7 @@ function mergeOptions(
     kept.push({ id: option.id, label: option.label });
   }
 
-  const answered = current
-    .filter((option) => option.removedAt === undefined)
-    .filter((option) => !kept.some((next) => next.id === option.id))
-    .filter((option) => (counts[option.id] ?? 0) > 0)
-    .map((option) => ({ id: option.id, label: option.label, removedAt: Date.now() }));
-
-  return [...kept, ...reusable, ...answered];
+  return [...kept, ...reusable.slice(0, MAX_REMOVED_OPTIONS)];
 }
 
 function changedOptionIds(
@@ -299,17 +303,6 @@ function changedOptionIds(
   return (after ?? [])
     .filter((option) => previous.has(option.id) && previous.get(option.id) !== option.label)
     .map((option) => option.id);
-}
-
-function optionLabelsChanged(
-  before: Doc<"participantFields">["options"],
-  after: Doc<"participantFields">["options"],
-) {
-  const previous = new Map((before ?? []).map((option) => [option.id, option.label]));
-
-  return (after ?? []).some(
-    (option) => previous.has(option.id) && previous.get(option.id) !== option.label,
-  );
 }
 
 const RELABEL_BATCH = 100;

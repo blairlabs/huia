@@ -9,6 +9,23 @@ function emptyDelta(): FieldAnswerDelta {
   return { count: 0, options: new Map() };
 }
 
+export function mergeFieldAnswerDeltas(
+  target: Map<Id<"participantFields">, FieldAnswerDelta>,
+  source: Map<Id<"participantFields">, FieldAnswerDelta>,
+) {
+  for (const [fieldId, delta] of source) {
+    const current = target.get(fieldId) ?? emptyDelta();
+
+    current.count += delta.count;
+
+    for (const [optionId, amount] of delta.options) {
+      current.options.set(optionId, (current.options.get(optionId) ?? 0) + amount);
+    }
+
+    target.set(fieldId, current);
+  }
+}
+
 export async function applyFieldAnswerCountDeltas(
   ctx: MutationCtx,
   deltas: Map<Id<"participantFields">, FieldAnswerDelta>,

@@ -87,6 +87,7 @@ async function seedOriginal(t: TestApp) {
       order: 0,
       answerCount: 7,
       optionAnswerCounts: { s: 4, xs: 3 },
+      optionsRevision: 1,
       updatedAt: Date.now(),
     });
 
@@ -99,6 +100,8 @@ async function seedOriginal(t: TestApp) {
       type: "text",
       required: false,
       order: 1,
+      optionAnswerCounts: {},
+      optionsRevision: 0,
       answerCount: 3,
       archivedAt,
       updatedAt: Date.now(),

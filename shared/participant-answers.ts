@@ -3,6 +3,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { PARTICIPANT_ANSWER_MAX_CHARS, PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS } from "@/shared/limits";
 import {
   activeParticipantFieldOptions,
+  optionLabelKey,
   type ParticipantFieldOption,
   type ParticipantFieldType,
 } from "@/shared/participant-fields";
@@ -95,10 +96,14 @@ export function isAnswerEmpty(raw: AnyParticipantAnswer, fieldType: ParticipantF
   return raw.trim() === "";
 }
 
-function matchesKeptOption(raw: SelectAnswer, keptOption: SelectAnswer): boolean {
+function matchesKeptOption(
+  raw: SelectAnswer,
+  keptOption: SelectAnswer,
+  keptLabel: string,
+): boolean {
   if (raw.optionId !== "") return raw.optionId === keptOption.optionId;
 
-  return raw.label !== "" && raw.label === keptOption.label;
+  return raw.label !== "" && optionLabelKey(raw.label) === optionLabelKey(keptLabel);
 }
 
 function answerTypeError(
@@ -131,7 +136,11 @@ function answerTypeError(
     if (activeParticipantFieldOptions(field.options).some((option) => option.id === raw.optionId))
       return null;
 
-    if (keptOption && matchesKeptOption(raw, keptOption)) return null;
+    if (
+      keptOption &&
+      matchesKeptOption(raw, keptOption, selectAnswerLabel(field.options, keptOption))
+    )
+      return null;
 
     return `"${raw.label}" is not one of the ${field.label} options`;
   }

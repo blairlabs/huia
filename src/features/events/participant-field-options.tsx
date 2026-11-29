@@ -1,6 +1,11 @@
 import { useRef, useState } from "react";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
-import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import {
+  SortableContext,
+  arrayMove,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -22,15 +27,6 @@ import {
   type ParticipantFieldOptionDraft,
 } from "@/features/events/participant-field-form";
 import { MAX_PARTICIPANT_FIELD_OPTIONS } from "@/shared/limits";
-
-function moveItem<T>(items: T[], from: number, to: number): T[] {
-  const next = [...items];
-  const [moved] = next.splice(from, 1);
-
-  if (moved !== undefined) next.splice(to, 0, moved);
-
-  return next;
-}
 
 function OptionRow({
   option,
@@ -86,6 +82,12 @@ function OptionRow({
         value={option.text}
         onChange={(event) => onChange(event.target.value)}
         onBlur={onBlur}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+
+          event.preventDefault();
+          onBlur();
+        }}
         aria-label={`Option ${index + 1}`}
         placeholder={`Option ${index + 1}`}
         className="h-8 min-w-0 flex-1 px-1 text-sm"
@@ -116,7 +118,6 @@ export function ParticipantFieldOptionsField({
   const options = field.state.value;
   const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
-  const inputs = useRef(new Map<string, HTMLInputElement>());
   const focusId = useRef<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [confirming, setConfirming] = useState<ParticipantFieldOptionDraft | null>(null);
@@ -144,7 +145,7 @@ export function ParticipantFieldOptionsField({
   }
 
   function requestRemove(option: ParticipantFieldOptionDraft) {
-    if ((usage?.[option.id] ?? 0) > 0) {
+    if (usage === undefined ? fieldId !== undefined : (usage[option.id] ?? 0) > 0) {
       setConfirming(option);
 
       return;
@@ -184,7 +185,7 @@ export function ParticipantFieldOptionsField({
 
     if (!option) return;
 
-    update(moveItem(options, from, to));
+    update(arrayMove(options, from, to));
     setAnnouncement(`${option.text || "Option"} moved to position ${to + 1}`);
   }
 
@@ -227,18 +228,10 @@ export function ParticipantFieldOptionsField({
                     index={index}
                     lastIndex={options.length - 1}
                     inputRef={(element) => {
-                      if (!element) {
-                        inputs.current.delete(option.id);
+                      if (!element || focusId.current !== option.id) return;
 
-                        return;
-                      }
-
-                      inputs.current.set(option.id, element);
-
-                      if (focusId.current === option.id) {
-                        focusId.current = null;
-                        element.focus();
-                      }
+                      focusId.current = null;
+                      element.focus();
                     }}
                     onChange={(text) => changeText(option, text)}
                     onRemove={() => requestRemove(option)}

@@ -175,6 +175,8 @@ async function addTextParticipantField(
         type: "text",
         required: false,
         order: 0,
+        optionAnswerCounts: {},
+        optionsRevision: 0,
         answerCount: 0,
         updatedAt: Date.now(),
       }),

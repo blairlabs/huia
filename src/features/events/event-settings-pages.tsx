@@ -305,7 +305,13 @@ export function EventGeneralSettings({
   );
 }
 
-function EventStatusControl({ event, isAdmin }: { event: EventDoc; isAdmin: boolean }) {
+function EventStatusControl({
+  event,
+  canManageEvent,
+}: {
+  event: EventDoc;
+  canManageEvent: boolean;
+}) {
   const setStatus = useMutation(api.events.lifecycle.setStatus);
 
   const [state, dispatch] = useReducer(
@@ -319,7 +325,7 @@ function EventStatusControl({ event, isAdmin }: { event: EventDoc; isAdmin: bool
     label: eventStatusLabel(value),
   }));
 
-  const canSave = isAdmin && eventStatusEditorCanSave(state);
+  const canSave = canManageEvent && eventStatusEditorCanSave(state);
 
   async function saveStatus() {
     if (!canSave) return;
@@ -327,7 +333,7 @@ function EventStatusControl({ event, isAdmin }: { event: EventDoc; isAdmin: bool
     dispatch({ type: "save-started" });
 
     try {
-      await setStatus({ eventId: event._id, status: state.selectedStatus });
+      await setStatus({ eventId: event._id, from: event.status, status: state.selectedStatus });
       toast.success("Event status updated");
     } catch (err) {
       toastError(err, "Could not update event status");
@@ -341,7 +347,7 @@ function EventStatusControl({ event, isAdmin }: { event: EventDoc; isAdmin: bool
       <Select
         items={options}
         value={state.selectedStatus}
-        disabled={!isAdmin || state.saving}
+        disabled={!canManageEvent || state.saving}
         onValueChange={(value) => {
           const next = options.find((option) => option.value === value);
 
@@ -366,7 +372,13 @@ function EventStatusControl({ event, isAdmin }: { event: EventDoc; isAdmin: bool
   );
 }
 
-export function EventLifecycleSettings({ event, isAdmin }: { event: EventDoc; isAdmin: boolean }) {
+export function EventLifecycleSettings({
+  event,
+  canManageEvent,
+}: {
+  event: EventDoc;
+  canManageEvent: boolean;
+}) {
   const lifecycle = deriveEventLifecycle(event.status);
 
   const statusDescription =
@@ -381,9 +393,9 @@ export function EventLifecycleSettings({ event, isAdmin }: { event: EventDoc; is
       <SettingsSection title="Status">
         <SettingsGroup>
           <SettingsRow label="Status" htmlFor="event-status" description={statusDescription}>
-            <EventStatusControl key={event.status} event={event} isAdmin={isAdmin} />
+            <EventStatusControl key={event.status} event={event} canManageEvent={canManageEvent} />
           </SettingsRow>
-          {isAdmin && lifecycle.previewLinkAvailable ? (
+          {canManageEvent && lifecycle.previewLinkAvailable ? (
             <SettingsRow label="Preview link" control="block">
               <EventPreviewLink
                 eventId={event._id}

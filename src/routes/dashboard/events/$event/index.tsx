@@ -41,7 +41,7 @@ export const Route = createFileRoute("/dashboard/events/$event/")({
 });
 
 function EventOverview() {
-  const { org, isAdmin } = useOrg();
+  const { org, can } = useOrg();
   const { eventId, event } = useEvent();
   const { data: stats } = useQuery(convexQuery(api.analytics.forEvent, { eventId }));
 
@@ -73,7 +73,14 @@ function EventOverview() {
           {eventStatusLabel(event.status)}
         </Badge>
       }
-      action={<EventOverviewActions event={event} publicUrl={publicUrl} isAdmin={isAdmin} />}
+      action={
+        <EventOverviewActions
+          event={event}
+          publicUrl={publicUrl}
+          timeZone={org.timeZone}
+          canManageEvent={can("events:manage")}
+        />
+      }
     >
       {refunds ? <RefundFailuresAlert {...refunds} timeZone={org.timeZone} /> : null}
 

@@ -21,10 +21,14 @@ import { isStorageInUse } from "@/convex/lib/storageReferences";
 export const setStatus = memberMutation({
   permission: "events:manage",
   audit: { action: "Changed event status", table: "events" },
-  args: { eventId: v.id("events"), status: eventStatus },
-  handler: async (ctx, { eventId, status }) => {
+  args: { eventId: v.id("events"), from: eventStatus, status: eventStatus },
+  handler: async (ctx, { eventId, from, status }) => {
     const event = await requireEventWithMembership(ctx, eventId);
     assertEventLifecycle(event);
+
+    if (event.status !== from) {
+      throw new ConvexError("This event's status has changed. Check its new status and try again.");
+    }
 
     const transition = eventStatusTransition(event.status, status);
 

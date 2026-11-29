@@ -1,5 +1,6 @@
 import type { BadgeProps } from "@/components/ui/badge";
-import { nextEventStatuses, type EventStatus } from "@/shared/event-status";
+import { eventLastDaySort, type EventSchedule } from "@/shared/event-schedule";
+import { nextEventStatuses, type EventStatus, type PublishTarget } from "@/shared/event-status";
 
 export function eventStatusLabel(status: EventStatus): string {
   switch (status) {
@@ -26,10 +27,16 @@ export function eventStatusBadgeVariant(status: EventStatus): BadgeProps["varian
   }
 }
 
-export type PublishTarget = "open" | "waitlist";
+export type PublishDate = "upcoming" | "past" | "unset";
 
-export function suggestedPublishTarget(event: { readonly startDate?: number }): PublishTarget {
-  return event.startDate === undefined ? "waitlist" : "open";
+export function publishDate(schedule: EventSchedule, today: number): PublishDate {
+  if (schedule.startDate === undefined) return "unset";
+
+  return eventLastDaySort(schedule) < today ? "past" : "upcoming";
+}
+
+export function suggestedPublishTarget(date: PublishDate): PublishTarget {
+  return date === "upcoming" ? "open" : "waitlist";
 }
 
 export type EventStatusEditorState = {

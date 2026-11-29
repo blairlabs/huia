@@ -7,10 +7,6 @@ import { cn } from "@/lib/utils";
 
 const maskedClass = "blur-[5px]";
 
-export function MaskedText({ value, className }: { value: string; className?: string }) {
-  return <span className={cn(maskedClass, className)}>{value}</span>;
-}
-
 type CopyFeedback = {
   copied: boolean;
   activation: number;

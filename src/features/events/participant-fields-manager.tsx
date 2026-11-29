@@ -32,6 +32,7 @@ import {
   participantFieldFormValues,
 } from "@/features/events/participant-field-form";
 import { EmptyState } from "@/components/empty-state";
+import { ParticipantFieldOptionsField } from "@/features/events/participant-field-options";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 
 const fieldTypeLabels: Record<ParticipantFieldType, string> = {
@@ -102,13 +103,10 @@ function ParticipantFieldFormFields({
       <form.Subscribe selector={(state) => state.values.type}>
         {(type) =>
           type === "select" ? (
-            <form.AppField name="optionsText">
-              {(field) => (
-                <field.TextareaField
+            <form.AppField name="options">
+              {() => (
+                <ParticipantFieldOptionsField
                   id={`${idPrefix}-options`}
-                  label="Options"
-                  description="One option per line."
-                  required
                   disabled={optionsDisabled}
                 />
               )}

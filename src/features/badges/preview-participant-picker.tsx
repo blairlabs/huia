@@ -4,6 +4,7 @@ import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Stack } from "@/components/layout";
+import { MaskedText } from "@/components/copy-text-button";
 import { Label } from "@/components/ui/label";
 import {
   Combobox,
@@ -19,8 +20,14 @@ import type { BadgeParticipant } from "@/features/badges/badge-types";
 
 const SEARCH_DEBOUNCE_MS = 250;
 
-function participantLabel(participant: BadgeParticipant): string {
-  return participant.email ? `${participant.name} (${participant.email})` : participant.name;
+function participantLabel(participant: BadgeParticipant) {
+  if (!participant.email) return participant.name;
+
+  return (
+    <>
+      {participant.name} <MaskedText value={`(${participant.email})`} />
+    </>
+  );
 }
 
 export function PreviewParticipantPicker({

@@ -509,6 +509,66 @@ function smuggledOption(id: string, label: string, removedAt: number) {
   return { id, label, removedAt };
 }
 
+test("renaming an answered option onto a removed label keeps the rename", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  const fieldId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Size",
+    type: "select",
+    required: false,
+    options: SHIRT_OPTIONS.slice(0, 2),
+  });
+
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: { [fieldId]: shirt("s") },
+  });
+
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Bo Chen",
+    attendeeEmail: "bo@example.com",
+    answers: { [fieldId]: shirt("m") },
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [{ id: "s", label: "S" }],
+    optionsRevision: 0,
+  });
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [{ id: "s", label: "M" }],
+    optionsRevision: 1,
+  });
+
+  await t.finishAllScheduledFunctions(() => {});
+
+  const fields = await asAdmin.query(api.participantFields.listForEvent, { eventId: event._id });
+  const options = fields.find((field) => field._id === fieldId)?.options ?? [];
+
+  expect(options.filter((option) => option.removedAt === undefined)).toEqual([
+    { id: "s", label: "M" },
+  ]);
+
+  const registration = await t.run(async (ctx) => {
+    const [only] = await ctx.db
+      .query("registrations")
+      .withIndex("by_event_and_email", (q) =>
+        q.eq("eventId", event._id).eq("attendeeEmail", "ana@example.com"),
+      )
+      .take(1);
+
+    return only;
+  });
+
+  expect(registration.fieldValues[fieldId]?.value).toEqual({ optionId: "s", label: "M" });
+});
+
 test("a removedAt sent by a client is refused outright", async () => {
   const { event, asAdmin } = await setUpEventWithFields();
 

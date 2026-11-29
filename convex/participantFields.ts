@@ -257,6 +257,14 @@ function mergeOptions(
   const kept: NonNullable<Doc<"participantFields">["options"]> = [];
 
   for (const option of options) {
+    if (
+      current.some((candidate) => candidate.id === option.id && candidate.removedAt === undefined)
+    ) {
+      kept.push({ id: option.id, label: option.label });
+
+      continue;
+    }
+
     if (tombstones.some((tombstone) => tombstone.id === option.id)) continue;
 
     const restored = reusable.find(

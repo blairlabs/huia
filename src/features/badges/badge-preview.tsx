@@ -63,16 +63,8 @@ function BadgeSvg({ layout }: { layout: BadgeLayout }) {
 
 function BadgeFrame({ children }: { children: ReactNode }) {
   return (
-    <div
-      className="mx-auto w-full max-w-sm rounded-2xl border bg-muted p-(--badge-frame-gap) [--badge-frame-gap:--spacing(1)]"
-      data-slot="badge-frame"
-    >
-      <div
-        className="overflow-hidden rounded-[calc(var(--radius-2xl)-var(--badge-frame-gap)-1px)]"
-        data-slot="badge-paper"
-      >
-        {children}
-      </div>
+    <div className="mx-auto w-full max-w-sm rounded-2xl border bg-muted p-1">
+      <div className="overflow-hidden rounded-xl">{children}</div>
     </div>
   );
 }

@@ -24,7 +24,7 @@ export const identityTables = {
   organizations: defineTable({
     name: v.string(),
     timeZone: v.string(),
-    phoneCountry: v.string(),
+    phoneCountry: v.optional(v.string()),
     iconStorageId: v.optional(v.id("_storage")),
     logoStorageId: v.optional(v.id("_storage")),
     accentColor: v.optional(v.string()),

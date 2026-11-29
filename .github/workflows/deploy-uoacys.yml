@@ -98,7 +98,7 @@ jobs:
           curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-connrefused --output /dev/null "$URL/health"
           echo "Checking that $URL/ renders the organisation page from Convex"
           page="$(curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-connrefused "$URL/")"
-          grep -qF '"@type":"Organization"' <<<"$page" || { echo "::error::$URL/ answered without the organisation page, so the server render or its Convex connection is broken."; exit 1; }
+          grep -Eq '"@type"[[:space:]]*:[[:space:]]*"Organization"' <<<"$page" || { echo "::error::$URL/ response is missing the Organization JSON-LD marker, so the server render or its Convex connection may be broken."; exit 1; }
 
       - name: Send traffic to the candidate
         env:

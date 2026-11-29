@@ -8,6 +8,8 @@ export const MIN_AUTH_SECRET_LENGTH = 32;
 
 export const CLIENT_IP_HEADER = "x-huia-client-ip";
 
+export const CLIENT_IPV6_SUBNET = 48;
+
 export function clientIpHeaderName(proxySecret: string | undefined): string {
   return proxySecret ? `${CLIENT_IP_HEADER}-${proxySecret}` : CLIENT_IP_HEADER;
 }

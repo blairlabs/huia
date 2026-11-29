@@ -1,4 +1,4 @@
-import { useId, useState, type MouseEvent } from "react";
+import { useId, useRef, useState, type MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { copyText } from "@/lib/clipboard";
@@ -23,6 +23,7 @@ export function CopyTextButton({
   const [open, setOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [feedback, setFeedback] = useState<{ copied: boolean; activation: number } | null>(null);
+  const pointerOrFocusInside = useRef(false);
   const blurred = masked && !revealed;
 
   async function copy(event: MouseEvent<HTMLButtonElement>) {
@@ -47,7 +48,8 @@ export function CopyTextButton({
 
     if (!copied) toast.error(failureMessage);
 
-    setOpen(true);
+    if (pointerOrFocusInside.current) setOpen(true);
+
     setFeedback({ copied, activation });
   }
 
@@ -63,6 +65,7 @@ export function CopyTextButton({
         open={open}
         triggerId={triggerId}
         onOpenChange={(nextOpen) => {
+          pointerOrFocusInside.current = nextOpen;
           setOpen(nextOpen);
 
           if (nextOpen) setFeedback(null);

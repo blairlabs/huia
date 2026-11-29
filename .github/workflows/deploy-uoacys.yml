@@ -80,10 +80,6 @@ jobs:
             echo "url=$url"
           } >> "$GITHUB_OUTPUT"
 
-      # Convex deploys before the health check so the check exercises the new
-      # frontend against the new backend. Traffic moves only after the check
-      # passes, so a broken pair never serves real traffic, but from here on
-      # the backend is ahead of the frontend until the candidate is promoted.
       - name: Deploy Convex
         id: convex
         env:

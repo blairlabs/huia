@@ -36,6 +36,7 @@ type Env = {
   readonly AUTH_PROXY_SECRET: string | undefined;
   readonly BETTER_AUTH_SECRET: string | undefined;
   readonly EMAIL_FROM: string | undefined;
+  readonly JWKS: string | undefined;
   readonly LOCAL_AUTH_ISSUER: string | undefined;
   readonly OIDC_CLIENT_ID: string | undefined;
   readonly OIDC_CLIENT_SECRET: string | undefined;

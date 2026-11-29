@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { Container, Row } from "@/components/layout";
+import { Container, Stack } from "@/components/layout";
 import { TextLink } from "@/components/text-link";
 import { cn } from "@/lib/utils";
 
@@ -39,13 +39,16 @@ export function PolicyFooter({ org, size }: { org: PolicyOrg; size: "5xl" | "6xl
 
   return (
     <Container as="footer" size={size} className="relative pt-0">
-      <Row gap={4} className="text-muted-foreground">
+      <Stack
+        gap={2}
+        className="items-start text-muted-foreground sm:flex-row sm:items-center sm:gap-4"
+      >
         {links.map((link) => (
           <PolicyLink key={link.href} href={link.href}>
             {link.label}
           </PolicyLink>
         ))}
-      </Row>
+      </Stack>
     </Container>
   );
 }

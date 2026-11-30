@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalQuery } from "@/convex/_generated/server";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
+import { completedCheckoutForRegistration } from "@/convex/lib/receiptLookup";
 import { canEmailWaitlist } from "@/convex/lib/waitlistEmails";
 import { eventSchedule } from "@/shared/event-schedule";
 import { isPublicEventStatus } from "@/shared/event-status";
@@ -24,12 +25,7 @@ export const confirmationData = internalQuery({
 
     if (!org) return null;
 
-    const checkout = await ctx.db
-      .query("checkoutSessions")
-      .withIndex("by_completed_registration", (q) =>
-        q.eq("detail.registrationId", registration._id),
-      )
-      .first();
+    const checkout = await completedCheckoutForRegistration(ctx, registration._id);
 
     return {
       ticketId: ticket._id,

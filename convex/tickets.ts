@@ -7,6 +7,7 @@ import { requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, ticketAction, ticketQuery } from "@/convex/lib/functions";
 import { checkInTicket, undoTicketCheckIn, type TicketCheckInResult } from "@/convex/lib/checkIn";
 import { sendConfirmationResend } from "@/convex/lib/confirmationResends";
+import { completedCheckoutForRegistration } from "@/convex/lib/receiptLookup";
 import {
   getActiveCheckInSession,
   isTicketCheckedInForSession,
@@ -45,12 +46,7 @@ export const getByAccessToken = ticketQuery({
     const activeSession = getActiveCheckInSession(event);
     const activeCheckIn = ticketCheckInForSession(ticket.checkIns, activeSession.id);
 
-    const checkout = await ctx.db
-      .query("checkoutSessions")
-      .withIndex("by_completed_registration", (q) =>
-        q.eq("detail.registrationId", registration._id),
-      )
-      .first();
+    const checkout = await completedCheckoutForRegistration(ctx, registration._id);
 
     return {
       registration: {

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery } from "@/convex/_generated/server";
+import { completedCheckoutForRegistration } from "@/convex/lib/receiptLookup";
 
 const receiptFields = {
   amountCents: v.number(),
@@ -10,10 +11,7 @@ export const byRegistration = internalQuery({
   args: { registrationId: v.id("registrations") },
   returns: v.union(v.object(receiptFields), v.null()),
   handler: async (ctx, { registrationId }) => {
-    const checkout = await ctx.db
-      .query("checkoutSessions")
-      .withIndex("by_completed_registration", (q) => q.eq("detail.registrationId", registrationId))
-      .first();
+    const checkout = await completedCheckoutForRegistration(ctx, registrationId);
 
     if (!checkout) return null;
 

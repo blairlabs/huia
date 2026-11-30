@@ -2,7 +2,8 @@ export type ScannerFailure =
   | { kind: "denied"; message: string }
   | { kind: "no-camera"; message: string }
   | { kind: "in-use"; message: string }
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: string }
+  | { kind: "decoder"; message: string };
 
 export type ScannerState =
   | { kind: "unsupported" }
@@ -13,7 +14,8 @@ export type ScannerState =
 export type ScannerEvent =
   | { type: "camera-unsupported" }
   | { type: "stream-started" }
-  | { type: "camera-failed"; failure: ScannerFailure };
+  | { type: "camera-failed"; failure: ScannerFailure }
+  | { type: "decoder-failed" };
 
 export function initialScannerState(): ScannerState {
   return { kind: "starting" };
@@ -47,6 +49,11 @@ export function scannerReducer(state: ScannerState, event: ScannerEvent): Scanne
 
     case "camera-failed":
       return state.kind === "starting" || state.kind === "scanning" ? event.failure : state;
+
+    case "decoder-failed":
+      return state.kind === "starting" || state.kind === "scanning"
+        ? { kind: "decoder", message: "QR code decoding couldn't start." }
+        : state;
   }
 }
 

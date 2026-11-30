@@ -6,6 +6,7 @@ import {
   scannerSupported,
   initialScannerState,
 } from "@/features/check-in/scanner-state";
+import type { QrWorkerResponse } from "@/features/check-in/qr-decoder.worker";
 
 type QrDetector = {
   detect: (source: HTMLVideoElement) => Promise<string | null>;
@@ -68,7 +69,7 @@ type PendingScan = {
   reject: (reason: Error) => void;
 };
 
-function createWorkerQrDetector(): QrDetector | null {
+function createWorkerQrDetector(onFailure: () => void): QrDetector | null {
   if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") return null;
 
   const canvas = document.createElement("canvas");
@@ -85,6 +86,7 @@ function createWorkerQrDetector(): QrDetector | null {
   }
 
   let nextScanId = 0;
+  let decoderFailed = false;
   const pendingScans = new Map<number, PendingScan>();
 
   function rejectPendingScans(reason: Error) {
@@ -94,24 +96,35 @@ function createWorkerQrDetector(): QrDetector | null {
     for (const scan of scans) scan.reject(reason);
   }
 
-  worker.addEventListener(
-    "message",
-    (event: MessageEvent<{ id: number; value: string | null }>) => {
-      const scan = pendingScans.get(event.data.id);
+  function failDecoder() {
+    if (decoderFailed) return;
 
-      if (!scan) return;
-
-      pendingScans.delete(event.data.id);
-      scan.resolve(event.data.value);
-    },
-  );
-
-  worker.addEventListener("error", () => {
+    decoderFailed = true;
     rejectPendingScans(new Error("QR decoder worker failed"));
+    onFailure();
+  }
+
+  worker.addEventListener("message", (event: MessageEvent<QrWorkerResponse>) => {
+    if (event.data.type === "decoder-error") {
+      failDecoder();
+
+      return;
+    }
+
+    const scan = pendingScans.get(event.data.id);
+
+    if (!scan) return;
+
+    pendingScans.delete(event.data.id);
+    scan.resolve(event.data.value);
   });
+
+  worker.addEventListener("error", failDecoder);
 
   return {
     detect(source) {
+      if (decoderFailed) return Promise.reject(new Error("QR decoder worker failed"));
+
       const size = getScanSize(source);
 
       if (!size) return Promise.resolve(null);
@@ -126,7 +139,14 @@ function createWorkerQrDetector(): QrDetector | null {
 
       return new Promise((resolve, reject) => {
         pendingScans.set(id, { resolve, reject });
-        worker.postMessage({ id, width: size.width, height: size.height, buffer }, [buffer]);
+
+        try {
+          worker.postMessage({ id, width: size.width, height: size.height, buffer }, [buffer]);
+        } catch {
+          pendingScans.delete(id);
+          reject(new Error("QR decoder worker rejected a frame"));
+          failDecoder();
+        }
       });
     },
     dispose() {
@@ -158,7 +178,22 @@ export function useCameraQrScanner({
       return;
     }
 
-    const detector = createWorkerQrDetector();
+    let stream: MediaStream | null = null;
+    let videoElement: HTMLVideoElement | null = null;
+    let videoFrameApi: VideoFrameCallbackApi | null = null;
+    let frameRequest: number | null = null;
+    let cancelled = false;
+    let scanning = false;
+    let lastScanAt = 0;
+
+    const detector = createWorkerQrDetector(() => {
+      if (cancelled) return;
+
+      cancelled = true;
+      cancelScheduledFrame();
+      stopStream();
+      dispatch({ type: "decoder-failed" });
+    });
 
     if (!detector) {
       dispatch({ type: "camera-unsupported" });
@@ -167,14 +202,6 @@ export function useCameraQrScanner({
     }
 
     const activeDetector = detector;
-
-    let stream: MediaStream | null = null;
-    let videoElement: HTMLVideoElement | null = null;
-    let videoFrameApi: VideoFrameCallbackApi | null = null;
-    let frameRequest: number | null = null;
-    let cancelled = false;
-    let scanning = false;
-    let lastScanAt = 0;
 
     function stopStream() {
       stream?.getTracks().forEach((track) => track.stop());

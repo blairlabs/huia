@@ -8,17 +8,16 @@ export type QrDecodeRequest = {
   buffer: ArrayBuffer;
 };
 
-export type QrDecodeResponse = {
-  id: number;
-  value: string | null;
-};
+export type QrWorkerResponse =
+  | { type: "decode-result"; id: number; value: string | null }
+  | { type: "decoder-error" };
 
 type WorkerScope = {
   addEventListener: (
     type: "message",
     listener: (event: MessageEvent<QrDecodeRequest>) => void,
   ) => void;
-  postMessage: (message: QrDecodeResponse, transfer: Transferable[]) => void;
+  postMessage: (message: QrWorkerResponse, transfer: Transferable[]) => void;
 };
 
 const READER_OPTIONS: ReaderOptions = {
@@ -39,6 +38,10 @@ const zxingReady = prepareZXingModule({
   fireImmediately: true,
 });
 
+void zxingReady.catch(() => {
+  workerScope.postMessage({ type: "decoder-error" }, []);
+});
+
 workerScope.addEventListener("message", (event) => {
   void decodeFrame(event.data);
 });
@@ -55,6 +58,6 @@ async function decodeFrame(request: QrDecodeRequest) {
     value = code?.text ?? null;
   } catch {
   } finally {
-    workerScope.postMessage({ id: request.id, value }, []);
+    workerScope.postMessage({ type: "decode-result", id: request.id, value }, []);
   }
 }

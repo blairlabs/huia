@@ -14,7 +14,7 @@ export function QrScanner({ onScan }: { onScan: (value: string) => void }) {
 
   return (
     <Card className="p-2">
-      <div className="overflow-hidden rounded-lg bg-black">
+      <div className="overflow-hidden rounded-lg border bg-black shadow-xs/5">
         <video
           ref={videoRef}
           aria-label="Camera preview for QR code scanning"

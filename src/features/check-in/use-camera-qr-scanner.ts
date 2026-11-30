@@ -23,7 +23,7 @@ type UseCameraQrScannerOptions = {
   duplicateCooldownMs?: number;
 };
 
-const MAX_SCAN_SIZE = 800;
+const MAX_SCAN_SIZE = 1280;
 const SCAN_INTERVAL_MS = 33;
 
 function hasVideoFrameCallbackApi(
@@ -276,7 +276,11 @@ export function useCameraQrScanner({
     async function start() {
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
           audio: false,
         });
 

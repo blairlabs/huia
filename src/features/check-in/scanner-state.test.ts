@@ -81,6 +81,15 @@ describe("scannerReducer", () => {
     expect(scannerReducer(failed, { type: "stream-started" })).toEqual(failure);
   });
 
+  it("reports a decoder failure while scanning", () => {
+    const scanning = scannerReducer(initialScannerState(), { type: "stream-started" });
+
+    expect(scannerReducer(scanning, { type: "decoder-failed" })).toEqual({
+      kind: "decoder",
+      message: "QR code decoding couldn't start.",
+    });
+  });
+
   it("ignores a camera error after the scanner is unsupported", () => {
     const state = scannerReducer(initialScannerState(), { type: "camera-unsupported" });
 

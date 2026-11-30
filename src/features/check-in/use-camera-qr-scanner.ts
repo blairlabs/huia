@@ -8,8 +8,8 @@ import {
 } from "@/features/check-in/scanner-state";
 import type { QrWorkerResponse } from "@/features/check-in/qr-decoder.worker";
 import {
-  MAX_CONSECUTIVE_DECODE_FAILURES,
   ZXING_READER_OPTIONS,
+  createDecodeFailureTracker,
   locateZxingReaderWasm,
 } from "@/features/check-in/qr-zxing-shared";
 
@@ -110,24 +110,18 @@ function createNativeQrDetector(onFailure: () => void): QrDetector | null {
   try {
     const detector = new Detector({ formats: ["qr_code"] });
 
-    let failed = false;
-    let consecutiveFailures = 0;
+    const failureTracker = createDecodeFailureTracker(onFailure);
 
     return {
       async detect(source) {
         try {
           const [code] = await detector.detect(source);
 
-          consecutiveFailures = 0;
+          failureTracker.reportSuccess();
 
           return code?.rawValue ?? null;
         } catch (error) {
-          consecutiveFailures += 1;
-
-          if (consecutiveFailures >= MAX_CONSECUTIVE_DECODE_FAILURES && !failed) {
-            failed = true;
-            onFailure();
-          }
+          failureTracker.reportFailure();
 
           throw error;
         }
@@ -148,7 +142,7 @@ function createMainThreadQrDetector(onFailure: () => void): QrDetector | null {
 
   let failed = false;
   let lastDecodeAt = 0;
-  let consecutiveFailures = 0;
+  const failureTracker = createDecodeFailureTracker(onFailure);
 
   const ready = (async () => {
     const reader = await import("zxing-wasm/reader");
@@ -185,16 +179,11 @@ function createMainThreadQrDetector(onFailure: () => void): QrDetector | null {
       try {
         const [code] = await reader.readBarcodes(frame.imageData, ZXING_READER_OPTIONS);
 
-        consecutiveFailures = 0;
+        failureTracker.reportSuccess();
 
         return code?.text ?? null;
       } catch (error) {
-        consecutiveFailures += 1;
-
-        if (consecutiveFailures >= MAX_CONSECUTIVE_DECODE_FAILURES && !failed) {
-          failed = true;
-          onFailure();
-        }
+        failureTracker.reportFailure();
 
         throw error;
       }

@@ -1,7 +1,7 @@
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import {
-  MAX_CONSECUTIVE_DECODE_FAILURES,
   ZXING_READER_OPTIONS,
+  createDecodeFailureTracker,
   locateZxingReaderWasm,
 } from "@/features/check-in/qr-zxing-shared";
 
@@ -41,7 +41,9 @@ workerScope.addEventListener("message", (event) => {
   void decodeFrame(event.data);
 });
 
-let consecutiveFailures = 0;
+const failureTracker = createDecodeFailureTracker(() => {
+  workerScope.postMessage({ type: "decoder-error" }, []);
+});
 
 async function decodeFrame(request: QrDecodeRequest) {
   let value: string | null = null;
@@ -53,15 +55,10 @@ async function decodeFrame(request: QrDecodeRequest) {
     const [code] = await readBarcodes(imageData, ZXING_READER_OPTIONS);
 
     value = code?.text ?? null;
-    consecutiveFailures = 0;
+    failureTracker.reportSuccess();
   } catch {
-    consecutiveFailures += 1;
+    failureTracker.reportFailure();
   } finally {
     workerScope.postMessage({ type: "decode-result", id: request.id, value }, []);
-  }
-
-  if (consecutiveFailures >= MAX_CONSECUTIVE_DECODE_FAILURES) {
-    consecutiveFailures = 0;
-    workerScope.postMessage({ type: "decoder-error" }, []);
   }
 }

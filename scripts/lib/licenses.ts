@@ -9,7 +9,8 @@ export type LicenseGroups = z.infer<typeof licenseGroupsSchema>;
 
 export type LicenseProblem = { license: string; packages: string[] };
 
-const DENIED_LICENSE = /^(?:A?GPL|SSPL|BUSL|CC-BY-NC|UNLICENSED|UNKNOWN|SEE LICENSE)/iu;
+const DENIED_LICENSE =
+  /^(?:A?GPL(?!-3\.0|-2\.0(?:-or-later|\+))|SSPL|BUSL|CC-BY-NC|UNLICENSED|UNKNOWN|SEE LICENSE)/iu;
 
 function isDeniedAlternative(alternative: string): boolean {
   return alternative.split(/\s+AND\s+/iu).some((term) => DENIED_LICENSE.test(term.trim()));

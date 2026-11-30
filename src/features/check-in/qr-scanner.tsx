@@ -17,7 +17,7 @@ export function QrScanner({ onScan }: { onScan: (value: string) => void }) {
       <video
         ref={videoRef}
         aria-label="Camera preview for QR code scanning"
-        className="aspect-square w-full bg-black object-cover"
+        className="aspect-square w-full bg-muted object-cover"
         muted
         playsInline
       />

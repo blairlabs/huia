@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useConvex } from "convex/react";
 import { convexQuery } from "@convex-dev/react-query";
 import {
@@ -28,6 +28,7 @@ import { selectionColumn } from "@/components/data-table/selection-column";
 import { SortableHeader } from "@/components/data-table/sortable-header";
 import { useCrossPageSelection } from "@/components/data-table/use-cross-page-selection";
 import { useCsvExport } from "@/hooks/use-csv-export";
+import { toastError } from "@/lib/toast";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
@@ -44,6 +45,8 @@ import { paymentFilterLabels, paymentFilterSchema, type PaymentFilter } from "@/
 
 type Payment = FunctionReturnType<typeof api.payments.listPage>["page"][number];
 
+type OpenReceipt = (checkoutId: Id<"checkoutSessions">) => Promise<void>;
+
 type FilterValue = PaymentFilter | "all";
 
 const filterOptions = [
@@ -58,6 +61,7 @@ const SEARCH_SORT_REASON = "Search results are in order of relevance";
 function buildColumns(
   timeZone: string,
   searching: boolean,
+  openReceipt: OpenReceipt,
 ): ColumnDef<DataTableFeatures, Payment>[] {
   return [
     selectionColumn<Payment>(),
@@ -142,6 +146,15 @@ function buildColumns(
                   icon: ExternalLinkIcon,
                   onClick: () => window.open(stripeUrl, "_blank", "noopener,noreferrer"),
                 },
+                ...(row.original.stripePaymentIntentId
+                  ? [
+                      {
+                        label: "Open receipt",
+                        icon: ReceiptIcon,
+                        onClick: () => void openReceipt(row.original._id),
+                      },
+                    ]
+                  : []),
               ]}
             />
           </div>
@@ -182,7 +195,30 @@ export function PaymentsDataTable({
         : paymentsListQuery(eventId, paginationOpts, { filter, order }),
   });
 
-  const columns = useMemo(() => buildColumns(timeZone, searching), [timeZone, searching]);
+  const openReceipt = useCallback<OpenReceipt>(
+    async (checkoutId) => {
+      try {
+        const receiptUrl = await convex.action(api.checkouts.receipts.receiptUrlForPayment, {
+          checkoutId,
+        });
+
+        if (!receiptUrl) throw new Error("Receipt unavailable");
+
+        if (!window.open(receiptUrl, "_blank", "noopener,noreferrer")) {
+          throw new Error("Receipt tab blocked");
+        }
+      } catch (err) {
+        toastError(err, "Could not open the payment receipt");
+      }
+    },
+    [convex],
+  );
+
+  const columns = useMemo(
+    () => buildColumns(timeZone, searching, openReceipt),
+    [timeZone, searching, openReceipt],
+  );
+
   const sorting: SortingState = term ? [] : [{ id: "started", desc: order === "desc" }];
 
   function changeSorting(updater: Updater<SortingState>) {

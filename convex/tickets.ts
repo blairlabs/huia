@@ -45,6 +45,13 @@ export const getByAccessToken = ticketQuery({
     const activeSession = getActiveCheckInSession(event);
     const activeCheckIn = ticketCheckInForSession(ticket.checkIns, activeSession.id);
 
+    const checkout = await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_completed_registration", (q) =>
+        q.eq("detail.registrationId", registration._id),
+      )
+      .first();
+
     return {
       registration: {
         ...registration,
@@ -68,6 +75,10 @@ export const getByAccessToken = ticketQuery({
       },
       restriction: ticket.restriction?.kind ?? null,
       checkedInAt: activeCheckIn ? activeCheckIn.at : null,
+      hasPaymentReceipt:
+        checkout !== null &&
+        checkout.amountCents > 0 &&
+        checkout.stripePaymentIntentId !== undefined,
     };
   },
 });

@@ -13,6 +13,7 @@ import { findAppUrl } from "@/convex/lib/appUrl";
 import { renderCheckoutRefundEmail } from "@/convex/communications/emails/checkoutRefund";
 import { renderTicketValidityEmail } from "@/convex/communications/emails/ticketValidity";
 import { renderConfirmationEmail } from "@/convex/communications/emails/confirmation";
+import { checkoutReceiptUrl, stripeReceiptClient } from "@/convex/checkouts/receipts";
 import {
   renderWaitlistOpenEmail,
   waitlistOpenEmailSubject,
@@ -58,6 +59,16 @@ export async function sendConfirmationEmail(
         description: ticketUrl,
       });
 
+  let receiptUrl: string | null = null;
+
+  if (!data.restriction && data.payment) {
+    try {
+      receiptUrl = await checkoutReceiptUrl(stripeReceiptClient(), data.payment);
+    } catch (err) {
+      console.warn("Could not retrieve payment receipt for confirmation email", err);
+    }
+  }
+
   const message = data.restriction
     ? await renderTicketValidityEmail({ ...data, status: data.restriction, ticketUrl })
     : {
@@ -68,6 +79,7 @@ export async function sendConfirmationEmail(
           brand: data.brand,
           refundPolicyUrl: data.refundPolicyUrl,
           ticketUrl,
+          receiptUrl,
           calendarLinks:
             calendar &&
             eventCalendarLinks({

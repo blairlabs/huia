@@ -161,13 +161,32 @@ export async function expireDueSessions() {
   }
 }
 
-async function pay(stored: StoredCheckoutSession, deliverWebhook = true) {
+async function pay(stored: StoredCheckoutSession, deliverWebhook = true, origin = "") {
   const { session } = stored;
+  const paymentIntentId = randomId("pi", 24);
+  const chargeId = randomId("ch", 24);
+
   session.status = "complete";
   session.payment_status = "paid";
-  session.payment_intent = randomId("pi", 24);
+  session.payment_intent = paymentIntentId;
   session.customer_details = { email: session.customer_email, name: null };
   session.url = null;
+  state.paymentIntents[paymentIntentId] = {
+    id: paymentIntentId,
+    object: "payment_intent",
+    amount: session.amount_total,
+    currency: session.currency,
+    status: "succeeded",
+    latest_charge: {
+      id: chargeId,
+      object: "charge",
+      amount: session.amount_total,
+      currency: session.currency,
+      payment_intent: paymentIntentId,
+      receipt_url: `${origin}/receipts/${chargeId}`,
+      status: "succeeded",
+    },
+  };
   save();
   console.log(`checkout ${session.id} paid`);
 
@@ -234,8 +253,41 @@ function checkoutPage(stored: StoredCheckoutSession): Reply {
   );
 }
 
-function hostedAction(act: (stored: StoredCheckoutSession) => Promise<Reply>): Route["handler"] {
-  return async (_req, [id]) => {
+function retrievePaymentIntent(id: string): Reply {
+  const paymentIntent = state.paymentIntents[id];
+
+  if (!paymentIntent) {
+    return stripeError("v1", 404, {
+      code: "resource_missing",
+      param: "payment_intent",
+      message: `No such payment_intent: '${id}'`,
+    });
+  }
+
+  return json(paymentIntent);
+}
+
+function receiptPage(chargeId: string): Reply {
+  const paymentIntent = Object.values(state.paymentIntents).find(
+    (intent) => intent.latest_charge.id === chargeId,
+  );
+
+  if (!paymentIntent) return html(page("Receipt not found", "<h1>Receipt not found</h1>"), 404);
+
+  return html(
+    page(
+      "Payment receipt",
+      `<h1>Payment receipt</h1>
+      <div class="row"><span>Amount paid</span><span>${formatAmount(paymentIntent.amount, paymentIntent.currency)}</span></div>
+      <div class="row"><span>Charge</span><span>${escapeHtml(chargeId)}</span></div>`,
+    ),
+  );
+}
+
+function hostedAction(
+  act: (stored: StoredCheckoutSession, req: EmulatorRequest) => Promise<Reply>,
+): Route["handler"] {
+  return async (req, [id]) => {
     const stored = state.checkoutSessions[id];
 
     if (!stored) return html(page("Not found", "<h1>No such checkout session</h1>"), 404);
@@ -246,7 +298,7 @@ function hostedAction(act: (stored: StoredCheckoutSession) => Promise<Reply>): R
 
     if (stored.session.status !== "open") return checkoutPage(stored);
 
-    return await act(stored);
+    return await act(stored, req);
   };
 }
 
@@ -254,8 +306,8 @@ export const checkoutRoutes: Route[] = [
   {
     method: "POST",
     pattern: /^\/checkout\/([^/]+)\/pay-delayed$/,
-    handler: hostedAction(async (stored) => {
-      await pay(stored, false);
+    handler: hostedAction(async (stored, req) => {
+      await pay(stored, false, req.origin);
 
       return successRedirect(stored);
     }),
@@ -285,14 +337,24 @@ export const checkoutRoutes: Route[] = [
   },
   {
     method: "GET",
+    pattern: /^\/v1\/payment_intents\/([^/]+)$/,
+    handler: (_req, [id]) => retrievePaymentIntent(id),
+  },
+  {
+    method: "GET",
+    pattern: /^\/receipts\/([^/]+)$/,
+    handler: (_req, [id]) => receiptPage(id),
+  },
+  {
+    method: "GET",
     pattern: /^\/checkout\/([^/]+)$/,
     handler: hostedAction((stored) => Promise.resolve(checkoutPage(stored))),
   },
   {
     method: "POST",
     pattern: /^\/checkout\/([^/]+)\/pay$/,
-    handler: hostedAction(async (stored) => {
-      await pay(stored);
+    handler: hostedAction(async (stored, req) => {
+      await pay(stored, true, req.origin);
 
       return successRedirect(stored);
     }),

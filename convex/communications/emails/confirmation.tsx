@@ -16,6 +16,7 @@ interface ConfirmationEmailProps {
   refundPolicyUrl: string | null;
   ticketUrl: string;
   calendarLinks: EventCalendarLinks | null;
+  receiptUrl?: string | null;
 }
 
 function CalendarLinks({ links }: { links: EventCalendarLinks }) {
@@ -39,6 +40,7 @@ function ConfirmationEmail({
   refundPolicyUrl,
   ticketUrl,
   calendarLinks,
+  receiptUrl,
 }: ConfirmationEmailProps) {
   return (
     <EmailLayout
@@ -60,6 +62,13 @@ function ConfirmationEmail({
       </Paragraph>
       <PrimaryButton href={ticketUrl}>View your ticket</PrimaryButton>
       {calendarLinks ? <CalendarLinks links={calendarLinks} /> : null}
+      {receiptUrl ? (
+        <Paragraph>
+          <Link href={receiptUrl} className="text-foreground underline">
+            View your payment receipt
+          </Link>
+        </Paragraph>
+      ) : null}
     </EmailLayout>
   );
 }

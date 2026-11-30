@@ -16,6 +16,8 @@ import type * as badges from "../badges.js";
 import type * as checkouts_actions from "../checkouts/actions.js";
 import type * as checkouts_disputes from "../checkouts/disputes.js";
 import type * as checkouts_lifecycle from "../checkouts/lifecycle.js";
+import type * as checkouts_receiptData from "../checkouts/receiptData.js";
+import type * as checkouts_receipts from "../checkouts/receipts.js";
 import type * as checkouts_reconciliation from "../checkouts/reconciliation.js";
 import type * as checkouts_seatHold from "../checkouts/seatHold.js";
 import type * as checkouts_state from "../checkouts/state.js";
@@ -154,6 +156,8 @@ declare const fullApi: ApiFromModules<{
   "checkouts/actions": typeof checkouts_actions;
   "checkouts/disputes": typeof checkouts_disputes;
   "checkouts/lifecycle": typeof checkouts_lifecycle;
+  "checkouts/receiptData": typeof checkouts_receiptData;
+  "checkouts/receipts": typeof checkouts_receipts;
   "checkouts/reconciliation": typeof checkouts_reconciliation;
   "checkouts/seatHold": typeof checkouts_seatHold;
   "checkouts/state": typeof checkouts_state;

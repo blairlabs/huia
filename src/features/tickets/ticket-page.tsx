@@ -4,9 +4,9 @@ import { useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
-import { EllipsisIcon, MailIcon } from "lucide-react";
+import { EllipsisIcon, MailIcon, ReceiptIcon } from "lucide-react";
 import { ConvexError } from "convex/values";
-import { toastPromise } from "@/lib/toast";
+import { toastError, toastPromise } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -188,7 +188,9 @@ function TicketCode({
 
 function TicketMenu({ token, data }: { token: string; data: TicketData }) {
   const resendConfirmation = useAction(api.tickets.resendConfirmation);
+  const receiptUrlForTicket = useAction(api.checkouts.receipts.receiptUrlForTicket);
   const [resending, setResending] = useState(false);
+  const [openingReceipt, setOpeningReceipt] = useState(false);
   const { slug } = data.event;
 
   async function emailTicket() {
@@ -218,6 +220,25 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
     }
   }
 
+  async function handleOpenReceipt() {
+    setOpeningReceipt(true);
+
+    try {
+      const receiptUrl = await receiptUrlForTicket({ accessToken: token });
+
+      if (!receiptUrl)
+        throw new ConvexError("Stripe has not created a receipt for this payment yet.");
+
+      if (!window.open(receiptUrl, "_blank", "noopener,noreferrer")) {
+        throw new ConvexError("Your browser blocked the receipt tab.");
+      }
+    } catch (err) {
+      toastError(err, "Could not open the payment receipt");
+    } finally {
+      setOpeningReceipt(false);
+    }
+  }
+
   return (
     <Menu>
       <MenuTrigger
@@ -230,6 +251,12 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
           <MailIcon aria-hidden />
           Email me my ticket again
         </MenuItem>
+        {data.hasPaymentReceipt ? (
+          <MenuItem disabled={openingReceipt} onClick={() => void handleOpenReceipt()}>
+            <ReceiptIcon aria-hidden />
+            View payment receipt
+          </MenuItem>
+        ) : null}
         {slug === null ? null : (
           <>
             <MenuSeparator />

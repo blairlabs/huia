@@ -31,12 +31,20 @@ Test and live Stripe environments have separate keys, destinations, and signing 
 
 Stripe documents [restricted keys](https://docs.stripe.com/keys), [snapshot webhook destinations](https://docs.stripe.com/webhooks), and [dispute states](https://docs.stripe.com/api/disputes/object).
 
+## Payment receipts
+
+Huia passes the buyer email as Stripe's receipt email when creating Checkout. Stripe emails its standard payment receipt for successful live payments. Test-mode payments do not trigger that automatic email.
+
+Huia does not store receipt URLs because Stripe-hosted receipt links expire. The Ticket page and Payments table retrieve a fresh link from the payment's latest Charge when someone chooses **View payment receipt** or **Open receipt**. A free or fully discounted Registration has no Stripe payment and therefore no receipt link.
+
+These are Stripe payment receipts, not itemised GST invoices. The Organisation remains responsible for its GST invoice and taxable-supply obligations.
+
 ## Verify a release
 
 1. Run `pnpm check:changed` and `pnpm build` before release.
 2. Deploy the reviewed Convex backend and frontend image to the intended environment. The image publishing workflow builds the frontend image; it does not deploy Convex functions or configure Stripe webhooks.
 3. Verify that the Stripe destination has all seven subscriptions and the matching API version and signing secret. An existing destination needs the dispute subscriptions added explicitly.
-4. In a Stripe sandbox, complete a paid Registration. Confirm that Huia issues one Ticket, sends its confirmation email, and acknowledges a repeated webhook without creating another Registration.
+4. In a Stripe sandbox, complete a paid Registration. Confirm that Huia issues one Ticket, sends its confirmation email with a payment-receipt link, exposes the receipt from the Ticket page and Payments table, and acknowledges a repeated webhook without creating another Registration.
 5. Test a delayed payment method. A completed Session can remain unpaid while the payment processes; Huia must keep that payment pending.
 6. Open a formal test dispute. Confirm that the Ticket becomes Suspended, its QR code disappears, manual check-in is blocked, and the configured Notification arrives.
 7. Resolve the test dispute in the Organisation's favour. Confirm that entry stays suspended until an Admin restores or permanently voids the Ticket. A buyer win permanently voids it.

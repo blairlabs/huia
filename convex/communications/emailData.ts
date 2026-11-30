@@ -24,6 +24,13 @@ export const confirmationData = internalQuery({
 
     if (!org) return null;
 
+    const checkout = await ctx.db
+      .query("checkoutSessions")
+      .withIndex("by_completed_registration", (q) =>
+        q.eq("detail.registrationId", registration._id),
+      )
+      .first();
+
     return {
       ticketId: ticket._id,
       restriction: ticket.restriction?.kind ?? null,
@@ -36,6 +43,13 @@ export const confirmationData = internalQuery({
       contactEmail: event.contactEmail ?? null,
       brand: await emailBrandFor(ctx, org),
       refundPolicyUrl: org.refundPolicyUrl ?? null,
+      payment:
+        checkout && checkout.amountCents > 0 && checkout.stripePaymentIntentId
+          ? {
+              amountCents: checkout.amountCents,
+              stripePaymentIntentId: checkout.stripePaymentIntentId,
+            }
+          : null,
     };
   },
 });

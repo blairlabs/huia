@@ -1,4 +1,3 @@
-import jsQR from "jsqr";
 import { useEffect, useReducer, useRef } from "react";
 import {
   cameraFailureForName,
@@ -8,29 +7,10 @@ import {
   initialScannerState,
 } from "@/features/check-in/scanner-state";
 
-type BarcodeFormat = "qr_code";
-
-type DetectedBarcode = {
-  rawValue?: string;
-};
-
-type BarcodeDetectorInstance = {
-  detect: (source: HTMLVideoElement) => Promise<DetectedBarcode[]>;
-};
-
 type QrDetector = {
   detect: (source: HTMLVideoElement) => Promise<string | null>;
+  dispose: () => void;
 };
-
-type BarcodeDetectorConstructor = new (options: {
-  formats: BarcodeFormat[];
-}) => BarcodeDetectorInstance;
-
-declare global {
-  interface Window {
-    BarcodeDetector?: BarcodeDetectorConstructor;
-  }
-}
 
 type VideoFrameCallbackApi = {
   requestVideoFrameCallback: (callback: () => void) => number;
@@ -42,9 +22,8 @@ type UseCameraQrScannerOptions = {
   duplicateCooldownMs?: number;
 };
 
-const MAX_FALLBACK_SCAN_SIZE = 800;
-const FALLBACK_SCAN_INTERVAL_MS = 200;
-const NATIVE_SCAN_INTERVAL_MS = 100;
+const MAX_SCAN_SIZE = 800;
+const SCAN_INTERVAL_MS = 33;
 
 function hasVideoFrameCallbackApi(
   video: HTMLVideoElement,
@@ -59,38 +38,18 @@ function readVideoFrameCallbackApi(video: HTMLVideoElement): VideoFrameCallbackA
   return hasVideoFrameCallbackApi(video) ? video : null;
 }
 
-function createBarcodeDetector(): QrDetector | null {
-  const Detector = window.BarcodeDetector;
-
-  if (!Detector) return null;
-
-  try {
-    const detector = new Detector({ formats: ["qr_code"] });
-
-    return {
-      async detect(source) {
-        const [code] = await detector.detect(source);
-
-        return code?.rawValue ?? null;
-      },
-    };
-  } catch {
-    return null;
-  }
-}
-
 type ScanSize = {
   width: number;
   height: number;
 };
 
-function getFallbackScanSize(source: HTMLVideoElement): ScanSize | null {
+function getScanSize(source: HTMLVideoElement): ScanSize | null {
   const sourceWidth = source.videoWidth;
   const sourceHeight = source.videoHeight;
 
   if (!sourceWidth || !sourceHeight) return null;
 
-  const scale = Math.min(1, MAX_FALLBACK_SCAN_SIZE / Math.max(sourceWidth, sourceHeight));
+  const scale = Math.min(1, MAX_SCAN_SIZE / Math.max(sourceWidth, sourceHeight));
 
   return {
     width: Math.max(1, Math.round(sourceWidth * scale)),
@@ -104,28 +63,75 @@ function resizeCanvas(canvas: HTMLCanvasElement, { width, height }: ScanSize) {
   if (canvas.height !== height) canvas.height = height;
 }
 
-function decodeQrCode(imageData: ImageData, { width, height }: ScanSize) {
-  return jsQR(imageData.data, width, height, { inversionAttempts: "dontInvert" })?.data ?? null;
-}
+type PendingScan = {
+  resolve: (value: string | null) => void;
+  reject: (reason: Error) => void;
+};
 
-function createCanvasQrDetector(): QrDetector | null {
+function createWorkerQrDetector(): QrDetector | null {
+  if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") return null;
+
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
 
   if (!context) return null;
 
+  let worker: Worker;
+
+  try {
+    worker = new Worker(new URL("./qr-decoder.worker.ts", import.meta.url), { type: "module" });
+  } catch {
+    return null;
+  }
+
+  let nextScanId = 0;
+  const pendingScans = new Map<number, PendingScan>();
+
+  function rejectPendingScans(reason: Error) {
+    const scans = [...pendingScans.values()];
+    pendingScans.clear();
+
+    for (const scan of scans) scan.reject(reason);
+  }
+
+  worker.addEventListener(
+    "message",
+    (event: MessageEvent<{ id: number; value: string | null }>) => {
+      const scan = pendingScans.get(event.data.id);
+
+      if (!scan) return;
+
+      pendingScans.delete(event.data.id);
+      scan.resolve(event.data.value);
+    },
+  );
+
+  worker.addEventListener("error", () => {
+    rejectPendingScans(new Error("QR decoder worker failed"));
+  });
+
   return {
     detect(source) {
-      const size = getFallbackScanSize(source);
+      const size = getScanSize(source);
 
       if (!size) return Promise.resolve(null);
 
       resizeCanvas(canvas, size);
       context.drawImage(source, 0, 0, size.width, size.height);
 
-      return Promise.resolve(
-        decodeQrCode(context.getImageData(0, 0, size.width, size.height), size),
-      );
+      const imageData = context.getImageData(0, 0, size.width, size.height);
+      const buffer = imageData.data.buffer;
+      const id = nextScanId;
+      nextScanId += 1;
+
+      return new Promise((resolve, reject) => {
+        pendingScans.set(id, { resolve, reject });
+        worker.postMessage({ id, width: size.width, height: size.height, buffer }, [buffer]);
+      });
+    },
+    dispose() {
+      worker.terminate();
+      rejectPendingScans(new Error("QR decoder worker stopped"));
     },
   };
 }
@@ -152,8 +158,7 @@ export function useCameraQrScanner({
       return;
     }
 
-    const barcodeDetector = createBarcodeDetector();
-    const detector = barcodeDetector ?? createCanvasQrDetector();
+    const detector = createWorkerQrDetector();
 
     if (!detector) {
       dispatch({ type: "camera-unsupported" });
@@ -170,8 +175,6 @@ export function useCameraQrScanner({
     let cancelled = false;
     let scanning = false;
     let lastScanAt = 0;
-    const usesNativeDetector = barcodeDetector !== null;
-    const scanIntervalMs = usesNativeDetector ? NATIVE_SCAN_INTERVAL_MS : FALLBACK_SCAN_INTERVAL_MS;
 
     function stopStream() {
       stream?.getTracks().forEach((track) => track.stop());
@@ -198,7 +201,7 @@ export function useCameraQrScanner({
 
       const now = performance.now();
 
-      if (now - lastScanAt < scanIntervalMs) return;
+      if (now - lastScanAt < SCAN_INTERVAL_MS) return;
       lastScanAt = now;
 
       scanning = true;
@@ -290,6 +293,7 @@ export function useCameraQrScanner({
       cancelled = true;
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       cancelScheduledFrame();
+      detector.dispose();
       stopStream();
 
       if (videoElement) videoElement.srcObject = null;

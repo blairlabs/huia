@@ -6,6 +6,7 @@ import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { EllipsisIcon, MailIcon, ReceiptIcon } from "lucide-react";
 import { ConvexError } from "convex/values";
+import { openUrlInClickTab } from "@/lib/open-click-tab";
 import { toastError, toastPromise } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
@@ -223,26 +224,12 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
   async function handleOpenReceipt() {
     setOpeningReceipt(true);
 
-    const receiptTab = window.open("", "_blank");
-
-    if (!receiptTab) {
-      toastError(new Error("Receipt tab blocked"), "Your browser blocked the receipt tab");
-      setOpeningReceipt(false);
-
-      return;
-    }
-
-    receiptTab.opener = null;
-
     try {
-      const receiptUrl = await receiptUrlForTicket({ accessToken: token });
-
-      if (!receiptUrl)
-        throw new ConvexError("Stripe has not created a receipt for this payment yet.");
-
-      receiptTab.location.href = receiptUrl;
+      await openUrlInClickTab(
+        async () => await receiptUrlForTicket({ accessToken: token }),
+        "Stripe has not created a receipt for this payment yet.",
+      );
     } catch (err) {
-      receiptTab.close();
       toastError(err, "Could not open the payment receipt");
     } finally {
       setOpeningReceipt(false);

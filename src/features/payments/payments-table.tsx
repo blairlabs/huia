@@ -28,6 +28,7 @@ import { selectionColumn } from "@/components/data-table/selection-column";
 import { SortableHeader } from "@/components/data-table/sortable-header";
 import { useCrossPageSelection } from "@/components/data-table/use-cross-page-selection";
 import { useCsvExport } from "@/hooks/use-csv-export";
+import { openUrlInClickTab } from "@/lib/open-click-tab";
 import { toastError } from "@/lib/toast";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
@@ -197,26 +198,13 @@ export function PaymentsDataTable({
 
   const openReceipt = useCallback<OpenReceipt>(
     async (checkoutId) => {
-      const receiptTab = window.open("", "_blank");
-
-      if (!receiptTab) {
-        toastError(new Error("Receipt tab blocked"), "Your browser blocked the receipt tab");
-
-        return;
-      }
-
-      receiptTab.opener = null;
-
       try {
-        const receiptUrl = await convex.action(api.checkouts.receipts.receiptUrlForPayment, {
-          checkoutId,
-        });
-
-        if (!receiptUrl) throw new Error("Receipt unavailable");
-
-        receiptTab.location.href = receiptUrl;
+        await openUrlInClickTab(
+          async () =>
+            await convex.action(api.checkouts.receipts.receiptUrlForPayment, { checkoutId }),
+          "Stripe has not created a receipt for this payment yet.",
+        );
       } catch (err) {
-        receiptTab.close();
         toastError(err, "Could not open the payment receipt");
       }
     },

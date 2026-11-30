@@ -33,7 +33,7 @@ Stripe documents [restricted keys](https://docs.stripe.com/keys), [snapshot webh
 
 ## Payment receipts
 
-Huia passes the buyer email as Stripe's receipt email when creating Checkout. Stripe emails its standard payment receipt for successful live payments. Test-mode payments do not trigger that automatic email. Huia's confirmation email does not duplicate the receipt link.
+Huia passes the buyer email as Stripe's receipt email when creating Checkout. Stripe emails its standard payment receipt for successful live payments. Test-mode payments do not trigger that automatic email, so use the Huia receipt links below when verifying a sandbox. Huia's confirmation email does not duplicate the receipt link.
 
 Huia does not store receipt URLs because Stripe-hosted receipt links expire. The Ticket page and Payments table retrieve a fresh link from the payment's latest Charge when someone chooses **View payment receipt** or **Open receipt**. A free or fully discounted Registration has no Stripe payment and therefore no receipt link.
 

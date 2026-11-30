@@ -253,16 +253,45 @@ function checkoutPage(stored: StoredCheckoutSession): Reply {
   );
 }
 
-function retrievePaymentIntent(id: string): Reply {
-  const paymentIntent = state.paymentIntents[id];
+function retrievePaymentIntent(id: string, origin: string): Reply {
+  let paymentIntent = state.paymentIntents[id];
 
   if (!paymentIntent) {
-    return stripeError("v1", 404, {
-      code: "resource_missing",
-      param: "payment_intent",
-      message: `No such payment_intent: '${id}'`,
-    });
+    const stored = Object.values(state.checkoutSessions).find(
+      (checkout) => checkout.session.payment_intent === id,
+    );
+
+    if (!stored) {
+      return stripeError("v1", 404, {
+        code: "resource_missing",
+        param: "payment_intent",
+        message: `No such payment_intent: '${id}'`,
+      });
+    }
+
+    const chargeId = randomId("ch", 24);
+
+    paymentIntent = {
+      id,
+      object: "payment_intent",
+      amount: stored.session.amount_total,
+      currency: stored.session.currency,
+      status: "succeeded",
+      latest_charge: {
+        id: chargeId,
+        object: "charge",
+        amount: stored.session.amount_total,
+        currency: stored.session.currency,
+        payment_intent: id,
+        receipt_url: `${origin}/receipts/${chargeId}`,
+        status: "succeeded",
+      },
+    };
+    state.paymentIntents[id] = paymentIntent;
   }
+
+  paymentIntent.latest_charge.receipt_url = `${origin}/receipts/${paymentIntent.latest_charge.id}`;
+  save();
 
   return json(paymentIntent);
 }
@@ -338,7 +367,7 @@ export const checkoutRoutes: Route[] = [
   {
     method: "GET",
     pattern: /^\/v1\/payment_intents\/([^/]+)$/,
-    handler: (_req, [id]) => retrievePaymentIntent(id),
+    handler: (req, [id]) => retrievePaymentIntent(id, req.origin),
   },
   {
     method: "GET",

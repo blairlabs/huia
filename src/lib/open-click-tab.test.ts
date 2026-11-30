@@ -14,11 +14,17 @@ test("opens the tab during the click and navigates it after loading", async () =
   const open = vi.fn<() => typeof tab | null>(() => tab);
   vi.stubGlobal("window", { open });
 
-  await expect(
-    openUrlInClickTab(() => Promise.resolve("https://pay.stripe.com/receipt"), "Missing"),
-  ).resolves.toBeUndefined();
+  let finishLoading!: (url: string | null) => void;
+
+  const loading = new Promise<string | null>((resolve) => {
+    finishLoading = resolve;
+  });
+
+  const opening = openUrlInClickTab(() => loading, "Missing");
 
   expect(open).toHaveBeenCalledExactlyOnceWith("", "_blank");
+  finishLoading("https://pay.stripe.com/receipt");
+  await expect(opening).resolves.toBeUndefined();
   expect(tab.opener).toBeNull();
   expect(tab.location.href).toBe("https://pay.stripe.com/receipt");
   expect(tab.close).not.toHaveBeenCalled();

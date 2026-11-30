@@ -1,5 +1,9 @@
-import { prepareZXingModule, readBarcodes, type ReaderOptions } from "zxing-wasm/reader";
-import zxingReaderWasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
+import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
+import {
+  ZXING_READER_OPTIONS,
+  createDecodeFailureTracker,
+  locateZxingReaderWasm,
+} from "@/features/check-in/qr-zxing-shared";
 
 export type QrDecodeRequest = {
   id: number;
@@ -20,21 +24,12 @@ type WorkerScope = {
   postMessage: (message: QrWorkerResponse, transfer: Transferable[]) => void;
 };
 
-const READER_OPTIONS: ReaderOptions = {
-  formats: ["QRCode"],
-  maxNumberOfSymbols: 1,
-  tryHarder: true,
-};
-
 // SAFETY: this module only runs as the scanner's dedicated worker.
 // eslint-disable-next-line typescript/no-unsafe-type-assertion -- the worker scope is intentionally narrower than globalThis.
 const workerScope = globalThis as WorkerScope;
 
 const zxingReady = prepareZXingModule({
-  overrides: {
-    locateFile: (path: string, prefix: string) =>
-      path.endsWith(".wasm") ? zxingReaderWasmUrl : prefix + path,
-  },
+  overrides: { locateFile: locateZxingReaderWasm },
   fireImmediately: true,
 });
 
@@ -46,6 +41,10 @@ workerScope.addEventListener("message", (event) => {
   void decodeFrame(event.data);
 });
 
+const failureTracker = createDecodeFailureTracker(() => {
+  workerScope.postMessage({ type: "decoder-error" }, []);
+});
+
 async function decodeFrame(request: QrDecodeRequest) {
   let value: string | null = null;
 
@@ -53,10 +52,12 @@ async function decodeFrame(request: QrDecodeRequest) {
     await zxingReady;
     const pixels = new Uint8ClampedArray(request.buffer);
     const imageData = new ImageData(pixels, request.width, request.height);
-    const [code] = await readBarcodes(imageData, READER_OPTIONS);
+    const [code] = await readBarcodes(imageData, ZXING_READER_OPTIONS);
 
     value = code?.text ?? null;
+    failureTracker.reportSuccess();
   } catch {
+    failureTracker.reportFailure();
   } finally {
     workerScope.postMessage({ type: "decode-result", id: request.id, value }, []);
   }

@@ -254,6 +254,7 @@ function checkoutPage(stored: StoredCheckoutSession): Reply {
 }
 
 function retrievePaymentIntent(id: string, origin: string): Reply {
+  const alreadyStored = Boolean(state.paymentIntents[id]);
   let paymentIntent = state.paymentIntents[id];
 
   if (!paymentIntent) {
@@ -290,8 +291,12 @@ function retrievePaymentIntent(id: string, origin: string): Reply {
     state.paymentIntents[id] = paymentIntent;
   }
 
-  paymentIntent.latest_charge.receipt_url = `${origin}/receipts/${paymentIntent.latest_charge.id}`;
-  save();
+  const receiptUrl = `${origin}/receipts/${paymentIntent.latest_charge.id}`;
+  const changed = paymentIntent.latest_charge.receipt_url !== receiptUrl;
+
+  paymentIntent.latest_charge.receipt_url = receiptUrl;
+
+  if (!alreadyStored || changed) save();
 
   return json(paymentIntent);
 }

@@ -69,7 +69,6 @@
     "convex": "^1.50.0",
     "convex-helpers": "^0.1.135",
     "fontkit": "^3.0.0",
-    "jsqr": "^1.4.0",
     "libphonenumber-js": "^1.13.17",
     "lucide-react": "^1.73.0",
     "maplibre-gl": "^6.18.0",
@@ -80,7 +79,8 @@
     "react-email": "^6.11.13",
     "stripe": "^23.1.0",
     "tailwindcss": "^4.3.5",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",

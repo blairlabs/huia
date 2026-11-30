@@ -1,5 +1,5 @@
-import jsQR from "jsqr";
 import { useEffect, useReducer, useRef } from "react";
+import { createQrDetector, type QrDetector } from "@/features/check-in/qr-decoder";
 import {
   cameraFailureForName,
   scannerError,
@@ -7,30 +7,6 @@ import {
   scannerSupported,
   initialScannerState,
 } from "@/features/check-in/scanner-state";
-
-type BarcodeFormat = "qr_code";
-
-type DetectedBarcode = {
-  rawValue?: string;
-};
-
-type BarcodeDetectorInstance = {
-  detect: (source: HTMLVideoElement) => Promise<DetectedBarcode[]>;
-};
-
-type QrDetector = {
-  detect: (source: HTMLVideoElement) => Promise<string | null>;
-};
-
-type BarcodeDetectorConstructor = new (options: {
-  formats: BarcodeFormat[];
-}) => BarcodeDetectorInstance;
-
-declare global {
-  interface Window {
-    BarcodeDetector?: BarcodeDetectorConstructor;
-  }
-}
 
 type VideoFrameCallbackApi = {
   requestVideoFrameCallback: (callback: () => void) => number;
@@ -41,10 +17,6 @@ type UseCameraQrScannerOptions = {
   onScan: (value: string) => void;
   duplicateCooldownMs?: number;
 };
-
-const MAX_FALLBACK_SCAN_SIZE = 800;
-const FALLBACK_SCAN_INTERVAL_MS = 200;
-const NATIVE_SCAN_INTERVAL_MS = 100;
 
 function hasVideoFrameCallbackApi(
   video: HTMLVideoElement,
@@ -57,77 +29,6 @@ function hasVideoFrameCallbackApi(
 
 function readVideoFrameCallbackApi(video: HTMLVideoElement): VideoFrameCallbackApi | null {
   return hasVideoFrameCallbackApi(video) ? video : null;
-}
-
-function createBarcodeDetector(): QrDetector | null {
-  const Detector = window.BarcodeDetector;
-
-  if (!Detector) return null;
-
-  try {
-    const detector = new Detector({ formats: ["qr_code"] });
-
-    return {
-      async detect(source) {
-        const [code] = await detector.detect(source);
-
-        return code?.rawValue ?? null;
-      },
-    };
-  } catch {
-    return null;
-  }
-}
-
-type ScanSize = {
-  width: number;
-  height: number;
-};
-
-function getFallbackScanSize(source: HTMLVideoElement): ScanSize | null {
-  const sourceWidth = source.videoWidth;
-  const sourceHeight = source.videoHeight;
-
-  if (!sourceWidth || !sourceHeight) return null;
-
-  const scale = Math.min(1, MAX_FALLBACK_SCAN_SIZE / Math.max(sourceWidth, sourceHeight));
-
-  return {
-    width: Math.max(1, Math.round(sourceWidth * scale)),
-    height: Math.max(1, Math.round(sourceHeight * scale)),
-  };
-}
-
-function resizeCanvas(canvas: HTMLCanvasElement, { width, height }: ScanSize) {
-  if (canvas.width !== width) canvas.width = width;
-
-  if (canvas.height !== height) canvas.height = height;
-}
-
-function decodeQrCode(imageData: ImageData, { width, height }: ScanSize) {
-  return jsQR(imageData.data, width, height, { inversionAttempts: "dontInvert" })?.data ?? null;
-}
-
-function createCanvasQrDetector(): QrDetector | null {
-  const canvas = document.createElement("canvas");
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-
-  if (!context) return null;
-
-  return {
-    detect(source) {
-      const size = getFallbackScanSize(source);
-
-      if (!size) return Promise.resolve(null);
-
-      resizeCanvas(canvas, size);
-      context.drawImage(source, 0, 0, size.width, size.height);
-
-      return Promise.resolve(
-        decodeQrCode(context.getImageData(0, 0, size.width, size.height), size),
-      );
-    },
-  };
 }
 
 export function useCameraQrScanner({
@@ -152,26 +53,13 @@ export function useCameraQrScanner({
       return;
     }
 
-    const barcodeDetector = createBarcodeDetector();
-    const detector = barcodeDetector ?? createCanvasQrDetector();
-
-    if (!detector) {
-      dispatch({ type: "camera-unsupported" });
-
-      return;
-    }
-
-    const activeDetector = detector;
-
     let stream: MediaStream | null = null;
     let videoElement: HTMLVideoElement | null = null;
     let videoFrameApi: VideoFrameCallbackApi | null = null;
     let frameRequest: number | null = null;
+    let detector: QrDetector | null = null;
     let cancelled = false;
     let scanning = false;
-    let lastScanAt = 0;
-    const usesNativeDetector = barcodeDetector !== null;
-    const scanIntervalMs = usesNativeDetector ? NATIVE_SCAN_INTERVAL_MS : FALLBACK_SCAN_INTERVAL_MS;
 
     function stopStream() {
       stream?.getTracks().forEach((track) => track.stop());
@@ -193,21 +81,22 @@ export function useCameraQrScanner({
 
     async function scanFrame() {
       const video = videoRef.current;
+      const activeDetector = detector;
 
-      if (!video || video.readyState < HTMLMediaElement.HAVE_ENOUGH_DATA || scanning) return;
-
-      const now = performance.now();
-
-      if (now - lastScanAt < scanIntervalMs) return;
-      lastScanAt = now;
+      if (
+        !activeDetector ||
+        !video ||
+        video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+        scanning
+      )
+        return;
 
       scanning = true;
-      const scanCallback = onScanRef.current;
 
       try {
         const value = await activeDetector.detect(video);
 
-        if (!cancelled && value && shouldEmitScan(value)) scanCallback(value);
+        if (!cancelled && value && shouldEmitScan(value)) onScanRef.current(value);
       } catch {
       } finally {
         scanning = false;
@@ -246,7 +135,11 @@ export function useCameraQrScanner({
     async function start() {
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
           audio: false,
         });
 
@@ -286,11 +179,31 @@ export function useCameraQrScanner({
     document.addEventListener("visibilitychange", handleVisibilityChange);
     void start();
 
+    void (async () => {
+      const created = await createQrDetector();
+
+      if (cancelled) {
+        created?.close();
+
+        return;
+      }
+
+      if (!created) {
+        stopStream();
+        dispatch({ type: "camera-unsupported" });
+
+        return;
+      }
+
+      detector = created;
+    })();
+
     return () => {
       cancelled = true;
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       cancelScheduledFrame();
       stopStream();
+      detector?.close();
 
       if (videoElement) videoElement.srcObject = null;
     };

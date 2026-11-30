@@ -55,6 +55,6 @@ Huia puts it all in one place that anyone on the team can use. It runs on a $5 s
 
 ## Licence
 
-Huia is released under the [MIT licence](LICENSE).
+Huia is released under the [GNU Affero General Public License v3.0](LICENSE).
 
 Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.

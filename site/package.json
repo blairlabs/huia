@@ -1,7 +1,7 @@
 {
   "name": "huia-site",
   "private": true,
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "pnpm og && astro dev",

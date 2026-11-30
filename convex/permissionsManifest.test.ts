@@ -79,6 +79,8 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "checkouts/disputes:disputedTicket": { kind: "member", permission: "participants:read" },
   "checkouts/lifecycle:refundFailuresForEvent": { kind: "member", permission: "payments:read" },
   "checkouts/lifecycle:statusBySession": { kind: "public" },
+  "checkouts/receipts:receiptUrlForPayment": { kind: "member", permission: "payments:read" },
+  "checkouts/receipts:receiptUrlForTicket": { kind: "ticket" },
   "communications/campaignSend:sendTest": { kind: "member", permission: "campaigns:manage" },
   "communications/campaigns:cancelScheduled": { kind: "member", permission: "campaigns:manage" },
   "communications/campaigns:composeData": { kind: "member", permission: "campaigns:manage" },
@@ -485,6 +487,26 @@ test("every member-gated and user-gated public Convex function enforces its mani
       updatedAt: Date.now(),
     });
 
+    const checkoutId = await ctx.db.insert("checkoutSessions", {
+      eventId: event._id,
+      attendeeName: registration.attendeeName,
+      attendeeEmail: registration.attendeeEmail,
+      fieldValues: {},
+      amountCents: 2_500,
+      searchText: "",
+      status: "completed",
+      detail: {
+        kind: "completed",
+        registrationId: registration._id,
+        completedAt: Date.now(),
+        ticketHandoffOpen: false,
+      },
+      submissionKey: "manifest-checkout",
+      stripeExpiresAt: Math.floor(Date.now() / 1_000),
+      expiresAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: event._id,
       subject: "Hello",
@@ -578,6 +600,7 @@ test("every member-gated and user-gated public Convex function enforces its mani
       ["events", event._id],
       ["registrations", registration._id],
       ["tickets", ticket._id],
+      ["checkoutSessions", checkoutId],
       ["participantFields", fieldId],
       ["discountCodes", discountCodeId],
       ["waitlistEntries", waitlistEntryId],

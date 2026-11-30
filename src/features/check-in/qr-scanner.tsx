@@ -1,4 +1,5 @@
 import { Text } from "@/components/text";
+import { Card } from "@/components/ui/card";
 import { useCameraQrScanner } from "@/features/check-in/use-camera-qr-scanner";
 
 export function QrScanner({ onScan }: { onScan: (value: string) => void }) {
@@ -12,19 +13,21 @@ export function QrScanner({ onScan }: { onScan: (value: string) => void }) {
     );
 
   return (
-    <div className="overflow-hidden rounded-2xl border bg-black">
-      <video
-        ref={videoRef}
-        aria-label="Camera preview for QR code scanning"
-        className="aspect-square w-full object-cover"
-        muted
-        playsInline
-      />
+    <Card className="p-2">
+      <div className="overflow-hidden rounded-lg bg-black">
+        <video
+          ref={videoRef}
+          aria-label="Camera preview for QR code scanning"
+          className="aspect-square w-full object-cover"
+          muted
+          playsInline
+        />
+      </div>
       {error ? (
-        <Text variant="muted" className="p-3">
+        <Text variant="muted" className="px-2 pt-2 pb-1">
           {error}
         </Text>
       ) : null}
-    </div>
+    </Card>
   );
 }

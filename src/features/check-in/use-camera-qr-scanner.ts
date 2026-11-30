@@ -94,10 +94,12 @@ export function useCameraQrScanner({
 
       scanning = true;
 
+      const scanCallback = onScanRef.current;
+
       try {
         const value = await activeDetector.detect(video);
 
-        if (!cancelled && value && shouldEmitScan(value)) onScanRef.current(value);
+        if (!cancelled && value && shouldEmitScan(value)) scanCallback(value);
       } catch {
       } finally {
         scanning = false;

@@ -7,7 +7,11 @@ import {
   initialScannerState,
 } from "@/features/check-in/scanner-state";
 import type { QrWorkerResponse } from "@/features/check-in/qr-decoder.worker";
-import { ZXING_READER_OPTIONS, locateZxingReaderWasm } from "@/features/check-in/qr-zxing-shared";
+import {
+  MAX_CONSECUTIVE_DECODE_FAILURES,
+  ZXING_READER_OPTIONS,
+  locateZxingReaderWasm,
+} from "@/features/check-in/qr-zxing-shared";
 
 type QrDetector = {
   detect: (source: HTMLVideoElement) => Promise<string | null>;
@@ -98,7 +102,7 @@ function createScanCanvas() {
   };
 }
 
-function createNativeQrDetector(): QrDetector | null {
+function createNativeQrDetector(onFailure: () => void): QrDetector | null {
   const Detector = window.BarcodeDetector;
 
   if (!Detector) return null;
@@ -106,11 +110,27 @@ function createNativeQrDetector(): QrDetector | null {
   try {
     const detector = new Detector({ formats: ["qr_code"] });
 
+    let failed = false;
+    let consecutiveFailures = 0;
+
     return {
       async detect(source) {
-        const [code] = await detector.detect(source);
+        try {
+          const [code] = await detector.detect(source);
 
-        return code?.rawValue ?? null;
+          consecutiveFailures = 0;
+
+          return code?.rawValue ?? null;
+        } catch (error) {
+          consecutiveFailures += 1;
+
+          if (consecutiveFailures >= MAX_CONSECUTIVE_DECODE_FAILURES && !failed) {
+            failed = true;
+            onFailure();
+          }
+
+          throw error;
+        }
       },
       dispose() {},
     };
@@ -128,6 +148,7 @@ function createMainThreadQrDetector(onFailure: () => void): QrDetector | null {
 
   let failed = false;
   let lastDecodeAt = 0;
+  let consecutiveFailures = 0;
 
   const ready = (async () => {
     const reader = await import("zxing-wasm/reader");
@@ -161,9 +182,22 @@ function createMainThreadQrDetector(onFailure: () => void): QrDetector | null {
 
       const reader = await ready;
 
-      const [code] = await reader.readBarcodes(frame.imageData, ZXING_READER_OPTIONS);
+      try {
+        const [code] = await reader.readBarcodes(frame.imageData, ZXING_READER_OPTIONS);
 
-      return code?.text ?? null;
+        consecutiveFailures = 0;
+
+        return code?.text ?? null;
+      } catch (error) {
+        consecutiveFailures += 1;
+
+        if (consecutiveFailures >= MAX_CONSECUTIVE_DECODE_FAILURES && !failed) {
+          failed = true;
+          onFailure();
+        }
+
+        throw error;
+      }
     },
     dispose() {},
   };
@@ -258,13 +292,9 @@ function createWorkerQrDetector(onFailure: () => void): QrDetector | null {
   };
 }
 
-const MAX_CONSECUTIVE_DECODE_FAILURES = 3;
-
 function createCascadeQrDetector(onFatalFailure: () => void): QrDetector | null {
   let inner: QrDetector | null = null;
   let fatallyFailed = false;
-  let consecutiveFailures = 0;
-  let runtimeAdvance: (() => void) | null = null;
 
   function fatal() {
     if (fatallyFailed) return;
@@ -278,12 +308,10 @@ function createCascadeQrDetector(onFatalFailure: () => void): QrDetector | null 
   function replaceInner(next: QrDetector | null) {
     inner?.dispose();
     inner = next;
-    consecutiveFailures = 0;
   }
 
   function fallbackToNative() {
-    replaceInner(createNativeQrDetector());
-    runtimeAdvance = fatal;
+    replaceInner(createNativeQrDetector(fatal));
 
     if (!inner) fatal();
   }
@@ -291,25 +319,14 @@ function createCascadeQrDetector(onFatalFailure: () => void): QrDetector | null 
   function fallbackToMainThread() {
     replaceInner(createMainThreadQrDetector(fallbackToNative));
 
-    if (inner) runtimeAdvance = fallbackToNative;
-    else fallbackToNative();
+    if (!inner) fallbackToNative();
   }
 
   inner = createWorkerQrDetector(fallbackToMainThread);
 
-  if (inner) runtimeAdvance = fallbackToMainThread;
+  inner ??= createMainThreadQrDetector(fallbackToNative);
 
-  if (!inner) {
-    inner = createMainThreadQrDetector(fallbackToNative);
-
-    if (inner) runtimeAdvance = fallbackToNative;
-  }
-
-  if (!inner) {
-    inner = createNativeQrDetector();
-
-    if (inner) runtimeAdvance = fatal;
-  }
+  inner ??= createNativeQrDetector(fatal);
 
   if (!inner) return null;
 
@@ -319,24 +336,7 @@ function createCascadeQrDetector(onFatalFailure: () => void): QrDetector | null 
 
       if (!current) return Promise.reject(new Error("QR decoder unavailable"));
 
-      return (async () => {
-        try {
-          const value = await current.detect(source);
-
-          consecutiveFailures = 0;
-
-          return value;
-        } catch (error) {
-          consecutiveFailures += 1;
-
-          if (consecutiveFailures >= MAX_CONSECUTIVE_DECODE_FAILURES) {
-            consecutiveFailures = 0;
-            runtimeAdvance?.();
-          }
-
-          throw error;
-        }
-      })();
+      return current.detect(source);
     },
     dispose() {
       inner?.dispose();

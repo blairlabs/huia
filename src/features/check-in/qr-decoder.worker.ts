@@ -1,5 +1,9 @@
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
-import { ZXING_READER_OPTIONS, locateZxingReaderWasm } from "@/features/check-in/qr-zxing-shared";
+import {
+  MAX_CONSECUTIVE_DECODE_FAILURES,
+  ZXING_READER_OPTIONS,
+  locateZxingReaderWasm,
+} from "@/features/check-in/qr-zxing-shared";
 
 export type QrDecodeRequest = {
   id: number;
@@ -36,8 +40,6 @@ void zxingReady.catch(() => {
 workerScope.addEventListener("message", (event) => {
   void decodeFrame(event.data);
 });
-
-const MAX_CONSECUTIVE_DECODE_FAILURES = 3;
 
 let consecutiveFailures = 0;
 

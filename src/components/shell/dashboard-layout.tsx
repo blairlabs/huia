@@ -8,7 +8,6 @@ import { Container } from "@/components/layout";
 import { cssVars } from "@/lib/css-vars";
 import { cn } from "@/lib/utils";
 import { AppSidebar } from "@/components/shell/app-sidebar";
-import { BrowserWarningBanner } from "@/components/shell/browser-warning-banner";
 import { DashboardBreadcrumbs } from "@/components/shell/dashboard-breadcrumbs";
 import { DashboardNavigationProgress } from "@/components/shell/dashboard-navigation-progress";
 import { hasShellEntered, markShellEntered } from "@/components/shell/shell-entered";
@@ -37,7 +36,6 @@ export function DashboardLayout({
         {accentCss ? <style>{accentCss}</style> : null}
         <AppSidebar />
         <SidebarInset className="min-w-0 md:border md:border-border/80">
-          <BrowserWarningBanner />
           <header className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
             <Tooltip>
               <TooltipTrigger render={<SidebarTrigger className="size-6" />} />

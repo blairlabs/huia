@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
-    "wrangler": "4.164.0"
+    "wrangler": "4.166.0"
   },
   "packageManager": "pnpm@12.21.0"
 }

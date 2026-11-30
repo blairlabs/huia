@@ -13,18 +13,16 @@ export function QrScanner({ onScan }: { onScan: (value: string) => void }) {
     );
 
   return (
-    <Card className="p-2">
-      <div className="overflow-hidden rounded-lg border bg-black shadow-xs/5">
-        <video
-          ref={videoRef}
-          aria-label="Camera preview for QR code scanning"
-          className="aspect-square w-full object-cover"
-          muted
-          playsInline
-        />
-      </div>
+    <Card className="overflow-hidden">
+      <video
+        ref={videoRef}
+        aria-label="Camera preview for QR code scanning"
+        className="aspect-square w-full bg-black object-cover"
+        muted
+        playsInline
+      />
       {error ? (
-        <Text variant="muted" className="px-2 pt-2 pb-1">
+        <Text variant="muted" className="p-3">
           {error}
         </Text>
       ) : null}

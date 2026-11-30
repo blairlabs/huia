@@ -7,7 +7,13 @@ let readerPromise: Promise<ZxingQrReader> | null = null;
 export function loadZxingQrReader(): Promise<ZxingQrReader> {
   readerPromise ??= createZxingQrReader();
 
-  return readerPromise;
+  const attempt = readerPromise;
+
+  attempt.catch(() => {
+    if (readerPromise === attempt) readerPromise = null;
+  });
+
+  return attempt;
 }
 
 async function createZxingQrReader(): Promise<ZxingQrReader> {

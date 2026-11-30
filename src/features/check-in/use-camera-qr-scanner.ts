@@ -60,6 +60,7 @@ export function useCameraQrScanner({
     let detector: QrDetector | null = null;
     let cancelled = false;
     let scanning = false;
+    let lostDetector = false;
 
     function stopStream() {
       stream?.getTracks().forEach((track) => track.stop());
@@ -179,8 +180,15 @@ export function useCameraQrScanner({
     document.addEventListener("visibilitychange", handleVisibilityChange);
     void start();
 
-    void (async () => {
-      const created = await createQrDetector();
+    async function attachDetector() {
+      const created = await createQrDetector({
+        skipWorker: lostDetector,
+        onLost: () => {
+          lostDetector = true;
+
+          if (!cancelled) void attachDetector();
+        },
+      });
 
       if (cancelled) {
         created?.close();
@@ -195,8 +203,12 @@ export function useCameraQrScanner({
         return;
       }
 
+      const previous = detector;
       detector = created;
-    })();
+      previous?.close();
+    }
+
+    void attachDetector();
 
     return () => {
       cancelled = true;

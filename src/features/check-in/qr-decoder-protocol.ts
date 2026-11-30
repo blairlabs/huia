@@ -6,4 +6,5 @@ export type QrDecodeRequest = {
 export type QrDecodeResponse =
   | { type: "ready" }
   | { type: "unavailable" }
-  | { type: "decoded"; id: number; value: string | null };
+  | { type: "decoded"; id: number; value: string | null }
+  | { type: "failed"; id: number };

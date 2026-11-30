@@ -27,8 +27,10 @@ async function decode(id: number, bitmap: ImageBitmap) {
       return;
     }
 
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
+    if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
+
+    if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
+
     context.drawImage(bitmap, 0, 0);
 
     const image = context.getImageData(0, 0, bitmap.width, bitmap.height);
@@ -36,7 +38,7 @@ async function decode(id: number, bitmap: ImageBitmap) {
 
     postMessage({ type: "decoded", id, value });
   } catch {
-    postMessage({ type: "decoded", id, value: null });
+    postMessage({ type: "failed", id });
   } finally {
     bitmap.close();
   }

@@ -26,15 +26,26 @@ export type QrDetector = {
   close: () => void;
 };
 
-const WORKER_START_TIMEOUT_MS = 8000;
+type CreateQrDetectorOptions = {
+  onLost?: () => void;
+  skipWorker?: boolean;
+};
 
-export async function createQrDetector(): Promise<QrDetector | null> {
-  return (
-    (await createWorkerDetector()) ?? (await createMainThreadDetector()) ?? createNativeDetector()
-  );
+const WORKER_START_TIMEOUT_MS = 15_000;
+const WORKER_FAILURES_BEFORE_LOSS = 3;
+const MAIN_THREAD_SCAN_INTERVAL_MS = 200;
+const MAX_MAIN_THREAD_SCAN_SIZE = 800;
+
+export async function createQrDetector({
+  onLost,
+  skipWorker = false,
+}: CreateQrDetectorOptions = {}): Promise<QrDetector | null> {
+  const fromWorker = skipWorker ? null : await createWorkerDetector(onLost);
+
+  return fromWorker ?? (await createMainThreadDetector()) ?? createNativeDetector();
 }
 
-async function createWorkerDetector(): Promise<QrDetector | null> {
+async function createWorkerDetector(onLost?: () => void): Promise<QrDetector | null> {
   if (
     !("Worker" in globalThis) ||
     !("OffscreenCanvas" in globalThis) ||
@@ -54,6 +65,7 @@ async function createWorkerDetector(): Promise<QrDetector | null> {
   const pending = new Map<number, (value: string | null) => void>();
   let nextId = 1;
   let closed = false;
+  let failures = 0;
   let settleStart: ((started: boolean) => void) | null = null;
 
   const started = new Promise<boolean>((resolve) => {
@@ -65,6 +77,20 @@ async function createWorkerDetector(): Promise<QrDetector | null> {
   const settle = (wasStarted: boolean) => {
     window.clearTimeout(timeout);
     settleStart?.(wasStarted);
+  };
+
+  const failPending = () => {
+    for (const resolve of pending.values()) resolve(null);
+    pending.clear();
+  };
+
+  const lose = () => {
+    if (closed) return;
+
+    closed = true;
+    worker.terminate();
+    failPending();
+    onLost?.();
   };
 
   worker.addEventListener("message", (event: MessageEvent<QrDecodeResponse>) => {
@@ -82,13 +108,32 @@ async function createWorkerDetector(): Promise<QrDetector | null> {
       return;
     }
 
+    if (data.type === "failed") {
+      pending.get(data.id)?.(null);
+      pending.delete(data.id);
+      failures += 1;
+
+      if (failures >= WORKER_FAILURES_BEFORE_LOSS) lose();
+
+      return;
+    }
+
+    failures = 0;
     pending.get(data.id)?.(data.value);
     pending.delete(data.id);
   });
 
-  worker.addEventListener("error", () => settle(false));
+  worker.addEventListener("error", () => {
+    if (settleStart === null) return;
+
+    settle(false);
+    lose();
+  });
+
+  worker.addEventListener("messageerror", () => settle(false));
 
   if (!(await started)) {
+    window.clearTimeout(timeout);
     worker.terminate();
 
     return null;
@@ -108,15 +153,20 @@ async function createWorkerDetector(): Promise<QrDetector | null> {
 
         const id = nextId++;
         pending.set(id, resolve);
-        worker.postMessage({ id, bitmap } satisfies QrDecodeRequest, [bitmap]);
+
+        try {
+          worker.postMessage({ id, bitmap } satisfies QrDecodeRequest, [bitmap]);
+        } catch {
+          pending.delete(id);
+          bitmap.close();
+          resolve(null);
+        }
       });
     },
     close() {
       closed = true;
       worker.terminate();
-
-      for (const resolve of pending.values()) resolve(null);
-      pending.clear();
+      failPending();
     },
   };
 }
@@ -135,10 +185,22 @@ async function createMainThreadDetector(): Promise<QrDetector | null> {
     return null;
   }
 
+  let lastDecodeAt = 0;
+
   return {
     async detect(source) {
-      const width = source.videoWidth;
-      const height = source.videoHeight;
+      const now = performance.now();
+
+      if (now - lastDecodeAt < MAIN_THREAD_SCAN_INTERVAL_MS) return null;
+      lastDecodeAt = now;
+
+      const scale = Math.min(
+        1,
+        MAX_MAIN_THREAD_SCAN_SIZE / Math.max(source.videoWidth, source.videoHeight),
+      );
+
+      const width = Math.max(1, Math.round(source.videoWidth * scale));
+      const height = Math.max(1, Math.round(source.videoHeight * scale));
 
       if (!width || !height) return null;
 

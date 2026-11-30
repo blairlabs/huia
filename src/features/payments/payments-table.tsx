@@ -197,6 +197,16 @@ export function PaymentsDataTable({
 
   const openReceipt = useCallback<OpenReceipt>(
     async (checkoutId) => {
+      const receiptTab = window.open("", "_blank");
+
+      if (!receiptTab) {
+        toastError(new Error("Receipt tab blocked"), "Your browser blocked the receipt tab");
+
+        return;
+      }
+
+      receiptTab.opener = null;
+
       try {
         const receiptUrl = await convex.action(api.checkouts.receipts.receiptUrlForPayment, {
           checkoutId,
@@ -204,10 +214,9 @@ export function PaymentsDataTable({
 
         if (!receiptUrl) throw new Error("Receipt unavailable");
 
-        if (!window.open(receiptUrl, "_blank", "noopener,noreferrer")) {
-          throw new Error("Receipt tab blocked");
-        }
+        receiptTab.location.href = receiptUrl;
       } catch (err) {
+        receiptTab.close();
         toastError(err, "Could not open the payment receipt");
       }
     },

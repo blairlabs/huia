@@ -223,16 +223,26 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
   async function handleOpenReceipt() {
     setOpeningReceipt(true);
 
+    const receiptTab = window.open("", "_blank");
+
+    if (!receiptTab) {
+      toastError(new Error("Receipt tab blocked"), "Your browser blocked the receipt tab");
+      setOpeningReceipt(false);
+
+      return;
+    }
+
+    receiptTab.opener = null;
+
     try {
       const receiptUrl = await receiptUrlForTicket({ accessToken: token });
 
       if (!receiptUrl)
         throw new ConvexError("Stripe has not created a receipt for this payment yet.");
 
-      if (!window.open(receiptUrl, "_blank", "noopener,noreferrer")) {
-        throw new ConvexError("Your browser blocked the receipt tab.");
-      }
+      receiptTab.location.href = receiptUrl;
     } catch (err) {
+      receiptTab.close();
       toastError(err, "Could not open the payment receipt");
     } finally {
       setOpeningReceipt(false);

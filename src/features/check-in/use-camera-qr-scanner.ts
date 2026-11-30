@@ -277,14 +277,19 @@ function createCascadeQrDetector(onFatalFailure: () => void): QrDetector | null 
     onFatalFailure();
   }
 
+  function replaceInner(next: QrDetector | null) {
+    inner?.dispose();
+    inner = next;
+  }
+
   function fallbackToNative() {
-    inner = createNativeQrDetector();
+    replaceInner(createNativeQrDetector());
 
     if (!inner) fatal();
   }
 
   function fallbackToMainThread() {
-    inner = createMainThreadQrDetector(fallbackToNative);
+    replaceInner(createMainThreadQrDetector(fallbackToNative));
 
     if (!inner) fallbackToNative();
   }

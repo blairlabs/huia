@@ -64,21 +64,6 @@ test("the confirmation email links its button and fallback to the ticket", async
   expect(html).not.toContain("Google Calendar");
 });
 
-test("the confirmation email links a Stripe receipt when payment exists", async () => {
-  const html = await renderConfirmationEmail({
-    attendeeName: "Ada",
-    eventName: "Test Event",
-    brand: BRAND,
-    refundPolicyUrl: null,
-    ticketUrl: "https://huia.test/t/token",
-    calendarLinks: null,
-    receiptUrl: "https://pay.stripe.com/receipts/test",
-  });
-
-  expect(html).toContain("View your payment receipt");
-  expect(html).toContain('href="https://pay.stripe.com/receipts/test"');
-});
-
 test("the confirmation email links a dated ticket to Google Calendar and Outlook", async () => {
   const html = await renderConfirmationEmail({
     attendeeName: "Ada",

@@ -1,7 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery } from "@/convex/_generated/server";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
-import { completedCheckoutForRegistration } from "@/convex/lib/receiptLookup";
 import { canEmailWaitlist } from "@/convex/lib/waitlistEmails";
 import { eventSchedule } from "@/shared/event-schedule";
 import { isPublicEventStatus } from "@/shared/event-status";
@@ -25,8 +24,6 @@ export const confirmationData = internalQuery({
 
     if (!org) return null;
 
-    const checkout = await completedCheckoutForRegistration(ctx, registration._id);
-
     return {
       ticketId: ticket._id,
       restriction: ticket.restriction?.kind ?? null,
@@ -39,13 +36,6 @@ export const confirmationData = internalQuery({
       contactEmail: event.contactEmail ?? null,
       brand: await emailBrandFor(ctx, org),
       refundPolicyUrl: org.refundPolicyUrl ?? null,
-      payment:
-        checkout && checkout.amountCents > 0 && checkout.stripePaymentIntentId
-          ? {
-              amountCents: checkout.amountCents,
-              stripePaymentIntentId: checkout.stripePaymentIntentId,
-            }
-          : null,
     };
   },
 });

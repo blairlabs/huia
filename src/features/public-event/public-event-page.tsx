@@ -171,7 +171,14 @@ function PublicEventView({
               </div>
             ) : null}
 
-            <EventLocation event={ev} accentColor={org.accentColor} />
+            {ev.latitude !== undefined && ev.longitude !== undefined ? (
+              <EventMap
+                latitude={ev.latitude}
+                longitude={ev.longitude}
+                label={ev.location ?? ev.name}
+                accentColor={org.accentColor}
+              />
+            ) : null}
 
             <EventContact event={ev} />
 
@@ -202,31 +209,6 @@ function PreviewAlert() {
         This is a draft. Registration is disabled and the page is not public.
       </AlertDescription>
     </Alert>
-  );
-}
-
-function EventLocation({
-  event,
-  accentColor,
-}: {
-  event: PublicEventDetails;
-  accentColor: PublicEventOrg["accentColor"];
-}) {
-  if (event.latitude === undefined || event.longitude === undefined) return null;
-
-  return (
-    <Stack gap={3}>
-      <Text variant="heading">Location</Text>
-      {event.location ? (
-        <Text className="font-medium text-foreground">{event.location}</Text>
-      ) : null}
-      <EventMap
-        latitude={event.latitude}
-        longitude={event.longitude}
-        label={event.location ?? event.name}
-        accentColor={accentColor}
-      />
-    </Stack>
   );
 }
 

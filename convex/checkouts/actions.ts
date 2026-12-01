@@ -45,6 +45,7 @@ export function checkoutPaymentIntentData(
 ): Stripe.Checkout.SessionCreateParams.PaymentIntentData {
   return {
     description: `${checkout.eventName} ticket for ${checkout.attendeeName}`,
+    receipt_email: checkout.attendeeEmail,
     metadata: {
       checkoutId: checkout.checkoutId,
       eventId: checkout.eventId,

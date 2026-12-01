@@ -1,12 +1,15 @@
 import { useId, useState } from "react";
 import { useAction } from "convex/react";
+import { InfoIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
-import { Stack } from "@/components/layout";
+import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { toastError } from "@/lib/toast";
 import { AnimatedHeight } from "@/components/animated-height";
+import { Button } from "@/components/ui/button";
 import { Fieldset } from "@/components/ui/fieldset";
+import { Popover, PopoverDescription, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import {
   DEFAULT_FULL_WAITLIST_CONFIRMATION_TEXT,
   DEFAULT_WAITLIST_CONFIRMATION_TEXT,
@@ -34,14 +37,14 @@ type WaitlistEmailTrigger = "registration-opens" | "spot-opens";
 
 const waitlistCopy = {
   "registration-opens": {
-    intro: "Leave your details and we'll email you when registration opens.",
+    help: "We’ll email you when registration opens.",
     confirmation: DEFAULT_WAITLIST_CONFIRMATION_TEXT,
   },
   "spot-opens": {
-    intro: "Leave your details and we'll email you if a spot opens.",
+    help: "We’ll email you if a spot opens.",
     confirmation: DEFAULT_FULL_WAITLIST_CONFIRMATION_TEXT,
   },
-} as const satisfies Record<WaitlistEmailTrigger, { intro: string; confirmation: string }>;
+} as const satisfies Record<WaitlistEmailTrigger, { help: string; confirmation: string }>;
 
 export function WaitlistJoined({
   name,
@@ -125,12 +128,23 @@ export function WaitlistForm({
 
   return (
     <Stack gap={4}>
-      <Stack gap={1}>
+      <Row gap={1}>
         <Text variant="subheading" as="h2">
           Join the waitlist
         </Text>
-        <Text variant="muted">{copy.intro}</Text>
-      </Stack>
+        <Popover>
+          <PopoverTrigger
+            render={<Button aria-label="About the waitlist" size="icon-xs" variant="ghost" />}
+          >
+            <InfoIcon />
+          </PopoverTrigger>
+          <PopoverPopup aria-label="About the waitlist" side="top" tooltipStyle>
+            <PopoverDescription className="text-xs text-popover-foreground">
+              {copy.help}
+            </PopoverDescription>
+          </PopoverPopup>
+        </Popover>
+      </Row>
       <form
         id={formId}
         noValidate

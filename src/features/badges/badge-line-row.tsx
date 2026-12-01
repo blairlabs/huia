@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
-import { BoldIcon, BracesIcon, SlidersHorizontalIcon, Trash2Icon } from "lucide-react";
+import { useRef, type ReactNode } from "react";
+import { BoldIcon, SlidersHorizontalIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InlineFieldError } from "@/components/forms/field-errors";
 import { SegmentedChoice } from "@/components/forms/segmented-choice";
-import { Menu, MenuPopup, MenuItem, MenuTrigger } from "@/components/ui/menu";
-import { Input } from "@/components/ui/input";
+import { TemplateVariableMenu } from "@/components/forms/template-variable-menu";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -32,45 +32,9 @@ import {
 import { badgeFontWeights, closestBadgeFontWeight } from "@/features/badges/badge-font-assets";
 import { isBadgeLinePosition, type BadgeLine } from "@/features/badges/badge-types";
 import type { ParticipantField } from "@/features/badges/badges-form-props";
+import { availableVariables } from "@/shared/template-variables";
 
 type Field = ParticipantField;
-
-function BadgeLineVariableMenu({
-  fields,
-  onAppendVariable,
-}: {
-  fields: Field[];
-  onAppendVariable: (variable: string) => void;
-}) {
-  return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Insert variable"
-            className="text-muted-foreground"
-          />
-        }
-      >
-        <BracesIcon />
-      </MenuTrigger>
-      <MenuPopup align="end">
-        {["name", "email"].map((variable) => (
-          <MenuItem key={variable} onClick={() => onAppendVariable(variable)}>
-            <span className="font-mono text-xs">{`{{ ${variable} }}`}</span>
-          </MenuItem>
-        ))}
-        {fields.map((field) => (
-          <MenuItem key={field._id} onClick={() => onAppendVariable(field.key)}>
-            <span className="font-mono text-xs">{`{{ ${field.key} }}`}</span>
-          </MenuItem>
-        ))}
-      </MenuPopup>
-    </Menu>
-  );
-}
 
 function BadgeLineHeaderRow({
   line,
@@ -91,16 +55,35 @@ function BadgeLineHeaderRow({
   onDelete: () => void;
   onAppendVariable: (variable: string) => void;
 }) {
+  const templateRef = useRef<HTMLInputElement>(null);
+
+  function insertVariable(key: string) {
+    onAppendVariable(key);
+    requestAnimationFrame(() => {
+      const control = templateRef.current;
+      control?.focus();
+      control?.setSelectionRange(control.value.length, control.value.length);
+    });
+  }
+
   return (
     <Row gap={2} className="items-center">
       {handle}
-      <Input
-        value={line.template}
-        onChange={(e) => onUpdate({ template: e.target.value })}
-        aria-label="Line text"
-        className="flex-1"
-      />
-      <BadgeLineVariableMenu fields={fields} onAppendVariable={onAppendVariable} />
+      <InputGroup className="flex-1">
+        <InputGroupInput
+          ref={templateRef}
+          value={line.template}
+          onChange={(e) => onUpdate({ template: e.target.value })}
+          aria-label="Line text"
+        />
+        <InputGroupAddon align="inline-end">
+          <TemplateVariableMenu
+            label="Insert variable"
+            variables={availableVariables(fields)}
+            onInsert={insertVariable}
+          />
+        </InputGroupAddon>
+      </InputGroup>
       <BadgeLineAppearancePopover
         line={line}
         fontOptions={fontOptions}

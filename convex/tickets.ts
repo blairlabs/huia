@@ -7,6 +7,7 @@ import { requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, ticketAction, ticketQuery } from "@/convex/lib/functions";
 import { checkInTicket, undoTicketCheckIn, type TicketCheckInResult } from "@/convex/lib/checkIn";
 import { sendConfirmationResend } from "@/convex/lib/confirmationResends";
+import { completedCheckoutForRegistration } from "@/convex/lib/receiptLookup";
 import {
   getActiveCheckInSession,
   isTicketCheckedInForSession,
@@ -45,6 +46,8 @@ export const getByAccessToken = ticketQuery({
     const activeSession = getActiveCheckInSession(event);
     const activeCheckIn = ticketCheckInForSession(ticket.checkIns, activeSession.id);
 
+    const checkout = await completedCheckoutForRegistration(ctx, registration._id);
+
     return {
       registration: {
         ...registration,
@@ -68,6 +71,10 @@ export const getByAccessToken = ticketQuery({
       },
       restriction: ticket.restriction?.kind ?? null,
       checkedInAt: activeCheckIn ? activeCheckIn.at : null,
+      hasPaymentReceipt:
+        checkout !== null &&
+        checkout.amountCents > 0 &&
+        checkout.stripePaymentIntentId !== undefined,
     };
   },
 });

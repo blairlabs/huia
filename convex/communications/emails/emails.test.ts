@@ -62,6 +62,7 @@ test("the confirmation email links its button and fallback to the ticket", async
   expectButtonWithFallbackLink(html, ticketUrl);
   expect(html).toContain('href="https://huia.test/refunds"');
   expect(html).not.toContain("Google Calendar");
+  expect(html).not.toContain("payment receipt");
 });
 
 test("the confirmation email links a dated ticket to Google Calendar and Outlook", async () => {

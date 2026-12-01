@@ -508,21 +508,21 @@ export function RegistrationForm({
     <section aria-labelledby={headingId}>
       <Stack gap={6}>
         <Row className="justify-between">
-          <Row gap={2}>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="-ms-2"
-              aria-label="Back"
-              onClick={onBack}
-            >
-              <ArrowLeftIcon />
-            </Button>
-            <Text variant="subheading" as="h2" id={headingId}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="-ms-2"
+            aria-label="Back"
+            onClick={onBack}
+          >
+            <ArrowLeftIcon />
+          </Button>
+          <Row gap={2} className="flex-1 items-baseline">
+            <Text variant="subheading" as="h2" id={headingId} className="me-auto">
               Register
             </Text>
+            <Text variant="caption">{formatTicketPrice(event.ticketPriceCents)}</Text>
           </Row>
-          <Text variant="caption">{formatTicketPrice(event.ticketPriceCents)}</Text>
         </Row>
 
         <form

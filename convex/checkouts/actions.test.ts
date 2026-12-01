@@ -134,6 +134,7 @@ test("names the Event and attendee on the Stripe payment so an Admin can find it
     ),
   ).toEqual({
     description: "Winter Hui ticket for Aroha Ngata",
+    receipt_email: "aroha@example.com",
     metadata: {
       checkoutId: "checkout_fixture",
       eventId: "event_fixture",

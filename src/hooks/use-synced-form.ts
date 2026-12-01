@@ -46,6 +46,7 @@ export function useSyncedForm<T>(
     const entityChanged = entityRef.current !== entityId;
     entityRef.current = entityId;
 
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler -- The saved entity arrives from a live query, so the reset has no event handler to hook.
     if (shouldResetForm(formSyncState(form.state.isDefaultValue, entityChanged))) {
       // eslint-disable-next-line react-you-might-not-need-an-effect/no-pass-data-to-parent -- The saved entity is the parent's value, not local state.
       form.reset(buildDraftForReset());

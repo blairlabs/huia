@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type MouseEventHandler } from "react";
+import { useId, useState, type MouseEventHandler } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { AnyFormApi } from "@tanstack/react-form";
 import { useAction } from "convex/react";
@@ -24,9 +24,9 @@ import {
 import { selectAnswerControl } from "@/features/participants/participant-form";
 import {
   clearCheckoutAttempt,
-  currentCheckoutAttempt,
   saveCheckoutAttempt,
 } from "@/features/registration/checkout-attempt";
+import { useCheckoutSubmissionKey } from "@/features/registration/use-checkout-submission-key";
 import { setDiscountCodeRefusal } from "@/features/registration/discount-code-refusal";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { WaitlistJoined } from "@/features/public-event/waitlist-form";
@@ -354,14 +354,8 @@ export function RegistrationForm({
 
   const createCheckout = useAction(api.checkouts.actions.createCheckout);
   const navigate = useNavigate();
-  const submissionKeyRef = useRef<string | null>(null);
+  const returningSubmissionKey = useCheckoutSubmissionKey(event.slug);
   const [attemptAnswers, setAttemptAnswers] = useState<Record<string, AnswerValue>>({});
-
-  useEffect(() => {
-    const returning = currentCheckoutAttempt(event.slug);
-
-    if (returning) submissionKeyRef.current = returning;
-  }, [event.slug]);
   const isPaid = event.ticketPriceCents > 0;
 
   const registrationSchema = z
@@ -459,20 +453,19 @@ export function RegistrationForm({
     };
 
     if (isPaid) {
-      submissionKeyRef.current ??= crypto.randomUUID();
-      saveCheckoutAttempt(event.slug, submissionKeyRef.current);
+      const submissionKey = returningSubmissionKey ?? crypto.randomUUID();
+      saveCheckoutAttempt(event.slug, submissionKey);
       setAttemptAnswers(payload.answers);
 
       const result = await createCheckout({
         ...payload,
         discountCode: parsed.discountCode.trim() || undefined,
-        submissionKey: submissionKeyRef.current,
+        submissionKey,
       });
 
       switch (result.kind) {
         case "registered":
           clearCheckoutAttempt(event.slug);
-          submissionKeyRef.current = null;
           setAttemptAnswers({});
           toast.success("You're registered!");
           await navigate({ to: "/t/$token", params: { token: result.accessToken } });

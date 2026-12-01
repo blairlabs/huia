@@ -131,17 +131,6 @@ function describeOrganizationLink({ platform, url }: OrganizationLink) {
 
   const host = parsed.hostname.replace(/^www\./u, "");
   const path = parsed.pathname;
-  const target = `${parsed.host}${path}${parsed.search}${parsed.hash}`;
-
-  if (platform === "website") {
-    return {
-      label: `${name}: ${host}`,
-      destinationLabel: `${name}: ${target}`,
-      tooltip: host,
-      destinationTooltip: target,
-    };
-  }
-
   let handle: string | undefined;
 
   if (platform === "instagram" && host === "instagram.com") {
@@ -176,10 +165,17 @@ function describeOrganizationLink({ platform, url }: OrganizationLink) {
     handle = /^\/@([\w.]+)\/?$/u.exec(path)?.[1];
   }
 
+  const target = `${parsed.host}${path}${parsed.search}${parsed.hash}`;
+  const handleLabel = handle ? `@${handle}` : undefined;
+  let tooltip = platform === "instagram" ? handleLabel : undefined;
+
+  if (platform === "website") tooltip = host;
+
   return {
-    label: `${name}: ${handle ? `@${handle}` : host}`,
-    destinationLabel: `${name}: ${handle ? `@${handle} — ` : ""}${target}`,
-    tooltip: platform === "instagram" && handle ? `@${handle}` : undefined,
+    label: `${name}: ${handleLabel ?? host}`,
+    destinationLabel: `${name}: ${handleLabel ? `${handleLabel} — ` : ""}${target}`,
+    tooltip,
+    destinationTooltip: platform === "website" ? target : undefined,
   };
 }
 

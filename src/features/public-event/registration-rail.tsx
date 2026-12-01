@@ -146,47 +146,45 @@ export function RegistrationRail({
 
   return (
     <Card>
-      <CardPanel>
-        <div hidden={registering} className={revealClassName}>
-          <Stack gap={6}>
-            <Stack gap={1}>
-              <Text variant="title" as="span" className="tabular-nums lg:text-3xl">
-                {formatTicketPrice(event.ticketPriceCents)}
-              </Text>
-              {event.ticketPriceCents > 0 ? <Text variant="caption">per ticket</Text> : null}
-            </Stack>
+      <CardPanel className="flex flex-col gap-6">
+        <Stack gap={1} hidden={registering} className={revealClassName}>
+          <Text variant="title" as="span" className="tabular-nums lg:text-3xl">
+            {formatTicketPrice(event.ticketPriceCents)}
+          </Text>
+          {event.ticketPriceCents > 0 ? <Text variant="caption">per ticket</Text> : null}
+        </Stack>
 
-            <Stack gap={3} className="text-sm">
-              <IconText icon={<CalendarIcon className="text-muted-foreground" />} className="gap-3">
-                {formatEventDates(event, org.timeZone)}
-              </IconText>
-              {event.location ? (
-                <IconText icon={<MapPinIcon className="text-muted-foreground" />} className="gap-3">
-                  {event.location}
-                </IconText>
-              ) : null}
-              {availability.kind === "preview" ? null : (
-                <AddToCalendarMenu
-                  uid={eventCalendarUid(event._id)}
-                  icsPath={`/events/${eventSlug}`}
-                  linkPath={`/events/${eventSlug}`}
-                  event={event}
-                  timeZone={org.timeZone}
-                  variant="row"
-                  className="self-start"
-                />
-              )}
-            </Stack>
-
-            <RailAction
-              eventSlug={eventSlug}
+        <Stack gap={3} className="text-sm">
+          <IconText icon={<CalendarIcon className="text-muted-foreground" />} className="gap-3">
+            {formatEventDates(event, org.timeZone)}
+          </IconText>
+          {event.location ? (
+            <IconText icon={<MapPinIcon className="text-muted-foreground" />} className="gap-3">
+              {event.location}
+            </IconText>
+          ) : null}
+          {!registering && availability.kind !== "preview" ? (
+            <AddToCalendarMenu
+              uid={eventCalendarUid(event._id)}
+              icsPath={`/events/${eventSlug}`}
+              linkPath={`/events/${eventSlug}`}
               event={event}
-              availability={availability}
-              onRegister={onRegister}
-              registerRef={registerRef}
+              timeZone={org.timeZone}
+              variant="row"
+              className="self-start"
             />
-          </Stack>
-        </div>
+          ) : null}
+        </Stack>
+
+        <Stack gap={6} hidden={registering} className={revealClassName}>
+          <RailAction
+            eventSlug={eventSlug}
+            event={event}
+            availability={availability}
+            onRegister={onRegister}
+            registerRef={registerRef}
+          />
+        </Stack>
 
         {opened ? (
           <div ref={formRef} hidden={!registering} className={revealClassName}>

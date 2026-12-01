@@ -39,3 +39,14 @@ test("a same-tab link carries no new-tab marker", () => {
   expect(markup).not.toContain("lucide-arrow-up-right");
   expect(markup).not.toContain(NEW_TAB_NOTICE);
 });
+
+test("a composed link marks itself by the target it actually opens in", () => {
+  const markup = renderToStaticMarkup(
+    <TextLink target="_blank" render={<RouterLink href="/dashboard/events" target="_self" />}>
+      Events
+    </TextLink>,
+  );
+
+  expect(markup).toContain('target="_self"');
+  expect(markup).not.toContain(NEW_TAB_NOTICE);
+});

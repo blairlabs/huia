@@ -32,7 +32,7 @@ export function TextLink({
     ? render.props.target
     : undefined;
 
-  const opensNewTab = (props.target ?? renderTarget) === "_blank";
+  const opensNewTab = (renderTarget ?? props.target) === "_blank";
 
   const defaultProps = {
     className: cn(textLinkVariants({ underline }), className),

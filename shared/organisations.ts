@@ -131,6 +131,17 @@ function describeOrganizationLink({ platform, url }: OrganizationLink) {
 
   const host = parsed.hostname.replace(/^www\./u, "");
   const path = parsed.pathname;
+  const target = `${parsed.host}${path}${parsed.search}${parsed.hash}`;
+
+  if (platform === "website") {
+    return {
+      label: `${name}: ${host}`,
+      destinationLabel: `${name}: ${target}`,
+      tooltip: host,
+      destinationTooltip: target,
+    };
+  }
+
   let handle: string | undefined;
 
   if (platform === "instagram" && host === "instagram.com") {
@@ -165,8 +176,6 @@ function describeOrganizationLink({ platform, url }: OrganizationLink) {
     handle = /^\/@([\w.]+)\/?$/u.exec(path)?.[1];
   }
 
-  const target = `${parsed.host}${path}${parsed.search}${parsed.hash}`;
-
   return {
     label: `${name}: ${handle ? `@${handle}` : host}`,
     destinationLabel: `${name}: ${handle ? `@${handle} — ` : ""}${target}`,
@@ -179,19 +188,21 @@ export function labelOrganizationLinks(links: readonly OrganizationLink[]) {
   const ambiguousLabels = new Set<string>();
 
   const labeled = links.map((link) => {
-    const { label, destinationLabel, tooltip } = describeOrganizationLink(link);
+    const { label, destinationLabel, tooltip, destinationTooltip } = describeOrganizationLink(link);
     const firstUrl = firstUrlByLabel.get(label);
 
     if (firstUrl === undefined) firstUrlByLabel.set(label, link.url);
     else if (firstUrl !== link.url) ambiguousLabels.add(label);
 
-    return { link, label, destinationLabel, tooltip };
+    return { link, label, destinationLabel, tooltip, destinationTooltip };
   });
 
-  return labeled.map(({ link, label, destinationLabel, tooltip }) => {
-    const accessibleLabel = ambiguousLabels.has(label) ? (destinationLabel ?? label) : label;
+  return labeled.map(({ link, label, destinationLabel, tooltip, destinationTooltip }) => {
+    const isAmbiguous = ambiguousLabels.has(label);
+    const accessibleLabel = isAmbiguous ? (destinationLabel ?? label) : label;
+    const tooltipText = isAmbiguous ? (destinationTooltip ?? tooltip) : tooltip;
 
-    return { link, label: accessibleLabel, tooltip: tooltip ?? accessibleLabel };
+    return { link, label: accessibleLabel, tooltip: tooltipText ?? accessibleLabel };
   });
 }
 

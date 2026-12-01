@@ -1,17 +1,23 @@
-import { GlobeIcon } from "lucide-react";
+import { GlobeIcon, MailIcon } from "lucide-react";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
-import { ORGANIZATION_LINK_LABELS, type OrganizationLinkPlatform } from "@/shared/organisations";
+import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  organizationEmailHref,
+  labelOrganizationLinks,
+  type OrganizationLink,
+  type OrganizationLinkPlatform,
+} from "@/shared/organisations";
 
 type LinkOrg = Pick<Doc<"organizations">, "links">;
 
 // Simple Icons: https://github.com/simple-icons/simple-icons/tree/16.38.0/icons
 const ORGANIZATION_BRAND_ICON_PATHS: Record<
-  Exclude<OrganizationLinkPlatform, "website">,
+  Exclude<OrganizationLinkPlatform, "website" | "email">,
   string
 > = {
   instagram:
@@ -28,38 +34,61 @@ const ORGANIZATION_BRAND_ICON_PATHS: Record<
     "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z",
 };
 
-export function OrganizationLinks({ org, className }: { org: LinkOrg; className?: string }) {
-  if (org.links.length === 0) return null;
+function OrganizationLinkItem({
+  link,
+  label,
+  tooltip,
+}: {
+  link: OrganizationLink;
+  label: string;
+  tooltip: string;
+}) {
+  const { platform, url } = link;
+  const isEmail = platform === "email";
+  const href = isEmail ? organizationEmailHref(url) : url;
+
+  if (!href) return null;
 
   return (
-    <Row gap={2} className={cn("flex-wrap", className)}>
-      {org.links.map(({ id, platform, url }) => {
-        const label = `${ORGANIZATION_LINK_LABELS[platform]}: ${url}`;
-
-        return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
           <a
-            key={id}
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer me"
-            aria-label={`${label} (opens in a new tab)`}
-            title={label}
+            href={href}
+            target={isEmail ? undefined : "_blank"}
+            rel={isEmail ? undefined : "noopener noreferrer me"}
+            aria-label={isEmail ? label : `${label} (opens in a new tab)`}
             className={cn(
               buttonVariants({ variant: "outline", size: "icon-lg" }),
               "rounded-full before:rounded-full",
             )}
-          >
-            {platform === "website" ? (
-              <GlobeIcon className="size-4" aria-hidden />
-            ) : (
-              <svg viewBox="0 0 24 24" fill="currentColor" className="size-4" aria-hidden>
-                <path d={ORGANIZATION_BRAND_ICON_PATHS[platform]} />
-              </svg>
-            )}
-          </a>
-        );
-      })}
-    </Row>
+          />
+        }
+      >
+        {platform === "email" ? <MailIcon className="size-4" aria-hidden /> : null}
+        {platform === "website" ? <GlobeIcon className="size-4" aria-hidden /> : null}
+        {platform !== "email" && platform !== "website" ? (
+          <svg viewBox="0 0 24 24" fill="currentColor" className="size-4" aria-hidden>
+            <path d={ORGANIZATION_BRAND_ICON_PATHS[platform]} />
+          </svg>
+        ) : null}
+      </TooltipTrigger>
+      <TooltipPopup className="max-w-(--available-width) wrap-anywhere">{tooltip}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+export function OrganizationLinks({ org, className }: { org: LinkOrg; className?: string }) {
+  if (org.links.length === 0) return null;
+
+  return (
+    <TooltipProvider>
+      <Row gap={2} className={cn("flex-wrap", className)}>
+        {labelOrganizationLinks(org.links).map(({ link, label, tooltip }) => (
+          <OrganizationLinkItem key={link.id} link={link} label={label} tooltip={tooltip} />
+        ))}
+      </Row>
+    </TooltipProvider>
   );
 }
 

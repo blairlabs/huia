@@ -9,6 +9,7 @@ type PublicOrg = NonNullable<FunctionReturnType<typeof api.organizations.getPubl
 export function organisationPageHead(appUrl: string, org: PublicOrg): PageHead {
   const description = richTextExcerpt(org.publicDescription, PUBLIC_EVENT_EXCERPT_MAX_CHARS);
   const logoUrl = org.logoUrl ?? org.iconUrl;
+  const urls = org.links.filter((link) => link.platform !== "email").map((link) => link.url);
 
   return publicPageHead(appUrl, {
     title: org.name,
@@ -22,7 +23,7 @@ export function organisationPageHead(appUrl: string, org: PublicOrg): PageHead {
       url: absoluteAppUrl(appUrl, "/"),
       logo: logoUrl ?? undefined,
       description: description || undefined,
-      sameAs: org.links.length > 0 ? org.links.map((link) => link.url) : undefined,
+      sameAs: urls.length > 0 ? urls : undefined,
     },
   });
 }

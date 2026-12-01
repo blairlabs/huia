@@ -24,9 +24,9 @@ import {
 import { selectAnswerControl } from "@/features/participants/participant-form";
 import {
   clearCheckoutAttempt,
+  currentCheckoutAttempt,
   saveCheckoutAttempt,
 } from "@/features/registration/checkout-attempt";
-import { useCheckoutSubmissionKey } from "@/features/registration/use-checkout-submission-key";
 import { setDiscountCodeRefusal } from "@/features/registration/discount-code-refusal";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { WaitlistJoined } from "@/features/public-event/waitlist-form";
@@ -354,7 +354,6 @@ export function RegistrationForm({
 
   const createCheckout = useAction(api.checkouts.actions.createCheckout);
   const navigate = useNavigate();
-  const returningSubmissionKey = useCheckoutSubmissionKey(event.slug);
   const [attemptAnswers, setAttemptAnswers] = useState<Record<string, AnswerValue>>({});
   const isPaid = event.ticketPriceCents > 0;
 
@@ -453,7 +452,7 @@ export function RegistrationForm({
     };
 
     if (isPaid) {
-      const submissionKey = returningSubmissionKey ?? crypto.randomUUID();
+      const submissionKey = currentCheckoutAttempt(event.slug) ?? crypto.randomUUID();
       saveCheckoutAttempt(event.slug, submissionKey);
       setAttemptAnswers(payload.answers);
 

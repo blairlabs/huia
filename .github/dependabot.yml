@@ -55,8 +55,7 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     ignore:
-      # vp lint's tsgolint rejects 1.95.x with "unknown rule: no-unsafe-class-instance-assignment".
-      # Re-enable once vp ships an oxlint that accepts the rule set it generates.
+      # 1.95.x aborts vp lint on no-unsafe-class-instance-assignment: https://github.com/oxc-project/oxc/blob/main/CHANGELOG.md
       - dependency-name: oxlint
         versions:
           - "1.95.x"

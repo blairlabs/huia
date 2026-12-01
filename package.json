@@ -68,7 +68,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "convex": "^1.50.0",
-    "convex-helpers": "^0.1.135",
+    "convex-helpers": "^0.1.136",
     "fontkit": "^3.0.0",
     "libphonenumber-js": "^1.13.17",
     "lucide-react": "^1.73.0",

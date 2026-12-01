@@ -9,7 +9,7 @@ import {
   functionalUpdate,
   useTable,
 } from "@tanstack/react-table";
-import { ExternalLinkIcon, ReceiptIcon } from "lucide-react";
+import { ArrowUpRightIcon, ReceiptIcon } from "lucide-react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -144,7 +144,7 @@ function buildColumns(
               actions={[
                 {
                   label: "Open in Stripe",
-                  icon: ExternalLinkIcon,
+                  icon: ArrowUpRightIcon,
                   onClick: () => window.open(stripeUrl, "_blank", "noopener,noreferrer"),
                 },
                 ...(row.original.stripePaymentIntentId

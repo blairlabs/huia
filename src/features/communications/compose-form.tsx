@@ -1,5 +1,4 @@
 import { useId, useRef, useState } from "react";
-import { BracesIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import { z } from "zod";
@@ -17,8 +16,7 @@ import { RichTextEditor, type RichTextEditorHandle } from "@/components/rich-tex
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
-import { ToolbarButton } from "@/components/ui/toolbar";
+import { TemplateVariableMenu } from "@/components/forms/template-variable-menu";
 import { nounForCount } from "@/lib/list-noun";
 import {
   campaignBodyError,
@@ -177,7 +175,7 @@ export function ComposeForm({
               label="Subject"
               required
               endAddon={
-                <ComposeVariableMenu
+                <TemplateVariableMenu
                   label="Insert variable in subject"
                   variables={variables}
                   onInsert={insertSubjectVariable}
@@ -200,7 +198,7 @@ export function ComposeForm({
               setBody(richTextFieldSchema.parse(content) ?? EMPTY_RICH_TEXT_CONTENT)
             }
             toolbarEnd={
-              <ComposeVariableMenu
+              <TemplateVariableMenu
                 label="Insert variable in message"
                 variables={variables}
                 inToolbar
@@ -256,73 +254,5 @@ export function ComposeForm({
         </Row>
       </Stack>
     </form>
-  );
-}
-
-function ComposeVariableMenu({
-  label,
-  variables,
-  onInsert,
-  inToolbar = false,
-}: {
-  label: string;
-  variables: TemplateVariable[];
-  onInsert: (key: string) => void;
-  inToolbar?: boolean;
-}) {
-  const selectedRef = useRef(false);
-
-  const button = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      className="text-muted-foreground"
-    />
-  );
-
-  const trigger = inToolbar ? (
-    <ToolbarButton render={<MenuTrigger render={button} />}>
-      <BracesIcon />
-    </ToolbarButton>
-  ) : (
-    <MenuTrigger render={button}>
-      <BracesIcon />
-    </MenuTrigger>
-  );
-
-  return (
-    <Menu>
-      {trigger}
-      <MenuPopup
-        align="end"
-        className="max-w-(--available-width)"
-        finalFocus={() => {
-          if (selectedRef.current) {
-            selectedRef.current = false;
-
-            return false;
-          }
-
-          return true;
-        }}
-      >
-        {variables.map((variable) => (
-          <MenuItem
-            key={variable.key}
-            onClick={() => {
-              selectedRef.current = true;
-              onInsert(variable.key);
-            }}
-          >
-            <span className="min-w-0 wrap-anywhere">{variable.label}</span>
-            <Text variant="caption" as="span" className="ms-auto min-w-0 wrap-anywhere font-mono">
-              {`{{ ${variable.key} }}`}
-            </Text>
-          </MenuItem>
-        ))}
-      </MenuPopup>
-    </Menu>
   );
 }

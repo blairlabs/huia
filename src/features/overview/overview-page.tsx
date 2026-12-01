@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
-import { ArrowUpRightIcon, CalendarIcon, EyeIcon } from "lucide-react";
+import { ArrowRightIcon, CalendarIcon, EyeIcon } from "lucide-react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
@@ -68,7 +68,7 @@ export function OverviewPage({
               className="text-sm text-muted-foreground hover:text-foreground"
             >
               <IconText
-                icon={<ArrowUpRightIcon className="size-3.5" />}
+                icon={<ArrowRightIcon className="size-3.5" />}
                 iconSide="end"
                 className="gap-1"
               >

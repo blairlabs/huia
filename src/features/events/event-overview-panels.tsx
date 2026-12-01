@@ -1,8 +1,7 @@
 import type { Format } from "@number-flow/react";
 import type { FunctionReturnType } from "convex/server";
-import { CircleAlertIcon, ExternalLinkIcon } from "lucide-react";
+import { CircleAlertIcon } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
-import { IconText } from "@/components/icon-text";
 import { StatCard } from "@/components/stat-card";
 import { TextLink } from "@/components/text-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -63,13 +62,7 @@ export function RefundFailuresAlert({
                     underline="always"
                     className="text-foreground"
                   >
-                    <IconText
-                      icon={<ExternalLinkIcon aria-hidden />}
-                      iconSide="end"
-                      className="gap-1"
-                    >
-                      Open in Stripe
-                    </IconText>
+                    Open in Stripe
                   </TextLink>
                 ) : null}
               </span>

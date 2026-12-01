@@ -16,13 +16,7 @@ export function PolicyLink({
   children: ReactNode;
 }) {
   return (
-    <TextLink
-      underline="always"
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className={cn("text-sm", className)}
-    >
+    <TextLink href={href} target="_blank" rel="noreferrer" className={cn("text-sm", className)}>
       {children}
     </TextLink>
   );

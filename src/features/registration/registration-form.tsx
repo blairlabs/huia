@@ -571,9 +571,6 @@ export function RegistrationForm({
                 {isPaid ? "Continue to payment" : "Complete registration"}
               </form.SubmitButton>
             </form.AppForm>
-            <Text variant="caption" className="text-center">
-              We'll email you a code to confirm your address.
-            </Text>
           </Stack>
 
           <RegistrationStepPanel

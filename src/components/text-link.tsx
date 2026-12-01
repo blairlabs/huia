@@ -2,6 +2,7 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
 import { ArrowUpRightIcon } from "lucide-react";
+import { isValidElement } from "react";
 import { IconText } from "@/components/icon-text";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +28,11 @@ export function TextLink({
   children,
   ...props
 }: useRender.ComponentProps<"a"> & VariantProps<typeof textLinkVariants>) {
-  const opensNewTab = props.target === "_blank";
+  const renderTarget = isValidElement<{ target?: string }>(render)
+    ? render.props.target
+    : undefined;
+
+  const opensNewTab = (props.target ?? renderTarget) === "_blank";
 
   const defaultProps = {
     className: cn(textLinkVariants({ underline }), className),

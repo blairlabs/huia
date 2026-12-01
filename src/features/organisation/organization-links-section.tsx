@@ -51,7 +51,28 @@ function LinkFormFields() {
       </form.AppField>
       <form.AppField name="url">
         {(field) => (
-          <field.TextField label="URL" type="url" placeholder="https://example.com" required />
+          <form.Subscribe selector={(state) => state.values.platform}>
+            {(platform) =>
+              platform === "email" ? (
+                <field.TextField
+                  label="Email address"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder="hello@example.com"
+                  required
+                />
+              ) : (
+                <field.TextField
+                  label="URL"
+                  type="url"
+                  placeholder="https://example.com"
+                  required
+                />
+              )
+            }
+          </form.Subscribe>
         )}
       </form.AppField>
     </>
@@ -227,9 +248,7 @@ export function OrganizationLinksSection({
           icon={LinkIcon}
           title="No organisation links yet"
           description={
-            isAdmin
-              ? "Add your website or social profiles to show them on your public pages."
-              : undefined
+            isAdmin ? "Add your website, social profiles or a public email address." : undefined
           }
           action={isAdmin ? <AddLinkButton /> : null}
         />

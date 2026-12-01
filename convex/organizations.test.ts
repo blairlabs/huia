@@ -200,6 +200,28 @@ test("admins can add, edit and delete organisation links independently", async (
   expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([]);
 });
 
+test("public email is absent until an admin publishes it, and removing it clears it", async () => {
+  const t = convexTest(schema, modules);
+  const { identity } = await seedOrgWithAdmin(t);
+  const admin = t.withIdentity(identity);
+  const link = { id: "public-email", platform: "email", url: " Events+Club@EXAMPLE.ORG " } as const;
+  const publicLinks = async () => (await t.query(api.organizations.getPublicPage))?.org.links;
+
+  expect(await publicLinks()).toEqual([]);
+  await expect(
+    admin.mutation(api.organizations.saveOrganizationLink, {
+      link: { ...link, url: "mailto:events@example.org?subject=Hi" },
+    }),
+  ).rejects.toThrow("Enter one email address");
+  expect(await publicLinks()).toEqual([]);
+
+  await admin.mutation(api.organizations.saveOrganizationLink, { link });
+  expect(await publicLinks()).toEqual([{ ...link, url: "Events+Club@example.org" }]);
+
+  await admin.mutation(api.organizations.removeOrganizationLink, { id: link.id });
+  expect(await publicLinks()).toEqual([]);
+});
+
 test("admins reorder organisation links, and a stale order changes nothing", async () => {
   const t = convexTest(schema, modules);
   const { identity } = await seedOrgWithAdmin(t);

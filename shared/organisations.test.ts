@@ -114,17 +114,19 @@ test.each([
   );
 });
 
-test("email and recognised Instagram tooltips are shorter than their accessible names", () => {
+test("email, website and recognised Instagram tooltips omit the platform prefix", () => {
   const links = [
     { id: "one", platform: "email", url: "Events+Club@example.org" },
     { id: "two", platform: "instagram", url: "https://instagram.com/club.profile/" },
     { id: "three", platform: "instagram", url: "https://instagram.com/p/ABC/" },
+    { id: "four", platform: "website", url: "https://www.example.org/club?ref=xyz#footer" },
   ] as const;
 
   expect(labelOrganizationLinks(links).map(({ label, tooltip }) => [label, tooltip])).toEqual([
     ["Email: Events+Club@example.org", "Events+Club@example.org"],
     ["Instagram: @club.profile", "@club.profile"],
     ["Instagram: instagram.com", "Instagram: instagram.com"],
+    ["Website: example.org", "example.org"],
   ]);
 });
 
@@ -136,10 +138,10 @@ test("different destinations with the same short label include their path and qu
     { id: "four", platform: "facebook", url: "https://facebook.com/profile.php?id=456" },
   ] as const;
 
-  expect(labelOrganizationLinks(links).map(({ label }) => label)).toEqual([
-    "Website: club.example.org/membership",
-    "Website: club.example.org/volunteer",
-    "Facebook: facebook.com/profile.php?id=123",
-    "Facebook: facebook.com/profile.php?id=456",
+  expect(labelOrganizationLinks(links).map(({ label, tooltip }) => [label, tooltip])).toEqual([
+    ["Website: club.example.org/membership", "club.example.org/membership"],
+    ["Website: club.example.org/volunteer", "club.example.org/volunteer"],
+    ["Facebook: facebook.com/profile.php?id=123", "Facebook: facebook.com/profile.php?id=123"],
+    ["Facebook: facebook.com/profile.php?id=456", "Facebook: facebook.com/profile.php?id=456"],
   ]);
 });

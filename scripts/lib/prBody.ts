@@ -5,6 +5,12 @@ const SECTION_HEADING = /^## (.+)$/u;
 
 type Section = { heading: string; content: string };
 
+const DEPENDENCY_BUMP_AUTHORS = new Set(["app/dependabot", "dependabot[bot]"]);
+
+export function isDependencyBumpAuthor(login: string): boolean {
+  return DEPENDENCY_BUMP_AUTHORS.has(login.toLowerCase());
+}
+
 function sections(markdown: string): Section[] {
   const found: Section[] = [];
 

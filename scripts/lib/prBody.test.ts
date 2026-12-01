@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { prBodyProblems } from "./prBody.ts";
+import { isDependencyBumpAuthor, prBodyProblems } from "./prBody.ts";
 
 const template = `<!-- intro -->
 
@@ -35,4 +35,20 @@ test("sections out of order fail", () => {
   expect(prBodyProblems(template, "## Change\n\nFixed it.\n\n## Problem\n\nIt broke.\n")).toEqual([
     'Put the sections in this order: "## Problem", "## Change".',
   ]);
+});
+
+test("both logins dependabot has used author dependency bumps", () => {
+  expect(isDependencyBumpAuthor("app/dependabot")).toBe(true);
+  expect(isDependencyBumpAuthor("dependabot[bot]")).toBe(true);
+});
+
+test("a dependency bump author is recognised in any case, as GitHub matches logins", () => {
+  expect(isDependencyBumpAuthor("App/Dependabot")).toBe(true);
+  expect(isDependencyBumpAuthor("Dependabot[bot]")).toBe(true);
+});
+
+test("a person and a bot that is not dependabot are still checked", () => {
+  expect(isDependencyBumpAuthor("refrains")).toBe(false);
+  expect(isDependencyBumpAuthor("github-actions[bot]")).toBe(false);
+  expect(isDependencyBumpAuthor("")).toBe(false);
 });

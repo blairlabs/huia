@@ -13,7 +13,9 @@ permissions:
 
 jobs:
   template:
-    if: github.actor != 'dependabot[bot]'
+    # Dependabot writes its own body and cannot fill the template, so the script
+    # passes on author. The job still runs so the required check reports a pass
+    # rather than a skip.
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
@@ -24,5 +26,6 @@ jobs:
         with:
           node-version: 24
       - env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: printf '%s' "$PR_BODY" | node scripts/check-pr-body.ts -

@@ -38,6 +38,23 @@ export type StoredCheckoutSession = {
 
 type IdempotentReply = { createdAt: number; status: number; body: JsonValue };
 
+export type StoredPaymentIntent = {
+  id: string;
+  object: "payment_intent";
+  amount: number;
+  currency: string;
+  status: "succeeded";
+  latest_charge: {
+    id: string;
+    object: "charge";
+    amount: number;
+    currency: string;
+    payment_intent: string;
+    receipt_url: string;
+    status: "succeeded";
+  };
+};
+
 export type StoredRefund = {
   id: string;
   object: "refund";
@@ -60,12 +77,13 @@ export type StoredDispute = {
 type State = {
   disputes: Record<string, StoredDispute>;
   checkoutSessions: Record<string, StoredCheckoutSession>;
+  paymentIntents: Record<string, StoredPaymentIntent>;
   refunds: Record<string, StoredRefund>;
   idempotency: Record<string, IdempotentReply>;
 };
 
 function emptyState(): State {
-  return { disputes: {}, checkoutSessions: {}, refunds: {}, idempotency: {} };
+  return { disputes: {}, checkoutSessions: {}, paymentIntents: {}, refunds: {}, idempotency: {} };
 }
 
 function isStoredCheckoutSession(value: unknown): value is StoredCheckoutSession {
@@ -78,6 +96,16 @@ function isIdempotentReply(value: unknown): value is IdempotentReply {
     typeof value.createdAt === "number" &&
     typeof value.status === "number" &&
     "body" in value
+  );
+}
+
+function isStoredPaymentIntent(value: unknown): value is StoredPaymentIntent {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.amount === "number" &&
+    isRecord(value.latest_charge) &&
+    typeof value.latest_charge.receipt_url === "string"
   );
 }
 
@@ -118,6 +146,12 @@ function load(): State {
     if (isRecord(parsed.checkoutSessions)) {
       for (const [id, session] of Object.entries(parsed.checkoutSessions)) {
         if (isStoredCheckoutSession(session)) state.checkoutSessions[id] = session;
+      }
+    }
+
+    if (isRecord(parsed.paymentIntents)) {
+      for (const [id, paymentIntent] of Object.entries(parsed.paymentIntents)) {
+        if (isStoredPaymentIntent(paymentIntent)) state.paymentIntents[id] = paymentIntent;
       }
     }
 

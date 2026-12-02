@@ -1,3 +1,4 @@
+import { DateTimeField, SwitchField } from "@/components/forms/dashboard-form-fields";
 import { useId, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
@@ -210,14 +211,14 @@ export function ComposeForm({
         </Field>
 
         <form.AppField name="schedule">
-          {(field) => <field.SwitchField label="Schedule for later" inline />}
+          {() => <SwitchField label="Schedule for later" inline />}
         </form.AppField>
 
         <form.Subscribe selector={(state) => state.values.schedule}>
           {(schedule) =>
             schedule ? (
               <form.AppField name="scheduledAt">
-                {(field) => <field.DateTimeField label="Send at" min={earliestScheduleAt} />}
+                {() => <DateTimeField label="Send at" min={earliestScheduleAt} />}
               </form.AppField>
             ) : null
           }

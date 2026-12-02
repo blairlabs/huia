@@ -1,3 +1,8 @@
+import {
+  DateTimeField,
+  NumberInputField,
+  SwitchField,
+} from "@/components/forms/dashboard-form-fields";
 import { FormFieldset } from "@/components/forms/form-fieldset";
 import { useCallback, useMemo, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
@@ -111,8 +116,8 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
         {(type) =>
           type === "free" ? null : (
             <form.AppField name="value">
-              {(field) => (
-                <field.NumberInputField
+              {() => (
+                <NumberInputField
                   id="discount-value"
                   label={
                     type === "percent"
@@ -131,8 +136,8 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
         }
       </form.Subscribe>
       <form.AppField name="maxUses">
-        {(field) => (
-          <field.NumberInputField
+        {() => (
+          <NumberInputField
             id="discount-max-uses"
             label="Max uses (optional)"
             min={1}
@@ -143,8 +148,8 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
       </form.AppField>
       <FormFieldset legend="Validity">
         <form.AppField name="validFrom">
-          {(field) => (
-            <field.DateTimeField
+          {() => (
+            <DateTimeField
               id="discount-valid-from"
               label="From (optional)"
               description="Leave blank to open immediately."
@@ -152,8 +157,8 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
           )}
         </form.AppField>
         <form.AppField name="validUntil">
-          {(field) => (
-            <field.DateTimeField
+          {() => (
+            <DateTimeField
               id="discount-valid-until"
               label="Until (optional)"
               description="Leave blank to never expire."
@@ -162,7 +167,7 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
         </form.AppField>
       </FormFieldset>
       <form.AppField name="active">
-        {(field) => <field.SwitchField id="discount-active" label="Active" inline />}
+        {() => <SwitchField id="discount-active" label="Active" inline />}
       </form.AppField>
     </>
   );

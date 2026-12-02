@@ -2,7 +2,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { zodToConvex } from "convex-helpers/server/zod4";
 import { richTextContent } from "@/convex/lib/richText";
-import { organizationLinkPlatformSchema } from "@/shared/organisations";
+import { organizationLinkPlatformSchema } from "@/shared/organizations";
 import { membershipRoleValidator } from "@/shared/permissions";
 
 export const membershipStatus = v.union(v.literal("active"), v.literal("inactive"));

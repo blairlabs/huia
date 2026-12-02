@@ -13,7 +13,7 @@ export {
   type OrganizationLink,
 } from "@/shared/organization-links";
 
-export const organisationNameSchema = z.string().trim().min(1, "Organisation name is required");
+export const organizationNameSchema = z.string().trim().min(1, "Organisation name is required");
 
 export const accentColorSchema = z
   .string()
@@ -43,8 +43,8 @@ export function policyUrlSchema(field: PolicyUrlField) {
   return httpsLinkSchema(`${POLICY_URL_LABELS[field]} link`, POLICY_URL_MAX_CHARS);
 }
 
-export const updateOrganisationArgs = z.object({
-  name: organisationNameSchema.optional(),
+export const updateOrganizationArgs = z.object({
+  name: organizationNameSchema.optional(),
   accentColor: accentColorSchema.optional(),
   termsUrl: policyUrlSchema("termsUrl").nullable().optional(),
   privacyUrl: policyUrlSchema("privacyUrl").nullable().optional(),

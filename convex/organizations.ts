@@ -10,10 +10,10 @@ import {
   POLICY_URL_FIELDS,
   organizationLinkSchema,
   publicDescriptionError,
-  updateOrganisationArgs,
+  updateOrganizationArgs,
   updatePhoneCountryArgs,
   updateTimeZoneArgs,
-} from "@/shared/organisations";
+} from "@/shared/organizations";
 import { validationError } from "@/convex/lib/zodMutations";
 import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
 import { isReorderOf } from "@/convex/lib/reorder";
@@ -243,7 +243,7 @@ export const getSitemap = publicQuery({
 export const updateBranding = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Edited organisation branding", table: "organizations" },
-  args: updateOrganisationArgs.extend({ publicDescription: richTextContentSchema.optional() }),
+  args: updateOrganizationArgs.extend({ publicDescription: richTextContentSchema.optional() }),
   handler: async (ctx, { publicDescription, ...rest }) => {
     const { org } = ctx;
 

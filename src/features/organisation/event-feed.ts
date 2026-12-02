@@ -79,7 +79,9 @@ export function eventFeedXml(appUrl: string, feed: EventFeedInput, builtAt: numb
     feed.org.imageUrl
       ? `<image>${element("url", feed.org.imageUrl)}${element("title", title)}${element("link", homeUrl)}</image>`
       : "",
-    ...feed.events.map((event) => eventFeedItemXml(appUrl, event, feed.org.timeZone)),
+    ...feed.events
+      .toSorted((a, b) => b.publishedAt - a.publishedAt)
+      .map((event) => eventFeedItemXml(appUrl, event, feed.org.timeZone)),
   ];
 
   return [

@@ -83,4 +83,17 @@ describe("eventFeedXml", () => {
     );
     expect(withImages).toContain("<image><url>https://cdn.example/logo.png</url>");
   });
+
+  it("lists the most recently published Event first", () => {
+    const xml = eventFeedXml(
+      APP_URL,
+      feed([
+        feedEvent({ slug: "soonest", publishedAt: Date.UTC(2026, 10, 1) }),
+        feedEvent({ slug: "newest", publishedAt: Date.UTC(2026, 11, 1) }),
+      ]),
+      BUILT_AT,
+    );
+
+    expect(xml.indexOf("/events/newest")).toBeLessThan(xml.indexOf("/events/soonest"));
+  });
 });

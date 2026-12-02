@@ -202,6 +202,7 @@ export const getEventFeed = publicQuery({
       events: await Promise.all(
         events.map(async (event) =>
           Object.assign(await publicEventCard(ctx, event), {
+            status: event.status,
             publishedAt: event.publishedAt ?? event._creationTime,
           }),
         ),

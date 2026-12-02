@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ConvexHttpClient } from "convex/browser";
-import { api } from "@/convex/_generated/api";
 import { eventFeedXml } from "@/features/organisation/event-feed";
+import { fetchEventFeed } from "@/features/organisation/fetch-event-feed";
 import { env } from "@/lib/env";
 
 export const Route = createFileRoute("/events.rss")({
@@ -9,11 +8,7 @@ export const Route = createFileRoute("/events.rss")({
     handlers: {
       GET: async () => {
         const now = Date.now();
-
-        const feed = await new ConvexHttpClient(env.VITE_CONVEX_URL).query(
-          api.organizations.getEventFeed,
-          { now },
-        );
+        const feed = await fetchEventFeed(now);
 
         if (!feed) return new Response("Not found", { status: 404 });
 

@@ -1,4 +1,4 @@
-import type { OrganizationLink } from "@/shared/organisations";
+import type { OrganizationLink } from "@/shared/organizations";
 import type { MembershipRole } from "@/shared/permissions";
 
 export const SEED_USER_KEYS = ["olivia", "sam"] as const;

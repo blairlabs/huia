@@ -24,17 +24,17 @@ import { phoneCountries, phoneCountryOrDefault } from "@/shared/phone";
 import {
   POLICY_URL_FIELDS,
   POLICY_URL_LABELS,
-  organisationNameSchema,
+  organizationNameSchema,
   policyUrlSchema,
   publicDescriptionError,
   type PolicyUrlField,
-} from "@/shared/organisations";
+} from "@/shared/organizations";
 import { OrganizationLinksSection } from "@/features/organisation/organization-links-section";
 import { schemaValidator } from "@/lib/schema-validator";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
-const validateOrganisationName = schemaValidator(organisationNameSchema);
+const validateOrganizationName = schemaValidator(organizationNameSchema);
 
 function OrgSettingsPage({
   title,
@@ -93,7 +93,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
               id="org-name"
               value={org.name}
               disabled={!isAdmin}
-              validate={validateOrganisationName}
+              validate={validateOrganizationName}
               errorLabel="Could not save the organisation name"
               onSave={(name) => update({ name })}
             />

@@ -278,16 +278,14 @@ function createRenderer(
 
   function loop(now: number) {
     const fading = isFading(now);
-
-    if (!prismExitSettled && !prism && !fading) {
-      prismExitSettled = true;
-    }
-
-    const next = nextAuroraDrawTime(lastDraw, now, prism && !resizePending && !fading);
+    const steady = drawn && !resizePending && !fading && prismExitSettled;
+    const next = nextAuroraDrawTime(lastDraw, now, steady);
 
     if (next !== null) {
       lastDraw = next;
       draw(now);
+
+      if (!fading) prismExitSettled = true;
     }
 
     if (prism || onScreen || !prismExitSettled) frame = requestAnimationFrame(loop);

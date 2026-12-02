@@ -52,7 +52,7 @@ export function PolicyFooter({
           </PolicyLink>
         ))}
         {showEventFeed ? (
-          <TextLink href={EVENT_FEED_PATH} className="text-sm">
+          <TextLink href={EVENT_FEED_PATH} className="text-sm sm:ml-auto">
             RSS feed
           </TextLink>
         ) : null}

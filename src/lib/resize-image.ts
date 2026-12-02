@@ -1,5 +1,5 @@
 import { ConvexError } from "convex/values";
-import { EVENT_IMAGE_MAX_DECODED_PIXELS, eventImageSizes } from "@/shared/event-image-widths";
+import { eventImageSizes } from "@/shared/event-image-widths";
 import { EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
 
 const UNREADABLE_IMAGE = "This image could not be read. Choose another image.";
@@ -29,10 +29,6 @@ export async function resizeEventImage(file: File) {
   const bitmap = await decodeImage(file);
 
   try {
-    if (bitmap.width * bitmap.height > EVENT_IMAGE_MAX_DECODED_PIXELS) {
-      throw new ConvexError("Event image must be no more than 24 megapixels");
-    }
-
     if (bitmap.width === 0 || bitmap.height === 0) throw new ConvexError(UNREADABLE_IMAGE);
 
     const variants: { width: number; blob: Blob }[] = [];
@@ -82,14 +78,17 @@ export async function resizeImage(
   const width = Math.round(bitmap.width * scale);
   const height = Math.round(bitmap.height * scale);
 
+  let canvas: OffscreenCanvas;
+
   try {
-    const canvas = drawResizedImage(bitmap, width, height);
-    const webp = await canvas.convertToBlob({ type: "image/webp", quality });
-
-    if (webp.size > 0) return webp;
-
-    return await canvas.convertToBlob({ type: "image/png" });
+    canvas = drawResizedImage(bitmap, width, height);
   } finally {
     bitmap.close();
   }
+
+  const webp = await canvas.convertToBlob({ type: "image/webp", quality });
+
+  if (webp.size > 0) return webp;
+
+  return await canvas.convertToBlob({ type: "image/png" });
 }

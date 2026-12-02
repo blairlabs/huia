@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { httpsLinkSchema } from "@/shared/organisations";
+import { httpsLinkSchema } from "@/shared/organization-links";
 
 export const ALLOWLIST_TIMEOUT_MS = 5000;
 

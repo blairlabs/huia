@@ -73,6 +73,7 @@ import type * as lib_emailBrand from "../lib/emailBrand.js";
 import type * as lib_emailSendSeed from "../lib/emailSendSeed.js";
 import type * as lib_emailSuppressions from "../lib/emailSuppressions.js";
 import type * as lib_emulatorUrl from "../lib/emulatorUrl.js";
+import type * as lib_eventImages from "../lib/eventImages.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_functionGuards from "../lib/functionGuards.js";
 import type * as lib_functions from "../lib/functions.js";
@@ -214,6 +215,7 @@ declare const fullApi: ApiFromModules<{
   "lib/emailSendSeed": typeof lib_emailSendSeed;
   "lib/emailSuppressions": typeof lib_emailSuppressions;
   "lib/emulatorUrl": typeof lib_emulatorUrl;
+  "lib/eventImages": typeof lib_eventImages;
   "lib/events": typeof lib_events;
   "lib/functionGuards": typeof lib_functionGuards;
   "lib/functions": typeof lib_functions;

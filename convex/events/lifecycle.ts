@@ -17,6 +17,7 @@ import { cancelEmail, isEmailAlreadySentError } from "@/convex/lib/resend";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
 import { eventStatus } from "@/convex/tables/events";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
+import { deleteEventImageUpload, deleteUnusedEventImage } from "@/convex/lib/eventImages";
 
 export const setStatus = memberMutation({
   permission: "events:manage",
@@ -221,15 +222,7 @@ export const cascadeDelete = internalMutation({
       .withIndex("by_event", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
 
-    await Promise.all(
-      imageUploads.map(async (upload) => {
-        if (upload.pendingStorageId) {
-          await ctx.storage.delete(upload.pendingStorageId);
-        }
-
-        await ctx.db.delete("eventImageUploads", upload._id);
-      }),
-    );
+    for (const upload of imageUploads) await deleteEventImageUpload(ctx, upload);
 
     const badgeTemplate = await ctx.db
       .query("badgeTemplates")
@@ -305,12 +298,8 @@ export const cascadeDelete = internalMutation({
       return;
     }
 
-    const bannerStorageId = event?.bannerStorageId;
-
     await ctx.db.delete("events", eventId);
 
-    if (bannerStorageId && !(await isStorageInUse(ctx, bannerStorageId))) {
-      await ctx.storage.delete(bannerStorageId);
-    }
+    if (event) await deleteUnusedEventImage(ctx, event);
   },
 });

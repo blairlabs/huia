@@ -24,6 +24,7 @@ import {
   type PublicEvent,
 } from "@/features/public-event/use-public-event";
 import type { PublicEventAvailability } from "@/features/public-event/public-event";
+import { PublicEventBanner } from "@/features/public-event/public-event-banner";
 
 export function PublicEventPage({
   event,
@@ -128,11 +129,7 @@ function PublicEventView({
 
         <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
           <Stack gap={6} className="min-w-0 lg:col-start-1 lg:row-start-1">
-            {ev.imageUrl ? (
-              <div className="overflow-hidden rounded-2xl border bg-muted">
-                <img src={ev.imageUrl} alt="" className="aspect-[16/9] w-full object-cover" />
-              </div>
-            ) : null}
+            <PublicEventBanner imageUrl={ev.imageUrl} imageSrcSet={ev.imageSrcSet} />
             <Text variant="display" className="text-balance sm:text-4xl">
               {ev.name}
             </Text>

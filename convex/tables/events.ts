@@ -9,6 +9,8 @@ import {
 } from "@/shared/participant-answers";
 import { participantFieldTypeSchema } from "@/shared/participant-fields";
 
+const eventImageCandidate = v.object({ storageId: v.id("_storage"), width: v.number() });
+
 export const eventStatus = v.union(
   v.literal("draft"),
   v.literal("waitlist"),
@@ -68,6 +70,13 @@ export const eventTables = {
     allowlistOnly: v.boolean(),
     waitlistConfirmationText: v.optional(v.string()),
     bannerStorageId: v.optional(v.id("_storage")),
+    bannerVariants: v.optional(
+      v.object({
+        primaryWidth: v.number(),
+        small: v.optional(eventImageCandidate),
+        medium: v.optional(eventImageCandidate),
+      }),
+    ),
     imageUploadId: v.optional(v.id("eventImageUploads")),
     previewToken: v.optional(v.string()),
     checkInSessions: v.array(checkInSessionValidator),
@@ -85,6 +94,8 @@ export const eventTables = {
     .index("by_org_and_status_and_updated_at", ["orgId", "status", "updatedAt"])
     .index("by_org_is_public_last_day_sort", ["orgId", "isPublic", "lastDaySort"])
     .index("by_banner_storage", ["bannerStorageId"])
+    .index("by_small_banner_storage", ["bannerVariants.small.storageId"])
+    .index("by_medium_banner_storage", ["bannerVariants.medium.storageId"])
     .index("by_preview_token", ["previewToken"]),
 
   participantFields: defineTable({

@@ -29,6 +29,7 @@ import { eventSchedule } from "@/shared/event-schedule";
 import { phoneCountryOrDefault } from "@/shared/phone";
 import { todayInTimeZone } from "@/shared/time-zone";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
+import { eventImageUrl, publicEventImage } from "@/convex/lib/eventImages";
 
 function validateIconStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
   return validateImageStorage(ctx, storageId, ICON_MAX_BYTES);
@@ -128,7 +129,7 @@ export const getPublicPage = publicQuery({
   },
 });
 
-async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
+function publicEventCard(event: Doc<"events">) {
   return {
     _id: event._id,
     slug: event.slug,
@@ -137,7 +138,6 @@ async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
     location: event.location,
     ticketPriceCents: event.ticketPriceCents,
     spotsRemaining: spotsRemaining(event),
-    imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
     excerpt: richTextExcerpt(event.description, PUBLIC_EVENT_EXCERPT_MAX_CHARS),
   };
 }
@@ -165,7 +165,11 @@ export const listPublicEvents = publicQuery({
 
     return {
       ...page,
-      page: await Promise.all(page.page.map((event) => publicEventCard(ctx, event))),
+      page: await Promise.all(
+        page.page.map(async (event) =>
+          Object.assign(publicEventCard(event), await publicEventImage(ctx, event)),
+        ),
+      ),
     };
   },
 });
@@ -201,7 +205,8 @@ export const getEventFeed = publicQuery({
       },
       events: await Promise.all(
         events.map(async (event) =>
-          Object.assign(await publicEventCard(ctx, event), {
+          Object.assign(publicEventCard(event), {
+            imageUrl: await eventImageUrl(ctx, event),
             status: event.status,
             publishedAt: event.publishedAt ?? event._creationTime,
           }),

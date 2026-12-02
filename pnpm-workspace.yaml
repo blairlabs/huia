@@ -17,7 +17,10 @@ trustPolicy: no-downgrade
 # so it satisfies trustPolicy without a trustPolicyExclude entry.
 # Keep @react-pdf/font and pdfkit on fontkit 3 so badge preview measurement and
 # PDF rendering share one fontkit bundle and identical font metrics.
+# convex pins ws to exactly 8.21.0, which has the pong DoS advisory
+# (GHSA-37g9-w4hg-h9qr); drop this once convex ships ws >= 8.23.0.
 overrides:
+  convex>ws: "8.23.0"
   fontkit: "^3.0.0"
   semver: "^7.8.5"
   vite@*: "catalog:"

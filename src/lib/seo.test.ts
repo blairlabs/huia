@@ -21,6 +21,12 @@ describe("publicPageHead", () => {
             "href": "https://huia.example/events/quiz-night",
             "rel": "canonical",
           },
+          {
+            "href": "https://huia.example/events.rss",
+            "rel": "alternate",
+            "title": "Club events",
+            "type": "application/rss+xml",
+          },
         ],
         "meta": [
           {

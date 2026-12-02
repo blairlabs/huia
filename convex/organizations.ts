@@ -27,6 +27,7 @@ import { spotsRemaining } from "@/shared/seats";
 import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 import { eventSchedule } from "@/shared/event-schedule";
 import { phoneCountryOrDefault } from "@/shared/phone";
+import { todayInTimeZone } from "@/shared/time-zone";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 
 function validateIconStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
@@ -165,6 +166,46 @@ export const listPublicEvents = publicQuery({
     return {
       ...page,
       page: await Promise.all(page.page.map((event) => publicEventCard(ctx, event))),
+    };
+  },
+});
+
+const EVENT_FEED_LIMIT = 50;
+
+export const getEventFeed = publicQuery({
+  args: { now: v.number() },
+  handler: async (ctx, { now }) => {
+    const org = await ctx.db.query("organizations").first();
+
+    if (!org) return null;
+
+    const today = todayInTimeZone(org.timeZone, now);
+
+    const [events, publicOrg] = await Promise.all([
+      ctx.db
+        .query("events")
+        .withIndex("by_org_is_public_last_day_sort", (q) =>
+          q.eq("orgId", org._id).eq("isPublic", true).gte("lastDaySort", today),
+        )
+        .order("asc")
+        .take(EVENT_FEED_LIMIT),
+      toPublicOrg(ctx, org),
+    ]);
+
+    return {
+      org: {
+        name: publicOrg.name,
+        timeZone: publicOrg.timeZone,
+        description: richTextExcerpt(org.publicDescription, PUBLIC_EVENT_EXCERPT_MAX_CHARS),
+        imageUrl: publicOrg.logoUrl ?? publicOrg.iconUrl,
+      },
+      events: await Promise.all(
+        events.map(async (event) =>
+          Object.assign(await publicEventCard(ctx, event), {
+            publishedAt: event.publishedAt ?? event._creationTime,
+          }),
+        ),
+      ),
     };
   },
 });

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { Container, Stack } from "@/components/layout";
 import { TextLink } from "@/components/text-link";
+import { EVENT_FEED_PATH } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 type PolicyOrg = Pick<Doc<"organizations">, "termsUrl" | "privacyUrl" | "refundPolicyUrl">;
@@ -22,14 +23,22 @@ export function PolicyLink({
   );
 }
 
-export function PolicyFooter({ org, size }: { org: PolicyOrg; size: "5xl" | "6xl" }) {
+export function PolicyFooter({
+  org,
+  size,
+  showEventFeed,
+}: {
+  org: PolicyOrg;
+  size: "5xl" | "6xl";
+  showEventFeed?: boolean;
+}) {
   const links = [
     org.termsUrl ? { href: org.termsUrl, label: "Event terms and conditions" } : null,
     org.privacyUrl ? { href: org.privacyUrl, label: "Events privacy policy" } : null,
     org.refundPolicyUrl ? { href: org.refundPolicyUrl, label: "Refund policy" } : null,
   ].filter((link): link is { href: string; label: string } => link !== null);
 
-  if (links.length === 0) return null;
+  if (links.length === 0 && !showEventFeed) return null;
 
   return (
     <Container as="footer" size={size} className="relative pt-0">
@@ -42,6 +51,11 @@ export function PolicyFooter({ org, size }: { org: PolicyOrg; size: "5xl" | "6xl
             {link.label}
           </PolicyLink>
         ))}
+        {showEventFeed ? (
+          <TextLink href={EVENT_FEED_PATH} className="text-sm sm:ml-auto">
+            RSS feed
+          </TextLink>
+        ) : null}
       </Stack>
     </Container>
   );

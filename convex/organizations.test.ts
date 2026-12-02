@@ -4,7 +4,7 @@ import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
 import { FALLBACK_PHONE_COUNTRY, phoneCountryOrDefault } from "@/shared/phone";
-import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
+import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
@@ -305,5 +305,40 @@ test("the sitemap lists every non-draft Event and no drafts", async () => {
     "closed",
     "open",
     "waitlist",
+  ]);
+});
+
+test("the Event feed lists upcoming non-draft Events by publish time, falling back to creation", async () => {
+  const t = convexTest(schema, modules);
+  const now = Date.UTC(2026, 11, 2, 12);
+  const today = todayInTimeZone(DEFAULT_TIME_ZONE, now);
+
+  const fixtures = [
+    { slug: "draft", status: "draft", lastDaySort: today, publishedAt: undefined },
+    { slug: "past", status: "open", lastDaySort: today - 86_400_000, publishedAt: now - 2000 },
+    { slug: "published", status: "waitlist", lastDaySort: today, publishedAt: now - 1000 },
+    { slug: "legacy", status: "closed", lastDaySort: today, publishedAt: undefined },
+  ] as const;
+
+  const legacyCreatedAt = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    let createdAt = 0;
+
+    for (const { slug, status, lastDaySort, publishedAt } of fixtures) {
+      const event = await insertEvent(ctx, { orgId: org._id, slug, status });
+
+      await ctx.db.patch("events", event._id, { lastDaySort, publishedAt });
+
+      if (slug === "legacy") createdAt = event._creationTime;
+    }
+
+    return createdAt;
+  });
+
+  const feed = await t.query(api.organizations.getEventFeed, { now });
+
+  expect(feed?.events.map(({ slug, publishedAt }) => ({ slug, publishedAt }))).toEqual([
+    { slug: "published", publishedAt: now - 1000 },
+    { slug: "legacy", publishedAt: legacyCreatedAt },
   ]);
 });

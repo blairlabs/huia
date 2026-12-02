@@ -50,6 +50,7 @@ export const eventTables = {
     name: v.string(),
     status: eventStatus,
     isPublic: v.boolean(),
+    publishedAt: v.optional(v.number()),
     description: v.optional(richTextContent),
     location: v.optional(v.string()),
     latitude: v.optional(v.number()),

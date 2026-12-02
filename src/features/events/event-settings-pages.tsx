@@ -103,20 +103,23 @@ function EventImageUpload({
 
   const { uploading, removing, handleFiles, handleRemove } = useImageSlot({
     upload: async (file) => {
-      const variants = await resizeEventImage(file);
+      const encoded = await resizeEventImage(file);
 
-      const { uploadId, uploadUrls } = await generateUploadUrl({
-        eventId,
-        widths: variants.map((variant) => variant.width),
-      });
+      const widths =
+        encoded.kind === "responsive" ? encoded.variants.map(({ width }) => width) : null;
+
+      const files =
+        encoded.kind === "responsive" ? encoded.variants.map(({ blob }) => blob) : [encoded.file];
+
+      const { uploadId, uploadUrls } = await generateUploadUrl({ eventId, widths });
 
       try {
-        for (const [index, variant] of variants.entries()) {
+        for (const [index, blob] of files.entries()) {
           const uploadUrl = uploadUrls[index];
 
           if (!uploadUrl) throw new Error("Missing Event image upload URL");
 
-          const storageId = await postToUploadUrl(variant.blob, uploadUrl);
+          const storageId = await postToUploadUrl(blob, uploadUrl);
           await registerImageStorage({ eventId, uploadId, storageId });
         }
 

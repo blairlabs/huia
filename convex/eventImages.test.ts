@@ -28,13 +28,13 @@ async function seedEventImage() {
   const asAdmin = t.withIdentity({ subject: seeded.user.subject });
   const eventId = seeded.event._id;
 
-  async function prepare(widths = WIDTHS) {
+  async function prepare(widths: number[] | null = WIDTHS) {
     const { uploadId, uploadUrls } = await asAdmin.mutation(image.generateImageUploadUrl, {
       eventId,
       widths,
     });
 
-    expect(uploadUrls).toHaveLength(widths.length);
+    expect(uploadUrls).toHaveLength(widths?.length ?? 1);
 
     return { eventId, uploadId };
   }
@@ -111,9 +111,28 @@ test("publishing exposes all widths together and keeps the largest as the single
   expect(await seeded.hasStorage(primary)).toBe(true);
 });
 
+test("the compatibility upload replaces responsive storage with one original and no descriptors", async () => {
+  const seeded = await seedEventImage();
+  const responsive = await seeded.prepare([480, 960]);
+  const small = await seeded.register(responsive);
+  const primary = await seeded.register(responsive);
+
+  await seeded.asAdmin.mutation(image.setImage, responsive);
+
+  const upload = await seeded.prepare(null);
+  const original = await seeded.register(upload, new Blob(["png"], { type: "image/png" }));
+  const imageUrl = await seeded.t.run(async (ctx) => await ctx.storage.getUrl(original));
+
+  await seeded.asAdmin.mutation(image.setImage, upload);
+
+  expect((await seeded.eventPage())?.event).toMatchObject({ imageUrl, imageSrcSet: null });
+  expect((await seeded.cards()).page).toMatchObject([{ imageUrl, imageSrcSet: null }]);
+  expect(await Promise.all([small, primary].map(seeded.hasStorage))).toEqual([false, false]);
+});
+
 test.each([
-  { type: "image/png", bytes: 1, error: "non-empty WebP" },
-  { type: "image/webp", bytes: 0, error: "non-empty WebP" },
+  { type: "image/png", bytes: 1, error: "must be a WebP" },
+  { type: "image/webp", bytes: 0, error: "must be non-empty" },
   { type: "image/webp", bytes: EVENT_IMAGE_MAX_BYTES, error: "under 4 MB" },
 ])(
   "a rejected image bundle can be cleaned up without replacing the banner ($bytes bytes, $type)",

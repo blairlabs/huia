@@ -1,5 +1,5 @@
 import { v, ConvexError } from "convex/values";
-import type { Doc } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { memberMutation } from "@/convex/lib/functions";
 import { requireEventEditable } from "@/convex/lib/events";
@@ -16,6 +16,7 @@ import {
 } from "@/shared/event-image-widths";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
+import { IMAGE_ALLOWED_TYPES } from "@/convex/lib/images";
 
 const INVALID_UPLOAD = "Event image upload is not valid for this event";
 const uploadArgs = { eventId: v.id("events"), uploadId: v.id("eventImageUploads") };
@@ -62,11 +63,13 @@ async function discardCurrentUpload(ctx: MutationCtx, event: Doc<"events">) {
 export const generateImageUploadUrl = memberMutation({
   permission: "events:manage",
   audit: false,
-  args: { eventId: v.id("events"), widths: v.array(v.number()) },
+  args: { eventId: v.id("events"), widths: v.union(v.array(v.number()), v.null()) },
   handler: async (ctx, { eventId, widths }) => {
     const event = await requireEventEditable(ctx, eventId);
 
-    if (!validEventImageWidths(widths)) throw new ConvexError("Invalid Event image sizes");
+    if (widths !== null && !validEventImageWidths(widths)) {
+      throw new ConvexError("Invalid event image sizes");
+    }
 
     await discardCurrentUpload(ctx, event);
 
@@ -83,7 +86,10 @@ export const generateImageUploadUrl = memberMutation({
     await ctx.db.patch("events", eventId, { imageUploadId: uploadId, updatedAt: now });
 
     const uploadUrls = await Promise.all(
-      widths.map(async () => await ctx.storage.generateUploadUrl()),
+      Array.from(
+        { length: widths?.length ?? 1 },
+        async () => await ctx.storage.generateUploadUrl(),
+      ),
     );
 
     return { uploadUrls, uploadId };
@@ -100,13 +106,13 @@ export const registerImageStorage = memberMutation({
 
     if (
       !isCurrentUpload(event, upload) ||
-      !upload.widths ||
+      upload.widths === undefined ||
       (upload.pendingExpiresAt ?? 0) <= Date.now()
     )
       throw new ConvexError(INVALID_UPLOAD);
 
     const slot = eventImagePendingSlots
-      .slice(0, upload.widths.length)
+      .slice(0, upload.widths?.length ?? 1)
       .find((field) => !upload[field]);
 
     if (!slot || (await isStorageInUse(ctx, storageId))) throw new ConvexError(INVALID_UPLOAD);
@@ -120,29 +126,58 @@ export const registerImageStorage = memberMutation({
   },
 });
 
-async function registeredVariants(ctx: MutationCtx, upload: Doc<"eventImageUploads">) {
+async function registeredEventImageFile(ctx: MutationCtx, storageId: Id<"_storage"> | undefined) {
+  if (!storageId) throw new ConvexError("Event image upload is incomplete");
+
+  const metadata = await ctx.db.system.get("_storage", storageId);
+
+  if (!metadata || metadata.size === 0) throw new ConvexError("Uploaded file must be non-empty");
+
+  return { storageId, size: metadata.size, contentType: metadata.contentType };
+}
+
+async function registeredEventImage(ctx: MutationCtx, upload: Doc<"eventImageUploads">) {
+  if (upload.widths === null) {
+    const file = await registeredEventImageFile(ctx, upload.pendingStorageId);
+
+    if (!file.contentType || !IMAGE_ALLOWED_TYPES.has(file.contentType)) {
+      throw new ConvexError("File must be a WebP, PNG, or JPEG image");
+    }
+
+    if (file.size > EVENT_IMAGE_MAX_BYTES) throw new ConvexError("Event image must be under 4 MB");
+
+    return { bannerStorageId: file.storageId, bannerVariants: undefined };
+  }
+
   const candidates = [];
   let totalBytes = 0;
 
   for (const [index, width] of (upload.widths ?? []).entries()) {
     const slot = eventImagePendingSlots[index];
-    const storageId = slot && upload[slot];
 
-    if (!storageId) throw new ConvexError("Event image upload is incomplete");
+    const { storageId, size, contentType } = await registeredEventImageFile(
+      ctx,
+      slot && upload[slot],
+    );
 
-    const metadata = await ctx.db.system.get("_storage", storageId);
+    if (contentType !== "image/webp") throw new ConvexError("Uploaded file must be a WebP image");
 
-    if (!metadata || metadata.size === 0 || metadata.contentType !== "image/webp") {
-      throw new ConvexError("Uploaded file must be a non-empty WebP image");
-    }
-
-    totalBytes += metadata.size;
+    totalBytes += size;
     candidates.push({ width, storageId });
   }
 
   if (totalBytes > EVENT_IMAGE_MAX_BYTES) throw new ConvexError("Event image must be under 4 MB");
 
-  return candidates;
+  const primary = candidates.pop();
+
+  if (!primary) throw new ConvexError(INVALID_UPLOAD);
+
+  const [small, medium] = candidates;
+
+  return {
+    bannerStorageId: primary.storageId,
+    bannerVariants: { primaryWidth: primary.width, small, medium },
+  };
 }
 
 export const setImage = memberMutation({
@@ -157,15 +192,10 @@ export const setImage = memberMutation({
       throw new ConvexError(INVALID_UPLOAD);
     }
 
-    const variants = await registeredVariants(ctx, upload);
-    const primary = variants.pop();
+    const image = await registeredEventImage(ctx, upload);
 
-    if (!primary) throw new ConvexError(INVALID_UPLOAD);
-
-    const [small, medium] = variants;
     await ctx.db.patch("events", eventId, {
-      bannerStorageId: primary.storageId,
-      bannerVariants: { primaryWidth: primary.width, small, medium },
+      ...image,
       imageUploadId: undefined,
       updatedAt: Date.now(),
     });

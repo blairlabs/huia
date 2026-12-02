@@ -48,7 +48,7 @@ export const uploadTables = {
   eventImageUploads: defineTable({
     orgId: v.id("organizations"),
     eventId: v.id("events"),
-    widths: v.optional(v.array(v.number())),
+    widths: v.optional(v.union(v.array(v.number()), v.null())),
     pendingStorageId: v.optional(v.id("_storage")),
     pendingSecondStorageId: v.optional(v.id("_storage")),
     pendingThirdStorageId: v.optional(v.id("_storage")),

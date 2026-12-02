@@ -23,8 +23,59 @@ function drawResizedImage(bitmap: ImageBitmap, width: number, height: number) {
   return canvas;
 }
 
-export async function resizeEventImage(file: File) {
+export async function isAnimatedEventImage(file: File) {
+  if (file.type === "image/webp") {
+    const header = new Uint8Array(await file.slice(0, 21).arrayBuffer());
+    const decoder = new TextDecoder();
+
+    return (
+      decoder.decode(header.subarray(0, 4)) === "RIFF" &&
+      decoder.decode(header.subarray(8, 16)) === "WEBPVP8X" &&
+      ((header[20] ?? 0) & 2) !== 0
+    );
+  }
+
+  if (file.type !== "image/png") return false;
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const chunks = new DataView(bytes.buffer);
+  const decoder = new TextDecoder();
+
+  if (bytes.length < 8 || chunks.getUint32(0) !== 0x89504e47 || chunks.getUint32(4) !== 0x0d0a1a0a)
+    return false;
+
+  for (let offset = 8; offset + 12 <= bytes.length;) {
+    const length = chunks.getUint32(offset);
+    const next = offset + 12 + length;
+
+    if (next > bytes.length) return false;
+
+    const type = decoder.decode(bytes.subarray(offset + 4, offset + 8));
+
+    if (type === "IDAT" || type === "IEND") return false;
+
+    if (type === "acTL") return length === 8;
+
+    offset = next;
+  }
+
+  return false;
+}
+
+type EncodedEventImage =
+  | { kind: "responsive"; variants: { width: number; blob: Blob }[] }
+  | { kind: "original"; file: File };
+
+export async function resizeEventImage(file: File): Promise<EncodedEventImage> {
   if (file.size > EVENT_IMAGE_MAX_BYTES) throw new ConvexError("Image must be under 4 MB");
+
+  if (
+    !("createImageBitmap" in globalThis) ||
+    !("OffscreenCanvas" in globalThis) ||
+    !("convertToBlob" in OffscreenCanvas.prototype) ||
+    (await isAnimatedEventImage(file))
+  )
+    return { kind: "original", file };
 
   const bitmap = await decodeImage(file);
 
@@ -41,6 +92,8 @@ export async function resizeEventImage(file: File) {
         .convertToBlob({ type: "image/webp", quality: 0.8 })
         .catch(() => null);
 
+      if (blob?.type === "image/png" && blob.size > 0) return { kind: "original", file };
+
       if (!blob || blob.type !== "image/webp" || blob.size === 0) {
         throw new ConvexError("This image could not be saved as WebP. Choose another image.");
       }
@@ -52,7 +105,7 @@ export async function resizeEventImage(file: File) {
       variants.push({ width, blob });
     }
 
-    return variants;
+    return { kind: "responsive", variants };
   } finally {
     bitmap.close();
   }

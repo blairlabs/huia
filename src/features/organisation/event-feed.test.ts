@@ -4,6 +4,7 @@ import { eventFeedXml, type EventFeedInput } from "@/features/organisation/event
 type FeedEvent = EventFeedInput["events"][number];
 
 const APP_URL = "https://huia.example/";
+const BUILT_AT = Date.UTC(2026, 11, 1, 10);
 
 function feedEvent(overrides: Partial<FeedEvent> = {}): FeedEvent {
   return {
@@ -25,16 +26,16 @@ function feedEvent(overrides: Partial<FeedEvent> = {}): FeedEvent {
 function feed(events: FeedEvent[], imageUrl: string | null = null): EventFeedInput {
   return {
     org: { name: "Club", timeZone: "Pacific/Auckland", description: "", imageUrl },
-    updatedAt: Date.UTC(2026, 11, 1, 10),
     events,
   };
 }
 
 describe("eventFeedXml", () => {
   it("links each Event's Public page and dates it by when it was published", () => {
-    const xml = eventFeedXml(APP_URL, feed([feedEvent()]));
+    const xml = eventFeedXml(APP_URL, feed([feedEvent()]), BUILT_AT);
 
     expect(xml).toContain("<title>Club events</title>");
+    expect(xml).toContain("<lastBuildDate>Tue, 01 Dec 2026 10:00:00 GMT</lastBuildDate>");
     expect(xml).toContain("<link>https://huia.example/events/quiz-night</link>");
     expect(xml).toContain('<guid isPermaLink="true">https://huia.example/events/quiz-night</guid>');
     expect(xml).toContain("<pubDate>Tue, 01 Dec 2026 09:00:00 GMT</pubDate>");
@@ -48,6 +49,7 @@ describe("eventFeedXml", () => {
     const xml = eventFeedXml(
       APP_URL,
       feed([feedEvent({ name: "Fish & <Chips>", location: "Tom's <Bar>" })]),
+      BUILT_AT,
     );
 
     expect(xml).toContain("<title>Fish &amp; &lt;Chips&gt;</title>");
@@ -56,13 +58,13 @@ describe("eventFeedXml", () => {
   });
 
   it("drops characters XML cannot carry", () => {
-    expect(eventFeedXml(APP_URL, feed([feedEvent({ name: "Quiz\u0007 Night" })]))).toContain(
-      "<title>Quiz Night</title>",
-    );
+    expect(
+      eventFeedXml(APP_URL, feed([feedEvent({ name: "Quiz\u0007 Night" })]), BUILT_AT),
+    ).toContain("<title>Quiz Night</title>");
   });
 
   it("adds the banner and the Organisation image only when they exist", () => {
-    const bare = eventFeedXml(APP_URL, feed([feedEvent()]));
+    const bare = eventFeedXml(APP_URL, feed([feedEvent()]), BUILT_AT);
 
     expect(bare).not.toContain("<media:content");
     expect(bare).not.toContain("<image>");
@@ -73,6 +75,7 @@ describe("eventFeedXml", () => {
         [feedEvent({ imageUrl: "https://cdn.example/banner.jpg?a=1&b=2" })],
         "https://cdn.example/logo.png",
       ),
+      BUILT_AT,
     );
 
     expect(withImages).toContain(

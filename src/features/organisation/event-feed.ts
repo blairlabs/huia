@@ -2,7 +2,6 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { formatEventDates } from "@/lib/format";
 import { absoluteAppUrl, EVENT_FEED_PATH } from "@/lib/seo";
-import { APP_LOCALE } from "@/shared/locale";
 import { formatTicketPrice } from "@/shared/money";
 
 export type EventFeed = NonNullable<FunctionReturnType<typeof api.organizations.getEventFeed>>;
@@ -67,7 +66,7 @@ function eventFeedItemXml(appUrl: string, event: EventFeedItem, timeZone: string
   ].join("");
 }
 
-export function eventFeedXml(appUrl: string, feed: EventFeedInput): string {
+export function eventFeedXml(appUrl: string, feed: EventFeedInput, builtAt: number): string {
   const homeUrl = absoluteAppUrl(appUrl, "/");
   const title = `${feed.org.name} events`;
 
@@ -75,8 +74,7 @@ export function eventFeedXml(appUrl: string, feed: EventFeedInput): string {
     element("title", title),
     element("link", homeUrl),
     element("description", feed.org.description || title),
-    element("language", APP_LOCALE.toLowerCase()),
-    element("lastBuildDate", new Date(feed.updatedAt).toUTCString()),
+    element("lastBuildDate", new Date(builtAt).toUTCString()),
     `<atom:link href="${escapeXml(absoluteAppUrl(appUrl, EVENT_FEED_PATH))}" rel="self" type="application/rss+xml"/>`,
     feed.org.imageUrl
       ? `<image>${element("url", feed.org.imageUrl)}${element("title", title)}${element("link", homeUrl)}</image>`

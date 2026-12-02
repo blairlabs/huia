@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
-import { expect, test } from "vite-plus/test";
+import { expect, onTestFinished, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
@@ -739,6 +739,12 @@ test("a stored Event that is not a Draft cannot keep a preview link", async () =
 });
 
 test("publishing a Draft stamps publishedAt once, and opening registrations later keeps it", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T09:00:00Z"));
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+
   const { t, event, asAdmin } = await setUpEvent("draft");
 
   await asAdmin.mutation(api.events.lifecycle.setStatus, {
@@ -748,6 +754,8 @@ test("publishing a Draft stamps publishedAt once, and opening registrations late
   });
 
   const published = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  vi.setSystemTime(new Date("2026-12-02T09:00:00Z"));
 
   await asAdmin.mutation(api.events.lifecycle.setStatus, {
     eventId: event._id,
@@ -759,6 +767,6 @@ test("publishing a Draft stamps publishedAt once, and opening registrations late
 
   if (!published || !opened) throw new Error("Expected the event to exist");
 
-  expect(published.publishedAt).toBeTypeOf("number");
+  expect(published.publishedAt).toBe(Date.parse("2026-12-01T09:00:00Z"));
   expect(opened.publishedAt).toBe(published.publishedAt);
 });

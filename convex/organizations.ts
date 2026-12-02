@@ -199,7 +199,6 @@ export const getEventFeed = publicQuery({
         description: richTextExcerpt(org.publicDescription, PUBLIC_EVENT_EXCERPT_MAX_CHARS),
         imageUrl: publicOrg.logoUrl ?? publicOrg.iconUrl,
       },
-      updatedAt: Math.max(org.updatedAt, ...events.map((event) => event.updatedAt)),
       events: await Promise.all(
         events.map(async (event) =>
           Object.assign(await publicEventCard(ctx, event), {

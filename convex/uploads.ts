@@ -4,6 +4,7 @@ import { internalMutation } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
+import { deleteEventImageUpload } from "@/convex/lib/eventImages";
 
 export const PENDING_UPLOAD_TTL_MS = 60 * 60 * 1000;
 export const ORPHANED_STORAGE_GRACE_MS = 24 * 60 * 60 * 1000;
@@ -103,18 +104,11 @@ async function sweepEventImageUploads(ctx: MutationCtx, now: number) {
   for (const upload of uploads) {
     const event = await ctx.db.get("events", upload.eventId);
 
-    await applyUploadSweep(ctx, deriveUploadStagingState(upload), {
-      retention: "delete-row",
-      isStorageCommitted: (storageId) => event?.bannerStorageId === storageId,
-      retainRow: async () => {},
-      removeRow: async () => {
-        if (event?.imageUploadId === upload._id) {
-          await ctx.db.patch("events", event._id, { imageUploadId: undefined, updatedAt: now });
-        }
+    if (event?.imageUploadId === upload._id) {
+      await ctx.db.patch("events", event._id, { imageUploadId: undefined, updatedAt: now });
+    }
 
-        await ctx.db.delete("eventImageUploads", upload._id);
-      },
-    });
+    await deleteEventImageUpload(ctx, upload);
   }
 
   return uploads.length === SWEEP_BATCH;

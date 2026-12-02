@@ -459,12 +459,36 @@ test("the upload sweep deletes files no record claimed once the grace period pas
     const orphan = await ctx.storage.store(new Blob(["avatar upload nobody registered"]));
     const avatar = await ctx.storage.store(new Blob(["committed avatar"]));
     const banner = await ctx.storage.store(new Blob(["committed banner"]));
+    const smallBanner = await ctx.storage.store(new Blob(["committed small banner"]));
+    const mediumBanner = await ctx.storage.store(new Blob(["committed medium banner"]));
+
+    const pendingBanners = await Promise.all(
+      ["first", "second", "third"].map(async (slot) => await ctx.storage.store(new Blob([slot]))),
+    );
+
     const logo = await ctx.storage.store(new Blob(["committed logo"]));
     const icon = await ctx.storage.store(new Blob(["committed icon"]));
     const pending = await ctx.storage.store(new Blob(["avatar upload still pending"]));
 
     await ctx.db.patch("users", user._id, { avatarStorageId: avatar });
-    await ctx.db.patch("events", event._id, { bannerStorageId: banner });
+    await ctx.db.patch("events", event._id, {
+      bannerStorageId: banner,
+      bannerVariants: {
+        primaryWidth: 1440,
+        small: { storageId: smallBanner, width: 480 },
+        medium: { storageId: mediumBanner, width: 960 },
+      },
+    });
+    await ctx.db.insert("eventImageUploads", {
+      orgId: org._id,
+      eventId: event._id,
+      widths: [480, 960, 1440],
+      pendingStorageId: pendingBanners[0],
+      pendingSecondStorageId: pendingBanners[1],
+      pendingThirdStorageId: pendingBanners[2],
+      pendingExpiresAt: NOW + 2 * ORPHANED_STORAGE_GRACE_MS,
+      updatedAt: NOW,
+    });
     await ctx.db.patch("organizations", org._id, { logoStorageId: logo, iconStorageId: icon });
     await ctx.db.insert("userAvatarUploads", {
       userId: user._id,
@@ -473,7 +497,10 @@ test("the upload sweep deletes files no record claimed once the grace period pas
       updatedAt: NOW,
     });
 
-    return { orphan, kept: [avatar, banner, logo, icon, pending] };
+    return {
+      orphan,
+      kept: [avatar, banner, smallBanner, mediumBanner, logo, icon, pending, ...pendingBanners],
+    };
   });
 
   const stored = async (ids: Id<"_storage">[]) =>
@@ -493,12 +520,12 @@ test("the upload sweep deletes files no record claimed once the grace period pas
   vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS + HOUR_MS);
   await t.mutation(internal.uploads.sweepStaleUploads, {});
   expect(await stored([seeded.orphan, later])).toEqual([false, true]);
-  expect(await stored(seeded.kept)).toEqual([true, true, true, true, true]);
+  expect(await stored(seeded.kept)).toEqual(seeded.kept.map(() => true));
 
   vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS + 3 * HOUR_MS);
   await t.mutation(internal.uploads.sweepStaleUploads, {});
   expect(await stored([later])).toEqual([false]);
-  expect(await stored(seeded.kept)).toEqual([true, true, true, true, true]);
+  expect(await stored(seeded.kept)).toEqual(seeded.kept.map(() => true));
 });
 
 test("the orphaned file sweep reaches files past a full batch of live ones", async () => {

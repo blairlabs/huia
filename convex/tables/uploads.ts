@@ -48,12 +48,17 @@ export const uploadTables = {
   eventImageUploads: defineTable({
     orgId: v.id("organizations"),
     eventId: v.id("events"),
+    widths: v.optional(v.union(v.array(v.number()), v.null())),
     pendingStorageId: v.optional(v.id("_storage")),
+    pendingSecondStorageId: v.optional(v.id("_storage")),
+    pendingThirdStorageId: v.optional(v.id("_storage")),
     pendingExpiresAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_org", ["orgId"])
     .index("by_event", ["eventId"])
     .index("by_pending_storage", ["pendingStorageId"])
+    .index("by_pending_second_storage", ["pendingSecondStorageId"])
+    .index("by_pending_third_storage", ["pendingThirdStorageId"])
     .index("by_pending_expires_at", ["pendingExpiresAt"]),
 };

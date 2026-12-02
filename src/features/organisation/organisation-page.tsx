@@ -32,6 +32,9 @@ import {
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
 
+const EVENT_CARD_IMAGE_SIZES =
+  "(min-width: 64rem) calc(58rem / 3), (min-width: 48rem) calc((100vw - 4.5rem) / 2), calc(100vw - 3rem)";
+
 function EventCover({ event, accentColor }: { event: PublicEvent; accentColor: string | null }) {
   const pattern = eventCoverPattern(event._id, accentColor);
   const patternId = `event-cover-${event._id}`;
@@ -90,6 +93,8 @@ function EventCard({
         <div className="aspect-[16/9] bg-muted">
           {event.imageUrl ? (
             <img
+              sizes={event.imageSrcSet ? EVENT_CARD_IMAGE_SIZES : undefined}
+              srcSet={event.imageSrcSet ?? undefined}
               src={event.imageUrl}
               alt={event.name}
               className="size-full object-cover"

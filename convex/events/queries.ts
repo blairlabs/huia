@@ -6,6 +6,7 @@ import { getEventWithMembership, getPublicEventBySlug } from "@/convex/lib/event
 import { deriveEventLifecycle } from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { imageStoragePreview } from "@/convex/lib/images";
+import { publicEventImage } from "@/convex/lib/eventImages";
 import { LIST_LIMIT } from "@/shared/limits";
 import { spotsRemaining } from "@/shared/seats";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
@@ -170,7 +171,7 @@ async function publicEventPayload(
     event: {
       ...toPublicEvent(event),
       spotsRemaining: remaining === null ? null : remaining + ownSeatHolds,
-      imageUrl: event.bannerStorageId ? await ctx.storage.getUrl(event.bannerStorageId) : null,
+      ...(await publicEventImage(ctx, event)),
     },
     org: await toPublicOrg(ctx, org),
     fields,

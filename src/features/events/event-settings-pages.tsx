@@ -60,7 +60,8 @@ import {
 } from "@/shared/event-schedule";
 import { centsToPrice, NZD_INPUT_FORMAT, priceToCents } from "@/shared/money";
 import { toast, toastError } from "@/lib/toast";
-import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
+import { postToUploadUrl } from "@/lib/upload-storage";
+import { resizeEventImage } from "@/lib/resize-image";
 import type { EventDoc } from "@/lib/convex-queries";
 import { deriveEventLifecycle } from "@/shared/event-status";
 import { EVENT_IMAGE_MAX_BYTES, MAX_EVENT_CAPACITY, MIN_CHARGE_CENTS } from "@/shared/limits";
@@ -102,20 +103,36 @@ function EventImageUpload({
 
   const { uploading, removing, handleFiles, handleRemove } = useImageSlot({
     upload: async (file) => {
-      await uploadFileWithWorkflow(file, {
-        prepare: async () => {
-          const upload = await generateUploadUrl({ eventId });
+      const encoded = await resizeEventImage(file);
 
-          return { uploadUrl: upload.uploadUrl, context: upload };
-        },
-        commit: async ({ storageId, context }) => {
-          await registerImageStorage({ eventId, uploadId: context.uploadId, storageId });
-          await setImage({ eventId, uploadId: context.uploadId, storageId });
-        },
-        cleanup: async ({ storageId, context }) => {
-          await cleanupImageUpload({ eventId, uploadId: context.uploadId, storageId });
-        },
-      });
+      const widths =
+        encoded.kind === "responsive" ? encoded.variants.map(({ width }) => width) : null;
+
+      const files =
+        encoded.kind === "responsive" ? encoded.variants.map(({ blob }) => blob) : [encoded.file];
+
+      const { uploadId, uploadUrls } = await generateUploadUrl({ eventId, widths });
+
+      try {
+        for (const [index, blob] of files.entries()) {
+          const uploadUrl = uploadUrls[index];
+
+          if (!uploadUrl) throw new Error("Missing Event image upload URL");
+
+          const storageId = await postToUploadUrl(blob, uploadUrl);
+          await registerImageStorage({ eventId, uploadId, storageId });
+        }
+
+        await setImage({ eventId, uploadId });
+      } catch (error) {
+        try {
+          await cleanupImageUpload({ eventId, uploadId });
+        } catch (cleanupError) {
+          console.error("Event image upload cleanup failed", { eventId, uploadId, cleanupError });
+        }
+
+        throw error;
+      }
     },
     remove: async () => {
       await removeImage({ eventId });

@@ -3,12 +3,11 @@ import type { MutationCtx } from "@/convex/_generated/server";
 import { getOrganization } from "@/convex/lib/auth";
 
 export type PendingUploadRow =
-  | { table: "eventImageUploads"; id: Id<"eventImageUploads"> }
   | { table: "orgBrandingUploads"; id: Id<"orgBrandingUploads"> }
   | { table: "userAvatarUploads"; id: Id<"userAvatarUploads"> }
   | { table: "badgeSponsorLogoUploads"; id: Id<"badgeSponsorLogoUploads"> };
 
-type PendingUploadTable = PendingUploadRow["table"];
+type PendingUploadTable = PendingUploadRow["table"] | "eventImageUploads";
 
 export type StorageReferenceExclusion =
   | { kind: "pendingUpload"; upload: PendingUploadRow }
@@ -25,6 +24,23 @@ async function committedStorageUses(
     .first();
 
   if (banner) return true;
+
+  const [smallBanner, mediumBanner] = await Promise.all([
+    ctx.db
+      .query("events")
+      .withIndex("by_small_banner_storage", (q) =>
+        q.eq("bannerVariants.small.storageId", storageId),
+      )
+      .first(),
+    ctx.db
+      .query("events")
+      .withIndex("by_medium_banner_storage", (q) =>
+        q.eq("bannerVariants.medium.storageId", storageId),
+      )
+      .first(),
+  ]);
+
+  if (smallBanner || mediumBanner) return true;
 
   const avatarUsers = await ctx.db
     .query("users")
@@ -57,14 +73,22 @@ async function pendingUploadUses(
 ): Promise<boolean> {
   switch (table) {
     case "eventImageUploads": {
-      const rows = await ctx.db
-        .query("eventImageUploads")
-        .withIndex("by_pending_storage", (q) => q.eq("pendingStorageId", storageId))
-        .take(2);
+      const rows = await Promise.all([
+        ctx.db
+          .query("eventImageUploads")
+          .withIndex("by_pending_storage", (q) => q.eq("pendingStorageId", storageId))
+          .first(),
+        ctx.db
+          .query("eventImageUploads")
+          .withIndex("by_pending_second_storage", (q) => q.eq("pendingSecondStorageId", storageId))
+          .first(),
+        ctx.db
+          .query("eventImageUploads")
+          .withIndex("by_pending_third_storage", (q) => q.eq("pendingThirdStorageId", storageId))
+          .first(),
+      ]);
 
-      return rows.some(
-        (row) => !(ignored?.table === "eventImageUploads" && ignored.id === row._id),
-      );
+      return rows.some((row) => row !== null);
     }
 
     case "orgBrandingUploads": {

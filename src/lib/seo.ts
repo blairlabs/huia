@@ -29,6 +29,8 @@ export type PublicPageHeadInput = {
 
 export const EVENT_FEED_PATH = "/events.rss";
 
+export const PUBLIC_CORS_HEADERS = { "Access-Control-Allow-Origin": "*" } as const;
+
 export const NOINDEX_META = { name: "robots", content: "noindex, nofollow" } as const;
 
 export function absoluteAppUrl(appUrl: string, path: string): string {

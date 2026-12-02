@@ -1,0 +1,94 @@
+import type { EventFeed } from "@/features/organisation/event-feed";
+import {
+  publicEventAvailability,
+  type PublicEventAvailability,
+} from "@/features/public-event/public-event";
+import { eventDateToInput, eventTimeToInput, formatEventDates } from "@/lib/format";
+import { absoluteAppUrl } from "@/lib/seo";
+import type {
+  EventFeedAvailability,
+  EventFeedJson,
+  EventFeedJsonEvent,
+} from "@/shared/event-feed-json";
+import { CURRENCY_CODE, formatTicketPrice } from "@/shared/money";
+
+type EventFeedJsonItem = Pick<
+  EventFeed["events"][number],
+  | "_id"
+  | "slug"
+  | "name"
+  | "status"
+  | "startDate"
+  | "endDate"
+  | "startTime"
+  | "endTime"
+  | "location"
+  | "ticketPriceCents"
+  | "spotsRemaining"
+  | "imageUrl"
+  | "excerpt"
+>;
+
+export type EventFeedJsonInput = {
+  readonly org: Pick<EventFeed["org"], "timeZone">;
+  readonly events: readonly EventFeedJsonItem[];
+};
+
+const FEED_AVAILABILITY: Record<PublicEventAvailability["kind"], EventFeedAvailability | null> = {
+  preview: null,
+  "waitlist-open": "waitlist",
+  "open-available": "available",
+  "open-full": "full",
+  closed: "closed",
+};
+
+function eventFeedJsonEvent(
+  appUrl: string,
+  event: EventFeedJsonItem,
+  timeZone: string,
+): EventFeedJsonEvent | null {
+  const availability =
+    FEED_AVAILABILITY[
+      publicEventAvailability({
+        mode: "public",
+        status: event.status,
+        spotsRemaining: event.spotsRemaining,
+        ownSeatHoldsCounted: true,
+      }).kind
+    ];
+
+  if (!availability) return null;
+
+  return {
+    id: event._id,
+    slug: event.slug,
+    url: absoluteAppUrl(appUrl, `/events/${event.slug}`),
+    name: event.name,
+    location: event.location ?? null,
+    imageUrl: event.imageUrl,
+    excerpt: event.excerpt,
+    timeZone,
+    startDate: event.startDate === undefined ? null : eventDateToInput(event.startDate),
+    endDate: event.endDate === undefined ? null : eventDateToInput(event.endDate),
+    startTime: event.startTime === undefined ? null : eventTimeToInput(event.startTime),
+    endTime: event.endTime === undefined ? null : eventTimeToInput(event.endTime),
+    formattedDates: formatEventDates(event, timeZone),
+    price: {
+      cents: event.ticketPriceCents,
+      currency: CURRENCY_CODE,
+      formatted: formatTicketPrice(event.ticketPriceCents),
+    },
+    availability,
+    spotsRemaining: event.spotsRemaining,
+  };
+}
+
+export function eventFeedJson(appUrl: string, feed: EventFeedJsonInput): EventFeedJson {
+  return {
+    events: feed.events.flatMap((event) => {
+      const item = eventFeedJsonEvent(appUrl, event, feed.org.timeZone);
+
+      return item ? [item] : [];
+    }),
+  };
+}

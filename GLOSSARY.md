@@ -59,7 +59,7 @@ An Event's page anyone can view without signing in, at `/events/$event`, with it
 _Avoid_: Listing
 
 **Event feed**:
-The RSS feed at `/events.rss` of the Organisation page's upcoming Events, linked from its footer. An Event enters it once, when it first leaves Draft.
+The Organisation page's upcoming Events as RSS at `/events.rss`, in its footer, and JSON at `/events.json`, typed by `/events.schema.json`. An Event enters RSS once, when it first leaves Draft.
 _Avoid_: Subscription, newsletter
 
 ### Events and registration

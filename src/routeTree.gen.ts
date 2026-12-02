@@ -12,7 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as PublicRouteImport } from './routes/_public'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
+import { Route as EventsDotjsonRouteImport } from './routes/events[.]json'
 import { Route as EventsDotrssRouteImport } from './routes/events[.]rss'
+import { Route as EventsDotschemaDotjsonRouteImport } from './routes/events[.]schema[.]json'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
@@ -72,9 +74,19 @@ const DashboardRouteRoute = DashboardRouteRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EventsDotjsonRoute = EventsDotjsonRouteImport.update({
+  id: '/events.json',
+  path: '/events.json',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EventsDotrssRoute = EventsDotrssRouteImport.update({
   id: '/events.rss',
   path: '/events.rss',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EventsDotschemaDotjsonRoute = EventsDotschemaDotjsonRouteImport.update({
+  id: '/events.schema.json',
+  path: '/events.schema.json',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
@@ -336,7 +348,9 @@ const DashboardEventsEventSettingsWaitlistRoute =
 export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/': typeof PublicIndexRoute
+  '/events.json': typeof EventsDotjsonRoute
   '/events.rss': typeof EventsDotrssRoute
+  '/events.schema.json': typeof EventsDotschemaDotjsonRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
@@ -384,7 +398,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof PublicIndexRoute
+  '/events.json': typeof EventsDotjsonRoute
   '/events.rss': typeof EventsDotrssRoute
+  '/events.schema.json': typeof EventsDotschemaDotjsonRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/login': typeof AuthLoginRoute
@@ -431,7 +447,9 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
   '/_public': typeof PublicRouteWithChildren
+  '/events.json': typeof EventsDotjsonRoute
   '/events.rss': typeof EventsDotrssRoute
+  '/events.schema.json': typeof EventsDotschemaDotjsonRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
@@ -483,7 +501,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/dashboard'
     | '/'
+    | '/events.json'
     | '/events.rss'
+    | '/events.schema.json'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/dashboard/settings'
@@ -531,7 +551,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/events.json'
     | '/events.rss'
+    | '/events.schema.json'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/login'
@@ -577,7 +599,9 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/_auth'
     | '/_public'
+    | '/events.json'
     | '/events.rss'
+    | '/events.schema.json'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/dashboard/settings'
@@ -629,7 +653,9 @@ export interface RootRouteChildren {
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
   PublicRoute: typeof PublicRouteWithChildren
+  EventsDotjsonRoute: typeof EventsDotjsonRoute
   EventsDotrssRoute: typeof EventsDotrssRoute
+  EventsDotschemaDotjsonRoute: typeof EventsDotschemaDotjsonRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   ApiVerificationCodeRoute: typeof ApiVerificationCodeRoute
@@ -660,11 +686,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/events.json': {
+      id: '/events.json'
+      path: '/events.json'
+      fullPath: '/events.json'
+      preLoaderRoute: typeof EventsDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/events.rss': {
       id: '/events.rss'
       path: '/events.rss'
       fullPath: '/events.rss'
       preLoaderRoute: typeof EventsDotrssRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/events.schema.json': {
+      id: '/events.schema.json'
+      path: '/events.schema.json'
+      fullPath: '/events.schema.json'
+      preLoaderRoute: typeof EventsDotschemaDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/robots.txt': {
@@ -1160,7 +1200,9 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
   PublicRoute: PublicRouteWithChildren,
+  EventsDotjsonRoute: EventsDotjsonRoute,
   EventsDotrssRoute: EventsDotrssRoute,
+  EventsDotschemaDotjsonRoute: EventsDotschemaDotjsonRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   ApiVerificationCodeRoute: ApiVerificationCodeRoute,

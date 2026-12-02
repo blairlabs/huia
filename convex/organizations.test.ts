@@ -337,8 +337,10 @@ test("the Event feed lists upcoming non-draft Events by publish time, falling ba
 
   const feed = await t.query(api.organizations.getEventFeed, { now });
 
-  expect(feed?.events.map(({ slug, publishedAt }) => ({ slug, publishedAt }))).toEqual([
-    { slug: "published", publishedAt: now - 1000 },
-    { slug: "legacy", publishedAt: legacyCreatedAt },
+  expect(
+    feed?.events.map(({ slug, status, publishedAt }) => ({ slug, status, publishedAt })),
+  ).toEqual([
+    { slug: "published", status: "waitlist", publishedAt: now - 1000 },
+    { slug: "legacy", status: "closed", publishedAt: legacyCreatedAt },
   ]);
 });

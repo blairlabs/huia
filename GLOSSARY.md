@@ -58,6 +58,10 @@ _Avoid_: Landing page, storefront, home page
 An Event's page anyone can view without signing in, at `/events/$event`, with its registration or waitlist form and the Organisation links. Every status except Draft is public.
 _Avoid_: Listing
 
+**Event feed**:
+The RSS feed at `/events.rss` of the Organisation page's upcoming Events, linked from its footer. An Event enters it once, when it first leaves Draft.
+_Avoid_: Subscription, newsletter
+
 ### Events and registration
 
 **Event**:

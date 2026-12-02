@@ -40,9 +40,15 @@ export const setStatus = memberMutation({
 
     if (transition.kind === "unchanged") return;
 
+    const now = Date.now();
+
+    const publishes =
+      transition.event === "publish-to-waitlist" || transition.event === "publish-open";
+
     await ctx.db.patch("events", eventId, {
       ...eventStatusFields(transition.to, event.previewToken),
-      updatedAt: Date.now(),
+      publishedAt: publishes ? now : event.publishedAt,
+      updatedAt: now,
     });
 
     const updated = await ctx.db.get("events", eventId);
@@ -72,7 +78,7 @@ export const setStatus = memberMutation({
       });
     }
 
-    if (transition.event === "publish-to-waitlist" || transition.event === "publish-open") {
+    if (publishes) {
       await scheduleEventNotification(ctx, {
         orgId: updated.orgId,
         kind: "event.published",

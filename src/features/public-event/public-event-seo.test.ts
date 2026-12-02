@@ -122,9 +122,10 @@ describe("publicEventHead", () => {
   it("canonicalises to the Event page whatever the title", () => {
     const head = publicEventHead(APP_URL, publicEvent(), "Register · Quiz Night · Club");
 
-    expect(head.links).toEqual([
-      { rel: "canonical", href: "https://huia.example/events/quiz-night" },
-    ]);
+    expect(head.links).toContainEqual({
+      rel: "canonical",
+      href: "https://huia.example/events/quiz-night",
+    });
     expect(head.meta).toContainEqual({ name: "description", content: "Trivia </script>" });
   });
 });

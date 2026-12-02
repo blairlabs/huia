@@ -296,7 +296,7 @@ function OrgPageContent({
         </Stack>
       </Container>
 
-      <PolicyFooter org={page.org} size="5xl" />
+      <PolicyFooter org={page.org} size="5xl" showEventFeed />
     </>
   );
 }

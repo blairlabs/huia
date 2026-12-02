@@ -10,7 +10,12 @@ export type PageHeadMeta =
 
 export type PageHead = {
   readonly meta: PageHeadMeta[];
-  readonly links: { readonly rel: string; readonly href: string }[];
+  readonly links: {
+    readonly rel: string;
+    readonly href: string;
+    readonly type?: string;
+    readonly title?: string;
+  }[];
 };
 
 export type PublicPageHeadInput = {
@@ -21,6 +26,8 @@ export type PublicPageHeadInput = {
   readonly imageUrl: string | null;
   readonly jsonLd: JsonLd | null;
 };
+
+export const EVENT_FEED_PATH = "/events.rss";
 
 export const NOINDEX_META = { name: "robots", content: "noindex, nofollow" } as const;
 
@@ -59,7 +66,18 @@ export function publicPageHead(appUrl: string, input: PublicPageHeadInput): Page
   if (input.jsonLd)
     meta.push({ "script:ld+json": { "@context": "https://schema.org", ...input.jsonLd } });
 
-  return { meta, links: [{ rel: "canonical", href: url }] };
+  return {
+    meta,
+    links: [
+      { rel: "canonical", href: url },
+      {
+        rel: "alternate",
+        type: "application/rss+xml",
+        title: `${input.siteName} events`,
+        href: absoluteAppUrl(appUrl, EVENT_FEED_PATH),
+      },
+    ],
+  };
 }
 
 export type SitemapEntry = { readonly path: string; readonly updatedAt: number };

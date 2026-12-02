@@ -145,6 +145,7 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "organizations:generateBrandingUploadUrl": { kind: "member", permission: "org:manage" },
   "organizations:get": { kind: "member", permission: "org:read" },
   "organizations:getPublicPage": { kind: "public" },
+  "organizations:getEventFeed": { kind: "public" },
   "organizations:getSitemap": { kind: "public" },
   "organizations:listPublicEvents": { kind: "public" },
   "organizations:registerBrandingStorage": { kind: "member", permission: "org:manage" },

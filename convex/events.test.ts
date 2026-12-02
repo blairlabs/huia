@@ -737,3 +737,28 @@ test("a stored Event that is not a Draft cannot keep a preview link", async () =
     }),
   ).rejects.toThrow("Only a draft can have a preview link");
 });
+
+test("publishing a Draft stamps publishedAt once, and opening registrations later keeps it", async () => {
+  const { t, event, asAdmin } = await setUpEvent("draft");
+
+  await asAdmin.mutation(api.events.lifecycle.setStatus, {
+    eventId: event._id,
+    from: "draft",
+    status: "waitlist",
+  });
+
+  const published = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  await asAdmin.mutation(api.events.lifecycle.setStatus, {
+    eventId: event._id,
+    from: "waitlist",
+    status: "open",
+  });
+
+  const opened = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  if (!published || !opened) throw new Error("Expected the event to exist");
+
+  expect(published.publishedAt).toBeTypeOf("number");
+  expect(opened.publishedAt).toBe(published.publishedAt);
+});

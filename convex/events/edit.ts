@@ -108,9 +108,12 @@ export async function insertEvent(
     ...fields
   }: NewEventFields,
 ): Promise<Id<"events">> {
+  const now = Date.now();
+
   const eventId = await ctx.db.insert("events", {
     ...fields,
     ...eventStatusFields(status),
+    publishedAt: status === "draft" ? undefined : now,
     ...createDefaultCheckInSessions(),
     slug: await uniqueEventSlug(ctx, fields.name),
     ticketPriceCents,
@@ -122,7 +125,7 @@ export async function insertEvent(
     waitlistCount: 0,
     heldCount: 0,
     lastDaySort: eventLastDaySort(fields),
-    updatedAt: Date.now(),
+    updatedAt: now,
   });
 
   return eventId;
@@ -182,6 +185,7 @@ export const duplicate = zMemberMutation({
       name: trimmedName,
       slug: await uniqueEventSlug(ctx, trimmedName),
       ...eventStatusFields("draft"),
+      publishedAt: undefined,
       ...checkInSessionFields,
       imageUploadId: undefined,
       releasedRegistrationCount: undefined,

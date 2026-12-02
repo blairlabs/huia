@@ -1,0 +1,320 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { createMcpProtectedRequestHandler } from "@better-auth/mcp";
+import {
+  auth,
+  type OAuthClientProvider,
+  type OAuthDiscoveryState,
+  type StoredOAuthClientInformation,
+  type StoredOAuthTokens,
+} from "@modelcontextprotocol/client";
+import { ConvexHttpClient } from "convex/browser";
+import { makeFunctionReference } from "convex/server";
+import { exitOnError } from "./lib/cli.ts";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+
+const CIMD_CLIENT_ID = "https://vscode.dev/oauth/client-metadata.json";
+
+const CIMD_REDIRECT_URL = "http://127.0.0.1:33418/";
+
+const DCR_REDIRECT_URL = "http://127.0.0.1:43123/callback";
+
+type Registration = "dcr" | "cimd";
+
+type Identity = { userId: string | null; orgName: string | null };
+
+const currentUser = makeFunctionReference<"query", Record<string, never>, { _id: string } | null>(
+  "users:current",
+);
+
+const currentOrganization = makeFunctionReference<"query", Record<string, never>, { name: string }>(
+  "organizations:get",
+);
+
+function check(condition: boolean, message: string): asserts condition {
+  if (!condition) throw new Error(`FAILED: ${message}`);
+
+  console.log(`ok - ${message}`);
+}
+
+function readEnvLocal(name: string): string {
+  const line = readFileSync(path.join(ROOT, ".env.local"), "utf8")
+    .split("\n")
+    .find((entry) => entry.startsWith(`${name}=`));
+
+  if (!line) throw new Error(`${name} is not in .env.local`);
+
+  return line.slice(name.length + 1).trim();
+}
+
+function jwtClaims(token: string): Record<string, unknown> {
+  const [, payload] = token.split(".");
+
+  if (!payload) throw new Error("The token is not a JWT");
+
+  return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+}
+
+class MemoryProvider implements OAuthClientProvider {
+  authorizationUrl: URL | undefined;
+  private client: StoredOAuthClientInformation | undefined;
+  private stored: StoredOAuthTokens | undefined;
+  private verifier = "";
+  private discovery: OAuthDiscoveryState | undefined;
+  readonly clientMetadataUrl: string | undefined;
+  private readonly redirect: string;
+
+  constructor(registration: Registration) {
+    this.clientMetadataUrl = registration === "cimd" ? CIMD_CLIENT_ID : undefined;
+    this.redirect = registration === "cimd" ? CIMD_REDIRECT_URL : DCR_REDIRECT_URL;
+  }
+
+  get redirectUrl(): string {
+    return this.redirect;
+  }
+
+  get clientMetadata() {
+    return {
+      client_name: "Huia MCP spike",
+      redirect_uris: [this.redirect],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    };
+  }
+
+  clientInformation() {
+    return this.client;
+  }
+
+  saveClientInformation(client: StoredOAuthClientInformation) {
+    this.client = client;
+  }
+
+  tokens() {
+    return this.stored;
+  }
+
+  saveTokens(tokens: StoredOAuthTokens) {
+    this.stored = tokens;
+  }
+
+  redirectToAuthorization(url: URL) {
+    this.authorizationUrl = url;
+  }
+
+  saveCodeVerifier(verifier: string) {
+    this.verifier = verifier;
+  }
+
+  codeVerifier() {
+    return this.verifier;
+  }
+
+  saveDiscoveryState(state: OAuthDiscoveryState) {
+    this.discovery = state;
+  }
+
+  discoveryState() {
+    return this.discovery;
+  }
+}
+
+async function signIn(appUrl: string, email: string, password: string): Promise<string> {
+  const response = await fetch(`${appUrl}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: appUrl },
+    body: JSON.stringify({ email, password }),
+  });
+
+  check(response.ok, `email and password sign-in returns ${response.status}`);
+
+  const cookie = response.headers
+    .getSetCookie()
+    .map((header) => header.split(";")[0] ?? "")
+    .find((pair) => pair.startsWith("better-auth.session_token="));
+
+  if (!cookie) throw new Error("Sign-in set no session cookie");
+
+  return cookie;
+}
+
+async function sessionJwt(appUrl: string, cookie: string): Promise<string> {
+  const response = await fetch(`${appUrl}/api/auth/convex/token`, { headers: { cookie } });
+  const body: { token?: string } = await response.json();
+
+  if (!body.token) throw new Error("The Convex token endpoint returned no token");
+
+  return body.token;
+}
+
+async function redirectTarget(response: Response): Promise<string | null> {
+  if (response.status === 302) return response.headers.get("location");
+
+  const body: { redirect?: boolean; url?: string } = await response.json();
+
+  return body.redirect ? (body.url ?? null) : null;
+}
+
+async function consent(appUrl: string, cookie: string, authorizationUrl: URL): Promise<URL> {
+  const authorize = await fetch(authorizationUrl, { headers: { cookie }, redirect: "manual" });
+  const consentLocation = await redirectTarget(authorize);
+
+  check(
+    consentLocation?.startsWith("/consent?") === true,
+    `authorize sends a signed-in person to the consent page`,
+  );
+
+  const oauthQuery = new URL(consentLocation, appUrl).search.slice(1);
+
+  const accepted = await fetch(`${appUrl}/api/auth/oauth2/consent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: appUrl, cookie },
+    body: JSON.stringify({ accept: true, oauth_query: oauthQuery }),
+  });
+
+  const body: { url?: string } = await accepted.json();
+
+  check(accepted.ok && typeof body.url === "string", `consent returns the client redirect`);
+
+  return new URL(body.url);
+}
+
+async function identityFor(convexUrl: string, token: string): Promise<Identity> {
+  const client = new ConvexHttpClient(convexUrl);
+  client.setAuth(token);
+
+  const user = await client.query(currentUser, {});
+  const org = await client.query(currentOrganization, {});
+
+  return { userId: user?._id ?? null, orgName: org.name };
+}
+
+async function connect(
+  appUrl: string,
+  cookie: string,
+  registration: Registration,
+): Promise<StoredOAuthTokens> {
+  const serverUrl = `${appUrl}/mcp`;
+  const provider = new MemoryProvider(registration);
+
+  const started = await auth(provider, { serverUrl, scope: "read manage offline_access" });
+
+  check(started === "REDIRECT", `${registration}: discovery and registration lead to authorize`);
+
+  const client = provider.clientInformation();
+
+  check(
+    registration === "cimd"
+      ? client?.client_id === CIMD_CLIENT_ID
+      : client?.client_id !== undefined && !client.client_id.startsWith("https://"),
+    `${registration}: the client id is ${client?.client_id}`,
+  );
+
+  if (!provider.authorizationUrl) throw new Error("The client was never sent to authorize");
+
+  const callback = await consent(appUrl, cookie, provider.authorizationUrl);
+  const code = callback.searchParams.get("code");
+  const iss = callback.searchParams.get("iss");
+
+  if (!code || !iss) throw new Error(`The consent redirect carried no code or iss: ${callback.href}`);
+
+  const finished = await auth(provider, { serverUrl, authorizationCode: code, iss });
+
+  check(finished === "AUTHORIZED", `${registration}: the code is exchanged for tokens`);
+
+  const tokens = provider.tokens();
+
+  if (!tokens) throw new Error("No tokens were saved");
+
+  return tokens;
+}
+
+async function refresh(appUrl: string, tokens: StoredOAuthTokens, clientId: string) {
+  const response = await fetch(`${appUrl}/api/auth/oauth2/token`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: tokens.refresh_token ?? "",
+      client_id: clientId,
+      resource: `${appUrl}/mcp`,
+    }),
+  });
+
+  const body: { access_token?: string; refresh_token?: string } = await response.json();
+
+  check(response.ok && typeof body.access_token === "string", "the refresh token is accepted");
+  check(body.refresh_token !== tokens.refresh_token, "the refresh token rotates");
+}
+
+async function audienceCheck(appUrl: string, token: string): Promise<number> {
+  const handler = createMcpProtectedRequestHandler(
+    {
+      issuer: `${appUrl}/api/auth`,
+      audience: `${appUrl}/mcp`,
+      jwksUrl: `${appUrl}/api/auth/jwks`,
+    },
+    () => new Response(null, { status: 204 }),
+  );
+
+  const response = await handler(
+    new Request(`${appUrl}/mcp`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    }),
+  );
+
+  return response.status;
+}
+
+async function main() {
+  const [appUrl, email, password] = process.argv.slice(2);
+
+  if (!appUrl || !email || !password) {
+    throw new Error("Usage: node scripts/mcp-oauth-check.ts <app url> <email> <password>");
+  }
+
+  const convexUrl = readEnvLocal("VITE_CONVEX_URL");
+  const cookie = await signIn(appUrl, email, password);
+  const session = await sessionJwt(appUrl, cookie);
+  const sessionIdentity = await identityFor(convexUrl, session);
+
+  check(sessionIdentity.userId !== null, "the session JWT resolves a Huia user in Convex");
+
+  for (const registration of ["dcr", "cimd"] as const) {
+    const tokens = await connect(appUrl, cookie, registration);
+    const claims = jwtClaims(tokens.access_token);
+
+    check(claims.aud === `${appUrl}/mcp`, `${registration}: the access token audience is /mcp`);
+    check(claims.iss === `${appUrl}/api/auth`, `${registration}: the issuer is the auth server`);
+
+    const lifetime = Number(claims.exp) - Number(claims.iat);
+
+    check(lifetime === 900, `${registration}: the access token lasts 15 minutes`);
+
+    const mcpIdentity = await identityFor(convexUrl, tokens.access_token);
+
+    check(
+      mcpIdentity.userId === sessionIdentity.userId &&
+        mcpIdentity.orgName === sessionIdentity.orgName,
+      `${registration}: organizations.get (a memberQuery) resolves the same person`,
+    );
+
+    check(
+      (await audienceCheck(appUrl, tokens.access_token)) === 204,
+      `${registration}: the MCP audience check accepts the access token`,
+    );
+
+    await refresh(appUrl, tokens, String(claims.azp));
+  }
+
+  check(
+    (await audienceCheck(appUrl, session)) === 401,
+    "the MCP audience check rejects the session JWT",
+  );
+}
+
+main().catch(exitOnError);

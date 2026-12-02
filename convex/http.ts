@@ -10,6 +10,7 @@ import {
   limitJwksRequest,
 } from "@/convex/lib/jwks";
 import { handleVerificationCodeRequest } from "@/convex/lib/verificationCodeRequests";
+import { MCP_DISCOVERY_PATHS } from "@/shared/mcp";
 import { STRIPE_WEBHOOK_PATH } from "@/shared/stripe-webhook";
 import { VERIFICATION_CODE_REQUEST_PATH } from "@/shared/verification-code";
 
@@ -45,6 +46,14 @@ http.route({
 });
 
 authComponent.registerRoutes(http, createAuth);
+
+for (const path of MCP_DISCOVERY_PATHS) {
+  http.route({
+    path,
+    method: "GET",
+    handler: httpAction(async (ctx, request) => await createAuth(ctx).handler(request)),
+  });
+}
 
 http.route({
   path: STRIPE_WEBHOOK_PATH,

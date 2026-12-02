@@ -1,15 +1,22 @@
+import { cimd } from "@better-auth/cimd";
+import { mcp } from "@better-auth/mcp";
 import { createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
+import type { BetterAuthOptions } from "better-auth";
 import { betterAuth } from "better-auth/minimal";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
+import { jwt } from "better-auth/plugins/jwt";
 import { v } from "convex/values";
 import { components } from "@/convex/_generated/api";
 import type { DataModel } from "@/convex/_generated/dataModel";
 import { env, internalAction } from "@/convex/_generated/server";
 import { configuredJwks, createAuthConfig } from "@/convex/auth.config";
+import authSchema from "@/convex/betterAuth/schema";
 import { findAppUrl } from "@/convex/lib/appUrl";
 import { publicQuery } from "@/convex/lib/functions";
+import { mcpSigningKeys } from "@/convex/lib/mcpSigningKeys";
 import { isLocalDeployment } from "@/convex/lib/localMode";
+import { createClientMetadataFetch } from "@/convex/lib/oauthClientMetadata";
 import { findOidcProvider, oidcDiscoveryUrl, type OidcProvider } from "@/convex/lib/oidc";
 import {
   CLIENT_IPV6_SUBNET,
@@ -19,8 +26,17 @@ import {
   MIN_PASSWORD_LENGTH,
   OIDC_PROVIDER_ID,
 } from "@/shared/auth";
+import { MCP_SCOPES, mcpIssuerUrl, mcpResourceUrl } from "@/shared/mcp";
 
-export const authComponent = createClient<DataModel>(components.betterAuth);
+export const authComponent = createClient<DataModel, typeof authSchema>(components.betterAuth, {
+  local: { schema: authSchema },
+});
+
+const MCP_ACCESS_TOKEN_SECONDS = 15 * 60;
+
+const MCP_REFRESH_TOKEN_SECONDS = 30 * 24 * 60 * 60;
+
+const SCHEMA_APP_URL = "http://localhost:3000";
 
 function oidcPlugins(provider: OidcProvider | null) {
   if (!provider) return [];
@@ -39,6 +55,35 @@ function oidcPlugins(provider: OidcProvider | null) {
           pkce: true,
         },
       ],
+    }),
+  ];
+}
+
+function mcpPlugins(ctx: GenericCtx<DataModel>, appUrl: string, jwks: string | undefined) {
+  return [
+    jwt({
+      disableSettingJwtHeader: true,
+      jwt: { issuer: mcpIssuerUrl(appUrl) },
+      jwks: { keyPairConfig: { alg: "RS256", modulusLength: 2048 } },
+      adapter: mcpSigningKeys(jwks),
+    }),
+    mcp({
+      resource: mcpResourceUrl(appUrl),
+      loginPage: "/login",
+      consentPage: "/consent",
+      scopes: ["openid", "profile", "email", "offline_access", ...MCP_SCOPES],
+      accessTokenExpiresIn: MCP_ACCESS_TOKEN_SECONDS,
+      refreshTokenExpiresIn: MCP_REFRESH_TOKEN_SECONDS,
+      allowDynamicClientRegistration: true,
+      allowUnauthenticatedClientRegistration: true,
+      clientRegistrationDefaultApplicationType: "infer",
+      clientRegistrationDefaultScopes: ["offline_access", ...MCP_SCOPES],
+      grantTypes: ["authorization_code", "refresh_token"],
+      resourceSeedScope: "process",
+    }),
+    cimd({
+      fetchClientMetadataResource: createClientMetadataFetch(ctx),
+      metadataProfile: "mcp-2026-07-28",
     }),
   ];
 }
@@ -63,18 +108,19 @@ export function requireAuthSecret(
   return secret;
 }
 
-export function createAuth(ctx: GenericCtx<DataModel>) {
+function createAuthOptions(ctx: GenericCtx<DataModel>, mcpAppUrl: string | undefined) {
   const appUrl = findAppUrl();
   const handlesRequests = "runQuery" in ctx;
   const proxySecret = requireAuthSecret("AUTH_PROXY_SECRET", handlesRequests);
   const jwks = configuredJwks();
   const authConfig = createAuthConfig(jwks);
 
-  return betterAuth({
+  return {
     baseURL: appUrl,
     secret: requireAuthSecret("BETTER_AUTH_SECRET", handlesRequests),
     trustedOrigins: appUrl ? [appUrl] : [],
     database: authComponent.adapter(ctx),
+    disabledPaths: ["/token"],
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
@@ -101,8 +147,17 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
           }),
         },
       }),
+      ...(mcpAppUrl ? mcpPlugins(ctx, mcpAppUrl, jwks) : []),
     ],
-  });
+  } satisfies BetterAuthOptions;
+}
+
+export function createAuthSchemaOptions(ctx: GenericCtx<DataModel>) {
+  return createAuthOptions(ctx, SCHEMA_APP_URL);
+}
+
+export function createAuth(ctx: GenericCtx<DataModel>) {
+  return betterAuth(createAuthOptions(ctx, "runQuery" in ctx ? findAppUrl() : undefined));
 }
 
 export const getLatestJwks = internalAction({

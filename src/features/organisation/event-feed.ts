@@ -8,6 +8,7 @@ export type EventFeed = NonNullable<FunctionReturnType<typeof api.organizations.
 
 type EventFeedItem = Pick<
   EventFeed["events"][number],
+  | "_id"
   | "slug"
   | "name"
   | "startDate"
@@ -58,7 +59,7 @@ function eventFeedItemXml(appUrl: string, event: EventFeedItem, timeZone: string
     "<item>",
     element("title", event.name),
     element("link", url),
-    `<guid isPermaLink="true">${escapeXml(url)}</guid>`,
+    `<guid isPermaLink="false">${escapeXml(absoluteAppUrl(appUrl, `/#event-${event._id}`))}</guid>`,
     element("pubDate", new Date(event.publishedAt).toUTCString()),
     element("description", eventFeedItemDescription(event, timeZone)),
     event.imageUrl ? `<media:content url="${escapeXml(event.imageUrl)}" medium="image"/>` : "",

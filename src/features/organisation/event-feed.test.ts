@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { asId } from "@/lib/ids";
 import { eventFeedXml, type EventFeedInput } from "@/features/organisation/event-feed";
 
 type FeedEvent = EventFeedInput["events"][number];
@@ -8,6 +9,7 @@ const BUILT_AT = Date.UTC(2026, 11, 1, 10);
 
 function feedEvent(overrides: Partial<FeedEvent> = {}): FeedEvent {
   return {
+    _id: asId<"events">("event1"),
     slug: "quiz-night",
     name: "Quiz Night",
     startDate: Date.UTC(2026, 11, 12),
@@ -37,7 +39,7 @@ describe("eventFeedXml", () => {
     expect(xml).toContain("<title>Club events</title>");
     expect(xml).toContain("<lastBuildDate>Tue, 01 Dec 2026 10:00:00 GMT</lastBuildDate>");
     expect(xml).toContain("<link>https://huia.example/events/quiz-night</link>");
-    expect(xml).toContain('<guid isPermaLink="true">https://huia.example/events/quiz-night</guid>');
+    expect(xml).toContain('<guid isPermaLink="false">https://huia.example/#event-event1</guid>');
     expect(xml).toContain("<pubDate>Tue, 01 Dec 2026 09:00:00 GMT</pubDate>");
     expect(xml).toContain(
       '<atom:link href="https://huia.example/events.rss" rel="self" type="application/rss+xml"/>',
@@ -95,5 +97,14 @@ describe("eventFeedXml", () => {
     );
 
     expect(xml.indexOf("/events/newest")).toBeLessThan(xml.indexOf("/events/soonest"));
+  });
+
+  it("keeps an Event's guid when its slug changes, so readers don't announce it again", () => {
+    const renamed = eventFeedXml(APP_URL, feed([feedEvent({ slug: "summer-quiz" })]), BUILT_AT);
+
+    expect(renamed).toContain("<link>https://huia.example/events/summer-quiz</link>");
+    expect(renamed).toContain(
+      '<guid isPermaLink="false">https://huia.example/#event-event1</guid>',
+    );
   });
 });

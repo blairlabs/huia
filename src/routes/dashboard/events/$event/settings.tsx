@@ -1,7 +1,7 @@
 import { Outlet, createFileRoute, notFound } from "@tanstack/react-router";
 import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
-import { eventByIdQuery, organisationQuery } from "@/lib/convex-queries";
+import { eventByIdQuery, organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
@@ -13,7 +13,7 @@ export const Route = createFileRoute("/dashboard/events/$event/settings")({
     handler: (args) =>
       loadDashboardRoute(args, async ({ query }) => {
         await Promise.all([
-          query(organisationQuery()),
+          query(organizationQuery()),
           query(eventByIdQuery(asId<"events">(args.params.event))),
         ]);
       }),

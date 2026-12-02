@@ -4,12 +4,12 @@ import { EntityAvatar } from "@/components/entity-avatar";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
-import { organisationQuery } from "@/lib/convex-queries";
+import { organizationQuery } from "@/lib/convex-queries";
 import { useOrg } from "@/lib/use-org";
 
 export function SidebarOrgBrand() {
   const { can } = useOrg();
-  const { data: org } = useQuery(organisationQuery());
+  const { data: org } = useQuery(organizationQuery());
   const homePath = can("analytics:read") ? "/dashboard" : "/dashboard/events";
 
   if (org === undefined) {

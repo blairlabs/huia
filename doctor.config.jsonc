@@ -57,7 +57,7 @@
       {
         // Each lookup is against a short fixed list: a few header aliases, at most nine font weights, one time zone check.
         "files": [
-          "src/features/organisation/org-settings-pages.tsx",
+          "src/features/organization/org-settings-pages.tsx",
           "src/features/participants/import-participants-dialog.tsx",
           "src/features/badges/badge-line-row.tsx",
         ],

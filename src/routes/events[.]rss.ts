@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { eventFeedXml } from "@/features/organisation/event-feed";
-import { fetchEventFeed } from "@/features/organisation/fetch-event-feed";
+import { eventFeedXml } from "@/features/organization/event-feed";
+import { fetchEventFeed } from "@/features/organization/fetch-event-feed";
 import { env } from "@/lib/env";
 
 export const Route = createFileRoute("/events.rss")({

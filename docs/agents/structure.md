@@ -49,7 +49,7 @@ When the same Convex query is written in two or more places, define its options 
 loader: ({ context }) => context.queryClient.query({ ...orgPageQuery, staleTime: "static" }),
 ```
 
-Put query options used by one feature in that feature's `queries.ts` (`features/organisation/queries.ts`) and those used across features in `src/lib/convex-queries.ts` (`eventByIdQuery`, `currentUserQuery`, `organisationQuery`). Do not add a factory for a query written once.
+Put query options used by one feature in that feature's `queries.ts` (`features/organization/queries.ts`) and those used across features in `src/lib/convex-queries.ts` (`eventByIdQuery`, `currentUserQuery`, `organizationQuery`). Do not add a factory for a query written once.
 
 ## `shared/`
 

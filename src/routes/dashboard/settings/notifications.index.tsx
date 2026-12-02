@@ -9,7 +9,7 @@ import { SettingsPage, SettingsSection } from "@/components/settings/settings-la
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { NotificationList } from "@/features/notifications/notification-list";
-import { organisationQuery } from "@/lib/convex-queries";
+import { organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/dashboard/settings/notifications/")({
     handler: (args) =>
       loadDashboardRoute(args, async ({ query }) => {
         await Promise.all([
-          query(organisationQuery()),
+          query(organizationQuery()),
           query(convexQuery(api.notifications.manage.list, {})),
         ]);
       }),

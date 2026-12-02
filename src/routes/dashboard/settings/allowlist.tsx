@@ -4,8 +4,8 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { api } from "@/convex/_generated/api";
 import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
-import { AllowlistSettings } from "@/features/organisation/allowlist-settings";
-import { organisationQuery } from "@/lib/convex-queries";
+import { AllowlistSettings } from "@/features/organization/allowlist-settings";
+import { organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/dashboard/settings/allowlist")({
     handler: (args) =>
       loadDashboardRoute(args, async ({ query }) => {
         await Promise.all([
-          query(organisationQuery()),
+          query(organizationQuery()),
           query(convexQuery(api.allowlist.getSettings, {})),
         ]);
       }),

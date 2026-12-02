@@ -8,7 +8,7 @@ import { PageLoading } from "@/components/page-loading";
 import { EventOverviewActions } from "@/features/events/event-overview-actions";
 import { EventStats, RefundFailuresAlert } from "@/features/events/event-overview-panels";
 import { RouteErrorScreen } from "@/components/route-error";
-import { eventByIdQuery, organisationQuery } from "@/lib/convex-queries";
+import { eventByIdQuery, organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
@@ -26,7 +26,7 @@ export const Route = createFileRoute("/dashboard/events/$event/")({
 
         const [doc] = await Promise.all([
           query(eventByIdQuery(eventId)),
-          query(organisationQuery()),
+          query(organizationQuery()),
           query(convexQuery(api.analytics.forEvent, { eventId })),
           query(convexQuery(api.checkouts.lifecycle.refundFailuresForEvent, { eventId })),
         ]);

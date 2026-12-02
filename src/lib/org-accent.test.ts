@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { hexToOklch, oklchToHex } from "@/lib/color";
 import { contrastRatio, relativeLuminance } from "@/shared/color";
 import { deriveDarkAccent, orgAccentCss } from "@/lib/org-accent";
-import { THEME_DARK_BACKGROUND, THEME_DARK_CARD } from "@/features/organisation/theme-colors";
+import { THEME_DARK_BACKGROUND, THEME_DARK_CARD } from "@/features/organization/theme-colors";
 
 describe("dark branding accent", () => {
   it("transitions from white through near-black inputs to the usual dark adjustment", () => {

@@ -1,8 +1,8 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { todayInTimeZone } from "@/shared/time-zone";
-import { OrganisationPage } from "@/features/organisation/organisation-page";
-import { orgPageQuery, publicEventsQuery } from "@/features/organisation/queries";
-import { organisationPageHead } from "@/features/organisation/organisation-seo";
+import { OrganizationPage } from "@/features/organization/organization-page";
+import { orgPageQuery, publicEventsQuery } from "@/features/organization/queries";
+import { organizationPageHead } from "@/features/organization/organization-seo";
 import { env } from "@/lib/env";
 
 export const Route = createFileRoute("/_public/")({
@@ -19,8 +19,8 @@ export const Route = createFileRoute("/_public/")({
       staleTime: "static",
     });
 
-    return organisationPageHead(env.VITE_APP_URL, page.org);
+    return organizationPageHead(env.VITE_APP_URL, page.org);
   },
   head: ({ loaderData }) => loaderData ?? {},
-  component: OrganisationPage,
+  component: OrganizationPage,
 });

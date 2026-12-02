@@ -3,7 +3,7 @@ import { Outlet, createFileRoute, useMatches } from "@tanstack/react-router";
 import { AuroraCover } from "@/components/public/aurora-cover";
 import { coverHeights, prismSurfaceClassName } from "@/components/public/public-cover-styles";
 import { PublicPage } from "@/components/public/public-page";
-import { orgPageQuery } from "@/features/organisation/queries";
+import { orgPageQuery } from "@/features/organization/queries";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_public")({

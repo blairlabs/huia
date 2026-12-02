@@ -9,7 +9,7 @@ import {
   FIRST_TABLE_PAGE,
 } from "@/features/events/event-table-queries";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
-import { organisationQuery } from "@/lib/convex-queries";
+import { organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 
 export const Route = createFileRoute("/dashboard/settings/audit-log")({
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/dashboard/settings/audit-log")({
     handler: (args) =>
       loadDashboardRoute(args, async ({ query }) => {
         await Promise.all([
-          query(organisationQuery()),
+          query(organizationQuery()),
           query(auditLogListQuery(DEFAULT_AUDIT_LOG_FILTERS, FIRST_TABLE_PAGE)),
         ]);
       }),

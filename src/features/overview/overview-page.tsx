@@ -12,7 +12,7 @@ import { IconText } from "@/components/icon-text";
 import { PageLoading } from "@/components/page-loading";
 import { Text } from "@/components/text";
 import { env } from "@/lib/env";
-import { useToday } from "@/features/organisation/use-today";
+import { useToday } from "@/features/organization/use-today";
 import { EventsTable } from "@/features/events/events-table";
 import { OverviewHero, OverviewHeroEmpty } from "@/features/overview/overview-hero";
 import { nextUpEvent } from "@/features/overview/overview-events";

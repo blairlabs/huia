@@ -17,8 +17,8 @@ import {
   SettingsSection,
 } from "@/components/settings/settings-layout";
 import { richTextFieldSchema } from "@/components/rich-text/rich-text-content";
-import { LogoUpload } from "@/features/organisation/logo-upload";
-import { AccentPreview } from "@/features/organisation/accent-preview";
+import { LogoUpload } from "@/features/organization/logo-upload";
+import { AccentPreview } from "@/features/organization/accent-preview";
 import { supportedTimeZones } from "@/lib/format";
 import { phoneCountries, phoneCountryOrDefault } from "@/shared/phone";
 import {
@@ -29,7 +29,7 @@ import {
   publicDescriptionError,
   type PolicyUrlField,
 } from "@/shared/organizations";
-import { OrganizationLinksSection } from "@/features/organisation/organization-links-section";
+import { OrganizationLinksSection } from "@/features/organization/organization-links-section";
 import { schemaValidator } from "@/lib/schema-validator";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;

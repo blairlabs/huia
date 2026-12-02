@@ -4,7 +4,7 @@ import { api } from "@/convex/_generated/api";
 import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
 import { OverviewPage } from "@/features/overview/overview-page";
-import { organisationQuery, type OrgDoc } from "@/lib/convex-queries";
+import { organizationQuery, type OrgDoc } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 import { todayInTimeZone } from "@/shared/time-zone";
@@ -16,13 +16,13 @@ export const Route = createFileRoute("/dashboard/")({
     handler: (args) =>
       loadDashboardRoute(args, async ({ query, stop }) => {
         const cachedOrg = args.context.queryClient.getQueryData<OrgDoc | null>(
-          organisationQuery().queryKey,
+          organizationQuery().queryKey,
         );
 
         const cachedToday = cachedOrg ? todayInTimeZone(cachedOrg.timeZone) : undefined;
 
         const [org] = await Promise.all([
-          query(organisationQuery()),
+          query(organizationQuery()),
           query(convexQuery(api.events.queries.workingSetForOrg, {})),
           cachedToday === undefined
             ? undefined

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { eventFeedJson } from "@/features/organisation/event-feed-json";
-import { fetchEventFeed } from "@/features/organisation/fetch-event-feed";
+import { eventFeedJson } from "@/features/organization/event-feed-json";
+import { fetchEventFeed } from "@/features/organization/fetch-event-feed";
 import { env } from "@/lib/env";
 import { PUBLIC_CORS_HEADERS } from "@/lib/seo";
 

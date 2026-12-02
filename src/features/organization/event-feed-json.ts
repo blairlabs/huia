@@ -1,4 +1,4 @@
-import type { EventFeed } from "@/features/organisation/event-feed";
+import type { EventFeed } from "@/features/organization/event-feed";
 import {
   publicEventAvailability,
   type PublicEventAvailability,

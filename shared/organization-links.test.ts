@@ -3,7 +3,7 @@ import {
   organizationEmailHref,
   labelOrganizationLinks,
   organizationLinkSchema,
-} from "@/shared/organisations";
+} from "@/shared/organization-links";
 
 function check(field: "website" | "instagram" | "x" | "linkedin" | "email", value: string) {
   const result = organizationLinkSchema.safeParse({ id: "link", platform: field, url: value });

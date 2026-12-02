@@ -11,7 +11,7 @@ import {
   labelOrganizationLinks,
   type OrganizationLink,
   type OrganizationLinkPlatform,
-} from "@/shared/organisations";
+} from "@/shared/organization-links";
 
 type LinkOrg = Pick<Doc<"organizations">, "links">;
 

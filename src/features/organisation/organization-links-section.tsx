@@ -22,7 +22,7 @@ import {
   ORGANIZATION_LINK_PLATFORMS,
   organizationLinkSchema,
   type OrganizationLink,
-} from "@/shared/organisations";
+} from "@/shared/organization-links";
 
 type LinkFormValues = z.input<typeof organizationLinkSchema>;
 

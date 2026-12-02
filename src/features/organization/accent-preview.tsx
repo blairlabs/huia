@@ -3,7 +3,7 @@ import { Text } from "@/components/text";
 import { oklchToHex } from "@/lib/color";
 import { deriveDarkAccent } from "@/lib/org-accent";
 import { accentForeground, contrastRatio, HEX_COLOR } from "@/shared/color";
-import { THEME_DARK_CARD, THEME_LIGHT_BACKGROUND } from "@/features/organisation/theme-colors";
+import { THEME_DARK_CARD, THEME_LIGHT_BACKGROUND } from "@/features/organization/theme-colors";
 
 const LIGHT_BG = oklchToHex(THEME_LIGHT_BACKGROUND);
 const DARK_CARD = oklchToHex(THEME_DARK_CARD);

@@ -4,7 +4,7 @@ import { api } from "@/convex/_generated/api";
 import { RouteErrorScreen } from "@/components/route-error";
 import { BadgesPage } from "@/features/badges/badges-page";
 import { FIRST_TABLE_PAGE, participantsListQuery } from "@/features/events/event-table-queries";
-import { eventByIdQuery, organisationQuery } from "@/lib/convex-queries";
+import { eventByIdQuery, organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/lib/ids";
 
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/dashboard/events/$event/badges")({
         const eventId = asId<"events">(args.params.event);
 
         await Promise.all([
-          query(organisationQuery()),
+          query(organizationQuery()),
           query(eventByIdQuery(eventId)),
           query(convexQuery(api.badges.getTemplate, { eventId })),
           query(convexQuery(api.participantFields.listForParticipantTable, { eventId })),

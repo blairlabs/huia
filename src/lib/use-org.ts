@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
-import { organisationQuery } from "@/lib/convex-queries";
+import { organizationQuery } from "@/lib/convex-queries";
 import { accessHasPermission, type MembershipRole, type Permission } from "@/shared/permissions";
 
 export function useOrg() {
@@ -16,7 +16,7 @@ export function useOrg() {
   );
 
   const isAdmin = accessHasPermission(access, "org:manage");
-  const { data: org } = useQuery(organisationQuery(hasMemberAccess));
+  const { data: org } = useQuery(organizationQuery(hasMemberAccess));
 
   return {
     org,

@@ -6,7 +6,7 @@ import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 
 type PublicOrg = NonNullable<FunctionReturnType<typeof api.organizations.getPublicPage>>["org"];
 
-export function organisationPageHead(appUrl: string, org: PublicOrg): PageHead {
+export function organizationPageHead(appUrl: string, org: PublicOrg): PageHead {
   const description = richTextExcerpt(org.publicDescription, PUBLIC_EVENT_EXCERPT_MAX_CHARS);
   const logoUrl = org.logoUrl ?? org.iconUrl;
   const urls = org.links.filter((link) => link.platform !== "email").map((link) => link.url);

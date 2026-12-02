@@ -15,6 +15,6 @@ export function currentUserQuery() {
   return convexQuery(api.users.current);
 }
 
-export function organisationQuery(enabled = true) {
+export function organizationQuery(enabled = true) {
   return convexQuery(api.organizations.get, enabled ? {} : "skip");
 }

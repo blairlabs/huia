@@ -5,7 +5,7 @@ import {
   THEME_DARK_BACKGROUND,
   THEME_DARK_CARD,
   THEME_LIGHT_BACKGROUND,
-} from "@/features/organisation/theme-colors";
+} from "@/features/organization/theme-colors";
 
 const STYLES = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
 

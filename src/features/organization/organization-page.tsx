@@ -19,8 +19,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { formatEventDates } from "@/lib/format";
 import { formatTicketPrice } from "@/shared/money";
-import { orgPageQuery, publicEventsQuery } from "@/features/organisation/queries";
-import { useToday } from "@/features/organisation/use-today";
+import { orgPageQuery, publicEventsQuery } from "@/features/organization/queries";
+import { useToday } from "@/features/organization/use-today";
 import { coverHeights } from "@/components/public/public-cover-styles";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/empty-state";
@@ -28,7 +28,7 @@ import {
   EVENT_COVER_HEIGHT,
   EVENT_COVER_WIDTH,
   eventCoverPattern,
-} from "@/features/organisation/event-cover-pattern";
+} from "@/features/organization/event-cover-pattern";
 
 type PublicEvent = FunctionReturnType<typeof api.organizations.listPublicEvents>["page"][number];
 
@@ -248,7 +248,7 @@ function UpcomingEvents({
   );
 }
 
-export function OrganisationPage() {
+export function OrganizationPage() {
   const { data: page } = useSuspenseQuery(orgPageQuery);
 
   if (page === null) throw notFound();

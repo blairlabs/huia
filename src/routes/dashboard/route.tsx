@@ -4,7 +4,7 @@ import { useConvexAuth } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
-import { currentUserQuery, organisationQuery } from "@/lib/convex-queries";
+import { currentUserQuery, organizationQuery } from "@/lib/convex-queries";
 import { startDashboardLoads } from "@/lib/dashboard-load";
 import { DashboardLayout } from "@/components/shell/dashboard-layout";
 import { dashboardRedirectForAccess } from "@/components/shell/dashboard-route-guard";
@@ -31,7 +31,7 @@ function DashboardSession() {
   const { data: user } = useQuery(currentUserQuery());
   const { data: access } = useQuery(convexQuery(api.memberships.current));
 
-  const { data: org } = useQuery(organisationQuery(access?.kind === "member"));
+  const { data: org } = useQuery(organizationQuery(access?.kind === "member"));
   const memberId = access?.kind === "member" ? user?._id : undefined;
 
   useEffect(() => {

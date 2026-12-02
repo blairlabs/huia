@@ -14,7 +14,7 @@ Copy uses sentence case. Capitalise glossary terms to start a sentence, heading,
 
 **Organisation**:
 The single group this deployment runs, such as a club or society. Its name, icon, logo, accent colour, description, organisation links, and policy links are the branding participants see on the Organisation page, Events, Tickets, and emails. There is exactly one.
-_Avoid_: Organisation, tenant, workspace, account
+_Avoid_: tenant, workspace, account
 
 **Membership**:
 A person's place in the Organisation. Each active Membership has one role: **Admin** or **Helper**. A Membership is active or inactive. Only an active Membership grants access, and revoking sets it inactive so earlier check-ins still resolve.

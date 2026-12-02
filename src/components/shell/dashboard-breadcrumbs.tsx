@@ -5,7 +5,7 @@ import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asOptionalId, useRouteParams } from "@/lib/ids";
-import { eventByIdQuery, organisationQuery } from "@/lib/convex-queries";
+import { eventByIdQuery, organizationQuery } from "@/lib/convex-queries";
 import { useOrg } from "@/lib/use-org";
 import { useDashboardPathname } from "@/components/shell/use-dashboard-pathname";
 import {
@@ -41,7 +41,7 @@ export function DashboardBreadcrumbs() {
   const eventId = asOptionalId<"events">(event);
   const emailCampaignId = asOptionalId<"emailCampaigns">(campaignId);
   const { can } = useOrg();
-  const { data: org } = useQuery(organisationQuery());
+  const { data: org } = useQuery(organizationQuery());
 
   const { data: eventDoc } = useQuery(eventByIdQuery(eventId));
 

@@ -8,7 +8,7 @@ import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
 import { EventsTable } from "@/features/events/events-table";
 import { CreateEventDialog } from "@/features/events/create-event-dialog";
-import { organisationQuery } from "@/lib/convex-queries";
+import { organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 import { EmptyState } from "@/components/empty-state";
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/dashboard/events/")({
     handler: (args) =>
       loadDashboardRoute(args, async ({ query }) => {
         await Promise.all([
-          query(organisationQuery()),
+          query(organizationQuery()),
           query(convexQuery(api.events.queries.listForOrg, {})),
         ]);
       }),

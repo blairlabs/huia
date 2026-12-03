@@ -10,11 +10,13 @@ export const CLIENT_METADATA_TIMEOUT_MS = 5000;
 
 const headerList = v.array(v.object({ name: v.string(), value: v.string() }));
 
-export const clientMetadataRequest = {
+const clientMetadataRequest = v.object({
   url: v.string(),
   method: v.union(v.literal("GET"), v.literal("HEAD")),
   headers: headerList,
-};
+});
+
+export const clientMetadataRequestFields = clientMetadataRequest.fields;
 
 export const clientMetadataResult = v.union(
   v.object({
@@ -30,7 +32,13 @@ export const clientMetadataResult = v.union(
   }),
 );
 
+type ClientMetadataRequest = Infer<typeof clientMetadataRequest>;
+
 export type ClientMetadataResult = Infer<typeof clientMetadataResult>;
+
+export type ClientMetadataTransport = (
+  request: ClientMetadataRequest,
+) => Promise<ClientMetadataResult>;
 
 class ClientMetadataFetchError extends Error {
   readonly code: string | undefined;
@@ -42,34 +50,45 @@ class ClientMetadataFetchError extends Error {
   }
 }
 
-function requestMethod(request: Request): "GET" | "HEAD" {
+function requestMethod(request: Request): ClientMetadataRequest["method"] {
   if (request.method === "GET" || request.method === "HEAD") return request.method;
 
-  throw new ClientMetadataFetchError(`Client metadata can't be fetched with ${request.method}`, null);
+  throw new ClientMetadataFetchError(
+    `Client metadata can't be fetched with ${request.method}`,
+    null,
+  );
 }
 
-export function toClientMetadataResponse(result: ClientMetadataResult): Response {
-  if (result.kind === "error") throw new ClientMetadataFetchError(result.message, result.code);
-
-  const headers = new Headers(result.headers.map(({ name, value }) => [name, value]));
-
-  return new Response(result.body, { status: result.status, headers });
-}
-
-export function createClientMetadataFetch(ctx: GenericCtx<DataModel>): ClientMetadataResourceFetch {
+export function createClientMetadataFetch(
+  transport: ClientMetadataTransport,
+): ClientMetadataResourceFetch {
   return async (input, init) => {
-    if (!("runAction" in ctx)) {
-      throw new ClientMetadataFetchError("Client metadata can only be fetched in an action", null);
-    }
-
     const request = new Request(input, init);
 
-    const result = await ctx.runAction(internal.oauthClientMetadata.fetchResource, {
+    const result = await transport({
       url: request.url,
       method: requestMethod(request),
       headers: [...request.headers].map(([name, value]) => ({ name, value })),
     });
 
-    return toClientMetadataResponse(result);
+    if (result.kind === "error") throw new ClientMetadataFetchError(result.message, result.code);
+
+    const headers = new Headers(result.headers.map(({ name, value }) => [name, value]));
+
+    return new Response(result.body, { status: result.status, headers });
+  };
+}
+
+export function actionClientMetadataTransport(ctx: GenericCtx<DataModel>): ClientMetadataTransport {
+  return async (request) => {
+    if (!("runAction" in ctx)) {
+      return {
+        kind: "error",
+        message: "Client metadata can only be fetched in an action",
+        code: null,
+      };
+    }
+
+    return await ctx.runAction(internal.oauthClientMetadata.fetchResource, request);
   };
 }

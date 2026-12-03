@@ -16,7 +16,10 @@ import { findAppUrl } from "@/convex/lib/appUrl";
 import { publicQuery } from "@/convex/lib/functions";
 import { mcpSigningKeys } from "@/convex/lib/mcpSigningKeys";
 import { isLocalDeployment } from "@/convex/lib/localMode";
-import { createClientMetadataFetch } from "@/convex/lib/oauthClientMetadata";
+import {
+  actionClientMetadataTransport,
+  createClientMetadataFetch,
+} from "@/convex/lib/oauthClientMetadata";
 import { findOidcProvider, oidcDiscoveryUrl, type OidcProvider } from "@/convex/lib/oidc";
 import {
   CLIENT_IPV6_SUBNET,
@@ -79,10 +82,9 @@ function mcpPlugins(ctx: GenericCtx<DataModel>, appUrl: string, jwks: string | u
       clientRegistrationDefaultApplicationType: "infer",
       clientRegistrationDefaultScopes: ["offline_access", ...MCP_SCOPES],
       grantTypes: ["authorization_code", "refresh_token"],
-      resourceSeedScope: "process",
     }),
     cimd({
-      fetchClientMetadataResource: createClientMetadataFetch(ctx),
+      fetchClientMetadataResource: createClientMetadataFetch(actionClientMetadataTransport(ctx)),
       metadataProfile: "mcp-2026-07-28",
     }),
   ];

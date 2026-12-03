@@ -1,10 +1,10 @@
 import { convexTest } from "convex-test";
-import { register as registerBetterAuth } from "@convex-dev/better-auth/test";
 import { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vite-plus/test";
 import { api, components, internal } from "@/convex/_generated/api";
 import type { MutationCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
+import { registerBetterAuth } from "@/convex/test/betterAuth";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

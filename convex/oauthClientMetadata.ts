@@ -1,11 +1,12 @@
 "use node";
 
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
+import { z } from "zod";
 import { internalAction } from "@/convex/_generated/server";
 import {
   CLIENT_METADATA_MAX_BYTES,
   CLIENT_METADATA_TIMEOUT_MS,
-  clientMetadataRequest,
+  clientMetadataRequestFields,
   clientMetadataResult,
   type ClientMetadataResult,
 } from "@/convex/lib/oauthClientMetadata";
@@ -43,21 +44,16 @@ async function readCappedBytes(response: Response): Promise<ArrayBuffer | null> 
   return bytes.buffer;
 }
 
-function errorCode(error: unknown): string | null {
-  if (typeof error !== "object" || error === null || !("code" in error)) return null;
-
-  return typeof error.code === "string" ? error.code : null;
-}
+const coded = z.object({ code: z.string() });
 
 export const fetchResource = internalAction({
-  args: clientMetadataRequest,
+  args: clientMetadataRequestFields,
   returns: clientMetadataResult,
   handler: async (_ctx, { url, method, headers }): Promise<ClientMetadataResult> => {
     try {
       const response = await fetchClientMetadataResource(url, {
         method,
         headers: headers.map(({ name, value }) => [name, value]),
-        redirect: "manual",
         signal: AbortSignal.timeout(CLIENT_METADATA_TIMEOUT_MS),
       });
 
@@ -71,7 +67,7 @@ export const fetchResource = internalAction({
       return {
         kind: "error",
         message: error instanceof Error ? error.message : "The client metadata fetch failed",
-        code: errorCode(error),
+        code: coded.safeParse(error).data?.code ?? null,
       };
     }
   },

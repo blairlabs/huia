@@ -11,6 +11,7 @@ import {
 } from "@modelcontextprotocol/client";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
+import { z } from "zod";
 import { exitOnError } from "./lib/cli.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -49,12 +50,22 @@ function readEnvLocal(name: string): string {
   return line.slice(name.length + 1).trim();
 }
 
-function jwtClaims(token: string): Record<string, unknown> {
+const accessTokenClaims = z.object({
+  iss: z.string(),
+  aud: z.string(),
+  azp: z.string(),
+  iat: z.number(),
+  exp: z.number(),
+});
+
+const redirectBody = z.object({ redirect: z.boolean().optional(), url: z.string().optional() });
+
+function jwtClaims(token: string): z.infer<typeof accessTokenClaims> {
   const [, payload] = token.split(".");
 
   if (!payload) throw new Error("The token is not a JWT");
 
-  return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  return accessTokenClaims.parse(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
 }
 
 class MemoryProvider implements OAuthClientProvider {
@@ -143,17 +154,14 @@ async function signIn(appUrl: string, email: string, password: string): Promise<
 
 async function sessionJwt(appUrl: string, cookie: string): Promise<string> {
   const response = await fetch(`${appUrl}/api/auth/convex/token`, { headers: { cookie } });
-  const body: { token?: string } = await response.json();
 
-  if (!body.token) throw new Error("The Convex token endpoint returned no token");
-
-  return body.token;
+  return z.object({ token: z.string() }).parse(await response.json()).token;
 }
 
 async function redirectTarget(response: Response): Promise<string | null> {
   if (response.status === 302) return response.headers.get("location");
 
-  const body: { redirect?: boolean; url?: string } = await response.json();
+  const body = redirectBody.parse(await response.json());
 
   return body.redirect ? (body.url ?? null) : null;
 }
@@ -175,11 +183,11 @@ async function consent(appUrl: string, cookie: string, authorizationUrl: URL): P
     body: JSON.stringify({ accept: true, oauth_query: oauthQuery }),
   });
 
-  const body: { url?: string } = await accepted.json();
+  const { url } = z.object({ url: z.string() }).parse(await accepted.json());
 
-  check(accepted.ok && typeof body.url === "string", `consent returns the client redirect`);
+  check(accepted.ok, "consent returns the client redirect");
 
-  return new URL(body.url);
+  return new URL(url);
 }
 
 async function identityFor(convexUrl: string, token: string): Promise<Identity> {
@@ -219,7 +227,8 @@ async function connect(
   const code = callback.searchParams.get("code");
   const iss = callback.searchParams.get("iss");
 
-  if (!code || !iss) throw new Error(`The consent redirect carried no code or iss: ${callback.href}`);
+  if (!code || !iss)
+    throw new Error(`The consent redirect carried no code or iss: ${callback.href}`);
 
   const finished = await auth(provider, { serverUrl, authorizationCode: code, iss });
 
@@ -244,9 +253,12 @@ async function refresh(appUrl: string, tokens: StoredOAuthTokens, clientId: stri
     }),
   });
 
-  const body: { access_token?: string; refresh_token?: string } = await response.json();
+  check(response.ok, "the refresh token is accepted");
 
-  check(response.ok && typeof body.access_token === "string", "the refresh token is accepted");
+  const body = z
+    .object({ access_token: z.string(), refresh_token: z.string() })
+    .parse(await response.json());
+
   check(body.refresh_token !== tokens.refresh_token, "the refresh token rotates");
 }
 
@@ -291,7 +303,7 @@ async function main() {
     check(claims.aud === `${appUrl}/mcp`, `${registration}: the access token audience is /mcp`);
     check(claims.iss === `${appUrl}/api/auth`, `${registration}: the issuer is the auth server`);
 
-    const lifetime = Number(claims.exp) - Number(claims.iat);
+    const lifetime = claims.exp - claims.iat;
 
     check(lifetime === 900, `${registration}: the access token lasts 15 minutes`);
 
@@ -308,7 +320,7 @@ async function main() {
       `${registration}: the MCP audience check accepts the access token`,
     );
 
-    await refresh(appUrl, tokens, String(claims.azp));
+    await refresh(appUrl, tokens, claims.azp);
   }
 
   check(

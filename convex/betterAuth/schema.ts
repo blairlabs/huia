@@ -11,7 +11,7 @@ export const tables = {
     updatedAt: v.number(),
     userId: v.optional(v.union(v.null(), v.string())),
   })
-    .index("email_name", ["email","name"])
+    .index("email_name", ["email", "name"])
     .index("name", ["name"])
     .index("userId", ["userId"]),
   session: defineTable({
@@ -24,7 +24,7 @@ export const tables = {
     userId: v.string(),
   })
     .index("expiresAt", ["expiresAt"])
-    .index("expiresAt_userId", ["expiresAt","userId"])
+    .index("expiresAt_userId", ["expiresAt", "userId"])
     .index("token", ["token"])
     .index("userId", ["userId"]),
   account: defineTable({
@@ -42,9 +42,9 @@ export const tables = {
     updatedAt: v.number(),
   })
     .index("accountId", ["accountId"])
-    .index("accountId_providerId", ["accountId","providerId"])
-    .index("accountId_providerId_userId", ["accountId","providerId","userId"])
-    .index("providerId_userId", ["providerId","userId"])
+    .index("accountId_providerId", ["accountId", "providerId"])
+    .index("accountId_providerId_userId", ["accountId", "providerId", "userId"])
+    .index("providerId_userId", ["providerId", "userId"])
     .index("userId", ["userId"]),
   verification: defineTable({
     identifier: v.string(),
@@ -117,8 +117,7 @@ export const tables = {
     updatedAt: v.optional(v.union(v.null(), v.number())),
     policyVersion: v.optional(v.union(v.null(), v.number())),
     metadata: v.optional(v.union(v.null(), v.string())),
-  })
-    .index("identifier", ["identifier"]),
+  }).index("identifier", ["identifier"]),
   oauthClientResource: defineTable({
     clientId: v.string(),
     resourceId: v.string(),
@@ -126,7 +125,7 @@ export const tables = {
     createdAt: v.optional(v.union(v.null(), v.number())),
   })
     .index("resourceId", ["resourceId"])
-    .index("clientId_resourceId", ["clientId","resourceId"]),
+    .index("clientId_resourceId", ["clientId", "resourceId"]),
   oauthRefreshToken: defineTable({
     token: v.string(),
     clientId: v.string(),
@@ -183,8 +182,8 @@ export const tables = {
     createdAt: v.optional(v.union(v.null(), v.number())),
     updatedAt: v.optional(v.union(v.null(), v.number())),
   })
-    .index("clientId_userId", ["clientId","userId"])
-    .index("clientId_referenceId_userId", ["clientId","referenceId","userId"])
+    .index("clientId_userId", ["clientId", "userId"])
+    .index("clientId_referenceId_userId", ["clientId", "referenceId", "userId"])
     .index("userId", ["userId"]),
   oauthClientAssertion: defineTable({
     expiresAt: v.number(),

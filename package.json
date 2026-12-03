@@ -10,6 +10,7 @@
     "dev:convex": "node scripts/devConvex.ts",
     "db:seed": "node scripts/db.ts seed",
     "db:reset": "node scripts/db.ts reset",
+    "e2e:mcp-oauth": "node scripts/mcp-oauth-check.ts",
     "build": "vp build .",
     "preview": "vp preview",
     "start": "bun .output/server/index.mjs",

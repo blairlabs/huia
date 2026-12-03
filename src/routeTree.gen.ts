@@ -17,6 +17,7 @@ import { Route as EventsDotrssRouteImport } from './routes/events[.]rss'
 import { Route as EventsDotschemaDotjsonRouteImport } from './routes/events[.]schema[.]json'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known/$'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as PublicIndexRouteImport } from './routes/_public/index'
 import { Route as ApiVerificationCodeRouteImport } from './routes/api/verification-code'
@@ -97,6 +98,11 @@ const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
+  id: '/.well-known/$',
+  path: '/.well-known/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthLoginRoute = AuthLoginRouteImport.update({
@@ -354,6 +360,7 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/login': typeof AuthLoginRoute
   '/api/verification-code': typeof ApiVerificationCodeRoute
   '/dashboard/access': typeof DashboardAccessRoute
@@ -403,6 +410,7 @@ export interface FileRoutesByTo {
   '/events.schema.json': typeof EventsDotschemaDotjsonRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/login': typeof AuthLoginRoute
   '/api/verification-code': typeof ApiVerificationCodeRoute
   '/dashboard/access': typeof DashboardAccessRoute
@@ -453,6 +461,7 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_auth/login': typeof AuthLoginRoute
   '/api/verification-code': typeof ApiVerificationCodeRoute
   '/dashboard/access': typeof DashboardAccessRoute
@@ -507,6 +516,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/dashboard/settings'
+    | '/.well-known/$'
     | '/login'
     | '/api/verification-code'
     | '/dashboard/access'
@@ -556,6 +566,7 @@ export interface FileRouteTypes {
     | '/events.schema.json'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/.well-known/$'
     | '/login'
     | '/api/verification-code'
     | '/dashboard/access'
@@ -605,6 +616,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/dashboard/settings'
+    | '/.well-known/$'
     | '/_auth/login'
     | '/api/verification-code'
     | '/dashboard/access'
@@ -658,6 +670,7 @@ export interface RootRouteChildren {
   EventsDotschemaDotjsonRoute: typeof EventsDotschemaDotjsonRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiVerificationCodeRoute: typeof ApiVerificationCodeRoute
   DevMailboxRoute: typeof DevMailboxRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -719,6 +732,13 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/$': {
+      id: '/.well-known/$'
+      path: '/.well-known/$'
+      fullPath: '/.well-known/$'
+      preLoaderRoute: typeof DotwellKnownSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_auth/login': {
@@ -1205,6 +1225,7 @@ const rootRouteChildren: RootRouteChildren = {
   EventsDotschemaDotjsonRoute: EventsDotschemaDotjsonRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiVerificationCodeRoute: ApiVerificationCodeRoute,
   DevMailboxRoute: DevMailboxRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

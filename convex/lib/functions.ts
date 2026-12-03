@@ -148,7 +148,8 @@ type MemberFunctionExtra = {
 export const memberQuery = customQuery(
   query,
   customCtx(
-    async (ctx, extra: MemberFunctionExtra) => await requireMemberContext(ctx, extra.permission),
+    async (ctx, extra: MemberFunctionExtra) =>
+      await requireMemberContext(ctx, extra.permission, "read"),
   ),
 );
 
@@ -159,7 +160,7 @@ const auditedMemberMutationContext = {
     _args: Record<string, never>,
     extra: MemberFunctionExtra & { audit: MemberAudit | false },
   ) => {
-    const member = await requireMemberContext(ctx, extra.permission);
+    const member = await requireMemberContext(ctx, extra.permission, "manage");
 
     const { db, commit } = captureMemberAudit(ctx, member, extra.audit || undefined);
 
@@ -174,7 +175,7 @@ export const zMemberMutation = zCustomMutation(mutation, auditedMemberMutationCo
 export const bulkMemberMutation = customMutation(mutation, {
   args: { auditBatchId: v.optional(v.id("auditLogOperations")) },
   input: async (ctx, { auditBatchId }, extra: MemberFunctionExtra & { audit: MemberAudit }) => {
-    const member = await requireMemberContext(ctx, extra.permission);
+    const member = await requireMemberContext(ctx, extra.permission, "manage");
 
     const { db, commit } = captureMemberAudit(ctx, member, extra.audit, auditBatchId);
 
@@ -194,7 +195,7 @@ export const memberAction = customAction(
   customCtx(async (ctx, extra: MemberFunctionExtra): Promise<MemberContext> => {
     const member: MemberActionContext = await ctx.runQuery(
       internal.lib.functionGuards.requireMemberActionContext,
-      { permission: extra.permission },
+      { permission: extra.permission, access: "manage" },
     );
 
     return withMemberCapabilities(member);
@@ -203,7 +204,7 @@ export const memberAction = customAction(
 
 export const authenticatedMutation = customMutation(
   mutation,
-  customCtx(async (ctx) => ({ identity: await requireIdentity(ctx) })),
+  customCtx(async (ctx) => ({ identity: await requireIdentity(ctx, "manage") })),
 );
 
 const auditedUserMutationContext = {
@@ -213,7 +214,7 @@ const auditedUserMutationContext = {
     _args: Record<string, never>,
     extra: { audit: MemberAudit | false },
   ) => {
-    const user = await requireUser(ctx);
+    const user = await requireUser(ctx, "manage");
 
     if (!extra.audit) return { ctx: { user, db: ctx.db }, args: {} };
 

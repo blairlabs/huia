@@ -1,13 +1,15 @@
 import { convexTest } from "convex-test";
-import { register as registerBetterAuth } from "@convex-dev/better-auth/test";
 import { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vite-plus/test";
 import { api, components, internal } from "@/convex/_generated/api";
 import type { MutationCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
+import { registerBetterAuth } from "@/convex/test/betterAuth";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+const authModules = import.meta.glob("./betterAuth/**/*.ts");
 
 async function signIn(t: TestConvexApp, subject: string): Promise<void> {
   await t.withIdentity({ subject }).mutation(api.users.ensureCurrent, {});
@@ -63,7 +65,7 @@ async function authUserIdForEmail(t: TestConvexApp, email: string): Promise<stri
 
 test("setup creates an admin who can sign in, and nobody else becomes one", async () => {
   const t = convexTest(schema, modules);
-  registerBetterAuth(t);
+  registerBetterAuth(t, authModules);
 
   await t.action(internal.setup.createAdmin, {
     email: " Ada@Example.com ",
@@ -85,7 +87,7 @@ test("setup creates an admin who can sign in, and nobody else becomes one", asyn
 
 test("running setup again for the same email resets the password and keeps one admin", async () => {
   const t = convexTest(schema, modules);
-  registerBetterAuth(t);
+  registerBetterAuth(t, authModules);
 
   const admin = { email: "ada@example.com", name: "Ada", password: "first-password-1" };
   await t.action(internal.setup.createAdmin, admin);
@@ -133,7 +135,7 @@ describe("resetting the admin password", () => {
 
   it("signs out every existing session of that admin", async () => {
     const t = convexTest(schema, modules);
-    registerBetterAuth(t);
+    registerBetterAuth(t, authModules);
 
     const admin = { email: "ada@example.com", name: "Ada", password: "first-password-1" };
     await t.action(internal.setup.createAdmin, admin);
@@ -158,7 +160,7 @@ describe("resetting the admin password", () => {
 
 test("setup refuses an email that someone holds through single sign-on without verifying it", async () => {
   const t = convexTest(schema, modules);
-  registerBetterAuth(t);
+  registerBetterAuth(t, authModules);
 
   await t.run(async (ctx) => {
     const now = Date.now();
@@ -191,7 +193,7 @@ test("setup refuses an email that someone holds through single sign-on without v
 
 test("setup refuses a short password", async () => {
   const t = convexTest(schema, modules);
-  registerBetterAuth(t);
+  registerBetterAuth(t, authModules);
 
   await expect(
     t.action(internal.setup.createAdmin, {

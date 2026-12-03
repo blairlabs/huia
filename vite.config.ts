@@ -387,6 +387,12 @@ const config = defineConfig({
         },
       },
       {
+        files: ["convex/betterAuth/schema.ts"],
+        rules: {
+          "@convex-dev/no-duplicate-indexes": "off",
+        },
+      },
+      {
         files: ["convex/**/*.test.ts"],
         rules: {
           "@convex-dev/no-collect-in-query": "off",

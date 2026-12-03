@@ -82,7 +82,9 @@ import type * as lib_images from "../lib/images.js";
 import type * as lib_jwks from "../lib/jwks.js";
 import type * as lib_localMode from "../lib/localMode.js";
 import type * as lib_manualEmails from "../lib/manualEmails.js";
+import type * as lib_mcpSigningKeys from "../lib/mcpSigningKeys.js";
 import type * as lib_memberships from "../lib/memberships.js";
+import type * as lib_oauthClientMetadata from "../lib/oauthClientMetadata.js";
 import type * as lib_oidc from "../lib/oidc.js";
 import type * as lib_orgOverview from "../lib/orgOverview.js";
 import type * as lib_participantFieldAnswerCounts from "../lib/participantFieldAnswerCounts.js";
@@ -120,6 +122,7 @@ import type * as notifications_notificationLimits from "../notifications/notific
 import type * as notifications_notificationMessage from "../notifications/notificationMessage.js";
 import type * as notifications_notificationTriggers from "../notifications/notificationTriggers.js";
 import type * as notifications_targets from "../notifications/targets.js";
+import type * as oauthClientMetadata from "../oauthClientMetadata.js";
 import type * as organizations from "../organizations.js";
 import type * as participantFields from "../participantFields.js";
 import type * as payments from "../payments.js";
@@ -135,6 +138,7 @@ import type * as tables_identity from "../tables/identity.js";
 import type * as tables_notifications from "../tables/notifications.js";
 import type * as tables_uploads from "../tables/uploads.js";
 import type * as tables_verification from "../tables/verification.js";
+import type * as test_betterAuth from "../test/betterAuth.js";
 import type * as test_huiaFixtures from "../test/huiaFixtures.js";
 import type * as tickets from "../tickets.js";
 import type * as uploads from "../uploads.js";
@@ -224,7 +228,9 @@ declare const fullApi: ApiFromModules<{
   "lib/jwks": typeof lib_jwks;
   "lib/localMode": typeof lib_localMode;
   "lib/manualEmails": typeof lib_manualEmails;
+  "lib/mcpSigningKeys": typeof lib_mcpSigningKeys;
   "lib/memberships": typeof lib_memberships;
+  "lib/oauthClientMetadata": typeof lib_oauthClientMetadata;
   "lib/oidc": typeof lib_oidc;
   "lib/orgOverview": typeof lib_orgOverview;
   "lib/participantFieldAnswerCounts": typeof lib_participantFieldAnswerCounts;
@@ -262,6 +268,7 @@ declare const fullApi: ApiFromModules<{
   "notifications/notificationMessage": typeof notifications_notificationMessage;
   "notifications/notificationTriggers": typeof notifications_notificationTriggers;
   "notifications/targets": typeof notifications_targets;
+  oauthClientMetadata: typeof oauthClientMetadata;
   organizations: typeof organizations;
   participantFields: typeof participantFields;
   payments: typeof payments;
@@ -277,6 +284,7 @@ declare const fullApi: ApiFromModules<{
   "tables/notifications": typeof tables_notifications;
   "tables/uploads": typeof tables_uploads;
   "tables/verification": typeof tables_verification;
+  "test/betterAuth": typeof test_betterAuth;
   "test/huiaFixtures": typeof test_huiaFixtures;
   tickets: typeof tickets;
   uploads: typeof uploads;
@@ -313,7 +321,7 @@ export declare const internal: FilterApi<
 >;
 
 export declare const components: {
-  betterAuth: import("@convex-dev/better-auth/_generated/component.js").ComponentApi<"betterAuth">;
+  betterAuth: import("@/convex/betterAuth/_generated/component.js").ComponentApi<"betterAuth">;
   resend: import("@convex-dev/resend/_generated/component.js").ComponentApi<"resend">;
   rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
 };

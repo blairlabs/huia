@@ -31,6 +31,7 @@ const publicModules = import.meta.glob<Record<string, RegisteredConvexFn>>(
     "./**/*.ts",
     "!./**/*.test.ts",
     "!./_generated/**",
+    "!./betterAuth/**",
     "!./test/**",
     "!./lib/**",
     "!./convex.config.ts",

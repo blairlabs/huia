@@ -91,6 +91,7 @@ function mcpPlugins(ctx: GenericCtx<DataModel>, appUrl: string, jwks: string | u
       clientRegistrationDefaultApplicationType: "infer",
       clientRegistrationDefaultScopes: ["offline_access", ...MCP_SCOPES],
       grantTypes: ["authorization_code", "refresh_token"],
+      dpop: { signingAlgorithms: [] },
     }),
     cimd({
       fetchClientMetadataResource: createClientMetadataFetch(actionClientMetadataTransport(ctx)),
@@ -101,7 +102,7 @@ function mcpPlugins(ctx: GenericCtx<DataModel>, appUrl: string, jwks: string | u
 
 const unsupportedRegistration = z.union([
   z.object({ backchannel_logout_uri: z.string() }),
-  z.object({ token_endpoint_auth_method: z.literal("private_key_jwt") }),
+  z.object({ token_endpoint_auth_method: z.string().trim().pipe(z.literal("private_key_jwt")) }),
 ]);
 
 const refuseUnsupportedRegistration = createAuthMiddleware((ctx) => {

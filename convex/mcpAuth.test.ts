@@ -194,6 +194,7 @@ test("an MCP client discovers the authorization server from the protected resour
     resource: `${APP_URL}/mcp`,
     authorization_servers: [`${APP_URL}/api/auth`],
     scopes_supported: ["read", "manage"],
+    dpop_signing_alg_values_supported: [],
   });
 
   const server = await t.fetch("/.well-known/oauth-authorization-server/api/auth");
@@ -205,6 +206,7 @@ test("an MCP client discovers the authorization server from the protected resour
     grant_types_supported: ["authorization_code", "refresh_token"],
     scopes_supported: ["offline_access", "read", "manage"],
     token_endpoint_auth_methods_supported: ["none", "client_secret_basic", "client_secret_post"],
+    dpop_signing_alg_values_supported: [],
   });
 });
 
@@ -245,7 +247,7 @@ test.each([
   [
     "private_key_jwt, whose one-time assertions Convex can't store",
     {
-      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_method: " private_key_jwt ",
       jwks: {
         keys: [
           {

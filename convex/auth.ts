@@ -76,7 +76,14 @@ function mcpPlugins(ctx: GenericCtx<DataModel>, appUrl: string, jwks: string | u
       resource: mcpResourceUrl(appUrl),
       loginPage: "/login",
       consentPage: "/consent",
-      scopes: ["openid", "profile", "email", "offline_access", ...MCP_SCOPES],
+      scopes: ["offline_access", ...MCP_SCOPES],
+      advertisedMetadata: {
+        token_endpoint_auth_methods_supported: [
+          "none",
+          "client_secret_basic",
+          "client_secret_post",
+        ],
+      },
       accessTokenExpiresIn: MCP_ACCESS_TOKEN_SECONDS,
       refreshTokenExpiresIn: MCP_REFRESH_TOKEN_SECONDS,
       allowDynamicClientRegistration: true,
@@ -92,18 +99,21 @@ function mcpPlugins(ctx: GenericCtx<DataModel>, appUrl: string, jwks: string | u
   ];
 }
 
-const backchannelLogoutRegistration = z.object({ backchannel_logout_uri: z.string() });
+const unsupportedRegistration = z.union([
+  z.object({ backchannel_logout_uri: z.string() }),
+  z.object({ token_endpoint_auth_method: z.literal("private_key_jwt") }),
+]);
 
-const refuseBackchannelLogout = createAuthMiddleware((ctx) => {
+const refuseUnsupportedRegistration = createAuthMiddleware((ctx) => {
   const refused =
-    ctx.path === "/oauth2/register" && backchannelLogoutRegistration.safeParse(ctx.body).success;
+    ctx.path === "/oauth2/register" && unsupportedRegistration.safeParse(ctx.body).success;
 
   if (!refused) return Promise.resolve();
 
   return Promise.reject(
     new APIError("BAD_REQUEST", {
       error: "invalid_client_metadata",
-      error_description: "Back-channel logout isn't supported",
+      error_description: "Back-channel logout and private_key_jwt aren't supported",
     }),
   );
 });
@@ -141,7 +151,7 @@ function createAuthOptions(ctx: GenericCtx<DataModel>, mcpAppUrl: string | undef
     trustedOrigins: appUrl ? [appUrl] : [],
     database: authComponent.adapter(ctx),
     disabledPaths: ["/token", "/oauth2/create-client", "/oauth2/update-client"],
-    hooks: { before: refuseBackchannelLogout },
+    hooks: { before: refuseUnsupportedRegistration },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,

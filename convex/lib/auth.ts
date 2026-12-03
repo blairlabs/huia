@@ -13,14 +13,25 @@ const MCP_SCOPE_DENIED: Record<McpScope, string> = {
     "This app was only given read access. Reconnect it and allow manage access to make changes.",
 };
 
-const mcpScopeClaim = z.object({ scope: z.string().default("") });
+const MCP_SENDER_CONSTRAINED =
+  "This app's access is bound to a key that Huia can't check. Reconnect it without DPoP.";
+
+const mcpTokenClaims = z.object({
+  scope: z.string().default(""),
+  "cnf.jkt": z.string().optional(),
+  cnf: z.object({ jkt: z.string() }).optional(),
+});
 
 function assertMcpScope(identity: UserIdentity, access: McpScope): void {
   const appUrl = findAppUrl();
 
   if (!appUrl || identity.issuer !== mcpIssuerUrl(appUrl)) return;
 
-  if (!mcpScopeGrants(mcpScopeClaim.parse(identity).scope, access)) {
+  const claims = mcpTokenClaims.parse(identity);
+
+  if (claims.cnf || claims["cnf.jkt"]) throw new ConvexError(MCP_SENDER_CONSTRAINED);
+
+  if (!mcpScopeGrants(claims.scope, access)) {
     throw new ConvexError(MCP_SCOPE_DENIED[access]);
   }
 }

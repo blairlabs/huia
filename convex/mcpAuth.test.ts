@@ -203,6 +203,8 @@ test("an MCP client discovers the authorization server from the protected resour
     registration_endpoint: `${APP_URL}/api/auth/oauth2/register`,
     client_id_metadata_document_supported: true,
     grant_types_supported: ["authorization_code", "refresh_token"],
+    scopes_supported: ["offline_access", "read", "manage"],
+    token_endpoint_auth_methods_supported: ["none", "client_secret_basic", "client_secret_post"],
   });
 });
 
@@ -238,19 +240,37 @@ test("with a static JWKS, MCP access tokens are signed with the static key, not 
   expect(await servedKeyIds(t)).toEqual([staticKey?.id]);
 });
 
-test("dynamic registration refuses a back-channel logout URL", async () => {
+test.each([
+  ["a back-channel logout URL", { backchannel_logout_uri: "https://client.example/logout" }],
+  [
+    "private_key_jwt, whose one-time assertions Convex can't store",
+    {
+      token_endpoint_auth_method: "private_key_jwt",
+      jwks: {
+        keys: [
+          {
+            kty: "EC",
+            crv: "P-256",
+            x: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+            y: "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0",
+            alg: "ES256",
+            use: "sig",
+          },
+        ],
+      },
+    },
+  ],
+])("dynamic registration refuses %s", async (_label, metadata) => {
   const t = setUp();
 
   const response = await t.fetch("/api/auth/oauth2/register", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      ...CLIENT_METADATA,
-      backchannel_logout_uri: "https://client.example/logout",
-    }),
+    body: JSON.stringify({ ...CLIENT_METADATA, ...metadata }),
   });
 
   expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ error: "invalid_client_metadata" });
 });
 
 test("a signed-in person can't create or edit OAuth clients, which could set a back-channel logout URL", async () => {
@@ -325,6 +345,22 @@ test("an MCP token granted manage can read and change what the person's role all
   const org = await t.run(async (ctx) => await ctx.db.query("organizations").first());
 
   expect(org?.timeZone).toBe("Europe/London");
+});
+
+test("a DPoP-bound MCP token is refused, because Convex can't check the proof of possession", async () => {
+  const t = setUp();
+  const subject = await adminSubject(t);
+
+  const caller = t.withIdentity({
+    issuer: `${APP_URL}/api/auth`,
+    subject,
+    scope: "read manage",
+    "cnf.jkt": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I",
+  });
+
+  await expect(caller.query(api.organizations.get, {})).rejects.toThrow(
+    "Reconnect it without DPoP",
+  );
 });
 
 test("an MCP token granted neither scope can't read the organisation", async () => {

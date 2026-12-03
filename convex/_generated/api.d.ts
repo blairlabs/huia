@@ -138,6 +138,7 @@ import type * as tables_identity from "../tables/identity.js";
 import type * as tables_notifications from "../tables/notifications.js";
 import type * as tables_uploads from "../tables/uploads.js";
 import type * as tables_verification from "../tables/verification.js";
+import type * as test_betterAuth from "../test/betterAuth.js";
 import type * as test_huiaFixtures from "../test/huiaFixtures.js";
 import type * as tickets from "../tickets.js";
 import type * as uploads from "../uploads.js";
@@ -283,6 +284,7 @@ declare const fullApi: ApiFromModules<{
   "tables/notifications": typeof tables_notifications;
   "tables/uploads": typeof tables_uploads;
   "tables/verification": typeof tables_verification;
+  "test/betterAuth": typeof test_betterAuth;
   "test/huiaFixtures": typeof test_huiaFixtures;
   tickets: typeof tickets;
   uploads: typeof uploads;

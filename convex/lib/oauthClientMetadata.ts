@@ -59,17 +59,34 @@ function requestMethod(request: Request): ClientMetadataRequest["method"] {
   );
 }
 
+function untilAborted<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted();
+
+  return new Promise((resolve, reject) => {
+    const abort = () =>
+      reject(
+        signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"),
+      );
+
+    signal.addEventListener("abort", abort, { once: true });
+
+    pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
 export function createClientMetadataFetch(
   transport: ClientMetadataTransport,
 ): ClientMetadataResourceFetch {
   return async (input, init) => {
     const request = new Request(input, init);
 
-    const result = await transport({
+    const sent = transport({
       url: request.url,
       method: requestMethod(request),
       headers: [...request.headers].map(([name, value]) => ({ name, value })),
     });
+
+    const result = await (init?.signal ? untilAborted(sent, init.signal) : sent);
 
     if (result.kind === "error") throw new ClientMetadataFetchError(result.message, result.code);
 

@@ -13,6 +13,8 @@ import { clientIpHeaderName } from "@/shared/auth";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
+const authModules = import.meta.glob("./betterAuth/**/*.ts");
+
 const SECRET = "test-secret-test-secret-test-secret-1";
 
 const customJwtProviderSchema = z.object({
@@ -45,7 +47,7 @@ function setUp() {
   const t = convexTest(schema, modules);
 
   registerRateLimiter(t);
-  registerBetterAuth(t);
+  registerBetterAuth(t, authModules);
 
   return t;
 }

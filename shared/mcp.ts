@@ -1,3 +1,5 @@
+import { v, type Validator } from "convex/values";
+
 export const AUTH_BASE_PATH = "/api/auth";
 
 export const MCP_PATH = "/mcp";
@@ -18,4 +20,17 @@ export function mcpResourceUrl(appUrl: string): string {
 
 export function mcpIssuerUrl(appUrl: string): string {
   return `${appUrl}${AUTH_BASE_PATH}`;
+}
+
+export type McpScope = (typeof MCP_SCOPES)[number];
+
+export const mcpScopeValidator = v.union(
+  v.literal("read"),
+  v.literal("manage"),
+) satisfies Validator<McpScope, "required", string>;
+
+export function mcpScopeGrants(grantedScope: string, needed: McpScope): boolean {
+  const granted = new Set(grantedScope.split(" "));
+
+  return granted.has("manage") || granted.has(needed);
 }

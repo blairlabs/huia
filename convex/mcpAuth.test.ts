@@ -3,14 +3,16 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { internal } from "@/convex/_generated/api";
+import { api, internal } from "@/convex/_generated/api";
 import { createAuthConfig } from "@/convex/auth.config";
 import { JWKS_PATH } from "@/convex/lib/jwks";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import { insertAdmin, insertOrganization, type TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+const authModules = import.meta.glob("./betterAuth/**/*.ts");
 
 const APP_URL = "http://localhost:3000";
 
@@ -49,7 +51,7 @@ function setUp(): TestConvexApp {
   const t = convexTest(schema, modules);
 
   registerRateLimiter(t);
-  registerBetterAuth(t);
+  registerBetterAuth(t, authModules);
 
   return t;
 }
@@ -107,17 +109,19 @@ async function signIn(t: TestConvexApp): Promise<string> {
   return cookie;
 }
 
+const CLIENT_METADATA = {
+  client_name: "Test assistant",
+  redirect_uris: [REDIRECT_URI],
+  token_endpoint_auth_method: "none",
+  grant_types: ["authorization_code", "refresh_token"],
+  response_types: ["code"],
+};
+
 async function registerClient(t: TestConvexApp): Promise<string> {
   const response = await t.fetch("/api/auth/oauth2/register", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      client_name: "Test assistant",
-      redirect_uris: [REDIRECT_URI],
-      token_endpoint_auth_method: "none",
-      grant_types: ["authorization_code", "refresh_token"],
-      response_types: ["code"],
-    }),
+    body: JSON.stringify(CLIENT_METADATA),
   });
 
   expect(response.status).toBe(201);
@@ -202,7 +206,7 @@ test("an MCP client discovers the authorization server from the protected resour
   });
 });
 
-test("Convex accepts an MCP access token only through the MCP provider, and a session JWT only through the session provider", async () => {
+test("an MCP access token carries only the MCP provider's issuer and audience, and a session JWT only the session provider's", async () => {
   const t = setUp();
   const cookie = await signIn(t);
   const clientId = await registerClient(t);
@@ -216,6 +220,37 @@ test("Convex accepts an MCP access token only through the MCP provider, and a se
   expect(providersAccepting(token)).toEqual([1]);
   expect(providersAccepting(session)).toEqual([0]);
   expect(await servedKeyIds(t)).toContain(keyIdOf(token));
+});
+
+test("with a static JWKS, MCP access tokens are signed with the static key, not a newer one in the database", async () => {
+  const t = setUp();
+  const [staticKey] = await t.action(internal.auth.getLatestJwks, {});
+
+  vi.stubEnv("JWKS", JSON.stringify([staticKey]));
+  await t.action(internal.auth.rotateKeys, {});
+
+  const cookie = await signIn(t);
+  const clientId = await registerClient(t);
+  const code = await authorizationCode(t, cookie, clientId);
+  const token = await accessToken(t, clientId, code);
+
+  expect(keyIdOf(token)).toBe(staticKey?.id);
+  expect(await servedKeyIds(t)).toEqual([staticKey?.id]);
+});
+
+test("dynamic registration refuses a back-channel logout URL", async () => {
+  const t = setUp();
+
+  const response = await t.fetch("/api/auth/oauth2/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      ...CLIENT_METADATA,
+      backchannel_logout_uri: "https://client.example/logout",
+    }),
+  });
+
+  expect(response.status).toBe(400);
 });
 
 test("the JWT plugin's session token route stays off", async () => {
@@ -232,4 +267,65 @@ test("without an app URL outside local mode, Convex trusts only session JWTs", (
   vi.stubEnv("CONVEX_CLOUD_URL", "https://deployment.convex.cloud");
 
   expect(createAuthConfig().providers).toHaveLength(1);
+});
+
+async function adminSubject(t: TestConvexApp): Promise<string> {
+  return await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+
+    return (await insertAdmin(ctx, org._id)).user.subject;
+  });
+}
+
+function mcpCaller(t: TestConvexApp, subject: string, scope: string) {
+  return t.withIdentity({ issuer: `${APP_URL}/api/auth`, subject, scope });
+}
+
+test("an MCP token granted read can read through a member query but can't change anything", async () => {
+  const t = setUp();
+  const subject = await adminSubject(t);
+  const caller = mcpCaller(t, subject, "read offline_access");
+
+  await expect(caller.query(api.organizations.get, {})).resolves.toMatchObject({});
+  await expect(caller.query(api.memberships.current, {})).resolves.toEqual({
+    kind: "member",
+    role: "admin",
+  });
+  await expect(
+    caller.mutation(api.organizations.updateTimeZone, { timeZone: "Europe/London" }),
+  ).rejects.toThrow("only given read access");
+});
+
+test("an MCP token granted manage can read and change what the person's role allows", async () => {
+  const t = setUp();
+  const subject = await adminSubject(t);
+  const caller = mcpCaller(t, subject, "manage");
+
+  await expect(caller.query(api.organizations.get, {})).resolves.toMatchObject({});
+  await caller.mutation(api.organizations.updateTimeZone, { timeZone: "Europe/London" });
+
+  const org = await t.run(async (ctx) => await ctx.db.query("organizations").first());
+
+  expect(org?.timeZone).toBe("Europe/London");
+});
+
+test("an MCP token granted neither scope can't read the organisation", async () => {
+  const t = setUp();
+  const subject = await adminSubject(t);
+
+  await expect(mcpCaller(t, subject, "openid").query(api.organizations.get, {})).rejects.toThrow(
+    "access to read",
+  );
+});
+
+test("a session JWT carries no scope and keeps the person's full role", async () => {
+  const t = setUp();
+  const subject = await adminSubject(t);
+  const caller = t.withIdentity({ issuer: CONVEX_SITE_URL, subject });
+
+  await caller.mutation(api.organizations.updateTimeZone, { timeZone: "Europe/London" });
+
+  await expect(caller.query(api.organizations.get, {})).resolves.toMatchObject({
+    timeZone: "Europe/London",
+  });
 });

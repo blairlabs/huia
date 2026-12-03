@@ -1,11 +1,46 @@
 import type { UserIdentity } from "convex/server";
 import { ConvexError } from "convex/values";
+import { z } from "zod";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { findAppUrl } from "@/convex/lib/appUrl";
+import { mcpIssuerUrl, mcpScopeGrants, type McpScope } from "@/shared/mcp";
 import { hasPermission, type MembershipRole, type Permission } from "@/shared/permissions";
 
-export async function getCurrentUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"users"> | null> {
+const MCP_SCOPE_DENIED: Record<McpScope, string> = {
+  read: "This app wasn't given access to read your organisation. Reconnect it and allow read access.",
+  manage:
+    "This app was only given read access. Reconnect it and allow manage access to make changes.",
+};
+
+const mcpScopeClaim = z.object({ scope: z.string().default("") });
+
+function assertMcpScope(identity: UserIdentity, access: McpScope): void {
+  const appUrl = findAppUrl();
+
+  if (!appUrl || identity.issuer !== mcpIssuerUrl(appUrl)) return;
+
+  if (!mcpScopeGrants(mcpScopeClaim.parse(identity).scope, access)) {
+    throw new ConvexError(MCP_SCOPE_DENIED[access]);
+  }
+}
+
+async function readIdentity(
+  ctx: QueryCtx | MutationCtx,
+  access: McpScope,
+): Promise<UserIdentity | null> {
   const identity = await ctx.auth.getUserIdentity();
+
+  if (identity) assertMcpScope(identity, access);
+
+  return identity;
+}
+
+export async function getCurrentUser(
+  ctx: QueryCtx | MutationCtx,
+  access: McpScope,
+): Promise<Doc<"users"> | null> {
+  const identity = await readIdentity(ctx, access);
 
   if (!identity) return null;
 
@@ -15,16 +50,22 @@ export async function getCurrentUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"
     .unique();
 }
 
-export async function requireIdentity(ctx: QueryCtx | MutationCtx): Promise<UserIdentity> {
-  const identity = await ctx.auth.getUserIdentity();
+export async function requireIdentity(
+  ctx: QueryCtx | MutationCtx,
+  access: McpScope,
+): Promise<UserIdentity> {
+  const identity = await readIdentity(ctx, access);
 
   if (!identity) throw new ConvexError("Not authenticated");
 
   return identity;
 }
 
-export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"users">> {
-  const user = await getCurrentUser(ctx);
+export async function requireUser(
+  ctx: QueryCtx | MutationCtx,
+  access: McpScope,
+): Promise<Doc<"users">> {
+  const user = await getCurrentUser(ctx, access);
 
   if (!user) throw new ConvexError("Not authenticated");
 
@@ -50,8 +91,9 @@ export async function requireOrganization(
 export async function getMembership(
   ctx: QueryCtx | MutationCtx,
   orgId: Id<"organizations">,
+  access: McpScope,
 ): Promise<Doc<"memberships"> | null> {
-  const user = await getCurrentUser(ctx);
+  const user = await getCurrentUser(ctx, access);
 
   if (!user) return null;
 
@@ -75,12 +117,13 @@ export async function getActiveMembershipForUser(
 
 export async function getCurrentMembership(
   ctx: QueryCtx | MutationCtx,
+  access: McpScope,
 ): Promise<Doc<"memberships"> | null> {
   const org = await getOrganization(ctx);
 
   if (!org) return null;
 
-  return await getMembership(ctx, org._id);
+  return await getMembership(ctx, org._id, access);
 }
 
 export type MemberActionContext = {
@@ -104,9 +147,10 @@ export function withMemberCapabilities(base: MemberActionContext): MemberContext
 export async function requireMemberActionContextData(
   ctx: QueryCtx | MutationCtx,
   permission: Permission,
+  access: McpScope,
 ): Promise<MemberActionContext> {
   const org = await requireOrganization(ctx);
-  const user = await getCurrentUser(ctx);
+  const user = await getCurrentUser(ctx, access);
 
   if (!user) throw new ConvexError("You do not have access to this organisation");
 
@@ -124,6 +168,7 @@ export async function requireMemberActionContextData(
 export async function requireMemberContext(
   ctx: QueryCtx | MutationCtx,
   permission: Permission,
+  access: McpScope,
 ): Promise<MemberContext> {
-  return withMemberCapabilities(await requireMemberActionContextData(ctx, permission));
+  return withMemberCapabilities(await requireMemberActionContextData(ctx, permission, access));
 }

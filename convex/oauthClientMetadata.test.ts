@@ -99,3 +99,13 @@ test("only reads are sent to the action", async () => {
   await expect(fetchResource(DOCUMENT_URL, { method: "POST" })).rejects.toThrow("POST");
   expect(requests).toEqual([]);
 });
+
+test("the CIMD plugin's timeout ends the wait even while the action is still queued", async () => {
+  const fetchResource = createClientMetadataFetch(() => new Promise(() => {}));
+  const controller = new AbortController();
+  const pending = fetchResource(DOCUMENT_URL, { signal: controller.signal });
+
+  controller.abort(new Error("timed out"));
+
+  await expect(pending).rejects.toThrow("timed out");
+});

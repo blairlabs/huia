@@ -3,10 +3,12 @@ import { mcp } from "@better-auth/mcp";
 import { createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
 import type { BetterAuthOptions } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { jwt } from "better-auth/plugins/jwt";
 import { v } from "convex/values";
+import { z } from "zod";
 import { components } from "@/convex/_generated/api";
 import type { DataModel } from "@/convex/_generated/dataModel";
 import { env, internalAction } from "@/convex/_generated/server";
@@ -90,6 +92,22 @@ function mcpPlugins(ctx: GenericCtx<DataModel>, appUrl: string, jwks: string | u
   ];
 }
 
+const backchannelLogoutRegistration = z.object({ backchannel_logout_uri: z.string() });
+
+const refuseBackchannelLogout = createAuthMiddleware((ctx) => {
+  const refused =
+    ctx.path === "/oauth2/register" && backchannelLogoutRegistration.safeParse(ctx.body).success;
+
+  if (!refused) return Promise.resolve();
+
+  return Promise.reject(
+    new APIError("BAD_REQUEST", {
+      error: "invalid_client_metadata",
+      error_description: "Back-channel logout isn't supported",
+    }),
+  );
+});
+
 function httpPictureUrl(image: string | null | undefined): string | undefined {
   return image?.startsWith("https://") || image?.startsWith("http://") ? image : undefined;
 }
@@ -123,6 +141,7 @@ function createAuthOptions(ctx: GenericCtx<DataModel>, mcpAppUrl: string | undef
     trustedOrigins: appUrl ? [appUrl] : [],
     database: authComponent.adapter(ctx),
     disabledPaths: ["/token"],
+    hooks: { before: refuseBackchannelLogout },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,

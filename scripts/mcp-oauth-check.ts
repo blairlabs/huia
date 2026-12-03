@@ -24,14 +24,25 @@ const DCR_REDIRECT_URL = "http://127.0.0.1:43123/callback";
 
 type Registration = "dcr" | "cimd";
 
-type Identity = { userId: string | null; orgName: string | null };
+type Identity = { userId: string | null; orgName: string; timeZone: string };
+
+const SCOPES: Record<Registration, string> = {
+  dcr: "read offline_access",
+  cimd: "read manage offline_access",
+};
 
 const currentUser = makeFunctionReference<"query", Record<string, never>, { _id: string } | null>(
   "users:current",
 );
 
-const currentOrganization = makeFunctionReference<"query", Record<string, never>, { name: string }>(
-  "organizations:get",
+const currentOrganization = makeFunctionReference<
+  "query",
+  Record<string, never>,
+  { name: string; timeZone: string }
+>("organizations:get");
+
+const updateTimeZone = makeFunctionReference<"mutation", { timeZone: string }, null>(
+  "organizations:updateTimeZone",
 );
 
 function check(condition: boolean, message: string): asserts condition {
@@ -197,7 +208,7 @@ async function identityFor(convexUrl: string, token: string): Promise<Identity> 
   const user = await client.query(currentUser, {});
   const org = await client.query(currentOrganization, {});
 
-  return { userId: user?._id ?? null, orgName: org.name };
+  return { userId: user?._id ?? null, orgName: org.name, timeZone: org.timeZone };
 }
 
 async function connect(
@@ -208,7 +219,7 @@ async function connect(
   const serverUrl = `${appUrl}/mcp`;
   const provider = new MemoryProvider(registration);
 
-  const started = await auth(provider, { serverUrl, scope: "read manage offline_access" });
+  const started = await auth(provider, { serverUrl, scope: SCOPES[registration] });
 
   check(started === "REDIRECT", `${registration}: discovery and registration lead to authorize`);
 
@@ -318,6 +329,21 @@ async function main() {
     check(
       (await audienceCheck(appUrl, tokens.access_token)) === 204,
       `${registration}: the MCP audience check accepts the access token`,
+    );
+
+    const writer = new ConvexHttpClient(convexUrl);
+    writer.setAuth(tokens.access_token);
+
+    const wrote = await writer
+      .mutation(updateTimeZone, { timeZone: sessionIdentity.timeZone })
+      .then(
+        () => true,
+        () => false,
+      );
+
+    check(
+      wrote === SCOPES[registration].includes("manage"),
+      `${registration}: a memberMutation is ${wrote ? "allowed" : "refused"} for scope "${SCOPES[registration]}"`,
     );
 
     await refresh(appUrl, tokens, claims.azp);

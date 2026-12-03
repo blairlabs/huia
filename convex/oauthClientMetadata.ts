@@ -11,37 +11,35 @@ import {
   type ClientMetadataResult,
 } from "@/convex/lib/oauthClientMetadata";
 
+class ClientMetadataTooLarge extends Error {
+  constructor() {
+    super(`The client metadata response is larger than ${CLIENT_METADATA_MAX_BYTES} bytes`);
+    this.name = "ClientMetadataTooLarge";
+  }
+}
+
 async function readCappedBytes(response: Response): Promise<ArrayBuffer | null> {
   const reader = response.body?.getReader();
 
   if (!reader) return null;
 
-  const chunks: Uint8Array[] = [];
+  const bytes = new Uint8Array(CLIENT_METADATA_MAX_BYTES);
   let size = 0;
 
   for (;;) {
     const { done, value } = await reader.read();
 
-    if (done) break;
+    if (done) return bytes.slice(0, size).buffer;
 
-    chunks.push(value);
-    size += value.byteLength;
-
-    if (size > CLIENT_METADATA_MAX_BYTES) {
+    if (size + value.byteLength > CLIENT_METADATA_MAX_BYTES) {
       await reader.cancel();
-      break;
+
+      throw new ClientMetadataTooLarge();
     }
+
+    bytes.set(value, size);
+    size += value.byteLength;
   }
-
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-
-  return bytes.buffer;
 }
 
 const coded = z.object({ code: z.string() });

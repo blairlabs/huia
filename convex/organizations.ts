@@ -1,6 +1,7 @@
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
 import { v, ConvexError } from "convex/values";
+import { components } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { richTextContentSchema } from "@/convex/lib/richText";
@@ -312,6 +313,23 @@ export const updateTimeZone = zMemberMutation({
   args: updateTimeZoneArgs,
   handler: async (ctx, { timeZone }) => {
     await ctx.db.patch("organizations", ctx.org._id, { timeZone, updatedAt: Date.now() });
+  },
+});
+
+export const setAllowAiAssistants = memberMutation({
+  permission: "org:manage",
+  audit: { action: "Changed AI assistant access", table: "organizations" },
+  args: { allowed: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { allowed }) => {
+    await ctx.db.patch("organizations", ctx.org._id, {
+      allowAiAssistants: allowed,
+      updatedAt: Date.now(),
+    });
+
+    if (!allowed) await ctx.runMutation(components.betterAuth.oauthGrants.revokeAllGrants, {});
+
+    return null;
   },
 });
 

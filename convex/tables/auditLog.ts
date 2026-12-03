@@ -16,6 +16,8 @@ export const auditTargetValidator = v.object({
   changes: v.array(auditChangeValidator),
 });
 
+export const auditViaValidator = v.object({ kind: v.literal("mcp"), clientName: v.string() });
+
 export const auditLogTables = {
   auditLog: defineTable({
     orgId: v.id("organizations"),
@@ -23,6 +25,7 @@ export const auditLogTables = {
     actorName: v.string(),
     actorAvatarUrl: v.optional(v.string()),
     actorRole: membershipRoleValidator,
+    via: v.optional(auditViaValidator),
     action: v.string(),
     eventId: v.optional(v.id("events")),
     eventName: v.optional(v.string()),

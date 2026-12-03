@@ -34,8 +34,8 @@ import {
   getActiveMembershipForUser,
   getOrganization,
   requireIdentity,
+  requireCallingUser,
   requireMemberContext,
-  requireUser,
   withMemberCapabilities,
   type MemberActionContext,
   type MemberContext,
@@ -214,7 +214,7 @@ const auditedUserMutationContext = {
     _args: Record<string, never>,
     extra: { audit: MemberAudit | false },
   ) => {
-    const user = await requireUser(ctx, "manage");
+    const { user, via } = await requireCallingUser(ctx, "manage");
 
     if (!extra.audit) return { ctx: { user, db: ctx.db }, args: {} };
 
@@ -225,7 +225,7 @@ const auditedUserMutationContext = {
 
     const { db, commit } = captureMemberAudit(
       ctx,
-      { org, user, membership, role: membership.role },
+      { org, user, membership, role: membership.role, via },
       extra.audit,
     );
 

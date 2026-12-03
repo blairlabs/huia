@@ -1,10 +1,11 @@
 import type { UserIdentity } from "convex/server";
 import { ConvexError } from "convex/values";
 import { z } from "zod";
+import { components } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { findAppUrl } from "@/convex/lib/appUrl";
-import { mcpIssuerUrl, mcpScopeGrants, type McpScope } from "@/shared/mcp";
+import { aiAssistantsAllowed, mcpIssuerUrl, mcpScopeGrants, type McpScope } from "@/shared/mcp";
 import { hasPermission, type MembershipRole, type Permission } from "@/shared/permissions";
 
 const MCP_SCOPE_DENIED: Record<McpScope, string> = {
@@ -16,17 +17,34 @@ const MCP_SCOPE_DENIED: Record<McpScope, string> = {
 const MCP_SENDER_CONSTRAINED =
   "This app's access is bound to a key that Huia can't check. Reconnect it without DPoP.";
 
+const MCP_GRANT_REVOKED = "This app's access was revoked. Reconnect it to continue.";
+
+const MCP_ASSISTANTS_OFF = "This organisation doesn't allow AI assistants.";
+
+const SESSION_ONLY = "Sign in to Huia to do this. An AI assistant can't.";
+
 const mcpTokenClaims = z.object({
   scope: z.string().default(""),
+  client_id: z.string().default(""),
   "cnf.jkt": z.string().optional(),
   cnf: z.object({ jkt: z.string() }).optional(),
 });
 
-function assertMcpScope(identity: UserIdentity, access: McpScope): void {
+export type CallerVia = { kind: "mcp"; clientName: string };
+
+type Caller = { identity: UserIdentity; via: CallerVia | undefined };
+
+function isMcpIdentity(identity: UserIdentity): boolean {
   const appUrl = findAppUrl();
 
-  if (!appUrl || identity.issuer !== mcpIssuerUrl(appUrl)) return;
+  return appUrl !== undefined && identity.issuer === mcpIssuerUrl(appUrl);
+}
 
+async function requireMcpGrant(
+  ctx: QueryCtx | MutationCtx,
+  identity: UserIdentity,
+  access: McpScope,
+): Promise<CallerVia> {
   const claims = mcpTokenClaims.parse(identity);
 
   if (claims.cnf || claims["cnf.jkt"]) throw new ConvexError(MCP_SENDER_CONSTRAINED);
@@ -34,49 +52,88 @@ function assertMcpScope(identity: UserIdentity, access: McpScope): void {
   if (!mcpScopeGrants(claims.scope, access)) {
     throw new ConvexError(MCP_SCOPE_DENIED[access]);
   }
+
+  const org = await getOrganization(ctx);
+
+  if (org && !aiAssistantsAllowed(org)) throw new ConvexError(MCP_ASSISTANTS_OFF);
+
+  const grant = await ctx.runQuery(components.betterAuth.oauthGrants.activeGrant, {
+    userId: identity.subject,
+    clientId: claims.client_id,
+  });
+
+  if (!grant) throw new ConvexError(MCP_GRANT_REVOKED);
+
+  return { kind: "mcp", clientName: grant.clientName };
 }
 
-async function readIdentity(
-  ctx: QueryCtx | MutationCtx,
-  access: McpScope,
-): Promise<UserIdentity | null> {
+async function readCaller(ctx: QueryCtx | MutationCtx, access: McpScope): Promise<Caller | null> {
   const identity = await ctx.auth.getUserIdentity();
 
-  if (identity) assertMcpScope(identity, access);
+  if (!identity) return null;
 
-  return identity;
+  if (!isMcpIdentity(identity)) return { identity, via: undefined };
+
+  return { identity, via: await requireMcpGrant(ctx, identity, access) };
+}
+
+async function findUserBySubject(
+  ctx: QueryCtx | MutationCtx,
+  subject: string,
+): Promise<Doc<"users"> | null> {
+  return await ctx.db
+    .query("users")
+    .withIndex("by_subject", (q) => q.eq("subject", subject))
+    .unique();
 }
 
 export async function getCurrentUser(
   ctx: QueryCtx | MutationCtx,
   access: McpScope,
 ): Promise<Doc<"users"> | null> {
-  const identity = await readIdentity(ctx, access);
+  const caller = await readCaller(ctx, access);
 
-  if (!identity) return null;
-
-  return await ctx.db
-    .query("users")
-    .withIndex("by_subject", (q) => q.eq("subject", identity.subject))
-    .unique();
+  return caller ? await findUserBySubject(ctx, caller.identity.subject) : null;
 }
 
 export async function requireIdentity(
   ctx: QueryCtx | MutationCtx,
   access: McpScope,
 ): Promise<UserIdentity> {
-  const identity = await readIdentity(ctx, access);
+  const caller = await readCaller(ctx, access);
 
-  if (!identity) throw new ConvexError("Not authenticated");
+  if (!caller) throw new ConvexError("Not authenticated");
 
-  return identity;
+  return caller.identity;
+}
+
+export async function requireCallingUser(
+  ctx: QueryCtx | MutationCtx,
+  access: McpScope,
+): Promise<{ user: Doc<"users">; via: CallerVia | undefined }> {
+  const caller = await readCaller(ctx, access);
+  const user = caller ? await findUserBySubject(ctx, caller.identity.subject) : null;
+
+  if (!caller || !user) throw new ConvexError("Not authenticated");
+
+  return { user, via: caller.via };
 }
 
 export async function requireUser(
   ctx: QueryCtx | MutationCtx,
   access: McpScope,
 ): Promise<Doc<"users">> {
-  const user = await getCurrentUser(ctx, access);
+  return (await requireCallingUser(ctx, access)).user;
+}
+
+export async function requireSessionUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"users">> {
+  const identity = await ctx.auth.getUserIdentity();
+
+  if (!identity) throw new ConvexError("Not authenticated");
+
+  if (isMcpIdentity(identity)) throw new ConvexError(SESSION_ONLY);
+
+  const user = await findUserBySubject(ctx, identity.subject);
 
   if (!user) throw new ConvexError("Not authenticated");
 
@@ -142,6 +199,7 @@ export type MemberActionContext = {
   user: Doc<"users">;
   membership: Doc<"memberships">;
   role: MembershipRole;
+  via?: CallerVia;
 };
 
 export type MemberContext = MemberActionContext & {
@@ -161,9 +219,10 @@ export async function requireMemberActionContextData(
   access: McpScope,
 ): Promise<MemberActionContext> {
   const org = await requireOrganization(ctx);
-  const user = await getCurrentUser(ctx, access);
+  const caller = await readCaller(ctx, access);
+  const user = caller ? await findUserBySubject(ctx, caller.identity.subject) : null;
 
-  if (!user) throw new ConvexError("You do not have access to this organisation");
+  if (!caller || !user) throw new ConvexError("You do not have access to this organisation");
 
   const membership = await getActiveMembershipForUser(ctx, org._id, user._id);
 
@@ -173,7 +232,7 @@ export async function requireMemberActionContextData(
     throw new ConvexError("You do not have permission to perform this action");
   }
 
-  return { org, user, membership, role: membership.role };
+  return { org, user, membership, role: membership.role, via: caller.via };
 }
 
 export async function requireMemberContext(

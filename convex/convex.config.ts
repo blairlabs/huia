@@ -21,6 +21,8 @@ const app = defineApp({
     STRIPE_WEBHOOK_ID: v.optional(v.string()),
     STRIPE_API_BASE_URL: v.optional(v.string()),
     APP_URL: v.optional(v.string()),
+    MCP_DCR: v.optional(v.string()),
+    MCP_CIMD: v.optional(v.string()),
     RESEND_API_KEY: v.optional(v.string()),
     EMAIL_FROM: v.optional(v.string()),
   },

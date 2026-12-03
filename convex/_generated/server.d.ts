@@ -38,6 +38,8 @@ type Env = {
   readonly EMAIL_FROM: string | undefined;
   readonly JWKS: string | undefined;
   readonly LOCAL_AUTH_ISSUER: string | undefined;
+  readonly MCP_CIMD: string | undefined;
+  readonly MCP_DCR: string | undefined;
   readonly OIDC_CLIENT_ID: string | undefined;
   readonly OIDC_CLIENT_SECRET: string | undefined;
   readonly OIDC_ISSUER: string | undefined;

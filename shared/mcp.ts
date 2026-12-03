@@ -34,3 +34,11 @@ export function mcpScopeGrants(grantedScope: string, needed: McpScope): boolean 
 
   return granted.has("manage") || granted.has(needed);
 }
+
+export function aiAssistantsAllowed(org: { allowAiAssistants?: boolean }): boolean {
+  return org.allowAiAssistants !== false;
+}
+
+export function mcpScopeLabel(scopes: readonly string[]): string {
+  return scopes.includes("manage") ? "Read and manage" : "Read";
+}

@@ -3817,4 +3817,55 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         Name
       >;
     };
+    oauthGrants: {
+      activeGrant: FunctionReference<
+        "query",
+        "internal",
+        { clientId: string; userId: string },
+        { clientName: string } | null,
+        Name
+      >;
+      client: FunctionReference<
+        "query",
+        "internal",
+        { clientId: string },
+        {
+          clientId: string;
+          name: string;
+          uri: string | null;
+          verifiedHost: string | null;
+        } | null,
+        Name
+      >;
+      listForUser: FunctionReference<
+        "query",
+        "internal",
+        { userId: string },
+        Array<{
+          client: {
+            clientId: string;
+            name: string;
+            uri: string | null;
+            verifiedHost: string | null;
+          };
+          grantedAt: number;
+          scopes: Array<string>;
+        }>,
+        Name
+      >;
+      revokeAllGrants: FunctionReference<
+        "mutation",
+        "internal",
+        {},
+        null,
+        Name
+      >;
+      revokeGrant: FunctionReference<
+        "mutation",
+        "internal",
+        { clientId: string; userId: string },
+        boolean,
+        Name
+      >;
+    };
   };

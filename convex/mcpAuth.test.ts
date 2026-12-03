@@ -253,6 +253,24 @@ test("dynamic registration refuses a back-channel logout URL", async () => {
   expect(response.status).toBe(400);
 });
 
+test("a signed-in person can't create or edit OAuth clients, which could set a back-channel logout URL", async () => {
+  const t = setUp();
+  const cookie = await signIn(t);
+
+  for (const path of ["/api/auth/oauth2/create-client", "/api/auth/oauth2/update-client"]) {
+    const response = await t.fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: APP_URL, cookie },
+      body: JSON.stringify({
+        ...CLIENT_METADATA,
+        backchannel_logout_uri: "https://client.example/logout",
+      }),
+    });
+
+    expect(response.status).toBe(404);
+  }
+});
+
 test("the JWT plugin's session token route stays off", async () => {
   const t = setUp();
   const cookie = await signIn(t);

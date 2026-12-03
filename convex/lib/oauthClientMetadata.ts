@@ -60,8 +60,6 @@ function requestMethod(request: Request): ClientMetadataRequest["method"] {
 }
 
 function untilAborted<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
-  signal.throwIfAborted();
-
   return new Promise((resolve, reject) => {
     const abort = () =>
       reject(
@@ -79,6 +77,8 @@ export function createClientMetadataFetch(
 ): ClientMetadataResourceFetch {
   return async (input, init) => {
     const request = new Request(input, init);
+
+    init?.signal?.throwIfAborted();
 
     const sent = transport({
       url: request.url,

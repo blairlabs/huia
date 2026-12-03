@@ -26,6 +26,8 @@ type Registration = "dcr" | "cimd";
 
 type Identity = { userId: string | null; orgName: string; timeZone: string };
 
+const READ_ONLY_DENIAL = "was only given read access";
+
 const SCOPES: Record<Registration, string> = {
   dcr: "read offline_access",
   cimd: "read manage offline_access",
@@ -293,6 +295,18 @@ async function audienceCheck(appUrl: string, token: string): Promise<number> {
   return response.status;
 }
 
+async function writeOutcome(client: ConvexHttpClient, timeZone: string): Promise<string> {
+  try {
+    await client.mutation(updateTimeZone, { timeZone });
+
+    return "allowed";
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    return message.includes(READ_ONLY_DENIAL) ? "refused" : message;
+  }
+}
+
 async function main() {
   const [appUrl, email, password] = process.argv.slice(2);
 
@@ -334,16 +348,11 @@ async function main() {
     const writer = new ConvexHttpClient(convexUrl);
     writer.setAuth(tokens.access_token);
 
-    const wrote = await writer
-      .mutation(updateTimeZone, { timeZone: sessionIdentity.timeZone })
-      .then(
-        () => true,
-        () => false,
-      );
+    const outcome = await writeOutcome(writer, sessionIdentity.timeZone);
 
     check(
-      wrote === SCOPES[registration].includes("manage"),
-      `${registration}: a memberMutation is ${wrote ? "allowed" : "refused"} for scope "${SCOPES[registration]}"`,
+      outcome === (SCOPES[registration].includes("manage") ? "allowed" : "refused"),
+      `${registration}: a memberMutation is ${outcome} for scope "${SCOPES[registration]}"`,
     );
 
     await refresh(appUrl, tokens, claims.azp);

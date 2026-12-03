@@ -140,7 +140,7 @@ function createAuthOptions(ctx: GenericCtx<DataModel>, mcpAppUrl: string | undef
     secret: requireAuthSecret("BETTER_AUTH_SECRET", handlesRequests),
     trustedOrigins: appUrl ? [appUrl] : [],
     database: authComponent.adapter(ctx),
-    disabledPaths: ["/token"],
+    disabledPaths: ["/token", "/oauth2/create-client", "/oauth2/update-client"],
     hooks: { before: refuseBackchannelLogout },
     emailAndPassword: {
       enabled: true,

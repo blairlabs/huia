@@ -109,3 +109,12 @@ test("the CIMD plugin's timeout ends the wait even while the action is still que
 
   await expect(pending).rejects.toThrow("timed out");
 });
+
+test("an already-aborted fetch never reaches the action", async () => {
+  const { fetchResource, requests } = fetchAnswering({ kind: "error", message: "x", code: null });
+
+  await expect(fetchResource(DOCUMENT_URL, { signal: AbortSignal.abort() })).rejects.toThrow(
+    "aborted",
+  );
+  expect(requests).toEqual([]);
+});

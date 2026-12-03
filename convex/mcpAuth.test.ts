@@ -244,6 +244,7 @@ test("with a static JWKS, MCP access tokens are signed with the static key, not 
 
 test.each([
   ["a back-channel logout URL", { backchannel_logout_uri: "https://client.example/logout" }],
+  ["DPoP-bound tokens, which Convex can't check", { dpop_bound_access_tokens: true }],
   [
     "private_key_jwt, whose one-time assertions Convex can't store",
     {

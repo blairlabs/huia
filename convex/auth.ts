@@ -103,6 +103,7 @@ function mcpPlugins(ctx: GenericCtx<DataModel>, appUrl: string, jwks: string | u
 const unsupportedRegistration = z.union([
   z.object({ backchannel_logout_uri: z.string() }),
   z.object({ token_endpoint_auth_method: z.string().trim().pipe(z.literal("private_key_jwt")) }),
+  z.object({ dpop_bound_access_tokens: z.literal(true) }),
 ]);
 
 const refuseUnsupportedRegistration = createAuthMiddleware((ctx) => {
@@ -114,7 +115,7 @@ const refuseUnsupportedRegistration = createAuthMiddleware((ctx) => {
   return Promise.reject(
     new APIError("BAD_REQUEST", {
       error: "invalid_client_metadata",
-      error_description: "Back-channel logout and private_key_jwt aren't supported",
+      error_description: "Back-channel logout, private_key_jwt and DPoP aren't supported",
     }),
   );
 });

@@ -34,9 +34,7 @@ export function NoAccess() {
               <ProfileSection user={user} />
             </AutoSaveProvider>
           ) : null}
-          {connectedApps?.length ? (
-            <ConnectedAppsSection timeZone={browserTimeZone()} assistantsAllowed />
-          ) : null}
+          {connectedApps?.length ? <ConnectedAppsSection timeZone={browserTimeZone()} /> : null}
           <Row>
             <Button
               variant="outline"

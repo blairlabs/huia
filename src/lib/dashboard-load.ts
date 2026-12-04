@@ -2,6 +2,7 @@ import { convexQuery } from "@convex-dev/react-query";
 import type { QueryExecuteOptions, QueryKey } from "@tanstack/react-query";
 import { api } from "@/convex/_generated/api";
 import { dashboardRedirectForAccess } from "@/components/shell/dashboard-route-guard";
+import { organizationQuery, type OrgDoc } from "@/lib/convex-queries";
 import type { RouterContext } from "@/lib/router-context";
 import type { CurrentAccess } from "@/shared/permissions";
 
@@ -48,6 +49,7 @@ export async function loadDashboardRoute(
 ) {
   const { queryClient, dashboardLoads } = context;
   const access = queryClient.getQueryData<CurrentAccess>(accessQuery.queryKey);
+  const org = queryClient.getQueryData<OrgDoc | null>(organizationQuery().queryKey);
   const session = dashboardLoads.session;
   const loadedFunctions = dashboardLoads.loadedFunctions;
 
@@ -56,7 +58,7 @@ export async function loadDashboardRoute(
     session.aborted ||
     abortController.signal.aborted ||
     access?.kind !== "member" ||
-    dashboardRedirectForAccess(location.pathname, access)
+    dashboardRedirectForAccess(location.pathname, access, org)
   ) {
     return;
   }

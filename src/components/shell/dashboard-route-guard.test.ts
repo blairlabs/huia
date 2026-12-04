@@ -7,6 +7,8 @@ import type { CurrentAccess } from "@/shared/permissions";
 
 const admin: CurrentAccess = { kind: "member", role: "admin" };
 const helper: CurrentAccess = { kind: "member", role: "helper" };
+const assistantsAllowedOrg = { allowAiAssistants: true };
+const assistantsOffOrg = { allowAiAssistants: false };
 
 describe("dashboard route guard", () => {
   it("routes admins to /dashboard and helpers to /dashboard/events", () => {
@@ -47,6 +49,31 @@ describe("dashboard route guard", () => {
     expect(dashboardRedirectForAccess("/dashboard/events/evt_1/check-in", helper)).toBeNull();
     expect(dashboardRedirectForAccess("/dashboard/settings/ai-assistants", helper)).toBeNull();
     expect(dashboardRedirectForAccess("/dashboard/settings/account", helper)).toBeNull();
+  });
+
+  it("redirects helpers away from AI assistants settings when the org turns them off", () => {
+    expect(
+      dashboardRedirectForAccess("/dashboard/settings/ai-assistants", admin, assistantsAllowedOrg),
+    ).toBeNull();
+    expect(
+      dashboardRedirectForAccess("/dashboard/settings/ai-assistants", admin, assistantsOffOrg),
+    ).toBeNull();
+    expect(dashboardRedirectForAccess("/dashboard/settings/ai-assistants", admin, null)).toBeNull();
+
+    expect(
+      dashboardRedirectForAccess("/dashboard/settings/ai-assistants", helper, assistantsAllowedOrg),
+    ).toBeNull();
+    expect(dashboardRedirectForAccess("/dashboard/settings/ai-assistants", helper, {})).toBeNull();
+    expect(
+      dashboardRedirectForAccess("/dashboard/settings/ai-assistants", helper, undefined),
+    ).toBeNull();
+
+    expect(
+      dashboardRedirectForAccess("/dashboard/settings/ai-assistants", helper, assistantsOffOrg),
+    ).toBe("/dashboard/settings/account");
+    expect(dashboardRedirectForAccess("/dashboard/settings/ai-assistants", helper, null)).toBe(
+      "/dashboard/settings/account",
+    );
   });
 
   it("redirects helpers from overview and event overview to check-in destinations", () => {

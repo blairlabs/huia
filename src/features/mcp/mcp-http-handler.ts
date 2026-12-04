@@ -39,7 +39,7 @@ import {
   type McpScope,
 } from "@/shared/mcp";
 
-const MAX_MCP_REQUEST_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_MCP_REQUEST_BODY_BYTES = 6 * 1024 * 1024;
 
 type VerifiedAccessToken = {
   readonly token: string;

@@ -236,9 +236,9 @@ function sweepGrantPage(ctx: MutationCtx, sweep: GrantSweep) {
 }
 
 const NEXT_GRANT_TABLE = {
-  verification: "oauthRefreshToken",
   oauthRefreshToken: "oauthAccessToken",
-  oauthAccessToken: null,
+  oauthAccessToken: "verification",
+  verification: null,
 } as const;
 
 async function sweepGrantRecords(ctx: MutationCtx, sweep: GrantSweep) {
@@ -284,7 +284,7 @@ export const revokeGrant = mutation({
     await sweepGrantRecords(ctx, {
       userId,
       clientId,
-      table: "verification",
+      table: "oauthRefreshToken",
       cursor: null,
       startedAt: Date.now(),
     });
@@ -322,7 +322,7 @@ export const revokeUserGrants = mutation({
 
     await sweepGrantRecords(ctx, {
       userId,
-      table: "verification",
+      table: "oauthRefreshToken",
       cursor: null,
       startedAt: Date.now(),
     });

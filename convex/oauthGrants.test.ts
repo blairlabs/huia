@@ -456,3 +456,66 @@ test("revoking a person's Membership revokes all of their connected apps so re-g
     callerFor(t, reconnectedTokens.access_token).query(api.organizations.get, {}),
   ).resolves.toMatchObject({});
 });
+
+test("revoking a Membership deletes the person's refresh tokens immediately even when verification has multiple pages", async () => {
+  const t = setUp();
+  const { tokens: adaTokens } = await connectAssistant(t);
+  const adaSession = sessionCaller(t, adaTokens.access_token);
+
+  const bea = { email: "bea@example.com", password: "correct-horse-battery", name: "Bea" };
+
+  await t.action(internal.setup.createAdmin, bea);
+
+  const beaCookie = await signIn(t, bea);
+  const clientId = await registerClient(t);
+
+  const oldTokens = await exchangeCode(
+    t,
+    clientId,
+    await authorizationCode(t, beaCookie, clientId),
+  );
+
+  const beaMembership = await t.run(async (ctx) => {
+    const now = Date.now();
+
+    await Promise.all(
+      Array.from({ length: 260 }, (_, index) =>
+        ctx.runMutation(components.betterAuth.adapter.create, {
+          input: {
+            model: "verification",
+            data: {
+              identifier: `noise-${index}`,
+              value: `value-${index}`,
+              expiresAt: now + 60_000,
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+        }),
+      ),
+    );
+
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_subject", (q) => q.eq("subject", claimsOf(oldTokens.access_token).sub))
+      .unique();
+
+    if (!user) throw new Error("Expected Bea user");
+
+    const membership = await ctx.db
+      .query("memberships")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .unique();
+
+    if (!membership) throw new Error("Expected Bea membership");
+
+    return { userId: user._id, membershipId: membership._id };
+  });
+
+  await adaSession.mutation(api.memberships.revoke, { membershipId: beaMembership.membershipId });
+  await adaSession.mutation(api.memberships.grant, { userId: beaMembership.userId, role: "admin" });
+
+  await exchangeCode(t, clientId, await authorizationCode(t, beaCookie, clientId));
+
+  expect((await refreshTokens(t, clientId, oldTokens.refresh_token)).status).toBe(400);
+});

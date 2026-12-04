@@ -98,7 +98,7 @@ const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
   },
   import_registrations: {
     readOnlyHint: false,
-    destructiveHint: false,
+    destructiveHint: true,
     idempotentHint: false,
     openWorldHint: true,
   },
@@ -152,7 +152,7 @@ const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
   },
   send_campaign: {
     readOnlyHint: false,
-    destructiveHint: false,
+    destructiveHint: true,
     idempotentHint: false,
     openWorldHint: true,
   },
@@ -201,7 +201,7 @@ const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
   update_participant_field: {
     readOnlyHint: false,
     destructiveHint: false,
-    idempotentHint: false,
+    idempotentHint: true,
     openWorldHint: false,
   },
   update_registration: {

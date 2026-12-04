@@ -132,7 +132,7 @@ const grantRecordTable = v.union(
 
 const grantSweep = v.object({
   userId: v.string(),
-  clientId: v.string(),
+  clientId: v.optional(v.string()),
   table: grantRecordTable,
   cursor: v.union(v.string(), v.null()),
   startedAt: v.number(),
@@ -193,7 +193,9 @@ async function sweepRefreshTokens(ctx: MutationCtx, sweep: GrantSweep) {
 
   await Promise.all(
     page.page.flatMap((row) =>
-      row.clientId === sweep.clientId ? [ctx.db.delete("oauthRefreshToken", row._id)] : [],
+      sweep.clientId === undefined || row.clientId === sweep.clientId
+        ? [ctx.db.delete("oauthRefreshToken", row._id)]
+        : [],
     ),
   );
 
@@ -208,7 +210,9 @@ async function sweepAccessTokens(ctx: MutationCtx, sweep: GrantSweep) {
 
   await Promise.all(
     page.page.flatMap((row) =>
-      row.clientId === sweep.clientId ? [ctx.db.delete("oauthAccessToken", row._id)] : [],
+      sweep.clientId === undefined || row.clientId === sweep.clientId
+        ? [ctx.db.delete("oauthAccessToken", row._id)]
+        : [],
     ),
   );
 
@@ -220,7 +224,9 @@ function sweepGrantPage(ctx: MutationCtx, sweep: GrantSweep) {
     return sweepPendingCodes(
       ctx,
       sweep,
-      (owner) => owner.userId === sweep.userId && owner.clientId === sweep.clientId,
+      (owner) =>
+        owner.userId === sweep.userId &&
+        (sweep.clientId === undefined || owner.clientId === sweep.clientId),
     );
   }
 
@@ -284,6 +290,44 @@ export const revokeGrant = mutation({
     });
 
     return consents.length > 0;
+  },
+});
+
+async function deleteUserConsentBatch(ctx: MutationCtx, userId: string) {
+  const consents = await ctx.db
+    .query("oauthConsent")
+    .withIndex("userId", (q) => q.eq("userId", userId))
+    .take(DELETE_BATCH);
+
+  await Promise.all(consents.map((row) => ctx.db.delete("oauthConsent", row._id)));
+
+  if (consents.length === DELETE_BATCH) {
+    await ctx.scheduler.runAfter(0, internal.oauthGrants.continueRevokingUserConsents, { userId });
+  }
+
+  return null;
+}
+
+export const continueRevokingUserConsents = internalMutation({
+  args: { userId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { userId }) => await deleteUserConsentBatch(ctx, userId),
+});
+
+export const revokeUserGrants = mutation({
+  args: { userId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { userId }) => {
+    await deleteUserConsentBatch(ctx, userId);
+
+    await sweepGrantRecords(ctx, {
+      userId,
+      table: "verification",
+      cursor: null,
+      startedAt: Date.now(),
+    });
+
+    return null;
   },
 });
 

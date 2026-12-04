@@ -751,7 +751,7 @@ const updateParticipantFieldTool = defineMcpTool({
     "Update a Participant Field's label, type, required flag, filledBy, or options. When updating options, pass optionsRevision from list_participant_fields and keep existing option ids to preserve stored answers.",
   scope: "manage",
   permission: "participants:manage",
-  annotations: WRITE_CREATE_ANNOTATIONS,
+  annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
     fieldId: z.string().min(1).describe("The Participant Field id."),
     label: optionalStringInput("Updated field label."),
@@ -894,7 +894,7 @@ const importRegistrationsTool = defineMcpTool({
     "Import up to 50 Registrations for an Event (upserts by email when a single Registration matches). Optionally sends confirmation emails to newly created Registrations (defaults to false). Skips the Allowlist.",
   scope: "manage",
   permission: "participants:manage",
-  annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
+  annotations: WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
     rows: z
@@ -1387,7 +1387,7 @@ const sendCampaignTool = defineMcpTool({
     "Send an email Campaign to all Participants of a published Event now, or schedule it for a future Unix epoch ms timestamp (within 1 year). Draft Events cannot send Campaigns.",
   scope: "manage",
   permission: "campaigns:manage",
-  annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
+  annotations: WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The published Event id."),
     subject: z.string().min(1).describe("Email subject line."),

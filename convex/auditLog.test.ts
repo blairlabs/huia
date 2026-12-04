@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import { expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
+import { registerBetterAuth } from "@/convex/test/betterAuth";
 import {
   insertAdmin,
   insertEvent,
@@ -12,10 +13,13 @@ import {
 } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+const authModules = import.meta.glob("./betterAuth/**/*.ts");
 const paginationOpts = { numItems: 20, cursor: null };
 
 async function auditFixture() {
   const app = convexTest(schema, modules);
+
+  registerBetterAuth(app, authModules);
 
   const fixture = await app.run(async (ctx) => {
     const org = await insertOrganization(ctx);

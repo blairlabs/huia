@@ -332,6 +332,7 @@ export const updateTimeZone = zMemberMutation({
 
 export const setAllowAiAssistants = memberMutation({
   permission: "org:manage",
+  sessionOnly: true,
   audit: { action: "Changed AI assistant access", table: "organizations" },
   args: { allowed: v.boolean() },
   returns: v.null(),

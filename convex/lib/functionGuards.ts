@@ -26,8 +26,10 @@ export type SubmissionCodeVerification =
   | ({ kind: "verified" } & VerifiedSubmissionContext)
   | VerificationCodeRejected;
 
+const callerAccessValidator = v.union(mcpScopeValidator, v.literal("session-only"));
+
 export const requireMemberActionContext = internalQuery({
-  args: { permission: permissionValidator, access: mcpScopeValidator },
+  args: { permission: permissionValidator, access: callerAccessValidator },
   handler: async (ctx, { permission, access }): Promise<MemberActionContext> =>
     await requireMemberActionContextData(ctx, permission, access),
 });

@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { components } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import type { MembershipRole } from "@/shared/permissions";
@@ -147,6 +148,14 @@ export async function revokeMembership(
   }
 
   await ctx.db.patch("memberships", membership._id, { status: "inactive", updatedAt: Date.now() });
+
+  const user = await ctx.db.get("users", membership.userId);
+
+  if (user) {
+    await ctx.runMutation(components.betterAuth.oauthGrants.revokeUserGrants, {
+      userId: user.subject,
+    });
+  }
 
   return transition;
 }

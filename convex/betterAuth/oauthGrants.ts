@@ -20,6 +20,7 @@ const grantClientValidator = v.object({
   name: v.string(),
   uri: v.union(v.string(), v.null()),
   verifiedHost: v.union(v.string(), v.null()),
+  iconUrl: v.union(v.string(), v.null()),
 });
 
 const grantValidator = v.object({
@@ -38,6 +39,20 @@ function urlClientHost(clientId: string): string | null {
   }
 }
 
+function httpsIconUrl(icon: string | null | undefined): string | null {
+  const trimmed = icon?.trim();
+
+  if (!trimmed) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+
+    return parsed.protocol === "https:" && parsed.hostname.length > 0 ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
 function describeClient(client: Doc<"oauthClient">) {
   const verifiedHost = client.clientDiscoveryId ? urlClientHost(client.clientId) : null;
 
@@ -46,6 +61,7 @@ function describeClient(client: Doc<"oauthClient">) {
     name: client.name?.trim() || verifiedHost || "Unnamed app",
     uri: client.uri ?? null,
     verifiedHost,
+    iconUrl: verifiedHost ? httpsIconUrl(client.icon) : null,
   };
 }
 

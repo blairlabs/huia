@@ -6,6 +6,7 @@ import { useConvexAuth } from "convex/react";
 import { ArrowLeftRightIcon, CalendarIcon, CheckIcon, ShieldCheckIcon } from "lucide-react";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
+import { AssistantAvatar } from "@/components/assistant-avatar";
 import { Brand } from "@/components/brand";
 import { IconText } from "@/components/icon-text";
 import { Container, Row, Stack } from "@/components/layout";
@@ -20,7 +21,6 @@ import type { ConsentRequest } from "@/features/auth/consent-request";
 import { authClient } from "@/lib/auth-client";
 import { currentUserQuery } from "@/lib/convex-queries";
 import type { McpScope } from "@/shared/mcp";
-import { membershipRoleLabel } from "@/shared/permissions";
 
 const SCOPE_DESCRIPTIONS: Record<McpScope, { label: string; detail: string }> = {
   read: {
@@ -53,33 +53,30 @@ function effectiveScopes(scopes: readonly McpScope[]): readonly McpScope[] {
   return [];
 }
 
-function appMonogram(name: string): string {
-  const first = name.trim().charAt(0).toUpperCase();
-
-  return first || "?";
-}
-
 function resolveTargetName(orgName: string | undefined): string {
   const trimmed = orgName?.trim();
 
   return trimmed && trimmed !== "Organisation" ? trimmed : "Huia";
 }
 
-function signedInSummary(
-  user: { name?: string; email?: string } | null,
-  roleLabel: string,
-): string {
+function signedInSummary(user: { name?: string; email?: string } | null): string | null {
   const identity = user?.name?.trim() || user?.email || null;
 
-  return identity ? `Signed in as ${identity} · ${roleLabel}` : `Role · ${roleLabel}`;
+  return identity ? `Signed in as ${identity}` : null;
 }
 
-function ConsentMarks({ appName, orgIconUrl }: { appName: string; orgIconUrl: string | null }) {
+function ConsentMarks({
+  appName,
+  appIconUrl,
+  orgIconUrl,
+}: {
+  appName: string;
+  appIconUrl: string | null;
+  orgIconUrl: string | null;
+}) {
   return (
     <Row gap={3} aria-hidden="true" className="justify-center">
-      <span className="flex size-11 items-center justify-center rounded-xl border bg-muted/60 text-base font-semibold tracking-tight text-foreground shadow-xs/5">
-        {appMonogram(appName)}
-      </span>
+      <AssistantAvatar name={appName} iconUrl={appIconUrl} size="md" />
       <Row gap={1} className="text-muted-foreground">
         <span className="h-px w-5 border-t border-dashed border-muted-foreground/32" />
         <span className="flex size-6 items-center justify-center rounded-full border bg-background">
@@ -104,25 +101,29 @@ function ConsentMarks({ appName, orgIconUrl }: { appName: string; orgIconUrl: st
 
 function ConsentHeader({
   appName,
+  appIconUrl,
   targetName,
   orgIconUrl,
   summary,
 }: {
   appName: string;
+  appIconUrl: string | null;
   targetName: string;
   orgIconUrl: string | null;
-  summary: string;
+  summary: string | null;
 }) {
   return (
     <Stack gap={4} className="items-center text-center wrap-anywhere">
-      <ConsentMarks appName={appName} orgIconUrl={orgIconUrl} />
+      <ConsentMarks appName={appName} appIconUrl={appIconUrl} orgIconUrl={orgIconUrl} />
       <Stack gap={1} className="w-full">
         <Text variant="heading" as="h1" className="font-normal text-balance">
           <span className="font-semibold">{appName}</span> wants to access {targetName}
         </Text>
-        <Text variant="muted" className="text-balance">
-          {summary}
-        </Text>
+        {summary ? (
+          <Text variant="muted" className="text-balance">
+            {summary}
+          </Text>
+        ) : null}
       </Stack>
     </Stack>
   );
@@ -311,9 +312,8 @@ function ConsentPrompt({ request }: { request: ConsentRequest }) {
   }
 
   const isMember = access.kind === "member";
-  const roleLabel = isMember ? membershipRoleLabel(access.role) : "No access";
   const targetName = resolveTargetName(publicPage?.org.name);
-  const summary = signedInSummary(user, roleLabel);
+  const summary = signedInSummary(user);
 
   async function answer(accept: boolean) {
     setPending(accept ? "allow" : "deny");
@@ -336,6 +336,7 @@ function ConsentPrompt({ request }: { request: ConsentRequest }) {
         <CardPanel className="flex flex-col gap-6 sm:p-7">
           <ConsentHeader
             appName={client.name}
+            appIconUrl={client.iconUrl}
             targetName={targetName}
             orgIconUrl={publicPage?.org.iconUrl ?? null}
             summary={summary}
@@ -376,7 +377,7 @@ function ConsentPrompt({ request }: { request: ConsentRequest }) {
       </Card>
 
       <Text variant="caption" className="text-center text-balance">
-        Revoke any time under Connected apps on your account.
+        Revoke any time under connected apps on your account.
       </Text>
     </ConsentFrame>
   );

@@ -181,7 +181,7 @@ function ConsentPermissions({
   if (scopes.length === 0 && !isMember) return null;
 
   return (
-    <Stack gap={3} className="rounded-xl bg-muted/60 px-4 py-3.5 text-sm wrap-anywhere">
+    <Stack gap={3} className="rounded-xl bg-muted/60 px-4 py-3.5 text-sm text-pretty wrap-anywhere">
       {scopes.length > 0 ? (
         <ul className="flex flex-col gap-2.5">
           {scopes.map((scope) => (

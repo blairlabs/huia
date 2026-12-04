@@ -1,22 +1,8 @@
-import { Stack } from "@/components/layout";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { z } from "zod";
-import { useAppForm } from "@/components/forms/form";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { FormDialog } from "@/components/form-dialog";
+import { useAppFormContext } from "@/components/forms/form";
 import type { Input } from "@/components/ui/input";
-import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
-import { toastError } from "@/lib/toast";
 
 type SingleFieldInputProps = Omit<
   React.ComponentProps<typeof Input>,
@@ -43,6 +29,22 @@ type SingleFieldDialogProps = SingleFieldDialogBaseProps &
     | { trigger?: undefined; open: boolean; onOpenChange: (open: boolean) => void }
   );
 
+function SingleFieldDialogInput({
+  fieldId,
+  fieldLabel,
+  inputProps,
+}: Pick<SingleFieldDialogBaseProps, "fieldId" | "fieldLabel" | "inputProps">) {
+  const form = useAppFormContext({ defaultValues: { value: "" } });
+
+  return (
+    <form.AppField name="value">
+      {(field) => (
+        <field.TextField id={fieldId} label={fieldLabel} required autoFocus {...inputProps} />
+      )}
+    </form.AppField>
+  );
+}
+
 export function SingleFieldDialog(props: SingleFieldDialogProps) {
   const {
     trigger,
@@ -59,65 +61,24 @@ export function SingleFieldDialog(props: SingleFieldDialogProps) {
     onSubmit,
   } = props;
 
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
-  const isControlled = props.trigger === undefined;
-  const open = isControlled ? props.open : uncontrolledOpen;
-  const setOpen = isControlled ? props.onOpenChange : setUncontrolledOpen;
-  const singleFieldSchema = z.object({ value: schema });
-
-  const form = useAppForm({
-    defaultValues: { value: initialValue },
-    validators: { onSubmit: singleFieldSchema },
-    onSubmit: async ({ value }) => {
-      try {
-        await onSubmit(singleFieldSchema.parse(value).value);
-        setOpen(false);
-      } catch (err) {
-        toastError(err, errorMessage);
-      }
-    },
-  });
-
-  useResetFormOnOpen(open, form, { value: initialValue });
+  const [localOpen, setLocalOpen] = useState(false);
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      {trigger ? <DialogTrigger render={trigger} /> : null}
-      <DialogPopup>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description ? <DialogDescription>{description}</DialogDescription> : null}
-        </DialogHeader>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void form.handleSubmit();
-          }}
-          className="contents"
-        >
-          <form.AppForm>
-            <DialogPanel render={<Stack />}>
-              <form.AppField name="value">
-                {(field) => (
-                  <field.TextField
-                    id={fieldId}
-                    label={fieldLabel}
-                    required
-                    autoFocus
-                    {...inputProps}
-                  />
-                )}
-              </form.AppField>
-            </DialogPanel>
-            <DialogFooter>
-              <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-              <form.SubmitButton pendingLabel={pendingLabel} requireNonEmpty={["value"]}>
-                {submitLabel}
-              </form.SubmitButton>
-            </DialogFooter>
-          </form.AppForm>
-        </form>
-      </DialogPopup>
-    </Dialog>
+    <FormDialog
+      open={props.open ?? localOpen}
+      onOpenChange={props.onOpenChange ?? setLocalOpen}
+      trigger={trigger}
+      title={title}
+      description={description}
+      submitLabel={submitLabel}
+      pendingLabel={pendingLabel}
+      errorLabel={errorMessage}
+      requireNonEmpty={["value"]}
+      defaultValues={{ value: initialValue }}
+      validators={{ onSubmit: z.object({ value: schema }) }}
+      onSubmit={({ value }) => onSubmit(schema.parse(value.value))}
+    >
+      <SingleFieldDialogInput fieldId={fieldId} fieldLabel={fieldLabel} inputProps={inputProps} />
+    </FormDialog>
   );
 }

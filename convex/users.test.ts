@@ -254,6 +254,7 @@ describe("on a local deployment", () => {
 
   it("nobody new is auto-granted while an active admin remains", async () => {
     const t = convexTest(schema, modules);
+    registerBetterAuth(t, authModules);
 
     await signIn(t, "first-person");
     await signIn(t, "second-person");

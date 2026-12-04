@@ -50,6 +50,7 @@ import {
   type PushoverMessage,
 } from "@/shared/notification-pushover";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
+import { registerBetterAuth } from "@/convex/test/betterAuth";
 import schema from "@/convex/schema";
 import {
   insertAdmin,
@@ -1386,6 +1387,7 @@ test("refunds notify once and failed refunds are distinguishable", async () => {
 test("granting and revoking access notifies", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
+  registerBetterAuth(t, import.meta.glob("../betterAuth/**/*.ts"));
   const { orgId, identity } = await seedEvent(t);
   const requests = captureRequests();
 

@@ -3,7 +3,7 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { api, components } from "@/convex/_generated/api";
+import { api, components, internal } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
 import { insertOrganization, type TestConvexApp } from "@/convex/test/huiaFixtures";
@@ -25,6 +25,7 @@ import {
   reauthorizationCode,
   refreshTokens,
   registerClient,
+  signIn,
   signInAdmin,
   tokenResponse,
 } from "@/convex/test/mcpOAuth";
@@ -369,4 +370,152 @@ test("a mistyped registration switch fails loudly instead of leaving registratio
   await expect(
     t.fetch(`/api/auth/oauth2/authorize?${authorizeQuery("x", "read")}`),
   ).rejects.toThrow('Set MCP_DCR to "on" or "off"');
+});
+
+test("revoking a person's Membership revokes all of their connected apps so re-granting Access requires reconnecting", async () => {
+  const t = setUp();
+  const { caller: adaCaller, tokens: adaTokens } = await connectAssistant(t);
+  const adaSession = sessionCaller(t, adaTokens.access_token);
+
+  const bea = { email: "bea@example.com", password: "correct-horse-battery", name: "Bea" };
+
+  await t.action(internal.setup.createAdmin, bea);
+
+  const beaCookie = await signIn(t, bea);
+  const firstClientId = await registerClient(t);
+  const secondClientId = await registerClient(t);
+
+  const firstTokens = await exchangeCode(
+    t,
+    firstClientId,
+    await authorizationCode(t, beaCookie, firstClientId),
+  );
+
+  const secondTokens = await exchangeCode(
+    t,
+    secondClientId,
+    await authorizationCode(t, beaCookie, secondClientId),
+  );
+
+  const pendingCode = await reauthorizationCode(t, beaCookie, firstClientId);
+  const beaFirstCaller = callerFor(t, firstTokens.access_token);
+  const beaSecondCaller = callerFor(t, secondTokens.access_token);
+  const beaSession = sessionCaller(t, firstTokens.access_token);
+
+  await expect(beaSession.query(api.oauthGrants.listMine, {})).resolves.toHaveLength(2);
+  await expect(beaFirstCaller.query(api.organizations.get, {})).resolves.toMatchObject({});
+
+  const beaMembership = await t.run(async (ctx) => {
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_subject", (q) => q.eq("subject", claimsOf(firstTokens.access_token).sub))
+      .unique();
+
+    if (!user) throw new Error("Expected Bea user");
+
+    const membership = await ctx.db
+      .query("memberships")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .unique();
+
+    if (!membership) throw new Error("Expected Bea membership");
+
+    return { userId: user._id, membershipId: membership._id };
+  });
+
+  await adaSession.mutation(api.memberships.revoke, { membershipId: beaMembership.membershipId });
+  await adaSession.mutation(api.memberships.grant, { userId: beaMembership.userId, role: "admin" });
+
+  await expect(beaSession.query(api.oauthGrants.listMine, {})).resolves.toEqual([]);
+  await expect(beaFirstCaller.query(api.organizations.get, {})).rejects.toThrow(
+    "access was revoked",
+  );
+  await expect(beaSecondCaller.query(api.organizations.get, {})).rejects.toThrow(
+    "access was revoked",
+  );
+  expect((await refreshTokens(t, firstClientId, firstTokens.refresh_token)).status).toBe(400);
+  expect((await refreshTokens(t, secondClientId, secondTokens.refresh_token)).status).toBe(400);
+
+  const staleExchange = await t.fetch("/api/auth/oauth2/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: codeExchangeBody(firstClientId, pendingCode),
+  });
+
+  expect(staleExchange.status).toBe(400);
+
+  await expect(adaCaller.query(api.organizations.get, {})).resolves.toMatchObject({});
+
+  const reconnectedTokens = await exchangeCode(
+    t,
+    firstClientId,
+    await authorizationCode(t, beaCookie, firstClientId, "read offline_access"),
+  );
+
+  await expect(
+    callerFor(t, reconnectedTokens.access_token).query(api.organizations.get, {}),
+  ).resolves.toMatchObject({});
+});
+
+test("revoking a Membership deletes the person's refresh tokens immediately even when verification has multiple pages", async () => {
+  const t = setUp();
+  const { tokens: adaTokens } = await connectAssistant(t);
+  const adaSession = sessionCaller(t, adaTokens.access_token);
+
+  const bea = { email: "bea@example.com", password: "correct-horse-battery", name: "Bea" };
+
+  await t.action(internal.setup.createAdmin, bea);
+
+  const beaCookie = await signIn(t, bea);
+  const clientId = await registerClient(t);
+
+  const oldTokens = await exchangeCode(
+    t,
+    clientId,
+    await authorizationCode(t, beaCookie, clientId),
+  );
+
+  const beaMembership = await t.run(async (ctx) => {
+    const now = Date.now();
+
+    await Promise.all(
+      Array.from({ length: 260 }, (_, index) =>
+        ctx.runMutation(components.betterAuth.adapter.create, {
+          input: {
+            model: "verification",
+            data: {
+              identifier: `noise-${index}`,
+              value: `value-${index}`,
+              expiresAt: now + 60_000,
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+        }),
+      ),
+    );
+
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_subject", (q) => q.eq("subject", claimsOf(oldTokens.access_token).sub))
+      .unique();
+
+    if (!user) throw new Error("Expected Bea user");
+
+    const membership = await ctx.db
+      .query("memberships")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .unique();
+
+    if (!membership) throw new Error("Expected Bea membership");
+
+    return { userId: user._id, membershipId: membership._id };
+  });
+
+  await adaSession.mutation(api.memberships.revoke, { membershipId: beaMembership.membershipId });
+  await adaSession.mutation(api.memberships.grant, { userId: beaMembership.userId, role: "admin" });
+
+  await exchangeCode(t, clientId, await authorizationCode(t, beaCookie, clientId));
+
+  expect((await refreshTokens(t, clientId, oldTokens.refresh_token)).status).toBe(400);
 });

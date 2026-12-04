@@ -30,6 +30,15 @@ const mcpTokenClaims = z.object({
 
 export type CallerVia = { kind: "mcp"; clientName: string };
 
+export type CallerAccess = McpScope | "session-only";
+
+export const MCP_SESSION_ONLY_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
+  "access:manage",
+  "allowlist:manage",
+  "notifications:manage",
+  "badges:manage",
+]);
+
 type Caller = {
   identity: UserIdentity;
   via: CallerVia | undefined;
@@ -78,12 +87,17 @@ async function requireMcpGrant(
   };
 }
 
-async function readCaller(ctx: QueryCtx | MutationCtx, access: McpScope): Promise<Caller | null> {
+async function readCaller(
+  ctx: QueryCtx | MutationCtx,
+  access: CallerAccess,
+): Promise<Caller | null> {
   const identity = await ctx.auth.getUserIdentity();
 
   if (!identity) return null;
 
   if (!isMcpIdentity(identity)) return { identity, via: undefined, mcpScopes: undefined };
+
+  if (access === "session-only") throw new ConvexError(MCP_SESSION_ONLY_MESSAGE);
 
   const grant = await requireMcpGrant(ctx, identity, access);
 
@@ -118,25 +132,6 @@ export async function requireIdentity(
   if (!caller) throw new ConvexError("Not authenticated");
 
   return caller.identity;
-}
-
-export async function requireCallingUser(
-  ctx: QueryCtx | MutationCtx,
-  access: McpScope,
-): Promise<{ user: Doc<"users">; via: CallerVia | undefined }> {
-  const caller = await readCaller(ctx, access);
-  const user = caller ? await findUserBySubject(ctx, caller.identity.subject) : null;
-
-  if (!caller || !user) throw new ConvexError("Not authenticated");
-
-  return { user, via: caller.via };
-}
-
-export async function requireUser(
-  ctx: QueryCtx | MutationCtx,
-  access: McpScope,
-): Promise<Doc<"users">> {
-  return (await requireCallingUser(ctx, access)).user;
 }
 
 export async function requireSessionUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"users">> {
@@ -230,10 +225,14 @@ export function withMemberCapabilities(base: MemberActionContext): MemberContext
 export async function requireMemberActionContextData(
   ctx: QueryCtx | MutationCtx,
   permission: Permission,
-  access: McpScope,
+  access: CallerAccess,
 ): Promise<MemberActionContext> {
+  const effectiveAccess: CallerAccess = MCP_SESSION_ONLY_PERMISSIONS.has(permission)
+    ? "session-only"
+    : access;
+
   const org = await requireOrganization(ctx);
-  const caller = await readCaller(ctx, access);
+  const caller = await readCaller(ctx, effectiveAccess);
   const user = caller ? await findUserBySubject(ctx, caller.identity.subject) : null;
 
   if (!caller || !user) throw new ConvexError("You do not have access to this organisation");
@@ -259,7 +258,7 @@ export async function requireMemberActionContextData(
 export async function requireMemberContext(
   ctx: QueryCtx | MutationCtx,
   permission: Permission,
-  access: McpScope,
+  access: CallerAccess,
 ): Promise<MemberContext> {
   return withMemberCapabilities(await requireMemberActionContextData(ctx, permission, access));
 }

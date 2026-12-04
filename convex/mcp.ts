@@ -5,6 +5,7 @@ import { eventImageUrl } from "@/convex/lib/eventImages";
 import { getEventWithMembership } from "@/convex/lib/events";
 import { memberQuery, publicQuery } from "@/convex/lib/functions";
 import { ticketForRegistration } from "@/convex/lib/registrations";
+import { fieldAnswerLock } from "@/convex/participantFields";
 import { paymentRow } from "@/convex/payments";
 import { deriveWaitlistNotificationState } from "@/convex/waitlist";
 import { aiAssistantsAllowed, MCP_SCOPES } from "@/shared/mcp";
@@ -272,6 +273,48 @@ export const getCampaign = memberQuery({
       problemCountCapped: detail.problemCountCapped,
       createdAt: detail.campaign._creationTime,
       updatedAt: detail.campaign.updatedAt,
+    };
+  },
+});
+
+export const getParticipantField = memberQuery({
+  permission: "participants:read",
+  args: { id: v.string() },
+  handler: async (ctx, { id }) => {
+    const fieldId = ctx.db.normalizeId("participantFields", id);
+
+    if (!fieldId) return null;
+
+    const field = await ctx.db.get("participantFields", fieldId);
+
+    if (!field) return null;
+
+    const event = await getEventWithMembership(ctx, field.eventId);
+
+    if (!event) return null;
+
+    const hasAnswers = await fieldAnswerLock(ctx, field.eventId);
+
+    return {
+      id: field._id,
+      eventId: field.eventId,
+      key: field.key,
+      label: field.label,
+      type: field.type,
+      filledBy: field.filledBy ?? "participant",
+      required: field.required,
+      options: (field.options ?? []).map((option) => ({
+        id: option.id,
+        label: option.label,
+        removedAt: option.removedAt ?? null,
+      })),
+      order: field.order,
+      answerCount: field.answerCount,
+      hasAnswers: hasAnswers(field),
+      optionsRevision: field.optionsRevision,
+      archivedAt: field.archivedAt ?? null,
+      createdAt: field._creationTime,
+      updatedAt: field.updatedAt,
     };
   },
 });

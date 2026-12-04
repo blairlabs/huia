@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { McpCallerContext, McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import { buildMcpServerInstructions } from "@/features/mcp/mcp-instructions";
 import { buildReadMcpTools } from "@/features/mcp/mcp-read-tools";
+import { buildWriteMcpTools } from "@/features/mcp/mcp-write-tools";
 import {
   registerAllowedMcpTools,
   type AnyMcpToolDefinition,
@@ -19,7 +20,7 @@ export function allHuiaMcpTools(
   caller: McpCallerContext,
   extraTools: readonly AnyMcpToolDefinition[] = [],
 ): AnyMcpToolDefinition[] {
-  return [...buildReadMcpTools(caller), ...extraTools];
+  return [...buildReadMcpTools(caller), ...buildWriteMcpTools(), ...extraTools];
 }
 
 export function createHuiaMcpServer(

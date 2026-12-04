@@ -58,7 +58,7 @@ function fieldHasStoredAnswers(field: Doc<"participantFields">): boolean {
 
 const PENDING_CHECKOUT_SCAN_LIMIT = 100;
 
-async function fieldAnswerLock(ctx: QueryCtx, eventId: Id<"events">) {
+export async function fieldAnswerLock(ctx: QueryCtx, eventId: Id<"events">) {
   const pending = await ctx.db
     .query("checkoutSessions")
     .withIndex("by_event_and_status", (q) => q.eq("eventId", eventId).eq("status", "pending"))

@@ -20,6 +20,8 @@ export const PLACE_LABEL_MAX_CHARS = 200;
 
 export const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
+export const ICON_MAX_BYTES = 512 * 1024;
+
 export const LOGO_MAX_BYTES = 4 * 1024 * 1024;
 
 export const SPONSOR_LOGO_MAX_BYTES = 4 * 1024 * 1024;

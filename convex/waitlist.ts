@@ -490,19 +490,22 @@ export const update = zMemberMutation({
   audit: { action: "Edited waitlist entry", table: "waitlistEntries" },
   args: z.object({
     entryId: zid("waitlistEntries"),
-    name: personNameSchema,
-    email: personEmailSchema,
+    name: personNameSchema.optional(),
+    email: personEmailSchema.optional(),
   }),
   handler: async (ctx, { entryId, ...person }) => {
     const { entry, event } = await requireOrganiserForEntry(ctx, entryId);
-    await ensureEmailAvailable(ctx, entry.eventId, person.email, entryId);
+    const name = person.name ?? entry.name;
+    const email = person.email ?? entry.email;
+
+    await ensureEmailAvailable(ctx, entry.eventId, email, entryId);
     const now = Date.now();
-    const emailChanged = person.email !== entry.email;
+    const emailChanged = email !== entry.email;
 
     await ctx.db.patch("waitlistEntries", entryId, {
-      name: person.name,
-      email: person.email,
-      ...personIndexFields(person.name, person.email),
+      name,
+      email,
+      ...personIndexFields(name, email),
       updatedAt: now,
     });
 

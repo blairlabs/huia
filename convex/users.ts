@@ -22,7 +22,7 @@ const avatarUploads = new RateLimiter(components.rateLimiter, {
 
 export const current = publicQuery({
   args: {},
-  handler: async (ctx) => await getCurrentUser(ctx),
+  handler: async (ctx) => await getCurrentUser(ctx, "read"),
 });
 
 export const ensureCurrent = authenticatedMutation({

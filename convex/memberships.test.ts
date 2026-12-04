@@ -4,6 +4,7 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
+import { registerBetterAuth } from "@/convex/test/betterAuth";
 import { insertAdmin, insertHelper, insertOrganization } from "@/convex/test/huiaFixtures";
 import {
   deriveMembershipState,
@@ -13,6 +14,7 @@ import {
 import type { MembershipRole } from "@/shared/permissions";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+const authModules = import.meta.glob("./betterAuth/**/*.ts");
 
 function membershipRecord(status: MembershipState, role: MembershipRole) {
   return { status, role };
@@ -20,6 +22,8 @@ function membershipRecord(status: MembershipState, role: MembershipRole) {
 
 async function setUpMemberships() {
   const t = convexTest(schema, modules);
+
+  registerBetterAuth(t, authModules);
 
   const seeded = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);

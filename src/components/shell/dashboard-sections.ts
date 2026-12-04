@@ -10,12 +10,18 @@ import {
   PrinterIcon,
   ReceiptIcon,
   SettingsIcon,
+  SparklesIcon,
   UserIcon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react";
 import type { NavItem } from "@/components/shell/nav-types";
+import { aiAssistantsAllowed } from "@/shared/mcp";
 import type { Permission } from "@/shared/permissions";
+
+export type SectionOrg = {
+  readonly allowAiAssistants?: boolean;
+};
 
 export type DashboardPage = {
   readonly segment: string;
@@ -28,6 +34,7 @@ export type DashboardSection = {
   readonly label: string;
   readonly icon: LucideIcon;
   readonly permission?: Permission;
+  readonly visible?: (org: SectionOrg | null, can: (permission: Permission) => boolean) => boolean;
   readonly exact?: boolean;
   readonly nested?: boolean;
   readonly pages?: readonly DashboardPage[];
@@ -83,6 +90,12 @@ export const SETTINGS_SECTIONS: readonly DashboardSection[] = [
     permission: "notifications:manage",
   },
   { segment: "audit-log", label: "Audit log", icon: HistoryIcon, permission: "audit-log:read" },
+  {
+    segment: "ai-assistants",
+    label: "AI assistants",
+    icon: SparklesIcon,
+    visible: (org, can) => (org !== null && aiAssistantsAllowed(org)) || can("org:manage"),
+  },
   { segment: "account", label: "Account", icon: UserIcon },
 ];
 
@@ -170,13 +183,28 @@ export function settingsPageLabel(segment: string): string | undefined {
   );
 }
 
+export function isSectionVisible(
+  section: DashboardSection,
+  can: (permission: Permission) => boolean,
+  org?: SectionOrg | null,
+): boolean {
+  if (section.permission !== undefined && !can(section.permission)) return false;
+
+  if (section.visible === undefined) return true;
+
+  return org !== undefined && section.visible(org, can);
+}
+
 export function visibleNavItems(
   sections: readonly DashboardSection[],
   parentPath: string,
   can: (permission: Permission) => boolean,
+  org?: SectionOrg | null,
 ): NavItem[] {
+  if (org === undefined && sections.some((section) => section.visible !== undefined)) return [];
+
   return sections.flatMap((section) => {
-    if (section.permission !== undefined && !can(section.permission)) return [];
+    if (!isSectionVisible(section, can, org)) return [];
 
     const to = joinPath(parentPath, section.segment);
 

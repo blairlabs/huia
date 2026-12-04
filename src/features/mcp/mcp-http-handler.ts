@@ -1,0 +1,403 @@
+import { createMcpProtectedRequestHandler } from "@better-auth/mcp";
+import {
+  createMcpHandler,
+  isJsonContentType,
+  isLegacyRequest,
+  readRequestBody,
+  WebStandardStreamableHTTPServerTransport,
+  type JSONValue,
+  type McpRequestContext,
+} from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { api } from "@/convex/_generated/api";
+import {
+  createHttpMcpConvexCaller,
+  type McpCallerContext,
+  type McpConvexCaller,
+} from "@/features/mcp/mcp-convex-client";
+import {
+  createMcpTokenBucketRateLimiter,
+  type McpRateLimiter,
+} from "@/features/mcp/mcp-rate-limit";
+import {
+  allHuiaMcpTools,
+  createHuiaMcpServer,
+  extractRequestedToolNames,
+  findMissingScopeForToolCalls,
+} from "@/features/mcp/mcp-server";
+import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
+import { userFacingErrorMessage } from "@/shared/convex-error";
+import {
+  MCP_ASSISTANTS_OFF_MESSAGE,
+  MCP_GRANT_REVOKED_MESSAGE,
+  MCP_SCOPE_DENIED_MESSAGES,
+  MCP_SCOPES,
+  MCP_SENDER_CONSTRAINED_MESSAGE,
+  mcpIssuerUrl,
+  mcpProtectedResourceMetadataUrl,
+  mcpResourceUrl,
+  type McpScope,
+} from "@/shared/mcp";
+
+const MAX_MCP_REQUEST_BODY_BYTES = 6 * 1024 * 1024;
+
+type VerifiedAccessToken = {
+  readonly token: string;
+  readonly subject: string;
+};
+
+type VerifyMcpRequestFactory = (
+  onVerified: (request: Request, verified: VerifiedAccessToken) => Promise<Response>,
+) => (request: Request) => Promise<Response>;
+
+export type McpHttpHandlerDependencies = {
+  readonly appUrl: string;
+  readonly isAvailable: () => Promise<boolean>;
+  readonly createVerifiedHandler: VerifyMcpRequestFactory;
+  readonly createCaller: (token: string) => McpConvexCaller;
+  readonly rateLimiter?: McpRateLimiter;
+  readonly extraTools?: readonly AnyMcpToolDefinition[];
+};
+
+type RequestDispatchContext = {
+  readonly caller: McpCallerContext;
+  readonly convex: McpConvexCaller;
+};
+
+const tokenSubjectSchema = z.object({ sub: z.string().min(1) });
+
+const jsonValueSchema: z.ZodType<JSONValue> = z.lazy(() =>
+  z.union([
+    z.string(),
+    z.number(),
+    z.boolean(),
+    z.null(),
+    z.array(jsonValueSchema),
+    z.record(z.string(), jsonValueSchema),
+  ]),
+);
+
+function jsonRpcError(
+  status: number,
+  code: number,
+  message: string,
+  headers?: HeadersInit,
+): Response {
+  const responseHeaders = new Headers(headers);
+  responseHeaders.set("content-type", "application/json");
+
+  return new Response(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      error: { code, message },
+      id: null,
+    }),
+    { status, headers: responseHeaders },
+  );
+}
+
+function bearerHeaderValue(params: readonly string[]): string {
+  return `Bearer ${params.join(", ")}`;
+}
+
+function invalidTokenResponse(appUrl: string, description: string): Response {
+  const metadataUrl = mcpProtectedResourceMetadataUrl(appUrl);
+  const scopes = MCP_SCOPES.join(" ");
+
+  return jsonRpcError(401, -32000, description, {
+    "www-authenticate": bearerHeaderValue([
+      'error="invalid_token"',
+      `error_description="${description.replaceAll('"', "'")}"`,
+      `resource_metadata="${metadataUrl}"`,
+      `scope="${scopes}"`,
+    ]),
+  });
+}
+
+function insufficientScopeResponse(appUrl: string, scope: McpScope, description: string): Response {
+  const metadataUrl = mcpProtectedResourceMetadataUrl(appUrl);
+
+  return jsonRpcError(403, -32000, description, {
+    "www-authenticate": bearerHeaderValue([
+      'error="insufficient_scope"',
+      `scope="${scope}"`,
+      `resource_metadata="${metadataUrl}"`,
+      `error_description="${description.replaceAll('"', "'")}"`,
+    ]),
+  });
+}
+
+function membershipDeniedResponse(appUrl: string, description: string): Response {
+  const metadataUrl = mcpProtectedResourceMetadataUrl(appUrl);
+
+  return jsonRpcError(403, -32000, description, {
+    "www-authenticate": bearerHeaderValue([`resource_metadata="${metadataUrl}"`]),
+  });
+}
+
+function extractBearerToken(request: Request): string {
+  const header = request.headers.get("authorization") ?? "";
+  const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
+
+  return match?.[1] ?? "";
+}
+
+function isOriginAllowed(request: Request, appUrl: string): boolean {
+  const origin = request.headers.get("origin");
+
+  if (origin === null) return true;
+
+  return origin === new URL(appUrl).origin;
+}
+
+function parseJsonBody(
+  text: string,
+): { readonly ok: true; readonly value: JSONValue } | { readonly ok: false } {
+  if (!text) return { ok: false };
+
+  try {
+    const parsed = jsonValueSchema.safeParse(JSON.parse(text));
+
+    return parsed.success ? { ok: true, value: parsed.data } : { ok: false };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export function createBetterAuthMcpVerifier(options: {
+  readonly appUrl: string;
+  readonly jwksUrl: string;
+}): VerifyMcpRequestFactory {
+  return (onVerified) =>
+    createMcpProtectedRequestHandler(
+      {
+        issuer: mcpIssuerUrl(options.appUrl),
+        audience: mcpResourceUrl(options.appUrl),
+        jwksUrl: options.jwksUrl,
+        requiredScopes: ["read"],
+        challengeScopes: [...MCP_SCOPES],
+        isScopeSatisfied: (required, granted) => granted.has("manage") || granted.has(required),
+        dpop: { signingAlgorithms: [] },
+      },
+      async (verifiedRequest, claims) => {
+        const parsed = tokenSubjectSchema.safeParse(claims);
+
+        if (!parsed.success) {
+          return invalidTokenResponse(options.appUrl, "Access token is missing subject.");
+        }
+
+        return await onVerified(verifiedRequest, {
+          token: extractBearerToken(verifiedRequest),
+          subject: parsed.data.sub,
+        });
+      },
+    );
+}
+
+export function createMcpRouteHandler(
+  deps: McpHttpHandlerDependencies,
+): (request: Request) => Promise<Response> {
+  const rateLimiter = deps.rateLimiter ?? createMcpTokenBucketRateLimiter();
+  const extraTools = deps.extraTools ?? [];
+  const dispatchContexts = new WeakMap<Request, RequestDispatchContext>();
+
+  const serverFactory = ({ requestInfo }: McpRequestContext) => {
+    const context = requestInfo ? dispatchContexts.get(requestInfo) : undefined;
+
+    if (!context) throw new Error("MCP request context was not attached");
+
+    return createHuiaMcpServer(context.caller, context.convex, extraTools);
+  };
+
+  const modernHandler = createMcpHandler(serverFactory, {
+    legacy: "reject",
+    responseMode: "json",
+    maxSubscriptions: 0,
+    maxRequestBodySize: MAX_MCP_REQUEST_BODY_BYTES,
+  });
+
+  async function serveLegacyJson(
+    request: Request,
+    context: RequestDispatchContext,
+    parsedBody: JSONValue,
+  ): Promise<Response> {
+    const server = createHuiaMcpServer(context.caller, context.convex, extraTools);
+
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+      maxRequestBodySize: MAX_MCP_REQUEST_BODY_BYTES,
+    });
+
+    await server.connect(transport);
+
+    try {
+      return await transport.handleRequest(request, { parsedBody });
+    } finally {
+      await transport.close().catch(() => {});
+      await server.close().catch(() => {});
+    }
+  }
+
+  const verifiedRequests = new WeakSet<Request>();
+
+  const verifiedHandler = deps.createVerifiedHandler(async (request, { token, subject }) => {
+    verifiedRequests.add(request);
+
+    const limit = rateLimiter.take(subject);
+
+    if (!limit.allowed) {
+      if (!(await deps.isAvailable())) return new Response(null, { status: 404 });
+
+      return jsonRpcError(429, -32000, "Too many requests. Try again later.", {
+        "retry-after": String(limit.retryAfterSeconds),
+      });
+    }
+
+    const convex = deps.createCaller(token);
+    let caller: McpCallerContext;
+
+    try {
+      caller = await convex.query(api.mcp.callerContext, {});
+    } catch (cause) {
+      const message = userFacingErrorMessage(cause, "");
+
+      if (message === MCP_ASSISTANTS_OFF_MESSAGE) {
+        return new Response(null, { status: 404 });
+      }
+
+      if (
+        message === MCP_GRANT_REVOKED_MESSAGE ||
+        message === MCP_SENDER_CONSTRAINED_MESSAGE ||
+        message === "Not authenticated"
+      ) {
+        return invalidTokenResponse(deps.appUrl, message);
+      }
+
+      if (message === MCP_SCOPE_DENIED_MESSAGES.read) {
+        return insufficientScopeResponse(deps.appUrl, "read", message);
+      }
+
+      if (message === "You do not have access to this organisation") {
+        return membershipDeniedResponse(deps.appUrl, message);
+      }
+
+      return jsonRpcError(503, -32000, "Huia is temporarily unavailable. Try again.");
+    }
+
+    if (!isJsonContentType(request.headers.get("content-type"))) {
+      return jsonRpcError(
+        415,
+        -32000,
+        "Unsupported Media Type: Content-Type must be application/json",
+      );
+    }
+
+    let rawBody: Awaited<ReturnType<typeof readRequestBody>>;
+
+    try {
+      rawBody = await readRequestBody(request, MAX_MCP_REQUEST_BODY_BYTES);
+    } catch {
+      return jsonRpcError(400, -32700, "Parse error: the request body could not be read");
+    }
+
+    if (rawBody.tooLarge) {
+      return jsonRpcError(413, -32000, "Request body too large");
+    }
+
+    const parsed = parseJsonBody(rawBody.text);
+
+    if (!parsed.ok) {
+      return jsonRpcError(400, -32700, "Parse error: the request body is not valid JSON");
+    }
+
+    const requestedTools = extractRequestedToolNames(parsed.value);
+
+    const missingScope = findMissingScopeForToolCalls(
+      requestedTools,
+      caller,
+      allHuiaMcpTools(caller, extraTools),
+    );
+
+    if (missingScope) {
+      return insufficientScopeResponse(
+        deps.appUrl,
+        missingScope,
+        MCP_SCOPE_DENIED_MESSAGES[missingScope],
+      );
+    }
+
+    const context: RequestDispatchContext = { caller, convex };
+
+    if (
+      await isLegacyRequest(request, parsed.value, {
+        maxRequestBodySize: MAX_MCP_REQUEST_BODY_BYTES,
+      })
+    ) {
+      return await serveLegacyJson(request, context, parsed.value);
+    }
+
+    dispatchContexts.set(request, context);
+
+    try {
+      return await modernHandler.fetch(request, { parsedBody: parsed.value });
+    } finally {
+      dispatchContexts.delete(request);
+    }
+  });
+
+  return async (request: Request): Promise<Response> => {
+    if (!isOriginAllowed(request, deps.appUrl)) {
+      return jsonRpcError(403, -32000, "Origin not allowed");
+    }
+
+    if (request.method !== "POST") {
+      if (!(await deps.isAvailable())) return new Response(null, { status: 404 });
+
+      return jsonRpcError(405, -32000, "Method not allowed.", { allow: "POST" });
+    }
+
+    const response = await verifiedHandler(request);
+
+    if (
+      !verifiedRequests.has(request) &&
+      (response.status === 401 || response.status === 403) &&
+      !(await deps.isAvailable())
+    ) {
+      return new Response(null, { status: 404 });
+    }
+
+    return response;
+  };
+}
+
+let cachedHandler: ((request: Request) => Promise<Response>) | undefined;
+
+export function createLiveMcpRouteHandler(options: {
+  readonly appUrl: string;
+  readonly convexUrl: string;
+  readonly convexSiteUrl: string;
+}): (request: Request) => Promise<Response> {
+  const anonConvex = createHttpMcpConvexCaller(options.convexUrl);
+  const jwksUrl = new URL("/api/auth/convex/jwks", options.convexSiteUrl).href;
+
+  return createMcpRouteHandler({
+    appUrl: options.appUrl,
+    isAvailable: async () => await anonConvex.query(api.mcp.isAvailable, {}),
+    createVerifiedHandler: createBetterAuthMcpVerifier({ appUrl: options.appUrl, jwksUrl }),
+    createCaller: (token) => createHttpMcpConvexCaller(options.convexUrl, token),
+  });
+}
+
+export async function handleLiveMcpRequest(
+  request: Request,
+  options: {
+    readonly appUrl: string;
+    readonly convexUrl: string;
+    readonly convexSiteUrl: string;
+  },
+): Promise<Response> {
+  cachedHandler ??= createLiveMcpRouteHandler(options);
+
+  return await cachedHandler(request);
+}

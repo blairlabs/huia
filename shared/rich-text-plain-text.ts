@@ -1,7 +1,39 @@
+import type { RichTextContent, RichTextNode } from "@/convex/lib/richText";
+
 export type RichTextPlainTextNode = {
+  type?: string;
   text?: string;
   content?: RichTextPlainTextNode[];
 };
+
+export function plainTextToRichText(text: string): RichTextContent {
+  const normalized = text.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
+
+  const blocks = normalized
+    .split(/\n{2,}/)
+    .map((block) => block.split("\n"))
+    .filter((lines) => lines.some((line) => line.trim().length > 0));
+
+  if (blocks.length === 0) {
+    return { type: "doc", content: [{ type: "paragraph" }] };
+  }
+
+  const content: RichTextNode[] = blocks.map((lines) => {
+    const inline: RichTextNode[] = [];
+
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index] ?? "";
+
+      if (index > 0) inline.push({ type: "hardBreak" });
+
+      if (line.length > 0) inline.push({ type: "text", text: line });
+    }
+
+    return inline.length > 0 ? { type: "paragraph", content: inline } : { type: "paragraph" };
+  });
+
+  return { type: "doc", content };
+}
 
 export function richTextToPlainText(content: RichTextPlainTextNode | undefined): string {
   if (!content) return "";
@@ -9,6 +41,8 @@ export function richTextToPlainText(content: RichTextPlainTextNode | undefined):
   const parts: string[] = [];
 
   function visit(node: RichTextPlainTextNode) {
+    if (node.type === "hardBreak") parts.push(" ");
+
     if (node.text !== undefined) parts.push(node.text);
 
     if (node.content) {

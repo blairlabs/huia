@@ -1,8 +1,14 @@
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
+import { paginator } from "convex-helpers/server/pagination";
+import { zodToConvex } from "convex-helpers/server/zod4";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { memberQuery, publicQuery } from "@/convex/lib/functions";
 import { getEventWithMembership, getPublicEventBySlug } from "@/convex/lib/events";
+import { assertTablePageSize, emptyPage, paginateToExactEnd } from "@/convex/lib/tablePages";
+import schema from "@/convex/schema";
+import { eventStatus } from "@/convex/tables/events";
 import { deriveEventLifecycle } from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { imageStoragePreview } from "@/convex/lib/images";
@@ -12,6 +18,7 @@ import { spotsRemaining } from "@/shared/seats";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
 import { listActiveParticipantFields } from "@/convex/lib/participantFields";
 import { OVERVIEW_WORKING_SET_LIMIT, selectOverviewWorkingSet } from "@/convex/lib/orgOverview";
+import { sortOrderSchema } from "@/shared/table-page";
 import { todayInTimeZone } from "@/shared/time-zone";
 import { toPublicOrg } from "@/convex/organizations";
 
@@ -52,6 +59,54 @@ export const listForOrg = memberQuery({
     );
 
     return { ...list, rows: list.rows.map(withoutPreviewToken) };
+  },
+});
+
+export const listPage = memberQuery({
+  permission: "events:read",
+  args: {
+    status: v.optional(eventStatus),
+    order: zodToConvex(sortOrderSchema),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { status, order, paginationOpts }) => {
+    assertTablePageSize(paginationOpts);
+
+    const orgId = ctx.org._id;
+    const canReadDrafts = ctx.can("events:read-drafts");
+
+    if (status === "draft" && !canReadDrafts) {
+      return emptyPage<Doc<"events">>();
+    }
+
+    const result = await paginateToExactEnd((opts) => {
+      const events = paginator(ctx.db, schema).query("events");
+
+      if (status !== undefined) {
+        return events
+          .withIndex("by_org_and_status_and_updated_at", (q) =>
+            q.eq("orgId", orgId).eq("status", status),
+          )
+          .order(order)
+          .paginate(opts);
+      }
+
+      if (canReadDrafts) {
+        return events
+          .withIndex("by_org", (q) => q.eq("orgId", orgId))
+          .order(order)
+          .paginate(opts);
+      }
+
+      return events
+        .withIndex("by_org_is_public_last_day_sort", (q) =>
+          q.eq("orgId", orgId).eq("isPublic", true),
+        )
+        .order(order)
+        .paginate(opts);
+    }, paginationOpts);
+
+    return canReadDrafts ? result : { ...result, page: result.page.map(withoutPreviewToken) };
   },
 });
 

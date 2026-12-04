@@ -7,6 +7,7 @@ import {
   checkVerificationCode,
   type VerificationCodeRejected,
 } from "@/convex/lib/verificationCodes";
+import { mcpScopeValidator } from "@/shared/mcp";
 import { permissionValidator } from "@/shared/permissions";
 
 export type ResolvedTicket = {
@@ -25,10 +26,12 @@ export type SubmissionCodeVerification =
   | ({ kind: "verified" } & VerifiedSubmissionContext)
   | VerificationCodeRejected;
 
+const callerAccessValidator = v.union(mcpScopeValidator, v.literal("session-only"));
+
 export const requireMemberActionContext = internalQuery({
-  args: { permission: permissionValidator },
-  handler: async (ctx, { permission }): Promise<MemberActionContext> =>
-    await requireMemberActionContextData(ctx, permission),
+  args: { permission: permissionValidator, access: callerAccessValidator },
+  handler: async (ctx, { permission, access }): Promise<MemberActionContext> =>
+    await requireMemberActionContextData(ctx, permission, access),
 });
 
 export const resolveTicketByAccessToken = internalQuery({

@@ -1,8 +1,10 @@
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx } from "@/convex/_generated/server";
+import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_generated/server";
+import { captureMemberAudit } from "@/convex/lib/auditLog";
+import { requireMemberContext } from "@/convex/lib/auth";
 import { memberMutation } from "@/convex/lib/functions";
-import { requireEventEditable } from "@/convex/lib/events";
+import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
 import {
   deleteEventImageUpload,
   deleteUnusedEventImage,
@@ -215,6 +217,52 @@ export const cleanupImageUpload = memberMutation({
 
     await discardCurrentUpload(ctx, event);
     await ctx.db.patch("events", eventId, { imageUploadId: undefined, updatedAt: Date.now() });
+  },
+});
+
+export const assertEditable = internalQuery({
+  args: { eventId: v.id("events") },
+  returns: v.null(),
+  handler: async (ctx, { eventId }) => {
+    const member = await requireMemberContext(ctx, "events:manage", "manage");
+    await requireEventWithMembership({ ...ctx, ...member }, eventId);
+
+    return null;
+  },
+});
+
+export const commitImageStorage = internalMutation({
+  args: { eventId: v.id("events"), storageId: v.id("_storage") },
+  returns: v.null(),
+  handler: async (ctx, { eventId, storageId }) => {
+    const member = await requireMemberContext(ctx, "events:manage", "manage");
+
+    const { db, commit } = captureMemberAudit(ctx, member, {
+      action: "Set event image",
+      table: "events",
+    });
+
+    const auditedCtx = { ...ctx, ...member, db };
+    const event = await requireEventEditable(auditedCtx, eventId);
+    const file = await registeredEventImageFile(auditedCtx, storageId);
+
+    if (!file.contentType || !IMAGE_ALLOWED_TYPES.has(file.contentType)) {
+      throw new ConvexError("File must be a WebP, PNG, or JPEG image");
+    }
+
+    if (file.size > EVENT_IMAGE_MAX_BYTES) throw new ConvexError("Event image must be under 4 MB");
+
+    await discardCurrentUpload(auditedCtx, event);
+    await db.patch("events", eventId, {
+      bannerStorageId: storageId,
+      bannerVariants: undefined,
+      imageUploadId: undefined,
+      updatedAt: Date.now(),
+    });
+    await deleteUnusedEventImage(auditedCtx, event);
+    await commit();
+
+    return null;
   },
 });
 

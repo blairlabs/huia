@@ -9,9 +9,9 @@ import { NavMenu } from "@/components/shell/nav-menu";
 import { useOrg } from "@/lib/use-org";
 
 export function SettingsNav() {
-  const { can } = useOrg();
+  const { can, org } = useOrg();
 
-  const items = visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, can);
+  const items = visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, can, org);
 
   return (
     <>

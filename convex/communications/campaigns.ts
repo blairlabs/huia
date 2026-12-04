@@ -1,6 +1,8 @@
 import { countRegistrations } from "@/shared/seats";
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
+import { paginator } from "convex-helpers/server/pagination";
+import { zodToConvex } from "convex-helpers/server/zod4";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, type QueryCtx } from "@/convex/_generated/server";
@@ -9,12 +11,15 @@ import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { findEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { getEventWithMembership, requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
+import { assertTablePageSize, paginateToExactEnd } from "@/convex/lib/tablePages";
+import schema from "@/convex/schema";
 import { isPublicEventStatus } from "@/shared/event-status";
 import { listActiveParticipantFields } from "@/convex/lib/participantFields";
 import { richTextContentSchema } from "@/convex/lib/richText";
 import { validationError } from "@/convex/lib/zodMutations";
 import { LIST_LIMIT } from "@/shared/limits";
 import { campaignBodyError, createCampaignArgs } from "@/shared/campaigns";
+import { sortOrderSchema } from "@/shared/table-page";
 import { availableVariables } from "@/shared/template-variables";
 import {
   eventDashboardUrl,
@@ -51,6 +56,48 @@ function cappedList<T>(rows: T[]) {
   return { items: hasMore ? rows.slice(0, LIST_LIMIT) : rows, hasMore };
 }
 
+function campaignSummary(campaign: Doc<"emailCampaigns">) {
+  return {
+    _id: campaign._id,
+    _creationTime: campaign._creationTime,
+    subject: campaign.subject,
+    status: campaign.status,
+    recipientCount: campaign.recipientCount,
+    scheduledFor: campaign.scheduledFor,
+    sentAt: campaign.sentAt,
+  };
+}
+
+export async function loadCampaignDetail(ctx: QueryCtx, campaign: Doc<"emailCampaigns">) {
+  const bodyRow = await ctx.db
+    .query("emailCampaignBodies")
+    .withIndex("by_campaign", (q) => q.eq("campaignId", campaign._id))
+    .unique();
+
+  if (!bodyRow) return null;
+
+  const problemCounts = await Promise.all(
+    PROBLEM_DELIVERY_STATUSES.map(async (status) => {
+      const rows = await ctx.db
+        .query("emailDeliveries")
+        .withIndex("by_campaign_and_status", (q) =>
+          q.eq("campaignId", campaign._id).eq("status", status),
+        )
+        .take(PROBLEM_COUNT_CAP + 1);
+
+      return rows.length;
+    }),
+  );
+
+  const problems = problemCounts.reduce((sum, count) => sum + count, 0);
+
+  return {
+    campaign: { ...campaign, body: bodyRow.body },
+    problemCount: Math.min(problems, PROBLEM_COUNT_CAP),
+    problemCountCapped: problems > PROBLEM_COUNT_CAP,
+  };
+}
+
 export const listForEvent = memberQuery({
   permission: "campaigns:manage",
   args: { eventId: v.id("events") },
@@ -69,16 +116,33 @@ export const listForEvent = memberQuery({
 
     return {
       hasMore: capped.hasMore,
-      items: capped.items.map((campaign) => ({
-        _id: campaign._id,
-        _creationTime: campaign._creationTime,
-        subject: campaign.subject,
-        status: campaign.status,
-        recipientCount: campaign.recipientCount,
-        scheduledFor: campaign.scheduledFor,
-        sentAt: campaign.sentAt,
-      })),
+      items: capped.items.map(campaignSummary),
     };
+  },
+});
+
+export const listPage = memberQuery({
+  permission: "campaigns:manage",
+  args: {
+    eventId: v.id("events"),
+    order: zodToConvex(sortOrderSchema),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { eventId, order, paginationOpts }) => {
+    await requireEventWithMembership(ctx, eventId);
+    assertTablePageSize(paginationOpts);
+
+    const result = await paginateToExactEnd(
+      (opts) =>
+        paginator(ctx.db, schema)
+          .query("emailCampaigns")
+          .withIndex("by_event", (q) => q.eq("eventId", eventId))
+          .order(order)
+          .paginate(opts),
+      paginationOpts,
+    );
+
+    return { ...result, page: result.page.map(campaignSummary) };
   },
 });
 
@@ -100,33 +164,7 @@ export const getCampaign = memberQuery({
 
     if (!campaign) return null;
 
-    const bodyRow = await ctx.db
-      .query("emailCampaignBodies")
-      .withIndex("by_campaign", (q) => q.eq("campaignId", campaignId))
-      .unique();
-
-    if (!bodyRow) return null;
-
-    const problemCounts = await Promise.all(
-      PROBLEM_DELIVERY_STATUSES.map(async (status) => {
-        const rows = await ctx.db
-          .query("emailDeliveries")
-          .withIndex("by_campaign_and_status", (q) =>
-            q.eq("campaignId", campaignId).eq("status", status),
-          )
-          .take(PROBLEM_COUNT_CAP + 1);
-
-        return rows.length;
-      }),
-    );
-
-    const problems = problemCounts.reduce((sum, count) => sum + count, 0);
-
-    return {
-      campaign: { ...campaign, body: bodyRow.body },
-      problemCount: Math.min(problems, PROBLEM_COUNT_CAP),
-      problemCountCapped: problems > PROBLEM_COUNT_CAP,
-    };
+    return await loadCampaignDetail(ctx, campaign);
   },
 });
 

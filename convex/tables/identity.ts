@@ -32,6 +32,7 @@ export const identityTables = {
     termsUrl: v.optional(v.string()),
     privacyUrl: v.optional(v.string()),
     refundPolicyUrl: v.optional(v.string()),
+    allowAiAssistants: v.optional(v.boolean()),
     links: v.array(
       v.object({
         id: v.string(),

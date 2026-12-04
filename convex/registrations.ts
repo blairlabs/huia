@@ -29,7 +29,7 @@ import {
 import { verificationCodeSchema } from "@/shared/verification-code";
 import type { MemberContext } from "@/convex/lib/auth";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
-import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
+import { listParticipantFields } from "@/convex/lib/participantFields";
 import {
   assertOrgOwnership,
   eventCountsAfterDeletes,
@@ -700,7 +700,14 @@ export const importBatch = bulkMemberMutation({
     }
 
     const event = await requireEventWithMembership(ctx, eventId);
-    const fields = await listActiveParticipantFields(ctx, eventId);
+    const allFields = await listParticipantFields(ctx, eventId);
+    const fields = allFields.filter(isActiveParticipantField);
+    const activeFieldIds = new Set<string>(fields.map((field) => field._id));
+
+    const archivedFieldIds = new Set<string>(
+      allFields.filter((field) => !isActiveParticipantField(field)).map((field) => field._id),
+    );
+
     const enforceUniqueEmails = !event.allowMultipleRegistrationsPerEmail;
     const importedEmails = new Set<string>();
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
@@ -736,6 +743,16 @@ export const importBatch = bulkMemberMutation({
         if (matches.length > 1)
           throw new ConvexError("Multiple registrations use this email; import by registration ID");
         const reg = matches[0];
+
+        for (const fieldId of Object.keys(row.answers)) {
+          if (activeFieldIds.has(fieldId)) continue;
+
+          if (archivedFieldIds.has(fieldId)) {
+            throw new ConvexError("Cannot import an answer for an archived field");
+          }
+
+          throw new ConvexError("Field not found");
+        }
 
         const fieldValues = reg
           ? { ...reg.fieldValues }
@@ -957,9 +974,10 @@ export const update = zMemberMutation({
   audit: { action: "Edited registration", table: ["registrations", "tickets"] },
   args: z.object({
     registrationId: zid("registrations"),
-    attendeeName: personNameSchema,
-    attendeeEmail: personEmailSchema,
-    answers: participantAnswersSchema,
+    attendeeName: personNameSchema.optional(),
+    attendeeEmail: personEmailSchema.optional(),
+    answers: participantAnswersSchema.optional(),
+    partialAnswers: z.boolean().optional(),
     checkedIn: z.boolean().optional(),
     sessionCheckIns: z.record(z.string().min(1), z.boolean()).optional(),
   }),
@@ -969,7 +987,8 @@ export const update = zMemberMutation({
       args.registrationId,
     );
 
-    const { attendeeName: name, attendeeEmail: email } = args;
+    const name = args.attendeeName ?? reg.attendeeName;
+    const email = args.attendeeEmail ?? reg.attendeeEmail;
 
     if (email !== reg.attendeeEmail) {
       await assertEmailAvailableForEvent(ctx, event, email, reg._id);
@@ -978,15 +997,42 @@ export const update = zMemberMutation({
     const fields = await listParticipantFields(ctx, event._id);
     const fieldValues = { ...reg.fieldValues };
 
-    for (const field of fields) {
-      const isArchived = !isActiveParticipantField(field);
+    if (args.partialAnswers) {
+      const fieldsById = new Map<string, (typeof fields)[number]>(
+        fields.map((field) => [field._id, field]),
+      );
 
-      if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) continue;
+      for (const [fieldId, raw] of Object.entries(args.answers ?? {})) {
+        const field = fieldsById.get(fieldId);
 
-      fieldValues[field._id] = validatedAnswerFieldValue(field, args.answers[field._id], {
-        archived: isArchived,
-        keptValue: reg.fieldValues[field._id],
-      });
+        if (!field) throw new ConvexError("Field not found");
+
+        const isArchived = !isActiveParticipantField(field);
+
+        if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) {
+          if (answerHasValue(raw)) {
+            throw new ConvexError("Cannot add an answer to an archived field");
+          }
+
+          continue;
+        }
+
+        fieldValues[field._id] = validatedAnswerFieldValue(field, raw, {
+          archived: isArchived,
+          keptValue: reg.fieldValues[field._id],
+        });
+      }
+    } else if (args.answers !== undefined) {
+      for (const field of fields) {
+        const isArchived = !isActiveParticipantField(field);
+
+        if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) continue;
+
+        fieldValues[field._id] = validatedAnswerFieldValue(field, args.answers[field._id], {
+          archived: isArchived,
+          keptValue: reg.fieldValues[field._id],
+        });
+      }
     }
 
     assertFieldValuesWithinTotal(fieldValues);

@@ -1,6 +1,5 @@
 /// <reference types="vite/client" />
 import { createPublicKey } from "node:crypto";
-import { register as registerBetterAuth } from "@convex-dev/better-auth/test";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
@@ -9,9 +8,12 @@ import { internal } from "@/convex/_generated/api";
 import { createAuthConfig } from "@/convex/auth.config";
 import { JWKS_CACHE_CONTROL, JWKS_PATH, JWKS_RATE_LIMITED_MESSAGE } from "@/convex/lib/jwks";
 import schema from "@/convex/schema";
+import { registerBetterAuth } from "@/convex/test/betterAuth";
 import { clientIpHeaderName } from "@/shared/auth";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+const authModules = import.meta.glob("./betterAuth/**/*.ts");
 
 const SECRET = "test-secret-test-secret-test-secret-1";
 
@@ -45,7 +47,7 @@ function setUp() {
   const t = convexTest(schema, modules);
 
   registerRateLimiter(t);
-  registerBetterAuth(t, "betterAuth");
+  registerBetterAuth(t, authModules);
 
   return t;
 }

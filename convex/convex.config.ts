@@ -1,6 +1,6 @@
 import { defineApp } from "convex/server";
 import { v } from "convex/values";
-import betterAuth from "@convex-dev/better-auth/convex.config";
+import betterAuth from "@/convex/betterAuth/convex.config";
 import rateLimiter from "@convex-dev/rate-limiter/convex.config.js";
 import resend from "@convex-dev/resend/convex.config.js";
 
@@ -21,6 +21,8 @@ const app = defineApp({
     STRIPE_WEBHOOK_ID: v.optional(v.string()),
     STRIPE_API_BASE_URL: v.optional(v.string()),
     APP_URL: v.optional(v.string()),
+    MCP_DCR: v.optional(v.string()),
+    MCP_CIMD: v.optional(v.string()),
     RESEND_API_KEY: v.optional(v.string()),
     EMAIL_FROM: v.optional(v.string()),
   },

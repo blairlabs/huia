@@ -1,10 +1,12 @@
 import { ConvexError } from "convex/values";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { ALLOWED_IMAGE_MIME_TYPES } from "@/shared/image-bytes";
+import { ICON_MAX_BYTES } from "@/shared/limits";
 
-export const IMAGE_ALLOWED_TYPES = new Set(["image/webp", "image/png", "image/jpeg"]);
+export const IMAGE_ALLOWED_TYPES = ALLOWED_IMAGE_MIME_TYPES;
 
-export const ICON_MAX_BYTES = 512 * 1024;
+export { ICON_MAX_BYTES };
 
 export async function imageStoragePreview(
   ctx: QueryCtx,
@@ -37,7 +39,7 @@ export async function validateImageStorage(
   ctx: MutationCtx,
   storageId: Id<"_storage">,
   maxBytes: number,
-  allowedTypes: Set<string> = IMAGE_ALLOWED_TYPES,
+  allowedTypes: ReadonlySet<string> = IMAGE_ALLOWED_TYPES,
 ) {
   const metadata = await ctx.db.system.get("_storage", storageId);
 

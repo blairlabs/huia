@@ -6,8 +6,13 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { commitTransition } from "@/convex/lib/commitTransition";
-import { getEventWithMembership, requireEventEditable } from "@/convex/lib/events";
+import {
+  getEventWithMembership,
+  requireEventEditable,
+  requireEventWithMembership,
+} from "@/convex/lib/events";
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
+import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
   OPTIONS_CHANGED_MESSAGE,
@@ -53,7 +58,7 @@ function fieldHasStoredAnswers(field: Doc<"participantFields">): boolean {
 
 const PENDING_CHECKOUT_SCAN_LIMIT = 100;
 
-async function fieldAnswerLock(ctx: QueryCtx, eventId: Id<"events">) {
+export async function fieldAnswerLock(ctx: QueryCtx, eventId: Id<"events">) {
   const pending = await ctx.db
     .query("checkoutSessions")
     .withIndex("by_event_and_status", (q) => q.eq("eventId", eventId).eq("status", "pending"))
@@ -134,6 +139,43 @@ export const listForEvent = memberQuery({
     const hasAnswers = await fieldAnswerLock(ctx, eventId);
 
     return result.fields.map((field) => Object.assign(field, { hasAnswers: hasAnswers(field) }));
+  },
+});
+
+const PAGE_OFFSET_CURSOR = /^\d+$/;
+
+export const listPage = memberQuery({
+  permission: "participants:read",
+  args: {
+    eventId: v.id("events"),
+    includeArchived: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    limit: v.number(),
+  },
+  handler: async (ctx, { eventId, includeArchived = true, cursor, limit }) => {
+    await requireEventWithMembership(ctx, eventId);
+
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > TABLE_PAGE_SIZE) {
+      throw new ConvexError(`Cannot load more than ${TABLE_PAGE_SIZE} rows at once`);
+    }
+
+    const offset = cursor && PAGE_OFFSET_CURSOR.test(cursor) ? Number(cursor) : 0;
+    const allFields = await listParticipantFields(ctx, eventId);
+
+    const visible = includeArchived
+      ? allFields
+      : allFields.filter((field) => isActiveParticipantField(field));
+
+    const slice = visible.slice(offset, offset + limit);
+    const hasAnswers = await fieldAnswerLock(ctx, eventId);
+    const nextOffset = offset + slice.length;
+    const isDone = nextOffset >= visible.length;
+
+    return {
+      page: slice.map((field) => Object.assign(field, { hasAnswers: hasAnswers(field) })),
+      isDone,
+      continueCursor: isDone ? "" : String(nextOffset),
+    };
   },
 });
 

@@ -21,7 +21,7 @@ export const current = publicQuery({
   args: {},
   returns: currentAccessValidator,
   handler: async (ctx): Promise<CurrentAccess> => {
-    const membership = await getCurrentMembership(ctx);
+    const membership = await getCurrentMembership(ctx, "read");
 
     if (!membership) return { kind: "none" };
 

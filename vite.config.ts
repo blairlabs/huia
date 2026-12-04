@@ -387,6 +387,19 @@ const config = defineConfig({
         },
       },
       {
+        files: ["convex/betterAuth/schema.ts"],
+        rules: {
+          "@convex-dev/no-duplicate-indexes": "off",
+        },
+      },
+      {
+        files: ["convex/betterAuth/oauthGrants.ts"],
+        rules: {
+          "huia/no-raw-convex-functions": "off",
+          "@convex-dev/require-access-control": "off",
+        },
+      },
+      {
         files: ["convex/**/*.test.ts"],
         rules: {
           "@convex-dev/no-collect-in-query": "off",
@@ -573,6 +586,23 @@ const config = defineConfig({
           "anti-slop/no-known-value-widening": "off",
           "anti-slop/no-runtime-typeof": "off",
           "anti-slop/no-unknown-parameters": "off",
+        },
+      },
+      {
+        files: ["src/features/mcp/mcp-test-helper.ts", "src/features/mcp/**/*.test.ts"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  regex: "^\\.\\.?/",
+                  message:
+                    'Import through a path alias, not a relative path: "@/..." for src/, "@/convex/..." for convex/, "@/shared/..." for shared/.',
+                },
+              ],
+            },
+          ],
         },
       },
       {

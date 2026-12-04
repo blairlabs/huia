@@ -16,6 +16,8 @@ import { accessHasPermission, type CurrentAccess, type Permission } from "@/shar
 
 const admin: CurrentAccess = { kind: "member", role: "admin" };
 const helper: CurrentAccess = { kind: "member", role: "helper" };
+const assistantsAllowedOrg = { allowAiAssistants: true };
+const assistantsOffOrg = { allowAiAssistants: false };
 
 function canFor(access: CurrentAccess): (permission: Permission) => boolean {
   return (permission) => accessHasPermission(access, permission);
@@ -53,11 +55,20 @@ describe("dashboard sections", () => {
   it("shows helpers only the sections their permissions allow", () => {
     const eventItems = visibleNavItems(EVENT_SECTIONS, `${EVENTS_PATH}/evt_1`, canFor(helper));
     const orgItems = visibleNavItems(ORG_SECTIONS, DASHBOARD_PATH, canFor(helper));
-    const settingsItems = visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(helper));
+
+    const settingsItems = visibleNavItems(
+      SETTINGS_SECTIONS,
+      SETTINGS_PATH,
+      canFor(helper),
+      assistantsAllowedOrg,
+    );
 
     expect(eventItems.map((item) => item.label)).toEqual(["Check-in"]);
     expect(orgItems.map((item) => item.to)).toEqual([EVENTS_PATH]);
-    expect(settingsItems.map((item) => item.to)).toEqual([`${SETTINGS_PATH}/account`]);
+    expect(settingsItems.map((item) => item.to)).toEqual([
+      `${SETTINGS_PATH}/ai-assistants`,
+      `${SETTINGS_PATH}/account`,
+    ]);
   });
 
   it("builds the organisation and settings sidebars", () => {
@@ -68,12 +79,18 @@ describe("dashboard sections", () => {
       SETTINGS_PATH,
     ]);
 
-    const settings = visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(admin));
+    const settings = visibleNavItems(
+      SETTINGS_SECTIONS,
+      SETTINGS_PATH,
+      canFor(admin),
+      assistantsAllowedOrg,
+    );
 
     expect(settings.map((item) => item.to)).toEqual([
       SETTINGS_PATH,
       `${SETTINGS_PATH}/notifications`,
       `${SETTINGS_PATH}/audit-log`,
+      `${SETTINGS_PATH}/ai-assistants`,
       `${SETTINGS_PATH}/account`,
     ]);
 
@@ -83,6 +100,61 @@ describe("dashboard sections", () => {
       `${SETTINGS_PATH}/links`,
       `${SETTINGS_PATH}/allowlist`,
     ]);
+  });
+
+  it("hides AI assistants in settings nav only when disallowed and the person cannot manage the org", () => {
+    const adminPaths = [
+      SETTINGS_PATH,
+      `${SETTINGS_PATH}/notifications`,
+      `${SETTINGS_PATH}/audit-log`,
+      `${SETTINGS_PATH}/ai-assistants`,
+      `${SETTINGS_PATH}/account`,
+    ];
+
+    expect(
+      visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(admin), assistantsAllowedOrg).map(
+        (item) => item.to,
+      ),
+    ).toEqual(adminPaths);
+
+    expect(
+      visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(admin), assistantsOffOrg).map(
+        (item) => item.to,
+      ),
+    ).toEqual(adminPaths);
+
+    expect(
+      visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(admin), null).map((item) => item.to),
+    ).toEqual(adminPaths);
+
+    expect(
+      visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(helper), assistantsAllowedOrg).map(
+        (item) => item.to,
+      ),
+    ).toEqual([`${SETTINGS_PATH}/ai-assistants`, `${SETTINGS_PATH}/account`]);
+
+    expect(
+      visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(helper), {}).map((item) => item.to),
+    ).toEqual([`${SETTINGS_PATH}/ai-assistants`, `${SETTINGS_PATH}/account`]);
+
+    expect(
+      visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(helper), assistantsOffOrg).map(
+        (item) => item.to,
+      ),
+    ).toEqual([`${SETTINGS_PATH}/account`]);
+
+    expect(
+      visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(helper), null).map(
+        (item) => item.to,
+      ),
+    ).toEqual([`${SETTINGS_PATH}/account`]);
+  });
+
+  it("withholds settings nav items until the org is loaded so items do not shift", () => {
+    expect(visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(helper), undefined)).toEqual(
+      [],
+    );
+    expect(visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(admin), undefined)).toEqual([]);
   });
 
   it("opens a group for the landing, a child, and paths under a child", () => {
@@ -101,7 +173,13 @@ describe("dashboard sections", () => {
     ).toBe(true);
     expect(navGroupContainsPath(`${EVENTS_PATH}/evt_1/check-in`, settings, eventItems)).toBe(false);
 
-    const settingsItems = visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, canFor(admin));
+    const settingsItems = visibleNavItems(
+      SETTINGS_SECTIONS,
+      SETTINGS_PATH,
+      canFor(admin),
+      assistantsAllowedOrg,
+    );
+
     const organisation = settingsItems.find((item) => item.label === "Organisation");
 
     if (organisation === undefined) throw new Error("Organisation missing");
@@ -119,6 +197,9 @@ describe("dashboard sections", () => {
     expect(
       navGroupContainsPath(`${SETTINGS_PATH}/notifications/new`, organisation, settingsItems),
     ).toBe(false);
+    expect(
+      navGroupContainsPath(`${SETTINGS_PATH}/ai-assistants`, organisation, settingsItems),
+    ).toBe(false);
     expect(navGroupContainsPath(`${SETTINGS_PATH}/account`, organisation, settingsItems)).toBe(
       false,
     );
@@ -130,6 +211,8 @@ describe("dashboard sections", () => {
     expect(sectionForPath(EVENT_SECTIONS, "communications/new")?.label).toBe("Communications");
     expect(sectionForPath(EVENT_SECTIONS, "check-in/unknown")).toBeUndefined();
     expect(sectionForPath(EVENT_SECTIONS, "nope")).toBeUndefined();
+    expect(sectionForPath(SETTINGS_SECTIONS, "ai-assistants")?.label).toBe("AI assistants");
+    expect(sectionForPath(SETTINGS_SECTIONS, "ai-assistants/unknown")).toBeUndefined();
     expect(sectionForPath(SETTINGS_SECTIONS, "account/unknown")).toBeUndefined();
     expect(sectionForPath(SETTINGS_SECTIONS, "notifications/new")?.label).toBe("Notifications");
   });
@@ -138,6 +221,7 @@ describe("dashboard sections", () => {
     expect(settingsPageLabel("branding")).toBe("Branding");
     expect(settingsPageLabel("allowlist")).toBe("Allowlist");
     expect(settingsPageLabel("notifications")).toBe("Notifications");
+    expect(settingsPageLabel("ai-assistants")).toBe("AI assistants");
     expect(settingsPageLabel("account")).toBe("Account");
     expect(settingsPageLabel("")).toBeUndefined();
     expect(settingsPageLabel("nope")).toBeUndefined();

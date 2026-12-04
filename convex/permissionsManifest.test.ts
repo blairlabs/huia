@@ -4,7 +4,9 @@ import { makeFunctionReference } from "convex/server";
 import type { Value } from "convex/values";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
+import { MCP_SESSION_ONLY_PERMISSIONS } from "@/convex/lib/auth";
 import schema from "@/convex/schema";
+import { registerBetterAuth } from "@/convex/test/betterAuth";
 import {
   insertAdmin,
   insertEvent,
@@ -14,9 +16,12 @@ import {
   richTextDoc,
   type TestConvexApp,
 } from "@/convex/test/huiaFixtures";
+import { APP_URL } from "@/convex/test/mcpOAuth";
+import { MCP_SESSION_ONLY_MESSAGE, mcpIssuerUrl } from "@/shared/mcp";
 import { hasPermission, type Permission } from "@/shared/permissions";
 
 const convexModules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+const authModules = import.meta.glob("./betterAuth/**/*.ts");
 
 type RegisteredConvexFn = {
   isPublic?: boolean;
@@ -31,6 +36,7 @@ const publicModules = import.meta.glob<Record<string, RegisteredConvexFn>>(
     "./**/*.ts",
     "!./**/*.test.ts",
     "!./_generated/**",
+    "!./betterAuth/**",
     "!./test/**",
     "!./lib/**",
     "!./convex.config.ts",
@@ -43,7 +49,7 @@ const publicModules = import.meta.glob<Record<string, RegisteredConvexFn>>(
 );
 
 type ManifestEntry =
-  | { readonly kind: "member"; readonly permission: Permission }
+  | { readonly kind: "member"; readonly permission: Permission; readonly sessionOnly?: true }
   | { readonly kind: "user" }
   | { readonly kind: "authenticated" }
   | { readonly kind: "ticket" }
@@ -77,6 +83,7 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "checkouts/actions:reconcilePayment": { kind: "public" },
   "checkouts/disputes:decideDisputedTicket": { kind: "member", permission: "participants:manage" },
   "checkouts/disputes:disputedTicket": { kind: "member", permission: "participants:read" },
+  "checkouts/disputes:listPage": { kind: "member", permission: "participants:read" },
   "checkouts/lifecycle:refundFailuresForEvent": { kind: "member", permission: "payments:read" },
   "checkouts/lifecycle:statusBySession": { kind: "public" },
   "checkouts/receipts:receiptUrlForPayment": { kind: "member", permission: "payments:read" },
@@ -92,6 +99,7 @@ const PUBLIC_FUNCTION_MANIFEST = {
   },
   "communications/campaigns:listDeliveries": { kind: "member", permission: "campaigns:manage" },
   "communications/campaigns:listForEvent": { kind: "member", permission: "campaigns:manage" },
+  "communications/campaigns:listPage": { kind: "member", permission: "campaigns:manage" },
   "communications/campaigns:sendScheduledNow": { kind: "member", permission: "campaigns:manage" },
   "dev/outbox:clear": { kind: "local-dev" },
   "dev/outbox:get": { kind: "local-dev" },
@@ -99,6 +107,7 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "dev/outbox:simulateProblem": { kind: "local-dev" },
   "discountCodes:create": { kind: "member", permission: "discounts:manage" },
   "discountCodes:listForEvent": { kind: "member", permission: "discounts:manage" },
+  "discountCodes:listPage": { kind: "member", permission: "discounts:manage" },
   "discountCodes:remove": { kind: "member", permission: "discounts:manage" },
   "discountCodes:removeMany": { kind: "member", permission: "discounts:manage" },
   "discountCodes:setActiveMany": { kind: "member", permission: "discounts:manage" },
@@ -124,8 +133,21 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "events/queries:getPreview": { kind: "public" },
   "events/queries:getPublic": { kind: "public" },
   "events/queries:listForOrg": { kind: "member", permission: "events:read" },
+  "events/queries:listPage": { kind: "member", permission: "events:read" },
   "events/queries:workingSetForOrg": { kind: "member", permission: "events:read" },
   "geocoding:search": { kind: "member", permission: "events:manage" },
+  "mcp:callerContext": { kind: "member", permission: "org:read" },
+  "mcp:getCampaign": { kind: "member", permission: "campaigns:manage" },
+  "mcp:getCheckout": { kind: "member", permission: "payments:read" },
+  "mcp:getDiscountCode": { kind: "member", permission: "discounts:manage" },
+  "mcp:getEvent": { kind: "member", permission: "events:read" },
+  "mcp:getParticipantField": { kind: "member", permission: "participants:read" },
+  "mcp:getRegistration": { kind: "member", permission: "participants:read" },
+  "mcp:getWaitlistEntry": { kind: "member", permission: "waitlist:manage" },
+  "mcp:isAvailable": { kind: "public" },
+  "mcpImages:setEventImage": { kind: "member", permission: "events:manage" },
+  "mcpImages:setOrganizationIcon": { kind: "member", permission: "org:manage" },
+  "mcpImages:setOrganizationLogo": { kind: "member", permission: "org:manage" },
   "memberships:current": { kind: "public" },
   "memberships:exportPage": { kind: "member", permission: "access:manage" },
   "memberships:grant": { kind: "member", permission: "access:manage" },
@@ -143,6 +165,9 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "notifications/manage:verifyEmail": { kind: "member", permission: "notifications:manage" },
   "organizations:cleanupBrandingUpload": { kind: "member", permission: "org:manage" },
   "organizations:generateBrandingUploadUrl": { kind: "member", permission: "org:manage" },
+  "oauthGrants:consentClient": { kind: "user" },
+  "oauthGrants:listMine": { kind: "user" },
+  "oauthGrants:revoke": { kind: "user" },
   "organizations:get": { kind: "member", permission: "org:read" },
   "organizations:getPublicPage": { kind: "public" },
   "organizations:getEventFeed": { kind: "public" },
@@ -154,13 +179,20 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "organizations:removeOrganizationLink": { kind: "member", permission: "org:manage" },
   "organizations:reorderOrganizationLinks": { kind: "member", permission: "org:manage" },
   "organizations:saveOrganizationLink": { kind: "member", permission: "org:manage" },
+  "organizations:setAllowAiAssistants": {
+    kind: "member",
+    permission: "org:manage",
+    sessionOnly: true,
+  },
   "organizations:updateBranding": { kind: "member", permission: "org:manage" },
   "organizations:updatePhoneCountry": { kind: "member", permission: "org:manage" },
+  "organizations:updateSettings": { kind: "member", permission: "org:manage" },
   "organizations:updateTimeZone": { kind: "member", permission: "org:manage" },
   "participantFields:archive": { kind: "member", permission: "participants:manage" },
   "participantFields:create": { kind: "member", permission: "participants:manage" },
   "participantFields:listForEvent": { kind: "member", permission: "participants:read" },
   "participantFields:listForParticipantTable": { kind: "member", permission: "participants:read" },
+  "participantFields:listPage": { kind: "member", permission: "participants:read" },
   "participantFields:reorder": { kind: "member", permission: "participants:manage" },
   "participantFields:restore": { kind: "member", permission: "participants:manage" },
   "participantFields:update": { kind: "member", permission: "participants:manage" },
@@ -394,8 +426,19 @@ function isAccessOrPermissionRejection(message: string): boolean {
   return (
     message.includes("You do not have access to this organisation") ||
     message.includes("You do not have permission to perform this action") ||
-    message.includes("Not authenticated")
+    message.includes("Not authenticated") ||
+    message.includes(MCP_SESSION_ONLY_MESSAGE)
   );
+}
+
+function isMcpSessionOnlyEntry(entry: ManifestEntry): boolean {
+  if (entry.kind === "user") return true;
+
+  if (entry.kind === "member") {
+    return entry.sessionOnly === true || MCP_SESSION_ONLY_PERMISSIONS.has(entry.permission);
+  }
+
+  return false;
 }
 
 async function assertPassesAuth(
@@ -416,6 +459,7 @@ async function assertPassesAuth(
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.stubEnv("APP_URL", APP_URL);
   vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
   vi.stubEnv("RESEND_API_KEY", "");
 });
@@ -432,12 +476,10 @@ test("every exported public Convex function is declared in the permissions manif
   expect(discoveredKeys).toEqual(manifestKeys);
 });
 
-test("every member-gated and user-gated public Convex function enforces its manifest policy at runtime", async () => {
-  const discovered = discoverPublicFunctions();
-
-  expect(discovered.length).toBeGreaterThan(0);
-
+async function setUpManifestFixture() {
   const t = convexTest(schema, convexModules);
+
+  registerBetterAuth(t, authModules);
 
   const fixture = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
@@ -623,10 +665,18 @@ test("every member-gated and user-gated public Convex function enforces its mani
     };
   });
 
-  const ids = new Map<string, string>(fixture.idEntries);
-  const asAdmin = t.withIdentity({ subject: fixture.adminSubject });
-  const asHelper = t.withIdentity({ subject: fixture.helperSubject });
-  const asPlainUser = t.withIdentity({ subject: fixture.plainSubject });
+  return { t, ids: new Map<string, string>(fixture.idEntries), ...fixture };
+}
+
+test("every member-gated and user-gated public Convex function enforces its manifest policy at runtime", async () => {
+  const discovered = discoverPublicFunctions();
+
+  expect(discovered.length).toBeGreaterThan(0);
+
+  const { t, ids, adminSubject, helperSubject, plainSubject } = await setUpManifestFixture();
+  const asAdmin = t.withIdentity({ subject: adminSubject });
+  const asHelper = t.withIdentity({ subject: helperSubject });
+  const asPlainUser = t.withIdentity({ subject: plainSubject });
 
   const userEntries: { fn: PublicFunctionMeta; args: Record<string, Value> }[] = [];
 
@@ -708,4 +758,81 @@ test("every member-gated and user-gated public Convex function enforces its mani
   }
 
   expect(adminAuthFailures).toEqual([]);
+});
+
+test("every session-only public Convex function refuses an MCP caller", async () => {
+  const discovered = discoverPublicFunctions();
+  const { t, ids, adminSubject } = await setUpManifestFixture();
+
+  const asMcpManage = t.withIdentity({
+    issuer: mcpIssuerUrl(APP_URL),
+    subject: adminSubject,
+    scope: "read manage",
+    client_id: "manifest-mcp-client",
+    huia_issued_at: Date.now(),
+  });
+
+  const asMcpRead = t.withIdentity({
+    issuer: mcpIssuerUrl(APP_URL),
+    subject: adminSubject,
+    scope: "read",
+    client_id: "manifest-mcp-client",
+    huia_issued_at: Date.now(),
+  });
+
+  const sessionOnlyEntries: { fn: PublicFunctionMeta; args: Record<string, Value> }[] = [];
+
+  for (const fn of discovered) {
+    const entry = MANIFEST_BY_KEY.get(fn.key);
+
+    if (!entry) throw new Error(`Missing manifest entry for ${fn.key}`);
+
+    if (!isMcpSessionOnlyEntry(entry)) continue;
+
+    const argsNode = validatorNodeSchema.parse(JSON.parse(fn.argsValidatorJson));
+
+    if (argsNode.type !== "object") {
+      throw new Error(`Expected object args validator for ${fn.key}`);
+    }
+
+    sessionOnlyEntries.push({ fn, args: sampleObjectArgs(argsNode, ids) });
+  }
+
+  const testedKeys = sessionOnlyEntries.map(({ fn }) => fn.key);
+
+  expect(testedKeys).toEqual(
+    expect.arrayContaining([
+      "allowlist:getSettings",
+      "allowlist:regenerateSecret",
+      "allowlist:test",
+      "allowlist:update",
+      "badges:getTemplate",
+      "badges:saveTemplate",
+      "memberships:exportPage",
+      "memberships:grant",
+      "memberships:listPeople",
+      "memberships:revoke",
+      "notifications/manage:create",
+      "notifications/manage:list",
+      "notifications/manage:sendTest",
+      "organizations:setAllowAiAssistants",
+      "registrations:badgePage",
+      "registrations:badgesByRegistrationIds",
+      "users:cleanupAvatarUpload",
+      "users:generateAvatarUploadUrl",
+      "users:registerAvatarStorage",
+      "users:removeAvatar",
+      "users:setAvatar",
+      "users:updateProfile",
+    ]),
+  );
+
+  for (const { fn, args } of sessionOnlyEntries) {
+    await expect(invokeFunction(asMcpManage, fn, args), `${fn.key} MCP manage`).rejects.toThrow(
+      MCP_SESSION_ONLY_MESSAGE,
+    );
+    await expect(invokeFunction(asMcpRead, fn, args), `${fn.key} MCP read`).rejects.toThrow(
+      MCP_SESSION_ONLY_MESSAGE,
+    );
+  }
 });

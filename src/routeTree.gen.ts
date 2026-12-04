@@ -15,8 +15,11 @@ import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
 import { Route as EventsDotjsonRouteImport } from './routes/events[.]json'
 import { Route as EventsDotrssRouteImport } from './routes/events[.]rss'
 import { Route as EventsDotschemaDotjsonRouteImport } from './routes/events[.]schema[.]json'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known/$'
+import { Route as AuthConsentRouteImport } from './routes/_auth/consent'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as PublicIndexRouteImport } from './routes/_public/index'
 import { Route as ApiVerificationCodeRouteImport } from './routes/api/verification-code'
@@ -29,6 +32,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as DashboardEventsIndexRouteImport } from './routes/dashboard/events/index'
 import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
 import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
+import { Route as DashboardSettingsAiAssistantsRouteImport } from './routes/dashboard/settings/ai-assistants'
 import { Route as DashboardSettingsAllowlistRouteImport } from './routes/dashboard/settings/allowlist'
 import { Route as DashboardSettingsAuditLogRouteImport } from './routes/dashboard/settings/audit-log'
 import { Route as DashboardSettingsBrandingRouteImport } from './routes/dashboard/settings/branding'
@@ -89,6 +93,11 @@ const EventsDotschemaDotjsonRoute = EventsDotschemaDotjsonRouteImport.update({
   path: '/events.schema.json',
   getParentRoute: () => rootRouteImport,
 } as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
   id: '/robots.txt',
   path: '/robots.txt',
@@ -98,6 +107,16 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
+} as any)
+const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
+  id: '/.well-known/$',
+  path: '/.well-known/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthConsentRoute = AuthConsentRouteImport.update({
+  id: '/consent',
+  path: '/consent',
+  getParentRoute: () => AuthRoute,
 } as any)
 const AuthLoginRoute = AuthLoginRouteImport.update({
   id: '/login',
@@ -158,6 +177,12 @@ const DashboardSettingsAccountRoute =
   DashboardSettingsAccountRouteImport.update({
     id: '/account',
     path: '/account',
+    getParentRoute: () => DashboardSettingsRouteRoute,
+  } as any)
+const DashboardSettingsAiAssistantsRoute =
+  DashboardSettingsAiAssistantsRouteImport.update({
+    id: '/ai-assistants',
+    path: '/ai-assistants',
     getParentRoute: () => DashboardSettingsRouteRoute,
   } as any)
 const DashboardSettingsAllowlistRoute =
@@ -351,9 +376,12 @@ export interface FileRoutesByFullPath {
   '/events.json': typeof EventsDotjsonRoute
   '/events.rss': typeof EventsDotrssRoute
   '/events.schema.json': typeof EventsDotschemaDotjsonRoute
+  '/mcp': typeof McpRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
+  '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/consent': typeof AuthConsentRoute
   '/login': typeof AuthLoginRoute
   '/api/verification-code': typeof ApiVerificationCodeRoute
   '/dashboard/access': typeof DashboardAccessRoute
@@ -362,6 +390,7 @@ export interface FileRoutesByFullPath {
   '/t/$token': typeof PublicTTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
+  '/dashboard/settings/ai-assistants': typeof DashboardSettingsAiAssistantsRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
   '/dashboard/settings/audit-log': typeof DashboardSettingsAuditLogRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
@@ -401,8 +430,11 @@ export interface FileRoutesByTo {
   '/events.json': typeof EventsDotjsonRoute
   '/events.rss': typeof EventsDotrssRoute
   '/events.schema.json': typeof EventsDotschemaDotjsonRoute
+  '/mcp': typeof McpRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/consent': typeof AuthConsentRoute
   '/login': typeof AuthLoginRoute
   '/api/verification-code': typeof ApiVerificationCodeRoute
   '/dashboard/access': typeof DashboardAccessRoute
@@ -411,6 +443,7 @@ export interface FileRoutesByTo {
   '/t/$token': typeof PublicTTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
+  '/dashboard/settings/ai-assistants': typeof DashboardSettingsAiAssistantsRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
   '/dashboard/settings/audit-log': typeof DashboardSettingsAuditLogRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
@@ -450,9 +483,12 @@ export interface FileRoutesById {
   '/events.json': typeof EventsDotjsonRoute
   '/events.rss': typeof EventsDotrssRoute
   '/events.schema.json': typeof EventsDotschemaDotjsonRoute
+  '/mcp': typeof McpRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
+  '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/_auth/consent': typeof AuthConsentRoute
   '/_auth/login': typeof AuthLoginRoute
   '/api/verification-code': typeof ApiVerificationCodeRoute
   '/dashboard/access': typeof DashboardAccessRoute
@@ -462,6 +498,7 @@ export interface FileRoutesById {
   '/_public/t/$token': typeof PublicTTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
+  '/dashboard/settings/ai-assistants': typeof DashboardSettingsAiAssistantsRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
   '/dashboard/settings/audit-log': typeof DashboardSettingsAuditLogRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
@@ -504,9 +541,12 @@ export interface FileRouteTypes {
     | '/events.json'
     | '/events.rss'
     | '/events.schema.json'
+    | '/mcp'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/dashboard/settings'
+    | '/.well-known/$'
+    | '/consent'
     | '/login'
     | '/api/verification-code'
     | '/dashboard/access'
@@ -515,6 +555,7 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/api/auth/$'
     | '/dashboard/settings/account'
+    | '/dashboard/settings/ai-assistants'
     | '/dashboard/settings/allowlist'
     | '/dashboard/settings/audit-log'
     | '/dashboard/settings/branding'
@@ -554,8 +595,11 @@ export interface FileRouteTypes {
     | '/events.json'
     | '/events.rss'
     | '/events.schema.json'
+    | '/mcp'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/.well-known/$'
+    | '/consent'
     | '/login'
     | '/api/verification-code'
     | '/dashboard/access'
@@ -564,6 +608,7 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/api/auth/$'
     | '/dashboard/settings/account'
+    | '/dashboard/settings/ai-assistants'
     | '/dashboard/settings/allowlist'
     | '/dashboard/settings/audit-log'
     | '/dashboard/settings/branding'
@@ -602,9 +647,12 @@ export interface FileRouteTypes {
     | '/events.json'
     | '/events.rss'
     | '/events.schema.json'
+    | '/mcp'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/dashboard/settings'
+    | '/.well-known/$'
+    | '/_auth/consent'
     | '/_auth/login'
     | '/api/verification-code'
     | '/dashboard/access'
@@ -614,6 +662,7 @@ export interface FileRouteTypes {
     | '/_public/t/$token'
     | '/api/auth/$'
     | '/dashboard/settings/account'
+    | '/dashboard/settings/ai-assistants'
     | '/dashboard/settings/allowlist'
     | '/dashboard/settings/audit-log'
     | '/dashboard/settings/branding'
@@ -656,8 +705,10 @@ export interface RootRouteChildren {
   EventsDotjsonRoute: typeof EventsDotjsonRoute
   EventsDotrssRoute: typeof EventsDotrssRoute
   EventsDotschemaDotjsonRoute: typeof EventsDotschemaDotjsonRoute
+  McpRoute: typeof McpRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiVerificationCodeRoute: typeof ApiVerificationCodeRoute
   DevMailboxRoute: typeof DevMailboxRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -707,6 +758,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EventsDotschemaDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/robots.txt': {
       id: '/robots.txt'
       path: '/robots.txt'
@@ -720,6 +778,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/$': {
+      id: '/.well-known/$'
+      path: '/.well-known/$'
+      fullPath: '/.well-known/$'
+      preLoaderRoute: typeof DotwellKnownSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_auth/consent': {
+      id: '/_auth/consent'
+      path: '/consent'
+      fullPath: '/consent'
+      preLoaderRoute: typeof AuthConsentRouteImport
+      parentRoute: typeof AuthRoute
     }
     '/_auth/login': {
       id: '/_auth/login'
@@ -803,6 +875,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/dashboard/settings/account'
       preLoaderRoute: typeof DashboardSettingsAccountRouteImport
+      parentRoute: typeof DashboardSettingsRouteRoute
+    }
+    '/dashboard/settings/ai-assistants': {
+      id: '/dashboard/settings/ai-assistants'
+      path: '/ai-assistants'
+      fullPath: '/dashboard/settings/ai-assistants'
+      preLoaderRoute: typeof DashboardSettingsAiAssistantsRouteImport
       parentRoute: typeof DashboardSettingsRouteRoute
     }
     '/dashboard/settings/allowlist': {
@@ -1048,6 +1127,7 @@ const DashboardSettingsNotificationsRouteWithChildren =
 
 interface DashboardSettingsRouteRouteChildren {
   DashboardSettingsAccountRoute: typeof DashboardSettingsAccountRoute
+  DashboardSettingsAiAssistantsRoute: typeof DashboardSettingsAiAssistantsRoute
   DashboardSettingsAllowlistRoute: typeof DashboardSettingsAllowlistRoute
   DashboardSettingsAuditLogRoute: typeof DashboardSettingsAuditLogRoute
   DashboardSettingsBrandingRoute: typeof DashboardSettingsBrandingRoute
@@ -1059,6 +1139,7 @@ interface DashboardSettingsRouteRouteChildren {
 const DashboardSettingsRouteRouteChildren: DashboardSettingsRouteRouteChildren =
   {
     DashboardSettingsAccountRoute: DashboardSettingsAccountRoute,
+    DashboardSettingsAiAssistantsRoute: DashboardSettingsAiAssistantsRoute,
     DashboardSettingsAllowlistRoute: DashboardSettingsAllowlistRoute,
     DashboardSettingsAuditLogRoute: DashboardSettingsAuditLogRoute,
     DashboardSettingsBrandingRoute: DashboardSettingsBrandingRoute,
@@ -1166,10 +1247,12 @@ const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(
 )
 
 interface AuthRouteChildren {
+  AuthConsentRoute: typeof AuthConsentRoute
   AuthLoginRoute: typeof AuthLoginRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
+  AuthConsentRoute: AuthConsentRoute,
   AuthLoginRoute: AuthLoginRoute,
 }
 
@@ -1203,8 +1286,10 @@ const rootRouteChildren: RootRouteChildren = {
   EventsDotjsonRoute: EventsDotjsonRoute,
   EventsDotrssRoute: EventsDotrssRoute,
   EventsDotschemaDotjsonRoute: EventsDotschemaDotjsonRoute,
+  McpRoute: McpRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiVerificationCodeRoute: ApiVerificationCodeRoute,
   DevMailboxRoute: DevMailboxRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

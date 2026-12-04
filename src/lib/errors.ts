@@ -1,39 +1,8 @@
 import { isNotFound, isRedirect } from "@tanstack/react-router";
 import { z } from "zod";
-import { convexErrorMessageSchema } from "@/shared/convex-error";
-
-const CONVEX_ERROR_MARKER = "Uncaught ConvexError:";
+import { convexErrorMessageSchema, extractConvexErrorMessage } from "@/shared/convex-error";
 
 const CONVEX_FUNCTION = /\[CONVEX [AMQ]\(([^)\s]+)\)\]/;
-
-const CONVEX_ERROR_INLINE_TRAILERS = [" at handler ", " Called by client"];
-
-function extractConvexErrorMessage(text: string) {
-  let start = text.indexOf(CONVEX_ERROR_MARKER);
-
-  while (start > 0 && !/\s/.test(text[start - 1] ?? "")) {
-    start = text.indexOf(CONVEX_ERROR_MARKER, start + 1);
-  }
-
-  if (start === -1) return null;
-
-  const body = text.slice(start + CONVEX_ERROR_MARKER.length);
-  const inlineEnds = CONVEX_ERROR_INLINE_TRAILERS.map((trailer) => body.indexOf(trailer));
-  const end = [...inlineEnds, indexOfStackLine(body)].filter((index) => index !== -1);
-
-  return end.length > 0 ? body.slice(0, Math.min(...end)) : body;
-}
-
-function indexOfStackLine(text: string) {
-  let offset = 0;
-
-  for (const line of text.split("\n")) {
-    if (offset > 0 && line.trimStart().startsWith("at ")) return offset - 1;
-    offset += line.length + 1;
-  }
-
-  return -1;
-}
 
 type ErrorWithData = {
   data?: unknown;

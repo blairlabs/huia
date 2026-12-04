@@ -239,8 +239,7 @@ export async function fetchProtectedImage(options: {
     maxBytes: options.maxBytes,
     timeoutMs: options.timeoutMs ?? IMAGE_FETCH_TIMEOUT_MS,
     readBody: (response) =>
-      response.status >= 200 &&
-      response.status < 300 &&
+      response.status === 200 &&
       isAllowedImageResponseContentType(response.headers.get("content-type")) &&
       isIdentityContentEncoding(response.headers.get("content-encoding")),
     fetcher: options.fetcher,
@@ -254,7 +253,7 @@ export async function fetchProtectedImage(options: {
     throw new ConvexError("Image URL must point directly to the image without redirecting");
   }
 
-  if (result.status < 200 || result.status >= 300) {
+  if (result.status !== 200) {
     throw new ConvexError(`Image URL returned HTTP ${result.status}`);
   }
 

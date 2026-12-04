@@ -115,7 +115,7 @@ test.each([301, 302, 303, 307, 308])(
   },
 );
 
-test("fetchProtectedImage rejects non-2xx responses and disallowed Content-Type headers before reading the body", async () => {
+test("fetchProtectedImage rejects non-200 responses and disallowed Content-Type headers before reading the body", async () => {
   const notFound = trackingStream([new TextEncoder().encode("not found")]);
 
   await expect(
@@ -129,6 +129,29 @@ test("fetchProtectedImage rejects non-2xx responses and disallowed Content-Type 
 
   expect(notFound.state.pullCount).toBe(0);
   expect(notFound.state.cancelled).toBe(true);
+
+  const partial = trackingStream([TINY_PNG.subarray(0, 8)]);
+
+  await expect(
+    fetchProtectedImage({
+      url: "https://cdn.example.com/partial.png",
+      maxBytes: EVENT_IMAGE_MAX_BYTES,
+      label: "Event image",
+      fetcher: () =>
+        Promise.resolve(
+          new Response(partial.stream, {
+            status: 206,
+            headers: {
+              "content-type": "image/png",
+              "content-range": "bytes 0-7/67",
+            },
+          }),
+        ),
+    }),
+  ).rejects.toThrow("HTTP 206");
+
+  expect(partial.state.pullCount).toBe(0);
+  expect(partial.state.cancelled).toBe(true);
 
   const svg = trackingStream([new TextEncoder().encode("<svg></svg>")]);
 

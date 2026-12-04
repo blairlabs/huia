@@ -25,7 +25,11 @@ export function BulkActionsBar({
   if (selectedCount === 0) return null;
 
   return (
-    <Row gap={2} className="flex-wrap items-center rounded-md border bg-muted/40 px-3 py-2">
+    <Row
+      gap={2}
+      data-single-selection={selectedCount === 1 ? "" : undefined}
+      className="relative isolate flex-wrap items-center rounded-md border px-3 py-2 before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[calc(var(--radius-md)-1px)] before:bg-muted/40 before:transition-opacity before:duration-120 before:ease-out motion-reduce:before:duration-80 data-single-selection:starting:before:opacity-0"
+    >
       <Text variant="muted" className="text-sm tabular-nums">
         {selectedCount} selected
       </Text>

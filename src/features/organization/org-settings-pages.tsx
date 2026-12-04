@@ -155,7 +155,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
           <SettingsRow
             label="Allow AI assistants"
             htmlFor="allow-ai-assistants"
-            description="Let Admins and Helpers connect an AI assistant, such as Claude or ChatGPT, that acts as them. Turning this off disconnects every Connected app."
+            description="Let admins and helpers connect an AI assistant, such as Claude or ChatGPT, that acts as them. Turning this off disconnects every connected app."
             control="compact"
           >
             <AutoSaveSwitch

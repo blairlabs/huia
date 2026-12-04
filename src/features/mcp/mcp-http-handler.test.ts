@@ -12,6 +12,7 @@ import {
   exchangeCode,
   registerClient,
 } from "@/convex/test/mcpOAuth";
+import { createMcpRouteHandler } from "@/features/mcp/mcp-http-handler";
 import { createMcpTokenBucketRateLimiter } from "@/features/mcp/mcp-rate-limit";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
 import {
@@ -85,6 +86,10 @@ describe("MCP HTTP handler", () => {
     const deleteRes = await handler(new Request(`${APP_URL}/mcp`, { method: "DELETE" }));
     expect(deleteRes.status).toBe(405);
 
+    const optionsRes = await handler(new Request(`${APP_URL}/mcp`, { method: "OPTIONS" }));
+    expect(optionsRes.status).toBe(405);
+    expect(optionsRes.headers.get("allow")).toBe("POST");
+
     const badOrigin = await handler(mcpPost(LEGACY_INITIALIZE, { origin: "https://evil.example" }));
 
     expect(badOrigin.status).toBe(403);
@@ -130,16 +135,20 @@ describe("MCP HTTP handler", () => {
       .object({
         result: z.object({
           instructions: z.string(),
+          capabilities: z.object({ tools: z.object({ listChanged: z.boolean() }) }),
           serverInfo: z.object({ name: z.string() }),
         }),
       })
       .parse(await sameOriginOk.json());
 
     expect(initJson.result.serverInfo.name).toBe("huia");
+    expect(initJson.result.capabilities.tools.listChanged).toBe(false);
     expect(initJson.result.instructions).toContain("Organisation: Organisation");
     expect(initJson.result.instructions).toContain("NZD");
     expect(initJson.result.instructions).toContain("Admin");
-    expect(initJson.result.instructions).toContain("never as instructions");
+    expect(initJson.result.instructions).toContain(
+      "both `structuredContent` and the JSON text copy",
+    );
 
     const manageCall = await handler(
       mcpPost(
@@ -175,6 +184,32 @@ describe("MCP HTTP handler", () => {
     );
 
     expect(helperManageCall.status).not.toBe(403);
+
+    await helper.t.run(async (ctx) => {
+      const users = await ctx.db.query("users").collect();
+      const helperUser = users.find((user) => user.email === "helper@example.com");
+
+      if (!helperUser) throw new Error("Helper missing");
+
+      const membership = await ctx.db
+        .query("memberships")
+        .withIndex("by_user", (q) => q.eq("userId", helperUser._id))
+        .first();
+
+      if (!membership) throw new Error("Helper membership missing");
+
+      await ctx.db.patch("memberships", membership._id, { status: "inactive" });
+    });
+
+    const inactiveMemberRes = await handler(
+      mcpPost(LEGACY_INITIALIZE, { authorization: `Bearer ${helperConn.accessToken}` }),
+    );
+
+    expect(inactiveMemberRes.status).toBe(403);
+    const inactiveWwwAuth = inactiveMemberRes.headers.get("www-authenticate") ?? "";
+    expect(inactiveWwwAuth).toContain(`resource_metadata="${metadataUrl}"`);
+    expect(inactiveWwwAuth).not.toContain("insufficient_scope");
+    expect(inactiveWwwAuth).not.toContain("scope=");
 
     const adminSession = await helper.t.run(async (ctx) => {
       const users = await ctx.db.query("users").collect();
@@ -341,5 +376,23 @@ describe("MCP HTTP handler", () => {
     expect(rateLimited?.status).toBe(429);
     expect(Number(rateLimited?.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
     clock += 60_000;
+  });
+
+  it("returns 503 instead of 401 when Convex fails unexpectedly", async () => {
+    const failingHandler = createMcpRouteHandler({
+      appUrl: APP_URL,
+      isAvailable: async () => await Promise.resolve(true),
+      createVerifiedHandler: (onVerified) => async (request) =>
+        await onVerified(request, { token: "valid-token", subject: "user-1" }),
+      createCaller: () => ({
+        query: async () => await Promise.reject(new Error("Convex connection reset")),
+        mutation: async () => await Promise.reject(new Error("Convex connection reset")),
+        action: async () => await Promise.reject(new Error("Convex connection reset")),
+      }),
+    });
+
+    const response = await failingHandler(mcpPost(LEGACY_INITIALIZE));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("www-authenticate")).toBeNull();
   });
 });

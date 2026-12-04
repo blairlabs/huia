@@ -4,10 +4,10 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import type { McpCallerContext } from "@/features/mcp/mcp-convex-client";
 import {
   defineMcpTool,
+  emptyStringAsUndefined,
   mcpPaginationInputFields,
   mcpToolError,
   mcpToolSuccess,
-  optionalSchemaInput,
   optionalStringInput,
   paginatedOutputSchema,
   READ_TOOL_ANNOTATIONS,
@@ -502,8 +502,12 @@ function buildListEventsTool(caller: McpCallerContext): AnyMcpToolDefinition {
     permission: "events:read",
     annotations: READ_TOOL_ANNOTATIONS,
     inputSchema: z.object({
-      status: optionalSchemaInput(z.enum(statusValues), "Optional Event status filter."),
-      order: sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
+      status: emptyStringAsUndefined(
+        z.enum(statusValues).optional().describe("Optional Event status filter."),
+      ),
+      order: emptyStringAsUndefined(
+        sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
+      ),
       ...mcpPaginationInputFields,
     }),
     outputSchema: paginatedOutputSchema(eventSummaryOutputSchema),
@@ -535,13 +539,20 @@ const listRegistrationsTool = defineMcpTool({
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
-    sort: participantSortSchema
-      .default("registered")
-      .describe("Sort column: name, email, or registered."),
-    order: sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
-    checkIn: optionalSchemaInput(
-      checkInFilterSchema,
-      "Optional Check-in filter (checked-in or not-checked-in). Requires sort=registered.",
+    sort: emptyStringAsUndefined(
+      participantSortSchema
+        .default("registered")
+        .describe("Sort column: name, email, or registered."),
+    ),
+    order: emptyStringAsUndefined(
+      sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
+    ),
+    checkIn: emptyStringAsUndefined(
+      checkInFilterSchema
+        .optional()
+        .describe(
+          "Optional Check-in filter (checked-in or not-checked-in). Requires sort=registered.",
+        ),
     ),
     ...mcpPaginationInputFields,
   }),
@@ -607,12 +618,16 @@ const listWaitlistTool = defineMcpTool({
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
     query: optionalStringInput("Optional search term to match Waitlist Entry names or emails."),
-    sort: waitlistSortSchema
-      .default("joined")
-      .describe("Sort column when query is omitted: name, email, or joined."),
-    order: sortOrderSchema
-      .default("desc")
-      .describe("Sort direction when query is omitted (asc or desc)."),
+    sort: emptyStringAsUndefined(
+      waitlistSortSchema
+        .default("joined")
+        .describe("Sort column when query is omitted: name, email, or joined."),
+    ),
+    order: emptyStringAsUndefined(
+      sortOrderSchema
+        .default("desc")
+        .describe("Sort direction when query is omitted (asc or desc)."),
+    ),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(waitlistEntryOutputSchema),
@@ -653,13 +668,16 @@ const listCheckoutsTool = defineMcpTool({
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
     query: optionalStringInput("Optional search term to match Participant name or email."),
-    filter: optionalSchemaInput(
-      paymentFilterSchema,
-      "Optional Checkout state filter (cannot be combined with query).",
+    filter: emptyStringAsUndefined(
+      paymentFilterSchema
+        .optional()
+        .describe("Optional Checkout state filter (cannot be combined with query)."),
     ),
-    order: sortOrderSchema
-      .default("desc")
-      .describe("Sort direction when query is omitted (asc or desc)."),
+    order: emptyStringAsUndefined(
+      sortOrderSchema
+        .default("desc")
+        .describe("Sort direction when query is omitted (asc or desc)."),
+    ),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(checkoutSummaryOutputSchema),
@@ -780,10 +798,9 @@ const listParticipantFieldsTool = defineMcpTool({
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
-    includeArchived: z
-      .boolean()
-      .default(true)
-      .describe("Whether to include archived Participant Fields."),
+    includeArchived: emptyStringAsUndefined(
+      z.boolean().default(true).describe("Whether to include archived Participant Fields."),
+    ),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(participantFieldOutputSchema),
@@ -834,7 +851,9 @@ const listDiscountCodesTool = defineMcpTool({
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
-    order: sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
+    order: emptyStringAsUndefined(
+      sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
+    ),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(discountCodeOutputSchema),
@@ -864,7 +883,9 @@ const listCampaignsTool = defineMcpTool({
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
-    order: sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
+    order: emptyStringAsUndefined(
+      sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
+    ),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(campaignSummaryOutputSchema),
@@ -906,9 +927,19 @@ const searchAuditLogTool = defineMcpTool({
     actor: optionalStringInput("Optional actor user id."),
     action: optionalStringInput("Optional exact action label."),
     eventId: optionalStringInput("Optional Event id."),
-    from: z.number().optional().describe("Optional inclusive start timestamp in epoch ms."),
-    until: z.number().optional().describe("Optional exclusive end timestamp in epoch ms."),
-    order: sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
+    from: emptyStringAsUndefined(
+      z.number().optional().describe("Optional inclusive start timestamp in epoch ms."),
+    ),
+    until: emptyStringAsUndefined(
+      z.number().optional().describe("Optional exclusive end timestamp in epoch ms."),
+    ),
+    order: emptyStringAsUndefined(
+      sortOrderSchema
+        .default("desc")
+        .describe(
+          "Sort direction (asc or desc). Applies when query is omitted, is a record id, or when from or until is set; plain text search without a date bound returns relevance order.",
+        ),
+    ),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(auditLogEntryOutputSchema),

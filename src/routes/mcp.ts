@@ -14,11 +14,7 @@ function serveMcp({ request }: { request: Request }) {
 export const Route = createFileRoute("/mcp")({
   server: {
     handlers: {
-      GET: serveMcp,
-      POST: serveMcp,
-      DELETE: serveMcp,
-      PUT: serveMcp,
-      PATCH: serveMcp,
+      ANY: serveMcp,
     },
   },
 });

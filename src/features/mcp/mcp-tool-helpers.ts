@@ -27,29 +27,26 @@ export const READ_TOOL_ANNOTATIONS: RequiredToolAnnotations = {
   openWorldHint: false,
 };
 
+export function emptyStringAsUndefined<Schema extends z.ZodType>(schema: Schema) {
+  return z.preprocess((value) => (value === "" ? undefined : value), schema);
+}
+
 export function optionalStringInput(description?: string) {
   const inner = description ? z.string().describe(description).optional() : z.string().optional();
 
-  return z.preprocess((value) => (value === "" ? undefined : value), inner);
-}
-
-export function optionalSchemaInput<Schema extends z.ZodType>(
-  schema: Schema,
-  description?: string,
-) {
-  const inner = description ? schema.describe(description).optional() : schema.optional();
-
-  return z.preprocess((value) => (value === "" ? undefined : value), inner);
+  return emptyStringAsUndefined(inner);
 }
 
 export const mcpPaginationInputFields = {
-  limit: z
-    .number()
-    .int()
-    .min(1)
-    .max(TABLE_PAGE_SIZE)
-    .default(MCP_DEFAULT_PAGE_SIZE)
-    .describe(`Maximum number of items to return (1 to ${TABLE_PAGE_SIZE}).`),
+  limit: emptyStringAsUndefined(
+    z
+      .number()
+      .int()
+      .min(1)
+      .max(TABLE_PAGE_SIZE)
+      .default(MCP_DEFAULT_PAGE_SIZE)
+      .describe(`Maximum number of items to return (1 to ${TABLE_PAGE_SIZE}).`),
+  ),
   cursor: optionalStringInput("Pagination cursor returned as nextCursor by a previous call."),
 };
 
@@ -87,18 +84,8 @@ export function mcpToolError(message: string): CallToolResult {
   };
 }
 
-const INVALID_ID_VALIDATOR_ERROR = /Validator error|ArgumentValidationError.*v\.id\(/;
-
 export function mcpErrorResult(cause: unknown, fallback: string): CallToolResult {
-  const userMessage = userFacingErrorMessage(cause, "");
-
-  if (userMessage) return mcpToolError(userMessage);
-
-  if (cause instanceof Error && INVALID_ID_VALIDATOR_ERROR.test(cause.message)) {
-    return mcpToolError(fallback);
-  }
-
-  return mcpToolError(fallback);
+  return mcpToolError(userFacingErrorMessage(cause, fallback));
 }
 
 export type McpToolExecutionContext = {

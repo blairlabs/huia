@@ -316,6 +316,9 @@ async function checkMcpEndpointGuards(appUrl: string) {
   const deleteRes = await fetch(`${appUrl}/mcp`, { method: "DELETE" });
   check(deleteRes.status === 405, `DELETE /mcp returns 405 (got ${deleteRes.status})`);
 
+  const optionsRes = await fetch(`${appUrl}/mcp`, { method: "OPTIONS" });
+  check(optionsRes.status === 405, `OPTIONS /mcp returns 405 (got ${optionsRes.status})`);
+
   const sseRes = await fetch(`${appUrl}/sse`, { method: "GET" });
   check(sseRes.status === 404, `GET /sse returns 404 (got ${sseRes.status})`);
 

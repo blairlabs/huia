@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/server";
+import { McpServer, type JSONValue } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { McpCallerContext, McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import { buildMcpServerInstructions } from "@/features/mcp/mcp-instructions";
@@ -28,6 +28,7 @@ export function createHuiaMcpServer(
   extraTools: readonly AnyMcpToolDefinition[] = [],
 ): McpServer {
   const server = new McpServer(HUIA_MCP_SERVER_INFO, {
+    capabilities: { tools: { listChanged: false } },
     instructions: buildMcpServerInstructions(caller),
   });
 
@@ -41,27 +42,17 @@ const toolCallEnvelopeSchema = z.object({
   params: z.object({ name: z.string() }),
 });
 
-const rawMessagesSchema = z.union([z.array(z.unknown()), z.unknown()]);
+export function extractRequestedToolNames(payload: JSONValue): string[] {
+  const items = Array.isArray(payload) ? payload : [payload];
+  const names: string[] = [];
 
-export function parseRequestedToolNames(rawJson: string): string[] {
-  try {
-    const parsed = rawMessagesSchema.safeParse(JSON.parse(rawJson));
+  for (const item of items) {
+    const envelope = toolCallEnvelopeSchema.safeParse(item);
 
-    if (!parsed.success) return [];
-
-    const items = Array.isArray(parsed.data) ? parsed.data : [parsed.data];
-    const names: string[] = [];
-
-    for (const item of items) {
-      const envelope = toolCallEnvelopeSchema.safeParse(item);
-
-      if (envelope.success) names.push(envelope.data.params.name);
-    }
-
-    return names;
-  } catch {
-    return [];
+    if (envelope.success) names.push(envelope.data.params.name);
   }
+
+  return names;
 }
 
 export function findMissingScopeForToolCalls(

@@ -22,8 +22,8 @@ import {
 import {
   allHuiaMcpTools,
   createHuiaMcpServer,
+  extractRequestedToolNames,
   findMissingScopeForToolCalls,
-  parseRequestedToolNames,
 } from "@/features/mcp/mcp-server";
 import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import { userFacingErrorMessage } from "@/shared/convex-error";
@@ -127,6 +127,14 @@ function insufficientScopeResponse(appUrl: string, scope: McpScope, description:
   });
 }
 
+function membershipDeniedResponse(appUrl: string, description: string): Response {
+  const metadataUrl = mcpProtectedResourceMetadataUrl(appUrl);
+
+  return jsonRpcError(403, -32000, description, {
+    "www-authenticate": bearerHeaderValue([`resource_metadata="${metadataUrl}"`]),
+  });
+}
+
 function extractBearerToken(request: Request): string {
   const header = request.headers.get("authorization") ?? "";
   const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
@@ -204,6 +212,7 @@ export function createMcpRouteHandler(
   const modernHandler = createMcpHandler(serverFactory, {
     legacy: "reject",
     responseMode: "json",
+    maxSubscriptions: 0,
     maxRequestBodySize: MAX_MCP_REQUEST_BODY_BYTES,
   });
 
@@ -257,7 +266,11 @@ export function createMcpRouteHandler(
         return new Response(null, { status: 404 });
       }
 
-      if (message === MCP_GRANT_REVOKED_MESSAGE || message === MCP_SENDER_CONSTRAINED_MESSAGE) {
+      if (
+        message === MCP_GRANT_REVOKED_MESSAGE ||
+        message === MCP_SENDER_CONSTRAINED_MESSAGE ||
+        message === "Not authenticated"
+      ) {
         return invalidTokenResponse(deps.appUrl, message);
       }
 
@@ -266,10 +279,10 @@ export function createMcpRouteHandler(
       }
 
       if (message === "You do not have access to this organisation") {
-        return jsonRpcError(403, -32000, message);
+        return membershipDeniedResponse(deps.appUrl, message);
       }
 
-      return invalidTokenResponse(deps.appUrl, "Invalid or expired access token.");
+      return jsonRpcError(503, -32000, "Huia is temporarily unavailable. Try again.");
     }
 
     if (!isJsonContentType(request.headers.get("content-type"))) {
@@ -298,7 +311,7 @@ export function createMcpRouteHandler(
       return jsonRpcError(400, -32700, "Parse error: the request body is not valid JSON");
     }
 
-    const requestedTools = parseRequestedToolNames(rawBody.text);
+    const requestedTools = extractRequestedToolNames(parsed.value);
 
     const missingScope = findMissingScopeForToolCalls(
       requestedTools,

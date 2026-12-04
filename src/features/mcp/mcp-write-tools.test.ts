@@ -862,7 +862,7 @@ describe("MCP write tools", () => {
         updatedAt: Date.now(),
       });
 
-      const openDisputeId = await ctx.db.insert("paymentDisputes", {
+      await ctx.db.insert("paymentDisputes", {
         stripeDisputeId: "dp_open_1",
         checkoutId: openCheckoutId,
         status: "needs_response",
@@ -870,8 +870,16 @@ describe("MCP write tools", () => {
         updatedAt: Date.now(),
       });
 
+      const secondaryWonDisputeId = await ctx.db.insert("paymentDisputes", {
+        stripeDisputeId: "dp_won_secondary",
+        checkoutId: openCheckoutId,
+        status: "won",
+        amountCents: 2_500,
+        updatedAt: Date.now() + 1,
+      });
+
       await ctx.db.patch("tickets", disputedOpenReg.ticket._id, {
-        restriction: { kind: "suspended", disputeId: openDisputeId },
+        restriction: { kind: "suspended", disputeId: secondaryWonDisputeId },
       });
 
       const disputedWonReg = await insertRegistration(ctx, {
@@ -1118,6 +1126,54 @@ describe("MCP write tools", () => {
         }),
       );
 
+      const unsupportedImport = z
+        .object({
+          imported: z.number(),
+          failed: z.array(
+            z.object({ rowNumber: z.number(), email: z.string(), reason: z.string() }),
+          ),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "import_registrations",
+              arguments: {
+                eventId: seeded.eventId,
+                rows: [
+                  {
+                    attendeeName: "Archived New",
+                    attendeeEmail: "archived-new@example.com",
+                    answers: { [archivedExtraField.id]: "dropped?" },
+                  },
+                  {
+                    attendeeName: "Unknown New",
+                    attendeeEmail: "unknown-new@example.com",
+                    answers: { "nonexistent-field": "dropped?" },
+                  },
+                  {
+                    attendeeName: "Ada Lovelace",
+                    attendeeEmail: "ada-guest@example.com",
+                    answers: { [archivedExtraField.id]: "dropped-upsert?" },
+                  },
+                  {
+                    attendeeName: "Ada Lovelace",
+                    attendeeEmail: "ada-guest@example.com",
+                    answers: { "nonexistent-field": "dropped-upsert?" },
+                  },
+                ],
+                sendConfirmationEmails: false,
+              },
+            }),
+          ),
+        );
+
+      expect(unsupportedImport.imported).toBe(0);
+      expect(unsupportedImport.failed).toHaveLength(4);
+      expect(unsupportedImport.failed[0]?.reason).toContain("archived field");
+      expect(unsupportedImport.failed[1]?.reason).toContain("Field not found");
+      expect(unsupportedImport.failed[2]?.reason).toContain("archived field");
+      expect(unsupportedImport.failed[3]?.reason).toContain("Field not found");
+
       const listedRegs = z
         .object({ items: z.array(z.object({ id: z.string(), attendeeEmail: z.string() })) })
         .parse(
@@ -1299,6 +1355,7 @@ describe("MCP write tools", () => {
             z.object({
               ticketId: z.string().nullable(),
               canDecide: z.boolean(),
+              disputeStatus: z.string().nullable(),
               stripeDisputeId: z.string().nullable(),
               ticketRestriction: z.enum(["suspended", "void"]).nullable(),
             }),
@@ -1325,6 +1382,7 @@ describe("MCP write tools", () => {
             z.object({
               ticketId: z.string().nullable(),
               canDecide: z.boolean(),
+              disputeStatus: z.string().nullable(),
               stripeDisputeId: z.string().nullable(),
             }),
           ),
@@ -1348,9 +1406,14 @@ describe("MCP write tools", () => {
       expect(
         allDisputes.find((item) => item.ticketId === seeded.wonDisputeTicketId)?.canDecide,
       ).toBe(true);
-      expect(
-        allDisputes.find((item) => item.ticketId === seeded.openDisputeTicketId)?.canDecide,
-      ).toBe(false);
+
+      const openDisputeRow = allDisputes.find(
+        (item) => item.ticketId === seeded.openDisputeTicketId,
+      );
+
+      expect(openDisputeRow?.canDecide).toBe(false);
+      expect(openDisputeRow?.disputeStatus).toBe("needs_response");
+      expect(openDisputeRow?.stripeDisputeId).toBe("dp_open_1");
 
       expect(
         assertIsErrorText(
@@ -1763,6 +1826,38 @@ describe("MCP write tools", () => {
       expect(reorderedOrg.termsUrl).toBeNull();
       expect(reorderedOrg.links.map((link) => link.id)).toEqual(["mail", "web"]);
       expect(reorderedOrg.links[1]?.url).toBe("https://wrenfield.example.org/about");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_organization",
+            arguments: {
+              name: "Duplicate Links Rollback",
+              links: [
+                { id: "dup", platform: "website", url: "https://wrenfield.example.org" },
+                { id: "dup", platform: "email", url: "hello@wrenfield.example.org" },
+              ],
+            },
+          }),
+        ),
+      ).toContain("unique ids");
+
+      const clearedLinksOrg = z
+        .object({
+          name: z.string(),
+          links: z.array(z.unknown()),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "update_organization",
+              arguments: { links: [] },
+            }),
+          ),
+        );
+
+      expect(clearedLinksOrg.name).toBe("Wrenfield Commons");
+      expect(clearedLinksOrg.links).toEqual([]);
 
       const auditEntries = await helper.t.run(
         async (ctx) => await ctx.db.query("auditLog").order("desc").take(10),

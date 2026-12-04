@@ -174,6 +174,7 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "organizations:setAllowAiAssistants": { kind: "member", permission: "org:manage" },
   "organizations:updateBranding": { kind: "member", permission: "org:manage" },
   "organizations:updatePhoneCountry": { kind: "member", permission: "org:manage" },
+  "organizations:updateSettings": { kind: "member", permission: "org:manage" },
   "organizations:updateTimeZone": { kind: "member", permission: "org:manage" },
   "participantFields:archive": { kind: "member", permission: "participants:manage" },
   "participantFields:create": { kind: "member", permission: "participants:manage" },

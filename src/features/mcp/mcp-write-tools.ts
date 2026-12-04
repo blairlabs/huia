@@ -29,15 +29,7 @@ import { asId } from "@/lib/ids";
 import { discountCodeTypeSchema } from "@/shared/discount-codes";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import { ORGANIZATION_LINK_LIMIT } from "@/shared/limits";
-import {
-  organizationLinkPlatformSchema,
-  organizationLinkSchema,
-  publicDescriptionError,
-  updateOrganizationArgs,
-  updatePhoneCountryArgs,
-  updateTimeZoneArgs,
-  type OrganizationLink,
-} from "@/shared/organizations";
+import { organizationLinkPlatformSchema } from "@/shared/organizations";
 import { participantAnswersSchema } from "@/shared/participant-answers";
 import {
   participantFieldFilledBySchema,
@@ -1614,154 +1606,39 @@ const updateOrganizationTool = defineMcpTool({
     },
     { convex },
   ) => {
-    const hasBrandingChanges =
+    const hasChanges =
       name !== undefined ||
       publicDescription !== undefined ||
       accentColor !== undefined ||
       termsUrl !== undefined ||
       privacyUrl !== undefined ||
-      refundPolicyUrl !== undefined;
+      refundPolicyUrl !== undefined ||
+      timeZone !== undefined ||
+      phoneCountry !== undefined ||
+      links !== undefined;
 
-    if (
-      !hasBrandingChanges &&
-      timeZone === undefined &&
-      phoneCountry === undefined &&
-      links === undefined
-    ) {
+    if (!hasChanges) {
       return mcpToolError("Provide at least one Organisation field to update.");
-    }
-
-    const brandingCheck = updateOrganizationArgs.safeParse({
-      name,
-      accentColor,
-      termsUrl,
-      privacyUrl,
-      refundPolicyUrl,
-    });
-
-    if (!brandingCheck.success) {
-      return mcpToolError(
-        brandingCheck.error.issues[0]?.message ?? "Invalid organisation settings.",
-      );
     }
 
     const richPublicDescription =
       publicDescription === undefined ? undefined : plainTextToRichText(publicDescription ?? "");
 
-    if (richPublicDescription !== undefined) {
-      const descriptionIssue = publicDescriptionError(richPublicDescription);
-
-      if (descriptionIssue) return mcpToolError(descriptionIssue);
-    }
-
-    if (timeZone !== undefined) {
-      const tzCheck = updateTimeZoneArgs.safeParse({ timeZone });
-
-      if (!tzCheck.success) {
-        return mcpToolError(tzCheck.error.issues[0]?.message ?? "Choose a valid time zone.");
-      }
-    }
-
-    let normalizedPhoneCountry: string | undefined;
-
-    if (phoneCountry !== undefined) {
-      const phoneCheck = updatePhoneCountryArgs.safeParse({ phoneCountry });
-
-      if (!phoneCheck.success) {
-        return mcpToolError(
-          phoneCheck.error.issues[0]?.message ?? "Choose a supported phone country.",
-        );
-      }
-
-      normalizedPhoneCountry = phoneCheck.data.phoneCountry;
-    }
-
-    let normalizedLinks: OrganizationLink[] | undefined;
-
-    if (links !== undefined) {
-      const seenIds = new Set<string>();
-      const parsedLinks: OrganizationLink[] = [];
-
-      for (const rawLink of links) {
-        const id = rawLink.id ?? crypto.randomUUID();
-
-        if (seenIds.has(id)) {
-          return mcpToolError("Organisation links must have unique ids.");
-        }
-
-        seenIds.add(id);
-
-        const parsedLink = organizationLinkSchema.safeParse({
-          id,
-          platform: rawLink.platform,
-          url: rawLink.url,
-        });
-
-        if (!parsedLink.success) {
-          return mcpToolError(parsedLink.error.issues[0]?.message ?? "Invalid organisation link.");
-        }
-
-        parsedLinks.push(parsedLink.data);
-      }
-
-      normalizedLinks = parsedLinks;
-    }
-
-    if (hasBrandingChanges) {
-      await convex.mutation(api.organizations.updateBranding, {
-        name,
-        publicDescription: richPublicDescription,
-        accentColor,
-        termsUrl,
-        privacyUrl,
-        refundPolicyUrl,
-      });
-    }
-
-    if (timeZone !== undefined) {
-      await convex.mutation(api.organizations.updateTimeZone, { timeZone });
-    }
-
-    if (normalizedPhoneCountry !== undefined) {
-      await convex.mutation(api.organizations.updatePhoneCountry, {
-        phoneCountry: normalizedPhoneCountry,
-      });
-    }
-
-    if (normalizedLinks !== undefined) {
-      const currentOrg = await convex.query(api.organizations.get, {});
-      const currentById = new Map(currentOrg.links.map((link) => [link.id, link]));
-      const desiredIds = new Set(normalizedLinks.map((link) => link.id));
-
-      for (const existingLink of currentOrg.links) {
-        if (!desiredIds.has(existingLink.id)) {
-          await convex.mutation(api.organizations.removeOrganizationLink, { id: existingLink.id });
-        }
-      }
-
-      for (const link of normalizedLinks) {
-        const existingLink = currentById.get(link.id);
-
-        if (
-          !existingLink ||
-          existingLink.platform !== link.platform ||
-          existingLink.url !== link.url
-        ) {
-          await convex.mutation(api.organizations.saveOrganizationLink, { link });
-        }
-      }
-
-      const postSaveOrder = [
-        ...currentOrg.links.filter((link) => desiredIds.has(link.id)).map((link) => link.id),
-        ...normalizedLinks.filter((link) => !currentById.has(link.id)).map((link) => link.id),
-      ];
-
-      const desiredOrder = normalizedLinks.map((link) => link.id);
-
-      if (postSaveOrder.some((id, index) => id !== desiredOrder[index])) {
-        await convex.mutation(api.organizations.reorderOrganizationLinks, { ids: desiredOrder });
-      }
-    }
+    await convex.mutation(api.organizations.updateSettings, {
+      name,
+      publicDescription: richPublicDescription,
+      accentColor,
+      termsUrl,
+      privacyUrl,
+      refundPolicyUrl,
+      timeZone,
+      phoneCountry,
+      links: links?.map((link) => ({
+        id: link.id ?? crypto.randomUUID(),
+        platform: link.platform,
+        url: link.url,
+      })),
+    });
 
     const updated = await convex.query(api.organizations.get, {});
 

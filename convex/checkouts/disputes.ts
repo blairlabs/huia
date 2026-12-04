@@ -322,12 +322,15 @@ export const listPage = memberQuery({
 
         const ticket = registrationId ? await ticketForRegistration(ctx, registrationId) : null;
 
-        const dispute = ticket?.restriction
+        const restrictionDispute = ticket?.restriction
           ? await ctx.db.get("paymentDisputes", ticket.restriction.disputeId)
-          : await currentDispute(ctx, checkout);
+          : null;
+
+        const displayDispute = (await currentDispute(ctx, checkout)) ?? restrictionDispute;
 
         const canDecide =
-          ticket?.restriction?.kind === "suspended" && (await canDecideDispute(ctx, dispute));
+          ticket?.restriction?.kind === "suspended" &&
+          (await canDecideDispute(ctx, restrictionDispute));
 
         return {
           checkoutId: checkout._id,
@@ -338,10 +341,10 @@ export const listPage = memberQuery({
           amountCents: checkout.amountCents,
           currency: CURRENCY_CODE,
           ticketRestriction: ticket?.restriction ? ticket.restriction.kind : null,
-          disputeStatus: dispute?.status ?? null,
-          stripeDisputeId: dispute?.stripeDisputeId ?? null,
+          disputeStatus: displayDispute?.status ?? null,
+          stripeDisputeId: displayDispute?.stripeDisputeId ?? null,
           canDecide,
-          updatedAt: dispute?.updatedAt ?? checkout.updatedAt,
+          updatedAt: displayDispute?.updatedAt ?? checkout.updatedAt,
         };
       }),
     );

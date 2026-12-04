@@ -29,7 +29,7 @@ import {
 import { verificationCodeSchema } from "@/shared/verification-code";
 import type { MemberContext } from "@/convex/lib/auth";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
-import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
+import { listParticipantFields } from "@/convex/lib/participantFields";
 import {
   assertOrgOwnership,
   eventCountsAfterDeletes,
@@ -700,7 +700,14 @@ export const importBatch = bulkMemberMutation({
     }
 
     const event = await requireEventWithMembership(ctx, eventId);
-    const fields = await listActiveParticipantFields(ctx, eventId);
+    const allFields = await listParticipantFields(ctx, eventId);
+    const fields = allFields.filter(isActiveParticipantField);
+    const activeFieldIds = new Set<string>(fields.map((field) => field._id));
+
+    const archivedFieldIds = new Set<string>(
+      allFields.filter((field) => !isActiveParticipantField(field)).map((field) => field._id),
+    );
+
     const enforceUniqueEmails = !event.allowMultipleRegistrationsPerEmail;
     const importedEmails = new Set<string>();
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
@@ -736,6 +743,16 @@ export const importBatch = bulkMemberMutation({
         if (matches.length > 1)
           throw new ConvexError("Multiple registrations use this email; import by registration ID");
         const reg = matches[0];
+
+        for (const fieldId of Object.keys(row.answers)) {
+          if (activeFieldIds.has(fieldId)) continue;
+
+          if (archivedFieldIds.has(fieldId)) {
+            throw new ConvexError("Cannot import an answer for an archived field");
+          }
+
+          throw new ConvexError("Field not found");
+        }
 
         const fieldValues = reg
           ? { ...reg.fieldValues }

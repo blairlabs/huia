@@ -10,6 +10,7 @@ import { memberMutation, memberQuery, publicQuery, zMemberMutation } from "@/con
 import {
   POLICY_URL_FIELDS,
   organizationLinkSchema,
+  phoneCountrySchema,
   publicDescriptionError,
   updateOrganizationArgs,
   updatePhoneCountryArgs,
@@ -28,7 +29,7 @@ import { spotsRemaining } from "@/shared/seats";
 import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 import { eventSchedule } from "@/shared/event-schedule";
 import { phoneCountryOrDefault } from "@/shared/phone";
-import { todayInTimeZone } from "@/shared/time-zone";
+import { timeZoneSchema, todayInTimeZone } from "@/shared/time-zone";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { eventImageUrl, publicEventImage } from "@/convex/lib/eventImages";
 
@@ -339,6 +340,61 @@ export const updatePhoneCountry = zMemberMutation({
   args: updatePhoneCountryArgs,
   handler: async (ctx, { phoneCountry }) => {
     await ctx.db.patch("organizations", ctx.org._id, { phoneCountry, updatedAt: Date.now() });
+  },
+});
+
+export const updateSettings = zMemberMutation({
+  permission: "org:manage",
+  audit: { action: "Edited organisation settings", table: "organizations" },
+  args: updateOrganizationArgs.omit({ iconStorageId: true, logoStorageId: true }).extend({
+    publicDescription: richTextContentSchema.optional(),
+    timeZone: timeZoneSchema.optional(),
+    phoneCountry: phoneCountrySchema.optional(),
+    links: z.array(organizationLinkSchema).max(ORGANIZATION_LINK_LIMIT).optional(),
+  }),
+  returns: z.null(),
+  handler: async (ctx, { publicDescription, timeZone, phoneCountry, links, ...rest }) => {
+    const patch: Partial<Doc<"organizations">> = { updatedAt: Date.now() };
+
+    if (rest.name !== undefined) patch.name = rest.name;
+
+    if (rest.accentColor !== undefined) patch.accentColor = rest.accentColor;
+
+    if (publicDescription !== undefined) {
+      const descriptionError = publicDescriptionError(publicDescription);
+
+      if (descriptionError) throw validationError(["publicDescription"], descriptionError);
+
+      patch.publicDescription = publicDescription;
+    }
+
+    for (const field of POLICY_URL_FIELDS) {
+      const value = rest[field];
+
+      if (value !== undefined) patch[field] = value ?? undefined;
+    }
+
+    if (timeZone !== undefined) patch.timeZone = timeZone;
+
+    if (phoneCountry !== undefined) patch.phoneCountry = phoneCountry;
+
+    if (links !== undefined) {
+      const seenIds = new Set<string>();
+
+      for (const link of links) {
+        if (seenIds.has(link.id)) {
+          throw validationError(["links"], "Organisation links must have unique ids");
+        }
+
+        seenIds.add(link.id);
+      }
+
+      patch.links = links;
+    }
+
+    await ctx.db.patch("organizations", ctx.org._id, patch);
+
+    return null;
   },
 });
 

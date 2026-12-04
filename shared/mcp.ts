@@ -97,5 +97,5 @@ export const MCP_SCOPE_DENIED_MESSAGES: Record<McpScope, string> = {
 };
 
 export function mcpScopeLabel(scopes: readonly string[]): string {
-  return scopes.includes("manage") ? "Read and manage" : "Read";
+  return scopes.includes("manage") ? "read and manage" : "read";
 }

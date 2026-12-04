@@ -31,7 +31,7 @@ function ConnectedAppRow({ app, timeZone }: { app: ConnectedApp; timeZone: strin
             {client.verifiedHost ? null : <Badge variant="warning">Unverified</Badge>}
           </Row>
           <Text variant="caption">
-            {`${mcpScopeLabel(app.scopes)} · Connected ${formatDateTime(app.grantedAt, timeZone)}`}
+            {`Connected ${formatDateTime(app.grantedAt, timeZone)} with ${mcpScopeLabel(app.scopes)} access`}
           </Text>
         </Stack>
       </Row>

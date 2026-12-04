@@ -1,5 +1,10 @@
 import { expect, test } from "vite-plus/test";
-import { isAnimatedEventImage, resizeEventImage } from "@/lib/resize-image";
+import {
+  RESIZE_IMAGE_MAX_BYTES,
+  isAnimatedEventImage,
+  resizeEventImage,
+  resizeImage,
+} from "@/lib/resize-image";
 
 const ANIMATED_WEBP =
   "UklGRsAAAABXRUJQVlA4WAoAAAACAAAABwAABwAAQU5JTQYAAAD/////AABBTk1GSAAAAAAAAAAAAAcAAAcAADwAAAJWUDggMAAAANABAJ0BKggACAACADQloAJ0ugH4AAOwAP7wxAv/ILlhdcjX/yA/5Af8gP/48gAAAEFOTUZEAAAAAAAAAAAABwAABwAAPAAAAFZQOCAsAAAAlAEAnQEqCAAIAAAANCWgAnS6AAOYAP75k2//kB//kB//kB//ID/iF3sgMAA=";
@@ -28,4 +33,12 @@ test.each([
 
 test("a still PNG is eligible for responsive encoding", async () => {
   expect(await isAnimatedEventImage(imageFile(STILL_PNG, "image/png"))).toBe(false);
+});
+
+test("resizeImage rejects files larger than RESIZE_IMAGE_MAX_BYTES", async () => {
+  const oversized = new File([new Uint8Array(RESIZE_IMAGE_MAX_BYTES + 1)], "huge.png", {
+    type: "image/png",
+  });
+
+  await expect(resizeImage(oversized)).rejects.toThrow("Image must be under 5 MB");
 });

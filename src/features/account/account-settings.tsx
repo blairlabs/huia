@@ -7,7 +7,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { personAvatarSeed } from "@/lib/avatar-fallback";
 import { SegmentedChoice } from "@/components/forms/segmented-choice";
-import { AutoSaveInput } from "@/components/settings/auto-save-controls";
+import { AutoSaveImage, AutoSaveInput } from "@/components/settings/auto-save-controls";
 import {
   SettingsGroup,
   SettingsPage,
@@ -17,13 +17,9 @@ import {
 import { PageLoading } from "@/components/page-loading";
 import { useTheme } from "@/components/theme-context";
 import { Input } from "@/components/ui/input";
-import { ImageSettingRow } from "@/components/settings/image-setting-row";
 import { currentUserQuery } from "@/lib/convex-queries";
-import { resizeImage } from "@/lib/resize-image";
+import { RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
-import { useImageSlot } from "@/hooks/use-image-slot";
-
-const AVATAR_SOURCE_MAX_BYTES = 5 * 1024 * 1024;
 
 const themeOptions = [
   { value: "light", label: "Light" },
@@ -39,46 +35,30 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
   const cleanupUpload = useMutation(api.users.cleanupAvatarUpload);
   const displayName = user.name ?? user.email;
 
-  const { uploading, removing, handleFiles, handleRemove } = useImageSlot({
-    upload: async (file) => {
-      const resized = await resizeImage(file);
-      const extension = resized.type === "image/png" ? "png" : "webp";
+  async function uploadProfilePhoto(file: File) {
+    const uploadFile = await resizeImage(file, { fileNameStem: "avatar" });
 
-      const uploadFile = new File([resized], `avatar.${extension}`, {
-        type: resized.type,
-        lastModified: Date.now(),
-      });
+    await uploadFileWithWorkflow(uploadFile, {
+      prepare: async () => {
+        const upload = await generateUploadUrl();
 
-      await uploadFileWithWorkflow(uploadFile, {
-        prepare: async () => {
-          const upload = await generateUploadUrl();
-
-          return { uploadUrl: upload.uploadUrl, context: upload };
-        },
-        commit: async ({ storageId, context }) => {
-          await registerAvatarStorage({ uploadId: context.uploadId, storageId });
-          await setAvatar({ uploadId: context.uploadId, storageId });
-        },
-        cleanup: async ({ storageId }) => {
-          await cleanupUpload({ storageId });
-        },
-      });
-    },
-    remove: async () => {
-      await removeAvatar();
-    },
-    messages: {
-      uploaded: "Photo updated",
-      uploadFailed: "Could not upload your photo",
-      removed: "Photo removed",
-      removeFailed: "Could not remove your photo",
-    },
-  });
+        return { uploadUrl: upload.uploadUrl, context: upload };
+      },
+      commit: async ({ storageId, context }) => {
+        await registerAvatarStorage({ uploadId: context.uploadId, storageId });
+        await setAvatar({ uploadId: context.uploadId, storageId });
+      },
+      cleanup: async ({ storageId }) => {
+        await cleanupUpload({ storageId });
+      },
+    });
+  }
 
   return (
-    <ImageSettingRow
+    <SettingsRow
       label="Photo"
-      preview={
+      control="compact"
+      leading={
         <EntityAvatar
           seed={personAvatarSeed(user)}
           name={displayName}
@@ -86,14 +66,17 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
           size={40}
         />
       }
-      hasImage={Boolean(user.profilePictureUrl)}
-      maxBytes={AVATAR_SOURCE_MAX_BYTES}
-      uploading={uploading}
-      removing={removing}
-      onUpload={handleFiles}
-      onRemove={handleRemove}
-      uploadAriaLabel="Upload profile photo"
-    />
+    >
+      <AutoSaveImage
+        hasImage={Boolean(user.profilePictureUrl)}
+        maxBytes={RESIZE_IMAGE_MAX_BYTES}
+        onUpload={uploadProfilePhoto}
+        onRemove={() => removeAvatar()}
+        uploadErrorLabel="Could not upload your photo"
+        removeErrorLabel="Could not remove your photo"
+        uploadAriaLabel="Upload profile photo"
+      />
+    </SettingsRow>
   );
 }
 

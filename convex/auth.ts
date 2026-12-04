@@ -56,7 +56,13 @@ const mcpSwitch = z.enum(["on", "off"]).optional();
 function readMcpSwitch(name: "MCP_DCR" | "MCP_CIMD"): boolean {
   const parsed = mcpSwitch.safeParse(env[name]?.trim() || undefined);
 
-  if (!parsed.success) throw new Error(`Set ${name} to "on" or "off", or leave it unset.`);
+  if (!parsed.success) {
+    console.error(
+      `Ignoring invalid ${name} setting; set ${name} to "on" or "off", or leave it unset.`,
+    );
+
+    return false;
+  }
 
   return parsed.data !== "off";
 }

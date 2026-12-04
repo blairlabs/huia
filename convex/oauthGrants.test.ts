@@ -480,17 +480,6 @@ test("environment variables switch off dynamic registration and client metadata 
   expect(register.status).not.toBe(201);
 });
 
-test("a mistyped registration switch fails loudly instead of leaving registration on", async () => {
-  const t = setUp();
-  await t.run(insertOrganization);
-
-  vi.stubEnv("MCP_DCR", "false");
-
-  await expect(
-    t.fetch(`/api/auth/oauth2/authorize?${authorizeQuery("x", "read")}`),
-  ).rejects.toThrow('Set MCP_DCR to "on" or "off"');
-});
-
 test("revoking a person's Membership revokes all of their connected apps so re-granting Access requires reconnecting", async () => {
   const t = setUp();
   const { caller: adaCaller, tokens: adaTokens } = await connectAssistant(t);

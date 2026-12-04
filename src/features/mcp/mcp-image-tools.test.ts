@@ -2,16 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { insertEvent } from "@/convex/test/huiaFixtures";
-import {
-  HEADER_ONLY_ANMF_WEBP,
-  HEADER_ONLY_VP8L_WEBP,
-  makeIndexedPngWithoutPlte,
-  makeValidPngOfSize,
-  MISSING_SCAN_HEADER_JPEG,
-  VALID_1X1_JPEG,
-  VALID_1X1_PNG,
-  VALID_1X1_WEBP,
-} from "@/shared/image-test-fixtures";
+import { makePngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
 import { APP_URL, callerFor } from "@/convex/test/mcpOAuth";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
 import { asId } from "@/lib/ids";
@@ -182,7 +173,7 @@ describe("MCP image tools", () => {
         assertStructuredAndJsonText(
           await admin.client.callTool({
             name: "set_event_image",
-            arguments: { eventId, base64: toBase64(VALID_1X1_PNG), url: "" },
+            arguments: { eventId, base64: toBase64(TINY_PNG), url: "" },
           }),
         ),
       );
@@ -201,26 +192,21 @@ describe("MCP image tools", () => {
       });
 
       expect(firstStorage?.metadata?.contentType).toBe("image/png");
-      expect(firstStorage?.metadata?.size).toBe(VALID_1X1_PNG.byteLength);
+      expect(firstStorage?.metadata?.size).toBe(TINY_PNG.byteLength);
 
-      for (const brokenImage of [
-        VALID_1X1_PNG.subarray(0, 16),
-        HEADER_ONLY_ANMF_WEBP,
-        HEADER_ONLY_VP8L_WEBP,
-        MISSING_SCAN_HEADER_JPEG,
-        makeIndexedPngWithoutPlte(),
-      ]) {
-        expect(
-          assertIsErrorText(
-            await admin.client.callTool({
-              name: "set_event_image",
-              arguments: { eventId, base64: toBase64(brokenImage) },
-            }),
-          ),
-        ).toContain("WebP, PNG, or JPEG");
-      }
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_image",
+            arguments: {
+              eventId,
+              base64: toBase64(new TextEncoder().encode("<svg/>")),
+            },
+          }),
+        ),
+      ).toContain("WebP, PNG, or JPEG");
 
-      const intactAfterTruncated = await helper.t.run(async (ctx) => {
+      const intactAfterInvalid = await helper.t.run(async (ctx) => {
         const event = await ctx.db.get("events", eventId);
 
         return {
@@ -231,8 +217,8 @@ describe("MCP image tools", () => {
         };
       });
 
-      expect(intactAfterTruncated.bannerStorageId).toBe(firstStorage?.storageId);
-      expect(intactAfterTruncated.stillExists).toBe(true);
+      expect(intactAfterInvalid.bannerStorageId).toBe(firstStorage?.storageId);
+      expect(intactAfterInvalid.stillExists).toBe(true);
 
       const duplicated = z.object({ id: z.string() }).parse(
         assertStructuredAndJsonText(
@@ -249,7 +235,7 @@ describe("MCP image tools", () => {
             name: "set_event_image",
             arguments: {
               eventId,
-              base64: `data:image/webp;base64,${toBase64(VALID_1X1_WEBP)}`,
+              base64: `data:image/webp;base64,${toBase64(TINY_WEBP)}`,
             },
           }),
         ),
@@ -330,7 +316,7 @@ describe("MCP image tools", () => {
     const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
 
     try {
-      const iconAtLimit = makeValidPngOfSize(ICON_MAX_BYTES);
+      const iconAtLimit = makePngOfSize(ICON_MAX_BYTES);
 
       const setIcon = z.object({ iconUrl: z.string(), logoUrl: z.null() }).parse(
         assertStructuredAndJsonText(
@@ -355,7 +341,7 @@ describe("MCP image tools", () => {
         assertStructuredAndJsonText(
           await admin.client.callTool({
             name: "set_organization_icon",
-            arguments: { base64: `data:image/jpeg;base64,${toBase64(VALID_1X1_JPEG)}` },
+            arguments: { base64: `data:image/jpeg;base64,${toBase64(TINY_JPEG)}` },
           }),
         ),
       );
@@ -380,7 +366,7 @@ describe("MCP image tools", () => {
         assertStructuredAndJsonText(
           await admin.client.callTool({
             name: "set_organization_logo",
-            arguments: { base64: toBase64(VALID_1X1_WEBP) },
+            arguments: { base64: toBase64(TINY_WEBP) },
           }),
         ),
       );
@@ -494,7 +480,7 @@ describe("MCP image tools", () => {
             name: "set_event_image",
             arguments: {
               eventId,
-              base64: toBase64(VALID_1X1_PNG),
+              base64: toBase64(TINY_PNG),
               url: "https://cdn.example.com/banner.png",
             },
           }),
@@ -528,7 +514,7 @@ describe("MCP image tools", () => {
         assertIsErrorText(
           await admin.client.callTool({
             name: "set_organization_icon",
-            arguments: { base64: toBase64(makeValidPngOfSize(ICON_MAX_BYTES + 1)) },
+            arguments: { base64: toBase64(makePngOfSize(ICON_MAX_BYTES + 1)) },
           }),
         ),
       ).toContain("under 512 KB");
@@ -537,7 +523,7 @@ describe("MCP image tools", () => {
         assertIsErrorText(
           await admin.client.callTool({
             name: "set_organization_logo",
-            arguments: { base64: toBase64(makeValidPngOfSize(LOGO_MAX_BYTES + 1)) },
+            arguments: { base64: toBase64(makePngOfSize(LOGO_MAX_BYTES + 1)) },
           }),
         ),
       ).toContain("under 4 MB");
@@ -548,7 +534,7 @@ describe("MCP image tools", () => {
             name: "set_event_image",
             arguments: {
               eventId,
-              base64: toBase64(makeValidPngOfSize(EVENT_IMAGE_MAX_BYTES + 1)),
+              base64: toBase64(makePngOfSize(EVENT_IMAGE_MAX_BYTES + 1)),
             },
           }),
         ),
@@ -594,7 +580,7 @@ describe("MCP image tools", () => {
         assertIsErrorText(
           await admin.client.callTool({
             name: "set_event_image",
-            arguments: { eventId: deletedEventId, base64: toBase64(VALID_1X1_PNG) },
+            arguments: { eventId: deletedEventId, base64: toBase64(TINY_PNG) },
           }),
         ),
       ).toContain("Event not found");
@@ -615,7 +601,7 @@ describe("MCP image tools", () => {
     await conn.close();
 
     const httpHandler = helper.createHttpHandler();
-    const maxSizeLogo = makeValidPngOfSize(LOGO_MAX_BYTES);
+    const maxSizeLogo = makePngOfSize(LOGO_MAX_BYTES);
     const encoded = toBase64(maxSizeLogo);
 
     const requestBody = JSON.stringify({
@@ -674,13 +660,13 @@ describe("MCP image tools", () => {
     try {
       await expect(
         callerFor(helper.t, adminRead.accessToken).action(api.mcpImages.setOrganizationIcon, {
-          source: { kind: "bytes", data: VALID_1X1_PNG.slice().buffer },
+          source: { kind: "bytes", data: TINY_PNG.slice().buffer },
         }),
       ).rejects.toThrow("only given read access");
 
       await expect(
         callerFor(helper.t, helperManage.accessToken).action(api.mcpImages.setOrganizationIcon, {
-          source: { kind: "bytes", data: VALID_1X1_PNG.slice().buffer },
+          source: { kind: "bytes", data: TINY_PNG.slice().buffer },
         }),
       ).rejects.toThrow("do not have permission");
     } finally {

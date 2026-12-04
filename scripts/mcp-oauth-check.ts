@@ -14,7 +14,7 @@ import {
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { z } from "zod";
-import { makeValidPngOfSize } from "../shared/image-test-fixtures.ts";
+import { makePngOfSize } from "../shared/image-test-fixtures.ts";
 import { exitOnError } from "./lib/cli.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -434,7 +434,7 @@ async function checkMcpToolCalls(
         `${registration}: tools/call update_event updates event description`,
       );
 
-      const maxEventImage = makeValidPngOfSize(4 * 1024 * 1024);
+      const maxEventImage = makePngOfSize(4 * 1024 * 1024);
 
       const imageSet = await client.callTool({
         name: "set_event_image",

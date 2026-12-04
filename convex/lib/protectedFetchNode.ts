@@ -1,6 +1,5 @@
 "use node";
 
-import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
 import { ConvexError } from "convex/values";
@@ -28,7 +27,6 @@ export type ProtectedHttpsFetchOptions = {
   readonly method: "GET" | "HEAD";
   readonly headers: readonly { readonly name: string; readonly value: string }[];
   readonly maxBytes: number;
-  readonly resolveMaxBytes?: (response: Response) => number;
   readonly timeoutMs: number;
   readonly tooLargeMessage?: string;
   readonly readBody?: (response: Response) => boolean;
@@ -132,7 +130,6 @@ export async function protectedHttpsFetch({
   method,
   headers,
   maxBytes,
-  resolveMaxBytes,
   timeoutMs,
   tooLargeMessage,
   readBody,
@@ -148,12 +145,11 @@ export async function protectedHttpsFetch({
     });
 
     const shouldReadBody = method !== "HEAD" && (readBody ? readBody(response) : true);
-    const effectiveMaxBytes = resolveMaxBytes ? resolveMaxBytes(response) : maxBytes;
 
     let body: ArrayBuffer | null = null;
 
     if (shouldReadBody) {
-      body = await readCappedBytes(response, effectiveMaxBytes, signal, tooLargeMessage);
+      body = await readCappedBytes(response, maxBytes, signal, tooLargeMessage);
     } else {
       await response.body?.cancel().catch(() => {});
     }
@@ -214,87 +210,13 @@ function mapProtectedImageFetchError(
   return "Could not download image from URL";
 }
 
-type SupportedImageContentEncoding = "identity" | "gzip" | "deflate" | "br";
+function isIdentityContentEncoding(headerValue: string | null): boolean {
+  if (headerValue === null) return true;
 
-function parseImageContentEncoding(
-  headerValue: string | null,
-): SupportedImageContentEncoding | null {
-  if (headerValue === null) return "identity";
+  const normalized = headerValue.trim().toLowerCase();
 
-  const trimmed = headerValue.trim().toLowerCase();
-
-  if (trimmed === "" || trimmed === "identity") return "identity";
-
-  if (trimmed === "gzip" || trimmed === "x-gzip") return "gzip";
-
-  if (trimmed === "deflate") return "deflate";
-
-  if (trimmed === "br") return "br";
-
-  return null;
+  return normalized === "" || normalized === "identity";
 }
-
-function createDecompressor(encoding: Exclude<SupportedImageContentEncoding, "identity">) {
-  switch (encoding) {
-    case "gzip":
-      return createGunzip();
-    case "deflate":
-      return createInflate();
-    case "br":
-      return createBrotliDecompress();
-  }
-}
-
-async function decodeCappedContentEncoding(
-  body: ArrayBuffer,
-  encoding: SupportedImageContentEncoding,
-  options: { readonly maxBytes: number; readonly label: string },
-): Promise<Uint8Array> {
-  if (encoding === "identity") return new Uint8Array(body);
-
-  return await new Promise<Uint8Array>((resolve, reject) => {
-    const stream = createDecompressor(encoding);
-    const chunks: Uint8Array[] = [];
-    let totalBytes = 0;
-    let settled = false;
-
-    const fail = (error: Error) => {
-      if (settled) return;
-
-      settled = true;
-      stream.destroy();
-      reject(error);
-    };
-
-    stream.on("data", (chunk: Uint8Array) => {
-      if (settled) return;
-
-      if (totalBytes + chunk.byteLength > options.maxBytes) {
-        fail(new ConvexError(imageTooLargeMessage(options.label, options.maxBytes)));
-
-        return;
-      }
-
-      chunks.push(new Uint8Array(chunk));
-      totalBytes += chunk.byteLength;
-    });
-
-    stream.on("end", () => {
-      if (settled) return;
-
-      settled = true;
-      resolve(new Uint8Array(concatenateChunks(chunks, totalBytes)));
-    });
-
-    stream.on("error", () => {
-      fail(new ConvexError(INVALID_IMAGE_TYPE_MESSAGE));
-    });
-
-    stream.end(new Uint8Array(body));
-  });
-}
-
-const COMPRESSED_WIRE_OVERHEAD_BYTES = 64 * 1024;
 
 export async function fetchProtectedImage(options: {
   readonly url: string;
@@ -315,19 +237,12 @@ export async function fetchProtectedImage(options: {
       { name: "accept-encoding", value: "identity" },
     ],
     maxBytes: options.maxBytes,
-    resolveMaxBytes: (response) => {
-      const encoding = parseImageContentEncoding(response.headers.get("content-encoding"));
-
-      return encoding && encoding !== "identity"
-        ? options.maxBytes + COMPRESSED_WIRE_OVERHEAD_BYTES
-        : options.maxBytes;
-    },
     timeoutMs: options.timeoutMs ?? IMAGE_FETCH_TIMEOUT_MS,
     readBody: (response) =>
       response.status >= 200 &&
       response.status < 300 &&
       isAllowedImageResponseContentType(response.headers.get("content-type")) &&
-      parseImageContentEncoding(response.headers.get("content-encoding")) !== null,
+      isIdentityContentEncoding(response.headers.get("content-encoding")),
     fetcher: options.fetcher,
   });
 
@@ -353,18 +268,13 @@ export async function fetchProtectedImage(options: {
   const contentEncodingHeader =
     result.headers.find(({ name }) => name.toLowerCase() === "content-encoding")?.value ?? null;
 
-  const encoding = parseImageContentEncoding(contentEncodingHeader);
-
-  if (!encoding) throw new ConvexError("Image URL used an unsupported Content-Encoding");
+  if (!isIdentityContentEncoding(contentEncodingHeader)) {
+    throw new ConvexError("Image URL used an unsupported Content-Encoding");
+  }
 
   if (result.body === null) throw new ConvexError(EMPTY_IMAGE_MESSAGE);
 
-  const decodedBytes = await decodeCappedContentEncoding(result.body, encoding, {
-    maxBytes: options.maxBytes,
-    label: options.label,
-  });
-
-  const parsedImage = parseImageBytes(decodedBytes, {
+  const parsedImage = parseImageBytes(new Uint8Array(result.body), {
     maxBytes: options.maxBytes,
     label: options.label,
   });

@@ -111,45 +111,6 @@ jobs:
             jq -r '.runs[0].results[] | "- `\(.ruleId)` in `\(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine)`"' \
               trufflehog-results.sarif | head -n 20
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Notify Discord on findings
-        if: ${{ failure() && steps.trufflehog.outcome == 'failure' && !github.event.pull_request.head.repo.fork }}
-        env:
-          TRUFFLEHOG_WEBHOOK: ${{ secrets.TRUFFLEHOG_WEBHOOK }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          BRANCH: ${{ github.ref_name }}
-          TITLE: "Secret scan found credentials"
-        run: |
-          if [ -z "$TRUFFLEHOG_WEBHOOK" ]; then
-            echo "TRUFFLEHOG_WEBHOOK is not configured; skipping notification."
-            exit 0
-          fi
-          if [ ! -f trufflehog-results.sarif ]; then
-            echo "No SARIF results file; skipping notification."
-            exit 0
-          fi
-          findings="$(jq -r '.runs[0].results | length' trufflehog-results.sarif 2>/dev/null || echo 0)"
-          if [ "$findings" -eq 0 ]; then
-            echo "No findings to report."
-            exit 0
-          fi
-          details="$(jq -r '.runs[0].results[] | "\(.ruleId) - \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine)"' trufflehog-results.sarif | head -n 10)"
-          more=""
-          if [ "$findings" -gt 10 ]; then
-            more=$'\n'"...and $((findings - 10)) more - see the run for the full list"
-          fi
-          jq -n \
-            --arg title "$TITLE" \
-            --arg url "$RUN_URL" \
-            --arg branch "$BRANCH" \
-            --arg findings "$findings" \
-            --arg details "$details$more" \
-            '{embeds: [{title: $title, url: $url, color: 15158332, description: ("TruffleHog found **" + $findings + "** potential secret(s) on `" + $branch + "`.\n\n" + $details)}]}' \
-            > "$RUNNER_TEMP/discord-payload.json"
-          curl --fail --silent --show-error --max-time 15 \
-            -H "Content-Type: application/json" \
-            --data-binary @"$RUNNER_TEMP/discord-payload.json" \
-            "$TRUFFLEHOG_WEBHOOK" \
-            || echo "::warning::Discord notification could not be delivered."
       - name: Lint workflows and shell scripts
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: |

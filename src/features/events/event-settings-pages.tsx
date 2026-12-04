@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { FieldHint } from "@/components/ui/field-hint";
 import { Switch } from "@/components/ui/switch";
 import type { CurrentPreview } from "@/components/ui/upload";
-import { ImageSettingRow, ImageThumbnail } from "@/components/settings/image-setting-row";
+import { ImageThumbnail } from "@/components/image-thumbnail";
 import {
   Select,
   SelectItem,
@@ -22,6 +22,7 @@ import {
 import { useAutoSave } from "@/components/settings/auto-save-state";
 import {
   AutoSaveDate,
+  AutoSaveImage,
   AutoSaveInput,
   AutoSaveNumber,
   AutoSaveRichText,
@@ -134,29 +135,27 @@ function EventImageUpload({
   }
 
   return (
-    <ImageSettingRow
+    <SettingsRow
       label="Event image"
-      preview={
+      control="compact"
+      leading={
         <ImageThumbnail
           src={currentPreview?.url}
           alt={currentPreview?.alt ?? "Event image"}
           aspect="wide"
         />
       }
-      hasImage={hasImage}
-      maxBytes={EVENT_IMAGE_MAX_BYTES}
-      onUpload={uploadEventImage}
-      onRemove={async () => {
-        await removeImage({ eventId });
-      }}
-      messages={{
-        uploaded: "Event image updated",
-        uploadFailed: "Could not upload event image",
-        removed: "Event image removed",
-        removeFailed: "Could not remove event image",
-      }}
-      uploadAriaLabel="Upload event image"
-    />
+    >
+      <AutoSaveImage
+        hasImage={hasImage}
+        maxBytes={EVENT_IMAGE_MAX_BYTES}
+        onUpload={uploadEventImage}
+        onRemove={() => removeImage({ eventId })}
+        uploadErrorLabel="Could not upload event image"
+        removeErrorLabel="Could not remove event image"
+        uploadAriaLabel="Upload event image"
+      />
+    </SettingsRow>
   );
 }
 

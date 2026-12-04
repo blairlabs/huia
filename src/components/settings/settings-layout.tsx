@@ -100,6 +100,7 @@ export function SettingsRow({
   description,
   hint,
   htmlFor,
+  leading,
   control = "field",
   children,
 }: {
@@ -108,6 +109,7 @@ export function SettingsRow({
   description?: ReactNode;
   hint?: ReactNode;
   htmlFor?: string;
+  leading?: ReactNode;
   control?: "compact" | "field" | "narrow" | "pair" | "block";
   children: ReactNode;
 }) {
@@ -119,6 +121,20 @@ export function SettingsRow({
     </span>
   );
 
+  const labelColumn = (
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      {hint ? (
+        <Row gap={1} className="min-w-0">
+          {labelNode}
+          {hint}
+        </Row>
+      ) : (
+        labelNode
+      )}
+      {description ? <Text variant="caption">{description}</Text> : null}
+    </div>
+  );
+
   return (
     <div
       className={cn(
@@ -127,17 +143,14 @@ export function SettingsRow({
         control === "compact" && "flex-row items-center justify-between gap-3.5",
       )}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {hint ? (
-          <Row gap={1} className="min-w-0">
-            {labelNode}
-            {hint}
-          </Row>
-        ) : (
-          labelNode
-        )}
-        {description ? <Text variant="caption">{description}</Text> : null}
-      </div>
+      {leading ? (
+        <Row className="min-w-0 flex-1 gap-3.5">
+          {leading}
+          {labelColumn}
+        </Row>
+      ) : (
+        labelColumn
+      )}
       <div
         className={cn(
           control === "compact" && "flex shrink-0 items-center justify-end gap-2",

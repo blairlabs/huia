@@ -12,11 +12,15 @@ import {
   useOptimisticSave,
   type FieldSaveOptions,
 } from "@/components/settings/auto-save-hooks";
+import { useAutoSave, type SaveCompletion } from "@/components/settings/auto-save-state";
 import { InlineFieldError } from "@/components/forms/field-errors";
 import { DatePicker } from "@/components/date-picker";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
+import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { Input } from "@/components/ui/input";
+import { UploadButton } from "@/components/ui/upload";
+import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 import {
   InputGroup,
   InputGroupAddon,
@@ -365,6 +369,75 @@ export function AutoSaveColor({
         hexAriaLabel={hexAriaLabel}
       />
       {renderPreview?.(draft)}
+    </div>
+  );
+}
+
+const IMAGE_ACCEPT = "image/webp,image/png,image/jpeg";
+
+export function AutoSaveImage({
+  hasImage,
+  maxBytes,
+  disabled,
+  onUpload,
+  onRemove,
+  uploadErrorLabel,
+  removeErrorLabel,
+  uploadAriaLabel,
+}: {
+  hasImage: boolean;
+  maxBytes: number;
+  disabled?: boolean;
+  onUpload: (file: File) => SaveCompletion;
+  onRemove: () => SaveCompletion;
+  uploadErrorLabel: string;
+  removeErrorLabel: string;
+  uploadAriaLabel: string;
+}) {
+  const save = useAutoSave();
+  const { state, run } = useExclusiveTask<{ kind: "uploading" } | { kind: "removing" }>();
+  const uploading = state.kind === "uploading";
+  const removing = state.kind === "removing";
+
+  async function handleFiles(files: File[]) {
+    const file = files[0];
+
+    if (!file) return;
+
+    await run({ kind: "uploading" }, async () => {
+      await save(() => onUpload(file), { errorLabel: uploadErrorLabel });
+    });
+  }
+
+  async function handleRemove() {
+    await run({ kind: "removing" }, async () => {
+      await save(() => onRemove(), { errorLabel: removeErrorLabel });
+    });
+  }
+
+  return (
+    <div className="flex shrink-0 items-start gap-2">
+      {hasImage ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={disabled || removing || uploading}
+          onClick={() => void handleRemove()}
+        >
+          {removing ? "Removing…" : "Remove"}
+        </Button>
+      ) : null}
+      <UploadButton
+        accept={IMAGE_ACCEPT}
+        maxBytes={maxBytes}
+        busy={uploading}
+        disabled={disabled || removing}
+        onUpload={handleFiles}
+        aria-label={uploadAriaLabel}
+        className="items-end"
+      >
+        {hasImage ? "Replace" : "Upload"}
+      </UploadButton>
     </div>
   );
 }

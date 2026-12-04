@@ -4,7 +4,7 @@ import { EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
 
 const UNREADABLE_IMAGE = "This image could not be read. Choose another image.";
 
-const MAX_INPUT_BYTES = 5 * 1024 * 1024;
+export const RESIZE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
 async function decodeImage(file: File) {
   return await createImageBitmap(file).catch(() => {
@@ -113,9 +113,13 @@ export async function resizeEventImage(file: File): Promise<EncodedEventImage> {
 
 export async function resizeImage(
   file: File,
-  { maxSize = 256, quality = 0.8 }: { maxSize?: number; quality?: number } = {},
-): Promise<Blob> {
-  if (file.size > MAX_INPUT_BYTES) {
+  {
+    maxSize = 256,
+    quality = 0.8,
+    fileNameStem,
+  }: { maxSize?: number; quality?: number; fileNameStem?: string } = {},
+): Promise<File> {
+  if (file.size > RESIZE_IMAGE_MAX_BYTES) {
     throw new ConvexError("Image must be under 5 MB");
   }
 
@@ -140,8 +144,12 @@ export async function resizeImage(
   }
 
   const webp = await canvas.convertToBlob({ type: "image/webp", quality });
+  const blob = webp.size > 0 ? webp : await canvas.convertToBlob({ type: "image/png" });
+  const stem = fileNameStem ?? (file.name.replace(/\.[^.]*$/, "") || "image");
+  const extension = blob.type === "image/png" ? "png" : "webp";
 
-  if (webp.size > 0) return webp;
-
-  return await canvas.convertToBlob({ type: "image/png" });
+  return new File([blob], `${stem}.${extension}`, {
+    type: blob.type,
+    lastModified: Date.now(),
+  });
 }

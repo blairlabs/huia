@@ -377,7 +377,7 @@ function ConsentPrompt({ request }: { request: ConsentRequest }) {
       </Card>
 
       <Text variant="caption" className="text-center text-balance">
-        Revoke any time under connected apps on your account.
+        Revoke any time under AI assistants in settings.
       </Text>
     </ConsentFrame>
   );

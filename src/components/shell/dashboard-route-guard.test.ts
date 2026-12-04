@@ -23,6 +23,7 @@ describe("dashboard route guard", () => {
       "/dashboard/settings/branding",
       "/dashboard/settings/notifications",
       "/dashboard/settings/audit-log",
+      "/dashboard/settings/ai-assistants",
       "/dashboard/settings/account",
       "/dashboard/events/evt_1",
       "/dashboard/events/evt_1/check-in",
@@ -41,9 +42,10 @@ describe("dashboard route guard", () => {
     }
   });
 
-  it("allows helpers only on events list, event check-in, and account settings", () => {
+  it("allows helpers only on events list, event check-in, AI assistants, and account settings", () => {
     expect(dashboardRedirectForAccess("/dashboard/events", helper)).toBeNull();
     expect(dashboardRedirectForAccess("/dashboard/events/evt_1/check-in", helper)).toBeNull();
+    expect(dashboardRedirectForAccess("/dashboard/settings/ai-assistants", helper)).toBeNull();
     expect(dashboardRedirectForAccess("/dashboard/settings/account", helper)).toBeNull();
   });
 
@@ -86,6 +88,7 @@ describe("dashboard route guard", () => {
   it("sends helpers away from unknown descendants of routes they may use", () => {
     const unknownPaths = [
       "/dashboard/events/evt_1/check-in/unknown",
+      "/dashboard/settings/ai-assistants/unknown",
       "/dashboard/settings/account/unknown",
       "/dashboard/access/unknown",
       "/dashboard/events/evt_1/unknown",

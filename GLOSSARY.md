@@ -36,7 +36,7 @@ An app such as Grok, Claude or ChatGPT that a person connects to Huia through MC
 _Avoid_: Bot, agent, integration
 
 **Connected app**:
-A person's grant to an AI assistant, listed on their account page, where they can revoke it.
+A person's grant to an AI assistant, listed under AI assistants in settings, where they can revoke it.
 _Avoid_: Token, session, API key
 
 **Branding**:

@@ -18,10 +18,7 @@ import { PageLoading } from "@/components/page-loading";
 import { useTheme } from "@/components/theme-context";
 import { Input } from "@/components/ui/input";
 import { ImageSettingRow } from "@/components/settings/image-setting-row";
-import { ConnectedAppsSection } from "@/features/account/connected-apps-section";
 import { currentUserQuery } from "@/lib/convex-queries";
-import { useOrg } from "@/lib/use-org";
-import { aiAssistantsAllowed } from "@/shared/mcp";
 import { resizeImage } from "@/lib/resize-image";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import { useImageSlot } from "@/hooks/use-image-slot";
@@ -148,9 +145,8 @@ export function ProfileSection({ user }: { user: Doc<"users"> }) {
 
 export function AccountSettings() {
   const { data: user } = useQuery(currentUserQuery());
-  const { org } = useOrg();
 
-  if (!user || !org) return <PageLoading label="Loading account settings" />;
+  if (!user) return <PageLoading label="Loading account settings" />;
 
   return (
     <SettingsPage
@@ -166,8 +162,6 @@ export function AccountSettings() {
           </SettingsRow>
         </SettingsGroup>
       </SettingsSection>
-
-      <ConnectedAppsSection timeZone={org.timeZone} assistantsAllowed={aiAssistantsAllowed(org)} />
     </SettingsPage>
   );
 }

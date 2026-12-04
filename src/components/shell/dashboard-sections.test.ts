@@ -57,7 +57,10 @@ describe("dashboard sections", () => {
 
     expect(eventItems.map((item) => item.label)).toEqual(["Check-in"]);
     expect(orgItems.map((item) => item.to)).toEqual([EVENTS_PATH]);
-    expect(settingsItems.map((item) => item.to)).toEqual([`${SETTINGS_PATH}/account`]);
+    expect(settingsItems.map((item) => item.to)).toEqual([
+      `${SETTINGS_PATH}/ai-assistants`,
+      `${SETTINGS_PATH}/account`,
+    ]);
   });
 
   it("builds the organisation and settings sidebars", () => {
@@ -74,6 +77,7 @@ describe("dashboard sections", () => {
       SETTINGS_PATH,
       `${SETTINGS_PATH}/notifications`,
       `${SETTINGS_PATH}/audit-log`,
+      `${SETTINGS_PATH}/ai-assistants`,
       `${SETTINGS_PATH}/account`,
     ]);
 
@@ -119,6 +123,9 @@ describe("dashboard sections", () => {
     expect(
       navGroupContainsPath(`${SETTINGS_PATH}/notifications/new`, organisation, settingsItems),
     ).toBe(false);
+    expect(
+      navGroupContainsPath(`${SETTINGS_PATH}/ai-assistants`, organisation, settingsItems),
+    ).toBe(false);
     expect(navGroupContainsPath(`${SETTINGS_PATH}/account`, organisation, settingsItems)).toBe(
       false,
     );
@@ -130,6 +137,8 @@ describe("dashboard sections", () => {
     expect(sectionForPath(EVENT_SECTIONS, "communications/new")?.label).toBe("Communications");
     expect(sectionForPath(EVENT_SECTIONS, "check-in/unknown")).toBeUndefined();
     expect(sectionForPath(EVENT_SECTIONS, "nope")).toBeUndefined();
+    expect(sectionForPath(SETTINGS_SECTIONS, "ai-assistants")?.label).toBe("AI assistants");
+    expect(sectionForPath(SETTINGS_SECTIONS, "ai-assistants/unknown")).toBeUndefined();
     expect(sectionForPath(SETTINGS_SECTIONS, "account/unknown")).toBeUndefined();
     expect(sectionForPath(SETTINGS_SECTIONS, "notifications/new")?.label).toBe("Notifications");
   });
@@ -138,6 +147,7 @@ describe("dashboard sections", () => {
     expect(settingsPageLabel("branding")).toBe("Branding");
     expect(settingsPageLabel("allowlist")).toBe("Allowlist");
     expect(settingsPageLabel("notifications")).toBe("Notifications");
+    expect(settingsPageLabel("ai-assistants")).toBe("AI assistants");
     expect(settingsPageLabel("account")).toBe("Account");
     expect(settingsPageLabel("")).toBeUndefined();
     expect(settingsPageLabel("nope")).toBeUndefined();

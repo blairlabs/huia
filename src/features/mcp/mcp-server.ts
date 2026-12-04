@@ -1,6 +1,7 @@
 import { McpServer, type JSONValue } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { McpCallerContext, McpConvexCaller } from "@/features/mcp/mcp-convex-client";
+import { buildImageMcpTools } from "@/features/mcp/mcp-image-tools";
 import { buildMcpServerInstructions } from "@/features/mcp/mcp-instructions";
 import { buildReadMcpTools } from "@/features/mcp/mcp-read-tools";
 import { buildWriteMcpTools } from "@/features/mcp/mcp-write-tools";
@@ -20,7 +21,12 @@ export function allHuiaMcpTools(
   caller: McpCallerContext,
   extraTools: readonly AnyMcpToolDefinition[] = [],
 ): AnyMcpToolDefinition[] {
-  return [...buildReadMcpTools(caller), ...buildWriteMcpTools(), ...extraTools];
+  return [
+    ...buildReadMcpTools(caller),
+    ...buildWriteMcpTools(),
+    ...buildImageMcpTools(),
+    ...extraTools,
+  ];
 }
 
 export function createHuiaMcpServer(

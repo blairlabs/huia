@@ -14,6 +14,7 @@ import {
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { z } from "zod";
+import { makeValidPngOfSize } from "../shared/image-test-fixtures.ts";
 import { exitOnError } from "./lib/cli.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -397,8 +398,11 @@ async function checkMcpToolCalls(
     const hasManage = SCOPES[registration].includes("manage");
 
     check(
-      names.includes("create_event") === hasManage,
-      `${registration}: tools/list ${hasManage ? "includes" : "hides"} write tools for scope "${SCOPES[registration]}"`,
+      names.includes("create_event") === hasManage &&
+        names.includes("set_event_image") === hasManage &&
+        names.includes("set_organization_icon") === hasManage &&
+        names.includes("set_organization_logo") === hasManage,
+      `${registration}: tools/list ${hasManage ? "includes" : "hides"} write and image tools for scope "${SCOPES[registration]}"`,
     );
 
     if (hasManage) {
@@ -428,6 +432,71 @@ async function checkMcpToolCalls(
       check(
         updatedEvent.description === "Smoke test description",
         `${registration}: tools/call update_event updates event description`,
+      );
+
+      const maxEventImage = makeValidPngOfSize(4 * 1024 * 1024);
+
+      const imageSet = await client.callTool({
+        name: "set_event_image",
+        arguments: {
+          eventId: createdEvent.id,
+          base64: Buffer.from(maxEventImage).toString("base64"),
+        },
+      });
+
+      const eventWithImage = z
+        .object({ imageUrl: z.string().min(1) })
+        .parse(imageSet.structuredContent);
+
+      check(
+        eventWithImage.imageUrl.length > 0,
+        `${registration}: tools/call set_event_image stores exact 4 MB base64 PNG`,
+      );
+
+      const imageFromUrl = await client.callTool({
+        name: "set_event_image",
+        arguments: {
+          eventId: createdEvent.id,
+          url: "https://code.visualstudio.com/assets/branding/code-stable.png",
+        },
+      });
+
+      const eventWithUrlImage = z
+        .object({ imageUrl: z.string().min(1) })
+        .parse(imageFromUrl.structuredContent);
+
+      check(
+        eventWithUrlImage.imageUrl !== eventWithImage.imageUrl,
+        `${registration}: tools/call set_event_image downloads and stores public HTTPS PNG via pinned Node fetcher`,
+      );
+
+      const ssrfBlocked = await client.callTool({
+        name: "set_event_image",
+        arguments: { eventId: createdEvent.id, url: "https://10.0.0.1/blocked.png" },
+      });
+
+      const ssrfText = z
+        .array(z.object({ type: z.literal("text"), text: z.string() }))
+        .min(1)
+        .parse(ssrfBlocked.content)[0].text;
+
+      check(
+        ssrfBlocked.isError === true && ssrfText.includes("public address"),
+        `${registration}: tools/call set_event_image rejects private IP URL via pinned Node fetcher`,
+      );
+
+      const imageRemoved = await client.callTool({
+        name: "remove_event_image",
+        arguments: { eventId: createdEvent.id },
+      });
+
+      const eventWithoutImage = z
+        .object({ imageUrl: z.null() })
+        .parse(imageRemoved.structuredContent);
+
+      check(
+        eventWithoutImage.imageUrl === null,
+        `${registration}: tools/call remove_event_image clears event image`,
       );
 
       const deleted = await client.callTool({

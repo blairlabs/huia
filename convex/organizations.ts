@@ -3,8 +3,11 @@ import { z } from "zod";
 import { v, ConvexError } from "convex/values";
 import { components } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import { internalMutation, type MutationCtx, type QueryCtx } from "@/convex/_generated/server";
+import { captureMemberAudit } from "@/convex/lib/auditLog";
+import { requireMemberContext } from "@/convex/lib/auth";
 import { richTextContentSchema } from "@/convex/lib/richText";
+import { isStorageInUse } from "@/convex/lib/storageReferences";
 import { brandingField } from "@/convex/tables/uploads";
 import { memberMutation, memberQuery, publicQuery, zMemberMutation } from "@/convex/lib/functions";
 import {
@@ -17,7 +20,17 @@ import {
   updateTimeZoneArgs,
 } from "@/shared/organizations";
 import { validationError } from "@/convex/lib/zodMutations";
-import { ICON_MAX_BYTES, imageStoragePreview, validateImageStorage } from "@/convex/lib/images";
+import {
+  ICON_MAX_BYTES,
+  IMAGE_ALLOWED_TYPES,
+  imageStoragePreview,
+  validateImageStorage,
+} from "@/convex/lib/images";
+import {
+  EMPTY_IMAGE_MESSAGE,
+  INVALID_IMAGE_TYPE_MESSAGE,
+  imageTooLargeMessage,
+} from "@/shared/image-bytes";
 import { isReorderOf } from "@/convex/lib/reorder";
 import {
   ORGANIZATION_LINK_LIMIT,
@@ -494,6 +507,55 @@ async function removeOrgImage(
   if (storageId) await ctx.storage.delete(storageId);
   await ctx.db.patch("organizations", org._id, { [field]: undefined, updatedAt: Date.now() });
 }
+
+export const commitBrandingImageStorage = internalMutation({
+  args: { field: brandingField, storageId: v.id("_storage") },
+  returns: v.null(),
+  handler: async (ctx, { field, storageId }) => {
+    const member = await requireMemberContext(ctx, "org:manage", "manage");
+
+    const { db, commit } = captureMemberAudit(ctx, member, {
+      action: field === "icon" ? "Set organisation icon" : "Set organisation logo",
+      table: "organizations",
+    });
+
+    const auditedCtx = { ...ctx, db };
+    const metadata = await ctx.db.system.get("_storage", storageId);
+
+    if (!metadata) throw new ConvexError("Uploaded file not found");
+
+    if (metadata.size === 0) throw new ConvexError(EMPTY_IMAGE_MESSAGE);
+
+    const maxBytes = field === "icon" ? ICON_MAX_BYTES : LOGO_MAX_BYTES;
+    const label = field === "icon" ? "Organisation icon" : "Organisation logo";
+
+    if (metadata.size > maxBytes) throw new ConvexError(imageTooLargeMessage(label, maxBytes));
+
+    if (!metadata.contentType || !IMAGE_ALLOWED_TYPES.has(metadata.contentType)) {
+      throw new ConvexError(INVALID_IMAGE_TYPE_MESSAGE);
+    }
+
+    const storageField = field === "icon" ? "iconStorageId" : "logoStorageId";
+    const previousStorageId = member.org[storageField];
+
+    await db.patch("organizations", member.org._id, {
+      [storageField]: storageId,
+      updatedAt: Date.now(),
+    });
+
+    if (
+      previousStorageId &&
+      previousStorageId !== storageId &&
+      !(await isStorageInUse(auditedCtx, previousStorageId))
+    ) {
+      await ctx.storage.delete(previousStorageId);
+    }
+
+    await commit();
+
+    return null;
+  },
+});
 
 export const removeIcon = memberMutation({
   permission: "org:manage",

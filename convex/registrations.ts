@@ -990,8 +990,18 @@ export const update = zMemberMutation({
 
         if (!field) throw new ConvexError("Field not found");
 
+        const isArchived = !isActiveParticipantField(field);
+
+        if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) {
+          if (answerHasValue(raw)) {
+            throw new ConvexError("Cannot add an answer to an archived field");
+          }
+
+          continue;
+        }
+
         fieldValues[field._id] = validatedAnswerFieldValue(field, raw, {
-          archived: !isActiveParticipantField(field),
+          archived: isArchived,
           keptValue: reg.fieldValues[field._id],
         });
       }

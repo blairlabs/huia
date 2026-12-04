@@ -1081,15 +1081,42 @@ describe("MCP write tools", () => {
       expect(importResult.failed[0]?.rowNumber).toBe(2);
       expect(importResult.failed[1]?.rowNumber).toBe(3);
 
-      await admin.client.callTool({
-        name: "create_participant_field",
-        arguments: {
-          eventId: seeded.eventId,
-          label: "Emergency contact",
-          type: "text",
-          required: true,
-        },
-      });
+      const requiredField = z.object({ id: z.string(), required: z.literal(true) }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "create_participant_field",
+            arguments: {
+              eventId: seeded.eventId,
+              label: "Emergency contact",
+              type: "text",
+              required: true,
+            },
+          }),
+        ),
+      );
+
+      expect(requiredField.required).toBe(true);
+
+      const archivedExtraField = z.object({ id: z.string() }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "create_participant_field",
+            arguments: {
+              eventId: seeded.eventId,
+              label: "Old note",
+              type: "text",
+              required: false,
+            },
+          }),
+        ),
+      );
+
+      assertStructuredAndJsonText(
+        await admin.client.callTool({
+          name: "archive_participant_field",
+          arguments: { fieldId: archivedExtraField.id },
+        }),
+      );
 
       const listedRegs = z
         .object({ items: z.array(z.object({ id: z.string(), attendeeEmail: z.string() })) })
@@ -1163,6 +1190,18 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toContain("Field not found");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_registration",
+            arguments: {
+              registrationId: adaRegId,
+              answers: { [archivedExtraField.id]: "cannot add" },
+            },
+          }),
+        ),
+      ).toContain("archived field");
 
       const resent = z.object({ registrationId: z.string(), status: z.literal("sent") }).parse(
         assertStructuredAndJsonText(

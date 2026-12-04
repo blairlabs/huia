@@ -73,6 +73,10 @@ async function requireMcpGrant(
     throw new ConvexError(MCP_GRANT_REVOKED);
   }
 
+  if (!mcpScopeGrants(grant.scopes.join(" "), access)) {
+    throw new ConvexError(MCP_SCOPE_DENIED[access]);
+  }
+
   return { kind: "mcp", clientName: grant.clientName };
 }
 

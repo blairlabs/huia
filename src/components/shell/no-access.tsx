@@ -3,14 +3,19 @@ import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
+import { convexQuery } from "@convex-dev/react-query";
+import { api } from "@/convex/_generated/api";
+import { ConnectedAppsSection } from "@/features/account/connected-apps-section";
 import { AutoSaveProvider } from "@/components/settings/auto-save";
 import { ProfileSection } from "@/features/account/account-settings";
 import { replayShellEntrance } from "@/components/shell/shell-entered";
 import { currentUserQuery } from "@/lib/convex-queries";
+import { browserTimeZone } from "@/lib/format";
 import { signOut } from "@/lib/auth-client";
 
 export function NoAccess() {
   const { data: user } = useQuery(currentUserQuery());
+  const { data: connectedApps } = useQuery(convexQuery(api.oauthGrants.listMine, {}));
 
   return (
     <div className="min-h-svh">
@@ -28,6 +33,9 @@ export function NoAccess() {
             <AutoSaveProvider>
               <ProfileSection user={user} />
             </AutoSaveProvider>
+          ) : null}
+          {connectedApps?.length ? (
+            <ConnectedAppsSection timeZone={browserTimeZone()} assistantsAllowed />
           ) : null}
           <Row>
             <Button

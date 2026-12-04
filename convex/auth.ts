@@ -233,7 +233,13 @@ function createAuthOptions(ctx: GenericCtx<DataModel>, mcpServer: McpServerOptio
     secret: requireAuthSecret("BETTER_AUTH_SECRET", handlesRequests),
     trustedOrigins: appUrl ? [appUrl] : [],
     database: authComponent.adapter(ctx),
-    disabledPaths: ["/token", "/oauth2/create-client", "/oauth2/update-client"],
+    disabledPaths: [
+      "/token",
+      "/oauth2/create-client",
+      "/oauth2/update-client",
+      "/oauth2/update-consent",
+      "/oauth2/delete-consent",
+    ],
     hooks: { before: guardMcpRequests(ctx) },
     emailAndPassword: {
       enabled: true,

@@ -8,6 +8,7 @@ import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
 import { insertOrganization, type TestConvexApp } from "@/convex/test/huiaFixtures";
 import {
+  APP_URL,
   CLIENT_METADATA,
   CONVEX_SITE_URL,
   MCP_TEST_ENV,
@@ -33,6 +34,8 @@ const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const authModules = import.meta.glob("./betterAuth/**/*.ts");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+const redirectReply = z.object({ url: z.string() });
 
 const liveRefreshTokens = z.object({
   page: z.array(z.object({ createdAt: z.number(), expiresAt: z.number() })),
@@ -159,6 +162,58 @@ test("turning off AI assistants also voids authorization codes not yet exchanged
   });
 
   expect(exchange.status).toBe(400);
+});
+
+test("connecting the app again with only read narrows the tokens it already holds", async () => {
+  const t = setUp();
+  const { cookie, clientId, caller: earlierManage, tokens } = await connectAssistant(t);
+
+  const narrower = authorizeQuery(clientId, "read offline_access");
+
+  narrower.set("prompt", "consent");
+
+  const prompt = await t.fetch(`/api/auth/oauth2/authorize?${narrower}`, {
+    headers: { cookie, accept: "application/json" },
+  });
+
+  const consentUrl = new URL(redirectReply.parse(await prompt.json()).url, APP_URL);
+
+  await answerConsent(t, cookie, consentUrl.search.slice(1), true);
+
+  const refreshed = tokenResponse.parse(
+    await (await refreshTokens(t, clientId, tokens.refresh_token)).json(),
+  );
+
+  for (const caller of [earlierManage, callerFor(t, refreshed.access_token)]) {
+    await expect(caller.query(api.organizations.get, {})).resolves.toMatchObject({});
+    await expect(
+      caller.mutation(api.organizations.updateTimeZone, { timeZone: "Europe/London" }),
+    ).rejects.toThrow("only given read access");
+  }
+});
+
+test("Better Auth's own consent editing stays off, so revoking always goes through Huia's cleanup", async () => {
+  const t = setUp();
+  const { cookie } = await connectAssistant(t);
+
+  const consentId = await t.run(async (ctx) => {
+    const consent: unknown = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "oauthConsent",
+      where: [],
+    });
+
+    return z.object({ _id: z.string() }).parse(consent)._id;
+  });
+
+  for (const path of ["/api/auth/oauth2/update-consent", "/api/auth/oauth2/delete-consent"]) {
+    const response = await t.fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: APP_URL, cookie },
+      body: JSON.stringify({ id: consentId, update: { scopes: ["read"] } }),
+    });
+
+    expect({ path, status: response.status }).toEqual({ path, status: 404 });
+  }
 });
 
 test("an AI assistant can't list or revoke connected apps", async () => {

@@ -70,7 +70,10 @@ export const client = query({
 
 export const activeGrant = query({
   args: { userId: v.string(), clientId: v.string() },
-  returns: v.union(v.object({ clientName: v.string(), grantedAt: v.number() }), v.null()),
+  returns: v.union(
+    v.object({ clientName: v.string(), grantedAt: v.number(), scopes: v.array(v.string()) }),
+    v.null(),
+  ),
   handler: async (ctx, { userId, clientId }) => {
     const consent = await ctx.db
       .query("oauthConsent")
@@ -86,6 +89,7 @@ export const activeGrant = query({
     return {
       clientName: describeClient(found).name,
       grantedAt: consent._creationTime,
+      scopes: consent.scopes,
     };
   },
 });

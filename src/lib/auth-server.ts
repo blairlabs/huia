@@ -28,6 +28,10 @@ function requireServerEnv(name: string): string {
   return value;
 }
 
+export function requireConvexSiteUrl(): string {
+  return requireServerEnv("VITE_CONVEX_SITE_URL");
+}
+
 let auth: ReturnType<typeof convexBetterAuthReactStart> | undefined;
 let checkedMissingProxySecret = false;
 

@@ -1,4 +1,7 @@
+import { paginationOptsValidator } from "convex/server";
 import { v, ConvexError } from "convex/values";
+import { paginator } from "convex-helpers/server/pagination";
+import { zodToConvex } from "convex-helpers/server/zod4";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
@@ -9,7 +12,10 @@ import {
   memberQuery,
   zMemberMutation,
 } from "@/convex/lib/functions";
+import { assertTablePageSize, paginateToExactEnd } from "@/convex/lib/tablePages";
+import schema from "@/convex/schema";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
+import { sortOrderSchema } from "@/shared/table-page";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -159,6 +165,29 @@ export const listForEvent = memberQuery({
         .withIndex("by_event", (q) => q.eq("eventId", eventId))
         .order("desc")
         .take(CAPPED_LIST_READ_LIMIT),
+    );
+  },
+});
+
+export const listPage = memberQuery({
+  permission: "discounts:manage",
+  args: {
+    eventId: v.id("events"),
+    order: zodToConvex(sortOrderSchema),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { eventId, order, paginationOpts }) => {
+    await requireEventWithMembership(ctx, eventId);
+    assertTablePageSize(paginationOpts);
+
+    return await paginateToExactEnd(
+      (opts) =>
+        paginator(ctx.db, schema)
+          .query("discountCodes")
+          .withIndex("by_event", (q) => q.eq("eventId", eventId))
+          .order(order)
+          .paginate(opts),
+      paginationOpts,
     );
   },
 });

@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createMcpProtectedRequestHandler } from "@better-auth/mcp";
 import {
+  Client,
+  StreamableHTTPClientTransport,
   auth,
   type OAuthClientProvider,
   type OAuthDiscoveryState,
@@ -307,12 +309,134 @@ async function writeOutcome(client: ConvexHttpClient, timeZone: string): Promise
   }
 }
 
+async function checkMcpEndpointGuards(appUrl: string) {
+  const getRes = await fetch(`${appUrl}/mcp`, { method: "GET" });
+  check(getRes.status === 405, `GET /mcp returns 405 (got ${getRes.status})`);
+
+  const deleteRes = await fetch(`${appUrl}/mcp`, { method: "DELETE" });
+  check(deleteRes.status === 405, `DELETE /mcp returns 405 (got ${deleteRes.status})`);
+
+  const sseRes = await fetch(`${appUrl}/sse`, { method: "GET" });
+  check(sseRes.status === 404, `GET /sse returns 404 (got ${sseRes.status})`);
+
+  const badOrigin = await fetch(`${appUrl}/mcp`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "https://evil.example" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+  });
+
+  check(
+    badOrigin.status === 403,
+    `POST /mcp rejects foreign Origin with 403 (got ${badOrigin.status})`,
+  );
+
+  const unauth = await fetch(`${appUrl}/mcp`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+  });
+
+  const wwwAuth = unauth.headers.get("www-authenticate") ?? "";
+
+  check(
+    unauth.status === 401 &&
+      wwwAuth.includes(`${appUrl}/.well-known/oauth-protected-resource/mcp`) &&
+      wwwAuth.includes("read") &&
+      wwwAuth.includes("manage"),
+    "unauthenticated POST /mcp returns 401 with WWW-Authenticate metadata URL and scopes",
+  );
+}
+
+async function checkMcpToolCalls(
+  appUrl: string,
+  accessToken: string,
+  expectedOrgName: string,
+  registration: Registration,
+) {
+  const contentTypes: string[] = [];
+
+  const transport = new StreamableHTTPClientTransport(new URL(`${appUrl}/mcp`), {
+    requestInit: { headers: { authorization: `Bearer ${accessToken}` } },
+    fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      const contentType = response.headers.get("content-type");
+
+      if (contentType) contentTypes.push(contentType);
+
+      return response;
+    },
+  });
+
+  const client = new Client({ name: "huia-e2e-mcp-client", version: "1.0.0" });
+  await client.connect(transport);
+
+  try {
+    const instructions = client.getInstructions() ?? "";
+
+    check(
+      instructions.includes(expectedOrgName) && instructions.includes("NZD"),
+      `${registration}: /mcp returns live server instructions for ${expectedOrgName}`,
+    );
+
+    const listed = await client.listTools();
+    const names = listed.tools.map((tool) => tool.name);
+
+    check(
+      names.includes("fetch") && names.includes("list_events") && names.length >= 12,
+      `${registration}: tools/list exposes ${names.length} read tools`,
+    );
+
+    const fetched = await client.callTool({
+      name: "fetch",
+      arguments: { type: "organization" },
+    });
+
+    const fetchedOrg = z
+      .object({
+        type: z.literal("organization"),
+        item: z.object({ name: z.string() }),
+      })
+      .parse(fetched.structuredContent);
+
+    check(
+      fetchedOrg.item.name === expectedOrgName,
+      `${registration}: tools/call fetch(organization) returns ${fetchedOrg.item.name}`,
+    );
+
+    const listedEvents = await client.callTool({
+      name: "list_events",
+      arguments: { limit: 5 },
+    });
+
+    const events = z
+      .object({
+        items: z.array(z.object({ id: z.string(), name: z.string() })),
+        isDone: z.boolean(),
+      })
+      .parse(listedEvents.structuredContent);
+
+    check(
+      events.items.length > 0,
+      `${registration}: tools/call list_events returns ${events.items.length} events`,
+    );
+
+    check(
+      contentTypes.length > 0 && contentTypes.every((ct) => ct.includes("application/json")),
+      `${registration}: /mcp replies use plain application/json`,
+    );
+  } finally {
+    await client.close();
+  }
+}
+
 async function main() {
   const [appUrl, email, password] = process.argv.slice(2);
 
   if (!appUrl || !email || !password) {
     throw new Error("Usage: node scripts/mcp-oauth-check.ts <app url> <email> <password>");
   }
+
+  await checkMcpEndpointGuards(appUrl);
 
   const convexUrl = readEnvLocal("VITE_CONVEX_URL");
   const cookie = await signIn(appUrl, email, password);
@@ -344,6 +468,8 @@ async function main() {
       (await audienceCheck(appUrl, tokens.access_token)) === 204,
       `${registration}: the MCP audience check accepts the access token`,
     );
+
+    await checkMcpToolCalls(appUrl, tokens.access_token, sessionIdentity.orgName, registration);
 
     const writer = new ConvexHttpClient(convexUrl);
     writer.setAuth(tokens.access_token);

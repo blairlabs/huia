@@ -15,6 +15,7 @@ import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
 import { Route as EventsDotjsonRouteImport } from './routes/events[.]json'
 import { Route as EventsDotrssRouteImport } from './routes/events[.]rss'
 import { Route as EventsDotschemaDotjsonRouteImport } from './routes/events[.]schema[.]json'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known/$'
@@ -89,6 +90,11 @@ const EventsDotrssRoute = EventsDotrssRouteImport.update({
 const EventsDotschemaDotjsonRoute = EventsDotschemaDotjsonRouteImport.update({
   id: '/events.schema.json',
   path: '/events.schema.json',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
@@ -363,6 +369,7 @@ export interface FileRoutesByFullPath {
   '/events.json': typeof EventsDotjsonRoute
   '/events.rss': typeof EventsDotrssRoute
   '/events.schema.json': typeof EventsDotschemaDotjsonRoute
+  '/mcp': typeof McpRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
@@ -415,6 +422,7 @@ export interface FileRoutesByTo {
   '/events.json': typeof EventsDotjsonRoute
   '/events.rss': typeof EventsDotrssRoute
   '/events.schema.json': typeof EventsDotschemaDotjsonRoute
+  '/mcp': typeof McpRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
@@ -466,6 +474,7 @@ export interface FileRoutesById {
   '/events.json': typeof EventsDotjsonRoute
   '/events.rss': typeof EventsDotrssRoute
   '/events.schema.json': typeof EventsDotschemaDotjsonRoute
+  '/mcp': typeof McpRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
@@ -522,6 +531,7 @@ export interface FileRouteTypes {
     | '/events.json'
     | '/events.rss'
     | '/events.schema.json'
+    | '/mcp'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/dashboard/settings'
@@ -574,6 +584,7 @@ export interface FileRouteTypes {
     | '/events.json'
     | '/events.rss'
     | '/events.schema.json'
+    | '/mcp'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/.well-known/$'
@@ -624,6 +635,7 @@ export interface FileRouteTypes {
     | '/events.json'
     | '/events.rss'
     | '/events.schema.json'
+    | '/mcp'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/dashboard/settings'
@@ -680,6 +692,7 @@ export interface RootRouteChildren {
   EventsDotjsonRoute: typeof EventsDotjsonRoute
   EventsDotrssRoute: typeof EventsDotrssRoute
   EventsDotschemaDotjsonRoute: typeof EventsDotschemaDotjsonRoute
+  McpRoute: typeof McpRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
@@ -730,6 +743,13 @@ declare module '@tanstack/react-router' {
       path: '/events.schema.json'
       fullPath: '/events.schema.json'
       preLoaderRoute: typeof EventsDotschemaDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/robots.txt': {
@@ -1244,6 +1264,7 @@ const rootRouteChildren: RootRouteChildren = {
   EventsDotjsonRoute: EventsDotjsonRoute,
   EventsDotrssRoute: EventsDotrssRoute,
   EventsDotschemaDotjsonRoute: EventsDotschemaDotjsonRoute,
+  McpRoute: McpRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,

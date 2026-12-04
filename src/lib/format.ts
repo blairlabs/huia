@@ -189,3 +189,9 @@ const graphemeSegmenter = new Intl.Segmenter(APP_LOCALE, { granularity: "graphem
 export function splitGraphemes(text: string): string[] {
   return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
 }
+
+const browserDateFormat = new Intl.DateTimeFormat(APP_LOCALE);
+
+export function browserTimeZone(): string {
+  return browserDateFormat.resolvedOptions().timeZone;
+}

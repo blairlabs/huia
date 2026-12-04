@@ -18,6 +18,7 @@ import { SortableHeader } from "@/components/data-table/sortable-header";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,7 +28,11 @@ import { buildCsvTable, csvDateTimeHeader } from "@/lib/csv";
 import { eventDateToInput, eventTimeToInput, formatDateTimeMinute } from "@/lib/format";
 import { membershipRoleLabel } from "@/shared/permissions";
 import { auditLogListQuery } from "@/features/events/event-table-queries";
-import { auditActionCaption, auditEntryEventName } from "@/features/audit-log/audit-log-display";
+import {
+  auditActionCaption,
+  auditEntryEventName,
+  auditViaLabel,
+} from "@/features/audit-log/audit-log-display";
 import { AuditLogFilters } from "@/features/audit-log/audit-log-filters";
 import { useAuditLogFilters } from "@/features/audit-log/use-audit-log-filters";
 
@@ -189,9 +194,16 @@ function auditColumns(
           />
           <Stack gap={0} className="min-w-0">
             <span className="font-medium">{row.original.actorName}</span>
-            <Text variant="caption" as="span">
-              {membershipRoleLabel(row.original.actorRole)}
-            </Text>
+            <Row gap={1} className="flex-wrap">
+              <Text variant="caption" as="span">
+                {membershipRoleLabel(row.original.actorRole)}
+              </Text>
+              {row.original.via ? (
+                <Badge variant="info" size="sm">
+                  {auditViaLabel(row.original.via)}
+                </Badge>
+              ) : null}
+            </Row>
           </Stack>
         </Row>
       ),
@@ -331,6 +343,7 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
           "Entry ID",
           "Person",
           "Role",
+          "Via",
           "Action",
           "Event",
           "Record ID",
@@ -343,6 +356,7 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
             row._id,
             row.actorName,
             membershipRoleLabel(row.actorRole),
+            row.via ? auditViaLabel(row.via) : "",
             row.action,
             row.eventName ?? "",
           ];

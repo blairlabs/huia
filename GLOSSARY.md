@@ -31,6 +31,14 @@ _Avoid_: Volunteer, scanner, check-in staff
 **Access**:
 The list of people who have signed in, and whether each is an Admin, a Helper, or has no access. An Admin grants, changes, or revokes roles on the Access screen. There is no email invite, and the last Admin cannot be demoted or revoked.
 
+**AI assistant**:
+An app such as Grok, Claude or ChatGPT that a person connects to Huia through MCP. It acts as that person, limited by their role and the access they granted.
+_Avoid_: Bot, agent, integration
+
+**Connected app**:
+A person's grant to an AI assistant, listed on their account page, where they can revoke it.
+_Avoid_: Token, session, API key
+
 **Branding**:
 The Organisation's icon, logo, and accent colour. The icon is the small mark beside the Organisation's name; the logo and accent colour appear on badges and emails. The accent colour also tints the animated cover at the top of the Organisation page, Public pages, and Tickets.
 _Avoid_: Theme, brand kit

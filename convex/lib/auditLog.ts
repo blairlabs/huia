@@ -4,7 +4,7 @@ import { Triggers } from "convex-helpers/server/triggers";
 import type { DataModel, Doc, Id, TableNames } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberActionContext } from "@/convex/lib/auth";
-import type { auditTargetValidator } from "@/convex/tables/auditLog";
+import { auditViaValidator, type auditTargetValidator } from "@/convex/tables/auditLog";
 
 import type { auditFilterKind } from "@/shared/audit-log";
 import { findCheckInSession, isMultiSessionEvent } from "@/shared/check-in-sessions";
@@ -80,6 +80,7 @@ const auditFields = {
     termsUrl: "Terms URL",
     privacyUrl: "Privacy URL",
     refundPolicyUrl: "Refund policy URL",
+    allowAiAssistants: "Allow AI assistants",
   },
   allowlists: {
     url: "Endpoint",
@@ -310,15 +311,17 @@ export const auditActorValidator = v.object({
   actorName: v.string(),
   actorAvatarUrl: v.optional(v.string()),
   actorRole: membershipRoleValidator,
+  via: v.optional(auditViaValidator),
 });
 
-export function auditActor(member: Pick<MemberActionContext, "org" | "user" | "role">) {
+export function auditActor(member: Pick<MemberActionContext, "org" | "user" | "role" | "via">) {
   return {
     orgId: member.org._id,
     actorId: member.user._id,
     actorName: member.user.name || member.user.email,
     actorAvatarUrl: member.user.profilePictureUrl,
     actorRole: member.role,
+    via: member.via,
   };
 }
 
@@ -426,6 +429,7 @@ export async function appendAuditEntry(
       paginatedTargets: paginatedTargets ? true : undefined,
       searchText: [
         actor.actorName,
+        actor.via?.clientName,
         action,
         eventName,
         ...(paginatedTargets ? [] : targets.map(({ label }) => label)),

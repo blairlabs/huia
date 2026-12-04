@@ -1,7 +1,13 @@
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { atAppOrigin, forwardWithClientIp, isFromOrigin, readCappedBody } from "@/lib/app-origin";
+import {
+  asNavigationRedirect,
+  atAppOrigin,
+  forwardWithClientIp,
+  isFromOrigin,
+  readCappedBody,
+} from "@/lib/app-origin";
 import { env } from "@/lib/env";
 import {
   VERIFICATION_CODE_REQUEST_MAX_BYTES,
@@ -46,13 +52,17 @@ function proxySecret(): string | undefined {
   return secret;
 }
 
-export function proxyAuthRequest(request: Request): Promise<Response> {
+export async function proxyAuthRequest(request: Request): Promise<Response> {
   auth ??= convexBetterAuthReactStart({
     convexUrl: env.VITE_CONVEX_URL,
     convexSiteUrl: requireServerEnv("VITE_CONVEX_SITE_URL"),
   });
 
-  return auth.handler(atAppOrigin(request, env.VITE_APP_URL, proxySecret(), getRequestIP()));
+  const response = await auth.handler(
+    atAppOrigin(request, env.VITE_APP_URL, proxySecret(), getRequestIP()),
+  );
+
+  return await asNavigationRedirect(request, response);
 }
 
 export async function proxyVerificationCodeRequest(request: Request): Promise<Response> {

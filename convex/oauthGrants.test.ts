@@ -1,0 +1,372 @@
+/// <reference types="vite/client" />
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
+import { convexTest } from "convex-test";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { z } from "zod";
+import { api, components } from "@/convex/_generated/api";
+import schema from "@/convex/schema";
+import { registerBetterAuth } from "@/convex/test/betterAuth";
+import { insertOrganization, type TestConvexApp } from "@/convex/test/huiaFixtures";
+import {
+  APP_URL,
+  CLIENT_METADATA,
+  CONVEX_SITE_URL,
+  MCP_TEST_ENV,
+  answerConsent,
+  authorizationCode,
+  authorizeQuery,
+  callerFor,
+  claimsOf,
+  codeExchangeBody,
+  connectAssistant,
+  consentQuery,
+  exchangeCode,
+  fromClientIp,
+  reauthorizationCode,
+  refreshTokens,
+  registerClient,
+  signInAdmin,
+  tokenResponse,
+} from "@/convex/test/mcpOAuth";
+
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+const authModules = import.meta.glob("./betterAuth/**/*.ts");
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const redirectReply = z.object({ url: z.string() });
+
+const liveRefreshTokens = z.object({
+  page: z.array(z.object({ createdAt: z.number(), expiresAt: z.number() })),
+});
+
+beforeEach(() => {
+  for (const [name, value] of Object.entries(MCP_TEST_ENV)) vi.stubEnv(name, value);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+function setUp(): TestConvexApp {
+  const t = convexTest(schema, modules);
+
+  registerRateLimiter(t);
+  registerBetterAuth(t, authModules);
+
+  return t;
+}
+
+function sessionCaller(t: TestConvexApp, accessToken: string) {
+  return t.withIdentity({ issuer: CONVEX_SITE_URL, subject: claimsOf(accessToken).sub });
+}
+
+async function setAllowAiAssistants(t: TestConvexApp, accessToken: string, allowed: boolean) {
+  await sessionCaller(t, accessToken).mutation(api.organizations.setAllowAiAssistants, {
+    allowed,
+  });
+}
+
+test("an access token lasts 15 minutes and its refresh token rotates and lasts 30 days", async () => {
+  const t = setUp();
+  const { clientId, tokens } = await connectAssistant(t);
+  const { iat, exp } = claimsOf(tokens.access_token);
+
+  expect(tokens.expires_in).toBe(15 * 60);
+  expect(exp - iat).toBe(15 * 60);
+
+  const refreshed = tokenResponse.parse(
+    await (await refreshTokens(t, clientId, tokens.refresh_token)).json(),
+  );
+
+  expect(refreshed.refresh_token).not.toBe(tokens.refresh_token);
+
+  const live = await t.run(async (ctx) => {
+    const rows: unknown = await ctx.runQuery(components.betterAuth.adapter.findMany, {
+      model: "oauthRefreshToken",
+      where: [{ field: "revoked", operator: "eq", value: null }],
+      paginationOpts: { numItems: 10, cursor: null },
+    });
+
+    return liveRefreshTokens.parse(rows);
+  });
+
+  expect(live.page.map((row) => row.expiresAt - row.createdAt)).toEqual([30 * DAY_MS]);
+});
+
+test("a person sees each connected app on their account and revoking one stops it at once", async () => {
+  const t = setUp();
+  const { clientId, tokens, caller } = await connectAssistant(t, "read offline_access");
+  const person = sessionCaller(t, tokens.access_token);
+
+  await expect(person.query(api.oauthGrants.listMine, {})).resolves.toEqual([
+    {
+      client: { clientId, name: "Test assistant", uri: null, verifiedHost: null },
+      scopes: ["read", "offline_access"],
+      grantedAt: expect.any(Number),
+    },
+  ]);
+
+  await person.mutation(api.oauthGrants.revoke, { clientId });
+
+  await expect(person.query(api.oauthGrants.listMine, {})).resolves.toEqual([]);
+  await expect(caller.query(api.organizations.get, {})).rejects.toThrow("access was revoked");
+  expect((await refreshTokens(t, clientId, tokens.refresh_token)).status).toBe(400);
+});
+
+test("a token from a revoked grant stays refused after the person connects the same app again", async () => {
+  const t = setUp();
+  const { cookie, clientId, caller: revokedManage, tokens } = await connectAssistant(t);
+
+  await sessionCaller(t, tokens.access_token).mutation(api.oauthGrants.revoke, { clientId });
+
+  const code = await authorizationCode(t, cookie, clientId, "read offline_access");
+  const reconnected = callerFor(t, (await exchangeCode(t, clientId, code)).access_token);
+
+  await expect(reconnected.query(api.organizations.get, {})).resolves.toMatchObject({});
+  await expect(
+    revokedManage.mutation(api.organizations.updateTimeZone, { timeZone: "Europe/London" }),
+  ).rejects.toThrow("access was revoked");
+});
+
+test("an authorization code from a revoked grant can't be exchanged, even after the app is connected again", async () => {
+  const t = setUp();
+  const { cookie, clientId, tokens } = await connectAssistant(t);
+  const pendingManageCode = await reauthorizationCode(t, cookie, clientId);
+
+  await sessionCaller(t, tokens.access_token).mutation(api.oauthGrants.revoke, { clientId });
+  await authorizationCode(t, cookie, clientId, "read offline_access");
+
+  const exchange = await t.fetch("/api/auth/oauth2/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: codeExchangeBody(clientId, pendingManageCode),
+  });
+
+  expect(exchange.status).toBe(400);
+});
+
+test("turning off AI assistants also voids authorization codes not yet exchanged", async () => {
+  const t = setUp();
+  const { cookie, clientId, tokens } = await connectAssistant(t);
+  const pendingCode = await reauthorizationCode(t, cookie, clientId);
+
+  await setAllowAiAssistants(t, tokens.access_token, false);
+  await setAllowAiAssistants(t, tokens.access_token, true);
+
+  const exchange = await t.fetch("/api/auth/oauth2/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: codeExchangeBody(clientId, pendingCode),
+  });
+
+  expect(exchange.status).toBe(400);
+});
+
+test("connecting the app again with only read narrows the tokens it already holds", async () => {
+  const t = setUp();
+  const { cookie, clientId, caller: earlierManage, tokens } = await connectAssistant(t);
+
+  const narrower = authorizeQuery(clientId, "read offline_access");
+
+  narrower.set("prompt", "consent");
+
+  const prompt = await t.fetch(`/api/auth/oauth2/authorize?${narrower}`, {
+    headers: { cookie, accept: "application/json" },
+  });
+
+  const consentUrl = new URL(redirectReply.parse(await prompt.json()).url, APP_URL);
+
+  await answerConsent(t, cookie, consentUrl.search.slice(1), true);
+
+  const refreshed = tokenResponse.parse(
+    await (await refreshTokens(t, clientId, tokens.refresh_token)).json(),
+  );
+
+  for (const caller of [earlierManage, callerFor(t, refreshed.access_token)]) {
+    await expect(caller.query(api.organizations.get, {})).resolves.toMatchObject({});
+    await expect(
+      caller.mutation(api.organizations.updateTimeZone, { timeZone: "Europe/London" }),
+    ).rejects.toThrow("only given read access");
+  }
+});
+
+test("Better Auth's own consent editing stays off, so revoking always goes through Huia's cleanup", async () => {
+  const t = setUp();
+  const { cookie } = await connectAssistant(t);
+
+  const consentId = await t.run(async (ctx) => {
+    const consent: unknown = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "oauthConsent",
+      where: [],
+    });
+
+    return z.object({ _id: z.string() }).parse(consent)._id;
+  });
+
+  for (const path of ["/api/auth/oauth2/update-consent", "/api/auth/oauth2/delete-consent"]) {
+    const response = await t.fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: APP_URL, cookie },
+      body: JSON.stringify({ id: consentId, update: { scopes: ["read"] } }),
+    });
+
+    expect({ path, status: response.status }).toEqual({ path, status: 404 });
+  }
+});
+
+test("an AI assistant can't list or revoke connected apps", async () => {
+  const t = setUp();
+  const { clientId, caller } = await connectAssistant(t);
+
+  await expect(caller.query(api.oauthGrants.listMine, {})).rejects.toThrow("Sign in to Huia");
+  await expect(caller.mutation(api.oauthGrants.revoke, { clientId })).rejects.toThrow(
+    "Sign in to Huia",
+  );
+});
+
+test("a change made through an AI assistant is logged against the person, via the assistant", async () => {
+  const t = setUp();
+  const { tokens, caller } = await connectAssistant(t);
+
+  await caller.mutation(api.organizations.updateTimeZone, { timeZone: "Europe/London" });
+  await sessionCaller(t, tokens.access_token).mutation(api.organizations.updateTimeZone, {
+    timeZone: "Pacific/Auckland",
+  });
+
+  const entries = await t.run(async (ctx) => await ctx.db.query("auditLog").order("asc").take(10));
+
+  expect(entries.map(({ actorName, via }) => ({ actorName, via }))).toEqual([
+    { actorName: "Ada", via: { kind: "mcp", clientName: "Test assistant" } },
+    { actorName: "Ada", via: undefined },
+  ]);
+});
+
+test("turning off AI assistants hides the OAuth server and revokes every connected app", async () => {
+  const t = setUp();
+  const { clientId, tokens, caller } = await connectAssistant(t);
+
+  await setAllowAiAssistants(t, tokens.access_token, false);
+
+  await expect(caller.query(api.organizations.get, {})).rejects.toThrow(
+    "doesn't allow AI assistants",
+  );
+
+  for (const path of [
+    "/.well-known/oauth-protected-resource/mcp",
+    "/.well-known/oauth-authorization-server/api/auth",
+    "/api/auth/.well-known/oauth-authorization-server",
+    "/api/auth/oauth2/get-consents",
+  ]) {
+    expect({ path, status: (await t.fetch(path)).status }).toEqual({ path, status: 404 });
+  }
+
+  const register = await t.fetch("/api/auth/oauth2/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(CLIENT_METADATA),
+  });
+
+  expect(register.status).toBe(404);
+  expect((await refreshTokens(t, clientId, tokens.refresh_token)).status).toBe(404);
+
+  await setAllowAiAssistants(t, tokens.access_token, true);
+
+  expect((await t.fetch("/.well-known/oauth-protected-resource/mcp")).status).toBe(200);
+  await expect(
+    sessionCaller(t, tokens.access_token).query(api.oauthGrants.listMine, {}),
+  ).resolves.toEqual([]);
+  await expect(caller.query(api.organizations.get, {})).rejects.toThrow("access was revoked");
+  expect((await refreshTokens(t, clientId, tokens.refresh_token)).status).toBe(400);
+});
+
+test("a person whose Membership was revoked can't allow an AI assistant", async () => {
+  const t = setUp();
+  const cookie = await signInAdmin(t);
+  const clientId = await registerClient(t);
+  const oauthQuery = await consentQuery(t, cookie, clientId, "read");
+
+  await t.run(async (ctx) => {
+    const membership = await ctx.db.query("memberships").first();
+
+    if (membership) await ctx.db.patch("memberships", membership._id, { status: "inactive" });
+  });
+
+  const refused = await answerConsent(t, cookie, oauthQuery, true);
+
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toMatchObject({ error: "access_denied" });
+
+  const denied = await answerConsent(t, cookie, oauthQuery, false);
+
+  expect(new URL(String((await denied.json()).url)).searchParams.get("error")).toBe(
+    "access_denied",
+  );
+});
+
+test("the consent page reads the client's name and whether its identity is verified", async () => {
+  const t = setUp();
+  const { clientId, tokens } = await connectAssistant(t);
+
+  await expect(
+    sessionCaller(t, tokens.access_token).query(api.oauthGrants.consentClient, { clientId }),
+  ).resolves.toEqual({ clientId, name: "Test assistant", uri: null, verifiedHost: null });
+
+  await expect(
+    sessionCaller(t, tokens.access_token).query(api.oauthGrants.consentClient, {
+      clientId: "missing",
+    }),
+  ).resolves.toBeNull();
+});
+
+test("one address can register at most 20 clients an hour", async () => {
+  const t = setUp();
+  await t.run(insertOrganization);
+
+  const register = (ip: string) =>
+    t.fetch("/api/auth/oauth2/register", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...fromClientIp(ip) },
+      body: JSON.stringify(CLIENT_METADATA),
+    });
+
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    expect((await register("203.0.113.7")).status).toBe(201);
+  }
+
+  expect((await register("203.0.113.7")).status).toBe(429);
+  expect((await register("203.0.113.8")).status).toBe(201);
+});
+
+test("environment variables switch off dynamic registration and client metadata documents", async () => {
+  const t = setUp();
+  await t.run(insertOrganization);
+
+  vi.stubEnv("MCP_DCR", "off");
+  vi.stubEnv("MCP_CIMD", "off");
+
+  const metadata = await (await t.fetch("/.well-known/oauth-authorization-server/api/auth")).json();
+
+  expect(metadata).not.toHaveProperty("registration_endpoint");
+  expect(metadata).not.toHaveProperty("client_id_metadata_document_supported", true);
+
+  const register = await t.fetch("/api/auth/oauth2/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(CLIENT_METADATA),
+  });
+
+  expect(register.status).not.toBe(201);
+});
+
+test("a mistyped registration switch fails loudly instead of leaving registration on", async () => {
+  const t = setUp();
+  await t.run(insertOrganization);
+
+  vi.stubEnv("MCP_DCR", "false");
+
+  await expect(
+    t.fetch(`/api/auth/oauth2/authorize?${authorizeQuery("x", "read")}`),
+  ).rejects.toThrow('Set MCP_DCR to "on" or "off"');
+});

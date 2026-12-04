@@ -2,14 +2,14 @@ import { cimd } from "@better-auth/cimd";
 import { mcp } from "@better-auth/mcp";
 import { createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
-import type { BetterAuthOptions } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { jwt } from "better-auth/plugins/jwt";
 import { v } from "convex/values";
 import { z } from "zod";
-import { components } from "@/convex/_generated/api";
+import { components, internal } from "@/convex/_generated/api";
 import type { DataModel } from "@/convex/_generated/dataModel";
 import { env, internalAction } from "@/convex/_generated/server";
 import { configuredJwks, createAuthConfig } from "@/convex/auth.config";
@@ -31,7 +31,13 @@ import {
   MIN_PASSWORD_LENGTH,
   OIDC_PROVIDER_ID,
 } from "@/shared/auth";
-import { MCP_SCOPES, mcpIssuerUrl, mcpResourceUrl } from "@/shared/mcp";
+import {
+  MCP_ISSUED_AT_CLAIM,
+  MCP_SCOPES,
+  isMcpServerPath,
+  mcpIssuerUrl,
+  mcpResourceUrl,
+} from "@/shared/mcp";
 
 export const authComponent = createClient<DataModel, typeof authSchema>(components.betterAuth, {
   local: { schema: authSchema },
@@ -40,6 +46,24 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
 const MCP_ACCESS_TOKEN_SECONDS = 15 * 60;
 
 const MCP_REFRESH_TOKEN_SECONDS = 30 * 24 * 60 * 60;
+
+const MCP_REGISTRATIONS_PER_HOUR = 20;
+
+type McpRegistration = { dynamic: boolean; metadataDocuments: boolean };
+
+const mcpSwitch = z.enum(["on", "off"]).optional();
+
+function readMcpSwitch(name: "MCP_DCR" | "MCP_CIMD"): boolean {
+  const parsed = mcpSwitch.safeParse(env[name]?.trim() || undefined);
+
+  if (!parsed.success) throw new Error(`Set ${name} to "on" or "off", or leave it unset.`);
+
+  return parsed.data !== "off";
+}
+
+export function configuredMcpRegistration(): McpRegistration {
+  return { dynamic: readMcpSwitch("MCP_DCR"), metadataDocuments: readMcpSwitch("MCP_CIMD") };
+}
 
 const SCHEMA_APP_URL = "http://localhost:3000";
 
@@ -64,8 +88,27 @@ function oidcPlugins(provider: OidcProvider | null) {
   ];
 }
 
-function mcpPlugins(ctx: GenericCtx<DataModel>, appUrl: string, jwks: string | undefined) {
+function aiAssistantsGate(ctx: GenericCtx<DataModel>) {
+  return {
+    id: "huia-ai-assistants-gate",
+    onRequest: async (request: Request) => {
+      if (!isMcpServerPath(new URL(request.url).pathname) || !("runQuery" in ctx)) return;
+
+      if (await ctx.runQuery(internal.oauthGrants.assistantsAllowed, {})) return;
+
+      return { response: new Response(null, { status: 404 }) };
+    },
+  } satisfies BetterAuthPlugin;
+}
+
+function mcpPlugins(
+  ctx: GenericCtx<DataModel>,
+  appUrl: string,
+  jwks: string | undefined,
+  registration: McpRegistration,
+) {
   return [
+    aiAssistantsGate(ctx),
     jwt({
       disableSettingJwtHeader: true,
       jwt: { issuer: mcpIssuerUrl(appUrl) },
@@ -86,17 +129,25 @@ function mcpPlugins(ctx: GenericCtx<DataModel>, appUrl: string, jwks: string | u
       },
       accessTokenExpiresIn: MCP_ACCESS_TOKEN_SECONDS,
       refreshTokenExpiresIn: MCP_REFRESH_TOKEN_SECONDS,
-      allowDynamicClientRegistration: true,
-      allowUnauthenticatedClientRegistration: true,
+      allowDynamicClientRegistration: registration.dynamic,
+      allowUnauthenticatedClientRegistration: registration.dynamic,
       clientRegistrationDefaultApplicationType: "infer",
       clientRegistrationDefaultScopes: ["offline_access", ...MCP_SCOPES],
       grantTypes: ["authorization_code", "refresh_token"],
       dpop: { signingAlgorithms: [] },
+      rateLimit: { register: { window: 60 * 60, max: MCP_REGISTRATIONS_PER_HOUR } },
+      customAccessTokenClaims: () => ({ [MCP_ISSUED_AT_CLAIM]: Date.now() }),
     }),
-    cimd({
-      fetchClientMetadataResource: createClientMetadataFetch(actionClientMetadataTransport(ctx)),
-      metadataProfile: "mcp-2026-07-28",
-    }),
+    ...(registration.metadataDocuments
+      ? [
+          cimd({
+            fetchClientMetadataResource: createClientMetadataFetch(
+              actionClientMetadataTransport(ctx),
+            ),
+            metadataProfile: "mcp-2026-07-28",
+          }),
+        ]
+      : []),
   ];
 }
 
@@ -106,19 +157,47 @@ const unsupportedRegistration = z.union([
   z.object({ dpop_bound_access_tokens: z.literal(true) }),
 ]);
 
-const refuseUnsupportedRegistration = createAuthMiddleware((ctx) => {
-  const refused =
-    ctx.path === "/oauth2/register" && unsupportedRegistration.safeParse(ctx.body).success;
+const consentAccepted = z.object({ accept: z.literal(true) });
 
-  if (!refused) return Promise.resolve();
+const GRANT_REFUSED = {
+  "no-access": "You don't have access to this organisation, so you can't connect an AI assistant.",
+  "assistants-off": "This organisation doesn't allow AI assistants.",
+} as const;
 
-  return Promise.reject(
-    new APIError("BAD_REQUEST", {
-      error: "invalid_client_metadata",
-      error_description: "Back-channel logout, private_key_jwt and DPoP aren't supported",
-    }),
-  );
-});
+function guardMcpRequests(ctx: GenericCtx<DataModel>) {
+  return createAuthMiddleware(async (request) => {
+    if (
+      request.path === "/oauth2/register" &&
+      unsupportedRegistration.safeParse(request.body).success
+    ) {
+      throw new APIError("BAD_REQUEST", {
+        error: "invalid_client_metadata",
+        error_description: "Back-channel logout, private_key_jwt and DPoP aren't supported",
+      });
+    }
+
+    if (request.path !== "/oauth2/consent" || !consentAccepted.safeParse(request.body).success) {
+      return;
+    }
+
+    if (!("runQuery" in ctx)) return;
+
+    const session = await getSessionFromCtx(request);
+
+    if (!session) throw new APIError("UNAUTHORIZED");
+
+    const eligibility = await ctx.runQuery(internal.oauthGrants.grantEligibility, {
+      subject: session.user.id,
+    });
+
+    if (eligibility !== "allowed") {
+      throw new APIError("FORBIDDEN", {
+        error: "access_denied",
+        error_description: GRANT_REFUSED[eligibility],
+      });
+    }
+  });
+}
 
 function httpPictureUrl(image: string | null | undefined): string | undefined {
   return image?.startsWith("https://") || image?.startsWith("http://") ? image : undefined;
@@ -140,7 +219,9 @@ export function requireAuthSecret(
   return secret;
 }
 
-function createAuthOptions(ctx: GenericCtx<DataModel>, mcpAppUrl: string | undefined) {
+type McpServerOptions = { appUrl: string; registration: McpRegistration };
+
+function createAuthOptions(ctx: GenericCtx<DataModel>, mcpServer: McpServerOptions | undefined) {
   const appUrl = findAppUrl();
   const handlesRequests = "runQuery" in ctx;
   const proxySecret = requireAuthSecret("AUTH_PROXY_SECRET", handlesRequests);
@@ -152,8 +233,14 @@ function createAuthOptions(ctx: GenericCtx<DataModel>, mcpAppUrl: string | undef
     secret: requireAuthSecret("BETTER_AUTH_SECRET", handlesRequests),
     trustedOrigins: appUrl ? [appUrl] : [],
     database: authComponent.adapter(ctx),
-    disabledPaths: ["/token", "/oauth2/create-client", "/oauth2/update-client"],
-    hooks: { before: refuseUnsupportedRegistration },
+    disabledPaths: [
+      "/token",
+      "/oauth2/create-client",
+      "/oauth2/update-client",
+      "/oauth2/update-consent",
+      "/oauth2/delete-consent",
+    ],
+    hooks: { before: guardMcpRequests(ctx) },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
@@ -180,17 +267,26 @@ function createAuthOptions(ctx: GenericCtx<DataModel>, mcpAppUrl: string | undef
           }),
         },
       }),
-      ...(mcpAppUrl ? mcpPlugins(ctx, mcpAppUrl, jwks) : []),
+      ...(mcpServer ? mcpPlugins(ctx, mcpServer.appUrl, jwks, mcpServer.registration) : []),
     ],
   } satisfies BetterAuthOptions;
 }
 
 export function createAuthSchemaOptions(ctx: GenericCtx<DataModel>) {
-  return createAuthOptions(ctx, SCHEMA_APP_URL);
+  return createAuthOptions(ctx, {
+    appUrl: SCHEMA_APP_URL,
+    registration: { dynamic: true, metadataDocuments: true },
+  });
+}
+
+function mcpServerOptions(ctx: GenericCtx<DataModel>): McpServerOptions | undefined {
+  const appUrl = "runQuery" in ctx ? findAppUrl() : undefined;
+
+  return appUrl ? { appUrl, registration: configuredMcpRegistration() } : undefined;
 }
 
 export function createAuth(ctx: GenericCtx<DataModel>) {
-  return betterAuth(createAuthOptions(ctx, "runQuery" in ctx ? findAppUrl() : undefined));
+  return betterAuth(createAuthOptions(ctx, mcpServerOptions(ctx)));
 }
 
 export const getLatestJwks = internalAction({

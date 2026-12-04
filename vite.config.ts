@@ -393,6 +393,13 @@ const config = defineConfig({
         },
       },
       {
+        files: ["convex/betterAuth/oauthGrants.ts"],
+        rules: {
+          "huia/no-raw-convex-functions": "off",
+          "@convex-dev/require-access-control": "off",
+        },
+      },
+      {
         files: ["convex/**/*.test.ts"],
         rules: {
           "@convex-dev/no-collect-in-query": "off",

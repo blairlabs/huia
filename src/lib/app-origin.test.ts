@@ -2,7 +2,13 @@ import { createServer, type IncomingHttpHeaders } from "node:http";
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { atAppOrigin, forwardWithClientIp, isFromOrigin, readCappedBody } from "@/lib/app-origin";
+import {
+  asNavigationRedirect,
+  atAppOrigin,
+  forwardWithClientIp,
+  isFromOrigin,
+  readCappedBody,
+} from "@/lib/app-origin";
 
 const APP_URL = "https://events.example.org";
 
@@ -227,4 +233,51 @@ test("a Verification code request that arrived through Cloudflare reaches Convex
 
   for (const name of Object.keys(PROXY_HEADERS)) expect(received[name]).toBeUndefined();
   expect(received["x-huia-client-ip-s3cret"]).toBe("203.0.113.30");
+});
+
+function authorizeNavigation(mode: string, path = "/api/auth/oauth2/authorize?client_id=a") {
+  return new Request(`${APP_URL}${path}`, { headers: { "sec-fetch-mode": mode } });
+}
+
+function redirectReply(init?: { status: number; location: string }) {
+  const headers = new Headers({ "content-type": "application/json" });
+
+  headers.append("set-cookie", "oauth=1; Path=/");
+
+  if (init) headers.set("location", init.location);
+
+  return new Response(JSON.stringify({ redirect: true, url: "/consent?sig=x" }), {
+    status: init?.status ?? 200,
+    headers,
+  });
+}
+
+test("a browser navigating to authorize is redirected even when the proxy's fetch hid that it navigated", async () => {
+  const response = await asNavigationRedirect(authorizeNavigation("navigate"), redirectReply());
+
+  expect(response.status).toBe(302);
+  expect(response.headers.get("location")).toBe("/consent?sig=x");
+  expect(response.headers.getSetCookie()).toEqual(["oauth=1; Path=/"]);
+});
+
+test("single sign-on that started from an AI assistant continues to consent, not the dashboard", async () => {
+  const response = await asNavigationRedirect(
+    authorizeNavigation("navigate", "/api/auth/callback/oidc?code=c&state=s"),
+    redirectReply({ status: 302, location: "/dashboard" }),
+  );
+
+  expect(response.status).toBe(302);
+  expect(response.headers.get("location")).toBe("/consent?sig=x");
+});
+
+test("a script's fetch keeps its JSON answer, and a plain redirect is left alone", async () => {
+  const fromScript = await asNavigationRedirect(authorizeNavigation("cors"), redirectReply());
+
+  const plain = await asNavigationRedirect(
+    authorizeNavigation("navigate", "/api/auth/callback/oidc"),
+    new Response(null, { status: 302, headers: { location: "/dashboard" } }),
+  );
+
+  expect(fromScript.status).toBe(200);
+  expect(plain.headers.get("location")).toBe("/dashboard");
 });

@@ -123,6 +123,7 @@ import type * as notifications_notificationMessage from "../notifications/notifi
 import type * as notifications_notificationTriggers from "../notifications/notificationTriggers.js";
 import type * as notifications_targets from "../notifications/targets.js";
 import type * as oauthClientMetadata from "../oauthClientMetadata.js";
+import type * as oauthGrants from "../oauthGrants.js";
 import type * as organizations from "../organizations.js";
 import type * as participantFields from "../participantFields.js";
 import type * as payments from "../payments.js";
@@ -140,6 +141,7 @@ import type * as tables_uploads from "../tables/uploads.js";
 import type * as tables_verification from "../tables/verification.js";
 import type * as test_betterAuth from "../test/betterAuth.js";
 import type * as test_huiaFixtures from "../test/huiaFixtures.js";
+import type * as test_mcpOAuth from "../test/mcpOAuth.js";
 import type * as tickets from "../tickets.js";
 import type * as uploads from "../uploads.js";
 import type * as users from "../users.js";
@@ -269,6 +271,7 @@ declare const fullApi: ApiFromModules<{
   "notifications/notificationTriggers": typeof notifications_notificationTriggers;
   "notifications/targets": typeof notifications_targets;
   oauthClientMetadata: typeof oauthClientMetadata;
+  oauthGrants: typeof oauthGrants;
   organizations: typeof organizations;
   participantFields: typeof participantFields;
   payments: typeof payments;
@@ -286,6 +289,7 @@ declare const fullApi: ApiFromModules<{
   "tables/verification": typeof tables_verification;
   "test/betterAuth": typeof test_betterAuth;
   "test/huiaFixtures": typeof test_huiaFixtures;
+  "test/mcpOAuth": typeof test_mcpOAuth;
   tickets: typeof tickets;
   uploads: typeof uploads;
   users: typeof users;

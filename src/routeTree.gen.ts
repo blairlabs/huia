@@ -18,6 +18,7 @@ import { Route as EventsDotschemaDotjsonRouteImport } from './routes/events[.]sc
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known/$'
+import { Route as AuthConsentRouteImport } from './routes/_auth/consent'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as PublicIndexRouteImport } from './routes/_public/index'
 import { Route as ApiVerificationCodeRouteImport } from './routes/api/verification-code'
@@ -104,6 +105,11 @@ const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
   id: '/.well-known/$',
   path: '/.well-known/$',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthConsentRoute = AuthConsentRouteImport.update({
+  id: '/consent',
+  path: '/consent',
+  getParentRoute: () => AuthRoute,
 } as any)
 const AuthLoginRoute = AuthLoginRouteImport.update({
   id: '/login',
@@ -361,6 +367,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
   '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/consent': typeof AuthConsentRoute
   '/login': typeof AuthLoginRoute
   '/api/verification-code': typeof ApiVerificationCodeRoute
   '/dashboard/access': typeof DashboardAccessRoute
@@ -411,6 +418,7 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/consent': typeof AuthConsentRoute
   '/login': typeof AuthLoginRoute
   '/api/verification-code': typeof ApiVerificationCodeRoute
   '/dashboard/access': typeof DashboardAccessRoute
@@ -462,6 +470,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
   '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/_auth/consent': typeof AuthConsentRoute
   '/_auth/login': typeof AuthLoginRoute
   '/api/verification-code': typeof ApiVerificationCodeRoute
   '/dashboard/access': typeof DashboardAccessRoute
@@ -517,6 +526,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/dashboard/settings'
     | '/.well-known/$'
+    | '/consent'
     | '/login'
     | '/api/verification-code'
     | '/dashboard/access'
@@ -567,6 +577,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/.well-known/$'
+    | '/consent'
     | '/login'
     | '/api/verification-code'
     | '/dashboard/access'
@@ -617,6 +628,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/dashboard/settings'
     | '/.well-known/$'
+    | '/_auth/consent'
     | '/_auth/login'
     | '/api/verification-code'
     | '/dashboard/access'
@@ -740,6 +752,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/.well-known/$'
       preLoaderRoute: typeof DotwellKnownSplatRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_auth/consent': {
+      id: '/_auth/consent'
+      path: '/consent'
+      fullPath: '/consent'
+      preLoaderRoute: typeof AuthConsentRouteImport
+      parentRoute: typeof AuthRoute
     }
     '/_auth/login': {
       id: '/_auth/login'
@@ -1186,10 +1205,12 @@ const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(
 )
 
 interface AuthRouteChildren {
+  AuthConsentRoute: typeof AuthConsentRoute
   AuthLoginRoute: typeof AuthLoginRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
+  AuthConsentRoute: AuthConsentRoute,
   AuthLoginRoute: AuthLoginRoute,
 }
 

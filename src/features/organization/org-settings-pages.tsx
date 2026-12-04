@@ -9,7 +9,6 @@ import {
   AutoSaveInput,
   AutoSaveRichText,
   AutoSaveSelect,
-  AutoSaveSwitch,
 } from "@/components/settings/auto-save-controls";
 import {
   SettingsGroup,
@@ -33,6 +32,7 @@ import {
 import { OrganizationLinksSection } from "@/features/organization/organization-links-section";
 import { schemaValidator } from "@/lib/schema-validator";
 import { aiAssistantsAllowed } from "@/shared/mcp";
+import { AllowAiAssistantsSwitch } from "@/features/organization/allow-ai-assistants-switch";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
@@ -67,7 +67,6 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
   const update = useMutation(api.organizations.updateBranding);
   const updateTimeZone = useMutation(api.organizations.updateTimeZone);
   const updatePhoneCountry = useMutation(api.organizations.updatePhoneCountry);
-  const setAllowAiAssistants = useMutation(api.organizations.setAllowAiAssistants);
   const zones = useMemo(() => supportedTimeZones(), []);
 
   const phoneCountryOptions = useMemo(
@@ -155,15 +154,13 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
           <SettingsRow
             label="Allow AI assistants"
             htmlFor="allow-ai-assistants"
-            description="Let admins and helpers connect an AI assistant, such as Claude or ChatGPT, that acts as them. Turning this off disconnects every connected app."
+            description="Let admins and helpers connect an AI assistant, such as Claude or ChatGPT, that acts as them."
             control="compact"
           >
-            <AutoSaveSwitch
+            <AllowAiAssistantsSwitch
               id="allow-ai-assistants"
-              checked={aiAssistantsAllowed(org)}
+              allowed={aiAssistantsAllowed(org)}
               disabled={!isAdmin}
-              errorLabel="Could not save the AI assistant setting"
-              onSave={(allowed) => setAllowAiAssistants({ allowed })}
             />
           </SettingsRow>
         </SettingsGroup>

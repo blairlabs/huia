@@ -33,7 +33,7 @@ function ConnectedAppRow({ app, timeZone }: { app: ConnectedApp; timeZone: strin
     >
       <ActionConfirmationDialog
         title={`Revoke ${client.name}?`}
-        description={`${client.name} loses access at once. To use it again, connect it again from the assistant.`}
+        description={`${client.name} will lose access. To use it again, reconnect it from the assistant.`}
         confirmLabel="Revoke"
         pendingLabel="Revoking…"
         confirmVariant="destructive"

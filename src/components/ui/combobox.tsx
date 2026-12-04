@@ -5,9 +5,31 @@ import { ChevronsUpDownIcon, XIcon } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
+import {
+  PointerOpenRevealProvider,
+  usePointerOpened,
+  usePointerOpenReveal,
+} from "@/components/ui/pointer-open-reveal";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
-export const Combobox: typeof ComboboxPrimitive.Root = ComboboxPrimitive.Root;
+export function Combobox<Value, Multiple extends boolean | undefined = false, Item = Value>({
+  onOpenChange,
+  ...props
+}: ComboboxPrimitive.Root.Props<Value, Multiple, Item>): React.ReactElement {
+  const { handleOpenChange, pointerOpened } = usePointerOpenReveal();
+
+  return (
+    <PointerOpenRevealProvider pointerOpened={pointerOpened}>
+      <ComboboxPrimitive.Root
+        {...props}
+        onOpenChange={(open, details) => {
+          handleOpenChange(open, details);
+          onOpenChange?.(open, details);
+        }}
+      />
+    </PointerOpenRevealProvider>
+  );
+}
 
 export function ComboboxInput({
   className,
@@ -114,6 +136,8 @@ export function ComboboxPopup({
   anchor?: ComboboxPrimitive.Positioner.Props["anchor"];
   portalProps?: ComboboxPrimitive.Portal.Props;
 }): React.ReactElement {
+  const pointerOpened = usePointerOpened();
+
   return (
     <ComboboxPrimitive.Portal {...portalProps}>
       <ComboboxPrimitive.Positioner
@@ -127,9 +151,10 @@ export function ComboboxPopup({
       >
         <span
           className={cn(
-            "relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-lg/5 transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+            "relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-lg/5 data-[pointer-open]:pointer-open-reveal before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
             className,
           )}
+          data-pointer-open={pointerOpened ? "" : undefined}
         >
           <ComboboxPrimitive.Popup
             className="flex max-h-[min(var(--available-height),23rem)] flex-1 flex-col text-foreground"

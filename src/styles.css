@@ -58,6 +58,21 @@
   }
 }
 
+@utility pointer-open-reveal {
+  @media (prefers-reduced-motion: no-preference) {
+    opacity: 1;
+    scale: 100%;
+    transition:
+      opacity 120ms var(--ease-out),
+      scale 120ms var(--ease-out);
+
+    &:has(> [data-starting-style]) {
+      opacity: 0;
+      scale: 97%;
+    }
+  }
+}
+
 @theme {
   --color-*: initial;
   --color-black: #000;

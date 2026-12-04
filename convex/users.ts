@@ -10,7 +10,11 @@ import {
   userMutation,
   zUserMutation,
 } from "@/convex/lib/functions";
-import { ICON_MAX_BYTES, validateImageStorage } from "@/convex/lib/images";
+import {
+  ICON_MAX_BYTES,
+  validateImageStorageMetadata,
+  validateImageStorageSignature,
+} from "@/convex/lib/images";
 import { isStorageInUse, type StorageReferenceExclusion } from "@/convex/lib/storageReferences";
 import { applyIdentity } from "@/convex/lib/users";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
@@ -127,7 +131,7 @@ export const registerAvatarStorage = userMutation({
       throw new ConvexError("Avatar upload is not valid for this user");
     }
 
-    await validateImageStorage(ctx, storageId, ICON_MAX_BYTES);
+    await validateImageStorageMetadata(ctx, storageId, ICON_MAX_BYTES);
 
     if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
       await deleteAvatarStorageIfUnused(ctx, upload.pendingStorageId, ownPendingUpload(uploadId));
@@ -157,7 +161,7 @@ export const setAvatar = userMutation({
       throw new ConvexError("Avatar upload is not valid for this user");
     }
 
-    await validateImageStorage(ctx, storageId, ICON_MAX_BYTES);
+    await validateImageStorageSignature(ctx, storageId);
     const url = await ctx.storage.getUrl(storageId);
 
     if (!url) throw new ConvexError("Uploaded file not found");

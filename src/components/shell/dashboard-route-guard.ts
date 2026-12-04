@@ -4,9 +4,13 @@ import {
   EVENT_SECTIONS,
   EVENTS_PATH,
   ORG_SECTIONS,
+  SETTINGS_PATH,
   SETTINGS_SECTIONS,
+  isSectionVisible,
   sectionForPath,
+  visibleNavItems,
   type DashboardSection,
+  type SectionOrg,
 } from "@/components/shell/dashboard-sections";
 import { accessHasPermission, type CurrentAccess, type Permission } from "@/shared/permissions";
 
@@ -22,7 +26,11 @@ export function dashboardHomeForAccess(access: CurrentAccess): "/dashboard" | "/
   return accessHasPermission(access, "analytics:read") ? "/dashboard" : "/dashboard/events";
 }
 
-export function dashboardRedirectForAccess(pathname: string, access: CurrentAccess): string | null {
+export function dashboardRedirectForAccess(
+  pathname: string,
+  access: CurrentAccess,
+  org?: SectionOrg | null,
+): string | null {
   const normalized = normalizePathname(pathname);
 
   const underDashboard =
@@ -31,8 +39,12 @@ export function dashboardRedirectForAccess(pathname: string, access: CurrentAcce
   const orgPath = normalized.slice(DASHBOARD_PATH.length + 1);
   const orgSection = underDashboard ? sectionForPath(ORG_SECTIONS, orgPath) : undefined;
 
+  function can(permission: Permission): boolean {
+    return accessHasPermission(access, permission);
+  }
+
   function allows(permission: Permission | undefined): boolean {
-    return permission === undefined || accessHasPermission(access, permission);
+    return permission === undefined || can(permission);
   }
 
   if (orgSection === undefined) {
@@ -58,7 +70,13 @@ export function dashboardRedirectForAccess(pathname: string, access: CurrentAcce
     const section = sectionForPath(SETTINGS_SECTIONS, orgPath.slice("settings/".length));
     const permission = section ? section.permission : orgSection.permission;
 
-    return allows(permission) ? null : EVENTS_PATH;
+    if (!allows(permission)) return EVENTS_PATH;
+
+    if (section && org !== undefined && !isSectionVisible(section, can, org)) {
+      return visibleNavItems(SETTINGS_SECTIONS, SETTINGS_PATH, can, org)[0]?.to ?? EVENTS_PATH;
+    }
+
+    return null;
   }
 
   return allows(orgSection.permission) ? null : EVENTS_PATH;

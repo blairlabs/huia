@@ -62,13 +62,7 @@ function ConnectedAppRow({ app, timeZone }: { app: ConnectedApp; timeZone: strin
   );
 }
 
-export function ConnectedAppsSection({
-  timeZone,
-  assistantsAllowed,
-}: {
-  timeZone: string;
-  assistantsAllowed: boolean;
-}) {
+export function ConnectedAppsSection({ timeZone }: { timeZone: string }) {
   const { data: apps } = useQuery(convexQuery(api.oauthGrants.listMine, {}));
 
   return (
@@ -80,12 +74,8 @@ export function ConnectedAppsSection({
         <EmptyState
           bordered
           icon={SparklesIcon}
-          title={assistantsAllowed ? "No connected apps" : "AI assistants are off"}
-          description={
-            assistantsAllowed
-              ? "Apps you connect with the MCP server URL appear here."
-              : "This organisation doesn't allow AI assistants."
-          }
+          title="No connected apps"
+          description="Apps you connect with the MCP server URL appear here."
         />
       ) : (
         <SettingsGroup>

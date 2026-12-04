@@ -42,7 +42,7 @@ function DashboardSession() {
 
   if (access.kind !== "member") return <NoAccess />;
 
-  const redirectTo = dashboardRedirectForAccess(pathname, access);
+  const redirectTo = dashboardRedirectForAccess(pathname, access, org);
 
   if (redirectTo) return <Navigate to={redirectTo} replace />;
 

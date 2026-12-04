@@ -164,6 +164,30 @@ function authorizationCodeOwner(value: string): CodeOwner | null {
     : null;
 }
 
+const SWEPT_TABLES = ["oauthConsent", "verification"] as const;
+
+async function revocationCutoff(ctx: MutationCtx): Promise<number> {
+  const newest = await Promise.all(
+    SWEPT_TABLES.map(
+      async (table) => (await ctx.db.query(table).order("desc").first())?._creationTime ?? 0,
+    ),
+  );
+
+  return Math.max(Date.now(), ...newest);
+}
+
+async function reconnectedSince(ctx: MutationCtx, owner: CodeOwner, startedAt: number) {
+  const consent = await ctx.db
+    .query("oauthConsent")
+    .withIndex("clientId_userId", (q) =>
+      q.eq("clientId", owner.clientId).eq("userId", owner.userId),
+    )
+    .order("desc")
+    .first();
+
+  return consent !== null && consent._creationTime > startedAt;
+}
+
 async function sweepPendingCodes(
   ctx: MutationCtx,
   page: { cursor: string | null; startedAt: number },
@@ -175,10 +199,19 @@ async function sweepPendingCodes(
     .paginate({ numItems: DELETE_BATCH, cursor: page.cursor });
 
   await Promise.all(
-    result.page.flatMap((row) => {
+    result.page.map(async (row) => {
       const owner = authorizationCodeOwner(row.value);
 
-      return owner && matches(owner) ? [ctx.db.delete("verification", row._id)] : [];
+      if (!owner || !matches(owner)) return;
+
+      if (
+        row._creationTime > page.startedAt &&
+        (await reconnectedSince(ctx, owner, page.startedAt))
+      ) {
+        return;
+      }
+
+      await ctx.db.delete("verification", row._id);
     }),
   );
 
@@ -286,46 +319,47 @@ export const revokeGrant = mutation({
       clientId,
       table: "oauthRefreshToken",
       cursor: null,
-      startedAt: Date.now(),
+      startedAt: await revocationCutoff(ctx),
     });
 
     return consents.length > 0;
   },
 });
 
-async function deleteUserConsentBatch(ctx: MutationCtx, userId: string) {
+async function deleteUserConsentBatch(ctx: MutationCtx, userId: string, startedAt: number) {
   const consents = await ctx.db
     .query("oauthConsent")
-    .withIndex("userId", (q) => q.eq("userId", userId))
+    .withIndex("userId", (q) => q.eq("userId", userId).lte("_creationTime", startedAt))
     .take(DELETE_BATCH);
 
   await Promise.all(consents.map((row) => ctx.db.delete("oauthConsent", row._id)));
 
   if (consents.length === DELETE_BATCH) {
-    await ctx.scheduler.runAfter(0, internal.oauthGrants.continueRevokingUserConsents, { userId });
+    await ctx.scheduler.runAfter(0, internal.oauthGrants.continueRevokingUserConsents, {
+      userId,
+      startedAt,
+    });
   }
 
   return null;
 }
 
 export const continueRevokingUserConsents = internalMutation({
-  args: { userId: v.string() },
+  args: { userId: v.string(), startedAt: v.number() },
   returns: v.null(),
-  handler: async (ctx, { userId }) => await deleteUserConsentBatch(ctx, userId),
+  handler: async (ctx, { userId, startedAt }) =>
+    await deleteUserConsentBatch(ctx, userId, startedAt),
 });
 
 export const revokeUserGrants = mutation({
   args: { userId: v.string() },
   returns: v.null(),
   handler: async (ctx, { userId }) => {
-    await deleteUserConsentBatch(ctx, userId);
+    const startedAt = await revocationCutoff(ctx);
 
-    await sweepGrantRecords(ctx, {
-      userId,
-      table: "oauthRefreshToken",
-      cursor: null,
-      startedAt: Date.now(),
-    });
+    await deleteUserConsentBatch(ctx, userId, startedAt);
+
+    await sweepGrantRecords(ctx, { userId, table: "oauthRefreshToken", cursor: null, startedAt });
 
     return null;
   },
@@ -355,23 +389,29 @@ export const continueRevokingAllPendingCodes = internalMutation({
 async function deleteBatch(
   ctx: MutationCtx,
   table: "oauthConsent" | "oauthRefreshToken" | "oauthAccessToken",
+  createdBy?: number,
 ) {
-  const rows = await ctx.db.query(table).take(DELETE_BATCH);
+  const rows = await ctx.db
+    .query(table)
+    .withIndex("by_creation_time", (q) =>
+      createdBy === undefined ? q : q.lte("_creationTime", createdBy),
+    )
+    .take(DELETE_BATCH);
 
   await Promise.all(rows.map((row) => ctx.db.delete(table, row._id)));
 
   return rows.length === DELETE_BATCH;
 }
 
-async function revokeAllGrantsBatch(ctx: MutationCtx) {
+async function revokeAllGrantsBatch(ctx: MutationCtx, { startedAt }: { startedAt: number }) {
   const more = await Promise.all([
-    deleteBatch(ctx, "oauthConsent"),
+    deleteBatch(ctx, "oauthConsent", startedAt),
     deleteBatch(ctx, "oauthRefreshToken"),
     deleteBatch(ctx, "oauthAccessToken"),
   ]);
 
   if (more.some(Boolean)) {
-    await ctx.scheduler.runAfter(0, internal.oauthGrants.continueRevokingAllGrants, {});
+    await ctx.scheduler.runAfter(0, internal.oauthGrants.continueRevokingAllGrants, { startedAt });
   }
 
   return null;
@@ -381,14 +421,16 @@ export const revokeAllGrants = mutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    await sweepAllPendingCodes(ctx, { cursor: null, startedAt: Date.now() });
+    const startedAt = await revocationCutoff(ctx);
 
-    return await revokeAllGrantsBatch(ctx);
+    await sweepAllPendingCodes(ctx, { cursor: null, startedAt });
+
+    return await revokeAllGrantsBatch(ctx, { startedAt });
   },
 });
 
 export const continueRevokingAllGrants = internalMutation({
-  args: {},
+  args: { startedAt: v.number() },
   returns: v.null(),
   handler: revokeAllGrantsBatch,
 });

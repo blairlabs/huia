@@ -519,3 +519,48 @@ test("revoking a Membership deletes the person's refresh tokens immediately even
 
   expect((await refreshTokens(t, clientId, oldTokens.refresh_token)).status).toBe(400);
 });
+
+test("an app connected while a revocation is still sweeping keeps working once the sweep finishes", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+
+  try {
+    const t = setUp();
+    const { cookie, clientId, tokens } = await connectAssistant(t);
+
+    await t.run(async (ctx) => {
+      const now = Date.now();
+
+      await Promise.all(
+        Array.from({ length: 260 }, (_, index) =>
+          ctx.runMutation(components.betterAuth.adapter.create, {
+            input: {
+              model: "verification",
+              data: {
+                identifier: `noise-${index}`,
+                value: `value-${index}`,
+                expiresAt: now + 60_000,
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+          }),
+        ),
+      );
+    });
+
+    await setAllowAiAssistants(t, tokens.access_token, false);
+    await setAllowAiAssistants(t, tokens.access_token, true);
+
+    const code = await authorizationCode(t, cookie, clientId);
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    const reconnected = await exchangeCode(t, clientId, code);
+
+    await expect(
+      callerFor(t, reconnected.access_token).query(api.organizations.get, {}),
+    ).resolves.not.toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

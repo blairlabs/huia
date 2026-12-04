@@ -31,8 +31,6 @@ import {
 } from "@/shared/organizations";
 import { OrganizationLinksSection } from "@/features/organization/organization-links-section";
 import { schemaValidator } from "@/lib/schema-validator";
-import { aiAssistantsAllowed } from "@/shared/mcp";
-import { AllowAiAssistantsSwitch } from "@/features/organization/allow-ai-assistants-switch";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
@@ -85,7 +83,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
   return (
     <OrgSettingsPage
       title="General"
-      description="The organisation's name, how it introduces itself, how it tells time, how it reads phone numbers, and whether AI assistants can connect."
+      description="The organisation's name, how it introduces itself, how it tells time, and how it reads phone numbers."
       isAdmin={isAdmin}
     >
       <SettingsSection title="Details">
@@ -144,23 +142,6 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
               disabled={!isAdmin}
               errorLabel="Could not save the phone country"
               onSave={(phoneCountry) => updatePhoneCountry({ phoneCountry })}
-            />
-          </SettingsRow>
-        </SettingsGroup>
-      </SettingsSection>
-
-      <SettingsSection title="AI assistants">
-        <SettingsGroup>
-          <SettingsRow
-            label="Allow AI assistants"
-            htmlFor="allow-ai-assistants"
-            description="Let admins and helpers connect an AI assistant, such as Claude or ChatGPT, that acts as them."
-            control="compact"
-          >
-            <AllowAiAssistantsSwitch
-              id="allow-ai-assistants"
-              allowed={aiAssistantsAllowed(org)}
-              disabled={!isAdmin}
             />
           </SettingsRow>
         </SettingsGroup>

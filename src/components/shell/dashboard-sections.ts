@@ -10,6 +10,7 @@ import {
   PrinterIcon,
   ReceiptIcon,
   SettingsIcon,
+  SparklesIcon,
   UserIcon,
   UsersIcon,
   type LucideIcon,
@@ -83,6 +84,7 @@ export const SETTINGS_SECTIONS: readonly DashboardSection[] = [
     permission: "notifications:manage",
   },
   { segment: "audit-log", label: "Audit log", icon: HistoryIcon, permission: "audit-log:read" },
+  { segment: "ai-assistants", label: "AI assistants", icon: SparklesIcon },
   { segment: "account", label: "Account", icon: UserIcon },
 ];
 

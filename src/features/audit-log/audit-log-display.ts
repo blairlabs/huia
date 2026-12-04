@@ -26,5 +26,5 @@ export function auditActionCaption(entry: AuditCaptionEntry): string | undefined
 }
 
 export function auditViaLabel(via: NonNullable<Doc<"auditLog">["via"]>): string {
-  return `Via ${via.clientName}`;
+  return `via ${via.clientName}`;
 }

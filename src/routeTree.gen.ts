@@ -32,6 +32,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as DashboardEventsIndexRouteImport } from './routes/dashboard/events/index'
 import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
 import { Route as DashboardSettingsAccountRouteImport } from './routes/dashboard/settings/account'
+import { Route as DashboardSettingsAiAssistantsRouteImport } from './routes/dashboard/settings/ai-assistants'
 import { Route as DashboardSettingsAllowlistRouteImport } from './routes/dashboard/settings/allowlist'
 import { Route as DashboardSettingsAuditLogRouteImport } from './routes/dashboard/settings/audit-log'
 import { Route as DashboardSettingsBrandingRouteImport } from './routes/dashboard/settings/branding'
@@ -176,6 +177,12 @@ const DashboardSettingsAccountRoute =
   DashboardSettingsAccountRouteImport.update({
     id: '/account',
     path: '/account',
+    getParentRoute: () => DashboardSettingsRouteRoute,
+  } as any)
+const DashboardSettingsAiAssistantsRoute =
+  DashboardSettingsAiAssistantsRouteImport.update({
+    id: '/ai-assistants',
+    path: '/ai-assistants',
     getParentRoute: () => DashboardSettingsRouteRoute,
   } as any)
 const DashboardSettingsAllowlistRoute =
@@ -383,6 +390,7 @@ export interface FileRoutesByFullPath {
   '/t/$token': typeof PublicTTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
+  '/dashboard/settings/ai-assistants': typeof DashboardSettingsAiAssistantsRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
   '/dashboard/settings/audit-log': typeof DashboardSettingsAuditLogRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
@@ -435,6 +443,7 @@ export interface FileRoutesByTo {
   '/t/$token': typeof PublicTTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
+  '/dashboard/settings/ai-assistants': typeof DashboardSettingsAiAssistantsRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
   '/dashboard/settings/audit-log': typeof DashboardSettingsAuditLogRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
@@ -489,6 +498,7 @@ export interface FileRoutesById {
   '/_public/t/$token': typeof PublicTTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/dashboard/settings/account': typeof DashboardSettingsAccountRoute
+  '/dashboard/settings/ai-assistants': typeof DashboardSettingsAiAssistantsRoute
   '/dashboard/settings/allowlist': typeof DashboardSettingsAllowlistRoute
   '/dashboard/settings/audit-log': typeof DashboardSettingsAuditLogRoute
   '/dashboard/settings/branding': typeof DashboardSettingsBrandingRoute
@@ -545,6 +555,7 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/api/auth/$'
     | '/dashboard/settings/account'
+    | '/dashboard/settings/ai-assistants'
     | '/dashboard/settings/allowlist'
     | '/dashboard/settings/audit-log'
     | '/dashboard/settings/branding'
@@ -597,6 +608,7 @@ export interface FileRouteTypes {
     | '/t/$token'
     | '/api/auth/$'
     | '/dashboard/settings/account'
+    | '/dashboard/settings/ai-assistants'
     | '/dashboard/settings/allowlist'
     | '/dashboard/settings/audit-log'
     | '/dashboard/settings/branding'
@@ -650,6 +662,7 @@ export interface FileRouteTypes {
     | '/_public/t/$token'
     | '/api/auth/$'
     | '/dashboard/settings/account'
+    | '/dashboard/settings/ai-assistants'
     | '/dashboard/settings/allowlist'
     | '/dashboard/settings/audit-log'
     | '/dashboard/settings/branding'
@@ -862,6 +875,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/dashboard/settings/account'
       preLoaderRoute: typeof DashboardSettingsAccountRouteImport
+      parentRoute: typeof DashboardSettingsRouteRoute
+    }
+    '/dashboard/settings/ai-assistants': {
+      id: '/dashboard/settings/ai-assistants'
+      path: '/ai-assistants'
+      fullPath: '/dashboard/settings/ai-assistants'
+      preLoaderRoute: typeof DashboardSettingsAiAssistantsRouteImport
       parentRoute: typeof DashboardSettingsRouteRoute
     }
     '/dashboard/settings/allowlist': {
@@ -1107,6 +1127,7 @@ const DashboardSettingsNotificationsRouteWithChildren =
 
 interface DashboardSettingsRouteRouteChildren {
   DashboardSettingsAccountRoute: typeof DashboardSettingsAccountRoute
+  DashboardSettingsAiAssistantsRoute: typeof DashboardSettingsAiAssistantsRoute
   DashboardSettingsAllowlistRoute: typeof DashboardSettingsAllowlistRoute
   DashboardSettingsAuditLogRoute: typeof DashboardSettingsAuditLogRoute
   DashboardSettingsBrandingRoute: typeof DashboardSettingsBrandingRoute
@@ -1118,6 +1139,7 @@ interface DashboardSettingsRouteRouteChildren {
 const DashboardSettingsRouteRouteChildren: DashboardSettingsRouteRouteChildren =
   {
     DashboardSettingsAccountRoute: DashboardSettingsAccountRoute,
+    DashboardSettingsAiAssistantsRoute: DashboardSettingsAiAssistantsRoute,
     DashboardSettingsAllowlistRoute: DashboardSettingsAllowlistRoute,
     DashboardSettingsAuditLogRoute: DashboardSettingsAuditLogRoute,
     DashboardSettingsBrandingRoute: DashboardSettingsBrandingRoute,

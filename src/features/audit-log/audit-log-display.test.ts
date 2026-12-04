@@ -54,6 +54,6 @@ describe("audit action caption", () => {
 
 describe("audit via label", () => {
   it("names the AI assistant a change was made through", () => {
-    expect(auditViaLabel({ kind: "mcp", clientName: "Claude" })).toBe("Via Claude");
+    expect(auditViaLabel({ kind: "mcp", clientName: "Claude" })).toBe("via Claude");
   });
 });

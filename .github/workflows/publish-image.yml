@@ -38,9 +38,8 @@ jobs:
         id: scan
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
-          HEAD_REF: ${{ github.event.pull_request.head.sha }}
         run: |
-          if git diff --quiet "$BASE_REF" "$HEAD_REF" -- Dockerfile .dockerignore package.json pnpm-lock.yaml pnpm-workspace.yaml .trivyignore.yaml .github/actions/trivy-image/; then
+          if git diff --quiet "$BASE_REF" HEAD -- Dockerfile .dockerignore package.json pnpm-lock.yaml pnpm-workspace.yaml .trivyignore.yaml .github/actions/trivy-image/; then
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"

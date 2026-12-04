@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { requireAuthSecret } from "@/convex/auth";
+import { configuredMcpRegistration, requireAuthSecret } from "@/convex/auth";
 import { configuredJwks, createAuthConfig } from "@/convex/auth.config";
 
 const customJwtProviderSchema = z.object({
@@ -15,6 +15,39 @@ const publicJwksSchema = z.object({
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+test("an invalid MCP registration switch disables only that method and reports the setting without its value", () => {
+  const diagnostics = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  vi.stubEnv("MCP_DCR", "DCR_RAW_VALUE_539");
+  vi.stubEnv("MCP_CIMD", "on");
+
+  expect(configuredMcpRegistration()).toEqual({ dynamic: false, metadataDocuments: true });
+
+  vi.stubEnv("MCP_DCR", "on");
+  vi.stubEnv("MCP_CIMD", "CIMD_RAW_VALUE_539");
+
+  expect(configuredMcpRegistration()).toEqual({ dynamic: true, metadataDocuments: false });
+
+  expect(diagnostics).toHaveBeenCalledTimes(2);
+  expect(diagnostics.mock.calls[0]?.[0]).toContain("MCP_DCR");
+  expect(diagnostics.mock.calls[0]?.[0]).not.toContain("DCR_RAW_VALUE_539");
+  expect(diagnostics.mock.calls[1]?.[0]).toContain("MCP_CIMD");
+  expect(diagnostics.mock.calls[1]?.[0]).not.toContain("CIMD_RAW_VALUE_539");
+});
+
+test("MCP registration switches stay on by default and honour on and off", () => {
+  vi.stubEnv("MCP_DCR", "");
+  vi.stubEnv("MCP_CIMD", "");
+
+  expect(configuredMcpRegistration()).toEqual({ dynamic: true, metadataDocuments: true });
+
+  vi.stubEnv("MCP_DCR", "off");
+  vi.stubEnv("MCP_CIMD", "on");
+
+  expect(configuredMcpRegistration()).toEqual({ dynamic: false, metadataDocuments: true });
 });
 
 test("outside local mode, sign-in refuses to start without a strong proxy secret", () => {

@@ -74,47 +74,7 @@ jobs:
             jq -r '.runs[0].results[] | "- `\(.ruleId)` in `\(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine)`"' \
               trufflehog-results.sarif | head -n 20
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Notify Discord on TruffleHog findings
-        if: failure() && steps.trufflehog.outcome == 'failure'
-        env:
-          TRUFFLEHOG_WEBHOOK: ${{ secrets.TRUFFLEHOG_WEBHOOK }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          BRANCH: ${{ github.ref_name }}
-          TITLE: "Nightly full-history secret scan found credentials"
-        run: |
-          if [ -z "$TRUFFLEHOG_WEBHOOK" ]; then
-            echo "TRUFFLEHOG_WEBHOOK is not configured; skipping notification."
-            exit 0
-          fi
-          if [ ! -f trufflehog-results.sarif ]; then
-            echo "No SARIF results file; skipping notification."
-            exit 0
-          fi
-          findings="$(jq -r '.runs[0].results | length' trufflehog-results.sarif 2>/dev/null || echo 0)"
-          if [ "$findings" -eq 0 ]; then
-            echo "No findings to report."
-            exit 0
-          fi
-          details="$(jq -r '.runs[0].results[] | "\(.ruleId) - \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine)"' trufflehog-results.sarif | head -n 10)"
-          more=""
-          if [ "$findings" -gt 10 ]; then
-            more=$'\n'"...and $((findings - 10)) more - see the run for the full list"
-          fi
-          jq -n \
-            --arg title "$TITLE" \
-            --arg url "$RUN_URL" \
-            --arg branch "$BRANCH" \
-            --arg findings "$findings" \
-            --arg details "$details$more" \
-            '{embeds: [{title: $title, url: $url, color: 15158332, description: ("TruffleHog found **" + $findings + "** potential secret(s) on `" + $branch + "`.\n\n" + $details)}]}' \
-            > "$RUNNER_TEMP/discord-payload.json"
-          curl --fail --silent --show-error --max-time 15 \
-            -H "Content-Type: application/json" \
-            --data-binary @"$RUNNER_TEMP/discord-payload.json" \
-            "$TRUFFLEHOG_WEBHOOK" \
-            || echo "::warning::Discord notification could not be delivered."
       - name: Audit all workflows
-        id: zizmor
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: |
           "$RUNNER_TEMP/zizmor" --no-online-audits --format json .github/ \
@@ -127,45 +87,6 @@ jobs:
               zizmor-results.json
             exit 1
           fi
-      - name: Notify Discord on zizmor findings
-        if: failure() && steps.zizmor.outcome == 'failure'
-        env:
-          ZIZMOR_WEBHOOK: ${{ secrets.ZIZMOR_WEBHOOK }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          BRANCH: ${{ github.ref_name }}
-          TITLE: "Nightly workflow audit found security issues"
-        run: |
-          if [ -z "$ZIZMOR_WEBHOOK" ]; then
-            echo "ZIZMOR_WEBHOOK is not configured; skipping notification."
-            exit 0
-          fi
-          if [ ! -f zizmor-results.json ]; then
-            echo "No zizmor results file; skipping notification."
-            exit 0
-          fi
-          findings="$(jq '[.[] | select(.determinations.severity == "High" and .determinations.confidence == "High")] | length' zizmor-results.json 2>/dev/null || echo 0)"
-          if [ "$findings" -eq 0 ]; then
-            echo "No findings to report."
-            exit 0
-          fi
-          details="$(jq -r '.[] | select(.determinations.severity == "High" and .determinations.confidence == "High") | "\(.ident) - \(.locations[0].symbolic.key.Local.verbatim_path)"' zizmor-results.json | head -n 10)"
-          more=""
-          if [ "$findings" -gt 10 ]; then
-            more=$'\n'"...and $((findings - 10)) more - see the run for the full list"
-          fi
-          jq -n \
-            --arg title "$TITLE" \
-            --arg url "$RUN_URL" \
-            --arg branch "$BRANCH" \
-            --arg findings "$findings" \
-            --arg details "$details$more" \
-            '{embeds: [{title: $title, url: $url, color: 15158332, description: ("zizmor found **" + $findings + "** high-severity workflow security issue(s) on `" + $branch + "`.\n\n" + $details)}]}' \
-            > "$RUNNER_TEMP/discord-payload.json"
-          curl --fail --silent --show-error --max-time 15 \
-            -H "Content-Type: application/json" \
-            --data-binary @"$RUNNER_TEMP/discord-payload.json" \
-            "$ZIZMOR_WEBHOOK" \
-            || echo "::warning::Discord notification could not be delivered."
       - if: ${{ !cancelled() }}
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - if: ${{ !cancelled() }}

@@ -242,7 +242,7 @@ function ColorPickerHueSlider({
         <SliderPrimitive.Track className="color-picker-hue-track relative h-3 w-full rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/15">
           <SliderPrimitive.Thumb
             aria-label="Hue"
-            className="color-picker-hue-thumb block size-4 rounded-full border-2 border-white shadow-sm ring-1 ring-black/25 outline-none transition-[box-shadow,transform] duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background data-dragging:scale-110"
+            className="color-picker-hue-thumb block size-4 rounded-full border-2 border-white shadow-sm ring-1 ring-black/25 outline-none transition-[box-shadow,scale] duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background motion-safe:data-dragging:scale-110 motion-reduce:transition-[box-shadow]"
             style={cssVars({ "--color-picker-hue": `${hue}deg` })}
           />
         </SliderPrimitive.Track>
@@ -597,7 +597,7 @@ export function ColorPicker({
           aria-label={swatchAriaLabel}
           disabled={disabled}
           data-slot="color-picker-trigger"
-          className="relative inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-input bg-background p-1 shadow-xs/5 outline-none ring-ring/24 transition-[transform,box-shadow,border-color] duration-150 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-disabled:not-focus-visible:before:shadow-[0_1px_--theme(--color-black/4%)] active:scale-[0.97] focus-visible:border-ring focus-visible:ring-[3px] data-popup-open:border-ring data-popup-open:ring-[3px] disabled:cursor-not-allowed disabled:opacity-64 sm:size-8 dark:bg-input/32 dark:not-disabled:not-focus-visible:before:shadow-[0_-1px_--theme(--color-white/6%)]"
+          className="relative inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-input bg-background p-1 shadow-xs/5 outline-none ring-ring/24 transition-[scale,box-shadow,border-color] duration-150 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-disabled:not-focus-visible:before:shadow-[0_1px_--theme(--color-black/4%)] motion-safe:active:scale-[0.97] motion-reduce:transition-[box-shadow,border-color] focus-visible:border-ring focus-visible:ring-[3px] data-popup-open:border-ring data-popup-open:ring-[3px] disabled:cursor-not-allowed disabled:opacity-64 sm:size-8 dark:bg-input/32 dark:not-disabled:not-focus-visible:before:shadow-[0_-1px_--theme(--color-white/6%)]"
         >
           <span
             aria-hidden="true"

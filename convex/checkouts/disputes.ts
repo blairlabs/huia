@@ -1,3 +1,6 @@
+import { paginationOptsValidator } from "convex/server";
+import { paginator } from "convex-helpers/server/pagination";
+import { zodToConvex } from "convex-helpers/server/zod4";
 import { advancesDisputeStatus } from "@/shared/payment-disputes";
 import { paymentDisputeStatus } from "@/convex/tables/checkouts";
 import { v, ConvexError } from "convex/values";
@@ -8,6 +11,12 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, memberQuery } from "@/convex/lib/functions";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
+import { ticketForRegistration } from "@/convex/lib/registrations";
+import { assertTablePageSize, paginateToExactEnd } from "@/convex/lib/tablePages";
+import { currentDispute } from "@/convex/payments";
+import schema from "@/convex/schema";
+import { CURRENCY_CODE } from "@/shared/money";
+import { sortOrderSchema } from "@/shared/table-page";
 import { zonedWallClockToInstant } from "@/shared/time-zone";
 import { earliestTicketCheckInAt } from "@/shared/check-in-sessions";
 import { isEventFull } from "@/shared/seats";
@@ -282,5 +291,61 @@ export const disputedTicket = memberQuery({
       canDecide: ticket.restriction.kind === "suspended" && (await canDecideDispute(ctx, dispute)),
       stripeDisputeId: dispute.stripeDisputeId,
     };
+  },
+});
+
+export const listPage = memberQuery({
+  permission: "participants:read",
+  args: {
+    eventId: v.id("events"),
+    order: zodToConvex(sortOrderSchema),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { eventId, order, paginationOpts }) => {
+    await requireEventWithMembership(ctx, eventId);
+    assertTablePageSize(paginationOpts);
+
+    const checkouts = await paginateToExactEnd(
+      (opts) =>
+        paginator(ctx.db, schema)
+          .query("checkoutSessions")
+          .withIndex("by_event_and_disputed", (q) => q.eq("eventId", eventId).eq("disputed", true))
+          .order(order)
+          .paginate(opts),
+      paginationOpts,
+    );
+
+    const page = await Promise.all(
+      checkouts.page.map(async (checkout) => {
+        const registrationId =
+          checkout.detail.kind === "completed" ? checkout.detail.registrationId : null;
+
+        const ticket = registrationId ? await ticketForRegistration(ctx, registrationId) : null;
+
+        const dispute = ticket?.restriction
+          ? await ctx.db.get("paymentDisputes", ticket.restriction.disputeId)
+          : await currentDispute(ctx, checkout);
+
+        const canDecide =
+          ticket?.restriction?.kind === "suspended" && (await canDecideDispute(ctx, dispute));
+
+        return {
+          checkoutId: checkout._id,
+          registrationId,
+          ticketId: ticket?._id ?? null,
+          attendeeName: checkout.attendeeName,
+          attendeeEmail: checkout.attendeeEmail,
+          amountCents: checkout.amountCents,
+          currency: CURRENCY_CODE,
+          ticketRestriction: ticket?.restriction ? ticket.restriction.kind : null,
+          disputeStatus: dispute?.status ?? null,
+          stripeDisputeId: dispute?.stripeDisputeId ?? null,
+          canDecide,
+          updatedAt: dispute?.updatedAt ?? checkout.updatedAt,
+        };
+      }),
+    );
+
+    return { ...checkouts, page };
   },
 });

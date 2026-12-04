@@ -53,7 +53,7 @@ async function latestDisputeWithStatus(
     .first();
 }
 
-async function currentDispute(ctx: QueryCtx, checkout: Doc<"checkoutSessions">) {
+export async function currentDispute(ctx: QueryCtx, checkout: Doc<"checkoutSessions">) {
   if (!checkout.disputed) return null;
 
   for (const statuses of DISPUTE_STATUS_PRIORITY) {

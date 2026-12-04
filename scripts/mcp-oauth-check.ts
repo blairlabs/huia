@@ -388,9 +388,81 @@ async function checkMcpToolCalls(
       names.includes("fetch") &&
         names.includes("list_events") &&
         names.includes("list_audit_log_targets") &&
-        names.length >= 13,
-      `${registration}: tools/list exposes ${names.length} read tools`,
+        names.includes("list_disputed_tickets") &&
+        names.includes("search_door_list") &&
+        names.length >= 15,
+      `${registration}: tools/list exposes ${names.length} tools`,
     );
+
+    const hasManage = SCOPES[registration].includes("manage");
+
+    check(
+      names.includes("create_event") === hasManage,
+      `${registration}: tools/list ${hasManage ? "includes" : "hides"} write tools for scope "${SCOPES[registration]}"`,
+    );
+
+    if (hasManage) {
+      const created = await client.callTool({
+        name: "create_event",
+        arguments: { name: "MCP E2E Smoke Event" },
+      });
+
+      const createdEvent = z
+        .object({ id: z.string(), status: z.literal("draft") })
+        .parse(created.structuredContent);
+
+      check(
+        createdEvent.status === "draft",
+        `${registration}: tools/call create_event creates draft event ${createdEvent.id}`,
+      );
+
+      const updated = await client.callTool({
+        name: "update_event",
+        arguments: { eventId: createdEvent.id, description: "Smoke test description" },
+      });
+
+      const updatedEvent = z
+        .object({ description: z.string().nullable() })
+        .parse(updated.structuredContent);
+
+      check(
+        updatedEvent.description === "Smoke test description",
+        `${registration}: tools/call update_event updates event description`,
+      );
+
+      const deleted = await client.callTool({
+        name: "delete_event",
+        arguments: { eventId: createdEvent.id },
+      });
+
+      const deletedEvent = z.object({ deleting: z.literal(true) }).parse(deleted.structuredContent);
+
+      check(deletedEvent.deleting, `${registration}: tools/call delete_event removes smoke event`);
+    } else {
+      const deniedWrite = await fetch(`${appUrl}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 99,
+          method: "tools/call",
+          params: { name: "create_event", arguments: { name: "Denied" } },
+        }),
+      });
+
+      const scopeChallenge = deniedWrite.headers.get("www-authenticate") ?? "";
+
+      check(
+        deniedWrite.status === 403 &&
+          scopeChallenge.includes('error="insufficient_scope"') &&
+          scopeChallenge.includes('scope="manage"'),
+        `${registration}: read-only token calling create_event gets 403 insufficient_scope`,
+      );
+    }
 
     const fetched = await client.callTool({
       name: "fetch",

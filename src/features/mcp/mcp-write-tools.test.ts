@@ -1,0 +1,1692 @@
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
+import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
+import { APP_URL } from "@/convex/test/mcpOAuth";
+import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
+import { plainTextToRichText, richTextToPlainText } from "@/shared/rich-text-plain-text";
+
+const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
+  activate_check_in_session: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  archive_participant_field: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  cancel_scheduled_campaign: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  check_in: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  create_check_in_session: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  create_discount_code: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  create_event: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  create_participant_field: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  decide_disputed_ticket: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  delete_check_in_session: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  delete_discount_code: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  delete_event: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  delete_registration: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  delete_waitlist_entry: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  duplicate_event: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  import_registrations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  import_waitlist: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  list_disputed_tickets: {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  rename_check_in_session: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  reorder_check_in_sessions: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  reorder_participant_fields: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  resend_confirmation: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  restore_participant_field: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  search_door_list: {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  send_campaign: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  set_discount_code_active: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  set_event_location: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: true,
+  },
+  set_event_status: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  undo_check_in: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  update_discount_code: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  update_event: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: true,
+  },
+  update_organization: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  update_participant_field: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  update_registration: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  update_waitlist_entry: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: true,
+  },
+} as const;
+
+const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
+
+function assertStructuredAndJsonText(result: {
+  readonly isError?: boolean;
+  readonly content: unknown;
+  readonly structuredContent?: unknown;
+}) {
+  expect(result.isError).not.toBe(true);
+  const content = textContentSchema.parse(result.content);
+  expect(result.structuredContent).toBeDefined();
+  expect(JSON.parse(content[0].text)).toEqual(result.structuredContent);
+
+  return result.structuredContent;
+}
+
+function assertIsErrorText(result: { readonly isError?: boolean; readonly content: unknown }) {
+  expect(result.isError).toBe(true);
+
+  return textContentSchema.parse(result.content)[0].text;
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("plainTextToRichText", () => {
+  it("converts paragraphs, single line breaks, and blank text into valid rich text documents", () => {
+    const rich = plainTextToRichText("Line one\nLine two\n\nSecond paragraph");
+
+    expect(rich).toEqual({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Line one" },
+            { type: "hardBreak" },
+            { type: "text", text: "Line two" },
+          ],
+        },
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "Second paragraph" }],
+        },
+      ],
+    });
+    expect(richTextToPlainText(rich)).toBe("Line one Line two Second paragraph");
+    expect(plainTextToRichText("   \n\n  ")).toEqual({
+      type: "doc",
+      content: [{ type: "paragraph" }],
+    });
+  });
+});
+
+describe("MCP write tools", () => {
+  it("gates write tools by role and scope, declares all annotations and output schemas, and enforces HTTP insufficient_scope", async () => {
+    const helper = await createMcpTestHelper();
+    const adminRead = await helper.connect({ role: "admin", scope: "read offline_access" });
+
+    const adminManage = await helper.connect({
+      role: "admin",
+      scope: "read manage offline_access",
+    });
+
+    const helperRead = await helper.connect({ role: "helper", scope: "read offline_access" });
+
+    const helperManage = await helper.connect({
+      role: "helper",
+      scope: "read manage offline_access",
+    });
+
+    const httpHandler = helper.createHttpHandler();
+
+    try {
+      const adminReadNames = new Set(
+        (await adminRead.client.listTools()).tools.map((tool) => tool.name),
+      );
+
+      expect(adminReadNames.has("list_disputed_tickets")).toBe(true);
+      expect(adminReadNames.has("search_door_list")).toBe(true);
+      expect(adminReadNames.has("create_event")).toBe(false);
+      expect(adminReadNames.has("check_in")).toBe(false);
+
+      const adminManageTools = (await adminManage.client.listTools()).tools;
+      const adminManageByName = new Map(adminManageTools.map((tool) => [tool.name, tool]));
+
+      for (const [name, expectedAnnotations] of Object.entries(
+        EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS,
+      )) {
+        const tool = adminManageByName.get(name);
+        expect(tool, `missing tool ${name}`).toBeDefined();
+        expect(tool?.annotations, `wrong annotations on ${name}`).toEqual(expectedAnnotations);
+        expect(tool?.outputSchema, `missing outputSchema on ${name}`).toBeDefined();
+      }
+
+      const helperReadNames = (await helperRead.client.listTools()).tools
+        .map((tool) => tool.name)
+        .toSorted();
+
+      expect(helperReadNames).toEqual(["fetch", "list_events", "search_door_list"]);
+
+      const helperManageNames = (await helperManage.client.listTools()).tools
+        .map((tool) => tool.name)
+        .toSorted();
+
+      expect(helperManageNames).toEqual([
+        "check_in",
+        "fetch",
+        "list_events",
+        "search_door_list",
+        "undo_check_in",
+      ]);
+
+      const adminReadWriteAttempt = await httpHandler(
+        new Request(`${APP_URL}/mcp`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${adminRead.accessToken}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name: "create_event", arguments: { name: "Blocked" } },
+          }),
+        }),
+      );
+
+      expect(adminReadWriteAttempt.status).toBe(403);
+      expect(adminReadWriteAttempt.headers.get("www-authenticate")).toContain(
+        'error="insufficient_scope"',
+      );
+      expect(adminReadWriteAttempt.headers.get("www-authenticate")).toContain('scope="manage"');
+
+      const helperReadCheckInAttempt = await httpHandler(
+        new Request(`${APP_URL}/mcp`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${helperRead.accessToken}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 2,
+            method: "tools/call",
+            params: { name: "check_in", arguments: { eventId: "e", ticketId: "t" } },
+          }),
+        }),
+      );
+
+      expect(helperReadCheckInAttempt.status).toBe(403);
+      expect(helperReadCheckInAttempt.headers.get("www-authenticate")).toContain('scope="manage"');
+
+      const helperReadAdminAttempt = await httpHandler(
+        new Request(`${APP_URL}/mcp`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${helperRead.accessToken}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 3,
+            method: "tools/call",
+            params: { name: "create_event", arguments: { name: "Hidden" } },
+          }),
+        }),
+      );
+
+      expect(helperReadAdminAttempt.status).not.toBe(403);
+    } finally {
+      await adminRead.close();
+      await adminManage.close();
+      await helperRead.close();
+      await helperManage.close();
+    }
+  });
+
+  it("exercises Event lifecycle, update, duplicate, location search/set/clear, and Check-in session tools", async () => {
+    const helper = await createMcpTestHelper();
+    const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
+    const originalFetch = globalThis.fetch;
+
+    try {
+      const created = z
+        .object({
+          id: z.string(),
+          name: z.string(),
+          status: z.literal("draft"),
+          activeCheckInSessionId: z.string(),
+          checkInSessions: z.array(z.object({ id: z.string(), name: z.string() })),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "create_event",
+              arguments: { name: "Winter Meetup" },
+            }),
+          ),
+        );
+
+      expect(created.name).toBe("Winter Meetup");
+      expect(created.checkInSessions).toHaveLength(1);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({ name: "create_event", arguments: { name: "   " } }),
+        ),
+      ).toContain("Name is required");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({ name: "update_event", arguments: { eventId: created.id } }),
+        ),
+      ).toContain("Provide at least one Event field");
+
+      const updated = z
+        .object({
+          id: z.string(),
+          name: z.string(),
+          description: z.string().nullable(),
+          ticketPriceCents: z.number(),
+          capacity: z.number(),
+          contactEmail: z.string().nullable(),
+          waitlistConfirmationText: z.string().nullable(),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "update_event",
+              arguments: {
+                eventId: created.id,
+                name: "Winter Meetup 2026",
+                description: "Opening remarks\n\nLightning talks",
+                ticketPriceCents: 2_000,
+                capacity: 50,
+                contactEmail: "events@wrenfield.example.org",
+                waitlistConfirmationText: "We will notify you soon.",
+                slug: "",
+              },
+            }),
+          ),
+        );
+
+      expect(updated.name).toBe("Winter Meetup 2026");
+      expect(updated.description).toBe("Opening remarks Lightning talks");
+      expect(updated.ticketPriceCents).toBe(2_000);
+      expect(updated.capacity).toBe(50);
+      expect(updated.contactEmail).toBe("events@wrenfield.example.org");
+
+      const clearedFields = z
+        .object({
+          description: z.string().nullable(),
+          contactEmail: z.string().nullable(),
+          waitlistConfirmationText: z.string().nullable(),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "update_event",
+              arguments: {
+                eventId: created.id,
+                description: null,
+                contactEmail: null,
+                waitlistConfirmationText: null,
+              },
+            }),
+          ),
+        );
+
+      expect(clearedFields).toEqual({
+        description: null,
+        contactEmail: null,
+        waitlistConfirmationText: null,
+      });
+
+      const duplicated = z
+        .object({ id: z.string(), name: z.string(), status: z.literal("draft") })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "duplicate_event",
+              arguments: { eventId: created.id, name: "Winter Meetup Copy" },
+            }),
+          ),
+        );
+
+      expect(duplicated.id).not.toBe(created.id);
+      expect(duplicated.name).toBe("Winter Meetup Copy");
+
+      vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+
+        if (url.startsWith("https://photon.komoot.io/api/")) {
+          if (url.includes("Nowhere+Land")) {
+            return new Response(JSON.stringify({ features: [] }), { status: 200 });
+          }
+
+          return new Response(
+            JSON.stringify({
+              features: [
+                {
+                  geometry: { coordinates: [174.7772, -41.2889] },
+                  properties: { name: "Town Hall", city: "Wellington", country: "New Zealand" },
+                },
+                {
+                  geometry: { coordinates: [174.7633, -36.8485] },
+                  properties: { name: "Town Hall", city: "Auckland", country: "New Zealand" },
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+
+        return await originalFetch(input, init);
+      });
+
+      const searchedLocation = z
+        .object({
+          event: z.object({
+            location: z.string().nullable(),
+            latitude: z.number().nullable(),
+            longitude: z.number().nullable(),
+          }),
+          matchedPlace: z.object({ label: z.string() }).nullable(),
+          alternatives: z.array(z.object({ label: z.string() })),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "set_event_location",
+              arguments: { eventId: created.id, query: "Town Hall", resultIndex: 1 },
+            }),
+          ),
+        );
+
+      expect(searchedLocation.matchedPlace?.label).toBe("Town Hall, Auckland, New Zealand");
+      expect(searchedLocation.alternatives).toHaveLength(2);
+      expect(searchedLocation.event.latitude).toBeCloseTo(-36.8485, 4);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_location",
+            arguments: { eventId: created.id, query: "Nowhere Land" },
+          }),
+        ),
+      ).toContain("No matching locations found");
+
+      const directLocation = z
+        .object({
+          event: z.object({
+            location: z.string().nullable(),
+            latitude: z.number().nullable(),
+            longitude: z.number().nullable(),
+          }),
+          matchedPlace: z.null(),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "set_event_location",
+              arguments: {
+                eventId: created.id,
+                location: "Wrenfield Community Hall",
+                latitude: -41.29,
+                longitude: 174.78,
+              },
+            }),
+          ),
+        );
+
+      expect(directLocation.event.location).toBe("Wrenfield Community Hall");
+      expect(directLocation.event.latitude).toBe(-41.29);
+
+      const clearedLocation = z
+        .object({
+          event: z.object({
+            location: z.null(),
+            latitude: z.null(),
+            longitude: z.null(),
+          }),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "set_event_location",
+              arguments: { eventId: created.id, clear: true },
+            }),
+          ),
+        );
+
+      expect(clearedLocation.event.location).toBeNull();
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_location",
+            arguments: { eventId: created.id, clear: true, location: "Conflict" },
+          }),
+        ),
+      ).toContain("Do not combine clear");
+
+      const toWaitlist = z.object({ status: z.literal("waitlist") }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "set_event_status",
+            arguments: { eventId: created.id, from: "draft", status: "waitlist" },
+          }),
+        ),
+      );
+
+      expect(toWaitlist.status).toBe("waitlist");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_status",
+            arguments: { eventId: created.id, from: "draft", status: "open" },
+          }),
+        ),
+      ).toContain("status has changed");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_status",
+            arguments: { eventId: created.id, from: "waitlist", status: "closed" },
+          }),
+        ),
+      ).toContain("Cannot change event status");
+
+      const toOpen = z.object({ status: z.literal("open") }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "set_event_status",
+            arguments: { eventId: created.id, from: "waitlist", status: "open" },
+          }),
+        ),
+      );
+
+      expect(toOpen.status).toBe("open");
+
+      const addedSession = z
+        .object({
+          sessionId: z.string(),
+          checkInSessions: z.array(z.object({ id: z.string(), name: z.string() })),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "create_check_in_session",
+              arguments: { eventId: created.id, name: "Day 2" },
+            }),
+          ),
+        );
+
+      expect(addedSession.checkInSessions).toHaveLength(2);
+
+      const renamedSession = z
+        .object({
+          checkInSessions: z.array(z.object({ id: z.string(), name: z.string() })),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "rename_check_in_session",
+              arguments: {
+                eventId: created.id,
+                sessionId: addedSession.sessionId,
+                name: "Sunday Morning",
+              },
+            }),
+          ),
+        );
+
+      expect(
+        renamedSession.checkInSessions.find((session) => session.id === addedSession.sessionId)
+          ?.name,
+      ).toBe("Sunday Morning");
+
+      const reorderedSessions = z
+        .object({
+          checkInSessions: z.array(z.object({ id: z.string() })),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "reorder_check_in_sessions",
+              arguments: {
+                eventId: created.id,
+                sessionIds: [addedSession.sessionId, created.activeCheckInSessionId],
+              },
+            }),
+          ),
+        );
+
+      expect(reorderedSessions.checkInSessions[0]?.id).toBe(addedSession.sessionId);
+
+      const activatedSession = z.object({ activeCheckInSessionId: z.string() }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "activate_check_in_session",
+            arguments: { eventId: created.id, sessionId: addedSession.sessionId },
+          }),
+        ),
+      );
+
+      expect(activatedSession.activeCheckInSessionId).toBe(addedSession.sessionId);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "delete_check_in_session",
+            arguments: {
+              eventId: created.id,
+              sessionId: addedSession.sessionId,
+              expectedCheckedInCount: 5,
+            },
+          }),
+        ),
+      ).toContain("Check-in count changed");
+
+      const deletedSession = z
+        .object({
+          activeCheckInSessionId: z.string(),
+          checkInSessions: z.array(z.object({ id: z.string() })),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "delete_check_in_session",
+              arguments: {
+                eventId: created.id,
+                sessionId: addedSession.sessionId,
+                expectedCheckedInCount: 0,
+              },
+            }),
+          ),
+        );
+
+      expect(deletedSession.checkInSessions).toHaveLength(1);
+      expect(deletedSession.activeCheckInSessionId).toBe(created.activeCheckInSessionId);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "delete_check_in_session",
+            arguments: {
+              eventId: created.id,
+              sessionId: created.activeCheckInSessionId,
+              expectedCheckedInCount: 0,
+            },
+          }),
+        ),
+      ).toContain("Cannot delete the only check-in session");
+
+      const deletedDup = z.object({ eventId: z.string(), deleting: z.literal(true) }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "delete_event",
+            arguments: { eventId: duplicated.id },
+          }),
+        ),
+      );
+
+      expect(deletedDup.deleting).toBe(true);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "delete_event",
+            arguments: { eventId: "invalid-id" },
+          }),
+        ),
+      ).toBe("Could not delete the event.");
+    } finally {
+      await admin.close();
+    }
+  });
+
+  it("exercises Participant Field, Registration, Waitlist, and Disputed Ticket tools", async () => {
+    const helper = await createMcpTestHelper();
+    const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
+
+    const seeded = await helper.t.run(async (ctx) => {
+      const org = await ctx.db.query("organizations").first();
+
+      if (!org) throw new Error("Organisation missing");
+
+      const event = await insertEvent(ctx, {
+        orgId: org._id,
+        slug: "community-workshop",
+        status: "open",
+        ticketPriceCents: 2_500,
+        capacity: 10,
+      });
+
+      const suppressedEmail = "bounced@example.com";
+
+      await ctx.db.insert("emailSuppressions", {
+        address: suppressedEmail,
+        reason: "hard_bounce",
+      });
+
+      const suppressedReg = await insertRegistration(ctx, {
+        event,
+        name: "Bounced User",
+        email: suppressedEmail,
+      });
+
+      const disputedOpenReg = await insertRegistration(ctx, {
+        event,
+        name: "Open Dispute",
+        email: "open-dispute@example.com",
+      });
+
+      const openCheckoutId = await ctx.db.insert("checkoutSessions", {
+        eventId: event._id,
+        attendeeName: disputedOpenReg.registration.attendeeName,
+        attendeeEmail: disputedOpenReg.registration.attendeeEmail,
+        searchText: "open dispute open-dispute@example.com",
+        fieldValues: {},
+        amountCents: 2_500,
+        status: "completed",
+        detail: {
+          kind: "completed",
+          registrationId: disputedOpenReg.registration._id,
+          completedAt: Date.now(),
+          ticketHandoffOpen: false,
+        },
+        disputed: true,
+        submissionKey: "sub-open-dispute",
+        stripeExpiresAt: Math.floor(Date.now() / 1_000) + 1_800,
+        expiresAt: Date.now() + 1_800_000,
+        updatedAt: Date.now(),
+      });
+
+      const openDisputeId = await ctx.db.insert("paymentDisputes", {
+        stripeDisputeId: "dp_open_1",
+        checkoutId: openCheckoutId,
+        status: "needs_response",
+        amountCents: 2_500,
+        updatedAt: Date.now(),
+      });
+
+      await ctx.db.patch("tickets", disputedOpenReg.ticket._id, {
+        restriction: { kind: "suspended", disputeId: openDisputeId },
+      });
+
+      const disputedWonReg = await insertRegistration(ctx, {
+        event,
+        name: "Won Dispute",
+        email: "won-dispute@example.com",
+      });
+
+      const wonCheckoutId = await ctx.db.insert("checkoutSessions", {
+        eventId: event._id,
+        attendeeName: disputedWonReg.registration.attendeeName,
+        attendeeEmail: disputedWonReg.registration.attendeeEmail,
+        searchText: "won dispute won-dispute@example.com",
+        fieldValues: {},
+        amountCents: 2_500,
+        status: "completed",
+        detail: {
+          kind: "completed",
+          registrationId: disputedWonReg.registration._id,
+          completedAt: Date.now(),
+          ticketHandoffOpen: false,
+        },
+        disputed: true,
+        submissionKey: "sub-won-dispute",
+        stripeExpiresAt: Math.floor(Date.now() / 1_000) + 1_800,
+        expiresAt: Date.now() + 1_800_000,
+        updatedAt: Date.now() + 1,
+      });
+
+      const wonDisputeId = await ctx.db.insert("paymentDisputes", {
+        stripeDisputeId: "dp_won_1",
+        checkoutId: wonCheckoutId,
+        status: "won",
+        amountCents: 2_500,
+        updatedAt: Date.now() + 1,
+      });
+
+      await ctx.db.patch("tickets", disputedWonReg.ticket._id, {
+        restriction: { kind: "suspended", disputeId: wonDisputeId },
+      });
+
+      return {
+        eventId: event._id,
+        suppressedRegId: suppressedReg.registration._id,
+        openDisputeTicketId: disputedOpenReg.ticket._id,
+        wonDisputeTicketId: disputedWonReg.ticket._id,
+      };
+    });
+
+    try {
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "create_participant_field",
+            arguments: { eventId: seeded.eventId, label: "Shirt size", type: "select" },
+          }),
+        ),
+      ).toContain("Add at least one option");
+
+      const selectField = z
+        .object({
+          id: z.string(),
+          optionsRevision: z.number(),
+          options: z.array(z.object({ id: z.string(), label: z.string() })),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "create_participant_field",
+              arguments: {
+                eventId: seeded.eventId,
+                label: "Shirt size",
+                type: "select",
+                required: false,
+                options: [{ label: "Small" }, { id: "med", label: "Medium" }],
+              },
+            }),
+          ),
+        );
+
+      expect(selectField.options).toHaveLength(2);
+      expect(selectField.options[1]?.id).toBe("med");
+
+      const phoneField = z.object({ id: z.string(), type: z.literal("phone") }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "create_participant_field",
+            arguments: {
+              eventId: seeded.eventId,
+              label: "Mobile",
+              type: "phone",
+              required: false,
+            },
+          }),
+        ),
+      );
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_participant_field",
+            arguments: {
+              fieldId: selectField.id,
+              options: [{ id: "med", label: "Medium" }],
+              optionsRevision: 99,
+            },
+          }),
+        ),
+      ).toContain("options changed");
+
+      const updatedField = z
+        .object({
+          label: z.string(),
+          optionsRevision: z.number(),
+          options: z.array(z.object({ id: z.string(), label: z.string() })),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "update_participant_field",
+              arguments: {
+                fieldId: selectField.id,
+                label: "T-shirt size",
+                options: [...selectField.options, { id: "lg", label: "Large" }],
+                optionsRevision: selectField.optionsRevision,
+              },
+            }),
+          ),
+        );
+
+      expect(updatedField.label).toBe("T-shirt size");
+      expect(updatedField.optionsRevision).toBe(selectField.optionsRevision + 1);
+      expect(updatedField.options).toHaveLength(3);
+
+      const reordered = z.object({ fieldIds: z.array(z.string()) }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "reorder_participant_fields",
+            arguments: { eventId: seeded.eventId, fieldIds: [phoneField.id, selectField.id] },
+          }),
+        ),
+      );
+
+      expect(reordered.fieldIds).toEqual([phoneField.id, selectField.id]);
+
+      const archived = z.object({ archivedAt: z.number().nullable() }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "archive_participant_field",
+            arguments: { fieldId: selectField.id },
+          }),
+        ),
+      );
+
+      expect(archived.archivedAt).not.toBeNull();
+
+      const restored = z.object({ archivedAt: z.null() }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "restore_participant_field",
+            arguments: { fieldId: selectField.id },
+          }),
+        ),
+      );
+
+      expect(restored.archivedAt).toBeNull();
+
+      const importResult = z
+        .object({
+          imported: z.number(),
+          failed: z.array(
+            z.object({ rowNumber: z.number(), email: z.string(), reason: z.string() }),
+          ),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "import_registrations",
+              arguments: {
+                eventId: seeded.eventId,
+                rows: [
+                  {
+                    attendeeName: "Ada Lovelace",
+                    attendeeEmail: "ada-guest@example.com",
+                    answers: {
+                      [phoneField.id]: { country: "NZ", text: "021 123 4567" },
+                      [selectField.id]: { optionId: "med", label: "Medium" },
+                    },
+                  },
+                  {
+                    attendeeName: "Bad Email",
+                    attendeeEmail: "not-an-email",
+                  },
+                ],
+                sendConfirmationEmails: false,
+              },
+            }),
+          ),
+        );
+
+      expect(importResult.imported).toBe(1);
+      expect(importResult.failed).toHaveLength(1);
+      expect(importResult.failed[0]?.rowNumber).toBe(2);
+
+      const listedRegs = z
+        .object({ items: z.array(z.object({ id: z.string(), attendeeEmail: z.string() })) })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "search_registrations",
+              arguments: { eventId: seeded.eventId, query: "ada-guest@example.com" },
+            }),
+          ),
+        );
+
+      const adaRegId = listedRegs.items[0]?.id;
+      expect(adaRegId).toBeDefined();
+
+      if (!adaRegId) throw new Error("Imported registration missing");
+
+      const updatedReg = z
+        .object({
+          attendeeName: z.string(),
+          attendeeEmail: z.string(),
+          fieldValues: z.record(z.string(), z.object({ value: z.unknown() })),
+          ticket: z.object({ hasCheckIn: z.boolean() }).nullable(),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "update_registration",
+              arguments: {
+                registrationId: adaRegId,
+                attendeeName: "Ada Byron",
+                checkedIn: true,
+              },
+            }),
+          ),
+        );
+
+      expect(updatedReg.attendeeName).toBe("Ada Byron");
+      expect(updatedReg.attendeeEmail).toBe("ada-guest@example.com");
+      expect(updatedReg.fieldValues[phoneField.id]?.value).toEqual({
+        country: "NZ",
+        e164: "+64211234567",
+      });
+      expect(updatedReg.fieldValues[selectField.id]?.value).toEqual({
+        optionId: "med",
+        label: "Medium",
+      });
+      expect(updatedReg.ticket?.hasCheckIn).toBe(true);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_registration",
+            arguments: {
+              registrationId: adaRegId,
+              checkedIn: true,
+              sessionCheckIns: { s: true },
+            },
+          }),
+        ),
+      ).toContain("either checkedIn or sessionCheckIns");
+
+      const resent = z.object({ registrationId: z.string(), status: z.literal("sent") }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "resend_confirmation",
+            arguments: { registrationId: adaRegId },
+          }),
+        ),
+      );
+
+      expect(resent.status).toBe("sent");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "resend_confirmation",
+            arguments: { registrationId: seeded.suppressedRegId },
+          }),
+        ),
+      ).toContain("bounced");
+
+      const deletedReg = z.object({ registrationId: z.string(), deleted: z.literal(true) }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "delete_registration",
+            arguments: { registrationId: adaRegId },
+          }),
+        ),
+      );
+
+      expect(deletedReg.deleted).toBe(true);
+
+      const waitlistImported = z
+        .object({ imported: z.number(), failed: z.array(z.unknown()) })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "import_waitlist",
+              arguments: {
+                eventId: seeded.eventId,
+                rows: [
+                  { name: "Wanda Waiter", email: "wanda@example.com" },
+                  { name: "Dup Wanda", email: "wanda@example.com" },
+                ],
+              },
+            }),
+          ),
+        );
+
+      expect(waitlistImported.imported).toBe(1);
+      expect(waitlistImported.failed).toHaveLength(1);
+
+      const waitlistPage = z
+        .object({ items: z.array(z.object({ id: z.string(), email: z.string() })) })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "list_waitlist",
+              arguments: { eventId: seeded.eventId },
+            }),
+          ),
+        );
+
+      const wandaId = waitlistPage.items[0]?.id;
+
+      if (!wandaId) throw new Error("Waitlist entry missing");
+
+      const updatedWaitlist = z.object({ name: z.string(), email: z.string() }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "update_waitlist_entry",
+            arguments: { entryId: wandaId, name: "Wanda Updated" },
+          }),
+        ),
+      );
+
+      expect(updatedWaitlist.name).toBe("Wanda Updated");
+      expect(updatedWaitlist.email).toBe("wanda@example.com");
+
+      const deletedWaitlist = z.object({ entryId: z.string(), deleted: z.literal(true) }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "delete_waitlist_entry",
+            arguments: { entryId: wandaId },
+          }),
+        ),
+      );
+
+      expect(deletedWaitlist.deleted).toBe(true);
+
+      const disputedPage1 = z
+        .object({
+          items: z.array(
+            z.object({
+              ticketId: z.string().nullable(),
+              canDecide: z.boolean(),
+              stripeDisputeId: z.string().nullable(),
+              ticketRestriction: z.enum(["suspended", "void"]).nullable(),
+            }),
+          ),
+          nextCursor: z.string().nullable(),
+          isDone: z.boolean(),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "list_disputed_tickets",
+              arguments: { eventId: seeded.eventId, limit: 1 },
+            }),
+          ),
+        );
+
+      expect(disputedPage1.items).toHaveLength(1);
+      expect(disputedPage1.isDone).toBe(false);
+      expect(disputedPage1.nextCursor).not.toBeNull();
+
+      const disputedPage2 = z
+        .object({
+          items: z.array(
+            z.object({
+              ticketId: z.string().nullable(),
+              canDecide: z.boolean(),
+              stripeDisputeId: z.string().nullable(),
+            }),
+          ),
+          isDone: z.boolean(),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "list_disputed_tickets",
+              arguments: {
+                eventId: seeded.eventId,
+                limit: 1,
+                cursor: disputedPage1.nextCursor ?? undefined,
+              },
+            }),
+          ),
+        );
+
+      const allDisputes = [...disputedPage1.items, ...disputedPage2.items];
+      expect(disputedPage2.isDone).toBe(true);
+      expect(
+        allDisputes.find((item) => item.ticketId === seeded.wonDisputeTicketId)?.canDecide,
+      ).toBe(true);
+      expect(
+        allDisputes.find((item) => item.ticketId === seeded.openDisputeTicketId)?.canDecide,
+      ).toBe(false);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "decide_disputed_ticket",
+            arguments: { ticketId: seeded.openDisputeTicketId, decision: "restore" },
+          }),
+        ),
+      ).toContain("close in the organiser's favour");
+
+      const decided = z
+        .object({
+          ticketId: z.string(),
+          decision: z.literal("restore"),
+          ticketStatus: z.literal("active"),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "decide_disputed_ticket",
+              arguments: { ticketId: seeded.wonDisputeTicketId, decision: "restore" },
+            }),
+          ),
+        );
+
+      expect(decided.ticketStatus).toBe("active");
+    } finally {
+      await admin.close();
+    }
+  });
+
+  it("exercises Discount Code, Campaign, Check-in (Admin and Helper), and Organisation tools", async () => {
+    const helper = await createMcpTestHelper();
+    const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
+    const helperRead = await helper.connect({ role: "helper", scope: "read offline_access" });
+
+    const helperManage = await helper.connect({
+      role: "helper",
+      scope: "read manage offline_access",
+    });
+
+    const seeded = await helper.t.run(async (ctx) => {
+      const org = await ctx.db.query("organizations").first();
+
+      if (!org) throw new Error("Organisation missing");
+
+      const openEvent = await insertEvent(ctx, {
+        orgId: org._id,
+        slug: "door-night",
+        status: "open",
+        ticketPriceCents: 3_000,
+        capacity: 50,
+      });
+
+      const draftEvent = await insertEvent(ctx, {
+        orgId: org._id,
+        slug: "hidden-draft",
+        status: "draft",
+      });
+
+      const participant = await insertRegistration(ctx, {
+        event: openEvent,
+        name: "Grace Hopper",
+        email: "grace@example.com",
+      });
+
+      return {
+        openEventId: openEvent._id,
+        draftEventId: draftEvent._id,
+        activeSessionId: openEvent.activeCheckInSessionId,
+        ticketId: participant.ticket._id,
+      };
+    });
+
+    try {
+      const createdCode = z
+        .object({
+          id: z.string(),
+          code: z.string(),
+          type: z.literal("percent"),
+          value: z.number(),
+          active: z.boolean(),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "create_discount_code",
+              arguments: {
+                eventId: seeded.openEventId,
+                code: "earlybird20",
+                type: "percent",
+                value: 20,
+                maxUses: 10,
+              },
+            }),
+          ),
+        );
+
+      expect(createdCode.code).toBe("EARLYBIRD20");
+      expect(createdCode.active).toBe(true);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "create_discount_code",
+            arguments: {
+              eventId: seeded.openEventId,
+              code: "SHORT",
+              type: "percent",
+              value: 10,
+            },
+          }),
+        ),
+      ).toContain("at least 8 characters");
+
+      const updatedCode = z.object({ value: z.number(), maxUses: z.null() }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "update_discount_code",
+            arguments: {
+              discountCodeId: createdCode.id,
+              value: 25,
+              maxUses: null,
+            },
+          }),
+        ),
+      );
+
+      expect(updatedCode.value).toBe(25);
+      expect(updatedCode.maxUses).toBeNull();
+
+      const deactivatedCode = z.object({ active: z.literal(false) }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "set_discount_code_active",
+            arguments: { discountCodeId: createdCode.id, active: false },
+          }),
+        ),
+      );
+
+      expect(deactivatedCode.active).toBe(false);
+
+      const deletedCode = z.object({ discountCodeId: z.string(), deleted: z.literal(true) }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "delete_discount_code",
+            arguments: { discountCodeId: createdCode.id },
+          }),
+        ),
+      );
+
+      expect(deletedCode.deleted).toBe(true);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "send_campaign",
+            arguments: {
+              eventId: seeded.draftEventId,
+              subject: "Draft note",
+              body: "Should fail",
+            },
+          }),
+        ),
+      ).toContain("Publish the event");
+
+      const futureTime = Date.now() + 3_600_000;
+
+      const scheduledCampaign = z
+        .object({
+          id: z.string(),
+          status: z.literal("scheduled"),
+          bodyText: z.string(),
+          scheduledFor: z.number().nullable(),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "send_campaign",
+              arguments: {
+                eventId: seeded.openEventId,
+                subject: "Reminder for {{ name }}",
+                body: "See you tonight!\n\nDoors open at 6pm.",
+                scheduledFor: futureTime,
+              },
+            }),
+          ),
+        );
+
+      expect(scheduledCampaign.scheduledFor).toBe(futureTime);
+      expect(scheduledCampaign.bodyText).toBe("See you tonight! Doors open at 6pm.");
+
+      const canceledCampaign = z.object({ id: z.string(), status: z.literal("canceled") }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "cancel_scheduled_campaign",
+            arguments: { campaignId: scheduledCampaign.id },
+          }),
+        ),
+      );
+
+      expect(canceledCampaign.status).toBe("canceled");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "cancel_scheduled_campaign",
+            arguments: { campaignId: scheduledCampaign.id },
+          }),
+        ),
+      ).toContain("Only a scheduled campaign");
+
+      const doorMatches = z
+        .object({
+          items: z.array(
+            z.object({
+              attendeeName: z.string(),
+              ticket: z
+                .object({
+                  id: z.string(),
+                  activeSessionCheckedIn: z.boolean(),
+                })
+                .nullable(),
+            }),
+          ),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await helperRead.client.callTool({
+              name: "search_door_list",
+              arguments: { eventId: seeded.openEventId, query: "Grace" },
+            }),
+          ),
+        );
+
+      expect(doorMatches.items).toHaveLength(1);
+      expect(doorMatches.items[0]?.ticket?.id).toBe(seeded.ticketId);
+      expect(doorMatches.items[0]?.ticket?.activeSessionCheckedIn).toBe(false);
+
+      expect(
+        assertIsErrorText(
+          await helperRead.client.callTool({
+            name: "search_door_list",
+            arguments: { eventId: seeded.draftEventId, query: "Grace" },
+          }),
+        ),
+      ).toContain("Event not found");
+
+      const checkedIn = z
+        .object({
+          ticketId: z.string(),
+          alreadyCheckedIn: z.literal(false),
+          sessionId: z.string(),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await helperManage.client.callTool({
+              name: "check_in",
+              arguments: {
+                eventId: seeded.openEventId,
+                ticketId: seeded.ticketId,
+                expectedSessionId: seeded.activeSessionId,
+              },
+            }),
+          ),
+        );
+
+      expect(checkedIn.sessionId).toBe(seeded.activeSessionId);
+
+      const repeatCheckIn = z.object({ alreadyCheckedIn: z.literal(true) }).parse(
+        assertStructuredAndJsonText(
+          await helperManage.client.callTool({
+            name: "check_in",
+            arguments: { eventId: seeded.openEventId, ticketId: seeded.ticketId },
+          }),
+        ),
+      );
+
+      expect(repeatCheckIn.alreadyCheckedIn).toBe(true);
+
+      expect(
+        assertIsErrorText(
+          await helperManage.client.callTool({
+            name: "check_in",
+            arguments: {
+              eventId: seeded.openEventId,
+              ticketId: seeded.ticketId,
+              expectedSessionId: "wrong-session",
+            },
+          }),
+        ),
+      ).toContain("active check-in session changed");
+
+      const undone = z.object({ ticketId: z.string(), undone: z.literal(true) }).parse(
+        assertStructuredAndJsonText(
+          await helperManage.client.callTool({
+            name: "undo_check_in",
+            arguments: {
+              ticketId: seeded.ticketId,
+              expectedSessionId: seeded.activeSessionId,
+            },
+          }),
+        ),
+      );
+
+      expect(undone.undone).toBe(true);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_organization",
+            arguments: { name: "Should Not Save", timeZone: "Invalid/Zone" },
+          }),
+        ),
+      ).toContain("time zone");
+
+      const orgBefore = await helper.t.run(
+        async (ctx) => await ctx.db.query("organizations").first(),
+      );
+
+      expect(orgBefore?.name).toBe("Organisation");
+
+      const updatedOrg = z
+        .object({
+          name: z.string(),
+          publicDescription: z.string().nullable(),
+          timeZone: z.string(),
+          phoneCountry: z.string(),
+          accentColor: z.string().nullable(),
+          termsUrl: z.string().nullable(),
+          privacyUrl: z.string().nullable(),
+          refundPolicyUrl: z.string().nullable(),
+          links: z.array(z.object({ id: z.string(), platform: z.string(), url: z.string() })),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "update_organization",
+              arguments: {
+                name: "Wrenfield Commons",
+                publicDescription: "Local workshops\n\nAll welcome.",
+                timeZone: "Australia/Sydney",
+                phoneCountry: "AU",
+                accentColor: "#225588",
+                termsUrl: "https://wrenfield.example.org/terms",
+                privacyUrl: "https://wrenfield.example.org/privacy",
+                refundPolicyUrl: "https://wrenfield.example.org/refunds",
+                links: [
+                  { id: "web", platform: "website", url: "https://wrenfield.example.org" },
+                  { id: "mail", platform: "email", url: "hello@wrenfield.example.org" },
+                ],
+              },
+            }),
+          ),
+        );
+
+      expect(updatedOrg.name).toBe("Wrenfield Commons");
+      expect(updatedOrg.publicDescription).toBe("Local workshops All welcome.");
+      expect(updatedOrg.timeZone).toBe("Australia/Sydney");
+      expect(updatedOrg.phoneCountry).toBe("AU");
+      expect(updatedOrg.accentColor).toBe("#225588");
+      expect(updatedOrg.termsUrl).toBe("https://wrenfield.example.org/terms");
+      expect(updatedOrg.links).toEqual([
+        { id: "web", platform: "website", url: "https://wrenfield.example.org/" },
+        { id: "mail", platform: "email", url: "hello@wrenfield.example.org" },
+      ]);
+
+      const reorderedOrg = z
+        .object({
+          publicDescription: z.null(),
+          termsUrl: z.null(),
+          links: z.array(z.object({ id: z.string(), platform: z.string(), url: z.string() })),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "update_organization",
+              arguments: {
+                publicDescription: null,
+                termsUrl: null,
+                links: [
+                  { id: "mail", platform: "email", url: "hello@wrenfield.example.org" },
+                  { id: "web", platform: "website", url: "https://wrenfield.example.org/about" },
+                ],
+              },
+            }),
+          ),
+        );
+
+      expect(reorderedOrg.publicDescription).toBeNull();
+      expect(reorderedOrg.termsUrl).toBeNull();
+      expect(reorderedOrg.links.map((link) => link.id)).toEqual(["mail", "web"]);
+      expect(reorderedOrg.links[1]?.url).toBe("https://wrenfield.example.org/about");
+
+      const auditEntries = await helper.t.run(
+        async (ctx) => await ctx.db.query("auditLog").order("desc").take(10),
+      );
+
+      expect(auditEntries.some((entry) => entry.via?.kind === "mcp")).toBe(true);
+    } finally {
+      await admin.close();
+      await helperRead.close();
+      await helperManage.close();
+    }
+  });
+});

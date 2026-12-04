@@ -23,11 +23,13 @@ const EXPECTED_ADMIN_READ_TOOLS = [
   "list_campaigns",
   "list_checkouts",
   "list_discount_codes",
+  "list_disputed_tickets",
   "list_events",
   "list_participant_fields",
   "list_registrations",
   "list_waitlist",
   "search_audit_log",
+  "search_door_list",
   "search_registrations",
 ] as const;
 
@@ -127,7 +129,13 @@ describe("MCP read tools", () => {
       expect(adminManageNames).toContain("manage_only_test");
 
       const helperTools = (await helperManage.client.listTools()).tools;
-      expect(helperTools.map((tool) => tool.name).toSorted()).toEqual(["fetch", "list_events"]);
+      expect(helperTools.map((tool) => tool.name).toSorted()).toEqual([
+        "check_in",
+        "fetch",
+        "list_events",
+        "search_door_list",
+        "undo_check_in",
+      ]);
 
       const helperFetchSchema = z
         .object({ properties: z.object({ type: z.object({ enum: z.array(z.string()) }) }) })

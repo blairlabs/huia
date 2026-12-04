@@ -385,7 +385,10 @@ async function checkMcpToolCalls(
     const names = listed.tools.map((tool) => tool.name);
 
     check(
-      names.includes("fetch") && names.includes("list_events") && names.length >= 12,
+      names.includes("fetch") &&
+        names.includes("list_events") &&
+        names.includes("list_audit_log_targets") &&
+        names.length >= 13,
       `${registration}: tools/list exposes ${names.length} read tools`,
     );
 

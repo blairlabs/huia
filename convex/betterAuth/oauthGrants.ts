@@ -176,7 +176,12 @@ async function revocationCutoff(ctx: MutationCtx): Promise<number> {
   return Math.max(Date.now(), ...newest);
 }
 
-async function reconnectedSince(ctx: MutationCtx, owner: CodeOwner, startedAt: number) {
+async function issuedAfterReconnect(
+  ctx: MutationCtx,
+  owner: CodeOwner,
+  code: { _creationTime: number },
+  startedAt: number,
+) {
   const consent = await ctx.db
     .query("oauthConsent")
     .withIndex("clientId_userId", (q) =>
@@ -185,7 +190,11 @@ async function reconnectedSince(ctx: MutationCtx, owner: CodeOwner, startedAt: n
     .order("desc")
     .first();
 
-  return consent !== null && consent._creationTime > startedAt;
+  return (
+    consent !== null &&
+    consent._creationTime > startedAt &&
+    consent._creationTime <= code._creationTime
+  );
 }
 
 async function sweepPendingCodes(
@@ -204,12 +213,7 @@ async function sweepPendingCodes(
 
       if (!owner || !matches(owner)) return;
 
-      if (
-        row._creationTime > page.startedAt &&
-        (await reconnectedSince(ctx, owner, page.startedAt))
-      ) {
-        return;
-      }
+      if (await issuedAfterReconnect(ctx, owner, row, page.startedAt)) return;
 
       await ctx.db.delete("verification", row._id);
     }),

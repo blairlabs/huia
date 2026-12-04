@@ -564,3 +564,90 @@ test("an app connected while a revocation is still sweeping keeps working once t
     vi.useRealTimers();
   }
 });
+
+test("a code issued under the revoked consent stays void even when the person reconnects before the sweep reaches it", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+
+  try {
+    const t = setUp();
+    const { cookie, clientId, tokens } = await connectAssistant(t);
+    const staleCode = await reauthorizationCode(t, cookie, clientId);
+
+    const staleRow = await t.run(async (ctx) => {
+      const now = Date.now();
+
+      await Promise.all(
+        Array.from({ length: 260 }, (_, index) =>
+          ctx.runMutation(components.betterAuth.adapter.create, {
+            input: {
+              model: "verification",
+              data: {
+                identifier: `noise-${index}`,
+                value: `value-${index}`,
+                expiresAt: now + 60_000,
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+          }),
+        ),
+      );
+
+      const rows = await ctx.runQuery(components.betterAuth.adapter.findMany, {
+        model: "verification",
+        where: [{ field: "value", operator: "contains", value: "authorization_code" }],
+        paginationOpts: { numItems: 10, cursor: null },
+      });
+
+      return z
+        .object({
+          page: z.array(
+            z.object({
+              identifier: z.string(),
+              value: z.string(),
+              expiresAt: z.number(),
+              createdAt: z.number(),
+              updatedAt: z.number(),
+            }),
+          ),
+        })
+        .parse(rows).page[0];
+    });
+
+    if (!staleRow) throw new Error("Expected the pending authorization code");
+
+    await setAllowAiAssistants(t, tokens.access_token, false);
+
+    await t.run(async (ctx) => {
+      await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
+        input: {
+          model: "verification",
+          where: [{ field: "identifier", value: staleRow.identifier }],
+        },
+        paginationOpts: { numItems: 10, cursor: null },
+      });
+      await ctx.runMutation(components.betterAuth.adapter.create, {
+        input: { model: "verification", data: staleRow },
+      });
+    });
+
+    await setAllowAiAssistants(t, tokens.access_token, true);
+
+    const reconnectCode = await authorizationCode(t, cookie, clientId);
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    const stale = await t.fetch("/api/auth/oauth2/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: codeExchangeBody(clientId, staleCode),
+    });
+
+    expect(stale.status).toBe(400);
+    await expect(exchangeCode(t, clientId, reconnectCode)).resolves.toMatchObject({
+      access_token: expect.any(String),
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -85,7 +85,10 @@ function crc32(bytes: Uint8Array, start: number, end: number): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-export function makeValidPngOfSize(totalBytes: number): Uint8Array<ArrayBuffer> {
+export function makeValidPngOfSize(
+  totalBytes: number,
+  fillerBytes?: Uint8Array,
+): Uint8Array<ArrayBuffer> {
   const minimumWithTextChunk = VALID_1X1_PNG.byteLength + 12 + TEXT_CHUNK_KEYWORD.byteLength;
 
   if (totalBytes < minimumWithTextChunk) {
@@ -102,11 +105,19 @@ export function makeValidPngOfSize(totalBytes: number): Uint8Array<ArrayBuffer> 
   const chunkTypeOffset = prefixLength + 4;
   const chunkDataOffset = prefixLength + 8;
   const chunkCrcOffset = chunkDataOffset + textPayloadLength;
+  const bodyStart = chunkDataOffset + TEXT_CHUNK_KEYWORD.byteLength;
+  const bodyLength = chunkCrcOffset - bodyStart;
 
   view.setUint32(prefixLength, textPayloadLength, false);
   output.set([0x74, 0x45, 0x58, 0x74], chunkTypeOffset);
   output.set(TEXT_CHUNK_KEYWORD, chunkDataOffset);
-  output.fill(0x61, chunkDataOffset + TEXT_CHUNK_KEYWORD.byteLength, chunkCrcOffset);
+
+  if (fillerBytes) {
+    output.set(fillerBytes.subarray(0, bodyLength), bodyStart);
+  } else {
+    output.fill(0x61, bodyStart, chunkCrcOffset);
+  }
+
   view.setUint32(chunkCrcOffset, crc32(output, chunkTypeOffset, chunkCrcOffset), false);
   output.set(VALID_1X1_PNG.subarray(prefixLength), totalBytes - IEND_CHUNK_BYTES);
 

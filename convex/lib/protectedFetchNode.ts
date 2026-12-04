@@ -28,6 +28,7 @@ export type ProtectedHttpsFetchOptions = {
   readonly method: "GET" | "HEAD";
   readonly headers: readonly { readonly name: string; readonly value: string }[];
   readonly maxBytes: number;
+  readonly resolveMaxBytes?: (response: Response) => number;
   readonly timeoutMs: number;
   readonly tooLargeMessage?: string;
   readonly readBody?: (response: Response) => boolean;
@@ -131,6 +132,7 @@ export async function protectedHttpsFetch({
   method,
   headers,
   maxBytes,
+  resolveMaxBytes,
   timeoutMs,
   tooLargeMessage,
   readBody,
@@ -146,11 +148,12 @@ export async function protectedHttpsFetch({
     });
 
     const shouldReadBody = method !== "HEAD" && (readBody ? readBody(response) : true);
+    const effectiveMaxBytes = resolveMaxBytes ? resolveMaxBytes(response) : maxBytes;
 
     let body: ArrayBuffer | null = null;
 
     if (shouldReadBody) {
-      body = await readCappedBytes(response, maxBytes, signal, tooLargeMessage);
+      body = await readCappedBytes(response, effectiveMaxBytes, signal, tooLargeMessage);
     } else {
       await response.body?.cancel().catch(() => {});
     }
@@ -291,6 +294,8 @@ async function decodeCappedContentEncoding(
   });
 }
 
+const COMPRESSED_WIRE_OVERHEAD_BYTES = 64 * 1024;
+
 export async function fetchProtectedImage(options: {
   readonly url: string;
   readonly maxBytes: number;
@@ -310,6 +315,13 @@ export async function fetchProtectedImage(options: {
       { name: "accept-encoding", value: "identity" },
     ],
     maxBytes: options.maxBytes,
+    resolveMaxBytes: (response) => {
+      const encoding = parseImageContentEncoding(response.headers.get("content-encoding"));
+
+      return encoding && encoding !== "identity"
+        ? options.maxBytes + COMPRESSED_WIRE_OVERHEAD_BYTES
+        : options.maxBytes;
+    },
     timeoutMs: options.timeoutMs ?? IMAGE_FETCH_TIMEOUT_MS,
     readBody: (response) =>
       response.status >= 200 &&

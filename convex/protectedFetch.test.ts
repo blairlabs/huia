@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { randomBytes } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
 import { expect, test } from "vite-plus/test";
@@ -303,6 +304,30 @@ test("fetchProtectedImage requests identity encoding, decodes gzip with a decode
   expect(seenHeaders[0]?.get("accept-encoding")).toBe("identity");
   expect(image.contentType).toBe("image/png");
   expect([...image.bytes]).toEqual([...VALID_1X1_PNG]);
+
+  const nearLimitPng = makeValidPngOfSize(ICON_MAX_BYTES, randomBytes(ICON_MAX_BYTES));
+  const gzippedNearLimit = gzipSync(nearLimitPng);
+
+  expect(gzippedNearLimit.byteLength).toBeGreaterThan(ICON_MAX_BYTES);
+
+  const decodedNearLimit = await fetchProtectedImage({
+    url: "https://cdn.example.com/incompressible-icon.png",
+    maxBytes: ICON_MAX_BYTES,
+    label: "Organisation icon",
+    fetcher: () =>
+      Promise.resolve(
+        new Response(gzippedNearLimit, {
+          status: 200,
+          headers: {
+            "content-type": "image/png",
+            "content-encoding": "gzip",
+            "content-length": String(gzippedNearLimit.byteLength),
+          },
+        }),
+      ),
+  });
+
+  expect(decodedNearLimit.bytes.byteLength).toBe(ICON_MAX_BYTES);
 
   const gzippedOverLimit = gzipSync(makeValidPngOfSize(ICON_MAX_BYTES + 1));
 

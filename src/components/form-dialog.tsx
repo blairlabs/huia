@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogPanel,
@@ -22,6 +23,7 @@ type FormDialogProps<TFormData> = {
   onOpenChange: (open: boolean) => void;
   trigger?: React.ReactElement;
   title: React.ReactNode;
+  description?: ReactNode;
   size?: React.ComponentProps<typeof DialogPopup>["size"];
   submitLabel: string;
   pendingLabel?: string;
@@ -41,6 +43,7 @@ export function FormDialog<TFormData>({
   onOpenChange,
   trigger,
   title,
+  description,
   size,
   submitLabel,
   pendingLabel = "Saving…",
@@ -76,6 +79,7 @@ export function FormDialog<TFormData>({
       <DialogPopup size={size}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
+          {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
         <form
           onSubmit={(e) => {

@@ -395,4 +395,23 @@ describe("MCP HTTP handler", () => {
     expect(response.status).toBe(503);
     expect(response.headers.get("www-authenticate")).toBeNull();
   });
+
+  it("normalizes a trailing slash in appUrl when verifying tokens and building metadata challenges", async () => {
+    const helper = await createMcpTestHelper();
+    const handler = helper.createHttpHandler({ appUrl: `${APP_URL}/` });
+    const metadataUrl = mcpProtectedResourceMetadataUrl(APP_URL);
+
+    const unauth = await handler(mcpPost(LEGACY_INITIALIZE));
+    expect(unauth.status).toBe(401);
+    expect(unauth.headers.get("www-authenticate")).toContain(`resource_metadata="${metadataUrl}"`);
+
+    const conn = await helper.connect({ role: "admin", scope: "read offline_access" });
+    await conn.close();
+
+    const ok = await handler(
+      mcpPost(LEGACY_INITIALIZE, { authorization: `Bearer ${conn.accessToken}` }),
+    );
+
+    expect(ok.status).toBe(200);
+  });
 });

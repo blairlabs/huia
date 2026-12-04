@@ -31,16 +31,20 @@ export function isMcpServerPath(pathname: string): boolean {
   return MCP_SERVER_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
+function trimTrailingSlashes(appUrl: string): string {
+  return appUrl.replace(/\/+$/, "");
+}
+
 export function mcpResourceUrl(appUrl: string): string {
-  return `${appUrl}${MCP_PATH}`;
+  return `${trimTrailingSlashes(appUrl)}${MCP_PATH}`;
 }
 
 export function mcpProtectedResourceMetadataUrl(appUrl: string): string {
-  return `${appUrl}${PROTECTED_RESOURCE_METADATA_PATH}${MCP_PATH}`;
+  return `${trimTrailingSlashes(appUrl)}${PROTECTED_RESOURCE_METADATA_PATH}${MCP_PATH}`;
 }
 
 export function mcpIssuerUrl(appUrl: string): string {
-  return `${appUrl}${AUTH_BASE_PATH}`;
+  return `${trimTrailingSlashes(appUrl)}${AUTH_BASE_PATH}`;
 }
 
 export type McpScope = (typeof MCP_SCOPES)[number];

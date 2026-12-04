@@ -19,6 +19,7 @@ const EXPECTED_ADMIN_READ_TOOLS = [
   "fetch",
   "get_event_analytics",
   "get_event_revenue",
+  "list_audit_log_targets",
   "list_campaigns",
   "list_checkouts",
   "list_discount_codes",
@@ -397,6 +398,39 @@ describe("MCP read tools", () => {
         entryTime: Date.now(),
       });
 
+      const bulkAuditEntryId = await ctx.db.insert("auditLog", {
+        orgId: org._id,
+        actorId: admin._id,
+        actorName: "Ada",
+        actorRole: "admin",
+        action: "Removed registrations",
+        eventId: openEvent._id,
+        eventName: "Tech Night",
+        targets: [],
+        paginatedTargets: true,
+        searchText: "Ada Removed registrations Tech Night",
+      });
+
+      await ctx.db.insert("auditLogTargets", {
+        entryId: bulkAuditEntryId,
+        target: {
+          id: reg1.registration._id,
+          registrationId: reg1.registration._id,
+          label: "Alice Lovelace",
+          changes: [],
+        },
+      });
+
+      await ctx.db.insert("auditLogTargets", {
+        entryId: bulkAuditEntryId,
+        target: {
+          id: reg2.registration._id,
+          registrationId: reg2.registration._id,
+          label: "Bob Builder",
+          changes: [],
+        },
+      });
+
       return {
         orgId: org._id,
         adminId: admin._id,
@@ -416,6 +450,7 @@ describe("MCP read tools", () => {
         discount2Id,
         campaign1Id,
         campaign2Id,
+        bulkAuditEntryId,
       };
     });
 
@@ -851,6 +886,52 @@ describe("MCP read tools", () => {
 
       expect(auditByRecord.items).toHaveLength(1);
       expect(auditByRecord.items[0]?.via?.clientName).toBe("Test assistant");
+
+      const auditTargetsPage1 = z
+        .object({
+          items: z.array(z.object({ id: z.string(), label: z.string() })),
+          nextCursor: z.string().nullable(),
+          isDone: z.boolean(),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await adminConn.client.callTool({
+              name: "list_audit_log_targets",
+              arguments: { entryId: seeded.bulkAuditEntryId, limit: 1, cursor: "" },
+            }),
+          ),
+        );
+
+      expect(auditTargetsPage1.items).toHaveLength(1);
+      expect(auditTargetsPage1.isDone).toBe(false);
+
+      const auditTargetsPage2 = z
+        .object({
+          items: z.array(z.object({ id: z.string(), label: z.string() })),
+          isDone: z.boolean(),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await adminConn.client.callTool({
+              name: "list_audit_log_targets",
+              arguments: {
+                entryId: seeded.bulkAuditEntryId,
+                limit: 1,
+                cursor: auditTargetsPage1.nextCursor ?? "",
+              },
+            }),
+          ),
+        );
+
+      expect(auditTargetsPage2.items).toHaveLength(1);
+      expect(auditTargetsPage2.isDone).toBe(true);
+
+      const allTargetLabels = [
+        ...auditTargetsPage1.items.map((item) => item.label),
+        ...auditTargetsPage2.items.map((item) => item.label),
+      ].toSorted();
+
+      expect(allTargetLabels).toEqual(["Alice Lovelace", "Bob Builder"]);
 
       const invalidEventErr = assertIsErrorText(
         await adminConn.client.callTool({

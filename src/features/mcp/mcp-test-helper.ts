@@ -43,6 +43,8 @@ const HELPER_USER = {
   name: "Hal Helper",
 };
 
+let jwksTestSequence = 0;
+
 export function stubMcpTestEnv(): void {
   for (const [name, value] of Object.entries(MCP_TEST_ENV)) {
     vi.stubEnv(name, value);
@@ -84,6 +86,7 @@ export type McpTestHelper = {
     readonly extraTools?: readonly AnyMcpToolDefinition[];
   }) => Promise<ConnectedMcpClient>;
   readonly createHttpHandler: (options?: {
+    readonly appUrl?: string;
     readonly rateLimiter?: McpRateLimiter;
     readonly extraTools?: readonly AnyMcpToolDefinition[];
   }) => (request: Request) => Promise<Response>;
@@ -161,11 +164,13 @@ export async function createMcpTestHelper(): Promise<McpTestHelper> {
       };
     },
     createHttpHandler(options = {}) {
+      const configuredAppUrl = options.appUrl ?? APP_URL;
       const originalFetch = globalThis.fetch;
-      const jwksUrl = `${APP_URL}/api/auth/convex/jwks`;
+      jwksTestSequence += 1;
+      const jwksUrl = `${APP_URL}/api/auth/convex/jwks?instance=${jwksTestSequence}`;
 
       const verifyFactory = createBetterAuthMcpVerifier({
-        appUrl: APP_URL,
+        appUrl: configuredAppUrl,
         jwksUrl,
       });
 
@@ -192,7 +197,7 @@ export async function createMcpTestHelper(): Promise<McpTestHelper> {
       };
 
       return createMcpRouteHandler({
-        appUrl: APP_URL,
+        appUrl: configuredAppUrl,
         isAvailable: async () => await t.query(api.mcp.isAvailable, {}),
         createVerifiedHandler: wrappedVerifyFactory,
         createCaller: (token) => {

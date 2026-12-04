@@ -5,7 +5,7 @@ import { env } from "@/lib/env";
 
 function serveMcp({ request }: { request: Request }) {
   return handleLiveMcpRequest(request, {
-    appUrl: env.VITE_APP_URL,
+    appUrl: env.VITE_APP_URL.replace(/\/+$/, ""),
     convexUrl: env.VITE_CONVEX_URL,
     convexSiteUrl: requireConvexSiteUrl(),
   });

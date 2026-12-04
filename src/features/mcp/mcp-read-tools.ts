@@ -231,6 +231,19 @@ const participantFieldOutputSchema = z.object({
   updatedAt: z.number(),
 });
 
+const auditLogTargetOutputSchema = z.object({
+  id: z.string(),
+  registrationId: z.string().nullable(),
+  label: z.string(),
+  changes: z.array(
+    z.object({
+      field: z.string(),
+      before: z.string().nullable(),
+      after: z.string().nullable(),
+    }),
+  ),
+});
+
 const auditLogEntryOutputSchema = z.object({
   id: z.string(),
   actorId: z.string(),
@@ -240,20 +253,7 @@ const auditLogEntryOutputSchema = z.object({
   action: z.string(),
   eventId: z.string().nullable(),
   eventName: z.string().nullable(),
-  targets: z.array(
-    z.object({
-      id: z.string(),
-      registrationId: z.string().nullable(),
-      label: z.string(),
-      changes: z.array(
-        z.object({
-          field: z.string(),
-          before: z.string().nullable(),
-          after: z.string().nullable(),
-        }),
-      ),
-    }),
-  ),
+  targets: z.array(auditLogTargetOutputSchema),
   paginatedTargets: z.boolean(),
   createdAt: z.number(),
 });
@@ -914,11 +914,33 @@ const listCampaignsTool = defineMcpTool({
   },
 });
 
+function auditLogTargetOutput(target: {
+  readonly id: string;
+  readonly registrationId?: string;
+  readonly label: string;
+  readonly changes: readonly {
+    readonly field: string;
+    readonly before?: string;
+    readonly after?: string;
+  }[];
+}) {
+  return {
+    id: target.id,
+    registrationId: target.registrationId ?? null,
+    label: target.label,
+    changes: target.changes.map((change) => ({
+      field: change.field,
+      before: change.before ?? null,
+      after: change.after ?? null,
+    })),
+  };
+}
+
 const searchAuditLogTool = defineMcpTool({
   name: "search_audit_log",
   title: "Search audit log",
   description:
-    "Search and filter the Organisation's audit log with cursor pagination. Filter by text or record id (query), actor user id, action label, Event id, and time range (epoch ms).",
+    "Search and filter the Organisation's audit log with cursor pagination. Filter by text or record id (query), actor user id, action label, Event id, and time range (epoch ms). When an entry has paginatedTargets: true, call list_audit_log_targets with its id to read the affected targets.",
   scope: "read",
   permission: "audit-log:read",
   annotations: READ_TOOL_ANNOTATIONS,
@@ -973,19 +995,39 @@ const searchAuditLogTool = defineMcpTool({
           action: entry.action,
           eventId: entry.eventId ?? null,
           eventName: entry.eventName ?? null,
-          targets: entry.targets.map((target) => ({
-            id: target.id,
-            registrationId: target.registrationId ?? null,
-            label: target.label,
-            changes: target.changes.map((change) => ({
-              field: change.field,
-              before: change.before ?? null,
-              after: change.after ?? null,
-            })),
-          })),
+          targets: entry.targets.map(auditLogTargetOutput),
           paginatedTargets: entry.paginatedTargets === true,
           createdAt: entry._creationTime,
         })),
+      }),
+    );
+  },
+});
+
+const listAuditLogTargetsTool = defineMcpTool({
+  name: "list_audit_log_targets",
+  title: "List audit log targets",
+  description:
+    "List affected target records for a bulk audit log entry (where search_audit_log returned paginatedTargets: true) with cursor pagination.",
+  scope: "read",
+  permission: "audit-log:read",
+  annotations: READ_TOOL_ANNOTATIONS,
+  inputSchema: z.object({
+    entryId: z.string().min(1).describe("The audit log entry id."),
+    ...mcpPaginationInputFields,
+  }),
+  outputSchema: paginatedOutputSchema(auditLogTargetOutputSchema),
+  fallbackError: "Audit log entry not found",
+  handler: async ({ entryId, limit, cursor }, { convex }) => {
+    const page = await convex.query(api.auditLog.listTargets, {
+      entryId: asId<"auditLog">(entryId),
+      paginationOpts: { numItems: limit, cursor: cursor ?? null },
+    });
+
+    return mcpToolSuccess(
+      toPaginatedOutput({
+        ...page,
+        page: page.page.map((row) => auditLogTargetOutput(row.target)),
       }),
     );
   },
@@ -1005,5 +1047,6 @@ export function buildReadMcpTools(caller: McpCallerContext): AnyMcpToolDefinitio
     listDiscountCodesTool,
     listCampaignsTool,
     searchAuditLogTool,
+    listAuditLogTargetsTool,
   ];
 }

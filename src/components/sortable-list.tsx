@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import {
-  DndContext,
   DragOverlay,
   closestCenter,
   type Announcements,
@@ -13,9 +12,9 @@ import { PencilIcon, Trash2Icon } from "lucide-react";
 import { Row } from "@/components/layout";
 import { SettingsGroup } from "@/components/settings/settings-layout";
 import { SortableDragHandle } from "@/components/sortable-drag-handle";
+import { SortableRoot } from "@/components/sortable-root";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { useSortableSensors } from "@/hooks/use-sortable-sensors";
 import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -149,7 +148,6 @@ export function SortableList<T, Id extends UniqueIdentifier>({
   renderItem: (item: T, handle: ReactNode) => ReactNode;
   renderOverlay: (item: T, handle: ReactNode) => ReactNode;
 }) {
-  const sensors = useSortableSensors();
   const [draggingId, setDraggingId] = useState<UniqueIdentifier | null>(null);
   const [drop, setDrop] = useState<HeldDrop<T, Id> | null>(null);
   const renderedItems = useRef(items);
@@ -184,8 +182,7 @@ export function SortableList<T, Id extends UniqueIdentifier>({
   }
 
   return (
-    <DndContext
-      sensors={sensors}
+    <SortableRoot
       collisionDetection={closestCenter}
       accessibility={{ announcements: reorderAnnouncements(ordered, getId, getLabel) }}
       onDragStart={({ active }) => setDraggingId(active.id)}
@@ -213,6 +210,6 @@ export function SortableList<T, Id extends UniqueIdentifier>({
           </Card>
         ) : null}
       </DragOverlay>
-    </DndContext>
+    </SortableRoot>
   );
 }

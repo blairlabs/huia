@@ -14,25 +14,42 @@ permissions:
   contents: read
 
 jobs:
-  secret-scan-history:
-    name: Full-history secret scan
+  nightly:
+    name: Nightly security checks
     if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm;scheduling=flex
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Checkout repository
         uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Install verified TruffleHog
+      - name: Install verified TruffleHog and zizmor
+        id: tools
         run: |
+          set -euo pipefail
           curl --fail --silent --show-error --location --max-time 120 \
-            https://github.com/trufflesecurity/trufflehog/releases/download/v3.99.9/trufflehog_3.99.9_linux_amd64.tar.gz \
-            -o "$RUNNER_TEMP/trufflehog.tar.gz"
-          echo "12050095c8063bf4d34f9f6cbce6ba9fa8d0deea9d503d0570364feba093658e  $RUNNER_TEMP/trufflehog.tar.gz" | sha256sum --check --strict
+            https://github.com/trufflesecurity/trufflehog/releases/download/v3.99.9/trufflehog_3.99.9_linux_arm64.tar.gz \
+            -o "$RUNNER_TEMP/trufflehog.tar.gz" &
+          p1=$!
+          curl --fail --silent --show-error --location --max-time 120 \
+            https://github.com/zizmorcore/zizmor/releases/download/v1.32.0/zizmor-aarch64-unknown-linux-gnu.tar.gz \
+            -o "$RUNNER_TEMP/zizmor.tar.gz" &
+          p2=$!
+          wait "$p1" "$p2"
+          printf '%s\n' \
+            "778b1913196dc9b9234e8fd366f64387efeb08c01930a1d2110dcb2ffd07e68b  $RUNNER_TEMP/trufflehog.tar.gz" \
+            "cb152b207f815116d7fa1c1ee4614f61578803351395052908095e79adfd9fd0  $RUNNER_TEMP/zizmor.tar.gz" \
+            | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/trufflehog.tar.gz" -C "$RUNNER_TEMP" trufflehog
+          tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP" zizmor
       - name: Scan full git history for leaked credentials
+        id: trufflehog
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         env:
           BRANCH: ${{ github.ref_name }}
         run: |
@@ -42,8 +59,8 @@ jobs:
             --branch "$BRANCH" \
             --fail \
             --sarif > trufflehog-results.sarif
-      - name: Summarize findings
-        if: failure()
+      - name: Summarize TruffleHog findings
+        if: failure() && steps.trufflehog.outcome == 'failure'
         run: |
           if [ ! -f trufflehog-results.sarif ]; then
             exit 0
@@ -57,8 +74,8 @@ jobs:
             jq -r '.runs[0].results[] | "- `\(.ruleId)` in `\(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine)`"' \
               trufflehog-results.sarif | head -n 20
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Notify Discord on findings
-        if: failure()
+      - name: Notify Discord on TruffleHog findings
+        if: failure() && steps.trufflehog.outcome == 'failure'
         env:
           TRUFFLEHOG_WEBHOOK: ${{ secrets.TRUFFLEHOG_WEBHOOK }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -96,25 +113,9 @@ jobs:
             --data-binary @"$RUNNER_TEMP/discord-payload.json" \
             "$TRUFFLEHOG_WEBHOOK" \
             || echo "::warning::Discord notification could not be delivered."
-
-  workflow-audit:
-    name: Workflow security audit
-    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 10
-    steps:
-      - name: Checkout repository
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
-        with:
-          persist-credentials: false
-      - name: Install verified zizmor
-        run: |
-          curl --fail --silent --show-error --location --max-time 120 \
-            https://github.com/zizmorcore/zizmor/releases/download/v1.32.0/zizmor-x86_64-unknown-linux-gnu.tar.gz \
-            -o "$RUNNER_TEMP/zizmor.tar.gz"
-          echo "bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b  $RUNNER_TEMP/zizmor.tar.gz" | sha256sum --check --strict
-          tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP" zizmor
       - name: Audit all workflows
+        id: zizmor
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: |
           "$RUNNER_TEMP/zizmor" --no-online-audits --format json .github/ \
             > zizmor-results.json || true
@@ -126,8 +127,8 @@ jobs:
               zizmor-results.json
             exit 1
           fi
-      - name: Notify Discord on findings
-        if: failure()
+      - name: Notify Discord on zizmor findings
+        if: failure() && steps.zizmor.outcome == 'failure'
         env:
           ZIZMOR_WEBHOOK: ${{ secrets.ZIZMOR_WEBHOOK }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -165,38 +166,19 @@ jobs:
             --data-binary @"$RUNNER_TEMP/discord-payload.json" \
             "$ZIZMOR_WEBHOOK" \
             || echo "::warning::Discord notification could not be delivered."
-
-  dependency-audit:
-    name: Dependency audit
-    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 10
-    steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - if: ${{ !cancelled() }}
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - if: ${{ !cancelled() }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           package-manager-cache: false
-      - run: pnpm audit --prod --audit-level high
+      - if: ${{ !cancelled() }}
+        run: pnpm audit --prod --audit-level high
       - if: ${{ !cancelled() }}
         run: pnpm -C site audit --prod --audit-level high
-
-  image-scan:
-    name: Published image scan
-    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
-        with:
-          persist-credentials: false
       - name: Log in to GHCR
+        if: ${{ !cancelled() }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
@@ -204,8 +186,10 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Resolve the image published from main
         id: image
+        if: ${{ !cancelled() }}
         run: echo "ref=ghcr.io/blairlabs/huia:sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
       - name: Scan published image for vulnerabilities
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
         uses: ./.github/actions/trivy-image
         with:
           image: ${{ steps.image.outputs.ref }}

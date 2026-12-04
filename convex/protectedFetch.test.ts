@@ -64,6 +64,26 @@ test.each([
   ).rejects.toThrow(expectedError);
 });
 
+test.each([
+  ["the prefix outside the ORCHID blocks", "https://[2001:1::1]/image.png"],
+  ["the ORCHIDv1 block", "https://[2001:10::1]/image.png"],
+  ["the ORCHIDv2 block", "https://[2001:20::1]/image.png"],
+])("the protected fetcher refuses 2001::/23 (%s) before any request", async (_label, url) => {
+  const result = await protectedHttpsFetch({
+    url,
+    method: "GET",
+    headers: [],
+    maxBytes: EVENT_IMAGE_MAX_BYTES,
+    timeoutMs: 5000,
+  });
+
+  expect(result).toEqual({
+    kind: "error",
+    message: "metadata hostname must resolve only to public-routable addresses",
+    code: null,
+  });
+});
+
 test("fetchProtectedImage accepts PNG, JPEG, WebP, and application/octet-stream with valid magic bytes", async () => {
   for (const [bytes, headerType, expectedType] of [
     [TINY_PNG, "image/png", "image/png"],

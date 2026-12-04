@@ -1,5 +1,6 @@
 import type { PaginationResult } from "convex/server";
 import { v, type Infer } from "convex/values";
+import { z } from "zod";
 import { internal } from "@/convex/betterAuth/_generated/api";
 import type { Doc } from "@/convex/betterAuth/_generated/dataModel";
 import {
@@ -119,18 +120,68 @@ export const listForUser = query({
   },
 });
 
-const tokenTable = v.union(v.literal("oauthRefreshToken"), v.literal("oauthAccessToken"));
+const grantRecordTable = v.union(
+  v.literal("verification"),
+  v.literal("oauthRefreshToken"),
+  v.literal("oauthAccessToken"),
+);
 
-const tokenSweep = v.object({
+const grantSweep = v.object({
   userId: v.string(),
   clientId: v.string(),
-  table: tokenTable,
+  table: grantRecordTable,
   cursor: v.union(v.string(), v.null()),
+  startedAt: v.number(),
 });
 
-type TokenSweep = Infer<typeof tokenSweep>;
+type GrantSweep = Infer<typeof grantSweep>;
 
-async function sweepRefreshTokens(ctx: MutationCtx, sweep: TokenSweep) {
+type CodeOwner = { userId: string; clientId: string };
+
+const authorizationCodeValue = z.object({
+  type: z.literal("authorization_code"),
+  userId: z.string(),
+  query: z.object({ client_id: z.string() }),
+});
+
+function authorizationCodeOwner(value: string): CodeOwner | null {
+  let raw: unknown;
+
+  try {
+    raw = JSON.parse(value);
+  } catch {
+    return null;
+  }
+
+  const parsed = authorizationCodeValue.safeParse(raw);
+
+  return parsed.success
+    ? { userId: parsed.data.userId, clientId: parsed.data.query.client_id }
+    : null;
+}
+
+async function sweepPendingCodes(
+  ctx: MutationCtx,
+  page: { cursor: string | null; startedAt: number },
+  matches: (owner: CodeOwner) => boolean,
+) {
+  const result = await ctx.db
+    .query("verification")
+    .withIndex("expiresAt", (q) => q.gt("expiresAt", page.startedAt))
+    .paginate({ numItems: DELETE_BATCH, cursor: page.cursor });
+
+  await Promise.all(
+    result.page.flatMap((row) => {
+      const owner = authorizationCodeOwner(row.value);
+
+      return owner && matches(owner) ? [ctx.db.delete("verification", row._id)] : [];
+    }),
+  );
+
+  return result;
+}
+
+async function sweepRefreshTokens(ctx: MutationCtx, sweep: GrantSweep) {
   const page = await ctx.db
     .query("oauthRefreshToken")
     .withIndex("userId", (q) => q.eq("userId", sweep.userId))
@@ -145,7 +196,7 @@ async function sweepRefreshTokens(ctx: MutationCtx, sweep: TokenSweep) {
   return page;
 }
 
-async function sweepAccessTokens(ctx: MutationCtx, sweep: TokenSweep) {
+async function sweepAccessTokens(ctx: MutationCtx, sweep: GrantSweep) {
   const page = await ctx.db
     .query("oauthAccessToken")
     .withIndex("userId", (q) => q.eq("userId", sweep.userId))
@@ -160,31 +211,53 @@ async function sweepAccessTokens(ctx: MutationCtx, sweep: TokenSweep) {
   return page;
 }
 
-function nextSweep(sweep: TokenSweep, page: PaginationResult<unknown>): TokenSweep | null {
-  if (!page.isDone) return { ...sweep, cursor: page.continueCursor };
+function sweepGrantPage(ctx: MutationCtx, sweep: GrantSweep) {
+  if (sweep.table === "verification") {
+    return sweepPendingCodes(
+      ctx,
+      sweep,
+      (owner) => owner.userId === sweep.userId && owner.clientId === sweep.clientId,
+    );
+  }
 
   return sweep.table === "oauthRefreshToken"
-    ? { ...sweep, table: "oauthAccessToken", cursor: null }
-    : null;
+    ? sweepRefreshTokens(ctx, sweep)
+    : sweepAccessTokens(ctx, sweep);
 }
 
-async function sweepGrantTokens(ctx: MutationCtx, sweep: TokenSweep) {
-  const page =
-    sweep.table === "oauthRefreshToken"
-      ? await sweepRefreshTokens(ctx, sweep)
-      : await sweepAccessTokens(ctx, sweep);
+const NEXT_GRANT_TABLE = {
+  verification: "oauthRefreshToken",
+  oauthRefreshToken: "oauthAccessToken",
+  oauthAccessToken: null,
+} as const;
 
-  const next = nextSweep(sweep, page);
+async function sweepGrantRecords(ctx: MutationCtx, sweep: GrantSweep) {
+  let current: GrantSweep | null = sweep;
 
-  if (next) await ctx.scheduler.runAfter(0, internal.oauthGrants.continueRevokingGrant, next);
+  while (current) {
+    const page: PaginationResult<unknown> = await sweepGrantPage(ctx, current);
+
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.oauthGrants.continueRevokingGrant, {
+        ...current,
+        cursor: page.continueCursor,
+      });
+
+      return null;
+    }
+
+    const table: GrantSweep["table"] | null = NEXT_GRANT_TABLE[current.table];
+
+    current = table ? { ...current, table, cursor: null } : null;
+  }
 
   return null;
 }
 
 export const continueRevokingGrant = internalMutation({
-  args: tokenSweep.fields,
+  args: grantSweep.fields,
   returns: v.null(),
-  handler: sweepGrantTokens,
+  handler: sweepGrantRecords,
 });
 
 export const revokeGrant = mutation({
@@ -197,10 +270,38 @@ export const revokeGrant = mutation({
       .take(DELETE_BATCH);
 
     await Promise.all(consents.map((row) => ctx.db.delete("oauthConsent", row._id)));
-    await sweepGrantTokens(ctx, { userId, clientId, table: "oauthRefreshToken", cursor: null });
+
+    await sweepGrantRecords(ctx, {
+      userId,
+      clientId,
+      table: "verification",
+      cursor: null,
+      startedAt: Date.now(),
+    });
 
     return consents.length > 0;
   },
+});
+
+const allCodesSweep = v.object({ cursor: v.union(v.string(), v.null()), startedAt: v.number() });
+
+async function sweepAllPendingCodes(ctx: MutationCtx, page: Infer<typeof allCodesSweep>) {
+  const result = await sweepPendingCodes(ctx, page, () => true);
+
+  if (!result.isDone) {
+    await ctx.scheduler.runAfter(0, internal.oauthGrants.continueRevokingAllPendingCodes, {
+      cursor: result.continueCursor,
+      startedAt: page.startedAt,
+    });
+  }
+
+  return null;
+}
+
+export const continueRevokingAllPendingCodes = internalMutation({
+  args: allCodesSweep.fields,
+  returns: v.null(),
+  handler: sweepAllPendingCodes,
 });
 
 async function deleteBatch(
@@ -231,7 +332,11 @@ async function revokeAllGrantsBatch(ctx: MutationCtx) {
 export const revokeAllGrants = mutation({
   args: {},
   returns: v.null(),
-  handler: revokeAllGrantsBatch,
+  handler: async (ctx) => {
+    await sweepAllPendingCodes(ctx, { cursor: null, startedAt: Date.now() });
+
+    return await revokeAllGrantsBatch(ctx);
+  },
 });
 
 export const continueRevokingAllGrants = internalMutation({

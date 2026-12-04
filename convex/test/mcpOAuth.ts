@@ -133,6 +133,22 @@ export async function consentQuery(
   return consentUrl.search.slice(1);
 }
 
+export async function reauthorizationCode(
+  t: TestConvexApp,
+  cookie: string,
+  clientId: string,
+): Promise<string> {
+  const query = authorizeQuery(clientId, "read manage offline_access");
+
+  const authorize = await t.fetch(`/api/auth/oauth2/authorize?${query}`, {
+    headers: { cookie, accept: "application/json" },
+  });
+
+  const callback = new URL(redirectBody.parse(await authorize.json()).url);
+
+  return callback.searchParams.get("code") ?? "";
+}
+
 export async function answerConsent(
   t: TestConvexApp,
   cookie: string,
@@ -164,18 +180,22 @@ export async function authorizationCode(
   return callback.searchParams.get("code") ?? "";
 }
 
+export function codeExchangeBody(clientId: string, code: string): string {
+  return new URLSearchParams({
+    grant_type: "authorization_code",
+    code,
+    client_id: clientId,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: CODE_VERIFIER,
+    resource: `${APP_URL}/mcp`,
+  }).toString();
+}
+
 export async function exchangeCode(t: TestConvexApp, clientId: string, code: string) {
   const response = await t.fetch("/api/auth/oauth2/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      client_id: clientId,
-      redirect_uri: REDIRECT_URI,
-      code_verifier: CODE_VERIFIER,
-      resource: `${APP_URL}/mcp`,
-    }).toString(),
+    body: codeExchangeBody(clientId, code),
   });
 
   expectStatus(response, 200, "Code exchange");

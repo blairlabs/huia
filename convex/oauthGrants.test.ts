@@ -16,10 +16,12 @@ import {
   authorizeQuery,
   callerFor,
   claimsOf,
+  codeExchangeBody,
   connectAssistant,
   consentQuery,
   exchangeCode,
   fromClientIp,
+  reauthorizationCode,
   refreshTokens,
   registerClient,
   signInAdmin,
@@ -123,6 +125,40 @@ test("a token from a revoked grant stays refused after the person connects the s
   await expect(
     revokedManage.mutation(api.organizations.updateTimeZone, { timeZone: "Europe/London" }),
   ).rejects.toThrow("access was revoked");
+});
+
+test("an authorization code from a revoked grant can't be exchanged, even after the app is connected again", async () => {
+  const t = setUp();
+  const { cookie, clientId, tokens } = await connectAssistant(t);
+  const pendingManageCode = await reauthorizationCode(t, cookie, clientId);
+
+  await sessionCaller(t, tokens.access_token).mutation(api.oauthGrants.revoke, { clientId });
+  await authorizationCode(t, cookie, clientId, "read offline_access");
+
+  const exchange = await t.fetch("/api/auth/oauth2/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: codeExchangeBody(clientId, pendingManageCode),
+  });
+
+  expect(exchange.status).toBe(400);
+});
+
+test("turning off AI assistants also voids authorization codes not yet exchanged", async () => {
+  const t = setUp();
+  const { cookie, clientId, tokens } = await connectAssistant(t);
+  const pendingCode = await reauthorizationCode(t, cookie, clientId);
+
+  await setAllowAiAssistants(t, tokens.access_token, false);
+  await setAllowAiAssistants(t, tokens.access_token, true);
+
+  const exchange = await t.fetch("/api/auth/oauth2/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: codeExchangeBody(clientId, pendingCode),
+  });
+
+  expect(exchange.status).toBe(400);
 });
 
 test("an AI assistant can't list or revoke connected apps", async () => {

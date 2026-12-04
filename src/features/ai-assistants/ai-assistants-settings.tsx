@@ -59,8 +59,6 @@ export function AiAssistantsSettings({ org, isAdmin }: { org: Org; isAdmin: bool
       description="Connect an AI assistant, such as Grok, Claude or ChatGPT, to work in Huia as you."
       autoSave={false}
     >
-      {allowed ? <ConnectAssistantSection mcpUrl={mcpUrl} /> : null}
-
       <SettingsSection
         title="Organisation"
         description={isAdmin ? undefined : "Only admins can change organisation settings."}
@@ -81,7 +79,12 @@ export function AiAssistantsSettings({ org, isAdmin }: { org: Org; isAdmin: bool
         </SettingsGroup>
       </SettingsSection>
 
-      {allowed ? <ConnectedAppsSection timeZone={org.timeZone} /> : null}
+      {allowed ? (
+        <>
+          <ConnectAssistantSection mcpUrl={mcpUrl} />
+          <ConnectedAppsSection timeZone={org.timeZone} />
+        </>
+      ) : null}
     </SettingsPage>
   );
 }

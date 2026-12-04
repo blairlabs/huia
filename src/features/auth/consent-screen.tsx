@@ -235,11 +235,11 @@ function ConsentTrustFootnote({
           </Text>
         ) : null}
       </Row>
-      <Text variant="caption" className="text-balance">
-        {verifiedHost
-          ? `Its details come from ${verifiedHost}.`
-          : `Huia can't confirm who made ${appName}. Allow only if you started connecting it.`}
-      </Text>
+      {verifiedHost ? null : (
+        <Text variant="caption" className="text-balance">
+          Huia can't confirm who made {appName}. Allow only if you started connecting it.
+        </Text>
+      )}
     </Stack>
   );
 }

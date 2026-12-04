@@ -1,13 +1,14 @@
-import { useCallback, useMemo, useState } from "react";
+import { createContext, use, useMemo, useRef, useState } from "react";
 import { useConvex, usePaginatedQuery } from "convex/react";
 import type { PaginationResult } from "convex/server";
 import {
   functionalUpdate,
   useTable,
+  type CellContext,
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { ChevronDownIcon, ChevronRightIcon, HistoryIcon } from "lucide-react";
+import { ChevronRightIcon, HistoryIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
@@ -25,6 +26,7 @@ import { useCsvExport } from "@/hooks/use-csv-export";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
 import { buildCsvTable, csvDateTimeHeader } from "@/lib/csv";
 import { eventDateToInput, eventTimeToInput, formatDateTimeMinute } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { membershipRoleLabel } from "@/shared/permissions";
 import { auditLogListQuery } from "@/features/events/event-table-queries";
 import { auditActionCaption, auditEntryEventName } from "@/features/audit-log/audit-log-display";
@@ -32,6 +34,15 @@ import { AuditLogFilters } from "@/features/audit-log/audit-log-filters";
 import { useAuditLogFilters } from "@/features/audit-log/use-audit-log-filters";
 
 type Entry = Doc<"auditLog">;
+
+type AuditActivation = "pointer" | "instant";
+
+type AuditDisclosure = { expandedId: Entry["_id"] | null; activation: AuditActivation };
+
+const AuditDisclosureContext = createContext<{
+  disclosure: AuditDisclosure;
+  toggleDetails: (id: Entry["_id"], activation: AuditActivation) => void;
+} | null>(null);
 
 const auditClockFields = new Set(["Start time", "End time"]);
 const auditCalendarFields = new Set(["Start date", "End date"]);
@@ -155,12 +166,63 @@ function AuditDetails({ entry, timeZone }: { entry: Entry; timeZone: string }) {
   );
 }
 
-function auditColumns(
-  timeZone: string,
-  searching: boolean,
-  expandedId: Entry["_id"] | null,
-  toggleDetails: (id: Entry["_id"]) => void,
-): ColumnDef<DataTableFeatures, Entry>[] {
+function AuditDetailsCell({ row }: CellContext<DataTableFeatures, Entry>) {
+  const context = use(AuditDisclosureContext);
+  const chevron = useRef<SVGSVGElement>(null);
+  const opacitySettle = useRef<Animation>(null);
+  const entry = row.original;
+  const expanded = entry._id === context?.disclosure.expandedId;
+
+  const [chevronState, setChevronState] = useState<{
+    expanded: boolean;
+    activation: AuditActivation;
+  }>({
+    expanded,
+    activation: "instant",
+  });
+
+  if (!context || (!entry.paginatedTargets && entry.targets.length === 0)) return null;
+
+  const { disclosure, toggleDetails } = context;
+
+  if (expanded !== chevronState.expanded) {
+    setChevronState({ expanded, activation: disclosure.activation });
+  }
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={`${expanded ? "Hide" : "Show"} details for ${entry.action.toLowerCase()}`}
+      aria-expanded={expanded}
+      aria-controls={expanded ? `audit-details-${entry._id}` : undefined}
+      onClick={(event) => {
+        const pointer = event.detail > 0;
+
+        toggleDetails(entry._id, pointer ? "pointer" : "instant");
+        opacitySettle.current?.cancel();
+
+        if (pointer && matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          opacitySettle.current =
+            chevron.current?.animate([{ opacity: 0.8 }, { opacity: 1 }], 80) ?? null;
+        }
+      }}
+    >
+      <ChevronRightIcon
+        ref={chevron}
+        aria-hidden="true"
+        className={cn(
+          "origin-center opacity-80 in-aria-expanded:rotate-90 motion-reduce:opacity-100",
+          chevronState.activation === "pointer" &&
+            "motion-safe:transition-[rotate] motion-safe:duration-120 motion-safe:ease-out",
+        )}
+      />
+      Details
+    </Button>
+  );
+}
+
+function auditColumns(timeZone: string, searching: boolean): ColumnDef<DataTableFeatures, Entry>[] {
   return [
     {
       id: "time",
@@ -220,27 +282,7 @@ function auditColumns(
       id: "details",
       meta: { className: "w-12" },
       enableHiding: false,
-      cell: ({ row }) => {
-        const entry = row.original;
-
-        if (!entry.paginatedTargets && entry.targets.length === 0) return null;
-
-        const expanded = entry._id === expandedId;
-
-        return (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={`${expanded ? "Hide" : "Show"} details for ${entry.action.toLowerCase()}`}
-            aria-expanded={expanded}
-            aria-controls={expanded ? `audit-details-${entry._id}` : undefined}
-            onClick={() => toggleDetails(entry._id)}
-          >
-            {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
-            Details
-          </Button>
-        );
-      },
+      cell: AuditDetailsCell,
     },
   ];
 }
@@ -249,11 +291,24 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
   const convex = useConvex();
   const filters = useAuditLogFilters(timeZone);
   const { criteria, order, setOrder, search } = filters;
-  const [expandedId, setExpandedId] = useState<Entry["_id"] | null>(null);
 
-  const toggleDetails = useCallback((id: Entry["_id"]) => {
-    setExpandedId((current) => (current === id ? null : id));
-  }, []);
+  const [disclosure, setDisclosure] = useState<AuditDisclosure>({
+    expandedId: null,
+    activation: "instant",
+  });
+
+  const disclosureContext = useMemo(
+    () => ({
+      disclosure,
+      toggleDetails: (id: Entry["_id"], activation: AuditActivation) => {
+        setDisclosure((current) => ({
+          expandedId: current.expandedId === id ? null : id,
+          activation,
+        }));
+      },
+    }),
+    [disclosure],
+  );
 
   const pages = useTablePage({
     resetKey: JSON.stringify(criteria),
@@ -265,8 +320,8 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
     search.searching && criteria.from === undefined && criteria.until === undefined;
 
   const columns = useMemo(
-    () => auditColumns(timeZone, relevanceSearch, expandedId, toggleDetails),
-    [timeZone, relevanceSearch, expandedId, toggleDetails],
+    () => auditColumns(timeZone, relevanceSearch),
+    [timeZone, relevanceSearch],
   );
 
   const sorting: SortingState = relevanceSearch ? [] : [{ id: "time", desc: order === "desc" }];
@@ -367,9 +422,9 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
     },
   });
 
-  const expandedEntry = pages.rows?.find(({ _id }) => _id === expandedId);
+  const expandedEntry = pages.rows?.find(({ _id }) => _id === disclosure.expandedId);
 
-  return (
+  const tablePage = (
     <DataTablePage
       loadingRows={pages.rows === undefined ? 6 : undefined}
       loadingRowClassName="h-[3.5rem]"
@@ -432,4 +487,6 @@ export function AuditLogTable({ timeZone }: { timeZone: string }) {
       }
     />
   );
+
+  return <AuditDisclosureContext value={disclosureContext}>{tablePage}</AuditDisclosureContext>;
 }

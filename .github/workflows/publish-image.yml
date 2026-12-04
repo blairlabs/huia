@@ -63,6 +63,7 @@ jobs:
           context: .
           push: false
           load: ${{ steps.scan.outputs.run == 'true' }}
+          no-cache-filters: runtime
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
@@ -160,5 +161,6 @@ jobs:
         with:
           context: .
           push: true
+          no-cache-filters: runtime
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

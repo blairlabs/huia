@@ -22,13 +22,11 @@ export function CopyTextButton({
   subject,
   className,
   masked = false,
-  disabled = false,
 }: {
   value: string;
-  subject: "code" | "email address" | "phone number" | "URL";
+  subject: "code" | "email address" | "phone number";
   className?: string;
   masked?: boolean;
-  disabled?: boolean;
 }) {
   const triggerId = useId();
   const failureMessage = `Could not copy the ${subject}. Select it to copy manually.`;
@@ -40,8 +38,6 @@ export function CopyTextButton({
   const blurred = masked && !revealed;
 
   async function copy(event: MouseEvent<HTMLButtonElement>) {
-    if (disabled) return;
-
     if (blurred) {
       setRevealed(true);
 
@@ -82,8 +78,7 @@ export function CopyTextButton({
   return (
     <>
       <Tooltip
-        disabled={disabled}
-        open={!disabled && open}
+        open={open}
         triggerId={triggerId}
         onOpenChange={(nextOpen) => {
           setOpen(nextOpen);
@@ -100,13 +95,10 @@ export function CopyTextButton({
             <Button
               variant="link"
               size={null}
-              disabled={disabled}
               aria-label={`${blurred ? "Reveal" : "Copy"} ${subject} ${value}`}
               className={cn(
                 "w-fit rounded-sm border-0 text-sm font-normal select-text",
-                subject === "code" || subject === "URL"
-                  ? "font-mono"
-                  : "text-muted-foreground hover:text-foreground",
+                subject === "code" ? "font-mono" : "text-muted-foreground hover:text-foreground",
                 blurred && maskedClass,
                 className,
               )}

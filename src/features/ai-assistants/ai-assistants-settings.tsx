@@ -1,4 +1,3 @@
-import { CopyTextButton } from "@/components/copy-text-button";
 import { Row } from "@/components/layout";
 import {
   SettingsGroup,
@@ -8,12 +7,20 @@ import {
 } from "@/components/settings/settings-layout";
 import { ConnectedAppsSection } from "@/features/account/connected-apps-section";
 import { AllowAiAssistantsSwitch } from "@/features/ai-assistants/allow-ai-assistants-switch";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { copyText } from "@/lib/clipboard";
 import { env } from "@/lib/env";
+import { toast } from "@/lib/toast";
 import type { useOrg } from "@/lib/use-org";
-import { cn } from "@/lib/utils";
 import { aiAssistantsAllowed, mcpResourceUrl } from "@/shared/mcp";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
+
+async function copyMcpUrl(url: string) {
+  if (await copyText(url)) toast.success("URL copied");
+  else toast.error("Could not copy the URL");
+}
 
 function ConnectAssistantSection({ allowed, mcpUrl }: { allowed: boolean; mcpUrl: string }) {
   return (
@@ -26,26 +33,27 @@ function ConnectAssistantSection({ allowed, mcpUrl }: { allowed: boolean; mcpUrl
       }
     >
       <SettingsGroup>
-        <div
-          aria-disabled={!allowed || undefined}
-          className={cn(
-            "flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6",
-            !allowed && "bg-muted/40 opacity-64",
-          )}
-        >
-          <span className="shrink-0 font-medium text-base/4.5 sm:text-sm/4">MCP server URL</span>
-          <Row
-            gap={0}
-            className="min-h-8 min-w-0 rounded-lg border border-input bg-muted px-2.5 py-1 sm:min-h-7"
-          >
-            <CopyTextButton
-              subject="URL"
+        <SettingsRow label="MCP server URL" htmlFor="mcp-server-url" control="block">
+          <Row gap={2}>
+            <Input
+              id="mcp-server-url"
+              size="sm"
+              readOnly
               value={mcpUrl}
               disabled={!allowed}
-              className="break-all whitespace-normal text-left disabled:opacity-100"
+              className="bg-muted shadow-none before:hidden dark:bg-muted *:data-[slot=input]:text-muted-foreground"
+              onFocus={(event) => event.currentTarget.select()}
             />
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!allowed}
+              onClick={() => void copyMcpUrl(mcpUrl)}
+            >
+              Copy
+            </Button>
           </Row>
-        </div>
+        </SettingsRow>
       </SettingsGroup>
     </SettingsSection>
   );

@@ -18,19 +18,3 @@ test("an unmasked contact detail renders legibly and offers a copy", () => {
   expect(markup).not.toContain("blur-[5px]");
   expect(markup).toContain("Copy code ABC123");
 });
-
-test("a URL renders in monospace and respects disabled state", () => {
-  const enabledMarkup = renderToStaticMarkup(
-    <CopyTextButton subject="URL" value="https://events.example.org/mcp" />,
-  );
-
-  expect(enabledMarkup).toContain("font-mono");
-  expect(enabledMarkup).toContain("Copy URL https://events.example.org/mcp");
-  expect(enabledMarkup).not.toMatch(/\sdisabled[=\s>]/u);
-
-  const disabledMarkup = renderToStaticMarkup(
-    <CopyTextButton disabled subject="URL" value="https://events.example.org/mcp" />,
-  );
-
-  expect(disabledMarkup).toMatch(/\sdisabled[=\s>]/u);
-});

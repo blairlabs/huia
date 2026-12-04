@@ -17,14 +17,14 @@ type MenuMotionState = {
 };
 
 export function Menu<Payload>({
-  motion = false,
+  animated = false,
   open: controlledOpen,
   onOpenChange,
   ...props
-}: MenuPrimitive.Root.Props<Payload> & { motion?: boolean }): React.ReactElement {
+}: MenuPrimitive.Root.Props<Payload> & { animated?: boolean }): React.ReactElement {
   const [menuMotion, setMenuMotion] = useState<MenuMotionState>({ controlledOpen, animate: false });
 
-  if (motion && (menuMotion.request || menuMotion.controlledOpen !== controlledOpen)) {
+  if (animated && (menuMotion.request || menuMotion.controlledOpen !== controlledOpen)) {
     const acceptedRequest =
       menuMotion.request?.open === controlledOpen ? menuMotion.request : undefined;
 
@@ -54,11 +54,11 @@ export function Menu<Payload>({
   }
 
   return (
-    <AnchoredMenuMotionContext value={motion && menuMotion.animate}>
+    <AnchoredMenuMotionContext value={animated && menuMotion.animate}>
       <MenuPrimitive.Root
         {...props}
         open={controlledOpen}
-        onOpenChange={motion ? handleOpenChange : onOpenChange}
+        onOpenChange={animated ? handleOpenChange : onOpenChange}
       />
     </AnchoredMenuMotionContext>
   );

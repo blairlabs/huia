@@ -134,7 +134,7 @@ export function AddToCalendarMenu({
   if (props.event.startDate == null) return null;
 
   return (
-    <Menu motion>
+    <Menu animated>
       <AddToCalendarTrigger variant={variant} className={className} />
       <MenuPopup
         align="start"

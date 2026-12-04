@@ -28,7 +28,7 @@ function EventActionsMenu({ event }: { event: EventDoc }) {
 
   return (
     <>
-      <Menu motion>
+      <Menu animated>
         <MenuTrigger
           render={
             <Button variant="ghost" size="icon-sm" title="Actions" aria-label="Actions">

@@ -6,28 +6,19 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { findAppUrl } from "@/convex/lib/appUrl";
 import {
+  MCP_ASSISTANTS_OFF_MESSAGE,
+  MCP_GRANT_REVOKED_MESSAGE,
   MCP_ISSUED_AT_CLAIM,
+  MCP_SCOPE_DENIED_MESSAGES,
+  MCP_SENDER_CONSTRAINED_MESSAGE,
+  MCP_SESSION_ONLY_MESSAGE,
   aiAssistantsAllowed,
+  effectiveMcpScopes,
   mcpIssuerUrl,
   mcpScopeGrants,
   type McpScope,
 } from "@/shared/mcp";
 import { hasPermission, type MembershipRole, type Permission } from "@/shared/permissions";
-
-const MCP_SCOPE_DENIED: Record<McpScope, string> = {
-  read: "This app wasn't given access to read your organisation. Reconnect it and allow read access.",
-  manage:
-    "This app was only given read access. Reconnect it and allow manage access to make changes.",
-};
-
-const MCP_SENDER_CONSTRAINED =
-  "This app's access is bound to a key that Huia can't check. Reconnect it without DPoP.";
-
-const MCP_GRANT_REVOKED = "This app's access was revoked. Reconnect it to continue.";
-
-const MCP_ASSISTANTS_OFF = "This organisation doesn't allow AI assistants.";
-
-const SESSION_ONLY = "Sign in to Huia to do this. An AI assistant can't.";
 
 const mcpTokenClaims = z.object({
   scope: z.string().default(""),
@@ -39,7 +30,11 @@ const mcpTokenClaims = z.object({
 
 export type CallerVia = { kind: "mcp"; clientName: string };
 
-type Caller = { identity: UserIdentity; via: CallerVia | undefined };
+type Caller = {
+  identity: UserIdentity;
+  via: CallerVia | undefined;
+  mcpScopes: readonly McpScope[] | undefined;
+};
 
 function isMcpIdentity(identity: UserIdentity): boolean {
   const appUrl = findAppUrl();
@@ -51,18 +46,18 @@ async function requireMcpGrant(
   ctx: QueryCtx | MutationCtx,
   identity: UserIdentity,
   access: McpScope,
-): Promise<CallerVia> {
+): Promise<{ via: CallerVia; mcpScopes: readonly McpScope[] }> {
   const claims = mcpTokenClaims.parse(identity);
 
-  if (claims.cnf || claims["cnf.jkt"]) throw new ConvexError(MCP_SENDER_CONSTRAINED);
+  if (claims.cnf || claims["cnf.jkt"]) throw new ConvexError(MCP_SENDER_CONSTRAINED_MESSAGE);
 
   if (!mcpScopeGrants(claims.scope, access)) {
-    throw new ConvexError(MCP_SCOPE_DENIED[access]);
+    throw new ConvexError(MCP_SCOPE_DENIED_MESSAGES[access]);
   }
 
   const org = await getOrganization(ctx);
 
-  if (org && !aiAssistantsAllowed(org)) throw new ConvexError(MCP_ASSISTANTS_OFF);
+  if (org && !aiAssistantsAllowed(org)) throw new ConvexError(MCP_ASSISTANTS_OFF_MESSAGE);
 
   const grant = await ctx.runQuery(components.betterAuth.oauthGrants.activeGrant, {
     userId: identity.subject,
@@ -70,14 +65,17 @@ async function requireMcpGrant(
   });
 
   if (!grant || claims[MCP_ISSUED_AT_CLAIM] < grant.grantedAt) {
-    throw new ConvexError(MCP_GRANT_REVOKED);
+    throw new ConvexError(MCP_GRANT_REVOKED_MESSAGE);
   }
 
   if (!mcpScopeGrants(grant.scopes.join(" "), access)) {
-    throw new ConvexError(MCP_SCOPE_DENIED[access]);
+    throw new ConvexError(MCP_SCOPE_DENIED_MESSAGES[access]);
   }
 
-  return { kind: "mcp", clientName: grant.clientName };
+  return {
+    via: { kind: "mcp", clientName: grant.clientName },
+    mcpScopes: effectiveMcpScopes(claims.scope, grant.scopes),
+  };
 }
 
 async function readCaller(ctx: QueryCtx | MutationCtx, access: McpScope): Promise<Caller | null> {
@@ -85,9 +83,11 @@ async function readCaller(ctx: QueryCtx | MutationCtx, access: McpScope): Promis
 
   if (!identity) return null;
 
-  if (!isMcpIdentity(identity)) return { identity, via: undefined };
+  if (!isMcpIdentity(identity)) return { identity, via: undefined, mcpScopes: undefined };
 
-  return { identity, via: await requireMcpGrant(ctx, identity, access) };
+  const grant = await requireMcpGrant(ctx, identity, access);
+
+  return { identity, via: grant.via, mcpScopes: grant.mcpScopes };
 }
 
 async function findUserBySubject(
@@ -144,7 +144,7 @@ export async function requireSessionUser(ctx: QueryCtx | MutationCtx): Promise<D
 
   if (!identity) throw new ConvexError("Not authenticated");
 
-  if (isMcpIdentity(identity)) throw new ConvexError(SESSION_ONLY);
+  if (isMcpIdentity(identity)) throw new ConvexError(MCP_SESSION_ONLY_MESSAGE);
 
   const user = await findUserBySubject(ctx, identity.subject);
 
@@ -213,6 +213,7 @@ export type MemberActionContext = {
   membership: Doc<"memberships">;
   role: MembershipRole;
   via?: CallerVia;
+  mcpScopes?: readonly McpScope[];
 };
 
 export type MemberContext = MemberActionContext & {
@@ -245,7 +246,14 @@ export async function requireMemberActionContextData(
     throw new ConvexError("You do not have permission to perform this action");
   }
 
-  return { org, user, membership, role: membership.role, via: caller.via };
+  return {
+    org,
+    user,
+    membership,
+    role: membership.role,
+    via: caller.via,
+    mcpScopes: caller.mcpScopes,
+  };
 }
 
 export async function requireMemberContext(

@@ -589,6 +589,23 @@ const config = defineConfig({
         },
       },
       {
+        files: ["src/features/mcp/mcp-test-helper.ts", "src/features/mcp/**/*.test.ts"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  regex: "^\\.\\.?/",
+                  message:
+                    'Import through a path alias, not a relative path: "@/..." for src/, "@/convex/..." for convex/, "@/shared/..." for shared/.',
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
         files: ["shared/**/*.ts", "shared/**/*.tsx"],
         rules: {
           "huia/shared-module-purity": "error",

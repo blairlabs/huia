@@ -6,7 +6,7 @@ export const MCP_PATH = "/mcp";
 
 export const MCP_SCOPES = ["read", "manage"] as const;
 
-const PROTECTED_RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
+export const PROTECTED_RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
 
 export const MCP_DISCOVERY_PATHS = [
   `/.well-known/oauth-authorization-server${AUTH_BASE_PATH}`,
@@ -31,12 +31,20 @@ export function isMcpServerPath(pathname: string): boolean {
   return MCP_SERVER_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
+function trimTrailingSlashes(appUrl: string): string {
+  return appUrl.replace(/\/+$/, "");
+}
+
 export function mcpResourceUrl(appUrl: string): string {
-  return `${appUrl}${MCP_PATH}`;
+  return `${trimTrailingSlashes(appUrl)}${MCP_PATH}`;
+}
+
+export function mcpProtectedResourceMetadataUrl(appUrl: string): string {
+  return `${trimTrailingSlashes(appUrl)}${PROTECTED_RESOURCE_METADATA_PATH}${MCP_PATH}`;
 }
 
 export function mcpIssuerUrl(appUrl: string): string {
-  return `${appUrl}${AUTH_BASE_PATH}`;
+  return `${trimTrailingSlashes(appUrl)}${AUTH_BASE_PATH}`;
 }
 
 export type McpScope = (typeof MCP_SCOPES)[number];
@@ -52,9 +60,41 @@ export function mcpScopeGrants(grantedScope: string, needed: McpScope): boolean 
   return granted.has("manage") || granted.has(needed);
 }
 
+export function effectiveMcpScopes(
+  tokenScope: string,
+  consentScopes: readonly string[],
+): McpScope[] {
+  const consentScope = consentScopes.join(" ");
+
+  if (mcpScopeGrants(tokenScope, "manage") && mcpScopeGrants(consentScope, "manage")) {
+    return ["read", "manage"];
+  }
+
+  if (mcpScopeGrants(tokenScope, "read") && mcpScopeGrants(consentScope, "read")) {
+    return ["read"];
+  }
+
+  return [];
+}
+
 export function aiAssistantsAllowed(org: { allowAiAssistants?: boolean }): boolean {
   return org.allowAiAssistants !== false;
 }
+
+export const MCP_ASSISTANTS_OFF_MESSAGE = "This organisation doesn't allow AI assistants.";
+
+export const MCP_GRANT_REVOKED_MESSAGE = "This app's access was revoked. Reconnect it to continue.";
+
+export const MCP_SENDER_CONSTRAINED_MESSAGE =
+  "This app's access is bound to a key that Huia can't check. Reconnect it without DPoP.";
+
+export const MCP_SESSION_ONLY_MESSAGE = "Sign in to Huia to do this. An AI assistant can't.";
+
+export const MCP_SCOPE_DENIED_MESSAGES: Record<McpScope, string> = {
+  read: "This app wasn't given access to read your organisation. Reconnect it and allow read access.",
+  manage:
+    "This app was only given read access. Reconnect it and allow manage access to make changes.",
+};
 
 export function mcpScopeLabel(scopes: readonly string[]): string {
   return scopes.includes("manage") ? "Read and manage" : "Read";

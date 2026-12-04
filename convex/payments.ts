@@ -82,7 +82,7 @@ function checkoutPaymentState(checkout: Doc<"checkoutSessions">) {
   );
 }
 
-async function paymentRow(ctx: QueryCtx, checkout: Doc<"checkoutSessions">) {
+export async function paymentRow(ctx: QueryCtx, checkout: Doc<"checkoutSessions">) {
   const dispute = await currentDispute(ctx, checkout);
   const { detail } = checkout;
 

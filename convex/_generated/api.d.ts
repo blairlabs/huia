@@ -107,6 +107,7 @@ import type * as lib_verificationCodeRequests from "../lib/verificationCodeReque
 import type * as lib_verificationCodes from "../lib/verificationCodes.js";
 import type * as lib_waitlistEmails from "../lib/waitlistEmails.js";
 import type * as lib_zodMutations from "../lib/zodMutations.js";
+import type * as mcp from "../mcp.js";
 import type * as memberships from "../memberships.js";
 import type * as notifications_delivery from "../notifications/delivery.js";
 import type * as notifications_emailDelivery from "../notifications/emailDelivery.js";
@@ -255,6 +256,7 @@ declare const fullApi: ApiFromModules<{
   "lib/verificationCodes": typeof lib_verificationCodes;
   "lib/waitlistEmails": typeof lib_waitlistEmails;
   "lib/zodMutations": typeof lib_zodMutations;
+  mcp: typeof mcp;
   memberships: typeof memberships;
   "notifications/delivery": typeof notifications_delivery;
   "notifications/emailDelivery": typeof notifications_emailDelivery;

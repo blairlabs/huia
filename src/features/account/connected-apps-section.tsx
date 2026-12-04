@@ -1,10 +1,12 @@
 import { useMutation } from "convex/react";
+import { SparklesIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
-import { AssistantAvatar } from "@/components/assistant-avatar";
+import { EmptyState } from "@/components/empty-state";
+import { EntityAvatar } from "@/components/entity-avatar";
 import { Row, Stack } from "@/components/layout";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { SettingsGroup, SettingsSection } from "@/components/settings/settings-layout";
@@ -24,7 +26,12 @@ function ConnectedAppRow({ app, timeZone }: { app: ConnectedApp; timeZone: strin
   return (
     <Row gap={3} className="justify-between px-4 py-3.5">
       <Row gap={3} className="min-w-0 flex-1">
-        <AssistantAvatar name={client.name} iconUrl={client.iconUrl} size="sm" />
+        <EntityAvatar
+          seed={client.clientId}
+          name={client.name}
+          src={client.iconUrl}
+          variant="app"
+        />
         <Stack gap={0} className="min-w-0 flex-1 gap-0.5 wrap-anywhere">
           <Row gap={2} className="flex-wrap">
             <span className="font-medium text-base/4.5 sm:text-sm/4">{client.name}</span>
@@ -69,23 +76,29 @@ export function ConnectedAppsSection({
       title="Connected apps"
       description="AI assistants you've allowed to act as you. Each can do only what your role and the access you allowed let it."
     >
-      <SettingsGroup>
-        {apps === undefined ? (
-          <div className="px-4 py-3.5">
-            <LineSkeleton className="w-48" />
-          </div>
-        ) : null}
-        {apps?.length === 0 ? (
-          <Text variant="muted" className="px-4 py-3.5">
-            {assistantsAllowed
-              ? "No AI assistants are connected."
-              : "This organisation doesn't allow AI assistants."}
-          </Text>
-        ) : null}
-        {apps?.map((app) => (
-          <ConnectedAppRow key={app.client.clientId} app={app} timeZone={timeZone} />
-        ))}
-      </SettingsGroup>
+      {apps?.length === 0 ? (
+        <EmptyState
+          bordered
+          icon={SparklesIcon}
+          title={assistantsAllowed ? "No connected apps" : "AI assistants are off"}
+          description={
+            assistantsAllowed
+              ? "Apps you connect with the MCP server URL appear here."
+              : "This organisation doesn't allow AI assistants."
+          }
+        />
+      ) : (
+        <SettingsGroup>
+          {apps === undefined ? (
+            <div className="px-4 py-3.5">
+              <LineSkeleton className="w-48" />
+            </div>
+          ) : null}
+          {apps?.map((app) => (
+            <ConnectedAppRow key={app.client.clientId} app={app} timeZone={timeZone} />
+          ))}
+        </SettingsGroup>
+      )}
     </SettingsSection>
   );
 }

@@ -3,11 +3,11 @@ import { Navigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { useConvexAuth } from "convex/react";
-import { ArrowLeftRightIcon, CalendarIcon, CheckIcon, ShieldCheckIcon } from "lucide-react";
+import { ArrowLeftRightIcon, CheckIcon, ShieldCheckIcon } from "lucide-react";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { AssistantAvatar } from "@/components/assistant-avatar";
 import { Brand } from "@/components/brand";
+import { EntityAvatar } from "@/components/entity-avatar";
 import { IconText } from "@/components/icon-text";
 import { Container, Row, Stack } from "@/components/layout";
 import { PageLoading } from "@/components/page-loading";
@@ -66,17 +66,15 @@ function signedInSummary(user: { name?: string; email?: string } | null): string
 }
 
 function ConsentMarks({
-  appName,
-  appIconUrl,
-  orgIconUrl,
+  app,
+  org,
 }: {
-  appName: string;
-  appIconUrl: string | null;
-  orgIconUrl: string | null;
+  app: { id: string; name: string; iconUrl: string | null };
+  org: { id: string; name: string; iconUrl: string | null } | null;
 }) {
   return (
     <Row gap={3} aria-hidden="true" className="justify-center">
-      <AssistantAvatar name={appName} iconUrl={appIconUrl} size="md" />
+      <EntityAvatar seed={app.id} name={app.name} src={app.iconUrl} size={44} variant="app" />
       <Row gap={1} className="text-muted-foreground">
         <span className="h-px w-5 border-t border-dashed border-muted-foreground/32" />
         <span className="flex size-6 items-center justify-center rounded-full border bg-background">
@@ -84,40 +82,28 @@ function ConsentMarks({
         </span>
         <span className="h-px w-5 border-t border-dashed border-muted-foreground/32" />
       </Row>
-      {orgIconUrl ? (
-        <img
-          src={orgIconUrl}
-          alt=""
-          className="size-11 rounded-xl border bg-background object-cover shadow-xs/5"
-        />
-      ) : (
-        <span className="flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs/5">
-          <CalendarIcon className="size-5" />
-        </span>
-      )}
+      {org ? <EntityAvatar seed={org.id} name={org.name} src={org.iconUrl} size={44} /> : null}
     </Row>
   );
 }
 
 function ConsentHeader({
-  appName,
-  appIconUrl,
+  app,
+  org,
   targetName,
-  orgIconUrl,
   summary,
 }: {
-  appName: string;
-  appIconUrl: string | null;
+  app: { id: string; name: string; iconUrl: string | null };
+  org: { id: string; name: string; iconUrl: string | null } | null;
   targetName: string;
-  orgIconUrl: string | null;
   summary: string | null;
 }) {
   return (
     <Stack gap={4} className="items-center text-center wrap-anywhere">
-      <ConsentMarks appName={appName} appIconUrl={appIconUrl} orgIconUrl={orgIconUrl} />
+      <ConsentMarks app={app} org={org} />
       <Stack gap={1} className="w-full">
         <Text variant="heading" as="h1" className="font-normal text-balance">
-          <span className="font-semibold">{appName}</span> wants to access {targetName}
+          <span className="font-semibold">{app.name}</span> wants to access {targetName}
         </Text>
         {summary ? (
           <Text variant="muted" className="text-balance">
@@ -335,10 +321,17 @@ function ConsentPrompt({ request }: { request: ConsentRequest }) {
       <Card>
         <CardPanel className="flex flex-col gap-6 sm:p-7">
           <ConsentHeader
-            appName={client.name}
-            appIconUrl={client.iconUrl}
+            app={{ id: client.clientId, name: client.name, iconUrl: client.iconUrl }}
+            org={
+              publicPage
+                ? {
+                    id: publicPage.org._id,
+                    name: publicPage.org.name,
+                    iconUrl: publicPage.org.iconUrl,
+                  }
+                : null
+            }
             targetName={targetName}
-            orgIconUrl={publicPage?.org.iconUrl ?? null}
             summary={summary}
           />
 

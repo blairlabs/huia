@@ -2,7 +2,13 @@ import { createServer, type IncomingHttpHeaders } from "node:http";
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
-import { atAppOrigin, forwardWithClientIp, isFromOrigin, readCappedBody } from "@/lib/app-origin";
+import {
+  asNavigationRedirect,
+  atAppOrigin,
+  forwardWithClientIp,
+  isFromOrigin,
+  readCappedBody,
+} from "@/lib/app-origin";
 
 const APP_URL = "https://events.example.org";
 
@@ -227,4 +233,36 @@ test("a Verification code request that arrived through Cloudflare reaches Convex
 
   for (const name of Object.keys(PROXY_HEADERS)) expect(received[name]).toBeUndefined();
   expect(received["x-huia-client-ip-s3cret"]).toBe("203.0.113.30");
+});
+
+function authorizeNavigation(mode: string, path = "/api/auth/oauth2/authorize?client_id=a") {
+  return new Request(`${APP_URL}${path}`, { headers: { "sec-fetch-mode": mode } });
+}
+
+function redirectReply() {
+  const headers = new Headers({ "content-type": "application/json" });
+
+  headers.append("set-cookie", "oauth=1; Path=/");
+
+  return new Response(JSON.stringify({ redirect: true, url: "/consent?sig=x" }), { headers });
+}
+
+test("a browser navigating to authorize is redirected even when the proxy's fetch hid that it navigated", async () => {
+  const response = await asNavigationRedirect(authorizeNavigation("navigate"), redirectReply());
+
+  expect(response.status).toBe(302);
+  expect(response.headers.get("location")).toBe("/consent?sig=x");
+  expect(response.headers.getSetCookie()).toEqual(["oauth=1; Path=/"]);
+});
+
+test("a script's fetch to authorize, or a redirect reply elsewhere, keeps its JSON answer", async () => {
+  const fromScript = await asNavigationRedirect(authorizeNavigation("cors"), redirectReply());
+
+  const elsewhere = await asNavigationRedirect(
+    authorizeNavigation("navigate", "/api/auth/sign-in/social"),
+    redirectReply(),
+  );
+
+  expect(fromScript.status).toBe(200);
+  expect(elsewhere.status).toBe(200);
 });

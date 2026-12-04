@@ -31,6 +31,14 @@ _Avoid_: Volunteer, scanner, check-in staff
 **Access**:
 The list of people who have signed in, and whether each is an Admin, a Helper, or has no access. An Admin grants, changes, or revokes roles on the Access screen. There is no email invite, and the last Admin cannot be demoted or revoked.
 
+**AI assistant**:
+An app such as Grok, Claude or ChatGPT that a person connects to Huia through MCP. It acts as that person, limited by their role and the access they granted: **read**, or **read and manage**. Every change it makes is logged against the person, marked with the assistant's name. An Admin can stop all AI assistants with the Organisation's **Allow AI assistants** setting, which also revokes every Connected app.
+_Avoid_: Bot, agent, integration
+
+**Connected app**:
+A person's grant to an AI assistant, listed on their account page, where they can revoke it. Revoking takes effect on the assistant's next call.
+_Avoid_: Token, session, API key
+
 **Branding**:
 The Organisation's icon, logo, and accent colour. The icon is the small mark beside the Organisation's name; the logo and accent colour appear on badges and emails. The accent colour also tints the animated cover at the top of the Organisation page, Public pages, and Tickets.
 _Avoid_: Theme, brand kit
@@ -203,6 +211,7 @@ The service a Notification delivers through. Discord webhooks, Pushover, and ema
 ## Relationships
 
 - The **Organisation** has many **Memberships**, many **Events**, and many **Notifications**.
+- A **Membership**'s person can have many **Connected apps**, one per **AI assistant**.
 - An **Event** has a **Capacity**, and a pending **Checkout** holds a seat against it.
 - An **Event** has one or more **Check-in sessions**, with one active at a time.
 - An **Event** has many **Participant Fields**, **Discount Codes**, **Checkouts**, **Registrations**, and **Waitlist Entries**, and at most one **Badge Template**.

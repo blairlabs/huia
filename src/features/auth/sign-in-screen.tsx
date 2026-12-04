@@ -31,8 +31,15 @@ function signInErrorMessage(code: string | undefined, status: number | undefined
   return (code ? SIGN_IN_ERRORS.get(code) : undefined) ?? "Could not sign you in. Try again.";
 }
 
-export function SignInScreen({ redirectError }: { redirectError: string | undefined }) {
+export function SignInScreen({
+  redirectError,
+  continuesAuthorization,
+}: {
+  redirectError: string | undefined;
+  continuesAuthorization: boolean;
+}) {
   const { isLoading, isAuthenticated } = useConvexAuth();
+  const [signedInHere, setSignedInHere] = useState(false);
   const { data: options } = useQuery(convexQuery(api.auth.signInOptions, {}));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -44,7 +51,11 @@ export function SignInScreen({ redirectError }: { redirectError: string | undefi
 
   if (isLoading || options === undefined) return <PageLoading label="Loading sign-in" />;
 
-  if (isAuthenticated) return <Navigate to="/dashboard" />;
+  if (continuesAuthorization && signedInHere) {
+    return <PageLoading label="Continuing to the AI assistant" />;
+  }
+
+  if (isAuthenticated && !continuesAuthorization) return <Navigate to="/dashboard" />;
 
   async function signInWithPassword() {
     setPending(true);
@@ -53,7 +64,12 @@ export function SignInScreen({ redirectError }: { redirectError: string | undefi
     try {
       const result = await authClient.signIn.email({ email, password });
 
-      if (!result.error) return;
+      if (!result.error) {
+        setSignedInHere(true);
+
+        return;
+      }
+
       setError(signInErrorMessage(result.error.code, result.error.status));
     } catch {
       setError(signInErrorMessage(undefined, undefined));
@@ -80,7 +96,11 @@ export function SignInScreen({ redirectError }: { redirectError: string | undefi
         <Brand to="/" className="justify-center" />
         <Stack gap={1} className="text-center">
           <Text variant="title">Sign in</Text>
-          <Text variant="muted">Sign in to manage your organisation's events.</Text>
+          <Text variant="muted">
+            {continuesAuthorization
+              ? "Sign in to connect an AI assistant."
+              : "Sign in to manage your organisation's events."}
+          </Text>
         </Stack>
         {error ? (
           <Alert variant="error">

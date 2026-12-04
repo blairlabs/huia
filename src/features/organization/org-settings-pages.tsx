@@ -9,6 +9,7 @@ import {
   AutoSaveInput,
   AutoSaveRichText,
   AutoSaveSelect,
+  AutoSaveSwitch,
 } from "@/components/settings/auto-save-controls";
 import {
   SettingsGroup,
@@ -31,6 +32,7 @@ import {
 } from "@/shared/organizations";
 import { OrganizationLinksSection } from "@/features/organization/organization-links-section";
 import { schemaValidator } from "@/lib/schema-validator";
+import { aiAssistantsAllowed } from "@/shared/mcp";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
@@ -65,6 +67,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
   const update = useMutation(api.organizations.updateBranding);
   const updateTimeZone = useMutation(api.organizations.updateTimeZone);
   const updatePhoneCountry = useMutation(api.organizations.updatePhoneCountry);
+  const setAllowAiAssistants = useMutation(api.organizations.setAllowAiAssistants);
   const zones = useMemo(() => supportedTimeZones(), []);
 
   const phoneCountryOptions = useMemo(
@@ -83,7 +86,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
   return (
     <OrgSettingsPage
       title="General"
-      description="The organisation's name, how it introduces itself, how it tells time, and how it reads phone numbers."
+      description="The organisation's name, how it introduces itself, how it tells time, how it reads phone numbers, and whether AI assistants can connect."
       isAdmin={isAdmin}
     >
       <SettingsSection title="Details">
@@ -142,6 +145,25 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
               disabled={!isAdmin}
               errorLabel="Could not save the phone country"
               onSave={(phoneCountry) => updatePhoneCountry({ phoneCountry })}
+            />
+          </SettingsRow>
+        </SettingsGroup>
+      </SettingsSection>
+
+      <SettingsSection title="AI assistants">
+        <SettingsGroup>
+          <SettingsRow
+            label="Allow AI assistants"
+            htmlFor="allow-ai-assistants"
+            description="Let Admins and Helpers connect an AI assistant, such as Claude or ChatGPT, that acts as them. Turning this off disconnects every Connected app."
+            control="compact"
+          >
+            <AutoSaveSwitch
+              id="allow-ai-assistants"
+              checked={aiAssistantsAllowed(org)}
+              disabled={!isAdmin}
+              errorLabel="Could not save the AI assistant setting"
+              onSave={(allowed) => setAllowAiAssistants({ allowed })}
             />
           </SettingsRow>
         </SettingsGroup>

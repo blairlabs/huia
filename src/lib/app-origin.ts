@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { clientIp } from "@/lib/client-ip";
 import { clientIpHeaderName } from "@/shared/auth";
 
@@ -87,4 +88,39 @@ export function atAppOrigin(
   return new Request(new Request(new URL(`${url.pathname}${url.search}`, appUrl), request), {
     headers,
   });
+}
+
+const navigationRedirectReply = z.object({ redirect: z.literal(true), url: z.string() });
+
+const OAUTH_PROVIDER_PATH = "/api/auth/oauth2/";
+
+export async function asNavigationRedirect(
+  request: Request,
+  response: Response,
+): Promise<Response> {
+  const navigates =
+    request.method === "GET" &&
+    request.headers.get("sec-fetch-mode") === "navigate" &&
+    new URL(request.url).pathname.startsWith(OAUTH_PROVIDER_PATH);
+
+  if (!navigates || response.status !== 200) return response;
+
+  if (!response.headers.get("content-type")?.includes("application/json")) return response;
+
+  const reply = navigationRedirectReply.safeParse(
+    await response
+      .clone()
+      .json()
+      .catch(() => null),
+  );
+
+  if (!reply.success) return response;
+
+  const headers = new Headers(response.headers);
+
+  headers.delete("content-type");
+  headers.delete("content-length");
+  headers.set("location", reply.data.url);
+
+  return new Response(null, { status: 302, headers });
 }

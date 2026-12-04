@@ -138,6 +138,19 @@ const unsupportedRegistration = z.union([
 
 const consentAccepted = z.object({ accept: z.literal(true) });
 
+const MCP_SERVER_PATHS = new Set([
+  "/oauth2/authorize",
+  "/oauth2/consent",
+  "/oauth2/continue",
+  "/oauth2/token",
+  "/oauth2/register",
+  "/oauth2/introspect",
+  "/oauth2/revoke",
+  "/oauth2/userinfo",
+  "/oauth2/public-client",
+  "/oauth2/public-client-prelogin",
+]);
+
 const GRANT_REFUSED = {
   "no-access": "You don't have access to this organisation, so you can't connect an AI assistant.",
   "assistants-off": "This organisation doesn't allow AI assistants.",
@@ -155,7 +168,7 @@ function guardMcpRequests(ctx: GenericCtx<DataModel>) {
       });
     }
 
-    if (!request.path.startsWith("/oauth2/") || !("runQuery" in ctx)) return;
+    if (!MCP_SERVER_PATHS.has(request.path) || !("runQuery" in ctx)) return;
 
     if (!(await ctx.runQuery(internal.oauthGrants.assistantsAllowed, {}))) {
       throw new APIError("NOT_FOUND");

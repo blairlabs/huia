@@ -37,6 +37,7 @@ export const MCP_SESSION_ONLY_PERMISSIONS: ReadonlySet<Permission> = new Set<Per
   "allowlist:manage",
   "notifications:manage",
   "badges:manage",
+  "badges:reprint",
 ]);
 
 type Caller = {

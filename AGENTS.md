@@ -19,11 +19,7 @@ Run `pnpm check:changed` before a task is complete: it formats the changed files
 
 ## Pull requests
 
-Fill every `##` section of [the PR template](.github/pull_request_template.md), in order. `gh pr create --body-file` skips the template, so run `pnpm check:pr-body <file>` first.
-
-| Rule                                | Enforced by                |
-| ----------------------------------- | -------------------------- |
-| PR description follows the template | `pnpm check:pr-body` in CI |
+Before opening or updating a PR, read [the PR template](.github/pull_request_template.md) and fill every `##` section in order.
 
 ## Linting
 

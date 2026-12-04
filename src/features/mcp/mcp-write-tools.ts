@@ -38,16 +38,12 @@ import {
   updateTimeZoneArgs,
   type OrganizationLink,
 } from "@/shared/organizations";
-import {
-  participantAnswersSchema,
-  type ParticipantAnswerInput,
-} from "@/shared/participant-answers";
+import { participantAnswersSchema } from "@/shared/participant-answers";
 import {
   participantFieldFilledBySchema,
   participantFieldTypeSchema,
 } from "@/shared/participant-fields";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
-import { isPhoneAnswer } from "@/shared/phone";
 import { randomToken } from "@/shared/random-token";
 import { plainTextToRichText } from "@/shared/rich-text-plain-text";
 import { sortOrderSchema } from "@/shared/table-page";
@@ -209,7 +205,7 @@ const updateEventTool = defineMcpTool({
     "Update editable fields of an Event (name, plain-text description, slug, dates, times, contact email, Ticket price, Capacity, registration rules, and waitlist confirmation text). Pass null to clear nullable fields; omit or pass empty string to leave unchanged. Use set_event_location to set or clear Location and map coordinates.",
   scope: "manage",
   permission: "events:manage",
-  annotations: WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS,
+  annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
     name: optionalStringInput("Updated Event name."),
@@ -383,7 +379,7 @@ const deleteEventTool = defineMcpTool({
     "Permanently delete an Event and cascade-delete its Registrations, Tickets, Participant Fields, Waitlist Entries, Discount Codes, and Campaigns.",
   scope: "manage",
   permission: "events:manage",
-  annotations: WRITE_DELETE_ANNOTATIONS,
+  annotations: WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id to delete."),
   }),
@@ -408,7 +404,7 @@ const setEventLocationTool = defineMcpTool({
     "Search for a Location with Photon geocoding and pin it on an Event, set a Location name (with optional latitude and longitude) directly, or clear the Event's Location with clear: true. Returns the updated Event along with any alternative geocoding matches.",
   scope: "manage",
   permission: "events:manage",
-  annotations: WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS,
+  annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
     query: optionalStringInput(
@@ -763,7 +759,7 @@ const updateParticipantFieldTool = defineMcpTool({
     "Update a Participant Field's label, type, required flag, filledBy, or options. When updating options, pass optionsRevision from list_participant_fields and keep existing option ids to preserve stored answers.",
   scope: "manage",
   permission: "participants:manage",
-  annotations: WRITE_UPDATE_ANNOTATIONS,
+  annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
     fieldId: z.string().min(1).describe("The Participant Field id."),
     label: optionalStringInput("Updated field label."),
@@ -912,8 +908,8 @@ const importRegistrationsTool = defineMcpTool({
     rows: z
       .array(
         z.object({
-          attendeeName: z.string().min(1).describe("Participant name."),
-          attendeeEmail: z.string().min(1).describe("Participant email address."),
+          attendeeName: z.string().describe("Participant name."),
+          attendeeEmail: z.string().describe("Participant email address."),
           answers: participantAnswersSchema
             .optional()
             .describe("Optional map of Participant Field id to answer value."),
@@ -951,10 +947,10 @@ const updateRegistrationTool = defineMcpTool({
   name: "update_registration",
   title: "Update registration",
   description:
-    "Update a Registration's Participant name, email, Participant Field answers (merged with existing answers; pass null for a field to clear it), or Check-in state.",
+    "Update a Registration's Participant name, email, Participant Field answers (only submitted fields are validated and updated; pass null for a field to clear it), or Check-in state.",
   scope: "manage",
   permission: "participants:manage",
-  annotations: WRITE_UPDATE_ANNOTATIONS,
+  annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     registrationId: z.string().min(1).describe("The Registration id."),
     attendeeName: optionalStringInput("Updated Participant name."),
@@ -998,29 +994,12 @@ const updateRegistrationTool = defineMcpTool({
       return mcpToolError("Provide at least one Registration field to update.");
     }
 
-    const existing = await convex.query(api.mcp.getRegistration, { id: registrationId });
-
-    if (!existing) return mcpToolError("Registration not found");
-
-    const mergedAnswers: Record<string, ParticipantAnswerInput> = {};
-
-    for (const [fieldId, entry] of Object.entries(existing.fieldValues)) {
-      mergedAnswers[fieldId] = isPhoneAnswer(entry.value)
-        ? { country: entry.value.country, text: entry.value.e164 }
-        : entry.value;
-    }
-
-    if (answers) {
-      for (const [fieldId, value] of Object.entries(answers)) {
-        mergedAnswers[fieldId] = value;
-      }
-    }
-
     await convex.mutation(api.registrations.update, {
       registrationId: asId<"registrations">(registrationId),
-      attendeeName: attendeeName ?? existing.attendeeName,
-      attendeeEmail: attendeeEmail ?? existing.attendeeEmail,
-      answers: mergedAnswers,
+      attendeeName,
+      attendeeEmail,
+      answers,
+      partialAnswers: true,
       checkedIn,
       sessionCheckIns,
     });
@@ -1100,8 +1079,8 @@ const importWaitlistTool = defineMcpTool({
     rows: z
       .array(
         z.object({
-          name: z.string().min(1).describe("Person's name."),
-          email: z.string().min(1).describe("Person's email address."),
+          name: z.string().describe("Person's name."),
+          email: z.string().describe("Person's email address."),
         }),
       )
       .min(1)
@@ -1144,14 +1123,10 @@ const updateWaitlistEntryTool = defineMcpTool({
       return mcpToolError("Provide name or email to update.");
     }
 
-    const existing = await convex.query(api.mcp.getWaitlistEntry, { id: entryId });
-
-    if (!existing) return mcpToolError("Waitlist entry not found");
-
     await convex.mutation(api.waitlist.update, {
       entryId: asId<"waitlistEntries">(entryId),
-      name: name ?? existing.name,
-      email: email ?? existing.email,
+      name,
+      email,
     });
 
     const updated = await convex.query(api.mcp.getWaitlistEntry, { id: entryId });
@@ -1166,7 +1141,7 @@ const deleteWaitlistEntryTool = defineMcpTool({
   description: "Permanently remove a Waitlist Entry from an Event.",
   scope: "manage",
   permission: "waitlist:manage",
-  annotations: WRITE_DELETE_ANNOTATIONS,
+  annotations: WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     entryId: z.string().min(1).describe("The Waitlist Entry id to delete."),
   }),
@@ -1309,7 +1284,7 @@ const updateDiscountCodeTool = defineMcpTool({
     "Update a Discount Code's code, type, value, usage cap, validity window, or active flag. Pass null to clear maxUses, validFrom, or validUntil.",
   scope: "manage",
   permission: "discounts:manage",
-  annotations: WRITE_UPDATE_ANNOTATIONS,
+  annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     discountCodeId: z.string().min(1).describe("The Discount Code id."),
     code: optionalStringInput("Updated code string (at least 8 characters)."),
@@ -1370,7 +1345,7 @@ const setDiscountCodeActiveTool = defineMcpTool({
   description: "Activate or deactivate a Discount Code.",
   scope: "manage",
   permission: "discounts:manage",
-  annotations: WRITE_UPDATE_ANNOTATIONS,
+  annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     discountCodeId: z.string().min(1).describe("The Discount Code id."),
     active: z.boolean().describe("Set true to activate or false to deactivate."),
@@ -1524,7 +1499,7 @@ const checkInTool = defineMcpTool({
     "Check in a Ticket for the Event's active Check-in session. Available to both Admins and Helpers.",
   scope: "manage",
   permission: "check-in:perform",
-  annotations: WRITE_UPDATE_ANNOTATIONS,
+  annotations: WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
     ticketId: z.string().min(1).describe("The Ticket id from search_door_list or fetch."),
@@ -1562,7 +1537,7 @@ const undoCheckInTool = defineMcpTool({
     "Undo a Ticket's Check-in for the Event's active Check-in session. Available to both Admins and Helpers.",
   scope: "manage",
   permission: "check-in:undo",
-  annotations: WRITE_UPDATE_ANNOTATIONS,
+  annotations: WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     ticketId: z.string().min(1).describe("The Ticket id."),
     expectedSessionId: optionalStringInput(
@@ -1598,10 +1573,10 @@ const updateOrganizationTool = defineMcpTool({
   name: "update_organization",
   title: "Update organisation",
   description:
-    "Update the Organisation's name, plain-text public description, Time zone, Phone country, accent colour, Policy links (terms, privacy, refund), or ordered Organisation links. Pass null to clear publicDescription or a Policy link.",
+    "Update the Organisation's name, plain-text public description, Time zone, Phone country, accent colour, Policy links (terms, privacy, refund), or ordered Organisation links. Pass null to clear publicDescription or a Policy link; passing links replaces the existing list.",
   scope: "manage",
   permission: "org:manage",
-  annotations: WRITE_UPDATE_ANNOTATIONS,
+  annotations: WRITE_DELETE_ANNOTATIONS,
   inputSchema: z.object({
     name: optionalStringInput("Updated Organisation name."),
     publicDescription: nullableOptionalStringInput(

@@ -28,7 +28,7 @@ const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
     readOnlyHint: false,
     destructiveHint: false,
     idempotentHint: true,
-    openWorldHint: false,
+    openWorldHint: true,
   },
   create_check_in_session: {
     readOnlyHint: false,
@@ -76,7 +76,7 @@ const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
     readOnlyHint: false,
     destructiveHint: true,
     idempotentHint: false,
-    openWorldHint: false,
+    openWorldHint: true,
   },
   delete_registration: {
     readOnlyHint: false,
@@ -88,7 +88,7 @@ const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
     readOnlyHint: false,
     destructiveHint: true,
     idempotentHint: false,
-    openWorldHint: false,
+    openWorldHint: true,
   },
   duplicate_event: {
     readOnlyHint: false,
@@ -159,13 +159,13 @@ const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
   set_discount_code_active: {
     readOnlyHint: false,
     destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
   },
   set_event_location: {
     readOnlyHint: false,
     destructiveHint: false,
-    idempotentHint: true,
+    idempotentHint: false,
     openWorldHint: true,
   },
   set_event_status: {
@@ -178,37 +178,37 @@ const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
     readOnlyHint: false,
     destructiveHint: false,
     idempotentHint: true,
-    openWorldHint: false,
+    openWorldHint: true,
   },
   update_discount_code: {
     readOnlyHint: false,
     destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
   },
   update_event: {
     readOnlyHint: false,
     destructiveHint: false,
-    idempotentHint: true,
+    idempotentHint: false,
     openWorldHint: true,
   },
   update_organization: {
     readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
+    destructiveHint: true,
+    idempotentHint: false,
     openWorldHint: false,
   },
   update_participant_field: {
     readOnlyHint: false,
     destructiveHint: false,
-    idempotentHint: true,
+    idempotentHint: false,
     openWorldHint: false,
   },
   update_registration: {
     readOnlyHint: false,
     destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
   },
   update_waitlist_entry: {
     readOnlyHint: false,
@@ -1065,6 +1065,10 @@ describe("MCP write tools", () => {
                     attendeeName: "Bad Email",
                     attendeeEmail: "not-an-email",
                   },
+                  {
+                    attendeeName: "",
+                    attendeeEmail: "blank-name@example.com",
+                  },
                 ],
                 sendConfirmationEmails: false,
               },
@@ -1073,8 +1077,19 @@ describe("MCP write tools", () => {
         );
 
       expect(importResult.imported).toBe(1);
-      expect(importResult.failed).toHaveLength(1);
+      expect(importResult.failed).toHaveLength(2);
       expect(importResult.failed[0]?.rowNumber).toBe(2);
+      expect(importResult.failed[1]?.rowNumber).toBe(3);
+
+      await admin.client.callTool({
+        name: "create_participant_field",
+        arguments: {
+          eventId: seeded.eventId,
+          label: "Emergency contact",
+          type: "text",
+          required: true,
+        },
+      });
 
       const listedRegs = z
         .object({ items: z.array(z.object({ id: z.string(), attendeeEmail: z.string() })) })
@@ -1137,6 +1152,18 @@ describe("MCP write tools", () => {
         ),
       ).toContain("either checkedIn or sessionCheckIns");
 
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_registration",
+            arguments: {
+              registrationId: adaRegId,
+              answers: { "nonexistent-field": "oops" },
+            },
+          }),
+        ),
+      ).toContain("Field not found");
+
       const resent = z.object({ registrationId: z.string(), status: z.literal("sent") }).parse(
         assertStructuredAndJsonText(
           await admin.client.callTool({
@@ -1179,6 +1206,7 @@ describe("MCP write tools", () => {
                 rows: [
                   { name: "Wanda Waiter", email: "wanda@example.com" },
                   { name: "Dup Wanda", email: "wanda@example.com" },
+                  { name: "", email: "blank-waitlist@example.com" },
                 ],
               },
             }),
@@ -1186,7 +1214,7 @@ describe("MCP write tools", () => {
         );
 
       expect(waitlistImported.imported).toBe(1);
-      expect(waitlistImported.failed).toHaveLength(1);
+      expect(waitlistImported.failed).toHaveLength(2);
 
       const waitlistPage = z
         .object({ items: z.array(z.object({ id: z.string(), email: z.string() })) })
@@ -1590,6 +1618,25 @@ describe("MCP write tools", () => {
       );
 
       expect(undone.undone).toBe(true);
+
+      const afterUndoMatches = z
+        .object({
+          items: z.array(
+            z.object({
+              ticket: z.object({ activeSessionCheckedIn: z.boolean() }).nullable(),
+            }),
+          ),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await helperRead.client.callTool({
+              name: "search_door_list",
+              arguments: { eventId: seeded.openEventId, query: "Grace" },
+            }),
+          ),
+        );
+
+      expect(afterUndoMatches.items[0]?.ticket?.activeSessionCheckedIn).toBe(false);
 
       expect(
         assertIsErrorText(

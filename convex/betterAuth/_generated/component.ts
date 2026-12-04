@@ -3831,6 +3831,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         { clientId: string },
         {
           clientId: string;
+          iconUrl: string | null;
           name: string;
           uri: string | null;
           verifiedHost: string | null;
@@ -3844,6 +3845,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         Array<{
           client: {
             clientId: string;
+            iconUrl: string | null;
             name: string;
             uri: string | null;
             verifiedHost: string | null;

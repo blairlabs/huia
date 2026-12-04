@@ -4,9 +4,10 @@ import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
-import { Row } from "@/components/layout";
+import { AssistantAvatar } from "@/components/assistant-avatar";
+import { Row, Stack } from "@/components/layout";
 import { LineSkeleton } from "@/components/line-skeleton";
-import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-layout";
+import { SettingsGroup, SettingsSection } from "@/components/settings/settings-layout";
 import { Text } from "@/components/text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,31 +22,36 @@ function ConnectedAppRow({ app, timeZone }: { app: ConnectedApp; timeZone: strin
   const { client } = app;
 
   return (
-    <SettingsRow
-      label={
-        <Row gap={2} className="flex-wrap">
-          <span>{client.name}</span>
-          {client.verifiedHost ? null : <Badge variant="warning">Unverified</Badge>}
-        </Row>
-      }
-      description={`${mcpScopeLabel(app.scopes)} · Connected ${formatDateTime(app.grantedAt, timeZone)}`}
-      control="compact"
-    >
-      <ActionConfirmationDialog
-        title={`Revoke ${client.name}?`}
-        description={`${client.name} will lose access. To use it again, reconnect it from the assistant.`}
-        confirmLabel="Revoke"
-        pendingLabel="Revoking…"
-        confirmVariant="destructive"
-        errorLabel={`Could not revoke ${client.name}`}
-        onConfirm={() => revoke({ clientId: client.clientId })}
-        onConfirmed={() => toast.success(`Revoked ${client.name}`)}
-      >
-        <Button variant="outline" size="sm">
-          Revoke
-        </Button>
-      </ActionConfirmationDialog>
-    </SettingsRow>
+    <Row gap={3} className="justify-between px-4 py-3.5">
+      <Row gap={3} className="min-w-0 flex-1">
+        <AssistantAvatar name={client.name} iconUrl={client.iconUrl} size="sm" />
+        <Stack gap={0} className="min-w-0 flex-1 gap-0.5 wrap-anywhere">
+          <Row gap={2} className="flex-wrap">
+            <span className="font-medium text-base/4.5 sm:text-sm/4">{client.name}</span>
+            {client.verifiedHost ? null : <Badge variant="warning">Unverified</Badge>}
+          </Row>
+          <Text variant="caption">
+            {`${mcpScopeLabel(app.scopes)} · Connected ${formatDateTime(app.grantedAt, timeZone)}`}
+          </Text>
+        </Stack>
+      </Row>
+      <div className="shrink-0">
+        <ActionConfirmationDialog
+          title={`Revoke ${client.name}?`}
+          description={`${client.name} will lose access. To use it again, reconnect it from the assistant.`}
+          confirmLabel="Revoke"
+          pendingLabel="Revoking…"
+          confirmVariant="destructive"
+          errorLabel={`Could not revoke ${client.name}`}
+          onConfirm={() => revoke({ clientId: client.clientId })}
+          onConfirmed={() => toast.success(`Revoked ${client.name}`)}
+        >
+          <Button variant="outline" size="sm">
+            Revoke
+          </Button>
+        </ActionConfirmationDialog>
+      </div>
+    </Row>
   );
 }
 

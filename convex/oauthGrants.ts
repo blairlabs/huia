@@ -10,6 +10,7 @@ const connectedAppClient = v.object({
   name: v.string(),
   uri: v.union(v.string(), v.null()),
   verifiedHost: v.union(v.string(), v.null()),
+  iconUrl: v.union(v.string(), v.null()),
 });
 
 const connectedApp = v.object({

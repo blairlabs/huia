@@ -103,7 +103,7 @@ test("a person sees each connected app on their account and revoking one stops i
 
   await expect(person.query(api.oauthGrants.listMine, {})).resolves.toEqual([
     {
-      client: { clientId, name: "Test assistant", uri: null, verifiedHost: null },
+      client: { clientId, name: "Test assistant", uri: null, verifiedHost: null, iconUrl: null },
       scopes: ["read", "offline_access"],
       grantedAt: expect.any(Number),
     },
@@ -312,13 +312,132 @@ test("the consent page reads the client's name and whether its identity is verif
 
   await expect(
     sessionCaller(t, tokens.access_token).query(api.oauthGrants.consentClient, { clientId }),
-  ).resolves.toEqual({ clientId, name: "Test assistant", uri: null, verifiedHost: null });
+  ).resolves.toEqual({
+    clientId,
+    name: "Test assistant",
+    uri: null,
+    verifiedHost: null,
+    iconUrl: null,
+  });
 
   await expect(
     sessionCaller(t, tokens.access_token).query(api.oauthGrants.consentClient, {
       clientId: "missing",
     }),
   ).resolves.toBeNull();
+});
+
+test("only verified CIMD clients with an https logo_uri expose iconUrl", async () => {
+  const t = setUp();
+  const { tokens } = await connectAssistant(t);
+  const person = sessionCaller(t, tokens.access_token);
+  const userId = claimsOf(tokens.access_token).sub;
+
+  const dcrResponse = await t.fetch("/api/auth/oauth2/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      ...CLIENT_METADATA,
+      client_name: "Unverified Spoof",
+      logo_uri: "https://example.com/spoof.png",
+    }),
+  });
+
+  expect(dcrResponse.status).toBe(201);
+
+  const dcrClientId = z.object({ client_id: z.string() }).parse(await dcrResponse.json()).client_id;
+
+  const cimdClientId = "https://vscode.dev/oauth/client-metadata.json";
+  const cimdLogoUrl = "https://code.visualstudio.com/assets/branding/code-stable.png";
+  const httpIconClientId = "https://example.org/oauth/client-metadata.json";
+
+  await t.run(async (ctx) => {
+    const now = Date.now();
+
+    await ctx.runMutation(components.betterAuth.adapter.create, {
+      input: {
+        model: "oauthClient",
+        data: {
+          clientId: cimdClientId,
+          clientDiscoveryId: cimdClientId,
+          name: "Visual Studio Code",
+          icon: cimdLogoUrl,
+          redirectUris: ["http://127.0.0.1:33418/"],
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    });
+
+    await ctx.runMutation(components.betterAuth.adapter.create, {
+      input: {
+        model: "oauthClient",
+        data: {
+          clientId: httpIconClientId,
+          clientDiscoveryId: httpIconClientId,
+          name: "Insecure Icon App",
+          icon: "http://example.org/logo.png",
+          redirectUris: ["http://127.0.0.1:33419/"],
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    });
+
+    await ctx.runMutation(components.betterAuth.adapter.create, {
+      input: {
+        model: "oauthConsent",
+        data: {
+          clientId: cimdClientId,
+          userId,
+          scopes: ["read", "manage"],
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    });
+  });
+
+  await expect(
+    person.query(api.oauthGrants.consentClient, { clientId: dcrClientId }),
+  ).resolves.toEqual({
+    clientId: dcrClientId,
+    name: "Unverified Spoof",
+    uri: null,
+    verifiedHost: null,
+    iconUrl: null,
+  });
+
+  await expect(
+    person.query(api.oauthGrants.consentClient, { clientId: cimdClientId }),
+  ).resolves.toEqual({
+    clientId: cimdClientId,
+    name: "Visual Studio Code",
+    uri: null,
+    verifiedHost: "vscode.dev",
+    iconUrl: cimdLogoUrl,
+  });
+
+  await expect(
+    person.query(api.oauthGrants.consentClient, { clientId: httpIconClientId }),
+  ).resolves.toEqual({
+    clientId: httpIconClientId,
+    name: "Insecure Icon App",
+    uri: null,
+    verifiedHost: "example.org",
+    iconUrl: null,
+  });
+
+  const grants = await person.query(api.oauthGrants.listMine, {});
+  const cimdGrant = grants.find((grant) => grant.client.clientId === cimdClientId);
+
+  expect(cimdGrant?.client).toEqual({
+    clientId: cimdClientId,
+    name: "Visual Studio Code",
+    uri: null,
+    verifiedHost: "vscode.dev",
+    iconUrl: cimdLogoUrl,
+  });
 });
 
 test("one address can register at most 20 clients an hour", async () => {

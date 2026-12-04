@@ -40,87 +40,8 @@ jobs:
       - run: pnpm check:licenses site
       - run: pnpm -C site build
 
-  dependency-audit:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 5
-    steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - run: pnpm audit --prod --audit-level high
-      - if: ${{ !cancelled() }}
-        run: pnpm -C site audit --prod --audit-level high
-
-  workflows:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 5
-    steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
-        with:
-          persist-credentials: false
-      - name: Install verified actionlint
-        run: |
-          curl --fail --silent --show-error --location --max-time 60 \
-            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
-            -o "$RUNNER_TEMP/actionlint.tar.gz"
-          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check --strict
-          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-      - name: Lint workflows and shell scripts
-        run: |
-          shellcheck --version
-          "$RUNNER_TEMP/actionlint" -color
-          shellcheck scripts/setup-worktree.sh scripts/verify-release-commit.sh .githooks/pre-commit .githooks/commit-msg deploy/install.sh
-      - name: Install verified zizmor
-        run: |
-          curl --fail --silent --show-error --location --max-time 120 \
-            https://github.com/zizmorcore/zizmor/releases/download/v1.32.0/zizmor-x86_64-unknown-linux-gnu.tar.gz \
-            -o "$RUNNER_TEMP/zizmor.tar.gz"
-          echo "bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b  $RUNNER_TEMP/zizmor.tar.gz" | sha256sum --check --strict
-          tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP" zizmor
-      - name: Audit workflows with zizmor
-        run: |
-          "$RUNNER_TEMP/zizmor" --no-online-audits --format json .github/ \
-            > "$RUNNER_TEMP/zizmor.json" || true
-          total="$(jq 'length' "$RUNNER_TEMP/zizmor.json")"
-          blocking="$(jq '[.[] | select(.determinations.severity == "High" and .determinations.confidence == "High")] | length' "$RUNNER_TEMP/zizmor.json")"
-          echo "zizmor findings: $total (blocking High/High: $blocking)"
-          if [ "$blocking" -ne 0 ]; then
-            jq -r '.[] | select(.determinations.severity == "High" and .determinations.confidence == "High") | "\(.locations[0].symbolic.key.Local.verbatim_path): \(.ident)"' \
-              "$RUNNER_TEMP/zizmor.json"
-            exit 1
-          fi
-
-  deploy-files:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 5
-    steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
-        with:
-          persist-credentials: false
-      - name: Validate compose files
-        run: |
-          set -euo pipefail
-          for compose_file in deploy/*/compose.yaml; do
-            dir=$(dirname "$compose_file")
-            cp "$dir/.env.example" "$dir/.env"
-            sed -i 's/^\(HUIA_TAG\|TUNNEL_TOKEN\)=$/\1=ci/' "$dir/.env"
-            echo "Checking $compose_file"
-            docker compose --project-directory "$dir" -f "$compose_file" config --quiet
-          done
-      - name: Validate the Caddyfile
-        run: |
-          image=$(sed -n 's/^ *image: *//p' deploy/caddy/compose.yaml)
-          docker run --rm -e HUIA_DOMAIN=events.example.org \
-            -v "$PWD/deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" \
-            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-
-  secret-scan:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+  security-and-config:
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     timeout-minutes: 10
     steps:
       - name: Checkout repository
@@ -128,14 +49,33 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Install verified TruffleHog
+      - name: Install verified workflow and secret scanners
+        id: tools
         run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 60 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz \
+            -o "$RUNNER_TEMP/actionlint.tar.gz" &
+          p1=$!
           curl --fail --silent --show-error --location --max-time 120 \
-            https://github.com/trufflesecurity/trufflehog/releases/download/v3.99.9/trufflehog_3.99.9_linux_amd64.tar.gz \
-            -o "$RUNNER_TEMP/trufflehog.tar.gz"
-          echo "12050095c8063bf4d34f9f6cbce6ba9fa8d0deea9d503d0570364feba093658e  $RUNNER_TEMP/trufflehog.tar.gz" | sha256sum --check --strict
+            https://github.com/zizmorcore/zizmor/releases/download/v1.32.0/zizmor-aarch64-unknown-linux-gnu.tar.gz \
+            -o "$RUNNER_TEMP/zizmor.tar.gz" &
+          p2=$!
+          curl --fail --silent --show-error --location --max-time 120 \
+            https://github.com/trufflesecurity/trufflehog/releases/download/v3.99.9/trufflehog_3.99.9_linux_arm64.tar.gz \
+            -o "$RUNNER_TEMP/trufflehog.tar.gz" &
+          p3=$!
+          wait "$p1" "$p2" "$p3"
+          printf '%s\n' \
+            "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6  $RUNNER_TEMP/actionlint.tar.gz" \
+            "cb152b207f815116d7fa1c1ee4614f61578803351395052908095e79adfd9fd0  $RUNNER_TEMP/zizmor.tar.gz" \
+            "778b1913196dc9b9234e8fd366f64387efeb08c01930a1d2110dcb2ffd07e68b  $RUNNER_TEMP/trufflehog.tar.gz" \
+            | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP" zizmor
           tar -xzf "$RUNNER_TEMP/trufflehog.tar.gz" -C "$RUNNER_TEMP" trufflehog
       - name: Scan for leaked credentials
+        id: trufflehog
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_REF: ${{ github.event.pull_request.head.sha || github.event.after || github.ref_name }}
@@ -157,7 +97,7 @@ jobs:
           fi
           "$RUNNER_TEMP/trufflehog" "${args[@]}" > trufflehog-results.sarif
       - name: Summarize findings
-        if: failure()
+        if: failure() && steps.trufflehog.outcome == 'failure'
         run: |
           if [ ! -f trufflehog-results.sarif ]; then
             exit 0
@@ -172,7 +112,7 @@ jobs:
               trufflehog-results.sarif | head -n 20
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Notify Discord on findings
-        if: ${{ failure() && !github.event.pull_request.head.repo.fork }}
+        if: ${{ failure() && steps.trufflehog.outcome == 'failure' && !github.event.pull_request.head.repo.fork }}
         env:
           TRUFFLEHOG_WEBHOOK: ${{ secrets.TRUFFLEHOG_WEBHOOK }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -210,3 +150,51 @@ jobs:
             --data-binary @"$RUNNER_TEMP/discord-payload.json" \
             "$TRUFFLEHOG_WEBHOOK" \
             || echo "::warning::Discord notification could not be delivered."
+      - name: Lint workflows and shell scripts
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: |
+          shellcheck --version
+          "$RUNNER_TEMP/actionlint" -color
+          shellcheck scripts/setup-worktree.sh scripts/verify-release-commit.sh .githooks/pre-commit .githooks/commit-msg deploy/install.sh
+      - name: Audit workflows with zizmor
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: |
+          "$RUNNER_TEMP/zizmor" --no-online-audits --format json .github/ \
+            > "$RUNNER_TEMP/zizmor.json" || true
+          total="$(jq 'length' "$RUNNER_TEMP/zizmor.json")"
+          blocking="$(jq '[.[] | select(.determinations.severity == "High" and .determinations.confidence == "High")] | length' "$RUNNER_TEMP/zizmor.json")"
+          echo "zizmor findings: $total (blocking High/High: $blocking)"
+          if [ "$blocking" -ne 0 ]; then
+            jq -r '.[] | select(.determinations.severity == "High" and .determinations.confidence == "High") | "\(.locations[0].symbolic.key.Local.verbatim_path): \(.ident)"' \
+              "$RUNNER_TEMP/zizmor.json"
+            exit 1
+          fi
+      - name: Validate compose files
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          for compose_file in deploy/*/compose.yaml; do
+            dir=$(dirname "$compose_file")
+            cp "$dir/.env.example" "$dir/.env"
+            sed -i 's/^\(HUIA_TAG\|TUNNEL_TOKEN\)=$/\1=ci/' "$dir/.env"
+            echo "Checking $compose_file"
+            docker compose --project-directory "$dir" -f "$compose_file" config --quiet
+          done
+      - name: Validate the Caddyfile
+        if: ${{ !cancelled() }}
+        run: |
+          image=$(sed -n 's/^ *image: *//p' deploy/caddy/compose.yaml)
+          docker run --rm -e HUIA_DOMAIN=events.example.org \
+            -v "$PWD/deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - if: ${{ !cancelled() }}
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - if: ${{ !cancelled() }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - if: ${{ !cancelled() }}
+        run: pnpm audit --prod --audit-level high
+      - if: ${{ !cancelled() }}
+        run: pnpm -C site audit --prod --audit-level high

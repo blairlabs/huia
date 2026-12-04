@@ -16,7 +16,7 @@ jobs:
     # Dependabot writes its own body and cannot fill the template, so the script
     # passes on author. The job still runs so the required check reports a pass
     # rather than a skip.
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     timeout-minutes: 5
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1

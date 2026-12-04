@@ -5,6 +5,12 @@ on:
     branches: [main]
     tags: ["v*.*.*"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - "docs/**"
+      - "site/**"
+      - "**.md"
+      - ".github/workflows/pr-*.yml"
   workflow_dispatch:
 
 concurrency:
@@ -19,18 +25,30 @@ env:
 
 jobs:
   build:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 20
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Detect container dependency changes
+        id: scan
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE_REF" HEAD -- Dockerfile .dockerignore package.json pnpm-lock.yaml pnpm-workspace.yaml .trivyignore.yaml .github/actions/trivy-image/; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Setup Blacksmith Builder
         uses: useblacksmith/setup-docker-builder@9657a6e02ca6445e6d6ce5ffaf370f4828dea50d # v2.4.0
         with:
-          cache-key: Dockerfile-pr
+          cache-key: Dockerfile
 
       - name: Image metadata
         id: meta
@@ -44,32 +62,31 @@ jobs:
         with:
           context: .
           push: false
-          load: true
+          load: ${{ steps.scan.outputs.run == 'true' }}
           no-cache-filters: runtime
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
       - name: Scan image for vulnerabilities
+        if: steps.scan.outputs.run == 'true'
         uses: ./.github/actions/trivy-image
         with:
           image: ${{ steps.meta.outputs.tags }}
 
   verify-release:
-    if: github.event_name != 'pull_request'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/')
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
     steps:
-      - if: startsWith(github.ref, 'refs/tags/')
-        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Require a tagged commit on main with passing CI
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -78,6 +95,9 @@ jobs:
   publish:
     needs: verify-release
     if: >-
+      always() &&
+      !cancelled() &&
+      (needs.verify-release.result == 'success' || needs.verify-release.result == 'skipped') &&
       github.repository == 'blairlabs/huia' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
@@ -97,7 +117,7 @@ jobs:
       - name: Setup Blacksmith Builder
         uses: useblacksmith/setup-docker-builder@9657a6e02ca6445e6d6ce5ffaf370f4828dea50d # v2.4.0
         with:
-          cache-key: Dockerfile-publish
+          cache-key: Dockerfile
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4

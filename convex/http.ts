@@ -51,13 +51,7 @@ for (const path of MCP_DISCOVERY_PATHS) {
   http.route({
     path,
     method: "GET",
-    handler: httpAction(async (ctx, request) => {
-      if (!(await ctx.runQuery(internal.oauthGrants.assistantsAllowed, {}))) {
-        return new Response(null, { status: 404 });
-      }
-
-      return await createAuth(ctx).handler(request);
-    }),
+    handler: httpAction(async (ctx, request) => await createAuth(ctx).handler(request)),
   });
 }
 

@@ -26,7 +26,7 @@ export function parseConsentRequest(search: string): ConsentRequest | null {
   const params = new URLSearchParams(search);
   const clientId = params.get("client_id");
 
-  if (!clientId || !params.has("sig")) return null;
+  if (!clientId || !isSignedQuery(params)) return null;
 
   return {
     clientId,
@@ -35,6 +35,10 @@ export function parseConsentRequest(search: string): ConsentRequest | null {
   };
 }
 
+function isSignedQuery(params: URLSearchParams): boolean {
+  return params.has("sig") && params.has("ba_param");
+}
+
 export function continuesAuthorization(search: string): boolean {
-  return new URLSearchParams(search).has("sig");
+  return isSignedQuery(new URLSearchParams(search));
 }

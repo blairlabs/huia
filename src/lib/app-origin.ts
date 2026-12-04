@@ -92,7 +92,7 @@ export function atAppOrigin(
 
 const navigationRedirectReply = z.object({ redirect: z.literal(true), url: z.string() });
 
-const OAUTH_PROVIDER_PATH = "/api/auth/oauth2/";
+const AUTH_PATH = "/api/auth/";
 
 export async function asNavigationRedirect(
   request: Request,
@@ -101,9 +101,9 @@ export async function asNavigationRedirect(
   const navigates =
     request.method === "GET" &&
     request.headers.get("sec-fetch-mode") === "navigate" &&
-    new URL(request.url).pathname.startsWith(OAUTH_PROVIDER_PATH);
+    new URL(request.url).pathname.startsWith(AUTH_PATH);
 
-  if (!navigates || response.status !== 200) return response;
+  if (!navigates) return response;
 
   if (!response.headers.get("content-type")?.includes("application/json")) return response;
 

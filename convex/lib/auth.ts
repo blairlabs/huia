@@ -5,7 +5,13 @@ import { components } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { findAppUrl } from "@/convex/lib/appUrl";
-import { aiAssistantsAllowed, mcpIssuerUrl, mcpScopeGrants, type McpScope } from "@/shared/mcp";
+import {
+  MCP_ISSUED_AT_CLAIM,
+  aiAssistantsAllowed,
+  mcpIssuerUrl,
+  mcpScopeGrants,
+  type McpScope,
+} from "@/shared/mcp";
 import { hasPermission, type MembershipRole, type Permission } from "@/shared/permissions";
 
 const MCP_SCOPE_DENIED: Record<McpScope, string> = {
@@ -26,6 +32,7 @@ const SESSION_ONLY = "Sign in to Huia to do this. An AI assistant can't.";
 const mcpTokenClaims = z.object({
   scope: z.string().default(""),
   client_id: z.string().default(""),
+  [MCP_ISSUED_AT_CLAIM]: z.number().default(0),
   "cnf.jkt": z.string().optional(),
   cnf: z.object({ jkt: z.string() }).optional(),
 });
@@ -62,7 +69,9 @@ async function requireMcpGrant(
     clientId: claims.client_id,
   });
 
-  if (!grant) throw new ConvexError(MCP_GRANT_REVOKED);
+  if (!grant || claims[MCP_ISSUED_AT_CLAIM] < grant.grantedAt) {
+    throw new ConvexError(MCP_GRANT_REVOKED);
+  }
 
   return { kind: "mcp", clientName: grant.clientName };
 }

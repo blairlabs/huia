@@ -12,10 +12,13 @@ import {
   CONVEX_SITE_URL,
   MCP_TEST_ENV,
   answerConsent,
+  authorizationCode,
   authorizeQuery,
+  callerFor,
   claimsOf,
   connectAssistant,
   consentQuery,
+  exchangeCode,
   fromClientIp,
   refreshTokens,
   registerClient,
@@ -107,6 +110,21 @@ test("a person sees each connected app on their account and revoking one stops i
   expect((await refreshTokens(t, clientId, tokens.refresh_token)).status).toBe(400);
 });
 
+test("a token from a revoked grant stays refused after the person connects the same app again", async () => {
+  const t = setUp();
+  const { cookie, clientId, caller: revokedManage, tokens } = await connectAssistant(t);
+
+  await sessionCaller(t, tokens.access_token).mutation(api.oauthGrants.revoke, { clientId });
+
+  const code = await authorizationCode(t, cookie, clientId, "read offline_access");
+  const reconnected = callerFor(t, (await exchangeCode(t, clientId, code)).access_token);
+
+  await expect(reconnected.query(api.organizations.get, {})).resolves.toMatchObject({});
+  await expect(
+    revokedManage.mutation(api.organizations.updateTimeZone, { timeZone: "Europe/London" }),
+  ).rejects.toThrow("access was revoked");
+});
+
 test("an AI assistant can't list or revoke connected apps", async () => {
   const t = setUp();
   const { clientId, caller } = await connectAssistant(t);
@@ -147,8 +165,10 @@ test("turning off AI assistants hides the OAuth server and revokes every connect
   for (const path of [
     "/.well-known/oauth-protected-resource/mcp",
     "/.well-known/oauth-authorization-server/api/auth",
+    "/api/auth/.well-known/oauth-authorization-server",
+    "/api/auth/oauth2/get-consents",
   ]) {
-    expect((await t.fetch(path)).status).toBe(404);
+    expect({ path, status: (await t.fetch(path)).status }).toEqual({ path, status: 404 });
   }
 
   const register = await t.fetch("/api/auth/oauth2/register", {

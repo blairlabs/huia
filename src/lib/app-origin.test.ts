@@ -239,12 +239,17 @@ function authorizeNavigation(mode: string, path = "/api/auth/oauth2/authorize?cl
   return new Request(`${APP_URL}${path}`, { headers: { "sec-fetch-mode": mode } });
 }
 
-function redirectReply() {
+function redirectReply(init?: { status: number; location: string }) {
   const headers = new Headers({ "content-type": "application/json" });
 
   headers.append("set-cookie", "oauth=1; Path=/");
 
-  return new Response(JSON.stringify({ redirect: true, url: "/consent?sig=x" }), { headers });
+  if (init) headers.set("location", init.location);
+
+  return new Response(JSON.stringify({ redirect: true, url: "/consent?sig=x" }), {
+    status: init?.status ?? 200,
+    headers,
+  });
 }
 
 test("a browser navigating to authorize is redirected even when the proxy's fetch hid that it navigated", async () => {
@@ -255,14 +260,24 @@ test("a browser navigating to authorize is redirected even when the proxy's fetc
   expect(response.headers.getSetCookie()).toEqual(["oauth=1; Path=/"]);
 });
 
-test("a script's fetch to authorize, or a redirect reply elsewhere, keeps its JSON answer", async () => {
+test("single sign-on that started from an AI assistant continues to consent, not the dashboard", async () => {
+  const response = await asNavigationRedirect(
+    authorizeNavigation("navigate", "/api/auth/callback/oidc?code=c&state=s"),
+    redirectReply({ status: 302, location: "/dashboard" }),
+  );
+
+  expect(response.status).toBe(302);
+  expect(response.headers.get("location")).toBe("/consent?sig=x");
+});
+
+test("a script's fetch keeps its JSON answer, and a plain redirect is left alone", async () => {
   const fromScript = await asNavigationRedirect(authorizeNavigation("cors"), redirectReply());
 
-  const elsewhere = await asNavigationRedirect(
-    authorizeNavigation("navigate", "/api/auth/sign-in/social"),
-    redirectReply(),
+  const plain = await asNavigationRedirect(
+    authorizeNavigation("navigate", "/api/auth/callback/oidc"),
+    new Response(null, { status: 302, headers: { location: "/dashboard" } }),
   );
 
   expect(fromScript.status).toBe(200);
-  expect(elsewhere.status).toBe(200);
+  expect(plain.headers.get("location")).toBe("/dashboard");
 });

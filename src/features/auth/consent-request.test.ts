@@ -6,6 +6,7 @@ const signed = new URLSearchParams({
   redirect_uri: "http://127.0.0.1:43123/callback",
   scope: "read manage offline_access",
   sig: "signature",
+  ba_param: "client_id",
 });
 
 test("a signed consent request names its client, where it returns to and the MCP scopes it asks for", () => {
@@ -36,5 +37,6 @@ test("a redirect URI that isn't a URL shows no host rather than a misleading one
 
 test("the sign-in page continues an authorization only when the query is signed", () => {
   expect(continuesAuthorization(`?${signed}`)).toBe(true);
+  expect(continuesAuthorization("?sig=only")).toBe(false);
   expect(continuesAuthorization("?error=x")).toBe(false);
 });

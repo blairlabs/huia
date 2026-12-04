@@ -3822,7 +3822,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "query",
         "internal",
         { clientId: string; userId: string },
-        { clientName: string } | null,
+        { clientName: string; grantedAt: number } | null,
         Name
       >;
       client: FunctionReference<

@@ -25,7 +25,8 @@ const SCOPE_DESCRIPTIONS: Record<McpScope, { label: string; detail: string }> = 
   },
   manage: {
     label: "Manage",
-    detail: "Make changes, such as editing events, importing registrations and checking people in.",
+    detail:
+      "Everything Read allows, and make changes, such as editing events, importing registrations and checking people in.",
   },
 };
 

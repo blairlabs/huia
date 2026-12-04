@@ -2,7 +2,7 @@ import { cimd } from "@better-auth/cimd";
 import { mcp } from "@better-auth/mcp";
 import { createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
-import type { BetterAuthOptions } from "better-auth";
+import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
@@ -31,7 +31,13 @@ import {
   MIN_PASSWORD_LENGTH,
   OIDC_PROVIDER_ID,
 } from "@/shared/auth";
-import { MCP_SCOPES, mcpIssuerUrl, mcpResourceUrl } from "@/shared/mcp";
+import {
+  MCP_ISSUED_AT_CLAIM,
+  MCP_SCOPES,
+  isMcpServerPath,
+  mcpIssuerUrl,
+  mcpResourceUrl,
+} from "@/shared/mcp";
 
 export const authComponent = createClient<DataModel, typeof authSchema>(components.betterAuth, {
   local: { schema: authSchema },
@@ -82,6 +88,19 @@ function oidcPlugins(provider: OidcProvider | null) {
   ];
 }
 
+function aiAssistantsGate(ctx: GenericCtx<DataModel>) {
+  return {
+    id: "huia-ai-assistants-gate",
+    onRequest: async (request: Request) => {
+      if (!isMcpServerPath(new URL(request.url).pathname) || !("runQuery" in ctx)) return;
+
+      if (await ctx.runQuery(internal.oauthGrants.assistantsAllowed, {})) return;
+
+      return { response: new Response(null, { status: 404 }) };
+    },
+  } satisfies BetterAuthPlugin;
+}
+
 function mcpPlugins(
   ctx: GenericCtx<DataModel>,
   appUrl: string,
@@ -89,6 +108,7 @@ function mcpPlugins(
   registration: McpRegistration,
 ) {
   return [
+    aiAssistantsGate(ctx),
     jwt({
       disableSettingJwtHeader: true,
       jwt: { issuer: mcpIssuerUrl(appUrl) },
@@ -116,6 +136,7 @@ function mcpPlugins(
       grantTypes: ["authorization_code", "refresh_token"],
       dpop: { signingAlgorithms: [] },
       rateLimit: { register: { window: 60 * 60, max: MCP_REGISTRATIONS_PER_HOUR } },
+      customAccessTokenClaims: () => ({ [MCP_ISSUED_AT_CLAIM]: Date.now() }),
     }),
     ...(registration.metadataDocuments
       ? [
@@ -138,19 +159,6 @@ const unsupportedRegistration = z.union([
 
 const consentAccepted = z.object({ accept: z.literal(true) });
 
-const MCP_SERVER_PATHS = new Set([
-  "/oauth2/authorize",
-  "/oauth2/consent",
-  "/oauth2/continue",
-  "/oauth2/token",
-  "/oauth2/register",
-  "/oauth2/introspect",
-  "/oauth2/revoke",
-  "/oauth2/userinfo",
-  "/oauth2/public-client",
-  "/oauth2/public-client-prelogin",
-]);
-
 const GRANT_REFUSED = {
   "no-access": "You don't have access to this organisation, so you can't connect an AI assistant.",
   "assistants-off": "This organisation doesn't allow AI assistants.",
@@ -168,15 +176,11 @@ function guardMcpRequests(ctx: GenericCtx<DataModel>) {
       });
     }
 
-    if (!MCP_SERVER_PATHS.has(request.path) || !("runQuery" in ctx)) return;
-
-    if (!(await ctx.runQuery(internal.oauthGrants.assistantsAllowed, {}))) {
-      throw new APIError("NOT_FOUND");
-    }
-
     if (request.path !== "/oauth2/consent" || !consentAccepted.safeParse(request.body).success) {
       return;
     }
+
+    if (!("runQuery" in ctx)) return;
 
     const session = await getSessionFromCtx(request);
 

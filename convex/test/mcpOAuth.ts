@@ -33,6 +33,7 @@ const accessTokenClaims = z.object({
   sub: z.string(),
   scope: z.string().default(""),
   client_id: z.string().default(""),
+  huia_issued_at: z.number().default(0),
   iat: z.number(),
   exp: z.number(),
 });
@@ -206,9 +207,9 @@ export function claimsOf(token: string): z.infer<typeof accessTokenClaims> {
 }
 
 export function callerFor(t: TestConvexApp, accessToken: string) {
-  const { iss, sub, scope, client_id } = claimsOf(accessToken);
+  const { iss, sub, scope, client_id, huia_issued_at } = claimsOf(accessToken);
 
-  return t.withIdentity({ issuer: iss, subject: sub, scope, client_id });
+  return t.withIdentity({ issuer: iss, subject: sub, scope, client_id, huia_issued_at });
 }
 
 export async function connectAssistant(t: TestConvexApp, scope = "read manage offline_access") {

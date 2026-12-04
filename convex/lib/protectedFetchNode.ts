@@ -1,10 +1,10 @@
 "use node";
 
-import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
 import { ConvexError } from "convex/values";
 import { z } from "zod";
 import type { ClientMetadataResult } from "@/convex/lib/oauthClientMetadata";
+import { fetchProtectedHttpsResource } from "@/convex/lib/protectedHttpsTransport";
 import {
   EMPTY_IMAGE_MESSAGE,
   IMAGE_ACCEPT_HEADER,
@@ -133,7 +133,7 @@ export async function protectedHttpsFetch({
   timeoutMs,
   tooLargeMessage,
   readBody,
-  fetcher = fetchClientMetadataResource,
+  fetcher = fetchProtectedHttpsResource,
 }: ProtectedHttpsFetchOptions): Promise<ClientMetadataResult> {
   const signal = AbortSignal.timeout(timeoutMs);
 

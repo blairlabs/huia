@@ -1,4 +1,6 @@
+import { CheckIcon } from "lucide-react";
 import { useId, useRef, useState, type MouseEvent } from "react";
+import { IconText } from "@/components/icon-text";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { copyText } from "@/lib/clipboard";
@@ -6,10 +8,12 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const maskedClass = "blur-[5px]";
+const copyFailedLabel = "Couldn't copy";
 
 type CopyFeedback = {
   copied: boolean;
   activation: number;
+  pointerActivation: boolean;
   value: string;
 };
 
@@ -40,10 +44,11 @@ export function CopyTextButton({
       return;
     }
 
+    const pointerActivation = event.detail > 0;
     const selection = window.getSelection();
 
     if (
-      event.detail > 0 &&
+      pointerActivation &&
       selection &&
       !selection.isCollapsed &&
       selection.containsNode(event.currentTarget, true)
@@ -60,10 +65,11 @@ export function CopyTextButton({
       setOpen(true);
     }
 
-    setFeedback({ copied, activation, value });
+    setFeedback({ copied, activation, pointerActivation, value });
   }
 
-  const feedbackLabel = feedback?.copied ? "Copied" : "Couldn't copy";
+  const showCopyCheck = feedback?.copied && feedback.pointerActivation;
+  const feedbackLabel = feedback?.copied ? "Copied" : copyFailedLabel;
   const clickLabel = blurred ? "Click to unblur" : "Click to copy";
   const label = feedback ? feedbackLabel : clickLabel;
   const reservedLabel = masked ? "Click to unblur" : "Click to copy";
@@ -115,12 +121,31 @@ export function CopyTextButton({
           {value}
         </TooltipTrigger>
         <TooltipPopup className="text-center data-ending-style:scale-100 data-starting-style:scale-100">
-          <span className="grid">
-            <span aria-hidden className="invisible col-start-1 row-start-1">
-              {reservedLabel}
+          <IconText
+            className="gap-1"
+            iconSide="end"
+            icon={
+              <CheckIcon
+                aria-hidden
+                className={cn(
+                  "size-3",
+                  showCopyCheck
+                    ? "opacity-100 transition-opacity duration-125 ease-out starting:opacity-0 motion-reduce:duration-80"
+                    : "opacity-0",
+                )}
+              />
+            }
+          >
+            <span className="grid">
+              <span aria-hidden className="invisible col-start-1 row-start-1">
+                {reservedLabel}
+              </span>
+              <span aria-hidden className="invisible col-start-1 row-start-1">
+                {copyFailedLabel}
+              </span>
+              <span className="col-start-1 row-start-1">{label}</span>
             </span>
-            <span className="col-start-1 row-start-1">{label}</span>
-          </span>
+          </IconText>
         </TooltipPopup>
       </Tooltip>
       <output aria-live="polite" className="sr-only">

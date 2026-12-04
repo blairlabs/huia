@@ -18,7 +18,6 @@
     "format": "vp fmt . '!**/_generated/**' '!**/routeTree.gen.ts'",
     "check": "pnpm lint && pnpm format --check",
     "check:changed": "node scripts/check-changed.ts",
-    "check:pr-body": "node scripts/check-pr-body.ts",
     "check:licenses": "node scripts/check-licenses.ts",
     "commitlint": "commitlint",
     "typecheck": "tsc --noEmit",

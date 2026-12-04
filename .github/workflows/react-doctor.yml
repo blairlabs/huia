@@ -3,8 +3,13 @@ name: React Doctor
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [main]
+    paths:
+      - "src/**"
+      - "shared/**"
+      - "convex/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "doctor.config.jsonc"
 
 concurrency:
   group: react-doctor-${{ github.event.pull_request.number || github.ref }}
@@ -15,7 +20,7 @@ permissions:
 
 jobs:
   react-doctor:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     timeout-minutes: 10
     permissions:
       contents: read

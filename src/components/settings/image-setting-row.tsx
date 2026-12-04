@@ -4,6 +4,8 @@ import { ImageIcon } from "lucide-react";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { UploadButton } from "@/components/ui/upload";
+import { useExclusiveTask } from "@/hooks/use-exclusive-task";
+import { toast, toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const IMAGE_ACCEPT = "image/webp,image/png,image/jpeg";
@@ -39,11 +41,10 @@ export function ImageSettingRow({
   preview,
   hasImage,
   maxBytes,
-  uploading,
-  removing,
   disabled,
   onUpload,
   onRemove,
+  messages,
   uploadAriaLabel,
 }: {
   label: string;
@@ -51,13 +52,42 @@ export function ImageSettingRow({
   preview: ReactNode;
   hasImage: boolean;
   maxBytes: number;
-  uploading: boolean;
-  removing: boolean;
   disabled?: boolean;
-  onUpload: (files: File[]) => Promise<void>;
+  onUpload: (file: File) => Promise<void>;
   onRemove: () => Promise<void>;
+  messages: { uploaded: string; uploadFailed: string; removed: string; removeFailed: string };
   uploadAriaLabel: string;
 }) {
+  const { state, run } = useExclusiveTask<{ kind: "uploading" } | { kind: "removing" }>();
+  const uploading = state.kind === "uploading";
+  const removing = state.kind === "removing";
+
+  async function handleFiles(files: File[]) {
+    const file = files[0];
+
+    if (!file) return;
+
+    await run({ kind: "uploading" }, async () => {
+      try {
+        await onUpload(file);
+        toast.success(messages.uploaded);
+      } catch (err) {
+        toastError(err, messages.uploadFailed);
+      }
+    });
+  }
+
+  async function handleRemove() {
+    await run({ kind: "removing" }, async () => {
+      try {
+        await onRemove();
+        toast.success(messages.removed);
+      } catch (err) {
+        toastError(err, messages.removeFailed);
+      }
+    });
+  }
+
   return (
     <div className="flex items-start justify-between gap-3.5 px-4 py-3.5 sm:items-center sm:gap-6">
       <Row className="min-w-0 gap-3.5">
@@ -73,7 +103,7 @@ export function ImageSettingRow({
             variant="ghost"
             size="sm"
             disabled={disabled || removing || uploading}
-            onClick={() => void onRemove()}
+            onClick={() => void handleRemove()}
           >
             {removing ? "Removing…" : "Remove"}
           </Button>
@@ -83,7 +113,7 @@ export function ImageSettingRow({
           maxBytes={maxBytes}
           busy={uploading}
           disabled={disabled || removing}
-          onUpload={onUpload}
+          onUpload={handleFiles}
           aria-label={uploadAriaLabel}
           className="items-end"
         >

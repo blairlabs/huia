@@ -6,7 +6,6 @@ import type { CurrentPreview } from "@/components/ui/upload";
 import { ImageSettingRow, ImageThumbnail } from "@/components/settings/image-setting-row";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
 import { resizeImage } from "@/lib/resize-image";
-import { useImageSlot } from "@/hooks/use-image-slot";
 
 type OrgImageKind = Doc<"orgBrandingUploads">["field"];
 
@@ -42,41 +41,34 @@ export function LogoUpload({
   const label = kind === "icon" ? "Icon" : "Logo";
   const maxBytes = kind === "icon" ? ICON_SOURCE_MAX_BYTES : LOGO_MAX_BYTES;
 
-  const { uploading, removing, handleFiles, handleRemove } = useImageSlot({
-    upload: async (file) => {
-      const uploadFile = kind === "icon" ? await iconFileForUpload(file) : file;
-      await uploadFileWithWorkflow(uploadFile, {
-        prepare: async () => {
-          const upload = await generateUploadUrl({ field: kind });
+  async function uploadBrandingImage(file: File) {
+    const uploadFile = kind === "icon" ? await iconFileForUpload(file) : file;
+    await uploadFileWithWorkflow(uploadFile, {
+      prepare: async () => {
+        const upload = await generateUploadUrl({ field: kind });
 
-          return { uploadUrl: upload.uploadUrl, context: upload };
-        },
-        commit: async ({ storageId, context }) => {
-          await registerBrandingStorage({
-            uploadId: context.uploadId,
-            field: kind,
-            storageId,
-          });
-          await updateBranding(
-            kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId },
-          );
-        },
-        cleanup: async ({ storageId }) => {
-          await cleanupUpload({ storageId });
-        },
-      });
-    },
-    remove: async () => {
-      if (kind === "icon") await removeIcon();
-      else await removeLogo();
-    },
-    messages: {
-      uploaded: `${label} updated`,
-      uploadFailed: `Could not upload ${label.toLowerCase()}`,
-      removed: `${label} removed`,
-      removeFailed: `Could not remove ${label.toLowerCase()}`,
-    },
-  });
+        return { uploadUrl: upload.uploadUrl, context: upload };
+      },
+      commit: async ({ storageId, context }) => {
+        await registerBrandingStorage({
+          uploadId: context.uploadId,
+          field: kind,
+          storageId,
+        });
+        await updateBranding(
+          kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId },
+        );
+      },
+      cleanup: async ({ storageId }) => {
+        await cleanupUpload({ storageId });
+      },
+    });
+  }
+
+  async function removeBrandingImage() {
+    if (kind === "icon") await removeIcon();
+    else await removeLogo();
+  }
 
   return (
     <ImageSettingRow
@@ -90,11 +82,15 @@ export function LogoUpload({
       }
       hasImage={hasImage}
       maxBytes={maxBytes}
-      uploading={uploading}
-      removing={removing}
       disabled={disabled}
-      onUpload={handleFiles}
-      onRemove={handleRemove}
+      onUpload={uploadBrandingImage}
+      onRemove={removeBrandingImage}
+      messages={{
+        uploaded: `${label} updated`,
+        uploadFailed: `Could not upload ${label.toLowerCase()}`,
+        removed: `${label} removed`,
+        removeFailed: `Could not remove ${label.toLowerCase()}`,
+      }}
       uploadAriaLabel={`Upload organisation ${label.toLowerCase()}`}
     />
   );

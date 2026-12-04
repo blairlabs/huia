@@ -21,7 +21,6 @@ import { ImageSettingRow } from "@/components/settings/image-setting-row";
 import { currentUserQuery } from "@/lib/convex-queries";
 import { resizeImage } from "@/lib/resize-image";
 import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
-import { useImageSlot } from "@/hooks/use-image-slot";
 
 const AVATAR_SOURCE_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -39,41 +38,30 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
   const cleanupUpload = useMutation(api.users.cleanupAvatarUpload);
   const displayName = user.name ?? user.email;
 
-  const { uploading, removing, handleFiles, handleRemove } = useImageSlot({
-    upload: async (file) => {
-      const resized = await resizeImage(file);
-      const extension = resized.type === "image/png" ? "png" : "webp";
+  async function uploadProfilePhoto(file: File) {
+    const resized = await resizeImage(file);
+    const extension = resized.type === "image/png" ? "png" : "webp";
 
-      const uploadFile = new File([resized], `avatar.${extension}`, {
-        type: resized.type,
-        lastModified: Date.now(),
-      });
+    const uploadFile = new File([resized], `avatar.${extension}`, {
+      type: resized.type,
+      lastModified: Date.now(),
+    });
 
-      await uploadFileWithWorkflow(uploadFile, {
-        prepare: async () => {
-          const upload = await generateUploadUrl();
+    await uploadFileWithWorkflow(uploadFile, {
+      prepare: async () => {
+        const upload = await generateUploadUrl();
 
-          return { uploadUrl: upload.uploadUrl, context: upload };
-        },
-        commit: async ({ storageId, context }) => {
-          await registerAvatarStorage({ uploadId: context.uploadId, storageId });
-          await setAvatar({ uploadId: context.uploadId, storageId });
-        },
-        cleanup: async ({ storageId }) => {
-          await cleanupUpload({ storageId });
-        },
-      });
-    },
-    remove: async () => {
-      await removeAvatar();
-    },
-    messages: {
-      uploaded: "Photo updated",
-      uploadFailed: "Could not upload your photo",
-      removed: "Photo removed",
-      removeFailed: "Could not remove your photo",
-    },
-  });
+        return { uploadUrl: upload.uploadUrl, context: upload };
+      },
+      commit: async ({ storageId, context }) => {
+        await registerAvatarStorage({ uploadId: context.uploadId, storageId });
+        await setAvatar({ uploadId: context.uploadId, storageId });
+      },
+      cleanup: async ({ storageId }) => {
+        await cleanupUpload({ storageId });
+      },
+    });
+  }
 
   return (
     <ImageSettingRow
@@ -88,10 +76,16 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
       }
       hasImage={Boolean(user.profilePictureUrl)}
       maxBytes={AVATAR_SOURCE_MAX_BYTES}
-      uploading={uploading}
-      removing={removing}
-      onUpload={handleFiles}
-      onRemove={handleRemove}
+      onUpload={uploadProfilePhoto}
+      onRemove={async () => {
+        await removeAvatar();
+      }}
+      messages={{
+        uploaded: "Photo updated",
+        uploadFailed: "Could not upload your photo",
+        removed: "Photo removed",
+        removeFailed: "Could not remove your photo",
+      }}
       uploadAriaLabel="Upload profile photo"
     />
   );

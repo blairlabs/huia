@@ -76,7 +76,6 @@ import {
   waitlistConfirmationTextSchema,
 } from "@/shared/events";
 import { schemaValidator } from "@/lib/schema-validator";
-import { useImageSlot } from "@/hooks/use-image-slot";
 
 const MIN_TICKET_PRICE = centsToPrice(MIN_CHARGE_CENTS);
 
@@ -101,49 +100,38 @@ function EventImageUpload({
   const removeImage = useMutation(api.events.images.removeImage);
   const hasImage = Boolean(currentPreview);
 
-  const { uploading, removing, handleFiles, handleRemove } = useImageSlot({
-    upload: async (file) => {
-      const encoded = await resizeEventImage(file);
+  async function uploadEventImage(file: File) {
+    const encoded = await resizeEventImage(file);
 
-      const widths =
-        encoded.kind === "responsive" ? encoded.variants.map(({ width }) => width) : null;
+    const widths =
+      encoded.kind === "responsive" ? encoded.variants.map(({ width }) => width) : null;
 
-      const files =
-        encoded.kind === "responsive" ? encoded.variants.map(({ blob }) => blob) : [encoded.file];
+    const files =
+      encoded.kind === "responsive" ? encoded.variants.map(({ blob }) => blob) : [encoded.file];
 
-      const { uploadId, uploadUrls } = await generateUploadUrl({ eventId, widths });
+    const { uploadId, uploadUrls } = await generateUploadUrl({ eventId, widths });
 
-      try {
-        for (const [index, blob] of files.entries()) {
-          const uploadUrl = uploadUrls[index];
+    try {
+      for (const [index, blob] of files.entries()) {
+        const uploadUrl = uploadUrls[index];
 
-          if (!uploadUrl) throw new Error("Missing Event image upload URL");
+        if (!uploadUrl) throw new Error("Missing Event image upload URL");
 
-          const storageId = await postToUploadUrl(blob, uploadUrl);
-          await registerImageStorage({ eventId, uploadId, storageId });
-        }
-
-        await setImage({ eventId, uploadId });
-      } catch (error) {
-        try {
-          await cleanupImageUpload({ eventId, uploadId });
-        } catch (cleanupError) {
-          console.error("Event image upload cleanup failed", { eventId, uploadId, cleanupError });
-        }
-
-        throw error;
+        const storageId = await postToUploadUrl(blob, uploadUrl);
+        await registerImageStorage({ eventId, uploadId, storageId });
       }
-    },
-    remove: async () => {
-      await removeImage({ eventId });
-    },
-    messages: {
-      uploaded: "Event image updated",
-      uploadFailed: "Could not upload event image",
-      removed: "Event image removed",
-      removeFailed: "Could not remove event image",
-    },
-  });
+
+      await setImage({ eventId, uploadId });
+    } catch (error) {
+      try {
+        await cleanupImageUpload({ eventId, uploadId });
+      } catch (cleanupError) {
+        console.error("Event image upload cleanup failed", { eventId, uploadId, cleanupError });
+      }
+
+      throw error;
+    }
+  }
 
   return (
     <ImageSettingRow
@@ -157,10 +145,16 @@ function EventImageUpload({
       }
       hasImage={hasImage}
       maxBytes={EVENT_IMAGE_MAX_BYTES}
-      uploading={uploading}
-      removing={removing}
-      onUpload={handleFiles}
-      onRemove={handleRemove}
+      onUpload={uploadEventImage}
+      onRemove={async () => {
+        await removeImage({ eventId });
+      }}
+      messages={{
+        uploaded: "Event image updated",
+        uploadFailed: "Could not upload event image",
+        removed: "Event image removed",
+        removeFailed: "Could not remove event image",
+      }}
       uploadAriaLabel="Upload event image"
     />
   );

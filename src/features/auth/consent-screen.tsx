@@ -114,9 +114,9 @@ function ConsentHeader({
   summary: string;
 }) {
   return (
-    <Stack gap={4} className="items-center text-center">
+    <Stack gap={4} className="items-center text-center wrap-anywhere">
       <ConsentMarks appName={appName} orgIconUrl={orgIconUrl} />
-      <Stack gap={1}>
+      <Stack gap={1} className="w-full">
         <Text variant="heading" as="h1" className="font-normal text-balance">
           <span className="font-semibold">{appName}</span> wants to access {targetName}
         </Text>
@@ -180,7 +180,7 @@ function ConsentPermissions({
   if (scopes.length === 0 && !isMember) return null;
 
   return (
-    <Stack gap={3} className="rounded-xl bg-muted/60 px-4 py-3.5 text-sm">
+    <Stack gap={3} className="rounded-xl bg-muted/60 px-4 py-3.5 text-sm wrap-anywhere">
       {scopes.length > 0 ? (
         <ul className="flex flex-col gap-2.5">
           {scopes.map((scope) => (
@@ -221,7 +221,7 @@ function ConsentTrustFootnote({
   redirectHost: string | null;
 }) {
   return (
-    <Stack gap={2} className="items-center text-center">
+    <Stack gap={2} className="items-center text-center wrap-anywhere">
       <Row gap={2} className="flex-wrap justify-center">
         {verifiedHost ? (
           <Badge variant="secondary">{verifiedHost}</Badge>

@@ -1,6 +1,6 @@
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
-import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
+import { closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, horizontalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ImagePlusIcon, XIcon } from "lucide-react";
@@ -9,7 +9,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
 import { UploadButton } from "@/components/ui/upload";
 import { Row, Stack } from "@/components/layout";
-import { useSortableSensors } from "@/hooks/use-sortable-sensors";
+import { SortableRoot } from "@/components/sortable-root";
 import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -106,8 +106,6 @@ export function SponsorLogos({
     },
   );
 
-  const sensors = useSortableSensors();
-
   async function handleFiles(files: File[]) {
     try {
       const results = await uploadFilesSequentially(files, {
@@ -173,7 +171,7 @@ export function SponsorLogos({
       {templateSaved ? null : (
         <Text variant="muted">Save the template before adding sponsor logos.</Text>
       )}
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      <SortableRoot collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext
           items={logos.map((logo) => logo.storageId)}
           strategy={horizontalListSortingStrategy}
@@ -200,7 +198,7 @@ export function SponsorLogos({
             </UploadButton>
           </Row>
         </SortableContext>
-      </DndContext>
+      </SortableRoot>
     </Stack>
   );
 }

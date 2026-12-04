@@ -2,30 +2,66 @@
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { ChevronRightIcon } from "lucide-react";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 export const MenuCreateHandle: typeof MenuPrimitive.createHandle = MenuPrimitive.createHandle;
 
-export const Menu: typeof MenuPrimitive.Root = MenuPrimitive.Root;
+const AnchoredMenuMotionContext = createContext(false);
 
-export function useAnchoredMenuMotion() {
-  const [pointerOpened, setPointerOpened] = useState(false);
+type MenuMotionState = {
+  controlledOpen: boolean | undefined;
+  animate: boolean;
+  request?: { open: boolean; animate: boolean };
+};
 
-  function onOpenChange(open: boolean, details: MenuPrimitive.Root.ChangeEventDetails) {
+export function Menu<Payload>({
+  motion = false,
+  open: controlledOpen,
+  onOpenChange,
+  ...props
+}: MenuPrimitive.Root.Props<Payload> & { motion?: boolean }): React.ReactElement {
+  const [menuMotion, setMenuMotion] = useState<MenuMotionState>({ controlledOpen, animate: false });
+
+  if (motion && (menuMotion.request || menuMotion.controlledOpen !== controlledOpen)) {
+    const acceptedRequest =
+      menuMotion.request?.open === controlledOpen ? menuMotion.request : undefined;
+
+    const programmaticOpen = controlledOpen === true && menuMotion.controlledOpen !== true;
+
+    setMenuMotion({
+      controlledOpen,
+      animate: acceptedRequest?.animate ?? (!programmaticOpen && menuMotion.animate),
+    });
+  }
+
+  function handleOpenChange(open: boolean, details: MenuPrimitive.Root.ChangeEventDetails) {
+    onOpenChange?.(open, details);
+
     const { event, reason } = details;
 
-    if (open) {
-      setPointerOpened(
-        reason === "trigger-press" && event instanceof MouseEvent && event.detail > 0,
-      );
-    } else if (reason === "item-press") {
-      setPointerOpened(false);
+    if (details.isCanceled || (!open && reason !== "item-press")) return;
+
+    const animate =
+      open && reason === "trigger-press" && event instanceof MouseEvent && event.detail > 0;
+
+    if (controlledOpen === undefined) {
+      setMenuMotion({ controlledOpen, animate });
+    } else {
+      setMenuMotion({ controlledOpen, animate: menuMotion.animate, request: { open, animate } });
     }
   }
 
-  return { onOpenChange, popupMotionClassName: pointerOpened ? "anchored-menu-motion" : undefined };
+  return (
+    <AnchoredMenuMotionContext value={motion && menuMotion.animate}>
+      <MenuPrimitive.Root
+        {...props}
+        open={controlledOpen}
+        onOpenChange={motion ? handleOpenChange : onOpenChange}
+      />
+    </AnchoredMenuMotionContext>
+  );
 }
 
 export const MenuPortal: typeof MenuPrimitive.Portal = MenuPrimitive.Portal;
@@ -60,6 +96,8 @@ export function MenuPopup({
   anchor?: MenuPrimitive.Positioner.Props["anchor"];
   portalProps?: MenuPrimitive.Portal.Props;
 }): React.ReactElement {
+  const animateFromTrigger = useContext(AnchoredMenuMotionContext);
+
   return (
     <MenuPortal {...portalProps}>
       <MenuPrimitive.Positioner
@@ -74,6 +112,7 @@ export function MenuPopup({
         <MenuPrimitive.Popup
           className={cn(
             "relative flex min-w-32 origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-lg/5 outline-none before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] focus:outline-none dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+            animateFromTrigger && "anchored-menu-motion",
             className,
           )}
           data-slot="menu-popup"
@@ -282,7 +321,11 @@ export function MenuShortcut({
 }
 
 export function MenuSub(props: MenuPrimitive.SubmenuRoot.Props): React.ReactElement {
-  return <MenuPrimitive.SubmenuRoot data-slot="menu-sub" {...props} />;
+  return (
+    <AnchoredMenuMotionContext value={false}>
+      <MenuPrimitive.SubmenuRoot data-slot="menu-sub" {...props} />
+    </AnchoredMenuMotionContext>
+  );
 }
 
 export function MenuSubTrigger({

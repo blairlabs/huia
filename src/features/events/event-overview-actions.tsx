@@ -11,9 +11,7 @@ import {
   MenuLinkItem,
   MenuPopup,
   MenuTrigger,
-  useAnchoredMenuMotion,
 } from "@/components/ui/menu";
-import { cn } from "@/lib/utils";
 import { eventPreviewUrl } from "@/lib/event-urls";
 import { DuplicateEventDialog } from "@/features/events/duplicate-event-dialog";
 import { PublishEventDialog } from "@/features/events/publish-event-dialog";
@@ -22,7 +20,6 @@ import { deriveEventLifecycle } from "@/shared/event-status";
 
 function EventActionsMenu({ event }: { event: EventDoc }) {
   const [duplicating, setDuplicating] = useState(false);
-  const { onOpenChange, popupMotionClassName } = useAnchoredMenuMotion();
 
   const previewUrl =
     deriveEventLifecycle(event.status).previewLinkAvailable && event.previewToken
@@ -31,7 +28,7 @@ function EventActionsMenu({ event }: { event: EventDoc }) {
 
   return (
     <>
-      <Menu onOpenChange={onOpenChange}>
+      <Menu motion>
         <MenuTrigger
           render={
             <Button variant="ghost" size="icon-sm" title="Actions" aria-label="Actions">
@@ -39,7 +36,7 @@ function EventActionsMenu({ event }: { event: EventDoc }) {
             </Button>
           }
         />
-        <MenuPopup align="end" className={cn("w-48", popupMotionClassName)}>
+        <MenuPopup align="end" className="w-48">
           <MenuGroup>
             <MenuGroupLabel>Actions</MenuGroupLabel>
             {previewUrl ? (

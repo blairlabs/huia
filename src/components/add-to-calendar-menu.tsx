@@ -2,7 +2,14 @@ import { useSyncExternalStore } from "react";
 import { CalendarPlusIcon, ChevronDownIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Menu, MenuItem, MenuLinkItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import {
+  Menu,
+  MenuItem,
+  MenuLinkItem,
+  MenuPopup,
+  MenuTrigger,
+  useAnchoredMenuMotion,
+} from "@/components/ui/menu";
 import { downloadBlob } from "@/lib/download";
 import { eventCalendarLinks } from "@/shared/event-calendar-links";
 import {
@@ -131,15 +138,17 @@ export function AddToCalendarMenu({
   variant?: "default" | "outline" | "row";
   className?: string;
 }) {
+  const { onOpenChange, popupMotionClassName } = useAnchoredMenuMotion();
+
   if (props.event.startDate == null) return null;
 
   return (
-    <Menu>
+    <Menu onOpenChange={onOpenChange}>
       <AddToCalendarTrigger variant={variant} className={className} />
       <MenuPopup
         align="start"
         alignOffset={variant === "row" ? rowLabelAlignOffset : 0}
-        className="min-w-(--anchor-width)"
+        className={cn("min-w-(--anchor-width)", popupMotionClassName)}
       >
         <AddToCalendarItems {...props} />
       </MenuPopup>

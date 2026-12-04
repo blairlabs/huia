@@ -15,6 +15,29 @@
   animation: delayed-reveal 200ms var(--ease-out) 250ms both;
 }
 
+@utility anchored-menu-motion {
+  &:not([data-instant]) {
+    transition: opacity 80ms var(--ease-out);
+
+    &:is([data-starting-style], [data-ending-style]) {
+      opacity: 0.85;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition-property: opacity, scale;
+      transition-duration: 150ms;
+
+      &[data-closed] {
+        transition-duration: 100ms;
+      }
+
+      &:is([data-starting-style], [data-ending-style]) {
+        scale: 0.97;
+      }
+    }
+  }
+}
+
 @keyframes shell-enter {
   from {
     opacity: 0;

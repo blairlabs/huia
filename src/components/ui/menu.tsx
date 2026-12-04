@@ -2,12 +2,31 @@
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { ChevronRightIcon } from "lucide-react";
+import { useState } from "react";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 export const MenuCreateHandle: typeof MenuPrimitive.createHandle = MenuPrimitive.createHandle;
 
 export const Menu: typeof MenuPrimitive.Root = MenuPrimitive.Root;
+
+export function useAnchoredMenuMotion() {
+  const [pointerOpened, setPointerOpened] = useState(false);
+
+  function onOpenChange(open: boolean, details: MenuPrimitive.Root.ChangeEventDetails) {
+    const { event, reason } = details;
+
+    if (open) {
+      setPointerOpened(
+        reason === "trigger-press" && event instanceof MouseEvent && event.detail > 0,
+      );
+    } else if (reason === "item-press") {
+      setPointerOpened(false);
+    }
+  }
+
+  return { onOpenChange, popupMotionClassName: pointerOpened ? "anchored-menu-motion" : undefined };
+}
 
 export const MenuPortal: typeof MenuPrimitive.Portal = MenuPrimitive.Portal;
 

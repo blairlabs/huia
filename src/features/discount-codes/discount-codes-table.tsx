@@ -76,7 +76,7 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
             required
             autoFocus
             autoCapitalize="characters"
-            description={`At least ${DISCOUNT_CODE_MIN_LENGTH} characters`}
+            description={`At least ${DISCOUNT_CODE_MIN_LENGTH} characters: letters, digits, - or _`}
             endAddon={
               <Tooltip>
                 <TooltipTrigger

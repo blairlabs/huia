@@ -28,6 +28,12 @@ describe("discountCodeFormSchema", () => {
     ]);
   });
 
+  it("rejects a code with characters outside letters, numbers, - and _", () => {
+    expect(issuesFor({ code: "summer sale" })).toEqual([
+      { path: ["code"], message: "Code can only use letters, numbers, - and _" },
+    ]);
+  });
+
   it("accepts a generated code", () => {
     expect(issuesFor({ code: generateDiscountCode() })).toEqual([]);
   });
@@ -48,13 +54,13 @@ describe("discountCodeFormSchema", () => {
     expect(
       discountCodeFormSchema(TICKET_PRICE_CENTS).parse({
         ...formStateForCode(),
-        code: " summer sale ",
+        code: " summer_sale ",
         type: "amount",
         value: "5.00",
         maxUses: "3",
       }),
     ).toEqual({
-      code: "SUMMER SALE",
+      code: "SUMMER_SALE",
       type: "amount",
       value: 500,
       maxUses: 3,

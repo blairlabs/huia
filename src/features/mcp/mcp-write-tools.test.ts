@@ -3,6 +3,7 @@ import { z } from "zod";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
 import { APP_URL } from "@/convex/test/mcpOAuth";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
+import { DISCOUNT_CODE_PATTERN } from "@/shared/discount-codes";
 import { plainTextToRichText, richTextToPlainText } from "@/shared/rich-text-plain-text";
 
 const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
@@ -313,6 +314,13 @@ describe("MCP write tools", () => {
         expect(tool?.annotations, `wrong annotations on ${name}`).toEqual(expectedAnnotations);
         expect(tool?.outputSchema, `missing outputSchema on ${name}`).toBeDefined();
       }
+
+      expect(
+        z
+          .object({ properties: z.object({ code: z.object({ pattern: z.string() }) }) })
+          .parse(adminManageByName.get("create_discount_code")?.inputSchema).properties.code
+          .pattern,
+      ).toBe(DISCOUNT_CODE_PATTERN.source);
 
       const helperReadNames = (await helperRead.client.listTools()).tools
         .map((tool) => tool.name)
@@ -1528,6 +1536,69 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toContain("at least 8 characters");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "create_discount_code",
+            arguments: {
+              eventId: seeded.openEventId,
+              code: "mcp space code",
+              type: "percent",
+              value: 10,
+            },
+          }),
+        ),
+      ).toContain("Code can only use letters, numbers, - and _");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "create_discount_code",
+            arguments: {
+              eventId: seeded.openEventId,
+              code: "FREE_ENTRY",
+              type: "free",
+              value: 5,
+            },
+          }),
+        ),
+      ).toContain("Free tickets don't take a value; omit it or pass 0");
+
+      const freeCode = z
+        .object({ code: z.string(), type: z.literal("free"), value: z.number() })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "create_discount_code",
+              arguments: {
+                eventId: seeded.openEventId,
+                code: "FREE_ENTRY",
+                type: "free",
+                maxUses: 5,
+              },
+            }),
+          ),
+        );
+
+      expect(freeCode.code).toBe("FREE_ENTRY");
+      expect(freeCode.value).toBe(0);
+
+      const trimmedCode = z.object({ code: z.string() }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "create_discount_code",
+            arguments: {
+              eventId: seeded.openEventId,
+              code: " SAVE_2026 ",
+              type: "percent",
+              value: 10,
+            },
+          }),
+        ),
+      );
+
+      expect(trimmedCode.code).toBe("SAVE_2026");
 
       const updatedCode = z.object({ value: z.number(), maxUses: z.null() }).parse(
         assertStructuredAndJsonText(

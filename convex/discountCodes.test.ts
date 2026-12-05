@@ -630,3 +630,79 @@ test("an admin cannot save a code shorter than the minimum length", async () => 
     asAdmin.mutation(api.discountCodes.update, { discountCodeId: codeId, code: "SAVE10" }),
   ).rejects.toThrow("Code must be at least 8 characters");
 });
+
+test("an admin cannot save a code with characters outside letters, numbers, - and _", async () => {
+  const { event, asAdmin } = await setUpEventWithAdmin();
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.create, {
+      eventId: event._id,
+      code: "mcp space code",
+      type: "percent",
+      value: 20,
+      active: true,
+    }),
+  ).rejects.toThrow("Code can only use letters, numbers, - and _");
+
+  const codeId = await asAdmin.mutation(api.discountCodes.create, {
+    eventId: event._id,
+    code: "SUMMER-SALE_25",
+    type: "percent",
+    value: 20,
+    active: true,
+  });
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.update, { discountCodeId: codeId, code: "SUMMER SALE" }),
+  ).rejects.toThrow("Code can only use letters, numbers, - and _");
+});
+
+test("an admin cannot save a value on a free discount code", async () => {
+  const { t, event, asAdmin } = await setUpEventWithAdmin();
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.create, {
+      eventId: event._id,
+      code: "FREE_TICKET",
+      type: "free",
+      value: 5,
+      active: true,
+    }),
+  ).rejects.toThrow("Free tickets don't take a value; omit it or pass 0");
+
+  const code = await t.run(
+    async (ctx) => await insertDiscountCode(ctx, { event, code: "FREE_TICKET", type: "free" }),
+  );
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.update, { discountCodeId: code._id, value: 5 }),
+  ).rejects.toThrow("Free tickets don't take a value; omit it or pass 0");
+});
+
+test("a free discount code saves with value 0, including an amount code changing to free without a value", async () => {
+  const { t, event, asAdmin } = await setUpEventWithAdmin();
+
+  const freeId = await asAdmin.mutation(api.discountCodes.create, {
+    eventId: event._id,
+    code: "FREE_TICKET",
+    type: "free",
+    value: 0,
+    active: true,
+  });
+
+  const amount = await t.run(
+    async (ctx) =>
+      await insertDiscountCode(ctx, { event, code: "SAVE_MONEY", type: "amount", value: 500 }),
+  );
+
+  await asAdmin.mutation(api.discountCodes.update, { discountCodeId: amount._id, type: "free" });
+
+  const stored = await t.run(async (ctx) => ({
+    free: await ctx.db.get("discountCodes", freeId),
+    changed: await ctx.db.get("discountCodes", amount._id),
+  }));
+
+  expect(stored.free?.value).toBe(0);
+  expect(stored.changed?.type).toBe("free");
+  expect(stored.changed?.value).toBe(0);
+});

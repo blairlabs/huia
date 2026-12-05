@@ -213,7 +213,7 @@ export const create = zMemberMutation({
       eventId: args.eventId,
       code: args.code,
       type: args.type,
-      value: args.type === "free" ? 0 : args.value,
+      value: args.value,
       maxUses: args.maxUses,
       validFrom: args.validFrom,
       validUntil: args.validUntil,
@@ -235,7 +235,7 @@ export const update = zMemberMutation({
     const event = await requireEventEditable(ctx, codeDoc.eventId);
 
     const nextType = rest.type ?? codeDoc.type;
-    const nextValue = rest.value ?? codeDoc.value;
+    const nextValue = nextType === "free" ? (rest.value ?? 0) : (rest.value ?? codeDoc.value);
     const nextValidFrom = validFrom === undefined ? codeDoc.validFrom : (validFrom ?? undefined);
 
     const nextValidUntil =
@@ -265,6 +265,8 @@ export const update = zMemberMutation({
 
     if (rest.value !== undefined) patch.value = rest.value;
 
+    if (nextType === "free" && rest.value === undefined) patch.value = 0;
+
     if (rest.active !== undefined) patch.active = rest.active;
 
     if (maxUses !== undefined) patch.maxUses = maxUses ?? undefined;
@@ -272,8 +274,6 @@ export const update = zMemberMutation({
     if (validFrom !== undefined) patch.validFrom = validFrom ?? undefined;
 
     if (validUntil !== undefined) patch.validUntil = validUntil ?? undefined;
-
-    if (nextType === "free") patch.value = 0;
 
     await ctx.db.patch("discountCodes", discountCodeId, patch);
 

@@ -8,9 +8,13 @@ import { auditViaValidator, type auditTargetValidator } from "@/convex/tables/au
 
 import type { auditFilterKind } from "@/shared/audit-log";
 import { findCheckInSession, isMultiSessionEvent } from "@/shared/check-in-sessions";
+import { answerHasValue, isSelectAnswer } from "@/shared/participant-answers";
 import { membershipRoleValidator } from "@/shared/permissions";
+import { isPhoneAnswer } from "@/shared/phone";
 
 type AuditTarget = Infer<typeof auditTargetValidator>;
+
+type AuditChange = AuditTarget["changes"][number];
 
 type AuditFields = {
   [Table in TableNames]?: Readonly<Partial<Record<keyof Doc<Table>, string>>>;
@@ -268,6 +272,54 @@ function formatActiveSessionAudit(
   if (!parsed.success) return sessionId.slice(0, 300);
 
   return (findCheckInSession(parsed.data, sessionId)?.name ?? sessionId).slice(0, 300);
+}
+
+type ParticipantAnswers = Doc<"registrations">["fieldValues"];
+
+function participantAnswerAuditKey(value: ParticipantAnswers[string]["value"] | undefined) {
+  if (!answerHasValue(value)) return null;
+
+  if (isSelectAnswer(value)) return value.optionId;
+
+  if (isPhoneAnswer(value)) return value.e164;
+
+  return JSON.stringify(value);
+}
+
+function diffParticipantAnswersAudit(
+  before: ParticipantAnswers,
+  after: ParticipantAnswers,
+): AuditChange[] {
+  const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .map((fieldId) => ({
+      fieldId,
+      label: (after[fieldId] ?? before[fieldId])?.labelSnapshot ?? fieldId,
+    }))
+    .toSorted((a, b) => a.label.localeCompare(b.label) || a.fieldId.localeCompare(b.fieldId));
+
+  const usedNames = new Set<string>();
+  const changes: AuditChange[] = [];
+
+  for (const { fieldId, label } of fields) {
+    let field = `Answer: ${label}`;
+
+    for (let occurrence = 2; usedNames.has(field); occurrence += 1) {
+      field = `Answer: ${label} (${occurrence})`;
+    }
+
+    usedNames.add(field);
+
+    const beforeKey = participantAnswerAuditKey(before[fieldId]?.value);
+    const afterKey = participantAnswerAuditKey(after[fieldId]?.value);
+
+    if (beforeKey === afterKey) continue;
+
+    if (beforeKey === null) changes.push({ field, after: "Set" });
+    else if (afterKey === null) changes.push({ field, before: "Set" });
+    else changes.push({ field, before: "Set", after: "Changed" });
+  }
+
+  return changes;
 }
 
 function ticketCheckInSessionKeys(value: Value | undefined): Set<string> {
@@ -585,6 +637,24 @@ export function captureMemberAudit(
                 after: isIn ? "checked-in" : "not-checked-in",
               });
             }
+          }
+
+          continue;
+        }
+
+        if (
+          field === "fieldValues" &&
+          oldDoc &&
+          newDoc &&
+          "fieldValues" in oldDoc &&
+          "fieldValues" in newDoc
+        ) {
+          for (const change of diffParticipantAnswersAudit(
+            oldDoc.fieldValues,
+            newDoc.fieldValues,
+          )) {
+            changed = true;
+            changes.set(change.field, change);
           }
 
           continue;

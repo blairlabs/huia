@@ -37,6 +37,7 @@ import {
 import { asId } from "@/lib/ids";
 import { EVENT_STATUSES, PUBLIC_EVENT_STATUSES } from "@/shared/event-status";
 import { CURRENCY_CODE } from "@/shared/money";
+import { disputeStatusSchema } from "@/shared/payment-disputes";
 import { paymentFilterSchema } from "@/shared/payments";
 import { hasPermission, type Permission } from "@/shared/permissions";
 import {
@@ -404,6 +405,49 @@ const listCheckoutsTool = defineMcpTool({
   },
 });
 
+const disputedTicketOutputSchema = z.object({
+  checkoutId: z.string(),
+  registrationId: z.string().nullable(),
+  ticketId: z.string().nullable(),
+  attendeeName: z.string(),
+  attendeeEmail: z.string(),
+  amountCents: z.number(),
+  currency: z.string(),
+  ticketRestriction: z.enum(["suspended", "void"]).nullable(),
+  disputeStatus: disputeStatusSchema.nullable(),
+  stripeDisputeId: z.string().nullable(),
+  canDecide: z.boolean(),
+  updatedAt: z.number(),
+});
+
+const listDisputedTicketsTool = defineMcpTool({
+  name: "list_disputed_tickets",
+  title: "List disputed tickets",
+  description:
+    "List disputed Checkouts and their Tickets for an Event with cursor pagination, including whether each Suspended Ticket can now be restored or voided with decide_disputed_ticket.",
+  scope: "read",
+  permission: "participants:read",
+  annotations: READ_TOOL_ANNOTATIONS,
+  inputSchema: z.object({
+    eventId: z.string().min(1).describe("The Event id."),
+    order: emptyStringAsUndefined(
+      sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
+    ),
+    ...mcpPaginationInputFields,
+  }),
+  outputSchema: paginatedOutputSchema(disputedTicketOutputSchema),
+  fallbackError: "Event not found",
+  handler: async ({ eventId, order, limit, cursor }, { convex }) => {
+    const page = await convex.query(api.checkouts.disputes.listPage, {
+      eventId: asId<"events">(eventId),
+      order,
+      paginationOpts: { numItems: limit, cursor: cursor ?? null },
+    });
+
+    return mcpToolSuccess(toPaginatedOutput(page));
+  },
+});
+
 const getEventRevenueTool = defineMcpTool({
   name: "get_event_revenue",
   title: "Get event revenue",
@@ -701,6 +745,7 @@ export function buildReadMcpTools(caller: McpCallerContext): AnyMcpToolDefinitio
     searchRegistrationsTool,
     listWaitlistTool,
     listCheckoutsTool,
+    listDisputedTicketsTool,
     getEventRevenueTool,
     getEventAnalyticsTool,
     listParticipantFieldsTool,

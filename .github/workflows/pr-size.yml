@@ -1,12 +1,11 @@
 name: PR size
 
 on:
-  # zizmor: ignore[dangerous-triggers] Only reads the file list through the API and sets a label; no PR code is checked out or run.
+  # zizmor: ignore[dangerous-triggers] API-only labeler; see CONTRIBUTING.md for the scoped Actions policy.
   pull_request_target:
     types: [opened, reopened, synchronize]
 
-permissions:
-  pull-requests: write
+permissions: {}
 
 concurrency:
   group: pr-size-${{ github.event.pull_request.number }}
@@ -14,6 +13,8 @@ concurrency:
 
 jobs:
   label:
+    permissions:
+      pull-requests: write
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     timeout-minutes: 5
     steps:

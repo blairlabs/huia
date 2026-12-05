@@ -1,7 +1,7 @@
 name: PR size
 
 on:
-  # zizmor: ignore[dangerous-triggers] API-only labeler; see CONTRIBUTING.md for the scoped Actions policy.
+  # zizmor: ignore[dangerous-triggers] Only reads the file list through the API and sets a label; no PR code is checked out or run.
   pull_request_target:
     types: [opened, reopened, synchronize]
 

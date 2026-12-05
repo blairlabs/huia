@@ -73,7 +73,7 @@ export function SaveStatus() {
   const status = saveStatusKind(state);
 
   return (
-    <span className="grid">
+    <span className="grid w-fit sm:justify-items-end">
       {SAVE_STATUS_KINDS.map((kind) => (
         <span key={kind} aria-hidden="true" className="invisible col-start-1 row-start-1">
           <SaveStatusLine status={kind} />

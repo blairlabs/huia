@@ -4,6 +4,7 @@ import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
 import { ConvexError } from "convex/values";
 import { z } from "zod";
 import type { ClientMetadataResult } from "@/convex/lib/oauthClientMetadata";
+import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
 import { fetchProtectedHttpsResource } from "@/convex/lib/protectedHttpsTransport";
 import {
   EMPTY_IMAGE_MESSAGE,
@@ -235,6 +236,7 @@ export async function fetchProtectedImage(options: {
     headers: [
       { name: "accept", value: IMAGE_ACCEPT_HEADER },
       { name: "accept-encoding", value: "identity" },
+      { name: "user-agent", value: OUTBOUND_USER_AGENT },
     ],
     maxBytes: options.maxBytes,
     timeoutMs: options.timeoutMs ?? IMAGE_FETCH_TIMEOUT_MS,

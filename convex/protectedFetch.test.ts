@@ -6,6 +6,7 @@ import {
   protectedHttpsFetch,
   RESPONSE_TOO_LARGE_ERROR_CODE,
 } from "@/convex/lib/protectedFetchNode";
+import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
 import { makePngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES } from "@/shared/limits";
 
@@ -322,6 +323,7 @@ test("fetchProtectedImage requests identity encoding and rejects non-identity Co
   });
 
   expect(seenHeaders[0]?.get("accept-encoding")).toBe("identity");
+  expect(seenHeaders[0]?.get("user-agent")).toBe(OUTBOUND_USER_AGENT);
   expect(identityImage.contentType).toBe("image/png");
 
   const gzipped = trackingStream([TINY_PNG]);

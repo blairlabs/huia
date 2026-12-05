@@ -54,9 +54,9 @@ Three optional https URLs on the Organisation: event terms, privacy policy, and 
 The Organisation's IANA time zone. It decides when "today" begins for the public Events list, how scheduled and sent times are shown, and which instant an Event's start and end times name in a calendar file. It does not change Event dates or times: those are the Organisation's local calendar days and wall-clock times.
 _Avoid_: Locale, region, timezone
 
-**Phone country**:
-The Organisation's country for phone numbers. A phone field starts on it, so a number typed the national way is read in the Organisation's country rather than the visitor's browser locale; the CSV import of Participants starts on it too, and can pick another for one import.
-_Avoid_: Dialling code, region, locale
+**Country**:
+The Organisation's country. A phone field starts on it, so a number typed the national way is read in the Organisation's country rather than the visitor's browser locale; the CSV import of Participants starts on it too, and can pick another for one import. Location search lists places in it first.
+_Avoid_: Phone country, dialling code, region, locale
 
 **Organisation page**:
 The page at `/` anyone can view without signing in: the Organisation's cover, icon, name, description, organisation links, policy links, and its public Events. It shows no Huia branding and no sign-in link.

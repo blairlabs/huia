@@ -9,7 +9,7 @@ export type McpCallerContext = {
     readonly id: Id<"organizations">;
     readonly name: string;
     readonly timeZone: string;
-    readonly phoneCountry: string;
+    readonly country: string;
     readonly currency: string;
   };
   readonly role: MembershipRole;

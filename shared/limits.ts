@@ -16,6 +16,10 @@ export const PLACE_QUERY_MAX_CHARS = 200;
 
 export const PLACE_RESULT_LIMIT = 6;
 
+export const PLACE_CANDIDATE_LIMIT = 10;
+
+export const PLACE_ALTERNATIVES_LIMIT = 3;
+
 export const PLACE_LABEL_MAX_CHARS = 200;
 
 export const EVENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;

@@ -20,7 +20,7 @@ import { richTextFieldSchema } from "@/components/rich-text/rich-text-content";
 import { LogoUpload } from "@/features/organization/logo-upload";
 import { AccentPreview } from "@/features/organization/accent-preview";
 import { supportedTimeZones } from "@/lib/format";
-import { phoneCountries, phoneCountryOrDefault } from "@/shared/phone";
+import { orgCountry, phoneCountries } from "@/shared/phone";
 import {
   POLICY_URL_FIELDS,
   POLICY_URL_LABELS,
@@ -64,10 +64,10 @@ function OrgSettingsPage({
 export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
   const update = useMutation(api.organizations.updateBranding);
   const updateTimeZone = useMutation(api.organizations.updateTimeZone);
-  const updatePhoneCountry = useMutation(api.organizations.updatePhoneCountry);
+  const updateCountry = useMutation(api.organizations.updateCountry);
   const zones = useMemo(() => supportedTimeZones(), []);
 
-  const phoneCountryOptions = useMemo(
+  const countryOptions = useMemo(
     () =>
       phoneCountries().map((country) => ({
         value: country.code,
@@ -83,7 +83,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
   return (
     <OrgSettingsPage
       title="General"
-      description="The organisation's name, how it introduces itself, how it tells time, and how it reads phone numbers."
+      description="The organisation's name, how it introduces itself, how it tells time, and its country."
       isAdmin={isAdmin}
     >
       <SettingsSection title="Details">
@@ -132,16 +132,16 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
         </SettingsGroup>
       </SettingsSection>
 
-      <SettingsSection title="Phone numbers">
+      <SettingsSection title="Country">
         <SettingsGroup>
-          <SettingsRow label="Phone country" htmlFor="phone-country" control="narrow">
+          <SettingsRow label="Country" htmlFor="org-country" control="narrow">
             <AutoSaveSelect
-              id="phone-country"
-              value={phoneCountryOrDefault(org.phoneCountry)}
-              options={phoneCountryOptions}
+              id="org-country"
+              value={orgCountry(org)}
+              options={countryOptions}
               disabled={!isAdmin}
-              errorLabel="Could not save the phone country"
-              onSave={(phoneCountry) => updatePhoneCountry({ phoneCountry })}
+              errorLabel="Could not save the country"
+              onSave={(country) => updateCountry({ country })}
             />
           </SettingsRow>
         </SettingsGroup>

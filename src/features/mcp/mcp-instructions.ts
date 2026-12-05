@@ -20,7 +20,7 @@ export function buildMcpServerInstructions(caller: McpCallerContext): string {
     "Live Organisation context:",
     `- Organisation: ${orgName}`,
     `- Time zone: ${caller.org.timeZone}`,
-    `- Phone country: ${caller.org.phoneCountry}`,
+    `- Country: ${caller.org.country}`,
     `- Currency: ${caller.org.currency} (all monetary amounts such as ticketPriceCents, amountCents, and paidCents are integer minor units in cents)`,
     `- Your role: ${roleLabel}. ${roleSummary}`,
     `- Granted scopes: ${caller.scopes.join(", ")}`,

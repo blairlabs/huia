@@ -7,7 +7,7 @@ import { api, internal } from "@/convex/_generated/api";
 import { hashVerificationCode, hashVerificationRequest } from "@/convex/lib/verificationCodes";
 import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
-import { FALLBACK_PHONE_COUNTRY } from "@/shared/phone";
+import { FALLBACK_COUNTRY } from "@/shared/phone";
 import type { MembershipRole } from "@/shared/permissions";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
 import type { RichTextContent } from "@/convex/lib/richText";
@@ -46,7 +46,7 @@ export async function insertOrganization(ctx: MutationCtx): Promise<Doc<"organiz
   const id = await ctx.db.insert("organizations", {
     name: "Test Organisation",
     timeZone: DEFAULT_TIME_ZONE,
-    phoneCountry: FALLBACK_PHONE_COUNTRY,
+    country: FALLBACK_COUNTRY,
     links: [],
     updatedAt: Date.now(),
   });

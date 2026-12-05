@@ -29,7 +29,7 @@ import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { personSchema } from "@/shared/person";
 import { slugify } from "@/convex/lib/slug";
 import { DEFAULT_TIME_ZONE, zonedWallClockToInstant } from "@/shared/time-zone";
-import { FALLBACK_PHONE_COUNTRY } from "@/shared/phone";
+import { FALLBACK_COUNTRY } from "@/shared/phone";
 import { createCheckInSessionId } from "@/shared/check-in-sessions";
 import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { NotificationEventType } from "@/shared/notification-events";
@@ -138,7 +138,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
     (await ctx.db.insert("organizations", {
       name: seedOrg.name,
       timeZone: DEFAULT_TIME_ZONE,
-      phoneCountry: FALLBACK_PHONE_COUNTRY,
+      country: FALLBACK_COUNTRY,
       links: [],
       updatedAt: Date.now(),
     }));

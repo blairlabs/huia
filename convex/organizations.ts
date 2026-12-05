@@ -5,7 +5,7 @@ import { components } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "@/convex/_generated/server";
 import { captureMemberAudit } from "@/convex/lib/auditLog";
-import { requireMemberContext } from "@/convex/lib/auth";
+import { getOrganization, requireMemberContext } from "@/convex/lib/auth";
 import { richTextContentSchema } from "@/convex/lib/richText";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 import { brandingField } from "@/convex/tables/uploads";
@@ -13,10 +13,10 @@ import { memberMutation, memberQuery, publicQuery, zMemberMutation } from "@/con
 import {
   POLICY_URL_FIELDS,
   organizationLinkSchema,
-  phoneCountrySchema,
+  countrySchema,
   publicDescriptionError,
   updateOrganizationArgs,
-  updatePhoneCountryArgs,
+  updateCountryArgs,
   updateTimeZoneArgs,
 } from "@/shared/organizations";
 import { validationError } from "@/convex/lib/zodMutations";
@@ -41,7 +41,7 @@ import {
 import { spotsRemaining } from "@/shared/seats";
 import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 import { eventSchedule } from "@/shared/event-schedule";
-import { phoneCountryOrDefault } from "@/shared/phone";
+import { orgCountry } from "@/shared/phone";
 import { timeZoneSchema, todayInTimeZone } from "@/shared/time-zone";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { eventImageUrl, publicEventImage } from "@/convex/lib/eventImages";
@@ -107,7 +107,7 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
     _id: org._id,
     name: org.name,
     timeZone: org.timeZone,
-    phoneCountry: phoneCountryOrDefault(org.phoneCountry),
+    country: orgCountry(org),
     accentColor: org.accentColor,
     publicDescription: org.publicDescription,
     termsUrl: org.termsUrl,
@@ -348,12 +348,33 @@ export const setAllowAiAssistants = memberMutation({
   },
 });
 
-export const updatePhoneCountry = zMemberMutation({
+export const updateCountry = zMemberMutation({
   permission: "org:manage",
-  audit: { action: "Changed organisation phone country", table: "organizations" },
-  args: updatePhoneCountryArgs,
-  handler: async (ctx, { phoneCountry }) => {
-    await ctx.db.patch("organizations", ctx.org._id, { phoneCountry, updatedAt: Date.now() });
+  audit: { action: "Changed organisation country", table: "organizations" },
+  args: updateCountryArgs,
+  handler: async (ctx, { country }) => {
+    await ctx.db.patch("organizations", ctx.org._id, {
+      country,
+      phoneCountry: undefined,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const backfillCountry = internalMutation({
+  args: {},
+  returns: v.number(),
+  handler: async (ctx) => {
+    const org = await getOrganization(ctx);
+
+    if (org?.phoneCountry === undefined) return 0;
+
+    await ctx.db.patch("organizations", org._id, {
+      country: org.country ?? org.phoneCountry,
+      phoneCountry: undefined,
+    });
+
+    return 1;
   },
 });
 
@@ -363,11 +384,11 @@ export const updateSettings = zMemberMutation({
   args: updateOrganizationArgs.omit({ iconStorageId: true, logoStorageId: true }).extend({
     publicDescription: richTextContentSchema.optional(),
     timeZone: timeZoneSchema.optional(),
-    phoneCountry: phoneCountrySchema.optional(),
+    country: countrySchema.optional(),
     links: z.array(organizationLinkSchema).max(ORGANIZATION_LINK_LIMIT).optional(),
   }),
   returns: z.null(),
-  handler: async (ctx, { publicDescription, timeZone, phoneCountry, links, ...rest }) => {
+  handler: async (ctx, { publicDescription, timeZone, country, links, ...rest }) => {
     const patch: Partial<Doc<"organizations">> = { updatedAt: Date.now() };
 
     if (rest.name !== undefined) patch.name = rest.name;
@@ -390,7 +411,10 @@ export const updateSettings = zMemberMutation({
 
     if (timeZone !== undefined) patch.timeZone = timeZone;
 
-    if (phoneCountry !== undefined) patch.phoneCountry = phoneCountry;
+    if (country !== undefined) {
+      patch.country = country;
+      patch.phoneCountry = undefined;
+    }
 
     if (links !== undefined) {
       const seenIds = new Set<string>();

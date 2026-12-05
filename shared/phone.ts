@@ -9,7 +9,7 @@ import {
 } from "libphonenumber-js";
 import { APP_LOCALE } from "@/shared/locale";
 
-export const FALLBACK_PHONE_COUNTRY = "NZ";
+export const FALLBACK_COUNTRY = "NZ";
 
 export type PhoneAnswerInput = { country: string; text: string };
 
@@ -52,8 +52,12 @@ export function isPhoneCountry(code: string): code is CountryCode {
   return isSupportedCountry(code);
 }
 
-export function phoneCountryOrDefault(code: string | undefined): string {
-  return code && isPhoneCountry(code) ? code : FALLBACK_PHONE_COUNTRY;
+export function countryOrDefault(code: string | undefined): string {
+  return code && isPhoneCountry(code) ? code : FALLBACK_COUNTRY;
+}
+
+export function orgCountry(org: { country?: string; phoneCountry?: string }): string {
+  return countryOrDefault(org.country ?? org.phoneCountry);
 }
 
 export function isPhoneAnswerInput(value: unknown): value is PhoneAnswerInput {

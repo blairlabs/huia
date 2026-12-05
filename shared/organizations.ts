@@ -55,15 +55,15 @@ export const updateOrganizationArgs = z.object({
 
 export const updateTimeZoneArgs = z.object({ timeZone: timeZoneSchema });
 
-export const phoneCountrySchema = z
+export const countrySchema = z
   .string()
   .trim()
   .transform((code, ctx) => {
     if (isPhoneCountry(code)) return code;
 
-    ctx.addIssue({ code: "custom", message: "Choose a supported phone country" });
+    ctx.addIssue({ code: "custom", message: "Choose a supported country" });
 
     return z.NEVER;
   });
 
-export const updatePhoneCountryArgs = z.object({ phoneCountry: phoneCountrySchema });
+export const updateCountryArgs = z.object({ country: countrySchema });

@@ -43,7 +43,7 @@ import type { ParticipantField } from "@/features/participants/participant-types
 import type { ParticipantAnswerInput } from "@/shared/participant-answers";
 import { PhoneCountryPicker } from "@/components/ui/phone-input";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
-import { useOrgPhoneCountry } from "@/hooks/use-org-phone-country";
+import { useOrgCountry } from "@/hooks/use-org-country";
 
 const IMPORT_BATCH_SIZE = 50;
 const ID_IMPORT_LIMIT = 500;
@@ -271,11 +271,11 @@ export function ImportParticipantsDialog({
 }) {
   const importBatch = useMutation(api.registrations.importBatch);
   const importByRegistrationId = useMutation(api.registrations.importByRegistrationId);
-  const orgPhoneCountry = useOrgPhoneCountry();
+  const orgCountry = useOrgCountry();
   const [mappings, setMappings] = useState<MappingState>({});
   const [sendConfirmationEmails, setSendConfirmationEmails] = useState(false);
   const [chosenPhoneCountry, setChosenPhoneCountry] = useState<string | null>(null);
-  const phoneCountry = chosenPhoneCountry ?? orgPhoneCountry;
+  const phoneCountry = chosenPhoneCountry ?? orgCountry;
 
   const activeFields = useMemo(() => fields.filter(isActiveParticipantField), [fields]);
 
@@ -430,7 +430,7 @@ function PhoneCountryRow({
   return (
     <div className="grid gap-2 border-t p-3 sm:grid-cols-[minmax(0,1fr)_minmax(14rem,1.25fr)] sm:items-center">
       <Label className="text-sm">
-        <span className="font-medium">Phone country</span>
+        <span className="font-medium">Country</span>
       </Label>
       <PhoneCountryPicker
         value={country}

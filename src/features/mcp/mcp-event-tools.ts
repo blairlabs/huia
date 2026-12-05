@@ -19,6 +19,7 @@ import {
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
+import { PLACE_ALTERNATIVES_LIMIT } from "@/shared/limits";
 import { plainTextToRichText } from "@/shared/rich-text-plain-text";
 
 const placeResultOutputSchema = z.object({
@@ -286,7 +287,7 @@ const setEventLocationTool = defineMcpTool({
         .min(0)
         .optional()
         .describe(
-          "Zero-based index of the geocoding result to select when using query (default 0).",
+          `Zero-based index into the returned list of up to ${PLACE_ALTERNATIVES_LIMIT} alternatives to select when using query (default 0).`,
         ),
     ),
     clear: emptyStringAsUndefined(
@@ -331,7 +332,10 @@ const setEventLocationTool = defineMcpTool({
         return mcpToolError("Provide either query or explicit latitude and longitude, not both.");
       }
 
-      const alternatives = await convex.action(api.geocoding.search, { query });
+      const alternatives = (await convex.action(api.geocoding.search, { query })).slice(
+        0,
+        PLACE_ALTERNATIVES_LIMIT,
+      );
 
       if (alternatives.length === 0) {
         return mcpToolError(

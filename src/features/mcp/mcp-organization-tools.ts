@@ -30,7 +30,7 @@ const updateOrganizationTool = defineMcpTool({
   name: "update_organization",
   title: "Update organisation",
   description:
-    "Update the Organisation's name, plain-text public description, Time zone, Phone country, accent colour, Policy links (terms, privacy, refund), or ordered Organisation links. Pass null to clear publicDescription or a Policy link; passing links replaces the existing list.",
+    "Update the Organisation's name, plain-text public description, Time zone, Country, accent colour, Policy links (terms, privacy, refund), or ordered Organisation links. Pass null to clear publicDescription or a Policy link; passing links replaces the existing list.",
   scope: "manage",
   permission: "org:manage",
   annotations: WRITE_DELETE_ANNOTATIONS,
@@ -40,8 +40,8 @@ const updateOrganizationTool = defineMcpTool({
       "Plain-text public description (blank lines separate paragraphs), or null to clear.",
     ),
     timeZone: optionalStringInput("IANA Time zone identifier, e.g. Pacific/Auckland."),
-    phoneCountry: optionalStringInput(
-      "ISO 3166-1 alpha-2 Phone country code for phone numbers, e.g. NZ.",
+    country: optionalStringInput(
+      "ISO 3166-1 alpha-2 Country code for phone numbers and place search, e.g. NZ.",
     ),
     accentColor: optionalStringInput("Accent colour in #rrggbb hex format."),
     termsUrl: nullableOptionalStringInput("Event terms https URL, or null to clear."),
@@ -62,7 +62,7 @@ const updateOrganizationTool = defineMcpTool({
       name,
       publicDescription,
       timeZone,
-      phoneCountry,
+      country,
       accentColor,
       termsUrl,
       privacyUrl,
@@ -79,7 +79,7 @@ const updateOrganizationTool = defineMcpTool({
       privacyUrl !== undefined ||
       refundPolicyUrl !== undefined ||
       timeZone !== undefined ||
-      phoneCountry !== undefined ||
+      country !== undefined ||
       links !== undefined;
 
     if (!hasChanges) {
@@ -97,7 +97,7 @@ const updateOrganizationTool = defineMcpTool({
       privacyUrl,
       refundPolicyUrl,
       timeZone,
-      phoneCountry,
+      country,
       links: links?.map((link) => ({
         id: link.id ?? crypto.randomUUID(),
         platform: link.platform,

@@ -197,6 +197,10 @@ export const tables = {
     .index("lastRequest", ["lastRequest"]),
 };
 
-const schema = defineSchema(tables);
+const schema = defineSchema({
+  ...tables,
+  oauthRefreshToken: tables.oauthRefreshToken.index("expiresAt", ["expiresAt"]),
+  oauthAccessToken: tables.oauthAccessToken.index("expiresAt", ["expiresAt"]),
+});
 
 export default schema;

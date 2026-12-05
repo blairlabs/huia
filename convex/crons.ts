@@ -1,4 +1,5 @@
 import { cronJobs } from "convex/server";
+import { v } from "convex/values";
 import { components, internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
 
@@ -15,6 +16,16 @@ export const cleanupResendEmails = internalMutation({
     await ctx.scheduler.runAfter(0, components.resend.lib.cleanupAbandonedEmails, {
       olderThan: RESEND_EMAIL_RETENTION_MS,
     });
+  },
+});
+
+export const cleanupExpiredOAuthTokens = internalMutation({
+  args: { now: v.optional(v.number()) },
+  returns: v.null(),
+  handler: async (ctx, { now }) => {
+    await ctx.runMutation(components.betterAuth.oauthGrants.sweepExpiredOAuthTokens, { now });
+
+    return null;
   },
 });
 
@@ -54,6 +65,13 @@ crons.interval(
   "delete expired audit operations",
   { hours: 6 },
   internal.auditLog.sweepExpiredOperations,
+  {},
+);
+
+crons.interval(
+  "delete expired OAuth tokens",
+  { hours: 1 },
+  internal.crons.cleanupExpiredOAuthTokens,
   {},
 );
 

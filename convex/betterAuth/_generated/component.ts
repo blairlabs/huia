@@ -3876,5 +3876,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         null,
         Name
       >;
+      sweepExpiredOAuthTokens: FunctionReference<
+        "mutation",
+        "internal",
+        { now?: number },
+        null,
+        Name
+      >;
     };
   };

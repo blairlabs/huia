@@ -48,3 +48,5 @@ minimumReleaseAgeExclude:
   - "@vitest/*"
 trustPolicyExclude:
   - tsrs@7.1.0-beta.tsrs2
+patchedDependencies:
+  "@better-auth/oauth-provider@1.7.29": patches/@better-auth__oauth-provider@1.7.29.patch

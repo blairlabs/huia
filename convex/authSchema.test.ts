@@ -17,8 +17,11 @@ afterEach(() => {
 });
 
 function tableDefinitions(code: string): string {
+  const start = code.indexOf("export const tables");
+  const end = code.indexOf("const schema = defineSchema", start);
+
   return code
-    .slice(code.indexOf("export const tables"))
+    .slice(start, end)
     .replaceAll(/\s+/g, "")
     .replaceAll(/,(?=[\])}])/g, "");
 }

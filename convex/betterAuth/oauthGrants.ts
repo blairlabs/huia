@@ -349,24 +349,11 @@ async function sweepTokenTable(
           .paginate({ numItems: DELETE_BATCH, cursor: sweep.cursor });
 
   await Promise.all(
-    page.page.map(async (row) => {
-      if (scope.kind === "client" && row.clientId !== scope.clientId) return;
-
-      if (
-        row.userId !== null &&
-        row.userId !== undefined &&
-        (await issuedAfterReconnect(
-          ctx,
-          { userId: row.userId, clientId: row.clientId },
-          row,
-          sweep.startedAt,
-        ))
-      ) {
-        return;
-      }
-
-      await ctx.db.delete(table, row._id);
-    }),
+    page.page.flatMap((row) =>
+      scope.kind === "client" && row.clientId !== scope.clientId
+        ? []
+        : [ctx.db.delete(table, row._id)],
+    ),
   );
 
   return page;

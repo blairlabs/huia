@@ -776,7 +776,7 @@ function authorizationCodeVerification(userId: string, clientId: string, now: nu
   };
 }
 
-test("revokeAllGrants sweeps pending codes after all old consents are deleted while keeping reconnected grants", async () => {
+test("revokeAllGrants sweeps pending codes after all old consents and deletes every in-scope token, keeping only a reconnection's consent and code", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
 
   try {
@@ -916,8 +916,8 @@ test("revokeAllGrants sweeps pending codes after all old consents are deleted wh
     expect(afterSweep.staleRefresh).toBeNull();
     expect(afterSweep.reconnectedCode).not.toBeNull();
     expect(afterSweep.unrelatedVerification).not.toBeNull();
-    expect(afterSweep.reconnectedRefresh).not.toBeNull();
-    expect(afterSweep.reconnectedAccess).not.toBeNull();
+    expect(afterSweep.reconnectedRefresh).toBeNull();
+    expect(afterSweep.reconnectedAccess).toBeNull();
   } finally {
     vi.useRealTimers();
   }
@@ -1073,7 +1073,7 @@ test("revokeUserGrants sweeps pending codes after all of the user's old consents
     expect(afterSweep.revokedUserConsents).toEqual(["client-0"]);
     expect(afterSweep.staleCode).toBeNull();
     expect(afterSweep.reconnectedCode).not.toBeNull();
-    expect(afterSweep.reconnectedRefresh).not.toBeNull();
+    expect(afterSweep.reconnectedRefresh).toBeNull();
     expect(afterSweep.otherUserConsents).toHaveLength(1);
     expect(afterSweep.otherUserRefresh).toHaveLength(1);
     expect(afterSweep.otherUserCode).not.toBeNull();

@@ -8,6 +8,10 @@ import "../styles/landing.css";
 const pageUrl = "https://huia.app/";
 const imageUrl = "https://huia.app/og.png";
 const githubUrl = "https://github.com/blairlabs/huia";
+const uoacysEventsUrl = "https://uoacys.huia.app/";
+
+const heroLinkClass =
+  "inline-flex h-10 items-center rounded-lg text-base font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background sm:h-9 sm:text-sm";
 
 const lede =
   "I built Huia after running a high school Model United Nations conference for about 120 students with a spreadsheet and a custom website that was hard to trust. It puts registration and ticketing in one place anyone on the team can use, so your organisation does not have to pay an event platform or fall back to payment links and bank transfers.";
@@ -127,17 +131,45 @@ const structuredData = {
             {lede}
           </p>
         </div>
-        <a
-          class="relative inline-flex h-10 w-fit items-center gap-2 rounded-lg border border-primary bg-primary px-3.5 text-base font-medium text-primary-foreground shadow-xs shadow-primary/24 outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background sm:h-9 sm:text-sm"
-          href={githubUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <svg class="size-4.5 fill-current opacity-80 sm:size-4" viewBox="0 0 24 24" aria-hidden="true">
-            <path d={githubIcon} />
-          </svg>
-          GitHub
-        </a>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <a
+            class:list={[
+              heroLinkClass,
+              "gap-2 border border-primary bg-primary px-3.5 text-primary-foreground shadow-xs shadow-primary/24 hover:bg-primary/90",
+            ]}
+            href={githubUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg class="size-4.5 fill-current opacity-80 sm:size-4" viewBox="0 0 24 24" aria-hidden="true">
+              <path d={githubIcon} />
+            </svg>
+            GitHub
+          </a>
+          <a
+            class:list={[
+              heroLinkClass,
+              "gap-1.5 px-1.5 underline-offset-4 hover:underline focus-visible:underline",
+            ]}
+            href={uoacysEventsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            See Huia in use
+            <svg
+              class="size-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M7 17 17 7M7 7h10v10" />
+            </svg>
+          </a>
+        </div>
         <div class="@container w-full">
           <Image
             class="block h-auto w-full rounded-[calc(16/1104*100cqi)]"

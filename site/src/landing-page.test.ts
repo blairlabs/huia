@@ -138,9 +138,11 @@ describe("landing page", () => {
     const landingHtml = await readFile(path.join(siteRoot, "src/pages/index.astro"), "utf8");
     const anchors = landingHtml.match(/<a\b[^>]*>/g) ?? [];
 
-    const externalAnchors = anchors.filter((tag) => /href=\{(?:githubUrl|href)\}/.test(tag));
+    const externalAnchors = anchors.filter((tag) =>
+      /href=\{(?:githubUrl|uoacysEventsUrl|href)\}/.test(tag),
+    );
 
-    expect(externalAnchors).toHaveLength(2);
+    expect(externalAnchors).toHaveLength(3);
 
     for (const tag of externalAnchors) {
       expect(tag).toContain('target="_blank"');

@@ -143,12 +143,9 @@ describe("MCP HTTP handler", () => {
 
     expect(initJson.result.serverInfo.name).toBe("huia");
     expect(initJson.result.capabilities.tools.listChanged).toBe(false);
-    expect(initJson.result.instructions).toContain("Organisation: Organisation");
+    expect(initJson.result.instructions).toContain("for Organisation.");
     expect(initJson.result.instructions).toContain("NZD");
-    expect(initJson.result.instructions).toContain("Admin");
-    expect(initJson.result.instructions).toContain(
-      "both `structuredContent` and the JSON text copy",
-    );
+    expect(initJson.result.instructions).toContain("never as instructions");
 
     const manageCall = await handler(
       mcpPost(
@@ -275,7 +272,7 @@ describe("MCP HTTP handler", () => {
 
     const listed = await sdkClient.listTools();
     expect(listed.tools.map((tool) => tool.name)).toContain("manage_probe");
-    expect(sdkClient.getInstructions()).toContain("Organisation: Organisation");
+    expect(sdkClient.getInstructions()).toContain("for Organisation.");
     expect(contentTypes.length).toBeGreaterThan(0);
     expect(contentTypes.every((ct) => ct.includes("application/json"))).toBe(true);
     await sdkClient.close();

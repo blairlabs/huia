@@ -8,6 +8,7 @@ import {
   mcpToolError,
   mcpToolSuccess,
   type AnyMcpToolDefinition,
+  mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
@@ -26,40 +27,21 @@ const createDiscountCodeTool = defineMcpTool({
   permission: "discounts:manage",
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    code: fromShared(
-      createDiscountCodeArgs,
-      "code",
-      "Discount Code string (letters, numbers, - and _ only).",
-    ),
-    type: fromShared(createDiscountCodeArgs, "type", "Discount type: percent, amount, or free."),
+    eventId: mcpId(),
+    code: fromShared(createDiscountCodeArgs, "code", "Letters, numbers, - and _ only."),
+    type: fromShared(createDiscountCodeArgs, "type"),
     value: withMcpDefault(
       fromShared(
         createDiscountCodeArgs,
         "value",
-        "Whole percent (1-100) for percent, cents for amount, or 0 for free.",
+        "Whole percent, cents for amount, or 0 for free.",
       ),
       0,
     ),
-    maxUses: fromShared(createDiscountCodeArgs, "maxUses", "Optional maximum number of uses."),
-    validFrom: fromShared(
-      createDiscountCodeArgs,
-      "validFrom",
-      "Optional validity start timestamp in epoch ms.",
-    ),
-    validUntil: fromShared(
-      createDiscountCodeArgs,
-      "validUntil",
-      "Optional validity end timestamp in epoch ms.",
-    ),
-    active: withMcpDefault(
-      fromShared(
-        createDiscountCodeArgs,
-        "active",
-        "Whether the Discount Code starts active (default true).",
-      ),
-      true,
-    ),
+    maxUses: fromShared(createDiscountCodeArgs, "maxUses"),
+    validFrom: fromShared(createDiscountCodeArgs, "validFrom", "Epoch ms."),
+    validUntil: fromShared(createDiscountCodeArgs, "validUntil", "Epoch ms."),
+    active: withMcpDefault(fromShared(createDiscountCodeArgs, "active"), true),
   }),
   outputSchema: discountCodeOutputSchema,
   fallbackError: "Could not create the discount code.",
@@ -87,36 +69,23 @@ const createDiscountCodeTool = defineMcpTool({
 const updateDiscountCodeTool = defineMcpTool({
   name: "update_discount_code",
   title: "Update discount code",
-  description:
-    "Update a Discount Code's code, type, value, usage cap, validity window, or active flag. Pass null to clear maxUses, validFrom, or validUntil.",
+  description: "Update a Discount Code. null clears maxUses, validFrom or validUntil.",
   scope: "manage",
   permission: "discounts:manage",
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    discountCodeId: z.string().min(1).describe("The Discount Code id."),
-    code: fromShared(
+    discountCodeId: mcpId(),
+    code: fromShared(updateDiscountCodeArgs, "code", "Letters, numbers, - and _ only."),
+    type: fromShared(updateDiscountCodeArgs, "type"),
+    value: fromShared(
       updateDiscountCodeArgs,
-      "code",
-      "Updated code string (letters, numbers, - and _ only).",
+      "value",
+      "Whole percent, cents for amount, or 0 for free.",
     ),
-    type: fromShared(updateDiscountCodeArgs, "type", "Updated type: percent, amount, or free."),
-    value: fromShared(updateDiscountCodeArgs, "value", "Updated discount value."),
-    maxUses: fromShared(
-      updateDiscountCodeArgs,
-      "maxUses",
-      "Updated maximum uses, or null for unlimited.",
-    ),
-    validFrom: fromShared(
-      updateDiscountCodeArgs,
-      "validFrom",
-      "Updated validity start timestamp in epoch ms, or null to clear.",
-    ),
-    validUntil: fromShared(
-      updateDiscountCodeArgs,
-      "validUntil",
-      "Updated validity end timestamp in epoch ms, or null to clear.",
-    ),
-    active: fromShared(updateDiscountCodeArgs, "active", "Updated active state."),
+    maxUses: fromShared(updateDiscountCodeArgs, "maxUses", "null = unlimited."),
+    validFrom: fromShared(updateDiscountCodeArgs, "validFrom", "Epoch ms."),
+    validUntil: fromShared(updateDiscountCodeArgs, "validUntil", "Epoch ms."),
+    active: fromShared(updateDiscountCodeArgs, "active"),
   }),
   outputSchema: discountCodeOutputSchema,
   fallbackError: "Could not update the discount code.",
@@ -162,8 +131,8 @@ const setDiscountCodeActiveTool = defineMcpTool({
   permission: "discounts:manage",
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    discountCodeId: z.string().min(1).describe("The Discount Code id."),
-    active: z.boolean().describe("Set true to activate or false to deactivate."),
+    discountCodeId: mcpId(),
+    active: z.boolean(),
   }),
   outputSchema: discountCodeOutputSchema,
   fallbackError: "Could not update discount code availability.",
@@ -187,7 +156,7 @@ const deleteDiscountCodeTool = defineMcpTool({
   permission: "discounts:manage",
   annotations: WRITE_DELETE_ANNOTATIONS,
   inputSchema: z.object({
-    discountCodeId: z.string().min(1).describe("The Discount Code id to delete."),
+    discountCodeId: mcpId(),
   }),
   outputSchema: z.object({
     discountCodeId: z.string(),

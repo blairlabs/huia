@@ -20,18 +20,12 @@ import { plainTextToRichText } from "@/shared/rich-text-plain-text";
 const organizationLinkFields = organizationLinkSchema.in;
 
 const organizationLinkToolInputFields = {
-  id: organizationLinkFields.shape.id
-    .optional()
-    .describe("Existing Organisation link id to keep/update, or omit to add a new link."),
-  platform: fromShared(
-    organizationLinkFields,
-    "platform",
-    "Platform: website, instagram, x, linkedin, facebook, discord, tiktok, or email.",
-  ),
+  id: organizationLinkFields.shape.id.optional().describe("Omit to add a new link."),
+  platform: fromShared(organizationLinkFields, "platform"),
   url: fromShared(
     organizationLinkFields,
     "url",
-    "Link https URL, or email address when platform is email.",
+    "https URL, or an email address for platform email.",
   ),
 };
 
@@ -39,55 +33,41 @@ const updateOrganizationTool = defineMcpTool({
   name: "update_organization",
   title: "Update organisation",
   description:
-    "Update the Organisation's name, plain-text public description, Time zone, Country, accent colour, Policy links (terms, privacy, refund), or ordered Organisation links. Pass null to clear publicDescription or a Policy link; passing links replaces the existing list.",
+    "Update Organisation settings. Omit a field to leave it unchanged; null clears publicDescription or a Policy link.",
   scope: "manage",
   permission: "org:manage",
   annotations: WRITE_DELETE_ANNOTATIONS,
   inputSchema: z.object({
-    name: fromShared(updateOrganizationSettingsArgs, "name", "Updated Organisation name."),
+    name: fromShared(updateOrganizationSettingsArgs, "name"),
     publicDescription: z
       .string()
       .min(1, EMPTY_STRING_CLEARS_MESSAGE)
       .nullable()
       .optional()
-      .describe(
-        "Plain-text public description (blank lines separate paragraphs), or null to clear.",
-      ),
+      .describe("Plain text; blank lines separate paragraphs."),
     timeZone: fromShared(
       updateOrganizationSettingsArgs,
       "timeZone",
-      "IANA Time zone identifier, e.g. Pacific/Auckland.",
+      "IANA Time zone, e.g. Pacific/Auckland.",
     ),
-    country: fromShared(
-      updateOrganizationSettingsArgs,
-      "country",
-      "ISO 3166-1 alpha-2 Country code for phone numbers and place search, e.g. NZ.",
-    ),
-    accentColor: fromShared(
-      updateOrganizationSettingsArgs,
-      "accentColor",
-      "Accent colour in #rrggbb hex format.",
-    ),
-    termsUrl: fromShared(
-      updateOrganizationSettingsArgs,
-      "termsUrl",
-      "Event terms https URL, or null to clear.",
-    ),
+    country: fromShared(updateOrganizationSettingsArgs, "country", "ISO 3166-1 alpha-2, e.g. NZ."),
+    accentColor: fromShared(updateOrganizationSettingsArgs, "accentColor"),
+    termsUrl: fromShared(updateOrganizationSettingsArgs, "termsUrl", "Event terms https URL."),
     privacyUrl: fromShared(
       updateOrganizationSettingsArgs,
       "privacyUrl",
-      "Privacy policy https URL, or null to clear.",
+      "Privacy policy https URL.",
     ),
     refundPolicyUrl: fromShared(
       updateOrganizationSettingsArgs,
       "refundPolicyUrl",
-      "Refund policy https URL, or null to clear.",
+      "Refund policy https URL.",
     ),
     links: itemsFromShared(
       updateOrganizationSettingsArgs,
       "links",
       organizationLinkToolInputFields,
-      `Complete ordered list of up to ${ORGANIZATION_LINK_LIMIT} Organisation links; replaces existing links when provided.`,
+      "The complete ordered list; replaces the existing links.",
       ORGANIZATION_LINK_LIMIT,
     ),
   }),

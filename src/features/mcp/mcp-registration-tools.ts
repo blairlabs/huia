@@ -8,6 +8,7 @@ import {
   mcpToolError,
   mcpToolSuccess,
   type AnyMcpToolDefinition,
+  mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
   importResultOutputSchema,
@@ -23,7 +24,7 @@ import {
   withMcpDefault,
 } from "@/features/mcp/mcp-shared-args";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
-import { participantAnswersSchema } from "@/shared/participant-answers";
+import { phoneAnswerInputSchema, selectAnswerSchema } from "@/shared/participant-answers";
 import {
   createParticipantFieldArgs,
   participantFieldOptionInputSchema,
@@ -38,11 +39,9 @@ const PARTICIPANT_FIELD_OPTION_LABEL_REQUIRED_MESSAGE =
   "Enter an option label, or leave the option out to remove it";
 
 const participantFieldOptionToolInputFields = {
-  id: participantFieldOptionInputSchema.shape.id
-    .optional()
-    .describe("Option id. Omit to generate a new id."),
+  id: participantFieldOptionInputSchema.shape.id.optional().describe("Omit for a new option."),
   label: nonEmptyText(
-    fromShared(participantFieldOptionInputSchema, "label", "Option label."),
+    fromShared(participantFieldOptionInputSchema, "label"),
     PARTICIPANT_FIELD_OPTION_LABEL_REQUIRED_MESSAGE,
   ),
 };
@@ -62,36 +61,21 @@ const createParticipantFieldTool = defineMcpTool({
   name: "create_participant_field",
   title: "Create participant field",
   description:
-    "Add a Participant Field (text, textarea, select, checkbox, or phone) to an Event's registration form. Select fields require at least one option.",
+    "Add a Participant Field to an Event's registration form. Select fields need at least one option.",
   scope: "manage",
   permission: "participants:manage",
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    label: fromShared(createParticipantFieldArgs, "label", "Field label shown on the form."),
-    type: fromShared(
-      createParticipantFieldArgs,
-      "type",
-      "Field type: text, textarea, select, checkbox, or phone.",
-    ),
-    required: withMcpDefault(
-      fromShared(
-        createParticipantFieldArgs,
-        "required",
-        "Whether Participants must answer this field.",
-      ),
-      false,
-    ),
-    filledBy: fromShared(
-      createParticipantFieldArgs,
-      "filledBy",
-      "Who fills this field: participant or admin (defaults to participant).",
-    ),
+    eventId: mcpId(),
+    label: fromShared(createParticipantFieldArgs, "label"),
+    type: fromShared(createParticipantFieldArgs, "type"),
+    required: withMcpDefault(fromShared(createParticipantFieldArgs, "required"), false),
+    filledBy: fromShared(createParticipantFieldArgs, "filledBy", "Defaults to participant."),
     options: itemsFromShared(
       createParticipantFieldArgs,
       "options",
       participantFieldOptionToolInputFields,
-      "Dropdown options (required when type is select).",
+      "Required for select.",
     ),
   }),
   outputSchema: participantFieldOutputSchema,
@@ -116,34 +100,26 @@ const updateParticipantFieldTool = defineMcpTool({
   name: "update_participant_field",
   title: "Update participant field",
   description:
-    "Update a Participant Field's label, type, required flag, filledBy, or options. When updating options, pass optionsRevision from list_participant_fields and keep existing option ids to preserve stored answers.",
+    "Update a Participant Field. To change options, pass optionsRevision from list_participant_fields and keep existing option ids so stored answers survive.",
   scope: "manage",
   permission: "participants:manage",
   annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
-    fieldId: z.string().min(1).describe("The Participant Field id."),
-    label: fromShared(updateParticipantFieldArgs, "label", "Updated field label."),
-    type: fromShared(
-      updateParticipantFieldArgs,
-      "type",
-      "Updated field type (only changeable before answers exist).",
-    ),
-    required: fromShared(updateParticipantFieldArgs, "required", "Updated required flag."),
-    filledBy: fromShared(
-      updateParticipantFieldArgs,
-      "filledBy",
-      "Updated filledBy: participant or admin.",
-    ),
+    fieldId: mcpId(),
+    label: fromShared(updateParticipantFieldArgs, "label"),
+    type: fromShared(updateParticipantFieldArgs, "type", "Only before any answers exist."),
+    required: fromShared(updateParticipantFieldArgs, "required"),
+    filledBy: fromShared(updateParticipantFieldArgs, "filledBy"),
     options: itemsFromShared(
       updateParticipantFieldArgs,
       "options",
       participantFieldOptionToolInputFields,
-      "Updated active options list (requires optionsRevision).",
+      "Active options; requires optionsRevision.",
     ),
     optionsRevision: fromShared(
       updateParticipantFieldArgs,
       "optionsRevision",
-      "Current optionsRevision from list_participant_fields when updating options.",
+      "From list_participant_fields.",
     ),
   }),
   outputSchema: participantFieldOutputSchema,
@@ -188,7 +164,7 @@ const archiveParticipantFieldTool = defineMcpTool({
   permission: "participants:manage",
   annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
-    fieldId: z.string().min(1).describe("The Participant Field id to archive."),
+    fieldId: mcpId(),
   }),
   outputSchema: participantFieldOutputSchema,
   fallbackError: "Could not archive the participant field.",
@@ -211,7 +187,7 @@ const restoreParticipantFieldTool = defineMcpTool({
   permission: "participants:manage",
   annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
-    fieldId: z.string().min(1).describe("The archived Participant Field id to restore."),
+    fieldId: mcpId(),
   }),
   outputSchema: participantFieldOutputSchema,
   fallbackError: "Could not restore the participant field.",
@@ -229,17 +205,16 @@ const restoreParticipantFieldTool = defineMcpTool({
 const reorderParticipantFieldsTool = defineMcpTool({
   name: "reorder_participant_fields",
   title: "Reorder participant fields",
-  description:
-    "Reorder an Event's active Participant Fields. Pass every active Participant Field id in the desired order.",
+  description: "Reorder an Event's active Participant Fields.",
   scope: "manage",
   permission: "participants:manage",
   annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
+    eventId: mcpId(),
     fieldIds: z
-      .array(z.string().min(1))
+      .array(mcpId())
       .min(1)
-      .describe("All active Participant Field ids in the desired display order."),
+      .describe("Every active Participant Field id, in display order."),
   }),
   outputSchema: z.object({
     eventId: z.string(),
@@ -256,35 +231,37 @@ const reorderParticipantFieldsTool = defineMcpTool({
   },
 });
 
+const mcpParticipantAnswersSchema = z.record(
+  z.string(),
+  z.union([z.string(), z.boolean(), z.null(), phoneAnswerInputSchema, selectAnswerSchema]),
+);
+
 const importRegistrationsTool = defineMcpTool({
   name: "import_registrations",
   title: "Import registrations",
   description:
-    "Import up to 50 Registrations for an Event (upserts by email when a single Registration matches). Optionally sends confirmation emails to newly created Registrations (defaults to false). Skips the Allowlist.",
+    "Import Registrations into an Event, updating by email when exactly one Registration matches. Skips the Allowlist.",
   scope: "manage",
   permission: "participants:manage",
   annotations: WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
+    eventId: mcpId(),
     rows: z
       .array(
         z.object({
-          attendeeName: z.string().describe("Participant name."),
-          attendeeEmail: z.string().describe("Participant email address."),
-          answers: participantAnswersSchema
+          attendeeName: z.string(),
+          attendeeEmail: z.string(),
+          answers: mcpParticipantAnswersSchema
             .optional()
-            .describe(
-              "Optional map of Participant Field id to answer value. Select answers accept an option id or label; phone answers accept a plain string read in the Organisation's country.",
-            ),
+            .describe("Map of Participant Field id to answer. Select takes an option id or label; phone takes a plain number."),
         }),
       )
       .min(1)
-      .max(REGISTRATION_IMPORT_LIMIT)
-      .describe(`Between 1 and ${REGISTRATION_IMPORT_LIMIT} Registration rows to import.`),
+      .max(REGISTRATION_IMPORT_LIMIT),
     sendConfirmationEmails: z
       .boolean()
       .default(false)
-      .describe("Whether to email Tickets to newly created Registrations (defaults to false)."),
+      .describe("Email Tickets to new Registrations."),
   }),
   outputSchema: importResultOutputSchema,
   fallbackError: "Could not import registrations.",
@@ -307,33 +284,28 @@ const importRegistrationsTool = defineMcpTool({
 const updateRegistrationTool = defineMcpTool({
   name: "update_registration",
   title: "Update registration",
-  description:
-    "Update a Registration's Participant name, email, Participant Field answers (only submitted fields are validated and updated; pass null for a field to clear it), or Check-in state.",
+  description: "Update a Registration's Participant name, email, answers or Check-in state.",
   scope: "manage",
   permission: "participants:manage",
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    registrationId: z.string().min(1).describe("The Registration id."),
-    attendeeName: fromShared(updateRegistrationArgs, "attendeeName", "Updated Participant name."),
-    attendeeEmail: fromShared(
-      updateRegistrationArgs,
-      "attendeeEmail",
-      "Updated Participant email address.",
-    ),
-    answers: fromShared(
-      updateRegistrationArgs,
-      "answers",
-      "Partial map of Participant Field id to answer value. Unspecified fields keep their current answers. Select answers accept an option id or label; phone answers accept a plain string read in the Organisation's country.",
-    ),
+    registrationId: mcpId(),
+    attendeeName: fromShared(updateRegistrationArgs, "attendeeName"),
+    attendeeEmail: fromShared(updateRegistrationArgs, "attendeeEmail"),
+    answers: mcpParticipantAnswersSchema
+      .optional()
+      .describe(
+        "Map of Participant Field id to answer. Select takes an option id or label; phone takes a plain number. Only these fields change; null clears one.",
+      ),
     checkedIn: fromShared(
       updateRegistrationArgs,
       "checkedIn",
-      "Check-in state for the active Check-in session. Omit when using sessionCheckIns.",
+      "For the active Check-in session. Not with sessionCheckIns.",
     ),
     sessionCheckIns: fromShared(
       updateRegistrationArgs,
       "sessionCheckIns",
-      "Map of Check-in session id to Check-in state. Omit when using checkedIn.",
+      "Check-in session id to checked-in state. Not with checkedIn.",
     ),
   }),
   outputSchema: registrationOutputSchema,
@@ -382,7 +354,7 @@ const deleteRegistrationTool = defineMcpTool({
   permission: "participants:manage",
   annotations: WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    registrationId: z.string().min(1).describe("The Registration id to delete."),
+    registrationId: mcpId(),
   }),
   outputSchema: z.object({
     registrationId: z.string(),
@@ -406,7 +378,7 @@ const resendConfirmationTool = defineMcpTool({
   permission: "participants:manage",
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    registrationId: z.string().min(1).describe("The Registration id."),
+    registrationId: mcpId(),
   }),
   outputSchema: z.object({
     registrationId: z.string(),
@@ -438,10 +410,8 @@ const decideDisputedTicketTool = defineMcpTool({
   permission: "participants:manage",
   annotations: WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    ticketId: z.string().min(1).describe("The Suspended Ticket id."),
-    decision: z
-      .enum(["restore", "void"])
-      .describe("Whether to restore the Ticket to active or permanently void it."),
+    ticketId: mcpId(),
+    decision: z.enum(["restore", "void"]),
   }),
   outputSchema: z.object({
     ticketId: z.string(),

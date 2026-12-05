@@ -8,7 +8,6 @@ import {
   emptyStringAsUndefined,
   mcpToolError,
   mcpToolSuccess,
-  optionalStringInput,
   type AnyMcpToolDefinition,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
@@ -18,7 +17,7 @@ import {
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
-import { discountCodeTypeSchema } from "@/shared/discount-codes";
+import { discountCodeTypeSchema, DISCOUNT_CODE_PATTERN } from "@/shared/discount-codes";
 
 const createDiscountCodeTool = defineMcpTool({
   name: "create_discount_code",
@@ -30,7 +29,12 @@ const createDiscountCodeTool = defineMcpTool({
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
-    code: z.string().min(1).describe("Discount Code string (at least 8 characters)."),
+    code: z
+      .string()
+      .trim()
+      .min(1)
+      .regex(DISCOUNT_CODE_PATTERN, "Code can only use letters, numbers, - and _")
+      .describe("Discount Code string (at least 8 characters; letters, numbers, - and _ only)."),
     type: discountCodeTypeSchema.describe("Discount type: percent, amount, or free."),
     value: emptyStringAsUndefined(
       z
@@ -63,7 +67,7 @@ const createDiscountCodeTool = defineMcpTool({
       eventId: asId<"events">(eventId),
       code,
       type,
-      value: type === "free" ? 0 : value,
+      value,
       maxUses,
       validFrom,
       validUntil,
@@ -86,7 +90,14 @@ const updateDiscountCodeTool = defineMcpTool({
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     discountCodeId: z.string().min(1).describe("The Discount Code id."),
-    code: optionalStringInput("Updated code string (at least 8 characters)."),
+    code: emptyStringAsUndefined(
+      z
+        .string()
+        .trim()
+        .regex(DISCOUNT_CODE_PATTERN, "Code can only use letters, numbers, - and _")
+        .optional()
+        .describe("Updated code string (at least 8 characters; letters, numbers, - and _ only)."),
+    ),
     type: emptyStringAsUndefined(
       discountCodeTypeSchema.optional().describe("Updated type: percent, amount, or free."),
     ),

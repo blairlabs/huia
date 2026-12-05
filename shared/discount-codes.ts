@@ -22,11 +22,14 @@ export function generateDiscountCode(): string {
   ).join("");
 }
 
+export const DISCOUNT_CODE_PATTERN = /^[\w-]+$/;
+
 const codeSchema = z
   .string()
   .trim()
   .min(1, "Code is required")
   .min(DISCOUNT_CODE_MIN_LENGTH, `Code must be at least ${DISCOUNT_CODE_MIN_LENGTH} characters`)
+  .regex(DISCOUNT_CODE_PATTERN, "Code can only use letters, numbers, - and _")
   .transform((code) => code.toUpperCase());
 
 export const MAX_USES_MESSAGE = "Max uses must be a whole number of at least 1";
@@ -60,7 +63,9 @@ export function discountValueError(
   value: number,
   ticketPriceCents: number,
 ): string | null {
-  if (type === "free") return null;
+  if (type === "free") {
+    return value === 0 ? null : "Free tickets don't take a value; omit it or pass 0";
+  }
 
   if (type === "percent") {
     return Number.isInteger(value) && value >= 1 && value <= 100

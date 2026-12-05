@@ -6,6 +6,7 @@ import {
 import { FormFieldset } from "@/components/forms/form-fieldset";
 import { useCallback, useMemo, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
+import type { FunctionArgs } from "convex/server";
 import { toast, toastError } from "@/lib/toast";
 import { type ColumnDef, type ColumnVisibilityState, useTable } from "@tanstack/react-table";
 import { DicesIcon, PlusIcon, TicketPercentIcon } from "lucide-react";
@@ -76,7 +77,7 @@ function DiscountCodeFormFields({ ticketPriceCents }: { ticketPriceCents: number
             required
             autoFocus
             autoCapitalize="characters"
-            description={`At least ${DISCOUNT_CODE_MIN_LENGTH} characters`}
+            description={`At least ${DISCOUNT_CODE_MIN_LENGTH} characters: letters, digits, - or _`}
             endAddon={
               <Tooltip>
                 <TooltipTrigger
@@ -206,13 +207,19 @@ function DiscountCodeDialog({
         const parsed = schema.parse(value);
 
         if (code) {
-          await update({
-            ...parsed,
+          const { code: nextCode, ...changes } = parsed;
+
+          const args: FunctionArgs<typeof api.discountCodes.update> = {
+            ...changes,
             discountCodeId: code._id,
-            maxUses: parsed.maxUses ?? null,
-            validFrom: parsed.validFrom ?? null,
-            validUntil: parsed.validUntil ?? null,
-          });
+            maxUses: changes.maxUses ?? null,
+            validFrom: changes.validFrom ?? null,
+            validUntil: changes.validUntil ?? null,
+          };
+
+          if (nextCode !== code.code) args.code = nextCode;
+
+          await update(args);
         } else {
           await create({ ...parsed, eventId });
         }

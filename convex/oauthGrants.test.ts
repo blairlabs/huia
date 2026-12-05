@@ -4,6 +4,8 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api, components, internal } from "@/convex/_generated/api";
+import { api as betterAuthApi } from "@/convex/betterAuth/_generated/api";
+import authSchema from "@/convex/betterAuth/schema";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
 import { insertOrganization, type TestConvexApp } from "@/convex/test/huiaFixtures";
@@ -755,6 +757,326 @@ test("a code issued under the revoked consent stays void even when the person re
     await expect(exchangeCode(t, clientId, reconnectCode)).resolves.toMatchObject({
       access_token: expect.any(String),
     });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+function authorizationCodeVerification(userId: string, clientId: string, now: number) {
+  return {
+    identifier: `code-${userId}-${clientId}-${now}`,
+    value: JSON.stringify({
+      type: "authorization_code",
+      userId,
+      query: { client_id: clientId },
+    }),
+    expiresAt: now + 600_000,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+test("revokeAllGrants sweeps pending codes after all old consents and deletes every in-scope token, keeping only a reconnection's consent and code", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+
+  try {
+    const t = convexTest(authSchema, authModules);
+    const now = Date.now();
+
+    await t.run(async (ctx) => {
+      await Promise.all(
+        Array.from({ length: 260 }, (_, index) =>
+          ctx.db.insert("oauthConsent", {
+            clientId: `client-${index}`,
+            userId: `user-${index}`,
+            scopes: ["read"],
+            createdAt: now,
+            updatedAt: now,
+          }),
+        ),
+      );
+      await ctx.db.insert("oauthRefreshToken", {
+        token: "old-refresh",
+        clientId: "client-0",
+        userId: "user-0",
+        scopes: ["read"],
+        createdAt: now,
+        expiresAt: now + DAY_MS,
+      });
+      await ctx.db.insert("oauthAccessToken", {
+        token: "old-access",
+        clientId: "client-0",
+        userId: "user-0",
+        scopes: ["read"],
+        createdAt: now,
+        expiresAt: now + 60_000,
+      });
+      await ctx.db.insert("verification", {
+        identifier: "unrelated-verification",
+        value: "email-verification-token",
+        expiresAt: now + 600_000,
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+
+    await t.mutation(betterAuthApi.oauthGrants.revokeAllGrants, {});
+
+    const midSweep = await t.run(async (ctx) => {
+      const remainingConsents = await ctx.db.query("oauthConsent").take(300);
+      const remainingRefresh = await ctx.db.query("oauthRefreshToken").take(10);
+      const remainingAccess = await ctx.db.query("oauthAccessToken").take(10);
+      const pendingConsent = remainingConsents[0];
+
+      if (!pendingConsent || !pendingConsent.userId) {
+        throw new Error("Expected pending consents after first revocation batch");
+      }
+
+      const staleCodeId = await ctx.db.insert(
+        "verification",
+        authorizationCodeVerification(pendingConsent.userId, pendingConsent.clientId, now + 1),
+      );
+
+      const staleRefreshId = await ctx.db.insert("oauthRefreshToken", {
+        token: "stale-mid-sweep-refresh",
+        clientId: pendingConsent.clientId,
+        userId: pendingConsent.userId,
+        scopes: ["read"],
+        createdAt: now + 1,
+        expiresAt: now + DAY_MS,
+      });
+
+      await ctx.db.insert("oauthConsent", {
+        clientId: "client-0",
+        userId: "user-0",
+        scopes: ["read"],
+        createdAt: now + 2,
+        updatedAt: now + 2,
+      });
+
+      const reconnectedCodeId = await ctx.db.insert(
+        "verification",
+        authorizationCodeVerification("user-0", "client-0", now + 3),
+      );
+
+      const reconnectedRefreshId = await ctx.db.insert("oauthRefreshToken", {
+        token: "reconnected-refresh",
+        clientId: "client-0",
+        userId: "user-0",
+        scopes: ["read"],
+        createdAt: now + 3,
+        expiresAt: now + DAY_MS,
+      });
+
+      const reconnectedAccessId = await ctx.db.insert("oauthAccessToken", {
+        token: "reconnected-access",
+        clientId: "client-0",
+        userId: "user-0",
+        scopes: ["read"],
+        createdAt: now + 3,
+        expiresAt: now + 60_000,
+      });
+
+      return {
+        remainingConsentCount: remainingConsents.length,
+        remainingRefreshCount: remainingRefresh.length,
+        remainingAccessCount: remainingAccess.length,
+        staleCodeId,
+        staleRefreshId,
+        reconnectedCodeId,
+        reconnectedRefreshId,
+        reconnectedAccessId,
+      };
+    });
+
+    expect(midSweep.remainingConsentCount).toBe(4);
+    expect(midSweep.remainingRefreshCount).toBe(0);
+    expect(midSweep.remainingAccessCount).toBe(0);
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    const afterSweep = await t.run(async (ctx) => ({
+      consents: (await ctx.db.query("oauthConsent").take(10)).map((row) => ({
+        userId: row.userId,
+        clientId: row.clientId,
+      })),
+      staleCode: await ctx.db.get("verification", midSweep.staleCodeId),
+      staleRefresh: await ctx.db.get("oauthRefreshToken", midSweep.staleRefreshId),
+      reconnectedCode: await ctx.db.get("verification", midSweep.reconnectedCodeId),
+      unrelatedVerification: await ctx.db
+        .query("verification")
+        .withIndex("identifier", (q) => q.eq("identifier", "unrelated-verification"))
+        .first(),
+      reconnectedRefresh: await ctx.db.get("oauthRefreshToken", midSweep.reconnectedRefreshId),
+      reconnectedAccess: await ctx.db.get("oauthAccessToken", midSweep.reconnectedAccessId),
+    }));
+
+    expect(afterSweep.consents).toEqual([{ userId: "user-0", clientId: "client-0" }]);
+    expect(afterSweep.staleCode).toBeNull();
+    expect(afterSweep.staleRefresh).toBeNull();
+    expect(afterSweep.reconnectedCode).not.toBeNull();
+    expect(afterSweep.unrelatedVerification).not.toBeNull();
+    expect(afterSweep.reconnectedRefresh).toBeNull();
+    expect(afterSweep.reconnectedAccess).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("revokeUserGrants sweeps pending codes after all of the user's old consents are deleted", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+
+  try {
+    const t = convexTest(authSchema, authModules);
+    const now = Date.now();
+
+    await t.run(async (ctx) => {
+      await Promise.all(
+        Array.from({ length: 260 }, (_, index) =>
+          ctx.db.insert("oauthConsent", {
+            clientId: `client-${index}`,
+            userId: "revoked-user",
+            scopes: ["read"],
+            createdAt: now,
+            updatedAt: now,
+          }),
+        ),
+      );
+      await ctx.db.insert("oauthRefreshToken", {
+        token: "revoked-user-old-refresh",
+        clientId: "client-0",
+        userId: "revoked-user",
+        scopes: ["read"],
+        createdAt: now,
+        expiresAt: now + DAY_MS,
+      });
+      await ctx.db.insert("oauthAccessToken", {
+        token: "revoked-user-old-access",
+        clientId: "client-0",
+        userId: "revoked-user",
+        scopes: ["read"],
+        createdAt: now,
+        expiresAt: now + 60_000,
+      });
+      await ctx.db.insert("oauthConsent", {
+        clientId: "other-client",
+        userId: "other-user",
+        scopes: ["read"],
+        createdAt: now,
+        updatedAt: now,
+      });
+      await ctx.db.insert("oauthRefreshToken", {
+        token: "other-user-refresh",
+        clientId: "other-client",
+        userId: "other-user",
+        scopes: ["read"],
+        createdAt: now,
+        expiresAt: now + DAY_MS,
+      });
+      await ctx.db.insert(
+        "verification",
+        authorizationCodeVerification("other-user", "other-client", now),
+      );
+    });
+
+    await t.mutation(betterAuthApi.oauthGrants.revokeUserGrants, { userId: "revoked-user" });
+
+    const midSweep = await t.run(async (ctx) => {
+      const pendingConsents = await ctx.db
+        .query("oauthConsent")
+        .withIndex("userId", (q) => q.eq("userId", "revoked-user"))
+        .take(300);
+
+      const revokedRefresh = await ctx.db
+        .query("oauthRefreshToken")
+        .withIndex("userId", (q) => q.eq("userId", "revoked-user"))
+        .take(10);
+
+      const revokedAccess = await ctx.db
+        .query("oauthAccessToken")
+        .withIndex("userId", (q) => q.eq("userId", "revoked-user"))
+        .take(10);
+
+      const pendingConsent = pendingConsents[0];
+
+      if (!pendingConsent) {
+        throw new Error("Expected pending user consents after first revocation batch");
+      }
+
+      const staleCodeId = await ctx.db.insert(
+        "verification",
+        authorizationCodeVerification("revoked-user", pendingConsent.clientId, now + 1),
+      );
+
+      await ctx.db.insert("oauthConsent", {
+        clientId: "client-0",
+        userId: "revoked-user",
+        scopes: ["read"],
+        createdAt: now + 2,
+        updatedAt: now + 2,
+      });
+
+      const reconnectedCodeId = await ctx.db.insert(
+        "verification",
+        authorizationCodeVerification("revoked-user", "client-0", now + 3),
+      );
+
+      const reconnectedRefreshId = await ctx.db.insert("oauthRefreshToken", {
+        token: "revoked-user-reconnected-refresh",
+        clientId: "client-0",
+        userId: "revoked-user",
+        scopes: ["read"],
+        createdAt: now + 3,
+        expiresAt: now + DAY_MS,
+      });
+
+      return {
+        pendingConsentCount: pendingConsents.length,
+        revokedRefreshCount: revokedRefresh.length,
+        revokedAccessCount: revokedAccess.length,
+        staleCodeId,
+        reconnectedCodeId,
+        reconnectedRefreshId,
+      };
+    });
+
+    expect(midSweep.pendingConsentCount).toBe(4);
+    expect(midSweep.revokedRefreshCount).toBe(0);
+    expect(midSweep.revokedAccessCount).toBe(0);
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    const afterSweep = await t.run(async (ctx) => ({
+      revokedUserConsents: (
+        await ctx.db
+          .query("oauthConsent")
+          .withIndex("userId", (q) => q.eq("userId", "revoked-user"))
+          .take(10)
+      ).map((row) => row.clientId),
+      staleCode: await ctx.db.get("verification", midSweep.staleCodeId),
+      reconnectedCode: await ctx.db.get("verification", midSweep.reconnectedCodeId),
+      reconnectedRefresh: await ctx.db.get("oauthRefreshToken", midSweep.reconnectedRefreshId),
+      otherUserConsents: await ctx.db
+        .query("oauthConsent")
+        .withIndex("userId", (q) => q.eq("userId", "other-user"))
+        .take(10),
+      otherUserRefresh: await ctx.db
+        .query("oauthRefreshToken")
+        .withIndex("userId", (q) => q.eq("userId", "other-user"))
+        .take(10),
+      otherUserCode: await ctx.db
+        .query("verification")
+        .withIndex("identifier", (q) => q.eq("identifier", `code-other-user-other-client-${now}`))
+        .first(),
+    }));
+
+    expect(afterSweep.revokedUserConsents).toEqual(["client-0"]);
+    expect(afterSweep.staleCode).toBeNull();
+    expect(afterSweep.reconnectedCode).not.toBeNull();
+    expect(afterSweep.reconnectedRefresh).toBeNull();
+    expect(afterSweep.otherUserConsents).toHaveLength(1);
+    expect(afterSweep.otherUserRefresh).toHaveLength(1);
+    expect(afterSweep.otherUserCode).not.toBeNull();
   } finally {
     vi.useRealTimers();
   }

@@ -2,6 +2,7 @@
 import { convexTest } from "convex-test";
 import { expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
 import {
@@ -136,6 +137,312 @@ test("editing only check-in in the registration form records the ticket change",
       expect.objectContaining({ id: ticket._id }),
     ]),
   );
+});
+
+async function insertParticipantFields(
+  app: Awaited<ReturnType<typeof auditFixture>>["app"],
+  eventId: Id<"events">,
+  fields: (Pick<Doc<"participantFields">, "label"> &
+    Partial<Pick<Doc<"participantFields">, "type" | "archivedAt">>)[],
+) {
+  return await app.run(
+    async (ctx) =>
+      await Promise.all(
+        fields.map(({ label, type = "text", archivedAt }, order) =>
+          ctx.db.insert("participantFields", {
+            eventId,
+            key: `field-${order}`,
+            label,
+            type,
+            archivedAt,
+            required: false,
+            order,
+            answerCount: 0,
+            optionAnswerCounts: {},
+            optionsRevision: 0,
+            updatedAt: Date.now(),
+          }),
+        ),
+      ),
+  );
+}
+
+function textAnswer(
+  labelSnapshot: string,
+  value: string | null,
+): Doc<"registrations">["fieldValues"][string] {
+  return { labelSnapshot, typeSnapshot: "text", value };
+}
+
+async function registrationAuditChanges(
+  admin: Awaited<ReturnType<typeof auditFixture>>["admin"],
+  registrationId: Id<"registrations">,
+) {
+  const { page } = await admin.query(api.auditLog.listPage, {
+    filters: { order: "desc", term: registrationId },
+    paginationOpts,
+  });
+
+  const entry = page[0];
+
+  if (!entry) throw new Error("Expected an audit entry");
+
+  const targets = entry.paginatedTargets
+    ? (
+        await admin.query(api.auditLog.listTargets, { entryId: entry._id, paginationOpts })
+      ).page.map(({ target }) => target)
+    : entry.targets;
+
+  return targets.find(({ id }) => id === registrationId)?.changes;
+}
+
+test("editing answers logs one masked Answer row per changed Participant Field beside the name and email rows", async () => {
+  const { app, admin, event, registration } = await auditFixture();
+
+  const [dietaryId, shirtId, notesId] = await insertParticipantFields(app, event._id, [
+    { label: "Dietary needs" },
+    { label: "T-shirt size" },
+    { label: "Notes" },
+  ]);
+
+  if (!dietaryId || !shirtId || !notesId) throw new Error("Expected Participant Fields");
+
+  await app.run(
+    async (ctx) =>
+      await ctx.db.patch("registrations", registration._id, {
+        fieldValues: {
+          [dietaryId]: textAnswer("Dietary needs", "Vegetarian"),
+          [shirtId]: textAnswer("T-shirt size", null),
+          [notesId]: textAnswer("Old notes label", "Arrives late"),
+        },
+      }),
+  );
+
+  await admin.mutation(api.registrations.update, {
+    registrationId: registration._id,
+    attendeeName: "New name",
+    attendeeEmail: "new-email@example.com",
+    answers: { [dietaryId]: "", [shirtId]: "Large", [notesId]: "Arrives late" },
+  });
+
+  expect(await registrationAuditChanges(admin, registration._id)).toEqual([
+    { field: "Name", before: registration.attendeeName, after: "New name" },
+    { field: "Email" },
+    { field: "Answer: Dietary needs", before: "Set" },
+    { field: "Answer: T-shirt size", after: "Set" },
+  ]);
+});
+
+test("an import upsert logs changed answers and keeps Participant Fields that share a label apart", async () => {
+  const { app, admin, event, registration } = await auditFixture();
+
+  const [firstId, secondId] = await insertParticipantFields(app, event._id, [
+    { label: "Size" },
+    { label: "Size" },
+  ]);
+
+  if (!firstId || !secondId) throw new Error("Expected Participant Fields");
+
+  await app.run(
+    async (ctx) =>
+      await ctx.db.patch("registrations", registration._id, {
+        fieldValues: {
+          [firstId]: textAnswer("Size", "S"),
+          [secondId]: textAnswer("Size", "M"),
+        },
+      }),
+  );
+
+  const result = await admin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    rows: [
+      {
+        rowNumber: 1,
+        attendeeName: registration.attendeeName,
+        attendeeEmail: registration.attendeeEmail,
+        answers: { [firstId]: "XS", [secondId]: "L" },
+      },
+    ],
+    sendConfirmationEmails: false,
+  });
+
+  expect(result.failed).toEqual([]);
+  expect(await registrationAuditChanges(admin, registration._id)).toEqual([
+    { field: "Answer: Size", before: "Set", after: "Changed" },
+    { field: "Answer: Size (2)", before: "Set", after: "Changed" },
+  ]);
+});
+
+test("updating answers by registration ID logs a masked Answer row for each changed Participant Field", async () => {
+  const { app, admin, event, registration } = await auditFixture();
+
+  const [dietaryId, shirtId] = await insertParticipantFields(app, event._id, [
+    { label: "Dietary needs" },
+    { label: "T-shirt size" },
+  ]);
+
+  if (!dietaryId || !shirtId) throw new Error("Expected Participant Fields");
+
+  await app.run(
+    async (ctx) =>
+      await ctx.db.patch("registrations", registration._id, {
+        fieldValues: { [dietaryId]: textAnswer("Dietary needs", "Vegetarian") },
+      }),
+  );
+
+  const result = await admin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [
+      {
+        rowNumber: 1,
+        registrationId: registration._id,
+        answers: { [dietaryId]: "Vegan", [shirtId]: "Large" },
+      },
+    ],
+  });
+
+  expect(result.failed).toEqual([]);
+  expect(await registrationAuditChanges(admin, registration._id)).toEqual([
+    { field: "Answer: Dietary needs", before: "Set", after: "Changed" },
+    { field: "Answer: T-shirt size", after: "Set" },
+  ]);
+});
+
+test("an explicit No on a checkbox answer logs its own Answer row apart from unset", async () => {
+  const { app, admin, event, registration } = await auditFixture();
+
+  const [parkingId, photosId] = await insertParticipantFields(app, event._id, [
+    { label: "Parking", type: "checkbox" },
+    { label: "Photos", type: "checkbox" },
+  ]);
+
+  if (!photosId || !parkingId) throw new Error("Expected Participant Fields");
+
+  const base = {
+    registrationId: registration._id,
+    attendeeName: registration.attendeeName,
+    attendeeEmail: registration.attendeeEmail,
+  };
+
+  await admin.mutation(api.registrations.update, {
+    ...base,
+    answers: { [photosId]: false, [parkingId]: false },
+  });
+
+  expect(await registrationAuditChanges(admin, registration._id)).toEqual([
+    { field: "Answer: Parking", after: "Set" },
+    { field: "Answer: Photos", after: "Set" },
+  ]);
+
+  await admin.mutation(api.registrations.update, {
+    ...base,
+    answers: { [photosId]: true, [parkingId]: null },
+  });
+
+  expect(await registrationAuditChanges(admin, registration._id)).toEqual([
+    { field: "Answer: Parking", before: "Set" },
+    { field: "Answer: Photos", before: "Set", after: "Changed" },
+  ]);
+});
+
+test("an archived select answer with no option ID still lets the other answers log their rows", async () => {
+  const { app, admin, event, registration } = await auditFixture();
+
+  const [dietaryId, mealId] = await insertParticipantFields(app, event._id, [
+    { label: "Dietary needs" },
+    { label: "Meal", type: "select", archivedAt: Date.now() },
+  ]);
+
+  if (!dietaryId || !mealId) throw new Error("Expected Participant Fields");
+
+  await app.run(
+    async (ctx) =>
+      await ctx.db.patch("registrations", registration._id, {
+        fieldValues: {
+          [dietaryId]: textAnswer("Dietary needs", "Vegetarian"),
+          [mealId]: {
+            labelSnapshot: "Meal",
+            typeSnapshot: "select",
+            value: { optionId: "", label: "Fish" },
+          },
+        },
+      }),
+  );
+
+  await admin.mutation(api.registrations.update, {
+    registrationId: registration._id,
+    attendeeName: registration.attendeeName,
+    attendeeEmail: registration.attendeeEmail,
+    answers: { [dietaryId]: "Vegan" },
+  });
+
+  expect(await registrationAuditChanges(admin, registration._id)).toEqual([
+    { field: "Answer: Dietary needs", before: "Set", after: "Changed" },
+  ]);
+});
+
+test("re-saving the same phone number with a different stored country logs no Answer row", async () => {
+  const { app, admin, event, registration } = await auditFixture();
+
+  const [phoneId] = await insertParticipantFields(app, event._id, [
+    { label: "Mobile", type: "phone" },
+  ]);
+
+  if (!phoneId) throw new Error("Expected a Participant Field");
+
+  await app.run(
+    async (ctx) =>
+      await ctx.db.patch("registrations", registration._id, {
+        fieldValues: {
+          [phoneId]: {
+            labelSnapshot: "Mobile",
+            typeSnapshot: "phone",
+            value: { country: "AU", e164: "+64211234567" },
+          },
+        },
+      }),
+  );
+
+  await admin.mutation(api.registrations.update, {
+    registrationId: registration._id,
+    attendeeName: "New name",
+    attendeeEmail: registration.attendeeEmail,
+    answers: { [phoneId]: { country: "NZ", text: "021 123 4567" } },
+  });
+
+  expect(await registrationAuditChanges(admin, registration._id)).toEqual([
+    { field: "Name", before: registration.attendeeName, after: "New name" },
+  ]);
+});
+
+test("importing a new registration with answers logs one masked answers row", async () => {
+  const { app, admin, event } = await auditFixture();
+  const [dietaryId] = await insertParticipantFields(app, event._id, [{ label: "Dietary needs" }]);
+
+  if (!dietaryId) throw new Error("Expected a Participant Field");
+
+  await admin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    rows: [
+      {
+        rowNumber: 1,
+        attendeeName: "Avery",
+        attendeeEmail: "avery@example.com",
+        answers: { [dietaryId]: "Vegan" },
+      },
+    ],
+    sendConfirmationEmails: false,
+  });
+
+  const { page } = await admin.query(api.auditLog.listPage, {
+    filters: { order: "desc" },
+    paginationOpts,
+  });
+
+  const changes = page[0]?.targets.find(({ label }) => label === "Avery")?.changes;
+
+  expect(changes).toContainEqual({ field: "Participant field answers", after: "Set" });
+  expect(changes?.some(({ field }) => field.startsWith("Answer: "))).toBe(false);
 });
 
 test("a bulk import appends each successful batch to one entry and finds later records by ID", async () => {

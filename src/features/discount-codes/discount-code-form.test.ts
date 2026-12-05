@@ -2,17 +2,32 @@ import type { FunctionArgs } from "convex/server";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import type { z } from "zod";
 import type { api } from "@/convex/_generated/api";
+import { asId } from "@/lib/ids";
 import {
   discountCodeFormSchema,
   formStateForCode,
 } from "@/features/discount-codes/discount-code-form";
+import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 import { DISCOUNT_CODE_MIN_LENGTH, generateDiscountCode } from "@/shared/discount-codes";
 
 const TICKET_PRICE_CENTS = 2_500;
 
-function issuesFor(values: Partial<ReturnType<typeof formStateForCode>>) {
-  const result = discountCodeFormSchema(TICKET_PRICE_CENTS).safeParse({
-    ...formStateForCode(),
+const EARLY_BIRD: DiscountCode = {
+  _id: asId<"discountCodes">("k57stored00000000000000000000"),
+  _creationTime: 0,
+  eventId: asId<"events">("j57event0000000000000000000000"),
+  code: "EARLY BIRD",
+  type: "percent",
+  value: 10,
+  maxUses: 10,
+  usedCount: 0,
+  active: true,
+  updatedAt: 0,
+};
+
+function issuesFor(values: Partial<ReturnType<typeof formStateForCode>>, stored?: DiscountCode) {
+  const result = discountCodeFormSchema(TICKET_PRICE_CENTS, stored).safeParse({
+    ...formStateForCode(stored),
     code: "SUMMERSALE",
     value: "20",
     ...values,
@@ -32,6 +47,31 @@ describe("discountCodeFormSchema", () => {
     expect(issuesFor({ code: "summer sale" })).toEqual([
       { path: ["code"], message: "Code can only use letters, numbers, - and _" },
     ]);
+  });
+
+  it("saves an unrelated edit of a stored code containing spaces without renaming it", () => {
+    const parsed = discountCodeFormSchema(TICKET_PRICE_CENTS, EARLY_BIRD).parse({
+      ...formStateForCode(EARLY_BIRD),
+      maxUses: "20",
+    });
+
+    expect(parsed.code).toBe("EARLY BIRD");
+    expect(parsed.maxUses).toBe(20);
+  });
+
+  it("rejects renaming a stored code containing spaces to another code with a space", () => {
+    expect(issuesFor({ code: "SUMMER SALE" }, EARLY_BIRD)).toEqual([
+      { path: ["code"], message: "Code can only use letters, numbers, - and _" },
+    ]);
+  });
+
+  it("keeps the strict rule for a rename without spaces", () => {
+    expect(
+      discountCodeFormSchema(TICKET_PRICE_CENTS, EARLY_BIRD).parse({
+        ...formStateForCode(EARLY_BIRD),
+        code: " summer_sale ",
+      }).code,
+    ).toBe("SUMMER_SALE");
   });
 
   it("accepts a generated code", () => {

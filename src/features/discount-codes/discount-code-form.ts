@@ -36,6 +36,27 @@ function parseDiscountValue(type: DiscountCodeType, input: string): ParsedNumber
   return type === "percent" ? parseWholeNumber(input) : parseCents(input);
 }
 
+function storedOrStrictCodeField(storedCode: string | undefined) {
+  if (storedCode === undefined) return fields.code;
+
+  return z
+    .string()
+    .trim()
+    .transform((input, ctx) => {
+      if (input.toUpperCase() === storedCode.toUpperCase()) return storedCode;
+
+      const parsed = fields.code.safeParse(input);
+
+      if (parsed.success) return parsed.data;
+
+      for (const issue of parsed.error.issues) {
+        ctx.addIssue({ code: "custom", message: issue.message });
+      }
+
+      return z.NEVER;
+    });
+}
+
 export function formStateForCode(code?: DiscountCode): DiscountCodeFormValues {
   return {
     code: code?.code ?? "",
@@ -76,7 +97,7 @@ function dateTimeInput(message: string, original: number | undefined) {
 export function discountCodeFormSchema(ticketPriceCents: number, code?: DiscountCode) {
   return z
     .object({
-      code: fields.code,
+      code: storedOrStrictCodeField(code?.code),
       type: fields.type,
       value: z.string().trim(),
       maxUses: optionalWholeNumberInput.pipe(fields.maxUses),

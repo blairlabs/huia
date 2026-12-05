@@ -277,6 +277,8 @@ function formatActiveSessionAudit(
 type ParticipantAnswers = Doc<"registrations">["fieldValues"];
 
 function participantAnswerAuditKey(value: ParticipantAnswers[string]["value"] | undefined) {
+  if (value === true || value === false) return String(value);
+
   if (!answerHasValue(value)) return null;
 
   if (isSelectAnswer(value)) return value.optionId;

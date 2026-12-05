@@ -308,6 +308,43 @@ test("updating answers by registration ID logs a masked Answer row for each chan
   ]);
 });
 
+test("an explicit No on a checkbox answer logs its own Answer row apart from unset", async () => {
+  const { app, admin, event, registration } = await auditFixture();
+
+  const [parkingId, photosId] = await insertParticipantFields(app, event._id, [
+    { label: "Parking", type: "checkbox" },
+    { label: "Photos", type: "checkbox" },
+  ]);
+
+  if (!photosId || !parkingId) throw new Error("Expected Participant Fields");
+
+  const base = {
+    registrationId: registration._id,
+    attendeeName: registration.attendeeName,
+    attendeeEmail: registration.attendeeEmail,
+  };
+
+  await admin.mutation(api.registrations.update, {
+    ...base,
+    answers: { [photosId]: false, [parkingId]: false },
+  });
+
+  expect(await registrationAuditChanges(admin, registration._id)).toEqual([
+    { field: "Answer: Parking", after: "Set" },
+    { field: "Answer: Photos", after: "Set" },
+  ]);
+
+  await admin.mutation(api.registrations.update, {
+    ...base,
+    answers: { [photosId]: true, [parkingId]: null },
+  });
+
+  expect(await registrationAuditChanges(admin, registration._id)).toEqual([
+    { field: "Answer: Parking", before: "Set" },
+    { field: "Answer: Photos", before: "Set", after: "Changed" },
+  ]);
+});
+
 test("an archived select answer with no option ID still lets the other answers log their rows", async () => {
   const { app, admin, event, registration } = await auditFixture();
 

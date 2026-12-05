@@ -7,6 +7,7 @@ ENV PNPM_HOME=/pnpm \
 RUN corepack enable
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
 
 FROM base AS build
 RUN pnpm install --frozen-lockfile

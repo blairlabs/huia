@@ -1,12 +1,14 @@
 /// <reference types="vite/client" />
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
-import { expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import crons from "@/convex/crons";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import { insertOrganization, type TestConvexApp } from "@/convex/test/huiaFixtures";
+import { MCP_TEST_ENV } from "@/convex/test/mcpOAuth";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -25,9 +27,36 @@ const tokenListPage = z.object({
 function setUp(): TestConvexApp {
   const t = convexTest(schema, modules);
 
+  registerRateLimiter(t);
   registerBetterAuth(t, authModules);
 
   return t;
+}
+
+beforeEach(() => {
+  for (const [name, value] of Object.entries(MCP_TEST_ENV)) vi.stubEnv(name, value);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+async function hashStoredToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+
+  return Buffer.from(digest).toString("base64url");
+}
+
+async function postRevoke(t: TestConvexApp, clientId: string, token: string): Promise<Response> {
+  return await t.fetch("/api/auth/oauth2/revoke", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      token,
+      token_type_hint: "refresh_token",
+    }).toString(),
+  });
 }
 
 async function listTokens(
@@ -274,4 +303,252 @@ test("expired OAuth token cron sweeps expired rows in bounded batches while reta
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("OAuth revoke treats expired refresh tokens as no-ops while preserving client validation, null/missing expiry, and unexpired revoked behavior", async () => {
+  const t = setUp();
+  const now = Date.now();
+  const clientId = "client-revoke-contract";
+
+  const rawExpiredRotated = "synthetic-expired-rotated-token";
+  const rawExpiredEpoch = "synthetic-expired-epoch-token";
+  const rawExpiredUnrevoked = "synthetic-expired-unrevoked-token";
+  const rawNullExpiryRevoked = "synthetic-null-expiry-revoked-token";
+  const rawMissingExpiryRevoked = "synthetic-missing-expiry-revoked-token";
+  const rawUnexpiredRevoked = "synthetic-unexpired-revoked-token";
+
+  const [
+    hashedExpiredRotated,
+    hashedExpiredEpoch,
+    hashedExpiredUnrevoked,
+    hashedNullExpiryRevoked,
+    hashedMissingExpiryRevoked,
+    hashedUnexpiredRevoked,
+  ] = await Promise.all([
+    hashStoredToken(rawExpiredRotated),
+    hashStoredToken(rawExpiredEpoch),
+    hashStoredToken(rawExpiredUnrevoked),
+    hashStoredToken(rawNullExpiryRevoked),
+    hashStoredToken(rawMissingExpiryRevoked),
+    hashStoredToken(rawUnexpiredRevoked),
+  ]);
+
+  await t.run(async (ctx) => {
+    await insertOrganization(ctx);
+
+    await ctx.runMutation(components.betterAuth.adapter.create, {
+      input: {
+        model: "oauthClient",
+        data: {
+          clientId,
+          name: "Contract Client",
+          redirectUris: ["http://127.0.0.1:43123/callback"],
+          tokenEndpointAuthMethod: "none",
+          grantTypes: ["authorization_code", "refresh_token"],
+          createdAt: now - DAY_MS,
+          updatedAt: now - DAY_MS,
+        },
+      },
+    });
+
+    await Promise.all([
+      ctx.runMutation(components.betterAuth.adapter.create, {
+        input: {
+          model: "oauthRefreshToken",
+          data: {
+            token: "live-family-expired",
+            clientId,
+            userId: "user-expired",
+            scopes: ["read", "offline_access"],
+            createdAt: now - MINUTE_MS,
+            expiresAt: now + 30 * DAY_MS,
+          },
+        },
+      }),
+      ctx.runMutation(components.betterAuth.adapter.create, {
+        input: {
+          model: "oauthRefreshToken",
+          data: {
+            token: hashedExpiredRotated,
+            clientId,
+            userId: "user-expired",
+            scopes: ["read", "offline_access"],
+            createdAt: now - 31 * DAY_MS,
+            expiresAt: now - DAY_MS,
+            revoked: now - 30 * DAY_MS,
+            rotatedAt: now - 30 * DAY_MS,
+          },
+        },
+      }),
+      ctx.runMutation(components.betterAuth.adapter.create, {
+        input: {
+          model: "oauthRefreshToken",
+          data: {
+            token: hashedExpiredEpoch,
+            clientId,
+            userId: "user-expired",
+            scopes: ["read", "offline_access"],
+            createdAt: 0,
+            expiresAt: 0,
+            revoked: now - 30 * DAY_MS,
+            rotatedAt: now - 30 * DAY_MS,
+          },
+        },
+      }),
+      ctx.runMutation(components.betterAuth.adapter.create, {
+        input: {
+          model: "oauthRefreshToken",
+          data: {
+            token: hashedExpiredUnrevoked,
+            clientId,
+            userId: "user-expired",
+            scopes: ["read", "offline_access"],
+            createdAt: now - 31 * DAY_MS,
+            expiresAt: now - DAY_MS,
+          },
+        },
+      }),
+      ctx.runMutation(components.betterAuth.adapter.create, {
+        input: {
+          model: "oauthRefreshToken",
+          data: {
+            token: "live-family-null-expiry",
+            clientId,
+            userId: "user-null-expiry",
+            scopes: ["read", "offline_access"],
+            createdAt: now - MINUTE_MS,
+            expiresAt: now + 30 * DAY_MS,
+          },
+        },
+      }),
+      ctx.runMutation(components.betterAuth.adapter.create, {
+        input: {
+          model: "oauthRefreshToken",
+          data: {
+            token: hashedNullExpiryRevoked,
+            clientId,
+            userId: "user-null-expiry",
+            scopes: ["read", "offline_access"],
+            createdAt: now - DAY_MS,
+            expiresAt: null,
+            revoked: now - MINUTE_MS,
+            rotatedAt: now - MINUTE_MS,
+          },
+        },
+      }),
+      ctx.runMutation(components.betterAuth.adapter.create, {
+        input: {
+          model: "oauthRefreshToken",
+          data: {
+            token: "live-family-missing-expiry",
+            clientId,
+            userId: "user-missing-expiry",
+            scopes: ["read", "offline_access"],
+            createdAt: now - MINUTE_MS,
+            expiresAt: now + 30 * DAY_MS,
+          },
+        },
+      }),
+      ctx.runMutation(components.betterAuth.adapter.create, {
+        input: {
+          model: "oauthRefreshToken",
+          data: {
+            token: hashedMissingExpiryRevoked,
+            clientId,
+            userId: "user-missing-expiry",
+            scopes: ["read", "offline_access"],
+            createdAt: now - DAY_MS,
+            revoked: now - MINUTE_MS,
+            rotatedAt: now - MINUTE_MS,
+          },
+        },
+      }),
+      ctx.runMutation(components.betterAuth.adapter.create, {
+        input: {
+          model: "oauthRefreshToken",
+          data: {
+            token: "live-family-unexpired",
+            clientId,
+            userId: "user-unexpired",
+            scopes: ["read", "offline_access"],
+            createdAt: now - MINUTE_MS,
+            expiresAt: now + 30 * DAY_MS,
+          },
+        },
+      }),
+      ctx.runMutation(components.betterAuth.adapter.create, {
+        input: {
+          model: "oauthRefreshToken",
+          data: {
+            token: hashedUnexpiredRevoked,
+            clientId,
+            userId: "user-unexpired",
+            scopes: ["read", "offline_access"],
+            createdAt: now - DAY_MS,
+            expiresAt: now + 29 * DAY_MS,
+            revoked: now - MINUTE_MS,
+            rotatedAt: now - MINUTE_MS,
+          },
+        },
+      }),
+    ]);
+  });
+
+  const unknownClient = await postRevoke(t, "unknown-client", rawExpiredRotated);
+
+  expect(unknownClient.status).toBe(400);
+  expect(await unknownClient.json()).toMatchObject({ error: "invalid_client" });
+
+  const expiredRotatedRes = await postRevoke(t, clientId, rawExpiredRotated);
+
+  expect(expiredRotatedRes.status).toBe(400);
+  expect(await expiredRotatedRes.json()).toMatchObject({
+    error: "invalid_request",
+    error_description: "token not found",
+  });
+
+  const expiredEpochRes = await postRevoke(t, clientId, rawExpiredEpoch);
+
+  expect(expiredEpochRes.status).toBe(400);
+  expect(await expiredEpochRes.json()).toMatchObject({
+    error: "invalid_request",
+    error_description: "token not found",
+  });
+
+  const expiredUnrevokedRes = await postRevoke(t, clientId, rawExpiredUnrevoked);
+
+  expect(expiredUnrevokedRes.status).toBe(400);
+  expect(await expiredUnrevokedRes.json()).toMatchObject({
+    error: "invalid_request",
+    error_description: "token not found",
+  });
+
+  const afterExpiredRevokes = await listTokens(t, "oauthRefreshToken");
+
+  expect(afterExpiredRevokes).toContain("live-family-expired");
+  expect(afterExpiredRevokes).toContain(hashedExpiredRotated);
+  expect(afterExpiredRevokes).toContain(hashedExpiredEpoch);
+  expect(afterExpiredRevokes).toContain(hashedExpiredUnrevoked);
+
+  const expiredUnrevokedRow = await t.run(async (ctx) =>
+    z.object({ revoked: z.number().nullish() }).parse(
+      await ctx.runQuery(components.betterAuth.adapter.findOne, {
+        model: "oauthRefreshToken",
+        where: [{ field: "token", value: hashedExpiredUnrevoked }],
+      }),
+    ),
+  );
+
+  expect(expiredUnrevokedRow.revoked ?? null).toBeNull();
+
+  expect((await postRevoke(t, clientId, rawNullExpiryRevoked)).status).toBe(400);
+  expect((await postRevoke(t, clientId, rawMissingExpiryRevoked)).status).toBe(400);
+  expect((await postRevoke(t, clientId, rawUnexpiredRevoked)).status).toBe(400);
+
+  const afterActiveRevokes = await listTokens(t, "oauthRefreshToken");
+
+  expect(afterActiveRevokes).toContain("live-family-expired");
+  expect(afterActiveRevokes).not.toContain("live-family-null-expiry");
+  expect(afterActiveRevokes).not.toContain("live-family-missing-expiry");
+  expect(afterActiveRevokes).not.toContain("live-family-unexpired");
 });

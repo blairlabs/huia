@@ -805,6 +805,36 @@ describe("MCP write tools", () => {
     }
   });
 
+  it("rejects an Event slug another Event uses and names a free slug", async () => {
+    const helper = await createMcpTestHelper();
+    const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
+
+    try {
+      const createEvent = async (name: string) =>
+        z
+          .object({ id: z.string() })
+          .parse(
+            assertStructuredAndJsonText(
+              await admin.client.callTool({ name: "create_event", arguments: { name } }),
+            ),
+          );
+
+      await createEvent("Launch Night");
+      const second = await createEvent("Summer Meetup");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_event",
+            arguments: { eventId: second.id, slug: "launch-night" },
+          }),
+        ),
+      ).toBe("launch-night is taken by another Event; launch-night-2 is free");
+    } finally {
+      await admin.close();
+    }
+  });
+
   it("exercises Participant Field, Registration, Waitlist, and Disputed Ticket tools", async () => {
     const helper = await createMcpTestHelper();
     const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });

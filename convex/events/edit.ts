@@ -25,7 +25,7 @@ import {
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { activeParticipantFieldOptions } from "@/shared/participant-fields";
-import { uniqueSlug } from "@/convex/lib/slug";
+import { isReservedSlug, normalizeSlug, uniqueSlug } from "@/convex/lib/slug";
 import {
   createCheckInSessionId,
   createDefaultCheckInSessions,
@@ -66,7 +66,7 @@ function withoutSystemFields<T extends { _id: unknown; _creationTime: number }>(
 function uniqueEventSlug(
   ctx: MutationCtx,
   base: string,
-  excludeId?: Id<"events">,
+  options?: { excludeId: Id<"events">; fitLength: boolean },
 ): Promise<string> {
   return uniqueSlug(
     base,
@@ -76,7 +76,7 @@ function uniqueEventSlug(
         .query("events")
         .withIndex("by_slug", (q) => q.eq("slug", slug))
         .unique(),
-    excludeId,
+    options,
   );
 }
 
@@ -375,8 +375,19 @@ export const update = zMemberMutation({
       throw new ConvexError("Add a location name for the map pin");
     }
 
-    if (slug !== undefined) {
-      patch.slug = await uniqueEventSlug(ctx, slug, eventId);
+    if (slug !== undefined && slug !== event.slug) {
+      const candidate = normalizeSlug(slug, "event");
+      const available = await uniqueEventSlug(ctx, slug, { excludeId: eventId, fitLength: true });
+
+      if (available !== candidate) {
+        throw new ConvexError(
+          isReservedSlug(candidate)
+            ? `${candidate} is reserved; ${available} is free`
+            : `${candidate} is taken by another Event; ${available} is free`,
+        );
+      }
+
+      patch.slug = candidate;
     }
 
     if (waitlistConfirmationText !== undefined) {

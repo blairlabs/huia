@@ -5,6 +5,7 @@ import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
+import { SLUG_MAX_LENGTH } from "@/convex/lib/slug";
 import {
   EVENT_STATUSES,
   PUBLIC_EVENT_STATUSES,
@@ -224,6 +225,114 @@ test("create and duplicate reject a blank name", async () => {
   await expect(
     asAdmin.mutation(api.events.edit.duplicate, { eventId: event._id, name: "   " }),
   ).rejects.toThrow("Name is required");
+});
+
+test("a slug another event uses is rejected with a free suggestion", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { slug: "summer-meetup" });
+    await insertEvent(ctx, { orgId: event.orgId, slug: "launch-night" });
+  });
+
+  await expect(
+    asAdmin.mutation(api.events.edit.update, { eventId: event._id, slug: "launch-night" }),
+  ).rejects.toThrow("launch-night is taken by another Event; launch-night-2 is free");
+
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
+
+  expect(updated?.slug).toBe("summer-meetup");
+});
+
+test("a reserved slug is rejected with a free suggestion", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { slug: "summer-meetup" });
+  });
+
+  await expect(
+    asAdmin.mutation(api.events.edit.update, { eventId: event._id, slug: "home" }),
+  ).rejects.toThrow("home is reserved; home-event is free");
+
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
+
+  expect(updated?.slug).toBe("summer-meetup");
+});
+
+test("an event keeps its own slug when it is saved unchanged", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { slug: "summer-meetup" });
+  });
+
+  await asAdmin.mutation(api.events.edit.update, {
+    eventId: event._id,
+    slug: "Summer Meetup ",
+  });
+
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
+
+  expect(updated?.slug).toBe("summer-meetup");
+});
+
+test("an event with a long suffixed slug saves other fields when its slug is sent back", async () => {
+  const { t, asAdmin } = await setUpEvent();
+  const name = "Wellington Regional Community Gardens Trust Annual General Meeting";
+
+  await asAdmin.mutation(api.events.edit.create, { name });
+  const secondId = await asAdmin.mutation(api.events.edit.create, { name });
+  const second = await t.run(async (ctx) => await ctx.db.get("events", secondId));
+
+  expect(second?.slug.length).toBeGreaterThan(SLUG_MAX_LENGTH);
+
+  await asAdmin.mutation(api.events.edit.update, {
+    eventId: secondId,
+    slug: second?.slug,
+    name: "Gardens Trust AGM",
+  });
+
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: secondId });
+
+  expect(updated).toMatchObject({ name: "Gardens Trust AGM", slug: second?.slug });
+});
+
+test("the free slug suggested for a long taken slug can be saved", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+  const takenSlug = "wellington-regional-community-garden-trust-annual-general-me";
+
+  expect(takenSlug).toHaveLength(SLUG_MAX_LENGTH);
+
+  await t.run(async (ctx) => {
+    await insertEvent(ctx, { orgId: event.orgId, slug: takenSlug });
+  });
+
+  const suggestion = "wellington-regional-community-garden-trust-annual-general-2";
+
+  await expect(
+    asAdmin.mutation(api.events.edit.update, { eventId: event._id, slug: takenSlug }),
+  ).rejects.toThrow(`${takenSlug} is taken by another Event; ${suggestion} is free`);
+
+  await asAdmin.mutation(api.events.edit.update, { eventId: event._id, slug: suggestion });
+
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
+
+  expect(updated?.slug).toBe(suggestion);
+});
+
+test("creating an event still auto-suffixes a slug another event uses", async () => {
+  const { t, asAdmin } = await setUpEvent();
+
+  const firstId = await asAdmin.mutation(api.events.edit.create, { name: "Launch Night" });
+  const secondId = await asAdmin.mutation(api.events.edit.create, { name: "Launch Night" });
+
+  const slugs = await t.run(async (ctx) => ({
+    first: (await ctx.db.get("events", firstId))?.slug,
+    second: (await ctx.db.get("events", secondId))?.slug,
+  }));
+
+  expect(slugs).toEqual({ first: "launch-night", second: "launch-night-2" });
 });
 
 test("a ticket price in fractional cents is rejected", async () => {

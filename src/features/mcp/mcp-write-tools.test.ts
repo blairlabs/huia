@@ -265,7 +265,7 @@ describe("plainTextToRichText", () => {
         },
       ],
     });
-    expect(richTextToPlainText(rich)).toBe("Line one Line two Second paragraph");
+    expect(richTextToPlainText(rich)).toBe("Line one\nLine two\n\nSecond paragraph");
     expect(plainTextToRichText("   \n\n  ")).toEqual({
       type: "doc",
       content: [{ type: "paragraph" }],
@@ -468,7 +468,7 @@ describe("MCP write tools", () => {
         );
 
       expect(updated.name).toBe("Winter Meetup 2026");
-      expect(updated.description).toBe("Opening remarks Lightning talks");
+      expect(updated.description).toBe("Opening remarks\n\nLightning talks");
       expect(updated.ticketPriceCents).toBe(2_000);
       expect(updated.capacity).toBe(50);
       expect(updated.contactEmail).toBe("events@wrenfield.example.org");
@@ -1604,7 +1604,7 @@ describe("MCP write tools", () => {
         );
 
       expect(scheduledCampaign.scheduledFor).toBe(futureTime);
-      expect(scheduledCampaign.bodyText).toBe("See you tonight! Doors open at 6pm.");
+      expect(scheduledCampaign.bodyText).toBe("See you tonight!\n\nDoors open at 6pm.");
 
       const canceledCampaign = z.object({ id: z.string(), status: z.literal("canceled") }).parse(
         assertStructuredAndJsonText(
@@ -1790,7 +1790,7 @@ describe("MCP write tools", () => {
         );
 
       expect(updatedOrg.name).toBe("Wrenfield Commons");
-      expect(updatedOrg.publicDescription).toBe("Local workshops All welcome.");
+      expect(updatedOrg.publicDescription).toBe("Local workshops\n\nAll welcome.");
       expect(updatedOrg.timeZone).toBe("Australia/Sydney");
       expect(updatedOrg.phoneCountry).toBe("AU");
       expect(updatedOrg.accentColor).toBe("#225588");

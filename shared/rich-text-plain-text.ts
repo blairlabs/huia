@@ -38,22 +38,36 @@ export function plainTextToRichText(text: string): RichTextContent {
 export function richTextToPlainText(content: RichTextPlainTextNode | undefined): string {
   if (!content) return "";
 
-  const parts: string[] = [];
+  const blocks: string[] = [];
+  let block = "";
+
+  function endBlock() {
+    if (block.trim().length > 0) blocks.push(block);
+
+    block = "";
+  }
 
   function visit(node: RichTextPlainTextNode) {
-    if (node.type === "hardBreak") parts.push(" ");
+    if (node.type === "hardBreak") {
+      block += "\n";
 
-    if (node.text !== undefined) parts.push(node.text);
-
-    if (node.content) {
-      node.content.forEach(visit);
-      parts.push(" ");
+      return;
     }
+
+    if (node.text !== undefined) {
+      block += node.text;
+
+      return;
+    }
+
+    endBlock();
+    node.content?.forEach(visit);
+    endBlock();
   }
 
   visit(content);
 
-  return parts.join("").replaceAll(/\s+/g, " ").trim();
+  return blocks.join("\n\n");
 }
 
 export function hasRichTextContent(content: RichTextPlainTextNode | undefined): boolean {
@@ -64,7 +78,7 @@ export function richTextExcerpt(
   content: RichTextPlainTextNode | undefined,
   maxChars: number,
 ): string {
-  const plainText = richTextToPlainText(content);
+  const plainText = richTextToPlainText(content).replaceAll(/\s+/g, " ").trim();
 
   if (plainText.length <= maxChars) return plainText;
 

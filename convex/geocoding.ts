@@ -4,9 +4,11 @@ import {
   buildPlaceSearchUrl,
   normalisePlaceQuery,
   parsePlaceResults,
+  rankPlacesByCountry,
   type PlaceResult,
 } from "@/convex/lib/geo";
 import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
+import { orgCountry } from "@/shared/phone";
 
 const REQUEST_TIMEOUT_MS = 8_000;
 const UNAVAILABLE_MESSAGE = "Location search is unavailable right now";
@@ -35,10 +37,10 @@ async function fetchPhoton(url: string): Promise<string> {
 export const search = memberAction({
   permission: "events:manage",
   args: { query: v.string() },
-  handler: async (_ctx, args): Promise<PlaceResult[]> => {
+  handler: async (ctx, args): Promise<PlaceResult[]> => {
     const query = normalisePlaceQuery(args.query);
     const body = await fetchPhoton(buildPlaceSearchUrl(query));
 
-    return parsePlaceResults(body);
+    return rankPlacesByCountry(parsePlaceResults(body), orgCountry(ctx.org));
   },
 });

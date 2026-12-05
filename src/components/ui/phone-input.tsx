@@ -13,7 +13,7 @@ import {
   ComboboxPopup,
   ComboboxTrigger,
 } from "@/components/ui/combobox";
-import { useOrgPhoneCountry } from "@/hooks/use-org-phone-country";
+import { useOrgCountry } from "@/hooks/use-org-country";
 import {
   phoneCountries,
   replacePhoneCountry,
@@ -120,7 +120,7 @@ export function PhoneInput({
   disabled?: boolean;
 }) {
   const countries = phoneCountries();
-  const orgCountry = useOrgPhoneCountry();
+  const orgCountry = useOrgCountry();
   const inputRef = useRef<HTMLInputElement>(null);
   const text = value?.text ?? "";
 

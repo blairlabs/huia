@@ -8,7 +8,7 @@ import { participantAnswerValueSchema } from "@/shared/participant-answers";
 import { participantFieldTypeSchema } from "@/shared/participant-fields";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
 import { PAYMENT_STATES } from "@/shared/payments";
-import { phoneCountryOrDefault } from "@/shared/phone";
+import { orgCountry } from "@/shared/phone";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { spotsRemaining } from "@/shared/seats";
 
@@ -39,7 +39,7 @@ export const organizationOutputSchema = z.object({
   id: z.string(),
   name: z.string(),
   timeZone: z.string(),
-  phoneCountry: z.string(),
+  country: z.string(),
   currency: z.string(),
   accentColor: z.string().nullable(),
   publicDescription: z.string().nullable(),
@@ -243,7 +243,7 @@ export function organizationOutputFromDoc(
     id: org._id,
     name: org.name,
     timeZone: org.timeZone,
-    phoneCountry: phoneCountryOrDefault(org.phoneCountry),
+    country: orgCountry(org),
     currency: CURRENCY_CODE,
     accentColor: org.accentColor ?? null,
     publicDescription: richTextToPlainText(org.publicDescription) || null,

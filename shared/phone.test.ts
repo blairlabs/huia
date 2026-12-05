@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
-  FALLBACK_PHONE_COUNTRY,
+  FALLBACK_COUNTRY,
   formatPhoneInput,
   phoneAnswerDisplay,
   phoneAnswerError,
@@ -8,7 +8,7 @@ import {
   phoneAnswerText,
   phoneCountries,
   phoneCountryFromInternational,
-  phoneCountryOrDefault,
+  countryOrDefault,
   phoneInputFromStored,
   replacePhoneCountry,
   replacePhoneInput,
@@ -17,18 +17,18 @@ import {
 
 const NZ_NUMBER = { country: "NZ", text: "021 123 4567" };
 
-describe("phoneCountryOrDefault", () => {
+describe("countryOrDefault", () => {
   it("keeps a supported country and otherwise falls back to New Zealand", () => {
-    expect(phoneCountryOrDefault("AU")).toBe("AU");
-    expect(phoneCountryOrDefault(undefined)).toBe(FALLBACK_PHONE_COUNTRY);
-    expect(phoneCountryOrDefault("")).toBe(FALLBACK_PHONE_COUNTRY);
-    expect(phoneCountryOrDefault("ZZ")).toBe(FALLBACK_PHONE_COUNTRY);
+    expect(countryOrDefault("AU")).toBe("AU");
+    expect(countryOrDefault(undefined)).toBe(FALLBACK_COUNTRY);
+    expect(countryOrDefault("")).toBe(FALLBACK_COUNTRY);
+    expect(countryOrDefault("ZZ")).toBe(FALLBACK_COUNTRY);
   });
 });
 
-describe("default phone country", () => {
+describe("default country", () => {
   it("stores a national number typed against the default country in New Zealand", () => {
-    const typed = replacePhoneInput({ country: FALLBACK_PHONE_COUNTRY, text: "" }, "0211234567");
+    const typed = replacePhoneInput({ country: FALLBACK_COUNTRY, text: "" }, "0211234567");
 
     expect(typed).toEqual(NZ_NUMBER);
     expect(storedPhoneAnswer(typed)).toEqual({ country: "NZ", e164: "+64211234567" });

@@ -274,6 +274,13 @@ describe("plainTextToRichText", () => {
   });
 });
 
+function usClockTower(city: string, longitude: number) {
+  return {
+    geometry: { coordinates: [longitude, 38] },
+    properties: { name: "Clock Tower", city, country: "United States", countrycode: "US" },
+  };
+}
+
 describe("MCP write tools", () => {
   it("gates write tools by role and scope, declares all annotations and output schemas, and enforces HTTP insufficient_scope", async () => {
     const helper = await createMcpTestHelper();
@@ -305,6 +312,8 @@ describe("MCP write tools", () => {
 
       const adminManageTools = (await adminManage.client.listTools()).tools;
       const adminManageByName = new Map(adminManageTools.map((tool) => [tool.name, tool]));
+
+      expect(JSON.stringify(adminManageTools)).not.toContain("phoneCountry");
 
       for (const [name, expectedAnnotations] of Object.entries(
         EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS,
@@ -529,6 +538,28 @@ describe("MCP write tools", () => {
             return new Response(JSON.stringify({ features: [] }), { status: 200 });
           }
 
+          if (url.includes("Clock+Tower")) {
+            return new Response(
+              JSON.stringify({
+                features: [
+                  usClockTower("Charlottesville", -78.5),
+                  usClockTower("Boston", -71.06),
+                  usClockTower("Denver", -104.99),
+                  {
+                    geometry: { coordinates: [174.7689, -36.8509] },
+                    properties: {
+                      name: "Clock Tower",
+                      city: "Auckland",
+                      country: "New Zealand",
+                      countrycode: "NZ",
+                    },
+                  },
+                ],
+              }),
+              { status: 200 },
+            );
+          }
+
           return new Response(
             JSON.stringify({
               features: [
@@ -571,6 +602,36 @@ describe("MCP write tools", () => {
       expect(searchedLocation.matchedPlace?.label).toBe("Town Hall, Auckland, New Zealand");
       expect(searchedLocation.alternatives).toHaveLength(2);
       expect(searchedLocation.event.latitude).toBeCloseTo(-36.8485, 4);
+
+      const clockTower = z
+        .object({
+          matchedPlace: z.object({ label: z.string() }),
+          alternatives: z.array(z.object({ label: z.string() })),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "set_event_location",
+              arguments: { eventId: created.id, query: "Clock Tower" },
+            }),
+          ),
+        );
+
+      expect(clockTower.matchedPlace.label).toBe("Clock Tower, Auckland, New Zealand");
+      expect(clockTower.alternatives.map((place) => place.label)).toEqual([
+        "Clock Tower, Auckland, New Zealand",
+        "Clock Tower, Charlottesville, United States",
+        "Clock Tower, Boston, United States",
+      ]);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_location",
+            arguments: { eventId: created.id, query: "Clock Tower", resultIndex: 3 },
+          }),
+        ),
+      ).toContain("resultIndex 3 is out of range for 3 location match(es).");
 
       expect(
         assertIsErrorText(
@@ -1861,7 +1922,7 @@ describe("MCP write tools", () => {
           name: z.string(),
           publicDescription: z.string().nullable(),
           timeZone: z.string(),
-          phoneCountry: z.string(),
+          country: z.string(),
           accentColor: z.string().nullable(),
           termsUrl: z.string().nullable(),
           privacyUrl: z.string().nullable(),
@@ -1876,7 +1937,7 @@ describe("MCP write tools", () => {
                 name: "Wrenfield Commons",
                 publicDescription: "Local workshops\n\nAll welcome.",
                 timeZone: "Australia/Sydney",
-                phoneCountry: "AU",
+                country: "AU",
                 accentColor: "#225588",
                 termsUrl: "https://wrenfield.example.org/terms",
                 privacyUrl: "https://wrenfield.example.org/privacy",
@@ -1893,7 +1954,7 @@ describe("MCP write tools", () => {
       expect(updatedOrg.name).toBe("Wrenfield Commons");
       expect(updatedOrg.publicDescription).toBe("Local workshops\n\nAll welcome.");
       expect(updatedOrg.timeZone).toBe("Australia/Sydney");
-      expect(updatedOrg.phoneCountry).toBe("AU");
+      expect(updatedOrg.country).toBe("AU");
       expect(updatedOrg.accentColor).toBe("#225588");
       expect(updatedOrg.termsUrl).toBe("https://wrenfield.example.org/terms");
       expect(updatedOrg.links).toEqual([

@@ -10,7 +10,7 @@ import { paymentRow } from "@/convex/payments";
 import { deriveWaitlistNotificationState } from "@/convex/waitlist";
 import { aiAssistantsAllowed, MCP_SCOPES } from "@/shared/mcp";
 import { CURRENCY_CODE } from "@/shared/money";
-import { phoneCountryOrDefault } from "@/shared/phone";
+import { orgCountry } from "@/shared/phone";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { spotsRemaining } from "@/shared/seats";
 
@@ -32,7 +32,7 @@ export const callerContext = memberQuery({
       id: ctx.org._id,
       name: ctx.org.name,
       timeZone: ctx.org.timeZone,
-      phoneCountry: phoneCountryOrDefault(ctx.org.phoneCountry),
+      country: orgCountry(ctx.org),
       currency: CURRENCY_CODE,
     },
     role: ctx.role,

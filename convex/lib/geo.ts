@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import { z } from "zod";
 import type { Coordinates } from "@/shared/coordinates";
 import {
+  PLACE_CANDIDATE_LIMIT,
   PLACE_LABEL_MAX_CHARS,
   PLACE_QUERY_MAX_CHARS,
   PLACE_QUERY_MIN_CHARS,
@@ -12,6 +13,10 @@ const PHOTON_SEARCH_URL = "https://photon.komoot.io/api/";
 
 export type PlaceResult = Coordinates & {
   label: string;
+};
+
+export type PlaceCandidate = PlaceResult & {
+  countryCode: string | null;
 };
 
 export function normalisePlaceQuery(value: string): string {
@@ -43,7 +48,7 @@ export function assertCoordinates(latitude: number, longitude: number): void {
 export function buildPlaceSearchUrl(query: string): string {
   const params = new URLSearchParams({
     q: query,
-    limit: String(PLACE_RESULT_LIMIT),
+    limit: String(PLACE_CANDIDATE_LIMIT),
     lang: "en",
   });
 
@@ -67,6 +72,7 @@ const photonPlace = z.object({
     state: optionalText,
     country: optionalText,
     postcode: optionalText,
+    countrycode: optionalText,
   }),
 });
 
@@ -133,17 +139,19 @@ function toPlaceResult(feature: z.infer<typeof photonFeatureCollection>["feature
 
   if (label === "") return null;
 
-  return { latitude, longitude, label };
+  const countryCode = parsed.data.properties.countrycode?.trim().toUpperCase() || null;
+
+  return { latitude, longitude, label, countryCode };
 }
 
-function placeKey(place: PlaceResult): string {
+function placeKey(place: PlaceCandidate): string {
   const roundedLatitude = place.latitude.toFixed(4);
   const roundedLongitude = place.longitude.toFixed(4);
 
   return `${place.label}|${roundedLatitude}|${roundedLongitude}`;
 }
 
-export function parsePlaceResults(body: string): PlaceResult[] {
+export function parsePlaceResults(body: string): PlaceCandidate[] {
   let payload: unknown;
 
   try {
@@ -156,7 +164,7 @@ export function parsePlaceResults(body: string): PlaceResult[] {
 
   if (!parsed.success) return [];
 
-  const places: PlaceResult[] = [];
+  const places: PlaceCandidate[] = [];
   const seen = new Set<string>();
 
   for (const feature of parsed.data.features) {
@@ -171,8 +179,17 @@ export function parsePlaceResults(body: string): PlaceResult[] {
     seen.add(key);
     places.push(place);
 
-    if (places.length === PLACE_RESULT_LIMIT) break;
+    if (places.length === PLACE_CANDIDATE_LIMIT) break;
   }
 
   return places;
+}
+
+export function rankPlacesByCountry(places: PlaceCandidate[], country: string): PlaceResult[] {
+  const inCountry = places.filter((place) => place.countryCode === country);
+  const elsewhere = places.filter((place) => place.countryCode !== country);
+
+  return [...inCountry, ...elsewhere]
+    .slice(0, PLACE_RESULT_LIMIT)
+    .map(({ latitude, longitude, label }) => ({ latitude, longitude, label }));
 }

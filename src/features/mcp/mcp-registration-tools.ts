@@ -5,10 +5,8 @@ import { asId } from "@/lib/ids";
 import { participantFieldOutputSchema, registrationOutputSchema } from "@/features/mcp/mcp-schemas";
 import {
   defineMcpTool,
-  emptyStringAsUndefined,
   mcpToolError,
   mcpToolSuccess,
-  optionalStringInput,
   type AnyMcpToolDefinition,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
@@ -18,22 +16,36 @@ import {
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   WRITE_UPDATE_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
+import {
+  fromShared,
+  itemsFromShared,
+  nonEmptyText,
+  withMcpDefault,
+} from "@/features/mcp/mcp-shared-args";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import { participantAnswersSchema } from "@/shared/participant-answers";
 import {
-  participantFieldFilledBySchema,
-  participantFieldTypeSchema,
+  createParticipantFieldArgs,
+  participantFieldOptionInputSchema,
+  updateParticipantFieldArgs,
 } from "@/shared/participant-fields";
 import { randomToken } from "@/shared/random-token";
+import { updateRegistrationArgs } from "@/shared/registrations";
 
 const REGISTRATION_IMPORT_LIMIT = 50;
 
-const participantFieldOptionToolInputSchema = z.object({
-  id: optionalStringInput(
-    "Option id (letters, digits, hyphens, underscores). Omit to generate a new id.",
+const PARTICIPANT_FIELD_OPTION_LABEL_REQUIRED_MESSAGE =
+  "Enter an option label, or leave the option out to remove it";
+
+const participantFieldOptionToolInputFields = {
+  id: participantFieldOptionInputSchema.shape.id
+    .optional()
+    .describe("Option id. Omit to generate a new id."),
+  label: nonEmptyText(
+    fromShared(participantFieldOptionInputSchema, "label", "Option label."),
+    PARTICIPANT_FIELD_OPTION_LABEL_REQUIRED_MESSAGE,
   ),
-  label: z.string().min(1).describe("Option label."),
-});
+};
 
 function normalizeFieldOptions(
   options: readonly { readonly id?: string; readonly label: string }[] | undefined,
@@ -56,22 +68,31 @@ const createParticipantFieldTool = defineMcpTool({
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
-    label: z.string().min(1).describe("Field label shown on the form."),
-    type: participantFieldTypeSchema.describe(
+    label: fromShared(createParticipantFieldArgs, "label", "Field label shown on the form."),
+    type: fromShared(
+      createParticipantFieldArgs,
+      "type",
       "Field type: text, textarea, select, checkbox, or phone.",
     ),
-    required: emptyStringAsUndefined(
-      z.boolean().default(false).describe("Whether Participants must answer this field."),
+    required: withMcpDefault(
+      fromShared(
+        createParticipantFieldArgs,
+        "required",
+        "Whether Participants must answer this field.",
+      ),
+      false,
     ),
-    filledBy: emptyStringAsUndefined(
-      participantFieldFilledBySchema
-        .default("participant")
-        .describe("Who fills this field: participant or admin (defaults to participant)."),
+    filledBy: fromShared(
+      createParticipantFieldArgs,
+      "filledBy",
+      "Who fills this field: participant or admin (defaults to participant).",
     ),
-    options: z
-      .array(participantFieldOptionToolInputSchema)
-      .optional()
-      .describe("Dropdown options (required when type is select)."),
+    options: itemsFromShared(
+      createParticipantFieldArgs,
+      "options",
+      participantFieldOptionToolInputFields,
+      "Dropdown options (required when type is select).",
+    ),
   }),
   outputSchema: participantFieldOutputSchema,
   fallbackError: "Could not create the participant field.",
@@ -101,27 +122,28 @@ const updateParticipantFieldTool = defineMcpTool({
   annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
     fieldId: z.string().min(1).describe("The Participant Field id."),
-    label: optionalStringInput("Updated field label."),
-    type: emptyStringAsUndefined(
-      participantFieldTypeSchema
-        .optional()
-        .describe("Updated field type (only changeable before answers exist)."),
+    label: fromShared(updateParticipantFieldArgs, "label", "Updated field label."),
+    type: fromShared(
+      updateParticipantFieldArgs,
+      "type",
+      "Updated field type (only changeable before answers exist).",
     ),
-    required: emptyStringAsUndefined(z.boolean().optional().describe("Updated required flag.")),
-    filledBy: emptyStringAsUndefined(
-      participantFieldFilledBySchema.optional().describe("Updated filledBy: participant or admin."),
+    required: fromShared(updateParticipantFieldArgs, "required", "Updated required flag."),
+    filledBy: fromShared(
+      updateParticipantFieldArgs,
+      "filledBy",
+      "Updated filledBy: participant or admin.",
     ),
-    options: z
-      .array(participantFieldOptionToolInputSchema)
-      .optional()
-      .describe("Updated active options list (requires optionsRevision)."),
-    optionsRevision: emptyStringAsUndefined(
-      z
-        .number()
-        .int()
-        .min(0)
-        .optional()
-        .describe("Current optionsRevision from list_participant_fields when updating options."),
+    options: itemsFromShared(
+      updateParticipantFieldArgs,
+      "options",
+      participantFieldOptionToolInputFields,
+      "Updated active options list (requires optionsRevision).",
+    ),
+    optionsRevision: fromShared(
+      updateParticipantFieldArgs,
+      "optionsRevision",
+      "Current optionsRevision from list_participant_fields when updating options.",
     ),
   }),
   outputSchema: participantFieldOutputSchema,
@@ -257,12 +279,10 @@ const importRegistrationsTool = defineMcpTool({
       .min(1)
       .max(REGISTRATION_IMPORT_LIMIT)
       .describe(`Between 1 and ${REGISTRATION_IMPORT_LIMIT} Registration rows to import.`),
-    sendConfirmationEmails: emptyStringAsUndefined(
-      z
-        .boolean()
-        .default(false)
-        .describe("Whether to email Tickets to newly created Registrations (defaults to false)."),
-    ),
+    sendConfirmationEmails: z
+      .boolean()
+      .default(false)
+      .describe("Whether to email Tickets to newly created Registrations (defaults to false)."),
   }),
   outputSchema: importResultOutputSchema,
   fallbackError: "Could not import registrations.",
@@ -292,25 +312,27 @@ const updateRegistrationTool = defineMcpTool({
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     registrationId: z.string().min(1).describe("The Registration id."),
-    attendeeName: optionalStringInput("Updated Participant name."),
-    attendeeEmail: optionalStringInput("Updated Participant email address."),
-    answers: participantAnswersSchema
-      .optional()
-      .describe(
-        "Partial map of Participant Field id to answer value. Unspecified fields keep their current answers.",
-      ),
-    checkedIn: emptyStringAsUndefined(
-      z
-        .boolean()
-        .optional()
-        .describe(
-          "Check-in state for the active Check-in session. Omit when using sessionCheckIns.",
-        ),
+    attendeeName: fromShared(updateRegistrationArgs, "attendeeName", "Updated Participant name."),
+    attendeeEmail: fromShared(
+      updateRegistrationArgs,
+      "attendeeEmail",
+      "Updated Participant email address.",
     ),
-    sessionCheckIns: z
-      .record(z.string().min(1), z.boolean())
-      .optional()
-      .describe("Map of Check-in session id to Check-in state. Omit when using checkedIn."),
+    answers: fromShared(
+      updateRegistrationArgs,
+      "answers",
+      "Partial map of Participant Field id to answer value. Unspecified fields keep their current answers.",
+    ),
+    checkedIn: fromShared(
+      updateRegistrationArgs,
+      "checkedIn",
+      "Check-in state for the active Check-in session. Omit when using sessionCheckIns.",
+    ),
+    sessionCheckIns: fromShared(
+      updateRegistrationArgs,
+      "sessionCheckIns",
+      "Map of Check-in session id to Check-in state. Omit when using checkedIn.",
+    ),
   }),
   outputSchema: registrationOutputSchema,
   fallbackError: "Could not update the registration.",

@@ -1,8 +1,5 @@
 import { z } from "zod";
-import {
-  emptyStringAsUndefined,
-  type RequiredToolAnnotations,
-} from "@/features/mcp/mcp-tool-helpers";
+import type { RequiredToolAnnotations } from "@/features/mcp/mcp-tool-helpers";
 
 export const WRITE_CREATE_ANNOTATIONS: RequiredToolAnnotations = {
   readOnlyHint: false,
@@ -56,17 +53,3 @@ export const importResultOutputSchema = z.object({
   imported: z.number(),
   failed: z.array(importFailureOutputSchema),
 });
-
-export function nullableOptionalStringInput(description: string) {
-  return emptyStringAsUndefined(z.string().nullable().optional().describe(description));
-}
-
-export function nullableOptionalNumberInput(description: string) {
-  return emptyStringAsUndefined(z.number().nullable().optional().describe(description));
-}
-
-export function nullableOptionalIntInput(description: string, min?: number) {
-  const base = min === undefined ? z.number().int() : z.number().int().min(min);
-
-  return emptyStringAsUndefined(base.nullable().optional().describe(description));
-}

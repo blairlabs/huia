@@ -190,10 +190,12 @@ test("eventCapacitySchema accepts 0 and whole numbers up to the bound", () => {
     expect(eventCapacitySchema.parse(valid)).toBe(valid);
   }
 
-  for (const invalid of [-1, 1.5, MAX_EVENT_CAPACITY + 1]) {
-    expect(eventCapacitySchema.safeParse(invalid).error?.issues[0]?.message).toContain(
-      "Capacity must be 0 (unlimited)",
-    );
+  for (const invalid of [-1, -1.5, 1.5, MAX_EVENT_CAPACITY + 1, 1e20]) {
+    const issues = eventCapacitySchema.safeParse(invalid).error?.issues ?? [];
+
+    expect(issues.map((issue) => issue.message)).toEqual([
+      expect.stringContaining("Capacity must be 0 (unlimited)"),
+    ]);
   }
 });
 

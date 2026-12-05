@@ -5,21 +5,23 @@ import { asId } from "@/lib/ids";
 import { eventDetailOutputSchema, eventStatusSchema } from "@/features/mcp/mcp-schemas";
 import {
   defineMcpTool,
-  emptyStringAsUndefined,
   mcpToolError,
   mcpToolSuccess,
-  optionalStringInput,
   type AnyMcpToolDefinition,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
-  nullableOptionalIntInput,
-  nullableOptionalNumberInput,
-  nullableOptionalStringInput,
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
 import { PLACE_ALTERNATIVES_LIMIT } from "@/shared/limits";
+import {
+  EMPTY_STRING_CLEARS_MESSAGE,
+  fromShared,
+  rejectEmptyString,
+  withoutNull,
+} from "@/features/mcp/mcp-shared-args";
+import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
 import { plainTextToRichText } from "@/shared/rich-text-plain-text";
 
 const placeResultOutputSchema = z.object({
@@ -37,7 +39,7 @@ const createEventTool = defineMcpTool({
   permission: "events:manage",
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
-    name: z.string().min(1).describe("The Event name."),
+    name: fromShared(createEventArgs, "name", "The Event name."),
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not create the event.",
@@ -53,57 +55,71 @@ const updateEventTool = defineMcpTool({
   name: "update_event",
   title: "Update event",
   description:
-    "Update editable fields of an Event (name, plain-text description, slug, dates, times, contact email, Ticket price, Capacity, registration rules, and waitlist confirmation text). Pass null to clear nullable fields; omit or pass empty string to leave unchanged. Use set_event_location to set or clear Location and map coordinates.",
+    "Update editable fields of an Event (name, plain-text description, slug, dates, times, contact email, Ticket price, Capacity, registration rules, and waitlist confirmation text). Pass null to clear nullable fields; omit a field to leave it unchanged. Use set_event_location to set or clear Location and map coordinates.",
   scope: "manage",
   permission: "events:manage",
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
-    name: optionalStringInput("Updated Event name."),
-    description: nullableOptionalStringInput(
-      "Plain-text Event description (blank lines separate paragraphs). Pass null to clear.",
-    ),
-    slug: optionalStringInput("Updated unique URL slug."),
-    startDate: nullableOptionalNumberInput(
+    name: fromShared(updateEventArgs, "name", "Updated Event name."),
+    description: z
+      .string()
+      .min(1, EMPTY_STRING_CLEARS_MESSAGE)
+      .nullable()
+      .optional()
+      .describe(
+        "Plain-text Event description (blank lines separate paragraphs). Pass null to clear.",
+      ),
+    slug: fromShared(updateEventArgs, "slug", "Updated unique URL slug."),
+    startDate: fromShared(
+      updateEventArgs,
+      "startDate",
       "UTC midnight epoch ms for the start calendar day in the Organisation's Time zone, or null to clear.",
     ),
-    endDate: nullableOptionalNumberInput(
+    endDate: fromShared(
+      updateEventArgs,
+      "endDate",
       "UTC midnight epoch ms for the end calendar day in the Organisation's Time zone, or null to clear.",
     ),
-    startTime: nullableOptionalIntInput(
-      "Start time in minutes from midnight (0 to 1439) in the Organisation's Time zone, or null to clear.",
-      0,
+    startTime: fromShared(
+      updateEventArgs,
+      "startTime",
+      "Start time in minutes from midnight in the Organisation's Time zone, or null to clear.",
     ),
-    endTime: nullableOptionalIntInput(
-      "End time in minutes from midnight (0 to 1439) in the Organisation's Time zone, or null to clear.",
-      0,
+    endTime: fromShared(
+      updateEventArgs,
+      "endTime",
+      "End time in minutes from midnight in the Organisation's Time zone, or null to clear.",
     ),
-    contactEmail: nullableOptionalStringInput("Contact email for Participants, or null to clear."),
-    ticketPriceCents: emptyStringAsUndefined(
-      z
-        .number()
-        .int()
-        .min(0)
-        .optional()
-        .describe("Ticket price in cents (0 for free, or at least the minimum paid price)."),
+    contactEmail: rejectEmptyString(
+      fromShared(
+        updateEventArgs,
+        "contactEmail",
+        "Contact email for Participants, or null to clear.",
+      ),
     ),
-    allowMultipleRegistrationsPerEmail: emptyStringAsUndefined(
-      z
-        .boolean()
-        .optional()
-        .describe("Whether one email address can submit multiple Registrations."),
+    ticketPriceCents: fromShared(
+      updateEventArgs,
+      "ticketPriceCents",
+      "Ticket price in cents (0 for free, or at least the minimum paid price).",
     ),
-    allowlistOnly: emptyStringAsUndefined(
-      z
-        .boolean()
-        .optional()
-        .describe("Whether public sign-ups require the Organisation Allowlist."),
+    allowMultipleRegistrationsPerEmail: fromShared(
+      updateEventArgs,
+      "allowMultipleRegistrationsPerEmail",
+      "Whether one email address can submit multiple Registrations.",
     ),
-    capacity: emptyStringAsUndefined(
-      z.number().int().min(0).optional().describe("Capacity limit (0 means unlimited)."),
+    allowlistOnly: fromShared(
+      updateEventArgs,
+      "allowlistOnly",
+      "Whether public sign-ups require the Organisation Allowlist.",
     ),
-    waitlistConfirmationText: nullableOptionalStringInput(
-      "Custom message shown after someone joins the Waitlist, or null to restore the default.",
+    capacity: fromShared(updateEventArgs, "capacity", "Capacity limit (0 means unlimited)."),
+    waitlistConfirmationText: rejectEmptyString(
+      fromShared(
+        updateEventArgs,
+        "waitlistConfirmationText",
+        "Custom message shown after someone joins the Waitlist, or null to restore the default.",
+      ),
     ),
   }),
   outputSchema: eventDetailOutputSchema,
@@ -179,7 +195,7 @@ const duplicateEventTool = defineMcpTool({
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The source Event id to duplicate."),
-    name: z.string().min(1).describe("Name for the new duplicated Event."),
+    name: fromShared(duplicateEventArgs, "name", "Name for the new duplicated Event."),
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not duplicate the event.",
@@ -258,41 +274,48 @@ const setEventLocationTool = defineMcpTool({
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
-    query: optionalStringInput(
-      "Search query to look up a place and pin its coordinates (e.g. 'Town Hall Wellington').",
-    ),
-    location: optionalStringInput(
-      "Display Location name. When paired with query, overrides the matched place's label while keeping its coordinates.",
-    ),
-    latitude: emptyStringAsUndefined(
-      z
-        .number()
-        .optional()
-        .describe(
-          "Explicit latitude (-90 to 90). Requires longitude and location; omit with query.",
+    query: z
+      .string()
+      .optional()
+      .describe(
+        "Search query to look up a place and pin its coordinates (e.g. 'Town Hall Wellington').",
+      ),
+    location: withoutNull(
+      rejectEmptyString(
+        fromShared(
+          updateEventArgs,
+          "location",
+          "Display Location name. When paired with query, overrides the matched place's label while keeping its coordinates.",
         ),
+        "Use clear: true to remove the Location",
+      ),
     ),
-    longitude: emptyStringAsUndefined(
-      z
-        .number()
-        .optional()
-        .describe(
-          "Explicit longitude (-180 to 180). Requires latitude and location; omit with query.",
-        ),
+    latitude: withoutNull(
+      fromShared(
+        updateEventArgs,
+        "latitude",
+        "Explicit latitude (-90 to 90). Requires longitude and location; omit with query.",
+      ),
     ),
-    resultIndex: emptyStringAsUndefined(
-      z
-        .number()
-        .int()
-        .min(0)
-        .optional()
-        .describe(
-          `Zero-based index into the returned list of up to ${PLACE_ALTERNATIVES_LIMIT} alternatives to select when using query (default 0).`,
-        ),
+    longitude: withoutNull(
+      fromShared(
+        updateEventArgs,
+        "longitude",
+        "Explicit longitude (-180 to 180). Requires latitude and location; omit with query.",
+      ),
     ),
-    clear: emptyStringAsUndefined(
-      z.boolean().default(false).describe("Set true to clear the Event's Location and map pin."),
-    ),
+    resultIndex: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        `Zero-based index into the returned list of up to ${PLACE_ALTERNATIVES_LIMIT} alternatives to select when using query (default 0).`,
+      ),
+    clear: z
+      .boolean()
+      .default(false)
+      .describe("Set true to clear the Event's Location and map pin."),
   }),
   outputSchema: z.object({
     event: eventDetailOutputSchema,

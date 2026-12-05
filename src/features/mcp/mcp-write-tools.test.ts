@@ -4,6 +4,8 @@ import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
 import { APP_URL } from "@/convex/test/mcpOAuth";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
 import { DISCOUNT_CODE_PATTERN } from "@/shared/discount-codes";
+import { PAID_TICKET_PRICE_MESSAGE } from "@/shared/events";
+import { MIN_CHARGE_CENTS } from "@/shared/limits";
 import { plainTextToRichText, richTextToPlainText } from "@/shared/rich-text-plain-text";
 
 const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
@@ -331,6 +333,16 @@ describe("MCP write tools", () => {
           .pattern,
       ).toBe(DISCOUNT_CODE_PATTERN.source);
 
+      expect(
+        z
+          .object({ properties: z.object({ ticketPriceCents: z.looseObject({}) }) })
+          .parse(adminManageByName.get("update_event")?.inputSchema).properties.ticketPriceCents,
+      ).toMatchObject({
+        type: "integer",
+        minimum: 0,
+        anyOf: [{ const: 0 }, { minimum: MIN_CHARGE_CENTS }],
+      });
+
       const helperReadNames = (await helperRead.client.listTools()).tools
         .map((tool) => tool.name)
         .toSorted();
@@ -456,6 +468,33 @@ describe("MCP write tools", () => {
         ),
       ).toContain("Provide at least one Event field");
 
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_event",
+            arguments: { eventId: created.id, name: "" },
+          }),
+        ),
+      ).toContain("Name is required");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_event",
+            arguments: { eventId: created.id, ticketPriceCents: MIN_CHARGE_CENTS - 1 },
+          }),
+        ),
+      ).toContain(PAID_TICKET_PRICE_MESSAGE);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_event",
+            arguments: { eventId: created.id, slug: "" },
+          }),
+        ),
+      ).toContain("URL slug is required");
+
       const updated = z
         .object({
           id: z.string(),
@@ -478,7 +517,6 @@ describe("MCP write tools", () => {
                 capacity: 50,
                 contactEmail: "events@wrenfield.example.org",
                 waitlistConfirmationText: "We will notify you soon.",
-                slug: "",
               },
             }),
           ),
@@ -489,6 +527,33 @@ describe("MCP write tools", () => {
       expect(updated.ticketPriceCents).toBe(2_000);
       expect(updated.capacity).toBe(50);
       expect(updated.contactEmail).toBe("events@wrenfield.example.org");
+
+      for (const field of ["description", "contactEmail", "waitlistConfirmationText"]) {
+        expect(
+          assertIsErrorText(
+            await admin.client.callTool({
+              name: "update_event",
+              arguments: { eventId: created.id, [field]: "" },
+            }),
+          ),
+        ).toContain("Pass null to clear this field");
+      }
+
+      const afterEmptyStrings = z
+        .object({ item: z.object({ description: z.string(), contactEmail: z.string() }) })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "fetch",
+              arguments: { type: "event", id: created.id },
+            }),
+          ),
+        );
+
+      expect(afterEmptyStrings.item).toEqual({
+        description: "Opening remarks\n\nLightning talks",
+        contactEmail: "events@wrenfield.example.org",
+      });
 
       const clearedFields = z
         .object({
@@ -686,6 +751,15 @@ describe("MCP write tools", () => {
         );
 
       expect(clearedLocation.event.location).toBeNull();
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_location",
+            arguments: { eventId: created.id, location: "" },
+          }),
+        ),
+      ).toContain("Use clear: true to remove the Location");
 
       expect(
         assertIsErrorText(
@@ -1038,6 +1112,20 @@ describe("MCP write tools", () => {
         ),
       ).toContain("Add at least one option");
 
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "create_participant_field",
+            arguments: {
+              eventId: seeded.eventId,
+              label: "Shirt size",
+              type: "select",
+              options: [{ label: "Small" }, { label: "" }],
+            },
+          }),
+        ),
+      ).toContain("Enter an option label, or leave the option out to remove it");
+
       const selectField = z
         .object({
           id: z.string(),
@@ -1088,6 +1176,21 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toContain("options changed");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_participant_field",
+            arguments: {
+              fieldId: selectField.id,
+              options: selectField.options.map((option) =>
+                option.id === "med" ? { id: option.id, label: "" } : option,
+              ),
+              optionsRevision: selectField.optionsRevision,
+            },
+          }),
+        ),
+      ).toContain("Enter an option label, or leave the option out to remove it");
 
       const updatedField = z
         .object({
@@ -1849,7 +1952,11 @@ describe("MCP write tools", () => {
         assertStructuredAndJsonText(
           await helperManage.client.callTool({
             name: "check_in",
-            arguments: { eventId: seeded.openEventId, ticketId: seeded.ticketId },
+            arguments: {
+              eventId: seeded.openEventId,
+              ticketId: seeded.ticketId,
+              expectedSessionId: "",
+            },
           }),
         ),
       );
@@ -1910,6 +2017,21 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toContain("time zone");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({ name: "update_organization", arguments: { name: "" } }),
+        ),
+      ).toContain("Organisation name is required");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_organization",
+            arguments: { publicDescription: "" },
+          }),
+        ),
+      ).toContain("Pass null to clear this field");
 
       const orgBefore = await helper.t.run(
         async (ctx) => await ctx.db.query("organizations").first(),

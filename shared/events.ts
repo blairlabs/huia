@@ -49,7 +49,8 @@ export const paidTicketPriceCentsSchema = z
 export const ticketPriceCentsSchema = z
   .int("Enter the ticket price in whole cents")
   .min(0, "Ticket price cannot be negative")
-  .refine((cents) => cents === 0 || cents >= MIN_CHARGE_CENTS, PAID_TICKET_PRICE_MESSAGE);
+  .refine((cents) => cents === 0 || cents >= MIN_CHARGE_CENTS, PAID_TICKET_PRICE_MESSAGE)
+  .meta({ anyOf: [{ const: 0 }, { minimum: MIN_CHARGE_CENTS }] });
 
 const CAPACITY_LIMIT_MESSAGE = `Enter a whole number from 1 to ${MAX_EVENT_CAPACITY}`;
 
@@ -58,12 +59,13 @@ export const capacityLimitSchema = z
   .min(1, CAPACITY_LIMIT_MESSAGE)
   .max(MAX_EVENT_CAPACITY, CAPACITY_LIMIT_MESSAGE);
 
+const EVENT_CAPACITY_MESSAGE = `Capacity must be 0 (unlimited) or a whole number from 1 to ${MAX_EVENT_CAPACITY}`;
+
 export const eventCapacitySchema = z
   .number()
-  .refine(
-    (capacity) => capacity === 0 || capacityLimitSchema.safeParse(capacity).success,
-    `Capacity must be 0 (unlimited) or a whole number from 1 to ${MAX_EVENT_CAPACITY}`,
-  );
+  .min(0, { message: EVENT_CAPACITY_MESSAGE, abort: true })
+  .max(MAX_EVENT_CAPACITY, { message: EVENT_CAPACITY_MESSAGE, abort: true })
+  .int(EVENT_CAPACITY_MESSAGE);
 
 export const createEventArgs = z.object({ name: eventNameSchema });
 

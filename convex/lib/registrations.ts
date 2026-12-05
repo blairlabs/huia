@@ -13,10 +13,12 @@ import {
   type ParticipantAnswerInput,
   type ParticipantAnswerValue,
   participantAnswerError,
+  resolveAnswerString,
   type SelectAnswer,
   type SelectLabelInput,
   storedAnswerValue,
 } from "@/shared/participant-answers";
+import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { optionLabelKey } from "@/shared/participant-fields";
 import { validationError } from "@/convex/lib/zodMutations";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
@@ -29,7 +31,7 @@ import {
 } from "@/convex/notifications/notificationTriggers";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { personIndexFields } from "@/convex/lib/tablePages";
-import { isPhoneAnswer, phoneAnswerSearchText } from "@/shared/phone";
+import { FALLBACK_COUNTRY, isPhoneAnswer, orgCountry, phoneAnswerSearchText } from "@/shared/phone";
 
 export type FieldValues = Doc<"registrations">["fieldValues"];
 
@@ -58,10 +60,13 @@ export async function validateAndBuildFieldValues(
     }
   }
 
+  const org = await ctx.db.get("organizations", event.orgId);
+
   return buildFieldValuesFromFields(
     fields.filter((field) => field.filledBy !== "admin"),
     answers,
     keptValues,
+    org ? orgCountry(org) : FALLBACK_COUNTRY,
   );
 }
 
@@ -119,30 +124,69 @@ function answerFieldValue(
 export function validatedAnswerFieldValue(
   field: Doc<"participantFields">,
   raw: AnyParticipantAnswer,
-  { archived = false, keptValue }: { archived?: boolean; keptValue?: FieldValues[string] } = {},
+  {
+    archived = false,
+    keptValue,
+    country,
+  }: { archived?: boolean; keptValue?: FieldValues[string]; country: string },
 ): FieldValues[string] {
-  assertParticipantAnswer(field, raw, {
+  const resolved = resolveAnswerString(field, raw, country);
+
+  assertParticipantAnswer(field, resolved, {
     archived,
     keptOption: keptSelectAnswer(keptValue?.value, field.options),
   });
 
-  return answerFieldValue(field, raw, keptValue);
+  return answerFieldValue(field, resolved, keptValue);
 }
 
 export function buildFieldValuesFromFields(
   fields: Doc<"participantFields">[],
   answers: Record<string, ParticipantAnswerInput>,
-  keptValues: FieldValues = {},
+  keptValues: FieldValues,
+  country: string,
 ) {
   const fieldValues: FieldValues = {};
 
   for (const field of fields) {
     fieldValues[field._id] = validatedAnswerFieldValue(field, answers[field._id], {
       keptValue: keptValues[field._id],
+      country,
     });
   }
 
   assertFieldValuesWithinTotal(fieldValues);
+
+  return fieldValues;
+}
+
+export function importRowFieldValues(
+  fields: Doc<"participantFields">[],
+  answers: Record<string, ParticipantAnswerInput>,
+  keptValues: FieldValues,
+  country: string,
+): FieldValues {
+  const fieldValues: FieldValues = {};
+  const errors: string[] = [];
+
+  for (const field of fields) {
+    const resolved = resolveAnswerString(field, answers[field._id], country);
+    const archived = !isActiveParticipantField(field);
+
+    const message = participantAnswerError(field, resolved, {
+      archived,
+      keptOption: keptSelectAnswer(keptValues[field._id]?.value, field.options),
+    });
+
+    if (message) {
+      errors.push(message);
+      continue;
+    }
+
+    fieldValues[field._id] = answerFieldValue(field, resolved, keptValues[field._id]);
+  }
+
+  if (errors.length > 0) throw validationError(["answers"], errors.join("; "));
 
   return fieldValues;
 }

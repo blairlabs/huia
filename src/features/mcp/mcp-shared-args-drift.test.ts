@@ -17,6 +17,7 @@ import { createDiscountCodeArgs, updateDiscountCodeArgs } from "@/shared/discoun
 import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
 import { MAX_EVENT_CAPACITY } from "@/shared/limits";
 import { organizationLinkSchema, updateOrganizationSettingsArgs } from "@/shared/organizations";
+import { placeQuerySchema } from "@/shared/place-search";
 import {
   createParticipantFieldArgs,
   participantFieldOptionInputSchema,
@@ -136,7 +137,7 @@ const MCP_WRITE_TOOL_SHARED_ARGS = {
       ],
       latitude: { kind: "not-nullable", reason: CLEARS_WITH_CLEAR_FLAG },
       longitude: { kind: "not-nullable", reason: CLEARS_WITH_CLEAR_FLAG },
-      query: { kind: "mcp-only", mcp: z.string().optional(), reason: GEOCODES_FIRST },
+      query: { kind: "mcp-only", mcp: placeQuerySchema.optional(), reason: GEOCODES_FIRST },
       resultIndex: {
         kind: "mcp-only",
         mcp: z.number().int().min(0).optional(),

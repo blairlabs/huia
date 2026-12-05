@@ -3,9 +3,10 @@ import { z } from "zod";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
 import { APP_URL } from "@/convex/test/mcpOAuth";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
-import { DISCOUNT_CODE_PATTERN } from "@/shared/discount-codes";
+import { DISCOUNT_CODE_PATTERN, DISCOUNT_VALUE_MESSAGE } from "@/shared/discount-codes";
 import { PAID_TICKET_PRICE_MESSAGE } from "@/shared/events";
 import { MIN_CHARGE_CENTS } from "@/shared/limits";
+import { PLACE_QUERY_TOO_SHORT_MESSAGE } from "@/shared/place-search";
 import { plainTextToRichText, richTextToPlainText } from "@/shared/rich-text-plain-text";
 
 const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
@@ -731,6 +732,15 @@ describe("MCP write tools", () => {
         );
 
       expect(directLocation.event.location).toBe("Wrenfield Community Hall");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_location",
+            arguments: { eventId: created.id, query: "", location: "Wrenfield Community Hall" },
+          }),
+        ),
+      ).toContain(PLACE_QUERY_TOO_SHORT_MESSAGE);
       expect(directLocation.event.latitude).toBe(-41.29);
 
       const clearedLocation = z
@@ -1758,6 +1768,22 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toContain("Free tickets don't take a value; omit it or pass 0");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "create_discount_code",
+            arguments: {
+              eventId: seeded.openEventId,
+              code: "HALF_PERCENT",
+              type: "percent",
+              value: 12.5,
+            },
+          }),
+        ),
+      ).toContain(
+        `Invalid arguments for tool create_discount_code: value: ${DISCOUNT_VALUE_MESSAGE}`,
+      );
 
       const freeCode = z
         .object({ code: z.string(), type: z.literal("free"), value: z.number() })

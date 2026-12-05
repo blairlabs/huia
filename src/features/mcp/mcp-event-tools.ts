@@ -22,6 +22,7 @@ import {
   withoutNull,
 } from "@/features/mcp/mcp-shared-args";
 import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
+import { placeQuerySchema } from "@/shared/place-search";
 import { plainTextToRichText } from "@/shared/rich-text-plain-text";
 
 const placeResultOutputSchema = z.object({
@@ -274,8 +275,7 @@ const setEventLocationTool = defineMcpTool({
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
-    query: z
-      .string()
+    query: placeQuerySchema
       .optional()
       .describe(
         "Search query to look up a place and pin its coordinates (e.g. 'Town Hall Wellington').",

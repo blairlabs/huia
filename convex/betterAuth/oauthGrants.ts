@@ -15,6 +15,8 @@ const GRANT_LIST_LIMIT = 50;
 
 const DELETE_BATCH = 256;
 
+const TOKEN_SWEEP_BATCH = 200;
+
 const grantClientValidator = v.object({
   clientId: v.string(),
   name: v.string(),
@@ -453,4 +455,42 @@ export const continueRevokingAllGrants = internalMutation({
   args: { startedAt: v.number() },
   returns: v.null(),
   handler: revokeAllGrantsBatch,
+});
+
+async function sweepExpiredOAuthTokenBatch(ctx: MutationCtx, now: number) {
+  const [expiredRefresh, expiredAccess] = await Promise.all([
+    ctx.db
+      .query("oauthRefreshToken")
+      .withIndex("expiresAt", (q) => q.gte("expiresAt", 0).lt("expiresAt", now))
+      .take(TOKEN_SWEEP_BATCH),
+    ctx.db
+      .query("oauthAccessToken")
+      .withIndex("expiresAt", (q) => q.gte("expiresAt", 0).lt("expiresAt", now))
+      .take(TOKEN_SWEEP_BATCH),
+  ]);
+
+  await Promise.all([
+    ...expiredRefresh.map((row) => ctx.db.delete("oauthRefreshToken", row._id)),
+    ...expiredAccess.map((row) => ctx.db.delete("oauthAccessToken", row._id)),
+  ]);
+
+  if (expiredRefresh.length === TOKEN_SWEEP_BATCH || expiredAccess.length === TOKEN_SWEEP_BATCH) {
+    await ctx.scheduler.runAfter(0, internal.oauthGrants.continueSweepingExpiredOAuthTokens, {
+      now,
+    });
+  }
+
+  return null;
+}
+
+export const sweepExpiredOAuthTokens = mutation({
+  args: { now: v.optional(v.number()) },
+  returns: v.null(),
+  handler: async (ctx, { now }) => await sweepExpiredOAuthTokenBatch(ctx, now ?? Date.now()),
+});
+
+export const continueSweepingExpiredOAuthTokens = internalMutation({
+  args: { now: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { now }) => await sweepExpiredOAuthTokenBatch(ctx, now),
 });

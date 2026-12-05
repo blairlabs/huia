@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zid } from "convex-helpers/server/zod4";
 import { CHECK_IN_SESSION_NAME_MAX_CHARS, MAX_CHECK_IN_SESSIONS } from "@/shared/limits";
 import { randomToken } from "@/shared/random-token";
 import type { CheckInFilter, SessionCheckInFilter } from "@/shared/table-page";
@@ -17,6 +18,17 @@ export const checkInSessionNameSchema = z
     CHECK_IN_SESSION_NAME_MAX_CHARS,
     `Session name must be ${CHECK_IN_SESSION_NAME_MAX_CHARS} characters or fewer`,
   );
+
+export const createCheckInSessionArgs = z.object({
+  eventId: zid("events"),
+  name: checkInSessionNameSchema.optional(),
+});
+
+export const renameCheckInSessionArgs = z.object({
+  eventId: zid("events"),
+  sessionId: z.string().min(1),
+  name: checkInSessionNameSchema,
+});
 
 export type CheckInSession = {
   readonly id: string;

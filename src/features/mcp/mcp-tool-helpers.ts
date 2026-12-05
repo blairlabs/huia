@@ -192,6 +192,7 @@ export type AnyMcpToolDefinition = {
   readonly scope: McpScope;
   readonly permission: Permission;
   readonly annotations: RequiredToolAnnotations;
+  readonly inputSchema: z.ZodType & StandardSchemaWithJSON;
   readonly register: (server: McpServer, ctx: McpToolExecutionContext) => void;
 };
 
@@ -217,6 +218,7 @@ export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWith
     scope: config.scope,
     permission: config.permission,
     annotations: config.annotations,
+    inputSchema: config.inputSchema,
     register(server, ctx) {
       const inputSchema: StandardSchemaWithJSON = config.inputSchema;
 

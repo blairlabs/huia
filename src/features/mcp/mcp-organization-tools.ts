@@ -5,26 +5,35 @@ import {
   defineMcpTool,
   mcpToolError,
   mcpToolSuccess,
-  optionalStringInput,
   type AnyMcpToolDefinition,
 } from "@/features/mcp/mcp-tool-helpers";
+import { WRITE_DELETE_ANNOTATIONS } from "@/features/mcp/mcp-write-tool-helpers";
 import {
-  nullableOptionalStringInput,
-  WRITE_DELETE_ANNOTATIONS,
-} from "@/features/mcp/mcp-write-tool-helpers";
+  EMPTY_STRING_CLEARS_MESSAGE,
+  fromShared,
+  itemsFromShared,
+} from "@/features/mcp/mcp-shared-args";
 import { ORGANIZATION_LINK_LIMIT } from "@/shared/limits";
-import { organizationLinkPlatformSchema } from "@/shared/organizations";
+import { organizationLinkSchema, updateOrganizationSettingsArgs } from "@/shared/organizations";
 import { plainTextToRichText } from "@/shared/rich-text-plain-text";
 
-const organizationLinkToolInputSchema = z.object({
-  id: optionalStringInput(
-    "Existing Organisation link id to keep/update, or omit to add a new link.",
-  ),
-  platform: organizationLinkPlatformSchema.describe(
+const organizationLinkFields = organizationLinkSchema.in;
+
+const organizationLinkToolInputFields = {
+  id: organizationLinkFields.shape.id
+    .optional()
+    .describe("Existing Organisation link id to keep/update, or omit to add a new link."),
+  platform: fromShared(
+    organizationLinkFields,
+    "platform",
     "Platform: website, instagram, x, linkedin, facebook, discord, tiktok, or email.",
   ),
-  url: z.string().min(1).describe("Link https URL, or email address when platform is email."),
-});
+  url: fromShared(
+    organizationLinkFields,
+    "url",
+    "Link https URL, or email address when platform is email.",
+  ),
+};
 
 const updateOrganizationTool = defineMcpTool({
   name: "update_organization",
@@ -35,25 +44,52 @@ const updateOrganizationTool = defineMcpTool({
   permission: "org:manage",
   annotations: WRITE_DELETE_ANNOTATIONS,
   inputSchema: z.object({
-    name: optionalStringInput("Updated Organisation name."),
-    publicDescription: nullableOptionalStringInput(
-      "Plain-text public description (blank lines separate paragraphs), or null to clear.",
-    ),
-    timeZone: optionalStringInput("IANA Time zone identifier, e.g. Pacific/Auckland."),
-    country: optionalStringInput(
-      "ISO 3166-1 alpha-2 Country code for phone numbers and place search, e.g. NZ.",
-    ),
-    accentColor: optionalStringInput("Accent colour in #rrggbb hex format."),
-    termsUrl: nullableOptionalStringInput("Event terms https URL, or null to clear."),
-    privacyUrl: nullableOptionalStringInput("Privacy policy https URL, or null to clear."),
-    refundPolicyUrl: nullableOptionalStringInput("Refund policy https URL, or null to clear."),
-    links: z
-      .array(organizationLinkToolInputSchema)
-      .max(ORGANIZATION_LINK_LIMIT)
+    name: fromShared(updateOrganizationSettingsArgs, "name", "Updated Organisation name."),
+    publicDescription: z
+      .string()
+      .min(1, EMPTY_STRING_CLEARS_MESSAGE)
+      .nullable()
       .optional()
       .describe(
-        `Complete ordered list of up to ${ORGANIZATION_LINK_LIMIT} Organisation links; replaces existing links when provided.`,
+        "Plain-text public description (blank lines separate paragraphs), or null to clear.",
       ),
+    timeZone: fromShared(
+      updateOrganizationSettingsArgs,
+      "timeZone",
+      "IANA Time zone identifier, e.g. Pacific/Auckland.",
+    ),
+    country: fromShared(
+      updateOrganizationSettingsArgs,
+      "country",
+      "ISO 3166-1 alpha-2 Country code for phone numbers and place search, e.g. NZ.",
+    ),
+    accentColor: fromShared(
+      updateOrganizationSettingsArgs,
+      "accentColor",
+      "Accent colour in #rrggbb hex format.",
+    ),
+    termsUrl: fromShared(
+      updateOrganizationSettingsArgs,
+      "termsUrl",
+      "Event terms https URL, or null to clear.",
+    ),
+    privacyUrl: fromShared(
+      updateOrganizationSettingsArgs,
+      "privacyUrl",
+      "Privacy policy https URL, or null to clear.",
+    ),
+    refundPolicyUrl: fromShared(
+      updateOrganizationSettingsArgs,
+      "refundPolicyUrl",
+      "Refund policy https URL, or null to clear.",
+    ),
+    links: itemsFromShared(
+      updateOrganizationSettingsArgs,
+      "links",
+      organizationLinkToolInputFields,
+      `Complete ordered list of up to ${ORGANIZATION_LINK_LIMIT} Organisation links; replaces existing links when provided.`,
+      ORGANIZATION_LINK_LIMIT,
+    ),
   }),
   outputSchema: organizationOutputSchema,
   fallbackError: "Could not update the organisation.",

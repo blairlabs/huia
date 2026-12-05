@@ -36,11 +36,15 @@ export const MAX_USES_MESSAGE = "Max uses must be a whole number of at least 1";
 
 export const maxUsesSchema = z.int(MAX_USES_MESSAGE).min(1, MAX_USES_MESSAGE);
 
+export const DISCOUNT_VALUE_MESSAGE = "Discount value must be a whole number of 0 or more";
+
+export const discountValueSchema = z.int(DISCOUNT_VALUE_MESSAGE).min(0, DISCOUNT_VALUE_MESSAGE);
+
 export const createDiscountCodeArgs = z.object({
   eventId: zid("events"),
   code: codeSchema,
   type: discountCodeTypeSchema,
-  value: z.number(),
+  value: discountValueSchema,
   maxUses: maxUsesSchema.optional(),
   validFrom: z.number().optional(),
   validUntil: z.number().optional(),
@@ -51,7 +55,7 @@ export const updateDiscountCodeArgs = z.object({
   discountCodeId: zid("discountCodes"),
   code: codeSchema.optional(),
   type: discountCodeTypeSchema.optional(),
-  value: z.number().optional(),
+  value: discountValueSchema.optional(),
   maxUses: maxUsesSchema.nullable().optional(),
   validFrom: z.number().nullable().optional(),
   validUntil: z.number().nullable().optional(),

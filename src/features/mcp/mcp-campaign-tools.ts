@@ -5,7 +5,6 @@ import { asId } from "@/lib/ids";
 import { campaignDetailOutputSchema } from "@/features/mcp/mcp-schemas";
 import {
   defineMcpTool,
-  emptyStringAsUndefined,
   mcpToolError,
   mcpToolSuccess,
   type AnyMcpToolDefinition,
@@ -14,6 +13,8 @@ import {
   WRITE_DELETE_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
+import { fromShared } from "@/features/mcp/mcp-shared-args";
+import { createCampaignArgs } from "@/shared/campaigns";
 import { plainTextToRichText } from "@/shared/rich-text-plain-text";
 
 const sendCampaignTool = defineMcpTool({
@@ -26,20 +27,17 @@ const sendCampaignTool = defineMcpTool({
   annotations: WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The published Event id."),
-    subject: z.string().min(1).describe("Email subject line."),
+    subject: fromShared(createCampaignArgs, "subject", "Email subject line."),
     body: z
       .string()
       .min(1)
       .describe(
         "Plain-text email body (blank lines separate paragraphs; single newlines create line breaks). Supports template variables like {{ name }} and active Participant Field keys.",
       ),
-    scheduledFor: emptyStringAsUndefined(
-      z
-        .number()
-        .optional()
-        .describe(
-          "Optional future Unix epoch ms timestamp to schedule delivery; omit to send immediately.",
-        ),
+    scheduledFor: fromShared(
+      createCampaignArgs,
+      "scheduledFor",
+      "Optional future Unix epoch ms timestamp to schedule delivery; omit to send immediately.",
     ),
   }),
   outputSchema: campaignDetailOutputSchema,

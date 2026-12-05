@@ -30,10 +30,11 @@ import {
   searchableTerm,
 } from "@/convex/lib/tablePages";
 import { sortOrderSchema, waitlistSortSchema, type WaitlistSort } from "@/shared/table-page";
-import { zid, zodToConvex } from "convex-helpers/server/zod4";
+import { zodToConvex } from "convex-helpers/server/zod4";
 import { paginator } from "convex-helpers/server/pagination";
 import schema from "@/convex/schema";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
+import { updateWaitlistEntryArgs } from "@/shared/waitlist";
 import { parseOrThrow, userFacingErrorMessage, zInternalMutation } from "@/convex/lib/zodMutations";
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
@@ -488,11 +489,7 @@ export const importBatch = bulkMemberMutation({
 export const update = zMemberMutation({
   permission: "waitlist:manage",
   audit: { action: "Edited waitlist entry", table: "waitlistEntries" },
-  args: z.object({
-    entryId: zid("waitlistEntries"),
-    name: personNameSchema.optional(),
-    email: personEmailSchema.optional(),
-  }),
+  args: updateWaitlistEntryArgs,
   handler: async (ctx, { entryId, ...person }) => {
     const { entry, event } = await requireOrganiserForEntry(ctx, entryId);
     const name = person.name ?? entry.name;

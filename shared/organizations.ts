@@ -1,11 +1,15 @@
 import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
-import { isValidHexColor } from "@/shared/color";
-import { POLICY_URL_MAX_CHARS, PUBLIC_DESCRIPTION_MAX_CHARS } from "@/shared/limits";
+import { HEX_COLOR } from "@/shared/color";
+import {
+  ORGANIZATION_LINK_LIMIT,
+  POLICY_URL_MAX_CHARS,
+  PUBLIC_DESCRIPTION_MAX_CHARS,
+} from "@/shared/limits";
 import { richTextPlainTextLength, type RichTextPlainTextNode } from "@/shared/rich-text-plain-text";
 import { timeZoneSchema } from "@/shared/time-zone";
 import { isPhoneCountry } from "@/shared/phone";
-import { httpsLinkSchema } from "@/shared/organization-links";
+import { httpsLinkSchema, organizationLinkSchema } from "@/shared/organization-links";
 
 export {
   organizationLinkPlatformSchema,
@@ -17,7 +21,7 @@ export const organizationNameSchema = z.string().trim().min(1, "Organisation nam
 
 export const accentColorSchema = z
   .string()
-  .refine(isValidHexColor, "Colour must be a #rrggbb hex value")
+  .regex(HEX_COLOR, "Colour must be a #rrggbb hex value")
   .transform((color) => color.toLowerCase());
 
 export function publicDescriptionError(content: RichTextPlainTextNode | undefined) {
@@ -67,3 +71,11 @@ export const countrySchema = z
   });
 
 export const updateCountryArgs = z.object({ country: countrySchema });
+
+export const updateOrganizationSettingsArgs = updateOrganizationArgs
+  .omit({ iconStorageId: true, logoStorageId: true })
+  .extend({
+    timeZone: timeZoneSchema.optional(),
+    country: countrySchema.optional(),
+    links: z.array(organizationLinkSchema).max(ORGANIZATION_LINK_LIMIT).optional(),
+  });

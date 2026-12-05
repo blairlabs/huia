@@ -8,6 +8,7 @@ import {
   PLACE_QUERY_MIN_CHARS,
   PLACE_RESULT_LIMIT,
 } from "@/shared/limits";
+import { PLACE_QUERY_TOO_SHORT_MESSAGE } from "@/shared/place-search";
 
 const PHOTON_SEARCH_URL = "https://photon.komoot.io/api/";
 
@@ -23,7 +24,7 @@ export function normalisePlaceQuery(value: string): string {
   const query = value.trim().replaceAll(/\s+/gu, " ");
 
   if (query.length < PLACE_QUERY_MIN_CHARS) {
-    throw new ConvexError(`Enter at least ${PLACE_QUERY_MIN_CHARS} characters to search`);
+    throw new ConvexError(PLACE_QUERY_TOO_SHORT_MESSAGE);
   }
 
   if (query.length > PLACE_QUERY_MAX_CHARS) {

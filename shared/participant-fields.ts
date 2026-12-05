@@ -28,7 +28,8 @@ export const participantFieldLabelSchema = z
     `Participant field labels can be at most ${PARTICIPANT_FIELD_LABEL_MAX_CHARS} characters.`,
   );
 
-const PARTICIPANT_FIELD_OPTION_ID_PATTERN = /^[a-z0-9][\w-]{0,63}$/i;
+// eslint-disable-next-line regexp/use-ignore-case -- JSON Schema drops regex flags, so MCP agents would see a lowercase-only pattern.
+const PARTICIPANT_FIELD_OPTION_ID_PATTERN = /^[A-Za-z0-9][\w-]{0,63}$/;
 
 const participantFieldOptionIdSchema = z
   .string()

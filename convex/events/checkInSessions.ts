@@ -1,7 +1,5 @@
 import { ConvexError, v } from "convex/values";
 import { paginator } from "convex-helpers/server/pagination";
-import { zid } from "convex-helpers/server/zod4";
-import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, type MutationCtx } from "@/convex/_generated/server";
@@ -13,7 +11,8 @@ import { validationError } from "@/convex/lib/zodMutations";
 import schema from "@/convex/schema";
 import {
   CHECK_IN_SESSION_LIMIT_MESSAGE,
-  checkInSessionNameSchema,
+  createCheckInSessionArgs,
+  renameCheckInSessionArgs,
   createCheckInSessionId,
   findCheckInSession,
   hasAnyTicketCheckIn,
@@ -111,10 +110,7 @@ function decrementDeletingSession(
 export const create = zMemberMutation({
   permission: "events:manage",
   audit: { action: "Created check-in session", table: "events" },
-  args: z.object({
-    eventId: zid("events"),
-    name: checkInSessionNameSchema.optional(),
-  }),
+  args: createCheckInSessionArgs,
   handler: async (ctx, { eventId, name }) => {
     const event = await requireEventSessionsEditable(ctx, eventId);
 
@@ -146,11 +142,7 @@ export const create = zMemberMutation({
 export const rename = zMemberMutation({
   permission: "events:manage",
   audit: { action: "Renamed check-in session", table: "events" },
-  args: z.object({
-    eventId: zid("events"),
-    sessionId: z.string().min(1),
-    name: checkInSessionNameSchema,
-  }),
+  args: renameCheckInSessionArgs,
   handler: async (ctx, { eventId, sessionId, name }) => {
     const event = await requireEventSessionsEditable(ctx, eventId);
     const session = findCheckInSession(event.checkInSessions, sessionId);

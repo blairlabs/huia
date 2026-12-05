@@ -6,8 +6,8 @@ import {
   parsePlaceResults,
   type PlaceResult,
 } from "@/convex/lib/geo";
+import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
 
-const USER_AGENT = "Huia/1.0 (event location search; https://huia.app)";
 const REQUEST_TIMEOUT_MS = 8_000;
 const UNAVAILABLE_MESSAGE = "Location search is unavailable right now";
 
@@ -16,7 +16,7 @@ async function fetchPhoton(url: string): Promise<string> {
 
   try {
     response = await fetch(url, {
-      headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+      headers: { "User-Agent": OUTBOUND_USER_AGENT, Accept: "application/json" },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch {

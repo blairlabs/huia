@@ -2,12 +2,34 @@
 
 import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomplete";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
+import { createContext, useContext } from "react";
 import type React from "react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  getSuggestionPopupClassName,
+  useSuggestionPopupMotion,
+} from "@/components/ui/suggestion-popup-motion";
 
-export const Autocomplete: typeof AutocompletePrimitive.Root = AutocompletePrimitive.Root;
+const AutocompletePopupMotionContext = createContext(false);
+
+const AutocompleteRoot: <Item>(props: AutocompletePrimitive.Root.Props<Item>) => React.JSX.Element =
+  AutocompletePrimitive.Root;
+
+export const Autocomplete: typeof AutocompletePrimitive.Root = <Item,>({
+  open,
+  onOpenChange,
+  ...props
+}: AutocompletePrimitive.Root.Props<Item>) => {
+  const motion = useSuggestionPopupMotion(open, onOpenChange);
+
+  return (
+    <AutocompletePopupMotionContext value={motion.reveal}>
+      <AutocompleteRoot {...props} open={open} onOpenChange={motion.handleOpenChange} />
+    </AutocompletePopupMotionContext>
+  );
+};
 
 export function AutocompleteInput({
   className,
@@ -102,6 +124,8 @@ export function AutocompletePopup({
   anchor?: AutocompletePrimitive.Positioner.Props["anchor"];
   portalProps?: AutocompletePrimitive.Portal.Props;
 }): React.ReactElement {
+  const reveal = useContext(AutocompletePopupMotionContext);
+
   return (
     <AutocompletePrimitive.Portal {...portalProps}>
       <AutocompletePrimitive.Positioner
@@ -113,20 +137,13 @@ export function AutocompletePopup({
         side={side}
         sideOffset={sideOffset}
       >
-        <span
-          className={cn(
-            "relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-lg/5 transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-            className,
-          )}
+        <AutocompletePrimitive.Popup
+          className={(state) => getSuggestionPopupClassName(state, className, reveal)}
+          data-slot="autocomplete-popup"
+          {...props}
         >
-          <AutocompletePrimitive.Popup
-            className="flex max-h-[min(var(--available-height),23rem)] flex-1 flex-col text-foreground"
-            data-slot="autocomplete-popup"
-            {...props}
-          >
-            {children}
-          </AutocompletePrimitive.Popup>
-        </span>
+          {children}
+        </AutocompletePrimitive.Popup>
       </AutocompletePrimitive.Positioner>
     </AutocompletePrimitive.Portal>
   );

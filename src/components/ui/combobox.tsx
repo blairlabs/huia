@@ -2,12 +2,31 @@
 
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
+import { createContext, useContext } from "react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  getSuggestionPopupClassName,
+  useSuggestionPopupMotion,
+} from "@/components/ui/suggestion-popup-motion";
 
-export const Combobox: typeof ComboboxPrimitive.Root = ComboboxPrimitive.Root;
+const ComboboxPopupMotionContext = createContext(false);
+
+export function Combobox<Value, Multiple extends boolean | undefined = false, Item = Value>({
+  open,
+  onOpenChange,
+  ...props
+}: ComboboxPrimitive.Root.Props<Value, Multiple, Item>): React.ReactElement {
+  const motion = useSuggestionPopupMotion(open, onOpenChange);
+
+  return (
+    <ComboboxPopupMotionContext value={motion.reveal}>
+      <ComboboxPrimitive.Root {...props} open={open} onOpenChange={motion.handleOpenChange} />
+    </ComboboxPopupMotionContext>
+  );
+}
 
 export function ComboboxInput({
   className,
@@ -114,6 +133,8 @@ export function ComboboxPopup({
   anchor?: ComboboxPrimitive.Positioner.Props["anchor"];
   portalProps?: ComboboxPrimitive.Portal.Props;
 }): React.ReactElement {
+  const reveal = useContext(ComboboxPopupMotionContext);
+
   return (
     <ComboboxPrimitive.Portal {...portalProps}>
       <ComboboxPrimitive.Positioner
@@ -125,20 +146,13 @@ export function ComboboxPopup({
         side={side}
         sideOffset={sideOffset}
       >
-        <span
-          className={cn(
-            "relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-lg/5 transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-            className,
-          )}
+        <ComboboxPrimitive.Popup
+          className={(state) => getSuggestionPopupClassName(state, className, reveal)}
+          data-slot="combobox-popup"
+          {...props}
         >
-          <ComboboxPrimitive.Popup
-            className="flex max-h-[min(var(--available-height),23rem)] flex-1 flex-col text-foreground"
-            data-slot="combobox-popup"
-            {...props}
-          >
-            {children}
-          </ComboboxPrimitive.Popup>
-        </span>
+          {children}
+        </ComboboxPrimitive.Popup>
       </ComboboxPrimitive.Positioner>
     </ComboboxPrimitive.Portal>
   );

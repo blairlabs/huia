@@ -1,14 +1,17 @@
 import type {
   CallToolResult,
   JSONObject,
+  JSONValue,
   McpServer,
   StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
+import type { PaginationOptions } from "convex/server";
 import { z } from "zod";
 import type { McpCallerContext, McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import { userFacingErrorMessage } from "@/shared/convex-error";
 import { mcpScopeGrants, type McpScope } from "@/shared/mcp";
 import { hasPermission, type Permission } from "@/shared/permissions";
+import { base64url } from "@/shared/random-token";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 
 export const MCP_DEFAULT_PAGE_SIZE = 25;
@@ -58,16 +61,105 @@ export function paginatedOutputSchema<Item extends z.ZodType>(itemSchema: Item) 
   });
 }
 
-export function toPaginatedOutput<T>(result: {
-  readonly page: readonly T[];
+export const MCP_CURSOR_INVALID_MESSAGE = "cursor is invalid for this query; omit it to start over";
+
+type ConvexPage<Row> = {
+  readonly page: readonly Row[];
   readonly continueCursor: string;
   readonly isDone: boolean;
-}) {
-  return {
-    items: [...result.page],
-    nextCursor: result.isDone || !result.continueCursor ? null : result.continueCursor,
-    isDone: result.isDone,
-  };
+};
+
+type McpPageQuery = Readonly<Record<string, string | number | boolean | undefined>>;
+
+type McpPageArgs = { readonly limit: number; readonly cursor?: string } & McpPageQuery;
+
+const MCP_CURSOR_HASH_BYTES = 12;
+
+function fromBase64url(text: string): Uint8Array {
+  return Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (char) =>
+    char.charCodeAt(0),
+  );
+}
+
+function mcpCursorQueryKey(toolName: string, query: McpPageQuery): string {
+  const params = Object.entries(query)
+    .filter(([, value]) => value !== undefined)
+    .toSorted(([a], [b]) => (a < b ? -1 : 1));
+
+  return JSON.stringify([toolName, params]);
+}
+
+async function mcpCursorHash(queryKey: string, convexCursor: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify([queryKey, convexCursor])),
+  );
+
+  return base64url(new Uint8Array(digest, 0, MCP_CURSOR_HASH_BYTES));
+}
+
+async function encodeMcpCursor(queryKey: string, convexCursor: string): Promise<string> {
+  const encodedCursor = base64url(new TextEncoder().encode(convexCursor));
+
+  return `${encodedCursor}.${await mcpCursorHash(queryKey, convexCursor)}`;
+}
+
+async function decodeMcpCursor(queryKey: string, cursor: string): Promise<string | null> {
+  const [encodedCursor, hash, ...rest] = cursor.split(".");
+
+  if (encodedCursor === undefined || hash === undefined || rest.length > 0) return null;
+
+  try {
+    const convexCursor = new TextDecoder("utf-8", { fatal: true }).decode(
+      fromBase64url(encodedCursor),
+    );
+
+    return hash === (await mcpCursorHash(queryKey, convexCursor)) ? convexCursor : null;
+  } catch {
+    return null;
+  }
+}
+
+async function confirmFullPageIsNotLast<Row>(
+  page: ConvexPage<Row>,
+  numItems: number,
+  fetchPage: (paginationOpts: PaginationOptions) => Promise<ConvexPage<Row>>,
+): Promise<ConvexPage<Row>> {
+  if (page.isDone || page.page.length < numItems) return page;
+
+  const next = await fetchPage({ numItems: 1, cursor: page.continueCursor });
+
+  return next.isDone && next.page.length === 0 ? { ...page, isDone: true } : page;
+}
+
+export async function mcpPageResult<Row>(
+  toolName: string,
+  { limit, cursor, ...query }: McpPageArgs,
+  fetchPage: (paginationOpts: PaginationOptions) => Promise<ConvexPage<Row>>,
+  toItem: (row: Row) => JSONValue,
+  options: { readonly peekPastFullPage?: boolean } = {},
+): Promise<CallToolResult> {
+  const queryKey = mcpCursorQueryKey(toolName, query);
+  const convexCursor = cursor === undefined ? null : await decodeMcpCursor(queryKey, cursor);
+
+  if (convexCursor === null && cursor !== undefined) {
+    return mcpToolError(MCP_CURSOR_INVALID_MESSAGE);
+  }
+
+  const fetched = await fetchPage({ numItems: limit, cursor: convexCursor });
+
+  const page = options.peekPastFullPage
+    ? await confirmFullPageIsNotLast(fetched, limit, fetchPage)
+    : fetched;
+
+  return mcpToolSuccess({
+    items: page.page.map(toItem),
+    nextCursor:
+      page.isDone || !page.continueCursor
+        ? null
+        : await encodeMcpCursor(queryKey, page.continueCursor),
+    isDone: page.isDone,
+  });
 }
 
 export function mcpToolSuccess(structuredContent: JSONObject): CallToolResult {

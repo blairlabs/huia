@@ -44,6 +44,26 @@ test("richTextToPlainText separates nested editor blocks and joins split text ru
   ).toBe("Schedule\n\nTalks at 6pm\n\nPizza");
 });
 
+test("richTextToPlainText keeps hard breaks at the edges of a paragraph", () => {
+  const rich = {
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "Welcome" }] },
+      {
+        type: "paragraph",
+        content: [
+          { type: "hardBreak" },
+          { type: "text", text: "See you there." },
+          { type: "hardBreak" },
+        ],
+      },
+    ],
+  };
+
+  expect(richTextToPlainText(rich)).toBe("Welcome\n\n\nSee you there.\n");
+  expect(richTextExcerpt(rich, 100)).toBe("Welcome See you there.");
+});
+
 test("richTextExcerpt flattens line breaks onto one line", () => {
   const rich = plainTextToRichText("Opening remarks\nand welcome\n\nLightning talks");
 

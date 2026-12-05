@@ -42,9 +42,7 @@ export function richTextToPlainText(content: RichTextPlainTextNode | undefined):
   let block = "";
 
   function endBlock() {
-    const trimmed = block.trim();
-
-    if (trimmed.length > 0) blocks.push(trimmed);
+    if (block.trim().length > 0) blocks.push(block);
 
     block = "";
   }
@@ -80,7 +78,7 @@ export function richTextExcerpt(
   content: RichTextPlainTextNode | undefined,
   maxChars: number,
 ): string {
-  const plainText = richTextToPlainText(content).replaceAll(/\s+/g, " ");
+  const plainText = richTextToPlainText(content).replaceAll(/\s+/g, " ").trim();
 
   if (plainText.length <= maxChars) return plainText;
 

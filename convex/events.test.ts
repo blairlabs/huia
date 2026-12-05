@@ -226,6 +226,70 @@ test("create and duplicate reject a blank name", async () => {
   ).rejects.toThrow("Name is required");
 });
 
+test("a slug another event uses is rejected with a free suggestion", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { slug: "summer-meetup" });
+    await insertEvent(ctx, { orgId: event.orgId, slug: "launch-night" });
+  });
+
+  await expect(
+    asAdmin.mutation(api.events.edit.update, { eventId: event._id, slug: "launch-night" }),
+  ).rejects.toThrow("launch-night is taken by another Event; launch-night-2 is free");
+
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
+
+  expect(updated?.slug).toBe("summer-meetup");
+});
+
+test("a reserved slug is rejected with a free suggestion", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { slug: "summer-meetup" });
+  });
+
+  await expect(
+    asAdmin.mutation(api.events.edit.update, { eventId: event._id, slug: "home" }),
+  ).rejects.toThrow("home is reserved; home-event is free");
+
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
+
+  expect(updated?.slug).toBe("summer-meetup");
+});
+
+test("an event keeps its own slug when it is saved unchanged", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { slug: "summer-meetup" });
+  });
+
+  await asAdmin.mutation(api.events.edit.update, {
+    eventId: event._id,
+    slug: "Summer Meetup ",
+  });
+
+  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
+
+  expect(updated?.slug).toBe("summer-meetup");
+});
+
+test("creating an event still auto-suffixes a slug another event uses", async () => {
+  const { t, asAdmin } = await setUpEvent();
+
+  const firstId = await asAdmin.mutation(api.events.edit.create, { name: "Launch Night" });
+  const secondId = await asAdmin.mutation(api.events.edit.create, { name: "Launch Night" });
+
+  const slugs = await t.run(async (ctx) => ({
+    first: (await ctx.db.get("events", firstId))?.slug,
+    second: (await ctx.db.get("events", secondId))?.slug,
+  }));
+
+  expect(slugs).toEqual({ first: "launch-night", second: "launch-night-2" });
+});
+
 test("a ticket price in fractional cents is rejected", async () => {
   const { event, asAdmin } = await setUpEvent();
 

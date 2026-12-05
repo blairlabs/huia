@@ -25,7 +25,7 @@ import {
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { activeParticipantFieldOptions } from "@/shared/participant-fields";
-import { uniqueSlug } from "@/convex/lib/slug";
+import { isReservedSlug, normalizeSlug, uniqueSlug } from "@/convex/lib/slug";
 import {
   createCheckInSessionId,
   createDefaultCheckInSessions,
@@ -376,7 +376,18 @@ export const update = zMemberMutation({
     }
 
     if (slug !== undefined) {
-      patch.slug = await uniqueEventSlug(ctx, slug, eventId);
+      const candidate = normalizeSlug(slug, "event");
+      const available = await uniqueEventSlug(ctx, slug, eventId);
+
+      if (available !== candidate) {
+        throw new ConvexError(
+          isReservedSlug(candidate)
+            ? `${candidate} is reserved; ${available} is free`
+            : `${candidate} is taken by another Event; ${available} is free`,
+        );
+      }
+
+      patch.slug = candidate;
     }
 
     if (waitlistConfirmationText !== undefined) {

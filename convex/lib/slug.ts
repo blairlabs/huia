@@ -22,13 +22,17 @@ export function isReservedSlug(slug: string): boolean {
   return RESERVED_SLUGS.has(slug);
 }
 
+export function normalizeSlug(base: string, fallback: string): string {
+  return slugify(base) || fallback;
+}
+
 export async function uniqueSlug(
   base: string,
   fallback: string,
   findBySlug: (slug: string) => Promise<{ _id: string } | null>,
   excludeId?: string,
 ): Promise<string> {
-  let candidate = slugify(base) || fallback;
+  let candidate = normalizeSlug(base, fallback);
 
   if (isReservedSlug(candidate)) candidate = `${candidate}-${fallback}`;
   const root = candidate;

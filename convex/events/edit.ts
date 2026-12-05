@@ -66,7 +66,7 @@ function withoutSystemFields<T extends { _id: unknown; _creationTime: number }>(
 function uniqueEventSlug(
   ctx: MutationCtx,
   base: string,
-  excludeId?: Id<"events">,
+  options?: { excludeId: Id<"events">; fitLength: boolean },
 ): Promise<string> {
   return uniqueSlug(
     base,
@@ -76,7 +76,7 @@ function uniqueEventSlug(
         .query("events")
         .withIndex("by_slug", (q) => q.eq("slug", slug))
         .unique(),
-    excludeId,
+    options,
   );
 }
 
@@ -375,9 +375,9 @@ export const update = zMemberMutation({
       throw new ConvexError("Add a location name for the map pin");
     }
 
-    if (slug !== undefined) {
+    if (slug !== undefined && slug !== event.slug) {
       const candidate = normalizeSlug(slug, "event");
-      const available = await uniqueEventSlug(ctx, slug, eventId);
+      const available = await uniqueEventSlug(ctx, slug, { excludeId: eventId, fitLength: true });
 
       if (available !== candidate) {
         throw new ConvexError(

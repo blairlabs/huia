@@ -9,13 +9,15 @@ export const RESERVED_SLUGS = new Set([
   "api",
 ]);
 
+export const SLUG_MAX_LENGTH = 60;
+
 export function slugify(input: string): string {
   return input
     .toLowerCase()
     .trim()
     .replaceAll(/[^a-z0-9]+/g, "-")
     .replaceAll(/^-+|-+$/g, "")
-    .slice(0, 60);
+    .slice(0, SLUG_MAX_LENGTH);
 }
 
 export function isReservedSlug(slug: string): boolean {
@@ -30,7 +32,7 @@ export async function uniqueSlug(
   base: string,
   fallback: string,
   findBySlug: (slug: string) => Promise<{ _id: string } | null>,
-  excludeId?: string,
+  { excludeId, fitLength = false }: { excludeId?: string; fitLength?: boolean } = {},
 ): Promise<string> {
   let candidate = normalizeSlug(base, fallback);
 
@@ -43,6 +45,14 @@ export async function uniqueSlug(
 
     if (!existing || existing._id === excludeId) return candidate;
     suffix += 1;
-    candidate = `${root}-${suffix}`;
+    candidate = suffixedSlug(root, suffix, fitLength);
   }
+}
+
+function suffixedSlug(root: string, suffix: number, fitLength: boolean): string {
+  const ending = `-${suffix}`;
+
+  if (!fitLength) return `${root}${ending}`;
+
+  return `${root.slice(0, SLUG_MAX_LENGTH - ending.length).replace(/-+$/, "")}${ending}`;
 }

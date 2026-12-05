@@ -5,8 +5,7 @@ on:
   pull_request_target:
     types: [opened, reopened, synchronize]
 
-permissions:
-  pull-requests: write
+permissions: {}
 
 concurrency:
   group: pr-size-${{ github.event.pull_request.number }}
@@ -14,6 +13,8 @@ concurrency:
 
 jobs:
   label:
+    permissions:
+      pull-requests: write
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     timeout-minutes: 5
     steps:

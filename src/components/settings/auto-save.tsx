@@ -56,17 +56,32 @@ function SaveStatusIcon({ status }: { status: SaveStatusKind }) {
   }
 }
 
+const SAVE_STATUS_KINDS: readonly SaveStatusKind[] = ["saved", "saving", "failed"];
+
+function SaveStatusLine({ status }: { status: SaveStatusKind }) {
+  return (
+    <Text as="span" variant={status === "failed" ? "error" : "caption"}>
+      <IconText icon={<SaveStatusIcon status={status} />} className="gap-1.5 whitespace-nowrap">
+        {SAVE_STATUS_LABELS[status]}
+      </IconText>
+    </Text>
+  );
+}
+
 export function SaveStatus() {
   const { state } = useContext(AutoSaveContext);
   const status = saveStatusKind(state);
 
   return (
-    <output aria-live="polite">
-      <Text as="span" variant={status === "failed" ? "error" : "caption"}>
-        <IconText icon={<SaveStatusIcon status={status} />} className="inline-flex gap-1.5">
-          {SAVE_STATUS_LABELS[status]}
-        </IconText>
-      </Text>
-    </output>
+    <span className="grid">
+      {SAVE_STATUS_KINDS.map((kind) => (
+        <span key={kind} aria-hidden="true" className="invisible col-start-1 row-start-1">
+          <SaveStatusLine status={kind} />
+        </span>
+      ))}
+      <output aria-live="polite" className="col-start-1 row-start-1">
+        <SaveStatusLine status={status} />
+      </output>
+    </span>
   );
 }

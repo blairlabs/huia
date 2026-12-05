@@ -21,18 +21,20 @@ export function SettingsPage({
   notice?: ReactNode;
   children: ReactNode;
 }) {
+  const headerAction = action ?? (autoSave ? <SaveStatus /> : null);
+
   return (
     <AutoSaveProvider>
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-0 py-2 sm:px-2 sm:py-4">
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline-last sm:justify-between sm:gap-6">
             <div className="flex min-w-0 flex-col gap-1.5">
               <Text variant="title" className="text-xl">
                 {title}
               </Text>
               {description ? <Text variant="muted">{description}</Text> : null}
             </div>
-            {action ?? (autoSave ? <SaveStatus /> : null)}
+            {headerAction ? <div className="shrink-0">{headerAction}</div> : null}
           </div>
           {notice}
         </div>

@@ -25,13 +25,13 @@ import {
 import {
   defineMcpTool,
   emptyStringAsUndefined,
+  mcpPageResult,
   mcpPaginationInputFields,
   mcpToolError,
   mcpToolSuccess,
   optionalStringInput,
   paginatedOutputSchema,
   READ_TOOL_ANNOTATIONS,
-  toPaginatedOutput,
   type AnyMcpToolDefinition,
 } from "@/features/mcp/mcp-tool-helpers";
 import { asId } from "@/lib/ids";
@@ -193,20 +193,18 @@ function buildListEventsTool(caller: McpCallerContext): AnyMcpToolDefinition {
     }),
     outputSchema: paginatedOutputSchema(eventSummaryOutputSchema),
     fallbackError: "Could not list events.",
-    handler: async ({ status, order, limit, cursor }, { convex }) => {
-      const page = await convex.query(api.events.queries.listPage, {
-        status,
-        order,
-        paginationOpts: { numItems: limit, cursor: cursor ?? null },
-      });
-
-      return mcpToolSuccess(
-        toPaginatedOutput({
-          ...page,
-          page: page.page.map(eventSummaryFromDoc),
-        }),
-      );
-    },
+    handler: async (args, { convex }) =>
+      await mcpPageResult(
+        "list_events",
+        args,
+        async (paginationOpts) =>
+          await convex.query(api.events.queries.listPage, {
+            status: args.status,
+            order: args.order,
+            paginationOpts,
+          }),
+        eventSummaryFromDoc,
+      ),
   });
 }
 
@@ -239,22 +237,20 @@ const listRegistrationsTool = defineMcpTool({
   }),
   outputSchema: paginatedOutputSchema(registrationOutputSchema),
   fallbackError: "Event not found",
-  handler: async ({ eventId, sort, order, checkIn, limit, cursor }, { convex }) => {
-    const page = await convex.query(api.registrations.listPage, {
-      eventId: asId<"events">(eventId),
-      sort,
-      order,
-      checkIn,
-      paginationOpts: { numItems: limit, cursor: cursor ?? null },
-    });
-
-    return mcpToolSuccess(
-      toPaginatedOutput({
-        ...page,
-        page: page.page.map(registrationFromRow),
-      }),
-    );
-  },
+  handler: async (args, { convex }) =>
+    await mcpPageResult(
+      "list_registrations",
+      args,
+      async (paginationOpts) =>
+        await convex.query(api.registrations.listPage, {
+          eventId: asId<"events">(args.eventId),
+          sort: args.sort,
+          order: args.order,
+          checkIn: args.checkIn,
+          paginationOpts,
+        }),
+      registrationFromRow,
+    ),
 });
 
 const searchRegistrationsTool = defineMcpTool({
@@ -272,20 +268,19 @@ const searchRegistrationsTool = defineMcpTool({
   }),
   outputSchema: paginatedOutputSchema(registrationOutputSchema),
   fallbackError: "Event not found",
-  handler: async ({ eventId, query, limit, cursor }, { convex }) => {
-    const page = await convex.query(api.registrations.searchPage, {
-      eventId: asId<"events">(eventId),
-      term: query,
-      paginationOpts: { numItems: limit, cursor: cursor ?? null },
-    });
-
-    return mcpToolSuccess(
-      toPaginatedOutput({
-        ...page,
-        page: page.page.map(registrationFromRow),
-      }),
-    );
-  },
+  handler: async (args, { convex }) =>
+    await mcpPageResult(
+      "search_registrations",
+      args,
+      async (paginationOpts) =>
+        await convex.query(api.registrations.searchPage, {
+          eventId: asId<"events">(args.eventId),
+          term: args.query,
+          paginationOpts,
+        }),
+      registrationFromRow,
+      { peekPastFullPage: true },
+    ),
 });
 
 const listWaitlistTool = defineMcpTool({
@@ -313,27 +308,27 @@ const listWaitlistTool = defineMcpTool({
   }),
   outputSchema: paginatedOutputSchema(waitlistEntryOutputSchema),
   fallbackError: "Event not found",
-  handler: async ({ eventId, query, sort, order, limit, cursor }, { convex }) => {
-    const paginationOpts = { numItems: limit, cursor: cursor ?? null };
+  handler: async (args, { convex }) => {
+    const { eventId, query, sort, order } = args;
 
-    const page = query
-      ? await convex.query(api.waitlist.searchPage, {
-          eventId: asId<"events">(eventId),
-          term: query,
-          paginationOpts,
-        })
-      : await convex.query(api.waitlist.listPage, {
-          eventId: asId<"events">(eventId),
-          sort,
-          order,
-          paginationOpts,
-        });
-
-    return mcpToolSuccess(
-      toPaginatedOutput({
-        ...page,
-        page: page.page.map(waitlistEntryFromDoc),
-      }),
+    return await mcpPageResult(
+      "list_waitlist",
+      args,
+      async (paginationOpts) =>
+        query
+          ? await convex.query(api.waitlist.searchPage, {
+              eventId: asId<"events">(eventId),
+              term: query,
+              paginationOpts,
+            })
+          : await convex.query(api.waitlist.listPage, {
+              eventId: asId<"events">(eventId),
+              sort,
+              order,
+              paginationOpts,
+            }),
+      waitlistEntryFromDoc,
+      { peekPastFullPage: query !== undefined },
     );
   },
 });
@@ -363,44 +358,44 @@ const listCheckoutsTool = defineMcpTool({
   }),
   outputSchema: paginatedOutputSchema(checkoutSummaryOutputSchema),
   fallbackError: "Event not found",
-  handler: async ({ eventId, query, filter, order, limit, cursor }, { convex }) => {
+  handler: async (args, { convex }) => {
+    const { eventId, query, filter, order } = args;
+
     if (query && filter) {
       return mcpToolError("Use either query or filter when listing checkouts, not both.");
     }
 
-    const paginationOpts = { numItems: limit, cursor: cursor ?? null };
-
-    const page = query
-      ? await convex.query(api.payments.searchPage, {
-          eventId: asId<"events">(eventId),
-          term: query,
-          paginationOpts,
-        })
-      : await convex.query(api.payments.listPage, {
-          eventId: asId<"events">(eventId),
-          filter,
-          order,
-          paginationOpts,
-        });
-
-    return mcpToolSuccess(
-      toPaginatedOutput({
-        ...page,
-        page: page.page.map((row) => ({
-          id: row._id,
-          attendeeName: row.attendeeName,
-          attendeeEmail: row.attendeeEmail,
-          amountCents: row.amountCents,
-          currency: CURRENCY_CODE,
-          discount: row.discount,
-          state: row.state,
-          disputeStatus: row.disputeStatus,
-          completedAt: row.completedAt,
-          stripePaymentIntentId: row.stripePaymentIntentId,
-          stripeUrl: row.stripeUrl,
-          createdAt: row._creationTime,
-        })),
+    return await mcpPageResult(
+      "list_checkouts",
+      args,
+      async (paginationOpts) =>
+        query
+          ? await convex.query(api.payments.searchPage, {
+              eventId: asId<"events">(eventId),
+              term: query,
+              paginationOpts,
+            })
+          : await convex.query(api.payments.listPage, {
+              eventId: asId<"events">(eventId),
+              filter,
+              order,
+              paginationOpts,
+            }),
+      (row) => ({
+        id: row._id,
+        attendeeName: row.attendeeName,
+        attendeeEmail: row.attendeeEmail,
+        amountCents: row.amountCents,
+        currency: CURRENCY_CODE,
+        discount: row.discount,
+        state: row.state,
+        disputeStatus: row.disputeStatus,
+        completedAt: row.completedAt,
+        stripePaymentIntentId: row.stripePaymentIntentId,
+        stripeUrl: row.stripeUrl,
+        createdAt: row._creationTime,
       }),
+      { peekPastFullPage: query !== undefined },
     );
   },
 });
@@ -437,15 +432,18 @@ const listDisputedTicketsTool = defineMcpTool({
   }),
   outputSchema: paginatedOutputSchema(disputedTicketOutputSchema),
   fallbackError: "Event not found",
-  handler: async ({ eventId, order, limit, cursor }, { convex }) => {
-    const page = await convex.query(api.checkouts.disputes.listPage, {
-      eventId: asId<"events">(eventId),
-      order,
-      paginationOpts: { numItems: limit, cursor: cursor ?? null },
-    });
-
-    return mcpToolSuccess(toPaginatedOutput(page));
-  },
+  handler: async (args, { convex }) =>
+    await mcpPageResult(
+      "list_disputed_tickets",
+      args,
+      async (paginationOpts) =>
+        await convex.query(api.checkouts.disputes.listPage, {
+          eventId: asId<"events">(args.eventId),
+          order: args.order,
+          paginationOpts,
+        }),
+      (row) => row,
+    ),
 });
 
 const getEventRevenueTool = defineMcpTool({
@@ -529,21 +527,19 @@ const listParticipantFieldsTool = defineMcpTool({
   }),
   outputSchema: paginatedOutputSchema(participantFieldOutputSchema),
   fallbackError: "Event not found",
-  handler: async ({ eventId, includeArchived, limit, cursor }, { convex }) => {
-    const page = await convex.query(api.participantFields.listPage, {
-      eventId: asId<"events">(eventId),
-      includeArchived,
-      cursor: cursor ?? null,
-      limit,
-    });
-
-    return mcpToolSuccess(
-      toPaginatedOutput({
-        ...page,
-        page: page.page.map(participantFieldOutputFromDoc),
-      }),
-    );
-  },
+  handler: async (args, { convex }) =>
+    await mcpPageResult(
+      "list_participant_fields",
+      args,
+      async ({ numItems, cursor }) =>
+        await convex.query(api.participantFields.listPage, {
+          eventId: asId<"events">(args.eventId),
+          includeArchived: args.includeArchived,
+          cursor,
+          limit: numItems,
+        }),
+      participantFieldOutputFromDoc,
+    ),
 });
 
 const listDiscountCodesTool = defineMcpTool({
@@ -562,20 +558,18 @@ const listDiscountCodesTool = defineMcpTool({
   }),
   outputSchema: paginatedOutputSchema(discountCodeOutputSchema),
   fallbackError: "Event not found",
-  handler: async ({ eventId, order, limit, cursor }, { convex }) => {
-    const page = await convex.query(api.discountCodes.listPage, {
-      eventId: asId<"events">(eventId),
-      order,
-      paginationOpts: { numItems: limit, cursor: cursor ?? null },
-    });
-
-    return mcpToolSuccess(
-      toPaginatedOutput({
-        ...page,
-        page: page.page.map(discountCodeFromDoc),
-      }),
-    );
-  },
+  handler: async (args, { convex }) =>
+    await mcpPageResult(
+      "list_discount_codes",
+      args,
+      async (paginationOpts) =>
+        await convex.query(api.discountCodes.listPage, {
+          eventId: asId<"events">(args.eventId),
+          order: args.order,
+          paginationOpts,
+        }),
+      discountCodeFromDoc,
+    ),
 });
 
 const listCampaignsTool = defineMcpTool({
@@ -594,28 +588,26 @@ const listCampaignsTool = defineMcpTool({
   }),
   outputSchema: paginatedOutputSchema(campaignSummaryOutputSchema),
   fallbackError: "Event not found",
-  handler: async ({ eventId, order, limit, cursor }, { convex }) => {
-    const page = await convex.query(api.communications.campaigns.listPage, {
-      eventId: asId<"events">(eventId),
-      order,
-      paginationOpts: { numItems: limit, cursor: cursor ?? null },
-    });
-
-    return mcpToolSuccess(
-      toPaginatedOutput({
-        ...page,
-        page: page.page.map((campaign) => ({
-          id: campaign._id,
-          subject: campaign.subject,
-          status: campaign.status,
-          recipientCount: campaign.recipientCount,
-          scheduledFor: campaign.scheduledFor ?? null,
-          sentAt: campaign.sentAt ?? null,
-          createdAt: campaign._creationTime,
-        })),
+  handler: async (args, { convex }) =>
+    await mcpPageResult(
+      "list_campaigns",
+      args,
+      async (paginationOpts) =>
+        await convex.query(api.communications.campaigns.listPage, {
+          eventId: asId<"events">(args.eventId),
+          order: args.order,
+          paginationOpts,
+        }),
+      (campaign) => ({
+        id: campaign._id,
+        subject: campaign.subject,
+        status: campaign.status,
+        recipientCount: campaign.recipientCount,
+        scheduledFor: campaign.scheduledFor ?? null,
+        sentAt: campaign.sentAt ?? null,
+        createdAt: campaign._creationTime,
       }),
-    );
-  },
+    ),
 });
 
 function auditLogTargetOutput(target: {
@@ -670,42 +662,37 @@ const searchAuditLogTool = defineMcpTool({
   }),
   outputSchema: paginatedOutputSchema(auditLogEntryOutputSchema),
   fallbackError: "Could not search the audit log.",
-  handler: async (
-    { query, actor, action, eventId, from, until, order, limit, cursor },
-    { convex },
-  ) => {
-    const page = await convex.query(api.auditLog.listPage, {
-      filters: {
-        term: query,
-        actor,
-        action,
-        event: eventId,
-        from,
-        until,
-        order,
-      },
-      paginationOpts: { numItems: limit, cursor: cursor ?? null },
-    });
-
-    return mcpToolSuccess(
-      toPaginatedOutput({
-        ...page,
-        page: page.page.map((entry) => ({
-          id: entry._id,
-          actorId: entry.actorId,
-          actorName: entry.actorName,
-          actorRole: entry.actorRole,
-          via: entry.via ?? null,
-          action: entry.action,
-          eventId: entry.eventId ?? null,
-          eventName: entry.eventName ?? null,
-          targets: entry.targets.map(auditLogTargetOutput),
-          paginatedTargets: entry.paginatedTargets === true,
-          createdAt: entry._creationTime,
-        })),
+  handler: async (args, { convex }) =>
+    await mcpPageResult(
+      "search_audit_log",
+      args,
+      async (paginationOpts) =>
+        await convex.query(api.auditLog.listPage, {
+          filters: {
+            term: args.query,
+            actor: args.actor,
+            action: args.action,
+            event: args.eventId,
+            from: args.from,
+            until: args.until,
+            order: args.order,
+          },
+          paginationOpts,
+        }),
+      (entry) => ({
+        id: entry._id,
+        actorId: entry.actorId,
+        actorName: entry.actorName,
+        actorRole: entry.actorRole,
+        via: entry.via ?? null,
+        action: entry.action,
+        eventId: entry.eventId ?? null,
+        eventName: entry.eventName ?? null,
+        targets: entry.targets.map(auditLogTargetOutput),
+        paginatedTargets: entry.paginatedTargets === true,
+        createdAt: entry._creationTime,
       }),
-    );
-  },
+    ),
 });
 
 const listAuditLogTargetsTool = defineMcpTool({
@@ -722,19 +709,17 @@ const listAuditLogTargetsTool = defineMcpTool({
   }),
   outputSchema: paginatedOutputSchema(auditLogTargetOutputSchema),
   fallbackError: "Audit log entry not found",
-  handler: async ({ entryId, limit, cursor }, { convex }) => {
-    const page = await convex.query(api.auditLog.listTargets, {
-      entryId: asId<"auditLog">(entryId),
-      paginationOpts: { numItems: limit, cursor: cursor ?? null },
-    });
-
-    return mcpToolSuccess(
-      toPaginatedOutput({
-        ...page,
-        page: page.page.map((row) => auditLogTargetOutput(row.target)),
-      }),
-    );
-  },
+  handler: async (args, { convex }) =>
+    await mcpPageResult(
+      "list_audit_log_targets",
+      args,
+      async (paginationOpts) =>
+        await convex.query(api.auditLog.listTargets, {
+          entryId: asId<"auditLog">(args.entryId),
+          paginationOpts,
+        }),
+      (row) => auditLogTargetOutput(row.target),
+    ),
 });
 
 export function buildReadMcpTools(caller: McpCallerContext): AnyMcpToolDefinition[] {

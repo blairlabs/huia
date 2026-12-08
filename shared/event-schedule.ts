@@ -66,12 +66,31 @@ export function eventTimeFromInput(value: string): number | undefined {
   return Number(match[2]) < 60 && minutes < MINUTES_PER_DAY ? minutes : undefined;
 }
 
-export function eventScheduleIsoStrings(schedule: EventSchedule) {
+function eventWallClock(day: number | undefined, minutes: number | undefined) {
+  return day === undefined || minutes === undefined ? day : day + minutes * MINUTE_MS;
+}
+
+function wallClockTime(day: number | undefined, minutes: number | undefined) {
+  if (minutes === undefined) return null;
+
+  if (day === undefined) return eventTimeToInput(minutes);
+
+  const at = new Date(day + minutes * MINUTE_MS);
+
+  return eventTimeToInput(at.getUTCHours() * 60 + at.getUTCMinutes());
+}
+
+export function eventScheduleIsoStrings({ startDate, endDate, startTime, endTime }: EventSchedule) {
+  const startsAt = eventWallClock(startDate, startTime);
+  const endsAt = eventWallClock(endDate ?? startDate, endTime) ?? endDate;
+  const startDay = startsAt === undefined ? null : eventDateToInput(startsAt);
+  const endDay = endsAt === undefined ? null : eventDateToInput(endsAt);
+
   return {
-    startDate: schedule.startDate === undefined ? null : eventDateToInput(schedule.startDate),
-    endDate: schedule.endDate === undefined ? null : eventDateToInput(schedule.endDate),
-    startTime: schedule.startTime === undefined ? null : eventTimeToInput(schedule.startTime),
-    endTime: schedule.endTime === undefined ? null : eventTimeToInput(schedule.endTime),
+    startDate: startDay,
+    endDate: endDate === undefined && endDay === startDay ? null : endDay,
+    startTime: wallClockTime(startDate, startTime),
+    endTime: wallClockTime(endDate ?? startDate, endTime),
   };
 }
 

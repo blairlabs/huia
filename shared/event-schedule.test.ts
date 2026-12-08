@@ -4,6 +4,8 @@ import {
   eventDateToInput,
   eventScheduleError,
   eventScheduleIsoStrings,
+  eventTimeFromInput,
+  eventTimeToInput,
   formatEventSchedule,
   type EventSchedule,
 } from "@/shared/event-schedule";
@@ -133,4 +135,67 @@ test("an event day round-trips through YYYY-MM-DD for every four-digit year, inc
     startTime: "00:00",
     endTime: null,
   });
+});
+
+function scheduleFromIsoStrings(
+  strings: ReturnType<typeof eventScheduleIsoStrings>,
+): EventSchedule {
+  return {
+    startDate: strings.startDate === null ? undefined : eventDateFromInput(strings.startDate),
+    endDate: strings.endDate === null ? undefined : eventDateFromInput(strings.endDate),
+    startTime: strings.startTime === null ? undefined : eventTimeFromInput(strings.startTime),
+    endTime: strings.endTime === null ? undefined : eventTimeFromInput(strings.endTime),
+  };
+}
+
+const NOON_UTC_2027_03_20 = 1_805_544_000_000;
+
+test("an Event saved with a non-midnight start date reports the day and time its page shows", () => {
+  const legacy: EventSchedule[] = [
+    { startDate: NOON_UTC_2027_03_20, startTime: 1080 },
+    { startDate: NOON_UTC_2027_03_20, startTime: 1080, endTime: 1290 },
+    { startDate: NOON_UTC_2027_03_20, startTime: 600, endTime: 900 },
+    {
+      startDate: NOON_UTC_2027_03_20,
+      endDate: NOON_UTC_2027_03_20 + 86_400_000,
+      startTime: 1080,
+      endTime: 60,
+    },
+    { startDate: NOON_UTC_2027_03_20 },
+  ];
+
+  expect(eventScheduleIsoStrings(legacy[1])).toEqual({
+    startDate: "2027-03-21",
+    endDate: null,
+    startTime: "06:00",
+    endTime: "09:30",
+  });
+
+  for (const schedule of legacy) {
+    expect(when(scheduleFromIsoStrings(eventScheduleIsoStrings(schedule)))).toBe(when(schedule));
+  }
+});
+
+test("an Event stored at UTC midnight reports each stored field as it is", () => {
+  const day = Date.UTC(2027, 2, 20);
+  const nextDay = Date.UTC(2027, 2, 22);
+
+  const schedules: EventSchedule[] = [
+    {},
+    { startDate: day },
+    { startDate: day, endDate: nextDay },
+    { startDate: day, startTime: 0 },
+    { startDate: day, startTime: 1080, endTime: 1439 },
+    { startDate: day, endDate: nextDay, startTime: 1080, endTime: 60 },
+    { startDate: day, endDate: day, startTime: 540, endTime: 1020 },
+  ];
+
+  for (const schedule of schedules) {
+    expect(eventScheduleIsoStrings(schedule)).toEqual({
+      startDate: schedule.startDate === undefined ? null : eventDateToInput(schedule.startDate),
+      endDate: schedule.endDate === undefined ? null : eventDateToInput(schedule.endDate),
+      startTime: schedule.startTime === undefined ? null : eventTimeToInput(schedule.startTime),
+      endTime: schedule.endTime === undefined ? null : eventTimeToInput(schedule.endTime),
+    });
+  }
 });

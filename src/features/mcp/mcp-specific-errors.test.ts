@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
 import { createMcpTestHelper, type ConnectedMcpClient } from "@/features/mcp/mcp-test-helper";
+import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import { READ_TOOL_ANNOTATIONS, defineMcpTool, mcpId } from "@/features/mcp/mcp-tool-helpers";
 
 const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
@@ -128,6 +129,13 @@ describe("MCP specific errors", () => {
           fieldIds: [field.id, MALFORMED_ID],
         }),
       ).toBe("Participant Field not found (fieldIds[1])");
+
+      expect(
+        await errorText(admin, "reorder_participant_fields", {
+          eventId,
+          fieldIds: Array.from({ length: MAX_PARTICIPANT_FIELDS + 1 }, () => field.id),
+        }),
+      ).toContain("fieldIds");
     } finally {
       await admin.close();
     }

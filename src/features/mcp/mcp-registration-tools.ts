@@ -24,6 +24,7 @@ import {
   withMcpDefault,
 } from "@/features/mcp/mcp-shared-args";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
+import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import {
   phoneAnswerInputSchema,
   selectAnswerSchema,
@@ -305,6 +306,7 @@ const reorderParticipantFieldsTool = defineMcpTool({
     fieldIds: z
       .array(mcpId())
       .min(1)
+      .max(MAX_PARTICIPANT_FIELDS)
       .describe("Every active Participant Field id, in display order."),
   }),
   outputSchema: z.object({

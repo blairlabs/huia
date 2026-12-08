@@ -14,13 +14,16 @@ import {
   itemsFromShared,
 } from "@/features/mcp/mcp-shared-args";
 import { ORGANIZATION_LINK_LIMIT } from "@/shared/limits";
-import { organizationLinkSchema, updateOrganizationSettingsArgs } from "@/shared/organizations";
+import {
+  organizationLinkInputSchema,
+  updateOrganizationSettingsArgs,
+} from "@/shared/organizations";
 import { plainTextToRichText } from "@/shared/rich-text-plain-text";
 
-const organizationLinkFields = organizationLinkSchema.in;
+const organizationLinkFields = organizationLinkInputSchema.in;
 
 const organizationLinkToolInputFields = {
-  id: organizationLinkFields.shape.id.optional().describe("Omit to add a new link."),
+  id: fromShared(organizationLinkFields, "id", "Omit to add a new link."),
   platform: fromShared(organizationLinkFields, "platform"),
   url: fromShared(
     organizationLinkFields,
@@ -114,11 +117,7 @@ const updateOrganizationTool = defineMcpTool({
       refundPolicyUrl,
       timeZone,
       country,
-      links: links?.map((link) => ({
-        id: link.id ?? crypto.randomUUID(),
-        platform: link.platform,
-        url: link.url,
-      })),
+      links,
     });
 
     const updated = await convex.query(api.organizations.get, {});

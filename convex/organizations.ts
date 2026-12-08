@@ -12,7 +12,7 @@ import { brandingField } from "@/convex/tables/uploads";
 import { memberMutation, memberQuery, publicQuery, zMemberMutation } from "@/convex/lib/functions";
 import {
   POLICY_URL_FIELDS,
-  organizationLinkSchema,
+  organizationLinkInputSchema,
   publicDescriptionError,
   updateCountryArgs,
   updateOrganizationArgs,
@@ -378,6 +378,19 @@ export const backfillCountry = internalMutation({
   },
 });
 
+function unknownOrganizationLinkIdError(
+  id: string,
+  currentLinks: readonly Doc<"organizations">["links"][number][],
+) {
+  if (currentLinks.length === 0) {
+    return new ConvexError(`Unknown link id "${id}"; this Organisation has no links yet`);
+  }
+
+  const currentIds = currentLinks.map((link) => link.id).join(", ");
+
+  return new ConvexError(`Unknown link id "${id}"; current link ids: ${currentIds}`);
+}
+
 export const updateSettings = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Edited organisation settings", table: "organizations" },
@@ -414,17 +427,29 @@ export const updateSettings = zMemberMutation({
     }
 
     if (links !== undefined) {
+      const existingIds = new Set(ctx.org.links.map((link) => link.id));
       const seenIds = new Set<string>();
+      const resolvedLinks: Doc<"organizations">["links"] = [];
 
       for (const link of links) {
+        if (link.id === undefined) {
+          resolvedLinks.push({ id: crypto.randomUUID(), platform: link.platform, url: link.url });
+          continue;
+        }
+
+        if (!existingIds.has(link.id)) {
+          throw unknownOrganizationLinkIdError(link.id, ctx.org.links);
+        }
+
         if (seenIds.has(link.id)) {
           throw validationError(["links"], "Organisation links must have unique ids");
         }
 
         seenIds.add(link.id);
+        resolvedLinks.push({ id: link.id, platform: link.platform, url: link.url });
       }
 
-      patch.links = links;
+      patch.links = resolvedLinks;
     }
 
     await ctx.db.patch("organizations", ctx.org._id, patch);
@@ -600,22 +625,35 @@ export const removeLogo = memberMutation({
 export const saveOrganizationLink = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Saved organisation link", table: "organizations" },
-  args: z.object({ link: organizationLinkSchema }),
+  args: z.object({ link: organizationLinkInputSchema }),
   returns: z.null(),
   handler: async (ctx, { link }) => {
     const { org } = ctx;
     const links = org.links;
-    const exists = links.some((current) => current.id === link.id);
 
-    if (!exists && links.length >= ORGANIZATION_LINK_LIMIT)
-      throw validationError(
-        ["link"],
-        `An organisation can have up to ${ORGANIZATION_LINK_LIMIT} links`,
-      );
+    if (link.id === undefined) {
+      if (links.length >= ORGANIZATION_LINK_LIMIT)
+        throw validationError(
+          ["link"],
+          `An organisation can have up to ${ORGANIZATION_LINK_LIMIT} links`,
+        );
+
+      const created = { id: crypto.randomUUID(), platform: link.platform, url: link.url };
+      await ctx.db.patch("organizations", org._id, {
+        links: [...links, created],
+        updatedAt: Date.now(),
+      });
+
+      return null;
+    }
+
+    if (!links.some((current) => current.id === link.id)) {
+      throw unknownOrganizationLinkIdError(link.id, links);
+    }
+
+    const updated = { id: link.id, platform: link.platform, url: link.url };
     await ctx.db.patch("organizations", org._id, {
-      links: exists
-        ? links.map((current) => (current.id === link.id ? link : current))
-        : [...links, link],
+      links: links.map((current) => (current.id === updated.id ? updated : current)),
       updatedAt: Date.now(),
     });
 

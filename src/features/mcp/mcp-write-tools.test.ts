@@ -224,6 +224,27 @@ const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
 
 const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
 
+const importRegistrationsResultSchema = z.object({
+  imported: z.number(),
+  failed: z.array(z.object({ rowNumber: z.number(), email: z.string(), reason: z.string() })),
+  created: z.array(
+    z.object({ rowNumber: z.number(), registrationId: z.string(), ticketId: z.string() }),
+  ),
+  updated: z.array(
+    z.object({
+      rowNumber: z.number(),
+      registrationId: z.string(),
+      ticketId: z.string().nullable(),
+    }),
+  ),
+});
+
+const importWaitlistResultSchema = z.object({
+  imported: z.number(),
+  failed: z.array(z.object({ rowNumber: z.number(), email: z.string(), reason: z.string() })),
+  created: z.array(z.object({ rowNumber: z.number(), waitlistEntryId: z.string() })),
+});
+
 function assertStructuredAndJsonText(result: {
   readonly isError?: boolean;
   readonly content: unknown;
@@ -1259,47 +1280,43 @@ describe("MCP write tools", () => {
 
       expect(restored.archivedAt).toBeNull();
 
-      const importResult = z
-        .object({
-          imported: z.number(),
-          failed: z.array(
-            z.object({ rowNumber: z.number(), email: z.string(), reason: z.string() }),
-          ),
-        })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "import_registrations",
-              arguments: {
-                eventId: seeded.eventId,
-                rows: [
-                  {
-                    attendeeName: "Ada Lovelace",
-                    attendeeEmail: "ada-guest@example.com",
-                    answers: {
-                      [phoneField.id]: { country: "NZ", text: "021 123 4567" },
-                      [selectField.id]: { optionId: "med", label: "Medium" },
-                    },
+      const importResult = importRegistrationsResultSchema.parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "import_registrations",
+            arguments: {
+              eventId: seeded.eventId,
+              rows: [
+                {
+                  attendeeName: "Ada Lovelace",
+                  attendeeEmail: "ada-guest@example.com",
+                  answers: {
+                    [phoneField.id]: { country: "NZ", text: "021 123 4567" },
+                    [selectField.id]: { optionId: "med", label: "Medium" },
                   },
-                  {
-                    attendeeName: "Bad Email",
-                    attendeeEmail: "not-an-email",
-                  },
-                  {
-                    attendeeName: "",
-                    attendeeEmail: "blank-name@example.com",
-                  },
-                ],
-                sendConfirmationEmails: false,
-              },
-            }),
-          ),
-        );
+                },
+                {
+                  attendeeName: "Bad Email",
+                  attendeeEmail: "not-an-email",
+                },
+                {
+                  attendeeName: "",
+                  attendeeEmail: "blank-name@example.com",
+                },
+              ],
+              sendConfirmationEmails: false,
+            },
+          }),
+        ),
+      );
 
       expect(importResult.imported).toBe(1);
       expect(importResult.failed).toHaveLength(2);
       expect(importResult.failed[0]?.rowNumber).toBe(2);
       expect(importResult.failed[1]?.rowNumber).toBe(3);
+      expect(importResult.created).toHaveLength(1);
+      expect(importResult.created[0]?.rowNumber).toBe(1);
+      expect(importResult.updated).toEqual([]);
 
       const requiredField = z.object({ id: z.string(), required: z.literal(true) }).parse(
         assertStructuredAndJsonText(
@@ -1338,46 +1355,39 @@ describe("MCP write tools", () => {
         }),
       );
 
-      const unsupportedImport = z
-        .object({
-          imported: z.number(),
-          failed: z.array(
-            z.object({ rowNumber: z.number(), email: z.string(), reason: z.string() }),
-          ),
-        })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "import_registrations",
-              arguments: {
-                eventId: seeded.eventId,
-                rows: [
-                  {
-                    attendeeName: "Archived New",
-                    attendeeEmail: "archived-new@example.com",
-                    answers: { [archivedExtraField.id]: "dropped?" },
-                  },
-                  {
-                    attendeeName: "Unknown New",
-                    attendeeEmail: "unknown-new@example.com",
-                    answers: { "nonexistent-field": "dropped?" },
-                  },
-                  {
-                    attendeeName: "Ada Lovelace",
-                    attendeeEmail: "ada-guest@example.com",
-                    answers: { [archivedExtraField.id]: "dropped-upsert?" },
-                  },
-                  {
-                    attendeeName: "Ada Lovelace",
-                    attendeeEmail: "ada-guest@example.com",
-                    answers: { "nonexistent-field": "dropped-upsert?" },
-                  },
-                ],
-                sendConfirmationEmails: false,
-              },
-            }),
-          ),
-        );
+      const unsupportedImport = importRegistrationsResultSchema.parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "import_registrations",
+            arguments: {
+              eventId: seeded.eventId,
+              rows: [
+                {
+                  attendeeName: "Archived New",
+                  attendeeEmail: "archived-new@example.com",
+                  answers: { [archivedExtraField.id]: "dropped?" },
+                },
+                {
+                  attendeeName: "Unknown New",
+                  attendeeEmail: "unknown-new@example.com",
+                  answers: { "nonexistent-field": "dropped?" },
+                },
+                {
+                  attendeeName: "Ada Lovelace",
+                  attendeeEmail: "ada-guest@example.com",
+                  answers: { [archivedExtraField.id]: "dropped-upsert?" },
+                },
+                {
+                  attendeeName: "Ada Lovelace",
+                  attendeeEmail: "ada-guest@example.com",
+                  answers: { "nonexistent-field": "dropped-upsert?" },
+                },
+              ],
+              sendConfirmationEmails: false,
+            },
+          }),
+        ),
+      );
 
       expect(unsupportedImport.imported).toBe(0);
       expect(unsupportedImport.failed).toHaveLength(4);
@@ -1385,6 +1395,8 @@ describe("MCP write tools", () => {
       expect(unsupportedImport.failed[1]?.reason).toContain("Field not found");
       expect(unsupportedImport.failed[2]?.reason).toContain("archived field");
       expect(unsupportedImport.failed[3]?.reason).toContain("Field not found");
+      expect(unsupportedImport.created).toEqual([]);
+      expect(unsupportedImport.updated).toEqual([]);
 
       const listedRegs = z
         .object({ items: z.array(z.object({ id: z.string(), attendeeEmail: z.string() })) })
@@ -1402,12 +1414,14 @@ describe("MCP write tools", () => {
 
       if (!adaRegId) throw new Error("Imported registration missing");
 
+      expect(importResult.created[0]?.registrationId).toBe(adaRegId);
+
       const updatedReg = z
         .object({
           attendeeName: z.string(),
           attendeeEmail: z.string(),
           fieldValues: z.record(z.string(), z.object({ value: z.unknown() })),
-          ticket: z.object({ hasCheckIn: z.boolean() }).nullable(),
+          ticket: z.object({ id: z.string(), hasCheckIn: z.boolean() }).nullable(),
         })
         .parse(
           assertStructuredAndJsonText(
@@ -1432,6 +1446,7 @@ describe("MCP write tools", () => {
         optionId: "med",
         label: "Medium",
       });
+      expect(updatedReg.ticket?.id).toBe(importResult.created[0]?.ticketId);
       expect(updatedReg.ticket?.hasCheckIn).toBe(true);
 
       expect(
@@ -1502,26 +1517,26 @@ describe("MCP write tools", () => {
 
       expect(deletedReg.deleted).toBe(true);
 
-      const waitlistImported = z
-        .object({ imported: z.number(), failed: z.array(z.unknown()) })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "import_waitlist",
-              arguments: {
-                eventId: seeded.eventId,
-                rows: [
-                  { name: "Wanda Waiter", email: "wanda@example.com" },
-                  { name: "Dup Wanda", email: "wanda@example.com" },
-                  { name: "", email: "blank-waitlist@example.com" },
-                ],
-              },
-            }),
-          ),
-        );
+      const waitlistImported = importWaitlistResultSchema.parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "import_waitlist",
+            arguments: {
+              eventId: seeded.eventId,
+              rows: [
+                { name: "Wanda Waiter", email: "wanda@example.com" },
+                { name: "Dup Wanda", email: "wanda@example.com" },
+                { name: "", email: "blank-waitlist@example.com" },
+              ],
+            },
+          }),
+        ),
+      );
 
       expect(waitlistImported.imported).toBe(1);
       expect(waitlistImported.failed).toHaveLength(2);
+      expect(waitlistImported.created).toHaveLength(1);
+      expect(waitlistImported.created[0]?.rowNumber).toBe(1);
 
       const waitlistPage = z
         .object({ items: z.array(z.object({ id: z.string(), email: z.string() })) })
@@ -1537,6 +1552,8 @@ describe("MCP write tools", () => {
       const wandaId = waitlistPage.items[0]?.id;
 
       if (!wandaId) throw new Error("Waitlist entry missing");
+
+      expect(waitlistImported.created[0]?.waitlistEntryId).toBe(wandaId);
 
       const updatedWaitlist = z.object({ name: z.string(), email: z.string() }).parse(
         assertStructuredAndJsonText(
@@ -1708,37 +1725,33 @@ describe("MCP write tools", () => {
         ),
       );
 
-      const importResult = z
-        .object({
-          imported: z.number(),
-          failed: z.array(
-            z.object({ rowNumber: z.number(), email: z.string(), reason: z.string() }),
-          ),
-        })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "import_registrations",
-              arguments: {
-                eventId: seeded.eventId,
-                rows: [
-                  {
-                    attendeeName: "Pania's Assistant",
-                    attendeeEmail: "plain-answers@example.com",
-                    answers: {
-                      [selectField.id]: "Small",
-                      [phoneField.id]: "021 123 4567",
-                    },
+      const importResult = importRegistrationsResultSchema.parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "import_registrations",
+            arguments: {
+              eventId: seeded.eventId,
+              rows: [
+                {
+                  attendeeName: "Pania's Assistant",
+                  attendeeEmail: "plain-answers@example.com",
+                  answers: {
+                    [selectField.id]: "Small",
+                    [phoneField.id]: "021 123 4567",
                   },
-                ],
-                sendConfirmationEmails: false,
-              },
-            }),
-          ),
-        );
+                },
+              ],
+              sendConfirmationEmails: false,
+            },
+          }),
+        ),
+      );
 
       expect(importResult.imported).toBe(1);
       expect(importResult.failed).toEqual([]);
+      expect(importResult.created).toHaveLength(1);
+      expect(importResult.created[0]?.rowNumber).toBe(1);
+      expect(importResult.updated).toEqual([]);
 
       const listed = z
         .object({ items: z.array(z.object({ id: z.string(), attendeeEmail: z.string() })) })
@@ -1754,6 +1767,8 @@ describe("MCP write tools", () => {
       const registrationId = listed.items[0]?.id;
 
       if (!registrationId) throw new Error("Imported registration missing");
+
+      expect(importResult.created[0]?.registrationId).toBe(registrationId);
 
       const updated = z
         .object({ fieldValues: z.record(z.string(), z.object({ value: z.unknown() })) })
@@ -1774,6 +1789,32 @@ describe("MCP write tools", () => {
         country: "AU",
         e164: "+61412345678",
       });
+
+      const upserted = importRegistrationsResultSchema.parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "import_registrations",
+            arguments: {
+              eventId: seeded.eventId,
+              rows: [
+                {
+                  attendeeName: "Pania's Executive Assistant",
+                  attendeeEmail: "plain-answers@example.com",
+                },
+              ],
+              sendConfirmationEmails: false,
+            },
+          }),
+        ),
+      );
+
+      expect(upserted.imported).toBe(1);
+      expect(upserted.failed).toEqual([]);
+      expect(upserted.created).toEqual([]);
+      expect(upserted.updated).toHaveLength(1);
+      expect(upserted.updated[0]?.rowNumber).toBe(1);
+      expect(upserted.updated[0]?.registrationId).toBe(registrationId);
+      expect(upserted.updated[0]?.ticketId).toBe(importResult.created[0]?.ticketId);
     } finally {
       await admin.close();
     }

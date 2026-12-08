@@ -49,7 +49,33 @@ const importFailureOutputSchema = z.object({
   reason: z.string(),
 });
 
-export const importResultOutputSchema = z.object({
+const importResultOutputSchema = z.object({
   imported: z.number(),
   failed: z.array(importFailureOutputSchema),
+});
+
+const importCreatedRegistrationRowOutputSchema = z.object({
+  rowNumber: z.number(),
+  registrationId: z.string(),
+  ticketId: z.string(),
+});
+
+const importUpdatedRegistrationRowOutputSchema = z.object({
+  rowNumber: z.number(),
+  registrationId: z.string(),
+  ticketId: z.string().nullable(),
+});
+
+export const importRegistrationsResultOutputSchema = importResultOutputSchema.extend({
+  created: z.array(importCreatedRegistrationRowOutputSchema),
+  updated: z.array(importUpdatedRegistrationRowOutputSchema),
+});
+
+const importWaitlistRowOutputSchema = z.object({
+  rowNumber: z.number(),
+  waitlistEntryId: z.string(),
+});
+
+export const importWaitlistResultOutputSchema = importResultOutputSchema.extend({
+  created: z.array(importWaitlistRowOutputSchema),
 });

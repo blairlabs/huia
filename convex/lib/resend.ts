@@ -7,6 +7,7 @@ import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/serve
 import type { EmailAttachment } from "@/convex/lib/emailAttachment";
 import { emailIdempotencyKey, type EmailSendSeed } from "@/convex/lib/emailSendSeed";
 import { isLocalDeployment } from "@/convex/lib/localMode";
+import type { EmailHandoff } from "@/shared/confirmation-email";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
 
 const resend: Resend = new Resend(components.resend, {
@@ -76,6 +77,10 @@ export type OutgoingEmail = {
 export type EmailHandle = { resendEmailId: EmailId } | { devOutboxId: Id<"devOutbox"> };
 
 export type SendEmailResult = EmailHandle | { suppressed: EmailSuppressionReason };
+
+export type SendEmailWithAttachmentsResult =
+  | (EmailHandle & { handoff: EmailHandoff })
+  | { suppressed: EmailSuppressionReason };
 
 type PreparedEmail = {
   transport: EmailTransport;
@@ -159,8 +164,12 @@ export async function sendEmailWithAttachments(
   ctx: ActionCtx,
   email: OutgoingEmail,
   attachments: EmailAttachment[],
-): Promise<SendEmailResult> {
-  if (attachments.length === 0) return await sendEmail(ctx, email);
+): Promise<SendEmailWithAttachmentsResult> {
+  if (attachments.length === 0) {
+    const queued = await sendEmail(ctx, email);
+
+    return "suppressed" in queued ? queued : { ...queued, handoff: "queued" };
+  }
 
   const prepared = await prepareEmail(ctx, email);
 
@@ -168,9 +177,15 @@ export async function sendEmailWithAttachments(
 
   switch (prepared.transport) {
     case "resend":
-      return { resendEmailId: await sendManualEmail(ctx, prepared, email, attachments) };
+      return {
+        resendEmailId: await sendManualEmail(ctx, prepared, email, attachments),
+        handoff: "sent",
+      };
     case "devOutbox":
-      return await captureInDevOutbox(ctx, prepared, email, attachments);
+      return {
+        ...(await captureInDevOutbox(ctx, prepared, email, attachments)),
+        handoff: "sent",
+      };
     default: {
       const unknown: never = prepared.transport;
       throw new Error(`Unknown email transport: ${String(unknown)}`);

@@ -508,7 +508,7 @@ const resendConfirmationTool = defineMcpTool({
   }),
   outputSchema: emailsQueuedOutputSchema.extend({
     registrationId: z.string(),
-    status: z.literal("queued"),
+    status: z.enum(["queued", "sent"]),
   }),
   fallbackError: "Could not resend confirmation email.",
   ids: { registrationId: "registrations" },
@@ -519,7 +519,7 @@ const resendConfirmationTool = defineMcpTool({
 
     switch (result.status) {
       case "sent":
-        return mcpToolSuccess({ registrationId, status: "queued", emailsQueued: 1 });
+        return mcpToolSuccess({ registrationId, status: result.handoff, emailsQueued: 1 });
       case "suppressed":
         return mcpToolError(emailSuppressionMessage(result.reason));
       case "missing":

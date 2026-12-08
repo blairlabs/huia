@@ -252,28 +252,42 @@ describe("MCP tools report the emails they queue", () => {
     }
   });
 
-  it("resend_confirmation reports one queued email", async () => {
+  it("resend_confirmation reports queued for a queued email and sent for a dated Event's direct send, one email either way", async () => {
     const helper = await createMcpTestHelper();
     const admin = await helper.connect();
 
-    const registrationId = await helper.t.run(async (ctx) => {
+    const registrationIds = await helper.t.run(async (ctx) => {
       const org = await ctx.db.query("organizations").first();
 
       if (!org) throw new Error("Organisation missing");
-      const event = await insertEvent(ctx, { orgId: org._id });
+      const undated = await insertEvent(ctx, { orgId: org._id });
+      const dated = await insertEvent(ctx, { orgId: org._id });
 
-      return (await insertRegistration(ctx, { event })).registration._id;
+      await ctx.db.patch("events", dated._id, { startDate: Date.UTC(2027, 2, 20) });
+      const datedEvent = await ctx.db.get("events", dated._id);
+
+      if (!datedEvent) throw new Error("Event missing");
+
+      return {
+        undated: (await insertRegistration(ctx, { event: undated })).registration._id,
+        dated: (await insertRegistration(ctx, { event: datedEvent })).registration._id,
+      };
     });
 
     try {
-      expect(
-        structuredResult(
-          await admin.client.callTool({
-            name: "resend_confirmation",
-            arguments: { registrationId },
-          }),
-        ),
-      ).toEqual({ registrationId, status: "queued", emailsQueued: 1 });
+      for (const [registrationId, status] of [
+        [registrationIds.undated, "queued"],
+        [registrationIds.dated, "sent"],
+      ] as const) {
+        expect(
+          structuredResult(
+            await admin.client.callTool({
+              name: "resend_confirmation",
+              arguments: { registrationId },
+            }),
+          ),
+        ).toEqual({ registrationId, status, emailsQueued: 1 });
+      }
     } finally {
       await admin.close();
     }

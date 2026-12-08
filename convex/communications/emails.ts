@@ -106,7 +106,7 @@ export async function sendConfirmationEmail(
 
   if (audit) await ctx.runMutation(internal.lib.confirmationResends.recordMemberResend, { audit });
 
-  return { status: "sent" };
+  return { status: "sent", handoff: sent.handoff };
 }
 
 export const sendConfirmation = internalAction({

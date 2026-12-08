@@ -94,7 +94,7 @@ test("an admin can resend from a participant row, but a stranger cannot", async 
     registrationId: first.registration._id,
   });
 
-  expect(result).toEqual({ status: "sent" });
+  expect(result).toEqual({ status: "sent", handoff: "queued" });
 });
 
 test("the cooldown shares one limit across every ticket for the same email and event", async () => {

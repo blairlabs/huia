@@ -43,6 +43,7 @@ const sendCampaignTool = defineMcpTool({
   }),
   outputSchema: campaignDetailOutputSchema,
   fallbackError: "Could not send the campaign.",
+  ids: { eventId: "events" },
   handler: async ({ eventId, subject, body, scheduledFor }, { convex }) => {
     const campaignId = await convex.mutation(api.communications.campaigns.createAndSend, {
       eventId: asId<"events">(eventId),
@@ -69,6 +70,7 @@ const cancelScheduledCampaignTool = defineMcpTool({
   }),
   outputSchema: campaignDetailOutputSchema,
   fallbackError: "Could not cancel the scheduled campaign.",
+  ids: { campaignId: "emailCampaigns" },
   handler: async ({ campaignId }, { convex }) => {
     await convex.mutation(api.communications.campaigns.cancelScheduled, {
       campaignId: asId<"emailCampaigns">(campaignId),

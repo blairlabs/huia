@@ -22,10 +22,7 @@ import {
   PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS,
   PERSON_NAME_MAX_CHARS,
 } from "@/shared/limits";
-import {
-  OPTIONS_CHANGED_MESSAGE,
-  SELECT_OPTIONS_REQUIRED_MESSAGE,
-} from "@/shared/participant-fields";
+import { SELECT_OPTIONS_REQUIRED_MESSAGE } from "@/shared/participant-fields";
 import {
   PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
   participantAnswersSchema,
@@ -634,7 +631,7 @@ test("a paid checkout retry still passes after its option is removed", async () 
   vi.unstubAllEnvs();
 });
 
-test("a stale options revision is refused", async () => {
+test("a missing or stale options revision is refused with the current revision", async () => {
   const { event, asAdmin } = await setUpEventWithFields();
 
   const fieldId = await asAdmin.mutation(api.participantFields.create, {
@@ -657,7 +654,16 @@ test("a stale options revision is refused", async () => {
       options: [{ id: "s", label: "Small" }],
       optionsRevision: 0,
     }),
-  ).rejects.toThrow(OPTIONS_CHANGED_MESSAGE);
+  ).rejects.toThrow(
+    "The options changed since the field was loaded: optionsRevision 0 is stale; current is 1",
+  );
+
+  await expect(
+    asAdmin.mutation(api.participantFields.update, {
+      fieldId,
+      options: [{ id: "s", label: "Small" }],
+    }),
+  ).rejects.toThrow("optionsRevision is required when options is provided; current is 1");
 
   const field = await asAdmin.query(api.participantFields.listForEvent, { eventId: event._id });
 

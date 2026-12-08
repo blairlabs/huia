@@ -119,6 +119,7 @@ const updateEventTool = defineMcpTool({
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not update the event.",
+  ids: { eventId: "events" },
   handler: async (
     {
       eventId,
@@ -194,6 +195,7 @@ const duplicateEventTool = defineMcpTool({
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not duplicate the event.",
+  ids: { eventId: "events" },
   handler: async ({ eventId, name }, { convex }) => {
     const duplicatedId = await convex.mutation(api.events.edit.duplicate, {
       eventId: asId<"events">(eventId),
@@ -221,6 +223,7 @@ const setEventStatusTool = defineMcpTool({
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not change the event status.",
+  ids: { eventId: "events" },
   handler: async ({ eventId, from, status }, { convex }) => {
     await convex.mutation(api.events.lifecycle.setStatus, {
       eventId: asId<"events">(eventId),
@@ -250,6 +253,7 @@ const deleteEventTool = defineMcpTool({
     deleting: z.literal(true),
   }),
   fallbackError: "Could not delete the event.",
+  ids: { eventId: "events" },
   handler: async ({ eventId }, { convex }) => {
     await convex.mutation(api.events.lifecycle.remove, {
       eventId: asId<"events">(eventId),
@@ -310,6 +314,7 @@ const setEventLocationTool = defineMcpTool({
     alternatives: z.array(placeResultOutputSchema),
   }),
   fallbackError: "Could not update the event location.",
+  ids: { eventId: "events" },
   handler: async (
     { eventId, query, location, latitude, longitude, resultIndex, clear },
     { convex },

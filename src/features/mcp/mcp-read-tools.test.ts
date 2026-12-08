@@ -679,7 +679,7 @@ describe("MCP read tools", () => {
         }),
       );
 
-      expect(badSortErr).toContain("Only Registered can sort while filtering by check-in");
+      expect(badSortErr).toBe("checkIn requires sort=registered (the default)");
 
       const searchedRegs = z.object({ items: z.array(z.object({ id: z.string() })) }).parse(
         assertStructuredAndJsonText(
@@ -943,7 +943,7 @@ describe("MCP read tools", () => {
         }),
       );
 
-      expect(invalidEventErr).toBe("Event not found");
+      expect(invalidEventErr).toBe("Event not found (eventId)");
     } finally {
       await adminConn.close();
       await helperConn.close();

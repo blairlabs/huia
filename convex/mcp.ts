@@ -1,8 +1,8 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { loadCampaignDetail } from "@/convex/communications/campaigns";
-import { getOrganization } from "@/convex/lib/auth";
+import { getOrganization, type MemberContext } from "@/convex/lib/auth";
 import { eventImageUrl } from "@/convex/lib/eventImages";
 import { getEventWithMembership } from "@/convex/lib/events";
 import { memberQuery, publicQuery } from "@/convex/lib/functions";
@@ -373,5 +373,64 @@ export const getParticipantField = memberQuery({
       createdAt: field._creationTime,
       updatedAt: field.updatedAt,
     };
+  },
+});
+
+const mcpIdTable = v.union(
+  v.literal("events"),
+  v.literal("registrations"),
+  v.literal("participantFields"),
+  v.literal("discountCodes"),
+  v.literal("waitlistEntries"),
+  v.literal("emailCampaigns"),
+  v.literal("tickets"),
+  v.literal("auditLog"),
+);
+
+export type McpIdTable = Infer<typeof mcpIdTable>;
+
+const mcpIdLookup = v.object({ arg: v.string(), table: mcpIdTable, id: v.string() });
+
+type McpIdLookupCtx = QueryCtx & Pick<MemberContext, "org" | "can">;
+
+async function eventVisible(ctx: McpIdLookupCtx, eventId: Id<"events">): Promise<boolean> {
+  const event = await ctx.db.get("events", eventId);
+
+  return event?.orgId === ctx.org._id && (await getEventWithMembership(ctx, eventId)) !== null;
+}
+
+async function mcpIdVisible(
+  ctx: McpIdLookupCtx,
+  { table, id }: Infer<typeof mcpIdLookup>,
+): Promise<boolean> {
+  if (table === "events") {
+    const eventId = ctx.db.normalizeId("events", id);
+
+    return eventId !== null && (await eventVisible(ctx, eventId));
+  }
+
+  if (table === "auditLog") {
+    const entryId = ctx.db.normalizeId("auditLog", id);
+    const entry = entryId === null ? null : await ctx.db.get("auditLog", entryId);
+
+    return entry?.orgId === ctx.org._id;
+  }
+
+  const docId = ctx.db.normalizeId(table, id);
+  const doc = docId === null ? null : await ctx.db.get(table, docId);
+
+  return doc !== null && (await eventVisible(ctx, doc.eventId));
+}
+
+export const findMissingId = memberQuery({
+  permission: "org:read",
+  args: { ids: v.array(mcpIdLookup) },
+  returns: v.union(mcpIdLookup, v.null()),
+  handler: async (ctx, { ids }) => {
+    for (const lookup of ids) {
+      if (!(await mcpIdVisible(ctx, lookup))) return lookup;
+    }
+
+    return null;
   },
 });

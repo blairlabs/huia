@@ -45,6 +45,7 @@ const createDiscountCodeTool = defineMcpTool({
   }),
   outputSchema: discountCodeOutputSchema,
   fallbackError: "Could not create the discount code.",
+  ids: { eventId: "events" },
   handler: async (
     { eventId, code, type, value, maxUses, validFrom, validUntil, active },
     { convex },
@@ -89,6 +90,7 @@ const updateDiscountCodeTool = defineMcpTool({
   }),
   outputSchema: discountCodeOutputSchema,
   fallbackError: "Could not update the discount code.",
+  ids: { discountCodeId: "discountCodes" },
   handler: async (
     { discountCodeId, code, type, value, maxUses, validFrom, validUntil, active },
     { convex },
@@ -136,6 +138,7 @@ const setDiscountCodeActiveTool = defineMcpTool({
   }),
   outputSchema: discountCodeOutputSchema,
   fallbackError: "Could not update discount code availability.",
+  ids: { discountCodeId: "discountCodes" },
   handler: async ({ discountCodeId, active }, { convex }) => {
     await convex.mutation(api.discountCodes.toggleActive, {
       discountCodeId: asId<"discountCodes">(discountCodeId),
@@ -163,6 +166,7 @@ const deleteDiscountCodeTool = defineMcpTool({
     deleted: z.literal(true),
   }),
   fallbackError: "Could not delete the discount code.",
+  ids: { discountCodeId: "discountCodes" },
   handler: async ({ discountCodeId }, { convex }) => {
     await convex.mutation(api.discountCodes.remove, {
       discountCodeId: asId<"discountCodes">(discountCodeId),

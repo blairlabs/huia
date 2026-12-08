@@ -124,8 +124,11 @@ export function selectOptionsMissing(
   return type === "select" && activeParticipantFieldOptions(options).length === 0;
 }
 
-export const OPTIONS_CHANGED_MESSAGE =
-  "The options changed while you were editing. Reopen the field and try again.";
+export function optionsRevisionMismatchMessage(sent: number | undefined, current: number) {
+  return sent === undefined
+    ? `optionsRevision is required when options is provided; current is ${current}`
+    : `The options changed since the field was loaded: optionsRevision ${sent} is stale; current is ${current}`;
+}
 
 export const createParticipantFieldArgs = z
   .object({

@@ -1,5 +1,5 @@
 import { APP_LOCALE } from "@/shared/locale";
-import { formatEventSchedule, MINUTES_PER_DAY, type EventSchedule } from "@/shared/event-schedule";
+import { formatEventSchedule, padTwoDigits, type EventSchedule } from "@/shared/event-schedule";
 import { todayInTimeZone } from "@/shared/time-zone";
 
 const eventDateTexts = new Map<string, string>();
@@ -31,14 +31,10 @@ export function formatEventDates(schedule: EventSchedule, timeZone: string): str
   return text;
 }
 
-function pad(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
 export function formatDateTimeInputValue(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+  return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}-${padTwoDigits(date.getDate())}T${padTwoDigits(
     date.getHours(),
-  )}:${pad(date.getMinutes())}`;
+  )}:${padTwoDigits(date.getMinutes())}`;
 }
 
 export function dateTimeInputToTimestamp(value: string): number | undefined {
@@ -46,37 +42,6 @@ export function dateTimeInputToTimestamp(value: string): number | undefined {
   const ts = Date.parse(value);
 
   return Number.isNaN(ts) ? undefined : ts;
-}
-
-export function eventDateToInput(ts?: number): string {
-  if (!ts) return "";
-  const d = new Date(ts);
-
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-}
-
-export function eventDateFromInput(value: string): number | undefined {
-  if (!value) return undefined;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-
-  if (!match) return undefined;
-  const [, year, month, day] = match;
-  const ts = Date.UTC(Number(year), Number(month) - 1, Number(day));
-
-  return Number.isNaN(ts) ? undefined : ts;
-}
-
-export function eventTimeToInput(minutes?: number): string {
-  return minutes === undefined ? "" : `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
-}
-
-export function eventTimeFromInput(value: string): number | undefined {
-  const match = /^(\d{2}):(\d{2})$/.exec(value);
-
-  if (!match) return undefined;
-  const minutes = Number(match[1]) * 60 + Number(match[2]);
-
-  return Number(match[2]) < 60 && minutes < MINUTES_PER_DAY ? minutes : undefined;
 }
 
 export function isValidEventDateInput(value: string): boolean {
@@ -181,7 +146,7 @@ export function dateInputToLocalDate(value: string): Date | undefined {
 }
 
 export function localDateToDateInput(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}-${padTwoDigits(date.getDate())}`;
 }
 
 const graphemeSegmenter = new Intl.Segmenter(APP_LOCALE, { granularity: "grapheme" });

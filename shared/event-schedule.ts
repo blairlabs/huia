@@ -12,7 +12,7 @@ export type EventScheduleField = keyof EventSchedule;
 
 export type EventScheduleEdit = { [Field in EventScheduleField]?: number | null };
 
-const TIME_OF_DAY_MESSAGE = "Enter a time between 00:00 and 23:59";
+export const TIME_OF_DAY_MESSAGE = "Enter a time between 00:00 and 23:59";
 
 export const eventTimeOfDaySchema = z
   .int(TIME_OF_DAY_MESSAGE)
@@ -25,6 +25,52 @@ export function eventSchedule(event: EventSchedule): EventSchedule {
     endDate: event.endDate,
     startTime: event.startTime,
     endTime: event.endTime,
+  };
+}
+
+export function padTwoDigits(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+export function eventDateToInput(ts?: number): string {
+  if (!ts) return "";
+  const d = new Date(ts);
+
+  return `${d.getUTCFullYear()}-${padTwoDigits(d.getUTCMonth() + 1)}-${padTwoDigits(d.getUTCDate())}`;
+}
+
+export function eventDateFromInput(value: string): number | undefined {
+  if (!value) return undefined;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+
+  if (!match) return undefined;
+  const [, year, month, day] = match;
+  const ts = Date.UTC(Number(year), Number(month) - 1, Number(day));
+
+  return Number.isNaN(ts) ? undefined : ts;
+}
+
+export function eventTimeToInput(minutes?: number): string {
+  return minutes === undefined
+    ? ""
+    : `${padTwoDigits(Math.floor(minutes / 60))}:${padTwoDigits(minutes % 60)}`;
+}
+
+export function eventTimeFromInput(value: string): number | undefined {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+
+  if (!match) return undefined;
+  const minutes = Number(match[1]) * 60 + Number(match[2]);
+
+  return Number(match[2]) < 60 && minutes < MINUTES_PER_DAY ? minutes : undefined;
+}
+
+export function eventScheduleIsoStrings(schedule: EventSchedule) {
+  return {
+    startDate: schedule.startDate === undefined ? null : eventDateToInput(schedule.startDate),
+    endDate: schedule.endDate === undefined ? null : eventDateToInput(schedule.endDate),
+    startTime: schedule.startTime === undefined ? null : eventTimeToInput(schedule.startTime),
+    endTime: schedule.endTime === undefined ? null : eventTimeToInput(schedule.endTime),
   };
 }
 

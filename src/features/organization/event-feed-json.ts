@@ -3,7 +3,8 @@ import {
   publicEventAvailability,
   type PublicEventAvailability,
 } from "@/features/public-event/public-event";
-import { eventDateToInput, eventTimeToInput, formatEventDates } from "@/lib/format";
+import { formatEventDates } from "@/lib/format";
+import { eventScheduleIsoStrings } from "@/shared/event-schedule";
 import { absoluteAppUrl } from "@/lib/seo";
 import type {
   EventFeedAvailability,
@@ -68,10 +69,7 @@ function eventFeedJsonEvent(
     imageUrl: event.imageUrl,
     excerpt: event.excerpt,
     timeZone,
-    startDate: event.startDate === undefined ? null : eventDateToInput(event.startDate),
-    endDate: event.endDate === undefined ? null : eventDateToInput(event.endDate),
-    startTime: event.startTime === undefined ? null : eventTimeToInput(event.startTime),
-    endTime: event.endTime === undefined ? null : eventTimeToInput(event.endTime),
+    ...eventScheduleIsoStrings(event),
     formattedDates: formatEventDates(event, timeZone),
     price: {
       cents: event.ticketPriceCents,

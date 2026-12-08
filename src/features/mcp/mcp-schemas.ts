@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { discountCodeTypeSchema } from "@/shared/discount-codes";
+import { eventScheduleIsoStrings } from "@/shared/event-schedule";
 import { EVENT_STATUSES } from "@/shared/event-status";
 import { CURRENCY_CODE } from "@/shared/money";
 import { organizationLinkPlatformSchema } from "@/shared/organizations";
@@ -63,10 +64,10 @@ export const eventSummaryOutputSchema = z.object({
   isPublic: z.boolean(),
   publishedAt: z.number().nullable(),
   location: z.string().nullable(),
-  startDate: z.number().nullable(),
-  endDate: z.number().nullable(),
-  startTime: z.number().nullable(),
-  endTime: z.number().nullable(),
+  startDate: z.iso.date().nullable(),
+  endDate: z.iso.date().nullable(),
+  startTime: z.iso.time({ precision: -1 }).nullable(),
+  endTime: z.iso.time({ precision: -1 }).nullable(),
   ticketPriceCents: z.number(),
   currency: z.string(),
   capacity: z.number(),
@@ -263,10 +264,7 @@ export function eventSummaryFromDoc(event: Doc<"events">) {
     isPublic: event.isPublic,
     publishedAt: event.publishedAt ?? null,
     location: event.location ?? null,
-    startDate: event.startDate ?? null,
-    endDate: event.endDate ?? null,
-    startTime: event.startTime ?? null,
-    endTime: event.endTime ?? null,
+    ...eventScheduleIsoStrings(event),
     ticketPriceCents: event.ticketPriceCents,
     currency: CURRENCY_CODE,
     capacity: event.capacity,

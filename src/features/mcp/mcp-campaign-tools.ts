@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CAMPAIGN_AUDIENCE_COUNT_LIMIT } from "@/shared/limits";
+import { SUPPRESSED_REGISTRATION_READ_LIMIT, SUPPRESSION_SCAN_LIMIT } from "@/shared/limits";
 import { api } from "@/convex/_generated/api";
 import { asId } from "@/lib/ids";
 
@@ -12,7 +12,7 @@ import {
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
-  audienceEmailsQueuedOutputSchema,
+  emailsQueuedOutputSchemaDescribed,
   WRITE_DELETE_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
@@ -44,7 +44,9 @@ const sendCampaignTool = defineMcpTool({
     ),
   }),
   outputSchema: campaignDetailOutputSchema.extend(
-    audienceEmailsQueuedOutputSchema(CAMPAIGN_AUDIENCE_COUNT_LIMIT).shape,
+    emailsQueuedOutputSchemaDescribed(
+      `Registrations minus suppressed addresses; the Registration total past ${SUPPRESSION_SCAN_LIMIT} suppressions or ${SUPPRESSED_REGISTRATION_READ_LIMIT} suppressed Registrations.`,
+    ).shape,
   ),
   fallbackError: "Could not send the campaign.",
   ids: { eventId: "events" },

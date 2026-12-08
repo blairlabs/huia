@@ -6,9 +6,9 @@ import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_gen
 import { getEmailStatus, sendEmail, type EmailHandle } from "@/convex/lib/resend";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { listParticipantFields } from "@/convex/lib/participantFields";
-import { findEmailSuppression, recordEmailSuppression } from "@/convex/lib/emailSuppressions";
+import { emailSuppressionAddress, recordEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { countRegistrations } from "@/shared/seats";
-import { CAMPAIGN_AUDIENCE_COUNT_LIMIT } from "@/shared/limits";
+import { SUPPRESSED_REGISTRATION_READ_LIMIT, SUPPRESSION_SCAN_LIMIT } from "@/shared/limits";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   eventDashboardUrl,
@@ -135,25 +135,45 @@ export const dispatch = internalMutation({
   },
 });
 
+export type CampaignAudienceCountLimits = {
+  suppressionScan: number;
+  suppressedRegistrationReads: number;
+};
+
+const CAMPAIGN_AUDIENCE_COUNT_LIMITS: CampaignAudienceCountLimits = {
+  suppressionScan: SUPPRESSION_SCAN_LIMIT,
+  suppressedRegistrationReads: SUPPRESSED_REGISTRATION_READ_LIMIT,
+};
+
 export async function countCampaignAudience(
   ctx: MutationCtx,
   event: Doc<"events">,
-  countLimit = CAMPAIGN_AUDIENCE_COUNT_LIMIT,
+  limits = CAMPAIGN_AUDIENCE_COUNT_LIMITS,
 ): Promise<number> {
-  const registrations = await ctx.db
-    .query("registrations")
-    .withIndex("by_event", (q) => q.eq("eventId", event._id))
-    .take(countLimit + 1);
+  const registrationTotal = countRegistrations(event);
 
-  if (registrations.length > countLimit) return countRegistrations(event);
+  const suppressions = await ctx.db.query("emailSuppressions").take(limits.suppressionScan + 1);
 
-  let eligible = 0;
+  if (suppressions.length > limits.suppressionScan) return registrationTotal;
 
-  for (const registration of registrations) {
-    if (!(await findEmailSuppression(ctx, registration.attendeeEmail))) eligible += 1;
+  let suppressedRegistrations = 0;
+
+  for (const suppression of suppressions) {
+    const matches = await ctx.db
+      .query("registrations")
+      .withIndex("by_event_and_email", (q) =>
+        q
+          .eq("eventId", event._id)
+          .eq("attendeeEmail", emailSuppressionAddress(suppression.address)),
+      )
+      .take(limits.suppressedRegistrationReads - suppressedRegistrations + 1);
+
+    suppressedRegistrations += matches.length;
+
+    if (suppressedRegistrations > limits.suppressedRegistrationReads) return registrationTotal;
   }
 
-  return eligible;
+  return Math.max(0, registrationTotal - suppressedRegistrations);
 }
 
 async function countHandedOffDelivery(ctx: MutationCtx, campaignId: Id<"emailCampaigns">) {

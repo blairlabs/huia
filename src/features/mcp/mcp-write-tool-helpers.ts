@@ -51,12 +51,8 @@ const importFailureOutputSchema = z.object({
 
 export const emailsQueuedOutputSchema = z.object({ emailsQueued: z.number() });
 
-export function audienceEmailsQueuedOutputSchema(countLimit: number) {
-  return z.object({
-    emailsQueued: z
-      .number()
-      .describe(`Exact up to ${countLimit}; above that, the Event's stored total.`),
-  });
+export function emailsQueuedOutputSchemaDescribed(description: string) {
+  return z.object({ emailsQueued: z.number().describe(description) });
 }
 
 const importResultOutputSchema = emailsQueuedOutputSchema.extend({

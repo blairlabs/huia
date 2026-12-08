@@ -224,12 +224,17 @@ test("email-handed-off ignores a stale queue stamp or an entry that is not queue
   ).toEqual({ outcome: "ignored", state: idleNotification });
 });
 
-test("send-failed records a trimmed error unless the entry was already notified", () => {
+test("send-failed records a trimmed error only for the queue it was sent from", () => {
   const error = "x".repeat(600);
   const trimmed = "x".repeat(500);
 
   expect(
-    transitionWaitlistNotification(queuedNotification, { type: "send-failed", at: 50, error }),
+    transitionWaitlistNotification(queuedNotification, {
+      type: "send-failed",
+      at: 50,
+      queuedAt: 10,
+      error,
+    }),
   ).toEqual({
     outcome: "applied",
     state: { kind: "failed", error: trimmed },
@@ -240,14 +245,25 @@ test("send-failed records a trimmed error unless the entry was already notified"
       updatedAt: 50,
     },
   });
-  expect(
-    transitionWaitlistNotification(notifiedNotification, { type: "send-failed", at: 50, error }),
-  ).toEqual({ outcome: "ignored", state: notifiedNotification });
+
+  for (const [state, queuedAt] of [
+    [notifiedNotification, 10],
+    [idleNotification, 10],
+    [queuedNotification, 5],
+  ] as const) {
+    expect(
+      transitionWaitlistNotification(state, { type: "send-failed", at: 50, queuedAt, error }),
+    ).toEqual({ outcome: "ignored", state });
+  }
 });
 
-test("release returns a queued entry to idle and ignores every other state", () => {
+test("release returns an entry to idle only from the queue it was sent from", () => {
   expect(
-    transitionWaitlistNotification(queuedNotification, { type: "queue-released", at: 60 }),
+    transitionWaitlistNotification(queuedNotification, {
+      type: "queue-released",
+      at: 60,
+      queuedAt: 10,
+    }),
   ).toEqual({
     outcome: "applied",
     state: idleNotification,
@@ -259,11 +275,15 @@ test("release returns a queued entry to idle and ignores every other state", () 
     },
   });
 
-  for (const state of [idleNotification, notifiedNotification, failedNotification]) {
-    expect(transitionWaitlistNotification(state, { type: "queue-released", at: 60 })).toEqual({
-      outcome: "ignored",
-      state,
-    });
+  for (const [state, queuedAt] of [
+    [idleNotification, 10],
+    [notifiedNotification, 10],
+    [failedNotification, 10],
+    [queuedNotification, 5],
+  ] as const) {
+    expect(
+      transitionWaitlistNotification(state, { type: "queue-released", at: 60, queuedAt }),
+    ).toEqual({ outcome: "ignored", state });
   }
 });
 
@@ -602,7 +622,9 @@ test("deleting a Registration on a Full Event emails its Waitlist that a spot op
     reason: "spot-opened",
   });
 
-  expect(await scheduledArgs(t, "sendWaitlistOpen")).toEqual([{ entryId, reason: "spot-opened" }]);
+  expect(await scheduledArgs(t, "sendWaitlistOpen")).toEqual([
+    { entryId, reason: "spot-opened", notificationQueuedAt: expect.any(Number) },
+  ]);
 });
 
 test("raising Capacity on a Full Event emails its Waitlist that a spot opened", async () => {
@@ -751,7 +773,7 @@ test("editing a Waitlist entry's email queues only that entry, not older idle on
   expect(result).toMatchObject({ emailsQueued: 1, entry: { notificationStatus: "queued" } });
   expect(older?.notificationQueuedAt).toBeUndefined();
   expect(await scheduledArgs(t, "sendWaitlistOpen")).toEqual([
-    { entryId: editedId, reason: "registration-opened" },
+    { entryId: editedId, reason: "registration-opened", notificationQueuedAt: expect.any(Number) },
   ]);
 });
 
@@ -783,4 +805,35 @@ test("no Waitlist entry is emailed twice when an import and the batch both run",
   expect(emailed.toSorted()).toEqual(
     [...imported.created.map((row) => row.waitlistEntryId), entryIds[0]].toSorted(),
   );
+});
+
+test("a stale send job cannot release or fail a newer queue", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { entryIds } = await seedOpenWaitlist(t, ["ana@example.com"]);
+  const [entryId] = entryIds;
+
+  await t.run(
+    async (ctx) => await ctx.db.patch("waitlistEntries", entryId, { notificationQueuedAt: 2_000 }),
+  );
+
+  await t.mutation(internal.waitlist.releaseQueuedNotification, {
+    entryId,
+    notificationQueuedAt: 1_000,
+  });
+  await t.mutation(internal.waitlist.markNotificationFailed, {
+    entryId,
+    notificationQueuedAt: 1_000,
+    error: "Event no longer available",
+  });
+  await t.action(internal.communications.emails.sendWaitlistOpen, {
+    entryId,
+    reason: "registration-opened",
+    notificationQueuedAt: 1_000,
+  });
+
+  const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
+
+  expect(entry).toMatchObject({ notificationQueuedAt: 2_000 });
+  expect(entry?.notificationError).toBeUndefined();
 });

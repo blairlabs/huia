@@ -4,6 +4,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { isOpenStatus, isWaitlistStatus } from "@/shared/event-status";
 import { isEventFull } from "@/shared/seats";
+import { EMAIL_AUDIENCE_COUNT_LIMIT } from "@/shared/limits";
 
 export const waitlistEmailReason = v.union(
   v.literal("registration-opened"),
@@ -41,6 +42,7 @@ export async function queueWaitlistEmails(
 export async function countWaitlistEmailsToQueue(
   ctx: QueryCtx,
   event: Doc<"events">,
+  countLimit = EMAIL_AUDIENCE_COUNT_LIMIT,
 ): Promise<number> {
   if (event.waitlistCount === 0 || !canEmailWaitlist(event)) return 0;
 
@@ -49,7 +51,7 @@ export async function countWaitlistEmailsToQueue(
     .withIndex("by_event_and_pending_notification", (q) =>
       q.eq("eventId", event._id).eq("notificationQueuedAt", undefined).eq("notifiedAt", undefined),
     )
-    .take(event.waitlistCount);
+    .take(countLimit + 1);
 
-  return pending.length;
+  return pending.length > countLimit ? event.waitlistCount : pending.length;
 }

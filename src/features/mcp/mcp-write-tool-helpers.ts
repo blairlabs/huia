@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EMAIL_AUDIENCE_COUNT_LIMIT } from "@/shared/limits";
 import type { RequiredToolAnnotations } from "@/features/mcp/mcp-tool-helpers";
 
 export const WRITE_CREATE_ANNOTATIONS: RequiredToolAnnotations = {
@@ -50,6 +51,12 @@ const importFailureOutputSchema = z.object({
 });
 
 export const emailsQueuedOutputSchema = z.object({ emailsQueued: z.number() });
+
+export const audienceEmailsQueuedOutputSchema = z.object({
+  emailsQueued: z
+    .number()
+    .describe(`Exact up to ${EMAIL_AUDIENCE_COUNT_LIMIT}; above that, the Event's stored total.`),
+});
 
 const importResultOutputSchema = emailsQueuedOutputSchema.extend({
   imported: z.number(),

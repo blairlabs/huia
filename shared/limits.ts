@@ -90,3 +90,5 @@ export const ORGANIZATION_LINK_LIMIT = 50;
 export const MAX_CHECK_IN_SESSIONS = 20;
 
 export const CHECK_IN_SESSION_NAME_MAX_CHARS = 80;
+
+export const EMAIL_AUDIENCE_COUNT_LIMIT = 1_000;

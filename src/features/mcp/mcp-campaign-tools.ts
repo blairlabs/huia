@@ -11,7 +11,7 @@ import {
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
-  emailsQueuedOutputSchema,
+  audienceEmailsQueuedOutputSchema,
   WRITE_DELETE_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
@@ -42,7 +42,7 @@ const sendCampaignTool = defineMcpTool({
       "Future epoch ms; omit to send now.",
     ),
   }),
-  outputSchema: campaignDetailOutputSchema.extend(emailsQueuedOutputSchema.shape),
+  outputSchema: campaignDetailOutputSchema.extend(audienceEmailsQueuedOutputSchema.shape),
   fallbackError: "Could not send the campaign.",
   ids: { eventId: "events" },
   handler: async ({ eventId, subject, body, scheduledFor }, { convex }) => {

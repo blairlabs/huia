@@ -126,7 +126,7 @@ export const completeRegistration = zInternalMutation({
     allowlistRevision: z.number().nullable(),
   }),
   handler: async (ctx, { allowlistRevision, ...args }) => {
-    const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
+    const { event, org } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
     if (!isOpenStatus(event.status)) {
       throw new ConvexError("Registration is closed for this event");
@@ -159,7 +159,12 @@ export const completeRegistration = zInternalMutation({
 
     if (gate) return gate;
 
-    const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
+    const fieldValues = await validateAndBuildFieldValues(
+      ctx,
+      event,
+      args.answers,
+      orgCountry(org),
+    );
 
     if (!(await reserveSeats(ctx, event))) return { kind: "full" as const };
 
@@ -641,17 +646,25 @@ export const importByRegistrationId = bulkMemberMutation({
         if (seen.has(reg._id)) throw new ConvexError("Duplicate registration ID in CSV");
         seen.add(reg._id);
 
-        const rowFields = Object.keys(row.answers).map((fieldId) => {
+        const rowFields: (typeof fields)[number][] = [];
+        const rowFieldIdErrors = new Set<string>();
+
+        for (const fieldId of Object.keys(row.answers)) {
           const field = fieldsById.get(fieldId);
 
-          if (!field) throw new ConvexError("Field not found");
-
-          return field;
-        });
+          if (field) rowFields.push(field);
+          else rowFieldIdErrors.add("Field not found");
+        }
 
         const fieldValues = {
           ...reg.fieldValues,
-          ...importRowFieldValues(rowFields, row.answers, reg.fieldValues, country),
+          ...importRowFieldValues(
+            rowFields,
+            row.answers,
+            reg.fieldValues,
+            country,
+            rowFieldIdErrors,
+          ),
         };
 
         assertFieldValuesWithinTotal(fieldValues);
@@ -750,14 +763,16 @@ export const importBatch = bulkMemberMutation({
           throw new ConvexError("Multiple registrations use this email; import by registration ID");
         const reg = matches[0];
 
+        const rowFieldIdErrors = new Set<string>();
+
         for (const fieldId of Object.keys(row.answers)) {
           if (activeFieldIds.has(fieldId)) continue;
 
-          if (archivedFieldIds.has(fieldId)) {
-            throw new ConvexError("Cannot import an answer for an archived field");
-          }
-
-          throw new ConvexError("Field not found");
+          rowFieldIdErrors.add(
+            archivedFieldIds.has(fieldId)
+              ? "Cannot import an answer for an archived field"
+              : "Field not found",
+          );
         }
 
         const rowFields = reg
@@ -769,6 +784,7 @@ export const importBatch = bulkMemberMutation({
           row.answers,
           reg?.fieldValues ?? {},
           country,
+          rowFieldIdErrors,
         );
 
         const fieldValues = reg ? { ...reg.fieldValues, ...rowValues } : rowValues;

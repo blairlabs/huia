@@ -1427,6 +1427,70 @@ test("an import row missing two required answers names both in one reason", asyn
   ]);
 });
 
+test("a row with an unknown or archived field id still reports its other answer errors", async () => {
+  const { t, event, asAdmin, registration, selectId } = await setUpEventWithFields();
+
+  const archivedId = await t.run(async (ctx) => {
+    return await ctx.db.insert("participantFields", {
+      eventId: event._id,
+      key: "legacy",
+      label: "Legacy",
+      type: "text",
+      filledBy: "participant",
+      required: false,
+      order: 1,
+      answerCount: 0,
+      optionAnswerCounts: {},
+      optionsRevision: 0,
+      archivedAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+  });
+
+  const byId = await asAdmin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [
+      {
+        rowNumber: 2,
+        registrationId: registration._id,
+        answers: { "unknown-field": "note", [selectId]: "Extra large" },
+      },
+    ],
+  });
+
+  expect(byId.imported).toBe(0);
+  expect(byId.failed).toEqual([
+    {
+      rowNumber: 2,
+      email: "",
+      reason: "Field not found; Shirt must be one of its options: S, M, L",
+    },
+  ]);
+
+  const byEmail = await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    sendConfirmationEmails: false,
+    rows: [
+      {
+        rowNumber: 3,
+        attendeeName: "Ana Ngata",
+        attendeeEmail: "mixed@example.com",
+        answers: { [archivedId]: "note", "unknown-field": "note", [selectId]: "Extra large" },
+      },
+    ],
+  });
+
+  expect(byEmail.imported).toBe(0);
+  expect(byEmail.failed).toEqual([
+    {
+      rowNumber: 3,
+      email: "mixed@example.com",
+      reason:
+        "Cannot import an answer for an archived field; Field not found; Shirt must be one of its options: S, M, L",
+    },
+  ]);
+});
+
 test("a phone answer with an extension is refused rather than stored without it", async () => {
   const { t, event, asAdmin } = await setUpEventWithFields();
 

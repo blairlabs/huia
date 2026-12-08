@@ -31,7 +31,7 @@ import {
 } from "@/convex/notifications/notificationTriggers";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { personIndexFields } from "@/convex/lib/tablePages";
-import { FALLBACK_COUNTRY, isPhoneAnswer, orgCountry, phoneAnswerSearchText } from "@/shared/phone";
+import { isPhoneAnswer, phoneAnswerSearchText } from "@/shared/phone";
 
 export type FieldValues = Doc<"registrations">["fieldValues"];
 
@@ -50,6 +50,7 @@ export async function validateAndBuildFieldValues(
   ctx: MutationCtx,
   event: Doc<"events">,
   answers: Record<string, ParticipantAnswerInput>,
+  country: string,
   keptValues: FieldValues = {},
 ): Promise<FieldValues> {
   const fields = await listActiveParticipantFields(ctx, event._id);
@@ -60,13 +61,11 @@ export async function validateAndBuildFieldValues(
     }
   }
 
-  const org = await ctx.db.get("organizations", event.orgId);
-
   return buildFieldValuesFromFields(
     fields.filter((field) => field.filledBy !== "admin"),
     answers,
     keptValues,
-    org ? orgCountry(org) : FALLBACK_COUNTRY,
+    country,
   );
 }
 
@@ -165,9 +164,10 @@ export function importRowFieldValues(
   answers: Record<string, ParticipantAnswerInput>,
   keptValues: FieldValues,
   country: string,
+  fieldIdErrors: Iterable<string> = [],
 ): FieldValues {
   const fieldValues: FieldValues = {};
-  const errors: string[] = [];
+  const errors: string[] = [...fieldIdErrors];
 
   for (const field of fields) {
     const resolved = resolveAnswerString(field, answers[field._id], country);

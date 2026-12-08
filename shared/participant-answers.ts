@@ -97,7 +97,7 @@ function selectAnswerFromString(
 export function resolveAnswerString(
   field: Pick<AnswerFieldForValidation, "type" | "options">,
   raw: AnyParticipantAnswer,
-  country?: string,
+  country: string,
 ): AnyParticipantAnswer {
   if (
     raw === undefined ||
@@ -114,8 +114,7 @@ export function resolveAnswerString(
 
   if (field.type === "select") return selectAnswerFromString(field, raw) ?? raw;
 
-  if (field.type === "phone" && country !== undefined)
-    return phoneAnswerInputFromString(raw, country);
+  if (field.type === "phone") return phoneAnswerInputFromString(raw, country);
 
   return raw;
 }
@@ -157,6 +156,8 @@ export function isAnswerEmpty(raw: AnyParticipantAnswer, fieldType: ParticipantF
   return raw.trim() === "";
 }
 
+const MAX_OPTION_LABELS_IN_ERROR = 10;
+
 function answerTypeError(
   field: AnswerFieldForValidation,
   raw: AnyParticipantAnswer,
@@ -191,9 +192,11 @@ function answerTypeError(
     if (!isSelectAnswer(raw)) {
       const labels = activeParticipantFieldOptions(field.options).map((option) => option.label);
 
-      return labels.length > 0
-        ? `${field.label} must be one of its options: ${labels.join(", ")}`
-        : `${field.label} must be one of its options`;
+      if (labels.length === 0) return `${field.label} must be one of its options`;
+
+      const shown = labels.slice(0, MAX_OPTION_LABELS_IN_ERROR).join(", ");
+
+      return `${field.label} must be one of its options: ${shown}${labels.length > MAX_OPTION_LABELS_IN_ERROR ? ", …" : ""}`;
     }
 
     if (raw.label.length > PARTICIPANT_ANSWER_MAX_CHARS) {

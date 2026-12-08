@@ -47,6 +47,7 @@ import {
 } from "@/convex/lib/verificationCodes";
 import { DISCOUNT_CODE_REJECTED_MESSAGE } from "@/shared/discount-codes";
 import { verificationCodeSchema } from "@/shared/verification-code";
+import { orgCountry } from "@/shared/phone";
 import { allowlistGate } from "@/convex/lib/allowlist";
 
 function checkoutFingerprint(input: {
@@ -184,7 +185,7 @@ async function loadCheckoutDraft(
   },
   submissionKey: string,
 ): Promise<CheckoutDraft> {
-  const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
+  const { event, org } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
   if (!isOpenStatus(event.status)) {
     throw new ConvexError("Registration is closed for this event");
@@ -205,6 +206,7 @@ async function loadCheckoutDraft(
     ctx,
     event,
     args.answers,
+    orgCountry(org),
     attempts[0]?.fieldValues ?? {},
   );
 

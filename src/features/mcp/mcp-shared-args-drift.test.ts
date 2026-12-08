@@ -37,7 +37,12 @@ type JsonValue = z.infer<typeof jsonValueSchema>;
 type AllowedDifference =
   | { readonly kind: "id" }
   | { readonly kind: "rich-text"; readonly mcp: z.ZodType }
-  | { readonly kind: "format-conversion"; readonly mcp: z.ZodType; readonly reason: string }
+  | {
+      readonly kind: "format-conversion";
+      readonly mcp: z.ZodType;
+      readonly shared: z.ZodType;
+      readonly reason: string;
+    }
   | { readonly kind: "mcp-default"; readonly value: JsonValue }
   | { readonly kind: "generated-id" }
   | {
@@ -107,6 +112,7 @@ const EVENT_DAY_STRING: AllowedDifference = {
     .regex(/^\d{4}-\d{2}-\d{2}$/u)
     .nullable()
     .optional(),
+  shared: z.number().nullable().optional(),
   reason: "update_event converts YYYY-MM-DD to the stored UTC-midnight epoch ms",
 };
 
@@ -117,6 +123,7 @@ const EVENT_TIME_STRING: AllowedDifference = {
     .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u)
     .nullable()
     .optional(),
+  shared: z.int().min(0).max(1439).nullable().optional(),
   reason: "update_event converts HH:mm to the stored minutes after midnight",
 };
 
@@ -524,8 +531,20 @@ function listedDifference(
           ? null
           : `${stale} MCP ${canonical(mcp)} (required=${comparison.mcpRequired}) isn't a non-empty string matching a zid in ${comparison.sharedArgsName}.`;
 
+      case "format-conversion": {
+        const expected = expectedFieldJsonSchema(allowed.shared);
+
+        if (
+          canonical(shared) !== canonical(expected.schema) ||
+          sharedRequired !== expected.required
+        ) {
+          return `${stale} ${comparison.sharedArgsName} has ${canonical(shared)} (required=${sharedRequired}), not the listed ${canonical(expected.schema)} (required=${expected.required}). Update the conversion and the listed shared schema together.`;
+        }
+
+        return exactMcpSchema(comparison, allowed.mcp, allowed.kind);
+      }
+
       case "rich-text":
-      case "format-conversion":
       case "mcp-only":
       case "mcp-omission":
         return exactMcpSchema(comparison, allowed.mcp, allowed.kind);

@@ -1,6 +1,9 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
+  eventDateFromInput,
+  eventDateToInput,
   eventScheduleError,
+  eventScheduleIsoStrings,
   formatEventSchedule,
   type EventSchedule,
 } from "@/shared/event-schedule";
@@ -113,4 +116,21 @@ test("a date range keeps one space either side of the dash whatever ICU formats 
   expect(when({ startDate: NOV_18, endDate: NOV_20 }, 2026)).toBe(
     "Wednesday, 18 \u2013 Friday, 20 November",
   );
+});
+
+test("an event day round-trips through YYYY-MM-DD for every four-digit year, including 1970-01-01 and 0050", () => {
+  for (const day of ["1970-01-01", "0050-06-01", "0000-01-01", "2028-02-29", "9999-12-31"]) {
+    const stored = eventDateFromInput(day);
+
+    expect(stored).toBeDefined();
+    expect(eventDateToInput(stored)).toBe(day);
+  }
+
+  expect(eventDateFromInput("0050-06-01")).toBe(-60_576_249_600_000);
+  expect(eventScheduleIsoStrings({ startDate: 0, startTime: 0 })).toEqual({
+    startDate: "1970-01-01",
+    endDate: null,
+    startTime: "00:00",
+    endTime: null,
+  });
 });

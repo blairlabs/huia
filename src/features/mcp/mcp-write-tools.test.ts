@@ -1198,6 +1198,26 @@ describe("MCP write tools", () => {
         endTime: null,
       });
 
+      for (const [day, storedDay] of [
+        ["1970-01-01", 0],
+        ["0050-06-01", -60_576_249_600_000],
+      ] as const) {
+        expect(await updatedSchedule(created.id, { startDate: day })).toEqual({
+          id: created.id,
+          startDate: day,
+          endDate: null,
+          startTime: null,
+          endTime: null,
+        });
+
+        expect(await storedSchedule(created.id)).toEqual({
+          startDate: storedDay,
+          endDate: undefined,
+          startTime: undefined,
+          endTime: undefined,
+        });
+      }
+
       expect(await updatedSchedule(created.id, { startDate: "2028-02-29" })).toEqual({
         id: created.id,
         startDate: "2028-02-29",

@@ -1,5 +1,11 @@
 import { APP_LOCALE } from "@/shared/locale";
-import { formatEventSchedule, padTwoDigits, type EventSchedule } from "@/shared/event-schedule";
+import {
+  eventDateFromInput,
+  eventDateToInput,
+  formatEventSchedule,
+  padTwoDigits,
+  type EventSchedule,
+} from "@/shared/event-schedule";
 import { todayInTimeZone } from "@/shared/time-zone";
 
 const eventDateTexts = new Map<string, string>();
@@ -45,17 +51,9 @@ export function dateTimeInputToTimestamp(value: string): number | undefined {
 }
 
 export function isValidEventDateInput(value: string): boolean {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const day = eventDateFromInput(value);
 
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-
-  return (
-    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-  );
+  return day !== undefined && eventDateToInput(day) === value;
 }
 
 const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();

@@ -33,10 +33,11 @@ export function padTwoDigits(value: number): string {
 }
 
 export function eventDateToInput(ts?: number): string {
-  if (!ts) return "";
+  if (ts === undefined) return "";
   const d = new Date(ts);
+  const year = String(d.getUTCFullYear()).padStart(4, "0");
 
-  return `${d.getUTCFullYear()}-${padTwoDigits(d.getUTCMonth() + 1)}-${padTwoDigits(d.getUTCDate())}`;
+  return `${year}-${padTwoDigits(d.getUTCMonth() + 1)}-${padTwoDigits(d.getUTCDate())}`;
 }
 
 export function eventDateFromInput(value: string): number | undefined {
@@ -45,7 +46,7 @@ export function eventDateFromInput(value: string): number | undefined {
 
   if (!match) return undefined;
   const [, year, month, day] = match;
-  const ts = Date.UTC(Number(year), Number(month) - 1, Number(day));
+  const ts = new Date(0).setUTCFullYear(Number(year), Number(month) - 1, Number(day));
 
   return Number.isNaN(ts) ? undefined : ts;
 }

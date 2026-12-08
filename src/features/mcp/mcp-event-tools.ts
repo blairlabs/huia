@@ -262,7 +262,7 @@ const setEventLocationTool = defineMcpTool({
   name: "set_event_location",
   title: "Set event location",
   description:
-    "Set an Event's Location: look up query with Photon geocoding and pin the match, set location (and optionally latitude and longitude) directly, or remove it with clear: true. Returns the Event and other matches.",
+    "Set an Event's Location: look up query with Photon geocoding and pin the match, set location (and optionally latitude and longitude) directly, or remove it with clear: true. Returns the Event and all matches as alternatives.",
   scope: "manage",
   permission: "events:manage",
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
@@ -299,7 +299,7 @@ const setEventLocationTool = defineMcpTool({
       .min(0)
       .optional()
       .describe(
-        `Zero-based index of the match to use with query (default 0; up to ${PLACE_ALTERNATIVES_LIMIT} matches).`,
+        `Zero-based index into the returned alternatives (up to ${PLACE_ALTERNATIVES_LIMIT}, including the selected match). Default 0.`,
       ),
     clear: z.boolean().default(false),
   }),

@@ -683,7 +683,7 @@ test("every status pair the transition table omits is illegal", () => {
   }
 });
 
-test("setting the status an Event already has is a no-op", () => {
+test("the status machine marks a move to the same status as unchanged", () => {
   for (const status of EVENT_STATUSES) {
     expect(eventStatusTransition(status, status)).toEqual({ kind: "unchanged", status });
   }
@@ -725,28 +725,44 @@ test("a new Event starts as a Draft with a preview link and no public visibility
   expect(created.previewToken).toBeTruthy();
 });
 
-test("setting the status an Event already has leaves it untouched", async () => {
-  const { t, event, asAdmin } = await setUpEvent("draft");
+test("setting the status an Event already has fails and leaves it untouched", async () => {
+  for (const status of EVENT_STATUSES) {
+    const { t, event, asAdmin } = await setUpEvent(status);
 
-  const token = await asAdmin.mutation(api.events.edit.regeneratePreviewToken, {
-    eventId: event._id,
-  });
+    const before = await t.run(async (ctx) => await ctx.db.get("events", event._id));
 
-  const before = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+    await expect(
+      asAdmin.mutation(api.events.lifecycle.setStatus, {
+        eventId: event._id,
+        from: status,
+        status,
+      }),
+    ).rejects.toThrow(`Event is already ${status}`);
 
-  await asAdmin.mutation(api.events.lifecycle.setStatus, {
-    eventId: event._id,
-    from: "draft",
-    status: "draft",
-  });
+    const after = await t.run(async (ctx) => await ctx.db.get("events", event._id));
 
-  const after = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+    if (!before || !after) throw new Error("Expected the event to exist");
 
-  if (!before || !after) throw new Error("Expected the event to exist");
+    expect(after.status).toBe(status);
+    expect(after.previewToken).toBe(before.previewToken);
+    expect(after.updatedAt).toBe(before.updatedAt);
+  }
+});
 
-  expect(after.status).toBe("draft");
-  expect(after.previewToken).toBe(token);
-  expect(after.updatedAt).toBe(before.updatedAt);
+test("every legal status transition succeeds through setStatus", async () => {
+  for (const [from, to] of LEGAL_TRANSITIONS) {
+    const { t, event, asAdmin } = await setUpEvent(from);
+
+    await asAdmin.mutation(api.events.lifecycle.setStatus, {
+      eventId: event._id,
+      from,
+      status: to,
+    });
+
+    const stored = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+    expect(stored?.status).toBe(to);
+  }
 });
 
 test("publishing a Draft makes it public and retires its preview link", async () => {

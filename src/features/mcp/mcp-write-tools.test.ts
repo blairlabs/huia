@@ -1009,6 +1009,62 @@ describe("MCP write tools", () => {
     }
   });
 
+  it("narrows set_event_status to reachable target statuses and rejects same-status moves", async () => {
+    const helper = await createMcpTestHelper();
+    const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
+
+    try {
+      const { tools } = await admin.client.listTools();
+      const setStatusTool = tools.find((tool) => tool.name === "set_event_status");
+
+      const statusProperties = z
+        .object({
+          from: z.object({ enum: z.array(z.string()) }),
+          status: z.object({ enum: z.array(z.string()) }),
+        })
+        .parse(setStatusTool?.inputSchema.properties);
+
+      expect(statusProperties.from.enum).toEqual(["draft", "waitlist", "open", "closed"]);
+      expect(statusProperties.status.enum).toEqual(["waitlist", "open", "closed"]);
+
+      const created = z.object({ id: z.string() }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "create_event",
+            arguments: { name: "Spring Launch" },
+          }),
+        ),
+      );
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_status",
+            arguments: { eventId: created.id, from: "draft", status: "draft" },
+          }),
+        ),
+      ).toMatch(/Invalid input|Invalid option|expected one of/i);
+
+      assertStructuredAndJsonText(
+        await admin.client.callTool({
+          name: "set_event_status",
+          arguments: { eventId: created.id, from: "draft", status: "open" },
+        }),
+      );
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_status",
+            arguments: { eventId: created.id, from: "open", status: "open" },
+          }),
+        ),
+      ).toBe("Event is already open");
+    } finally {
+      await admin.close();
+    }
+  });
+
   it("exercises Participant Field, Registration, Waitlist, and Disputed Ticket tools", async () => {
     const helper = await createMcpTestHelper();
     const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });

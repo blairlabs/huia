@@ -23,6 +23,7 @@ import {
   withoutNull,
 } from "@/features/mcp/mcp-shared-args";
 import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
+import { PUBLIC_EVENT_STATUSES } from "@/shared/event-status";
 import { placeQuerySchema } from "@/shared/place-search";
 import { plainTextToRichText } from "@/shared/rich-text-plain-text";
 
@@ -209,14 +210,14 @@ const setEventStatusTool = defineMcpTool({
   name: "set_event_status",
   title: "Set event status",
   description:
-    "Transition an Event's status (draft -> waitlist or open; waitlist -> open; open -> closed; closed -> open). Moving an Event to open emails everyone on its Waitlist unless the Event is Full. Pass the Event's current status as from to prevent concurrent status conflicts.",
+    "Change an Event's status: draft -> waitlist|open, waitlist -> open, open -> closed, closed -> open. Opening an Event emails its Waitlist unless it is Full.",
   scope: "manage",
   permission: "events:manage",
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: mcpId(),
     from: eventStatusSchema.describe("The Event's current status."),
-    status: eventStatusSchema,
+    status: z.enum(PUBLIC_EVENT_STATUSES),
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not change the event status.",

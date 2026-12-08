@@ -16,11 +16,18 @@ export function reorderMismatchMessage(
 ): string | null {
   if (isReorderOf(requested, current)) return null;
 
-  const requestedIds = new Set(requested);
   const currentIds = new Set(current);
+  const requestedIds = new Set<string>();
+  const repeatedIds = new Set<string>();
+
+  for (const id of requested) {
+    if (requestedIds.has(id)) repeatedIds.add(id);
+    requestedIds.add(id);
+  }
+
   const missing = current.filter((id) => !requestedIds.has(id));
   const unexpected = [...requestedIds].filter((id) => !currentIds.has(id));
-  const repeated = [...new Set(requested.filter((id, index) => requested.indexOf(id) !== index))];
+  const repeated = [...repeatedIds];
 
   const problems = [
     missing.length > 0 ? `missing [${missing.join(", ")}]` : null,

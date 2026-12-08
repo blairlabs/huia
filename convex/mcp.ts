@@ -1,10 +1,10 @@
-import { v, type Infer } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { loadCampaignDetail } from "@/convex/communications/campaigns";
 import { getOrganization, type MemberContext } from "@/convex/lib/auth";
 import { eventImageUrl } from "@/convex/lib/eventImages";
-import { getEventWithMembership } from "@/convex/lib/events";
+import { draftHiddenFromMember, getEventWithMembership } from "@/convex/lib/events";
 import { memberQuery, publicQuery } from "@/convex/lib/functions";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { ticketForRegistration } from "@/convex/lib/registrations";
@@ -12,12 +12,14 @@ import { fieldAnswerLock } from "@/convex/participantFields";
 import { paymentRow } from "@/convex/payments";
 import { deriveWaitlistNotificationState } from "@/convex/waitlist";
 import { aiAssistantsAllowed, MCP_SCOPES } from "@/shared/mcp";
+import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import { CURRENCY_CODE } from "@/shared/money";
 import {
   participantAnswersByFieldKey,
   type ParticipantFieldKeyRef,
 } from "@/shared/participant-answers";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
+import type { Permission } from "@/shared/permissions";
 import { orgCountry } from "@/shared/phone";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { spotsRemaining } from "@/shared/seats";
@@ -393,33 +395,56 @@ const mcpIdLookup = v.object({ arg: v.string(), table: mcpIdTable, id: v.string(
 
 type McpIdLookupCtx = QueryCtx & Pick<MemberContext, "org" | "can">;
 
-async function eventVisible(ctx: McpIdLookupCtx, eventId: Id<"events">): Promise<boolean> {
-  const event = await ctx.db.get("events", eventId);
+const MCP_ID_READ_PERMISSIONS = {
+  events: "events:read",
+  registrations: "participants:read",
+  participantFields: "participants:read",
+  discountCodes: "discounts:manage",
+  waitlistEntries: "waitlist:manage",
+  emailCampaigns: "campaigns:manage",
+  tickets: "check-in:read",
+  auditLog: "audit-log:read",
+} as const satisfies Record<McpIdTable, Permission>;
 
-  return event?.orgId === ctx.org._id && (await getEventWithMembership(ctx, eventId)) !== null;
-}
+const MCP_ID_LOOKUP_LIMIT = 1 + MAX_PARTICIPANT_FIELDS;
 
-async function mcpIdVisible(
-  ctx: McpIdLookupCtx,
-  { table, id }: Infer<typeof mcpIdLookup>,
-): Promise<boolean> {
-  if (table === "events") {
-    const eventId = ctx.db.normalizeId("events", id);
+function mcpIdVisibility(ctx: McpIdLookupCtx) {
+  const eventVisibility = new Map<Id<"events">, Promise<boolean>>();
 
-    return eventId !== null && (await eventVisible(ctx, eventId));
+  async function readEventVisible(eventId: Id<"events">): Promise<boolean> {
+    const event = await ctx.db.get("events", eventId);
+
+    return event?.orgId === ctx.org._id && !draftHiddenFromMember(ctx, event);
   }
 
-  if (table === "auditLog") {
-    const entryId = ctx.db.normalizeId("auditLog", id);
-    const entry = entryId === null ? null : await ctx.db.get("auditLog", entryId);
+  function eventVisible(eventId: Id<"events">): Promise<boolean> {
+    const cached = eventVisibility.get(eventId) ?? readEventVisible(eventId);
+    eventVisibility.set(eventId, cached);
 
-    return entry?.orgId === ctx.org._id;
+    return cached;
   }
 
-  const docId = ctx.db.normalizeId(table, id);
-  const doc = docId === null ? null : await ctx.db.get(table, docId);
+  return async ({ table, id }: Infer<typeof mcpIdLookup>): Promise<boolean> => {
+    if (!ctx.can(MCP_ID_READ_PERMISSIONS[table])) return false;
 
-  return doc !== null && (await eventVisible(ctx, doc.eventId));
+    if (table === "events") {
+      const eventId = ctx.db.normalizeId("events", id);
+
+      return eventId !== null && (await eventVisible(eventId));
+    }
+
+    if (table === "auditLog") {
+      const entryId = ctx.db.normalizeId("auditLog", id);
+      const entry = entryId === null ? null : await ctx.db.get("auditLog", entryId);
+
+      return entry?.orgId === ctx.org._id;
+    }
+
+    const docId = ctx.db.normalizeId(table, id);
+    const doc = docId === null ? null : await ctx.db.get(table, docId);
+
+    return doc !== null && (await eventVisible(doc.eventId));
+  };
 }
 
 export const findMissingId = memberQuery({
@@ -427,8 +452,14 @@ export const findMissingId = memberQuery({
   args: { ids: v.array(mcpIdLookup) },
   returns: v.union(mcpIdLookup, v.null()),
   handler: async (ctx, { ids }) => {
+    if (ids.length > MCP_ID_LOOKUP_LIMIT) {
+      throw new ConvexError(`Check at most ${MCP_ID_LOOKUP_LIMIT} ids at once`);
+    }
+
+    const visible = mcpIdVisibility(ctx);
+
     for (const lookup of ids) {
-      if (!(await mcpIdVisible(ctx, lookup))) return lookup;
+      if (!(await visible(lookup))) return lookup;
     }
 
     return null;

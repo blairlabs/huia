@@ -10,6 +10,7 @@ import {
   optionalStringInput,
   READ_TOOL_ANNOTATIONS,
   type AnyMcpToolDefinition,
+  markMcpId,
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
@@ -82,7 +83,7 @@ const renameCheckInSessionTool = defineMcpTool({
   annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
     eventId: mcpId(),
-    sessionId: fromShared(renameCheckInSessionArgs, "sessionId"),
+    sessionId: markMcpId(fromShared(renameCheckInSessionArgs, "sessionId")),
     name: fromShared(renameCheckInSessionArgs, "name"),
   }),
   outputSchema: checkInSessionsStateOutputSchema.extend({ sessionId: z.string() }),
@@ -172,15 +173,20 @@ const activateCheckInSessionTool = defineMcpTool({
 const deleteCheckInSessionTool = defineMcpTool({
   name: "delete_check_in_session",
   title: "Delete check-in session",
-  description:
-    "Delete a Check-in session and its Check-ins. An Event must keep at least one. Pass expectedCheckedInCount from fetch(event) to confirm.",
+  description: "Delete a Check-in session and its Check-ins. An Event must keep at least one.",
   scope: "manage",
   permission: "events:manage",
   annotations: WRITE_DELETE_ANNOTATIONS,
   inputSchema: z.object({
     eventId: mcpId(),
     sessionId: mcpId(),
-    expectedCheckedInCount: z.number().int().min(0),
+    expectedCheckedInCount: z
+      .number()
+      .int()
+      .min(0)
+      .describe(
+        "This session's checkInSessions[].checkedInCount from fetch(event), not the Event's total checkedInCount.",
+      ),
   }),
   outputSchema: checkInSessionsStateOutputSchema.extend({ sessionId: z.string() }),
   fallbackError: "Could not delete the check-in session.",

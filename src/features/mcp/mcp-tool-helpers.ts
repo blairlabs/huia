@@ -176,13 +176,16 @@ export function mcpErrorResult(cause: unknown, fallback: string): CallToolResult
 
 const mcpIdSchemas = new WeakSet<z.core.$ZodType>();
 
+export function markMcpId<Schema extends z.ZodType>(schema: Schema): Schema {
+  mcpIdSchemas.add(schema);
+
+  return schema;
+}
+
 export function mcpId(description?: string) {
   const id = z.string().min(1);
-  const described = description === undefined ? id : id.describe(description);
 
-  mcpIdSchemas.add(described);
-
-  return described;
+  return markMcpId(description === undefined ? id : id.describe(description));
 }
 
 const dropMcpJsonSchemaNoise: NonNullable<z.core.JSONSchemaGeneratorParams["override"]> = ({

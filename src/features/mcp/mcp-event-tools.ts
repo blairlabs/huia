@@ -280,10 +280,18 @@ const setEventLocationTool = defineMcpTool({
       ),
     ),
     latitude: withoutNull(
-      fromShared(updateEventArgs, "latitude", "Requires longitude and location; not with query."),
+      fromShared(
+        updateEventArgs,
+        "latitude",
+        "-90 to 90. Requires longitude and location; not with query.",
+      ),
     ),
     longitude: withoutNull(
-      fromShared(updateEventArgs, "longitude", "Requires latitude and location; not with query."),
+      fromShared(
+        updateEventArgs,
+        "longitude",
+        "-180 to 180. Requires latitude and location; not with query.",
+      ),
     ),
     resultIndex: z
       .number()

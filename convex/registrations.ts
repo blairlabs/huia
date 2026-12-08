@@ -115,6 +115,10 @@ const EXPORT_PAGE_LIMIT = 500;
 const CHECK_IN_SEARCH_LIMIT = 20;
 const FILTERED_PAGE_MAX_ROWS_READ = 2_000;
 
+function fieldNotFoundMessage(fieldId: string): string {
+  return `Field not found: ${fieldId}`;
+}
+
 export const completeRegistration = zInternalMutation({
   args: z.object({
     eventSlug: z.string(),
@@ -647,27 +651,23 @@ export const importByRegistrationId = bulkMemberMutation({
         seen.add(reg._id);
 
         const rowFields: (typeof fields)[number][] = [];
-        const rowFieldIdErrors = new Set<string>();
+        const rowFieldIdErrors: string[] = [];
 
         for (const fieldId of Object.keys(row.answers)) {
           const field = fieldsById.get(fieldId);
 
           if (field) rowFields.push(field);
-          else rowFieldIdErrors.add("Field not found");
+          else rowFieldIdErrors.push(fieldNotFoundMessage(fieldId));
         }
 
-        const fieldValues = {
-          ...reg.fieldValues,
-          ...importRowFieldValues(
-            rowFields,
-            row.answers,
-            reg.fieldValues,
-            country,
-            rowFieldIdErrors,
-          ),
-        };
+        const fieldValues = importRowFieldValues(
+          rowFields,
+          row.answers,
+          reg.fieldValues,
+          country,
+          rowFieldIdErrors,
+        );
 
-        assertFieldValuesWithinTotal(fieldValues);
         candidates.push({ reg, fieldValues });
       } catch (err) {
         failed.push({
@@ -763,15 +763,15 @@ export const importBatch = bulkMemberMutation({
           throw new ConvexError("Multiple registrations use this email; import by registration ID");
         const reg = matches[0];
 
-        const rowFieldIdErrors = new Set<string>();
+        const rowFieldIdErrors: string[] = [];
 
         for (const fieldId of Object.keys(row.answers)) {
           if (activeFieldIds.has(fieldId)) continue;
 
-          rowFieldIdErrors.add(
+          rowFieldIdErrors.push(
             archivedFieldIds.has(fieldId)
-              ? "Cannot import an answer for an archived field"
-              : "Field not found",
+              ? `Cannot import an answer for an archived field: ${fieldId}`
+              : fieldNotFoundMessage(fieldId),
           );
         }
 
@@ -779,17 +779,13 @@ export const importBatch = bulkMemberMutation({
           ? fields.filter((field) => Object.hasOwn(row.answers, field._id))
           : fields;
 
-        const rowValues = importRowFieldValues(
+        const fieldValues = importRowFieldValues(
           rowFields,
           row.answers,
           reg?.fieldValues ?? {},
           country,
           rowFieldIdErrors,
         );
-
-        const fieldValues = reg ? { ...reg.fieldValues, ...rowValues } : rowValues;
-
-        assertFieldValuesWithinTotal(fieldValues);
 
         if (!reg && seatsLeft <= 0) throw new ConvexError("Event is full");
         successfulCandidates.push({ name: person.name, email: person.email, fieldValues, reg });

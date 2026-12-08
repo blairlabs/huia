@@ -1427,25 +1427,30 @@ test("an import row missing two required answers names both in one reason", asyn
   ]);
 });
 
-test("a row with an unknown or archived field id still reports its other answer errors", async () => {
+test("a row with unknown or archived field ids names each one and still reports its other answer errors", async () => {
   const { t, event, asAdmin, registration, selectId } = await setUpEventWithFields();
 
-  const archivedId = await t.run(async (ctx) => {
-    return await ctx.db.insert("participantFields", {
-      eventId: event._id,
-      key: "legacy",
-      label: "Legacy",
-      type: "text",
-      filledBy: "participant",
-      required: false,
-      order: 1,
-      answerCount: 0,
-      optionAnswerCounts: {},
-      optionsRevision: 0,
-      archivedAt: Date.now(),
-      updatedAt: Date.now(),
-    });
-  });
+  const insertArchivedField = async (key: string, label: string) =>
+    await t.run(
+      async (ctx) =>
+        await ctx.db.insert("participantFields", {
+          eventId: event._id,
+          key,
+          label,
+          type: "text",
+          filledBy: "participant",
+          required: false,
+          order: 1,
+          answerCount: 0,
+          optionAnswerCounts: {},
+          optionsRevision: 0,
+          archivedAt: Date.now(),
+          updatedAt: Date.now(),
+        }),
+    );
+
+  const archivedId = await insertArchivedField("legacy", "Legacy");
+  const secondArchivedId = await insertArchivedField("old-notes", "Old notes");
 
   const byId = await asAdmin.mutation(api.registrations.importByRegistrationId, {
     eventId: event._id,
@@ -1453,7 +1458,11 @@ test("a row with an unknown or archived field id still reports its other answer 
       {
         rowNumber: 2,
         registrationId: registration._id,
-        answers: { "unknown-field": "note", [selectId]: "Extra large" },
+        answers: {
+          "unknown-field-a": "note",
+          "unknown-field-b": "note",
+          [selectId]: "Extra large",
+        },
       },
     ],
   });
@@ -1463,7 +1472,8 @@ test("a row with an unknown or archived field id still reports its other answer 
     {
       rowNumber: 2,
       email: "",
-      reason: "Field not found; Shirt must be one of its options: S, M, L",
+      reason:
+        "Field not found: unknown-field-a; Field not found: unknown-field-b; Shirt must be one of its options: S, M, L",
     },
   ]);
 
@@ -1475,7 +1485,13 @@ test("a row with an unknown or archived field id still reports its other answer 
         rowNumber: 3,
         attendeeName: "Ana Ngata",
         attendeeEmail: "mixed@example.com",
-        answers: { [archivedId]: "note", "unknown-field": "note", [selectId]: "Extra large" },
+        answers: {
+          [archivedId]: "note",
+          [secondArchivedId]: "note",
+          "unknown-field-a": "note",
+          "unknown-field-b": "note",
+          [selectId]: "Extra large",
+        },
       },
     ],
   });
@@ -1485,10 +1501,65 @@ test("a row with an unknown or archived field id still reports its other answer 
     {
       rowNumber: 3,
       email: "mixed@example.com",
-      reason:
-        "Cannot import an answer for an archived field; Field not found; Shirt must be one of its options: S, M, L",
+      reason: [
+        ...[archivedId, secondArchivedId, "unknown-field-a", "unknown-field-b"]
+          .toSorted()
+          .map((fieldId) =>
+            fieldId.startsWith("unknown-field")
+              ? `Field not found: ${fieldId}`
+              : `Cannot import an answer for an archived field: ${fieldId}`,
+          ),
+        "Shirt must be one of its options: S, M, L",
+      ].join("; "),
     },
   ]);
+});
+
+test("an import row with an answer error also reports answers that exceed the total budget", async () => {
+  const { t, event, registration, asAdmin, textId, selectId } = await setUpEventWithFields();
+  const fieldIds = [textId, ...(await addTextareaFields(t, event._id, ["Notes", "Access"]))];
+  const expectedReason = `Shirt must be one of its options: S, M, L; ${PARTICIPANT_ANSWERS_TOTAL_MESSAGE}`;
+
+  const byEmail = await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    sendConfirmationEmails: false,
+    rows: [
+      {
+        rowNumber: 2,
+        attendeeName: "Ana Ngata",
+        attendeeEmail: "over-budget@example.com",
+        answers: { ...answersNear(fieldIds, LAST_AT_BUDGET + 1), [selectId]: "Extra large" },
+      },
+    ],
+  });
+
+  expect(byEmail.failed).toEqual([
+    { rowNumber: 2, email: "over-budget@example.com", reason: expectedReason },
+  ]);
+
+  await asAdmin.mutation(api.registrations.update, {
+    registrationId: registration._id,
+    attendeeName: registration.attendeeName,
+    attendeeEmail: registration.attendeeEmail,
+    checkedIn: false,
+    answers: {
+      [fieldIds[0]]: "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+      [fieldIds[1]]: "B".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+    },
+  });
+
+  const byId = await asAdmin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [
+      {
+        rowNumber: 3,
+        registrationId: registration._id,
+        answers: { [fieldIds[2]]: "C".repeat(LAST_AT_BUDGET + 1), [selectId]: "Extra large" },
+      },
+    ],
+  });
+
+  expect(byId.failed).toEqual([{ rowNumber: 3, email: "", reason: expectedReason }]);
 });
 
 test("a phone answer with an extension is refused rather than stored without it", async () => {

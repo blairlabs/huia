@@ -166,7 +166,7 @@ export function importRowFieldValues(
   country: string,
   fieldIdErrors: Iterable<string> = [],
 ): FieldValues {
-  const fieldValues: FieldValues = {};
+  const rowValues: FieldValues = {};
   const errors: string[] = [...fieldIdErrors];
 
   for (const field of fields) {
@@ -183,8 +183,16 @@ export function importRowFieldValues(
       continue;
     }
 
-    fieldValues[field._id] = answerFieldValue(field, resolved, keptValues[field._id]);
+    rowValues[field._id] = answerFieldValue(field, resolved, keptValues[field._id]);
   }
+
+  const fieldValues: FieldValues = { ...keptValues, ...rowValues };
+
+  const budgetedValues = Object.entries(fieldValues)
+    .filter(([fieldId]) => Object.hasOwn(rowValues, fieldId) || !Object.hasOwn(answers, fieldId))
+    .map(([, answer]) => answer?.value);
+
+  if (answersExceedTotal(budgetedValues)) errors.push(PARTICIPANT_ANSWERS_TOTAL_MESSAGE);
 
   if (errors.length > 0) throw validationError(["answers"], errors.join("; "));
 

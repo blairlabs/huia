@@ -129,12 +129,10 @@ export function validatedAnswerFieldValue(
     country,
   }: { archived?: boolean; keptValue?: FieldValues[string]; country: string },
 ): FieldValues[string] {
-  const resolved = resolveAnswerString(field, raw, country);
+  const keptOption = keptSelectAnswer(keptValue?.value, field.options);
+  const resolved = resolveAnswerString(field, raw, country, keptOption);
 
-  assertParticipantAnswer(field, resolved, {
-    archived,
-    keptOption: keptSelectAnswer(keptValue?.value, field.options),
-  });
+  assertParticipantAnswer(field, resolved, { archived, keptOption });
 
   return answerFieldValue(field, resolved, keptValue);
 }
@@ -170,13 +168,11 @@ export function importRowFieldValues(
   const errors: string[] = [...fieldIdErrors];
 
   for (const field of fields) {
-    const resolved = resolveAnswerString(field, answers[field._id], country);
+    const keptOption = keptSelectAnswer(keptValues[field._id]?.value, field.options);
+    const resolved = resolveAnswerString(field, answers[field._id], country, keptOption);
     const archived = !isActiveParticipantField(field);
 
-    const message = participantAnswerError(field, resolved, {
-      archived,
-      keptOption: keptSelectAnswer(keptValues[field._id]?.value, field.options),
-    });
+    const message = participantAnswerError(field, resolved, { archived, keptOption });
 
     if (message) {
       errors.push(message);

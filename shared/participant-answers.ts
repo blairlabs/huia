@@ -79,26 +79,53 @@ export function selectAnswerLabel(
   return options?.find((option) => option.id === value.optionId)?.label ?? value.label;
 }
 
-function selectAnswerFromString(
-  field: Pick<AnswerFieldForValidation, "options">,
-  raw: string,
-): SelectAnswer | null {
+function selectOptionMatches(field: Pick<AnswerFieldForValidation, "options">, raw: string) {
   const text = raw.trim();
   const options = activeParticipantFieldOptions(field.options);
 
-  const byId = options.find((option) => option.id === text);
+  return {
+    text,
+    byId: options.find((option) => option.id === text),
+    byLabel: options.find((option) => optionLabelKey(option.label) === optionLabelKey(text)),
+  };
+}
 
-  if (byId) return { optionId: byId.id, label: byId.label };
+function selectAnswerJson(option: ParticipantFieldOption): string {
+  return JSON.stringify({ optionId: option.id, label: option.label });
+}
 
-  const byLabel = options.find((option) => optionLabelKey(option.label) === optionLabelKey(text));
+function ambiguousSelectOptionError(
+  field: Pick<AnswerFieldForValidation, "label" | "options">,
+  raw: string,
+): string | null {
+  const { text, byId, byLabel } = selectOptionMatches(field, raw);
 
-  return byLabel ? { optionId: byLabel.id, label: byLabel.label } : null;
+  if (!byId || !byLabel || byId.id === byLabel.id) return null;
+
+  return `"${text}" is ambiguous for ${field.label}: it is the id of option "${byId.label}" and the label of another option. Send ${selectAnswerJson(byId)} or ${selectAnswerJson(byLabel)}`;
+}
+
+function selectAnswerFromString(
+  field: Pick<AnswerFieldForValidation, "options">,
+  raw: string,
+  keptOption: SelectAnswer | null,
+): SelectAnswer | null {
+  const { text, byId, byLabel } = selectOptionMatches(field, raw);
+
+  if (keptOption && optionLabelKey(keptOption.label) === optionLabelKey(text)) return keptOption;
+
+  if (byId && byLabel && byId.id !== byLabel.id) return null;
+
+  const match = byId ?? byLabel;
+
+  return match ? { optionId: match.id, label: match.label } : null;
 }
 
 export function resolveAnswerString(
   field: Pick<AnswerFieldForValidation, "type" | "options">,
   raw: AnyParticipantAnswer,
   country: string,
+  keptOption: SelectAnswer | null = null,
 ): AnyParticipantAnswer {
   if (
     raw === undefined ||
@@ -113,7 +140,7 @@ export function resolveAnswerString(
     return raw;
   }
 
-  if (field.type === "select") return selectAnswerFromString(field, raw) ?? raw;
+  if (field.type === "select") return selectAnswerFromString(field, raw, keptOption) ?? raw;
 
   if (field.type === "phone") return phoneAnswerInputFromString(raw, country);
 
@@ -191,6 +218,13 @@ function answerTypeError(
     }
 
     if (!isSelectAnswer(raw)) {
+      const ambiguous =
+        isYesNo || isPhoneAnswer(raw) || isPhoneAnswerInput(raw)
+          ? null
+          : ambiguousSelectOptionError(field, raw);
+
+      if (ambiguous) return ambiguous;
+
       const labels = activeParticipantFieldOptions(field.options).map((option) => option.label);
 
       if (labels.length === 0) return `${field.label} must be one of its options`;

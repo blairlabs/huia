@@ -2082,6 +2082,51 @@ describe("MCP write tools", () => {
 
       expect(fetchedCheckout.item.answers).toEqual({ "shirt-size": "Removed small" });
 
+      assertStructuredAndJsonText(
+        await admin.client.callTool({
+          name: "update_participant_field",
+          arguments: {
+            fieldId: shirtFieldId,
+            options: [{ id: "m", label: "Medium" }],
+            optionsRevision: 0,
+          },
+        }),
+      );
+
+      const beforeRoundTrip = z.object({ item: registrationRow }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "fetch",
+            arguments: { type: "registration", id: registration.id },
+          }),
+        ),
+      );
+
+      expect(beforeRoundTrip.item.answers["shirt-size"]).toBe("Small");
+
+      const afterRoundTrip = registrationRow.parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "update_registration",
+            arguments: {
+              registrationId: registration.id,
+              answers: { "shirt-size": beforeRoundTrip.item.answers["shirt-size"] },
+            },
+          }),
+        ),
+      );
+
+      expect(afterRoundTrip.answers).toEqual(beforeRoundTrip.item.answers);
+
+      const storedShirtAnswer = await helper.t.run(async (ctx) => {
+        const registrationId = ctx.db.normalizeId("registrations", registration.id);
+        const stored = registrationId ? await ctx.db.get("registrations", registrationId) : null;
+
+        return stored?.fieldValues[shirtFieldId]?.value;
+      });
+
+      expect(storedShirtAnswer).toEqual({ optionId: "s", label: "Small" });
+
       expect(
         assertIsErrorText(
           await admin.client.callTool({

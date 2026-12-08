@@ -16,6 +16,7 @@ import type { MemberContext } from "@/convex/lib/auth";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isOpenStatus } from "@/shared/event-status";
+import { WAITLIST_NOTIFICATION_ERROR_MAX_CHARS } from "@/shared/limits";
 import {
   canEmailWaitlist,
   canJoinWaitlist,
@@ -147,7 +148,10 @@ export function transitionWaitlistNotification(
         : ignored(state);
     case "send-failed":
       return isQueuedWith(state, event.queuedAt)
-        ? moveTo({ kind: "failed", error: event.error.slice(0, 500) }, event.at)
+        ? moveTo(
+            { kind: "failed", error: event.error.slice(0, WAITLIST_NOTIFICATION_ERROR_MAX_CHARS) },
+            event.at,
+          )
         : ignored(state);
     case "queue-released":
       return isQueuedWith(state, event.queuedAt)
@@ -785,16 +789,16 @@ export const markNotificationFailed = internalMutation({
 });
 
 export const releaseQueuedNotification = internalMutation({
-  args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.number() },
+  args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.optional(v.number()) },
   handler: async (ctx, { entryId, notificationQueuedAt }) => {
     const entry = await ctx.db.get("waitlistEntries", entryId);
 
-    if (!entry) return;
+    if (entry?.notificationQueuedAt === undefined) return;
 
     await applyWaitlistNotificationEvent(ctx, entry, {
       type: "queue-released",
       at: Date.now(),
-      queuedAt: notificationQueuedAt,
+      queuedAt: notificationQueuedAt ?? entry.notificationQueuedAt,
     });
   },
 });

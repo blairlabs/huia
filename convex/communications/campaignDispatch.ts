@@ -8,7 +8,7 @@ import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { findEmailSuppression, recordEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { countRegistrations } from "@/shared/seats";
-import { EMAIL_AUDIENCE_COUNT_LIMIT } from "@/shared/limits";
+import { CAMPAIGN_AUDIENCE_COUNT_LIMIT } from "@/shared/limits";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   eventDashboardUrl,
@@ -138,7 +138,7 @@ export const dispatch = internalMutation({
 export async function countCampaignAudience(
   ctx: MutationCtx,
   event: Doc<"events">,
-  countLimit = EMAIL_AUDIENCE_COUNT_LIMIT,
+  countLimit = CAMPAIGN_AUDIENCE_COUNT_LIMIT,
 ): Promise<number> {
   const registrations = await ctx.db
     .query("registrations")

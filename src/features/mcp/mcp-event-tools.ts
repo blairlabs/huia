@@ -17,7 +17,7 @@ import {
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   audienceEmailsQueuedOutputSchema,
 } from "@/features/mcp/mcp-write-tool-helpers";
-import { PLACE_ALTERNATIVES_LIMIT } from "@/shared/limits";
+import { PLACE_ALTERNATIVES_LIMIT, WAITLIST_AUDIENCE_COUNT_LIMIT } from "@/shared/limits";
 import {
   EMPTY_STRING_CLEARS_MESSAGE,
   fromShared,
@@ -245,7 +245,9 @@ const setEventStatusTool = defineMcpTool({
     from: eventStatusSchema.describe("The Event's current status."),
     status: z.enum(PUBLIC_EVENT_STATUSES),
   }),
-  outputSchema: eventDetailOutputSchema.extend(audienceEmailsQueuedOutputSchema.shape),
+  outputSchema: eventDetailOutputSchema.extend(
+    audienceEmailsQueuedOutputSchema(WAITLIST_AUDIENCE_COUNT_LIMIT).shape,
+  ),
   fallbackError: "Could not change the event status.",
   ids: { eventId: "events" },
   handler: async ({ eventId, from, status }, { convex }) => {

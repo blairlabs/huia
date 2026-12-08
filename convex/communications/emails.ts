@@ -131,12 +131,10 @@ export const sendWaitlistOpen = internalAction({
     });
 
     if (!data) {
-      if (notificationQueuedAt !== undefined) {
-        await ctx.runMutation(internal.waitlist.releaseQueuedNotification, {
-          entryId,
-          notificationQueuedAt,
-        });
-      }
+      await ctx.runMutation(internal.waitlist.releaseQueuedNotification, {
+        entryId,
+        notificationQueuedAt,
+      });
 
       return;
     }

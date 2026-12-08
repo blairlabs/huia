@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CAMPAIGN_AUDIENCE_COUNT_LIMIT } from "@/shared/limits";
 import { api } from "@/convex/_generated/api";
 import { asId } from "@/lib/ids";
 
@@ -42,7 +43,9 @@ const sendCampaignTool = defineMcpTool({
       "Future epoch ms; omit to send now.",
     ),
   }),
-  outputSchema: campaignDetailOutputSchema.extend(audienceEmailsQueuedOutputSchema.shape),
+  outputSchema: campaignDetailOutputSchema.extend(
+    audienceEmailsQueuedOutputSchema(CAMPAIGN_AUDIENCE_COUNT_LIMIT).shape,
+  ),
   fallbackError: "Could not send the campaign.",
   ids: { eventId: "events" },
   handler: async ({ eventId, subject, body, scheduledFor }, { convex }) => {

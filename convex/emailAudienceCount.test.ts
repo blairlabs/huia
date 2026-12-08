@@ -2,6 +2,14 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "vite-plus/test";
 import schema from "@/convex/schema";
+import {
+  CAMPAIGN_AUDIENCE_COUNT_LIMIT,
+  EMAIL_AUDIENCE_READ_BUDGET_BYTES,
+  EMAIL_SUPPRESSION_MAX_BYTES,
+  REGISTRATION_MAX_BYTES,
+  WAITLIST_AUDIENCE_COUNT_LIMIT,
+  WAITLIST_ENTRY_MAX_BYTES,
+} from "@/shared/limits";
 import { countCampaignAudience } from "@/convex/communications/campaignDispatch";
 import { countWaitlistEmailsToQueue } from "@/convex/lib/waitlistEmails";
 import { personIndexFields } from "@/convex/lib/tablePages";
@@ -88,4 +96,18 @@ test("the Campaign audience count past the bound reports the Event's stored Regi
   const t = convexTest(schema, modules);
 
   expect(await campaignAudienceCount(t, 3)).toBe(3);
+});
+
+test("(CAMPAIGN_AUDIENCE_COUNT_LIMIT + 1) × (REGISTRATION_MAX_BYTES + EMAIL_SUPPRESSION_MAX_BYTES) fits the 4 MiB read budget, half of Convex's 8 MiB", () => {
+  expect(CAMPAIGN_AUDIENCE_COUNT_LIMIT).toBe(12);
+  expect(
+    (CAMPAIGN_AUDIENCE_COUNT_LIMIT + 1) * (REGISTRATION_MAX_BYTES + EMAIL_SUPPRESSION_MAX_BYTES),
+  ).toBeLessThanOrEqual(EMAIL_AUDIENCE_READ_BUDGET_BYTES);
+});
+
+test("(WAITLIST_AUDIENCE_COUNT_LIMIT + 1) × WAITLIST_ENTRY_MAX_BYTES fits the 4 MiB read budget, half of Convex's 8 MiB", () => {
+  expect(WAITLIST_AUDIENCE_COUNT_LIMIT).toBe(493);
+  expect((WAITLIST_AUDIENCE_COUNT_LIMIT + 1) * WAITLIST_ENTRY_MAX_BYTES).toBeLessThanOrEqual(
+    EMAIL_AUDIENCE_READ_BUDGET_BYTES,
+  );
 });

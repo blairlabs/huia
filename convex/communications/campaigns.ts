@@ -255,6 +255,7 @@ export const createAndSend = zMemberMutation({
 
     const now = Date.now();
     const isScheduled = args.scheduledFor !== undefined;
+    const emailsQueued = isScheduled ? 0 : countRegistrations(event);
 
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: args.eventId,
@@ -263,7 +264,8 @@ export const createAndSend = zMemberMutation({
       status: initialCampaignState(isScheduled).kind,
       scheduledFor: isScheduled ? args.scheduledFor : undefined,
       createdByUserId: ctx.user._id,
-      recipientCount: 0,
+      recipientCount: emailsQueued,
+      dispatchedCount: 0,
       batchesStarted: 0,
       updatedAt: now,
     });
@@ -297,7 +299,7 @@ export const createAndSend = zMemberMutation({
       });
     }
 
-    return campaignId;
+    return { campaignId, emailsQueued };
   },
 });
 

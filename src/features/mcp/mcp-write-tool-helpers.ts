@@ -49,7 +49,9 @@ const importFailureOutputSchema = z.object({
   reason: z.string(),
 });
 
-const importResultOutputSchema = z.object({
+export const emailsQueuedOutputSchema = z.object({ emailsQueued: z.number() });
+
+const importResultOutputSchema = emailsQueuedOutputSchema.extend({
   imported: z.number(),
   failed: z.array(importFailureOutputSchema),
 });

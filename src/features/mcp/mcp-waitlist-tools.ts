@@ -11,6 +11,7 @@ import {
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
+  emailsQueuedOutputSchema,
   importWaitlistResultOutputSchema,
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
@@ -71,7 +72,7 @@ const updateWaitlistEntryTool = defineMcpTool({
     name: fromShared(updateWaitlistEntryArgs, "name"),
     email: fromShared(updateWaitlistEntryArgs, "email"),
   }),
-  outputSchema: waitlistEntryOutputSchema,
+  outputSchema: waitlistEntryOutputSchema.extend(emailsQueuedOutputSchema.shape),
   fallbackError: "Could not update the waitlist entry.",
   ids: { entryId: "waitlistEntries" },
   handler: async ({ entryId, name, email }, { convex }) => {
@@ -79,7 +80,7 @@ const updateWaitlistEntryTool = defineMcpTool({
       return mcpToolError("Provide name or email to update.");
     }
 
-    await convex.mutation(api.waitlist.update, {
+    const { emailsQueued } = await convex.mutation(api.waitlist.update, {
       entryId: asId<"waitlistEntries">(entryId),
       name,
       email,
@@ -87,7 +88,9 @@ const updateWaitlistEntryTool = defineMcpTool({
 
     const updated = await convex.query(api.mcp.getWaitlistEntry, { id: entryId });
 
-    return updated ? mcpToolSuccess(updated) : mcpToolError("Waitlist entry not found");
+    return updated
+      ? mcpToolSuccess({ ...updated, emailsQueued })
+      : mcpToolError("Waitlist entry not found");
   },
 });
 

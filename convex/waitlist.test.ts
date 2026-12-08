@@ -506,7 +506,7 @@ async function seedFullEvent(
 
 async function scheduledArgs(t: TestConvexApp, functionName: string) {
   return await t.run(async (ctx) =>
-    (await ctx.db.system.query("_scheduled_functions").take(100))
+    (await ctx.db.system.query("_scheduled_functions").take(500))
       .filter((job) => job.state.kind === "pending" && job.name.endsWith(functionName))
       .flatMap((job): unknown[] => job.args),
   );
@@ -677,4 +677,28 @@ test("opening registrations on a Full Event leaves its Waitlist waiting", async 
   });
 
   expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([]);
+});
+
+test("opening an Event counts every un-notified Waitlist entry, beyond the first batch it queues", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity, events, entryIds } = await seedWaitlist(t, NOTIFICATION_BATCH_LIMIT + 2);
+
+  const result = await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
+    eventId: events[0]._id,
+    from: "waitlist",
+    status: "open",
+  });
+
+  const queuedNow = await t.run(async (ctx) =>
+    (
+      await Promise.all(entryIds[0].map(async (id) => await ctx.db.get("waitlistEntries", id)))
+    ).filter((entry) => entry?.notificationQueuedAt !== undefined),
+  );
+
+  expect(result.emailsQueued).toBe(NOTIFICATION_BATCH_LIMIT + 2);
+  expect(queuedNow).toHaveLength(NOTIFICATION_BATCH_LIMIT);
+  expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([
+    { eventId: events[0]._id, reason: "registration-opened" },
+  ]);
 });

@@ -698,3 +698,55 @@ test("batchSendData includes live select options so campaign variables read rena
     shirt: "Small",
   });
 });
+
+test("an immediate Campaign counts its recipients up front and keeps that count after dispatch", async () => {
+  const { t, event, user } = await setUpCampaign(2);
+
+  const queued = await t
+    .withIdentity({ subject: user.subject })
+    .mutation(api.communications.campaigns.createAndSend, {
+      eventId: event._id,
+      subject: "Doors open at 6pm",
+      body: richTextDoc("See you there"),
+    });
+
+  const readCampaign = async () =>
+    await t.run(async (ctx) => await ctx.db.get("emailCampaigns", queued.campaignId));
+
+  expect(queued.emailsQueued).toBe(2);
+  expect((await readCampaign())?.recipientCount).toBe(2);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, {
+    campaignId: queued.campaignId,
+    cursor: null,
+  });
+
+  expect((await readCampaign())?.recipientCount).toBe(2);
+
+  await t.mutation(internal.communications.campaignDispatch.finishCampaignBatch, {
+    campaignId: queued.campaignId,
+    batchNumber: 1,
+  });
+
+  expect(await readCampaign()).toMatchObject({ status: "sent", recipientCount: 2 });
+});
+
+test("a scheduled Campaign queues no emails until it dispatches", async () => {
+  const { t, event, user } = await setUpCampaign(2);
+
+  const queued = await t
+    .withIdentity({ subject: user.subject })
+    .mutation(api.communications.campaigns.createAndSend, {
+      eventId: event._id,
+      subject: "Reminder",
+      body: richTextDoc("See you tomorrow"),
+      scheduledFor: Date.now() + 3_600_000,
+    });
+
+  const campaign = await t.run(
+    async (ctx) => await ctx.db.get("emailCampaigns", queued.campaignId),
+  );
+
+  expect(queued.emailsQueued).toBe(0);
+  expect(campaign).toMatchObject({ status: "scheduled", recipientCount: 0 });
+});

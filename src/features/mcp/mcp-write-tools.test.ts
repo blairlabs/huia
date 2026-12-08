@@ -1695,7 +1695,7 @@ describe("MCP write tools", () => {
         ),
       ).toContain("archived field");
 
-      const resent = z.object({ registrationId: z.string(), status: z.literal("sent") }).parse(
+      const resent = z.object({ registrationId: z.string(), status: z.literal("queued") }).parse(
         assertStructuredAndJsonText(
           await admin.client.callTool({
             name: "resend_confirmation",
@@ -1704,7 +1704,7 @@ describe("MCP write tools", () => {
         ),
       );
 
-      expect(resent.status).toBe("sent");
+      expect(resent.status).toBe("queued");
 
       expect(
         assertIsErrorText(

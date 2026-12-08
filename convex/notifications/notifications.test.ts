@@ -1443,7 +1443,7 @@ test("a scheduled campaign and a finished campaign notify", async () => {
 
   await createDiscordNotification(t, identity, ["campaign.scheduled", "campaign.sent"]);
 
-  const campaignId = await t
+  const { campaignId } = await t
     .withIdentity(identity)
     .mutation(api.communications.campaigns.createAndSend, {
       eventId: event._id,

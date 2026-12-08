@@ -101,8 +101,12 @@ export const dispatch = internalMutation({
     const batchNumber = campaign.batchesStarted + 1;
     const hasBatch = deliveryIds.length > 0;
 
+    const dispatchedCount =
+      (cursor === null ? 0 : dispatchedCampaignCount(campaign)) + deliveryIds.length;
+
     const patch: Partial<Doc<"emailCampaigns">> = {
-      recipientCount: campaign.recipientCount + deliveryIds.length,
+      dispatchedCount,
+      recipientCount: Math.max(campaign.recipientCount, dispatchedCount),
       updatedAt: now,
     };
 
@@ -126,6 +130,10 @@ export const dispatch = internalMutation({
     });
   },
 });
+
+function dispatchedCampaignCount(campaign: Doc<"emailCampaigns">): number {
+  return campaign.dispatchedCount ?? campaign.recipientCount;
+}
 
 async function continueOrFinish(
   ctx: MutationCtx,
@@ -152,6 +160,10 @@ async function continueOrFinish(
 
   if (transition.outcome !== "applied") return;
 
+  const recipientCount = dispatchedCampaignCount(campaign);
+
+  await ctx.db.patch("emailCampaigns", campaignId, { recipientCount });
+
   const event = await ctx.db.get("events", campaign.eventId);
 
   if (!event) return;
@@ -160,7 +172,7 @@ async function continueOrFinish(
     orgId: event.orgId,
     kind: "campaign.sent",
     event,
-    campaign: { subject: campaign.subject, recipientCount: campaign.recipientCount },
+    campaign: { subject: campaign.subject, recipientCount },
     url: eventDashboardUrl(event._id, "communications"),
   });
 }

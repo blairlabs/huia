@@ -10,6 +10,7 @@ import {
 import {
   isPhoneAnswer,
   isPhoneAnswerInput,
+  phoneAnswerDisplay,
   phoneAnswerError,
   phoneAnswerInputFromString,
   phoneAnswerText,
@@ -315,4 +316,51 @@ export function validateParticipantAnswers(
       path: ["answers", lastFilled._id],
     });
   }
+}
+
+export const participantAnswersByKeyOutputSchema = z.record(
+  z.string(),
+  z.union([z.string(), z.boolean()]),
+);
+
+export type ParticipantAnswersByKey = z.infer<typeof participantAnswersByKeyOutputSchema>;
+
+export type ParticipantFieldKeyRef = {
+  readonly id: string;
+  readonly key: string;
+  readonly options: readonly Pick<ParticipantFieldOption, "id" | "label">[];
+};
+
+function participantAnswerOutputValue(
+  value: ParticipantAnswerValue,
+  field: ParticipantFieldKeyRef | undefined,
+): string | boolean | null {
+  if (value === null || value === true || value === false) return value;
+
+  if (isPhoneAnswer(value)) return phoneAnswerDisplay(value);
+
+  if (isSelectAnswer(value)) {
+    if (value.optionId === "") return null;
+
+    return field?.options.find((option) => option.id === value.optionId)?.label ?? value.label;
+  }
+
+  return value.trim() === "" ? null : value;
+}
+
+export function participantAnswersByFieldKey(
+  fieldValues: Readonly<Record<string, { readonly value: ParticipantAnswerValue }>>,
+  fields: readonly ParticipantFieldKeyRef[],
+): ParticipantAnswersByKey {
+  const fieldsById = new Map(fields.map((field) => [field.id, field]));
+  const answers: ParticipantAnswersByKey = {};
+
+  for (const [fieldId, { value }] of Object.entries(fieldValues)) {
+    const field = fieldsById.get(fieldId);
+    const output = participantAnswerOutputValue(value, field);
+
+    if (output !== null) answers[field?.key ?? fieldId] = output;
+  }
+
+  return answers;
 }

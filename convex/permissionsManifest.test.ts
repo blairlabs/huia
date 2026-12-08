@@ -143,6 +143,8 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "mcp:getEvent": { kind: "member", permission: "events:read" },
   "mcp:getParticipantField": { kind: "member", permission: "participants:read" },
   "mcp:getRegistration": { kind: "member", permission: "participants:read" },
+  "mcp:participantFieldKeysForEvent": { kind: "member", permission: "participants:read" },
+  "mcp:participantFieldKeysForRegistration": { kind: "member", permission: "participants:read" },
   "mcp:getWaitlistEntry": { kind: "member", permission: "waitlist:manage" },
   "mcp:isAvailable": { kind: "public" },
   "mcpImages:setEventImage": { kind: "member", permission: "events:manage" },

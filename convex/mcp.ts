@@ -17,6 +17,7 @@ import {
   participantAnswersByFieldKey,
   type ParticipantFieldKeyRef,
 } from "@/shared/participant-answers";
+import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { orgCountry } from "@/shared/phone";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { spotsRemaining } from "@/shared/seats";
@@ -30,6 +31,7 @@ async function participantFieldKeyRefs(
   return fields.map((field) => ({
     id: field._id,
     key: field.key,
+    archived: !isActiveParticipantField(field),
     options: (field.options ?? []).map((option) => ({ id: option.id, label: option.label })),
   }));
 }

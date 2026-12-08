@@ -1995,7 +1995,7 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toBe(
-        'Row 1: Unknown Participant Field "shirt_size". Valid keys: shirt-size, dietary, mobile, photo-consent, notes, old-question',
+        'Row 1: Unknown Participant Field "shirt_size". Valid keys: shirt-size, dietary, mobile, photo-consent, notes',
       );
 
       expect(

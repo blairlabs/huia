@@ -328,6 +328,7 @@ export type ParticipantAnswersByKey = z.infer<typeof participantAnswersByKeyOutp
 export type ParticipantFieldKeyRef = {
   readonly id: string;
   readonly key: string;
+  readonly archived: boolean;
   readonly options: readonly Pick<ParticipantFieldOption, "id" | "label">[];
 };
 

@@ -53,10 +53,10 @@ function unknownFieldKeysMessage(
   fields: readonly ParticipantFieldKeyRef[],
 ): string {
   const unknown = unknownKeys.map((key) => `"${key}"`).join(", ");
-  const keys = fields.map((field) => field.key);
+  const keys = fields.flatMap((field) => (field.archived ? [] : [field.key]));
 
   if (keys.length === 0) {
-    return `Unknown Participant Field ${unknown}: this Event has no Participant Fields`;
+    return `Unknown Participant Field ${unknown}: this Event has no active Participant Fields`;
   }
 
   const shown = keys.slice(0, MAX_FIELD_KEYS_IN_ERROR).join(", ");

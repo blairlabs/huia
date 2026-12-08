@@ -76,6 +76,7 @@ export const importRegistrationsResultOutputSchema = importResultOutputSchema.ex
 const importWaitlistRowOutputSchema = z.object({
   rowNumber: z.number(),
   waitlistEntryId: z.string(),
+  notificationStatus: z.enum(["idle", "queued"]),
 });
 
 export const importWaitlistResultOutputSchema = importResultOutputSchema.extend({

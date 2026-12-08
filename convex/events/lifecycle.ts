@@ -12,7 +12,7 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
-import { queueWaitlistEmailsNow } from "@/convex/waitlist";
+import { countWaitlistEmailsToQueue, queueWaitlistEmails } from "@/convex/lib/waitlistEmails";
 import { cancelEmail, isEmailAlreadySentError } from "@/convex/lib/resend";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
 import { eventStatus } from "@/convex/tables/events";
@@ -59,9 +59,11 @@ export const setStatus = memberMutation({
     if (!updated) return { emailsQueued: 0 };
 
     const emailsQueued =
-      transition.to === "open"
-        ? await queueWaitlistEmailsNow(ctx, updated, "registration-opened")
-        : 0;
+      transition.to === "open" ? await countWaitlistEmailsToQueue(ctx, updated) : 0;
+
+    if (transition.to === "open") {
+      await queueWaitlistEmails(ctx, updated, "registration-opened");
+    }
 
     if (transition.to === "closed") {
       await scheduleEventNotification(ctx, {

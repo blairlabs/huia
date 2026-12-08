@@ -80,16 +80,14 @@ const updateWaitlistEntryTool = defineMcpTool({
       return mcpToolError("Provide name or email to update.");
     }
 
-    const { emailsQueued } = await convex.mutation(api.waitlist.update, {
+    const { emailsQueued, entry } = await convex.mutation(api.waitlist.update, {
       entryId: asId<"waitlistEntries">(entryId),
       name,
       email,
     });
 
-    const updated = await convex.query(api.mcp.getWaitlistEntry, { id: entryId });
-
-    return updated
-      ? mcpToolSuccess({ ...updated, emailsQueued })
+    return entry
+      ? mcpToolSuccess({ ...entry, emailsQueued })
       : mcpToolError("Waitlist entry not found");
   },
 });

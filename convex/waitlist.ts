@@ -54,8 +54,7 @@ const EXPORT_PAGE_LIMIT = 500;
 const EXPORT_SELECTED_LIMIT = 500;
 const IMPORT_BATCH_LIMIT = 100;
 const BULK_MUTATION_LIMIT = 100;
-export const NOTIFICATION_BATCH_LIMIT = IMPORT_BATCH_LIMIT;
-const PENDING_NOTIFICATION_COUNT_LIMIT = 4_000;
+export const NOTIFICATION_BATCH_LIMIT = 50;
 
 type WaitlistNotificationEntry = Pick<
   Doc<"waitlistEntries">,
@@ -161,6 +160,55 @@ async function applyWaitlistNotificationEvent(
     transitionWaitlistNotification(deriveWaitlistNotificationState(entry), event),
     async (fields) => await ctx.db.patch("waitlistEntries", entry._id, fields),
   );
+}
+
+export function waitlistEntrySnapshot(entry: Doc<"waitlistEntries">) {
+  return {
+    id: entry._id,
+    eventId: entry.eventId,
+    name: entry.name,
+    email: entry.email,
+    notificationStatus: deriveWaitlistNotificationState(entry).kind,
+    notificationQueuedAt: entry.notificationQueuedAt ?? null,
+    notifiedAt: entry.notifiedAt ?? null,
+    notificationError: entry.notificationError ?? null,
+    createdAt: entry._creationTime,
+    updatedAt: entry.updatedAt,
+  };
+}
+
+async function queueEntryEmails(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  entryIds: readonly Id<"waitlistEntries">[],
+  reason: WaitlistEmailReason,
+): Promise<Set<Id<"waitlistEntries">>> {
+  const queued = new Set<Id<"waitlistEntries">>();
+
+  if (!canEmailWaitlist(event)) return queued;
+
+  const now = Date.now();
+
+  for (const entryId of entryIds) {
+    const entry = await ctx.db.get("waitlistEntries", entryId);
+
+    if (!entry) continue;
+
+    const transition = await applyWaitlistNotificationEvent(ctx, entry, {
+      type: "notification-queued",
+      at: now,
+    });
+
+    if (transition.outcome !== "applied") continue;
+
+    await ctx.scheduler.runAfter(0, internal.communications.emails.sendWaitlistOpen, {
+      entryId,
+      reason,
+    });
+    queued.add(entryId);
+  }
+
+  return queued;
 }
 
 async function requireOrganiserForEntry(
@@ -469,7 +517,7 @@ export const importBatch = bulkMemberMutation({
       created.push({ rowNumber: candidate.rowNumber, waitlistEntryId });
     }
 
-    let emailsQueued = 0;
+    let queued = new Set<Id<"waitlistEntries">>();
 
     if (imported > 0) {
       await ctx.db.patch("events", event._id, { waitlistCount: event.waitlistCount + imported });
@@ -477,7 +525,12 @@ export const importBatch = bulkMemberMutation({
       const updated = await ctx.db.get("events", event._id);
 
       if (updated) {
-        emailsQueued = await queueWaitlistEmailsNow(ctx, updated, "registration-opened");
+        queued = await queueEntryEmails(
+          ctx,
+          updated,
+          created.map((row) => row.waitlistEntryId),
+          "registration-opened",
+        );
         await scheduleEventNotification(ctx, {
           orgId: event.orgId,
           kind: "waitlist.imported",
@@ -488,7 +541,16 @@ export const importBatch = bulkMemberMutation({
       }
     }
 
-    return { imported, failed, created, emailsQueued };
+    return {
+      imported,
+      failed,
+      created: created.map(({ rowNumber, waitlistEntryId }) => ({
+        rowNumber,
+        waitlistEntryId,
+        notificationStatus: queued.has(waitlistEntryId) ? ("queued" as const) : ("idle" as const),
+      })),
+      emailsQueued: queued.size,
+    };
   },
 });
 
@@ -512,11 +574,16 @@ export const update = zMemberMutation({
       updatedAt: now,
     });
 
-    if (!emailChanged) return { emailsQueued: 0 };
+    let emailsQueued = 0;
 
-    await applyWaitlistNotificationEvent(ctx, entry, { type: "email-changed", at: now });
+    if (emailChanged) {
+      await applyWaitlistNotificationEvent(ctx, entry, { type: "email-changed", at: now });
+      emailsQueued = (await queueEntryEmails(ctx, event, [entryId], "registration-opened")).size;
+    }
 
-    return { emailsQueued: await queueWaitlistEmailsNow(ctx, event, "registration-opened") };
+    const updated = await ctx.db.get("waitlistEntries", entryId);
+
+    return { emailsQueued, entry: updated ? waitlistEntrySnapshot(updated) : null };
   },
 });
 
@@ -597,70 +664,6 @@ export const removeMany = bulkMemberMutation({
   },
 });
 
-async function queuePendingWaitlistBatch(
-  ctx: MutationCtx,
-  eventId: Id<"events">,
-  reason: WaitlistEmailReason,
-): Promise<{ queued: number; hasMore: boolean }> {
-  const now = Date.now();
-
-  const entries = await pendingWaitlistEntries(ctx, eventId).take(NOTIFICATION_BATCH_LIMIT);
-
-  let queued = 0;
-
-  for (const entry of entries) {
-    const transition = await applyWaitlistNotificationEvent(ctx, entry, {
-      type: "notification-queued",
-      at: now,
-    });
-
-    if (transition.outcome !== "applied") continue;
-
-    await ctx.scheduler.runAfter(0, internal.communications.emails.sendWaitlistOpen, {
-      entryId: entry._id,
-      reason,
-    });
-    queued += 1;
-  }
-
-  const hasMore = entries.length === NOTIFICATION_BATCH_LIMIT && queued > 0;
-
-  if (hasMore) {
-    await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, {
-      eventId,
-      reason,
-    });
-  }
-
-  return { queued, hasMore };
-}
-
-function pendingWaitlistEntries(ctx: MutationCtx, eventId: Id<"events">) {
-  return ctx.db
-    .query("waitlistEntries")
-    .withIndex("by_event_and_pending_notification", (q) =>
-      q.eq("eventId", eventId).eq("notificationQueuedAt", undefined).eq("notifiedAt", undefined),
-    );
-}
-
-export async function queueWaitlistEmailsNow(
-  ctx: MutationCtx,
-  event: Doc<"events">,
-  reason: WaitlistEmailReason,
-): Promise<number> {
-  if (event.waitlistCount === 0 || !canEmailWaitlist(event)) return 0;
-
-  const { queued, hasMore } = await queuePendingWaitlistBatch(ctx, event._id, reason);
-
-  if (!hasMore) return queued;
-
-  const remaining = await pendingWaitlistEntries(ctx, event._id).take(
-    PENDING_NOTIFICATION_COUNT_LIMIT,
-  );
-
-  return queued + remaining.length;
-}
-
 export const queueNotificationBatch = internalMutation({
   args: { eventId: v.id("events"), reason: waitlistEmailReason },
   handler: async (ctx, { eventId, reason }) => {
@@ -668,7 +671,38 @@ export const queueNotificationBatch = internalMutation({
 
     if (!event || !canEmailWaitlist(event)) return;
 
-    await queuePendingWaitlistBatch(ctx, eventId, reason);
+    const now = Date.now();
+
+    const entries = await ctx.db
+      .query("waitlistEntries")
+      .withIndex("by_event_and_pending_notification", (q) =>
+        q.eq("eventId", eventId).eq("notificationQueuedAt", undefined).eq("notifiedAt", undefined),
+      )
+      .take(NOTIFICATION_BATCH_LIMIT);
+
+    let queued = 0;
+
+    for (const entry of entries) {
+      const transition = await applyWaitlistNotificationEvent(ctx, entry, {
+        type: "notification-queued",
+        at: now,
+      });
+
+      if (transition.outcome !== "applied") continue;
+
+      await ctx.scheduler.runAfter(0, internal.communications.emails.sendWaitlistOpen, {
+        entryId: entry._id,
+        reason,
+      });
+      queued += 1;
+    }
+
+    if (entries.length === NOTIFICATION_BATCH_LIMIT && queued > 0) {
+      await ctx.scheduler.runAfter(0, internal.waitlist.queueNotificationBatch, {
+        eventId,
+        reason,
+      });
+    }
   },
 });
 

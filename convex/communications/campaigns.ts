@@ -27,7 +27,10 @@ import {
 } from "@/convex/notifications/notificationTriggers";
 import { deliveryStatus } from "@/convex/tables/communications";
 import { PROBLEM_DELIVERY_STATUSES } from "@/shared/delivery-status";
-import { applyCampaignEvent } from "@/convex/communications/campaignDispatch";
+import {
+  applyCampaignEvent,
+  countCampaignRecipients,
+} from "@/convex/communications/campaignDispatch";
 import { initialCampaignState } from "@/convex/communications/campaignState";
 
 const PROBLEM_COUNT_CAP = 100;
@@ -255,7 +258,16 @@ export const createAndSend = zMemberMutation({
 
     const now = Date.now();
     const isScheduled = args.scheduledFor !== undefined;
-    const emailsQueued = isScheduled ? 0 : countRegistrations(event);
+
+    const emailsQueued = isScheduled
+      ? 0
+      : await countCampaignRecipients(
+          ctx,
+          await ctx.db
+            .query("registrations")
+            .withIndex("by_event", (q) => q.eq("eventId", args.eventId))
+            .take(countRegistrations(event)),
+        );
 
     const campaignId = await ctx.db.insert("emailCampaigns", {
       eventId: args.eventId,

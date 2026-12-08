@@ -148,35 +148,26 @@ describe("MCP tools report the emails they queue", () => {
     const seeded = await seedEvent(helper, "open");
 
     try {
-      const imported = emailsQueuedSchema.parse(
-        structuredResult(
-          await admin.client.callTool({
-            name: "import_waitlist",
-            arguments: {
-              eventId: seeded.eventId,
-              rows: [
-                { name: "Ana", email: "ana@example.com" },
-                { name: "Bo", email: "bo@example.com" },
-              ],
-            },
-          }),
-        ),
-      );
+      const imported = emailsQueuedSchema
+        .extend({ created: z.array(z.object({ notificationStatus: z.string() })) })
+        .parse(
+          structuredResult(
+            await admin.client.callTool({
+              name: "import_waitlist",
+              arguments: {
+                eventId: seeded.eventId,
+                rows: [
+                  { name: "Ana", email: "ana@example.com" },
+                  { name: "Bo", email: "bo@example.com" },
+                ],
+              },
+            }),
+          ),
+        );
 
       expect(imported.emailsQueued).toBe(2);
 
-      const entries = await helper.t.run(
-        async (ctx) =>
-          await ctx.db
-            .query("waitlistEntries")
-            .withIndex("by_event", (q) => q.eq("eventId", seeded.eventId))
-            .take(10),
-      );
-
-      expect(entries.map((entry) => entry.notificationQueuedAt !== undefined)).toEqual([
-        true,
-        true,
-      ]);
+      expect(imported.created.map((row) => row.notificationStatus)).toEqual(["queued", "queued"]);
     } finally {
       await admin.close();
     }

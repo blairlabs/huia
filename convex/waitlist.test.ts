@@ -2,6 +2,7 @@
 import { convexTest } from "convex-test";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { expect, test } from "vite-plus/test";
+import { z } from "zod";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
@@ -506,7 +507,7 @@ async function seedFullEvent(
 
 async function scheduledArgs(t: TestConvexApp, functionName: string) {
   return await t.run(async (ctx) =>
-    (await ctx.db.system.query("_scheduled_functions").take(500))
+    (await ctx.db.system.query("_scheduled_functions").take(100))
       .filter((job) => job.state.kind === "pending" && job.name.endsWith(functionName))
       .flatMap((job): unknown[] => job.args),
   );
@@ -679,10 +680,18 @@ test("opening registrations on a Full Event leaves its Waitlist waiting", async 
   expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([]);
 });
 
-test("opening an Event counts every un-notified Waitlist entry, beyond the first batch it queues", async () => {
+test("opening an Event counts every un-notified Waitlist entry and leaves the queueing to the batch", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const { identity, events, entryIds } = await seedWaitlist(t, NOTIFICATION_BATCH_LIMIT + 2);
+
+  await t.run(
+    async (ctx) =>
+      await ctx.db.patch("waitlistEntries", entryIds[0][0], {
+        notifiedAt: 1_000,
+        updatedAt: 1_000,
+      }),
+  );
 
   const result = await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
     eventId: events[0]._id,
@@ -690,15 +699,88 @@ test("opening an Event counts every un-notified Waitlist entry, beyond the first
     status: "open",
   });
 
-  const queuedNow = await t.run(async (ctx) =>
-    (
-      await Promise.all(entryIds[0].map(async (id) => await ctx.db.get("waitlistEntries", id)))
-    ).filter((entry) => entry?.notificationQueuedAt !== undefined),
-  );
-
-  expect(result.emailsQueued).toBe(NOTIFICATION_BATCH_LIMIT + 2);
-  expect(queuedNow).toHaveLength(NOTIFICATION_BATCH_LIMIT);
+  expect(result.emailsQueued).toBe(NOTIFICATION_BATCH_LIMIT + 1);
   expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([
     { eventId: events[0]._id, reason: "registration-opened" },
   ]);
+});
+
+async function seedOpenWaitlist(t: TestConvexApp, emails: readonly string[]) {
+  return await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, org._id);
+    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
+    const entryIds = [];
+
+    for (const email of emails) {
+      entryIds.push(
+        await ctx.db.insert("waitlistEntries", {
+          eventId: event._id,
+          name: email,
+          email,
+          ...personIndexFields(email, email),
+          updatedAt: 1_000,
+        }),
+      );
+    }
+
+    await ctx.db.patch("events", event._id, { waitlistCount: emails.length });
+
+    return { identity: { subject: user.subject }, event, entryIds };
+  });
+}
+
+test("editing a Waitlist entry's email queues only that entry, not older idle ones", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+
+  const { identity, entryIds } = await seedOpenWaitlist(t, [
+    "older@example.com",
+    "edited@example.com",
+  ]);
+
+  const [olderId, editedId] = entryIds;
+
+  const result = await t.withIdentity(identity).mutation(api.waitlist.update, {
+    entryId: editedId,
+    email: "new@example.com",
+  });
+
+  const older = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", olderId));
+
+  expect(result).toMatchObject({ emailsQueued: 1, entry: { notificationStatus: "queued" } });
+  expect(older?.notificationQueuedAt).toBeUndefined();
+  expect(await scheduledArgs(t, "sendWaitlistOpen")).toEqual([
+    { entryId: editedId, reason: "registration-opened" },
+  ]);
+});
+
+test("no Waitlist entry is emailed twice when an import and the batch both run", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity, event, entryIds } = await seedOpenWaitlist(t, ["older@example.com"]);
+
+  const imported = await t.withIdentity(identity).mutation(api.waitlist.importBatch, {
+    eventId: event._id,
+    rows: [
+      { rowNumber: 1, name: "Ana", email: "ana@example.com" },
+      { rowNumber: 2, name: "Bo", email: "bo@example.com" },
+    ],
+  });
+
+  expect(imported.emailsQueued).toBe(2);
+  expect(imported.created.map((row) => row.notificationStatus)).toEqual(["queued", "queued"]);
+
+  await t.mutation(internal.waitlist.queueNotificationBatch, {
+    eventId: event._id,
+    reason: "registration-opened",
+  });
+
+  const emailed = (await scheduledArgs(t, "sendWaitlistOpen")).map(
+    (args) => z.object({ entryId: z.string() }).parse(args).entryId,
+  );
+
+  expect(emailed.toSorted()).toEqual(
+    [...imported.created.map((row) => row.waitlistEntryId), entryIds[0]].toSorted(),
+  );
 });

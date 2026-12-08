@@ -750,3 +750,38 @@ test("a scheduled Campaign queues no emails until it dispatches", async () => {
   expect(queued.emailsQueued).toBe(0);
   expect(campaign).toMatchObject({ status: "scheduled", recipientCount: 0 });
 });
+
+test("an immediate Campaign leaves suppressed addresses out of its recipient count", async () => {
+  const { t, event, user } = await setUpCampaign(2);
+
+  await t.run(
+    async (ctx) =>
+      await ctx.db.insert("emailSuppressions", {
+        address: "participant0@example.com",
+        reason: "hard_bounce",
+      }),
+  );
+
+  const queued = await t
+    .withIdentity({ subject: user.subject })
+    .mutation(api.communications.campaigns.createAndSend, {
+      eventId: event._id,
+      subject: "Doors open at 6pm",
+      body: richTextDoc("See you there"),
+    });
+
+  expect(queued.emailsQueued).toBe(1);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, {
+    campaignId: queued.campaignId,
+    cursor: null,
+  });
+  await t.mutation(internal.communications.campaignDispatch.finishCampaignBatch, {
+    campaignId: queued.campaignId,
+    batchNumber: 1,
+  });
+
+  expect(
+    await t.run(async (ctx) => await ctx.db.get("emailCampaigns", queued.campaignId)),
+  ).toMatchObject({ status: "sent", recipientCount: 1 });
+});

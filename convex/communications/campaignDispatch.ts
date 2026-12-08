@@ -6,7 +6,7 @@ import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_gen
 import { getEmailStatus, sendEmail, type EmailHandle } from "@/convex/lib/resend";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { listParticipantFields } from "@/convex/lib/participantFields";
-import { recordEmailSuppression } from "@/convex/lib/emailSuppressions";
+import { findEmailSuppression, recordEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   eventDashboardUrl,
@@ -102,7 +102,8 @@ export const dispatch = internalMutation({
     const hasBatch = deliveryIds.length > 0;
 
     const dispatchedCount =
-      (cursor === null ? 0 : dispatchedCampaignCount(campaign)) + deliveryIds.length;
+      (cursor === null ? 0 : dispatchedCampaignCount(campaign)) +
+      (await countCampaignRecipients(ctx, page.page));
 
     const patch: Partial<Doc<"emailCampaigns">> = {
       dispatchedCount,
@@ -130,6 +131,19 @@ export const dispatch = internalMutation({
     });
   },
 });
+
+export async function countCampaignRecipients(
+  ctx: MutationCtx,
+  registrations: readonly Pick<Doc<"registrations">, "attendeeEmail">[],
+): Promise<number> {
+  let eligible = 0;
+
+  for (const registration of registrations) {
+    if (!(await findEmailSuppression(ctx, registration.attendeeEmail))) eligible += 1;
+  }
+
+  return eligible;
+}
 
 function dispatchedCampaignCount(campaign: Doc<"emailCampaigns">): number {
   return campaign.dispatchedCount ?? campaign.recipientCount;

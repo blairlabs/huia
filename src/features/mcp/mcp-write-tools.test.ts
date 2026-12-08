@@ -1232,35 +1232,6 @@ describe("MCP write tools", () => {
         startTime: undefined,
         endTime: undefined,
       });
-
-      await helper.t.run(async (ctx) => {
-        const id = ctx.db.normalizeId("events", created.id);
-
-        if (!id) throw new Error("Event not found");
-
-        await ctx.db.patch("events", id, {
-          startDate: 1_805_544_000_000,
-          startTime: 1080,
-          endTime: 1290,
-        });
-      });
-
-      const legacy = z.object({ item: scheduleSchema }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "fetch",
-            arguments: { type: "event", id: created.id },
-          }),
-        ),
-      );
-
-      expect(legacy.item).toEqual({
-        id: created.id,
-        startDate: "2027-03-21",
-        endDate: null,
-        startTime: "06:00",
-        endTime: "09:30",
-      });
     } finally {
       await admin.close();
     }

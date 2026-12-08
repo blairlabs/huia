@@ -66,31 +66,40 @@ export function eventTimeFromInput(value: string): number | undefined {
   return Number(match[2]) < 60 && minutes < MINUTES_PER_DAY ? minutes : undefined;
 }
 
-function eventWallClock(day: number | undefined, minutes: number | undefined) {
-  return day === undefined || minutes === undefined ? day : day + minutes * MINUTE_MS;
+export function eventScheduleIsoStrings(schedule: EventSchedule) {
+  return {
+    startDate: schedule.startDate === undefined ? null : eventDateToInput(schedule.startDate),
+    endDate: schedule.endDate === undefined ? null : eventDateToInput(schedule.endDate),
+    startTime: schedule.startTime === undefined ? null : eventTimeToInput(schedule.startTime),
+    endTime: schedule.endTime === undefined ? null : eventTimeToInput(schedule.endTime),
+  };
 }
 
-function wallClockTime(day: number | undefined, minutes: number | undefined) {
-  if (minutes === undefined) return null;
+export const EVENT_DAY_MS = MINUTES_PER_DAY * MINUTE_MS;
 
-  if (day === undefined) return eventTimeToInput(minutes);
-
-  const at = new Date(day + minutes * MINUTE_MS);
-
-  return eventTimeToInput(at.getUTCHours() * 60 + at.getUTCMinutes());
+function timeOfDayMs(at: number): number {
+  return ((at % EVENT_DAY_MS) + EVENT_DAY_MS) % EVENT_DAY_MS;
 }
 
-export function eventScheduleIsoStrings({ startDate, endDate, startTime, endTime }: EventSchedule) {
-  const startsAt = eventWallClock(startDate, startTime);
-  const endsAt = eventWallClock(endDate ?? startDate, endTime) ?? endDate;
-  const startDay = startsAt === undefined ? null : eventDateToInput(startsAt);
-  const endDay = endsAt === undefined ? null : eventDateToInput(endsAt);
+function minutesOfDay(at: number): number {
+  return Math.floor(timeOfDayMs(at) / MINUTE_MS);
+}
+
+export function midnightEventSchedule(schedule: EventSchedule): EventSchedule {
+  const { startDate, endDate, startTime, endTime } = schedule;
+  const lastDay = endDate ?? startDate;
+  const startsAt = startDate === undefined ? undefined : startDate + (startTime ?? 0) * MINUTE_MS;
+  const endsAt = lastDay === undefined ? undefined : lastDay + (endTime ?? 0) * MINUTE_MS;
+  const startDay = startsAt === undefined ? undefined : startsAt - timeOfDayMs(startsAt);
+  const endDay = endsAt === undefined ? undefined : endsAt - timeOfDayMs(endsAt);
+  const endsLaterDay = endTime !== undefined && endDay !== startDay;
 
   return {
     startDate: startDay,
-    endDate: endDate === undefined && endDay === startDay ? null : endDay,
-    startTime: wallClockTime(startDate, startTime),
-    endTime: wallClockTime(endDate ?? startDate, endTime),
+    endDate: endDate !== undefined || endsLaterDay ? endDay : undefined,
+    startTime:
+      startTime === undefined || startsAt === undefined ? startTime : minutesOfDay(startsAt),
+    endTime: endTime === undefined || endsAt === undefined ? endTime : minutesOfDay(endsAt),
   };
 }
 

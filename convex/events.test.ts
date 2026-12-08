@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { expect, onTestFinished, test, vi } from "vite-plus/test";
-import { api } from "@/convex/_generated/api";
+import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
@@ -894,4 +894,50 @@ test("publishing a Draft stamps publishedAt once, and opening registrations late
 
   expect(published.publishedAt).toBe(Date.parse("2026-12-01T09:00:00Z"));
   expect(opened.publishedAt).toBe(published.publishedAt);
+});
+
+test("a start or end date that isn't UTC midnight is rejected", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+
+  await expect(
+    asAdmin.mutation(api.events.edit.update, {
+      eventId: event._id,
+      startDate: START_DATE + 12 * 60 * 60 * 1000,
+    }),
+  ).rejects.toThrow("startDate must be a calendar day at UTC midnight");
+
+  await expect(
+    asAdmin.mutation(api.events.edit.update, { eventId: event._id, endDate: END_DATE + 1 }),
+  ).rejects.toThrow("endDate must be a calendar day at UTC midnight");
+
+  await asAdmin.mutation(api.events.edit.update, {
+    eventId: event._id,
+    startDate: START_DATE,
+    endDate: END_DATE,
+  });
+
+  const saved = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  expect(saved).toMatchObject({ startDate: START_DATE, endDate: END_DATE });
+});
+
+test("normalizeMidnightScheduleDates moves a legacy non-midnight Event to the day and time its page shows, once", async () => {
+  const { t, event } = await setUpEvent();
+  const noonUtc = Date.UTC(2027, 2, 20, 12);
+
+  await seedEventFields(t, event._id, { startDate: noonUtc, startTime: 1080, endTime: 1290 });
+
+  expect(await t.mutation(internal.events.edit.normalizeMidnightScheduleDates, {})).toBe(1);
+
+  const normalized = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  expect(normalized).toMatchObject({
+    startDate: Date.UTC(2027, 2, 21),
+    startTime: 360,
+    endTime: 570,
+    lastDaySort: Date.UTC(2027, 2, 21),
+  });
+  expect(normalized?.endDate).toBeUndefined();
+
+  expect(await t.mutation(internal.events.edit.normalizeMidnightScheduleDates, {})).toBe(0);
 });

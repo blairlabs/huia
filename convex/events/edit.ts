@@ -1,6 +1,7 @@
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx } from "@/convex/_generated/server";
+import { internal } from "@/convex/_generated/api";
+import { internalMutation, type MutationCtx } from "@/convex/_generated/server";
 import { memberMutation, zMemberMutation } from "@/convex/lib/functions";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
 import { deriveEventLifecycle, type EventStatus } from "@/shared/event-status";
@@ -10,7 +11,9 @@ import { allowlistEndpoint, findAllowlist } from "@/convex/lib/allowlist";
 import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
 import {
   eventLastDaySort,
+  eventSchedule,
   eventScheduleError,
+  midnightEventSchedule,
   nextEventSchedule,
   type EventScheduleEdit,
   type EventScheduleField,
@@ -448,5 +451,40 @@ export const regeneratePreviewToken = memberMutation({
     await ctx.db.patch("events", eventId, { previewToken, updatedAt: Date.now() });
 
     return previewToken;
+  },
+});
+
+const MIDNIGHT_SCHEDULE_BATCH_SIZE = 100;
+
+export const normalizeMidnightScheduleDates = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  returns: v.number(),
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db
+      .query("events")
+      .paginate({ numItems: MIDNIGHT_SCHEDULE_BATCH_SIZE, cursor: cursor ?? null });
+
+    let normalized = 0;
+
+    for (const event of page.page) {
+      const schedule = midnightEventSchedule(event);
+
+      if (JSON.stringify(schedule) === JSON.stringify(eventSchedule(event))) continue;
+
+      await ctx.db.patch("events", event._id, {
+        ...schedule,
+        lastDaySort: eventLastDaySort(schedule),
+      });
+
+      normalized += 1;
+    }
+
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.events.edit.normalizeMidnightScheduleDates, {
+        cursor: page.continueCursor,
+      });
+    }
+
+    return normalized;
   },
 });

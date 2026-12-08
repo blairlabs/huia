@@ -112,8 +112,8 @@ const EVENT_DAY_STRING: AllowedDifference = {
     .regex(/^\d{4}-\d{2}-\d{2}$/u)
     .nullable()
     .optional(),
-  shared: z.number().nullable().optional(),
-  reason: "update_event converts YYYY-MM-DD to the stored UTC-midnight epoch ms",
+  shared: z.int().multipleOf(86_400_000).nullable().optional(),
+  reason: "update_event converts YYYY-MM-DD to the UTC-midnight epoch ms the shared args require",
 };
 
 const EVENT_TIME_STRING: AllowedDifference = {

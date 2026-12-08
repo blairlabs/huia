@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
 import { isValidEmail } from "@/shared/email";
-import { eventTimeOfDaySchema } from "@/shared/event-schedule";
+import { EVENT_DAY_MS, eventTimeOfDaySchema } from "@/shared/event-schedule";
 import { formatPrice } from "@/shared/money";
 import {
   EVENT_LOCATION_MAX_CHARS,
@@ -67,6 +67,10 @@ export const eventCapacitySchema = z
   .max(MAX_EVENT_CAPACITY, { message: EVENT_CAPACITY_MESSAGE, abort: true })
   .int(EVENT_CAPACITY_MESSAGE);
 
+function eventDaySchema(field: "startDate" | "endDate") {
+  return z.int().multipleOf(EVENT_DAY_MS, `${field} must be a calendar day at UTC midnight`);
+}
+
 export const createEventArgs = z.object({ name: eventNameSchema });
 
 export const duplicateEventArgs = z.object({ eventId: zid("events"), name: eventNameSchema });
@@ -78,8 +82,8 @@ export const updateEventArgs = z.object({
   location: eventLocationSchema.nullable().optional(),
   latitude: z.number().nullable().optional(),
   longitude: z.number().nullable().optional(),
-  startDate: z.number().nullable().optional(),
-  endDate: z.number().nullable().optional(),
+  startDate: eventDaySchema("startDate").nullable().optional(),
+  endDate: eventDaySchema("endDate").nullable().optional(),
   startTime: eventTimeOfDaySchema.nullable().optional(),
   endTime: eventTimeOfDaySchema.nullable().optional(),
   contactEmail: eventContactEmailSchema.nullable().optional(),

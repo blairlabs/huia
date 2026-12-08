@@ -53,21 +53,37 @@ describe("resolveAnswerString", () => {
     expect(resolveAnswerString(field, "Small", "NZ")).toEqual({ optionId: "m", label: "Small" });
   });
 
-  it("keeps the stored select answer when the string is its label, even for a removed option", () => {
+  it("keeps the stored answer for its label only when no active option matches", () => {
     const field: ResolvableAnswerField = {
       type: "select",
       options: [
-        { id: "large", label: "L", removedAt: 1 },
-        { id: "L", label: "Large (relaxed)" },
+        { id: "s", label: "Small", removedAt: 1 },
+        { id: "m", label: "Medium" },
       ],
     };
 
-    const kept = { optionId: "large", label: "L" };
+    const kept = { optionId: "s", label: "Small" };
 
-    expect(resolveAnswerString(field, "L", "NZ", kept)).toEqual(kept);
-    expect(resolveAnswerString(field, "L", "NZ")).toEqual({
-      optionId: "L",
-      label: "Large (relaxed)",
+    expect(resolveAnswerString(field, "small", "NZ", kept)).toEqual(kept);
+    expect(resolveAnswerString(field, "small", "NZ")).toBe("small");
+    expect(resolveAnswerString(field, "Medium", "NZ", kept)).toEqual({
+      optionId: "m",
+      label: "Medium",
+    });
+  });
+
+  it("prefers an active option over a removed stored answer whose label differs only in case", () => {
+    const field: ResolvableAnswerField = {
+      type: "select",
+      options: [
+        { id: "s", label: "Small", removedAt: 1 },
+        { id: "s2", label: "SMALL" },
+      ],
+    };
+
+    expect(resolveAnswerString(field, "SMALL", "NZ", { optionId: "s", label: "Small" })).toEqual({
+      optionId: "s2",
+      label: "SMALL",
     });
   });
 

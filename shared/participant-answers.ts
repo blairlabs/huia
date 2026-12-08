@@ -112,13 +112,15 @@ function selectAnswerFromString(
 ): SelectAnswer | null {
   const { text, byId, byLabel } = selectOptionMatches(field, raw);
 
-  if (keptOption && optionLabelKey(keptOption.label) === optionLabelKey(text)) return keptOption;
-
   if (byId && byLabel && byId.id !== byLabel.id) return null;
 
   const match = byId ?? byLabel;
 
-  return match ? { optionId: match.id, label: match.label } : null;
+  if (match) return { optionId: match.id, label: match.label };
+
+  return keptOption && optionLabelKey(keptOption.label) === optionLabelKey(text)
+    ? keptOption
+    : null;
 }
 
 export function resolveAnswerString(

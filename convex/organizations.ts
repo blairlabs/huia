@@ -13,10 +13,10 @@ import { memberMutation, memberQuery, publicQuery, zMemberMutation } from "@/con
 import {
   POLICY_URL_FIELDS,
   organizationLinkSchema,
-  countrySchema,
   publicDescriptionError,
-  updateOrganizationArgs,
   updateCountryArgs,
+  updateOrganizationArgs,
+  updateOrganizationSettingsArgs,
   updateTimeZoneArgs,
 } from "@/shared/organizations";
 import { validationError } from "@/convex/lib/zodMutations";
@@ -42,7 +42,7 @@ import { spotsRemaining } from "@/shared/seats";
 import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 import { eventSchedule } from "@/shared/event-schedule";
 import { orgCountry } from "@/shared/phone";
-import { timeZoneSchema, todayInTimeZone } from "@/shared/time-zone";
+import { todayInTimeZone } from "@/shared/time-zone";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { eventImageUrl, publicEventImage } from "@/convex/lib/eventImages";
 
@@ -381,11 +381,8 @@ export const backfillCountry = internalMutation({
 export const updateSettings = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Edited organisation settings", table: "organizations" },
-  args: updateOrganizationArgs.omit({ iconStorageId: true, logoStorageId: true }).extend({
+  args: updateOrganizationSettingsArgs.extend({
     publicDescription: richTextContentSchema.optional(),
-    timeZone: timeZoneSchema.optional(),
-    country: countrySchema.optional(),
-    links: z.array(organizationLinkSchema).max(ORGANIZATION_LINK_LIMIT).optional(),
   }),
   returns: z.null(),
   handler: async (ctx, { publicDescription, timeZone, country, links, ...rest }) => {

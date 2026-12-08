@@ -3,7 +3,8 @@ import { ACCENT_DARK_FOREGROUND, ACCENT_LIGHT_FOREGROUND } from "@/shared/design
 
 export type Rgb = { r: number; g: number; b: number };
 
-export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+// eslint-disable-next-line regexp/use-ignore-case -- JSON Schema drops regex flags, so MCP agents would see a lowercase-only pattern.
+export const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
 export function isValidHexColor(value: string): boolean {
   return HEX_COLOR.test(value);

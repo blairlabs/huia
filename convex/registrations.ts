@@ -72,8 +72,9 @@ import {
 } from "@/shared/check-in-sessions";
 import { MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
+import { updateRegistrationArgs } from "@/shared/registrations";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
-import { zid, zodToConvex } from "convex-helpers/server/zod4";
+import { zodToConvex } from "convex-helpers/server/zod4";
 import { parseOrThrow, userFacingErrorMessage, zInternalMutation } from "@/convex/lib/zodMutations";
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
@@ -972,15 +973,7 @@ export const removeMany = bulkMemberMutation({
 export const update = zMemberMutation({
   permission: "participants:manage",
   audit: { action: "Edited registration", table: ["registrations", "tickets"] },
-  args: z.object({
-    registrationId: zid("registrations"),
-    attendeeName: personNameSchema.optional(),
-    attendeeEmail: personEmailSchema.optional(),
-    answers: participantAnswersSchema.optional(),
-    partialAnswers: z.boolean().optional(),
-    checkedIn: z.boolean().optional(),
-    sessionCheckIns: z.record(z.string().min(1), z.boolean()).optional(),
-  }),
+  args: updateRegistrationArgs,
   handler: async (ctx, args) => {
     const { reg, event, membership } = await requireOrganiserForRegistration(
       ctx,

@@ -5,19 +5,17 @@ import { asId } from "@/lib/ids";
 import { discountCodeOutputSchema } from "@/features/mcp/mcp-schemas";
 import {
   defineMcpTool,
-  emptyStringAsUndefined,
   mcpToolError,
   mcpToolSuccess,
   type AnyMcpToolDefinition,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
-  nullableOptionalIntInput,
-  nullableOptionalNumberInput,
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
-import { discountCodeTypeSchema, DISCOUNT_CODE_PATTERN } from "@/shared/discount-codes";
+import { fromShared, withMcpDefault } from "@/features/mcp/mcp-shared-args";
+import { createDiscountCodeArgs, updateDiscountCodeArgs } from "@/shared/discount-codes";
 
 const createDiscountCodeTool = defineMcpTool({
   name: "create_discount_code",
@@ -29,32 +27,38 @@ const createDiscountCodeTool = defineMcpTool({
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
     eventId: z.string().min(1).describe("The Event id."),
-    code: z
-      .string()
-      .trim()
-      .min(1)
-      .regex(DISCOUNT_CODE_PATTERN, "Code can only use letters, numbers, - and _")
-      .describe("Discount Code string (at least 8 characters; letters, numbers, - and _ only)."),
-    type: discountCodeTypeSchema.describe("Discount type: percent, amount, or free."),
-    value: emptyStringAsUndefined(
-      z
-        .number()
-        .int()
-        .min(0)
-        .default(0)
-        .describe("Whole percent (1-100) for percent, cents for amount, or 0 for free."),
+    code: fromShared(
+      createDiscountCodeArgs,
+      "code",
+      "Discount Code string (letters, numbers, - and _ only).",
     ),
-    maxUses: emptyStringAsUndefined(
-      z.number().int().min(1).optional().describe("Optional maximum number of uses."),
+    type: fromShared(createDiscountCodeArgs, "type", "Discount type: percent, amount, or free."),
+    value: withMcpDefault(
+      fromShared(
+        createDiscountCodeArgs,
+        "value",
+        "Whole percent (1-100) for percent, cents for amount, or 0 for free.",
+      ),
+      0,
     ),
-    validFrom: emptyStringAsUndefined(
-      z.number().optional().describe("Optional validity start timestamp in epoch ms."),
+    maxUses: fromShared(createDiscountCodeArgs, "maxUses", "Optional maximum number of uses."),
+    validFrom: fromShared(
+      createDiscountCodeArgs,
+      "validFrom",
+      "Optional validity start timestamp in epoch ms.",
     ),
-    validUntil: emptyStringAsUndefined(
-      z.number().optional().describe("Optional validity end timestamp in epoch ms."),
+    validUntil: fromShared(
+      createDiscountCodeArgs,
+      "validUntil",
+      "Optional validity end timestamp in epoch ms.",
     ),
-    active: emptyStringAsUndefined(
-      z.boolean().default(true).describe("Whether the Discount Code starts active (default true)."),
+    active: withMcpDefault(
+      fromShared(
+        createDiscountCodeArgs,
+        "active",
+        "Whether the Discount Code starts active (default true).",
+      ),
+      true,
     ),
   }),
   outputSchema: discountCodeOutputSchema,
@@ -90,28 +94,29 @@ const updateDiscountCodeTool = defineMcpTool({
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     discountCodeId: z.string().min(1).describe("The Discount Code id."),
-    code: emptyStringAsUndefined(
-      z
-        .string()
-        .trim()
-        .regex(DISCOUNT_CODE_PATTERN, "Code can only use letters, numbers, - and _")
-        .optional()
-        .describe("Updated code string (at least 8 characters; letters, numbers, - and _ only)."),
+    code: fromShared(
+      updateDiscountCodeArgs,
+      "code",
+      "Updated code string (letters, numbers, - and _ only).",
     ),
-    type: emptyStringAsUndefined(
-      discountCodeTypeSchema.optional().describe("Updated type: percent, amount, or free."),
+    type: fromShared(updateDiscountCodeArgs, "type", "Updated type: percent, amount, or free."),
+    value: fromShared(updateDiscountCodeArgs, "value", "Updated discount value."),
+    maxUses: fromShared(
+      updateDiscountCodeArgs,
+      "maxUses",
+      "Updated maximum uses, or null for unlimited.",
     ),
-    value: emptyStringAsUndefined(
-      z.number().int().min(0).optional().describe("Updated discount value."),
-    ),
-    maxUses: nullableOptionalIntInput("Updated maximum uses, or null for unlimited.", 1),
-    validFrom: nullableOptionalNumberInput(
+    validFrom: fromShared(
+      updateDiscountCodeArgs,
+      "validFrom",
       "Updated validity start timestamp in epoch ms, or null to clear.",
     ),
-    validUntil: nullableOptionalNumberInput(
+    validUntil: fromShared(
+      updateDiscountCodeArgs,
+      "validUntil",
       "Updated validity end timestamp in epoch ms, or null to clear.",
     ),
-    active: emptyStringAsUndefined(z.boolean().optional().describe("Updated active state.")),
+    active: fromShared(updateDiscountCodeArgs, "active", "Updated active state."),
   }),
   outputSchema: discountCodeOutputSchema,
   fallbackError: "Could not update the discount code.",

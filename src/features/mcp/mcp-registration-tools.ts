@@ -46,7 +46,7 @@ type ParticipantAnswersByFieldId = Record<string, ParticipantAnswerInput>;
 
 type AnswerKeysResolution =
   | { readonly _tag: "ok"; readonly answers: ParticipantAnswersByFieldId }
-  | { readonly _tag: "unknownFieldKeys"; readonly message: string };
+  | { readonly _tag: "invalidFieldKeys"; readonly message: string };
 
 function unknownFieldKeysMessage(
   unknownKeys: readonly string[],
@@ -65,31 +65,60 @@ function unknownFieldKeysMessage(
   return `Unknown Participant Field ${unknown}. Valid keys: ${shown}${more}`;
 }
 
+function ambiguousFieldKeyMessage(
+  keyOrId: string,
+  byKey: ParticipantFieldKeyRef,
+  byId: ParticipantFieldKeyRef,
+): string {
+  return `"${keyOrId}" is the key of one Participant Field and the id of "${byId.key}": answer by "${byKey.id}" for the first or "${byId.key}" for the second`;
+}
+
 function answersByParticipantFieldId(
   answers: ParticipantAnswersByFieldId,
   fields: readonly ParticipantFieldKeyRef[] | null,
 ): AnswerKeysResolution {
   if (fields === null) return { _tag: "ok", answers };
 
-  const fieldIdByKeyOrId = new Map(
-    fields.flatMap((field) => [
-      [field.key, field.id],
-      [field.id, field.id],
-    ]),
-  );
-
+  const fieldsByKey = new Map(fields.map((field) => [field.key, field]));
+  const fieldsById = new Map(fields.map((field) => [field.id, field]));
+  const namesByFieldId = new Map<string, string>();
   const resolved: ParticipantAnswersByFieldId = {};
   const unknownKeys: string[] = [];
+  const errors: string[] = [];
 
   for (const [keyOrId, answer] of Object.entries(answers)) {
-    const fieldId = fieldIdByKeyOrId.get(keyOrId);
+    const byKey = fieldsByKey.get(keyOrId);
+    const byId = fieldsById.get(keyOrId);
 
-    if (fieldId === undefined) unknownKeys.push(keyOrId);
-    else resolved[fieldId] = answer;
+    if (byKey && byId && byKey !== byId) {
+      errors.push(ambiguousFieldKeyMessage(keyOrId, byKey, byId));
+      continue;
+    }
+
+    const field = byKey ?? byId;
+
+    if (!field) {
+      unknownKeys.push(keyOrId);
+      continue;
+    }
+
+    const earlierName = namesByFieldId.get(field.id);
+
+    if (earlierName !== undefined) {
+      errors.push(
+        `Participant Field "${field.key}" is answered twice, as "${earlierName}" and "${keyOrId}"`,
+      );
+      continue;
+    }
+
+    namesByFieldId.set(field.id, keyOrId);
+    resolved[field.id] = answer;
   }
 
-  return unknownKeys.length > 0
-    ? { _tag: "unknownFieldKeys", message: unknownFieldKeysMessage(unknownKeys, fields) }
+  if (unknownKeys.length > 0) errors.push(unknownFieldKeysMessage(unknownKeys, fields));
+
+  return errors.length > 0
+    ? { _tag: "invalidFieldKeys", message: errors.join("; ") }
     : { _tag: "ok", answers: resolved };
 }
 
@@ -335,7 +364,7 @@ const importRegistrationsTool = defineMcpTool({
     for (const [index, row] of rows.entries()) {
       const answers = answersByParticipantFieldId(row.answers ?? {}, fields);
 
-      if (answers._tag === "unknownFieldKeys") {
+      if (answers._tag === "invalidFieldKeys") {
         return mcpToolError(`Row ${index + 1}: ${answers.message}`);
       }
 
@@ -413,7 +442,7 @@ const updateRegistrationTool = defineMcpTool({
             await convex.query(api.mcp.participantFieldKeysForRegistration, { registrationId }),
           );
 
-    if (answersById?._tag === "unknownFieldKeys") return mcpToolError(answersById.message);
+    if (answersById?._tag === "invalidFieldKeys") return mcpToolError(answersById.message);
 
     await convex.mutation(api.registrations.update, {
       registrationId: asId<"registrations">(registrationId),

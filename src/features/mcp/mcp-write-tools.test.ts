@@ -1854,7 +1854,44 @@ describe("MCP write tools", () => {
         });
       }
 
-      return { eventId: event._id, manyFieldsEventId: manyFieldsEvent._id, fieldIds };
+      const collisionEvent = await insertEvent(ctx, {
+        orgId: org._id,
+        slug: "key-collision",
+        status: "open",
+      });
+
+      const collisionFieldDefaults = {
+        eventId: collisionEvent._id,
+        type: "text",
+        required: false,
+        answerCount: 0,
+        optionAnswerCounts: {},
+        optionsRevision: 0,
+        updatedAt: Date.now(),
+      } as const;
+
+      const idField = await ctx.db.insert("participantFields", {
+        ...collisionFieldDefaults,
+        key: "first",
+        label: "First",
+        order: 0,
+      });
+
+      const keyField = await ctx.db.insert("participantFields", {
+        ...collisionFieldDefaults,
+        key: idField,
+        label: "Second",
+        order: 1,
+      });
+
+      return {
+        eventId: event._id,
+        manyFieldsEventId: manyFieldsEvent._id,
+        collisionEventId: collisionEvent._id,
+        collisionIdFieldId: idField,
+        collisionKeyFieldId: keyField,
+        fieldIds,
+      };
     });
 
     const registrationRow = z.object({
@@ -1969,6 +2006,81 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toContain('Unknown Participant Field "shirt_size"');
+
+      const shirtFieldId = seeded.fieldIds["shirt-size"];
+
+      if (!shirtFieldId) throw new Error("Shirt size field missing");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_registration",
+            arguments: {
+              registrationId: registration.id,
+              answers: { "shirt-size": "Small", [shirtFieldId]: "Small" },
+            },
+          }),
+        ),
+      ).toBe(
+        `Participant Field "shirt-size" is answered twice, as "shirt-size" and "${shirtFieldId}"`,
+      );
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "import_registrations",
+            arguments: {
+              eventId: seeded.collisionEventId,
+              rows: [
+                {
+                  attendeeName: "Collision",
+                  attendeeEmail: "collision@example.com",
+                  answers: { [seeded.collisionIdFieldId]: "Which field?" },
+                },
+              ],
+            },
+          }),
+        ),
+      ).toBe(
+        `Row 1: "${seeded.collisionIdFieldId}" is the key of one Participant Field and the id of "first": answer by "${seeded.collisionKeyFieldId}" for the first or "first" for the second`,
+      );
+
+      const checkoutId = await helper.t.run(
+        async (ctx) =>
+          await ctx.db.insert("checkoutSessions", {
+            eventId: seeded.eventId,
+            attendeeName: "Old Checkout",
+            attendeeEmail: "old-checkout@example.com",
+            searchText: "old checkout old-checkout@example.com",
+            fieldValues: {
+              [shirtFieldId]: {
+                labelSnapshot: "shirt-size",
+                typeSnapshot: "select",
+                value: { optionId: "s", label: "Removed small" },
+              },
+            },
+            amountCents: 2_500,
+            status: "pending",
+            detail: { kind: "pending", seatHeld: false, discountReserved: false },
+            submissionKey: "sub-old-checkout",
+            stripeExpiresAt: Math.floor(Date.now() / 1_000) + 1_800,
+            expiresAt: Date.now() + 1_800_000,
+            updatedAt: Date.now(),
+          }),
+      );
+
+      const fetchedCheckout = z
+        .object({ item: z.object({ answers: z.record(z.string(), z.unknown()) }) })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "fetch",
+              arguments: { type: "checkout", id: checkoutId },
+            }),
+          ),
+        );
+
+      expect(fetchedCheckout.item.answers).toEqual({ "shirt-size": "Removed small" });
 
       expect(
         assertIsErrorText(

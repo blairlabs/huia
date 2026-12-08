@@ -289,7 +289,7 @@ export function registrationFromRow(
     eventId: row.eventId,
     attendeeName: row.attendeeName,
     attendeeEmail: row.attendeeEmail,
-    answers: participantAnswersByFieldKey(row.fieldValues, fields),
+    answers: participantAnswersByFieldKey(row.fieldValues, fields, "currentOption"),
     capacityReleasedAt: row.capacityReleasedAt ?? null,
     createdAt: row._creationTime,
     updatedAt: row.updatedAt,

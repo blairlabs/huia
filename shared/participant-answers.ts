@@ -331,9 +331,12 @@ export type ParticipantFieldKeyRef = {
   readonly options: readonly Pick<ParticipantFieldOption, "id" | "label">[];
 };
 
+export type SelectAnswerLabelSource = "currentOption" | "storedAnswer";
+
 function participantAnswerOutputValue(
   value: ParticipantAnswerValue,
   field: ParticipantFieldKeyRef | undefined,
+  selectLabelSource: SelectAnswerLabelSource,
 ): string | boolean | null {
   if (value === null || value === true || value === false) return value;
 
@@ -341,6 +344,8 @@ function participantAnswerOutputValue(
 
   if (isSelectAnswer(value)) {
     if (value.optionId === "") return null;
+
+    if (selectLabelSource === "storedAnswer") return value.label;
 
     return field?.options.find((option) => option.id === value.optionId)?.label ?? value.label;
   }
@@ -351,13 +356,14 @@ function participantAnswerOutputValue(
 export function participantAnswersByFieldKey(
   fieldValues: Readonly<Record<string, { readonly value: ParticipantAnswerValue }>>,
   fields: readonly ParticipantFieldKeyRef[],
+  selectLabelSource: SelectAnswerLabelSource,
 ): ParticipantAnswersByKey {
   const fieldsById = new Map(fields.map((field) => [field.id, field]));
   const answers: ParticipantAnswersByKey = {};
 
   for (const [fieldId, { value }] of Object.entries(fieldValues)) {
     const field = fieldsById.get(fieldId);
-    const output = participantAnswerOutputValue(value, field);
+    const output = participantAnswerOutputValue(value, field, selectLabelSource);
 
     if (output !== null) answers[field?.key ?? fieldId] = output;
   }

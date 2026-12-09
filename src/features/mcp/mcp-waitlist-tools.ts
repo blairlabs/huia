@@ -8,6 +8,7 @@ import {
   mcpToolError,
   mcpToolSuccess,
   type AnyMcpToolDefinition,
+  mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
   importResultOutputSchema,
@@ -29,17 +30,16 @@ const importWaitlistTool = defineMcpTool({
   permission: "waitlist:manage",
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
+    eventId: mcpId(),
     rows: z
       .array(
         z.object({
-          name: z.string().describe("Person's name."),
-          email: z.string().describe("Person's email address."),
+          name: z.string(),
+          email: z.string(),
         }),
       )
       .min(1)
-      .max(WAITLIST_IMPORT_LIMIT)
-      .describe(`Between 1 and ${WAITLIST_IMPORT_LIMIT} Waitlist Entry rows to import.`),
+      .max(WAITLIST_IMPORT_LIMIT),
   }),
   outputSchema: importResultOutputSchema,
   fallbackError: "Could not import waitlist entries.",
@@ -66,9 +66,9 @@ const updateWaitlistEntryTool = defineMcpTool({
   permission: "waitlist:manage",
   annotations: WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    entryId: z.string().min(1).describe("The Waitlist Entry id."),
-    name: fromShared(updateWaitlistEntryArgs, "name", "Updated name."),
-    email: fromShared(updateWaitlistEntryArgs, "email", "Updated email address."),
+    entryId: mcpId(),
+    name: fromShared(updateWaitlistEntryArgs, "name"),
+    email: fromShared(updateWaitlistEntryArgs, "email"),
   }),
   outputSchema: waitlistEntryOutputSchema,
   fallbackError: "Could not update the waitlist entry.",
@@ -97,7 +97,7 @@ const deleteWaitlistEntryTool = defineMcpTool({
   permission: "waitlist:manage",
   annotations: WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    entryId: z.string().min(1).describe("The Waitlist Entry id to delete."),
+    entryId: mcpId(),
   }),
   outputSchema: z.object({
     entryId: z.string(),

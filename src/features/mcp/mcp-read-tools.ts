@@ -33,6 +33,7 @@ import {
   paginatedOutputSchema,
   READ_TOOL_ANNOTATIONS,
   type AnyMcpToolDefinition,
+  mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import { asId } from "@/lib/ids";
 import { EVENT_STATUSES, PUBLIC_EVENT_STATUSES } from "@/shared/event-status";
@@ -85,10 +86,8 @@ function buildFetchTool(caller: McpCallerContext): AnyMcpToolDefinition {
     permission: "org:read",
     annotations: READ_TOOL_ANNOTATIONS,
     inputSchema: z.object({
-      type: typeEnum.describe("Record type to fetch."),
-      id: optionalStringInput(
-        "Record id. Optional for organization; required for all other types.",
-      ),
+      type: typeEnum,
+      id: optionalStringInput(),
     }),
     outputSchema: z.object({
       type: typeEnum,
@@ -177,18 +176,13 @@ function buildListEventsTool(caller: McpCallerContext): AnyMcpToolDefinition {
   return defineMcpTool({
     name: "list_events",
     title: "List events",
-    description:
-      "List Events in the Organisation with cursor pagination and an optional status filter.",
+    description: "List the Organisation's Events, optionally by status.",
     scope: "read",
     permission: "events:read",
     annotations: READ_TOOL_ANNOTATIONS,
     inputSchema: z.object({
-      status: emptyStringAsUndefined(
-        z.enum(statusValues).optional().describe("Optional Event status filter."),
-      ),
-      order: emptyStringAsUndefined(
-        sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
-      ),
+      status: emptyStringAsUndefined(z.enum(statusValues).optional()),
+      order: emptyStringAsUndefined(sortOrderSchema.default("desc")),
       ...mcpPaginationInputFields,
     }),
     outputSchema: paginatedOutputSchema(eventSummaryOutputSchema),
@@ -211,27 +205,16 @@ function buildListEventsTool(caller: McpCallerContext): AnyMcpToolDefinition {
 const listRegistrationsTool = defineMcpTool({
   name: "list_registrations",
   title: "List registrations",
-  description:
-    "List Registrations for an Event with cursor pagination, sorting, and optional Check-in filtering.",
+  description: "List an Event's Registrations, with sorting and a Check-in filter.",
   scope: "read",
   permission: "participants:read",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    sort: emptyStringAsUndefined(
-      participantSortSchema
-        .default("registered")
-        .describe("Sort column: name, email, or registered."),
-    ),
-    order: emptyStringAsUndefined(
-      sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
-    ),
+    eventId: mcpId(),
+    sort: emptyStringAsUndefined(participantSortSchema.default("registered")),
+    order: emptyStringAsUndefined(sortOrderSchema.default("desc")),
     checkIn: emptyStringAsUndefined(
-      checkInFilterSchema
-        .optional()
-        .describe(
-          "Optional Check-in filter (checked-in or not-checked-in). Requires sort=registered.",
-        ),
+      checkInFilterSchema.optional().describe("Requires sort=registered."),
     ),
     ...mcpPaginationInputFields,
   }),
@@ -257,13 +240,13 @@ const searchRegistrationsTool = defineMcpTool({
   name: "search_registrations",
   title: "Search registrations",
   description:
-    "Search Registrations for an Event by Participant name, email, phone number, or select answer with cursor pagination.",
+    "Search an Event's Registrations by Participant name, email, phone number or select answer.",
   scope: "read",
   permission: "participants:read",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    query: z.string().min(1).describe("Search term to match against Participant details."),
+    eventId: mcpId(),
+    query: z.string().min(1),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(registrationOutputSchema),
@@ -286,24 +269,17 @@ const searchRegistrationsTool = defineMcpTool({
 const listWaitlistTool = defineMcpTool({
   name: "list_waitlist",
   title: "List waitlist entries",
-  description:
-    "List or search Waitlist Entries for an Event with cursor pagination. Pass query to search by name or email.",
+  description: "List an Event's Waitlist Entries, or search them by name or email.",
   scope: "read",
   permission: "waitlist:manage",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    query: optionalStringInput("Optional search term to match Waitlist Entry names or emails."),
+    eventId: mcpId(),
+    query: optionalStringInput(),
     sort: emptyStringAsUndefined(
-      waitlistSortSchema
-        .default("joined")
-        .describe("Sort column when query is omitted: name, email, or joined."),
+      waitlistSortSchema.default("joined").describe("Ignored with query."),
     ),
-    order: emptyStringAsUndefined(
-      sortOrderSchema
-        .default("desc")
-        .describe("Sort direction when query is omitted (asc or desc)."),
-    ),
+    order: emptyStringAsUndefined(sortOrderSchema.default("desc").describe("Ignored with query.")),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(waitlistEntryOutputSchema),
@@ -336,24 +312,15 @@ const listWaitlistTool = defineMcpTool({
 const listCheckoutsTool = defineMcpTool({
   name: "list_checkouts",
   title: "List checkouts",
-  description:
-    "List or search paid Checkouts for an Event with cursor pagination. Filter by payment state or disputed, or search by query.",
+  description: "List or search an Event's paid Checkouts. Use filter or query, not both.",
   scope: "read",
   permission: "payments:read",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    query: optionalStringInput("Optional search term to match Participant name or email."),
-    filter: emptyStringAsUndefined(
-      paymentFilterSchema
-        .optional()
-        .describe("Optional Checkout state filter (cannot be combined with query)."),
-    ),
-    order: emptyStringAsUndefined(
-      sortOrderSchema
-        .default("desc")
-        .describe("Sort direction when query is omitted (asc or desc)."),
-    ),
+    eventId: mcpId(),
+    query: optionalStringInput("Participant name or email."),
+    filter: emptyStringAsUndefined(paymentFilterSchema.optional()),
+    order: emptyStringAsUndefined(sortOrderSchema.default("desc").describe("Ignored with query.")),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(checkoutSummaryOutputSchema),
@@ -419,15 +386,13 @@ const listDisputedTicketsTool = defineMcpTool({
   name: "list_disputed_tickets",
   title: "List disputed tickets",
   description:
-    "List disputed Checkouts and their Tickets for an Event with cursor pagination, including whether each Suspended Ticket can now be restored or voided with decide_disputed_ticket.",
+    "List an Event's disputed Checkouts and their Tickets, and whether decide_disputed_ticket can restore or void each Suspended Ticket yet.",
   scope: "read",
   permission: "participants:read",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    order: emptyStringAsUndefined(
-      sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
-    ),
+    eventId: mcpId(),
+    order: emptyStringAsUndefined(sortOrderSchema.default("desc")),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(disputedTicketOutputSchema),
@@ -455,7 +420,7 @@ const getEventRevenueTool = defineMcpTool({
   permission: "payments:read",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
+    eventId: mcpId(),
   }),
   outputSchema: z.object({
     eventId: z.string(),
@@ -486,7 +451,7 @@ const getEventAnalyticsTool = defineMcpTool({
   permission: "analytics:read",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
+    eventId: mcpId(),
   }),
   outputSchema: z.object({
     eventId: z.string(),
@@ -514,15 +479,13 @@ const getEventAnalyticsTool = defineMcpTool({
 const listParticipantFieldsTool = defineMcpTool({
   name: "list_participant_fields",
   title: "List participant fields",
-  description: "List Participant Fields for an Event in display order with cursor pagination.",
+  description: "List an Event's Participant Fields in display order.",
   scope: "read",
   permission: "participants:read",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    includeArchived: emptyStringAsUndefined(
-      z.boolean().default(true).describe("Whether to include archived Participant Fields."),
-    ),
+    eventId: mcpId(),
+    includeArchived: emptyStringAsUndefined(z.boolean().default(true)),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(participantFieldOutputSchema),
@@ -545,15 +508,13 @@ const listParticipantFieldsTool = defineMcpTool({
 const listDiscountCodesTool = defineMcpTool({
   name: "list_discount_codes",
   title: "List discount codes",
-  description: "List Discount Codes for an Event with cursor pagination.",
+  description: "List an Event's Discount Codes.",
   scope: "read",
   permission: "discounts:manage",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    order: emptyStringAsUndefined(
-      sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
-    ),
+    eventId: mcpId(),
+    order: emptyStringAsUndefined(sortOrderSchema.default("desc")),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(discountCodeOutputSchema),
@@ -575,15 +536,13 @@ const listDiscountCodesTool = defineMcpTool({
 const listCampaignsTool = defineMcpTool({
   name: "list_campaigns",
   title: "List campaigns",
-  description: "List Campaigns for an Event with cursor pagination.",
+  description: "List an Event's Campaigns.",
   scope: "read",
   permission: "campaigns:manage",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    order: emptyStringAsUndefined(
-      sortOrderSchema.default("desc").describe("Sort direction (asc or desc)."),
-    ),
+    eventId: mcpId(),
+    order: emptyStringAsUndefined(sortOrderSchema.default("desc")),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(campaignSummaryOutputSchema),
@@ -636,21 +595,17 @@ const searchAuditLogTool = defineMcpTool({
   name: "search_audit_log",
   title: "Search audit log",
   description:
-    "Search and filter the Organisation's audit log with cursor pagination. Filter by text or record id (query), actor user id, action label, Event id, and time range (epoch ms). When an entry has paginatedTargets: true, call list_audit_log_targets with its id to read the affected targets.",
+    "Search the audit log by text or record id, actor user id, action, Event and time range. For an entry with paginatedTargets: true, read its targets with list_audit_log_targets.",
   scope: "read",
   permission: "audit-log:read",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    query: optionalStringInput("Optional search text or record id."),
-    actor: optionalStringInput("Optional actor user id."),
-    action: optionalStringInput("Optional exact action label."),
-    eventId: optionalStringInput("Optional Event id."),
-    from: emptyStringAsUndefined(
-      z.number().optional().describe("Optional inclusive start timestamp in epoch ms."),
-    ),
-    until: emptyStringAsUndefined(
-      z.number().optional().describe("Optional exclusive end timestamp in epoch ms."),
-    ),
+    query: optionalStringInput("Search text or record id."),
+    actor: optionalStringInput("Actor user id."),
+    action: optionalStringInput("Exact action label."),
+    eventId: optionalStringInput(),
+    from: emptyStringAsUndefined(z.number().optional().describe("Inclusive, epoch ms.")),
+    until: emptyStringAsUndefined(z.number().optional().describe("Exclusive, epoch ms.")),
     order: emptyStringAsUndefined(
       sortOrderSchema
         .default("desc")
@@ -698,13 +653,12 @@ const searchAuditLogTool = defineMcpTool({
 const listAuditLogTargetsTool = defineMcpTool({
   name: "list_audit_log_targets",
   title: "List audit log targets",
-  description:
-    "List affected target records for a bulk audit log entry (where search_audit_log returned paginatedTargets: true) with cursor pagination.",
+  description: "List the targets of a bulk audit log entry (one with paginatedTargets: true).",
   scope: "read",
   permission: "audit-log:read",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    entryId: z.string().min(1).describe("The audit log entry id."),
+    entryId: mcpId(),
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(auditLogTargetOutputSchema),

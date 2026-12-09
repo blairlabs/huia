@@ -23,6 +23,7 @@ import {
   participantFieldOptionInputSchema,
   updateParticipantFieldArgs,
 } from "@/shared/participant-fields";
+import { phoneAnswerInputSchema, selectAnswerSchema } from "@/shared/participant-answers";
 import { updateRegistrationArgs } from "@/shared/registrations";
 import { updateWaitlistEntryArgs } from "@/shared/waitlist";
 
@@ -44,6 +45,7 @@ type AllowedDifference =
   | { readonly kind: "not-nullable"; readonly reason: string }
   | { readonly kind: "rejects-empty"; readonly reason: string }
   | { readonly kind: "mcp-only"; readonly mcp: z.ZodType; readonly reason: string }
+  | { readonly kind: "mcp-omission"; readonly mcp: z.ZodType; readonly reason: string }
   | { readonly kind: "not-exposed"; readonly reason: string };
 
 type AllowedDifferences = Readonly<
@@ -203,6 +205,22 @@ const MCP_WRITE_TOOL_SHARED_ARGS = {
     sharedArgs: updateRegistrationArgs,
     allowed: {
       registrationId: ID,
+      answers: {
+        kind: "mcp-omission",
+        mcp: z
+          .record(
+            z.string(),
+            z.union([
+              z.string(),
+              z.boolean(),
+              z.null(),
+              phoneAnswerInputSchema,
+              selectAnswerSchema,
+            ]),
+          )
+          .optional(),
+        reason: "unmatchedLabel is the dashboard CSV import's fallback for an unknown option label",
+      },
       partialAnswers: {
         kind: "not-exposed",
         reason: "update_registration always sends partialAnswers: true",
@@ -279,6 +297,7 @@ const NOT_FROM_SHARED_KINDS = new Set<string>([
   "id",
   "rich-text",
   "mcp-only",
+  "mcp-omission",
   "not-exposed",
   "generated-id",
   "items",
@@ -441,7 +460,11 @@ function exactMcpSchema(comparison: FieldComparison, expected: z.ZodType, kind: 
   const { schema, required } = expectedFieldJsonSchema(expected);
   const name = fieldName(comparison);
 
-  if (comparison.shared !== undefined) {
+  if (kind === "mcp-omission" && comparison.shared === undefined) {
+    return `${name} is listed as ${kind} but ${comparison.sharedArgsName} doesn't have it. List it as mcp-only instead.`;
+  }
+
+  if (kind !== "mcp-omission" && comparison.shared !== undefined) {
     return `${name} is listed as ${kind} but ${comparison.sharedArgsName} has it. Remove the entry and build it with fromShared().`;
   }
 
@@ -472,6 +495,7 @@ function listedDifference(
 
       case "rich-text":
       case "mcp-only":
+      case "mcp-omission":
         return exactMcpSchema(comparison, allowed.mcp, allowed.kind);
 
       case "not-exposed":

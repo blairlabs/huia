@@ -8,6 +8,7 @@ import {
   mcpToolError,
   mcpToolSuccess,
   type AnyMcpToolDefinition,
+  mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
   WRITE_DELETE_ANNOTATIONS,
@@ -26,18 +27,18 @@ const sendCampaignTool = defineMcpTool({
   permission: "campaigns:manage",
   annotations: WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The published Event id."),
-    subject: fromShared(createCampaignArgs, "subject", "Email subject line."),
+    eventId: mcpId(),
+    subject: fromShared(createCampaignArgs, "subject"),
     body: z
       .string()
       .min(1)
       .describe(
-        "Plain-text email body (blank lines separate paragraphs; single newlines create line breaks). Supports template variables like {{ name }} and active Participant Field keys.",
+        "Plain text: blank lines separate paragraphs, single newlines break lines. Supports {{ name }} and active Participant Field keys.",
       ),
     scheduledFor: fromShared(
       createCampaignArgs,
       "scheduledFor",
-      "Optional future Unix epoch ms timestamp to schedule delivery; omit to send immediately.",
+      "Future epoch ms; omit to send now.",
     ),
   }),
   outputSchema: campaignDetailOutputSchema,
@@ -64,7 +65,7 @@ const cancelScheduledCampaignTool = defineMcpTool({
   permission: "campaigns:manage",
   annotations: WRITE_DELETE_ANNOTATIONS,
   inputSchema: z.object({
-    campaignId: z.string().min(1).describe("The scheduled Campaign id to cancel."),
+    campaignId: mcpId(),
   }),
   outputSchema: campaignDetailOutputSchema,
   fallbackError: "Could not cancel the scheduled campaign.",

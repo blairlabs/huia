@@ -12,14 +12,10 @@ import {
   optionalStringInput,
   type AnyMcpToolDefinition,
   type RequiredToolAnnotations,
+  mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import { asId } from "@/lib/ids";
-import {
-  formatImageByteLimit,
-  parseBase64Image,
-  parseHttpsImageUrl,
-  toExactArrayBuffer,
-} from "@/shared/image-bytes";
+import { parseBase64Image, parseHttpsImageUrl, toExactArrayBuffer } from "@/shared/image-bytes";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES, LOGO_MAX_BYTES } from "@/shared/limits";
 
 const IMAGE_SET_ANNOTATIONS: RequiredToolAnnotations = {
@@ -41,18 +37,10 @@ type ParsedImageToolSource =
   | { readonly ok: true; readonly source: { readonly kind: "bytes"; readonly data: ArrayBuffer } }
   | { readonly ok: false; readonly message: string };
 
-function imageSourceInputFields(maxBytes: number) {
-  const limit = formatImageByteLimit(maxBytes);
-
-  return {
-    base64: optionalStringInput(
-      `Base64-encoded WebP, PNG, or JPEG image (raw base64 or data:image/...;base64,... URI, up to ${limit}). Provide either base64 or url, not both.`,
-    ),
-    url: optionalStringInput(
-      `Direct https URL to a WebP, PNG, or JPEG image (up to ${limit}; redirects and private addresses are rejected). Provide either base64 or url, not both.`,
-    ),
-  };
-}
+const imageSourceInputFields = {
+  base64: optionalStringInput("Raw base64 or a data: URI. Use base64 or url, not both."),
+  url: optionalStringInput("Direct https URL. Use base64 or url, not both."),
+};
 
 function parseImageToolSource(input: {
   readonly base64?: string;
@@ -98,8 +86,8 @@ const setEventImageTool = defineMcpTool({
   permission: "events:manage",
   annotations: IMAGE_SET_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    ...imageSourceInputFields(EVENT_IMAGE_MAX_BYTES),
+    eventId: mcpId(),
+    ...imageSourceInputFields,
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not set the event image.",
@@ -132,7 +120,7 @@ const removeEventImageTool = defineMcpTool({
   permission: "events:manage",
   annotations: IMAGE_REMOVE_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
+    eventId: mcpId(),
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not remove the event image.",
@@ -155,7 +143,7 @@ const setOrganizationIconTool = defineMcpTool({
   scope: "manage",
   permission: "org:manage",
   annotations: IMAGE_SET_ANNOTATIONS,
-  inputSchema: z.object(imageSourceInputFields(ICON_MAX_BYTES)),
+  inputSchema: z.object(imageSourceInputFields),
   outputSchema: organizationOutputSchema,
   fallbackError: "Could not set the organisation icon.",
   handler: async ({ base64, url }, { convex }) => {
@@ -203,7 +191,7 @@ const setOrganizationLogoTool = defineMcpTool({
   scope: "manage",
   permission: "org:manage",
   annotations: IMAGE_SET_ANNOTATIONS,
-  inputSchema: z.object(imageSourceInputFields(LOGO_MAX_BYTES)),
+  inputSchema: z.object(imageSourceInputFields),
   outputSchema: organizationOutputSchema,
   fallbackError: "Could not set the organisation logo.",
   handler: async ({ base64, url }, { convex }) => {

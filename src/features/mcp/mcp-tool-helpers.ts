@@ -42,15 +42,9 @@ export function optionalStringInput(description?: string) {
 
 export const mcpPaginationInputFields = {
   limit: emptyStringAsUndefined(
-    z
-      .number()
-      .int()
-      .min(1)
-      .max(TABLE_PAGE_SIZE)
-      .default(MCP_DEFAULT_PAGE_SIZE)
-      .describe(`Maximum number of items to return (1 to ${TABLE_PAGE_SIZE}).`),
+    z.number().int().min(1).max(TABLE_PAGE_SIZE).default(MCP_DEFAULT_PAGE_SIZE),
   ),
-  cursor: optionalStringInput("Pagination cursor returned as nextCursor by a previous call."),
+  cursor: optionalStringInput("nextCursor from the previous page."),
 };
 
 export function paginatedOutputSchema<Item extends z.ZodType>(itemSchema: Item) {
@@ -180,6 +174,52 @@ export function mcpErrorResult(cause: unknown, fallback: string): CallToolResult
   return mcpToolError(userFacingErrorMessage(cause, fallback));
 }
 
+const mcpIdSchemas = new WeakSet<z.core.$ZodType>();
+
+export function markMcpId<Schema extends z.ZodType>(schema: Schema): Schema {
+  mcpIdSchemas.add(schema);
+
+  return schema;
+}
+
+export function mcpId(description?: string) {
+  const id = z.string().min(1);
+
+  return markMcpId(description === undefined ? id : id.describe(description));
+}
+
+const dropMcpJsonSchemaNoise: NonNullable<z.core.JSONSchemaGeneratorParams["override"]> = ({
+  zodSchema,
+  jsonSchema,
+}) => {
+  if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) delete jsonSchema.maximum;
+
+  if (mcpIdSchemas.has(zodSchema)) delete jsonSchema.minLength;
+};
+
+export function mcpEmittedInputSchema<Input, Output>(
+  schema: StandardSchemaWithJSON<Input, Output>,
+): StandardSchemaWithJSON<Input, Output> {
+  const standard = schema["~standard"];
+
+  return {
+    "~standard": {
+      ...standard,
+      jsonSchema: {
+        ...standard.jsonSchema,
+        input(options) {
+          const { $schema: _dialect, ...json } = standard.jsonSchema.input({
+            ...options,
+            libraryOptions: { ...options.libraryOptions, override: dropMcpJsonSchemaNoise },
+          });
+
+          return json;
+        },
+      },
+    },
+  };
+}
+
 export type McpToolExecutionContext = {
   readonly caller: McpCallerContext;
   readonly convex: McpConvexCaller;
@@ -220,20 +260,20 @@ export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWith
     annotations: config.annotations,
     inputSchema: config.inputSchema,
     register(server, ctx) {
-      const inputSchema: StandardSchemaWithJSON = config.inputSchema;
-
       server.registerTool(
         config.name,
         {
           title: config.title,
           description: config.description,
-          inputSchema,
+          inputSchema: mcpEmittedInputSchema<z.input<InputSchema>, z.output<InputSchema>>(
+            config.inputSchema,
+          ),
           outputSchema: config.outputSchema,
           annotations: config.annotations,
         },
-        async (rawArgs) => {
+        async (args) => {
           try {
-            return await config.handler(config.inputSchema.parse(rawArgs), ctx);
+            return await config.handler(args, ctx);
           } catch (cause) {
             return mcpErrorResult(cause, config.fallbackError);
           }

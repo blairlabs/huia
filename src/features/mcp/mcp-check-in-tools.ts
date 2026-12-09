@@ -10,6 +10,8 @@ import {
   optionalStringInput,
   READ_TOOL_ANNOTATIONS,
   type AnyMcpToolDefinition,
+  markMcpId,
+  mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
   WRITE_CREATE_ANNOTATIONS,
@@ -48,12 +50,8 @@ const createCheckInSessionTool = defineMcpTool({
   permission: "events:manage",
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    name: fromShared(
-      createCheckInSessionArgs,
-      "name",
-      "Optional Check-in session name. Defaults to the next numbered session name.",
-    ),
+    eventId: mcpId(),
+    name: fromShared(createCheckInSessionArgs, "name", "Defaults to the next numbered name."),
   }),
   outputSchema: checkInSessionsStateOutputSchema.extend({ sessionId: z.string() }),
   fallbackError: "Could not create the check-in session.",
@@ -84,9 +82,9 @@ const renameCheckInSessionTool = defineMcpTool({
   permission: "events:manage",
   annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    sessionId: fromShared(renameCheckInSessionArgs, "sessionId", "The Check-in session id."),
-    name: fromShared(renameCheckInSessionArgs, "name", "The new Check-in session name."),
+    eventId: mcpId(),
+    sessionId: markMcpId(fromShared(renameCheckInSessionArgs, "sessionId")),
+    name: fromShared(renameCheckInSessionArgs, "name"),
   }),
   outputSchema: checkInSessionsStateOutputSchema.extend({ sessionId: z.string() }),
   fallbackError: "Could not rename the check-in session.",
@@ -113,14 +111,13 @@ const renameCheckInSessionTool = defineMcpTool({
 const reorderCheckInSessionsTool = defineMcpTool({
   name: "reorder_check_in_sessions",
   title: "Reorder check-in sessions",
-  description:
-    "Reorder an Event's Check-in sessions. Pass every current Check-in session id in the desired order.",
+  description: "Reorder an Event's Check-in sessions.",
   scope: "manage",
   permission: "events:manage",
   annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    sessionIds: z.array(z.string().min(1)).min(1).describe("All Check-in session ids in order."),
+    eventId: mcpId(),
+    sessionIds: z.array(mcpId()).min(1).describe("Every Check-in session id, in order."),
   }),
   outputSchema: checkInSessionsStateOutputSchema,
   fallbackError: "Could not reorder check-in sessions.",
@@ -150,8 +147,8 @@ const activateCheckInSessionTool = defineMcpTool({
   permission: "events:manage",
   annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    sessionId: z.string().min(1).describe("The Check-in session id to make active."),
+    eventId: mcpId(),
+    sessionId: mcpId(),
   }),
   outputSchema: checkInSessionsStateOutputSchema,
   fallbackError: "Could not activate the check-in session.",
@@ -176,19 +173,20 @@ const activateCheckInSessionTool = defineMcpTool({
 const deleteCheckInSessionTool = defineMcpTool({
   name: "delete_check_in_session",
   title: "Delete check-in session",
-  description:
-    "Delete a Check-in session and remove its Check-ins from Tickets. An Event must keep at least one live Check-in session. Pass expectedCheckedInCount from fetch(event) to confirm the current Check-in count.",
+  description: "Delete a Check-in session and its Check-ins. An Event must keep at least one.",
   scope: "manage",
   permission: "events:manage",
   annotations: WRITE_DELETE_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    sessionId: z.string().min(1).describe("The Check-in session id to delete."),
+    eventId: mcpId(),
+    sessionId: mcpId(),
     expectedCheckedInCount: z
       .number()
       .int()
       .min(0)
-      .describe("Expected checkedInCount for this Check-in session."),
+      .describe(
+        "This session's checkInSessions[].checkedInCount from fetch(event), not the Event's total checkedInCount.",
+      ),
   }),
   outputSchema: checkInSessionsStateOutputSchema.extend({ sessionId: z.string() }),
   fallbackError: "Could not delete the check-in session.",
@@ -216,13 +214,13 @@ const searchDoorListTool = defineMcpTool({
   name: "search_door_list",
   title: "Search door list",
   description:
-    "Search an Event's Participants for Check-in by name, email, phone number, or select answer (up to 20 matches). Available to both Admins and Helpers.",
+    "Search an Event's Participants for Check-in by name, email, phone number or select answer (up to 20 matches).",
   scope: "read",
   permission: "check-in:read",
   annotations: READ_TOOL_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    query: z.string().min(1).describe("Search term to find Participants at the door."),
+    eventId: mcpId(),
+    query: z.string().min(1),
   }),
   outputSchema: z.object({
     items: z.array(doorListMatchOutputSchema),
@@ -254,17 +252,14 @@ const searchDoorListTool = defineMcpTool({
 const checkInTool = defineMcpTool({
   name: "check_in",
   title: "Check in ticket",
-  description:
-    "Check in a Ticket for the Event's active Check-in session. Available to both Admins and Helpers.",
+  description: "Check in a Ticket for the Event's active Check-in session.",
   scope: "manage",
   permission: "check-in:perform",
   annotations: WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    eventId: z.string().min(1).describe("The Event id."),
-    ticketId: z.string().min(1).describe("The Ticket id from search_door_list or fetch."),
-    expectedSessionId: optionalStringInput(
-      "Optional expected active Check-in session id to guard against a session switch.",
-    ),
+    eventId: mcpId(),
+    ticketId: mcpId("From search_door_list or fetch."),
+    expectedSessionId: optionalStringInput("Fails if the active Check-in session has changed."),
   }),
   outputSchema: z.object({
     ticketId: z.string(),
@@ -292,16 +287,13 @@ const checkInTool = defineMcpTool({
 const undoCheckInTool = defineMcpTool({
   name: "undo_check_in",
   title: "Undo check-in",
-  description:
-    "Undo a Ticket's Check-in for the Event's active Check-in session. Available to both Admins and Helpers.",
+  description: "Undo a Ticket's Check-in for the Event's active Check-in session.",
   scope: "manage",
   permission: "check-in:undo",
   annotations: WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
-    ticketId: z.string().min(1).describe("The Ticket id."),
-    expectedSessionId: optionalStringInput(
-      "Optional expected active Check-in session id to guard against a session switch.",
-    ),
+    ticketId: mcpId(),
+    expectedSessionId: optionalStringInput("Fails if the active Check-in session has changed."),
   }),
   outputSchema: z.object({
     ticketId: z.string(),

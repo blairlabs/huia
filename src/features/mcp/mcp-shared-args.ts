@@ -16,8 +16,9 @@ export const EMPTY_STRING_CLEARS_MESSAGE =
 export function fromShared<
   Fields extends Readonly<Record<string, z.ZodType>>,
   Key extends keyof Fields & string,
->(sharedArgs: z.ZodObject<Fields>, key: Key, description: string): Fields[Key] {
-  const field = sharedArgs.shape[key].describe(description);
+>(sharedArgs: z.ZodObject<Fields>, key: Key, description?: string): Fields[Key] {
+  const shared = sharedArgs.shape[key];
+  const field = description === undefined ? shared.clone() : shared.describe(description);
 
   sharedArgProvenance.set(field, { sharedArgs, key, derivations: [] });
 
@@ -53,7 +54,7 @@ function derivedFrom<Field extends z.ZodType>(
 
   if (!provenance) throw new Error(`Build the field with fromShared() before ${derivation}`);
 
-  const described = field.describe(source.description ?? "");
+  const described = source.description === undefined ? field : field.describe(source.description);
 
   sharedArgProvenance.set(described, {
     ...provenance,

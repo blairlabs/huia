@@ -2751,6 +2751,17 @@ describe("MCP write tools", () => {
         ),
       ).toContain("Pass null to clear this field");
 
+      for (const field of ["termsUrl", "privacyUrl", "refundPolicyUrl"]) {
+        expect(
+          assertIsErrorText(
+            await admin.client.callTool({
+              name: "update_organization",
+              arguments: { [field]: "" },
+            }),
+          ),
+        ).toContain("Pass null to clear this field");
+      }
+
       const orgBefore = await helper.t.run(
         async (ctx) => await ctx.db.query("organizations").first(),
       );

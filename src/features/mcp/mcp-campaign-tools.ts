@@ -15,7 +15,6 @@ import {
   WRITE_DELETE_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
-import { fromShared } from "@/features/mcp/mcp-shared-args";
 import { createCampaignArgs } from "@/shared/campaigns";
 import { plainTextToRichText } from "@/shared/rich-text-plain-text";
 
@@ -29,16 +28,14 @@ const sendCampaignTool = defineMcpTool({
   annotations: WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: mcpId(),
-    subject: fromShared(createCampaignArgs, "subject"),
+    subject: createCampaignArgs.shape.subject,
     body: z
       .string()
       .min(1)
       .describe(
         "Plain text: blank lines separate paragraphs, single newlines break lines. Supports {{ name }} and active Participant Field keys.",
       ),
-    scheduledFor: fromShared(
-      createCampaignArgs,
-      "scheduledFor",
+    scheduledFor: createCampaignArgs.shape.scheduledFor.describe(
       "Future epoch ms; omit to send now.",
     ),
   }),

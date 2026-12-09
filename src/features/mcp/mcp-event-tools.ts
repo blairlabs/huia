@@ -12,18 +12,13 @@ import {
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
+  EMPTY_STRING_CLEARS_MESSAGE,
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   emailsQueuedOutputSchemaDescribed,
 } from "@/features/mcp/mcp-write-tool-helpers";
 import { PLACE_ALTERNATIVES_LIMIT } from "@/shared/limits";
-import {
-  EMPTY_STRING_CLEARS_MESSAGE,
-  fromShared,
-  rejectEmptyString,
-  withoutNull,
-} from "@/features/mcp/mcp-shared-args";
 import {
   eventDateFromInput,
   eventTimeFromInput,
@@ -82,7 +77,7 @@ const createEventTool = defineMcpTool({
   permission: "events:manage",
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
-    name: fromShared(createEventArgs, "name"),
+    name: createEventArgs.shape.name,
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not create the event.",
@@ -104,7 +99,7 @@ const updateEventTool = defineMcpTool({
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     eventId: mcpId(),
-    name: fromShared(updateEventArgs, "name"),
+    name: updateEventArgs.shape.name,
     description: z
       .string()
       .min(1, EMPTY_STRING_CLEARS_MESSAGE)
@@ -113,33 +108,34 @@ const updateEventTool = defineMcpTool({
       .describe(
         "Plain-text Event description (blank lines separate paragraphs). Pass null to clear.",
       ),
-    slug: fromShared(updateEventArgs, "slug", "Unique URL slug."),
+    slug: updateEventArgs.shape.slug.describe("Unique URL slug."),
     startDate: eventDayInput,
     endDate: eventDayInput,
     startTime: eventTimeInput,
     endTime: eventTimeInput,
-    contactEmail: rejectEmptyString(
-      fromShared(updateEventArgs, "contactEmail", "Contact email for Participants."),
-    ),
-    ticketPriceCents: fromShared(updateEventArgs, "ticketPriceCents", "0 = free."),
-    allowMultipleRegistrationsPerEmail: fromShared(
-      updateEventArgs,
-      "allowMultipleRegistrationsPerEmail",
-      "Allow several Registrations per email.",
-    ),
-    allowlistOnly: fromShared(
-      updateEventArgs,
-      "allowlistOnly",
+    contactEmail: updateEventArgs.shape.contactEmail
+      .unwrap()
+      .unwrap()
+      .min(1, EMPTY_STRING_CLEARS_MESSAGE)
+      .nullable()
+      .optional()
+      .describe("Contact email for Participants."),
+    ticketPriceCents: updateEventArgs.shape.ticketPriceCents.describe("0 = free."),
+    allowMultipleRegistrationsPerEmail:
+      updateEventArgs.shape.allowMultipleRegistrationsPerEmail.describe(
+        "Allow several Registrations per email.",
+      ),
+    allowlistOnly: updateEventArgs.shape.allowlistOnly.describe(
       "Public sign-ups must be on the Allowlist.",
     ),
-    capacity: fromShared(updateEventArgs, "capacity", "0 = unlimited."),
-    waitlistConfirmationText: rejectEmptyString(
-      fromShared(
-        updateEventArgs,
-        "waitlistConfirmationText",
-        "Shown after someone joins the Waitlist. null restores the default.",
-      ),
-    ),
+    capacity: updateEventArgs.shape.capacity.describe("0 = unlimited."),
+    waitlistConfirmationText: updateEventArgs.shape.waitlistConfirmationText
+      .unwrap()
+      .unwrap()
+      .min(1, EMPTY_STRING_CLEARS_MESSAGE)
+      .nullable()
+      .optional()
+      .describe("Shown after someone joins the Waitlist. null restores the default."),
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not update the event.",
@@ -215,7 +211,7 @@ const duplicateEventTool = defineMcpTool({
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
     eventId: mcpId(),
-    name: fromShared(duplicateEventArgs, "name", "Name of the new Event."),
+    name: duplicateEventArgs.shape.name.describe("Name of the new Event."),
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not duplicate the event.",
@@ -301,30 +297,22 @@ const setEventLocationTool = defineMcpTool({
   inputSchema: z.object({
     eventId: mcpId(),
     query: placeQuerySchema.optional().describe("Place to look up, e.g. 'Town Hall Wellington'."),
-    location: withoutNull(
-      rejectEmptyString(
-        fromShared(
-          updateEventArgs,
-          "location",
-          "Display name. With query, replaces the match's label but keeps its coordinates.",
-        ),
-        "Use clear: true to remove the Location",
-      ),
-    ),
-    latitude: withoutNull(
-      fromShared(
-        updateEventArgs,
-        "latitude",
-        "-90 to 90. Requires longitude and location; not with query.",
-      ),
-    ),
-    longitude: withoutNull(
-      fromShared(
-        updateEventArgs,
-        "longitude",
-        "-180 to 180. Requires latitude and location; not with query.",
-      ),
-    ),
+    location: updateEventArgs.shape.location
+      .unwrap()
+      .unwrap()
+      .min(1, "Use clear: true to remove the Location")
+      .optional()
+      .describe("Display name. With query, replaces the match's label but keeps its coordinates."),
+    latitude: updateEventArgs.shape.latitude
+      .unwrap()
+      .unwrap()
+      .optional()
+      .describe("-90 to 90. Requires longitude and location; not with query."),
+    longitude: updateEventArgs.shape.longitude
+      .unwrap()
+      .unwrap()
+      .optional()
+      .describe("-180 to 180. Requires latitude and location; not with query."),
     resultIndex: z
       .number()
       .int()

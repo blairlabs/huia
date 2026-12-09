@@ -4,11 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { buildImageMcpTools } from "@/features/mcp/mcp-image-tools";
-import {
-  EMPTY_STRING_CLEARS_MESSAGE,
-  sharedArgProvenance,
-  type SharedArgDerivation,
-} from "@/features/mcp/mcp-shared-args";
+import { EMPTY_STRING_CLEARS_MESSAGE } from "@/features/mcp/mcp-write-tool-helpers";
 import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import { buildWriteMcpTools } from "@/features/mcp/mcp-write-tools";
 import { createCampaignArgs } from "@/shared/campaigns";
@@ -16,10 +12,7 @@ import { createCheckInSessionArgs, renameCheckInSessionArgs } from "@/shared/che
 import { createDiscountCodeArgs, updateDiscountCodeArgs } from "@/shared/discount-codes";
 import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
 import { MAX_EVENT_CAPACITY, PLACE_ALTERNATIVES_LIMIT } from "@/shared/limits";
-import {
-  organizationLinkInputSchema,
-  updateOrganizationSettingsArgs,
-} from "@/shared/organizations";
+import { updateOrganizationSettingsArgs } from "@/shared/organizations";
 import { placeQuerySchema } from "@/shared/place-search";
 import {
   createParticipantFieldArgs,
@@ -89,13 +82,6 @@ const PARTICIPANT_FIELD_OPTION_ITEMS: AllowedDifference = {
       reason: "Convex drops an option with an empty label, which would remove an existing option",
     },
   },
-};
-
-const ORGANIZATION_LINK_ITEMS: AllowedDifference = {
-  kind: "items",
-  sharedArgsName: "organizationLinkInputSchema.in",
-  sharedArgs: organizationLinkInputSchema.in,
-  allowed: {},
 };
 
 const PLAIN_V_ARGS = "plain-v-args";
@@ -318,7 +304,9 @@ const MCP_WRITE_TOOL_SHARED_ARGS = {
         kind: "rich-text",
         mcp: z.string().min(1, EMPTY_STRING_CLEARS_MESSAGE).nullable().optional(),
       },
-      links: ORGANIZATION_LINK_ITEMS,
+      termsUrl: { kind: "rejects-empty", reason: CLEARS_WITH_NULL },
+      privacyUrl: { kind: "rejects-empty", reason: CLEARS_WITH_NULL },
+      refundPolicyUrl: { kind: "rejects-empty", reason: CLEARS_WITH_NULL },
     },
   },
   set_organization_icon: { mutation: api.mcpImages.setOrganizationIcon, exempt: PLAIN_V_ARGS },
@@ -332,17 +320,6 @@ const MCP_WRITE_TOOL_SHARED_ARGS_BY_TOOL = new Map<string, DriftTableEntry>(
 );
 
 const DERIVATION_KINDS = new Set<string>(["mcp-default", "not-nullable", "rejects-empty"]);
-
-const NOT_FROM_SHARED_KINDS = new Set<string>([
-  "id",
-  "rich-text",
-  "format-conversion",
-  "mcp-only",
-  "mcp-omission",
-  "not-exposed",
-  "generated-id",
-  "items",
-]);
 
 const propertyJsonSchemaSchema = z.looseObject({
   type: jsonValueSchema.optional(),
@@ -476,7 +453,7 @@ function fieldName({ tool, field }: FieldComparison) {
 function unlistedDifference(comparison: FieldComparison): string | null {
   const { mcp, shared, sharedArgsName, field } = comparison;
   const name = fieldName(comparison);
-  const fix = `Build it with fromShared(${sharedArgsName}, "${field}", description), or list the difference in MCP_WRITE_TOOL_SHARED_ARGS with its kind.`;
+  const fix = `Use ${sharedArgsName}.shape.${field}, or list the difference in MCP_WRITE_TOOL_SHARED_ARGS with its kind.`;
 
   if (mcp === undefined) {
     return `${name} is in ${sharedArgsName} but the MCP tool doesn't take it. Expose it, or list it as not-exposed with a reason.`;
@@ -508,7 +485,7 @@ function exactMcpSchema(comparison: FieldComparison, expected: z.ZodType, kind: 
   }
 
   if (!replacesSharedField && comparison.shared !== undefined) {
-    return `${name} is listed as ${kind} but ${comparison.sharedArgsName} has it. Remove the entry and build it with fromShared().`;
+    return `${name} is listed as ${kind} but ${comparison.sharedArgsName} has it. Remove the entry and use ${comparison.sharedArgsName}.shape.${comparison.field}.`;
   }
 
   if (canonical(comparison.mcp) !== canonical(schema) || comparison.mcpRequired !== required) {
@@ -609,6 +586,84 @@ function listedDifference(
   return unlistedDifference({ ...comparison, mcp, shared, sharedRequired });
 }
 
+function hasExtraChecks(schema: z.core.$ZodType): boolean {
+  return (schema._zod.def.checks?.length ?? 0) > 0;
+}
+
+function isMinOneCheck(check: z.core.$ZodCheck | undefined): boolean {
+  const def = check?._zod.def;
+
+  return def?.check === "min_length" && "minimum" in def && def.minimum === 1;
+}
+
+function isNonEmptyStringGuard(schema: z.core.$ZodType): boolean {
+  if (!(schema instanceof z.ZodString)) return false;
+
+  const checks = schema.def.checks ?? [];
+
+  return (
+    checks.some((check) => isMinOneCheck(check)) &&
+    checks.every((check) => check._zod.def.check === "overwrite" || isMinOneCheck(check))
+  );
+}
+
+function matchesSharedField(
+  mcpField: z.core.$ZodType,
+  sharedField: z.core.$ZodType,
+  derivations: ReadonlySet<string>,
+): boolean {
+  let mcp = mcpField;
+  let shared = sharedField;
+
+  if (derivations.has("mcp-default")) {
+    if (!(mcp instanceof z.ZodDefault) || hasExtraChecks(mcp)) return false;
+
+    mcp = mcp.unwrap();
+  }
+
+  if (derivations.has("not-nullable") || derivations.has("rejects-empty")) {
+    if (mcp instanceof z.ZodOptional && shared instanceof z.ZodOptional) {
+      if (hasExtraChecks(mcp)) return false;
+
+      mcp = mcp.unwrap();
+      shared = shared.unwrap();
+    }
+
+    if (derivations.has("not-nullable")) {
+      if (!(shared instanceof z.ZodNullable)) return false;
+
+      shared = shared.unwrap();
+    } else if (mcp instanceof z.ZodNullable && shared instanceof z.ZodNullable) {
+      if (hasExtraChecks(mcp)) return false;
+
+      mcp = mcp.unwrap();
+      shared = shared.unwrap();
+    }
+  }
+
+  if (!derivations.has("rejects-empty")) {
+    return mcp._zod.def === shared._zod.def;
+  }
+
+  if (mcp instanceof z.ZodString && shared instanceof z.ZodString) {
+    const sharedChecks = shared.def.checks ?? [];
+    const mcpChecks = mcp.def.checks ?? [];
+
+    return (
+      mcp.format === shared.format &&
+      mcpChecks.length === sharedChecks.length + 1 &&
+      sharedChecks.every((check, index) => mcpChecks[index] === check) &&
+      isMinOneCheck(mcpChecks[sharedChecks.length])
+    );
+  }
+
+  if (mcp instanceof z.ZodPipe && !hasExtraChecks(mcp)) {
+    return mcp.def.out._zod.def === shared._zod.def && isNonEmptyStringGuard(mcp.def.in);
+  }
+
+  return false;
+}
+
 function provenanceProblem(
   tool: string,
   field: string,
@@ -618,50 +673,45 @@ function provenanceProblem(
 ): string | null {
   if (fieldSchema === undefined) return null;
 
-  if (differences.some((difference) => NOT_FROM_SHARED_KINDS.has(difference.kind))) return null;
+  if (differences.some((difference) => !DERIVATION_KINDS.has(difference.kind))) return null;
 
-  const expected = differences.flatMap((difference) =>
-    DERIVATION_KINDS.has(difference.kind) ? [difference.kind] : [],
-  );
+  const expected = differences.map((difference) => difference.kind);
 
-  const provenance = sharedArgProvenance.get(fieldSchema);
-  const derivations: readonly SharedArgDerivation[] = provenance?.derivations ?? [];
+  const sharedField: unknown = entry.sharedArgs.shape[field];
 
   if (
-    provenance?.sharedArgs === entry.sharedArgs &&
-    provenance.key === field &&
-    derivations.join(",") === expected.join(",")
+    sharedField instanceof z.ZodType &&
+    matchesSharedField(fieldSchema, sharedField, new Set(expected))
   ) {
     return null;
   }
 
   const steps = expected.length > 0 ? ` with ${expected.join(" then ")}` : "";
 
-  return `${tool}.${field} isn't built from ${entry.sharedArgsName}.shape.${field}${steps}. Build it with fromShared(${entry.sharedArgsName}, "${field}", description) and the mcp-shared-args helpers for each listed difference.`;
+  return `${tool}.${field} isn't derived from ${entry.sharedArgsName}.shape.${field}${steps}. Use ${entry.sharedArgsName}.shape.${field} directly instead of a hand-written or extra-wrapped schema.`;
 }
 
 function arrayItem(field: z.core.$ZodType | undefined) {
-  const array = field instanceof z.ZodOptional ? field.unwrap() : field;
+  if (field === undefined) return null;
 
-  if (!(array instanceof z.ZodArray) || !(array.element instanceof z.ZodObject)) return null;
+  let current: z.core.$ZodType = field;
 
-  return array.element;
-}
+  if (current instanceof z.ZodOptional) {
+    if (hasExtraChecks(current)) return null;
 
-function itemsProvenanceProblem(
-  name: string,
-  schema: z.core.$ZodType,
-  entry: SharedArgsEntry,
-  key: string,
-  field: string,
-) {
-  const provenance = sharedArgProvenance.get(schema);
+    current = current.unwrap();
+  }
 
-  return provenance?.sharedArgs === entry.sharedArgs &&
-    provenance.key === key &&
-    provenance.derivations.join(",") === "items"
-    ? null
-    : `${name} isn't built with itemsFromShared(${entry.sharedArgsName}, "${field}", itemFields, description). Build the array and its item object only through itemsFromShared, without extra refinements.`;
+  if (
+    !(current instanceof z.ZodArray) ||
+    hasExtraChecks(current) ||
+    !(current.element instanceof z.ZodObject) ||
+    hasExtraChecks(current.element)
+  ) {
+    return null;
+  }
+
+  return current.element;
 }
 
 function withoutItems(schema: PropertyJsonSchema | undefined) {
@@ -708,30 +758,16 @@ function itemProblems(
 
   const item = arrayItem(mcpField);
 
-  if (mcpField === undefined || item === null) {
-    return [`${name} must be a z.array() of z.object() items.`];
+  if (item === null) {
+    return [`${name} must be a plain z.array(z.object(...)) without extra refinements.`];
   }
 
-  const provenanceProblems = [
-    itemsProvenanceProblem(
-      fieldName(comparison),
-      mcpField,
-      entry,
-      comparison.field,
-      comparison.field,
-    ),
-    itemsProvenanceProblem(name, item, entry, `${comparison.field}[]`, comparison.field),
-  ].filter((problem) => problem !== null);
-
-  return [
-    ...provenanceProblems,
-    ...driftProblems(name, objectJsonSchema.parse(mcp.items), item.shape, {
-      mutation: entry.mutation,
-      sharedArgsName: items.sharedArgsName,
-      sharedArgs: items.sharedArgs,
-      allowed: items.allowed,
-    }),
-  ];
+  return driftProblems(name, objectJsonSchema.parse(mcp.items), item.shape, {
+    mutation: entry.mutation,
+    sharedArgsName: items.sharedArgsName,
+    sharedArgs: items.sharedArgs,
+    allowed: items.allowed,
+  });
 }
 
 function driftProblems(
@@ -904,8 +940,8 @@ describe("MCP drift guard", () => {
     );
 
     expect(problems).toEqual([
-      `update_event.capacity drifted from updateEventArgs: MCP {"maximum":9007199254740991,"minimum":0,"type":"integer"} but shared {"maximum":${MAX_EVENT_CAPACITY},"minimum":0,"type":"integer"}. Build it with fromShared(updateEventArgs, "capacity", description), or list the difference in MCP_WRITE_TOOL_SHARED_ARGS with its kind.`,
-      `update_event.capacity isn't built from updateEventArgs.shape.capacity. Build it with fromShared(updateEventArgs, "capacity", description) and the mcp-shared-args helpers for each listed difference.`,
+      `update_event.capacity drifted from updateEventArgs: MCP {"maximum":9007199254740991,"minimum":0,"type":"integer"} but shared {"maximum":${MAX_EVENT_CAPACITY},"minimum":0,"type":"integer"}. Use updateEventArgs.shape.capacity, or list the difference in MCP_WRITE_TOOL_SHARED_ARGS with its kind.`,
+      `update_event.capacity isn't derived from updateEventArgs.shape.capacity. Use updateEventArgs.shape.capacity directly instead of a hand-written or extra-wrapped schema.`,
     ]);
   });
 

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { RequiredToolAnnotations } from "@/features/mcp/mcp-tool-helpers";
 
+export const EMPTY_STRING_CLEARS_MESSAGE =
+  "Pass null to clear this field, or omit it to leave it unchanged";
+
 export const WRITE_CREATE_ANNOTATIONS: RequiredToolAnnotations = {
   readOnlyHint: false,
   destructiveHint: false,

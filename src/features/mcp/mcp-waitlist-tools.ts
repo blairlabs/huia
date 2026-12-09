@@ -17,7 +17,6 @@ import {
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
-import { fromShared } from "@/features/mcp/mcp-shared-args";
 import { updateWaitlistEntryArgs } from "@/shared/waitlist";
 
 const WAITLIST_IMPORT_LIMIT = 100;
@@ -69,8 +68,8 @@ const updateWaitlistEntryTool = defineMcpTool({
   annotations: WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     entryId: mcpId(),
-    name: fromShared(updateWaitlistEntryArgs, "name"),
-    email: fromShared(updateWaitlistEntryArgs, "email"),
+    name: updateWaitlistEntryArgs.shape.name,
+    email: updateWaitlistEntryArgs.shape.email,
   }),
   outputSchema: waitlistEntryOutputSchema.extend(emailsQueuedOutputSchema.shape),
   fallbackError: "Could not update the waitlist entry.",

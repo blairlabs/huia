@@ -7,30 +7,23 @@ import {
   mcpToolSuccess,
   type AnyMcpToolDefinition,
 } from "@/features/mcp/mcp-tool-helpers";
-import { WRITE_DELETE_ANNOTATIONS } from "@/features/mcp/mcp-write-tool-helpers";
 import {
   EMPTY_STRING_CLEARS_MESSAGE,
-  fromShared,
-  itemsFromShared,
-} from "@/features/mcp/mcp-shared-args";
-import { ORGANIZATION_LINK_LIMIT } from "@/shared/limits";
-import {
-  organizationLinkInputSchema,
-  updateOrganizationSettingsArgs,
-} from "@/shared/organizations";
+  WRITE_DELETE_ANNOTATIONS,
+} from "@/features/mcp/mcp-write-tool-helpers";
+import { updateOrganizationSettingsArgs, type PolicyUrlField } from "@/shared/organizations";
 import { plainTextToRichText } from "@/shared/rich-text-plain-text";
 
-const organizationLinkFields = organizationLinkInputSchema.in;
-
-const organizationLinkToolInputFields = {
-  id: fromShared(organizationLinkFields, "id", "Omit to add a new link."),
-  platform: fromShared(organizationLinkFields, "platform"),
-  url: fromShared(
-    organizationLinkFields,
-    "url",
-    "https URL, or an email address for platform email.",
-  ),
-};
+function policyUrlInput(field: PolicyUrlField) {
+  return z
+    .string()
+    .trim()
+    .min(1, EMPTY_STRING_CLEARS_MESSAGE)
+    .pipe(updateOrganizationSettingsArgs.shape[field].unwrap().unwrap())
+    .nullable()
+    .optional()
+    .describe("https URL.");
+}
 
 const updateOrganizationTool = defineMcpTool({
   name: "update_organization",
@@ -41,37 +34,23 @@ const updateOrganizationTool = defineMcpTool({
   permission: "org:manage",
   annotations: WRITE_DELETE_ANNOTATIONS,
   inputSchema: z.object({
-    name: fromShared(updateOrganizationSettingsArgs, "name"),
+    name: updateOrganizationSettingsArgs.shape.name,
     publicDescription: z
       .string()
       .min(1, EMPTY_STRING_CLEARS_MESSAGE)
       .nullable()
       .optional()
       .describe("Plain text; blank lines separate paragraphs."),
-    timeZone: fromShared(
-      updateOrganizationSettingsArgs,
-      "timeZone",
+    timeZone: updateOrganizationSettingsArgs.shape.timeZone.describe(
       "IANA Time zone, e.g. Pacific/Auckland.",
     ),
-    country: fromShared(updateOrganizationSettingsArgs, "country", "ISO 3166-1 alpha-2, e.g. NZ."),
-    accentColor: fromShared(updateOrganizationSettingsArgs, "accentColor"),
-    termsUrl: fromShared(updateOrganizationSettingsArgs, "termsUrl", "Event terms https URL."),
-    privacyUrl: fromShared(
-      updateOrganizationSettingsArgs,
-      "privacyUrl",
-      "Privacy policy https URL.",
-    ),
-    refundPolicyUrl: fromShared(
-      updateOrganizationSettingsArgs,
-      "refundPolicyUrl",
-      "Refund policy https URL.",
-    ),
-    links: itemsFromShared(
-      updateOrganizationSettingsArgs,
-      "links",
-      organizationLinkToolInputFields,
-      "The complete ordered list; replaces the existing links.",
-      ORGANIZATION_LINK_LIMIT,
+    country: updateOrganizationSettingsArgs.shape.country.describe("ISO 3166-1 alpha-2, e.g. NZ."),
+    accentColor: updateOrganizationSettingsArgs.shape.accentColor,
+    termsUrl: policyUrlInput("termsUrl"),
+    privacyUrl: policyUrlInput("privacyUrl"),
+    refundPolicyUrl: policyUrlInput("refundPolicyUrl"),
+    links: updateOrganizationSettingsArgs.shape.links.describe(
+      "Ordered list replacing all links. Omit id to add; url is https, or email for platform email.",
     ),
   }),
   outputSchema: organizationOutputSchema,

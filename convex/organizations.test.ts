@@ -1,6 +1,6 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "vite-plus/test";
-import { api, internal } from "@/convex/_generated/api";
+import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
 import { organizationLinkInputSchema } from "@/shared/organization-links";
@@ -73,54 +73,6 @@ test("an organisation document without a country passes the schema and reads as 
   const org = await t.run((ctx) => ctx.db.query("organizations").first());
   expect(org?.country).toBeUndefined();
   expect((await t.query(api.organizations.getPublicPage, {}))?.org.country).toBe(FALLBACK_COUNTRY);
-});
-
-async function insertLegacyPhoneCountryOrg(t: TestConvexApp) {
-  return await t.run(async (ctx) => {
-    const org = await insertOrganization(ctx);
-    await ctx.db.patch("organizations", org._id, { country: undefined, phoneCountry: "AU" });
-    const { user } = await insertAdmin(ctx, org._id);
-
-    return { orgId: org._id, identity: { subject: user.subject } };
-  });
-}
-
-test("an organisation saved with only phoneCountry reads that as its country", async () => {
-  const t = convexTest(schema, modules);
-  const { identity } = await insertLegacyPhoneCountryOrg(t);
-
-  expect((await t.query(api.organizations.getPublicPage, {}))?.org.country).toBe("AU");
-  expect((await t.withIdentity(identity).query(api.mcp.callerContext, {})).org.country).toBe("AU");
-});
-
-test("saving the country removes the legacy phoneCountry", async () => {
-  const t = convexTest(schema, modules);
-  const { orgId, identity } = await insertLegacyPhoneCountryOrg(t);
-
-  await t.withIdentity(identity).mutation(api.organizations.updateSettings, { country: "US" });
-
-  const org = await t.run((ctx) => ctx.db.get("organizations", orgId));
-  expect(org?.country).toBe("US");
-  expect(org?.phoneCountry).toBeUndefined();
-
-  const { page } = await t.withIdentity(identity).query(api.auditLog.listPage, {
-    filters: { order: "asc" },
-    paginationOpts: { numItems: 20, cursor: null },
-  });
-
-  expect(page[0]?.targets[0]?.changes).toEqual([{ field: "Country", before: "AU", after: "US" }]);
-});
-
-test("backfillCountry copies phoneCountry into country and is safe to run again", async () => {
-  const t = convexTest(schema, modules);
-  const { orgId } = await insertLegacyPhoneCountryOrg(t);
-
-  expect(await t.mutation(internal.organizations.backfillCountry, {})).toBe(1);
-
-  const org = await t.run((ctx) => ctx.db.get("organizations", orgId));
-  expect(org?.country).toBe("AU");
-  expect(org?.phoneCountry).toBeUndefined();
-  expect(await t.mutation(internal.organizations.backfillCountry, {})).toBe(0);
 });
 
 test("updateTimeZone rejects an unknown zone", async () => {

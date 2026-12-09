@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
 
-const MCP_CONTEXT_BUDGET_CHARS = 28_000;
+const MCP_CONTEXT_BUDGET_CHARS = 23_300;
 const MCP_INSTRUCTIONS_MAX_CHARS = 1024;
 
 afterEach(() => {

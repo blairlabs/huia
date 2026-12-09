@@ -226,6 +226,7 @@ const listRegistrationsTool = defineMcpTool({
     if (args.checkIn !== undefined && args.sort !== "registered") {
       return mcpToolError("checkIn requires sort=registered (the default)");
     }
+
     const fields = await convex.query(api.mcp.participantFieldKeysForEvent, {
       eventId: args.eventId,
     });

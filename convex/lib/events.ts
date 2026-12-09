@@ -61,13 +61,6 @@ export function assertOrgOwnership(
   }
 }
 
-export function draftHiddenFromMember(
-  ctx: Pick<MemberContext, "can">,
-  event: Pick<Doc<"events">, "status">,
-): boolean {
-  return event.status === "draft" && !ctx.can("events:read-drafts");
-}
-
 export async function getEventWithMembership(
   ctx: MemberDbCtx,
   eventId: Id<"events">,
@@ -77,7 +70,9 @@ export async function getEventWithMembership(
   if (!event) return null;
   assertOrgOwnership(ctx, event.orgId);
 
-  return draftHiddenFromMember(ctx, event) ? null : event;
+  if (event.status === "draft" && !ctx.can("events:read-drafts")) return null;
+
+  return event;
 }
 
 export async function requireEventWithMembership(

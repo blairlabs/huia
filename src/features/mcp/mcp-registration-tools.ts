@@ -253,7 +253,9 @@ const importRegistrationsTool = defineMcpTool({
           attendeeEmail: z.string(),
           answers: mcpParticipantAnswersSchema
             .optional()
-            .describe("Map of Participant Field id to answer. Select takes an option id or label; phone takes a plain number."),
+            .describe(
+              "Map of Participant Field id to answer. Select takes an option id or label; phone takes a plain number.",
+            ),
         }),
       )
       .min(1)

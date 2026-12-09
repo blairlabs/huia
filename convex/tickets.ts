@@ -1,6 +1,6 @@
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { v, ConvexError } from "convex/values";
-import type { Id } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
@@ -157,11 +157,15 @@ function checkInResponse(outcome: TicketCheckInResult) {
 }
 
 function assertExpectedActiveSession(
-  activeSessionId: string,
+  event: Pick<Doc<"events">, "activeCheckInSessionId" | "checkInSessions">,
   expectedSessionId: string | undefined,
 ): void {
-  if (expectedSessionId !== undefined && expectedSessionId !== activeSessionId) {
-    throw new ConvexError("The active check-in session changed. Try again.");
+  if (expectedSessionId !== undefined && expectedSessionId !== event.activeCheckInSessionId) {
+    const active = getActiveCheckInSession(event);
+
+    throw new ConvexError(
+      `The active Check-in session is now "${active.name}" (id ${active.id}). Try again.`,
+    );
   }
 }
 
@@ -175,7 +179,7 @@ export const checkInWithRollingQr = memberMutation({
   },
   handler: async (ctx, { eventId, payload, expectedSessionId }) => {
     const { ticket, event } = await requireMemberEventForRollingPayload(ctx, eventId, payload);
-    assertExpectedActiveSession(event.activeCheckInSessionId, expectedSessionId);
+    assertExpectedActiveSession(event, expectedSessionId);
     const transition = await checkInTicket(ctx, ticket, event, ctx.membership._id);
 
     return checkInResponse(transition);
@@ -198,7 +202,7 @@ export const checkInByTicketId = memberMutation({
     if (ticket.eventId !== eventId) throw new ConvexError("Ticket is for another event");
 
     const event = await requireEventWithMembership(ctx, ticket.eventId);
-    assertExpectedActiveSession(event.activeCheckInSessionId, expectedSessionId);
+    assertExpectedActiveSession(event, expectedSessionId);
     const transition = await checkInTicket(ctx, ticket, event, ctx.membership._id);
 
     return checkInResponse(transition);
@@ -214,7 +218,9 @@ export const undoCheckIn = memberMutation({
 
     if (!ticket) throw new ConvexError("Ticket not found");
     const event = await requireEventWithMembership(ctx, ticket.eventId);
-    assertExpectedActiveSession(event.activeCheckInSessionId, expectedSessionId);
-    await undoTicketCheckIn(ctx, ticket, event);
+    assertExpectedActiveSession(event, expectedSessionId);
+    const outcome = await undoTicketCheckIn(ctx, ticket, event);
+
+    return { undone: outcome.kind === "undone" };
   },
 });

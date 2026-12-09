@@ -830,7 +830,7 @@ describe("MCP write tools", () => {
             arguments: { eventId: created.id, from: "draft", status: "open" },
           }),
         ),
-      ).toContain("status has changed");
+      ).toBe("This event's status is now waitlist, not draft. Check it and try again.");
 
       expect(
         assertIsErrorText(
@@ -2436,9 +2436,11 @@ describe("MCP write tools", () => {
             },
           }),
         ),
-      ).toContain("active check-in session changed");
+      ).toBe(
+        `The active Check-in session is now "Session 1" (id ${seeded.activeSessionId}). Try again.`,
+      );
 
-      const undone = z.object({ ticketId: z.string(), undone: z.literal(true) }).parse(
+      const undone = z.object({ ticketId: z.string(), undone: z.boolean() }).parse(
         assertStructuredAndJsonText(
           await helperManage.client.callTool({
             name: "undo_check_in",
@@ -2651,6 +2653,63 @@ describe("MCP write tools", () => {
       await admin.close();
       await helperRead.close();
       await helperManage.close();
+    }
+  });
+
+  it("undo_check_in returns true when removing a Check-in and false on a repeat undo", async () => {
+    const helper = await createMcpTestHelper();
+    const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
+
+    const seeded = await helper.t.run(async (ctx) => {
+      const org = await ctx.db.query("organizations").first();
+
+      if (!org) throw new Error("Organisation missing");
+
+      const openEvent = await insertEvent(ctx, {
+        orgId: org._id,
+        slug: "double-undo",
+        status: "open",
+      });
+
+      const participant = await insertRegistration(ctx, {
+        event: openEvent,
+        name: "Ada Lovelace",
+        email: "ada@example.com",
+      });
+
+      return { eventId: openEvent._id, ticketId: participant.ticket._id };
+    });
+
+    try {
+      await admin.client.callTool({
+        name: "check_in",
+        arguments: { eventId: seeded.eventId, ticketId: seeded.ticketId },
+      });
+
+      const undoSchema = z.object({ ticketId: z.string(), undone: z.boolean() });
+
+      const firstUndo = undoSchema.parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "undo_check_in",
+            arguments: { ticketId: seeded.ticketId },
+          }),
+        ),
+      );
+
+      const secondUndo = undoSchema.parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "undo_check_in",
+            arguments: { ticketId: seeded.ticketId },
+          }),
+        ),
+      );
+
+      expect(firstUndo.undone).toBe(true);
+      expect(secondUndo.undone).toBe(false);
+    } finally {
+      await admin.close();
     }
   });
 });

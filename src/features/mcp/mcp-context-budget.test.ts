@@ -46,12 +46,14 @@ describe("MCP context budget", () => {
     ).toBeLessThanOrEqual(MCP_CONTEXT_BUDGET_CHARS);
   });
 
-  it("emits input schemas without the dialect, the safe-integer bound or minLength on ids", async () => {
+  it("emits input and output schemas without the dialect, the safe-integer bound or minLength on ids", async () => {
     const { tools } = await listAdminTools();
     const emitted = JSON.stringify(tools.map((tool) => tool.inputSchema));
+    const emittedOutput = JSON.stringify(tools.map((tool) => tool.outputSchema));
     const updateEvent = tools.find((tool) => tool.name === "update_event")?.inputSchema;
 
     expect(emitted).not.toContain("$schema");
+    expect(emittedOutput).not.toContain("$schema");
     expect(emitted).not.toContain(String(Number.MAX_SAFE_INTEGER));
     expect(updateEvent?.properties?.eventId).toEqual({ type: "string" });
     expect(updateEvent?.properties?.name).toEqual({ type: "string", minLength: 1 });

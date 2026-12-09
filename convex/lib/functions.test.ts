@@ -96,7 +96,7 @@ test("memberQuery, memberMutation, zMemberMutation and memberAction enforce decl
   ).resolves.toMatchObject({ alreadyCheckedIn: false });
   await expect(
     asHelper.mutation(api.tickets.undoCheckIn, { ticketId: ticket._id }),
-  ).resolves.toBeNull();
+  ).resolves.toEqual({ undone: true });
 
   await expect(asHelper.query(api.memberships.listPeople, {})).rejects.toThrow(
     "You do not have permission to perform this action",

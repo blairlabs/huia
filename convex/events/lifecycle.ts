@@ -28,7 +28,9 @@ export const setStatus = memberMutation({
     assertEventLifecycle(event);
 
     if (event.status !== from) {
-      throw new ConvexError("This event's status has changed. Check its new status and try again.");
+      throw new ConvexError(
+        `This event's status is now ${event.status}, not ${from}. Check it and try again.`,
+      );
     }
 
     const transition = eventStatusTransition(event.status, status);

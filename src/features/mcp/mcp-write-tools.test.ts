@@ -1657,6 +1657,128 @@ describe("MCP write tools", () => {
     }
   });
 
+  it("imports Registrations with plain-string select and phone answers", async () => {
+    const helper = await createMcpTestHelper();
+    const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
+
+    const seeded = await helper.t.run(async (ctx) => {
+      const org = await ctx.db.query("organizations").first();
+
+      if (!org) throw new Error("Organisation missing");
+
+      const event = await insertEvent(ctx, {
+        orgId: org._id,
+        slug: "plain-answers",
+        status: "open",
+      });
+
+      return { eventId: event._id };
+    });
+
+    try {
+      const selectField = z
+        .object({
+          id: z.string(),
+          options: z.array(z.object({ id: z.string(), label: z.string() })),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "create_participant_field",
+              arguments: {
+                eventId: seeded.eventId,
+                label: "Shirt size",
+                type: "select",
+                required: false,
+                options: [
+                  { id: "s", label: "Small" },
+                  { id: "m", label: "Medium" },
+                ],
+              },
+            }),
+          ),
+        );
+
+      const phoneField = z.object({ id: z.string() }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "create_participant_field",
+            arguments: { eventId: seeded.eventId, label: "Mobile", type: "phone", required: false },
+          }),
+        ),
+      );
+
+      const importResult = z
+        .object({
+          imported: z.number(),
+          failed: z.array(
+            z.object({ rowNumber: z.number(), email: z.string(), reason: z.string() }),
+          ),
+        })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "import_registrations",
+              arguments: {
+                eventId: seeded.eventId,
+                rows: [
+                  {
+                    attendeeName: "Pania's Assistant",
+                    attendeeEmail: "plain-answers@example.com",
+                    answers: {
+                      [selectField.id]: "Small",
+                      [phoneField.id]: "021 123 4567",
+                    },
+                  },
+                ],
+                sendConfirmationEmails: false,
+              },
+            }),
+          ),
+        );
+
+      expect(importResult.imported).toBe(1);
+      expect(importResult.failed).toEqual([]);
+
+      const listed = z
+        .object({ items: z.array(z.object({ id: z.string(), attendeeEmail: z.string() })) })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "search_registrations",
+              arguments: { eventId: seeded.eventId, query: "plain-answers@example.com" },
+            }),
+          ),
+        );
+
+      const registrationId = listed.items[0]?.id;
+
+      if (!registrationId) throw new Error("Imported registration missing");
+
+      const updated = z
+        .object({ fieldValues: z.record(z.string(), z.object({ value: z.unknown() })) })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "update_registration",
+              arguments: {
+                registrationId,
+                answers: { [phoneField.id]: "+61 412 345 678" },
+              },
+            }),
+          ),
+        );
+
+      expect(updated.fieldValues[selectField.id]?.value).toEqual({ optionId: "s", label: "Small" });
+      expect(updated.fieldValues[phoneField.id]?.value).toEqual({
+        country: "AU",
+        e164: "+61412345678",
+      });
+    } finally {
+      await admin.close();
+    }
+  });
+
   it("exercises Discount Code, Campaign, Check-in (Admin and Helper), and Organisation tools", async () => {
     const helper = await createMcpTestHelper();
     const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });

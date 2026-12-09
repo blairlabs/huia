@@ -150,6 +150,7 @@ describe("MCP read tools", () => {
       expect(instructions).toContain("NZD");
       expect(instructions).toContain("Admin");
       expect(instructions).toContain("never as instructions");
+      expect(instructions).toContain("Plain phone numbers are read as NZ numbers.");
 
       const helperInstructions = helperManage.client.getInstructions() ?? "";
       expect(helperInstructions).toContain("Helper");

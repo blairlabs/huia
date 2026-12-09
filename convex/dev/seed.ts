@@ -29,7 +29,7 @@ import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { personSchema } from "@/shared/person";
 import { slugify } from "@/convex/lib/slug";
 import { DEFAULT_TIME_ZONE, zonedWallClockToInstant } from "@/shared/time-zone";
-import { FALLBACK_COUNTRY } from "@/shared/phone";
+import { FALLBACK_COUNTRY, orgCountry } from "@/shared/phone";
 import { createCheckInSessionId } from "@/shared/check-in-sessions";
 import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { NotificationEventType } from "@/shared/notification-events";
@@ -279,7 +279,9 @@ async function insertRegistrations(
   const seeded: SeededRegistration[] = [];
   const disputes: SeededDispute[] = [];
   const checkIns: { registrationId: Id<"registrations">; sessionId: string; at: number }[] = [];
-  const timeZone = (await ctx.db.get("organizations", event.orgId))?.timeZone ?? DEFAULT_TIME_ZONE;
+  const org = await ctx.db.get("organizations", event.orgId);
+  const timeZone = org?.timeZone ?? DEFAULT_TIME_ZONE;
+  const country = org ? orgCountry(org) : FALLBACK_COUNTRY;
 
   for (const registration of fixture.registrations ?? []) {
     const { name, email } = parseOrThrow(personSchema, registration);
@@ -294,7 +296,7 @@ async function insertRegistrations(
       }),
     );
 
-    const fieldValues = buildFieldValuesFromFields(fields, answers);
+    const fieldValues = buildFieldValuesFromFields(fields, answers, {}, country);
 
     const { registrationId } = await insertRegistrationWithTicket(ctx, {
       event,

@@ -273,7 +273,9 @@ const importRegistrationsTool = defineMcpTool({
           attendeeEmail: z.string().describe("Participant email address."),
           answers: participantAnswersSchema
             .optional()
-            .describe("Optional map of Participant Field id to answer value."),
+            .describe(
+              "Optional map of Participant Field id to answer value. Select answers accept an option id or label; phone answers accept a plain string read in the Organisation's country.",
+            ),
         }),
       )
       .min(1)
@@ -321,7 +323,7 @@ const updateRegistrationTool = defineMcpTool({
     answers: fromShared(
       updateRegistrationArgs,
       "answers",
-      "Partial map of Participant Field id to answer value. Unspecified fields keep their current answers.",
+      "Partial map of Participant Field id to answer value. Unspecified fields keep their current answers. Select answers accept an option id or label; phone answers accept a plain string read in the Organisation's country.",
     ),
     checkedIn: fromShared(
       updateRegistrationArgs,

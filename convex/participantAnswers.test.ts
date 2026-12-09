@@ -1197,39 +1197,47 @@ test("a phone answer stores E.164 with the chosen country and rejects numbers th
     attendeeEmail: "ana@example.com",
   };
 
-  await expect(
-    registerVerified(t, { ...base, answers: { [phoneId]: "021 123 4567" } }),
-  ).rejects.toThrow("Mobile must be a phone number");
+  const local = await registerVerified(t, { ...base, answers: { [phoneId]: "021 123 4567" } });
 
   await expect(
     registerVerified(t, { ...base, answers: { [phoneId]: { country: "NZ", text: "021 123 45" } } }),
   ).rejects.toThrow("Mobile must be a valid New Zealand phone number");
 
-  const result = await registerVerified(t, {
+  const international = await registerVerified(t, {
     ...base,
-    answers: { [phoneId]: { country: "NZ", text: "021 123 4567" } },
+    attendeeEmail: "bea@example.com",
+    answers: { [phoneId]: "+61 412 345 678" },
   });
 
-  const stored = await t.run(
-    async (ctx) => await ctx.db.get("registrations", result.registrationId),
+  const storedLocal = await t.run(
+    async (ctx) => await ctx.db.get("registrations", local.registrationId),
   );
 
-  expect(stored?.fieldValues[phoneId]?.value).toEqual({ country: "NZ", e164: "+64211234567" });
-  expect(stored?.searchText).toContain("021 123 4567");
+  expect(storedLocal?.fieldValues[phoneId]?.value).toEqual({ country: "NZ", e164: "+64211234567" });
+  expect(storedLocal?.searchText).toContain("021 123 4567");
+
+  const storedInternational = await t.run(
+    async (ctx) => await ctx.db.get("registrations", international.registrationId),
+  );
+
+  expect(storedInternational?.fieldValues[phoneId]?.value).toEqual({
+    country: "AU",
+    e164: "+61412345678",
+  });
 
   const found = await asAdmin.query(api.registrations.searchForEvent, {
     eventId: event._id,
     term: "021 123 4567",
   });
 
-  expect(found.map((registration) => registration._id)).toContain(result.registrationId);
+  expect(found.map((registration) => registration._id)).toContain(local.registrationId);
 
   const nationalDigits = await asAdmin.query(api.registrations.searchForEvent, {
     eventId: event._id,
     term: "0211234567",
   });
 
-  expect(nationalDigits.map((registration) => registration._id)).toContain(result.registrationId);
+  expect(nationalDigits.map((registration) => registration._id)).toContain(local.registrationId);
 });
 
 test("a phone answer imported from a CSV is parsed in the importing country and bad rows are reported", async () => {
@@ -1277,6 +1285,281 @@ test("a phone answer imported from a CSV is parsed in the importing country and 
   );
 
   expect(stored?.fieldValues[phoneId]?.value).toEqual({ country: "NZ", e164: "+64211234567" });
+});
+
+test("a plain string answer resolves a select field's option by id then label", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  const selectId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Shirt size",
+    type: "select",
+    required: false,
+    options: [
+      { id: "s", label: "Small" },
+      { id: "m", label: "Medium" },
+      { id: "l", label: "Large" },
+    ],
+  });
+
+  const result = await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    sendConfirmationEmails: false,
+    rows: [
+      {
+        rowNumber: 2,
+        attendeeName: "Ana Ngata",
+        attendeeEmail: "by-id@example.com",
+        answers: { [selectId]: "s" },
+      },
+      {
+        rowNumber: 3,
+        attendeeName: "Bea Ngata",
+        attendeeEmail: "by-label@example.com",
+        answers: { [selectId]: "Small" },
+      },
+      {
+        rowNumber: 4,
+        attendeeName: "Cora Ngata",
+        attendeeEmail: "by-case-insensitive-label@example.com",
+        answers: { [selectId]: "  small " },
+      },
+      {
+        rowNumber: 5,
+        attendeeName: "Dea Ngata",
+        attendeeEmail: "by-object@example.com",
+        answers: { [selectId]: { optionId: "s", label: "Small" } },
+      },
+      {
+        rowNumber: 6,
+        attendeeName: "Eli Ngata",
+        attendeeEmail: "unknown-label@example.com",
+        answers: { [selectId]: "Extra small" },
+      },
+    ],
+  });
+
+  expect(result.imported).toBe(4);
+  expect(result.failed).toEqual([
+    {
+      rowNumber: 6,
+      email: "unknown-label@example.com",
+      reason: "Shirt size must be one of its options: Small, Medium, Large",
+    },
+  ]);
+
+  const storedAnswer = async (email: string) => {
+    const registration = await t.run(
+      async (ctx) =>
+        await ctx.db
+          .query("registrations")
+          .withIndex("by_event_and_email", (q) =>
+            q.eq("eventId", event._id).eq("attendeeEmail", email),
+          )
+          .unique(),
+    );
+
+    return registration?.fieldValues[selectId]?.value;
+  };
+
+  expect(await storedAnswer("by-id@example.com")).toEqual({ optionId: "s", label: "Small" });
+  expect(await storedAnswer("by-label@example.com")).toEqual({ optionId: "s", label: "Small" });
+  expect(await storedAnswer("by-case-insensitive-label@example.com")).toEqual({
+    optionId: "s",
+    label: "Small",
+  });
+  expect(await storedAnswer("by-object@example.com")).toEqual({ optionId: "s", label: "Small" });
+});
+
+test("an import row missing two required answers names both in one reason", async () => {
+  const { event, asAdmin } = await setUpEventWithFields();
+
+  await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Shirt size",
+    type: "select",
+    required: true,
+    options: [
+      { id: "s", label: "Small" },
+      { id: "m", label: "Medium" },
+      { id: "l", label: "Large" },
+    ],
+  });
+
+  const preferredNameId = await asAdmin.mutation(api.participantFields.create, {
+    eventId: event._id,
+    label: "Preferred name",
+    type: "text",
+    required: true,
+  });
+
+  const result = await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    sendConfirmationEmails: false,
+    rows: [
+      {
+        rowNumber: 2,
+        attendeeName: "Ana Ngata",
+        attendeeEmail: "missing-both@example.com",
+        answers: {},
+      },
+      {
+        rowNumber: 3,
+        attendeeName: "Bea Ngata",
+        attendeeEmail: "missing-one@example.com",
+        answers: { [preferredNameId]: "Bea" },
+      },
+    ],
+  });
+
+  expect(result.imported).toBe(0);
+  expect(result.failed).toEqual([
+    {
+      rowNumber: 2,
+      email: "missing-both@example.com",
+      reason: "Shirt size is required; Preferred name is required",
+    },
+    {
+      rowNumber: 3,
+      email: "missing-one@example.com",
+      reason: "Shirt size is required",
+    },
+  ]);
+});
+
+test("a row with unknown or archived field ids names each one and still reports its other answer errors", async () => {
+  const { t, event, asAdmin, registration, selectId } = await setUpEventWithFields();
+
+  const insertArchivedField = async (key: string, label: string) =>
+    await t.run(
+      async (ctx) =>
+        await ctx.db.insert("participantFields", {
+          eventId: event._id,
+          key,
+          label,
+          type: "text",
+          filledBy: "participant",
+          required: false,
+          order: 1,
+          answerCount: 0,
+          optionAnswerCounts: {},
+          optionsRevision: 0,
+          archivedAt: Date.now(),
+          updatedAt: Date.now(),
+        }),
+    );
+
+  const archivedId = await insertArchivedField("legacy", "Legacy");
+  const secondArchivedId = await insertArchivedField("old-notes", "Old notes");
+
+  const byId = await asAdmin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [
+      {
+        rowNumber: 2,
+        registrationId: registration._id,
+        answers: {
+          "unknown-field-a": "note",
+          "unknown-field-b": "note",
+          [selectId]: "Extra large",
+        },
+      },
+    ],
+  });
+
+  expect(byId.imported).toBe(0);
+  expect(byId.failed).toEqual([
+    {
+      rowNumber: 2,
+      email: "",
+      reason:
+        "Field not found: unknown-field-a; Field not found: unknown-field-b; Shirt must be one of its options: S, M, L",
+    },
+  ]);
+
+  const byEmail = await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    sendConfirmationEmails: false,
+    rows: [
+      {
+        rowNumber: 3,
+        attendeeName: "Ana Ngata",
+        attendeeEmail: "mixed@example.com",
+        answers: {
+          [archivedId]: "note",
+          [secondArchivedId]: "note",
+          "unknown-field-a": "note",
+          "unknown-field-b": "note",
+          [selectId]: "Extra large",
+        },
+      },
+    ],
+  });
+
+  expect(byEmail.imported).toBe(0);
+  expect(byEmail.failed).toEqual([
+    {
+      rowNumber: 3,
+      email: "mixed@example.com",
+      reason: [
+        ...[archivedId, secondArchivedId, "unknown-field-a", "unknown-field-b"]
+          .toSorted()
+          .map((fieldId) =>
+            fieldId.startsWith("unknown-field")
+              ? `Field not found: ${fieldId}`
+              : `Cannot import an answer for an archived field: ${fieldId}`,
+          ),
+        "Shirt must be one of its options: S, M, L",
+      ].join("; "),
+    },
+  ]);
+});
+
+test("an import row with an answer error also reports answers that exceed the total budget", async () => {
+  const { t, event, registration, asAdmin, textId, selectId } = await setUpEventWithFields();
+  const fieldIds = [textId, ...(await addTextareaFields(t, event._id, ["Notes", "Access"]))];
+  const expectedReason = `Shirt must be one of its options: S, M, L; ${PARTICIPANT_ANSWERS_TOTAL_MESSAGE}`;
+
+  const byEmail = await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    sendConfirmationEmails: false,
+    rows: [
+      {
+        rowNumber: 2,
+        attendeeName: "Ana Ngata",
+        attendeeEmail: "over-budget@example.com",
+        answers: { ...answersNear(fieldIds, LAST_AT_BUDGET + 1), [selectId]: "Extra large" },
+      },
+    ],
+  });
+
+  expect(byEmail.failed).toEqual([
+    { rowNumber: 2, email: "over-budget@example.com", reason: expectedReason },
+  ]);
+
+  await asAdmin.mutation(api.registrations.update, {
+    registrationId: registration._id,
+    attendeeName: registration.attendeeName,
+    attendeeEmail: registration.attendeeEmail,
+    checkedIn: false,
+    answers: {
+      [fieldIds[0]]: "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+      [fieldIds[1]]: "B".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+    },
+  });
+
+  const byId = await asAdmin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [
+      {
+        rowNumber: 3,
+        registrationId: registration._id,
+        answers: { [fieldIds[2]]: "C".repeat(LAST_AT_BUDGET + 1), [selectId]: "Extra large" },
+      },
+    ],
+  });
+
+  expect(byId.failed).toEqual([{ rowNumber: 3, email: "", reason: expectedReason }]);
 });
 
 test("a phone answer with an extension is refused rather than stored without it", async () => {

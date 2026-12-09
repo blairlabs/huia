@@ -11,6 +11,7 @@ import {
   isPhoneAnswer,
   isPhoneAnswerInput,
   phoneAnswerError,
+  phoneAnswerInputFromString,
   phoneAnswerText,
   storedPhoneAnswer,
 } from "@/shared/phone";
@@ -77,6 +78,47 @@ export function selectAnswerLabel(
   return options?.find((option) => option.id === value.optionId)?.label ?? value.label;
 }
 
+function selectAnswerFromString(
+  field: Pick<AnswerFieldForValidation, "options">,
+  raw: string,
+): SelectAnswer | null {
+  const text = raw.trim();
+  const options = activeParticipantFieldOptions(field.options);
+
+  const byId = options.find((option) => option.id === text);
+
+  if (byId) return { optionId: byId.id, label: byId.label };
+
+  const byLabel = options.find((option) => optionLabelKey(option.label) === optionLabelKey(text));
+
+  return byLabel ? { optionId: byLabel.id, label: byLabel.label } : null;
+}
+
+export function resolveAnswerString(
+  field: Pick<AnswerFieldForValidation, "type" | "options">,
+  raw: AnyParticipantAnswer,
+  country: string,
+): AnyParticipantAnswer {
+  if (
+    raw === undefined ||
+    raw === null ||
+    raw === true ||
+    raw === false ||
+    isPhoneAnswer(raw) ||
+    isPhoneAnswerInput(raw) ||
+    isSelectAnswer(raw) ||
+    isSelectLabelInput(raw)
+  ) {
+    return raw;
+  }
+
+  if (field.type === "select") return selectAnswerFromString(field, raw) ?? raw;
+
+  if (field.type === "phone") return phoneAnswerInputFromString(raw, country);
+
+  return raw;
+}
+
 export const participantAnswersSchema = z.record(z.string(), participantAnswerInputSchema);
 
 export type AnswerFieldForValidation = Pick<
@@ -114,6 +156,8 @@ export function isAnswerEmpty(raw: AnyParticipantAnswer, fieldType: ParticipantF
   return raw.trim() === "";
 }
 
+const MAX_OPTION_LABELS_IN_ERROR = 10;
+
 function answerTypeError(
   field: AnswerFieldForValidation,
   raw: AnyParticipantAnswer,
@@ -145,7 +189,15 @@ function answerTypeError(
       return `"${raw.unmatchedLabel}" is not one of the ${field.label} options`;
     }
 
-    if (!isSelectAnswer(raw)) return `${field.label} must be one of its options`;
+    if (!isSelectAnswer(raw)) {
+      const labels = activeParticipantFieldOptions(field.options).map((option) => option.label);
+
+      if (labels.length === 0) return `${field.label} must be one of its options`;
+
+      const shown = labels.slice(0, MAX_OPTION_LABELS_IN_ERROR).join(", ");
+
+      return `${field.label} must be one of its options: ${shown}${labels.length > MAX_OPTION_LABELS_IN_ERROR ? ", …" : ""}`;
+    }
 
     if (raw.label.length > PARTICIPANT_ANSWER_MAX_CHARS) {
       return `${field.label} must be ${PARTICIPANT_ANSWER_MAX_CHARS} characters or fewer`;

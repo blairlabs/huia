@@ -2,6 +2,7 @@ import type { PaginationOptions, PaginationResult } from "convex/server";
 import { auditActor } from "@/convex/lib/auditLog";
 import { isEventFull, spotsRemaining } from "@/shared/seats";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
+import { orgCountry } from "@/shared/phone";
 import { v, ConvexError } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
@@ -87,9 +88,9 @@ import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import {
   assertEmailAvailableForEvent,
   assertFieldValuesWithinTotal,
-  buildFieldValuesFromFields,
   findConflictingRegistration,
   confirmRegistration,
+  importRowFieldValues,
   insertRegistrationWithTicket,
   ticketForRegistration,
   validateAndBuildFieldValues,
@@ -114,6 +115,10 @@ const EXPORT_PAGE_LIMIT = 500;
 const CHECK_IN_SEARCH_LIMIT = 20;
 const FILTERED_PAGE_MAX_ROWS_READ = 2_000;
 
+function fieldNotFoundMessage(fieldId: string): string {
+  return `Field not found: ${fieldId}`;
+}
+
 export const completeRegistration = zInternalMutation({
   args: z.object({
     eventSlug: z.string(),
@@ -125,7 +130,7 @@ export const completeRegistration = zInternalMutation({
     allowlistRevision: z.number().nullable(),
   }),
   handler: async (ctx, { allowlistRevision, ...args }) => {
-    const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
+    const { event, org } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
     if (!isOpenStatus(event.status)) {
       throw new ConvexError("Registration is closed for this event");
@@ -158,7 +163,12 @@ export const completeRegistration = zInternalMutation({
 
     if (gate) return gate;
 
-    const fieldValues = await validateAndBuildFieldValues(ctx, event, args.answers);
+    const fieldValues = await validateAndBuildFieldValues(
+      ctx,
+      event,
+      args.answers,
+      orgCountry(org),
+    );
 
     if (!(await reserveSeats(ctx, event))) return { kind: "full" as const };
 
@@ -624,6 +634,7 @@ export const importByRegistrationId = bulkMemberMutation({
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
     const candidates: { reg: Doc<"registrations">; fieldValues: FieldValues }[] = [];
     const seen = new Set<Id<"registrations">>();
+    const country = orgCountry(ctx.org);
 
     for (const row of rows) {
       try {
@@ -638,19 +649,25 @@ export const importByRegistrationId = bulkMemberMutation({
 
         if (seen.has(reg._id)) throw new ConvexError("Duplicate registration ID in CSV");
         seen.add(reg._id);
-        const fieldValues = { ...reg.fieldValues };
 
-        for (const [fieldId, raw] of Object.entries(row.answers)) {
+        const rowFields: (typeof fields)[number][] = [];
+        const rowFieldIdErrors: string[] = [];
+
+        for (const fieldId of Object.keys(row.answers)) {
           const field = fieldsById.get(fieldId);
 
-          if (!field) throw new ConvexError("Field not found");
-          fieldValues[field._id] = validatedAnswerFieldValue(field, raw, {
-            archived: !isActiveParticipantField(field),
-            keptValue: reg.fieldValues[field._id],
-          });
+          if (field) rowFields.push(field);
+          else rowFieldIdErrors.push(fieldNotFoundMessage(fieldId));
         }
 
-        assertFieldValuesWithinTotal(fieldValues);
+        const fieldValues = importRowFieldValues(
+          rowFields,
+          row.answers,
+          reg.fieldValues,
+          country,
+          rowFieldIdErrors,
+        );
+
         candidates.push({ reg, fieldValues });
       } catch (err) {
         failed.push({
@@ -713,6 +730,7 @@ export const importBatch = bulkMemberMutation({
     const importedEmails = new Set<string>();
     const failed: { rowNumber: number; email: string; reason: string }[] = [];
     const fieldDeltas = new Map<Id<"participantFields">, FieldAnswerDelta>();
+    const country = orgCountry(ctx.org);
 
     const successfulCandidates: {
       name: string;
@@ -745,30 +763,29 @@ export const importBatch = bulkMemberMutation({
           throw new ConvexError("Multiple registrations use this email; import by registration ID");
         const reg = matches[0];
 
+        const rowFieldIdErrors: string[] = [];
+
         for (const fieldId of Object.keys(row.answers)) {
           if (activeFieldIds.has(fieldId)) continue;
 
-          if (archivedFieldIds.has(fieldId)) {
-            throw new ConvexError("Cannot import an answer for an archived field");
-          }
-
-          throw new ConvexError("Field not found");
+          rowFieldIdErrors.push(
+            archivedFieldIds.has(fieldId)
+              ? `Cannot import an answer for an archived field: ${fieldId}`
+              : fieldNotFoundMessage(fieldId),
+          );
         }
 
-        const fieldValues = reg
-          ? { ...reg.fieldValues }
-          : buildFieldValuesFromFields(fields, row.answers);
+        const rowFields = reg
+          ? fields.filter((field) => Object.hasOwn(row.answers, field._id))
+          : fields;
 
-        if (reg) {
-          for (const field of fields) {
-            if (!Object.hasOwn(row.answers, field._id)) continue;
-            fieldValues[field._id] = validatedAnswerFieldValue(field, row.answers[field._id], {
-              keptValue: reg.fieldValues[field._id],
-            });
-          }
-        }
-
-        assertFieldValuesWithinTotal(fieldValues);
+        const fieldValues = importRowFieldValues(
+          rowFields,
+          row.answers,
+          reg?.fieldValues ?? {},
+          country,
+          rowFieldIdErrors,
+        );
 
         if (!reg && seatsLeft <= 0) throw new ConvexError("Event is full");
         successfulCandidates.push({ name: person.name, email: person.email, fieldValues, reg });
@@ -989,6 +1006,7 @@ export const update = zMemberMutation({
 
     const fields = await listParticipantFields(ctx, event._id);
     const fieldValues = { ...reg.fieldValues };
+    const country = orgCountry(ctx.org);
 
     if (args.partialAnswers) {
       const fieldsById = new Map<string, (typeof fields)[number]>(
@@ -1013,6 +1031,7 @@ export const update = zMemberMutation({
         fieldValues[field._id] = validatedAnswerFieldValue(field, raw, {
           archived: isArchived,
           keptValue: reg.fieldValues[field._id],
+          country,
         });
       }
     } else if (args.answers !== undefined) {
@@ -1024,6 +1043,7 @@ export const update = zMemberMutation({
         fieldValues[field._id] = validatedAnswerFieldValue(field, args.answers[field._id], {
           archived: isArchived,
           keptValue: reg.fieldValues[field._id],
+          country,
         });
       }
     }

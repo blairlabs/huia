@@ -1,7 +1,7 @@
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internal } from "@/convex/_generated/api";
-import { internalMutation, type MutationCtx } from "@/convex/_generated/server";
+import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_generated/server";
 import { memberMutation, zMemberMutation } from "@/convex/lib/functions";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
 import { deriveEventLifecycle, type EventStatus } from "@/shared/event-status";
@@ -10,13 +10,13 @@ import { LIST_LIMIT } from "@/shared/limits";
 import { allowlistEndpoint, findAllowlist } from "@/convex/lib/allowlist";
 import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
 import {
+  EVENT_SCHEDULE_FIELDS,
   eventLastDaySort,
-  eventSchedule,
   eventScheduleError,
   midnightEventSchedule,
+  needsMidnightEventSchedule,
   nextEventSchedule,
   type EventScheduleEdit,
-  type EventScheduleField,
 } from "@/shared/event-schedule";
 import { validationError } from "@/convex/lib/zodMutations";
 import { assertCoordinates } from "@/convex/lib/geo";
@@ -37,8 +37,6 @@ import {
 import { randomToken } from "@/shared/random-token";
 import { richTextContentSchema } from "@/convex/lib/richText";
 import { claimSponsorLogoStorage } from "@/convex/lib/storageReferences";
-
-const SCHEDULE_FIELDS: EventScheduleField[] = ["startDate", "endDate", "startTime", "endTime"];
 
 export function eventStatusFields(
   status: EventStatus,
@@ -310,7 +308,7 @@ export const update = zMemberMutation({
 
     const scheduleEdit: EventScheduleEdit = { startDate, endDate, startTime, endTime };
 
-    const editedScheduleField = SCHEDULE_FIELDS.findLast(
+    const editedScheduleField = EVENT_SCHEDULE_FIELDS.findLast(
       (field) => scheduleEdit[field] !== undefined,
     );
 
@@ -456,35 +454,67 @@ export const regeneratePreviewToken = memberMutation({
 
 const MIDNIGHT_SCHEDULE_BATCH_SIZE = 100;
 
-export const normalizeMidnightScheduleDates = internalMutation({
+const MIDNIGHT_SCHEDULE_COUNT_PAGE_SIZE = 1000;
+
+const midnightScheduleTotals = v.object({ scanned: v.number(), fixed: v.number() });
+
+export const countNonMidnightScheduleDates = internalQuery({
   args: { cursor: v.optional(v.string()) },
-  returns: v.number(),
+  returns: v.object({
+    needsFixing: v.number(),
+    scanned: v.number(),
+    continueCursor: v.union(v.string(), v.null()),
+  }),
   handler: async (ctx, { cursor }) => {
+    const page = await ctx.db
+      .query("events")
+      .paginate({ numItems: MIDNIGHT_SCHEDULE_COUNT_PAGE_SIZE, cursor: cursor ?? null });
+
+    return {
+      needsFixing: page.page.filter((event) => needsMidnightEventSchedule(event)).length,
+      scanned: page.page.length,
+      continueCursor: page.isDone ? null : page.continueCursor,
+    };
+  },
+});
+
+export const normalizeMidnightScheduleDates = internalMutation({
+  args: {
+    cursor: v.optional(v.string()),
+    scanned: v.optional(v.number()),
+    fixed: v.optional(v.number()),
+  },
+  returns: midnightScheduleTotals,
+  handler: async (ctx, { cursor, scanned = 0, fixed = 0 }) => {
     const page = await ctx.db
       .query("events")
       .paginate({ numItems: MIDNIGHT_SCHEDULE_BATCH_SIZE, cursor: cursor ?? null });
 
-    let normalized = 0;
+    let fixedInBatch = 0;
 
     for (const event of page.page) {
+      if (!needsMidnightEventSchedule(event)) continue;
       const schedule = midnightEventSchedule(event);
-
-      if (JSON.stringify(schedule) === JSON.stringify(eventSchedule(event))) continue;
 
       await ctx.db.patch("events", event._id, {
         ...schedule,
         lastDaySort: eventLastDaySort(schedule),
       });
 
-      normalized += 1;
+      fixedInBatch += 1;
     }
 
-    if (!page.isDone) {
+    const totals = { scanned: scanned + page.page.length, fixed: fixed + fixedInBatch };
+
+    if (page.isDone) {
+      console.log("normalizeMidnightScheduleDates done", totals);
+    } else {
       await ctx.scheduler.runAfter(0, internal.events.edit.normalizeMidnightScheduleDates, {
         cursor: page.continueCursor,
+        ...totals,
       });
     }
 
-    return normalized;
+    return totals;
   },
 });

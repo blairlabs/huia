@@ -16,7 +16,10 @@ import { createCheckInSessionArgs, renameCheckInSessionArgs } from "@/shared/che
 import { createDiscountCodeArgs, updateDiscountCodeArgs } from "@/shared/discount-codes";
 import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
 import { MAX_EVENT_CAPACITY } from "@/shared/limits";
-import { organizationLinkSchema, updateOrganizationSettingsArgs } from "@/shared/organizations";
+import {
+  organizationLinkInputSchema,
+  updateOrganizationSettingsArgs,
+} from "@/shared/organizations";
 import { placeQuerySchema } from "@/shared/place-search";
 import {
   createParticipantFieldArgs,
@@ -84,9 +87,9 @@ const PARTICIPANT_FIELD_OPTION_ITEMS: AllowedDifference = {
 
 const ORGANIZATION_LINK_ITEMS: AllowedDifference = {
   kind: "items",
-  sharedArgsName: "organizationLinkSchema.in",
-  sharedArgs: organizationLinkSchema.in,
-  allowed: { id: GENERATED_ID },
+  sharedArgsName: "organizationLinkInputSchema.in",
+  sharedArgs: organizationLinkInputSchema.in,
+  allowed: {},
 };
 
 const PLAIN_V_ARGS = "plain-v-args";

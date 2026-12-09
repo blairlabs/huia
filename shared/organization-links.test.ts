@@ -2,11 +2,11 @@ import { expect, test } from "vite-plus/test";
 import {
   organizationEmailHref,
   labelOrganizationLinks,
-  organizationLinkSchema,
+  organizationLinkInputSchema,
 } from "@/shared/organization-links";
 
 function check(field: "website" | "instagram" | "x" | "linkedin" | "email", value: string) {
-  const result = organizationLinkSchema.safeParse({ id: "link", platform: field, url: value });
+  const result = organizationLinkInputSchema.safeParse({ id: "link", platform: field, url: value });
 
   return result.success ? { value: result.data.url } : { error: result.error.issues[0]?.message };
 }
@@ -43,13 +43,29 @@ test("an organisation link needs a URL", () => {
   expect(check("x", "   ")).toEqual({ error: "Organisation link URL is required" });
 });
 
+test("an organisation link input allows omitting id for new links and rejects an empty id", () => {
+  expect(
+    organizationLinkInputSchema.parse({ platform: "website", url: "https://example.org" }),
+  ).toEqual({
+    platform: "website",
+    url: "https://example.org/",
+  });
+  expect(
+    organizationLinkInputSchema.safeParse({
+      id: "",
+      platform: "website",
+      url: "https://example.org",
+    }).success,
+  ).toBe(false);
+});
+
 test.each([
   ["facebook", "https://www.facebook.com/club"],
   ["discord", "https://discord.gg/club"],
   ["discord", "https://discord.com/invite/club"],
   ["tiktok", "https://www.tiktok.com/@club"],
 ])("organisation links support %s at %s", (platform, url) => {
-  expect(organizationLinkSchema.safeParse({ id: "link", platform, url }).success).toBe(true);
+  expect(organizationLinkInputSchema.safeParse({ id: "link", platform, url }).success).toBe(true);
 });
 
 test("a public email address preserves local-part case and normalizes the domain", () => {

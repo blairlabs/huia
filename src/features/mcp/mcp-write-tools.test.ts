@@ -2254,8 +2254,8 @@ describe("MCP write tools", () => {
                 privacyUrl: "https://wrenfield.example.org/privacy",
                 refundPolicyUrl: "https://wrenfield.example.org/refunds",
                 links: [
-                  { id: "web", platform: "website", url: "https://wrenfield.example.org" },
-                  { id: "mail", platform: "email", url: "hello@wrenfield.example.org" },
+                  { platform: "website", url: "https://wrenfield.example.org" },
+                  { platform: "email", url: "hello@wrenfield.example.org" },
                 ],
               },
             }),
@@ -2268,9 +2268,17 @@ describe("MCP write tools", () => {
       expect(updatedOrg.country).toBe("AU");
       expect(updatedOrg.accentColor).toBe("#225588");
       expect(updatedOrg.termsUrl).toBe("https://wrenfield.example.org/terms");
+      expect(updatedOrg.links).toHaveLength(2);
+      const [webLink, mailLink] = updatedOrg.links;
+
+      if (!webLink || !mailLink) throw new Error("Expected server-generated links");
+
+      expect(webLink.id).toBeTruthy();
+      expect(mailLink.id).toBeTruthy();
+      expect(webLink.id).not.toBe(mailLink.id);
       expect(updatedOrg.links).toEqual([
-        { id: "web", platform: "website", url: "https://wrenfield.example.org/" },
-        { id: "mail", platform: "email", url: "hello@wrenfield.example.org" },
+        { id: webLink.id, platform: "website", url: "https://wrenfield.example.org/" },
+        { id: mailLink.id, platform: "email", url: "hello@wrenfield.example.org" },
       ]);
 
       const reorderedOrg = z
@@ -2287,8 +2295,12 @@ describe("MCP write tools", () => {
                 publicDescription: null,
                 termsUrl: null,
                 links: [
-                  { id: "mail", platform: "email", url: "hello@wrenfield.example.org" },
-                  { id: "web", platform: "website", url: "https://wrenfield.example.org/about" },
+                  { id: mailLink.id, platform: "email", url: "hello@wrenfield.example.org" },
+                  {
+                    id: webLink.id,
+                    platform: "website",
+                    url: "https://wrenfield.example.org/about",
+                  },
                 ],
               },
             }),
@@ -2297,8 +2309,22 @@ describe("MCP write tools", () => {
 
       expect(reorderedOrg.publicDescription).toBeNull();
       expect(reorderedOrg.termsUrl).toBeNull();
-      expect(reorderedOrg.links.map((link) => link.id)).toEqual(["mail", "web"]);
+      expect(reorderedOrg.links.map((link) => link.id)).toEqual([mailLink.id, webLink.id]);
       expect(reorderedOrg.links[1]?.url).toBe("https://wrenfield.example.org/about");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_organization",
+            arguments: {
+              name: "Unknown Link With Existing Rollback",
+              links: [{ id: "does-not-exist", platform: "website", url: "https://huia.app/" }],
+            },
+          }),
+        ),
+      ).toContain(
+        `Unknown link id "does-not-exist"; current link ids: ${mailLink.id}, ${webLink.id}`,
+      );
 
       expect(
         assertIsErrorText(
@@ -2307,8 +2333,8 @@ describe("MCP write tools", () => {
             arguments: {
               name: "Duplicate Links Rollback",
               links: [
-                { id: "dup", platform: "website", url: "https://wrenfield.example.org" },
-                { id: "dup", platform: "email", url: "hello@wrenfield.example.org" },
+                { id: mailLink.id, platform: "website", url: "https://wrenfield.example.org" },
+                { id: mailLink.id, platform: "email", url: "hello@wrenfield.example.org" },
               ],
             },
           }),

@@ -3,6 +3,7 @@ import { expect, test } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
+import { organizationLinkInputSchema } from "@/shared/organization-links";
 import { FALLBACK_COUNTRY } from "@/shared/phone";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
@@ -205,43 +206,157 @@ test("admins can add, edit and delete organisation links independently", async (
   const { identity } = await seedOrgWithAdmin(t);
   const admin = t.withIdentity(identity);
 
-  const first = {
-    id: "first",
+  const first = organizationLinkInputSchema.parse({
     platform: "instagram",
     url: " https://www.instagram.com/first/ ",
-  } as const;
+  });
 
-  const second = {
-    id: "second",
+  const second = organizationLinkInputSchema.parse({
     platform: "instagram",
     url: "https://instagram.com/second",
-  } as const;
+  });
 
   await admin.mutation(api.organizations.saveOrganizationLink, { link: first });
   await admin.mutation(api.organizations.saveOrganizationLink, { link: second });
-  expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([
-    { ...first, url: first.url.trim() },
-    second,
-  ]);
-  await admin.mutation(api.organizations.saveOrganizationLink, {
-    link: { ...first, url: "https://instagram.com/updated" },
-  });
-  expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([
-    { ...first, url: "https://instagram.com/updated" },
-    second,
+
+  const createdLinks = (await t.query(api.organizations.getPublicPage))?.org.links ?? [];
+  expect(createdLinks).toHaveLength(2);
+  const [savedFirst, savedSecond] = createdLinks;
+  expect(savedFirst?.id).toBeTruthy();
+  expect(savedSecond?.id).toBeTruthy();
+  expect(savedFirst?.id).not.toBe(savedSecond?.id);
+  expect(createdLinks).toEqual([
+    { id: savedFirst?.id, platform: "instagram", url: "https://www.instagram.com/first/" },
+    { id: savedSecond?.id, platform: "instagram", url: "https://instagram.com/second" },
   ]);
 
-  await admin.mutation(api.organizations.removeOrganizationLink, { id: first.id });
-  expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([second]);
-  await admin.mutation(api.organizations.removeOrganizationLink, { id: second.id });
+  if (!savedFirst || !savedSecond) throw new Error("Expected saved links");
+
+  await admin.mutation(api.organizations.saveOrganizationLink, {
+    link: organizationLinkInputSchema.parse({
+      ...savedFirst,
+      url: "https://instagram.com/updated",
+    }),
+  });
+  expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([
+    { ...savedFirst, url: "https://instagram.com/updated" },
+    savedSecond,
+  ]);
+
+  await admin.mutation(api.organizations.removeOrganizationLink, { id: savedFirst.id });
+  expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([savedSecond]);
+  await admin.mutation(api.organizations.removeOrganizationLink, { id: savedSecond.id });
   expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([]);
+});
+
+test("saveOrganizationLink rejects an unknown link id and names current ids", async () => {
+  const t = convexTest(schema, modules);
+  const { identity } = await seedOrgWithAdmin(t);
+  const admin = t.withIdentity(identity);
+
+  await expect(
+    admin.mutation(api.organizations.saveOrganizationLink, {
+      link: { id: "does-not-exist", platform: "website", url: "https://huia.app/" },
+    }),
+  ).rejects.toThrow('Unknown link id "does-not-exist"; this Organisation has no links yet');
+
+  await admin.mutation(api.organizations.saveOrganizationLink, {
+    link: { platform: "website", url: "https://huia.app/" },
+  });
+
+  const saved = (await t.query(api.organizations.getPublicPage))?.org.links ?? [];
+  const savedId = saved[0]?.id;
+  expect(savedId).toBeTruthy();
+
+  await expect(
+    admin.mutation(api.organizations.saveOrganizationLink, {
+      link: { id: "does-not-exist", platform: "website", url: "https://huia.app/other" },
+    }),
+  ).rejects.toThrow(`Unknown link id "does-not-exist"; current link ids: ${savedId}`);
+});
+
+test("updateSettings generates ids for new links, keeps known ids, rejects unknown or duplicate ids, and leaves links unchanged when omitted", async () => {
+  const t = convexTest(schema, modules);
+  const { identity } = await seedOrgWithAdmin(t);
+  const admin = t.withIdentity(identity);
+
+  const currentLinks = async () =>
+    (await t.query(api.organizations.getPublicPage))?.org.links ?? [];
+
+  await expect(
+    admin.mutation(api.organizations.updateSettings, {
+      links: [{ id: "does-not-exist", platform: "website", url: "https://huia.app/" }],
+    }),
+  ).rejects.toThrow('Unknown link id "does-not-exist"; this Organisation has no links yet');
+  expect(await currentLinks()).toEqual([]);
+
+  await admin.mutation(api.organizations.updateSettings, {
+    links: [
+      { platform: "website", url: "https://huia.app" },
+      { platform: "email", url: "hello@huia.app" },
+    ],
+  });
+
+  const created = await currentLinks();
+  expect(created).toHaveLength(2);
+  const [webLink, emailLink] = created;
+
+  if (!webLink || !emailLink) throw new Error("Expected created links");
+
+  expect(webLink.id).toBeTruthy();
+  expect(emailLink.id).toBeTruthy();
+  expect(webLink.id).not.toBe(emailLink.id);
+
+  await admin.mutation(api.organizations.updateSettings, {
+    links: [
+      { id: emailLink.id, platform: "email", url: "team@huia.app" },
+      { platform: "instagram", url: "https://instagram.com/huia" },
+    ],
+  });
+
+  const updated = await currentLinks();
+  expect(updated).toHaveLength(2);
+  expect(updated[0]).toEqual({ id: emailLink.id, platform: "email", url: "team@huia.app" });
+  const instagramLink = updated[1];
+
+  if (!instagramLink) throw new Error("Expected new link");
+
+  expect(instagramLink.id).toBeTruthy();
+  expect(instagramLink.id).not.toBe(emailLink.id);
+  expect(instagramLink.id).not.toBe(webLink.id);
+
+  await admin.mutation(api.organizations.updateSettings, { name: "Renamed Org" });
+  expect(await currentLinks()).toEqual(updated);
+
+  await expect(
+    admin.mutation(api.organizations.updateSettings, {
+      name: "Should Not Save",
+      links: [{ id: "does-not-exist", platform: "website", url: "https://huia.app/" }],
+    }),
+  ).rejects.toThrow(
+    `Unknown link id "does-not-exist"; current link ids: ${emailLink.id}, ${instagramLink.id}`,
+  );
+
+  await expect(
+    admin.mutation(api.organizations.updateSettings, {
+      name: "Should Not Save Duplicate",
+      links: [
+        { id: emailLink.id, platform: "email", url: "team@huia.app" },
+        { id: emailLink.id, platform: "website", url: "https://huia.app/" },
+      ],
+    }),
+  ).rejects.toThrow("Organisation links must have unique ids");
+
+  const page = await t.query(api.organizations.getPublicPage);
+  expect(page?.org.name).toBe("Renamed Org");
+  expect(page?.org.links).toEqual(updated);
 });
 
 test("public email is absent until an admin publishes it, and removing it clears it", async () => {
   const t = convexTest(schema, modules);
   const { identity } = await seedOrgWithAdmin(t);
   const admin = t.withIdentity(identity);
-  const link = { id: "public-email", platform: "email", url: " Events+Club@EXAMPLE.ORG " } as const;
+  const link = { platform: "email", url: " Events+Club@EXAMPLE.ORG " } as const;
   const publicLinks = async () => (await t.query(api.organizations.getPublicPage))?.org.links;
 
   expect(await publicLinks()).toEqual([]);
@@ -253,9 +368,19 @@ test("public email is absent until an admin publishes it, and removing it clears
   expect(await publicLinks()).toEqual([]);
 
   await admin.mutation(api.organizations.saveOrganizationLink, { link });
-  expect(await publicLinks()).toEqual([{ ...link, url: "Events+Club@example.org" }]);
+  const savedLinks = (await publicLinks()) ?? [];
+  expect(savedLinks).toHaveLength(1);
+  const savedEmail = savedLinks[0];
 
-  await admin.mutation(api.organizations.removeOrganizationLink, { id: link.id });
+  if (!savedEmail) throw new Error("Expected saved email link");
+
+  expect(savedEmail).toEqual({
+    id: savedEmail.id,
+    platform: "email",
+    url: "Events+Club@example.org",
+  });
+
+  await admin.mutation(api.organizations.removeOrganizationLink, { id: savedEmail.id });
   expect(await publicLinks()).toEqual([]);
 });
 
@@ -264,10 +389,9 @@ test("admins reorder organisation links, and a stale order changes nothing", asy
   const { identity } = await seedOrgWithAdmin(t);
   const admin = t.withIdentity(identity);
 
-  const links = (["first", "second", "third"] as const).map((id) => ({
-    id,
+  const links = (["first", "second", "third"] as const).map((slug) => ({
     platform: "website" as const,
-    url: `https://example.com/${id}`,
+    url: `https://example.com/${slug}`,
   }));
 
   for (const link of links) {
@@ -277,26 +401,30 @@ test("admins reorder organisation links, and a stale order changes nothing", asy
   const savedIds = async () =>
     (await t.query(api.organizations.getPublicPage))?.org.links.map((link) => link.id);
 
+  const [first, second, third] = (await savedIds()) ?? [];
+
+  if (!first || !second || !third) throw new Error("Expected three saved links");
+
   await admin.mutation(api.organizations.reorderOrganizationLinks, {
-    ids: ["third", "first", "second"],
+    ids: [third, first, second],
   });
-  expect(await savedIds()).toEqual(["third", "first", "second"]);
+  expect(await savedIds()).toEqual([third, first, second]);
 
   for (const ids of [
-    ["third", "first"],
-    ["third", "first", "first"],
-    ["third", "first", "gone"],
+    [third, first],
+    [third, first, first],
+    [third, first, "gone"],
   ]) {
     await expect(
       admin.mutation(api.organizations.reorderOrganizationLinks, { ids }),
     ).rejects.toThrow("The organisation links changed while you were reordering. Try again.");
   }
 
-  expect(await savedIds()).toEqual(["third", "first", "second"]);
+  expect(await savedIds()).toEqual([third, first, second]);
   await expect(
     t
       .withIdentity({ subject: "someone-else" })
-      .mutation(api.organizations.reorderOrganizationLinks, { ids: ["first", "second", "third"] }),
+      .mutation(api.organizations.reorderOrganizationLinks, { ids: [first, second, third] }),
   ).rejects.toThrow("You do not have access to this organisation");
 });
 
@@ -305,7 +433,7 @@ test("organisation links reject mismatched platforms without changing saved link
   const { identity } = await seedOrgWithAdmin(t);
   await expect(
     t.withIdentity(identity).mutation(api.organizations.saveOrganizationLink, {
-      link: { id: "bad", platform: "x", url: "https://instagram.com/example.collective" },
+      link: { platform: "x", url: "https://instagram.com/example.collective" },
     }),
   ).rejects.toThrow("X link must be on x.com or twitter.com");
   expect((await t.query(api.organizations.getPublicPage))?.org.links).toEqual([]);
@@ -317,7 +445,7 @@ test("organisation links refuse writes from someone without access", async () =>
   const outsider = t.withIdentity({ subject: "someone-else" });
   await expect(
     outsider.mutation(api.organizations.saveOrganizationLink, {
-      link: { id: "bad", platform: "website", url: "https://example.com" },
+      link: { platform: "website", url: "https://example.com" },
     }),
   ).rejects.toThrow("You do not have access to this organisation");
   await expect(

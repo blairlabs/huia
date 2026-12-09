@@ -16,7 +16,11 @@ export const organizationLinkPlatformSchema = z.enum(ORGANIZATION_LINK_PLATFORMS
 
 export type OrganizationLinkPlatform = z.infer<typeof organizationLinkPlatformSchema>;
 
-export type OrganizationLink = z.infer<typeof organizationLinkSchema>;
+export type OrganizationLink = {
+  id: string;
+  platform: OrganizationLinkPlatform;
+  url: string;
+};
 
 export const ORGANIZATION_LINK_LABELS: Record<OrganizationLinkPlatform, string> = {
   website: "Website",
@@ -203,9 +207,9 @@ export function httpsLinkSchema(label: string, maxChars: number, hosts: readonly
     .pipe(z.string().max(maxChars, `${label} must be ${maxChars} characters or fewer`).optional());
 }
 
-export const organizationLinkSchema = z
+export const organizationLinkInputSchema = z
   .object({
-    id: z.string().min(1),
+    id: z.string().min(1).optional(),
     platform: organizationLinkPlatformSchema,
     url: z.string(),
   })

@@ -9,11 +9,11 @@ import {
 import { richTextPlainTextLength, type RichTextPlainTextNode } from "@/shared/rich-text-plain-text";
 import { timeZoneSchema } from "@/shared/time-zone";
 import { isPhoneCountry } from "@/shared/phone";
-import { httpsLinkSchema, organizationLinkSchema } from "@/shared/organization-links";
+import { httpsLinkSchema, organizationLinkInputSchema } from "@/shared/organization-links";
 
 export {
+  organizationLinkInputSchema,
   organizationLinkPlatformSchema,
-  organizationLinkSchema,
   type OrganizationLink,
 } from "@/shared/organization-links";
 
@@ -77,5 +77,5 @@ export const updateOrganizationSettingsArgs = updateOrganizationArgs
   .extend({
     timeZone: timeZoneSchema.optional(),
     country: countrySchema.optional(),
-    links: z.array(organizationLinkSchema).max(ORGANIZATION_LINK_LIMIT).optional(),
+    links: z.array(organizationLinkInputSchema).max(ORGANIZATION_LINK_LIMIT).optional(),
   });

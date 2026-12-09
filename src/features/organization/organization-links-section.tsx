@@ -20,11 +20,11 @@ import { ORGANIZATION_LINK_LIMIT } from "@/shared/limits";
 import {
   ORGANIZATION_LINK_LABELS,
   ORGANIZATION_LINK_PLATFORMS,
-  organizationLinkSchema,
+  organizationLinkInputSchema,
   type OrganizationLink,
 } from "@/shared/organization-links";
 
-type LinkFormValues = z.input<typeof organizationLinkSchema>;
+type LinkFormValues = z.input<typeof organizationLinkInputSchema>;
 
 const platformOptions = ORGANIZATION_LINK_PLATFORMS.map((value) => ({
   value,
@@ -35,11 +35,7 @@ function linkLabel(link: OrganizationLink) {
   return `${ORGANIZATION_LINK_LABELS[link.platform]} link ${link.url}`;
 }
 
-const emptyLink: LinkFormValues = { id: "", platform: "website", url: "" };
-
-function newLink(): LinkFormValues {
-  return { ...emptyLink, id: crypto.randomUUID() };
-}
+const emptyLink: LinkFormValues = { platform: "website", url: "" };
 
 function LinkFormFields() {
   const form = useAppFormContext({ defaultValues: emptyLink });
@@ -108,10 +104,9 @@ function LinkFormDialog({
       errorLabel={errorLabel}
       requireDirty={link !== undefined}
       defaultValues={link ?? emptyLink}
-      getDefaultValues={() => link ?? newLink()}
-      validators={{ onSubmit: organizationLinkSchema }}
+      validators={{ onSubmit: organizationLinkInputSchema }}
       onSubmit={async ({ value }) => {
-        await saveOrganizationLink({ link: organizationLinkSchema.parse(value) });
+        await saveOrganizationLink({ link: organizationLinkInputSchema.parse(value) });
       }}
     >
       <LinkFormFields />

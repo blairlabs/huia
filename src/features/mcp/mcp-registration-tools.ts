@@ -67,15 +67,7 @@ function unknownFieldKeysMessage(
   return `Unknown Participant Field ${unknown}. Valid keys: ${shown}${more}`;
 }
 
-function ambiguousFieldKeyMessage(
-  keyOrId: string,
-  byKey: ParticipantFieldKeyRef,
-  byId: ParticipantFieldKeyRef,
-): string {
-  return `"${keyOrId}" is the key of one Participant Field and the id of "${byId.key}": answer by "${byKey.id}" for the first or "${byId.key}" for the second`;
-}
-
-function answersByParticipantFieldId(
+export function answersByParticipantFieldId(
   answers: ParticipantAnswersByFieldId,
   fields: readonly ParticipantFieldKeyRef[] | null,
 ): AnswerKeysResolution {
@@ -89,15 +81,7 @@ function answersByParticipantFieldId(
   const errors: string[] = [];
 
   for (const [keyOrId, answer] of Object.entries(answers)) {
-    const byKey = fieldsByKey.get(keyOrId);
-    const byId = fieldsById.get(keyOrId);
-
-    if (byKey && byId && byKey !== byId) {
-      errors.push(ambiguousFieldKeyMessage(keyOrId, byKey, byId));
-      continue;
-    }
-
-    const field = byKey ?? byId;
+    const field = fieldsByKey.get(keyOrId) ?? fieldsById.get(keyOrId);
 
     if (!field) {
       unknownKeys.push(keyOrId);

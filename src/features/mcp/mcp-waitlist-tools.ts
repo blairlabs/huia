@@ -11,7 +11,7 @@ import {
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
-  importResultOutputSchema,
+  importWaitlistResultOutputSchema,
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS,
@@ -41,7 +41,7 @@ const importWaitlistTool = defineMcpTool({
       .min(1)
       .max(WAITLIST_IMPORT_LIMIT),
   }),
-  outputSchema: importResultOutputSchema,
+  outputSchema: importWaitlistResultOutputSchema,
   fallbackError: "Could not import waitlist entries.",
   handler: async ({ eventId, rows }, { convex }) => {
     const result = await convex.mutation(api.waitlist.importBatch, {

@@ -437,6 +437,7 @@ export const importBatch = bulkMemberMutation({
 
     const now = Date.now();
     let imported = 0;
+    const created: { rowNumber: number; waitlistEntryId: Id<"waitlistEntries"> }[] = [];
 
     for (const candidate of candidates) {
       const existing = await ctx.db
@@ -455,14 +456,16 @@ export const importBatch = bulkMemberMutation({
         continue;
       }
 
-      await ctx.db.insert("waitlistEntries", {
+      const waitlistEntryId = await ctx.db.insert("waitlistEntries", {
         eventId,
         name: candidate.name,
         email: candidate.email,
         ...personIndexFields(candidate.name, candidate.email),
         updatedAt: now,
       });
+
       imported += 1;
+      created.push({ rowNumber: candidate.rowNumber, waitlistEntryId });
     }
 
     if (imported > 0) {
@@ -482,7 +485,7 @@ export const importBatch = bulkMemberMutation({
       }
     }
 
-    return { imported, failed };
+    return { imported, failed, created };
   },
 });
 

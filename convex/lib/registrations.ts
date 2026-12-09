@@ -277,7 +277,7 @@ export async function confirmRegistration(
   const wasFull = isEventFull(event);
   const fieldValues = await relabelledFieldValues(ctx, event, args.fieldValues);
 
-  const result = await insertRegistrationWithTicket(ctx, {
+  const { accessToken, registrationId } = await insertRegistrationWithTicket(ctx, {
     event,
     name: args.name,
     email: args.email,
@@ -320,7 +320,7 @@ export async function confirmRegistration(
     await notifyCapacityChange(ctx, updated, wasFull);
   }
 
-  return result;
+  return { accessToken, registrationId };
 }
 
 async function relabelledFieldValues(
@@ -351,7 +351,11 @@ export async function insertRegistrationWithTicket(
     fieldValues: FieldValues;
     sendConfirmationEmail: boolean;
   },
-): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
+): Promise<{
+  accessToken: string;
+  registrationId: Id<"registrations">;
+  ticketId: Id<"tickets">;
+}> {
   const now = Date.now();
   const createdDay = await registrationDayAt(ctx, args.event.orgId, now);
 
@@ -368,7 +372,8 @@ export async function insertRegistrationWithTicket(
   await countRegistrationDays(ctx, args.event.orgId, [createdDay], 1);
 
   const accessToken = randomToken();
-  await ctx.db.insert("tickets", {
+
+  const ticketId = await ctx.db.insert("tickets", {
     registrationId,
     eventId: args.event._id,
     accessToken,
@@ -384,5 +389,5 @@ export async function insertRegistrationWithTicket(
     });
   }
 
-  return { accessToken, registrationId };
+  return { accessToken, registrationId, ticketId };
 }

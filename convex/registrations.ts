@@ -697,6 +697,18 @@ export const importByRegistrationId = bulkMemberMutation({
   },
 });
 
+type CreatedRegistrationRow = {
+  rowNumber: number;
+  registrationId: Id<"registrations">;
+  ticketId: Id<"tickets">;
+};
+
+type UpdatedRegistrationRow = {
+  rowNumber: number;
+  registrationId: Id<"registrations">;
+  ticketId: Id<"tickets"> | null;
+};
+
 export const importBatch = bulkMemberMutation({
   permission: "participants:manage",
   audit: { action: "Imported registrations", table: "registrations" },
@@ -733,6 +745,7 @@ export const importBatch = bulkMemberMutation({
     const country = orgCountry(ctx.org);
 
     const successfulCandidates: {
+      rowNumber: number;
       name: string;
       email: string;
       fieldValues: FieldValues;
@@ -788,7 +801,13 @@ export const importBatch = bulkMemberMutation({
         );
 
         if (!reg && seatsLeft <= 0) throw new ConvexError("Event is full");
-        successfulCandidates.push({ name: person.name, email: person.email, fieldValues, reg });
+        successfulCandidates.push({
+          rowNumber: row.rowNumber,
+          name: person.name,
+          email: person.email,
+          fieldValues,
+          reg,
+        });
 
         if (!reg) seatsLeft -= 1;
 
@@ -801,6 +820,9 @@ export const importBatch = bulkMemberMutation({
         });
       }
     }
+
+    const created: CreatedRegistrationRow[] = [];
+    const updated: UpdatedRegistrationRow[] = [];
 
     for (const candidate of successfulCandidates) {
       if (candidate.reg) {
@@ -815,17 +837,26 @@ export const importBatch = bulkMemberMutation({
           updatedAt: Date.now(),
         });
         await syncFieldAnswerCountsOnUpdate(ctx, candidate.reg.fieldValues, candidate.fieldValues);
+        const ticket = await ticketForRegistration(ctx, candidate.reg._id);
+
+        updated.push({
+          rowNumber: candidate.rowNumber,
+          registrationId: candidate.reg._id,
+          ticketId: ticket?._id ?? null,
+        });
 
         continue;
       }
 
-      await insertRegistrationWithTicket(ctx, {
+      const { registrationId, ticketId } = await insertRegistrationWithTicket(ctx, {
         event,
         name: candidate.name,
         email: candidate.email,
         fieldValues: candidate.fieldValues,
         sendConfirmationEmail: sendConfirmationEmails,
       });
+
+      created.push({ rowNumber: candidate.rowNumber, registrationId, ticketId });
     }
 
     for (const candidate of successfulCandidates) {
@@ -848,22 +879,22 @@ export const importBatch = bulkMemberMutation({
       });
       await applyFieldAnswerCountDeltas(ctx, fieldDeltas);
 
-      const updated = await ctx.db.get("events", event._id);
+      const updatedEvent = await ctx.db.get("events", event._id);
 
-      if (updated) {
+      if (updatedEvent) {
         await scheduleEventNotification(ctx, {
           orgId: event.orgId,
           kind: "registration.imported",
-          event: updated,
+          event: updatedEvent,
           count: imported,
           url: eventDashboardUrl(event._id, "participants"),
         });
 
-        await notifyCapacityChange(ctx, updated, wasFull);
+        await notifyCapacityChange(ctx, updatedEvent, wasFull);
       }
     }
 
-    return { imported, failed };
+    return { imported, failed, created, updated };
   },
 });
 

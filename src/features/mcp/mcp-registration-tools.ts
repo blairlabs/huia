@@ -11,7 +11,7 @@ import {
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
-  importResultOutputSchema,
+  importRegistrationsResultOutputSchema,
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
@@ -265,7 +265,7 @@ const importRegistrationsTool = defineMcpTool({
       .default(false)
       .describe("Email Tickets to new Registrations."),
   }),
-  outputSchema: importResultOutputSchema,
+  outputSchema: importRegistrationsResultOutputSchema,
   fallbackError: "Could not import registrations.",
   handler: async ({ eventId, rows, sendConfirmationEmails }, { convex }) => {
     const result = await convex.mutation(api.registrations.importBatch, {

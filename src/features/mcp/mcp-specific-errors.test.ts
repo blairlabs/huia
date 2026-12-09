@@ -100,6 +100,7 @@ describe("MCP specific errors", () => {
           "Discount Code not found (discountCodeId)",
         ],
         ["update_event", { eventId: registrationId, name: "Renamed" }, "Event not found (eventId)"],
+        ["update_event", { eventId: "", name: "Renamed" }, "Event not found (eventId)"],
       ] as const;
 
       for (const [name, args, message] of cases) {

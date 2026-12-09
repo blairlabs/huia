@@ -10,7 +10,6 @@ import {
   optionalStringInput,
   READ_TOOL_ANNOTATIONS,
   type AnyMcpToolDefinition,
-  markMcpId,
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
@@ -84,7 +83,7 @@ const renameCheckInSessionTool = defineMcpTool({
   annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
     eventId: mcpId(),
-    sessionId: markMcpId(fromShared(renameCheckInSessionArgs, "sessionId")),
+    sessionId: fromShared(renameCheckInSessionArgs, "sessionId"),
     name: fromShared(renameCheckInSessionArgs, "name"),
   }),
   outputSchema: checkInSessionsStateOutputSchema.extend({ sessionId: z.string() }),

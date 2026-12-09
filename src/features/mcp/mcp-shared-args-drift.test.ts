@@ -375,7 +375,7 @@ const convexModules = import.meta.glob<Record<string, RegisteredConvexFunction>>
 
 const ZID_JSON_SCHEMA = {};
 
-const MCP_ID_JSON_SCHEMA = { type: "string", minLength: 1 };
+const MCP_ID_JSON_SCHEMA = { type: "string" };
 
 const descriptionTextSchema = z.string();
 
@@ -529,7 +529,7 @@ function listedDifference(
           canonical(shared) === canonical(ZID_JSON_SCHEMA) &&
           comparison.mcpRequired === sharedRequired
           ? null
-          : `${stale} MCP ${canonical(mcp)} (required=${comparison.mcpRequired}) isn't a non-empty string matching a zid in ${comparison.sharedArgsName}.`;
+          : `${stale} MCP ${canonical(mcp)} (required=${comparison.mcpRequired}) isn't a string matching a zid in ${comparison.sharedArgsName}.`;
 
       case "format-conversion": {
         const expected = expectedFieldJsonSchema(allowed.shared);
@@ -888,7 +888,7 @@ describe("MCP drift guard", () => {
 
     const problems = driftProblems(
       "update_event",
-      objectJsonSchema.parse(toJsonSchema(z.object({ eventId: z.string().min(1), capacity }))),
+      objectJsonSchema.parse(toJsonSchema(z.object({ eventId: z.string(), capacity }))),
       { capacity },
       {
         mutation: api.events.edit.update,

@@ -26,7 +26,7 @@ export const createCheckInSessionArgs = z.object({
 
 export const renameCheckInSessionArgs = z.object({
   eventId: zid("events"),
-  sessionId: z.string().min(1),
+  sessionId: z.string(),
   name: checkInSessionNameSchema,
 });
 

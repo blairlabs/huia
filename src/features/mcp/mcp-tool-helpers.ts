@@ -172,27 +172,14 @@ export function mcpToolError(message: string): CallToolResult {
   };
 }
 
-const mcpIdSchemas = new WeakSet<z.core.$ZodType>();
-
-export function markMcpId<Schema extends z.ZodType>(schema: Schema): Schema {
-  mcpIdSchemas.add(schema);
-
-  return schema;
-}
-
 export function mcpId(description?: string) {
-  const id = z.string().min(1);
-
-  return markMcpId(description === undefined ? id : id.describe(description));
+  return description === undefined ? z.string() : z.string().describe(description);
 }
 
 const dropMcpJsonSchemaNoise: NonNullable<z.core.JSONSchemaGeneratorParams["override"]> = ({
-  zodSchema,
   jsonSchema,
 }) => {
   if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) delete jsonSchema.maximum;
-
-  if (mcpIdSchemas.has(zodSchema)) delete jsonSchema.minLength;
 };
 
 export function mcpEmittedInputSchema<Input, Output>(

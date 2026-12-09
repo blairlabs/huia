@@ -91,15 +91,15 @@ function selectAnswerFromString(
   const text = raw.trim();
   const options = activeParticipantFieldOptions(field.options);
 
-  const match =
-    options.find((option) => option.id === text) ??
-    options.find((option) => optionLabelKey(option.label) === optionLabelKey(text));
+  const byLabel = options.find((option) => optionLabelKey(option.label) === optionLabelKey(text));
 
-  if (match) return { optionId: match.id, label: match.label };
+  if (byLabel) return { optionId: byLabel.id, label: byLabel.label };
 
-  return keptOption && optionLabelKey(keptOption.label) === optionLabelKey(text)
-    ? keptOption
-    : null;
+  if (keptOption && optionLabelKey(keptOption.label) === optionLabelKey(text)) return keptOption;
+
+  const byId = options.find((option) => option.id === text);
+
+  return byId ? { optionId: byId.id, label: byId.label } : null;
 }
 
 export function resolveAnswerString(

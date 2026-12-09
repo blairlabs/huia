@@ -333,7 +333,7 @@ const importRegistrationsTool = defineMcpTool({
           answers: mcpParticipantAnswersSchema
             .optional()
             .describe(
-              "Map of Participant Field key or id to answer. Select takes an option id or label; phone takes a plain number.",
+              "Map of Participant Field key or id to answer. Select takes an option label or id; phone takes a plain number.",
             ),
         }),
       )
@@ -393,7 +393,7 @@ const updateRegistrationTool = defineMcpTool({
     answers: mcpParticipantAnswersSchema
       .optional()
       .describe(
-        "Map of Participant Field key or id to answer. Select takes an option id or label; phone takes a plain number. Only these fields change; null clears one.",
+        "Map of Participant Field key or id to answer. Select takes an option label or id; phone takes a plain number. Only these fields change; null clears one.",
       ),
     checkedIn: fromShared(
       updateRegistrationArgs,

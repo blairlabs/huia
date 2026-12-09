@@ -27,7 +27,7 @@ const phoneField: ResolvableAnswerField = { type: "phone" };
 const textField: ResolvableAnswerField = { type: "text" };
 
 describe("resolveAnswerString", () => {
-  it("resolves a select answer by option id, then by label case-insensitively", () => {
+  it("resolves a select answer by label case-insensitively, then by option id", () => {
     expect(resolveAnswerString(shirtField, "s", "NZ")).toEqual({ optionId: "s", label: "Small" });
     expect(resolveAnswerString(shirtField, "Small", "NZ")).toEqual({
       optionId: "s",
@@ -37,6 +37,19 @@ describe("resolveAnswerString", () => {
       optionId: "s",
       label: "Small",
     });
+  });
+
+  it("writes back the option it read when one option's id is another's label", () => {
+    const field: ResolvableAnswerField = {
+      type: "select",
+      options: [
+        { id: "1", label: "2" },
+        { id: "2", label: "4" },
+      ],
+    };
+
+    expect(resolveAnswerString(field, "2", "NZ")).toEqual({ optionId: "1", label: "2" });
+    expect(resolveAnswerString(field, "1", "NZ")).toEqual({ optionId: "1", label: "2" });
   });
 
   it("keeps the stored answer for its label only when no active option matches", () => {

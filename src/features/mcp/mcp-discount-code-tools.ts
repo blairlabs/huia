@@ -15,7 +15,6 @@ import {
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
-import { fromShared, withMcpDefault } from "@/features/mcp/mcp-shared-args";
 import { createDiscountCodeArgs, updateDiscountCodeArgs } from "@/shared/discount-codes";
 
 const createDiscountCodeTool = defineMcpTool({
@@ -28,20 +27,15 @@ const createDiscountCodeTool = defineMcpTool({
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
     eventId: mcpId(),
-    code: fromShared(createDiscountCodeArgs, "code", "Letters, numbers, - and _ only."),
-    type: fromShared(createDiscountCodeArgs, "type"),
-    value: withMcpDefault(
-      fromShared(
-        createDiscountCodeArgs,
-        "value",
-        "Whole percent, cents for amount, or 0 for free.",
-      ),
-      0,
-    ),
-    maxUses: fromShared(createDiscountCodeArgs, "maxUses"),
-    validFrom: fromShared(createDiscountCodeArgs, "validFrom", "Epoch ms."),
-    validUntil: fromShared(createDiscountCodeArgs, "validUntil", "Epoch ms."),
-    active: withMcpDefault(fromShared(createDiscountCodeArgs, "active"), true),
+    code: createDiscountCodeArgs.shape.code.describe("Letters, numbers, - and _ only."),
+    type: createDiscountCodeArgs.shape.type,
+    value: createDiscountCodeArgs.shape.value
+      .default(0)
+      .describe("Whole percent, cents for amount, or 0 for free."),
+    maxUses: createDiscountCodeArgs.shape.maxUses,
+    validFrom: createDiscountCodeArgs.shape.validFrom.describe("Epoch ms."),
+    validUntil: createDiscountCodeArgs.shape.validUntil.describe("Epoch ms."),
+    active: createDiscountCodeArgs.shape.active.default(true),
   }),
   outputSchema: discountCodeOutputSchema,
   fallbackError: "Could not create the discount code.",
@@ -76,17 +70,15 @@ const updateDiscountCodeTool = defineMcpTool({
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     discountCodeId: mcpId(),
-    code: fromShared(updateDiscountCodeArgs, "code", "Letters, numbers, - and _ only."),
-    type: fromShared(updateDiscountCodeArgs, "type"),
-    value: fromShared(
-      updateDiscountCodeArgs,
-      "value",
+    code: updateDiscountCodeArgs.shape.code.describe("Letters, numbers, - and _ only."),
+    type: updateDiscountCodeArgs.shape.type,
+    value: updateDiscountCodeArgs.shape.value.describe(
       "Whole percent, cents for amount, or 0 for free.",
     ),
-    maxUses: fromShared(updateDiscountCodeArgs, "maxUses", "null = unlimited."),
-    validFrom: fromShared(updateDiscountCodeArgs, "validFrom", "Epoch ms."),
-    validUntil: fromShared(updateDiscountCodeArgs, "validUntil", "Epoch ms."),
-    active: fromShared(updateDiscountCodeArgs, "active"),
+    maxUses: updateDiscountCodeArgs.shape.maxUses.describe("null = unlimited."),
+    validFrom: updateDiscountCodeArgs.shape.validFrom.describe("Epoch ms."),
+    validUntil: updateDiscountCodeArgs.shape.validUntil.describe("Epoch ms."),
+    active: updateDiscountCodeArgs.shape.active,
   }),
   outputSchema: discountCodeOutputSchema,
   fallbackError: "Could not update the discount code.",

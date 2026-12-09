@@ -18,12 +18,6 @@ import {
   WRITE_UPDATE_ANNOTATIONS,
   emailsQueuedOutputSchema,
 } from "@/features/mcp/mcp-write-tool-helpers";
-import {
-  fromShared,
-  itemsFromShared,
-  nonEmptyText,
-  withMcpDefault,
-} from "@/features/mcp/mcp-shared-args";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import {
@@ -111,13 +105,13 @@ export function answersByParticipantFieldId(
 const PARTICIPANT_FIELD_OPTION_LABEL_REQUIRED_MESSAGE =
   "Enter an option label, or leave the option out to remove it";
 
-const participantFieldOptionToolInputFields = {
+const participantFieldOptionToolInput = z.object({
   id: participantFieldOptionInputSchema.shape.id.optional().describe("Omit for a new option."),
-  label: nonEmptyText(
-    fromShared(participantFieldOptionInputSchema, "label"),
+  label: participantFieldOptionInputSchema.shape.label.min(
+    1,
     PARTICIPANT_FIELD_OPTION_LABEL_REQUIRED_MESSAGE,
   ),
-};
+});
 
 function normalizeFieldOptions(
   options: readonly { readonly id?: string; readonly label: string }[] | undefined,
@@ -140,16 +134,11 @@ const createParticipantFieldTool = defineMcpTool({
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
     eventId: mcpId(),
-    label: fromShared(createParticipantFieldArgs, "label"),
-    type: fromShared(createParticipantFieldArgs, "type"),
-    required: withMcpDefault(fromShared(createParticipantFieldArgs, "required"), false),
-    filledBy: fromShared(createParticipantFieldArgs, "filledBy", "Defaults to participant."),
-    options: itemsFromShared(
-      createParticipantFieldArgs,
-      "options",
-      participantFieldOptionToolInputFields,
-      "Required for select.",
-    ),
+    label: createParticipantFieldArgs.shape.label,
+    type: createParticipantFieldArgs.shape.type,
+    required: createParticipantFieldArgs.shape.required.default(false),
+    filledBy: createParticipantFieldArgs.shape.filledBy.describe("Defaults to participant."),
+    options: z.array(participantFieldOptionToolInput).optional().describe("Required for select."),
   }),
   outputSchema: participantFieldOutputSchema,
   fallbackError: "Could not create the participant field.",
@@ -180,19 +169,15 @@ const updateParticipantFieldTool = defineMcpTool({
   annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
     fieldId: mcpId(),
-    label: fromShared(updateParticipantFieldArgs, "label"),
-    type: fromShared(updateParticipantFieldArgs, "type", "Only before any answers exist."),
-    required: fromShared(updateParticipantFieldArgs, "required"),
-    filledBy: fromShared(updateParticipantFieldArgs, "filledBy"),
-    options: itemsFromShared(
-      updateParticipantFieldArgs,
-      "options",
-      participantFieldOptionToolInputFields,
-      "Active options; requires optionsRevision.",
-    ),
-    optionsRevision: fromShared(
-      updateParticipantFieldArgs,
-      "optionsRevision",
+    label: updateParticipantFieldArgs.shape.label,
+    type: updateParticipantFieldArgs.shape.type.describe("Only before any answers exist."),
+    required: updateParticipantFieldArgs.shape.required,
+    filledBy: updateParticipantFieldArgs.shape.filledBy,
+    options: z
+      .array(participantFieldOptionToolInput)
+      .optional()
+      .describe("Active options; requires optionsRevision."),
+    optionsRevision: updateParticipantFieldArgs.shape.optionsRevision.describe(
       "From list_participant_fields.",
     ),
   }),
@@ -388,21 +373,17 @@ const updateRegistrationTool = defineMcpTool({
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   inputSchema: z.object({
     registrationId: mcpId(),
-    attendeeName: fromShared(updateRegistrationArgs, "attendeeName"),
-    attendeeEmail: fromShared(updateRegistrationArgs, "attendeeEmail"),
+    attendeeName: updateRegistrationArgs.shape.attendeeName,
+    attendeeEmail: updateRegistrationArgs.shape.attendeeEmail,
     answers: mcpParticipantAnswersSchema
       .optional()
       .describe(
         "Map of Participant Field key or id to answer. Select takes an option label or id; phone takes a plain number. Only these fields change; null clears one.",
       ),
-    checkedIn: fromShared(
-      updateRegistrationArgs,
-      "checkedIn",
+    checkedIn: updateRegistrationArgs.shape.checkedIn.describe(
       "For the active Check-in session. Not with sessionCheckIns.",
     ),
-    sessionCheckIns: fromShared(
-      updateRegistrationArgs,
-      "sessionCheckIns",
+    sessionCheckIns: updateRegistrationArgs.shape.sessionCheckIns.describe(
       "Check-in session id to checked-in state. Not with checkedIn.",
     ),
   }),

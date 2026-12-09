@@ -18,7 +18,6 @@ import {
   WRITE_UPDATE_ANNOTATIONS,
   WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
-import { fromShared } from "@/features/mcp/mcp-shared-args";
 import { createCheckInSessionArgs, renameCheckInSessionArgs } from "@/shared/check-in-sessions";
 
 const checkInSessionsStateOutputSchema = z.object({
@@ -50,7 +49,7 @@ const createCheckInSessionTool = defineMcpTool({
   annotations: WRITE_CREATE_ANNOTATIONS,
   inputSchema: z.object({
     eventId: mcpId(),
-    name: fromShared(createCheckInSessionArgs, "name", "Defaults to the next numbered name."),
+    name: createCheckInSessionArgs.shape.name.describe("Defaults to the next numbered name."),
   }),
   outputSchema: checkInSessionsStateOutputSchema.extend({ sessionId: z.string() }),
   fallbackError: "Could not create the check-in session.",
@@ -83,8 +82,8 @@ const renameCheckInSessionTool = defineMcpTool({
   annotations: WRITE_UPDATE_ANNOTATIONS,
   inputSchema: z.object({
     eventId: mcpId(),
-    sessionId: fromShared(renameCheckInSessionArgs, "sessionId"),
-    name: fromShared(renameCheckInSessionArgs, "name"),
+    sessionId: renameCheckInSessionArgs.shape.sessionId,
+    name: renameCheckInSessionArgs.shape.name,
   }),
   outputSchema: checkInSessionsStateOutputSchema.extend({ sessionId: z.string() }),
   fallbackError: "Could not rename the check-in session.",

@@ -27,7 +27,7 @@ const phoneField: ResolvableAnswerField = { type: "phone" };
 const textField: ResolvableAnswerField = { type: "text" };
 
 describe("resolveAnswerString", () => {
-  it("resolves a select answer by option id, then by label case-insensitively", () => {
+  it("resolves a select answer by label case-insensitively, then by option id", () => {
     expect(resolveAnswerString(shirtField, "s", "NZ")).toEqual({ optionId: "s", label: "Small" });
     expect(resolveAnswerString(shirtField, "Small", "NZ")).toEqual({
       optionId: "s",
@@ -39,18 +39,17 @@ describe("resolveAnswerString", () => {
     });
   });
 
-  it("leaves a string that is one option's id and another option's label unresolved", () => {
+  it("writes back the option it read when one option's id is another's label", () => {
     const field: ResolvableAnswerField = {
       type: "select",
       options: [
-        { id: "m", label: "Small" },
-        { id: "wide", label: "m" },
+        { id: "1", label: "2" },
+        { id: "2", label: "4" },
       ],
     };
 
-    expect(resolveAnswerString(field, "m", "NZ")).toBe("m");
-    expect(resolveAnswerString(field, "wide", "NZ")).toEqual({ optionId: "wide", label: "m" });
-    expect(resolveAnswerString(field, "Small", "NZ")).toEqual({ optionId: "m", label: "Small" });
+    expect(resolveAnswerString(field, "2", "NZ")).toEqual({ optionId: "1", label: "2" });
+    expect(resolveAnswerString(field, "1", "NZ")).toEqual({ optionId: "1", label: "2" });
   });
 
   it("keeps the stored answer for its label only when no active option matches", () => {
@@ -130,20 +129,6 @@ describe("participantAnswerError", () => {
 
     expect(participantAnswerError({ ...selectField, options: options.slice(0, 10) }, "Nope")).toBe(
       "Shirt size must be one of its options: Option 1, Option 2, Option 3, Option 4, Option 5, Option 6, Option 7, Option 8, Option 9, Option 10",
-    );
-  });
-
-  it("names both options when a string is one option's id and another option's label", () => {
-    const field: AnswerFieldForValidation = {
-      ...selectField,
-      options: [
-        { id: "m", label: "Small" },
-        { id: "wide", label: "m" },
-      ],
-    };
-
-    expect(participantAnswerError(field, "m")).toBe(
-      '"m" is ambiguous for Shirt size: it is the id of option "Small" and the label of another option. Send {"optionId":"m","label":"Small"} or {"optionId":"wide","label":"m"}',
     );
   });
 });

@@ -169,10 +169,6 @@ export function phoneCountryFromInternational(text: string): string | undefined 
   return parsePhoneNumberFromString(text.trim())?.country;
 }
 
-export function phoneAnswerInputFromString(text: string, country: string): PhoneAnswerInput {
-  return { country: phoneCountryFromInternational(text) ?? country, text };
-}
-
 export function replacePhoneCountry(value: PhoneAnswerInput, country: string): PhoneAnswerInput {
   const parsed = parsePhoneNumberFromString(value.text);
 

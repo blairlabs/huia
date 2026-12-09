@@ -4,7 +4,6 @@ import {
   formatPhoneInput,
   phoneAnswerDisplay,
   phoneAnswerError,
-  phoneAnswerInputFromString,
   phoneAnswerSearchText,
   phoneAnswerText,
   phoneCountries,
@@ -155,25 +154,6 @@ describe("replacePhoneInput", () => {
     });
     expect(phoneCountryFromInternational("+64 21 123 4567")).toBe("NZ");
     expect(phoneCountryFromInternational("021 123 4567")).toBeUndefined();
-  });
-});
-
-describe("phoneAnswerInputFromString", () => {
-  it("reads a local number in the given country and an international one in its own", () => {
-    expect(phoneAnswerInputFromString("021 123 4567", "NZ")).toEqual({
-      country: "NZ",
-      text: "021 123 4567",
-    });
-
-    expect(phoneAnswerInputFromString("+61 412 345 678", "NZ")).toEqual({
-      country: "AU",
-      text: "+61 412 345 678",
-    });
-
-    expect(storedPhoneAnswer(phoneAnswerInputFromString("021 123 4567", "NZ"))).toEqual({
-      country: "NZ",
-      e164: "+64211234567",
-    });
   });
 });
 

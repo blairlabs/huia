@@ -12,8 +12,8 @@ import {
   isPhoneAnswerInput,
   phoneAnswerDisplay,
   phoneAnswerError,
-  phoneAnswerInputFromString,
   phoneAnswerText,
+  phoneCountryFromInternational,
   storedPhoneAnswer,
 } from "@/shared/phone";
 
@@ -79,30 +79,8 @@ export function selectAnswerLabel(
   return options?.find((option) => option.id === value.optionId)?.label ?? value.label;
 }
 
-function selectOptionMatches(field: Pick<AnswerFieldForValidation, "options">, raw: string) {
-  const text = raw.trim();
-  const options = activeParticipantFieldOptions(field.options);
-
-  return {
-    text,
-    byId: options.find((option) => option.id === text),
-    byLabel: options.find((option) => optionLabelKey(option.label) === optionLabelKey(text)),
-  };
-}
-
-function selectAnswerJson(option: ParticipantFieldOption): string {
-  return JSON.stringify({ optionId: option.id, label: option.label });
-}
-
-function ambiguousSelectOptionError(
-  field: Pick<AnswerFieldForValidation, "label" | "options">,
-  raw: string,
-): string | null {
-  const { text, byId, byLabel } = selectOptionMatches(field, raw);
-
-  if (!byId || !byLabel || byId.id === byLabel.id) return null;
-
-  return `"${text}" is ambiguous for ${field.label}: it is the id of option "${byId.label}" and the label of another option. Send ${selectAnswerJson(byId)} or ${selectAnswerJson(byLabel)}`;
+function isStringAnswer(value: AnyParticipantAnswer): value is string {
+  return typeof value === "string";
 }
 
 function selectAnswerFromString(
@@ -110,17 +88,18 @@ function selectAnswerFromString(
   raw: string,
   keptOption: SelectAnswer | null,
 ): SelectAnswer | null {
-  const { text, byId, byLabel } = selectOptionMatches(field, raw);
+  const text = raw.trim();
+  const options = activeParticipantFieldOptions(field.options);
 
-  if (byId && byLabel && byId.id !== byLabel.id) return null;
+  const byLabel = options.find((option) => optionLabelKey(option.label) === optionLabelKey(text));
 
-  const match = byId ?? byLabel;
+  if (byLabel) return { optionId: byLabel.id, label: byLabel.label };
 
-  if (match) return { optionId: match.id, label: match.label };
+  if (keptOption && optionLabelKey(keptOption.label) === optionLabelKey(text)) return keptOption;
 
-  return keptOption && optionLabelKey(keptOption.label) === optionLabelKey(text)
-    ? keptOption
-    : null;
+  const byId = options.find((option) => option.id === text);
+
+  return byId ? { optionId: byId.id, label: byId.label } : null;
 }
 
 export function resolveAnswerString(
@@ -129,22 +108,12 @@ export function resolveAnswerString(
   country: string,
   keptOption: SelectAnswer | null = null,
 ): AnyParticipantAnswer {
-  if (
-    raw === undefined ||
-    raw === null ||
-    raw === true ||
-    raw === false ||
-    isPhoneAnswer(raw) ||
-    isPhoneAnswerInput(raw) ||
-    isSelectAnswer(raw) ||
-    isSelectLabelInput(raw)
-  ) {
-    return raw;
-  }
+  if (!isStringAnswer(raw)) return raw;
 
   if (field.type === "select") return selectAnswerFromString(field, raw, keptOption) ?? raw;
 
-  if (field.type === "phone") return phoneAnswerInputFromString(raw, country);
+  if (field.type === "phone")
+    return { country: phoneCountryFromInternational(raw) ?? country, text: raw };
 
   return raw;
 }
@@ -220,13 +189,6 @@ function answerTypeError(
     }
 
     if (!isSelectAnswer(raw)) {
-      const ambiguous =
-        isYesNo || isPhoneAnswer(raw) || isPhoneAnswerInput(raw)
-          ? null
-          : ambiguousSelectOptionError(field, raw);
-
-      if (ambiguous) return ambiguous;
-
       const labels = activeParticipantFieldOptions(field.options).map((option) => option.label);
 
       if (labels.length === 0) return `${field.label} must be one of its options`;

@@ -10,6 +10,13 @@ export type EventSchedule = Pick<Doc<"events">, "startDate" | "endDate" | "start
 
 export type EventScheduleField = keyof EventSchedule;
 
+export const EVENT_SCHEDULE_FIELDS: ReadonlyArray<EventScheduleField> = [
+  "startDate",
+  "endDate",
+  "startTime",
+  "endTime",
+];
+
 export type EventScheduleEdit = { [Field in EventScheduleField]?: number | null };
 
 export const TIME_OF_DAY_MESSAGE = "Enter a time between 00:00 and 23:59";
@@ -85,22 +92,40 @@ function minutesOfDay(at: number): number {
   return Math.floor(timeOfDayMs(at) / MINUTE_MS);
 }
 
+function dayOf(at: number): number {
+  return at - timeOfDayMs(at);
+}
+
 export function midnightEventSchedule(schedule: EventSchedule): EventSchedule {
   const { startDate, endDate, startTime, endTime } = schedule;
-  const lastDay = endDate ?? startDate;
-  const startsAt = startDate === undefined ? undefined : startDate + (startTime ?? 0) * MINUTE_MS;
-  const endsAt = lastDay === undefined ? undefined : lastDay + (endTime ?? 0) * MINUTE_MS;
-  const startDay = startsAt === undefined ? undefined : startsAt - timeOfDayMs(startsAt);
-  const endDay = endsAt === undefined ? undefined : endsAt - timeOfDayMs(endsAt);
-  const endsLaterDay = endTime !== undefined && endDay !== startDay;
+
+  if (startDate === undefined) {
+    return {
+      ...eventSchedule(schedule),
+      endDate: endDate === undefined ? undefined : dayOf(endDate),
+    };
+  }
+
+  const lastDay = endDate === undefined || endDate < startDate ? startDate : endDate;
+  const startsAt = startDate + (startTime ?? 0) * MINUTE_MS;
+  const endsAt = lastDay + (endTime ?? 0) * MINUTE_MS;
+  const startDay = dayOf(startsAt);
+  const endDay = dayOf(endsAt);
+  const endsBeforeStartDay = endDay < startDay;
+  const keepsEndDate = endDate !== undefined || (endTime !== undefined && endDay > startDay);
 
   return {
     startDate: startDay,
-    endDate: endDate !== undefined || endsLaterDay ? endDay : undefined,
-    startTime:
-      startTime === undefined || startsAt === undefined ? startTime : minutesOfDay(startsAt),
-    endTime: endTime === undefined || endsAt === undefined ? endTime : minutesOfDay(endsAt),
+    endDate: keepsEndDate ? Math.max(startDay, endDay) : undefined,
+    startTime: startTime === undefined ? undefined : minutesOfDay(startsAt),
+    endTime: endTime === undefined || endsBeforeStartDay ? undefined : minutesOfDay(endsAt),
   };
+}
+
+export function needsMidnightEventSchedule(schedule: EventSchedule): boolean {
+  const normalized = midnightEventSchedule(schedule);
+
+  return EVENT_SCHEDULE_FIELDS.some((field) => normalized[field] !== schedule[field]);
 }
 
 export function nextEventSchedule(current: EventSchedule, edit: EventScheduleEdit): EventSchedule {

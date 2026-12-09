@@ -10,7 +10,7 @@ import { listParticipantFields } from "@/convex/lib/participantFields";
 import { ticketForRegistration } from "@/convex/lib/registrations";
 import { fieldAnswerLock } from "@/convex/participantFields";
 import { paymentRow } from "@/convex/payments";
-import { deriveWaitlistNotificationState } from "@/convex/waitlist";
+import { waitlistEntrySnapshot } from "@/convex/waitlist";
 import { eventScheduleIsoStrings } from "@/shared/event-schedule";
 import { aiAssistantsAllowed, MCP_SCOPES } from "@/shared/mcp";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
@@ -204,20 +204,7 @@ export const getWaitlistEntry = memberQuery({
 
     if (!event) return null;
 
-    const notificationState = deriveWaitlistNotificationState(entry);
-
-    return {
-      id: entry._id,
-      eventId: entry.eventId,
-      name: entry.name,
-      email: entry.email,
-      notificationStatus: notificationState.kind,
-      notificationQueuedAt: entry.notificationQueuedAt ?? null,
-      notifiedAt: entry.notifiedAt ?? null,
-      notificationError: entry.notificationError ?? null,
-      createdAt: entry._creationTime,
-      updatedAt: entry.updatedAt,
-    };
+    return waitlistEntrySnapshot(entry);
   },
 });
 

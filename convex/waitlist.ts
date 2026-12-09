@@ -16,11 +16,12 @@ import type { MemberContext } from "@/convex/lib/auth";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isOpenStatus } from "@/shared/event-status";
+import { WAITLIST_NOTIFICATION_ERROR_MAX_CHARS } from "@/shared/limits";
 import {
   canEmailWaitlist,
   canJoinWaitlist,
-  queueWaitlistEmails,
   waitlistEmailReason,
+  type WaitlistEmailReason,
 } from "@/convex/lib/waitlistEmails";
 import {
   assertTablePageSize,
@@ -70,8 +71,8 @@ export type WaitlistNotificationState =
 export type WaitlistNotificationEvent =
   | { type: "notification-queued"; at: number }
   | { type: "email-handed-off"; at: number; queuedAt: number }
-  | { type: "send-failed"; at: number; error: string }
-  | { type: "queue-released"; at: number }
+  | { type: "send-failed"; at: number; queuedAt: number; error: string }
+  | { type: "queue-released"; at: number; queuedAt: number }
   | { type: "email-changed"; at: number }
   | { type: "rejoined"; at: number };
 
@@ -125,6 +126,13 @@ function moveTo(state: WaitlistNotificationState, at: number): WaitlistNotificat
   return applied(state, waitlistNotificationFields(state, at));
 }
 
+function isQueuedWith(
+  state: WaitlistNotificationState,
+  queuedAt: number,
+): state is Extract<WaitlistNotificationState, { kind: "queued" }> {
+  return state.kind === "queued" && state.queuedAt === queuedAt;
+}
+
 export function transitionWaitlistNotification(
   state: WaitlistNotificationState,
   event: WaitlistNotificationEvent,
@@ -135,15 +143,20 @@ export function transitionWaitlistNotification(
         ? ignored(state)
         : moveTo({ kind: "queued", queuedAt: event.at }, event.at);
     case "email-handed-off":
-      return state.kind === "queued" && state.queuedAt === event.queuedAt
+      return isQueuedWith(state, event.queuedAt)
         ? moveTo({ kind: "notified", queuedAt: state.queuedAt, notifiedAt: event.at }, event.at)
         : ignored(state);
     case "send-failed":
-      return state.kind === "notified"
-        ? ignored(state)
-        : moveTo({ kind: "failed", error: event.error.slice(0, 500) }, event.at);
+      return isQueuedWith(state, event.queuedAt)
+        ? moveTo(
+            { kind: "failed", error: event.error.slice(0, WAITLIST_NOTIFICATION_ERROR_MAX_CHARS) },
+            event.at,
+          )
+        : ignored(state);
     case "queue-released":
-      return state.kind === "queued" ? moveTo({ kind: "idle" }, event.at) : ignored(state);
+      return isQueuedWith(state, event.queuedAt)
+        ? moveTo({ kind: "idle" }, event.at)
+        : ignored(state);
     case "email-changed":
       return moveTo({ kind: "idle" }, event.at);
     case "rejoined":
@@ -160,6 +173,56 @@ async function applyWaitlistNotificationEvent(
     transitionWaitlistNotification(deriveWaitlistNotificationState(entry), event),
     async (fields) => await ctx.db.patch("waitlistEntries", entry._id, fields),
   );
+}
+
+export function waitlistEntrySnapshot(entry: Doc<"waitlistEntries">) {
+  return {
+    id: entry._id,
+    eventId: entry.eventId,
+    name: entry.name,
+    email: entry.email,
+    notificationStatus: deriveWaitlistNotificationState(entry).kind,
+    notificationQueuedAt: entry.notificationQueuedAt ?? null,
+    notifiedAt: entry.notifiedAt ?? null,
+    notificationError: entry.notificationError ?? null,
+    createdAt: entry._creationTime,
+    updatedAt: entry.updatedAt,
+  };
+}
+
+async function queueEntryEmails(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  entryIds: readonly Id<"waitlistEntries">[],
+  reason: WaitlistEmailReason,
+): Promise<Set<Id<"waitlistEntries">>> {
+  const queued = new Set<Id<"waitlistEntries">>();
+
+  if (!canEmailWaitlist(event)) return queued;
+
+  const now = Date.now();
+
+  for (const entryId of entryIds) {
+    const entry = await ctx.db.get("waitlistEntries", entryId);
+
+    if (!entry) continue;
+
+    const transition = await applyWaitlistNotificationEvent(ctx, entry, {
+      type: "notification-queued",
+      at: now,
+    });
+
+    if (transition.outcome !== "applied") continue;
+
+    await ctx.scheduler.runAfter(0, internal.communications.emails.sendWaitlistOpen, {
+      entryId,
+      reason,
+      notificationQueuedAt: now,
+    });
+    queued.add(entryId);
+  }
+
+  return queued;
 }
 
 async function requireOrganiserForEntry(
@@ -468,13 +531,20 @@ export const importBatch = bulkMemberMutation({
       created.push({ rowNumber: candidate.rowNumber, waitlistEntryId });
     }
 
+    let queued = new Set<Id<"waitlistEntries">>();
+
     if (imported > 0) {
       await ctx.db.patch("events", event._id, { waitlistCount: event.waitlistCount + imported });
 
       const updated = await ctx.db.get("events", event._id);
 
       if (updated) {
-        await queueWaitlistEmails(ctx, updated, "registration-opened");
+        queued = await queueEntryEmails(
+          ctx,
+          updated,
+          created.map((row) => row.waitlistEntryId),
+          "registration-opened",
+        );
         await scheduleEventNotification(ctx, {
           orgId: event.orgId,
           kind: "waitlist.imported",
@@ -485,7 +555,16 @@ export const importBatch = bulkMemberMutation({
       }
     }
 
-    return { imported, failed, created };
+    return {
+      imported,
+      failed,
+      created: created.map(({ rowNumber, waitlistEntryId }) => ({
+        rowNumber,
+        waitlistEntryId,
+        notificationStatus: queued.has(waitlistEntryId) ? ("queued" as const) : ("idle" as const),
+      })),
+      emailsQueued: queued.size,
+    };
   },
 });
 
@@ -509,10 +588,16 @@ export const update = zMemberMutation({
       updatedAt: now,
     });
 
+    let emailsQueued = 0;
+
     if (emailChanged) {
       await applyWaitlistNotificationEvent(ctx, entry, { type: "email-changed", at: now });
-      await queueWaitlistEmails(ctx, event, "registration-opened");
+      emailsQueued = (await queueEntryEmails(ctx, event, [entryId], "registration-opened")).size;
     }
+
+    const updated = await ctx.db.get("waitlistEntries", entryId);
+
+    return { emailsQueued, entry: updated ? waitlistEntrySnapshot(updated) : null };
   },
 });
 
@@ -622,6 +707,7 @@ export const queueNotificationBatch = internalMutation({
       await ctx.scheduler.runAfter(0, internal.communications.emails.sendWaitlistOpen, {
         entryId: entry._id,
         reason,
+        notificationQueuedAt: now,
       });
       queued += 1;
     }
@@ -656,6 +742,7 @@ export const queueWaitlistOpenEmail = internalMutation({
       await applyWaitlistNotificationEvent(ctx, entry, {
         type: "send-failed",
         at: Date.now(),
+        queuedAt: args.notificationQueuedAt,
         error: emailSuppressionMessage(suppression.reason),
       });
 
@@ -686,8 +773,8 @@ export const queueWaitlistOpenEmail = internalMutation({
 });
 
 export const markNotificationFailed = internalMutation({
-  args: { entryId: v.id("waitlistEntries"), error: v.string() },
-  handler: async (ctx, { entryId, error }) => {
+  args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.number(), error: v.string() },
+  handler: async (ctx, { entryId, notificationQueuedAt, error }) => {
     const entry = await ctx.db.get("waitlistEntries", entryId);
 
     if (!entry) return;
@@ -695,18 +782,23 @@ export const markNotificationFailed = internalMutation({
     await applyWaitlistNotificationEvent(ctx, entry, {
       type: "send-failed",
       at: Date.now(),
+      queuedAt: notificationQueuedAt,
       error,
     });
   },
 });
 
 export const releaseQueuedNotification = internalMutation({
-  args: { entryId: v.id("waitlistEntries") },
-  handler: async (ctx, { entryId }) => {
+  args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.optional(v.number()) },
+  handler: async (ctx, { entryId, notificationQueuedAt }) => {
     const entry = await ctx.db.get("waitlistEntries", entryId);
 
-    if (!entry) return;
+    if (entry?.notificationQueuedAt === undefined) return;
 
-    await applyWaitlistNotificationEvent(ctx, entry, { type: "queue-released", at: Date.now() });
+    await applyWaitlistNotificationEvent(ctx, entry, {
+      type: "queue-released",
+      at: Date.now(),
+      queuedAt: notificationQueuedAt ?? entry.notificationQueuedAt,
+    });
   },
 });

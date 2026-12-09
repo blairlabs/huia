@@ -185,8 +185,8 @@ test("Resend gets the .ics once, retries a network error and a rate limit, and t
 
   while (!progress.settled) await vi.advanceTimersByTimeAsync(500);
 
-  await expect(first).resolves.toEqual({ status: "sent" });
-  await expect(sendConfirmation()).resolves.toEqual({ status: "sent" });
+  await expect(first).resolves.toEqual({ status: "sent", handoff: "sent" });
+  await expect(sendConfirmation()).resolves.toEqual({ status: "sent", handoff: "sent" });
 
   expect(fetchMock).toHaveBeenCalledTimes(3);
 
@@ -212,4 +212,21 @@ test("Resend gets the .ics once, retries a network error and a rate limit, and t
   await expect(
     t.query(components.resend.lib.get, { emailId: claims[0]?.resendEmailId ?? "" }),
   ).resolves.toMatchObject({ status: "sent", resendId: "re_123" });
+});
+
+test("a confirmation without a calendar attachment reports it was queued", async () => {
+  const { sendConfirmation } = await setUp();
+
+  await expect(sendConfirmation()).resolves.toEqual({ status: "sent", handoff: "queued" });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("through Resend, a dated Event's confirmation with its .ics reports it was sent directly", async () => {
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  fetchMock.mockResolvedValueOnce(Response.json({ id: "re_456" }));
+
+  const { sendConfirmation } = await setUp({ startDate: NOV_18 });
+
+  await expect(sendConfirmation()).resolves.toEqual({ status: "sent", handoff: "sent" });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });

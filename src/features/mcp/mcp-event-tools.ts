@@ -15,6 +15,7 @@ import {
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
+  emailsQueuedOutputSchemaDescribed,
 } from "@/features/mcp/mcp-write-tool-helpers";
 import { PLACE_ALTERNATIVES_LIMIT } from "@/shared/limits";
 import {
@@ -244,11 +245,15 @@ const setEventStatusTool = defineMcpTool({
     from: eventStatusSchema.describe("The Event's current status."),
     status: z.enum(PUBLIC_EVENT_STATUSES),
   }),
-  outputSchema: eventDetailOutputSchema,
+  outputSchema: eventDetailOutputSchema.extend(
+    emailsQueuedOutputSchemaDescribed(
+      "Un-emailed Waitlist Entries; an estimate for very large Waitlists.",
+    ).shape,
+  ),
   fallbackError: "Could not change the event status.",
   ids: { eventId: "events" },
   handler: async ({ eventId, from, status }, { convex }) => {
-    await convex.mutation(api.events.lifecycle.setStatus, {
+    const { emailsQueued } = await convex.mutation(api.events.lifecycle.setStatus, {
       eventId: asId<"events">(eventId),
       from,
       status,
@@ -256,7 +261,7 @@ const setEventStatusTool = defineMcpTool({
 
     const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    return event ? mcpToolSuccess(event) : mcpToolError("Event not found");
+    return event ? mcpToolSuccess({ ...event, emailsQueued }) : mcpToolError("Event not found");
   },
 });
 

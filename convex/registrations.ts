@@ -894,7 +894,13 @@ export const importBatch = bulkMemberMutation({
       }
     }
 
-    return { imported, failed, created, updated };
+    return {
+      imported,
+      failed,
+      created,
+      updated,
+      emailsQueued: sendConfirmationEmails ? created.length : 0,
+    };
   },
 });
 

@@ -16,6 +16,7 @@ import {
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
   WRITE_UPDATE_ANNOTATIONS,
+  emailsQueuedOutputSchema,
 } from "@/features/mcp/mcp-write-tool-helpers";
 import {
   fromShared,
@@ -505,9 +506,9 @@ const resendConfirmationTool = defineMcpTool({
   inputSchema: z.object({
     registrationId: mcpId(),
   }),
-  outputSchema: z.object({
+  outputSchema: emailsQueuedOutputSchema.extend({
     registrationId: z.string(),
-    status: z.literal("sent"),
+    status: z.enum(["queued", "sent"]),
   }),
   fallbackError: "Could not resend confirmation email.",
   ids: { registrationId: "registrations" },
@@ -518,7 +519,7 @@ const resendConfirmationTool = defineMcpTool({
 
     switch (result.status) {
       case "sent":
-        return mcpToolSuccess({ registrationId, status: "sent" });
+        return mcpToolSuccess({ registrationId, status: result.handoff, emailsQueued: 1 });
       case "suppressed":
         return mcpToolError(emailSuppressionMessage(result.reason));
       case "missing":

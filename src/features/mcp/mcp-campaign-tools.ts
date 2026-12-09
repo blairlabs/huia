@@ -11,6 +11,7 @@ import {
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import {
+  emailsQueuedOutputSchemaDescribed,
   WRITE_DELETE_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
@@ -22,7 +23,7 @@ const sendCampaignTool = defineMcpTool({
   name: "send_campaign",
   title: "Send or schedule campaign",
   description:
-    "Send an email Campaign to all Participants of a published Event now, or schedule it for a future Unix epoch ms timestamp (within 1 year). Draft Events cannot send Campaigns.",
+    "Send an email Campaign to the registered Participants (not the Waitlist) of a published Event now, or schedule it for a future Unix epoch ms timestamp (within 1 year). Draft Events cannot send Campaigns.",
   scope: "manage",
   permission: "campaigns:manage",
   annotations: WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
@@ -41,20 +42,29 @@ const sendCampaignTool = defineMcpTool({
       "Future epoch ms; omit to send now.",
     ),
   }),
-  outputSchema: campaignDetailOutputSchema,
+  outputSchema: campaignDetailOutputSchema.extend(
+    emailsQueuedOutputSchemaDescribed(
+      "Registrations minus suppressed addresses; an estimate when many are suppressed.",
+    ).shape,
+  ),
   fallbackError: "Could not send the campaign.",
   ids: { eventId: "events" },
   handler: async ({ eventId, subject, body, scheduledFor }, { convex }) => {
-    const campaignId = await convex.mutation(api.communications.campaigns.createAndSend, {
-      eventId: asId<"events">(eventId),
-      subject,
-      body: plainTextToRichText(body),
-      scheduledFor,
-    });
+    const { campaignId, emailsQueued } = await convex.mutation(
+      api.communications.campaigns.createAndSend,
+      {
+        eventId: asId<"events">(eventId),
+        subject,
+        body: plainTextToRichText(body),
+        scheduledFor,
+      },
+    );
 
     const campaign = await convex.query(api.mcp.getCampaign, { id: campaignId });
 
-    return campaign ? mcpToolSuccess(campaign) : mcpToolError("Campaign not found");
+    return campaign
+      ? mcpToolSuccess({ ...campaign, emailsQueued })
+      : mcpToolError("Campaign not found");
   },
 });
 

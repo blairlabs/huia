@@ -698,3 +698,116 @@ test("batchSendData includes live select options so campaign variables read rena
     shirt: "Small",
   });
 });
+
+async function sendImmediateCampaign(
+  t: TestConvex<typeof schema>,
+  eventId: Doc<"events">["_id"],
+  subject: string,
+) {
+  const user = await t.run(async (ctx) => await ctx.db.query("users").first());
+
+  if (!user) throw new Error("Expected a user");
+
+  return await t
+    .withIdentity({ subject: user.subject })
+    .mutation(api.communications.campaigns.createAndSend, {
+      eventId,
+      subject,
+      body: richTextDoc("See you there"),
+    });
+}
+
+function readCampaign(t: TestConvex<typeof schema>, campaignId: Doc<"emailCampaigns">["_id"]) {
+  return t.run(async (ctx) => await ctx.db.get("emailCampaigns", campaignId));
+}
+
+test("an immediate Campaign counts its recipients up front and keeps that count after sending", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+  const { t, event } = await setUpCampaign(2);
+
+  const queued = await sendImmediateCampaign(t, event._id, "Doors open at 6pm");
+
+  expect(queued.emailsQueued).toBe(2);
+  expect(await readCampaign(t, queued.campaignId)).toMatchObject({ recipientCount: 2 });
+
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  expect(await readCampaign(t, queued.campaignId)).toMatchObject({
+    status: "sent",
+    recipientCount: 2,
+    dispatchedCount: 2,
+  });
+});
+
+test("a scheduled Campaign queues no emails until it dispatches", async () => {
+  const { t, event, user } = await setUpCampaign(2);
+
+  const queued = await t
+    .withIdentity({ subject: user.subject })
+    .mutation(api.communications.campaigns.createAndSend, {
+      eventId: event._id,
+      subject: "Reminder",
+      body: richTextDoc("See you tomorrow"),
+      scheduledFor: Date.now() + 3_600_000,
+    });
+
+  const campaign = await t.run(
+    async (ctx) => await ctx.db.get("emailCampaigns", queued.campaignId),
+  );
+
+  expect(queued.emailsQueued).toBe(0);
+  expect(campaign).toMatchObject({ status: "scheduled", recipientCount: 0 });
+});
+
+test("an immediate Campaign leaves suppressed addresses out of its recipient count", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+  const { t, event } = await setUpCampaign(2);
+
+  await t.run(
+    async (ctx) =>
+      await ctx.db.insert("emailSuppressions", {
+        address: "participant0@example.com",
+        reason: "hard_bounce",
+      }),
+  );
+
+  const queued = await sendImmediateCampaign(t, event._id, "Doors open at 6pm");
+
+  expect(queued.emailsQueued).toBe(1);
+
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  expect(await readCampaign(t, queued.campaignId)).toMatchObject({
+    status: "sent",
+    recipientCount: 1,
+  });
+});
+
+test("an address suppressed after dispatch is left out of the final recipient count", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+  const { t, event } = await setUpCampaign(2);
+
+  const queued = await sendImmediateCampaign(t, event._id, "Doors open at 6pm");
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, {
+    campaignId: queued.campaignId,
+    cursor: null,
+  });
+  await t.run(
+    async (ctx) =>
+      await ctx.db.insert("emailSuppressions", {
+        address: "participant1@example.com",
+        reason: "complaint",
+      }),
+  );
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  expect(await readCampaign(t, queued.campaignId)).toMatchObject({
+    status: "sent",
+    recipientCount: 1,
+    dispatchedCount: 1,
+  });
+});

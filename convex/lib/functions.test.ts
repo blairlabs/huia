@@ -86,7 +86,7 @@ test("memberQuery, memberMutation, zMemberMutation and memberAction enforce decl
   ).resolves.toBeNull();
   await expect(
     asAdmin.action(api.registrations.resendConfirmation, { registrationId: registration._id }),
-  ).resolves.toEqual({ status: "sent" });
+  ).resolves.toEqual({ status: "sent", handoff: "queued" });
 
   await expect(asHelper.query(api.organizations.get, {})).resolves.toMatchObject({
     name: "Test Organisation",

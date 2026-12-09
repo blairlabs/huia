@@ -6,7 +6,12 @@ import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_gen
 import { getEmailStatus, sendEmail, type EmailHandle } from "@/convex/lib/resend";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { listParticipantFields } from "@/convex/lib/participantFields";
-import { recordEmailSuppression } from "@/convex/lib/emailSuppressions";
+import { emailSuppressionAddress, recordEmailSuppression } from "@/convex/lib/emailSuppressions";
+import { countRegistrations } from "@/shared/seats";
+import {
+  CAMPAIGN_SUPPRESSED_REGISTRATION_COUNT_LIMIT,
+  CAMPAIGN_SUPPRESSION_COUNT_LIMIT,
+} from "@/shared/limits";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   eventDashboardUrl,
@@ -101,10 +106,16 @@ export const dispatch = internalMutation({
     const batchNumber = campaign.batchesStarted + 1;
     const hasBatch = deliveryIds.length > 0;
 
-    const patch: Partial<Doc<"emailCampaigns">> = {
-      recipientCount: campaign.recipientCount + deliveryIds.length,
-      updatedAt: now,
-    };
+    const patch: Partial<Doc<"emailCampaigns">> = { updatedAt: now };
+
+    if (cursor === null) {
+      const event = await ctx.db.get("events", campaign.eventId);
+
+      patch.dispatchedCount = 0;
+      patch.recipientCount = event ? await countCampaignAudience(ctx, event) : 0;
+    } else if (campaign.dispatchedCount === undefined) {
+      patch.recipientCount = campaign.recipientCount + deliveryIds.length;
+    }
 
     if (hasBatch) {
       patch.batchesStarted = batchNumber;
@@ -126,6 +137,52 @@ export const dispatch = internalMutation({
     });
   },
 });
+
+export async function countCampaignAudience(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  suppressionCountLimit = CAMPAIGN_SUPPRESSION_COUNT_LIMIT,
+  suppressedRegistrationCountLimit = CAMPAIGN_SUPPRESSED_REGISTRATION_COUNT_LIMIT,
+): Promise<number> {
+  const registrationTotal = countRegistrations(event);
+
+  const suppressions = await ctx.db.query("emailSuppressions").take(suppressionCountLimit + 1);
+
+  if (suppressions.length > suppressionCountLimit) return registrationTotal;
+
+  let suppressedRegistrations = 0;
+
+  for (const suppression of suppressions) {
+    const matches = await ctx.db
+      .query("registrations")
+      .withIndex("by_event_and_email", (q) =>
+        q
+          .eq("eventId", event._id)
+          .eq("attendeeEmail", emailSuppressionAddress(suppression.address)),
+      )
+      .take(suppressedRegistrationCountLimit - suppressedRegistrations + 1);
+
+    suppressedRegistrations += matches.length;
+
+    if (suppressedRegistrations > suppressedRegistrationCountLimit) return registrationTotal;
+  }
+
+  return Math.max(0, registrationTotal - suppressedRegistrations);
+}
+
+async function countHandedOffDelivery(ctx: MutationCtx, campaignId: Id<"emailCampaigns">) {
+  const campaign = await ctx.db.get("emailCampaigns", campaignId);
+
+  if (campaign?.dispatchedCount === undefined) return;
+
+  await ctx.db.patch("emailCampaigns", campaignId, {
+    dispatchedCount: campaign.dispatchedCount + 1,
+  });
+}
+
+function dispatchedCampaignCount(campaign: Doc<"emailCampaigns">): number {
+  return campaign.dispatchedCount ?? campaign.recipientCount;
+}
 
 async function continueOrFinish(
   ctx: MutationCtx,
@@ -152,6 +209,10 @@ async function continueOrFinish(
 
   if (transition.outcome !== "applied") return;
 
+  const recipientCount = dispatchedCampaignCount(campaign);
+
+  await ctx.db.patch("emailCampaigns", campaignId, { recipientCount });
+
   const event = await ctx.db.get("events", campaign.eventId);
 
   if (!event) return;
@@ -160,7 +221,7 @@ async function continueOrFinish(
     orgId: event.orgId,
     kind: "campaign.sent",
     event,
-    campaign: { subject: campaign.subject, recipientCount: campaign.recipientCount },
+    campaign: { subject: campaign.subject, recipientCount },
     url: eventDashboardUrl(event._id, "communications"),
   });
 }
@@ -421,6 +482,7 @@ export const enqueueDelivery = internalMutation({
       ...sent,
       updatedAt: now,
     });
+    await countHandedOffDelivery(ctx, delivery.campaignId);
 
     return { kind: "done" as const };
   },

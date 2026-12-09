@@ -40,6 +40,7 @@ export const communicationTables = {
     createdByUserId: v.id("users"),
     dispatchFunctionId: v.optional(v.id("_scheduled_functions")),
     recipientCount: v.number(),
+    dispatchedCount: v.optional(v.number()),
     batchesStarted: v.number(),
     dispatchStartedAt: v.optional(v.number()),
     failureNotifiedAt: v.optional(v.number()),

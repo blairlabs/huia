@@ -49,7 +49,13 @@ const importFailureOutputSchema = z.object({
   reason: z.string(),
 });
 
-const importResultOutputSchema = z.object({
+export const emailsQueuedOutputSchema = z.object({ emailsQueued: z.number() });
+
+export function emailsQueuedOutputSchemaDescribed(description: string) {
+  return z.object({ emailsQueued: z.number().describe(description) });
+}
+
+const importResultOutputSchema = emailsQueuedOutputSchema.extend({
   imported: z.number(),
   failed: z.array(importFailureOutputSchema),
 });
@@ -74,6 +80,7 @@ export const importRegistrationsResultOutputSchema = importResultOutputSchema.ex
 const importWaitlistRowOutputSchema = z.object({
   rowNumber: z.number(),
   waitlistEntryId: z.string(),
+  notificationStatus: z.enum(["idle", "queued"]),
 });
 
 export const importWaitlistResultOutputSchema = importResultOutputSchema.extend({

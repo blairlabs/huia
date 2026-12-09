@@ -1,7 +1,7 @@
-const EMAIL_MAX_LENGTH = 254;
+import { EMAIL_MAX_CHARS } from "@/shared/limits";
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/;
 
 export function isValidEmail(email: string): boolean {
-  return email.length <= EMAIL_MAX_LENGTH && EMAIL_PATTERN.test(email);
+  return email.length <= EMAIL_MAX_CHARS && EMAIL_PATTERN.test(email);
 }

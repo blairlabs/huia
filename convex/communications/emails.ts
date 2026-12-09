@@ -106,7 +106,7 @@ export async function sendConfirmationEmail(
 
   if (audit) await ctx.runMutation(internal.lib.confirmationResends.recordMemberResend, { audit });
 
-  return { status: "sent" };
+  return { status: "sent", handoff: sent.handoff };
 }
 
 export const sendConfirmation = internalAction({
@@ -119,14 +119,22 @@ export const sendConfirmation = internalAction({
 });
 
 export const sendWaitlistOpen = internalAction({
-  args: { entryId: v.id("waitlistEntries"), reason: waitlistEmailReason },
-  handler: async (ctx, { entryId, reason }) => {
+  args: {
+    entryId: v.id("waitlistEntries"),
+    reason: waitlistEmailReason,
+    notificationQueuedAt: v.optional(v.number()),
+  },
+  handler: async (ctx, { entryId, reason, notificationQueuedAt }) => {
     const data = await ctx.runQuery(internal.communications.emailData.waitlistOpenData, {
       entryId,
+      notificationQueuedAt,
     });
 
     if (!data) {
-      await ctx.runMutation(internal.waitlist.releaseQueuedNotification, { entryId });
+      await ctx.runMutation(internal.waitlist.releaseQueuedNotification, {
+        entryId,
+        notificationQueuedAt,
+      });
 
       return;
     }
@@ -134,6 +142,7 @@ export const sendWaitlistOpen = internalAction({
     if (!isEmailConfigured()) {
       await ctx.runMutation(internal.waitlist.markNotificationFailed, {
         entryId,
+        notificationQueuedAt: data.notificationQueuedAt,
         error: "Email delivery is not configured",
       });
 
@@ -165,6 +174,7 @@ export const sendWaitlistOpen = internalAction({
       console.error("Waitlist open email could not be queued", { entryId, err });
       await ctx.runMutation(internal.waitlist.markNotificationFailed, {
         entryId,
+        notificationQueuedAt: data.notificationQueuedAt,
         error: err instanceof Error ? err.message : "Email could not be queued",
       });
     }

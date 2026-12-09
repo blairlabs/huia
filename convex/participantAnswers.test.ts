@@ -1811,3 +1811,53 @@ test("re-importing a removed option that was renamed before the sweep accepts it
 
   expect(stored?.fieldValues[fieldId]?.value).toEqual({ optionId: "s", label: "Small" });
 });
+
+test("importing a retained removed option's label keeps it when no active option matches", async () => {
+  const { t, event, asAdmin, registration, selectId } = await setUpEventWithFields();
+
+  const retained = { optionId: "xl", label: "Extra large" };
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("participantFields", selectId, {
+      options: [...SHIRT_OPTIONS, { id: "xl", label: "Extra large", removedAt: Date.now() }],
+    });
+
+    await ctx.db.patch("registrations", registration._id, {
+      fieldValues: {
+        [selectId]: { labelSnapshot: "Shirt", typeSnapshot: "select", value: retained },
+      },
+    });
+  });
+
+  const storedShirt = async () =>
+    await t.run(
+      async (ctx) =>
+        (await ctx.db.get("registrations", registration._id))?.fieldValues[selectId]?.value,
+    );
+
+  const byId = await asAdmin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [
+      { rowNumber: 2, registrationId: registration._id, answers: { [selectId]: "extra LARGE" } },
+    ],
+  });
+
+  expect(byId).toEqual({ imported: 1, failed: [] });
+  expect(await storedShirt()).toEqual(retained);
+
+  const byEmail = await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    sendConfirmationEmails: false,
+    rows: [
+      {
+        rowNumber: 3,
+        attendeeName: registration.attendeeName,
+        attendeeEmail: registration.attendeeEmail,
+        answers: { [selectId]: "Extra large" },
+      },
+    ],
+  });
+
+  expect(byEmail.failed).toEqual([]);
+  expect(await storedShirt()).toEqual(retained);
+});

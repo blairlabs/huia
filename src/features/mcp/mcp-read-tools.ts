@@ -220,8 +220,12 @@ const listRegistrationsTool = defineMcpTool({
   }),
   outputSchema: paginatedOutputSchema(registrationOutputSchema),
   fallbackError: "Event not found",
-  handler: async (args, { convex }) =>
-    await mcpPageResult(
+  handler: async (args, { convex }) => {
+    const fields = await convex.query(api.mcp.participantFieldKeysForEvent, {
+      eventId: args.eventId,
+    });
+
+    return await mcpPageResult(
       "list_registrations",
       args,
       async (paginationOpts) =>
@@ -232,8 +236,9 @@ const listRegistrationsTool = defineMcpTool({
           checkIn: args.checkIn,
           paginationOpts,
         }),
-      registrationFromRow,
-    ),
+      (row) => registrationFromRow(row, fields ?? []),
+    );
+  },
 });
 
 const searchRegistrationsTool = defineMcpTool({
@@ -251,8 +256,12 @@ const searchRegistrationsTool = defineMcpTool({
   }),
   outputSchema: paginatedOutputSchema(registrationOutputSchema),
   fallbackError: "Event not found",
-  handler: async (args, { convex }) =>
-    await mcpPageResult(
+  handler: async (args, { convex }) => {
+    const fields = await convex.query(api.mcp.participantFieldKeysForEvent, {
+      eventId: args.eventId,
+    });
+
+    return await mcpPageResult(
       "search_registrations",
       args,
       async (paginationOpts) =>
@@ -261,9 +270,10 @@ const searchRegistrationsTool = defineMcpTool({
           term: args.query,
           paginationOpts,
         }),
-      registrationFromRow,
+      (row) => registrationFromRow(row, fields ?? []),
       { peekPastFullPage: true },
-    ),
+    );
+  },
 });
 
 const listWaitlistTool = defineMcpTool({

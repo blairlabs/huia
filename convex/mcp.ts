@@ -1,18 +1,69 @@
 import { v } from "convex/values";
+import type { Id } from "@/convex/_generated/dataModel";
+import type { QueryCtx } from "@/convex/_generated/server";
 import { loadCampaignDetail } from "@/convex/communications/campaigns";
 import { getOrganization } from "@/convex/lib/auth";
 import { eventImageUrl } from "@/convex/lib/eventImages";
 import { getEventWithMembership } from "@/convex/lib/events";
 import { memberQuery, publicQuery } from "@/convex/lib/functions";
+import { listParticipantFields } from "@/convex/lib/participantFields";
 import { ticketForRegistration } from "@/convex/lib/registrations";
 import { fieldAnswerLock } from "@/convex/participantFields";
 import { paymentRow } from "@/convex/payments";
 import { deriveWaitlistNotificationState } from "@/convex/waitlist";
 import { aiAssistantsAllowed, MCP_SCOPES } from "@/shared/mcp";
 import { CURRENCY_CODE } from "@/shared/money";
+import {
+  participantAnswersByFieldKey,
+  type ParticipantFieldKeyRef,
+} from "@/shared/participant-answers";
+import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { orgCountry } from "@/shared/phone";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { spotsRemaining } from "@/shared/seats";
+
+async function participantFieldKeyRefs(
+  ctx: QueryCtx,
+  eventId: Id<"events">,
+): Promise<ParticipantFieldKeyRef[]> {
+  const fields = await listParticipantFields(ctx, eventId);
+
+  return fields.map((field) => ({
+    id: field._id,
+    key: field.key,
+    archived: !isActiveParticipantField(field),
+    options: (field.options ?? []).map((option) => ({ id: option.id, label: option.label })),
+  }));
+}
+
+export const participantFieldKeysForEvent = memberQuery({
+  permission: "participants:read",
+  args: { eventId: v.string() },
+  handler: async (ctx, { eventId }) => {
+    const id = ctx.db.normalizeId("events", eventId);
+
+    if (!id) return null;
+
+    const event = await getEventWithMembership(ctx, id);
+
+    return event ? await participantFieldKeyRefs(ctx, event._id) : null;
+  },
+});
+
+export const participantFieldKeysForRegistration = memberQuery({
+  permission: "participants:read",
+  args: { registrationId: v.string() },
+  handler: async (ctx, { registrationId }) => {
+    const id = ctx.db.normalizeId("registrations", registrationId);
+    const registration = id ? await ctx.db.get("registrations", id) : null;
+
+    if (!registration) return null;
+
+    const event = await getEventWithMembership(ctx, registration.eventId);
+
+    return event ? await participantFieldKeyRefs(ctx, event._id) : null;
+  },
+});
 
 export const isAvailable = publicQuery({
   args: {},
@@ -110,14 +161,17 @@ export const getRegistration = memberQuery({
 
     if (!event) return null;
 
-    const ticket = await ticketForRegistration(ctx, registration._id);
+    const [ticket, fields] = await Promise.all([
+      ticketForRegistration(ctx, registration._id),
+      participantFieldKeyRefs(ctx, registration.eventId),
+    ]);
 
     return {
       id: registration._id,
       eventId: registration.eventId,
       attendeeName: registration.attendeeName,
       attendeeEmail: registration.attendeeEmail,
-      fieldValues: registration.fieldValues,
+      answers: participantAnswersByFieldKey(registration.fieldValues, fields, "currentOption"),
       capacityReleasedAt: registration.capacityReleasedAt ?? null,
       createdAt: registration._creationTime,
       updatedAt: registration.updatedAt,
@@ -183,7 +237,10 @@ export const getCheckout = memberQuery({
 
     if (!event && checkout.deletedEvent?.orgId !== ctx.org._id) return null;
 
-    const row = await paymentRow(ctx, checkout);
+    const [row, fields] = await Promise.all([
+      paymentRow(ctx, checkout),
+      participantFieldKeyRefs(ctx, checkout.eventId),
+    ]);
 
     return {
       id: row._id,
@@ -199,7 +256,7 @@ export const getCheckout = memberQuery({
       registrationId: checkout.detail.kind === "completed" ? checkout.detail.registrationId : null,
       stripePaymentIntentId: row.stripePaymentIntentId,
       stripeUrl: row.stripeUrl,
-      fieldValues: checkout.fieldValues,
+      answers: participantAnswersByFieldKey(checkout.fieldValues, fields, "storedAnswer"),
       expiresAt: checkout.expiresAt,
       createdAt: row._creationTime,
       updatedAt: checkout.updatedAt,

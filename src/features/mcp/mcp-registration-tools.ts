@@ -24,7 +24,12 @@ import {
   withMcpDefault,
 } from "@/features/mcp/mcp-shared-args";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
-import { phoneAnswerInputSchema, selectAnswerSchema } from "@/shared/participant-answers";
+import {
+  phoneAnswerInputSchema,
+  selectAnswerSchema,
+  type ParticipantAnswerInput,
+  type ParticipantFieldKeyRef,
+} from "@/shared/participant-answers";
 import {
   createParticipantFieldArgs,
   participantFieldOptionInputSchema,
@@ -34,6 +39,88 @@ import { randomToken } from "@/shared/random-token";
 import { updateRegistrationArgs } from "@/shared/registrations";
 
 const REGISTRATION_IMPORT_LIMIT = 50;
+
+const MAX_FIELD_KEYS_IN_ERROR = 10;
+
+type ParticipantAnswersByFieldId = Record<string, ParticipantAnswerInput>;
+
+type AnswerKeysResolution =
+  | { readonly _tag: "ok"; readonly answers: ParticipantAnswersByFieldId }
+  | { readonly _tag: "invalidFieldKeys"; readonly message: string };
+
+function unknownFieldKeysMessage(
+  unknownKeys: readonly string[],
+  fields: readonly ParticipantFieldKeyRef[],
+): string {
+  const unknown = unknownKeys.map((key) => `"${key}"`).join(", ");
+  const keys = fields.flatMap((field) => (field.archived ? [] : [field.key]));
+
+  if (keys.length === 0) {
+    return `Unknown Participant Field ${unknown}: this Event has no active Participant Fields`;
+  }
+
+  const shown = keys.slice(0, MAX_FIELD_KEYS_IN_ERROR).join(", ");
+  const more = keys.length > MAX_FIELD_KEYS_IN_ERROR ? ", …" : "";
+
+  return `Unknown Participant Field ${unknown}. Valid keys: ${shown}${more}`;
+}
+
+function ambiguousFieldKeyMessage(
+  keyOrId: string,
+  byKey: ParticipantFieldKeyRef,
+  byId: ParticipantFieldKeyRef,
+): string {
+  return `"${keyOrId}" is the key of one Participant Field and the id of "${byId.key}": answer by "${byKey.id}" for the first or "${byId.key}" for the second`;
+}
+
+function answersByParticipantFieldId(
+  answers: ParticipantAnswersByFieldId,
+  fields: readonly ParticipantFieldKeyRef[] | null,
+): AnswerKeysResolution {
+  if (fields === null) return { _tag: "ok", answers };
+
+  const fieldsByKey = new Map(fields.map((field) => [field.key, field]));
+  const fieldsById = new Map(fields.map((field) => [field.id, field]));
+  const namesByFieldId = new Map<string, string>();
+  const resolved: ParticipantAnswersByFieldId = {};
+  const unknownKeys: string[] = [];
+  const errors: string[] = [];
+
+  for (const [keyOrId, answer] of Object.entries(answers)) {
+    const byKey = fieldsByKey.get(keyOrId);
+    const byId = fieldsById.get(keyOrId);
+
+    if (byKey && byId && byKey !== byId) {
+      errors.push(ambiguousFieldKeyMessage(keyOrId, byKey, byId));
+      continue;
+    }
+
+    const field = byKey ?? byId;
+
+    if (!field) {
+      unknownKeys.push(keyOrId);
+      continue;
+    }
+
+    const earlierName = namesByFieldId.get(field.id);
+
+    if (earlierName !== undefined) {
+      errors.push(
+        `Participant Field "${field.key}" is answered twice, as "${earlierName}" and "${keyOrId}"`,
+      );
+      continue;
+    }
+
+    namesByFieldId.set(field.id, keyOrId);
+    resolved[field.id] = answer;
+  }
+
+  if (unknownKeys.length > 0) errors.push(unknownFieldKeysMessage(unknownKeys, fields));
+
+  return errors.length > 0
+    ? { _tag: "invalidFieldKeys", message: errors.join("; ") }
+    : { _tag: "ok", answers: resolved };
+}
 
 const PARTICIPANT_FIELD_OPTION_LABEL_REQUIRED_MESSAGE =
   "Enter an option label, or leave the option out to remove it";
@@ -254,7 +341,7 @@ const importRegistrationsTool = defineMcpTool({
           answers: mcpParticipantAnswersSchema
             .optional()
             .describe(
-              "Map of Participant Field id to answer. Select takes an option id or label; phone takes a plain number.",
+              "Map of Participant Field key or id to answer. Select takes an option id or label; phone takes a plain number.",
             ),
         }),
       )
@@ -268,14 +355,30 @@ const importRegistrationsTool = defineMcpTool({
   outputSchema: importRegistrationsResultOutputSchema,
   fallbackError: "Could not import registrations.",
   handler: async ({ eventId, rows, sendConfirmationEmails }, { convex }) => {
-    const result = await convex.mutation(api.registrations.importBatch, {
-      eventId: asId<"events">(eventId),
-      rows: rows.map((row, index) => ({
+    const fields = rows.some((row) => row.answers !== undefined)
+      ? await convex.query(api.mcp.participantFieldKeysForEvent, { eventId })
+      : null;
+
+    const importRows = [];
+
+    for (const [index, row] of rows.entries()) {
+      const answers = answersByParticipantFieldId(row.answers ?? {}, fields);
+
+      if (answers._tag === "invalidFieldKeys") {
+        return mcpToolError(`Row ${index + 1}: ${answers.message}`);
+      }
+
+      importRows.push({
         rowNumber: index + 1,
         attendeeName: row.attendeeName,
         attendeeEmail: row.attendeeEmail,
-        answers: row.answers ?? {},
-      })),
+        answers: answers.answers,
+      });
+    }
+
+    const result = await convex.mutation(api.registrations.importBatch, {
+      eventId: asId<"events">(eventId),
+      rows: importRows,
       sendConfirmationEmails,
     });
 
@@ -297,7 +400,7 @@ const updateRegistrationTool = defineMcpTool({
     answers: mcpParticipantAnswersSchema
       .optional()
       .describe(
-        "Map of Participant Field id to answer. Select takes an option id or label; phone takes a plain number. Only these fields change; null clears one.",
+        "Map of Participant Field key or id to answer. Select takes an option id or label; phone takes a plain number. Only these fields change; null clears one.",
       ),
     checkedIn: fromShared(
       updateRegistrationArgs,
@@ -331,11 +434,21 @@ const updateRegistrationTool = defineMcpTool({
       return mcpToolError("Provide at least one Registration field to update.");
     }
 
+    const answersById =
+      answers === undefined
+        ? undefined
+        : answersByParticipantFieldId(
+            answers,
+            await convex.query(api.mcp.participantFieldKeysForRegistration, { registrationId }),
+          );
+
+    if (answersById?._tag === "invalidFieldKeys") return mcpToolError(answersById.message);
+
     await convex.mutation(api.registrations.update, {
       registrationId: asId<"registrations">(registrationId),
       attendeeName,
       attendeeEmail,
-      answers,
+      answers: answersById?.answers,
       partialAnswers: true,
       checkedIn,
       sessionCheckIns,

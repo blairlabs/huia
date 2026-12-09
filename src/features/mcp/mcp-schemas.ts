@@ -4,7 +4,11 @@ import { discountCodeTypeSchema } from "@/shared/discount-codes";
 import { EVENT_STATUSES } from "@/shared/event-status";
 import { CURRENCY_CODE } from "@/shared/money";
 import { organizationLinkPlatformSchema } from "@/shared/organizations";
-import { participantAnswerValueSchema } from "@/shared/participant-answers";
+import {
+  participantAnswersByFieldKey,
+  participantAnswersByKeyOutputSchema,
+  type ParticipantFieldKeyRef,
+} from "@/shared/participant-answers";
 import { participantFieldTypeSchema } from "@/shared/participant-fields";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
 import { PAYMENT_STATES } from "@/shared/payments";
@@ -19,14 +23,6 @@ export const paymentStateSchema = z.enum(PAYMENT_STATES);
 export const campaignStatusSchema = z.enum(["scheduled", "sending", "sent", "canceled"]);
 
 export const waitlistNotificationStatusSchema = z.enum(["idle", "queued", "notified", "failed"]);
-
-export const fieldValueEntrySchema = z.object({
-  labelSnapshot: z.string(),
-  typeSnapshot: participantFieldTypeSchema,
-  value: participantAnswerValueSchema,
-});
-
-export const fieldValuesOutputSchema = z.record(z.string(), fieldValueEntrySchema);
 
 export const checkInSessionSchema = z.object({
   id: z.string(),
@@ -109,7 +105,7 @@ export const registrationOutputSchema = z.object({
   eventId: z.string(),
   attendeeName: z.string(),
   attendeeEmail: z.string(),
-  fieldValues: fieldValuesOutputSchema,
+  answers: participantAnswersByKeyOutputSchema,
   capacityReleasedAt: z.number().nullable(),
   createdAt: z.number(),
   updatedAt: z.number(),
@@ -147,7 +143,7 @@ export const checkoutSummaryOutputSchema = z.object({
 export const checkoutDetailOutputSchema = checkoutSummaryOutputSchema.extend({
   eventId: z.string(),
   registrationId: z.string().nullable(),
-  fieldValues: fieldValuesOutputSchema,
+  answers: participantAnswersByKeyOutputSchema,
   expiresAt: z.number(),
   updatedAt: z.number(),
 });
@@ -284,13 +280,16 @@ export function eventSummaryFromDoc(event: Doc<"events">) {
   };
 }
 
-export function registrationFromRow(row: Doc<"registrations"> & { ticket: Doc<"tickets"> | null }) {
+export function registrationFromRow(
+  row: Doc<"registrations"> & { ticket: Doc<"tickets"> | null },
+  fields: readonly ParticipantFieldKeyRef[],
+) {
   return {
     id: row._id,
     eventId: row.eventId,
     attendeeName: row.attendeeName,
     attendeeEmail: row.attendeeEmail,
-    fieldValues: row.fieldValues,
+    answers: participantAnswersByFieldKey(row.fieldValues, fields, "currentOption"),
     capacityReleasedAt: row.capacityReleasedAt ?? null,
     createdAt: row._creationTime,
     updatedAt: row.updatedAt,

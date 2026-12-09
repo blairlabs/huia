@@ -1424,19 +1424,9 @@ describe("MCP write tools", () => {
                   answers: { [archivedExtraField.id]: "dropped?" },
                 },
                 {
-                  attendeeName: "Unknown New",
-                  attendeeEmail: "unknown-new@example.com",
-                  answers: { "nonexistent-field": "dropped?" },
-                },
-                {
                   attendeeName: "Ada Lovelace",
                   attendeeEmail: "ada-guest@example.com",
                   answers: { [archivedExtraField.id]: "dropped-upsert?" },
-                },
-                {
-                  attendeeName: "Ada Lovelace",
-                  attendeeEmail: "ada-guest@example.com",
-                  answers: { "nonexistent-field": "dropped-upsert?" },
                 },
               ],
               sendConfirmationEmails: false,
@@ -1446,11 +1436,9 @@ describe("MCP write tools", () => {
       );
 
       expect(unsupportedImport.imported).toBe(0);
-      expect(unsupportedImport.failed).toHaveLength(4);
+      expect(unsupportedImport.failed).toHaveLength(2);
       expect(unsupportedImport.failed[0]?.reason).toContain("archived field");
-      expect(unsupportedImport.failed[1]?.reason).toContain("Field not found");
-      expect(unsupportedImport.failed[2]?.reason).toContain("archived field");
-      expect(unsupportedImport.failed[3]?.reason).toContain("Field not found");
+      expect(unsupportedImport.failed[1]?.reason).toContain("archived field");
       expect(unsupportedImport.created).toEqual([]);
       expect(unsupportedImport.updated).toEqual([]);
 
@@ -1476,7 +1464,7 @@ describe("MCP write tools", () => {
         .object({
           attendeeName: z.string(),
           attendeeEmail: z.string(),
-          fieldValues: z.record(z.string(), z.object({ value: z.unknown() })),
+          answers: z.record(z.string(), z.unknown()),
           ticket: z.object({ id: z.string(), hasCheckIn: z.boolean() }).nullable(),
         })
         .parse(
@@ -1494,14 +1482,7 @@ describe("MCP write tools", () => {
 
       expect(updatedReg.attendeeName).toBe("Ada Byron");
       expect(updatedReg.attendeeEmail).toBe("ada-guest@example.com");
-      expect(updatedReg.fieldValues[phoneField.id]?.value).toEqual({
-        country: "NZ",
-        e164: "+64211234567",
-      });
-      expect(updatedReg.fieldValues[selectField.id]?.value).toEqual({
-        optionId: "med",
-        label: "Medium",
-      });
+      expect(updatedReg.answers).toEqual({ mobile: "+64 21 123 4567", "shirt-size": "Medium" });
       expect(updatedReg.ticket?.id).toBe(importResult.created[0]?.ticketId);
       expect(updatedReg.ticket?.hasCheckIn).toBe(true);
 
@@ -1528,7 +1509,7 @@ describe("MCP write tools", () => {
             },
           }),
         ),
-      ).toContain("Field not found");
+      ).toContain('Unknown Participant Field "nonexistent-field". Valid keys: ');
 
       expect(
         assertIsErrorText(
@@ -1826,25 +1807,19 @@ describe("MCP write tools", () => {
 
       expect(importResult.created[0]?.registrationId).toBe(registrationId);
 
-      const updated = z
-        .object({ fieldValues: z.record(z.string(), z.object({ value: z.unknown() })) })
-        .parse(
-          assertStructuredAndJsonText(
-            await admin.client.callTool({
-              name: "update_registration",
-              arguments: {
-                registrationId,
-                answers: { [phoneField.id]: "+61 412 345 678" },
-              },
-            }),
-          ),
-        );
+      const updated = z.object({ answers: z.record(z.string(), z.unknown()) }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "update_registration",
+            arguments: {
+              registrationId,
+              answers: { [phoneField.id]: "+61 412 345 678" },
+            },
+          }),
+        ),
+      );
 
-      expect(updated.fieldValues[selectField.id]?.value).toEqual({ optionId: "s", label: "Small" });
-      expect(updated.fieldValues[phoneField.id]?.value).toEqual({
-        country: "AU",
-        e164: "+61412345678",
-      });
+      expect(updated.answers).toEqual({ "shirt-size": "Small", mobile: "+61 412 345 678" });
 
       const upserted = importRegistrationsResultSchema.parse(
         assertStructuredAndJsonText(
@@ -1871,6 +1846,358 @@ describe("MCP write tools", () => {
       expect(upserted.updated[0]?.rowNumber).toBe(1);
       expect(upserted.updated[0]?.registrationId).toBe(registrationId);
       expect(upserted.updated[0]?.ticketId).toBe(importResult.created[0]?.ticketId);
+    } finally {
+      await admin.close();
+    }
+  });
+
+  it("reads and writes Registration answers by Participant Field key", async () => {
+    const helper = await createMcpTestHelper();
+    const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
+
+    const seeded = await helper.t.run(async (ctx) => {
+      const org = await ctx.db.query("organizations").first();
+
+      if (!org) throw new Error("Organisation missing");
+
+      const event = await insertEvent(ctx, { orgId: org._id, slug: "answer-keys", status: "open" });
+
+      const manyFieldsEvent = await insertEvent(ctx, {
+        orgId: org._id,
+        slug: "many-fields",
+        status: "open",
+      });
+
+      const fieldIds: Record<string, string> = {};
+
+      const fields = [
+        { key: "shirt-size", type: "select", options: [{ id: "s", label: "Small" }] },
+        { key: "dietary", type: "text" },
+        { key: "mobile", type: "phone" },
+        { key: "photo-consent", type: "checkbox" },
+        { key: "notes", type: "textarea" },
+        { key: "old-question", type: "text" },
+      ] as const;
+
+      for (const [order, field] of fields.entries()) {
+        fieldIds[field.key] = await ctx.db.insert("participantFields", {
+          eventId: event._id,
+          key: field.key,
+          label: field.key,
+          type: field.type,
+          required: false,
+          options: "options" in field ? [...field.options] : undefined,
+          order,
+          answerCount: 0,
+          optionAnswerCounts: {},
+          optionsRevision: 0,
+          updatedAt: Date.now(),
+        });
+      }
+
+      for (let order = 0; order < 12; order += 1) {
+        await ctx.db.insert("participantFields", {
+          eventId: manyFieldsEvent._id,
+          key: `question-${order + 1}`,
+          label: `Question ${order + 1}`,
+          type: "text",
+          required: false,
+          order,
+          answerCount: 0,
+          optionAnswerCounts: {},
+          optionsRevision: 0,
+          updatedAt: Date.now(),
+        });
+      }
+
+      const collisionEvent = await insertEvent(ctx, {
+        orgId: org._id,
+        slug: "key-collision",
+        status: "open",
+      });
+
+      const collisionFieldDefaults = {
+        eventId: collisionEvent._id,
+        type: "text",
+        required: false,
+        answerCount: 0,
+        optionAnswerCounts: {},
+        optionsRevision: 0,
+        updatedAt: Date.now(),
+      } as const;
+
+      const idField = await ctx.db.insert("participantFields", {
+        ...collisionFieldDefaults,
+        key: "first",
+        label: "First",
+        order: 0,
+      });
+
+      const keyField = await ctx.db.insert("participantFields", {
+        ...collisionFieldDefaults,
+        key: idField,
+        label: "Second",
+        order: 1,
+      });
+
+      return {
+        eventId: event._id,
+        manyFieldsEventId: manyFieldsEvent._id,
+        collisionEventId: collisionEvent._id,
+        collisionIdFieldId: idField,
+        collisionKeyFieldId: keyField,
+        fieldIds,
+      };
+    });
+
+    const registrationRow = z.object({
+      id: z.string(),
+      answers: z.record(z.string(), z.union([z.string(), z.boolean()])),
+    });
+
+    try {
+      const importResult = z.object({ imported: z.number(), failed: z.array(z.unknown()) }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "import_registrations",
+            arguments: {
+              eventId: seeded.eventId,
+              rows: [
+                {
+                  attendeeName: "Keyed Answers",
+                  attendeeEmail: "keyed@example.com",
+                  answers: { "shirt-size": "Small", dietary: "Vegan" },
+                },
+              ],
+            },
+          }),
+        ),
+      );
+
+      expect(importResult).toEqual({ imported: 1, failed: [] });
+
+      const listResult = await admin.client.callTool({
+        name: "list_registrations",
+        arguments: { eventId: seeded.eventId },
+      });
+
+      const listed = z
+        .object({ items: z.array(registrationRow) })
+        .parse(assertStructuredAndJsonText(listResult));
+
+      const registration = listed.items[0];
+
+      if (!registration) throw new Error("Imported registration missing");
+
+      expect(registration.answers).toEqual({ "shirt-size": "Small", dietary: "Vegan" });
+      expect(JSON.stringify(listResult.content)).not.toMatch(/Snapshot|fieldValues/);
+
+      const mobileFieldId = seeded.fieldIds["mobile"];
+
+      if (!mobileFieldId) throw new Error("Mobile field missing");
+
+      assertStructuredAndJsonText(
+        await admin.client.callTool({
+          name: "update_registration",
+          arguments: {
+            registrationId: registration.id,
+            answers: {
+              dietary: null,
+              "old-question": "Kept after archiving",
+              "photo-consent": true,
+              [mobileFieldId]: "021 123 4567",
+            },
+          },
+        }),
+      );
+
+      assertStructuredAndJsonText(
+        await admin.client.callTool({
+          name: "archive_participant_field",
+          arguments: { fieldId: seeded.fieldIds["old-question"] },
+        }),
+      );
+
+      const fetched = z.object({ item: registrationRow }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "fetch",
+            arguments: { type: "registration", id: registration.id },
+          }),
+        ),
+      );
+
+      expect(fetched.item.answers).toEqual({
+        "shirt-size": "Small",
+        mobile: "+64 21 123 4567",
+        "photo-consent": true,
+        "old-question": "Kept after archiving",
+      });
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "import_registrations",
+            arguments: {
+              eventId: seeded.eventId,
+              rows: [
+                {
+                  attendeeName: "Typo",
+                  attendeeEmail: "typo@example.com",
+                  answers: { shirt_size: "Small" },
+                },
+              ],
+            },
+          }),
+        ),
+      ).toBe(
+        'Row 1: Unknown Participant Field "shirt_size". Valid keys: shirt-size, dietary, mobile, photo-consent, notes',
+      );
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_registration",
+            arguments: { registrationId: registration.id, answers: { shirt_size: "Small" } },
+          }),
+        ),
+      ).toContain('Unknown Participant Field "shirt_size"');
+
+      const shirtFieldId = seeded.fieldIds["shirt-size"];
+
+      if (!shirtFieldId) throw new Error("Shirt size field missing");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_registration",
+            arguments: {
+              registrationId: registration.id,
+              answers: { "shirt-size": "Small", [shirtFieldId]: "Small" },
+            },
+          }),
+        ),
+      ).toBe(
+        `Participant Field "shirt-size" is answered twice, as "shirt-size" and "${shirtFieldId}"`,
+      );
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "import_registrations",
+            arguments: {
+              eventId: seeded.collisionEventId,
+              rows: [
+                {
+                  attendeeName: "Collision",
+                  attendeeEmail: "collision@example.com",
+                  answers: { [seeded.collisionIdFieldId]: "Which field?" },
+                },
+              ],
+            },
+          }),
+        ),
+      ).toBe(
+        `Row 1: "${seeded.collisionIdFieldId}" is the key of one Participant Field and the id of "first": answer by "${seeded.collisionKeyFieldId}" for the first or "first" for the second`,
+      );
+
+      const checkoutId = await helper.t.run(
+        async (ctx) =>
+          await ctx.db.insert("checkoutSessions", {
+            eventId: seeded.eventId,
+            attendeeName: "Old Checkout",
+            attendeeEmail: "old-checkout@example.com",
+            searchText: "old checkout old-checkout@example.com",
+            fieldValues: {
+              [shirtFieldId]: {
+                labelSnapshot: "shirt-size",
+                typeSnapshot: "select",
+                value: { optionId: "s", label: "Removed small" },
+              },
+            },
+            amountCents: 2_500,
+            status: "pending",
+            detail: { kind: "pending", seatHeld: false, discountReserved: false },
+            submissionKey: "sub-old-checkout",
+            stripeExpiresAt: Math.floor(Date.now() / 1_000) + 1_800,
+            expiresAt: Date.now() + 1_800_000,
+            updatedAt: Date.now(),
+          }),
+      );
+
+      const fetchedCheckout = z
+        .object({ item: z.object({ answers: z.record(z.string(), z.unknown()) }) })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({
+              name: "fetch",
+              arguments: { type: "checkout", id: checkoutId },
+            }),
+          ),
+        );
+
+      expect(fetchedCheckout.item.answers).toEqual({ "shirt-size": "Removed small" });
+
+      assertStructuredAndJsonText(
+        await admin.client.callTool({
+          name: "update_participant_field",
+          arguments: {
+            fieldId: shirtFieldId,
+            options: [{ id: "m", label: "Medium" }],
+            optionsRevision: 0,
+          },
+        }),
+      );
+
+      const beforeRoundTrip = z.object({ item: registrationRow }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "fetch",
+            arguments: { type: "registration", id: registration.id },
+          }),
+        ),
+      );
+
+      expect(beforeRoundTrip.item.answers["shirt-size"]).toBe("Small");
+
+      const afterRoundTrip = registrationRow.parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "update_registration",
+            arguments: {
+              registrationId: registration.id,
+              answers: { "shirt-size": beforeRoundTrip.item.answers["shirt-size"] },
+            },
+          }),
+        ),
+      );
+
+      expect(afterRoundTrip.answers).toEqual(beforeRoundTrip.item.answers);
+
+      const storedShirtAnswer = await helper.t.run(async (ctx) => {
+        const registrationId = ctx.db.normalizeId("registrations", registration.id);
+        const stored = registrationId ? await ctx.db.get("registrations", registrationId) : null;
+
+        return stored?.fieldValues[shirtFieldId]?.value;
+      });
+
+      expect(storedShirtAnswer).toEqual({ optionId: "s", label: "Small" });
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "import_registrations",
+            arguments: {
+              eventId: seeded.manyFieldsEventId,
+              rows: [
+                { attendeeName: "Many", attendeeEmail: "many@example.com", answers: { x: "y" } },
+              ],
+            },
+          }),
+        ),
+      ).toBe(
+        'Row 1: Unknown Participant Field "x". Valid keys: question-1, question-2, question-3, question-4, question-5, question-6, question-7, question-8, question-9, question-10, …',
+      );
     } finally {
       await admin.close();
     }

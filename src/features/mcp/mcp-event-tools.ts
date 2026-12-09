@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
+import { isValidEventDateInput } from "@/lib/format";
 import { asId } from "@/lib/ids";
 
 import { eventDetailOutputSchema, eventStatusSchema } from "@/features/mcp/mcp-schemas";
@@ -22,6 +23,11 @@ import {
   rejectEmptyString,
   withoutNull,
 } from "@/features/mcp/mcp-shared-args";
+import {
+  eventDateFromInput,
+  eventTimeFromInput,
+  TIME_OF_DAY_MESSAGE,
+} from "@/shared/event-schedule";
 import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
 import { PUBLIC_EVENT_STATUSES } from "@/shared/event-status";
 import { placeQuerySchema } from "@/shared/place-search";
@@ -32,6 +38,39 @@ const placeResultOutputSchema = z.object({
   latitude: z.number(),
   longitude: z.number(),
 });
+
+const EVENT_DAY_MESSAGE = "Enter a real date as YYYY-MM-DD";
+
+function eventScheduleInput(
+  pattern: RegExp,
+  message: string,
+  toStored: (value: string) => number | undefined,
+) {
+  return z
+    .string()
+    .regex(pattern, message)
+    .transform((value, ctx) => {
+      const stored = toStored(value);
+
+      if (stored !== undefined) return stored;
+
+      ctx.issues.push({ code: "custom", message, input: value });
+
+      return z.NEVER;
+    })
+    .nullable()
+    .optional();
+}
+
+const eventDayInput = eventScheduleInput(/^\d{4}-\d{2}-\d{2}$/u, EVENT_DAY_MESSAGE, (day) =>
+  isValidEventDateInput(day) ? eventDateFromInput(day) : undefined,
+);
+
+const eventTimeInput = eventScheduleInput(
+  /^(?:[01]\d|2[0-3]):[0-5]\d$/u,
+  TIME_OF_DAY_MESSAGE,
+  eventTimeFromInput,
+);
 
 const createEventTool = defineMcpTool({
   name: "create_event",
@@ -58,7 +97,7 @@ const updateEventTool = defineMcpTool({
   name: "update_event",
   title: "Update event",
   description:
-    "Update an Event's details. Omit a field to leave it unchanged; null clears it. Set the Location with set_event_location.",
+    "Update an Event's details. Dates and times are in the Organisation's Time zone. Omit a field to leave it unchanged; null clears it. Set the Location with set_event_location.",
   scope: "manage",
   permission: "events:manage",
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
@@ -74,26 +113,10 @@ const updateEventTool = defineMcpTool({
         "Plain-text Event description (blank lines separate paragraphs). Pass null to clear.",
       ),
     slug: fromShared(updateEventArgs, "slug", "Unique URL slug."),
-    startDate: fromShared(
-      updateEventArgs,
-      "startDate",
-      "UTC midnight epoch ms of the start day in the Organisation's Time zone.",
-    ),
-    endDate: fromShared(
-      updateEventArgs,
-      "endDate",
-      "UTC midnight epoch ms of the end day in the Organisation's Time zone.",
-    ),
-    startTime: fromShared(
-      updateEventArgs,
-      "startTime",
-      "Minutes from midnight in the Organisation's Time zone.",
-    ),
-    endTime: fromShared(
-      updateEventArgs,
-      "endTime",
-      "Minutes from midnight in the Organisation's Time zone.",
-    ),
+    startDate: eventDayInput,
+    endDate: eventDayInput,
+    startTime: eventTimeInput,
+    endTime: eventTimeInput,
     contactEmail: rejectEmptyString(
       fromShared(updateEventArgs, "contactEmail", "Contact email for Participants."),
     ),

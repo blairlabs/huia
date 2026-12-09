@@ -1,7 +1,12 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
+  eventDateFromInput,
+  eventDateToInput,
+  eventSchedule,
   eventScheduleError,
+  eventScheduleIsoStrings,
   formatEventSchedule,
+  midnightEventSchedule,
   type EventSchedule,
 } from "@/shared/event-schedule";
 
@@ -113,4 +118,71 @@ test("a date range keeps one space either side of the dash whatever ICU formats 
   expect(when({ startDate: NOV_18, endDate: NOV_20 }, 2026)).toBe(
     "Wednesday, 18 \u2013 Friday, 20 November",
   );
+});
+
+test("an event day round-trips through YYYY-MM-DD for every four-digit year, including 1970-01-01 and 0050", () => {
+  for (const day of ["1970-01-01", "0050-06-01", "0000-01-01", "2028-02-29", "9999-12-31"]) {
+    const stored = eventDateFromInput(day);
+
+    expect(stored).toBeDefined();
+    expect(eventDateToInput(stored)).toBe(day);
+  }
+
+  expect(eventDateFromInput("0050-06-01")).toBe(-60_576_249_600_000);
+  expect(eventScheduleIsoStrings({ startDate: 0, startTime: 0 })).toEqual({
+    startDate: "1970-01-01",
+    endDate: null,
+    startTime: "00:00",
+    endTime: null,
+  });
+});
+
+const NOON_UTC_2027_03_20 = 1_805_544_000_000;
+const MIDNIGHT_2027_03_21 = Date.UTC(2027, 2, 21);
+
+test("a non-midnight Event day moves to the day and time its page shows, stored at UTC midnight", () => {
+  const legacy: EventSchedule[] = [
+    { startDate: NOON_UTC_2027_03_20 },
+    { startDate: NOON_UTC_2027_03_20, startTime: 1080 },
+    { startDate: NOON_UTC_2027_03_20, startTime: 1080, endTime: 1290 },
+    { startDate: NOON_UTC_2027_03_20, startTime: 600, endTime: 900 },
+    {
+      startDate: NOON_UTC_2027_03_20,
+      endDate: NOON_UTC_2027_03_20 + 86_400_000,
+      startTime: 1080,
+      endTime: 60,
+    },
+  ];
+
+  expect(midnightEventSchedule(legacy[2])).toEqual({
+    startDate: MIDNIGHT_2027_03_21,
+    endDate: undefined,
+    startTime: 360,
+    endTime: 570,
+  });
+
+  for (const schedule of legacy) {
+    const normalized = midnightEventSchedule(schedule);
+
+    expect(when(normalized)).toBe(when(schedule));
+    expect(midnightEventSchedule(normalized)).toEqual(normalized);
+  }
+});
+
+test("an Event day already at UTC midnight is left as stored", () => {
+  const schedules: EventSchedule[] = [
+    {},
+    { startDate: MIDNIGHT_2027_03_21 },
+    { startDate: MIDNIGHT_2027_03_21, startTime: 1080, endTime: 1439 },
+    {
+      startDate: MIDNIGHT_2027_03_21,
+      endDate: MIDNIGHT_2027_03_21 + 86_400_000,
+      startTime: 1080,
+      endTime: 60,
+    },
+  ];
+
+  for (const schedule of schedules) {
+    expect(midnightEventSchedule(schedule)).toEqual(eventSchedule(schedule));
+  }
 });

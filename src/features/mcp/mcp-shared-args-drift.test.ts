@@ -37,6 +37,12 @@ type JsonValue = z.infer<typeof jsonValueSchema>;
 type AllowedDifference =
   | { readonly kind: "id" }
   | { readonly kind: "rich-text"; readonly mcp: z.ZodType }
+  | {
+      readonly kind: "format-conversion";
+      readonly mcp: z.ZodType;
+      readonly shared: z.ZodType;
+      readonly reason: string;
+    }
   | { readonly kind: "mcp-default"; readonly value: JsonValue }
   | { readonly kind: "generated-id" }
   | {
@@ -99,6 +105,28 @@ const CLEARS_WITH_CLEAR_FLAG = "set_event_location clears the Location with clea
 const GEOCODES_FIRST = "set_event_location geocodes before it calls the mutation";
 const UPDATE_EVENT_LOCATION = "update_event leaves the Location to set_event_location";
 
+const EVENT_DAY_STRING: AllowedDifference = {
+  kind: "format-conversion",
+  mcp: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/u)
+    .nullable()
+    .optional(),
+  shared: z.int().multipleOf(86_400_000).nullable().optional(),
+  reason: "update_event converts YYYY-MM-DD to the UTC-midnight epoch ms the shared args require",
+};
+
+const EVENT_TIME_STRING: AllowedDifference = {
+  kind: "format-conversion",
+  mcp: z
+    .string()
+    .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u)
+    .nullable()
+    .optional(),
+  shared: z.int().min(0).max(1439).nullable().optional(),
+  reason: "update_event converts HH:mm to the stored minutes after midnight",
+};
+
 const MCP_WRITE_TOOL_SHARED_ARGS = {
   create_event: {
     mutation: api.events.edit.create,
@@ -116,6 +144,10 @@ const MCP_WRITE_TOOL_SHARED_ARGS = {
         kind: "rich-text",
         mcp: z.string().min(1, EMPTY_STRING_CLEARS_MESSAGE).nullable().optional(),
       },
+      startDate: EVENT_DAY_STRING,
+      endDate: EVENT_DAY_STRING,
+      startTime: EVENT_TIME_STRING,
+      endTime: EVENT_TIME_STRING,
       contactEmail: { kind: "rejects-empty", reason: CLEARS_WITH_NULL },
       waitlistConfirmationText: { kind: "rejects-empty", reason: CLEARS_WITH_NULL },
       location: { kind: "not-exposed", reason: UPDATE_EVENT_LOCATION },
@@ -299,6 +331,7 @@ const DERIVATION_KINDS = new Set<string>(["mcp-default", "not-nullable", "reject
 const NOT_FROM_SHARED_KINDS = new Set<string>([
   "id",
   "rich-text",
+  "format-conversion",
   "mcp-only",
   "mcp-omission",
   "not-exposed",
@@ -463,11 +496,13 @@ function exactMcpSchema(comparison: FieldComparison, expected: z.ZodType, kind: 
   const { schema, required } = expectedFieldJsonSchema(expected);
   const name = fieldName(comparison);
 
-  if (kind === "mcp-omission" && comparison.shared === undefined) {
+  const replacesSharedField = kind === "mcp-omission" || kind === "format-conversion";
+
+  if (replacesSharedField && comparison.shared === undefined) {
     return `${name} is listed as ${kind} but ${comparison.sharedArgsName} doesn't have it. List it as mcp-only instead.`;
   }
 
-  if (kind !== "mcp-omission" && comparison.shared !== undefined) {
+  if (!replacesSharedField && comparison.shared !== undefined) {
     return `${name} is listed as ${kind} but ${comparison.sharedArgsName} has it. Remove the entry and build it with fromShared().`;
   }
 
@@ -495,6 +530,19 @@ function listedDifference(
           comparison.mcpRequired === sharedRequired
           ? null
           : `${stale} MCP ${canonical(mcp)} (required=${comparison.mcpRequired}) isn't a non-empty string matching a zid in ${comparison.sharedArgsName}.`;
+
+      case "format-conversion": {
+        const expected = expectedFieldJsonSchema(allowed.shared);
+
+        if (
+          canonical(shared) !== canonical(expected.schema) ||
+          sharedRequired !== expected.required
+        ) {
+          return `${stale} ${comparison.sharedArgsName} has ${canonical(shared)} (required=${sharedRequired}), not the listed ${canonical(expected.schema)} (required=${expected.required}). Update the conversion and the listed shared schema together.`;
+        }
+
+        return exactMcpSchema(comparison, allowed.mcp, allowed.kind);
+      }
 
       case "rich-text":
       case "mcp-only":

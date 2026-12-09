@@ -50,12 +50,10 @@ import {
 import {
   eventDateFromInput,
   eventDateToInput,
-  eventTimeFromInput,
-  eventTimeToInput,
-} from "@/lib/format";
-import {
   eventSchedule,
   eventScheduleError,
+  eventTimeFromInput,
+  eventTimeToInput,
   nextEventSchedule,
   type EventScheduleField,
 } from "@/shared/event-schedule";

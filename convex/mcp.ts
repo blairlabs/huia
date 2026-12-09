@@ -11,6 +11,7 @@ import { ticketForRegistration } from "@/convex/lib/registrations";
 import { fieldAnswerLock } from "@/convex/participantFields";
 import { paymentRow } from "@/convex/payments";
 import { deriveWaitlistNotificationState } from "@/convex/waitlist";
+import { eventScheduleIsoStrings } from "@/shared/event-schedule";
 import { aiAssistantsAllowed, MCP_SCOPES } from "@/shared/mcp";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import { CURRENCY_CODE } from "@/shared/money";
@@ -117,10 +118,7 @@ export const getEvent = memberQuery({
       location: event.location ?? null,
       latitude: event.latitude ?? null,
       longitude: event.longitude ?? null,
-      startDate: event.startDate ?? null,
-      endDate: event.endDate ?? null,
-      startTime: event.startTime ?? null,
-      endTime: event.endTime ?? null,
+      ...eventScheduleIsoStrings(event),
       contactEmail: event.contactEmail ?? null,
       ticketPriceCents: event.ticketPriceCents,
       currency: CURRENCY_CODE,

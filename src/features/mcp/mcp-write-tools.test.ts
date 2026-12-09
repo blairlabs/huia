@@ -4,6 +4,8 @@ import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
 import { APP_URL } from "@/convex/test/mcpOAuth";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
 import { DISCOUNT_CODE_PATTERN, DISCOUNT_VALUE_MESSAGE } from "@/shared/discount-codes";
+import { googleCalendarUrl } from "@/shared/event-calendar-links";
+import { eventSchedule, TIME_OF_DAY_MESSAGE } from "@/shared/event-schedule";
 import { PAID_TICKET_PRICE_MESSAGE } from "@/shared/events";
 import { MIN_CHARGE_CENTS } from "@/shared/limits";
 import { PLACE_QUERY_TOO_SHORT_MESSAGE } from "@/shared/place-search";
@@ -1060,6 +1062,176 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toBe("Event is already open");
+    } finally {
+      await admin.close();
+    }
+  });
+
+  it("takes and returns Event dates as YYYY-MM-DD and times as HH:mm in the Organisation's Time zone", async () => {
+    const helper = await createMcpTestHelper();
+    const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
+
+    await helper.t.run(async (ctx) => {
+      const org = await ctx.db.query("organizations").first();
+
+      if (!org) throw new Error("Organisation not found");
+
+      await ctx.db.patch("organizations", org._id, { timeZone: "Pacific/Auckland" });
+    });
+
+    const scheduleSchema = z.object({
+      id: z.string(),
+      startDate: z.string().nullable(),
+      endDate: z.string().nullable(),
+      startTime: z.string().nullable(),
+      endTime: z.string().nullable(),
+    });
+
+    type ScheduleArguments = Partial<
+      Record<"startDate" | "endDate" | "startTime" | "endTime", string | number | null>
+    >;
+
+    const updateEvent = async (eventId: string, schedule: ScheduleArguments) =>
+      await admin.client.callTool({ name: "update_event", arguments: { eventId, ...schedule } });
+
+    const updatedSchedule = async (eventId: string, schedule: ScheduleArguments) =>
+      scheduleSchema.parse(assertStructuredAndJsonText(await updateEvent(eventId, schedule)));
+
+    const storedSchedule = async (eventId: string) =>
+      await helper.t.run(async (ctx) => {
+        const id = ctx.db.normalizeId("events", eventId);
+        const event = id ? await ctx.db.get("events", id) : null;
+
+        if (!event) throw new Error("Event not found");
+
+        return eventSchedule(event);
+      });
+
+    try {
+      const created = scheduleSchema.parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "create_event",
+            arguments: { name: "Launch Night" },
+          }),
+        ),
+      );
+
+      const friday = await updatedSchedule(created.id, {
+        startDate: "2027-03-20",
+        startTime: "18:00",
+        endTime: "21:30",
+      });
+
+      expect(friday).toEqual({
+        id: created.id,
+        startDate: "2027-03-20",
+        endDate: null,
+        startTime: "18:00",
+        endTime: "21:30",
+      });
+
+      const stored = {
+        startDate: 1_805_500_800_000,
+        endDate: undefined,
+        startTime: 1080,
+        endTime: 1290,
+      };
+
+      expect(await storedSchedule(created.id)).toEqual(stored);
+
+      expect(
+        new URL(
+          googleCalendarUrl({
+            title: "Launch Night",
+            schedule: stored,
+            timeZone: "Pacific/Auckland",
+          }),
+        ).searchParams.get("dates"),
+      ).toBe("20270320T050000Z/20270320T083000Z");
+
+      const fetched = z.object({ item: scheduleSchema }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "fetch",
+            arguments: { type: "event", id: created.id },
+          }),
+        ),
+      );
+
+      expect(fetched.item).toEqual(friday);
+
+      const listed = z
+        .object({ items: z.array(scheduleSchema) })
+        .parse(
+          assertStructuredAndJsonText(
+            await admin.client.callTool({ name: "list_events", arguments: {} }),
+          ),
+        );
+
+      expect(listed.items.find((event) => event.id === created.id)).toEqual(friday);
+
+      for (const [field, value, message] of [
+        ["startDate", 1_805_544_000_000, "expected string"],
+        ["startDate", "2027-02-30", "Enter a real date as YYYY-MM-DD"],
+        ["endDate", "20-03-2027", "Enter a real date as YYYY-MM-DD"],
+        ["startTime", "25:00", TIME_OF_DAY_MESSAGE],
+        ["endTime", 1260, "expected string"],
+      ] as const) {
+        expect(assertIsErrorText(await updateEvent(created.id, { [field]: value }))).toContain(
+          message,
+        );
+      }
+
+      expect(await storedSchedule(created.id)).toEqual(stored);
+
+      expect(await updatedSchedule(created.id, { endTime: null })).toEqual({
+        ...friday,
+        endTime: null,
+      });
+
+      expect(await updatedSchedule(created.id, { startDate: null })).toEqual({
+        id: created.id,
+        startDate: null,
+        endDate: null,
+        startTime: null,
+        endTime: null,
+      });
+
+      for (const [day, storedDay] of [
+        ["1970-01-01", 0],
+        ["0050-06-01", -60_576_249_600_000],
+      ] as const) {
+        expect(await updatedSchedule(created.id, { startDate: day })).toEqual({
+          id: created.id,
+          startDate: day,
+          endDate: null,
+          startTime: null,
+          endTime: null,
+        });
+
+        expect(await storedSchedule(created.id)).toEqual({
+          startDate: storedDay,
+          endDate: undefined,
+          startTime: undefined,
+          endTime: undefined,
+        });
+      }
+
+      expect(await updatedSchedule(created.id, { startDate: "2028-02-29" })).toEqual({
+        id: created.id,
+        startDate: "2028-02-29",
+        endDate: null,
+        startTime: null,
+        endTime: null,
+      });
+
+      expect(await storedSchedule(created.id)).toEqual({
+        startDate: Date.UTC(2028, 1, 29),
+        endDate: undefined,
+        startTime: undefined,
+        endTime: undefined,
+      });
     } finally {
       await admin.close();
     }

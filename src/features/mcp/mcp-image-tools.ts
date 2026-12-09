@@ -91,6 +91,7 @@ const setEventImageTool = defineMcpTool({
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not set the event image.",
+  ids: { eventId: "events" },
   handler: async ({ eventId, base64, url }, { convex }) => {
     const parsed = parseImageToolSource({
       base64,
@@ -124,6 +125,7 @@ const removeEventImageTool = defineMcpTool({
   }),
   outputSchema: eventDetailOutputSchema,
   fallbackError: "Could not remove the event image.",
+  ids: { eventId: "events" },
   handler: async ({ eventId }, { convex }) => {
     await convex.mutation(api.events.images.removeImage, {
       eventId: asId<"events">(eventId),

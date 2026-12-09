@@ -335,15 +335,21 @@ test("a Participant Field reorder must list exactly the Event's active fields", 
     return await insertField(ctx, otherEvent._id, 0);
   });
 
-  for (const fieldIds of [
-    [second._id],
-    [second._id, otherEventField._id],
-    [second._id, archived._id],
-    [first._id, first._id],
-  ]) {
+  for (const [fieldIds, problems] of [
+    [[second._id], `missing [${first._id}]`],
+    [
+      [second._id, otherEventField._id],
+      `missing [${first._id}]; unexpected [${otherEventField._id}]`,
+    ],
+    [[second._id, archived._id], `missing [${first._id}]; unexpected [${archived._id}]`],
+    [[first._id, first._id], `missing [${second._id}]; repeated [${first._id}]`],
+  ] as const) {
     await expect(
-      asAdmin.mutation(api.participantFields.reorder, { eventId: event._id, fieldIds }),
-    ).rejects.toThrow("The participant fields changed while you were reordering. Try again.");
+      asAdmin.mutation(api.participantFields.reorder, {
+        eventId: event._id,
+        fieldIds: [...fieldIds],
+      }),
+    ).rejects.toThrow(`fieldIds must list every active Participant Field once: ${problems}`);
   }
 });
 

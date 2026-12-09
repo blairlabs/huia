@@ -24,6 +24,7 @@ import {
   withMcpDefault,
 } from "@/features/mcp/mcp-shared-args";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
+import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import {
   phoneAnswerInputSchema,
   selectAnswerSchema,
@@ -167,6 +168,7 @@ const createParticipantFieldTool = defineMcpTool({
   }),
   outputSchema: participantFieldOutputSchema,
   fallbackError: "Could not create the participant field.",
+  ids: { eventId: "events" },
   handler: async ({ eventId, label, type, required, filledBy, options }, { convex }) => {
     const fieldId = await convex.mutation(api.participantFields.create, {
       eventId: asId<"events">(eventId),
@@ -211,6 +213,7 @@ const updateParticipantFieldTool = defineMcpTool({
   }),
   outputSchema: participantFieldOutputSchema,
   fallbackError: "Could not update the participant field.",
+  ids: { fieldId: "participantFields" },
   handler: async (
     { fieldId, label, type, required, filledBy, options, optionsRevision },
     { convex },
@@ -255,6 +258,7 @@ const archiveParticipantFieldTool = defineMcpTool({
   }),
   outputSchema: participantFieldOutputSchema,
   fallbackError: "Could not archive the participant field.",
+  ids: { fieldId: "participantFields" },
   handler: async ({ fieldId }, { convex }) => {
     await convex.mutation(api.participantFields.archive, {
       fieldId: asId<"participantFields">(fieldId),
@@ -278,6 +282,7 @@ const restoreParticipantFieldTool = defineMcpTool({
   }),
   outputSchema: participantFieldOutputSchema,
   fallbackError: "Could not restore the participant field.",
+  ids: { fieldId: "participantFields" },
   handler: async ({ fieldId }, { convex }) => {
     await convex.mutation(api.participantFields.restore, {
       fieldId: asId<"participantFields">(fieldId),
@@ -301,6 +306,7 @@ const reorderParticipantFieldsTool = defineMcpTool({
     fieldIds: z
       .array(mcpId())
       .min(1)
+      .max(MAX_PARTICIPANT_FIELDS)
       .describe("Every active Participant Field id, in display order."),
   }),
   outputSchema: z.object({
@@ -308,6 +314,7 @@ const reorderParticipantFieldsTool = defineMcpTool({
     fieldIds: z.array(z.string()),
   }),
   fallbackError: "Could not reorder participant fields.",
+  ids: { eventId: "events", fieldIds: "participantFields" },
   handler: async ({ eventId, fieldIds }, { convex }) => {
     await convex.mutation(api.participantFields.reorder, {
       eventId: asId<"events">(eventId),
@@ -354,6 +361,7 @@ const importRegistrationsTool = defineMcpTool({
   }),
   outputSchema: importRegistrationsResultOutputSchema,
   fallbackError: "Could not import registrations.",
+  ids: { eventId: "events" },
   handler: async ({ eventId, rows, sendConfirmationEmails }, { convex }) => {
     const fields = rows.some((row) => row.answers !== undefined)
       ? await convex.query(api.mcp.participantFieldKeysForEvent, { eventId })
@@ -415,6 +423,7 @@ const updateRegistrationTool = defineMcpTool({
   }),
   outputSchema: registrationOutputSchema,
   fallbackError: "Could not update the registration.",
+  ids: { registrationId: "registrations" },
   handler: async (
     { registrationId, attendeeName, attendeeEmail, answers, checkedIn, sessionCheckIns },
     { convex },
@@ -476,6 +485,7 @@ const deleteRegistrationTool = defineMcpTool({
     deleted: z.literal(true),
   }),
   fallbackError: "Could not delete the registration.",
+  ids: { registrationId: "registrations" },
   handler: async ({ registrationId }, { convex }) => {
     await convex.mutation(api.registrations.remove, {
       registrationId: asId<"registrations">(registrationId),
@@ -500,6 +510,7 @@ const resendConfirmationTool = defineMcpTool({
     status: z.literal("sent"),
   }),
   fallbackError: "Could not resend confirmation email.",
+  ids: { registrationId: "registrations" },
   handler: async ({ registrationId }, { convex }) => {
     const result = await convex.action(api.registrations.resendConfirmation, {
       registrationId: asId<"registrations">(registrationId),
@@ -534,6 +545,7 @@ const decideDisputedTicketTool = defineMcpTool({
     ticketStatus: z.enum(["active", "void"]),
   }),
   fallbackError: "Could not resolve the disputed ticket.",
+  ids: { ticketId: "tickets" },
   handler: async ({ ticketId, decision }, { convex }) => {
     await convex.mutation(api.checkouts.disputes.decideDisputedTicket, {
       ticketId: asId<"tickets">(ticketId),

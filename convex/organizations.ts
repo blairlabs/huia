@@ -31,7 +31,7 @@ import {
   INVALID_IMAGE_TYPE_MESSAGE,
   imageTooLargeMessage,
 } from "@/shared/image-bytes";
-import { isReorderOf } from "@/convex/lib/reorder";
+import { reorderMismatchMessage } from "@/convex/lib/reorder";
 import {
   ORGANIZATION_LINK_LIMIT,
   LOGO_MAX_BYTES,
@@ -685,14 +685,14 @@ export const reorderOrganizationLinks = zMemberMutation({
   handler: async (ctx, { ids }) => {
     const { org } = ctx;
 
-    if (
-      !isReorderOf(
-        ids,
-        org.links.map((link) => link.id),
-      )
-    ) {
-      throw new ConvexError("The organisation links changed while you were reordering. Try again.");
-    }
+    const mismatch = reorderMismatchMessage(
+      "ids",
+      "Organisation link",
+      ids,
+      org.links.map((link) => link.id),
+    );
+
+    if (mismatch) throw new ConvexError(mismatch);
 
     const byId = new Map(org.links.map((link) => [link.id, link]));
     await ctx.db.patch("organizations", org._id, {

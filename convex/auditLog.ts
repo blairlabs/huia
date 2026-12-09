@@ -303,6 +303,10 @@ export const listTargets = memberQuery({
 
     if (entry?.orgId !== ctx.org._id) throw new ConvexError("Audit log entry not found");
 
+    if (entry.paginatedTargets !== true) {
+      throw new ConvexError("This audit entry has no paginated targets");
+    }
+
     if (paginationOpts.numItems > 500) throw new ConvexError("Page size is too large");
 
     const rows = await ctx.db

@@ -15,7 +15,7 @@ import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/funct
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import {
-  OPTIONS_CHANGED_MESSAGE,
+  optionsRevisionMismatchMessage,
   SELECT_OPTIONS_REQUIRED_MESSAGE,
   optionLabelKey,
   participantFieldOptionsError,
@@ -29,7 +29,7 @@ import { fieldValuesSearchText } from "@/convex/lib/registrations";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { slugify } from "@/convex/lib/slug";
-import { isReorderOf } from "@/convex/lib/reorder";
+import { reorderMismatchMessage } from "@/convex/lib/reorder";
 import {
   ACTIVE_FIELD_LIMIT_MESSAGE,
   deriveParticipantFieldState,
@@ -245,7 +245,9 @@ export const update = zMemberMutation({
 
     if (options) {
       if (optionsRevision !== field.optionsRevision) {
-        throw new ConvexError(OPTIONS_CHANGED_MESSAGE);
+        throw new ConvexError(
+          optionsRevisionMismatchMessage(optionsRevision, field.optionsRevision),
+        );
       }
 
       const next = mergeOptions(field, options);
@@ -487,14 +489,14 @@ export const reorder = memberMutation({
     const fields = await listParticipantFields(ctx, eventId);
     const active = fields.filter(isActiveParticipantField);
 
-    if (
-      !isReorderOf(
-        fieldIds,
-        active.map((field) => field._id),
-      )
-    ) {
-      throw new ConvexError("The participant fields changed while you were reordering. Try again.");
-    }
+    const mismatch = reorderMismatchMessage(
+      "fieldIds",
+      "active Participant Field",
+      fieldIds,
+      active.map((field) => field._id),
+    );
+
+    if (mismatch) throw new ConvexError(mismatch);
 
     const archived = fields.filter((field) => !isActiveParticipantField(field));
     const orderById = new Map(fields.map((field) => [field._id, field.order]));

@@ -137,6 +137,7 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "events/queries:workingSetForOrg": { kind: "member", permission: "events:read" },
   "geocoding:search": { kind: "member", permission: "events:manage" },
   "mcp:callerContext": { kind: "member", permission: "org:read" },
+  "mcp:findMissingId": { kind: "member", permission: "org:read" },
   "mcp:getCampaign": { kind: "member", permission: "campaigns:manage" },
   "mcp:getCheckout": { kind: "member", permission: "payments:read" },
   "mcp:getDiscountCode": { kind: "member", permission: "discounts:manage" },

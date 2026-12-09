@@ -7,8 +7,10 @@ import type {
 } from "@modelcontextprotocol/server";
 import type { PaginationOptions } from "convex/server";
 import { z } from "zod";
+import { api } from "@/convex/_generated/api";
+import type { McpIdTable } from "@/convex/mcp";
 import type { McpCallerContext, McpConvexCaller } from "@/features/mcp/mcp-convex-client";
-import { userFacingErrorMessage } from "@/shared/convex-error";
+import { convexErrorMessage } from "@/shared/convex-error";
 import { mcpScopeGrants, type McpScope } from "@/shared/mcp";
 import { hasPermission, type Permission } from "@/shared/permissions";
 import { base64url } from "@/shared/random-token";
@@ -170,10 +172,6 @@ export function mcpToolError(message: string): CallToolResult {
   };
 }
 
-export function mcpErrorResult(cause: unknown, fallback: string): CallToolResult {
-  return mcpToolError(userFacingErrorMessage(cause, fallback));
-}
-
 const mcpIdSchemas = new WeakSet<z.core.$ZodType>();
 
 export function markMcpId<Schema extends z.ZodType>(schema: Schema): Schema {
@@ -236,6 +234,59 @@ export type AnyMcpToolDefinition = {
   readonly register: (server: McpServer, ctx: McpToolExecutionContext) => void;
 };
 
+const MCP_ID_ENTITIES: Readonly<Record<McpIdTable, string>> = {
+  events: "Event",
+  registrations: "Registration",
+  participantFields: "Participant Field",
+  discountCodes: "Discount Code",
+  waitlistEntries: "Waitlist Entry",
+  emailCampaigns: "Campaign",
+  tickets: "Ticket",
+  auditLog: "Audit log entry",
+};
+
+export type McpIdArgs<Args> = { readonly [Arg in keyof Args & string]?: McpIdTable };
+
+const mcpIdArgValuesSchema = z.record(
+  z.string(),
+  z
+    .union([
+      z.string().transform((id) => [{ suffix: "", id }]),
+      z
+        .array(z.string())
+        .transform((ids) => ids.map((id, index) => ({ suffix: `[${index}]`, id }))),
+    ])
+    .catch([]),
+);
+
+type McpIdArgValues = z.output<typeof mcpIdArgValuesSchema>;
+
+function mcpIdLookups(ids: Readonly<Partial<Record<string, McpIdTable>>>, values: McpIdArgValues) {
+  return Object.entries(ids).flatMap(([arg, table]) =>
+    table === undefined
+      ? []
+      : (values[arg] ?? []).map(({ suffix, id }) => ({ arg: `${arg}${suffix}`, table, id })),
+  );
+}
+
+async function missingMcpIdMessage(
+  ids: Readonly<Partial<Record<string, McpIdTable>>>,
+  values: McpIdArgValues,
+  convex: McpConvexCaller,
+): Promise<string | null> {
+  const lookups = mcpIdLookups(ids, values);
+
+  if (lookups.length === 0) return null;
+
+  try {
+    const missing = await convex.query(api.mcp.findMissingId, { ids: lookups });
+
+    return missing ? `${MCP_ID_ENTITIES[missing.table]} not found (${missing.arg})` : null;
+  } catch {
+    return null;
+  }
+}
+
 export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWithJSON>(config: {
   readonly name: string;
   readonly title: string;
@@ -246,6 +297,7 @@ export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWith
   readonly inputSchema: InputSchema;
   readonly outputSchema: StandardSchemaWithJSON;
   readonly fallbackError: string;
+  readonly ids?: McpIdArgs<z.output<InputSchema>>;
   readonly handler: (
     args: z.output<InputSchema>,
     ctx: McpToolExecutionContext,
@@ -275,7 +327,15 @@ export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWith
           try {
             return await config.handler(args, ctx);
           } catch (cause) {
-            return mcpErrorResult(cause, config.fallbackError);
+            return mcpToolError(
+              convexErrorMessage(cause) ??
+                (await missingMcpIdMessage(
+                  config.ids ?? {},
+                  mcpIdArgValuesSchema.catch({}).parse(args),
+                  ctx.convex,
+                )) ??
+                config.fallbackError,
+            );
           }
         },
       );

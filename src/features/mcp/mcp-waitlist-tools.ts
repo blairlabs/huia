@@ -43,6 +43,7 @@ const importWaitlistTool = defineMcpTool({
   }),
   outputSchema: importWaitlistResultOutputSchema,
   fallbackError: "Could not import waitlist entries.",
+  ids: { eventId: "events" },
   handler: async ({ eventId, rows }, { convex }) => {
     const result = await convex.mutation(api.waitlist.importBatch, {
       eventId: asId<"events">(eventId),
@@ -72,6 +73,7 @@ const updateWaitlistEntryTool = defineMcpTool({
   }),
   outputSchema: waitlistEntryOutputSchema,
   fallbackError: "Could not update the waitlist entry.",
+  ids: { entryId: "waitlistEntries" },
   handler: async ({ entryId, name, email }, { convex }) => {
     if (name === undefined && email === undefined) {
       return mcpToolError("Provide name or email to update.");
@@ -104,6 +106,7 @@ const deleteWaitlistEntryTool = defineMcpTool({
     deleted: z.literal(true),
   }),
   fallbackError: "Could not delete the waitlist entry.",
+  ids: { entryId: "waitlistEntries" },
   handler: async ({ entryId }, { convex }) => {
     await convex.mutation(api.waitlist.remove, {
       entryId: asId<"waitlistEntries">(entryId),

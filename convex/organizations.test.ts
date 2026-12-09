@@ -410,14 +410,14 @@ test("admins reorder organisation links, and a stale order changes nothing", asy
   });
   expect(await savedIds()).toEqual([third, first, second]);
 
-  for (const ids of [
-    [third, first],
-    [third, first, first],
-    [third, first, "gone"],
-  ]) {
+  for (const [ids, problems] of [
+    [[third, first], `missing [${second}]`],
+    [[third, first, first], `missing [${second}]; repeated [${first}]`],
+    [[third, first, "gone"], `missing [${second}]; unexpected [gone]`],
+  ] as const) {
     await expect(
-      admin.mutation(api.organizations.reorderOrganizationLinks, { ids }),
-    ).rejects.toThrow("The organisation links changed while you were reordering. Try again.");
+      admin.mutation(api.organizations.reorderOrganizationLinks, { ids: [...ids] }),
+    ).rejects.toThrow(`ids must list every Organisation link once: ${problems}`);
   }
 
   expect(await savedIds()).toEqual([third, first, second]);

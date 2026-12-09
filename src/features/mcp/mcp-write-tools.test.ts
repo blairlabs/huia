@@ -973,7 +973,7 @@ describe("MCP write tools", () => {
             arguments: { eventId: "invalid-id" },
           }),
         ),
-      ).toBe("Could not delete the event.");
+      ).toBe("Event not found (eventId)");
     } finally {
       await admin.close();
     }

@@ -6,7 +6,7 @@ import { internalMutation, type MutationCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { requireEventEditable } from "@/convex/lib/events";
 import { memberMutation, zMemberMutation } from "@/convex/lib/functions";
-import { isReorderOf } from "@/convex/lib/reorder";
+import { reorderMismatchMessage } from "@/convex/lib/reorder";
 import { validationError } from "@/convex/lib/zodMutations";
 import schema from "@/convex/schema";
 import {
@@ -183,9 +183,14 @@ export const reorder = memberMutation({
 
     const currentIds = event.checkInSessions.map((session) => session.id);
 
-    if (!isReorderOf(sessionIds, currentIds)) {
-      throw new ConvexError("The check-in sessions changed while you were reordering. Try again.");
-    }
+    const mismatch = reorderMismatchMessage(
+      "sessionIds",
+      "Check-in session",
+      sessionIds,
+      currentIds,
+    );
+
+    if (mismatch) throw new ConvexError(mismatch);
 
     if (sessionIds.every((id, index) => id === currentIds[index])) return;
 

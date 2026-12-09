@@ -116,7 +116,8 @@ function buildFetchTool(caller: McpCallerContext): AnyMcpToolDefinition {
         });
       }
 
-      if (!id) return mcpToolError(`Provide an id to fetch a ${type}.`);
+      if (!id)
+        return mcpToolError(`Provide an id to fetch ${type === "event" ? "an" : "a"} ${type}.`);
 
       switch (type) {
         case "event": {
@@ -219,8 +220,13 @@ const listRegistrationsTool = defineMcpTool({
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(registrationOutputSchema),
-  fallbackError: "Event not found",
+  fallbackError: "Could not list registrations.",
+  ids: { eventId: "events" },
   handler: async (args, { convex }) => {
+    if (args.checkIn !== undefined && args.sort !== "registered") {
+      return mcpToolError("checkIn requires sort=registered (the default)");
+    }
+
     const fields = await convex.query(api.mcp.participantFieldKeysForEvent, {
       eventId: args.eventId,
     });
@@ -255,7 +261,8 @@ const searchRegistrationsTool = defineMcpTool({
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(registrationOutputSchema),
-  fallbackError: "Event not found",
+  fallbackError: "Could not search registrations.",
+  ids: { eventId: "events" },
   handler: async (args, { convex }) => {
     const fields = await convex.query(api.mcp.participantFieldKeysForEvent, {
       eventId: args.eventId,
@@ -293,7 +300,8 @@ const listWaitlistTool = defineMcpTool({
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(waitlistEntryOutputSchema),
-  fallbackError: "Event not found",
+  fallbackError: "Could not list waitlist entries.",
+  ids: { eventId: "events" },
   handler: async (args, { convex }) => {
     const { eventId, query, sort, order } = args;
 
@@ -334,7 +342,8 @@ const listCheckoutsTool = defineMcpTool({
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(checkoutSummaryOutputSchema),
-  fallbackError: "Event not found",
+  fallbackError: "Could not list checkouts.",
+  ids: { eventId: "events" },
   handler: async (args, { convex }) => {
     const { eventId, query, filter, order } = args;
 
@@ -406,7 +415,8 @@ const listDisputedTicketsTool = defineMcpTool({
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(disputedTicketOutputSchema),
-  fallbackError: "Event not found",
+  fallbackError: "Could not list disputed tickets.",
+  ids: { eventId: "events" },
   handler: async (args, { convex }) =>
     await mcpPageResult(
       "list_disputed_tickets",
@@ -438,7 +448,8 @@ const getEventRevenueTool = defineMcpTool({
     currency: z.string(),
     capped: z.boolean(),
   }),
-  fallbackError: "Event not found",
+  fallbackError: "Could not get event revenue.",
+  ids: { eventId: "events" },
   handler: async ({ eventId }, { convex }) => {
     const revenue = await convex.query(api.payments.revenueForEvent, {
       eventId: asId<"events">(eventId),
@@ -469,7 +480,8 @@ const getEventAnalyticsTool = defineMcpTool({
     checkedIn: z.number(),
     attendanceRate: z.number(),
   }),
-  fallbackError: "Event not found",
+  fallbackError: "Could not get event analytics.",
+  ids: { eventId: "events" },
   handler: async ({ eventId }, { convex }) => {
     const stats = await convex.query(api.analytics.forEvent, {
       eventId: asId<"events">(eventId),
@@ -499,7 +511,8 @@ const listParticipantFieldsTool = defineMcpTool({
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(participantFieldOutputSchema),
-  fallbackError: "Event not found",
+  fallbackError: "Could not list participant fields.",
+  ids: { eventId: "events" },
   handler: async (args, { convex }) =>
     await mcpPageResult(
       "list_participant_fields",
@@ -528,7 +541,8 @@ const listDiscountCodesTool = defineMcpTool({
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(discountCodeOutputSchema),
-  fallbackError: "Event not found",
+  fallbackError: "Could not list discount codes.",
+  ids: { eventId: "events" },
   handler: async (args, { convex }) =>
     await mcpPageResult(
       "list_discount_codes",
@@ -556,7 +570,8 @@ const listCampaignsTool = defineMcpTool({
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(campaignSummaryOutputSchema),
-  fallbackError: "Event not found",
+  fallbackError: "Could not list campaigns.",
+  ids: { eventId: "events" },
   handler: async (args, { convex }) =>
     await mcpPageResult(
       "list_campaigns",
@@ -672,7 +687,8 @@ const listAuditLogTargetsTool = defineMcpTool({
     ...mcpPaginationInputFields,
   }),
   outputSchema: paginatedOutputSchema(auditLogTargetOutputSchema),
-  fallbackError: "Audit log entry not found",
+  fallbackError: "Could not list audit log targets.",
+  ids: { entryId: "auditLog" },
   handler: async (args, { convex }) =>
     await mcpPageResult(
       "list_audit_log_targets",

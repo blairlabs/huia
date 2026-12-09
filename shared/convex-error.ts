@@ -59,6 +59,10 @@ const errorPayloadSchema = z.object({
 });
 
 export function userFacingErrorMessage(cause: unknown, fallback: string): string {
+  return convexErrorMessage(cause) ?? fallback;
+}
+
+export function convexErrorMessage(cause: unknown): string | null {
   if (cause instanceof ConvexError) {
     const parsed = convexErrorMessageSchema.safeParse(cause.data);
 
@@ -79,5 +83,5 @@ export function userFacingErrorMessage(cause: unknown, fallback: string): string
     }
   }
 
-  return fallback;
+  return null;
 }

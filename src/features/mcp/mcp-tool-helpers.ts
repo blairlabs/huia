@@ -169,7 +169,7 @@ const dropMcpJsonSchemaNoise: NonNullable<z.core.JSONSchemaGeneratorParams["over
   if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) delete jsonSchema.maximum;
 };
 
-export function mcpEmittedInputSchema<Input, Output>(
+function mcpEmittedSchema<Input, Output>(
   schema: StandardSchemaWithJSON<Input, Output>,
 ): StandardSchemaWithJSON<Input, Output> {
   const standard = schema["~standard"];
@@ -181,6 +181,14 @@ export function mcpEmittedInputSchema<Input, Output>(
         ...standard.jsonSchema,
         input(options) {
           const { $schema: _dialect, ...json } = standard.jsonSchema.input({
+            ...options,
+            libraryOptions: { ...options.libraryOptions, override: dropMcpJsonSchemaNoise },
+          });
+
+          return json;
+        },
+        output(options) {
+          const { $schema: _dialect, ...json } = standard.jsonSchema.output({
             ...options,
             libraryOptions: { ...options.libraryOptions, override: dropMcpJsonSchemaNoise },
           });
@@ -291,10 +299,10 @@ export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWith
         {
           title: config.title,
           description: config.description,
-          inputSchema: mcpEmittedInputSchema<z.input<InputSchema>, z.output<InputSchema>>(
+          inputSchema: mcpEmittedSchema<z.input<InputSchema>, z.output<InputSchema>>(
             config.inputSchema,
           ),
-          outputSchema: config.outputSchema,
+          outputSchema: mcpEmittedSchema(config.outputSchema),
           annotations: config.annotations,
         },
         async (args) => {

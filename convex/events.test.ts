@@ -788,7 +788,7 @@ test("a status change made from a status the Event has since left is rejected", 
       from: "draft",
       status: "open",
     }),
-  ).rejects.toThrow("This event's status has changed. Check its new status and try again.");
+  ).rejects.toThrow("This event's status is now waitlist, not draft. Check it and try again.");
 
   const stored = await t.run(async (ctx) => await ctx.db.get("events", event._id));
 

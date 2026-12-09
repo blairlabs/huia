@@ -302,17 +302,17 @@ const undoCheckInTool = defineMcpTool({
   }),
   outputSchema: z.object({
     ticketId: z.string(),
-    undone: z.literal(true),
+    undone: z.boolean(),
   }),
   fallbackError: "Could not undo check-in.",
   ids: { ticketId: "tickets" },
   handler: async ({ ticketId, expectedSessionId }, { convex }) => {
-    await convex.mutation(api.tickets.undoCheckIn, {
+    const { undone } = await convex.mutation(api.tickets.undoCheckIn, {
       ticketId: asId<"tickets">(ticketId),
       expectedSessionId,
     });
 
-    return mcpToolSuccess({ ticketId, undone: true });
+    return mcpToolSuccess({ ticketId, undone });
   },
 });
 

@@ -10,7 +10,7 @@ import { listParticipantFields } from "@/convex/lib/participantFields";
 import { ticketForRegistration } from "@/convex/lib/registrations";
 import { fieldAnswerLock } from "@/convex/participantFields";
 import { paymentRow } from "@/convex/payments";
-import { deriveWaitlistNotificationState, waitlistEntrySnapshot } from "@/convex/waitlist";
+import { waitlistEntrySnapshot } from "@/convex/waitlist";
 import { eventScheduleIsoStrings } from "@/shared/event-schedule";
 import { aiAssistantsAllowed, MCP_SCOPES } from "@/shared/mcp";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";

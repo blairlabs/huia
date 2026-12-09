@@ -2,7 +2,7 @@ import type { McpCallerContext } from "@/features/mcp/mcp-convex-client";
 
 export function buildMcpServerInstructions(caller: McpCallerContext): string {
   const { name, timeZone, currency, country } = caller.org;
-  const orgName = name.replaceAll(/\s+/g, " ").trim().slice(0, 80);
+  const orgName = Array.from(name.replaceAll(/\s+/g, " ").trim()).slice(0, 80).join("");
 
   return [
     `Huia runs event registration for ${orgName}.`,

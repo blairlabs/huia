@@ -8,7 +8,10 @@ import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { emailSuppressionAddress, recordEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { countRegistrations } from "@/shared/seats";
-import { CAMPAIGN_SUPPRESSION_COUNT_LIMIT } from "@/shared/limits";
+import {
+  CAMPAIGN_SUPPRESSED_REGISTRATION_COUNT_LIMIT,
+  CAMPAIGN_SUPPRESSION_COUNT_LIMIT,
+} from "@/shared/limits";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   eventDashboardUrl,
@@ -135,12 +138,11 @@ export const dispatch = internalMutation({
   },
 });
 
-const REGISTRATIONS_PER_SUPPRESSED_ADDRESS_LIMIT = 20;
-
 export async function countCampaignAudience(
   ctx: MutationCtx,
   event: Doc<"events">,
   suppressionCountLimit = CAMPAIGN_SUPPRESSION_COUNT_LIMIT,
+  suppressedRegistrationCountLimit = CAMPAIGN_SUPPRESSED_REGISTRATION_COUNT_LIMIT,
 ): Promise<number> {
   const registrationTotal = countRegistrations(event);
 
@@ -158,9 +160,11 @@ export async function countCampaignAudience(
           .eq("eventId", event._id)
           .eq("attendeeEmail", emailSuppressionAddress(suppression.address)),
       )
-      .take(REGISTRATIONS_PER_SUPPRESSED_ADDRESS_LIMIT);
+      .take(suppressedRegistrationCountLimit - suppressedRegistrations + 1);
 
     suppressedRegistrations += matches.length;
+
+    if (suppressedRegistrations > suppressedRegistrationCountLimit) return registrationTotal;
   }
 
   return Math.max(0, registrationTotal - suppressedRegistrations);

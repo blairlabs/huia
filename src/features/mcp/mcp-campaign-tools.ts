@@ -44,7 +44,7 @@ const sendCampaignTool = defineMcpTool({
   }),
   outputSchema: campaignDetailOutputSchema.extend(
     emailsQueuedOutputSchemaDescribed(
-      "Registrations minus suppressed addresses; an estimate for very large suppression lists.",
+      "Registrations minus suppressed addresses; an estimate when many are suppressed.",
     ).shape,
   ),
   fallbackError: "Could not send the campaign.",

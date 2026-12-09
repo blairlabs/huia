@@ -63,7 +63,7 @@ async function campaignAudienceCount(
 
     if (!updated) throw new Error("Event missing");
 
-    return await countCampaignAudience(ctx, updated, COUNT_LIMIT);
+    return await countCampaignAudience(ctx, updated, COUNT_LIMIT, COUNT_LIMIT);
   });
 }
 
@@ -99,4 +99,15 @@ test("the Campaign audience is the Registration total when the suppression list 
       suppressed: ["ana@example.com", "bo@example.com", "elsewhere@example.com"],
     }),
   ).toBe(3);
+});
+
+test("the Campaign audience is the Registration total when one suppressed address has more Registrations than the suppressed Registration count limit", async () => {
+  const t = convexTest(schema, modules);
+
+  expect(
+    await campaignAudienceCount(t, {
+      registrations: ["ana@example.com", "ana@example.com", "ana@example.com", "bo@example.com"],
+      suppressed: ["ana@example.com"],
+    }),
+  ).toBe(4);
 });

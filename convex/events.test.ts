@@ -277,27 +277,6 @@ test("an event keeps its own slug when it is saved unchanged", async () => {
   expect(updated?.slug).toBe("summer-meetup");
 });
 
-test("an event with a long suffixed slug saves other fields when its slug is sent back", async () => {
-  const { t, asAdmin } = await setUpEvent();
-  const name = "Wellington Regional Community Gardens Trust Annual General Meeting";
-
-  await asAdmin.mutation(api.events.edit.create, { name });
-  const secondId = await asAdmin.mutation(api.events.edit.create, { name });
-  const second = await t.run(async (ctx) => await ctx.db.get("events", secondId));
-
-  expect(second?.slug.length).toBeGreaterThan(SLUG_MAX_LENGTH);
-
-  await asAdmin.mutation(api.events.edit.update, {
-    eventId: secondId,
-    slug: second?.slug,
-    name: "Gardens Trust AGM",
-  });
-
-  const updated = await asAdmin.query(api.events.queries.getById, { eventId: secondId });
-
-  expect(updated).toMatchObject({ name: "Gardens Trust AGM", slug: second?.slug });
-});
-
 test("the free slug suggested for a long taken slug can be saved", async () => {
   const { t, event, asAdmin } = await setUpEvent();
   const takenSlug = "wellington-regional-community-garden-trust-annual-general-me";

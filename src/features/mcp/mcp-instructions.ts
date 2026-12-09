@@ -1,23 +1,11 @@
 import type { McpCallerContext } from "@/features/mcp/mcp-convex-client";
 
-export const MCP_INSTRUCTIONS_ORG_NAME_MAX_CHARS = 80;
-
-function boundedOrgName(name: string): string {
-  const characters = Array.from(name.replaceAll(/[\r\n]+/g, " ").trim());
-
-  if (characters.length <= MCP_INSTRUCTIONS_ORG_NAME_MAX_CHARS) return characters.join("");
-
-  return `${characters
-    .slice(0, MCP_INSTRUCTIONS_ORG_NAME_MAX_CHARS - 1)
-    .join("")
-    .trimEnd()}…`;
-}
-
 export function buildMcpServerInstructions(caller: McpCallerContext): string {
-  const { timeZone, currency, country } = caller.org;
+  const { name, timeZone, currency, country } = caller.org;
+  const orgName = Array.from(name.replaceAll(/\s+/g, " ").trim()).slice(0, 80).join("");
 
   return [
-    `Huia runs event registration for ${boundedOrgName(caller.org.name)}.`,
+    `Huia runs event registration for ${orgName}.`,
     `Event dates and times are in ${timeZone}.`,
     `Money is integer cents in ${currency}.`,
     `Place searches list results in ${country} first.`,

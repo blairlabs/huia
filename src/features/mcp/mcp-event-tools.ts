@@ -294,8 +294,7 @@ const deleteEventTool = defineMcpTool({
 const setEventLocationTool = defineMcpTool({
   name: "set_event_location",
   title: "Set event location",
-  description:
-    "Set an Event's Location: look up query with Photon geocoding and pin the match, set location (and optionally latitude and longitude) directly, or remove it with clear: true. Returns the Event and all matches as alternatives.",
+  description: `Set an Event's Location: look up query with Photon geocoding and pin the match, set location (and optionally latitude and longitude) directly, or remove it with clear: true. Returns the Event and up to ${PLACE_ALTERNATIVES_LIMIT} alternatives.`,
   scope: "manage",
   permission: "events:manage",
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
@@ -330,10 +329,9 @@ const setEventLocationTool = defineMcpTool({
       .number()
       .int()
       .min(0)
+      .max(PLACE_ALTERNATIVES_LIMIT - 1)
       .optional()
-      .describe(
-        `Zero-based index into the returned alternatives (up to ${PLACE_ALTERNATIVES_LIMIT}, including the selected match). Default 0.`,
-      ),
+      .describe("Zero-based index into alternatives. Default 0."),
     clear: z.boolean().default(false),
   }),
   outputSchema: z.object({

@@ -15,7 +15,7 @@ import { createCampaignArgs } from "@/shared/campaigns";
 import { createCheckInSessionArgs, renameCheckInSessionArgs } from "@/shared/check-in-sessions";
 import { createDiscountCodeArgs, updateDiscountCodeArgs } from "@/shared/discount-codes";
 import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
-import { MAX_EVENT_CAPACITY } from "@/shared/limits";
+import { MAX_EVENT_CAPACITY, PLACE_ALTERNATIVES_LIMIT } from "@/shared/limits";
 import {
   organizationLinkInputSchema,
   updateOrganizationSettingsArgs,
@@ -177,7 +177,12 @@ const MCP_WRITE_TOOL_SHARED_ARGS = {
       query: { kind: "mcp-only", mcp: placeQuerySchema.optional(), reason: GEOCODES_FIRST },
       resultIndex: {
         kind: "mcp-only",
-        mcp: z.number().int().min(0).optional(),
+        mcp: z
+          .number()
+          .int()
+          .min(0)
+          .max(PLACE_ALTERNATIVES_LIMIT - 1)
+          .optional(),
         reason: GEOCODES_FIRST,
       },
       clear: { kind: "mcp-only", mcp: z.boolean().default(false), reason: CLEARS_WITH_CLEAR_FLAG },

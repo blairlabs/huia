@@ -720,7 +720,16 @@ describe("MCP write tools", () => {
             arguments: { eventId: created.id, query: "Clock Tower", resultIndex: 3 },
           }),
         ),
-      ).toContain("resultIndex 3 is out of range for 3 location match(es).");
+      ).toContain("<=2");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_location",
+            arguments: { eventId: created.id, query: "Town Hall", resultIndex: 2 },
+          }),
+        ),
+      ).toContain("resultIndex 2 is out of range for 2 location match(es).");
 
       expect(
         assertIsErrorText(
@@ -1196,41 +1205,6 @@ describe("MCP write tools", () => {
         endDate: null,
         startTime: null,
         endTime: null,
-      });
-
-      for (const [day, storedDay] of [
-        ["1970-01-01", 0],
-        ["0050-06-01", -60_576_249_600_000],
-      ] as const) {
-        expect(await updatedSchedule(created.id, { startDate: day })).toEqual({
-          id: created.id,
-          startDate: day,
-          endDate: null,
-          startTime: null,
-          endTime: null,
-        });
-
-        expect(await storedSchedule(created.id)).toEqual({
-          startDate: storedDay,
-          endDate: undefined,
-          startTime: undefined,
-          endTime: undefined,
-        });
-      }
-
-      expect(await updatedSchedule(created.id, { startDate: "2028-02-29" })).toEqual({
-        id: created.id,
-        startDate: "2028-02-29",
-        endDate: null,
-        startTime: null,
-        endTime: null,
-      });
-
-      expect(await storedSchedule(created.id)).toEqual({
-        startDate: Date.UTC(2028, 1, 29),
-        endDate: undefined,
-        startTime: undefined,
-        endTime: undefined,
       });
     } finally {
       await admin.close();

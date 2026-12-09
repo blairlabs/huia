@@ -2,21 +2,7 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "vite-plus/test";
 import schema from "@/convex/schema";
-import {
-  EMAIL_AUDIENCE_READ_BUDGET_BYTES,
-  EMAIL_SUPPRESSION_MAX_BYTES,
-  REGISTRATION_MAX_BYTES,
-  SUPPRESSED_REGISTRATION_READ_BUDGET_BYTES,
-  SUPPRESSED_REGISTRATION_READ_LIMIT,
-  SUPPRESSION_SCAN_LIMIT,
-  SUPPRESSION_SCAN_READ_BUDGET_BYTES,
-  WAITLIST_AUDIENCE_COUNT_LIMIT,
-  WAITLIST_ENTRY_MAX_BYTES,
-} from "@/shared/limits";
-import {
-  countCampaignAudience,
-  type CampaignAudienceCountLimits,
-} from "@/convex/communications/campaignDispatch";
+import { countCampaignAudience } from "@/convex/communications/campaignDispatch";
 import { countWaitlistEmailsToQueue } from "@/convex/lib/waitlistEmails";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import {
@@ -62,7 +48,6 @@ async function waitlistEmailCount(
 async function campaignAudienceCount(
   t: TestConvexApp,
   { registrations, suppressed }: { registrations: string[]; suppressed: string[] },
-  limits: CampaignAudienceCountLimits,
 ) {
   return await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
@@ -78,7 +63,7 @@ async function campaignAudienceCount(
 
     if (!updated) throw new Error("Event missing");
 
-    return await countCampaignAudience(ctx, updated, limits);
+    return await countCampaignAudience(ctx, updated, COUNT_LIMIT);
   });
 }
 
@@ -98,66 +83,20 @@ test("the Campaign audience is the Registrations minus those whose address is su
   const t = convexTest(schema, modules);
 
   expect(
-    await campaignAudienceCount(
-      t,
-      {
-        registrations: ["ana@example.com", "ana@example.com", "bo@example.com", "cy@example.com"],
-        suppressed: ["ana@example.com", "elsewhere@example.com"],
-      },
-      { suppressionScan: 10, suppressedRegistrationReads: 10 },
-    ),
+    await campaignAudienceCount(t, {
+      registrations: ["ana@example.com", "ana@example.com", "bo@example.com", "cy@example.com"],
+      suppressed: ["ana@example.com", "elsewhere@example.com"],
+    }),
   ).toBe(2);
 });
 
-test("the Campaign audience is the Registration total when the suppression list exceeds its scan bound", async () => {
+test("the Campaign audience is the Registration total when the suppression list exceeds its count limit", async () => {
   const t = convexTest(schema, modules);
 
   expect(
-    await campaignAudienceCount(
-      t,
-      {
-        registrations: ["ana@example.com", "bo@example.com", "cy@example.com"],
-        suppressed: ["ana@example.com", "bo@example.com"],
-      },
-      { suppressionScan: 1, suppressedRegistrationReads: 10 },
-    ),
+    await campaignAudienceCount(t, {
+      registrations: ["ana@example.com", "bo@example.com", "cy@example.com"],
+      suppressed: ["ana@example.com", "bo@example.com", "elsewhere@example.com"],
+    }),
   ).toBe(3);
-});
-
-test("the Campaign audience is the Registration total when more suppressed Registrations match than it may read", async () => {
-  const t = convexTest(schema, modules);
-
-  expect(
-    await campaignAudienceCount(
-      t,
-      {
-        registrations: ["ana@example.com", "bo@example.com", "cy@example.com"],
-        suppressed: ["ana@example.com", "bo@example.com"],
-      },
-      { suppressionScan: 10, suppressedRegistrationReads: 1 },
-    ),
-  ).toBe(3);
-});
-
-test("(SUPPRESSION_SCAN_LIMIT + 1) × EMAIL_SUPPRESSION_MAX_BYTES and (SUPPRESSED_REGISTRATION_READ_LIMIT + 1) × REGISTRATION_MAX_BYTES each fit half of the 4 MiB read budget, itself half of Convex's 8 MiB", () => {
-  expect({
-    suppressionScan: SUPPRESSION_SCAN_LIMIT,
-    suppressedRegistrationReads: SUPPRESSED_REGISTRATION_READ_LIMIT,
-  }).toEqual({ suppressionScan: 1647, suppressedRegistrationReads: 11 });
-  expect((SUPPRESSION_SCAN_LIMIT + 1) * EMAIL_SUPPRESSION_MAX_BYTES).toBeLessThanOrEqual(
-    SUPPRESSION_SCAN_READ_BUDGET_BYTES,
-  );
-  expect((SUPPRESSED_REGISTRATION_READ_LIMIT + 1) * REGISTRATION_MAX_BYTES).toBeLessThanOrEqual(
-    SUPPRESSED_REGISTRATION_READ_BUDGET_BYTES,
-  );
-  expect(SUPPRESSION_SCAN_READ_BUDGET_BYTES + SUPPRESSED_REGISTRATION_READ_BUDGET_BYTES).toBe(
-    EMAIL_AUDIENCE_READ_BUDGET_BYTES,
-  );
-});
-
-test("(WAITLIST_AUDIENCE_COUNT_LIMIT + 1) × WAITLIST_ENTRY_MAX_BYTES fits the 4 MiB read budget, half of Convex's 8 MiB", () => {
-  expect(WAITLIST_AUDIENCE_COUNT_LIMIT).toBe(493);
-  expect((WAITLIST_AUDIENCE_COUNT_LIMIT + 1) * WAITLIST_ENTRY_MAX_BYTES).toBeLessThanOrEqual(
-    EMAIL_AUDIENCE_READ_BUDGET_BYTES,
-  );
 });

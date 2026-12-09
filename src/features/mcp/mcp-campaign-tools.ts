@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { SUPPRESSED_REGISTRATION_READ_LIMIT, SUPPRESSION_SCAN_LIMIT } from "@/shared/limits";
 import { api } from "@/convex/_generated/api";
 import { asId } from "@/lib/ids";
 
@@ -45,7 +44,7 @@ const sendCampaignTool = defineMcpTool({
   }),
   outputSchema: campaignDetailOutputSchema.extend(
     emailsQueuedOutputSchemaDescribed(
-      `Registrations minus suppressed addresses; the Registration total past ${SUPPRESSION_SCAN_LIMIT} suppressions or ${SUPPRESSED_REGISTRATION_READ_LIMIT} suppressed Registrations.`,
+      "Registrations minus suppressed addresses; an estimate for very large suppression lists.",
     ).shape,
   ),
   fallbackError: "Could not send the campaign.",

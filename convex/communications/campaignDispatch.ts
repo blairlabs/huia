@@ -8,7 +8,7 @@ import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { emailSuppressionAddress, recordEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { countRegistrations } from "@/shared/seats";
-import { SUPPRESSED_REGISTRATION_READ_LIMIT, SUPPRESSION_SCAN_LIMIT } from "@/shared/limits";
+import { CAMPAIGN_SUPPRESSION_COUNT_LIMIT } from "@/shared/limits";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   eventDashboardUrl,
@@ -135,26 +135,18 @@ export const dispatch = internalMutation({
   },
 });
 
-export type CampaignAudienceCountLimits = {
-  suppressionScan: number;
-  suppressedRegistrationReads: number;
-};
-
-const CAMPAIGN_AUDIENCE_COUNT_LIMITS: CampaignAudienceCountLimits = {
-  suppressionScan: SUPPRESSION_SCAN_LIMIT,
-  suppressedRegistrationReads: SUPPRESSED_REGISTRATION_READ_LIMIT,
-};
+const REGISTRATIONS_PER_SUPPRESSED_ADDRESS_LIMIT = 20;
 
 export async function countCampaignAudience(
   ctx: MutationCtx,
   event: Doc<"events">,
-  limits = CAMPAIGN_AUDIENCE_COUNT_LIMITS,
+  suppressionCountLimit = CAMPAIGN_SUPPRESSION_COUNT_LIMIT,
 ): Promise<number> {
   const registrationTotal = countRegistrations(event);
 
-  const suppressions = await ctx.db.query("emailSuppressions").take(limits.suppressionScan + 1);
+  const suppressions = await ctx.db.query("emailSuppressions").take(suppressionCountLimit + 1);
 
-  if (suppressions.length > limits.suppressionScan) return registrationTotal;
+  if (suppressions.length > suppressionCountLimit) return registrationTotal;
 
   let suppressedRegistrations = 0;
 
@@ -166,11 +158,9 @@ export async function countCampaignAudience(
           .eq("eventId", event._id)
           .eq("attendeeEmail", emailSuppressionAddress(suppression.address)),
       )
-      .take(limits.suppressedRegistrationReads - suppressedRegistrations + 1);
+      .take(REGISTRATIONS_PER_SUPPRESSED_ADDRESS_LIMIT);
 
     suppressedRegistrations += matches.length;
-
-    if (suppressedRegistrations > limits.suppressedRegistrationReads) return registrationTotal;
   }
 
   return Math.max(0, registrationTotal - suppressedRegistrations);

@@ -39,7 +39,9 @@ export const setStatus = memberMutation({
       );
     }
 
-    if (transition.kind === "unchanged") return;
+    if (transition.kind === "unchanged") {
+      throw new ConvexError(`Event is already ${transition.status}`);
+    }
 
     const now = Date.now();
 

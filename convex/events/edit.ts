@@ -69,7 +69,7 @@ function withoutSystemFields<T extends { _id: unknown; _creationTime: number }>(
 function uniqueEventSlug(
   ctx: MutationCtx,
   base: string,
-  options?: { excludeId: Id<"events">; fitLength: boolean },
+  excludeId?: Id<"events">,
 ): Promise<string> {
   return uniqueSlug(
     base,
@@ -79,7 +79,7 @@ function uniqueEventSlug(
         .query("events")
         .withIndex("by_slug", (q) => q.eq("slug", slug))
         .unique(),
-    options,
+    excludeId,
   );
 }
 
@@ -380,7 +380,7 @@ export const update = zMemberMutation({
 
     if (slug !== undefined && slug !== event.slug) {
       const candidate = normalizeSlug(slug, "event");
-      const available = await uniqueEventSlug(ctx, slug, { excludeId: eventId, fitLength: true });
+      const available = await uniqueEventSlug(ctx, slug, eventId);
 
       if (available !== candidate) {
         throw new ConvexError(

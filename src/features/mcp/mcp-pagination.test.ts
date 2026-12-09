@@ -197,13 +197,13 @@ describe("MCP pagination cursors", () => {
 
     try {
       const fieldsPage = await callPage(client, "list_participant_fields", { eventId, limit: 1 });
-      const hash = fieldsPage.nextCursor?.split(".")[1];
+      const hash = fieldsPage.nextCursor?.split(".")[0];
 
       expect(
         await callError(client, "list_participant_fields", {
           eventId,
           limit: 1,
-          cursor: `${btoa("abc")}.${hash}`,
+          cursor: `${hash}.abc`,
         }),
       ).toBe(MCP_CURSOR_INVALID_MESSAGE);
 

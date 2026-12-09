@@ -32,7 +32,7 @@ export async function uniqueSlug(
   base: string,
   fallback: string,
   findBySlug: (slug: string) => Promise<{ _id: string } | null>,
-  { excludeId, fitLength = false }: { excludeId?: string; fitLength?: boolean } = {},
+  excludeId?: string,
 ): Promise<string> {
   let candidate = normalizeSlug(base, fallback);
 
@@ -45,14 +45,12 @@ export async function uniqueSlug(
 
     if (!existing || existing._id === excludeId) return candidate;
     suffix += 1;
-    candidate = suffixedSlug(root, suffix, fitLength);
+    candidate = suffixedSlug(root, suffix);
   }
 }
 
-function suffixedSlug(root: string, suffix: number, fitLength: boolean): string {
+function suffixedSlug(root: string, suffix: number): string {
   const ending = `-${suffix}`;
-
-  if (!fitLength) return `${root}${ending}`;
 
   return `${root.slice(0, SLUG_MAX_LENGTH - ending.length).replace(/-+$/, "")}${ending}`;
 }

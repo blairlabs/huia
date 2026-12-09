@@ -71,12 +71,6 @@ type McpPageArgs = { readonly limit: number; readonly cursor?: string } & McpPag
 
 const MCP_CURSOR_HASH_BYTES = 12;
 
-function fromBase64url(text: string): Uint8Array {
-  return Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (char) =>
-    char.charCodeAt(0),
-  );
-}
-
 function mcpCursorQueryKey(toolName: string, query: McpPageQuery): string {
   const params = Object.entries(query)
     .filter(([, value]) => value !== undefined)
@@ -95,25 +89,18 @@ async function mcpCursorHash(queryKey: string, convexCursor: string): Promise<st
 }
 
 async function encodeMcpCursor(queryKey: string, convexCursor: string): Promise<string> {
-  const encodedCursor = base64url(new TextEncoder().encode(convexCursor));
-
-  return `${encodedCursor}.${await mcpCursorHash(queryKey, convexCursor)}`;
+  return `${await mcpCursorHash(queryKey, convexCursor)}.${convexCursor}`;
 }
 
 async function decodeMcpCursor(queryKey: string, cursor: string): Promise<string | null> {
-  const [encodedCursor, hash, ...rest] = cursor.split(".");
+  const separator = cursor.indexOf(".");
 
-  if (encodedCursor === undefined || hash === undefined || rest.length > 0) return null;
+  if (separator <= 0 || separator === cursor.length - 1) return null;
 
-  try {
-    const convexCursor = new TextDecoder("utf-8", { fatal: true }).decode(
-      fromBase64url(encodedCursor),
-    );
+  const hash = cursor.slice(0, separator);
+  const convexCursor = cursor.slice(separator + 1);
 
-    return hash === (await mcpCursorHash(queryKey, convexCursor)) ? convexCursor : null;
-  } catch {
-    return null;
-  }
+  return hash === (await mcpCursorHash(queryKey, convexCursor)) ? convexCursor : null;
 }
 
 async function confirmFullPageIsNotLast<Row>(

@@ -22,7 +22,7 @@ function sentryPlugins() {
     project: sentryProject,
     url: process.env.SENTRY_URL,
     release: { name: sentryRelease },
-    sourcemaps: { deleteSourcemapsAfterUpload: true },
+    sourcemaps: { delete: true },
     telemetry: false,
   }).map((plugin) =>
     Object.assign(plugin, {
@@ -507,6 +507,12 @@ const config = defineConfig({
               ],
             },
           ],
+        },
+      },
+      {
+        files: ["src/features/registration/registration-success-page.tsx"],
+        rules: {
+          "react-you-might-not-need-an-effect/no-event-handler": "off",
         },
       },
       {

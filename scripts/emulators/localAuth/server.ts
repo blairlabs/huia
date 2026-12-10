@@ -76,7 +76,7 @@ function loadPrivateKey(): KeyObject {
   }
 
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  const pem = privateKey.export({ type: "pkcs8", format: "pem" });
   mkdirSync(path.dirname(keyPath), { recursive: true });
   writeFileSync(keyPath, pem, { mode: 0o600 });
 
@@ -85,6 +85,9 @@ function loadPrivateKey(): KeyObject {
 
 const privateKey = loadPrivateKey();
 const publicJwk = createPublicKey(privateKey).export({ format: "jwk" });
+const { kty, n, e } = publicJwk;
+
+if (!kty || !n || !e) throw new Error("Generated RSA public key is missing JWK parameters");
 
 const keyId = createHash("sha256")
   .update(JSON.stringify(publicJwk))
@@ -453,7 +456,16 @@ const server = createServer((req, res) => {
 
       if (url.pathname === "/jwks") {
         return sendJson(res, 200, {
-          keys: [{ ...publicJwk, kid: keyId, use: "sig", alg: "RS256" }],
+          keys: [
+            {
+              kty,
+              n,
+              e,
+              kid: keyId,
+              use: "sig",
+              alg: "RS256",
+            },
+          ],
         });
       }
 

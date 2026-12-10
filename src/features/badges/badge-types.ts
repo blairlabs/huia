@@ -9,7 +9,6 @@ import {
 } from "@/shared/badge-config";
 
 export type {
-  BadgeAccentColorSource,
   BadgeConfig,
   BadgeLine,
   BadgeLineFontWeight,

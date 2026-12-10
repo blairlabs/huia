@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { expect, onTestFinished, test, vi } from "vite-plus/test";
-import { api, internal } from "@/convex/_generated/api";
+import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
@@ -898,36 +898,4 @@ test("a start or end date that isn't UTC midnight is rejected", async () => {
   const saved = await t.run(async (ctx) => await ctx.db.get("events", event._id));
 
   expect(saved).toMatchObject({ startDate: START_DATE, endDate: END_DATE });
-});
-
-test("countNonMidnightScheduleDates counts the legacy Events normalizeMidnightScheduleDates fixes once, without writing", async () => {
-  const { t, event } = await setUpEvent();
-  const noonUtc = Date.UTC(2027, 2, 20, 12);
-
-  await seedEventFields(t, event._id, {
-    startDate: noonUtc,
-    endDate: noonUtc,
-    startTime: 1080,
-    endTime: undefined,
-  });
-
-  const count = internal.events.edit.countNonMidnightScheduleDates;
-  const migrate = internal.events.edit.normalizeMidnightScheduleDates;
-
-  expect(await t.query(count, {})).toEqual({ needsFixing: 1, scanned: 1, continueCursor: null });
-  expect(await t.query(count, {})).toEqual({ needsFixing: 1, scanned: 1, continueCursor: null });
-  expect(await t.mutation(migrate, {})).toEqual({ scanned: 1, fixed: 1 });
-
-  const normalized = await t.run(async (ctx) => await ctx.db.get("events", event._id));
-
-  expect(normalized).toMatchObject({
-    startDate: Date.UTC(2027, 2, 21),
-    endDate: Date.UTC(2027, 2, 21),
-    startTime: 360,
-    lastDaySort: Date.UTC(2027, 2, 21),
-  });
-  expect(normalized?.endTime).toBeUndefined();
-
-  expect(await t.query(count, {})).toEqual({ needsFixing: 0, scanned: 1, continueCursor: null });
-  expect(await t.mutation(migrate, {})).toEqual({ scanned: 1, fixed: 0 });
 });

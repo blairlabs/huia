@@ -63,8 +63,8 @@ const EVENT_CAPACITY_MESSAGE = `Capacity must be 0 (unlimited) or a whole number
 
 export const eventCapacitySchema = z
   .number()
-  .min(0, { message: EVENT_CAPACITY_MESSAGE, abort: true })
-  .max(MAX_EVENT_CAPACITY, { message: EVENT_CAPACITY_MESSAGE, abort: true })
+  .min(0, { error: EVENT_CAPACITY_MESSAGE, abort: true })
+  .max(MAX_EVENT_CAPACITY, { error: EVENT_CAPACITY_MESSAGE, abort: true })
   .int(EVENT_CAPACITY_MESSAGE);
 
 function eventDaySchema(field: "startDate" | "endDate") {

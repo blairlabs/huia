@@ -1,10 +1,16 @@
 import { defineRule } from "vite-plus/lint/plugins";
+import type { ESTree } from "vite-plus/lint/plugins";
 
 import {
 	isMatchPatternObject,
 	isStringLiteral,
 	propertyName,
 } from "../shared/tagged-values.ts";
+
+const isInitProperty = (
+	property: ESTree.ObjectExpression["properties"][number],
+): property is ESTree.ObjectProperty =>
+	property.type === "Property" && property.kind === "init";
 
 export const noManualTaggedConstructionRule = defineRule({
 	meta: {
@@ -24,7 +30,7 @@ export const noManualTaggedConstructionRule = defineRule({
 				if (isMatchPatternObject(node)) return;
 				const tag = node.properties.find(
 					(property) =>
-						property.type === "Property" &&
+						isInitProperty(property) &&
 						propertyName(property) === "_tag" &&
 						isStringLiteral(property.value),
 				);

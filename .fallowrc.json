@@ -9,6 +9,7 @@
     "site/**"
   ],
   "ignoreExportsUsedInFile": true,
+  "ignoreBinaries": ["k6"],
   "rules": {
     "unused-files": "error",
     "unused-exports": "error",

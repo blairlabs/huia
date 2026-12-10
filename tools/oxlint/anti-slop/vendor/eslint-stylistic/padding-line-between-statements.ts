@@ -187,10 +187,16 @@ function isBlockLikeStatement(
 
   // Checks the last token is a closing brace of blocks.
   const lastToken = sourceCode.getLastToken(node, isNotSemicolonToken)
-  const belongingNode
-    = lastToken && isClosingBraceToken(lastToken)
-      ? sourceCode.getNodeByRangeIndex(lastToken.range[0])
-      : null
+  let belongingNode: ASTNode | null = null
+  if (lastToken && isClosingBraceToken(lastToken)) {
+    // Oxlint 1.97 getNodeByRangeIndex throws on nodes with absent optional children: https://github.com/oxc-project/oxc/issues/30960
+    try {
+      belongingNode = sourceCode.getNodeByRangeIndex(lastToken.range[0])
+    }
+    catch {
+      belongingNode = null
+    }
+  }
 
   return (
     !!belongingNode

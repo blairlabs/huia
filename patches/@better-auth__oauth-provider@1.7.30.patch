@@ -1,8 +1,7 @@
-diff --git a/dist/authorize-BNRNu0Vn.mjs b/dist/authorize-BNRNu0Vn.mjs
-index b0e23ec1cc3cb616cf02067cb78b598a6f171a4a..4265f80226248173d4ff043032de8e82d1f6bde6 100644
---- a/dist/authorize-BNRNu0Vn.mjs
-+++ b/dist/authorize-BNRNu0Vn.mjs
-@@ -7194,6 +7194,11 @@ async function revokeRefreshToken(ctx, opts, token, clientId) {
+diff --git a/dist/authorize-Bke2Pai_.mjs b/dist/authorize-Bke2Pai_.mjs
+--- a/dist/authorize-Bke2Pai_.mjs
++++ b/dist/authorize-Bke2Pai_.mjs
+@@ -7200,6 +7200,11 @@
  		error_description: "token not found",
  		error: "invalid_request"
  	});

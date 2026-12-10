@@ -56,8 +56,8 @@ export function countryOrDefault(code: string | undefined): string {
   return code && isPhoneCountry(code) ? code : FALLBACK_COUNTRY;
 }
 
-export function orgCountry(org: { country?: string; phoneCountry?: string }): string {
-  return countryOrDefault(org.country ?? org.phoneCountry);
+export function orgCountry(org: { country?: string }): string {
+  return countryOrDefault(org.country);
 }
 
 export function isPhoneAnswerInput(value: unknown): value is PhoneAnswerInput {

@@ -5,7 +5,7 @@ import { components } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "@/convex/_generated/server";
 import { captureMemberAudit } from "@/convex/lib/auditLog";
-import { getOrganization, requireMemberContext } from "@/convex/lib/auth";
+import { requireMemberContext } from "@/convex/lib/auth";
 import { richTextContentSchema } from "@/convex/lib/richText";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 import { brandingField } from "@/convex/tables/uploads";
@@ -353,28 +353,7 @@ export const updateCountry = zMemberMutation({
   audit: { action: "Changed organisation country", table: "organizations" },
   args: updateCountryArgs,
   handler: async (ctx, { country }) => {
-    await ctx.db.patch("organizations", ctx.org._id, {
-      country,
-      phoneCountry: undefined,
-      updatedAt: Date.now(),
-    });
-  },
-});
-
-export const backfillCountry = internalMutation({
-  args: {},
-  returns: v.number(),
-  handler: async (ctx) => {
-    const org = await getOrganization(ctx);
-
-    if (org?.phoneCountry === undefined) return 0;
-
-    await ctx.db.patch("organizations", org._id, {
-      country: org.country ?? org.phoneCountry,
-      phoneCountry: undefined,
-    });
-
-    return 1;
+    await ctx.db.patch("organizations", ctx.org._id, { country, updatedAt: Date.now() });
   },
 });
 
@@ -421,10 +400,7 @@ export const updateSettings = zMemberMutation({
 
     if (timeZone !== undefined) patch.timeZone = timeZone;
 
-    if (country !== undefined) {
-      patch.country = country;
-      patch.phoneCountry = undefined;
-    }
+    if (country !== undefined) patch.country = country;
 
     if (links !== undefined) {
       const existingIds = new Set(ctx.org.links.map((link) => link.id));

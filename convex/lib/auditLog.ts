@@ -10,7 +10,7 @@ import type { auditFilterKind } from "@/shared/audit-log";
 import { findCheckInSession, isMultiSessionEvent } from "@/shared/check-in-sessions";
 import { answerHasValue, isSelectAnswer } from "@/shared/participant-answers";
 import { membershipRoleValidator } from "@/shared/permissions";
-import { isPhoneAnswer, orgCountry } from "@/shared/phone";
+import { isPhoneAnswer } from "@/shared/phone";
 
 type AuditTarget = Infer<typeof auditTargetValidator>;
 
@@ -355,12 +355,8 @@ function auditValue(
   return "Set";
 }
 
-function auditDocumentFields(table: TableNames, doc: Record<string, Value | undefined> | null) {
-  const fields = new Map(Object.entries(doc ?? {}));
-
-  if (table === "organizations" && doc) fields.set("country", orgCountry(doc));
-
-  return fields;
+function auditDocumentFields(doc: Record<string, Value | undefined> | null) {
+  return new Map(Object.entries(doc ?? {}));
 }
 
 export const auditActorValidator = v.object({
@@ -591,8 +587,8 @@ export function captureMemberAudit(
 
       const previous = targets.get(id);
       const changes = new Map(previous?.changes.map((change) => [change.field, change]));
-      const beforeFields = auditDocumentFields(table, oldDoc);
-      const afterFields = auditDocumentFields(table, newDoc);
+      const beforeFields = auditDocumentFields(oldDoc);
+      const afterFields = auditDocumentFields(newDoc);
       let changed = false;
 
       for (const [field, label] of Object.entries(auditFields[table])) {

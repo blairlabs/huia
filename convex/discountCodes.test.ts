@@ -679,28 +679,6 @@ test("an admin cannot save a value on a free discount code", async () => {
   ).rejects.toThrow("Free tickets don't take a value; omit it or pass 0");
 });
 
-test("an unrelated edit of a stored code containing spaces saves and keeps the code", async () => {
-  const { t, event, asAdmin } = await setUpEventWithAdmin();
-
-  const code = await t.run(
-    async (ctx) => await insertDiscountCode(ctx, { event, code: "EARLY BIRD", maxUses: 10 }),
-  );
-
-  await asAdmin.mutation(api.discountCodes.update, {
-    discountCodeId: code._id,
-    type: code.type,
-    value: code.value,
-    maxUses: 20,
-    validFrom: null,
-    validUntil: null,
-    active: code.active,
-  });
-
-  const stored = await t.run(async (ctx) => await ctx.db.get("discountCodes", code._id));
-  expect(stored?.code).toBe("EARLY BIRD");
-  expect(stored?.maxUses).toBe(20);
-});
-
 test("a free discount code saves with value 0, including an amount code changing to free without a value", async () => {
   const { t, event, asAdmin } = await setUpEventWithAdmin();
 

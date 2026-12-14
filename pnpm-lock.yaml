@@ -389,8 +389,8 @@ importers:
         specifier: ^21.3.0
         version: 21.3.0
       '@convex-dev/eslint-plugin':
-        specifier: 5.0.1
-        version: 5.0.1(convex@1.51.1(react@19.3.1))(eslint@10.16.0(jiti@2.7.0))
+        specifier: 6.0.0
+        version: 6.0.0(convex@1.51.1(react@19.3.1))(eslint@10.16.0(jiti@2.7.0))
       '@edge-runtime/vm':
         specifier: ^5.0.0
         version: 5.0.0
@@ -794,8 +794,8 @@ packages:
       convex: ^1.25.0
       react: ^18.3.1 || ^19.0.0
 
-  '@convex-dev/eslint-plugin@5.0.1':
-    resolution: {integrity: sha512-/zW1ihbthQ+ZRJhzjKVLosmQaLmsbayXu05o7JAKrWMZveBmMX/IuJo1XGZBlhEWL3cBBc1s6uI2XXDar/Pw1A==}
+  '@convex-dev/eslint-plugin@6.0.0':
+    resolution: {integrity: sha512-dVF2+gkdDQAyuN0u4YtsO95qrmH0U0TN2cEiJQ8qaMsPsvlhCW7JhJBi7s28p4iHNFbecP0E0PjegilLoGzcAQ==}
     peerDependencies:
       convex: ^1.43.0
 
@@ -5825,7 +5825,7 @@ snapshots:
       - prettier
       - typescript
 
-  '@convex-dev/eslint-plugin@5.0.1(convex@1.51.1(react@19.3.1))(eslint@10.16.0(jiti@2.7.0))':
+  '@convex-dev/eslint-plugin@6.0.0(convex@1.51.1(react@19.3.1))(eslint@10.16.0(jiti@2.7.0))':
     dependencies:
       '@typescript-eslint/parser': 8.58.2(eslint@10.16.0(jiti@2.7.0))(typescript@5.9.3)
       '@typescript-eslint/types': 8.58.2

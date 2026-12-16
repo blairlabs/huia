@@ -28,9 +28,16 @@ RUN --mount=type=secret,id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
 FROM base AS production-deps
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts
 
-FROM docker:29.10.1-cli@sha256:f65e9c50deb9606383e317aabf6ea5336a5e81721ff038de7ec988b998a6336c AS docker-cli
+FROM docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker-cli
 
-FROM docker/compose-bin:v5.8.1@sha256:37ba7d58d1177e10aa5a1bd0053aab6b8c4e09f20f24f5f27b5684bd430164cb AS docker-compose
+FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS docker-compose
+ARG COMPOSE_VERSION=v5.8.1
+WORKDIR /src
+ADD --checksum=sha256:5ed75d95a0aface6495a2aefc0a46c1fb56d0889abdf0840dc02c372a2ae7430 \
+    https://codeload.github.com/docker/compose/tar.gz/refs/tags/${COMPOSE_VERSION} /compose.tar.gz
+RUN tar -xzf /compose.tar.gz --strip-components=1 \
+    && go get golang.org/x/net@v0.64.0 \
+    && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/docker/compose/v5/internal.Version=${COMPOSE_VERSION}" -o /docker-compose ./cmd
 
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS runtime
 ARG VITE_SENTRY_RELEASE

@@ -33,17 +33,17 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location --max-time 120 \
-            https://github.com/trufflesecurity/trufflehog/releases/download/v3.99.9/trufflehog_3.99.9_linux_arm64.tar.gz \
+            https://github.com/trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_linux_arm64.tar.gz \
             -o "$RUNNER_TEMP/trufflehog.tar.gz" &
           p1=$!
           curl --fail --silent --show-error --location --max-time 120 \
-            https://github.com/zizmorcore/zizmor/releases/download/v1.32.0/zizmor-aarch64-unknown-linux-gnu.tar.gz \
+            https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-unknown-linux-gnu.tar.gz \
             -o "$RUNNER_TEMP/zizmor.tar.gz" &
           p2=$!
           wait "$p1" "$p2"
           printf '%s\n' \
-            "778b1913196dc9b9234e8fd366f64387efeb08c01930a1d2110dcb2ffd07e68b  $RUNNER_TEMP/trufflehog.tar.gz" \
-            "cb152b207f815116d7fa1c1ee4614f61578803351395052908095e79adfd9fd0  $RUNNER_TEMP/zizmor.tar.gz" \
+            "017b4f2124199c164579caff85c07839be1c79f6e5908b0f1dd3bccc775c6452  $RUNNER_TEMP/trufflehog.tar.gz" \
+            "aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35  $RUNNER_TEMP/zizmor.tar.gz" \
             | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/trufflehog.tar.gz" -C "$RUNNER_TEMP" trufflehog
           tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP" zizmor

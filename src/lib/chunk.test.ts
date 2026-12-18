@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { fetchInChunks } from "@/lib/chunk";
+import { chunk, fetchInChunks } from "@/lib/chunk";
+
+describe("chunk", () => {
+  it.each([0, -1, 1.5, Infinity, NaN])("rejects an invalid internal chunk size of %s", (size) => {
+    expect(() => chunk([1, 2], size)).toThrow(/^Chunk size must be a positive integer$/);
+  });
+});
 
 describe("fetchInChunks", () => {
   it("fetches each chunk in order and joins the results", async () => {

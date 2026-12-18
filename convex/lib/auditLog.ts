@@ -11,6 +11,7 @@ import { findCheckInSession, isMultiSessionEvent } from "@/shared/check-in-sessi
 import { answerHasValue, isSelectAnswer } from "@/shared/participant-answers";
 import { membershipRoleValidator } from "@/shared/permissions";
 import { isPhoneAnswer } from "@/shared/phone";
+import { shouldNeverHappen } from "@/shared/defects";
 
 type AuditTarget = Infer<typeof auditTargetValidator>;
 
@@ -455,7 +456,11 @@ export async function completeAuditBatch(
   await ctx.db.patch("auditLogOperations", operationId, { remainingBatches: remainingBatches - 1 });
 }
 
-/** Appends an audit log entry (or extends an open multi-batch operation's entry), updates filter facets and record links, and paginates targets when batched or over 20. */
+/**
+ * Appends or extends an audit log entry, updates filter facets and record links, and paginates targets when batched or over 20.
+ *
+ * @throws {Error} If the newly inserted audit log entry cannot be read back.
+ */
 export async function appendAuditEntry(
   ctx: MutationCtx,
   actor: Infer<typeof auditActorValidator>,
@@ -500,7 +505,7 @@ export async function appendAuditEntry(
 
     entry = await ctx.db.get("auditLog", entryId);
 
-    if (!entry) throw new Error("Audit log entry was not stored");
+    if (!entry) shouldNeverHappen("Audit log entry was not stored");
 
     if (operation) await ctx.db.patch("auditLogOperations", operation._id, { entryId });
 

@@ -18,6 +18,7 @@ import {
   SheetPopup,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state";
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
@@ -71,13 +72,13 @@ export const SidebarContext: React.Context<SidebarContextProps | null> =
  * Read the nearest sidebar state and toggle controls.
  *
  * @returns The current sidebar context value.
- * @throws When called outside a `SidebarProvider`.
+ * @throws {Error} When called outside a `SidebarProvider`.
  */
 export function useSidebar(): SidebarContextProps {
   const context = React.useContext(SidebarContext);
 
   if (!context) {
-    throw new Error("useSidebar must be used within a SidebarProvider.");
+    shouldNeverHappen("useSidebar must be used within a SidebarProvider.");
   }
 
   return context;

@@ -5,6 +5,7 @@ import { MinusIcon, PlusIcon } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
+import { shouldNeverHappen } from "@/shared/defects";
 
 /** Context sharing the enclosing `NumberField` element ID with `NumberFieldScrubArea`, or `null` outside a `NumberField`. */
 export const NumberFieldContext: React.Context<{
@@ -111,7 +112,11 @@ export function NumberFieldInput({
   );
 }
 
-/** Horizontal pointer-scrubbing label for `NumberField` with a custom cursor; throws if rendered outside `NumberField`. */
+/**
+ * Horizontal pointer-scrubbing label for `NumberField` with a custom cursor.
+ *
+ * @throws {Error} If rendered outside `NumberField`.
+ */
 export function NumberFieldScrubArea({
   className,
   label,
@@ -122,7 +127,7 @@ export function NumberFieldScrubArea({
   const context = React.useContext(NumberFieldContext);
 
   if (!context) {
-    throw new Error(
+    shouldNeverHappen(
       "NumberFieldScrubArea must be used within a NumberField component for accessibility.",
     );
   }

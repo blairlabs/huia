@@ -8,6 +8,7 @@ import type { EmailAttachment } from "@/convex/lib/emailAttachment";
 import { emailIdempotencyKey, type EmailSendSeed } from "@/convex/lib/emailSendSeed";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import type { EmailHandoff } from "@/shared/confirmation-email";
+import { casesHandled } from "@/shared/defects";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
 
 const resend: Resend = new Resend(components.resend, {
@@ -141,7 +142,11 @@ async function captureInDevOutbox(
   };
 }
 
-/** Queue an email via Resend or capture it in the dev outbox, skipping any Suppressed address; fails if no transport is configured. */
+/**
+ * Queue an email via Resend or capture it in the dev outbox, skipping any Suppressed address.
+ *
+ * @throws {Error} Rejects if no transport is configured, the email contract is invalid, or the lookup or handoff fails.
+ */
 export async function sendEmail(
   ctx: MutationCtx | ActionCtx,
   email: OutgoingEmail,
@@ -164,14 +169,16 @@ export async function sendEmail(
       };
     case "devOutbox":
       return await captureInDevOutbox(ctx, prepared, email);
-    default: {
-      const unknown: never = prepared.transport;
-      throw new Error(`Unknown email transport: ${String(unknown)}`);
-    }
+    default:
+      return casesHandled(prepared.transport, "Unknown email transport");
   }
 }
 
-/** Send an email with attachments directly via Resend or the dev outbox (skipping any Suppressed address), or queue via `sendEmail` when attachments are empty. */
+/**
+ * Send an email with attachments, or queue it when attachments are empty, skipping any Suppressed address.
+ *
+ * @throws {Error} Rejects if no transport is configured, the email contract is invalid, or the lookup or handoff fails.
+ */
 export async function sendEmailWithAttachments(
   ctx: ActionCtx,
   email: OutgoingEmail,
@@ -198,10 +205,8 @@ export async function sendEmailWithAttachments(
         ...(await captureInDevOutbox(ctx, prepared, email, attachments)),
         handoff: "sent",
       };
-    default: {
-      const unknown: never = prepared.transport;
-      throw new Error(`Unknown email transport: ${String(unknown)}`);
-    }
+    default:
+      return casesHandled(prepared.transport, "Unknown email transport");
   }
 }
 

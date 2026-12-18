@@ -35,6 +35,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import type { NotificationRecord } from "@/features/notifications/notification-types";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const notificationSchema = z
   .object({
@@ -67,7 +68,7 @@ function isEventSelection(value: Record<string, boolean | undefined>): value is 
 function eventSelection(source: (kind: NotificationEventType) => boolean): EventSelection {
   const record = Object.fromEntries(NOTIFICATION_EVENT_KEYS.map((kind) => [kind, source(kind)]));
 
-  if (!isEventSelection(record)) throw new Error("Notification event selection is incomplete");
+  if (!isEventSelection(record)) shouldNeverHappen("Notification event selection is incomplete");
 
   return record;
 }

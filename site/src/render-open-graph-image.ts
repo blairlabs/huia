@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ReactElement } from "react";
 import satori from "satori";
+import { shouldNeverHappen } from "../../shared/defects.ts";
 import { description, title } from "./landing-copy.ts";
 
 const WIDTH = 1200;
@@ -22,7 +23,7 @@ function customProperty(css: string, name: string): string {
   const value = (darkValue ?? matcher.exec(css)?.[1])?.replaceAll(/\s+/g, " ").trim();
 
   if (value === undefined) {
-    throw new Error(`Open graph color missing --${name} in src/styles.css`);
+    shouldNeverHappen(`Open graph color missing --${name} in src/styles.css`);
   }
 
   return value;
@@ -111,7 +112,11 @@ function openGraphTree(
   };
 }
 
-/** Render the 1200x630 Open Graph PNG image from the site theme, landing copy, and dashboard screenshot. */
+/**
+ * Render the 1200x630 Open Graph PNG from the site theme, landing copy, and dashboard screenshot.
+ *
+ * @throws {Error} If required assets cannot be read, styles are invalid, or the renderer does not produce the configured size.
+ */
 export async function renderOpenGraphPng(): Promise<Uint8Array> {
   const [css, screenshot, font] = await Promise.all([
     readFile(stylesPath, "utf8"),
@@ -143,14 +148,14 @@ export async function renderOpenGraphPng(): Promise<Uint8Array> {
   );
 
   if (styleErrors.length > 0) {
-    throw new Error(`Open graph style rejected: ${styleErrors.join("; ")}`);
+    shouldNeverHappen(`Open graph style rejected: ${styleErrors.join("; ")}`);
   }
 
   const png = new Resvg(svg).render().asPng();
   const size = pngSize(png);
 
   if (size.width !== WIDTH || size.height !== HEIGHT) {
-    throw new Error(
+    shouldNeverHappen(
       `Open graph image is ${size.width} by ${size.height}, not ${WIDTH} by ${HEIGHT}`,
     );
   }

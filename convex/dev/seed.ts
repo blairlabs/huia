@@ -35,6 +35,7 @@ import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { NotificationEventType } from "@/shared/notification-events";
 import schema from "@/convex/schema";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -148,7 +149,7 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
   for (const membership of seedMemberships) {
     const userId = users.get(membership.user);
 
-    if (!userId) throw new ConvexError(`Seed user ${membership.user} missing`);
+    if (!userId) shouldNeverHappen(`Seed user ${membership.user} missing`);
 
     const existing = await ctx.db
       .query("memberships")
@@ -172,11 +173,11 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
 
     const row = await ctx.db.get("memberships", membershipId);
 
-    if (!row) throw new ConvexError("Seed admin membership missing");
+    if (!row) shouldNeverHappen("Seed admin membership missing");
     adminMembership = row;
   }
 
-  if (!adminMembership) throw new ConvexError("Seed needs an admin membership");
+  if (!adminMembership) shouldNeverHappen("Seed needs an admin membership");
 
   return { org, adminMembership };
 }
@@ -197,7 +198,7 @@ async function insertFields(ctx: MutationCtx, eventId: Id<"events">, fixture: Se
 
   for (const [order, field] of (fixture.fields ?? []).entries()) {
     if (slugify(field.label) !== field.key) {
-      throw new ConvexError(`Seed field key ${field.key} should be ${slugify(field.label)}`);
+      shouldNeverHappen(`Seed field key ${field.key} should be ${slugify(field.label)}`);
     }
 
     const fieldId = await ctx.db.insert("participantFields", {
@@ -290,7 +291,7 @@ async function insertRegistrations(
       Object.entries(registration.answers ?? {}).map(([key, value]) => {
         const fieldId = fieldIdByKey.get(key);
 
-        if (!fieldId) throw new ConvexError(`Seed answer for unknown field ${key}`);
+        if (!fieldId) shouldNeverHappen(`Seed answer for unknown field ${key}`);
 
         return [fieldId, value];
       }),
@@ -313,7 +314,7 @@ async function insertRegistrations(
       const code = registration.discountCode ? codes.get(registration.discountCode) : undefined;
 
       if (registration.discountCode && !code) {
-        throw new ConvexError(`Seed discount code ${registration.discountCode} missing`);
+        shouldNeverHappen(`Seed discount code ${registration.discountCode} missing`);
       }
 
       const checkout = await insertPaidCheckout(
@@ -331,7 +332,7 @@ async function insertRegistrations(
       const sessionId = event.checkInSessions[session]?.id;
 
       if (!sessionId || event.startDate === undefined) {
-        throw new ConvexError(`Seed check-in session ${session} missing`);
+        shouldNeverHappen(`Seed check-in session ${session} missing`);
       }
 
       checkIns.push({
@@ -358,7 +359,9 @@ async function insertRegistrations(
 
     const fresh = await ctx.db.get("events", event._id);
 
-    if (!ticket || !fresh) throw new ConvexError("Seed ticket missing");
+    if (!ticket) shouldNeverHappen("Seed ticket missing");
+
+    if (!fresh) shouldNeverHappen("Seed event missing after updating registration count");
     await checkInTicket(ctx, ticket, fresh, organiser._id, { notify: false, now: at, sessionId });
   }
 
@@ -471,7 +474,7 @@ async function seedEvent(
   });
   const event = await ctx.db.get("events", eventId);
 
-  if (!event) throw new ConvexError("Seed event missing");
+  if (!event) shouldNeverHappen("Seed event missing");
 
   const codes = new Map<string, Doc<"discountCodes">>();
 

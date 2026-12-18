@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
+import { shouldNeverHappen } from "@/shared/defects";
 import { CHECK_IN_SESSION_NAME_MAX_CHARS, MAX_CHECK_IN_SESSIONS } from "@/shared/limits";
 import { randomToken } from "@/shared/random-token";
 import type { CheckInFilter, SessionCheckInFilter } from "@/shared/table-page";
@@ -119,14 +120,18 @@ export function findCheckInSession<T extends Pick<CheckInSession, "id">>(
   return sessions.find((session) => session.id === sessionId);
 }
 
-/** Resolves the stored active ID without checking liveness; throws if no session has that ID. */
+/**
+ * Resolves the stored active ID without checking whether the session is live.
+ *
+ * @throws {Error} If no session has the stored active ID.
+ */
 export function getActiveCheckInSession<T extends Pick<CheckInSession, "id">>(event: {
   readonly checkInSessions: readonly T[];
   readonly activeCheckInSessionId: string;
 }): T {
   const active = findCheckInSession(event.checkInSessions, event.activeCheckInSessionId);
 
-  if (!active) throw new Error("Event active check-in session not found");
+  if (!active) shouldNeverHappen("Event active check-in session not found");
 
   return active;
 }

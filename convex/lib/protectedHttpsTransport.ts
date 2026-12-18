@@ -33,6 +33,7 @@ import {
   containsRefusedProtectedFetchAddress,
   isRefusedProtectedFetchAddress,
 } from "@/convex/lib/protectedFetchAddress";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const BODY_FORBIDDEN_RESPONSE_STATUSES = new Set([204, 205, 304]);
 
@@ -122,7 +123,7 @@ function responseBody(response: IncomingMessage): BodyInit {
 
   if (body instanceof ReadableStream) return body;
 
-  throw new TypeError("metadata response was not a web stream");
+  return shouldNeverHappen("metadata response was not a web stream");
 }
 
 function requestAborted(cause: Error): Error {

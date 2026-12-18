@@ -7,6 +7,7 @@ import {
   closestBadgeFontWeight,
 } from "@/features/badges/badge-font-assets";
 import type { BadgeLine, BadgeLineFontWeight } from "@/shared/badge-config";
+import { shouldNeverHappen } from "@/shared/defects";
 
 /** Font family, weight, and size in points for a badge text line. */
 export type BadgeTextStyle = Pick<BadgeLine, "fontFamily" | "fontWeight" | "fontSizePt">;
@@ -190,7 +191,7 @@ export function createBadgeFontLoader(loadBytes: FontBytesLoader = fetchFontByte
       const stack = stacks.get(stackKey(style.fontFamily, style.fontWeight));
 
       if (!stack) {
-        throw new Error(`Badge font ${style.fontFamily} ${style.fontWeight} was not loaded`);
+        shouldNeverHappen(`Badge font ${style.fontFamily} ${style.fontWeight} was not loaded`);
       }
 
       return stack;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { shouldNeverHappen } from "@/shared/defects";
 
 /** Supported print-sheet sizes, using lowercase keys for the template and dimension table. */
 export const PAPER_SIZES = ["a4", "a3"] as const;
@@ -155,7 +156,9 @@ function gridFor(paperSize: PaperSize, orientation: SheetOrientation, badge: Bad
 /**
  * Centre a gapless grid in the sheet orientation that fits the most unrotated Badges,
  * choosing portrait on ties. Parse untrusted input and call `isBadgeSizeValid` first: this
- * calculation assumes positive finite dimensions and throws if no Badge fits.
+ * calculation assumes positive finite dimensions.
+ *
+ * @throws {Error} If the prevalidated dimensions fit no Badges on the sheet.
  */
 export function sheetGrid(config: { paperSize: PaperSize; badge: BadgeSize }): SheetGrid {
   const portrait = gridFor(config.paperSize, "portrait", config.badge);
@@ -163,7 +166,7 @@ export function sheetGrid(config: { paperSize: PaperSize; badge: BadgeSize }): S
   const best = landscape.perSheet > portrait.perSheet ? landscape : portrait;
 
   if (best.perSheet === 0) {
-    throw new Error(
+    shouldNeverHappen(
       `A ${config.badge.widthMm} × ${config.badge.heightMm} mm badge does not fit on ${config.paperSize.toUpperCase()}`,
     );
   }

@@ -49,6 +49,12 @@ describe("badge geometry", () => {
     expect(isBadgeSizeValid({ paperSize: "a4", badge: { widthMm: 29, heightMm: 60 } })).toBe(false);
   });
 
+  it("reports an invariant violation when sheet layout receives dimensions that cannot fit", () => {
+    expect(() => sheetGrid({ paperSize: "a4", badge: { widthMm: 200, heightMm: 200 } })).toThrow(
+      "A 200 × 200 mm badge does not fit on A4",
+    );
+  });
+
   it("turns the sheet whichever way fits more badges", () => {
     const tall = sheetGrid({ paperSize: "a3", badge: { widthMm: 110, heightMm: 150 } });
     const wide = sheetGrid({ paperSize: "a4", badge: { widthMm: 110, heightMm: 150 } });

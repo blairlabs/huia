@@ -8,6 +8,7 @@ import { deleteTableBatch } from "@/convex/lib/batch";
 import { emailAttachment } from "@/convex/lib/emailAttachment";
 import { localDevMutation, localDevQuery } from "@/convex/lib/functions";
 import { assertLocalDeployment } from "@/convex/lib/localMode";
+import { casesHandled } from "@/shared/defects";
 import { defineStatusMachine } from "@/shared/status-machine";
 
 const SIMULATED_SENT_AFTER_MS = 1_000;
@@ -73,10 +74,8 @@ function simulatedEmailEvent(email: Doc<"devOutbox">, type: SimulatedEventType):
     case "email.delivered":
     case "email.complained":
       return { type, ...common };
-    default: {
-      const unknown: never = type;
-      throw new Error(`Unknown simulated email event: ${String(unknown)}`);
-    }
+    default:
+      return casesHandled(type, "Unknown simulated email event");
   }
 }
 

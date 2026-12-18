@@ -74,6 +74,7 @@ import {
   type ParticipantSort,
   type SessionCheckInFilter,
 } from "@/shared/table-page";
+import { casesHandled } from "@/shared/defects";
 
 function ActionsCell({
   reg,
@@ -130,6 +131,8 @@ function ActionsCell({
         case "missing":
           toast.error("We could not find the details for this ticket.");
           break;
+        default:
+          casesHandled(result);
       }
     } catch (err) {
       toastError(err, "Could not resend confirmation");

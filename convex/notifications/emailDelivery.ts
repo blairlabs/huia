@@ -12,6 +12,7 @@ import { applyEmailVerificationEvent } from "@/convex/notifications/emailVerific
 import { redactNotificationError } from "@/convex/notifications/notificationError";
 import { notificationEmailPurpose } from "@/convex/tables/notifications";
 import { storedFingerprint } from "@/convex/notifications/targets";
+import { casesHandled } from "@/shared/defects";
 
 /** Lifecycle state of a tracked Notification email send between dispatch and provider settlement. */
 export type NotificationEmailDeliveryState =
@@ -58,8 +59,14 @@ function emailFailure(event: EmailEvent): string | null {
       return event.data.failed.reason;
     case "email.complained":
       return "Recipient marked the email as spam";
-    default:
+    case "email.sent":
+    case "email.delivered":
+    case "email.delivery_delayed":
+    case "email.opened":
+    case "email.clicked":
       return null;
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -172,5 +179,9 @@ export async function applyNotificationEmailDeliveryEvent(
     case "failed":
       await recordEmailFailure(ctx, delivery, state.error);
       await ctx.db.delete("notificationEmailDeliveries", delivery._id);
+
+      return;
+    default:
+      return casesHandled(state);
   }
 }

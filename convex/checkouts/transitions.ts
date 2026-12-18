@@ -16,6 +16,7 @@ import {
   type CheckoutEvent,
   type CheckoutTransition,
 } from "@/convex/checkouts/state";
+import { casesHandled } from "@/shared/defects";
 
 /** Schedule the lapsed-hold release job for a pending Checkout at the given epoch timestamp in milliseconds. */
 export async function scheduleHoldRelease(
@@ -106,6 +107,10 @@ async function runEffect(
       return;
     case "notifyRefund":
       await notifyRefund(ctx, checkout, effect.outcome);
+
+      return;
+    default:
+      return casesHandled(effect);
   }
 }
 

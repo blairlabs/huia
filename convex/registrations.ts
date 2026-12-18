@@ -108,6 +108,7 @@ import {
   mergeFieldAnswerDeltas,
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
+import { casesHandled } from "@/shared/defects";
 
 const IMPORT_BATCH_LIMIT = 50;
 const EXPORT_SELECTED_LIMIT = 500;
@@ -1349,7 +1350,9 @@ function filteredTicketStream(
   checkIn: CheckInFilter | undefined,
   requiresCheckedIn: boolean,
 ) {
-  switch (ticketFilterIndex(checkIn, requiresCheckedIn)) {
+  const index = ticketFilterIndex(checkIn, requiresCheckedIn);
+
+  switch (index) {
     case "has_true":
       return stream(ctx.db, schema)
         .query("tickets")
@@ -1371,6 +1374,9 @@ function filteredTicketStream(
         .query("tickets")
         .withIndex("by_event", (q) => q.eq("eventId", eventId))
         .order(order);
+
+    default:
+      return casesHandled(index);
   }
 }
 
@@ -1384,6 +1390,8 @@ function registrationsSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: Parti
       return registrations.withIndex("by_event_and_email", (q) => q.eq("eventId", eventId));
     case "registered":
       return registrations.withIndex("by_event", (q) => q.eq("eventId", eventId));
+    default:
+      return casesHandled(sort);
   }
 }
 

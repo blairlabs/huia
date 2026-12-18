@@ -1,5 +1,6 @@
 import { z, type RefinementCtx } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
+import { casesHandled } from "@/shared/defects";
 import { PARTICIPANT_ANSWER_MAX_CHARS, PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS } from "@/shared/limits";
 import {
   activeParticipantFieldOptions,
@@ -129,12 +130,18 @@ export function resolveAnswerString(
 ): AnyParticipantAnswer {
   if (!isStringAnswer(raw)) return raw;
 
-  if (field.type === "select") return selectAnswerFromString(field, raw, keptOption) ?? raw;
-
-  if (field.type === "phone")
-    return { country: phoneCountryFromInternational(raw) ?? country, text: raw };
-
-  return raw;
+  switch (field.type) {
+    case "select":
+      return selectAnswerFromString(field, raw, keptOption) ?? raw;
+    case "phone":
+      return { country: phoneCountryFromInternational(raw) ?? country, text: raw };
+    case "text":
+    case "textarea":
+    case "checkbox":
+      return raw;
+    default:
+      return casesHandled(field.type);
+  }
 }
 
 /** Parse submitted answers keyed by field ID without checking that the keys name known fields. */
@@ -189,66 +196,74 @@ function answerTypeError(
 
   const isYesNo = raw === true || raw === false;
 
-  if (field.type === "checkbox") return isYesNo ? null : `${field.label} must be a yes/no value`;
+  switch (field.type) {
+    case "checkbox":
+      return isYesNo ? null : `${field.label} must be a yes/no value`;
+    case "phone": {
+      if (!isPhoneAnswer(raw) && !isPhoneAnswerInput(raw))
+        return `${field.label} must be a phone number`;
 
-  if (field.type === "phone") {
-    if (!isPhoneAnswer(raw) && !isPhoneAnswerInput(raw))
-      return `${field.label} must be a phone number`;
+      return phoneAnswerError(field.label, raw);
+    }
 
-    return phoneAnswerError(field.label, raw);
-  }
+    case "select": {
+      if (isSelectLabelInput(raw)) {
+        if (raw.unmatchedLabel.length > PARTICIPANT_ANSWER_MAX_CHARS) {
+          return `${field.label} must be ${PARTICIPANT_ANSWER_MAX_CHARS} characters or fewer`;
+        }
 
-  if (field.type === "select") {
-    if (isSelectLabelInput(raw)) {
-      if (raw.unmatchedLabel.length > PARTICIPANT_ANSWER_MAX_CHARS) {
+        if (keptOption && optionLabelKey(raw.unmatchedLabel) === optionLabelKey(keptOption.label)) {
+          return null;
+        }
+
+        return `"${raw.unmatchedLabel}" is not one of the ${field.label} options`;
+      }
+
+      if (!isSelectAnswer(raw)) {
+        const labels = activeParticipantFieldOptions(field.options).map((option) => option.label);
+
+        if (labels.length === 0) return `${field.label} must be one of its options`;
+
+        const shown = labels.slice(0, MAX_OPTION_LABELS_IN_ERROR).join(", ");
+
+        return `${field.label} must be one of its options: ${shown}${labels.length > MAX_OPTION_LABELS_IN_ERROR ? ", …" : ""}`;
+      }
+
+      if (raw.label.length > PARTICIPANT_ANSWER_MAX_CHARS) {
         return `${field.label} must be ${PARTICIPANT_ANSWER_MAX_CHARS} characters or fewer`;
       }
 
-      if (keptOption && optionLabelKey(raw.unmatchedLabel) === optionLabelKey(keptOption.label)) {
+      if (archived) return null;
+
+      if (activeParticipantFieldOptions(field.options).some((option) => option.id === raw.optionId))
         return null;
+
+      if (keptOption && raw.optionId === keptOption.optionId) return null;
+
+      return `"${raw.label}" is not one of the ${field.label} options`;
+    }
+
+    case "text":
+    case "textarea": {
+      if (
+        isYesNo ||
+        isPhoneAnswer(raw) ||
+        isPhoneAnswerInput(raw) ||
+        isSelectAnswer(raw) ||
+        isSelectLabelInput(raw)
+      )
+        return `${field.label} must be text`;
+
+      if (raw.length > PARTICIPANT_ANSWER_MAX_CHARS) {
+        return `${field.label} must be ${PARTICIPANT_ANSWER_MAX_CHARS} characters or fewer`;
       }
 
-      return `"${raw.unmatchedLabel}" is not one of the ${field.label} options`;
-    }
-
-    if (!isSelectAnswer(raw)) {
-      const labels = activeParticipantFieldOptions(field.options).map((option) => option.label);
-
-      if (labels.length === 0) return `${field.label} must be one of its options`;
-
-      const shown = labels.slice(0, MAX_OPTION_LABELS_IN_ERROR).join(", ");
-
-      return `${field.label} must be one of its options: ${shown}${labels.length > MAX_OPTION_LABELS_IN_ERROR ? ", …" : ""}`;
-    }
-
-    if (raw.label.length > PARTICIPANT_ANSWER_MAX_CHARS) {
-      return `${field.label} must be ${PARTICIPANT_ANSWER_MAX_CHARS} characters or fewer`;
-    }
-
-    if (archived) return null;
-
-    if (activeParticipantFieldOptions(field.options).some((option) => option.id === raw.optionId))
       return null;
+    }
 
-    if (keptOption && raw.optionId === keptOption.optionId) return null;
-
-    return `"${raw.label}" is not one of the ${field.label} options`;
+    default:
+      return casesHandled(field.type);
   }
-
-  if (
-    isYesNo ||
-    isPhoneAnswer(raw) ||
-    isPhoneAnswerInput(raw) ||
-    isSelectAnswer(raw) ||
-    isSelectLabelInput(raw)
-  )
-    return `${field.label} must be text`;
-
-  if (raw.length > PARTICIPANT_ANSWER_MAX_CHARS) {
-    return `${field.label} must be ${PARTICIPANT_ANSWER_MAX_CHARS} characters or fewer`;
-  }
-
-  return null;
 }
 
 /**

@@ -35,6 +35,7 @@ export const handleWebhook = internalAction({
       return false;
     }
 
+    // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Stripe.Event.Type is an open vendor union; unhandled events are acknowledged
     switch (event.type) {
       case "charge.dispute.created":
       case "charge.dispute.updated":

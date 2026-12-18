@@ -27,6 +27,7 @@ import {
   type CampaignEvent,
   type CampaignTransition,
 } from "@/convex/communications/campaignState";
+import { casesHandled } from "@/shared/defects";
 
 const DISPATCH_BATCH = 100;
 
@@ -324,6 +325,10 @@ async function runCampaignEffect(
       return;
     case "continueDispatch":
       await continueOrFinish(ctx, campaign._id, effect.nextCursor);
+
+      return;
+    default:
+      return casesHandled(effect);
   }
 }
 
@@ -514,8 +519,12 @@ function deliveryUpdateFromEvent(event: EmailEvent): DeliveryUpdate | null {
       return { event: "complained" };
     case "email.failed":
       return { event: "failed", error: event.data.failed.reason };
-    default:
+    case "email.delivery_delayed":
+    case "email.opened":
+    case "email.clicked":
       return null;
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -573,8 +582,12 @@ function deliveryUpdateFromStatus(status: EmailStatus | null): DeliveryUpdate | 
       return { event: "delivered" };
     case "sent":
       return { event: "sent" };
-    default:
+    case "waiting":
+    case "queued":
+    case "delivery_delayed":
       return null;
+    default:
+      return casesHandled(status.status);
   }
 }
 

@@ -1,3 +1,5 @@
+import { casesHandled } from "@/shared/defects";
+
 /** Terminal camera or decoder failure state with a caller-facing message. */
 export type ScannerFailure =
   | { kind: "denied"; message: string }
@@ -60,6 +62,9 @@ export function scannerReducer(state: ScannerState, event: ScannerEvent): Scanne
       return state.kind === "starting" || state.kind === "scanning"
         ? { kind: "decoder", message: "QR code decoding couldn't start." }
         : state;
+
+    default:
+      return casesHandled(event);
   }
 }
 

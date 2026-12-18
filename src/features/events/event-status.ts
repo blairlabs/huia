@@ -1,6 +1,7 @@
 import type { BadgeProps } from "@/components/ui/badge";
 import { eventLastDaySort, type EventSchedule } from "@/shared/event-schedule";
 import { nextEventStatuses, type EventStatus, type PublishTarget } from "@/shared/event-status";
+import { casesHandled } from "@/shared/defects";
 
 /** Returns the human-readable label for a stored Event status. */
 export function eventStatusLabel(status: EventStatus): string {
@@ -13,6 +14,8 @@ export function eventStatusLabel(status: EventStatus): string {
       return "Open";
     case "closed":
       return "Closed";
+    default:
+      return casesHandled(status);
   }
 }
 
@@ -26,6 +29,8 @@ export function eventStatusBadgeVariant(status: EventStatus): BadgeProps["varian
     case "closed":
     case "draft":
       return "outline";
+    default:
+      return casesHandled(status);
   }
 }
 
@@ -90,5 +95,7 @@ export function eventStatusEditorReducer(
       return eventStatusEditorCanSave(state) ? { ...state, saving: true } : state;
     case "save-finished":
       return state.saving ? { ...state, saving: false } : state;
+    default:
+      return casesHandled(event);
   }
 }

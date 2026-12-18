@@ -33,6 +33,7 @@ import {
 } from "@/shared/participant-fields";
 import { randomToken } from "@/shared/random-token";
 import { updateRegistrationArgs } from "@/shared/registrations";
+import { casesHandled } from "@/shared/defects";
 
 const REGISTRATION_IMPORT_LIMIT = 50;
 
@@ -490,6 +491,8 @@ const resendConfirmationTool = defineMcpTool({
         return mcpToolError(emailSuppressionMessage(result.reason));
       case "missing":
         return mcpToolError("Registration not found");
+      default:
+        return casesHandled(result);
     }
   },
 });

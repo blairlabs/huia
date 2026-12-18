@@ -126,10 +126,11 @@ const config = defineConfig({
       "typescript/switch-exhaustiveness-check": [
         "error",
         {
-          considerDefaultExhaustiveForUnions: true,
+          considerDefaultExhaustiveForUnions: false,
         },
       ],
       "typescript/no-unsafe-type-assertion": "error",
+      "eslint/no-empty": ["error", { allowEmptyCatch: false }],
       "regexp/confusing-quantifier": "error",
       "regexp/control-character-escape": "error",
       "regexp/match-any": "error",
@@ -335,6 +336,20 @@ const config = defineConfig({
       },
     ],
     overrides: [
+      {
+        files: [
+          "src/features/registration/registration-success-page.tsx",
+          "scripts/screenshots.ts",
+          "scripts/bench-server.ts",
+          "scripts/devReal.ts",
+          "scripts/emulators/stripe/reset.ts",
+          "src/features/check-in/use-camera-qr-scanner.ts",
+          "src/features/tickets/ticket-page.tsx",
+        ],
+        rules: {
+          "eslint/no-empty": "off",
+        },
+      },
       {
         files: ["convex/**/*.ts"],
         rules: {

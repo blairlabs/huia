@@ -31,23 +31,19 @@ Bound every Convex query with `.take()`, `.paginate()` or `toCappedList`. Disabl
 
 ## Convex
 
-<!-- BEGIN:convex-agent-rules -->
+<!-- convex-ai-start -->
 
-## This is NOT the Convex you know
+This project uses [Convex](https://convex.dev) as its backend.
 
-<!-- prettier-ignore -->
-This version of Convex may differ from your training data: APIs, conventions and
-recommended components may all have changed. Before writing any Convex code,
-read `node_modules/convex/docs/what-to-use-when.md` first, then the relevant
-guide in `node_modules/convex/docs/`. They match the installed version.
+When working on Convex code, **always read
+`convex/_generated/ai/guidelines.md` first** for important guidelines on
+how to correctly use Convex APIs and patterns. The file contains rules that
+override what you may have learned about Convex from training data.
 
-`node_modules/convex/docs/index.md` lists every page.
+Convex agent skills for common tasks can be installed by running
+`npx convex ai-files install`.
 
-`npx convex dev` adds this block back if it's removed, so commit it with your
-work.
-
-<!-- To turn this off, run npx convex ai-files disable. -->
-<!-- END:convex-agent-rules -->
+<!-- convex-ai-end -->
 
 # Git forge
 

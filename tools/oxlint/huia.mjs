@@ -1134,6 +1134,111 @@ const designTokenColors = {
   },
 };
 
+const BUILT_IN_ERRORS = new Set([
+  "Error",
+  "AggregateError",
+  "EvalError",
+  "RangeError",
+  "ReferenceError",
+  "SuppressedError",
+  "SyntaxError",
+  "TypeError",
+  "URIError",
+  "DOMException",
+]);
+
+const TEST_FILE = /\.test\.[jt]sx?$/u;
+
+function convexErrorBindings(program) {
+  const names = new Set();
+  const namespaces = new Set();
+
+  for (const statement of program.body) {
+    if (statement.type !== "ImportDeclaration" || statement.source.value !== "convex/values") {
+      continue;
+    }
+
+    for (const specifier of statement.specifiers) {
+      if (specifier.type === "ImportNamespaceSpecifier") namespaces.add(specifier.local.name);
+      else if (
+        specifier.type === "ImportSpecifier" &&
+        importedSpecifierName(specifier.imported) === "ConvexError"
+      ) {
+        names.add(specifier.local.name);
+      }
+    }
+  }
+
+  return { names, namespaces };
+}
+
+function isLocallyBound(context, identifier) {
+  for (let scope = context.sourceCode.getScope(identifier); scope; scope = scope.upper) {
+    if ((scope.set.get(identifier.name)?.defs.length ?? 0) > 0) return true;
+  }
+
+  return false;
+}
+
+const taggedErrorClass = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Error classes extend Data.TaggedError from effect, so every expected failure is a typed value with a stable _tag.",
+    },
+  },
+  create(context) {
+    if (TEST_FILE.test(posixPath(context))) return {};
+    const convexError = convexErrorBindings(context.sourceCode.ast);
+
+    const errorSuperclass = (superClass) => {
+      if (superClass.type === "Identifier") {
+        if (convexError.names.has(superClass.name)) return "ConvexError";
+
+        return BUILT_IN_ERRORS.has(superClass.name) && !isLocallyBound(context, superClass)
+          ? superClass.name
+          : null;
+      }
+
+      if (
+        superClass.type !== "MemberExpression" ||
+        superClass.computed ||
+        superClass.object.type !== "Identifier"
+      ) {
+        return null;
+      }
+
+      const { object, property } = superClass;
+
+      if (convexError.namespaces.has(object.name) && property.name === "ConvexError") {
+        return "ConvexError";
+      }
+
+      return object.name === "globalThis" && BUILT_IN_ERRORS.has(property.name)
+        ? property.name
+        : null;
+    };
+
+    const check = (node) => {
+      if (node.superClass === null) return;
+      const superName = errorSuperclass(node.superClass);
+
+      if (superName === null) return;
+      const name = declaredFunctionName(node) ?? "MyError";
+      context.report({
+        node: node.superClass,
+        message: `Declare this error as \`class ${name} extends Data.TaggedError("${name}")<{ ... }> {}\` with Data from "effect" instead of extending ${superName}, and return it in a Result or an Effect failure. Throw defects with shouldNeverHappen or casesHandled from @/shared/defects.`,
+      });
+    };
+
+    return {
+      ClassDeclaration: check,
+      ClassExpression: check,
+    };
+  },
+};
+
 /** Oxlint plugin enforcing Huia architectural purity, UI primitive, and anti-comment conventions. */
 export default {
   meta: { name: "huia" },
@@ -1152,5 +1257,6 @@ export default {
     "no-bespoke-styles": noBespokeStyles,
     "ui-library-feedback": uiLibraryFeedback,
     "icon-alignment": iconAlignment,
+    "tagged-error-class": taggedErrorClass,
   },
 };

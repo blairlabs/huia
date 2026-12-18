@@ -399,6 +399,10 @@ function isConstAssertion(node) {
   );
 }
 
+function isDocComment(comment) {
+  return comment.type === "Block" && comment.value.startsWith("*");
+}
+
 function commentText(comment) {
   if (comment.type === "Line") return comment.value;
 
@@ -406,14 +410,14 @@ function commentText(comment) {
 }
 
 const NO_COMMENTS_MESSAGE =
-  "Delete this comment. Comments are banned: keep only an upstream URL, a licence header, a tool directive, or a SAFETY justification for a type assertion.";
+  "Delete this comment or make it a /** JSDoc */ block. Other comments are banned: keep only an upstream URL, a licence header, a tool directive, or a SAFETY justification for a type assertion.";
 
 const noComments = {
   meta: {
     type: "suggestion",
     docs: {
       description:
-        "Ban comments except upstream URLs, licence headers, tool directives, and SAFETY justifications.",
+        "Ban comments except JSDoc blocks, upstream URLs, licence headers, tool directives, and SAFETY justifications.",
     },
   },
   create(context) {
@@ -488,6 +492,7 @@ const noComments = {
           const text = commentText(comment);
 
           const allowed =
+            isDocComment(comment) ||
             ALLOWED_COMMENT.some((pattern) => pattern.test(text)) ||
             isUpstreamUrlComment(text) ||
             (SAFETY_COMMENT.test(text) && allowsSafety(comment));

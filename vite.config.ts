@@ -92,6 +92,11 @@ const config = defineConfig({
       "anti-slop/no-widen-then-assert": "error",
       "anti-slop/require-readable-spacing": "error",
       "anti-slop/require-safety-comment-for-type-assertion": "error",
+      "anti-slop-effect/no-manual-effect-error-tag": "error",
+      "anti-slop-effect/no-manual-tag-comparison": "error",
+      "anti-slop-effect/no-manual-tagged-construction": "error",
+      "anti-slop-effect/no-service-constructor-imports": "error",
+      "anti-slop-effect/prefer-effect-match": "error",
       "huia/require-suppression-reason": "error",
       "huia/no-comments": "error",
       "huia/tagged-error-class": "error",
@@ -331,6 +336,10 @@ const config = defineConfig({
       {
         name: "anti-slop",
         specifier: "./tools/oxlint/anti-slop/index.ts",
+      },
+      {
+        name: "anti-slop-effect",
+        specifier: "./tools/oxlint/anti-slop/effect/index.ts",
       },
       {
         name: "vite-plus",
@@ -645,6 +654,16 @@ const config = defineConfig({
         ],
         rules: {
           "huia/tagged-error-class": "off",
+        },
+      },
+      {
+        files: [
+          "src/features/mcp/mcp-registration-tools.ts",
+          "src/features/mcp/mcp-registration-tools.test.ts",
+        ],
+        rules: {
+          "anti-slop-effect/no-manual-tag-comparison": "off",
+          "anti-slop-effect/no-manual-tagged-construction": "off",
         },
       },
       {

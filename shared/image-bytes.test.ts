@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { makePngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
+import { createPngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
 import {
   detectAllowedImageMimeType,
   EMPTY_IMAGE_MESSAGE,
@@ -112,14 +112,14 @@ describe("image-bytes", () => {
       message: INVALID_IMAGE_TYPE_MESSAGE,
     });
 
-    const atIconLimit = parseImageBytes(makePngOfSize(ICON_MAX_BYTES), {
+    const atIconLimit = parseImageBytes(createPngOfSize(ICON_MAX_BYTES), {
       maxBytes: ICON_MAX_BYTES,
       label: "Organisation icon",
     });
 
     expect(atIconLimit.ok).toBe(true);
 
-    const overIconLimit = parseBase64Image(toBase64(makePngOfSize(ICON_MAX_BYTES + 1)), {
+    const overIconLimit = parseBase64Image(toBase64(createPngOfSize(ICON_MAX_BYTES + 1)), {
       maxBytes: ICON_MAX_BYTES,
       label: "Organisation icon",
     });
@@ -129,14 +129,14 @@ describe("image-bytes", () => {
       message: "Organisation icon must be under 512 KB",
     });
 
-    const atEventLimit = parseImageBytes(makePngOfSize(EVENT_IMAGE_MAX_BYTES), {
+    const atEventLimit = parseImageBytes(createPngOfSize(EVENT_IMAGE_MAX_BYTES), {
       maxBytes: EVENT_IMAGE_MAX_BYTES,
       label: "Event image",
     });
 
     expect(atEventLimit.ok).toBe(true);
 
-    const overEventLimit = parseImageBytes(makePngOfSize(EVENT_IMAGE_MAX_BYTES + 1), {
+    const overEventLimit = parseImageBytes(createPngOfSize(EVENT_IMAGE_MAX_BYTES + 1), {
       maxBytes: EVENT_IMAGE_MAX_BYTES,
       label: "Event image",
     });

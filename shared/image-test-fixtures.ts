@@ -10,7 +10,7 @@ export const TINY_WEBP = new Uint8Array([
 ]);
 
 /** Builds a PNG signature padded with zeros for byte-limit tests; the total must fit the signature. */
-export function makePngOfSize(totalBytes: number): Uint8Array<ArrayBuffer> {
+export function createPngOfSize(totalBytes: number): Uint8Array<ArrayBuffer> {
   const output = new Uint8Array(new ArrayBuffer(totalBytes));
   output.set(TINY_PNG);
 

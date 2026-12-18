@@ -7,7 +7,7 @@ import {
   RESPONSE_TOO_LARGE_ERROR_CODE,
 } from "@/convex/lib/protectedFetchNode";
 import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
-import { makePngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
+import { createPngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES } from "@/shared/limits";
 
 function trackingStream(chunks: readonly Uint8Array[]) {
@@ -219,7 +219,7 @@ test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte
     label: "Organisation icon",
     fetcher: () =>
       Promise.resolve(
-        new Response(makePngOfSize(ICON_MAX_BYTES), {
+        new Response(createPngOfSize(ICON_MAX_BYTES), {
           status: 200,
           headers: { "content-type": "image/png" },
         }),
@@ -228,7 +228,7 @@ test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte
 
   expect(exactIcon.bytes.byteLength).toBe(ICON_MAX_BYTES);
 
-  const fastRejected = trackingStream([makePngOfSize(1024)]);
+  const fastRejected = trackingStream([createPngOfSize(1024)]);
 
   await expect(
     fetchProtectedImage({
@@ -251,7 +251,7 @@ test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte
   expect(fastRejected.state.pullCount).toBe(0);
   expect(fastRejected.state.cancelled).toBe(true);
 
-  const oversizedPng = makePngOfSize(ICON_MAX_BYTES + 1);
+  const oversizedPng = createPngOfSize(ICON_MAX_BYTES + 1);
 
   const overflowing = trackingStream([
     oversizedPng.subarray(0, 256 * 1024),
@@ -287,7 +287,7 @@ test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte
     timeoutMs: 5000,
     fetcher: () =>
       Promise.resolve(
-        new Response(makePngOfSize(EVENT_IMAGE_MAX_BYTES + 1), {
+        new Response(createPngOfSize(EVENT_IMAGE_MAX_BYTES + 1), {
           status: 200,
           headers: { "content-type": "image/png" },
         }),

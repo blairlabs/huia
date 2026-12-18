@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { insertEvent } from "@/convex/test/huiaFixtures";
-import { makePngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
+import { createPngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
 import { APP_URL, callerFor } from "@/convex/test/mcpOAuth";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
 import { asId } from "@/lib/ids";
@@ -316,7 +316,7 @@ describe("MCP image tools", () => {
     const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
 
     try {
-      const iconAtLimit = makePngOfSize(ICON_MAX_BYTES);
+      const iconAtLimit = createPngOfSize(ICON_MAX_BYTES);
 
       const setIcon = z.object({ iconUrl: z.string(), logoUrl: z.null() }).parse(
         assertStructuredAndJsonText(
@@ -514,7 +514,7 @@ describe("MCP image tools", () => {
         assertIsErrorText(
           await admin.client.callTool({
             name: "set_organization_icon",
-            arguments: { base64: toBase64(makePngOfSize(ICON_MAX_BYTES + 1)) },
+            arguments: { base64: toBase64(createPngOfSize(ICON_MAX_BYTES + 1)) },
           }),
         ),
       ).toContain("under 512 KB");
@@ -523,7 +523,7 @@ describe("MCP image tools", () => {
         assertIsErrorText(
           await admin.client.callTool({
             name: "set_organization_logo",
-            arguments: { base64: toBase64(makePngOfSize(LOGO_MAX_BYTES + 1)) },
+            arguments: { base64: toBase64(createPngOfSize(LOGO_MAX_BYTES + 1)) },
           }),
         ),
       ).toContain("under 4 MB");
@@ -534,7 +534,7 @@ describe("MCP image tools", () => {
             name: "set_event_image",
             arguments: {
               eventId,
-              base64: toBase64(makePngOfSize(EVENT_IMAGE_MAX_BYTES + 1)),
+              base64: toBase64(createPngOfSize(EVENT_IMAGE_MAX_BYTES + 1)),
             },
           }),
         ),
@@ -601,7 +601,7 @@ describe("MCP image tools", () => {
     await conn.close();
 
     const httpHandler = helper.createHttpHandler();
-    const maxSizeLogo = makePngOfSize(LOGO_MAX_BYTES);
+    const maxSizeLogo = createPngOfSize(LOGO_MAX_BYTES);
     const encoded = toBase64(maxSizeLogo);
 
     const requestBody = JSON.stringify({

@@ -6,6 +6,10 @@ import { formatDateTime } from "@/lib/format";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { toast } from "@/lib/toast";
 
+/**
+ * Confirmation dialog wrapping a trigger that sends a scheduled Campaign immediately, showing the
+ * original scheduled time in the Organisation time zone.
+ */
 export function SendScheduledEmailDialog({
   campaignId,
   scheduledFor,

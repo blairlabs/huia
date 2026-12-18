@@ -15,6 +15,7 @@ function calendarQuery(params: Record<string, string | undefined>): string {
   return query.toString().replaceAll("+", "%20");
 }
 
+/** Builds a Google Calendar compose link in the supplied time zone, using the start if the span has no end. */
 export function googleCalendarUrl(details: EventCalendarDetails): string {
   const span = eventCalendarSpan(details);
 
@@ -40,6 +41,7 @@ function isoInstant(ts: number): string {
   return new Date(ts).toISOString().replace(".000Z", "Z");
 }
 
+/** Builds an Outlook.com compose link with UTC instants or all-day date boundaries; a missing end repeats the start. */
 export function outlookCalendarUrl(details: EventCalendarDetails): string {
   const span = eventCalendarSpan(details);
 
@@ -57,8 +59,10 @@ export function outlookCalendarUrl(details: EventCalendarDetails): string {
   })}`;
 }
 
+/** Provider-specific web compose URLs, not calendar file downloads. */
 export type EventCalendarLinks = { google: string; outlook: string };
 
+/** Prefills both providers' compose links from the same dated Event and optional description and location. */
 export function eventCalendarLinks(details: EventCalendarDetails): EventCalendarLinks {
   return { google: googleCalendarUrl(details), outlook: outlookCalendarUrl(details) };
 }

@@ -5,6 +5,7 @@ import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Vertical container managing mutually exclusive `Radio` selections. */
 export function RadioGroup({ className, ...props }: RadioGroupPrimitive.Props): React.ReactElement {
   return (
     <RadioGroupPrimitive
@@ -15,6 +16,7 @@ export function RadioGroup({ className, ...props }: RadioGroupPrimitive.Props): 
   );
 }
 
+/** Circular radio input control with a centered indicator dot when checked. */
 export function Radio({ className, ...props }: RadioPrimitive.Root.Props): React.ReactElement {
   return (
     <RadioPrimitive.Root

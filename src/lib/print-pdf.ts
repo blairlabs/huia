@@ -1,3 +1,4 @@
+/** Loads a PDF `Blob` into a hidden iframe, invokes the browser print dialog on load, and cleans up the iframe and object URL after 1 second. */
 export function printPdfBlob(blob: Blob) {
   const url = URL.createObjectURL(blob);
   const iframe = document.createElement("iframe");

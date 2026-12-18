@@ -14,6 +14,7 @@ const AUTH_REQUEST_HEADERS = [
   "user-agent",
 ];
 
+/** Reads a request body as UTF-8 text up to `maxBytes`, cancelling the stream and returning `null` if the limit is exceeded or reading fails. */
 export async function readCappedBody(request: Request, maxBytes: number): Promise<string | null> {
   const reader = request.body?.getReader();
 
@@ -44,10 +45,12 @@ export async function readCappedBody(request: Request, maxBytes: number): Promis
   }
 }
 
+/** Checks that the request's `Origin` header matches the origin of `appUrl`. */
 export function isFromOrigin(request: Request, appUrl: string): boolean {
   return request.headers.get("origin") === new URL(appUrl).origin;
 }
 
+/** Builds a JSON upstream request preserving `method` and `body`, setting `accept-encoding: identity`, and attaching the resolved client IP header. */
 export function forwardWithClientIp(
   request: Request,
   url: string,
@@ -67,6 +70,7 @@ export function forwardWithClientIp(
   return new Request(url, { method: request.method, headers, body });
 }
 
+/** Rewrites an incoming request onto `appUrl` while keeping only allowlisted auth headers and adding the resolved client IP header when available. */
 export function atAppOrigin(
   request: Request,
   appUrl: string,
@@ -94,6 +98,7 @@ const navigationRedirectReply = z.object({ redirect: z.literal(true), url: z.str
 
 const AUTH_PATH = "/api/auth/";
 
+/** Converts a Better Auth JSON `{ redirect: true, url }` response into a `302` redirect for top-level browser `GET` navigations under `/api/auth/`. */
 export async function asNavigationRedirect(
   request: Request,
   response: Response,

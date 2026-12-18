@@ -11,6 +11,7 @@ import { participantFieldTypeSchema } from "@/shared/participant-fields";
 
 const eventImageCandidate = v.object({ storageId: v.id("_storage"), width: v.number() });
 
+/** Convex validator for Event lifecycle statuses (`draft`, `waitlist`, `open`, or `closed`). */
 export const eventStatus = v.union(
   v.literal("draft"),
   v.literal("waitlist"),
@@ -22,8 +23,10 @@ const fieldType = zodToConvex(participantFieldTypeSchema);
 
 const participantAnswerValue = zodToConvex(participantAnswerValueSchema);
 
+/** Convex validator for submitted Participant Field answer maps derived from `participantAnswersSchema`. */
 export const participantAnswers = zodToConvex(participantAnswersSchema);
 
+/** Convex validator for stored Registration and Checkout Participant Field snapshots, keyed by field ID with label, type, and answer value. */
 export const fieldValues = v.record(
   v.string(),
   v.object({
@@ -33,6 +36,7 @@ export const fieldValues = v.record(
   }),
 );
 
+/** Convex validator for an Event Check-in session, tracking its ID, display name, check-in count, and optional pending deletion timestamp. */
 export const checkInSessionValidator = v.object({
   id: v.string(),
   name: v.string(),
@@ -40,11 +44,13 @@ export const checkInSessionValidator = v.object({
   deletingAt: v.optional(v.number()),
 });
 
+/** Convex validator for a single Check-in timestamp and the Membership that recorded it on a Ticket. */
 export const ticketCheckInRecord = v.object({
   at: v.number(),
   by: v.id("memberships"),
 });
 
+/** Table definitions for Events, Participant Fields, Waitlist Entries, Registrations, daily registration counts, Discount Codes, Tickets, and confirmation resends. */
 export const eventTables = {
   events: defineTable({
     orgId: v.id("organizations"),

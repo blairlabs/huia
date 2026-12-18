@@ -89,6 +89,7 @@ function zlibStored(raw: Uint8Array): Uint8Array {
   return concat(parts);
 }
 
+/** Renders an 8-bit indexed-palette PNG gradient image with concentric glow rings for the given dimensions. */
 export function renderSeedImagePng(
   image: SeedImage,
   width: number,

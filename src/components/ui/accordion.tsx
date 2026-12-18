@@ -5,10 +5,12 @@ import { ChevronDownIcon } from "lucide-react";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Root collapsible accordion container wrapping `@base-ui/react/accordion` `Root`. */
 export function Accordion(props: AccordionPrimitive.Root.Props): React.ReactElement {
   return <AccordionPrimitive.Root data-slot="accordion" {...props} />;
 }
 
+/** Individual collapsible section within an `Accordion`. */
 export function AccordionItem({
   className,
   ...props
@@ -22,6 +24,7 @@ export function AccordionItem({
   );
 }
 
+/** Header button that toggles an `AccordionItem` panel and rotates a trailing chevron indicator. */
 export function AccordionTrigger({
   className,
   children,
@@ -47,6 +50,7 @@ export function AccordionTrigger({
   );
 }
 
+/** Animated collapsible content region for an `AccordionItem`. */
 export function AccordionPanel({
   className,
   children,

@@ -24,10 +24,18 @@ async function changeHeldCount(
   if (updated) await notifyCapacityChange(ctx, updated, wasFull);
 }
 
+/**
+ * Increments an Event's Seat hold count by one and triggers Capacity-change notifications if the
+ * Event became Full.
+ */
 export async function holdSeat(ctx: MutationCtx, eventId: Id<"events">): Promise<void> {
   await changeHeldCount(ctx, eventId, 1);
 }
 
+/**
+ * Decrements an Event's Seat hold count by one (no-op if already zero) and triggers Capacity-change
+ * notifications and Waitlist emails if the Event is no longer Full.
+ */
 export async function releaseSeat(ctx: MutationCtx, eventId: Id<"events">): Promise<void> {
   await changeHeldCount(ctx, eventId, -1);
 }

@@ -3,13 +3,19 @@ import path from "node:path";
 import { ROOT } from "../../lib/convex.ts";
 import { STRIPE_API_VERSION } from "../../../convex/lib/stripeApiVersion.ts";
 
+/** Synthetic Stripe secret API key configured when running against the local Stripe emulator. */
 export const STRIPE_EMULATOR_SECRET_KEY = "huia-dev-stripe-key";
+
+/** HMAC signing secret used by the Stripe emulator to sign `Stripe-Signature` webhook headers. */
 export const STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET = "huia-dev-stripe-checkout-webhook";
 
+/** Environment variable name holding the TCP port assigned to the local Stripe emulator. */
 export const STRIPE_EMULATOR_PORT_ENV = "STRIPE_EMULATOR_PORT";
 
 export { STRIPE_API_VERSION };
 
+/** Absolute path to the JSON file persisting the Stripe emulator's sessions, payments, refunds, disputes, and idempotency cache. */
 export const STRIPE_EMULATOR_STATE_FILE = path.join(ROOT, ".convex/stripe-emulator.json");
 
+/** Service identifier key for the Stripe emulator in the saved dev-port registry. */
 export const STRIPE_EMULATOR_SERVICE = "stripe";

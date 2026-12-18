@@ -4,6 +4,7 @@ import { Fieldset as FieldsetPrimitive } from "@base-ui/react/fieldset";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Root `<fieldset>` container grouping related form fields via Base UI. */
 export function Fieldset({
   className,
   ...props
@@ -11,6 +12,7 @@ export function Fieldset({
   return <FieldsetPrimitive.Root className={className} data-slot="fieldset" {...props} />;
 }
 
+/** Accessible legend heading for a `Fieldset`. */
 export function FieldsetLegend({
   className,
   ...props

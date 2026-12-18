@@ -11,6 +11,7 @@ function serveMcp({ request }: { request: Request }) {
   });
 }
 
+/** Server route handling MCP HTTP requests for connected AI assistants. */
 export const Route = createFileRoute("/mcp")({
   server: {
     handlers: {

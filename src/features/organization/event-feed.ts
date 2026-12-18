@@ -4,6 +4,7 @@ import { formatEventDates } from "@/lib/format";
 import { absoluteAppUrl, EVENT_FEED_PATH } from "@/lib/seo";
 import { formatTicketPrice } from "@/shared/money";
 
+/** Public Event feed snapshot returned by the Event feed query, containing the Organisation summary and upcoming Events. */
 export type EventFeed = NonNullable<FunctionReturnType<typeof api.organizations.getEventFeed>>;
 
 type EventFeedItem = Pick<
@@ -22,6 +23,7 @@ type EventFeedItem = Pick<
   | "publishedAt"
 >;
 
+/** Event feed snapshot accepted by the RSS renderer, with Event items narrowed to the fields the feed needs. */
 export type EventFeedInput = Omit<EventFeed, "events"> & { events: readonly EventFeedItem[] };
 
 // eslint-disable-next-line no-control-regex -- XML 1.0 forbids these characters, and one in an Event name would break the whole feed.
@@ -67,6 +69,7 @@ function eventFeedItemXml(appUrl: string, event: EventFeedItem, timeZone: string
   ].join("");
 }
 
+/** Renders the feed snapshot as RSS 2.0 XML with Events ordered newest-published first, invalid XML characters stripped, and builtAt as the last build date. */
 export function eventFeedXml(appUrl: string, feed: EventFeedInput, builtAt: number): string {
   const homeUrl = absoluteAppUrl(appUrl, "/");
   const title = `${feed.org.name} events`;

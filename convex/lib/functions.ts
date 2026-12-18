@@ -58,8 +58,13 @@ import { validationError } from "@/convex/lib/zodMutations";
 import { personEmailSchema } from "@/shared/person";
 import { verificationCodeSchema } from "@/shared/verification-code";
 
+/** Maximum UTF-16 code units allowed for public identifier arguments and object keys. */
 export const PUBLIC_IDENTIFIER_MAX_CHARS = 256;
+
+/** Maximum UTF-16 code units allowed for any single string value in public function arguments. */
 export const PUBLIC_STRING_ARG_MAX_CHARS = 10_000;
+
+/** Maximum combined UTF-16 code units across all string values and keys in a public function's arguments. */
 export const PUBLIC_ARGS_TOTAL_CHARS = 32_768;
 
 const INPUT_TOO_LONG_MESSAGE = "Input is too long";
@@ -117,6 +122,7 @@ function countBoundedStrings(value: Value | undefined, total: { chars: number })
   }
 }
 
+/** Recursively verifies that all object keys and string values in public function arguments stay within character limits. */
 export function assertPublicStringArgsBounded(args: Record<string, Value | undefined>): void {
   countBoundedStrings(args, { chars: 0 });
 }
@@ -146,6 +152,7 @@ type MemberFunctionExtra = {
   sessionOnly?: boolean;
 };
 
+/** Convex query builder requiring an active Membership with `extra.permission`, supporting MCP `"read"` scope unless `sessionOnly` is set. */
 export const memberQuery = customQuery(
   query,
   customCtx(
@@ -177,10 +184,13 @@ const auditedMemberMutationContext = {
   },
 };
 
+/** Convex mutation builder requiring an active Membership with `extra.permission` and recording an audit entry on success unless `audit` is `false`. */
 export const memberMutation = customMutation(mutation, auditedMemberMutationContext);
 
+/** Zod-validated Convex mutation builder requiring an active Membership with `extra.permission` and recording an audit entry unless `audit` is `false`. */
 export const zMemberMutation = zCustomMutation(mutation, auditedMemberMutationContext);
 
+/** Audited member mutation builder accepting an optional `auditBatchId` to group bulk edits and complete the batch on success. */
 export const bulkMemberMutation = customMutation(mutation, {
   args: { auditBatchId: v.optional(v.id("auditLogOperations")) },
   input: async (ctx, { auditBatchId }, extra: MemberFunctionExtra & { audit: MemberAudit }) => {
@@ -203,6 +213,7 @@ export const bulkMemberMutation = customMutation(mutation, {
   },
 });
 
+/** Convex action builder resolving an active Membership and capabilities for `extra.permission` via `requireMemberActionContext`. */
 export const memberAction = customAction(
   action,
   customCtx(async (ctx, extra: MemberFunctionExtra): Promise<MemberContext> => {
@@ -218,6 +229,7 @@ export const memberAction = customAction(
   }),
 );
 
+/** Convex mutation builder requiring an authenticated caller identity with `"manage"` MCP scope, without requiring a Membership. */
 export const authenticatedMutation = customMutation(
   mutation,
   customCtx(async (ctx) => ({ identity: await requireIdentity(ctx, "manage") })),
@@ -249,14 +261,17 @@ const auditedUserMutationContext = {
   },
 };
 
+/** Session-only Convex mutation builder requiring a signed-in user record and auditing changes when the user has an active Membership, unless `audit` is `false`. */
 export const userMutation = customMutation(mutation, auditedUserMutationContext);
 
+/** Zod-validated session-only Convex mutation builder requiring a signed-in user record and auditing changes when the user has an active Membership, unless `audit` is `false`. */
 export const zUserMutation = zCustomMutation(mutation, auditedUserMutationContext);
 
 type LocalDevMutationExtra = {
   message?: string;
 };
 
+/** Convex mutation builder that rejects calls outside a local Convex deployment with `extra.message` or a default error. */
 export const localDevMutation = customMutation(
   mutation,
   customCtx((_ctx, extra: LocalDevMutationExtra) => {
@@ -266,6 +281,7 @@ export const localDevMutation = customMutation(
   }),
 );
 
+/** Registers a public Convex query that returns `null` outside a local deployment instead of running the handler. */
 export function localDevQuery<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
   args: ArgsValidator;
   handler: (ctx: QueryCtx, args: ObjectType<ArgsValidator>) => Promise<ReturnValue> | ReturnValue;
@@ -284,6 +300,7 @@ export function localDevQuery<ArgsValidator extends PropertyValidators, ReturnVa
   });
 }
 
+/** Registers a public Convex query that enforces `assertPublicStringArgsBounded` before invoking the handler. */
 export function publicQuery<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
   args: ArgsValidator;
   returns: Validator<ReturnValue, "required", string>;
@@ -332,6 +349,7 @@ export function publicQuery<ArgsValidator extends PropertyValidators, ReturnValu
   });
 }
 
+/** Registers a public Convex mutation that enforces `assertPublicStringArgsBounded` before invoking the handler. */
 export function publicMutation<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
   args: ArgsValidator;
   returns: Validator<ReturnValue, "required", string>;
@@ -391,6 +409,7 @@ export function publicMutation<ArgsValidator extends PropertyValidators, ReturnV
   });
 }
 
+/** Registers a public Convex action that enforces `assertPublicStringArgsBounded` before invoking the handler. */
 export function publicAction<ArgsValidator extends PropertyValidators, ReturnValue>(config: {
   args: ArgsValidator;
   returns: Validator<ReturnValue, "required", string>;
@@ -447,6 +466,7 @@ export function publicAction<ArgsValidator extends PropertyValidators, ReturnVal
   });
 }
 
+/** Convex query builder taking a bounded `accessToken` string and injecting the matching `ticket` document (or `null`) into context. */
 export const ticketQuery = customQuery(query, {
   args: { accessToken: v.string() },
   input: async (ctx, { accessToken }) => {
@@ -461,6 +481,7 @@ export const ticketQuery = customQuery(query, {
   },
 });
 
+/** Convex action builder taking a bounded `accessToken` string and injecting the resolved Ticket, Registration, and Event into context. */
 export const ticketAction = customAction(action, {
   args: { accessToken: v.string() },
   input: async (
@@ -488,6 +509,7 @@ type VerifiedSubmissionValidators = {
 
 type VerifiedSubmissionActionCtx = ActionCtx & { verified: VerifiedSubmissionContext };
 
+/** Registers a public action that validates email and Verification code inputs, verifies the code without consuming it, and passes `verified` context to the handler. */
 export function verifiedSubmissionAction<
   ArgsValidator extends PropertyValidators & VerifiedSubmissionValidators,
   Result,

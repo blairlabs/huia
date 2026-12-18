@@ -19,6 +19,11 @@ import type { BadgeParticipant } from "@/features/badges/badge-types";
 
 const SEARCH_DEBOUNCE_MS = 250;
 
+/**
+ * Searchable participant picker for the badge preview; searches the Event's
+ * registrations with a debounced term and renders nothing when there are no
+ * participants.
+ */
 export function PreviewParticipantPicker({
   eventId,
   fields,

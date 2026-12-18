@@ -3,6 +3,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 
+/** Opens a multi-batch audit operation for `batches` mutations so their changes share one audit log entry, finishing the operation in `finally`. */
 export async function withAuditOperation<Result>(
   convex: ConvexReactClient,
   run: (operationId: Id<"auditLogOperations">) => Promise<Result>,

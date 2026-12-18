@@ -53,6 +53,7 @@ async function latestDisputeWithStatus(
     .first();
 }
 
+/** Returns the most relevant Payment dispute for a Checkout, preferring open disputes over lost and then won disputes, or `null` if undisputed. */
 export async function currentDispute(ctx: QueryCtx, checkout: Doc<"checkoutSessions">) {
   if (!checkout.disputed) return null;
 
@@ -82,6 +83,7 @@ function checkoutPaymentState(checkout: Doc<"checkoutSessions">) {
   );
 }
 
+/** Formats a Checkout document into a Payments table row with Discount Code details, payment state, current Payment dispute status, and Stripe dashboard URL. */
 export async function paymentRow(ctx: QueryCtx, checkout: Doc<"checkoutSessions">) {
   const dispute = await currentDispute(ctx, checkout);
   const { detail } = checkout;
@@ -169,6 +171,7 @@ async function paymentsPage(
 
 const paymentFilter = v.optional(zodToConvex(paymentFilterSchema));
 
+/** Returns an exact-end paginated page of Payment rows for an Event, filtered by payment or dispute state and sorted by creation order. */
 export const listPage = memberQuery({
   permission: "payments:read",
   args: {
@@ -185,6 +188,7 @@ export const listPage = memberQuery({
   },
 });
 
+/** Searches an Event's Checkouts by Participant name, email, or search text and returns a paginated page of Payment rows, or an empty page for blank queries. */
 export const searchPage = memberQuery({
   permission: "payments:read",
   args: { eventId: v.id("events"), term: v.string(), paginationOpts: paginationOptsValidator },
@@ -204,6 +208,7 @@ export const searchPage = memberQuery({
   },
 });
 
+/** Exports a paginated page of Payment rows for an Event in ascending creation order, capped at the export page limit. */
 export const exportPage = memberQuery({
   permission: "payments:read",
   args: { eventId: v.id("events"), filter: paymentFilter, paginationOpts: paginationOptsValidator },
@@ -218,6 +223,7 @@ export const exportPage = memberQuery({
   },
 });
 
+/** Exports Payment rows for a bounded list of Checkout IDs belonging to the given Event, skipping missing records. */
 export const exportByIds = memberQuery({
   permission: "payments:read",
   args: { eventId: v.id("events"), checkoutIds: v.array(v.id("checkoutSessions")) },
@@ -243,6 +249,7 @@ export const exportByIds = memberQuery({
   },
 });
 
+/** Sums `amountCents` across completed Checkouts for an Event and reports `capped: true` when the read exceeds the revenue query limit. */
 export const revenueForEvent = memberQuery({
   permission: "payments:read",
   args: { eventId: v.id("events") },

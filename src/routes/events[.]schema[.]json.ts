@@ -6,6 +6,7 @@ import { eventFeedJsonSchema } from "@/shared/event-feed-json";
 
 const eventFeedJsonSchemaDocument = z.toJSONSchema(eventFeedJsonSchema, { io: "output" });
 
+/** Public JSON Schema route describing the `/events.json` Event feed format. */
 export const Route = createFileRoute("/events.schema.json")({
   server: {
     handlers: {

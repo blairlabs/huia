@@ -27,6 +27,7 @@ const inputGroupAddonVariants = cva(
   },
 );
 
+/** Composite input container (`role="group"`) uniting unstyled inputs or textareas with leading, trailing, or stacked addons under a single focus and invalid ring. */
 export function InputGroup({
   className,
   ...props
@@ -44,6 +45,7 @@ export function InputGroup({
   );
 }
 
+/** Positioned addon slot (`align` defaults to `"inline-start"`) that focuses the sibling input or textarea when non-interactive content is clicked. */
 export function InputGroupAddon({
   className,
   align = "inline-start",
@@ -81,6 +83,7 @@ export function InputGroupAddon({
   );
 }
 
+/** Truncating muted text and icon wrapper for static content inside an `InputGroupAddon`. */
 export function InputGroupText({
   className,
   ...props
@@ -96,10 +99,12 @@ export function InputGroupText({
   );
 }
 
+/** Unstyled `Input` configured to inherit the surrounding `InputGroup` border and focus ring. */
 export function InputGroupInput({ className, ...props }: InputProps): React.ReactElement {
   return <Input className={className} unstyled {...props} />;
 }
 
+/** Unstyled `Textarea` configured to inherit the surrounding `InputGroup` border and focus ring. */
 export function InputGroupTextarea({ className, ...props }: TextareaProps): React.ReactElement {
   return <Textarea className={className} unstyled {...props} />;
 }

@@ -11,8 +11,10 @@ import {
 } from "@/shared/notification-events";
 import { parsePushoverAppToken, parsePushoverUserKey } from "@/shared/notification-pushover";
 
+/** Validate the delivery service selected for a single Notification. */
 export const notificationChannelSchema = z.enum(["discord", "pushover", "email"]);
 
+/** Stored destination details containing only the fields for the selected channel. */
 export type NotificationConnection = Doc<"notifications">["connection"];
 
 const notificationConnectionInputSchema = z.object({
@@ -23,14 +25,17 @@ const notificationConnectionInputSchema = z.object({
   address: z.string().optional(),
 });
 
+/** Raw settings input that may omit connection fields or include fields for unselected channels. */
 export type NotificationConnectionInput = z.infer<typeof notificationConnectionInputSchema>;
 
 type NotificationConnectionField = Exclude<keyof NotificationConnectionInput, "channel">;
 
+/** Normalised destination details on success, or one field-specific issue on failure. */
 export type NotificationConnectionValidation =
   | { ok: true; connection: NotificationConnection }
   | { ok: false; field: NotificationConnectionField; error: string };
 
+/** Validate only the selected channel's field syntax, checking the Pushover application token before the user key. */
 export function validateNotificationConnection(
   input: NotificationConnectionInput,
 ): NotificationConnectionValidation {
@@ -69,6 +74,7 @@ export function validateNotificationConnection(
   }
 }
 
+/** Attach the connection error to its field in a Zod refinement without rewriting the input. */
 export function addNotificationConnectionIssue(
   input: NotificationConnectionInput,
   ctx: z.RefinementCtx,
@@ -80,6 +86,7 @@ export function addNotificationConnectionIssue(
   ctx.addIssue({ code: "custom", message: validation.error, path: [validation.field] });
 }
 
+/** Trim the display label before checking its length, without truncating it or rejecting blanks. */
 export const notificationLabelSchema = z
   .string()
   .trim()
@@ -88,6 +95,7 @@ export const notificationLabelSchema = z
     `Keep the label under ${NOTIFICATION_LABEL_MAX_CHARS} characters`,
   );
 
+/** Require a non-empty event selection and emit unique keys in catalogue order. */
 export const notificationEventsSchema = z
   .array(notificationEventTypeSchema)
   .transform(normalizeNotificationEvents)
@@ -99,14 +107,17 @@ const notificationSettingsFields = {
   enabledEvents: notificationEventsSchema,
 };
 
+/** Validate creation settings with an optional label, a non-empty selection and channel-specific connection fields. */
 export const createNotificationArgs = z
   .object(notificationSettingsFields)
   .superRefine(addNotificationConnectionIssue);
 
+/** Validate replacement settings for an existing Notification, not a partial patch. */
 export const updateNotificationArgs = z
   .object({ notificationId: zid("notifications"), ...notificationSettingsFields })
   .superRefine(addNotificationConnectionIssue);
 
+/** Validate a submitted code's format and the Notification ID it targets, without checking the code itself. */
 export const verifyNotificationEmailArgs = z.object({
   notificationId: zid("notifications"),
   code: verificationCodeSchema,

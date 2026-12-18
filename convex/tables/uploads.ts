@@ -1,8 +1,10 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+/** Convex validator identifying an Organisation Branding image slot (`icon` or `logo`). */
 export const brandingField = v.union(v.literal("icon"), v.literal("logo"));
 
+/** Table definitions for pending and claimed storage uploads across Sponsor logos, Organisation Branding, user avatars, Event banners, and orphaned storage sweeps. */
 export const uploadTables = {
   badgeSponsorLogoUploads: defineTable({
     orgId: v.id("organizations"),

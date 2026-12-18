@@ -13,8 +13,10 @@ import {
   type AllowlistVerdict,
 } from "@/shared/allowlist";
 
+/** Configured Allowlist endpoint URL and bearer secret. */
 export type AllowlistEndpoint = { url: string; secret: string };
 
+/** Pending Allowlist check payload returned from a mutation so an action can query the Organisation's Allowlist endpoint outside the database transaction. */
 export type AllowlistCheckNeeded = {
   kind: "allowlist-check";
   orgId: Id<"organizations">;
@@ -25,6 +27,7 @@ export type AllowlistCheckNeeded = {
   refusal: { message: string; linkUrl: string | null };
 };
 
+/** Loads the Organisation's Allowlist configuration record, or `null` when none exists. */
 export async function findAllowlist(
   ctx: QueryCtx | MutationCtx,
   orgId: Id<"organizations">,
@@ -35,6 +38,7 @@ export async function findAllowlist(
     .unique();
 }
 
+/** Extracts the Allowlist endpoint URL and secret when both are non-empty, returning `null` otherwise. */
 export function allowlistEndpoint(allowlist: Doc<"allowlists"> | null): AllowlistEndpoint | null {
   return allowlist?.url && allowlist.secret
     ? { url: allowlist.url, secret: allowlist.secret }
@@ -54,6 +58,7 @@ function isRecentDuplicate(allowlist: Doc<"allowlists">, error: string | null, n
   );
 }
 
+/** Records or clears the latest Allowlist test error for an Organisation, deduplicating identical errors within 60 seconds. */
 export async function recordAllowlistTestResult(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
@@ -73,6 +78,7 @@ export async function recordAllowlistTestResult(
   );
 }
 
+/** Records an Allowlist runtime check failure and schedules an `allowlist.check_failed` Notification at most once per hour. */
 export async function recordAllowlistCheckFailure(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
@@ -111,6 +117,7 @@ export async function recordAllowlistCheckFailure(
   await ctx.db.patch("allowlists", allowlist._id, { lastError: error, lastErrorAt: now });
 }
 
+/** Evaluates whether an allowlist-only Event allows a verified email at `checkedRevision`, returning `null` to proceed, `AllowlistCheckNeeded` to query the endpoint, or an `AllowlistRefusal`. */
 export async function allowlistGate(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -147,6 +154,7 @@ export async function allowlistGate(
   };
 }
 
+/** Posts an email to the Organisation's Allowlist endpoint with bearer auth and a bounded timeout, returning the parsed `AllowlistVerdict`. */
 export async function requestAllowlist(
   endpoint: AllowlistEndpoint,
   email: string,
@@ -175,6 +183,7 @@ function isCheckNeeded(result: { kind: string }): result is AllowlistCheckNeeded
   return result.kind === "allowlist-check";
 }
 
+/** Runs a two-phase action flow that checks `run(null)`, queries the Allowlist endpoint if `AllowlistCheckNeeded` is returned, and retries `run` with the verified Allowlist revision. */
 export async function runWithAllowlist<Result extends { kind: string }>(
   ctx: ActionCtx,
   run: (allowlistRevision: number | null) => Promise<Result | AllowlistCheckNeeded>,

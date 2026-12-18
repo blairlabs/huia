@@ -3,6 +3,7 @@ import { json, stripeError, type Route } from "./http.ts";
 import { state, save, type StoredDispute } from "./store.ts";
 import { deliverCheckoutEvent } from "./webhooks.ts";
 
+/** HTTP route table for retrieving emulated Payment disputes and triggering dispute status transitions with webhook delivery. */
 export const disputeRoutes: Route[] = [
   {
     method: "GET",

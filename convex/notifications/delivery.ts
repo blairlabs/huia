@@ -42,6 +42,7 @@ type NotificationDeliveryContext = NotificationTarget & {
   enabledEvents: NotificationEventType[];
 };
 
+/** Dispatch a Notification message or test payload over the target's Notification channel and return the delivery outcome. */
 export async function sendNotification(
   ctx: ActionCtx,
   target: NotificationTarget,
@@ -77,6 +78,7 @@ export async function sendNotification(
   }
 }
 
+/** Load a Notification's validated connection, enabled events, and Branding for delivery, returning null if missing or not ready to deliver. */
 export const deliveryContext = internalQuery({
   args: {
     notificationId: v.id("notifications"),
@@ -102,6 +104,7 @@ export const deliveryContext = internalQuery({
   },
 });
 
+/** Deliver a queued Notification event, recording delivery health and scheduling retries for retryable failures up to the attempt cap. */
 export const deliver = internalAction({
   args: {
     notificationId: v.id("notifications"),
@@ -176,6 +179,7 @@ export const deliver = internalAction({
   },
 });
 
+/** Persist a Notification delivery success or redacted failure when the stored connection fingerprint still matches the attempted target. */
 export const recordDelivery = internalMutation({
   args: {
     notificationId: v.id("notifications"),

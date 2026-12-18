@@ -7,6 +7,7 @@ import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
+/** Layout route preloading the Organisation and Event for nested Event settings pages. */
 export const Route = createFileRoute("/dashboard/events/$event/settings")({
   loader: {
     staleReloadMode: "blocking",

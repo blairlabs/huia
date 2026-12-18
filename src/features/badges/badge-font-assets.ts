@@ -33,34 +33,61 @@ import notoKrSemibold from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-6
 import notoKrBold from "@fontsource/noto-sans-kr/files/noto-sans-kr-korean-700-normal.woff?url";
 import type { BadgeLineFontWeight } from "@/shared/badge-config";
 
+/**
+ * Font file URLs keyed by the font weight they supply.
+ */
 export type BadgeFontSources = Partial<Record<BadgeLineFontWeight, string>>;
 
+/**
+ * Primary badge font family with separate Latin base and Latin Extended weight files.
+ */
 export type BadgeFontDefinition = {
   family: string;
   weights: BadgeFontSources;
   latinExtendedWeights: BadgeFontSources;
 };
 
+/**
+ * Fallback badge font family covering non-Latin scripts, with its weight files.
+ */
 export type BadgeFallbackFontDefinition = {
   family: string;
   weights: BadgeFontSources;
 };
 
+/**
+ * Primary font families selectable for badge text lines.
+ */
 export const BADGE_FONT_FAMILIES = ["Geist", "Geist Mono", "Geist Serif"] as const;
 
+/**
+ * CJK fallback font families appended after the selected primary font.
+ */
 export const BADGE_CJK_FONT_FAMILIES = ["Noto Sans SC", "Noto Sans JP", "Noto Sans KR"] as const;
 
+/**
+ * Arabic fallback font family appended after the primary and CJK fonts.
+ */
 export const BADGE_ARABIC_FONT_FAMILY = "Noto Sans Arabic";
 
+/**
+ * Fallback font families in render precedence order after the primary font.
+ */
 export const BADGE_FALLBACK_FONT_FAMILIES = [
   ...BADGE_CJK_FONT_FAMILIES,
   BADGE_ARABIC_FONT_FAMILY,
 ] as const;
 
+/**
+ * Returns the registered family name for the Latin Extended subset of a primary badge font family.
+ */
 export function badgeLatinExtendedFontFamily(family: string): string {
   return `${family} Latin Extended`;
 }
 
+/**
+ * Primary badge font definitions with base and Latin Extended files for web and PDF rendering.
+ */
 export const BADGE_FONTS: BadgeFontDefinition[] = [
   {
     family: "Geist",
@@ -94,6 +121,9 @@ export const BADGE_FONTS: BadgeFontDefinition[] = [
   },
 ];
 
+/**
+ * CJK fallback font definitions for Chinese, Japanese, and Korean glyphs.
+ */
 export const BADGE_CJK_FONTS: BadgeFallbackFontDefinition[] = [
   {
     family: "Noto Sans SC",
@@ -109,6 +139,9 @@ export const BADGE_CJK_FONTS: BadgeFallbackFontDefinition[] = [
   },
 ];
 
+/**
+ * Arabic fallback font definition.
+ */
 export const BADGE_ARABIC_FONT: BadgeFallbackFontDefinition = {
   family: BADGE_ARABIC_FONT_FAMILY,
   weights: {
@@ -119,15 +152,24 @@ export const BADGE_ARABIC_FONT: BadgeFallbackFontDefinition = {
   },
 };
 
+/**
+ * All fallback badge font definitions in render precedence order.
+ */
 export const BADGE_FALLBACK_FONTS: BadgeFallbackFontDefinition[] = [
   ...BADGE_CJK_FONTS,
   BADGE_ARABIC_FONT,
 ];
 
+/**
+ * Every primary and fallback badge font definition.
+ */
 export const ALL_BADGE_FONTS = [...BADGE_FONTS, ...BADGE_FALLBACK_FONTS];
 
 const BADGE_FONT_WEIGHTS = [400, 500, 600, 700] as const;
 
+/**
+ * Returns the weights available for a font family, or all supported weights when the family is unknown.
+ */
 export function badgeFontWeights(family: string): BadgeLineFontWeight[] {
   const weights = ALL_BADGE_FONTS.find((font) => font.family === family)?.weights;
 
@@ -136,6 +178,9 @@ export function badgeFontWeights(family: string): BadgeLineFontWeight[] {
   return BADGE_FONT_WEIGHTS.filter((weight) => weights[weight] !== undefined);
 }
 
+/**
+ * Returns the available weight in a font family nearest the requested weight, keeping the earlier weight on a tie.
+ */
 export function closestBadgeFontWeight(
   family: string,
   weight: BadgeLineFontWeight,

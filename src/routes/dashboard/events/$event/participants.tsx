@@ -18,6 +18,7 @@ import type { ParticipantField } from "@/features/participants/participant-types
 
 const EMPTY_FIELDS: ParticipantField[] = [];
 
+/** Dashboard route displaying an Event's searchable, sortable Participants and Registrations table. */
 export const Route = createFileRoute("/dashboard/events/$event/participants")({
   codeSplitGroupings: [["component"]],
   validateSearch: participantsSearchSchema,

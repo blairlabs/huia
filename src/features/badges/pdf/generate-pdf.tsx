@@ -2,6 +2,9 @@ import type { BadgeBranding, BadgeConfig, BadgeParticipant } from "@/features/ba
 import { badgeTextRequests } from "@/features/badges/badge-layout";
 import { loadBadgeTextMeasurer } from "@/features/badges/badge-text-metrics";
 
+/**
+ * Renders the supplied participants onto badge sheets using the given branding and config, returning the generated PDF as a Blob.
+ */
 export async function generateBadgePdfBlob(props: {
   participants: (BadgeParticipant | undefined)[];
   branding: BadgeBranding;

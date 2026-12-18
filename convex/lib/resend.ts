@@ -15,6 +15,7 @@ const resend: Resend = new Resend(components.resend, {
   onEmailEvent: internal.communications.campaignDispatch.handleEmailEvent,
 });
 
+/** Look up the Resend delivery status for a tracked email ID, returning null when unknown. */
 export async function getEmailStatus(
   ctx: QueryCtx | MutationCtx | ActionCtx,
   emailId: EmailId,
@@ -24,14 +25,17 @@ export async function getEmailStatus(
 
 const EMAIL_ALREADY_SENT = "Email has already been sent";
 
+/** Report whether a Resend cancellation failed because the email was already sent. */
 export function isEmailAlreadySentError(error: Error): boolean {
   return error.message.includes(EMAIL_ALREADY_SENT);
 }
 
+/** Request cancellation of a queued Resend email that has not yet been sent. */
 export async function cancelEmail(ctx: MutationCtx | ActionCtx, emailId: EmailId): Promise<void> {
   await resend.cancelEmail(ctx, emailId);
 }
 
+/** Verify and dispatch an incoming Resend webhook request to the email event handler. */
 export async function handleResendEventWebhook(
   ctx: MutationCtx | ActionCtx,
   request: Request,
@@ -49,10 +53,12 @@ function emailTransport(): EmailTransport | null {
   return null;
 }
 
+/** Report whether email sending can use Resend or the local dev outbox. */
 export function isEmailConfigured(): boolean {
   return emailTransport() !== null;
 }
 
+/** Return the configured sender address, defaulting to the local development address when unset. */
 export function getEmailFromAddress(): string {
   return env.EMAIL_FROM ?? "tickets@events.local";
 }
@@ -65,6 +71,7 @@ function formatRecipient(name: string | undefined, address: string): string {
   return `"${displayName.replaceAll(/[\\"]/g, String.raw`\$&`)}" <${address}>`;
 }
 
+/** Email payload and idempotency seed passed to the outgoing mail helpers. */
 export type OutgoingEmail = {
   to: string;
   toName?: string;
@@ -74,10 +81,13 @@ export type OutgoingEmail = {
   seed: EmailSendSeed;
 };
 
+/** Reference to a queued or captured email in either Resend or the local dev outbox. */
 export type EmailHandle = { resendEmailId: EmailId } | { devOutboxId: Id<"devOutbox"> };
 
+/** Outcome of sending an email: a transport handle or suppression by a Suppressed address record. */
 export type SendEmailResult = EmailHandle | { suppressed: EmailSuppressionReason };
 
+/** Outcome of sending an email with attachments, recording whether handoff was queued or sent directly, or skipped as a Suppressed address. */
 export type SendEmailWithAttachmentsResult =
   | (EmailHandle & { handoff: EmailHandoff })
   | { suppressed: EmailSuppressionReason };
@@ -131,6 +141,7 @@ async function captureInDevOutbox(
   };
 }
 
+/** Queue an email via Resend or capture it in the dev outbox, skipping any Suppressed address; fails if no transport is configured. */
 export async function sendEmail(
   ctx: MutationCtx | ActionCtx,
   email: OutgoingEmail,
@@ -160,6 +171,7 @@ export async function sendEmail(
   }
 }
 
+/** Send an email with attachments directly via Resend or the dev outbox (skipping any Suppressed address), or queue via `sendEmail` when attachments are empty. */
 export async function sendEmailWithAttachments(
   ctx: ActionCtx,
   email: OutgoingEmail,

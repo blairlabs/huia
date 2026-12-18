@@ -10,12 +10,15 @@ const convexValidationIssueSchema = z.object({
   message: z.string(),
 });
 
+/** A validation message with a field path made of property names or array indices. */
 export type ConvexValidationIssue = z.infer<typeof convexValidationIssueSchema>;
 
+/** Package field issues as Convex error data, preserving their order for message extraction. */
 export function convexValidationErrorData(issues: ConvexValidationIssue[]) {
   return { ZodError: issues };
 }
 
+/** Trim a string or the first message in a nonempty `ZodError` list of valid issues; reject a blank result. */
 export const convexErrorMessageSchema = z
   .union([
     z.string(),
@@ -37,6 +40,7 @@ function indexOfStackLine(text: string): number {
   return -1;
 }
 
+/** Extract text after an uncaught error marker at the start or after whitespace, stopping before stack lines or client trailers. */
 export function extractConvexErrorMessage(text: string): string | null {
   let start = text.indexOf(CONVEX_ERROR_MARKER);
 
@@ -58,10 +62,12 @@ const errorPayloadSchema = z.object({
   message: z.string().optional(),
 });
 
+/** Show recognised `.data` or a marked `.message`, otherwise use the caller's fallback. */
 export function userFacingErrorMessage(cause: unknown, fallback: string): string {
   return convexErrorMessage(cause) ?? fallback;
 }
 
+/** Prefer structured Convex error data over a marked message, returning null if neither yields usable text. */
 export function convexErrorMessage(cause: unknown): string | null {
   if (cause instanceof ConvexError) {
     const parsed = convexErrorMessageSchema.safeParse(cause.data);

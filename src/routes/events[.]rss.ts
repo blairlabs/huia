@@ -3,6 +3,7 @@ import { eventFeedXml } from "@/features/organization/event-feed";
 import { fetchEventFeed } from "@/features/organization/fetch-event-feed";
 import { env } from "@/lib/env";
 
+/** Public RSS Event feed route returning upcoming non-Draft Events as RSS XML. */
 export const Route = createFileRoute("/events.rss")({
   server: {
     handlers: {

@@ -9,6 +9,7 @@ import {
 } from "@/shared/image-bytes";
 import { ICON_MAX_BYTES } from "@/shared/limits";
 
+/** Readonly set of lowercase MIME types accepted for stored image uploads. */
 export const IMAGE_ALLOWED_TYPES = ALLOWED_IMAGE_MIME_TYPES;
 
 export { ICON_MAX_BYTES };
@@ -28,6 +29,7 @@ async function storedImageMimeType(
   );
 }
 
+/** Resolves a stored image's URL and preview metadata (`alt`, `name`, `contentType`, `sizeBytes`), returning `null` fields when absent. */
 export async function imageStoragePreview(
   ctx: QueryCtx,
   storageId: Id<"_storage"> | undefined,
@@ -78,6 +80,7 @@ async function requireImageStorageMetadata(
   return metadata;
 }
 
+/** Verifies that a stored file exists, fits within `maxBytes`, and declares an allowed MIME type, deleting the file on failure. */
 export async function validateImageStorageMetadata(
   ctx: MutationCtx,
   storageId: Id<"_storage">,
@@ -87,6 +90,7 @@ export async function validateImageStorageMetadata(
   await requireImageStorageMetadata(ctx, storageId, maxBytes, allowedTypes);
 }
 
+/** Verifies that a stored image's leading magic bytes match its recorded `contentType`, without deleting the file on mismatch. */
 export async function validateImageStorageSignature(ctx: MutationCtx, storageId: Id<"_storage">) {
   const metadata = await ctx.db.system.get("_storage", storageId);
 
@@ -100,6 +104,7 @@ export async function validateImageStorageSignature(ctx: MutationCtx, storageId:
   }
 }
 
+/** Validates both storage metadata and leading magic bytes against `maxBytes` and `allowedTypes`, deleting the file on failure. */
 export async function validateImageStorage(
   ctx: MutationCtx,
   storageId: Id<"_storage">,

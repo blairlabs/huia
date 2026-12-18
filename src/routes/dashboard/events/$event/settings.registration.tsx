@@ -7,6 +7,7 @@ import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
 
+/** Dashboard Event settings route for configuring Participant Fields and Registration rules. */
 export const Route = createFileRoute("/dashboard/events/$event/settings/registration")({
   codeSplitGroupings: [["component"]],
   loader: {

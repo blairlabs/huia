@@ -131,6 +131,7 @@ function issuerUrl(ports: Readonly<Record<string, number>>): string {
   return `${loopbackUrl(ports[SERVICE])}/`;
 }
 
+/** Dev service definition for the local auth emulator, seeding local and fixture accounts before start. */
 export const localAuthService: DevService = {
   name: SERVICE,
   preferredPort: 4100,

@@ -107,6 +107,7 @@ function NextUpStrip({ event, timeZone }: { event: OverviewEvent; timeZone: stri
   );
 }
 
+/** Renders the overview hero with the last 30 days of registrations and the next Event, if any. */
 export function OverviewHero({
   days,
   nextUp,
@@ -140,6 +141,7 @@ export function OverviewHero({
   );
 }
 
+/** Renders the overview hero for an organisation with no Events yet, prompting to create the first one. */
 export function OverviewHeroEmpty() {
   return (
     <HeroFrame>

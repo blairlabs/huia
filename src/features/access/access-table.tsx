@@ -196,6 +196,7 @@ function accessColumns(currentUserId: string): ColumnDef<DataTableFeatures, Pers
   ];
 }
 
+/** Renders search, role filtering, sorting, and paging over the supplied capped people list, with CSV export that fetches every Access page. */
 export function AccessTable({ list, currentUserId }: { list: PeopleList; currentUserId: string }) {
   const [search, setSearch] = useState("");
   const [accessFilter, setAccessFilter] = useState<AccessFilter>("all");

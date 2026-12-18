@@ -4,6 +4,7 @@ import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Accessible checkbox control wrapping Base UI `CheckboxPrimitive.Root` with checked and indeterminate icons. */
 export function Checkbox({
   className,
   ...props

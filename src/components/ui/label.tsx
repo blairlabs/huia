@@ -5,6 +5,7 @@ import { useRender } from "@base-ui/react/use-render";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Styled `<label>` component using Base UI `useRender`, supporting `"default"` and muted `"secondary"` variants. */
 export function Label({
   className,
   variant = "default",

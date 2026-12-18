@@ -38,6 +38,7 @@ const zoneSchema = z.object({
   account: z.object({ id: z.string() }),
 });
 
+/** Finds the Cloudflare DNS zone matching `hostname` or one of its parent domains. */
 export async function findZone(token: string, hostname: string) {
   const labels = hostname.split(".");
 
@@ -127,6 +128,7 @@ async function pointHostnameAtTunnel(
   );
 }
 
+/** Provisions a Cloudflare Tunnel and proxied CNAME for `hostname`, returning the tunnel token. */
 export async function createTunnel(token: string, hostname: string): Promise<string> {
   const zone = await findZone(token, hostname);
   const accountId = zone.account.id;

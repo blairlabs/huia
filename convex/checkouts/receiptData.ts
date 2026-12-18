@@ -7,6 +7,10 @@ const receiptFields = {
   stripePaymentIntentId: v.union(v.string(), v.null()),
 };
 
+/**
+ * Returns the Checkout amount in cents and Stripe PaymentIntent ID for a Registration's completed
+ * Checkout, or `null` if none exists.
+ */
 export const byRegistration = internalQuery({
   args: { registrationId: v.id("registrations") },
   returns: v.union(v.object(receiptFields), v.null()),
@@ -22,6 +26,10 @@ export const byRegistration = internalQuery({
   },
 });
 
+/**
+ * Returns the Checkout amount in cents and Stripe PaymentIntent ID for a Checkout belonging to
+ * `orgId`, or `null` if missing or owned by another Organisation.
+ */
 export const forOrgCheckout = internalQuery({
   args: { orgId: v.id("organizations"), checkoutId: v.id("checkoutSessions") },
   returns: v.union(v.object(receiptFields), v.null()),

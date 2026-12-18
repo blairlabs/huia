@@ -5,6 +5,7 @@ import {
   locateZxingReaderWasm,
 } from "@/features/check-in/qr-zxing-shared";
 
+/** Frame sent to the QR decoder worker with its scan id, pixel dimensions, and RGBA pixel buffer. */
 export type QrDecodeRequest = {
   id: number;
   width: number;
@@ -12,6 +13,7 @@ export type QrDecodeRequest = {
   buffer: ArrayBuffer;
 };
 
+/** Message the QR decoder worker posts back: a decode result for the request id or a fatal decoder error. */
 export type QrWorkerResponse =
   | { type: "decode-result"; id: number; value: string | null }
   | { type: "decoder-error" };

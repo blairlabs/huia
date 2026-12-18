@@ -5,6 +5,7 @@ import { ActionConfirmationDialog } from "@/components/action-confirmation-dialo
 import { toast } from "@/lib/toast";
 import { membershipRoleLabel, type MembershipRole } from "@/shared/permissions";
 
+/** Confirmation dialog that revokes a Membership so the person loses access while earlier check-ins stay attributed to them. */
 export function RevokeAccessDialog({
   membershipId,
   name,

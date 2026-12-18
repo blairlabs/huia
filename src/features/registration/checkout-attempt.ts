@@ -27,6 +27,7 @@ function notifyCheckoutAttempt(): void {
   for (const listener of attemptListeners) listener();
 }
 
+/** Subscribe to in-memory checkout attempt changes from saving or clearing a key, returning an unsubscribe function. */
 export function subscribeCheckoutAttempt(listener: () => void): () => void {
   attemptListeners.add(listener);
 
@@ -81,6 +82,7 @@ function bindPageLifecycle(): void {
   window.addEventListener("pageshow", handlePageShow);
 }
 
+/** Return the Event's remembered submission key, consuming any stored copy on first read and treating malformed stored values as absent. */
 export function currentCheckoutAttempt(event: string): string | null {
   if (hasCheckoutAttempt(attempts, event)) return checkoutAttemptKey(attempts, event);
 
@@ -92,12 +94,14 @@ export function currentCheckoutAttempt(event: string): string | null {
   );
 }
 
+/** Save the Event's submission key in memory and session storage and notify subscribers. */
 export function saveCheckoutAttempt(event: string, key: string): void {
   bindPageLifecycle();
   send({ type: "attempt-saved", event, key });
   notifyCheckoutAttempt();
 }
 
+/** Forget the Event's submission key, remove its stored copy and notify subscribers. */
 export function clearCheckoutAttempt(event: string): void {
   send({ type: "attempt-cleared", event });
   notifyCheckoutAttempt();

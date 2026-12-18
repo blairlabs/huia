@@ -27,12 +27,12 @@ const RULES = [
 ] as const;
 
 const longRouteSource = [
-  ...Array.from({ length: 120 }, (_, index) => `const line${index + 1} = ${index + 1};`),
-  "const line121 = 121; // bad",
+  ...Array.from({ length: 160 }, (_, index) => `const line${index + 1} = ${index + 1};`),
+  "const line161 = 161; // bad",
 ].join("\n");
 
 const boundaryRouteSource = Array.from(
-  { length: 120 },
+  { length: 160 },
   (_, index) => `const line${index + 1} = ${index + 1};`,
 ).join("\n");
 
@@ -430,7 +430,17 @@ const plain = 8;
  * @jest-environment node
  */
 /* @vitest-environment node */
-/** narration in a doc block */ // bad
+/** A documented value. */
+const documented = 9;
+/**
+ * A documented export.
+ *
+ * @returns The answer.
+ */
+export function answer(): number {
+  return documented;
+}
+/* a plain block is not JSDoc */ // bad
 const allowed = [
   one,
   two,

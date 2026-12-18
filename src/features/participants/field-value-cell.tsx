@@ -9,6 +9,7 @@ import {
 import type { ParticipantFieldOption } from "@/shared/participant-fields";
 import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
 
+/** Render a Participant Field answer for a table cell, formatting phone and select answers and showing a dash for missing (`null` or `undefined`) or unchecked values. */
 export function FieldValueCell({
   value,
   options,

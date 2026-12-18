@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Container } from "@/components/layout";
 import { breadcrumbPillClassName } from "@/components/public/public-cover-styles";
 
+/** Public page header and main flex column wrapping a pill-styled `breadcrumb` over the cover backdrop. */
 export function PublicCoverLayout({
   breadcrumb,
   children,

@@ -15,17 +15,20 @@ import {
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import type { ParticipantFieldOption } from "@/shared/participant-fields";
 
+/** Check-in session shown as a checkbox column on the door list. */
 export type DoorListPdfSession = {
   id: string;
   name: string;
 };
 
+/** Participant Field shown as a column on the door list, with its label and select options. */
 export type DoorListPdfField = {
   _id: Id<"participantFields">;
   label: string;
   options?: ParticipantFieldOption[];
 };
 
+/** Participant row for the door-list PDF, including field answers and Ticket restriction. */
 export type DoorListPdfParticipant = {
   _id: string;
   attendeeName: string;
@@ -34,6 +37,7 @@ export type DoorListPdfParticipant = {
   ticketRestriction: { kind: "suspended" | "void" } | null;
 };
 
+/** Inputs for the door-list PDF: Event header details, live sessions, optional columns, and Participants. */
 export type DoorListPdfDocumentProps = {
   eventName: string;
   eventDates: string;
@@ -314,6 +318,7 @@ function SessionCell({
   );
 }
 
+/** Render the door-list PDF with checkbox columns for each session and an appendix for answers too long for their column. */
 export function DoorListPdfDocument({
   eventName,
   eventDates,

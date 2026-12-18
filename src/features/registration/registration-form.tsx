@@ -330,6 +330,7 @@ const DiscountCodeFieldset = withForm({
   },
 });
 
+/** Public Event registration form that collects Participant details (and an optional Discount Code for paid Events), verifies email by Verification code, completes free Registration or starts paid Checkout, and reports whether the form has left the details step via onVerifyingChange. */
 export function RegistrationForm({
   event,
   fields,

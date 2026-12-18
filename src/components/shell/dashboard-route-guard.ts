@@ -22,10 +22,12 @@ function normalizePathname(pathname: string): string {
   return trimmed.length > 0 ? trimmed : "/";
 }
 
+/** Return the default landing route for the caller's Membership access (`/dashboard` when `analytics:read` is granted, otherwise `/dashboard/events`). */
 export function dashboardHomeForAccess(access: CurrentAccess): "/dashboard" | "/dashboard/events" {
   return accessHasPermission(access, "analytics:read") ? "/dashboard" : "/dashboard/events";
 }
 
+/** Return a fallback dashboard path when `access` or `org` section visibility forbids `pathname`, or `null` when the route is permitted. */
 export function dashboardRedirectForAccess(
   pathname: string,
   access: CurrentAccess,

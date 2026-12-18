@@ -4,6 +4,7 @@ import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Root toolbar container wrapping Base UI `ToolbarPrimitive.Root` with card surface and border styling. */
 export function Toolbar({ className, ...props }: ToolbarPrimitive.Root.Props): React.ReactElement {
   return (
     <ToolbarPrimitive.Root
@@ -17,6 +18,7 @@ export function Toolbar({ className, ...props }: ToolbarPrimitive.Root.Props): R
   );
 }
 
+/** Action button inside a `Toolbar`, forwarding props to `ToolbarPrimitive.Button`. */
 export function ToolbarButton({
   className,
   ...props
@@ -26,6 +28,7 @@ export function ToolbarButton({
   );
 }
 
+/** Navigable link inside a `Toolbar`, forwarding props to `ToolbarPrimitive.Link`. */
 export function ToolbarLink({
   className,
   ...props
@@ -33,6 +36,7 @@ export function ToolbarLink({
   return <ToolbarPrimitive.Link className={cn(className)} data-slot="toolbar-link" {...props} />;
 }
 
+/** Input control inside a `Toolbar`, forwarding props to `ToolbarPrimitive.Input`. */
 export function ToolbarInput({
   className,
   ...props
@@ -40,6 +44,7 @@ export function ToolbarInput({
   return <ToolbarPrimitive.Input className={cn(className)} data-slot="toolbar-input" {...props} />;
 }
 
+/** Flex row grouping related controls within a `Toolbar`. */
 export function ToolbarGroup({
   className,
   ...props
@@ -53,6 +58,7 @@ export function ToolbarGroup({
   );
 }
 
+/** Orientation-aware hairline divider separating groups or controls within a `Toolbar`. */
 export function ToolbarSeparator({
   className,
   ...props

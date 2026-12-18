@@ -29,6 +29,7 @@ async function checkDiscovery(issuer: string): Promise<boolean> {
   return ok;
 }
 
+/** Optionally configures an HTTPS OIDC identity provider for Admin and Access sign-in via Convex environment variables. */
 export async function signInStep(): Promise<void> {
   const appUrl = requireSetting("HUIA_APP_URL");
 

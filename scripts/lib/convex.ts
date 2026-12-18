@@ -8,11 +8,17 @@ import { isPortFree } from "./ports.ts";
 import { runCommand, type CommandResult } from "./runCommand.ts";
 import { loopbackUrl } from "./urls.ts";
 
+/** Absolute path to the repository root directory. */
 export const ROOT = path.resolve(import.meta.dirname, "../..");
+
+/** Absolute path to the local `convex` CLI binary in `node_modules/.bin`. */
 export const CONVEX_BIN = path.join(ROOT, "node_modules/.bin/convex");
+
+/** Absolute path to the checkout's `.env.local` file. */
 export const ENV_LOCAL = path.join(ROOT, ".env.local");
 const LOCAL_BACKEND_CONFIG = path.join(ROOT, ".convex/local/default/config.json");
 
+/** Target Convex deployment: either the local anonymous backend or a named cloud deployment. */
 export type ConvexTarget = { kind: "local" } | { kind: "cloud"; deployment: string };
 
 function readEnvLocal(): Record<string, string | undefined> {
@@ -23,16 +29,19 @@ function configuredDeployment(): string | undefined {
   return process.env.CONVEX_DEPLOYMENT || readEnvLocal().CONVEX_DEPLOYMENT || undefined;
 }
 
+/** Maps a `CONVEX_DEPLOYMENT` value to a `ConvexTarget`, treating empty, `anonymous:`, and `local:` values as `"local"`. */
 export function convexTargetFor(deployment: string | undefined): ConvexTarget {
   if (!deployment || /^(?:anonymous|local):/.test(deployment)) return { kind: "local" };
 
   return { kind: "cloud", deployment };
 }
 
+/** Resolves the active `ConvexTarget` from `process.env.CONVEX_DEPLOYMENT` or `.env.local`, defaulting to `"local"`. */
 export function readConvexTarget(): ConvexTarget {
   return convexTargetFor(configuredDeployment());
 }
 
+/** Returns `"/tmp"` on non-Windows when `tmpdir()` points to a sandboxed Antigravity run path so Convex socket paths stay short, otherwise `undefined`. */
 export function convexTempOverride(): string | undefined {
   const tempRoot = tmpdir();
 
@@ -43,6 +52,7 @@ export function convexTempOverride(): string | undefined {
   return undefined;
 }
 
+/** Builds the subprocess environment for running the Convex CLI against `target`. */
 export function convexProcessEnv(target: ConvexTarget): NodeJS.ProcessEnv {
   return target.kind === "local"
     ? {
@@ -60,6 +70,7 @@ async function stopConvexLeftovers(tempDir: string): Promise<void> {
   rmSync(tempDir, { recursive: true, force: true });
 }
 
+/** Runs the project's Convex CLI against `target` with `args` under an isolated temporary directory, cleaning up leftover processes and returning stdout. */
 export async function runConvex(
   target: ConvexTarget,
   args: readonly string[],
@@ -110,6 +121,7 @@ function readLocalBackendConfig(): LocalBackendConfig | undefined {
   return { ports: { cloud, site }, adminKey: parsed.adminKey };
 }
 
+/** Returns the loopback HTTP site URL from `.convex/local/default/config.json`, or `undefined` if the file is missing or its parsed shape is invalid. Malformed JSON propagates a parse error. */
 export function readLocalConvexSiteUrl(): string | undefined {
   const config = readLocalBackendConfig();
 
@@ -158,6 +170,7 @@ async function moveLocalBackendOffTakenPorts(): Promise<void> {
   console.log(`Port ${cloud} is taken by another checkout; moved this Convex backend to ${port}.`);
 }
 
+/** Move configured local backends off conflicting ports. Return `true` only after running setup for an unconfigured local target. */
 export async function ensureLocalDeployment(target: ConvexTarget): Promise<boolean> {
   if (target.kind !== "local") return false;
 
@@ -204,6 +217,7 @@ function isDotenvUnquoted(value: string): boolean {
   return !/^(['"`])[\s\S]*\1$/.test(value);
 }
 
+/** Updates Convex environment variables on `target` whose current values differ from `values`, returning the changed variable names. */
 export async function syncConvexEnv(
   target: ConvexTarget,
   values: Record<string, string>,

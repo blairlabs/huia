@@ -1,9 +1,15 @@
 import { z } from "zod";
 import type { RequiredToolAnnotations } from "@/features/mcp/mcp-tool-helpers";
 
+/**
+ * Validation message for optional text fields explaining that null clears the value and omission leaves it unchanged.
+ */
 export const EMPTY_STRING_CLEARS_MESSAGE =
   "Pass null to clear this field, or omit it to leave it unchanged";
 
+/**
+ * MCP annotations for tools that create a new record and cannot be retried idempotently.
+ */
 export const WRITE_CREATE_ANNOTATIONS: RequiredToolAnnotations = {
   readOnlyHint: false,
   destructiveHint: false,
@@ -11,6 +17,9 @@ export const WRITE_CREATE_ANNOTATIONS: RequiredToolAnnotations = {
   openWorldHint: false,
 };
 
+/**
+ * MCP annotations for idempotent updates to existing Huia records.
+ */
 export const WRITE_UPDATE_ANNOTATIONS: RequiredToolAnnotations = {
   readOnlyHint: false,
   destructiveHint: false,
@@ -18,6 +27,9 @@ export const WRITE_UPDATE_ANNOTATIONS: RequiredToolAnnotations = {
   openWorldHint: false,
 };
 
+/**
+ * MCP annotations for idempotent updates that also reach an external service.
+ */
 export const WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS: RequiredToolAnnotations = {
   readOnlyHint: false,
   destructiveHint: false,
@@ -25,6 +37,9 @@ export const WRITE_UPDATE_OPEN_WORLD_ANNOTATIONS: RequiredToolAnnotations = {
   openWorldHint: true,
 };
 
+/**
+ * MCP annotations for non-idempotent actions that reach an external service, such as sending email.
+ */
 export const WRITE_ACTION_OPEN_WORLD_ANNOTATIONS: RequiredToolAnnotations = {
   readOnlyHint: false,
   destructiveHint: false,
@@ -32,6 +47,9 @@ export const WRITE_ACTION_OPEN_WORLD_ANNOTATIONS: RequiredToolAnnotations = {
   openWorldHint: true,
 };
 
+/**
+ * MCP annotations for destructive deletes confined to Huia records.
+ */
 export const WRITE_DELETE_ANNOTATIONS: RequiredToolAnnotations = {
   readOnlyHint: false,
   destructiveHint: true,
@@ -39,6 +57,9 @@ export const WRITE_DELETE_ANNOTATIONS: RequiredToolAnnotations = {
   openWorldHint: false,
 };
 
+/**
+ * MCP annotations for destructive deletes that also affect an external service.
+ */
 export const WRITE_DELETE_OPEN_WORLD_ANNOTATIONS: RequiredToolAnnotations = {
   readOnlyHint: false,
   destructiveHint: true,
@@ -52,8 +73,14 @@ const importFailureOutputSchema = z.object({
   reason: z.string(),
 });
 
+/**
+ * Output schema exposing the number of emails queued by a write tool.
+ */
 export const emailsQueuedOutputSchema = z.object({ emailsQueued: z.number() });
 
+/**
+ * Build the `emailsQueued` output schema with a tool-specific description for the count.
+ */
 export function emailsQueuedOutputSchemaDescribed(description: string) {
   return z.object({ emailsQueued: z.number().describe(description) });
 }
@@ -75,6 +102,9 @@ const importUpdatedRegistrationRowOutputSchema = z.object({
   ticketId: z.string().nullable(),
 });
 
+/**
+ * Output schema for a Participant import reporting created and updated rows, failed rows, and emails queued.
+ */
 export const importRegistrationsResultOutputSchema = importResultOutputSchema.extend({
   created: z.array(importCreatedRegistrationRowOutputSchema),
   updated: z.array(importUpdatedRegistrationRowOutputSchema),
@@ -86,6 +116,9 @@ const importWaitlistRowOutputSchema = z.object({
   notificationStatus: z.enum(["idle", "queued"]),
 });
 
+/**
+ * Output schema for a Waitlist import reporting created rows, failed rows, and emails queued.
+ */
 export const importWaitlistResultOutputSchema = importResultOutputSchema.extend({
   created: z.array(importWaitlistRowOutputSchema),
 });

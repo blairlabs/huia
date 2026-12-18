@@ -1,20 +1,27 @@
+/** Row-level failure record from a CSV import batch, containing `rowNumber`, `email`, and failure `reason`. */
 export type CsvImportFailure = {
   rowNumber: number;
   email: string;
   reason: string;
 };
 
+/** Counters tracking total, processed, and successfully imported rows during a CSV import. */
 export type CsvImportProgress = {
   total: number;
   processed: number;
   imported: number;
 };
 
+/** Outcome of importing one CSV batch, reporting the `imported` count and row-level `failed` entries. */
 export type CsvImportBatchResult = {
   imported: number;
   failed: CsvImportFailure[];
 };
 
+/**
+ * Discriminated union representing the CSV import state machine across closed, parsing,
+ * unmapped/mapped preview, active importing, partial failure, and success states.
+ */
 export type CsvImportState<TCsv> =
   | { kind: "closed" }
   | { kind: "parsing"; request: number }
@@ -35,6 +42,7 @@ export type CsvImportState<TCsv> =
     }
   | { kind: "success"; progress: CsvImportProgress };
 
+/** Events dispatched to `csvImportReducer` to drive CSV parsing, column mapping, batched importing, and dialog open/close transitions. */
 export type CsvImportEvent<TCsv> =
   | { type: "opened" }
   | { type: "closed" }
@@ -48,6 +56,7 @@ export type CsvImportEvent<TCsv> =
   | { type: "import-partial" }
   | { type: "import-aborted"; imported: number };
 
+/** Derived UI view model produced by `csvImportView` from a `CsvImportState`. */
 export type CsvImportView<TCsv> = {
   open: boolean;
   csv: TCsv | null;
@@ -61,6 +70,7 @@ const EMPTY_PROGRESS: CsvImportProgress = { total: 0, processed: 0, imported: 0 
 
 const EMPTY_FAILURES: CsvImportFailure[] = [];
 
+/** Create the initial closed `CsvImportState`. */
 export function initialCsvImportState<TCsv>(): CsvImportState<TCsv> {
   return { kind: "closed" };
 }
@@ -109,6 +119,10 @@ function startImport<TCsv>(state: CsvImportState<TCsv>): CsvImportState<TCsv> {
   return state;
 }
 
+/**
+ * Pure state reducer for the CSV import workflow.
+ * Ignores stale parse completions whose `request` ID does not match the active request, and blocks closing or re-selecting files while importing.
+ */
 export function csvImportReducer<TCsv>(
   state: CsvImportState<TCsv>,
   event: CsvImportEvent<TCsv>,
@@ -189,6 +203,7 @@ export function csvImportReducer<TCsv>(
   }
 }
 
+/** Project a `CsvImportState` into the UI-facing `CsvImportView` flags, parsed CSV, progress, and failed rows. */
 export function csvImportView<TCsv>(state: CsvImportState<TCsv>): CsvImportView<TCsv> {
   return {
     open: state.kind !== "closed",

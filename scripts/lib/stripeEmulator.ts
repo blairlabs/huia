@@ -10,6 +10,7 @@ import { ROOT } from "./convex.ts";
 import type { DevService } from "./devServices.ts";
 import { loopbackUrl } from "./urls.ts";
 
+/** Dev service definition for the local Stripe emulator, injecting emulator keys and base URL into Convex. */
 export const stripeEmulatorService: DevService = {
   name: STRIPE_EMULATOR_SERVICE,
   preferredPort: 4200,

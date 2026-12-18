@@ -3,12 +3,16 @@ import { internal } from "@/convex/_generated/api";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { clientIpHeaderName } from "@/shared/auth";
 
+/** Base application URL used as origin and MCP resource base in OAuth test helpers. */
 export const APP_URL = "http://localhost:3000";
 
+/** Local Convex HTTP site URL used in MCP OAuth test environments. */
 export const CONVEX_SITE_URL = "http://127.0.0.1:3211";
 
+/** Shared signing and auth-proxy test secret for Better Auth and client IP headers. */
 export const SECRET = "test-secret-test-secret-test-secret-1";
 
+/** Default Admin credentials used when seeding and signing into MCP OAuth tests. */
 export const ADMIN = { email: "ada@example.com", password: "correct-horse-battery", name: "Ada" };
 
 const REDIRECT_URI = "http://127.0.0.1:43123/callback";
@@ -17,6 +21,7 @@ const CODE_VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 
 const CODE_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
+/** Dynamic OAuth client registration payload representing a public PKCE AI assistant client. */
 export const CLIENT_METADATA = {
   client_name: "Test assistant",
   redirect_uris: [REDIRECT_URI],
@@ -38,12 +43,14 @@ const accessTokenClaims = z.object({
   exp: z.number(),
 });
 
+/** Zod schema validating OAuth token endpoint responses containing access, refresh, and expiry fields. */
 export const tokenResponse = z.object({
   access_token: z.string(),
   refresh_token: z.string(),
   expires_in: z.number(),
 });
 
+/** Environment variable map stubbed during MCP OAuth test runs. */
 export const MCP_TEST_ENV = {
   APP_URL,
   CONVEX_CLOUD_URL: "http://127.0.0.1:3210",
@@ -59,10 +66,12 @@ function expectStatus(response: Response, status: number, step: string): void {
   }
 }
 
+/** Build the client-IP header, named with the auth proxy secret, for a test request. */
 export function fromClientIp(ip: string) {
   return { [clientIpHeaderName(SECRET)]: ip };
 }
 
+/** Sign in via email and password and return the session cookie pair, throwing if none is set. */
 export async function signIn(
   t: TestConvexApp,
   person: { email: string; password: string } = ADMIN,
@@ -83,12 +92,14 @@ export async function signIn(
   return cookie;
 }
 
+/** Seed the default test Admin account and return its signed-in session cookie pair. */
 export async function signInAdmin(t: TestConvexApp): Promise<string> {
   await t.action(internal.setup.createAdmin, ADMIN);
 
   return await signIn(t);
 }
 
+/** Dynamically register the test AI assistant OAuth client and return its `client_id`. */
 export async function registerClient(t: TestConvexApp): Promise<string> {
   const response = await t.fetch("/api/auth/oauth2/register", {
     method: "POST",
@@ -101,6 +112,7 @@ export async function registerClient(t: TestConvexApp): Promise<string> {
   return z.object({ client_id: z.string() }).parse(await response.json()).client_id;
 }
 
+/** Build OAuth authorization query parameters with S256 PKCE targeting the MCP resource. */
 export function authorizeQuery(clientId: string, scope: string): URLSearchParams {
   return new URLSearchParams({
     response_type: "code",
@@ -114,6 +126,7 @@ export function authorizeQuery(clientId: string, scope: string): URLSearchParams
   });
 }
 
+/** Start an OAuth authorize request and return the raw query string from the `/consent` redirect. */
 export async function consentQuery(
   t: TestConvexApp,
   cookie: string,
@@ -133,6 +146,7 @@ export async function consentQuery(
   return consentUrl.search.slice(1);
 }
 
+/** Re-authorize an already-consented client with full MCP scopes and return the callback authorization code. */
 export async function reauthorizationCode(
   t: TestConvexApp,
   cookie: string,
@@ -149,6 +163,7 @@ export async function reauthorizationCode(
   return callback.searchParams.get("code") ?? "";
 }
 
+/** Submit an accept or deny decision to the OAuth consent endpoint with the user's session cookie. */
 export async function answerConsent(
   t: TestConvexApp,
   cookie: string,
@@ -162,6 +177,7 @@ export async function answerConsent(
   });
 }
 
+/** Drive the authorize and consent approval flow for a client and return the issued authorization code. */
 export async function authorizationCode(
   t: TestConvexApp,
   cookie: string,
@@ -180,6 +196,7 @@ export async function authorizationCode(
   return callback.searchParams.get("code") ?? "";
 }
 
+/** Serialize the `authorization_code` token request body with the test PKCE verifier and MCP resource. */
 export function codeExchangeBody(clientId: string, code: string): string {
   return new URLSearchParams({
     grant_type: "authorization_code",
@@ -191,6 +208,7 @@ export function codeExchangeBody(clientId: string, code: string): string {
   }).toString();
 }
 
+/** Exchange an authorization code at the OAuth token endpoint and return parsed tokens. */
 export async function exchangeCode(t: TestConvexApp, clientId: string, code: string) {
   const response = await t.fetch("/api/auth/oauth2/token", {
     method: "POST",
@@ -203,6 +221,7 @@ export async function exchangeCode(t: TestConvexApp, clientId: string, code: str
   return tokenResponse.parse(await response.json());
 }
 
+/** Post a `refresh_token` grant request for the MCP resource and return the raw HTTP response. */
 export async function refreshTokens(
   t: TestConvexApp,
   clientId: string,
@@ -220,18 +239,21 @@ export async function refreshTokens(
   });
 }
 
+/** Decode and validate the JWT payload claims from an OAuth access token. */
 export function claimsOf(token: string): z.infer<typeof accessTokenClaims> {
   const payload = token.split(".")[1] ?? "";
 
   return accessTokenClaims.parse(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
 }
 
+/** Return a Convex test client authenticated with the identity claims from an MCP access token. */
 export function callerFor(t: TestConvexApp, accessToken: string) {
   const { iss, sub, scope, client_id, huia_issued_at } = claimsOf(accessToken);
 
   return t.withIdentity({ issuer: iss, subject: sub, scope, client_id, huia_issued_at });
 }
 
+/** End-to-end test helper that signs in an Admin, registers and authorizes an AI assistant, and returns its authenticated caller. */
 export async function connectAssistant(t: TestConvexApp, scope = "read manage offline_access") {
   const cookie = await signInAdmin(t);
   const clientId = await registerClient(t);

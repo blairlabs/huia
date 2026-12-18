@@ -58,6 +58,7 @@ function fieldHasStoredAnswers(field: Doc<"participantFields">): boolean {
 
 const PENDING_CHECKOUT_SCAN_LIMIT = 100;
 
+/** Builds a predicate reporting whether a Participant Field must keep its type locked because it has stored answers, pending Checkout answers, or a saturated pending-checkout scan. */
 export async function fieldAnswerLock(ctx: QueryCtx, eventId: Id<"events">) {
   const pending = await ctx.db
     .query("checkoutSessions")
@@ -128,6 +129,7 @@ function nextFallbackKey(fallback: string, increment: number) {
   return `${match[1]}-${Number(match[2]) + increment}`;
 }
 
+/** Lists all Participant Fields for an Event annotated with `hasAnswers`, or returns an empty array if the Event is inaccessible. */
 export const listForEvent = memberQuery({
   permission: "participants:read",
   args: { eventId: v.id("events") },
@@ -144,6 +146,7 @@ export const listForEvent = memberQuery({
 
 const PAGE_OFFSET_CURSOR = /^\d+$/;
 
+/** Returns an offset-paginated page of Participant Fields for an Event, optionally excluding archived fields and annotating each with `hasAnswers`. */
 export const listPage = memberQuery({
   permission: "participants:read",
   args: {
@@ -179,6 +182,7 @@ export const listPage = memberQuery({
   },
 });
 
+/** Lists Participant Fields to display as Participant table columns: active fields plus archived fields that have stored Registration answers. */
 export const listForParticipantTable = memberQuery({
   permission: "participants:read",
   args: { eventId: v.id("events") },
@@ -193,6 +197,7 @@ export const listForParticipantTable = memberQuery({
   },
 });
 
+/** Creates a new Participant Field on an editable Event with a unique template variable key, enforcing active and total field limits. */
 export const create = zMemberMutation({
   permission: "participants:manage",
   audit: { action: "Created participant field", table: "participantFields" },
@@ -223,6 +228,7 @@ export const create = zMemberMutation({
   },
 });
 
+/** Updates a Participant Field on an editable Event, locking type changes once answers exist, merging select options with optimistic revision checks, and scheduling answer relabelling when option labels change. */
 export const update = zMemberMutation({
   permission: "participants:manage",
   audit: { action: "Edited participant field", table: "participantFields" },
@@ -357,6 +363,7 @@ const RELABEL_BATCH = 100;
 const RELABEL_RETRY_MS = 5_000;
 const RELABEL_MAX_ATTEMPTS = 5;
 
+/** Internal paginated mutation that updates stored select-option labels and search indexes on existing Registrations after a Participant Field option is renamed, retrying failed batches. */
 export const relabelAnswers = internalMutation({
   args: {
     fieldId: v.id("participantFields"),
@@ -454,6 +461,7 @@ async function requireEditableField(
   return field;
 }
 
+/** Archives a Participant Field on an editable Event so it is hidden from new Registrations while preserving existing answers. */
 export const archive = memberMutation({
   permission: "participants:manage",
   audit: { action: "Archived participant field", table: "participantFields" },
@@ -465,6 +473,7 @@ export const archive = memberMutation({
   },
 });
 
+/** Restores an archived Participant Field on an editable Event while enforcing the active Participant Field limit. */
 export const restore = memberMutation({
   permission: "participants:manage",
   audit: { action: "Restored participant field", table: "participantFields" },
@@ -480,6 +489,7 @@ export const restore = memberMutation({
   },
 });
 
+/** Reorders active Participant Fields on an editable Event to match `fieldIds`, placing archived fields afterwards. */
 export const reorder = memberMutation({
   permission: "participants:manage",
   audit: { action: "Reordered participant fields", table: "participantFields" },

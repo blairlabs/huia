@@ -61,6 +61,7 @@ function OrgSettingsPage({
   );
 }
 
+/** Organisation settings for name, public description, time zone, and country; fields are editable only for Admins. */
 export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
   const update = useMutation(api.organizations.updateBranding);
   const updateTimeZone = useMutation(api.organizations.updateTimeZone);
@@ -150,6 +151,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
   );
 }
 
+/** Organisation branding settings for icon, logo, and accent colour with a live preview, editable only for Admins. */
 export function OrgBrandingSettings({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
   const update = useMutation(api.organizations.updateBranding);
 
@@ -240,6 +242,7 @@ function OrgLinkRows({
   );
 }
 
+/** Organisation settings for public Organisation links and the three policy URL fields, editable only for Admins. */
 export function OrgLinkSettings({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
   return (
     <OrgSettingsPage

@@ -399,6 +399,10 @@ function isConstAssertion(node) {
   );
 }
 
+function isDocComment(comment) {
+  return comment.type === "Block" && comment.value.startsWith("*");
+}
+
 function commentText(comment) {
   if (comment.type === "Line") return comment.value;
 
@@ -406,14 +410,14 @@ function commentText(comment) {
 }
 
 const NO_COMMENTS_MESSAGE =
-  "Delete this comment. Comments are banned: keep only an upstream URL, a licence header, a tool directive, or a SAFETY justification for a type assertion.";
+  "Delete this comment or make it a /** JSDoc */ block. Other comments are banned: keep only an upstream URL, a licence header, a tool directive, or a SAFETY justification for a type assertion.";
 
 const noComments = {
   meta: {
     type: "suggestion",
     docs: {
       description:
-        "Ban comments except upstream URLs, licence headers, tool directives, and SAFETY justifications.",
+        "Ban comments except JSDoc blocks, upstream URLs, licence headers, tool directives, and SAFETY justifications.",
     },
   },
   create(context) {
@@ -488,6 +492,7 @@ const noComments = {
           const text = commentText(comment);
 
           const allowed =
+            isDocComment(comment) ||
             ALLOWED_COMMENT.some((pattern) => pattern.test(text)) ||
             isUpstreamUrlComment(text) ||
             (SAFETY_COMMENT.test(text) && allowsSafety(comment));
@@ -516,7 +521,7 @@ const noComments = {
   },
 };
 
-const ROUTE_MAX_LINES = 120;
+const ROUTE_MAX_LINES = 160;
 
 function lineCount(text) {
   const lines = text.split(/\r\n|[\r\n\u2028\u2029]/u);
@@ -531,7 +536,7 @@ const routeMaxLines = {
     type: "suggestion",
     docs: {
       description:
-        "A route file holds createFileRoute and its config, not a page body, so it stays at or under 120 lines.",
+        "A route file holds createFileRoute and its config, not a page body, so it stays at or under 160 lines.",
     },
   },
   create(context) {
@@ -1129,6 +1134,7 @@ const designTokenColors = {
   },
 };
 
+/** Oxlint plugin enforcing Huia architectural purity, UI primitive, and anti-comment conventions. */
 export default {
   meta: { name: "huia" },
   rules: {

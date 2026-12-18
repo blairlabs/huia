@@ -30,6 +30,7 @@ type EventFeedJsonItem = Pick<
   | "excerpt"
 >;
 
+/** Minimal Organisation and Event fields needed to build the JSON Event feed. */
 export type EventFeedJsonInput = {
   readonly org: Pick<EventFeed["org"], "timeZone">;
   readonly events: readonly EventFeedJsonItem[];
@@ -81,6 +82,7 @@ function eventFeedJsonEvent(
   };
 }
 
+/** Builds the public JSON feed from the given snapshot, omitting Draft Events and resolving each Event's availability for website buttons. */
 export function eventFeedJson(appUrl: string, feed: EventFeedJsonInput): EventFeedJson {
   return {
     events: feed.events.flatMap((event) => {

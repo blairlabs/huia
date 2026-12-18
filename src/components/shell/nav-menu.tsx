@@ -82,6 +82,7 @@ function NavItemWithSubitems({
   );
 }
 
+/** Renders sidebar navigation links and collapsible sub-item groups, closing the mobile sidebar on a plain left-click of a top-level link. */
 export function NavMenu({ items }: { items: NavItem[] }) {
   const pathname = useDashboardPathname().replace(/\/$/, "");
   const { isMobile, setOpenMobile } = useSidebar();

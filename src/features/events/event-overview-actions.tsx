@@ -73,6 +73,7 @@ function EventActionsMenu({ event }: { event: EventDoc }) {
   );
 }
 
+/** Event overview actions: View for public Events, plus manage-only preview, status, duplicate, and publish controls; renders nothing for a non-public Event without manage access. */
 export function EventOverviewActions({
   event,
   publicUrl,

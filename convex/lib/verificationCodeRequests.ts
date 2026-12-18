@@ -20,6 +20,7 @@ function refused(message: string, status = 400): Response {
   return Response.json({ message }, { status });
 }
 
+/** Handle a proxied Public page Verification code HTTP request, requiring the trusted client IP header and valid payload, issuing the code, and mapping `ConvexError` messages to HTTP 400 responses. */
 export async function handleVerificationCodeRequest(
   ctx: ActionCtx,
   request: Request,

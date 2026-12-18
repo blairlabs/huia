@@ -15,6 +15,7 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
+/** Overflow menu action descriptor rendered inside `DataTableToolbar`'s more-actions menu. */
 export type DataTableAction = {
   label: string;
   icon: LucideIcon;
@@ -22,6 +23,7 @@ export type DataTableAction = {
   onSelect: () => void;
 };
 
+/** Configuration for `DataTableToolbar` search input, filter controls, primary action, CSV export, overflow actions, and column visibility toggle. */
 export type DataTableToolbarOptions = {
   search?: {
     label: string;
@@ -37,6 +39,7 @@ export type DataTableToolbarOptions = {
   showColumns?: boolean;
 };
 
+/** Toolbar header for a data table inside a `disabled`-controlled fieldset, laying out search, filters, primary/export buttons, and overflow menu. */
 export function DataTableToolbar<TData extends RowData>({
   table,
   options: { search, filters, primary, exportAction, moreActions, moreTriggerRef, showColumns },

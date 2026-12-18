@@ -4,12 +4,14 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 
+/** Standard first-page pagination arguments for dashboard table queries. */
 export const FIRST_TABLE_PAGE = { cursor: null, numItems: TABLE_PAGE_SIZE };
 const INITIAL_TABLE_GC_TIME = 60_000;
 const DEFAULT_PARTICIPANTS = { sort: "registered", order: "desc" } as const;
 const DEFAULT_PAYMENTS = { order: "desc" } as const;
 const DEFAULT_WAITLIST = { sort: "joined", order: "desc" } as const;
 
+/** Unfiltered default audit log query criteria. */
 export const DEFAULT_AUDIT_LOG_FILTERS: FunctionArgs<typeof api.auditLog.listPage>["filters"] = {
   actor: undefined,
   action: undefined,
@@ -20,6 +22,7 @@ export const DEFAULT_AUDIT_LOG_FILTERS: FunctionArgs<typeof api.auditLog.listPag
   order: "desc",
 };
 
+/** Builds query options for a paginated Participants list, defaulting to newest Registrations; only the default unfiltered first page is retained for dashboard reuse. */
 export function participantsListQuery(
   eventId: Id<"events">,
   paginationOpts: PaginationOptions,
@@ -53,6 +56,7 @@ export function participantsListQuery(
   };
 }
 
+/** Builds query options for a paginated Payments list, defaulting to newest first; only the unfiltered, newest-first first page is retained for dashboard reuse. */
 export function paymentsListQuery(
   eventId: Id<"events">,
   paginationOpts: PaginationOptions,
@@ -71,6 +75,7 @@ export function paymentsListQuery(
   };
 }
 
+/** Builds query options for a paginated Waitlist list, defaulting to most recently joined first; only the default first page is retained for dashboard reuse. */
 export function waitlistListQuery(
   eventId: Id<"events">,
   paginationOpts: PaginationOptions,
@@ -90,6 +95,7 @@ export function waitlistListQuery(
   };
 }
 
+/** Builds query options for a paginated audit log; only the unfiltered, newest-first first page is retained for dashboard reuse. */
 export function auditLogListQuery(
   filters: FunctionArgs<typeof api.auditLog.listPage>["filters"],
   paginationOpts: PaginationOptions,

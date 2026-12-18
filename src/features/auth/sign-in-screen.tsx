@@ -31,6 +31,10 @@ function signInErrorMessage(code: string | undefined, status: number | undefined
   return (code ? SIGN_IN_ERRORS.get(code) : undefined) ?? "Could not sign you in. Try again.";
 }
 
+/**
+ * Sign-in screen offering configured OIDC alongside email and password; when continuing an AI
+ * assistant authorization it stays on screen after sign-in instead of redirecting to the dashboard.
+ */
 export function SignInScreen({
   redirectError,
   continuesAuthorization,

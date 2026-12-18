@@ -2,6 +2,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { getOrganization } from "@/convex/lib/auth";
 
+/** Reference to a pending-upload tracking row that can be excluded when checking storage usage. */
 export type PendingUploadRow =
   | { table: "orgBrandingUploads"; id: Id<"orgBrandingUploads"> }
   | { table: "userAvatarUploads"; id: Id<"userAvatarUploads"> }
@@ -9,6 +10,7 @@ export type PendingUploadRow =
 
 type PendingUploadTable = PendingUploadRow["table"] | "eventImageUploads";
 
+/** Caller-owned pending upload or user avatar excluded from `isStorageInUse` self-collision checks. */
 export type StorageReferenceExclusion =
   | { kind: "pendingUpload"; upload: PendingUploadRow }
   | { kind: "userAvatar"; userId: Id<"users"> };
@@ -133,6 +135,7 @@ const PENDING_UPLOAD_TABLES: readonly PendingUploadTable[] = [
   "badgeSponsorLogoUploads",
 ];
 
+/** Idempotently record that a stored Sponsor logo is claimed by a Badge Template so cleanup preserves it. */
 export async function claimSponsorLogoStorage(
   ctx: MutationCtx,
   {
@@ -166,6 +169,7 @@ export async function claimSponsorLogoStorage(
   });
 }
 
+/** Report whether a storage object is referenced by any committed Event, user, Organisation, Sponsor, or pending upload row other than `exclusion`. */
 export async function isStorageInUse(
   ctx: MutationCtx,
   storageId: Id<"_storage">,

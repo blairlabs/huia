@@ -38,6 +38,10 @@ type FormDialogProps<TFormData> = {
   children: ReactNode;
 };
 
+/**
+ * Modal dialog wrapping a TanStack Form that resets to `defaultValues` (or `getDefaultValues`) when opened,
+ * enforces optional `requireDirty`/`requireNonEmpty` submit guards, closes on successful `onSubmit`, and shows `toastError` on failure.
+ */
 export function FormDialog<TFormData>({
   open,
   onOpenChange,

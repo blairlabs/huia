@@ -66,6 +66,7 @@ function assertValidityWindow(validFrom?: number, validUntil?: number): void {
   if (issue) throw validationError([issue.path], issue.message);
 }
 
+/** Looks up a Discount Code on an Event after trimming and uppercasing `codeString`, or returns `null` if absent. */
 export async function findDiscountCode(
   ctx: MutationCtx,
   eventId: Id<"events">,
@@ -79,6 +80,7 @@ export async function findDiscountCode(
     .unique();
 }
 
+/** Resolves a redeemable Discount Code and computed final ticket price in cents for an Event, crediting matching `releasableHolds` or returning `null` if unusable. */
 export async function resolveDiscount(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -99,6 +101,7 @@ export async function resolveDiscount(
   };
 }
 
+/** Increments `usedCount` for a Discount Code, throwing a `ConvexError` when exhausted, and triggers a depletion Notification once `maxUses` is reached. */
 export async function reserveDiscountUse(
   ctx: MutationCtx,
   codeDoc: Doc<"discountCodes">,
@@ -121,6 +124,7 @@ export async function reserveDiscountUse(
   }
 }
 
+/** Returns whether the Discount Code exists and has reached its `maxUses` cap; returns `false` if deleted. */
 export async function isDiscountCodeExhaustedById(
   ctx: QueryCtx,
   discountCodeId: Id<"discountCodes">,
@@ -130,6 +134,7 @@ export async function isDiscountCodeExhaustedById(
   return codeDoc !== null && isDiscountCodeExhausted(codeDoc);
 }
 
+/** Loads a Discount Code by ID and reserves one use via `reserveDiscountUse`, or no-ops if missing. */
 export async function reserveDiscountUseById(
   ctx: MutationCtx,
   discountCodeId: Id<"discountCodes">,
@@ -140,6 +145,7 @@ export async function reserveDiscountUseById(
   await reserveDiscountUse(ctx, codeDoc);
 }
 
+/** Decrements `usedCount` by one for a Discount Code when its document exists and `usedCount` is positive. */
 export async function releaseDiscountUseById(
   ctx: MutationCtx,
   discountCodeId: Id<"discountCodes">,
@@ -153,6 +159,7 @@ export async function releaseDiscountUseById(
   });
 }
 
+/** Lists Discount Codes for an Event in descending creation order, capped at the shared list read limit. */
 export const listForEvent = memberQuery({
   permission: "discounts:manage",
   args: { eventId: v.id("events") },
@@ -169,6 +176,7 @@ export const listForEvent = memberQuery({
   },
 });
 
+/** Paginates Discount Codes for an Event in the requested sort order. */
 export const listPage = memberQuery({
   permission: "discounts:manage",
   args: {
@@ -192,6 +200,7 @@ export const listPage = memberQuery({
   },
 });
 
+/** Creates a Discount Code for an editable Event after validating its value, validity window, and per-Event code uniqueness. */
 export const create = zMemberMutation({
   permission: "discounts:manage",
   audit: { action: "Created discount code", table: "discountCodes" },
@@ -224,6 +233,7 @@ export const create = zMemberMutation({
   },
 });
 
+/** Updates a Discount Code on an editable Event, validates value, window, and code uniqueness, and schedules an update Notification. */
 export const update = zMemberMutation({
   permission: "discounts:manage",
   audit: { action: "Edited discount code", table: "discountCodes" },
@@ -288,6 +298,7 @@ export const update = zMemberMutation({
   },
 });
 
+/** Deletes a Discount Code from an editable Event. */
 export const remove = memberMutation({
   permission: "discounts:manage",
   audit: { action: "Removed discount code", table: "discountCodes" },
@@ -331,6 +342,7 @@ async function requireEditableDiscountCodes(
   return codes;
 }
 
+/** Deletes up to 100 Discount Codes belonging to the same editable Event. */
 export const removeMany = bulkMemberMutation({
   permission: "discounts:manage",
   audit: { action: "Removed discount codes", table: "discountCodes" },
@@ -342,6 +354,7 @@ export const removeMany = bulkMemberMutation({
   },
 });
 
+/** Enables or disables up to 100 Discount Codes on the same editable Event and schedules an update Notification. */
 export const setActiveMany = bulkMemberMutation({
   permission: "discounts:manage",
   audit: {
@@ -376,6 +389,7 @@ export const setActiveMany = bulkMemberMutation({
   },
 });
 
+/** Sets the `active` state of a Discount Code on an editable Event and schedules an update Notification. */
 export const toggleActive = memberMutation({
   permission: "discounts:manage",
   audit: { action: "Changed discount code availability", table: "discountCodes" },

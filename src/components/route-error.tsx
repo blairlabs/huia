@@ -7,6 +7,7 @@ import { getUserErrorMessage, isUserFacingConvexError } from "@/lib/errors";
 const UNEXPECTED_ERROR_MESSAGE =
   "An unexpected error stopped this page from loading. Try again, or go back to your dashboard.";
 
+/** Full-height route error boundary screen displaying expected Convex errors or a fallback message, with retry and dashboard navigation actions. */
 export function RouteErrorScreen({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   const isExpected = isUserFacingConvexError(error);

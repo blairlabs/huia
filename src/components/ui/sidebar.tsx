@@ -52,6 +52,7 @@ const sidebarMenuButtonVariants = cva(
   },
 );
 
+/** State and toggle controls exposed by `SidebarProvider` and `useSidebar`. */
 export type SidebarContextProps = {
   state: "expanded" | "collapsed";
   open: boolean;
@@ -62,9 +63,16 @@ export type SidebarContextProps = {
   toggleSidebar: () => void;
 };
 
+/** React context holding the active sidebar state, or `null` outside a `SidebarProvider`. */
 export const SidebarContext: React.Context<SidebarContextProps | null> =
   React.createContext<SidebarContextProps | null>(null);
 
+/**
+ * Read the nearest sidebar state and toggle controls.
+ *
+ * @returns The current sidebar context value.
+ * @throws When called outside a `SidebarProvider`.
+ */
 export function useSidebar(): SidebarContextProps {
   const context = React.useContext(SidebarContext);
 
@@ -75,6 +83,12 @@ export function useSidebar(): SidebarContextProps {
   return context;
 }
 
+/**
+ * Provides expanded/collapsed sidebar state, responsive mobile sheet state, and CSS width variables.
+ *
+ * Supports controlled (`open` and `onOpenChange`) or uncontrolled (`defaultOpen`, default `true`) mode,
+ * persists desktop state to the `sidebar_state` cookie, and binds `Cmd/Ctrl+B` to toggle.
+ */
 export function SidebarProvider({
   defaultOpen = true,
   open: openProp,
@@ -164,6 +178,13 @@ export function SidebarProvider({
   );
 }
 
+/**
+ * Responsive navigation sidebar container.
+ *
+ * Renders as a slide-over `Sheet` on mobile viewports, a fixed collapsible panel on desktop
+ * (`side="left"`, `variant="sidebar"`, `collapsible="offcanvas"` by default), or a static column
+ * when `collapsible="none"`.
+ */
 export function Sidebar({
   side = "left",
   variant = "sidebar",
@@ -260,6 +281,7 @@ export function Sidebar({
   );
 }
 
+/** Icon button that toggles the sidebar open or collapsed state. */
 export function SidebarTrigger({
   className,
   onClick,
@@ -286,6 +308,7 @@ export function SidebarTrigger({
   );
 }
 
+/** Interactive edge rail along the sidebar border that toggles its collapsed state on click. */
 export function SidebarRail({
   className,
   ...props
@@ -315,6 +338,7 @@ export function SidebarRail({
   );
 }
 
+/** Primary `<main>` content container paired with a `Sidebar`, adapting layout for `"inset"` variants. */
 export function SidebarInset({
   className,
   ...props
@@ -332,6 +356,7 @@ export function SidebarInset({
   );
 }
 
+/** Sticky top section inside a `Sidebar` for branding or primary selectors. */
 export function SidebarHeader({
   className,
   ...props
@@ -346,6 +371,7 @@ export function SidebarHeader({
   );
 }
 
+/** Bottom section inside a `Sidebar` for secondary links or user controls. */
 export function SidebarFooter({
   className,
   ...props
@@ -360,6 +386,7 @@ export function SidebarFooter({
   );
 }
 
+/** Horizontal divider styled with the sidebar border token. */
 export function SidebarSeparator({
   className,
   ...props
@@ -374,6 +401,7 @@ export function SidebarSeparator({
   );
 }
 
+/** Scrollable middle region of a `Sidebar` containing navigation groups. */
 export function SidebarContent({
   className,
   ...props
@@ -393,6 +421,7 @@ export function SidebarContent({
   );
 }
 
+/** Padded section wrapper for a group of related sidebar items. */
 export function SidebarGroup({
   className,
   ...props
@@ -407,6 +436,7 @@ export function SidebarGroup({
   );
 }
 
+/** Section heading for a `SidebarGroup`, hidden when collapsed to icon mode. */
 export function SidebarGroupLabel({
   className,
   render,
@@ -429,6 +459,7 @@ export function SidebarGroupLabel({
   });
 }
 
+/** Top-right icon button inside a `SidebarGroup`, hidden when collapsed to icon mode. */
 export function SidebarGroupAction({
   className,
   render,
@@ -452,6 +483,7 @@ export function SidebarGroupAction({
   });
 }
 
+/** Body container inside a `SidebarGroup` holding menu lists or controls. */
 export function SidebarGroupContent({
   className,
   ...props
@@ -466,6 +498,7 @@ export function SidebarGroupContent({
   );
 }
 
+/** Unordered list container for top-level sidebar navigation items. */
 export function SidebarMenu({
   className,
   ...props
@@ -480,6 +513,7 @@ export function SidebarMenu({
   );
 }
 
+/** List item wrapper for a sidebar menu button and its optional action or badge. */
 export function SidebarMenuItem({
   className,
   ...props
@@ -494,6 +528,7 @@ export function SidebarMenuItem({
   );
 }
 
+/** Interactive menu button supporting `isActive` state, `"default"`/`"outline"` variants, and `"sm"`/`"default"`/`"lg"` sizes. */
 export function SidebarMenuButton({
   isActive = false,
   variant = "default",
@@ -521,6 +556,7 @@ export function SidebarMenuButton({
   });
 }
 
+/** Secondary action button positioned at the trailing edge of a `SidebarMenuItem`, hidden until hover or focus when `showOnHover` is true. */
 export function SidebarMenuAction({
   className,
   showOnHover = false,
@@ -552,6 +588,7 @@ export function SidebarMenuAction({
   });
 }
 
+/** Non-interactive tabular count or status badge aligned to the trailing edge of a `SidebarMenuItem`. */
 export function SidebarMenuBadge({
   className,
   ...props
@@ -574,6 +611,7 @@ export function SidebarMenuBadge({
   );
 }
 
+/** Indented nested `<ul>` list for submenu items, hidden when collapsed to icon mode. */
 export function SidebarMenuSub({
   className,
   ...props
@@ -592,6 +630,7 @@ export function SidebarMenuSub({
   );
 }
 
+/** List item wrapper for a nested entry inside `SidebarMenuSub`. */
 export function SidebarMenuSubItem({
   className,
   ...props
@@ -606,6 +645,7 @@ export function SidebarMenuSubItem({
   );
 }
 
+/** Interactive submenu link defaulting to an `<a>` element with `"sm"` or `"md"` (default) sizing and `isActive` styling. */
 export function SidebarMenuSubButton({
   size = "md",
   isActive = false,

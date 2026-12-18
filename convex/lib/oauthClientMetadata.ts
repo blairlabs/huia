@@ -4,8 +4,10 @@ import { v, type Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { DataModel } from "@/convex/_generated/dataModel";
 
+/** Maximum response body size in bytes allowed when fetching an OAuth client metadata document. */
 export const CLIENT_METADATA_MAX_BYTES = 64 * 1024;
 
+/** Request timeout in milliseconds for fetching an OAuth client metadata document. */
 export const CLIENT_METADATA_TIMEOUT_MS = 5000;
 
 const headerList = v.array(v.object({ name: v.string(), value: v.string() }));
@@ -16,8 +18,10 @@ const clientMetadataRequest = v.object({
   headers: headerList,
 });
 
+/** Convex argument validator fields for a client metadata HTTP fetch request (`GET` or `HEAD`). */
 export const clientMetadataRequestFields = clientMetadataRequest.fields;
 
+/** Convex validator for a serialisable client metadata fetch response or error result. */
 export const clientMetadataResult = v.union(
   v.object({
     kind: v.literal("response"),
@@ -34,8 +38,10 @@ export const clientMetadataResult = v.union(
 
 type ClientMetadataRequest = Infer<typeof clientMetadataRequest>;
 
+/** Serialisable response or error returned by a `ClientMetadataTransport`. */
 export type ClientMetadataResult = Infer<typeof clientMetadataResult>;
 
+/** Transport function that executes a `GET` or `HEAD` metadata request and returns a `ClientMetadataResult`. */
 export type ClientMetadataTransport = (
   request: ClientMetadataRequest,
 ) => Promise<ClientMetadataResult>;
@@ -72,6 +78,7 @@ function untilAborted<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+/** Adapt a `ClientMetadataTransport` into a standard `ClientMetadataResourceFetch` supporting `GET`, `HEAD`, and `AbortSignal` cancellation. */
 export function createClientMetadataFetch(
   transport: ClientMetadataTransport,
 ): ClientMetadataResourceFetch {
@@ -96,6 +103,7 @@ export function createClientMetadataFetch(
   };
 }
 
+/** Create a `ClientMetadataTransport` that delegates fetches to the Node `fetchResource` internal action, returning an error result outside action contexts. */
 export function actionClientMetadataTransport(ctx: GenericCtx<DataModel>): ClientMetadataTransport {
   return async (request) => {
     if (!("runAction" in ctx)) {

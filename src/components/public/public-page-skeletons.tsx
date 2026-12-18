@@ -50,6 +50,7 @@ function CenteredCardSkeleton({
   );
 }
 
+/** Delayed-reveal skeleton placeholder for confirmation and checkout success cards. */
 export function SuccessSkeleton() {
   return (
     <CenteredCardSkeleton contentClassName="py-10" actions={null}>
@@ -62,6 +63,7 @@ export function SuccessSkeleton() {
   );
 }
 
+/** Delayed-reveal skeleton placeholder for a Ticket page, including the light-themed QR card and action row. */
 export function TicketSkeleton() {
   return (
     <CenteredCardSkeleton

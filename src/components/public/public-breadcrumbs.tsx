@@ -33,6 +33,7 @@ function EventCrumb({ event, current }: { event: PublicBreadcrumbEvent; current:
   );
 }
 
+/** Breadcrumb trail linking the Organisation home page, the Event (rendered as the current page when `page` is omitted, or a link when `event.slug` is non-null), and an optional subpage title. */
 export function PublicBreadcrumb({
   org,
   event,

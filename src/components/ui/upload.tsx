@@ -9,6 +9,7 @@ import type { VariantProps } from "class-variance-authority";
 
 type UploadVariant = NonNullable<VariantProps<typeof buttonVariants>["variant"]>;
 
+/** Metadata for an already-stored image shown in `UploadDropzone` when no new file is selected. */
 export type CurrentPreview = {
   url: string;
   alt: string;
@@ -313,12 +314,14 @@ function resetFileInput(inputRef: FileInputRef) {
   if (inputRef.current) inputRef.current.value = "";
 }
 
+/** State machine union for file upload widgets: `"idle"`, `"selected"`, `"uploading"`, or `"error"`. */
 export type UploadWidgetState =
   | { kind: "idle" }
   | { kind: "selected"; files: File[] }
   | { kind: "uploading"; files: File[] }
   | { kind: "error"; errors: string[] };
 
+/** Events dispatched to `uploadWidgetReducer` during file selection, upload settlement, and reset. */
 export type UploadWidgetEvent =
   | { type: "files-selected"; files: File[]; errors: string[] }
   | { type: "upload-started" }
@@ -326,6 +329,7 @@ export type UploadWidgetEvent =
   | { type: "upload-failed"; message: string }
   | { type: "reset-requested" };
 
+/** UI-ready projection of `UploadWidgetState` exposing `selectedFiles`, `uploading`, and `errors`. */
 export type UploadWidgetView = {
   selectedFiles: File[];
   uploading: boolean;
@@ -336,10 +340,12 @@ const EMPTY_FILES: File[] = [];
 
 const EMPTY_ERRORS: string[] = [];
 
+/** Returns the initial `"idle"` state for `uploadWidgetReducer`. */
 export function initialUploadWidgetState(): UploadWidgetState {
   return { kind: "idle" };
 }
 
+/** Pure state transition function for file upload widgets; ignores start/finish events outside their expected states. */
 export function uploadWidgetReducer(
   state: UploadWidgetState,
   event: UploadWidgetEvent,
@@ -364,6 +370,7 @@ export function uploadWidgetReducer(
   }
 }
 
+/** Derives `selectedFiles`, `uploading`, and `errors` from an `UploadWidgetState` without exposing internal state variants. */
 export function uploadWidgetView(state: UploadWidgetState): UploadWidgetView {
   switch (state.kind) {
     case "selected":
@@ -426,6 +433,7 @@ function useUploadState({
   return { ...view, handleFiles, resetSelection };
 }
 
+/** Compact file-picker button that validates selections against `accept`, `maxBytes`, and `multiple` before calling `onUpload`. */
 export function UploadButton({
   accept,
   maxBytes,
@@ -498,6 +506,7 @@ export function UploadButton({
   );
 }
 
+/** Drag-and-drop and click-to-browse upload area with optional `currentPreview`, file previews, and `onRemove` action. */
 export function UploadDropzone({
   accept,
   maxBytes,

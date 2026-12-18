@@ -8,6 +8,7 @@ const TOTP_MODULO = 10 ** TOTP_DIGITS;
 const TOTP_TOLERANCE_STEPS = 1;
 const SHA1_LAST_BYTE = 19;
 
+/** Return the Unix epoch timestamp in milliseconds when the current Rolling QR code TOTP window ends. */
 export function totpExpiresAt(now: number): number {
   return (Math.floor(now / TOTP_STEP_MS) + 1) * TOTP_STEP_MS;
 }
@@ -38,10 +39,12 @@ async function hotp(secret: string, counter: number): Promise<string> {
   return String(binary % TOTP_MODULO).padStart(TOTP_DIGITS, "0");
 }
 
+/** Compute the 8-digit HMAC-SHA1 TOTP code for `secret` at Unix epoch time `now` in milliseconds. */
 export async function generateTotp(secret: string, now: number): Promise<string> {
   return await hotp(secret, Math.floor(now / TOTP_STEP_MS));
 }
 
+/** Verify an 8-digit TOTP code against `secret` within ±1 `TOTP_STEP_MS` step of `now` (milliseconds). */
 export async function verifyTotp(secret: string, otp: string, now: number): Promise<boolean> {
   if (!/^\d{8}$/.test(otp)) return false;
 
@@ -56,6 +59,7 @@ export async function verifyTotp(secret: string, otp: string, now: number): Prom
   return false;
 }
 
+/** Parse an `events-ticket:v1:<ticketId>:<otp>` Rolling QR code payload, rejecting malformed strings with a `ConvexError`. */
 export function parseRollingTicketPayload(payload: string) {
   const [prefix, version, ticketId, otp, extra] = payload.trim().split(":");
 
@@ -72,6 +76,7 @@ export function parseRollingTicketPayload(payload: string) {
   return { ticketId, otp };
 }
 
+/** Format a Ticket ID and 8-digit TOTP code into an `events-ticket:v1:` Rolling QR code payload string. */
 export function rollingTicketPayload(ticketId: string, otp: string): string {
   return `events-ticket:v1:${ticketId}:${otp}`;
 }

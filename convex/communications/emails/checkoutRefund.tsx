@@ -2,6 +2,7 @@ import { render } from "react-email";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
 import { EmailLayout, Paragraph } from "@/convex/communications/emails/layout";
 
+/** Render the subject and HTML body for a Checkout refund or refund-failure email. */
 export async function renderCheckoutRefundEmail(args: {
   attendeeName: string;
   eventName: string;

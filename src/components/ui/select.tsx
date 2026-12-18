@@ -8,8 +8,10 @@ import { ChevronDownIcon, ChevronUpIcon, ChevronsUpDownIcon } from "lucide-react
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
+/** Root state and context provider for a select menu, backed by Base UI Select. */
 export const Select: typeof SelectPrimitive.Root = SelectPrimitive.Root;
 
+/** Style variants for select trigger buttons across `"default"`, `"lg"`, and `"sm"` sizes. */
 export const selectTriggerVariants = cva(
   "relative inline-flex min-h-9 w-full min-w-36 select-none items-center justify-between gap-2 rounded-lg border border-input bg-background not-dark:bg-clip-padding px-[calc(--spacing(3)-1px)] text-left text-base text-foreground shadow-xs/5 outline-none ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-data-disabled:not-focus-visible:not-aria-invalid:not-data-pressed:before:shadow-[0_1px_--theme(--color-black/4%)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 focus-visible:border-ring focus-visible:ring-[3px] aria-invalid:border-destructive/36 focus-visible:aria-invalid:border-destructive/64 focus-visible:aria-invalid:ring-destructive/16 data-disabled:pointer-events-none data-disabled:opacity-64 sm:min-h-8 sm:text-sm dark:bg-input/32 dark:aria-invalid:ring-destructive/24 dark:not-data-disabled:not-focus-visible:not-aria-invalid:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0 [[data-disabled],:focus-visible,[aria-invalid],[data-pressed]]:shadow-none",
   {
@@ -26,12 +28,19 @@ export const selectTriggerVariants = cva(
   },
 );
 
+/** Shared trailing chevron icon classes for select trigger buttons. */
 export const selectTriggerIconClassName = "-me-1 size-4.5 opacity-80 sm:size-4";
 
+/** Props for `SelectButton`, extending button render props with an optional trigger `size`. */
 export interface SelectButtonProps extends useRender.ComponentProps<"button"> {
   size?: VariantProps<typeof selectTriggerVariants>["size"];
 }
 
+/**
+ * Select-styled trigger button for custom pickers outside Base UI `Select`.
+ *
+ * Defaults `type` to `"button"` unless a custom `render` prop is supplied.
+ */
 export function SelectButton({
   className,
   size,
@@ -64,6 +73,7 @@ export function SelectButton({
   });
 }
 
+/** Button that opens the select popup, defaulting to the `"default"` size variant. */
 export function SelectTrigger({
   className,
   size = "default",
@@ -84,6 +94,7 @@ export function SelectTrigger({
   );
 }
 
+/** Displays the currently selected value or placeholder text inside a `SelectTrigger`. */
 export function SelectValue({
   className,
   ...props
@@ -97,6 +108,12 @@ export function SelectValue({
   );
 }
 
+/**
+ * Portaled, positioned dropdown list for select options with scroll arrows.
+ *
+ * Defaults to `side="bottom"`, `sideOffset={4}`, `align="start"`, and `alignItemWithTrigger={true}`;
+ * `className` styles the inner scrollable list while remaining props pass to the popup element.
+ */
 export function SelectPopup({
   className,
   children,
@@ -160,6 +177,7 @@ export function SelectPopup({
   );
 }
 
+/** Selectable option row with a leading active checkmark indicator. */
 export function SelectItem({
   className,
   children,
@@ -197,6 +215,7 @@ export function SelectItem({
   );
 }
 
+/** Horizontal divider between groups or items in a select list. */
 export function SelectSeparator({
   className,
   ...props
@@ -210,10 +229,12 @@ export function SelectSeparator({
   );
 }
 
+/** Logical container grouping related `SelectItem` options. */
 export function SelectGroup(props: SelectPrimitive.Group.Props): React.ReactElement {
   return <SelectPrimitive.Group data-slot="select-group" {...props} />;
 }
 
+/** Accessible label for a select control, matching form field label typography. */
 export function SelectLabel({
   className,
   ...props
@@ -230,6 +251,7 @@ export function SelectLabel({
   );
 }
 
+/** Section heading rendered inside a `SelectGroup`. */
 export function SelectGroupLabel(props: SelectPrimitive.GroupLabel.Props): React.ReactElement {
   return (
     <SelectPrimitive.GroupLabel

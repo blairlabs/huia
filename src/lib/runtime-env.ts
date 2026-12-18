@@ -23,6 +23,7 @@ function pickPublicEnv(source: Partial<Record<string, string | undefined>>): Pub
   );
 }
 
+/** Reads allowlisted `VITE_*` variables, letting runtime values (`process.env` on SSR, `globalThis.__HUIA_ENV__` in the browser) override build-time `import.meta.env`. */
 export function readPublicEnv(): PublicEnv {
   const runtime = import.meta.env.SSR
     ? pickPublicEnv(process.env)
@@ -31,6 +32,7 @@ export function readPublicEnv(): PublicEnv {
   return { ...pickPublicEnv(import.meta.env), ...runtime };
 }
 
+/** Serialises the current public runtime environment into an inline script assignment with `<` escaped for safe HTML embedding. */
 export function publicEnvScript(): string {
   const json = JSON.stringify(readPublicEnv()).replaceAll("<", "\\u003c");
 

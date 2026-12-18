@@ -1,10 +1,14 @@
 import { hexToOklch } from "@/lib/color";
 
+/** Width in SVG user units of the generated Event cover artwork. */
 export const EVENT_COVER_WIDTH = 320;
+
+/** Height in SVG user units of the generated Event cover artwork. */
 export const EVENT_COVER_HEIGHT = 180;
 
 const FAMILIES = ["arcs", "crosses", "brick", "waves"] as const;
 
+/** Identifier for one of the repeating motifs used on generated Event covers. */
 export type EventCoverFamily = (typeof FAMILIES)[number];
 
 type Point = { x: number; y: number };
@@ -43,6 +47,7 @@ const FAMILY_MOTIFS: Record<EventCoverFamily, Motif> = {
   },
 };
 
+/** SVG pattern geometry and stroke styling used to draw a generated Event cover. */
 export type EventCoverPattern = {
   family: EventCoverFamily;
   path: string;
@@ -88,6 +93,7 @@ function centredPhase(extent: number, tile: number, centre: number, source: numb
   return phase < 0 ? phase + tile : phase;
 }
 
+/** Deterministically derives a cover pattern from the seed, tinting the stroke with the optional accent colour and using neutral grey when absent. */
 export function eventCoverPattern(seed: string, accentColor?: string | null): EventCoverPattern {
   const hash = hashSeed(seed);
   const family = FAMILIES[hash % FAMILIES.length];

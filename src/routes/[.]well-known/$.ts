@@ -4,6 +4,7 @@ import { MCP_DISCOVERY_PATHS } from "@/shared/mcp";
 
 const discoveryPaths = new Set<string>(MCP_DISCOVERY_PATHS);
 
+/** Server route forwarding allowed MCP OAuth well-known discovery paths to the auth proxy and returning 404 otherwise. */
 export const Route = createFileRoute("/.well-known/$")({
   server: {
     handlers: {

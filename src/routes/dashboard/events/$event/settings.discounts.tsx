@@ -15,6 +15,7 @@ import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
 import { EmptyState } from "@/components/empty-state";
 
+/** Dashboard Event settings route for creating and managing Discount Codes. */
 export const Route = createFileRoute("/dashboard/events/$event/settings/discounts")({
   codeSplitGroupings: [["component"]],
   loader: {

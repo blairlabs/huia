@@ -2,6 +2,7 @@ import { Text } from "@/components/text";
 import { Card } from "@/components/ui/card";
 import { useCameraQrScanner } from "@/features/check-in/use-camera-qr-scanner";
 
+/** Show a live camera preview that calls `onScan` with decoded QR values, or a fallback message when scanning is unsupported. */
 export function QrScanner({ onScan }: { onScan: (value: string) => void }) {
   const { error, supported, videoRef } = useCameraQrScanner({ onScan });
 

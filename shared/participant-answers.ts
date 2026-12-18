@@ -17,18 +17,25 @@ import {
   storedPhoneAnswer,
 } from "@/shared/phone";
 
+/** Raw phone text and its parsing country; this shape does not validate the number or country code. */
 export const phoneAnswerInputSchema = z.object({ country: z.string().min(1), text: z.string() });
 
+/** Stored phone shape; checks that `e164` is a string without enforcing E.164 formatting. */
 export const phoneAnswerSchema = z.object({ country: z.string().min(1), e164: z.string() });
 
+/** Require a nonempty option ID and a string label without checking either against the field. */
 export const selectAnswerSchema = z.object({ optionId: z.string().min(1), label: z.string() });
 
+/** A choice by option ID, with a stored label to use when the option cannot be looked up. */
 export type SelectAnswer = z.infer<typeof selectAnswerSchema>;
 
+/** Accept a nonempty unmatched label as input without resolving it to an option. */
 export const selectLabelInputSchema = z.object({ unmatchedLabel: z.string().min(1) });
 
+/** A label-only input that can preserve an existing choice when its label matches. */
 export type SelectLabelInput = z.infer<typeof selectLabelInputSchema>;
 
+/** Check submitted answer shapes without enforcing the field type, requiredness, or allowed choices. */
 export const participantAnswerInputSchema = z.union([
   z.string(),
   z.boolean(),
@@ -38,6 +45,7 @@ export const participantAnswerInputSchema = z.union([
   selectLabelInputSchema,
 ]);
 
+/** Check storage shapes, excluding raw phone text and unmatched select-label inputs. */
 export const participantAnswerValueSchema = z.union([
   z.string(),
   z.boolean(),
@@ -46,12 +54,16 @@ export const participantAnswerValueSchema = z.union([
   selectAnswerSchema,
 ]);
 
+/** A submitted answer before field-specific validation and conversion for storage. */
 export type ParticipantAnswerInput = z.infer<typeof participantAnswerInputSchema>;
 
+/** A storage-shaped answer, with `null` for no answer and booleans retained for checkboxes. */
 export type ParticipantAnswerValue = z.infer<typeof participantAnswerValueSchema>;
 
+/** Input and stored answers plus `undefined` for an omitted answer. */
 export type AnyParticipantAnswer = ParticipantAnswerInput | ParticipantAnswerValue | undefined;
 
+/** Recognise the option ID and label shape, even when the ID is empty or unknown to the field. */
 export function isSelectAnswer(value: AnyParticipantAnswer): value is SelectAnswer {
   return (
     typeof value === "object" &&
@@ -63,6 +75,7 @@ export function isSelectAnswer(value: AnyParticipantAnswer): value is SelectAnsw
   );
 }
 
+/** Recognise a string `unmatchedLabel` without requiring it to be nonempty or to match an option. */
 export function isSelectLabelInput(value: AnyParticipantAnswer): value is SelectLabelInput {
   return (
     typeof value === "object" &&
@@ -72,6 +85,7 @@ export function isSelectLabelInput(value: AnyParticipantAnswer): value is Select
   );
 }
 
+/** Prefer the label for the answer's ID, including removed options, and fall back to its stored label. */
 export function selectAnswerLabel(
   options: ParticipantFieldOption[] | undefined,
   value: SelectAnswer,
@@ -102,6 +116,11 @@ function selectAnswerFromString(
   return byId ? { optionId: byId.id, label: byId.label } : null;
 }
 
+/**
+ * Resolve select text by normalised active label, then kept label if supplied, then active ID.
+ * Leave unmatched text for validation. Phone text uses an inferred international country when available,
+ * otherwise the supplied country. Other strings and all non-string answers pass through unchanged.
+ */
 export function resolveAnswerString(
   field: Pick<AnswerFieldForValidation, "type" | "options">,
   raw: AnyParticipantAnswer,
@@ -118,13 +137,16 @@ export function resolveAnswerString(
   return raw;
 }
 
+/** Parse submitted answers keyed by field ID without checking that the keys name known fields. */
 export const participantAnswersSchema = z.record(z.string(), participantAnswerInputSchema);
 
+/** Field metadata needed for per-answer validation and for reporting issues by ID. */
 export type AnswerFieldForValidation = Pick<
   Doc<"participantFields">,
   "_id" | "label" | "type" | "required" | "options"
 >;
 
+/** Presence check for answer counts, not validation: `false` is absent, selects count by ID, and phones by nonempty answer text. */
 export function answerHasValue(value: AnyParticipantAnswer): boolean {
   if (value === undefined || value === null || value === false) return false;
 
@@ -139,6 +161,7 @@ export function answerHasValue(value: AnyParticipantAnswer): boolean {
   return value.trim() !== "";
 }
 
+/** Check emptiness without validating the type; `false` is empty only for checkbox fields. */
 export function isAnswerEmpty(raw: AnyParticipantAnswer, fieldType: ParticipantFieldType): boolean {
   if (raw === undefined || raw === null) return true;
 
@@ -228,6 +251,11 @@ function answerTypeError(
   return null;
 }
 
+/**
+ * Check type and content before requiredness without resolving raw strings. Return `null` on success.
+ * Archived fields skip requiredness for every type, and membership checks for ID-based selects only.
+ * A supplied kept choice can still match by ID or by an unmatched label that normalises to its label.
+ */
 export function participantAnswerError(
   field: AnswerFieldForValidation,
   raw: AnyParticipantAnswer,
@@ -245,8 +273,14 @@ export function participantAnswerError(
     : null;
 }
 
+/** Validation message when the combined answer text exceeds its character budget. */
 export const PARTICIPANT_ANSWERS_TOTAL_MESSAGE = `Answers must be ${PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS} characters or fewer in total`;
 
+/**
+ * Convert raw phone text to a stored number, or `null` if it cannot be stored.
+ * Map missing answers, blank text and unmatched labels to `null`; leave other values unchanged.
+ * This does not enforce field rules or resolve select labels.
+ */
 export function storedAnswerValue(raw: AnyParticipantAnswer): ParticipantAnswerValue {
   if (raw === undefined || raw === null || raw === true || raw === false) return raw ?? null;
 
@@ -273,6 +307,7 @@ function answerTextLength(raw: AnyParticipantAnswer): number {
   return stored.length;
 }
 
+/** Recover a choice with its current label if available, or return `null` if it has no option ID. */
 export function keptSelectAnswer(
   value: AnyParticipantAnswer,
   options?: ParticipantFieldOption[],
@@ -282,6 +317,11 @@ export function keptSelectAnswer(
   return { optionId: value.optionId, label: selectAnswerLabel(options, value) };
 }
 
+/**
+ * Check the combined UTF-16 length of nonblank text, stored phone strings, select labels and raw
+ * unmatched labels. Unmatched labels count even though they store as `null`; booleans and other
+ * values that convert to `null` cost nothing. Exactly the limit is allowed.
+ */
 export function answersExceedTotal(values: Iterable<AnyParticipantAnswer>): boolean {
   let total = 0;
 
@@ -290,6 +330,11 @@ export function answersExceedTotal(values: Iterable<AnyParticipantAnswer>): bool
   return total > PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS;
 }
 
+/**
+ * Add Zod issues under `answers` by field ID. Treat every supplied field as active and ignore
+ * unknown keys. Kept choices relax matching but do not fill omissions. Count supplied answers
+ * even when invalid, attaching any total-budget issue to the last field with countable text.
+ */
 export function validateParticipantAnswers(
   answers: Record<string, AnyParticipantAnswer>,
   fields: AnswerFieldForValidation[],
@@ -316,13 +361,16 @@ export function validateParticipantAnswers(
   }
 }
 
+/** Output shape for flattened answers: strings and booleans, with missing answers omitted rather than `null`. */
 export const participantAnswersByKeyOutputSchema = z.record(
   z.string(),
   z.union([z.string(), z.boolean()]),
 );
 
+/** Display-ready answers keyed by Participant Field key, with field IDs as a fallback. */
 export type ParticipantAnswersByKey = z.infer<typeof participantAnswersByKeyOutputSchema>;
 
+/** Maps an Event's field ID to its external key, archive status and option labels. */
 export type ParticipantFieldKeyRef = {
   readonly id: string;
   readonly key: string;
@@ -330,6 +378,7 @@ export type ParticipantFieldKeyRef = {
   readonly options: readonly Pick<ParticipantFieldOption, "id" | "label">[];
 };
 
+/** Choose the current option label with stored fallback, or use the stored label without a lookup. */
 export type SelectAnswerLabelSource = "currentOption" | "storedAnswer";
 
 function participantAnswerOutputValue(
@@ -352,6 +401,11 @@ function participantAnswerOutputValue(
   return value.trim() === "" ? null : value;
 }
 
+/**
+ * Flatten stored answers by field key (or ID if metadata is missing), without filtering archived
+ * fields. Omit `null`, blank plain text and choices with empty IDs; keep booleans. Format parseable
+ * phones internationally, otherwise use the stored string. Use the requested select-label source.
+ */
 export function participantAnswersByFieldKey(
   fieldValues: Readonly<Record<string, { readonly value: ParticipantAnswerValue }>>,
   fields: readonly ParticipantFieldKeyRef[],

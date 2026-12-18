@@ -4,6 +4,10 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 
+/**
+ * Empty state for an Event with no Campaigns, linking Admins to the composer and telling other
+ * viewers that only Admins can send emails.
+ */
 export function NoEmailsEmptyState({
   eventId,
   isAdmin,

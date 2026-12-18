@@ -16,6 +16,7 @@ const CALENDAR_PATHS = `    <path d="M8 2v3" />
     <rect x="3" y="3" width="18" height="18" rx="2" />
     <path d="M3 9h18" />`;
 
+/** Render the adaptive SVG favicon with light and dark `prefers-color-scheme` styles. */
 export function renderFaviconSvg(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <style>
@@ -116,6 +117,7 @@ function encodeIco(frames: ReadonlyArray<{ size: number; png: Buffer }>): Buffer
   return buffer;
 }
 
+/** Map of generated favicon filenames to their rendered file buffers. */
 export type FaviconFiles = {
   readonly "favicon.svg": Buffer;
   readonly "favicon.ico": Buffer;
@@ -125,6 +127,7 @@ export type FaviconFiles = {
   readonly "icon-maskable-512.png": Buffer;
 };
 
+/** Generate all SVG, multi-size ICO, Apple touch, and PWA favicon buffers in memory. */
 export function renderFavicons(): FaviconFiles {
   const icoFrames = ICO_SIZES.map((size) => ({ size, png: renderPng(size, true) }));
 

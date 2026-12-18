@@ -95,6 +95,7 @@ function ThemeChoice() {
 
 const validateUserName = schemaValidator(userNameSchema);
 
+/** Editable profile name and photo plus read-only email within the Account settings page. */
 export function ProfileSection({ user }: { user: Doc<"users"> }) {
   const updateProfile = useMutation(api.users.updateProfile);
 
@@ -126,6 +127,7 @@ export function ProfileSection({ user }: { user: Doc<"users"> }) {
   );
 }
 
+/** Account settings page for the signed-in user's profile and appearance theme, showing a loading state until the user query resolves. */
 export function AccountSettings() {
   const { data: user } = useQuery(currentUserQuery());
 

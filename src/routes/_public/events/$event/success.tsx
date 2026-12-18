@@ -7,6 +7,7 @@ const searchSchema = z.object({
   cs: z.string().optional(),
 });
 
+/** Noindex Stripe Checkout return route showing the outcome of the Checkout session in `cs`. */
 export const Route = createFileRoute("/_public/events/$event/success")({
   staticData: { cover: "tall" },
   validateSearch: searchSchema,

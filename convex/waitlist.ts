@@ -55,6 +55,8 @@ const EXPORT_PAGE_LIMIT = 500;
 const EXPORT_SELECTED_LIMIT = 500;
 const IMPORT_BATCH_LIMIT = 100;
 const BULK_MUTATION_LIMIT = 100;
+
+/** Maximum number of Waitlist Entries queued for opening notification emails per batch mutation. */
 export const NOTIFICATION_BATCH_LIMIT = 50;
 
 type WaitlistNotificationEntry = Pick<
@@ -62,12 +64,14 @@ type WaitlistNotificationEntry = Pick<
   "notificationQueuedAt" | "notifiedAt" | "notificationError"
 >;
 
+/** Derived notification lifecycle state for a Waitlist Entry (`idle`, `queued`, `notified`, or `failed`). */
 export type WaitlistNotificationState =
   | { kind: "idle" }
   | { kind: "queued"; queuedAt: number }
   | { kind: "notified"; queuedAt: number | null; notifiedAt: number }
   | { kind: "failed"; error: string };
 
+/** State-machine event representing a Waitlist Entry notification lifecycle change. */
 export type WaitlistNotificationEvent =
   | { type: "notification-queued"; at: number }
   | { type: "email-handed-off"; at: number; queuedAt: number }
@@ -80,11 +84,13 @@ type WaitlistNotificationFields = {
   [Field in keyof Required<WaitlistNotificationEntry>]: WaitlistNotificationEntry[Field];
 } & Pick<Doc<"waitlistEntries">, "updatedAt">;
 
+/** Transition result carrying the next `WaitlistNotificationState` and patched database fields when applied. */
 export type WaitlistNotificationTransition = TransitionResult<
   WaitlistNotificationState,
   WaitlistNotificationFields
 >;
 
+/** Derive the `WaitlistNotificationState` from a Waitlist Entry document using `notifiedAt`, `notificationQueuedAt`, and `notificationError` precedence. */
 export function deriveWaitlistNotificationState(
   entry: WaitlistNotificationEntry,
 ): WaitlistNotificationState {
@@ -107,6 +113,7 @@ export function deriveWaitlistNotificationState(
   return { kind: "idle" };
 }
 
+/** Map a `WaitlistNotificationState` and timestamp to `waitlistEntries` patch fields, clearing fields for inactive states. */
 export function waitlistNotificationFields(
   state: WaitlistNotificationState,
   at: number,
@@ -133,6 +140,7 @@ function isQueuedWith(
   return state.kind === "queued" && state.queuedAt === queuedAt;
 }
 
+/** Apply a `WaitlistNotificationEvent` to the current `WaitlistNotificationState`, ignoring stale queued timestamps and no-op transitions. */
 export function transitionWaitlistNotification(
   state: WaitlistNotificationState,
   event: WaitlistNotificationEvent,
@@ -175,6 +183,7 @@ async function applyWaitlistNotificationEvent(
   );
 }
 
+/** Project a Waitlist Entry document into its serialisable client snapshot with derived notification status and nullable timestamps. */
 export function waitlistEntrySnapshot(entry: Doc<"waitlistEntries">) {
   return {
     id: entry._id,
@@ -253,6 +262,7 @@ async function ensureEmailAvailable(
   }
 }
 
+/** Complete a verified public Waitlist Entry join, checking the Allowlist for new entries only, then inserting a new entry or re-queuing a notified duplicate. */
 export const completeJoin = zInternalMutation({
   args: z.object({
     eventSlug: z.string(),
@@ -335,6 +345,7 @@ type JoinResult =
   | AllowlistRefusal
   | { kind: "joined"; entryId: Id<"waitlistEntries">; alreadyJoined: boolean };
 
+/** Public action to join an Event's Waitlist with Verification code and Allowlist enforcement. */
 export const join = verifiedSubmissionAction({
   args: {
     eventSlug: v.string(),
@@ -352,6 +363,7 @@ export const join = verifiedSubmissionAction({
     ),
 });
 
+/** Paginate Waitlist Entries for an Event ordered by name, email, or join time for members with `waitlist:manage` permission. */
 export const listPage = memberQuery({
   permission: "waitlist:manage",
   args: {
@@ -371,6 +383,7 @@ export const listPage = memberQuery({
   },
 });
 
+/** Search an Event's Waitlist Entries by name or email, returning an empty page when the normalised query is blank. */
 export const searchPage = memberQuery({
   permission: "waitlist:manage",
   args: { eventId: v.id("events"), term: v.string(), paginationOpts: paginationOptsValidator },
@@ -401,6 +414,7 @@ function entriesSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: WaitlistSor
   }
 }
 
+/** Paginate an Event's Waitlist Entries in ascending join order for export, bounded by the export page limit. */
 export const exportPage = memberQuery({
   permission: "waitlist:manage",
   args: {
@@ -424,6 +438,7 @@ export const exportPage = memberQuery({
   },
 });
 
+/** Fetch selected Waitlist Entries belonging to an Event for export, skipping deleted IDs. */
 export const exportByIds = memberQuery({
   permission: "waitlist:manage",
   args: {
@@ -456,6 +471,7 @@ export const exportByIds = memberQuery({
   },
 });
 
+/** Import a bounded batch of Waitlist Entry rows for an Event, returning created entries, per-row failures, and queued opening email count. */
 export const importBatch = bulkMemberMutation({
   permission: "waitlist:manage",
   audit: { action: "Imported waitlist entries", table: "waitlistEntries" },
@@ -568,6 +584,7 @@ export const importBatch = bulkMemberMutation({
   },
 });
 
+/** Update a Waitlist Entry's name or email, resetting notification state and re-queueing an opening email when the email changes on an eligible Event. */
 export const update = zMemberMutation({
   permission: "waitlist:manage",
   audit: { action: "Edited waitlist entry", table: "waitlistEntries" },
@@ -601,6 +618,7 @@ export const update = zMemberMutation({
   },
 });
 
+/** Delete a Waitlist Entry, decrement the Event's waitlist count, and schedule a deletion Notification. */
 export const remove = memberMutation({
   permission: "waitlist:manage",
   audit: { action: "Removed waitlist entry", table: "waitlistEntries" },
@@ -627,6 +645,7 @@ export const remove = memberMutation({
   },
 });
 
+/** Delete a bounded batch of Waitlist Entries belonging to one Event, decrement the waitlist count, and schedule a deletion Notification. */
 export const removeMany = bulkMemberMutation({
   permission: "waitlist:manage",
   audit: { action: "Removed waitlist entries", table: "waitlistEntries" },
@@ -678,6 +697,7 @@ export const removeMany = bulkMemberMutation({
   },
 });
 
+/** Queue a bounded batch of pending Waitlist Entries for opening emails when the Event is Open and not Full, rescheduling until drained. */
 export const queueNotificationBatch = internalMutation({
   args: { eventId: v.id("events"), reason: waitlistEmailReason },
   handler: async (ctx, { eventId, reason }) => {
@@ -721,6 +741,7 @@ export const queueNotificationBatch = internalMutation({
   },
 });
 
+/** Check suppression and hand off a queued Waitlist opening email for delivery, updating the entry to `notified` or `failed` when the queued timestamp matches. */
 export const queueWaitlistOpenEmail = internalMutation({
   args: {
     entryId: v.id("waitlistEntries"),
@@ -772,6 +793,7 @@ export const queueWaitlistOpenEmail = internalMutation({
   },
 });
 
+/** Record a Waitlist opening email failure on an entry if its queued timestamp still matches. */
 export const markNotificationFailed = internalMutation({
   args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.number(), error: v.string() },
   handler: async (ctx, { entryId, notificationQueuedAt, error }) => {
@@ -788,6 +810,7 @@ export const markNotificationFailed = internalMutation({
   },
 });
 
+/** Release a queued Waitlist Entry notification back to `idle` when its queued timestamp matches (defaulting to the stored `notificationQueuedAt`). */
 export const releaseQueuedNotification = internalMutation({
   args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.optional(v.number()) },
   handler: async (ctx, { entryId, notificationQueuedAt }) => {

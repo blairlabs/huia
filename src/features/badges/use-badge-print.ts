@@ -29,6 +29,9 @@ import type { BadgeConfig } from "@/features/badges/badge-types";
 
 const ALL_REGISTRATIONS_PAGE_SIZE = 500;
 
+/**
+ * Which registrations to print badges for: explicit registration IDs or every registration of the Event.
+ */
 export type BadgeBatch =
   | { kind: "selected"; registrationIds: Id<"registrations">[] }
   | { kind: "all" };
@@ -41,6 +44,9 @@ function plural(count: number, noun: string): string {
   return `${count} ${count === 1 ? noun : `${noun}s`}`;
 }
 
+/**
+ * Provides single, check-in, and batch badge printing actions for the current Event, plus the in-progress registration or batch output.
+ */
 export function useBadgePrint() {
   const convex = useConvex();
   const { org } = useOrg();

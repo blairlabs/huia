@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Fieldset, FieldsetLegend } from "@/components/ui/fieldset";
 import { cn } from "@/lib/utils";
 
+/** Group of related form fields rendered inside a labelled `Fieldset`. */
 export function FormFieldset({
   legend,
   className,

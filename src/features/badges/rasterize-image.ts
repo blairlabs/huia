@@ -2,6 +2,9 @@ import type { BadgeImage } from "@/features/badges/badge-types";
 
 const cache = new Map<string, Promise<BadgeImage>>();
 
+/**
+ * Loads an image cross-origin and rasterizes it to a PNG data URL with its natural pixel dimensions, caching results per URL and evicting failed loads.
+ */
 export function rasterizeToPng(url: string): Promise<BadgeImage> {
   const cached = cache.get(url);
 

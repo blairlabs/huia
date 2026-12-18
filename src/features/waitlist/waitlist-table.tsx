@@ -143,6 +143,7 @@ function buildColumns(
   ];
 }
 
+/** Waitlist table for one Event with server-backed search, sort and paging plus CSV import/export and single or bulk deletion, reporting search changes as patches and defaulting to newest joins first. */
 export function WaitlistDataTable({
   event,
   search,

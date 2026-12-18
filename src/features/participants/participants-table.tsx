@@ -531,6 +531,7 @@ function resolveParticipantsQueryState(event: Doc<"events">, search: Participant
   return { order, term, checkIn, sessionCheckIn, hasCheckInFilter, listSort };
 }
 
+/** Render the Event's Participant table with server-paginated rows and controlled search params (merge `onSearchChange` patches into the current search params); actions include export, import, badge printing, door list, and row edit, delete, and void. */
 export function ParticipantsDataTable({
   event,
   fields,

@@ -61,6 +61,7 @@ function unknownFieldKeysMessage(
   return `Unknown Participant Field ${unknown}. Valid keys: ${shown}${more}`;
 }
 
+/** Resolves answer keys by Participant Field key or ID to field IDs without validating answer values, or returns invalidFieldKeys when a field is unknown or answered twice; a null field list passes answers through unchanged. */
 export function answersByParticipantFieldId(
   answers: ParticipantAnswersByFieldId,
   fields: readonly ParticipantFieldKeyRef[] | null,
@@ -526,6 +527,7 @@ const decideDisputedTicketTool = defineMcpTool({
   },
 });
 
+/** Returns the Participant Field and Registration MCP tools, gated by manage scope and participants:manage. */
 export function buildRegistrationMcpTools(): AnyMcpToolDefinition[] {
   return [
     createParticipantFieldTool,
@@ -540,6 +542,7 @@ export function buildRegistrationMcpTools(): AnyMcpToolDefinition[] {
   ];
 }
 
+/** Returns the disputed Ticket resolution MCP tool for restoring or voiding a Suspended Ticket after the dispute is won and no other dispute on the Checkout blocks resolution, gated by manage scope and participants:manage. */
 export function buildDisputedTicketMcpTools(): AnyMcpToolDefinition[] {
   return [decideDisputedTicketTool];
 }

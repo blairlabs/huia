@@ -21,8 +21,10 @@ type CursorStack = { resetKey: string; cursors: (string | null)[] };
 
 const FIRST_PAGE: (string | null)[] = [null];
 
+/** Shared empty array fallback for table views so placeholder renders keep referential stability. */
 export const EMPTY_TABLE_ROWS: never[] = [];
 
+/** Manages forward-and-back cursor pagination for a Convex table query, resetting to page 1 when `resetKey` changes and stepping back from empty trailing pages unless `keepEmptyPages` is true. */
 export function useTablePage<Row>({
   resetKey,
   keepEmptyPages = false,

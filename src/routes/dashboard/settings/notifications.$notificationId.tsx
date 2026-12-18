@@ -5,6 +5,7 @@ import { RouteErrorScreen } from "@/components/route-error";
 import { NotificationEditor } from "@/features/notifications/notification-editor";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 
+/** Settings route for editing an existing Notification destination and its subscribed events. */
 export const Route = createFileRoute("/dashboard/settings/notifications/$notificationId")({
   codeSplitGroupings: [["component"]],
   loader: {

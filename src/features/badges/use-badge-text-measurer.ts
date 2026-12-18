@@ -7,12 +7,18 @@ import {
 } from "@/features/badges/badge-text-metrics";
 import type { BadgeConfig, BadgeParticipant } from "@/features/badges/badge-types";
 
+/** Config and participant paired with the measurer loaded for them. */
 export type MeasuredBadgeConfig = {
   config: BadgeConfig;
   participant: BadgeParticipant | undefined;
   measure: BadgeTextMeasurer;
 };
 
+/**
+ * Asynchronously load font metrics for a config and participant, returning
+ * `null` until the first load completes, keeping the previous result while
+ * reloading, ignoring stale loads, and showing an error toast if loading fails.
+ */
 export function useMeasuredBadgeConfig(
   config: BadgeConfig,
   participant: BadgeParticipant | undefined,

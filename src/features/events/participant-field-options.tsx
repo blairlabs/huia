@@ -100,6 +100,7 @@ function OptionRow({
   );
 }
 
+/** Form-bound editor for a Participant Field's select options, supporting add, remove, keyboard and drag reorder, and confirmation before removing an option already used by Registrations. */
 export function ParticipantFieldOptionsField({
   id,
   savedOptions,

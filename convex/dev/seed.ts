@@ -567,6 +567,7 @@ async function insertNotifications(ctx: MutationCtx, orgId: Id<"organizations">)
   }
 }
 
+/** Returns whether the local dev seed dataset marker is present; local deployments only. */
 export const isSeeded = internalQuery({
   args: {},
   handler: async (ctx): Promise<boolean> => {
@@ -576,6 +577,7 @@ export const isSeeded = internalQuery({
   },
 });
 
+/** Returns local seed status and up to 1000 user account summaries; local deployments only. */
 export const authAccounts = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -594,6 +596,7 @@ export const authAccounts = internalQuery({
   },
 });
 
+/** Writes the dev seed dataset on a local deployment if unseeded, otherwise deletes the uploaded images and returns `{ seeded: false, disputes: [] }`. */
 export const writeDataset = internalMutation({
   args: { images: v.record(v.string(), v.id("_storage")) },
   handler: async (ctx, { images }): Promise<{ seeded: boolean; disputes: SeededDispute[] }> => {
@@ -620,6 +623,7 @@ export const writeDataset = internalMutation({
   },
 });
 
+/** Generates seed images, writes the dev dataset, and records seed Payment disputes on a local deployment if not already seeded. */
 export const seed = internalAction({
   args: {},
   handler: async (ctx): Promise<{ seeded: boolean }> => {
@@ -646,6 +650,7 @@ export const seed = internalAction({
   },
 });
 
+/** Deletes one batch from the named application table on a local deployment and returns whether the table is now empty. */
 export const clearTableBatch = internalMutation({
   args: { table: v.string() },
   handler: async (ctx, { table }): Promise<boolean> => {
@@ -660,6 +665,7 @@ export const clearTableBatch = internalMutation({
 
 const AUTH_MODELS = ["session", "account", "verification", "user", "rateLimit"] as const;
 
+/** Deletes one batch from a Better Auth adapter model on a local deployment and returns whether no rows remain. */
 export const clearAuthBatch = internalMutation({
   args: { model: v.union(...AUTH_MODELS.map((model) => v.literal(model))) },
   handler: async (ctx, { model }): Promise<boolean> => {
@@ -674,6 +680,7 @@ export const clearAuthBatch = internalMutation({
   },
 });
 
+/** Deletes one batch of Convex storage files on a local deployment and returns whether storage is now empty. */
 export const clearStorageBatch = internalMutation({
   args: {},
   handler: async (ctx): Promise<boolean> => {
@@ -685,6 +692,7 @@ export const clearStorageBatch = internalMutation({
   },
 });
 
+/** Clears all application tables, the Better Auth user, session, account, verification, and rate limit records, and storage files on a local deployment. */
 export const reset = internalAction({
   args: {},
   handler: async (ctx): Promise<null> => {

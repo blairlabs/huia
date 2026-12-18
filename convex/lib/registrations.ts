@@ -33,8 +33,10 @@ import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import { isPhoneAnswer, phoneAnswerSearchText } from "@/shared/phone";
 
+/** Stored map of Participant Field IDs to snapshot answers on a Registration. */
 export type FieldValues = Doc<"registrations">["fieldValues"];
 
+/** Build searchable plain text from phone and select answers in `fieldValues`. */
 export function fieldValuesSearchText(fieldValues: FieldValues): string {
   return Object.values(fieldValues)
     .flatMap((answer) => {
@@ -46,6 +48,7 @@ export function fieldValuesSearchText(fieldValues: FieldValues): string {
     .join(" ");
 }
 
+/** Validate visitor-submitted answers against active non-admin Participant Fields for `event` and build a `FieldValues` map within the total character limit. */
 export async function validateAndBuildFieldValues(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -120,6 +123,7 @@ function answerFieldValue(
   };
 }
 
+/** Resolve, validate, and snapshot a single Participant Field answer, using `country` for phone parsing and `keptValue` to preserve existing select choices. */
 export function validatedAnswerFieldValue(
   field: Doc<"participantFields">,
   raw: AnyParticipantAnswer,
@@ -137,6 +141,7 @@ export function validatedAnswerFieldValue(
   return answerFieldValue(field, resolved, keptValue);
 }
 
+/** Validate and snapshot answers for all `fields` and enforce the combined answer character budget. */
 export function buildFieldValuesFromFields(
   fields: Doc<"participantFields">[],
   answers: Record<string, ParticipantAnswerInput>,
@@ -157,6 +162,7 @@ export function buildFieldValuesFromFields(
   return fieldValues;
 }
 
+/** Validate and merge imported row answers over `keptValues` across active and archived `fields`, collecting all field and total-budget errors into one validation failure. */
 export function importRowFieldValues(
   fields: Doc<"participantFields">[],
   answers: Record<string, ParticipantAnswerInput>,
@@ -195,12 +201,14 @@ export function importRowFieldValues(
   return fieldValues;
 }
 
+/** Reject `fieldValues` with a validation error if combined answer text exceeds the total character budget. */
 export function assertFieldValuesWithinTotal(fieldValues: FieldValues): void {
   if (answersExceedTotal(Object.values(fieldValues).map((answer) => answer?.value))) {
     throw validationError(["answers"], PARTICIPANT_ANSWERS_TOTAL_MESSAGE);
   }
 }
 
+/** Find an existing Registration for `email` on `event` (excluding `excludeRegistrationId`), or return `null` when multiple Registrations per email are allowed or none exists. */
 export async function findConflictingRegistration(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -220,6 +228,7 @@ export async function findConflictingRegistration(
   return await query.first();
 }
 
+/** Reject with `ConvexError` if `email` already has a conflicting Registration for `event` (excluding `excludeRegistrationId`). */
 export async function assertEmailAvailableForEvent(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -231,6 +240,7 @@ export async function assertEmailAvailableForEvent(
   }
 }
 
+/** Fetch the single Ticket for `registrationId`, or return `null` if none exists. */
 export async function ticketForRegistration(
   ctx: QueryCtx,
   registrationId: Id<"registrations">,
@@ -241,8 +251,10 @@ export async function ticketForRegistration(
     .unique();
 }
 
+/** A Registration document paired with its `ticket` (`null` if missing). */
 export type RegistrationWithTicket = Doc<"registrations"> & { ticket: Doc<"tickets"> | null };
 
+/** Attach each Registration's `ticket` (`null` if missing) in input order. */
 export async function withTickets(
   ctx: QueryCtx,
   registrations: Doc<"registrations">[],
@@ -255,6 +267,7 @@ export async function withTickets(
   );
 }
 
+/** Finalise a Registration by relabelling field snapshots, inserting the Registration and Ticket, updating Event counts (`registeredCount` and optional `heldCount`), syncing field answer counts, and scheduling confirmation, Event, and Capacity notifications. */
 export async function confirmRegistration(
   ctx: MutationCtx,
   args: {
@@ -338,6 +351,7 @@ async function relabelledFieldValues(
   return current;
 }
 
+/** Insert a Registration, increment its `registrationDays` rollup, create its Ticket with fresh tokens, and optionally schedule the confirmation email. */
 export async function insertRegistrationWithTicket(
   ctx: MutationCtx,
   args: {

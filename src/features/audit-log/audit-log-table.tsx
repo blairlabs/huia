@@ -300,6 +300,7 @@ function auditColumns(timeZone: string, searching: boolean): ColumnDef<DataTable
   ];
 }
 
+/** Renders the paginated Audit log table with search, filters, CSV export and expandable entry details in the given time zone. */
 export function AuditLogTable({ timeZone }: { timeZone: string }) {
   const convex = useConvex();
   const filters = useAuditLogFilters(timeZone);

@@ -4,6 +4,7 @@ import { Field as FieldPrimitive } from "@base-ui/react/field";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Vertical form field wrapper coordinating label, control, description, and error state via Base UI. */
 export function Field({ className, ...props }: FieldPrimitive.Root.Props): React.ReactElement {
   return (
     <FieldPrimitive.Root
@@ -14,6 +15,7 @@ export function Field({ className, ...props }: FieldPrimitive.Root.Props): React
   );
 }
 
+/** Accessible label bound to its parent `Field` control, dimming when disabled. */
 export function FieldLabel({
   className,
   ...props
@@ -30,12 +32,14 @@ export function FieldLabel({
   );
 }
 
+/** Inline flex wrapper for pairing an individual control and label inside a `Field`. */
 export function FieldItem({ className, ...props }: FieldPrimitive.Item.Props): React.ReactElement {
   return (
     <FieldPrimitive.Item className={cn("flex", className)} data-slot="field-item" {...props} />
   );
 }
 
+/** Muted helper text linked to its parent `Field` control. */
 export function FieldDescription({
   className,
   ...props
@@ -49,6 +53,7 @@ export function FieldDescription({
   );
 }
 
+/** Destructive validation message displayed when its parent `Field` is invalid. */
 export function FieldError({
   className,
   ...props
@@ -62,8 +67,10 @@ export function FieldError({
   );
 }
 
+/** Base UI field control primitive that wires validation and accessibility attributes to an input. */
 export const FieldControl: typeof FieldPrimitive.Control = FieldPrimitive.Control;
 
+/** Render-prop primitive exposing the parent `Field` validation state. */
 export const FieldValidity: typeof FieldPrimitive.Validity = FieldPrimitive.Validity;
 
 export { FieldPrimitive };

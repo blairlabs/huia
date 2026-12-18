@@ -10,6 +10,7 @@ import {
   MenuSubTrigger,
 } from "@/components/ui/menu";
 
+/** Menu submenu of checkboxes toggling visibility for each column, labelled by `meta.label` or `column.id`. */
 export function ColumnVisibilityMenu<TData extends RowData>({
   columns,
 }: {

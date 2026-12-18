@@ -17,6 +17,7 @@ const emptyMediaVariants = cva(
   },
 );
 
+/** Centered flex container for empty-state layouts. */
 export function Empty({ className, ...props }: React.ComponentProps<"div">): React.ReactElement {
   return (
     <div
@@ -30,6 +31,7 @@ export function Empty({ className, ...props }: React.ComponentProps<"div">): Rea
   );
 }
 
+/** Centered header column grouping empty-state media, title, and description. */
 export function EmptyHeader({
   className,
   ...props
@@ -43,6 +45,7 @@ export function EmptyHeader({
   );
 }
 
+/** Media slot for an empty state; `variant = "icon"` frames the icon in a tilted stacked card badge, whereas `"default"` renders unstyled. */
 export function EmptyMedia({
   className,
   variant = "default",
@@ -78,6 +81,7 @@ export function EmptyMedia({
   );
 }
 
+/** Heading text element for an empty state. */
 export function EmptyTitle({
   className,
   ...props
@@ -91,6 +95,7 @@ export function EmptyTitle({
   );
 }
 
+/** Muted supporting copy container for an empty state, styled for inline links. */
 export function EmptyDescription({
   className,
   ...props
@@ -107,6 +112,7 @@ export function EmptyDescription({
   );
 }
 
+/** Centered action and supplementary content slot below `EmptyHeader`. */
 export function EmptyContent({
   className,
   ...props

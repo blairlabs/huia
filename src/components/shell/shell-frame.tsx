@@ -1,3 +1,4 @@
+/** Non-interactive, `aria-hidden` structural skeleton matching the dashboard sidebar and main content frame. */
 export function ShellFrame() {
   return (
     <div aria-hidden="true" className="flex min-h-svh w-full bg-sidebar">

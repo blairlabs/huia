@@ -1,6 +1,7 @@
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
+/** Styled `<kbd>` badge representing a single keyboard key or shortcut symbol. */
 export function Kbd({ className, ...props }: React.ComponentProps<"kbd">): React.ReactElement {
   return (
     <kbd
@@ -14,6 +15,7 @@ export function Kbd({ className, ...props }: React.ComponentProps<"kbd">): React
   );
 }
 
+/** Inline `<kbd>` container grouping multiple `Kbd` elements into a key combination. */
 export function KbdGroup({ className, ...props }: React.ComponentProps<"kbd">): React.ReactElement {
   return (
     <kbd

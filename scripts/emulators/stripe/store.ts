@@ -9,8 +9,10 @@ import type { Reply } from "./http.ts";
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
+/** Parsed line item stored with a Checkout Session, using integer minor-unit `unitAmount`. */
 export type LineItem = { name: string; currency: string; unitAmount: number; quantity: number };
 
+/** Emulated Stripe Checkout Session record alongside its parsed `lineItems`. */
 export type StoredCheckoutSession = {
   lineItems: LineItem[];
   session: {
@@ -38,6 +40,7 @@ export type StoredCheckoutSession = {
 
 type IdempotentReply = { createdAt: number; status: number; body: JsonValue };
 
+/** Emulated succeeded Stripe PaymentIntent record with its `latest_charge` summary. */
 export type StoredPaymentIntent = {
   id: string;
   object: "payment_intent";
@@ -55,6 +58,7 @@ export type StoredPaymentIntent = {
   };
 };
 
+/** Emulated succeeded Stripe Refund record linked to a PaymentIntent. */
 export type StoredRefund = {
   id: string;
   object: "refund";
@@ -65,6 +69,7 @@ export type StoredRefund = {
   status: "succeeded";
 };
 
+/** Emulated Stripe Payment dispute record linked to a PaymentIntent and charge. */
 export type StoredDispute = {
   id: string;
   object: "dispute";
@@ -173,8 +178,10 @@ function load(): State {
   }
 }
 
+/** In-memory Stripe emulator state hydrated from disk on module load, falling back to an empty store if missing or invalid. */
 export const state: State = load();
 
+/** Resets all collections in `state` to empty objects in place without writing to disk. */
 export function clearState() {
   Object.assign(state, emptyState());
 }
@@ -183,6 +190,7 @@ function idempotencyCurrent(entry: IdempotentReply): boolean {
   return entry.createdAt >= Date.now() - IDEMPOTENCY_TTL_MS;
 }
 
+/** Prunes expired idempotency entries older than 24 hours and persists `state` to `STRIPE_EMULATOR_STATE_FILE`. */
 export function save() {
   for (const [key, entry] of Object.entries(state.idempotency)) {
     if (!idempotencyCurrent(entry)) delete state.idempotency[key];
@@ -192,6 +200,7 @@ export function save() {
   writeFileSync(STATE_FILE, JSON.stringify(state));
 }
 
+/** Replays a cached `< 500` JSON reply within the 24-hour TTL when `key` matches, or executes `run` and caches eligible JSON responses. */
 export async function withIdempotency(
   key: string | undefined,
   run: () => Reply | Promise<Reply>,

@@ -15,6 +15,7 @@ import {
 } from "@/shared/participant-fields";
 import type { ParticipantField } from "@/features/participants/participant-types";
 
+/** Build select options and a bound selection handler from active Participant Field options, optionally retaining a stored answer whose option is no longer offered. */
 export function selectAnswerControl(
   fieldOptions: ParticipantFieldOption[] | undefined,
   value: AnyParticipantAnswer,
@@ -44,6 +45,7 @@ export function selectAnswerControl(
   };
 }
 
+/** Build a Participant form schema that validates name, email, and answers, and checks that session check-in values are booleans without validating session IDs; allows select answers kept from `storedAnswers` when their option is no longer active. */
 export function participantSchema(
   fields: ParticipantField[],
   storedAnswers: Record<string, ParticipantAnswerValue | undefined> = {},
@@ -60,4 +62,5 @@ export function participantSchema(
     });
 }
 
+/** Form values validated by `participantSchema`. */
 export type ParticipantFormValues = z.infer<ReturnType<typeof participantSchema>>;

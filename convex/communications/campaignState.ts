@@ -1,16 +1,20 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
 
+/** Persisted status values of an email Campaign record. */
 export type CampaignStatus = Doc<"emailCampaigns">["status"];
 
+/** Derived state-machine representation of a Campaign's lifecycle. */
 export type CampaignState =
   | { kind: "scheduled" }
   | { kind: "sending"; dispatchStarted: boolean }
   | { kind: "sent" }
   | { kind: "canceled" };
 
+/** Minimal Campaign document fields required to derive `CampaignState`. */
 export type CampaignStateSource = Pick<Doc<"emailCampaigns">, "status" | "dispatchStartedAt">;
 
+/** Domain events driving Campaign scheduling, dispatch batches, and completion. */
 export type CampaignEvent =
   | { type: "send-requested"; now: number }
   | { type: "cancellation-requested"; now: number }
@@ -22,22 +26,26 @@ export type CampaignEvent =
     }
   | { type: "dispatch-finished"; now: number };
 
+/** Side effects emitted by `transitionCampaign` for the caller to run after persistence. */
 export type CampaignEffect =
   | { type: "cancelScheduledDispatch" }
   | { type: "startDispatch" }
   | { type: "settleBatch"; deliveryIds: Id<"emailDeliveries">[] }
   | { type: "continueDispatch"; nextCursor: string | null };
 
+/** Transition outcome for a Campaign state change, carrying field patches and effects. */
 export type CampaignTransition = TransitionResult<
   CampaignState,
   Partial<Doc<"emailCampaigns">>,
   CampaignEffect
 >;
 
+/** Return the initial `CampaignState` (`scheduled` or `sending` before dispatch starts) when creating a Campaign. */
 export function initialCampaignState(scheduled: boolean): CampaignState {
   return scheduled ? { kind: "scheduled" } : { kind: "sending", dispatchStarted: false };
 }
 
+/** Reconstruct `CampaignState` from a persisted Campaign record's status and dispatch timestamp. */
 export function deriveCampaignState(campaign: CampaignStateSource): CampaignState {
   switch (campaign.status) {
     case "scheduled":
@@ -55,6 +63,7 @@ function isDispatching(state: CampaignState): boolean {
   return state.kind === "sending" && state.dispatchStarted;
 }
 
+/** Purely compute the next `CampaignState`, field patch, and side effects for a `CampaignEvent`. */
 export function transitionCampaign(
   current: CampaignState,
   event: CampaignEvent,

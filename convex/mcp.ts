@@ -37,6 +37,7 @@ async function participantFieldKeyRefs(
   }));
 }
 
+/** List an Event's Participant Field key references for MCP callers, or return null if the Event is missing or hidden from the caller's role. */
 export const participantFieldKeysForEvent = memberQuery({
   permission: "participants:read",
   args: { eventId: v.string() },
@@ -51,6 +52,7 @@ export const participantFieldKeysForEvent = memberQuery({
   },
 });
 
+/** List the Event's Participant Field key references for a Registration, or return null if the Registration or Event is missing or hidden. */
 export const participantFieldKeysForRegistration = memberQuery({
   permission: "participants:read",
   args: { registrationId: v.string() },
@@ -66,6 +68,7 @@ export const participantFieldKeysForRegistration = memberQuery({
   },
 });
 
+/** Report whether the Organisation exists and allows AI assistants to connect via MCP. */
 export const isAvailable = publicQuery({
   args: {},
   returns: v.boolean(),
@@ -76,6 +79,7 @@ export const isAvailable = publicQuery({
   },
 });
 
+/** Return the Organisation metadata, Membership role, user ID, and granted MCP scopes for the authenticated caller, defaulting scopes to all MCP scopes for session callers. */
 export const callerContext = memberQuery({
   permission: "org:read",
   args: {},
@@ -93,6 +97,7 @@ export const callerContext = memberQuery({
   }),
 });
 
+/** Fetch an Event snapshot by raw ID string for MCP callers, or return null if the ID is invalid, missing, or a Draft hidden from Helpers. */
 export const getEvent = memberQuery({
   permission: "events:read",
   args: { id: v.string() },
@@ -143,6 +148,7 @@ export const getEvent = memberQuery({
   },
 });
 
+/** Fetch a Registration with its Ticket summary and current Participant Field answers by ID, or return null if missing or its Event is hidden. */
 export const getRegistration = memberQuery({
   permission: "participants:read",
   args: { id: v.string() },
@@ -186,6 +192,7 @@ export const getRegistration = memberQuery({
   },
 });
 
+/** Fetch a Waitlist Entry snapshot by ID, or return null if the ID is invalid, missing, or its Event is hidden from the caller. */
 export const getWaitlistEntry = memberQuery({
   permission: "waitlist:manage",
   args: { id: v.string() },
@@ -206,6 +213,7 @@ export const getWaitlistEntry = memberQuery({
   },
 });
 
+/** Fetch a paid Checkout snapshot by ID, including retained deleted-Event records belonging to the Organisation, or return null if missing or inaccessible. */
 export const getCheckout = memberQuery({
   permission: "payments:read",
   args: { id: v.string() },
@@ -249,6 +257,7 @@ export const getCheckout = memberQuery({
   },
 });
 
+/** Fetch a Discount Code by ID, or return null if the ID is invalid, missing, or its Event is hidden from the caller. */
 export const getDiscountCode = memberQuery({
   permission: "discounts:manage",
   args: { id: v.string() },
@@ -282,6 +291,7 @@ export const getDiscountCode = memberQuery({
   },
 });
 
+/** Fetch a Campaign summary with plain-text body and capped problem count by ID, or return null if missing or its Event is hidden. */
 export const getCampaign = memberQuery({
   permission: "campaigns:manage",
   args: { id: v.string() },
@@ -319,6 +329,7 @@ export const getCampaign = memberQuery({
   },
 });
 
+/** Fetch a Participant Field definition with option lock state by ID, or return null if missing or its Event is hidden from the caller. */
 export const getParticipantField = memberQuery({
   permission: "participants:read",
   args: { id: v.string() },
@@ -372,10 +383,12 @@ const mcpIdTable = v.union(
   v.literal("auditLog"),
 );
 
+/** Table names whose document IDs can be validated via `findMissingId`. */
 export type McpIdTable = Infer<typeof mcpIdTable>;
 
 const mcpIdLookup = v.object({ arg: v.string(), table: mcpIdTable, id: v.string() });
 
+/** Return the first MCP ID lookup entry whose string does not normalize to a valid Convex ID for its table, or null when all IDs are well-formed. */
 export const findMissingId = memberQuery({
   permission: "org:read",
   args: { ids: v.array(mcpIdLookup) },

@@ -192,6 +192,7 @@ function LinkRowActions({ link }: { link: OrganizationLink }) {
   );
 }
 
+/** Editable, reorderable list of the Organisation's public links; Admins can add links up to the shared limit, edit, delete, and drag to reorder. */
 export function OrganizationLinksSection({
   links,
   isAdmin,

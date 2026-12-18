@@ -17,6 +17,7 @@ function isInFinderPattern(row: number, col: number, size: number): boolean {
   return (row < 7 && col < 7) || (row < 7 && col >= size - 7) || (row >= size - 7 && col < 7);
 }
 
+/** Renders `value` as a stylised SVG QR code with rounded finder patterns and circular data modules, or `null` if QR encoding fails. */
 export function QRCode({
   value,
   size = 268,

@@ -1,24 +1,31 @@
+/** Canonical MIME types returned when image bytes match a supported signature. */
 export type AllowedImageMimeType = "image/webp" | "image/png" | "image/jpeg";
 
+/** Exact lowercase MIME types accepted for image declarations, without header parameters. */
 export const ALLOWED_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set<AllowedImageMimeType>([
   "image/webp",
   "image/png",
   "image/jpeg",
 ]);
 
+/** Shared validation message for unsupported image declarations or unrecognised byte signatures. */
 export const INVALID_IMAGE_TYPE_MESSAGE = "File must be a WebP, PNG, or JPEG image";
 
+/** Shared validation message for empty uploads or empty base64 payloads. */
 export const EMPTY_IMAGE_MESSAGE = "Uploaded file must be non-empty";
 
+/** Image bytes paired with a MIME type inferred from their signature rather than client metadata. */
 export type ParsedImage = {
   readonly bytes: Uint8Array;
   readonly contentType: AllowedImageMimeType;
 };
 
+/** Byte or base64 validation result with a displayable message on failure, not a guarantee the image decodes. */
 export type ImageParseResult =
   | { readonly ok: true; readonly image: ParsedImage }
   | { readonly ok: false; readonly message: string };
 
+/** URL validation result with a normalised URL on success or a displayable message on failure. */
 export type HttpsImageUrlParseResult =
   | { readonly ok: true; readonly url: string }
   | { readonly ok: false; readonly message: string };
@@ -33,10 +40,12 @@ const WEBP_FORMAT_SIGNATURE = [0x57, 0x45, 0x42, 0x50] as const;
 
 const STRICT_BASE64_PATTERN = /^[a-z0-9+/]+={0,2}$/i;
 
+/** HTTP Accept header value for fetching remote images in supported formats. */
 const IMAGE_ACCEPT_HEADER = "image/webp,image/png,image/jpeg";
 
 export { IMAGE_ACCEPT_HEADER };
 
+/** Displays bytes as MB for whole binary megabytes and as rounded binary KB otherwise. */
 export function formatImageByteLimit(maxBytes: number): string {
   if (maxBytes >= 1024 * 1024 && maxBytes % (1024 * 1024) === 0) {
     return `${maxBytes / (1024 * 1024)} MB`;
@@ -45,6 +54,7 @@ export function formatImageByteLimit(maxBytes: number): string {
   return `${Math.round(maxBytes / 1024)} KB`;
 }
 
+/** Builds the display message for an image exceeding its byte cap, prefixed with the caller's upload label. */
 export function imageTooLargeMessage(label: string, maxBytes: number): string {
   return `${label} must be under ${formatImageByteLimit(maxBytes)}`;
 }
@@ -59,6 +69,7 @@ function matchesBytesAt(bytes: Uint8Array, offset: number, expected: readonly nu
   return true;
 }
 
+/** Matches a supported image signature without decoding the body, returning null for unknown signatures. */
 export function detectAllowedImageMimeType(bytes: Uint8Array): AllowedImageMimeType | null {
   if (matchesBytesAt(bytes, 0, PNG_SIGNATURE)) return "image/png";
 
@@ -74,6 +85,7 @@ export function detectAllowedImageMimeType(bytes: Uint8Array): AllowedImageMimeT
   return null;
 }
 
+/** Allows supported response media types, missing or empty headers, and generic octet-stream before byte validation. */
 export function isAllowedImageResponseContentType(headerValue: string | null): boolean {
   if (headerValue === null) return true;
 
@@ -86,6 +98,7 @@ export function isAllowedImageResponseContentType(headerValue: string | null): b
   );
 }
 
+/** Rejects empty input and input above the inclusive byte limit before checking the image signature. */
 export function parseImageBytes(
   bytes: Uint8Array,
   options: { readonly maxBytes: number; readonly label: string },
@@ -114,6 +127,7 @@ function decodeBase64Bytes(cleaned: string): Uint8Array {
   return bytes;
 }
 
+/** Checks standard base64 size before decoding. A data URI must declare a supported MIME type or none; bytes determine the result type. */
 export function parseBase64Image(
   input: string,
   options: { readonly maxBytes: number; readonly label: string },
@@ -181,6 +195,7 @@ export function parseBase64Image(
   return parseImageBytes(bytes, options);
 }
 
+/** Normalises a trimmed, absolute HTTPS URL without embedded credentials; it does not check what the URL serves. */
 export function parseHttpsImageUrl(rawUrl: string): HttpsImageUrlParseResult {
   const trimmed = rawUrl.trim();
 
@@ -203,6 +218,7 @@ export function parseHttpsImageUrl(rawUrl: string): HttpsImageUrlParseResult {
   return { ok: true, url: parsed.href };
 }
 
+/** Copies only the bytes visible in the view, excluding any prefix or suffix in its backing buffer. */
 export function toExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);

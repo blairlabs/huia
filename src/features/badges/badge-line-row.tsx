@@ -269,6 +269,10 @@ function BadgeLineAppearancePopover({
   );
 }
 
+/**
+ * Editor row for one Badge Template text line, with its template field,
+ * appearance popover, and the first validation issue for that line.
+ */
 export function BadgeLineRow({
   line,
   lineIndex,

@@ -11,6 +11,7 @@ function isRefusedSpecialPurposeIpv6Canonical(canonical: string): boolean {
   );
 }
 
+/** Return `true` if `address` is non-public or falls in the special-purpose `2001:0000::/23` IPv6 block. */
 export function isRefusedProtectedFetchAddress(address: string): boolean {
   const classified = classifyHost(address);
 
@@ -21,6 +22,7 @@ export function isRefusedProtectedFetchAddress(address: string): boolean {
   );
 }
 
+/** Return `true` if any address in `addresses` is refused by `isRefusedProtectedFetchAddress`. */
 export function containsRefusedProtectedFetchAddress(addresses: readonly string[]): boolean {
   for (const address of addresses) {
     if (isRefusedProtectedFetchAddress(address)) return true;

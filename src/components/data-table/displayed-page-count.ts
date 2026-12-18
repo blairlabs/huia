@@ -1,3 +1,7 @@
+/**
+ * Compute the total page count to display, returning `null` when unknown, otherwise `pageCount`
+ * raised to at least `pageNumber`, or `pageNumber + 1` when `canNext` indicates another page exists.
+ */
 export function displayedPageCount({
   pageNumber,
   pageCount,

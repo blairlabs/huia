@@ -13,6 +13,7 @@ import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
 import type { RichTextContent } from "@/convex/lib/richText";
 import { createDefaultCheckInSessions, type CheckInSession } from "@/shared/check-in-sessions";
 
+/** Build a minimal rich-text document containing a single paragraph with the given text. */
 export function richTextDoc(text: string): RichTextContent {
   return {
     type: "doc",
@@ -20,6 +21,7 @@ export function richTextDoc(text: string): RichTextContent {
   };
 }
 
+/** Convex test harness instance typed against the Huia schema. */
 export type TestConvexApp = TestConvex<typeof schema>;
 
 let fixtureSequence = 0;
@@ -30,6 +32,7 @@ function nextFixtureKey(prefix: string): string {
   return `${prefix}_${fixtureSequence}`;
 }
 
+/** Generate a unique deterministic UUID-shaped submission key for test checkouts and registrations. */
 export function nextSubmissionKey(): string {
   fixtureSequence += 1;
 
@@ -42,6 +45,7 @@ function requireInserted<T>(document: T | null, label: string): T {
   return document;
 }
 
+/** Insert a default test Organisation document and return the stored record. */
 export async function insertOrganization(ctx: MutationCtx): Promise<Doc<"organizations">> {
   const id = await ctx.db.insert("organizations", {
     name: "Test Organisation",
@@ -54,6 +58,7 @@ export async function insertOrganization(ctx: MutationCtx): Promise<Doc<"organiz
   return requireInserted(await ctx.db.get("organizations", id), "organization");
 }
 
+/** Insert a test Event with sensible defaults (open, free, unlimited Capacity, default Check-in session) and return it. */
 export async function insertEvent(
   ctx: MutationCtx,
   args: {
@@ -97,6 +102,7 @@ export async function insertEvent(
   return requireInserted(await ctx.db.get("events", id), "event");
 }
 
+/** Insert a test user and an active Membership with the given role for an Organisation. */
 export async function insertMember(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
@@ -126,6 +132,7 @@ export async function insertMember(
   };
 }
 
+/** Insert a test user with an active Admin Membership for an Organisation. */
 export async function insertAdmin(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
@@ -133,6 +140,7 @@ export async function insertAdmin(
   return await insertMember(ctx, organizationId, "admin");
 }
 
+/** Insert a test user with an active Helper Membership for an Organisation. */
 export async function insertHelper(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
@@ -140,6 +148,7 @@ export async function insertHelper(
   return await insertMember(ctx, organizationId, "helper");
 }
 
+/** Insert a test Registration and its paired Ticket directly, incrementing the Event's registered count. */
 export async function insertRegistration(
   ctx: MutationCtx,
   args: {
@@ -190,6 +199,7 @@ export async function insertRegistration(
   };
 }
 
+/** Insert an active test Discount Code for an Event (defaults to 50% off) and return it. */
 export async function insertDiscountCode(
   ctx: MutationCtx,
   args: {
@@ -219,6 +229,7 @@ export async function insertDiscountCode(
   return requireInserted(await ctx.db.get("discountCodes", id), "discount code");
 }
 
+/** Insert a pending Checkout whose expiry timestamps are already in the past, optionally holding a seat or discount reservation. */
 export async function insertExpiredCheckout(
   ctx: MutationCtx,
   args: {
@@ -256,10 +267,13 @@ export async function insertExpiredCheckout(
   return requireInserted(await ctx.db.get("checkoutSessions", id), "checkout session");
 }
 
+/** Fixed 6-digit Verification code inserted by test verification helpers. */
 export const TEST_VERIFICATION_CODE = "246810";
 
+/** Prefix used to build unique Verification code request tokens in tests. */
 export const TEST_VERIFICATION_REQUEST = "test-verification-request";
 
+/** Seed a valid Verification code row for an Event slug and email, returning the plaintext code and request token. */
 export async function insertVerificationCode(
   t: TestConvexApp,
   target: { eventSlug: string; email: string },
@@ -312,6 +326,7 @@ type RegisterArgs = Omit<
   "verificationCode" | "verificationRequest"
 >;
 
+/** Seed a Verification code and run the public registration action, throwing on any non-registered outcome. */
 export async function registerVerified(t: TestConvexApp, args: RegisterArgs) {
   const verification = await insertVerificationCode(t, {
     eventSlug: args.eventSlug,
@@ -330,6 +345,7 @@ type JoinArgs = Omit<
   "verificationCode" | "verificationRequest"
 >;
 
+/** Seed a Verification code and run the public waitlist join action, throwing on any non-joined outcome. */
 export async function joinWaitlistVerified(t: TestConvexApp, args: JoinArgs) {
   const verification = await insertVerificationCode(t, {
     eventSlug: args.eventSlug,
@@ -348,6 +364,7 @@ type PrepareArgs = Omit<
   "verificationCode" | "verificationRequest" | "allowlistRevision"
 >;
 
+/** Seed a Verification code and run the internal Checkout preparation mutation without an Allowlist revision, throwing on rejection. */
 export async function prepareVerified(t: TestConvexApp, args: PrepareArgs) {
   const verification = await insertVerificationCode(t, {
     eventSlug: args.eventSlug,

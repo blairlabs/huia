@@ -18,10 +18,13 @@ afterEach(() => {
 
 function tableDefinitions(code: string): string {
   const start = code.indexOf("export const tables");
-  const end = code.indexOf("const schema = defineSchema", start);
+  const end = code.indexOf("};", start);
+
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(end).toBeGreaterThan(start);
 
   return code
-    .slice(start, end)
+    .slice(start, end + 1)
     .replaceAll(/\s+/g, "")
     .replaceAll(/,(?=[\])}])/g, "");
 }

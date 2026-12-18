@@ -89,6 +89,9 @@ const cancelScheduledCampaignTool = defineMcpTool({
   },
 });
 
+/**
+ * Build the MCP tools that send or schedule an email Campaign and cancel a scheduled Campaign.
+ */
 export function buildCampaignMcpTools(): AnyMcpToolDefinition[] {
   return [sendCampaignTool, cancelScheduledCampaignTool];
 }

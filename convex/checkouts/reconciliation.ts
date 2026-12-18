@@ -8,6 +8,10 @@ const reconciliationLimits = new RateLimiter(components.rateLimiter, {
   checkoutReconciliation: { kind: "token bucket", rate: 4, period: MINUTE, capacity: 1 },
 });
 
+/**
+ * Verifies that a Checkout exists for `stripeSessionId` and consumes global and per-session rate
+ * limit tokens, returning `true` when reconciliation may proceed.
+ */
 export const reserveReconciliation = internalMutation({
   args: { stripeSessionId: v.string() },
   returns: v.boolean(),

@@ -25,6 +25,7 @@ type TextVariant = keyof typeof variantStyles;
 
 type TextElement = (typeof variantElements)[TextVariant] | "span";
 
+/** Typography component mapping `variant` (default `"muted"`) to its style and semantic heading or paragraph element unless overridden via `as`. */
 export function Text({
   variant = "muted",
   as,

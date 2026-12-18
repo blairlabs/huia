@@ -12,6 +12,7 @@ function getServerSnapshot(): string {
   return "Ctrl";
 }
 
+/** Returns the primary shortcut modifier key label (`"⌘"` on Apple platforms, `"Ctrl"` otherwise and during SSR). */
 export function useModifierKeyLabel(): string {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

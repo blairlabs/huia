@@ -19,6 +19,7 @@ import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
+/** Row layout for a sortable list item with an optional leading drag handle, wrapping content, and trailing actions. */
 export function SortableListRow({
   handle,
   actions,
@@ -43,6 +44,7 @@ export function SortableListRow({
 
 type RowButtonProps = Omit<ComponentProps<"button">, "children"> & { label: string };
 
+/** Ghost icon button with a pencil icon and accessible `label` for editing a list row. */
 export function EditRowButton({ label, ...props }: RowButtonProps) {
   return (
     <Button variant="ghost" size="icon-sm" aria-label={label} title={label} {...props}>
@@ -51,6 +53,7 @@ export function EditRowButton({ label, ...props }: RowButtonProps) {
   );
 }
 
+/** Ghost icon button with a trash icon and accessible `label` for deleting a list row. */
 export function DeleteRowButton({ label, ...props }: RowButtonProps) {
   return (
     <Button variant="ghost" size="icon-sm" aria-label={label} title={label} {...props}>
@@ -129,6 +132,12 @@ function SortableItem({
   );
 }
 
+/**
+ * Vertical drag-and-drop list with screen-reader announcements, drag overlay, and optimistic drop ordering that reverts and shows an error toast if `onReorder` rejects.
+ *
+ * @template T - Item type in `items`.
+ * @template Id - Unique identifier type returned by `getId`.
+ */
 export function SortableList<T, Id extends UniqueIdentifier>({
   items,
   getId,

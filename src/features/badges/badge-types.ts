@@ -17,26 +17,41 @@ export type {
 
 export type { BadgeSize } from "@/shared/badge-geometry";
 
+/**
+ * Narrows a value to a supported badge line vertical position.
+ */
 export function isBadgeLinePosition(value: string | null): value is BadgeLinePosition {
   return BADGE_LINE_POSITIONS.some((position) => position === value);
 }
 
+/**
+ * Narrows a value to a supported badge accent colour source.
+ */
 export function isBadgeAccentColorSource(value: string | null): value is BadgeAccentColorSource {
   return BADGE_ACCENT_COLOR_SOURCES.some((source) => source === value);
 }
 
+/**
+ * Rasterized image as a data URL with its intrinsic pixel dimensions.
+ */
 export type BadgeImage = {
   src: string;
   widthPx: number;
   heightPx: number;
 };
 
+/**
+ * Resolved images and optional accent colour used when rendering badges.
+ */
 export type BadgeBranding = {
   accentColor?: string;
   logo: BadgeImage | null;
   sponsorLogos: BadgeImage[];
 };
 
+/**
+ * Participant values available to badge template lines and Participant Field answers keyed by field key.
+ */
 export type BadgeParticipant = {
   id: string;
   name: string;
@@ -44,6 +59,9 @@ export type BadgeParticipant = {
   answersByKey: Record<string, string>;
 };
 
+/**
+ * Default Badge Template config used when no template is saved.
+ */
 export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   paperSize: "a3",
   badge: {
@@ -91,6 +109,9 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
   ],
 };
 
+/**
+ * Minimum badge side length in millimetres.
+ */
 export const BADGE_MIN_MM = MIN_BADGE_MM;
 
 export {
@@ -104,6 +125,9 @@ export {
   mmToPt,
 } from "@/shared/badge-geometry";
 
+/**
+ * Clamps a logo height in millimetres between the shared logo minimum and the supplied maximum, falling back to the minimum for non-finite input.
+ */
 export function clampLogoSizeMm(value: number, max: number): number {
   if (!Number.isFinite(value)) return LOGO_SIZE_MIN_MM;
 

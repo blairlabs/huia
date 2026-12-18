@@ -4,11 +4,14 @@ import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Creates an imperative handle for opening or controlling a `Popover` from outside its root. */
 export const PopoverCreateHandle: typeof PopoverPrimitive.createHandle =
   PopoverPrimitive.createHandle;
 
+/** Root popover container managing open state and trigger/popup association. */
 export const Popover: typeof PopoverPrimitive.Root = PopoverPrimitive.Root;
 
+/** Interactive trigger element that toggles the enclosing `Popover`. */
 export function PopoverTrigger({
   className,
   children,
@@ -21,6 +24,7 @@ export function PopoverTrigger({
   );
 }
 
+/** Portaled and positioned popover surface defaulting to bottom-center placement, with compact padding when `tooltipStyle` is enabled. */
 export function PopoverPopup({
   children,
   className,
@@ -79,10 +83,12 @@ export function PopoverPopup({
   );
 }
 
+/** Interactive control that closes the enclosing `Popover`. */
 export function PopoverClose({ ...props }: PopoverPrimitive.Close.Props): React.ReactElement {
   return <PopoverPrimitive.Close data-slot="popover-close" {...props} />;
 }
 
+/** Accessible heading element labelling the enclosing `PopoverPopup`. */
 export function PopoverTitle({
   className,
   ...props
@@ -96,6 +102,7 @@ export function PopoverTitle({
   );
 }
 
+/** Accessible secondary description text for the enclosing `PopoverPopup`. */
 export function PopoverDescription({
   className,
   ...props

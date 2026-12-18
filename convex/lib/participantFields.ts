@@ -2,6 +2,7 @@ import { isActiveParticipantField } from "@/shared/participant-field-state";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 
+/** Return all Participant Fields (active and archived) for `eventId`, sorted ascending by `order`. */
 export async function listParticipantFields(
   ctx: QueryCtx | MutationCtx,
   eventId: Id<"events">,
@@ -15,6 +16,7 @@ export async function listParticipantFields(
   return fields.toSorted((a, b) => a.order - b.order);
 }
 
+/** Return non-archived Participant Fields for `eventId`, sorted ascending by `order`. */
 export async function listActiveParticipantFields(
   ctx: QueryCtx | MutationCtx,
   eventId: Id<"events">,

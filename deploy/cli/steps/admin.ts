@@ -21,6 +21,7 @@ async function askPassword(): Promise<string> {
   }
 }
 
+/** Prompts for details and creates the deployment's first Admin via `setup:createAdmin`, retrying on error. */
 export async function adminStep(): Promise<void> {
   console.log("\nCreate the first Admin. They sign in with this email and password.\n");
 

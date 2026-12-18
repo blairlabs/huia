@@ -229,6 +229,7 @@ function DateRangeFilter({
   );
 }
 
+/** Renders the Audit log filters for a filter state, inline on wide layouts and inside a popover on narrow ones. */
 export function AuditLogFilters({ state }: { state: ReturnType<typeof useAuditLogFilters> }) {
   const count =
     Object.values(state.selected).filter(Boolean).length +

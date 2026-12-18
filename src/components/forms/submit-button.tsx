@@ -11,6 +11,7 @@ type BaseSubmitButtonProps = Omit<ComponentProps<typeof Button>, "type" | "child
   icon?: ReactNode;
 };
 
+/** Submit button that disables while `pending` or `disabled`, swaps `icon` for a spinner when pending, and shows `pendingLabel` when provided. */
 function BaseSubmitButton({
   children,
   disabled,

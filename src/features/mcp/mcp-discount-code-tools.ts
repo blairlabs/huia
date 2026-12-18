@@ -168,6 +168,7 @@ const deleteDiscountCodeTool = defineMcpTool({
   },
 });
 
+/** Returns the four Discount Code MCP tools for create, update, activate or deactivate, and delete, gated by manage scope and discounts:manage. */
 export function buildDiscountCodeMcpTools(): AnyMcpToolDefinition[] {
   return [
     createDiscountCodeTool,

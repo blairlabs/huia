@@ -1,3 +1,4 @@
+/** Name and email pair for a synthetic Participant or Waitlist Entry in the dev seed dataset. */
 export type SeedPerson = { name: string; email: string };
 
 const NAMES = [
@@ -65,11 +66,13 @@ function emailFor(name: string, index: number): string {
   return `${local}@${DOMAINS[index % DOMAINS.length]}`;
 }
 
+/** Deterministic list of 50 synthetic people with generated example domain emails. */
 export const seedPeople: readonly SeedPerson[] = NAMES.map((name, index) => ({
   name,
   email: emailFor(name, index),
 }));
 
+/** Returns up to `count` synthetic people starting at zero-based index `start`. */
 export function seedPeopleSlice(start: number, count: number): SeedPerson[] {
   return seedPeople.slice(start, start + count);
 }

@@ -5,6 +5,7 @@ import { parseDiscordWebhookUrl } from "@/shared/notification-discord";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
 import { parsePushoverAppToken, parsePushoverUserKey } from "@/shared/notification-pushover";
 
+/** Re-parse and validate a stored Notification's channel connection details, returning null if any field is invalid. */
 export function connectionFromNotification(
   notification: Doc<"notifications">,
 ): NotificationConnection | null {
@@ -30,10 +31,12 @@ export function connectionFromNotification(
   }
 }
 
+/** Return whether a Notification meets the verification requirement for delivery (prior email verification for email channels); does not validate its connection details. */
 export function isNotificationReadyToDeliver(notification: Doc<"notifications">): boolean {
   return notification.connection.channel !== "email" || isEmailVerified(notification);
 }
 
+/** Compute a canonical string key identifying a Notification connection's channel and target credentials for change detection. */
 export function notificationFingerprint(connection: NotificationConnection): string {
   switch (connection.channel) {
     case "discord":

@@ -9,6 +9,7 @@ interface VerificationCodeEmailProps {
   expiresInMinutes: number;
 }
 
+/** Format the subject line for a public Event Verification code email. */
 export function verificationCodeEmailSubject(code: string, eventName: string): string {
   return `${code} is your verification code for ${eventName}`;
 }
@@ -40,6 +41,7 @@ function VerificationCodeEmail({
   );
 }
 
+/** Render the HTML body for a public Event Verification code email with its expiry in minutes. */
 export function renderVerificationCodeEmail(props: VerificationCodeEmailProps): Promise<string> {
   return render(<VerificationCodeEmail {...props} />);
 }

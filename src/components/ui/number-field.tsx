@@ -6,12 +6,14 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 
+/** Context sharing the enclosing `NumberField` element ID with `NumberFieldScrubArea`, or `null` outside a `NumberField`. */
 export const NumberFieldContext: React.Context<{
   fieldId: string;
 } | null> = React.createContext<{
   fieldId: string;
 } | null>(null);
 
+/** Root numeric input container generating a fallback `id` and applying `"sm"`, `"default"`, or `"lg"` sizing. */
 export function NumberField({
   id,
   className,
@@ -37,6 +39,7 @@ export function NumberField({
   );
 }
 
+/** Styled input group container for `NumberFieldDecrement`, `NumberFieldInput`, and `NumberFieldIncrement`. */
 export function NumberFieldGroup({
   className,
   ...props
@@ -53,6 +56,7 @@ export function NumberFieldGroup({
   );
 }
 
+/** Stepper button that decrements the enclosing `NumberField` value. */
 export function NumberFieldDecrement({
   className,
   ...props
@@ -71,6 +75,7 @@ export function NumberFieldDecrement({
   );
 }
 
+/** Stepper button that increments the enclosing `NumberField` value. */
 export function NumberFieldIncrement({
   className,
   ...props
@@ -89,6 +94,7 @@ export function NumberFieldIncrement({
   );
 }
 
+/** Centered tabular numeric input for editing the enclosing `NumberField` value directly. */
 export function NumberFieldInput({
   className,
   ...props
@@ -105,6 +111,7 @@ export function NumberFieldInput({
   );
 }
 
+/** Horizontal pointer-scrubbing label for `NumberField` with a custom cursor; throws if rendered outside `NumberField`. */
 export function NumberFieldScrubArea({
   className,
   label,
@@ -136,6 +143,7 @@ export function NumberFieldScrubArea({
   );
 }
 
+/** Decorative horizontal double-arrow cursor SVG rendered during `NumberFieldScrubArea` dragging. */
 export function CursorGrowIcon(props: React.ComponentProps<"svg">): React.ReactElement {
   return (
     <svg

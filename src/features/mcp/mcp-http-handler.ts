@@ -50,6 +50,9 @@ type VerifyMcpRequestFactory = (
   onVerified: (request: Request, verified: VerifiedAccessToken) => Promise<Response>,
 ) => (request: Request) => Promise<Response>;
 
+/**
+ * Dependencies for building an MCP route handler; omitting `rateLimiter` uses the default token-bucket limiter, and `isAvailable` returning false turns non-POST, unverified 401/403, and rate-limited responses into 404 when AI assistants are off (verified requests rely on `callerContext`).
+ */
 export type McpHttpHandlerDependencies = {
   readonly appUrl: string;
   readonly isAvailable: () => Promise<boolean>;
@@ -164,6 +167,9 @@ function parseJsonBody(
   }
 }
 
+/**
+ * Create a verifier factory that validates Better Auth MCP access tokens against the given JWKS and requires `read` scope (with `manage` also accepted), rejecting tokens without a subject.
+ */
 export function createBetterAuthMcpVerifier(options: {
   readonly appUrl: string;
   readonly jwksUrl: string;
@@ -194,6 +200,9 @@ export function createBetterAuthMcpVerifier(options: {
     );
 }
 
+/**
+ * Build the POST-only MCP route handler that enforces the app URL's Origin, verifies bearer tokens, rate-limits per subject, checks requested tool scopes, and serves both legacy JSON and modern requests.
+ */
 export function createMcpRouteHandler(
   deps: McpHttpHandlerDependencies,
 ): (request: Request) => Promise<Response> {
@@ -373,6 +382,9 @@ export function createMcpRouteHandler(
 
 let cachedHandler: ((request: Request) => Promise<Response>) | undefined;
 
+/**
+ * Build the live MCP route handler wired to Convex HTTP callers, the Better Auth JWKS endpoint and the availability query.
+ */
 export function createLiveMcpRouteHandler(options: {
   readonly appUrl: string;
   readonly convexUrl: string;
@@ -389,6 +401,9 @@ export function createLiveMcpRouteHandler(options: {
   });
 }
 
+/**
+ * Handle an MCP request through a module-cached live handler created from the first call's options.
+ */
 export async function handleLiveMcpRequest(
   request: Request,
   options: {

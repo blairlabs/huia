@@ -8,6 +8,10 @@ type RowActionDialogProps = {
   onOpenChange: (open: boolean) => void;
 };
 
+/**
+ * Right-aligned row actions menu appending standard Edit and Delete actions after `extraActions`,
+ * managing open state for the dialogs rendered by `renderEdit` and `renderDelete`.
+ */
 export function RowActionsCell({
   renderEdit,
   renderDelete,

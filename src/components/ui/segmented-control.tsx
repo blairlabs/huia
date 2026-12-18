@@ -6,23 +6,33 @@ import * as React from "react";
 import { cssVars } from "@/lib/css-vars";
 import { cn } from "@/lib/utils";
 
+/** Supported size variants for a segmented control and its items. */
 export type SegmentedControlSize = "default" | "lg" | "sm";
 
+/** Height and horizontal padding class names keyed by segmented control size. */
 export const segmentedControlItemSizeClassNames: Record<SegmentedControlSize, string> = {
   default: "h-8.5 px-[calc(--spacing(2.5)-1px)] sm:h-7.5",
   lg: "h-9.5 px-[calc(--spacing(3)-1px)] sm:h-8.5",
   sm: "h-7.5 px-[calc(--spacing(2)-1px)] sm:h-6.5",
 };
 
+/** Shared gap and icon sizing classes applied to segmented control items. */
 export const segmentedControlItemLayoutClassName =
   "gap-1.5 [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0";
 
+/** Surface styling classes for the active segmented control indicator pill. */
 export const segmentedControlIndicatorSurfaceClassName =
   "rounded-md bg-background shadow-sm/5 dark:bg-input";
 
 const SegmentedControlContext: React.Context<SegmentedControlSize> =
   React.createContext<SegmentedControlSize>("default");
 
+/**
+ * Container for mutually exclusive segmented options with an animated active indicator.
+ *
+ * Tracks the active child (`[data-checked]`, `[aria-current="page"]`, or `[data-pressed]`)
+ * and provides `size` (default `"default"`) to nested items via context.
+ */
 export function SegmentedControl({
   className,
   children,
@@ -58,6 +68,12 @@ export function SegmentedControl({
   );
 }
 
+/**
+ * Interactive option button within a segmented control.
+ *
+ * Inherits `size` from the parent `SegmentedControl` unless overridden, and renders
+ * as a native `"button"` with `type="button"` when no custom `render` prop is given.
+ */
 export function SegmentedControlItem({
   className,
   render,

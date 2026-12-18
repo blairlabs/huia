@@ -3,6 +3,7 @@ import { FallbackAvatar } from "@/components/fallback-avatar";
 import { cssVars } from "@/lib/css-vars";
 import { cn } from "@/lib/utils";
 
+/** Avatar rendering an optional `src` image with a deterministic `FallbackAvatar` from `seed`, supporting circular (`"default"`) or rounded-square app icon (`"app"`) framing at `size` px (default `32`). */
 export function EntityAvatar({
   seed,
   name,

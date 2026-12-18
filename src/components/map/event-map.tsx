@@ -12,6 +12,7 @@ type EventMapProps = Coordinates & {
   className?: string;
 };
 
+/** Lazy-loaded map displaying an Event's Location coordinates, with a muted placeholder while the map bundle loads. */
 export function EventMap({ latitude, longitude, label, accentColor, className }: EventMapProps) {
   return (
     <div className={cn(className)}>

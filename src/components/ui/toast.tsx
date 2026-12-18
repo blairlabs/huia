@@ -152,8 +152,10 @@ function Toasts({
   );
 }
 
+/** Shared Base UI toast manager instance used by `ToastProvider` to queue and update toasts imperatively. */
 export const toastManager = Toast.createToastManager<ToastData>();
 
+/** Screen corner or edge anchor where toast notifications appear. */
 export type ToastPosition =
   | "top-left"
   | "top-center"
@@ -162,11 +164,13 @@ export type ToastPosition =
   | "bottom-center"
   | "bottom-right";
 
+/** Props for `ToastProvider`, adding viewport `position` and `portalProps` to Base UI `Toast.Provider.Props`. */
 export interface ToastProviderProps extends Toast.Provider.Props {
   position?: ToastPosition;
   portalProps?: React.ComponentProps<typeof Toast.Portal>;
 }
 
+/** Provides the global `toastManager` context and renders the toast viewport portal (defaults `position` to `"bottom-right"`). */
 export function ToastProvider({
   children,
   position = "bottom-right",

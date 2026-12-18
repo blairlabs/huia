@@ -62,6 +62,7 @@ async function discardCurrentUpload(ctx: MutationCtx, event: Doc<"events">) {
   if (isCurrentUpload(event, upload)) await deleteEventImageUpload(ctx, upload);
 }
 
+/** Discards any pending image upload on an Event, stages a new upload for a single image or responsive WebP widths, and returns signed upload URLs. */
 export const generateImageUploadUrl = memberMutation({
   permission: "events:manage",
   audit: false,
@@ -98,6 +99,7 @@ export const generateImageUploadUrl = memberMutation({
   },
 });
 
+/** Binds an uploaded storage file to the next open slot of an active, unexpired Event image upload and refreshes its expiry. */
 export const registerImageStorage = memberMutation({
   permission: "events:manage",
   audit: false,
@@ -182,6 +184,7 @@ async function registeredEventImage(ctx: MutationCtx, upload: Doc<"eventImageUpl
   };
 }
 
+/** Validates and commits a staged Event image upload of at most 4 MB onto the Event and deletes any replaced storage files. */
 export const setImage = memberMutation({
   permission: "events:manage",
   audit: { action: "Set event image", table: "events" },
@@ -206,6 +209,7 @@ export const setImage = memberMutation({
   },
 });
 
+/** Cancels and deletes a pending Event image upload if it still matches the Event's active `imageUploadId`. */
 export const cleanupImageUpload = memberMutation({
   permission: "events:manage",
   audit: false,
@@ -220,6 +224,7 @@ export const cleanupImageUpload = memberMutation({
   },
 });
 
+/** Internal query verifying that the calling member has `events:manage` permission and access to the target Event. */
 export const assertEditable = internalQuery({
   args: { eventId: v.id("events") },
   returns: v.null(),
@@ -231,6 +236,7 @@ export const assertEditable = internalQuery({
   },
 });
 
+/** Internal mutation that validates an uploaded WebP, PNG, or JPEG file of at most 4 MB, sets it as the Event's banner image, and records an audit entry. */
 export const commitImageStorage = internalMutation({
   args: { eventId: v.id("events"), storageId: v.id("_storage") },
   returns: v.null(),
@@ -266,6 +272,7 @@ export const commitImageStorage = internalMutation({
   },
 });
 
+/** Clears an Event's banner image and any pending image upload, deleting storage files no longer referenced elsewhere. */
 export const removeImage = memberMutation({
   permission: "events:manage",
   audit: { action: "Removed event image", table: "events" },

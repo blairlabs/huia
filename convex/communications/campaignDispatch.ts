@@ -59,6 +59,7 @@ async function applyDeliveryUpdate(
   return true;
 }
 
+/** Create pending delivery rows for the next batch of Event Registrations and schedule `sendBatch`, or finalise the Campaign when done. */
 export const dispatch = internalMutation({
   args: {
     campaignId: v.id("emailCampaigns"),
@@ -138,6 +139,7 @@ export const dispatch = internalMutation({
   },
 });
 
+/** Estimate reachable Campaign recipients on an Event by subtracting matching suppressed addresses up to the configured scan caps, falling back to total Registrations when caps are exceeded. */
 export async function countCampaignAudience(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -325,6 +327,7 @@ async function runCampaignEffect(
   }
 }
 
+/** Derive the Campaign state, apply `event` to the database, and execute any resulting dispatch or batch-settlement effects. */
 export async function applyCampaignEvent(
   ctx: MutationCtx,
   campaign: Doc<"emailCampaigns">,
@@ -337,6 +340,7 @@ export async function applyCampaignEvent(
   );
 }
 
+/** Mark the active Campaign batch as finished so any pending deliveries are settled and dispatch continues or completes. */
 export const finishCampaignBatch = internalMutation({
   args: { campaignId: v.id("emailCampaigns"), batchNumber: v.number() },
   handler: async (ctx, { campaignId, batchNumber }) => {
@@ -352,6 +356,7 @@ export const finishCampaignBatch = internalMutation({
   },
 });
 
+/** Load Campaign template content, Event branding, Participant Field options, and pending Registration recipients for a send batch, returning `null` if any parent record is missing. */
 export const batchSendData = internalQuery({
   args: {
     campaignId: v.id("emailCampaigns"),
@@ -418,6 +423,7 @@ export const batchSendData = internalQuery({
   },
 });
 
+/** Hand off a rendered Campaign email for one pending delivery, marking it `suppressed` or `failed` (if the Registration was removed), or returning `stale` without a write if the email changed. */
 export const enqueueDelivery = internalMutation({
   args: {
     deliveryId: v.id("emailDeliveries"),
@@ -488,6 +494,7 @@ export const enqueueDelivery = internalMutation({
   },
 });
 
+/** Transition any still-pending deliveries in `deliveryIds` to `failed` with `error` and notify once per Campaign. */
 export const failDeliveries = internalMutation({
   args: { deliveryIds: v.array(v.id("emailDeliveries")), error: v.string() },
   handler: async (ctx, { deliveryIds, error }) => {
@@ -526,6 +533,7 @@ async function findDeliveryForEmail(ctx: MutationCtx, sent: EmailHandle) {
     .unique();
 }
 
+/** Record address suppression on a permanent bounce or complaint and update the matching Campaign delivery or Notification email status from a provider email event. */
 export async function recordEmailEvent(ctx: MutationCtx, sent: EmailHandle, event: EmailEvent) {
   await recordEmailSuppression(ctx, sent, event);
 
@@ -541,6 +549,7 @@ export async function recordEmailEvent(ctx: MutationCtx, sent: EmailHandle, even
   await applyNotificationEmailDeliveryEvent(ctx, sent, event);
 }
 
+/** Webhook handler that forwards Resend email lifecycle events to `recordEmailEvent`. */
 export const handleEmailEvent = internalMutation({
   args: vOnEmailEventArgs,
   handler: async (ctx, { id, event }) => {
@@ -588,6 +597,7 @@ async function deliveryUpdateFromEmail(
   return { event: "failed", error: SEND_INCOMPLETE_ERROR };
 }
 
+/** Poll Resend or the local dev outbox for Campaign deliveries stuck in `queued` past the reconciliation threshold and reschedule if another batch remains. */
 export const reconcileQueuedDeliveries = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -617,6 +627,7 @@ export const reconcileQueuedDeliveries = internalMutation({
   },
 });
 
+/** Finish active Campaign batches whose `sending` state has not updated within the stall window so dispatch can resume. */
 export const recoverStalledCampaigns = internalMutation({
   args: {},
   handler: async (ctx) => {

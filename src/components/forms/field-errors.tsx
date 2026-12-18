@@ -12,6 +12,7 @@ function errorMessage(error: FieldErrorValue): string | null {
   return isTextError(error) ? error : error.message || null;
 }
 
+/** Render deduplicated validation error messages from a field error array, or `null` when no non-empty messages exist. */
 export function FieldErrors({
   id,
   errors,
@@ -34,6 +35,7 @@ export function FieldErrors({
   );
 }
 
+/** Render a standalone `role="alert"` field error message, or `null` when `message` is undefined or empty. */
 export function InlineFieldError({ id, message }: { id?: string; message: string | undefined }) {
   if (!message) return null;
 

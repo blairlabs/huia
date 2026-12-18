@@ -1,3 +1,4 @@
+/** Return `true` when `requested` is an exact permutation of the unique items in `current` with no duplicates, omissions, or extras. */
 export function isReorderOf<T>(requested: readonly T[], current: Iterable<T>): boolean {
   const currentIds = new Set(current);
 
@@ -8,6 +9,7 @@ export function isReorderOf<T>(requested: readonly T[], current: Iterable<T>): b
   );
 }
 
+/** Validate that `requested` is an exact permutation of `current`, returning `null` if valid or a descriptive mismatch message naming missing, unexpected, and repeated items. */
 export function reorderMismatchMessage(
   argName: string,
   items: string,

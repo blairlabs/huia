@@ -8,6 +8,7 @@ type RichTextAttrs = Record<string, JsonValue>;
 
 type RichTextMark = { type: string; attrs?: RichTextAttrs };
 
+/** Rich text node with optional attributes, inline marks, text content, and nested child nodes. */
 export type RichTextNode = {
   type: string;
   attrs?: RichTextAttrs;
@@ -64,11 +65,14 @@ const richTextLeaf = v.object({
   text: v.optional(v.string()),
 }) as RequiredValidator<RichTextNode>;
 
+/** Convex validator for a `doc` rich text document with bounded node and attribute nesting depth. */
 export const richTextContent = v.object({
   type: v.literal("doc"),
   content: v.optional(v.array(richTextNode(12))),
 });
 
+/** TypeScript type inferred from the `richTextContent` validator. */
 export type RichTextContent = Infer<typeof richTextContent>;
 
+/** Zod schema derived from `richTextContent` for validating rich text documents at mutation boundaries. */
 export const richTextContentSchema = convexToZod(richTextContent).pipe(z.custom<RichTextContent>());

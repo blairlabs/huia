@@ -68,6 +68,7 @@ function FloatingFormSaveButton({
   );
 }
 
+/** Fixed bottom action bar rendered only when `dirty` is true, providing a save submit button and an optional restore/undo button via `onRestore`. */
 export function FloatingFormSubmit({
   dirty,
   isSubmitting = false,

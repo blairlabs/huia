@@ -17,14 +17,19 @@ import { orgCountry } from "@/shared/phone";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { spotsRemaining } from "@/shared/seats";
 
+/** Zod schema for the complete stored Event status enum, including Draft. */
 export const eventStatusSchema = z.enum(EVENT_STATUSES);
 
+/** Zod schema for Checkout payment states, with disputes represented separately. */
 export const paymentStateSchema = z.enum(PAYMENT_STATES);
 
+/** Zod schema for Campaign delivery status from scheduled through sending, sent, or canceled. */
 export const campaignStatusSchema = z.enum(["scheduled", "sending", "sent", "canceled"]);
 
+/** Zod schema for a Waitlist Entry's email notification state. */
 export const waitlistNotificationStatusSchema = z.enum(["idle", "queued", "notified", "failed"]);
 
+/** Zod output schema for a Check-in session with its check-in count and nullable timestamp in epoch milliseconds marking when deletion began. */
 export const checkInSessionSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -32,6 +37,7 @@ export const checkInSessionSchema = z.object({
   deletingAt: z.number().nullable(),
 });
 
+/** Zod output schema for the Organisation's settings, branding URLs, links, and update time in epoch milliseconds. */
 export const organizationOutputSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -56,6 +62,7 @@ export const organizationOutputSchema = z.object({
   updatedAt: z.number(),
 });
 
+/** Zod output schema for Event summaries with schedule fields, capacity and counts, and epoch-millisecond timestamps. */
 export const eventSummaryOutputSchema = z.object({
   id: z.string(),
   slug: z.string(),
@@ -80,6 +87,7 @@ export const eventSummaryOutputSchema = z.object({
   updatedAt: z.number(),
 });
 
+/** Zod output schema extending the Event summary with public-page details, coordinates, registration options, image, and Check-in sessions. */
 export const eventDetailOutputSchema = eventSummaryOutputSchema.extend({
   description: z.string().nullable(),
   latitude: z.number().nullable(),
@@ -93,6 +101,7 @@ export const eventDetailOutputSchema = eventSummaryOutputSchema.extend({
   activeCheckInSessionId: z.string(),
 });
 
+/** Zod output schema for a Ticket without its access token, with check-ins keyed by Check-in session and any restriction. */
 export const safeTicketOutputSchema = z.object({
   id: z.string(),
   hasCheckIn: z.boolean(),
@@ -101,6 +110,7 @@ export const safeTicketOutputSchema = z.object({
   updatedAt: z.number(),
 });
 
+/** Zod output schema for a Registration with its Participant details, field answers, and nullable safe Ticket. */
 export const registrationOutputSchema = z.object({
   id: z.string(),
   eventId: z.string(),
@@ -113,6 +123,7 @@ export const registrationOutputSchema = z.object({
   ticket: safeTicketOutputSchema.nullable(),
 });
 
+/** Zod output schema for a Waitlist Entry with its notification state, queued/sent times, and error. */
 export const waitlistEntryOutputSchema = z.object({
   id: z.string(),
   eventId: z.string(),
@@ -126,6 +137,7 @@ export const waitlistEntryOutputSchema = z.object({
   updatedAt: z.number(),
 });
 
+/** Zod output schema for Checkout summaries with amounts in cents, payment and dispute states, discount, and Stripe fields. */
 export const checkoutSummaryOutputSchema = z.object({
   id: z.string(),
   attendeeName: z.string(),
@@ -141,6 +153,7 @@ export const checkoutSummaryOutputSchema = z.object({
   createdAt: z.number(),
 });
 
+/** Zod output schema extending the Checkout summary with Event and Registration IDs, answers, expiry, and update time in epoch milliseconds. */
 export const checkoutDetailOutputSchema = checkoutSummaryOutputSchema.extend({
   eventId: z.string(),
   registrationId: z.string().nullable(),
@@ -149,6 +162,7 @@ export const checkoutDetailOutputSchema = checkoutSummaryOutputSchema.extend({
   updatedAt: z.number(),
 });
 
+/** Zod output schema for a Discount Code whose value is a whole percent, cents for a fixed amount, or zero for free. */
 export const discountCodeOutputSchema = z.object({
   id: z.string(),
   eventId: z.string(),
@@ -164,6 +178,7 @@ export const discountCodeOutputSchema = z.object({
   updatedAt: z.number(),
 });
 
+/** Zod output schema for Campaign summaries with delivery status, recipient count, scheduling and sent times in epoch milliseconds. */
 export const campaignSummaryOutputSchema = z.object({
   id: z.string(),
   subject: z.string(),
@@ -174,6 +189,7 @@ export const campaignSummaryOutputSchema = z.object({
   createdAt: z.number(),
 });
 
+/** Zod output schema extending the Campaign summary with Event ID, plain-text body, capped problem count, and update time in epoch milliseconds. */
 export const campaignDetailOutputSchema = campaignSummaryOutputSchema.extend({
   eventId: z.string(),
   bodyText: z.string(),
@@ -182,6 +198,7 @@ export const campaignDetailOutputSchema = campaignSummaryOutputSchema.extend({
   updatedAt: z.number(),
 });
 
+/** Zod output schema for a Participant Field with its options, answer count, revision, and archive state. */
 export const participantFieldOutputSchema = z.object({
   id: z.string(),
   eventId: z.string(),
@@ -206,6 +223,7 @@ export const participantFieldOutputSchema = z.object({
   updatedAt: z.number(),
 });
 
+/** Zod output schema for an audit log target with its before-and-after field changes. */
 export const auditLogTargetOutputSchema = z.object({
   id: z.string(),
   registrationId: z.string().nullable(),
@@ -219,6 +237,7 @@ export const auditLogTargetOutputSchema = z.object({
   ),
 });
 
+/** Zod output schema for an audit log entry with actor, optional MCP client, action, targets (when `paginatedTargets` is true, fetch targets with `list_audit_log_targets`), and epoch-millisecond timestamp. */
 export const auditLogEntryOutputSchema = z.object({
   id: z.string(),
   actorId: z.string(),
@@ -233,6 +252,7 @@ export const auditLogEntryOutputSchema = z.object({
   createdAt: z.number(),
 });
 
+/** Maps an Organisation document plus resolved icon and logo URLs to the MCP output shape, flattening publicDescription to plain text and treating a missing allowAiAssistants as true. */
 export function organizationOutputFromDoc(
   org: Doc<"organizations"> & { readonly iconUrl: string | null; readonly logoUrl: string | null },
 ) {
@@ -255,6 +275,7 @@ export function organizationOutputFromDoc(
   };
 }
 
+/** Maps an Event document to the MCP summary shape, including schedule strings, currency, spots remaining, and creation time from `_creationTime`. */
 export function eventSummaryFromDoc(event: Doc<"events">) {
   return {
     id: event._id,
@@ -278,6 +299,7 @@ export function eventSummaryFromDoc(event: Doc<"events">) {
   };
 }
 
+/** Maps a Registration row with its optional Ticket and field metadata to the MCP output shape, keying answers by Participant Field key with current option labels, falling back to field IDs and stored option labels when metadata is unavailable. */
 export function registrationFromRow(
   row: Doc<"registrations"> & { ticket: Doc<"tickets"> | null },
   fields: readonly ParticipantFieldKeyRef[],
@@ -315,6 +337,7 @@ function waitlistNotificationStatus(
   return "idle";
 }
 
+/** Maps a Waitlist Entry document to the MCP output shape, deriving notification status with precedence notified, queued, failed, then idle. */
 export function waitlistEntryFromDoc(entry: Doc<"waitlistEntries">) {
   return {
     id: entry._id,
@@ -330,6 +353,7 @@ export function waitlistEntryFromDoc(entry: Doc<"waitlistEntries">) {
   };
 }
 
+/** Maps a Discount Code document to the MCP output shape, normalising unset use cap and validity bounds to null. */
 export function discountCodeFromDoc(code: Doc<"discountCodes">) {
   return {
     id: code._id,
@@ -347,6 +371,7 @@ export function discountCodeFromDoc(code: Doc<"discountCodes">) {
   };
 }
 
+/** Maps a Participant Field document plus caller-computed hasAnswers to the MCP output shape, defaulting filledBy to participant and absent options to an empty list. */
 export function participantFieldOutputFromDoc(
   field: Doc<"participantFields"> & { readonly hasAnswers: boolean },
 ) {

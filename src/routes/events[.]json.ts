@@ -4,6 +4,7 @@ import { fetchEventFeed } from "@/features/organization/fetch-event-feed";
 import { env } from "@/lib/env";
 import { PUBLIC_CORS_HEADERS } from "@/lib/seo";
 
+/** Public JSON Event feed route returning upcoming non-Draft Events with CORS and short-lived caching. */
 export const Route = createFileRoute("/events.json")({
   server: {
     handlers: {

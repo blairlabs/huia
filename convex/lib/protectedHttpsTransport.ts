@@ -136,6 +136,7 @@ function abortReason(signal: AbortSignal): Error {
   return signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError");
 }
 
+/** Node `ClientMetadataResourceFetch` that restricts requests to `GET`/`HEAD` over HTTPS, pins DNS resolution to public-routable addresses, and rejects protocol upgrades. */
 export const fetchProtectedHttpsResource: ClientMetadataResourceFetch = async (input, init) => {
   const webRequest = new Request(input, init);
   const url = new URL(webRequest.url);

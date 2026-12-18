@@ -316,6 +316,7 @@ function buildColumns(
   ];
 }
 
+/** Renders an Event's Discount Codes with create, edit, delete, activation toggles and batched bulk actions over a capped list. */
 export function DiscountCodesDataTable({
   eventId,
   ticketPriceCents,

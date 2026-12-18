@@ -3,12 +3,14 @@ import { v } from "convex/values";
 import { auditFilterKind } from "@/shared/audit-log";
 import { membershipRoleValidator } from "@/shared/permissions";
 
+/** Convex validator for a single field-level before/after diff on an audit target. */
 export const auditChangeValidator = v.object({
   field: v.string(),
   before: v.optional(v.string()),
   after: v.optional(v.string()),
 });
 
+/** Convex validator for an affected record target and its field changes in an audit log entry. */
 export const auditTargetValidator = v.object({
   id: v.string(),
   registrationId: v.optional(v.id("registrations")),
@@ -16,8 +18,10 @@ export const auditTargetValidator = v.object({
   changes: v.array(auditChangeValidator),
 });
 
+/** Convex validator for the indirect channel metadata when an action runs through an AI assistant over MCP. */
 export const auditViaValidator = v.object({ kind: v.literal("mcp"), clientName: v.string() });
 
+/** Table definitions for audit log entries, filter facets, multi-batch operation tracking, paginated targets, and record links. */
 export const auditLogTables = {
   auditLog: defineTable({
     orgId: v.id("organizations"),

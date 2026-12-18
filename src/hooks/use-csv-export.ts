@@ -19,6 +19,7 @@ type CsvExportOptions<TRow, TId> = {
 
 type CsvExportTask = { kind: "exporting-all" } | { kind: "exporting-selected" };
 
+/** Coordinates mutually exclusive paginated full CSV exports and chunked selected-row downloads; `exportSelected` no-ops when `fetchSelected` is omitted or `ids` is empty, and failures trigger error toasts. */
 export function useCsvExport<TRow, TId>({
   fetchPage,
   fetchSelected,

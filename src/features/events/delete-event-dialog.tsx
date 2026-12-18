@@ -3,6 +3,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 
+/** Confirmation dialog wrapping a trigger that permanently deletes an Event, cancels open Checkouts, keeps payment records, and awaits `onDeleted` after success. */
 export function DeleteEventDialog({
   eventId,
   onDeleted,

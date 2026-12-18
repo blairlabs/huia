@@ -10,12 +10,15 @@ import {
   segmentedControlItemSizeClassNames,
 } from "@/components/ui/segmented-control";
 
+/** Visual style for `TabsList`: pill-backed segmented tabs (`"default"`) or an underline indicator (`"underline"`). */
 type TabsVariant = "default" | "underline";
 
+/** Size option (`"default"`, `"lg"`, or `"sm"`) shared with `SegmentedControl` for tab triggers. */
 type TabsSize = SegmentedControlSize;
 
 const TabsListContext: React.Context<TabsSize> = React.createContext<TabsSize>("default");
 
+/** Root tab container wrapping Base UI `TabsPrimitive.Root` with horizontal or vertical stack layout. */
 export function Tabs({ className, ...props }: TabsPrimitive.Root.Props): React.ReactElement {
   return (
     <TabsPrimitive.Root
@@ -26,6 +29,7 @@ export function Tabs({ className, ...props }: TabsPrimitive.Root.Props): React.R
   );
 }
 
+/** Tab trigger container with an animated active-tab indicator; defaults `variant` and `size` to `"default"`. */
 export function TabsList({
   variant = "default",
   size = "default",
@@ -64,6 +68,7 @@ export function TabsList({
   );
 }
 
+/** Individual tab trigger button that inherits `size` from the enclosing `TabsList` unless overridden. */
 export function TabsTab({
   className,
   size,
@@ -89,6 +94,7 @@ export function TabsTab({
   );
 }
 
+/** Content panel associated with a `TabsTab`, expanding to fill available flex space. */
 export function TabsPanel({ className, ...props }: TabsPrimitive.Panel.Props): React.ReactElement {
   return (
     <TabsPrimitive.Panel

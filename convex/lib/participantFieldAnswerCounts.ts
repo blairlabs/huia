@@ -3,12 +3,14 @@ import type { MutationCtx } from "@/convex/_generated/server";
 import { answerHasValue, isSelectAnswer } from "@/shared/participant-answers";
 import type { FieldValues } from "@/convex/lib/registrations";
 
+/** Signed change to a Participant Field's answered count and per-option selection counts. */
 export type FieldAnswerDelta = { count: number; options: Map<string, number> };
 
 function emptyDelta(): FieldAnswerDelta {
   return { count: 0, options: new Map() };
 }
 
+/** Accumulate all `FieldAnswerDelta` entries from `source` into `target` in place. */
 export function mergeFieldAnswerDeltas(
   target: Map<Id<"participantFields">, FieldAnswerDelta>,
   source: Map<Id<"participantFields">, FieldAnswerDelta>,
@@ -26,6 +28,7 @@ export function mergeFieldAnswerDeltas(
   }
 }
 
+/** Apply non-zero `FieldAnswerDelta` updates to existing `participantFields` records, clamping counts at zero and deleting zeroed option keys. */
 export async function applyFieldAnswerCountDeltas(
   ctx: MutationCtx,
   deltas: Map<Id<"participantFields">, FieldAnswerDelta>,
@@ -79,6 +82,7 @@ function addAnswerDelta(
   deltas.set(fieldId, delta);
 }
 
+/** Build per-field `FieldAnswerDelta` entries from a `FieldValues` map using `sign` (`1` to increment, `-1` to decrement), ignoring unknown field IDs. */
 export function answerCountDeltasFromValues(
   ctx: MutationCtx,
   fieldValues: FieldValues,
@@ -93,6 +97,7 @@ export function answerCountDeltasFromValues(
   return deltas;
 }
 
+/** Increment `participantFields` answer and option counts for all present values in `fieldValues`. */
 export async function incrementFieldAnswerCountsFromValues(
   ctx: MutationCtx,
   fieldValues: FieldValues,
@@ -100,6 +105,7 @@ export async function incrementFieldAnswerCountsFromValues(
   await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(ctx, fieldValues, 1));
 }
 
+/** Decrement `participantFields` answer and option counts for all present values in `fieldValues`. */
 export async function decrementFieldAnswerCountsFromValues(
   ctx: MutationCtx,
   fieldValues: FieldValues,
@@ -107,6 +113,7 @@ export async function decrementFieldAnswerCountsFromValues(
   await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(ctx, fieldValues, -1));
 }
 
+/** Reconcile `participantFields` answer and option counts for the diff between `before` and `after` `FieldValues`. */
 export async function syncFieldAnswerCountsOnUpdate(
   ctx: MutationCtx,
   before: FieldValues,

@@ -21,6 +21,7 @@ const AUTHOR_LIMIT = 256;
 const FOOTER_LIMIT = 2_048;
 const USERNAME_LIMIT = 80;
 
+/** Discord embed for one Notification, with an ISO 8601 timestamp and an optional title link. */
 export type DiscordEmbed = {
   author: { name: string; icon_url?: string };
   title: string;
@@ -33,6 +34,7 @@ export type DiscordEmbed = {
   timestamp: string;
 };
 
+/** Body posted to the configured Discord webhook, with mention handling set at the payload level. */
 export type DiscordWebhookPayload = {
   username: string;
   avatar_url?: string;
@@ -57,6 +59,7 @@ function authorFor(brand: NotificationBrand) {
   return author;
 }
 
+/** Return a canonical HTTPS Discord webhook URL, or `null` for invalid input including query strings and fragments. */
 export function parseDiscordWebhookUrl(value: string): string | null {
   const trimmed = value.trim();
 
@@ -83,6 +86,7 @@ export function parseDiscordWebhookUrl(value: string): string | null {
   return `${url.origin}${url.pathname}`;
 }
 
+/** Render one branded embed with mentions disabled, interpreting the Notification timestamp as epoch milliseconds. */
 export function buildDiscordNotification(
   brand: NotificationBrand,
   message: NotificationMessage,
@@ -122,6 +126,7 @@ export function buildDiscordNotification(
   return payload;
 }
 
+/** Build a connection test without Event details, using the current time unless given epoch milliseconds. */
 export function buildDiscordTestNotification(
   brand: NotificationBrand,
   timestamp = Date.now(),

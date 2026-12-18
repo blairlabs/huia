@@ -3,10 +3,12 @@ import { v } from "convex/values";
 import { components, internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
 
+/** Scheduled Convex cron jobs for Checkout holds, uploads, Campaigns, Verification codes, email cleanup, audit logs, and OAuth tokens. */
 const crons = cronJobs();
 
 const RESEND_EMAIL_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** Schedules cleanup of old and abandoned Resend email records past the retention window. */
 export const cleanupResendEmails = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -19,6 +21,7 @@ export const cleanupResendEmails = internalMutation({
   },
 });
 
+/** Sweeps expired Better Auth OAuth tokens at the current or supplied timestamp. */
 export const cleanupExpiredOAuthTokens = internalMutation({
   args: { now: v.optional(v.number()) },
   returns: v.null(),

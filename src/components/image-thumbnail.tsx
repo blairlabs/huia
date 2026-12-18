@@ -1,6 +1,7 @@
 import { ImageIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+/** Thumbnail box in `"square"` or `"wide"` aspect ratio that renders `src` or a fallback icon when `src` is absent. */
 export function ImageThumbnail({
   src,
   alt,

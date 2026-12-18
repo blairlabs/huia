@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { EventWaitlistSettings } from "@/features/events/event-settings-pages";
 import { useEvent } from "@/lib/use-event";
 
+/** Event waitlist settings route for editing the confirmation text shown after joining the Waitlist. */
 export const Route = createFileRoute("/dashboard/events/$event/settings/waitlist")({
   component: WaitlistSettings,
 });

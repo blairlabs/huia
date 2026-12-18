@@ -2,8 +2,10 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
 
+/** Persisted lifecycle status discriminant of a Checkout document. */
 export type CheckoutStateKind = Doc<"checkoutSessions">["status"];
 
+/** Attachment state of a Stripe Checkout session on a pending Checkout. */
 export type StripeSession =
   | { kind: "unattached" }
   | { kind: "attaching"; until: number }
@@ -14,6 +16,10 @@ type CheckoutStateBase = {
   eventId: Id<"events">;
 };
 
+/**
+ * Derived state of a pending Checkout, including Seat hold status, Discount Code reservation,
+ * Stripe session attachment state, expiry timestamp, and whether it has lapsed.
+ */
 export type PendingCheckoutState = CheckoutStateBase & {
   kind: "pending";
   seatHeld: boolean;
@@ -24,6 +30,10 @@ export type PendingCheckoutState = CheckoutStateBase & {
   lapsed: boolean;
 };
 
+/**
+ * Derived state of a completed Checkout, carrying its Registration ID, completion timestamp, and
+ * whether the Ticket access-token handoff window is open.
+ */
 export type CompletedCheckoutState = CheckoutStateBase & {
   kind: "completed";
   registrationId: Id<"registrations">;
@@ -31,23 +41,30 @@ export type CompletedCheckoutState = CheckoutStateBase & {
   ticketHandoff: "open" | "closed";
 };
 
+/**
+ * Derived state of an expired Checkout, preserving any associated Discount Code ID for late
+ * payment completion.
+ */
 export type ExpiredCheckoutState = CheckoutStateBase & {
   kind: "expired";
   discountCodeId: Id<"discountCodes"> | null;
 };
 
+/** Derived state of a refunded Checkout, tracking whether the overflow refund settled or failed. */
 export type RefundedCheckoutState = CheckoutStateBase & {
   kind: "refunded";
   refundSettled: boolean;
   refundFailed: boolean;
 };
 
+/** Discriminated union of all derived Checkout lifecycle states. */
 export type CheckoutState =
   | PendingCheckoutState
   | CompletedCheckoutState
   | ExpiredCheckoutState
   | RefundedCheckoutState;
 
+/** Discriminated union of domain events that drive Checkout state transitions. */
 export type CheckoutEvent =
   | { type: "stripe-session-attached"; now: number; stripeSessionId: string }
   | { type: "async-payment-started"; now: number; holdMs: number }
@@ -59,8 +76,13 @@ export type CheckoutEvent =
   | { type: "refund-succeeded"; now: number }
   | { type: "refund-failed"; now: number };
 
+/** Event type discriminant literal union for `CheckoutEvent`. */
 export type CheckoutEventType = CheckoutEvent["type"];
 
+/**
+ * Side-effect descriptors emitted by `transitionCheckout` to execute after persisting the
+ * Checkout patch.
+ */
 export type CheckoutEffect =
   | { type: "releaseSeat"; eventId: Id<"events"> }
   | { type: "releaseDiscountUse"; discountCodeId: Id<"discountCodes"> }
@@ -75,6 +97,7 @@ export type CheckoutEffect =
   | { type: "expireStripeSession"; stripeSessionId: string }
   | { type: "notifyRefund"; outcome: "refunded" | "refund_failed" };
 
+/** Result of applying a `CheckoutEvent` to a `CheckoutState`. */
 export type CheckoutTransition = TransitionResult<
   CheckoutState,
   Partial<Doc<"checkoutSessions">>,
@@ -106,6 +129,10 @@ function refundedState(checkout: Doc<"checkoutSessions">): RefundedCheckoutState
   };
 }
 
+/**
+ * Projects a `checkoutSessions` document and current epoch timestamp `now` (ms) into a typed
+ * `CheckoutState`, computing whether an attachment lease or Checkout expiry has lapsed.
+ */
 export function deriveCheckoutState(checkout: Doc<"checkoutSessions">, now: number): CheckoutState {
   const base = { checkoutId: checkout._id, eventId: checkout.eventId };
 
@@ -136,6 +163,10 @@ export function deriveCheckoutState(checkout: Doc<"checkoutSessions">, now: numb
   }
 }
 
+/**
+ * Validates structural invariants of a Checkout document, returning a failure description or
+ * `null` when valid.
+ */
 export function checkoutInvariantError(checkout: Doc<"checkoutSessions">): string | null {
   if (checkout.detail.kind !== checkout.status) {
     return "the checkout detail does not match its status";
@@ -152,6 +183,7 @@ export function checkoutInvariantError(checkout: Doc<"checkoutSessions">): strin
   return null;
 }
 
+/** Throws an `Error` if `checkoutInvariantError` detects an invalid Checkout document state. */
 export function assertCheckoutInvariants(checkout: Doc<"checkoutSessions">): void {
   const error = checkoutInvariantError(checkout);
 
@@ -205,6 +237,10 @@ function reservationEffects(state: PendingCheckoutState): CheckoutEffect[] {
   return effects;
 }
 
+/**
+ * Returns the Discount Code ID whose usage count must be incremented upon Checkout completion, or
+ * `null` if no code was used or its use was already reserved while pending.
+ */
 export function discountUseToConsume(
   state: PendingCheckoutState | ExpiredCheckoutState,
 ): Id<"discountCodes"> | null {
@@ -428,6 +464,10 @@ function transitionRefunded(
   }
 }
 
+/**
+ * Pure state-machine reducer mapping a `CheckoutState` and `CheckoutEvent` to the next state,
+ * database patch fields, and side-effect descriptors.
+ */
 export function transitionCheckout(state: CheckoutState, event: CheckoutEvent): CheckoutTransition {
   switch (state.kind) {
     case "pending":

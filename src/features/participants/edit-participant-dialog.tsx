@@ -142,6 +142,7 @@ function EditParticipantFields({
   );
 }
 
+/** Edit a Registration's details, Participant Field answers, and per-session Check-in status; Check-in changes are diffed against the mount-time snapshot. */
 export function EditParticipantDialog({
   reg,
   fields,

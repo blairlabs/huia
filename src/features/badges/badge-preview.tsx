@@ -84,6 +84,10 @@ function useLastValidConfig(config: BadgeConfig): BadgeConfig {
   );
 }
 
+/**
+ * Live SVG preview of one badge; while the config has an invalid badge size,
+ * the last valid size is kept for rendering.
+ */
 export function BadgePreview({ branding, config, participant }: BadgePreviewProps) {
   const renderedConfig = useLastValidConfig(config);
   const measured = useMeasuredBadgeConfig(renderedConfig, participant);

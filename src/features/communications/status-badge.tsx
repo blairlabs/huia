@@ -12,6 +12,9 @@ const statusConfig: Record<CampaignStatus, { label: string; variant: BadgeVarian
   canceled: { label: "Cancelled", variant: "outline" },
 };
 
+/**
+ * Badge displaying a Campaign's status with its label and visual tone.
+ */
 export function CampaignStatusBadge({ status }: { status: CampaignStatus }) {
   const { label, variant } = statusConfig[status];
 

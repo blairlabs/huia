@@ -2,6 +2,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 
+/** Return the UTC-midnight millisecond timestamp for the calendar day of `instant` in the Organisation's Time zone (defaulting to `DEFAULT_TIME_ZONE`). */
 export async function registrationDayAt(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
@@ -12,6 +13,7 @@ export async function registrationDayAt(
   return todayInTimeZone(org?.timeZone ?? DEFAULT_TIME_ZONE, instant);
 }
 
+/** Adjust daily `registrationDays` rollup counts for `orgId` by `delta` for each entry in `days`, deleting rows whose count drops to zero or below. */
 export async function countRegistrationDays(
   ctx: MutationCtx,
   orgId: Id<"organizations">,

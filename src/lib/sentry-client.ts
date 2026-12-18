@@ -13,6 +13,7 @@ import { prepareErrorEvent, scrubBreadcrumb } from "@/lib/error-scrub";
 
 export { captureException } from "@sentry/react";
 
+/** Initialises the `@sentry/react` client with user info, cookies, bodies, and query parameters off, request headers limited to `user-agent` and `referer`, minimal integrations, event scrubbing, and breadcrumb scrubbing. */
 export function initSentry(dsn: string, release: string | undefined): void {
   init({
     dsn,

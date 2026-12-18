@@ -20,6 +20,7 @@
   },
   "entry": [
     "health.ts",
+    "traits.ts",
     "nitro.config.ts",
     "src/components/ui/*.tsx",
     "src/features/badges/pdf/badge-document.tsx",

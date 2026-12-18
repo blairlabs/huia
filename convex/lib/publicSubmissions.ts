@@ -8,6 +8,7 @@ const publicSubmissions = new RateLimiter(components.rateLimiter, {
   eventSubmissions: { kind: "token bucket", rate: 20, period: MINUTE, capacity: 40 },
 });
 
+/** Enforce the per-Event public submission token-bucket rate limit, failing with `ConvexError` when exhausted. */
 export async function limitPublicSubmission(ctx: MutationCtx, eventId: Id<"events">) {
   const result = await publicSubmissions.limit(ctx, "eventSubmissions", { key: eventId });
 

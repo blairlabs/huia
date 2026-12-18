@@ -22,6 +22,7 @@ function SidebarNav({
   return <OrgNav />;
 }
 
+/** Dashboard sidebar displaying Organisation branding, route-scoped navigation (settings, Event, or Organisation), and the current user menu. */
 export function AppSidebar() {
   const params = useRouteParams();
   const eventId = asOptionalId<"events">(params.event);

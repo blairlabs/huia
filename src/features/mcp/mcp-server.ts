@@ -12,11 +12,17 @@ import {
 import { mcpScopeGrants, type McpScope } from "@/shared/mcp";
 import { hasPermission } from "@/shared/permissions";
 
+/**
+ * Name and version reported to MCP clients during server initialization.
+ */
 export const HUIA_MCP_SERVER_INFO = {
   name: "huia",
   version: "1.0.0",
 } as const;
 
+/**
+ * Build the full MCP tool list for a caller, combining read, write, image and any extra tools.
+ */
 export function allHuiaMcpTools(
   caller: McpCallerContext,
   extraTools: readonly AnyMcpToolDefinition[] = [],
@@ -29,6 +35,9 @@ export function allHuiaMcpTools(
   ];
 }
 
+/**
+ * Create an MCP server for a caller with only the tools their role and granted scopes allow.
+ */
 export function createHuiaMcpServer(
   caller: McpCallerContext,
   convex: McpConvexCaller,
@@ -49,6 +58,9 @@ const toolCallEnvelopeSchema = z.object({
   params: z.object({ name: z.string() }),
 });
 
+/**
+ * Collect the tool names from `tools/call` envelopes in a JSON-RPC payload or batch, ignoring other messages.
+ */
 export function extractRequestedToolNames(payload: JSONValue): string[] {
   const items = Array.isArray(payload) ? payload : [payload];
   const names: string[] = [];
@@ -62,6 +74,9 @@ export function extractRequestedToolNames(payload: JSONValue): string[] {
   return names;
 }
 
+/**
+ * Return the scope of the first requested tool the caller's role allows but their granted scopes do not, ignoring unknown or role-denied tools.
+ */
 export function findMissingScopeForToolCalls(
   toolNames: readonly string[],
   caller: McpCallerContext,

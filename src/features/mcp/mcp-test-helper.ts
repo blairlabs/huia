@@ -45,12 +45,14 @@ const HELPER_USER = {
 
 let jwksTestSequence = 0;
 
+/** Stubs every MCP test environment variable for the current test; callers restore them with `vi.unstubAllEnvs`. */
 export function stubMcpTestEnv(): void {
   for (const [name, value] of Object.entries(MCP_TEST_ENV)) {
     vi.stubEnv(name, value);
   }
 }
 
+/** Creates a fresh Convex test app with the project schema, Convex modules, Better Auth, and the rate-limiter component registered. */
 export function createMcpConvexTestApp(): TestConvexApp {
   const t = convexTest(schema, convexModules);
   registerBetterAuth(t, betterAuthModules);
@@ -59,6 +61,7 @@ export function createMcpConvexTestApp(): TestConvexApp {
   return t;
 }
 
+/** Adapts an identity-bound Convex test app or `withIdentity` client to the MCP caller interface without changing authentication. */
 export function toMcpConvexCaller(
   identity: Pick<TestConvexApp, "query" | "mutation" | "action">,
 ): McpConvexCaller {
@@ -67,6 +70,7 @@ export function toMcpConvexCaller(
   return identity as McpConvexCaller;
 }
 
+/** In-memory connected MCP client returned by `McpTestHelper.connect`, including its OAuth credentials, session cookie, and `close` to release the in-memory transport and server. */
 export type ConnectedMcpClient = {
   readonly client: Client;
   readonly clientId: string;
@@ -76,6 +80,7 @@ export type ConnectedMcpClient = {
   readonly close: () => Promise<void>;
 };
 
+/** Test fixture with a fresh Convex app, an Admin cookie, an in-memory `connect` helper (default Admin with read, manage and offline_access scope), and an HTTP route handler factory. */
 export type McpTestHelper = {
   readonly t: TestConvexApp;
   readonly appUrl: string;
@@ -118,6 +123,7 @@ async function ensureHelperCookie(t: TestConvexApp): Promise<string> {
   return await signIn(t, HELPER_USER);
 }
 
+/** Stubs the MCP environment, creates a fresh Convex test app with an Admin session, and returns a helper that lazily creates the Helper session on first use. */
 export async function createMcpTestHelper(): Promise<McpTestHelper> {
   stubMcpTestEnv();
   const t = createMcpConvexTestApp();

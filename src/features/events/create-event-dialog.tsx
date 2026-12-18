@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { eventNameSchema } from "@/shared/events";
 import { SingleFieldDialog } from "@/features/events/single-field-dialog";
 
+/** Trigger button and dialog that creates a Draft Event by name and navigates to its dashboard page; `compact` renders a smaller outline trigger. */
 export function CreateEventDialog({ compact = false }: { compact?: boolean }) {
   const create = useMutation(api.events.edit.create);
   const navigate = useNavigate();

@@ -19,6 +19,7 @@ const connectedApp = v.object({
   grantedAt: v.number(),
 });
 
+/** Loads OAuth client metadata for the consent screen for the signed-in user, or returns `null` if the client is missing or disabled. */
 export const consentClient = publicQuery({
   args: { clientId: v.string() },
   returns: v.union(connectedAppClient, v.null()),
@@ -29,6 +30,7 @@ export const consentClient = publicQuery({
   },
 });
 
+/** Lists Connected apps and scopes from the signed-in user's 50 newest consents, excluding missing or disabled clients. */
 export const listMine = publicQuery({
   args: {},
   returns: v.array(connectedApp),
@@ -41,6 +43,7 @@ export const listMine = publicQuery({
   },
 });
 
+/** Revokes the currently signed-in user's Connected app grant for the given OAuth client ID. */
 export const revoke = publicMutation({
   args: { clientId: v.string() },
   returns: v.null(),
@@ -62,12 +65,14 @@ async function readAiAssistantsAllowed(ctx: QueryCtx): Promise<boolean> {
   return org !== null && aiAssistantsAllowed(org);
 }
 
+/** Internal query returning whether the organisation currently allows AI assistants to connect. */
 export const assistantsAllowed = internalQuery({
   args: {},
   returns: v.boolean(),
   handler: readAiAssistantsAllowed,
 });
 
+/** Internal query returning whether a user subject is eligible to grant AI assistant access: `"allowed"`, `"assistants-off"`, or `"no-access"`. */
 export const grantEligibility = internalQuery({
   args: { subject: v.string() },
   returns: v.union(v.literal("allowed"), v.literal("assistants-off"), v.literal("no-access")),

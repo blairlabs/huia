@@ -61,6 +61,7 @@ function BrandHeader({ brand }: { brand: EmailBrand }) {
   );
 }
 
+/** Shared React Email shell with Organisation accent bar, logo/icon header, optional heading, and optional footer. */
 export function EmailLayout({
   brand,
   preview,
@@ -110,10 +111,12 @@ export function EmailLayout({
   );
 }
 
+/** Standard body-copy paragraph styled for transactional and Campaign emails. */
 export function Paragraph({ children }: { children: ReactNode }) {
   return <Text className="m-0 mb-3 text-base text-foreground">{children}</Text>;
 }
 
+/** Accent-styled call-to-action button accompanied by a copyable fallback URL. */
 export function PrimaryButton({ href, children }: { href: string; children: ReactNode }) {
   return (
     <Section className="mt-6">
@@ -130,10 +133,12 @@ export function PrimaryButton({ href, children }: { href: string; children: Reac
   );
 }
 
+/** Muted small-print paragraph for email footers. */
 export function FooterText({ children }: { children: ReactNode }) {
   return <Text className="m-0 mb-2 text-xs leading-5 text-muted-foreground">{children}</Text>;
 }
 
+/** Underlined, break-all muted URL link for footers and fallback button links. */
 export function MutedLink({ href }: { href: string }) {
   return (
     <Link href={href} className="text-xs break-all text-muted-foreground underline">

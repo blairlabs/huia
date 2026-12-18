@@ -1,5 +1,6 @@
 import type { ESTree, SourceCode } from "vite-plus/lint/plugins";
 
+/** ESTree parameter pattern node accepted by function parameter inspection helpers. */
 export type FunctionParameter = ESTree.ParamPattern;
 
 /** Return whether a type is or contains TypeScript's absorbing unknown top type. */

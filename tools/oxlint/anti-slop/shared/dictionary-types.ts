@@ -26,11 +26,13 @@ type ResolvedType = {
 	readonly substitutions: TypeAliasEnvironment;
 };
 
+/** Classification of a dictionary contract whose direct value type is an unsafe escape hatch. */
 export type UnsafeDictionary = {
 	readonly kind: "unsafe-dictionary";
 	readonly unsafeValue: "any" | "empty-object" | "object" | "union" | "unknown";
 };
 
+/** Category of target type checked for loss of known value evidence. */
 export type WideningTargetKind =
 	| "anonymous object"
 	| "generic container"
@@ -38,10 +40,12 @@ export type WideningTargetKind =
 	| "open dictionary"
 	| "unknown";
 
+/** Classification result for a type that acts as a value-widening target. */
 export type WideningTarget = {
 	readonly kind: WideningTargetKind;
 };
 
+/** Top-level interface declarations and lexical type aliases collected from a program for type resolution. */
 export type TypeEnvironment = {
 	readonly interfaces: ReadonlyMap<string, readonly ESTree.TSInterfaceDeclaration[]>;
 	readonly typeAliases: LexicalTypeAliasEnvironment;
@@ -54,6 +58,7 @@ function declaredStatement(statement: ESTree.Statement): ESTree.Node | null {
 		: statement;
 }
 
+/** Collect top-level interface declarations and lexical type aliases from a program. */
 export function createTypeEnvironment(
 	program: ESTree.Program,
 	visitorKeys: Readonly<Record<string, readonly string[]>>,
@@ -293,6 +298,7 @@ function dictionaryValueTypes(
 	return dictionaryValueTypes(alias.typeAnnotation, environment, nextSubstitutions, nextResolving);
 }
 
+/** Classify a direct dictionary value type when it resolves to an unsafe escape hatch, or return `null`. */
 export function classifyUnsafeDictionaryValue(
 	valueType: ESTree.TSType,
 	environment: TypeEnvironment,
@@ -301,6 +307,7 @@ export function classifyUnsafeDictionaryValue(
 	return unsafeValue === null ? null : { kind: "unsafe-dictionary", unsafeValue };
 }
 
+/** Classify a dictionary, mapped, or Record type when any of its direct value types is unsafe, or return `null`. */
 export function classifyUnsafeDictionary(
 	type: ESTree.TSType,
 	environment: TypeEnvironment,
@@ -317,6 +324,7 @@ export function classifyUnsafeDictionary(
 	return null;
 }
 
+/** Classify a type as a value-widening target when it widens known evidence, or return `null`. */
 export function classifyWideningTarget(
 	type: ESTree.TSType,
 	environment: TypeEnvironment,
@@ -477,6 +485,7 @@ function classifyAliasBroadTarget(
 	);
 }
 
+/** Return whether an expression unwraps type assertions and parentheses to a non-empty object literal. */
 export function isPopulatedObjectExpression(expression: ESTree.Expression): boolean {
 	let current = expression;
 	while (
@@ -490,6 +499,7 @@ export function isPopulatedObjectExpression(expression: ESTree.Expression): bool
 	return current.type === "ObjectExpression" && current.properties.length > 0;
 }
 
+/** Return whether an expression unwraps casts and parentheses to a literal, object, array, function, class, `new`, or unary expression. */
 export function isKnownEvidenceExpression(expression: ESTree.Expression): boolean {
 	let current = expression;
 	while (

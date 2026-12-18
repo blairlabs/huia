@@ -20,6 +20,7 @@ type UnsavedChangesGuardProps = {
   keepEditingLabel?: string;
 };
 
+/** Navigation and `beforeunload` blocker that prompts for confirmation when `when` is true and invokes `onDiscard` before leaving via in-app navigation. */
 export function UnsavedChangesGuard({
   when,
   onDiscard,

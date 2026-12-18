@@ -4,6 +4,7 @@ import { api } from "@/convex/_generated/api";
 import { env } from "@/lib/env";
 import { sitemapXml } from "@/lib/seo";
 
+/** Public XML sitemap route listing the Organisation page and public Event URLs. */
 export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {

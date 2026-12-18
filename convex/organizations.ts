@@ -82,6 +82,7 @@ async function requirePendingBrandingStorage(
   return upload;
 }
 
+/** Enriches an organisation document with resolved icon and logo storage URLs and preview metadata. */
 export async function withBrandingUrls(ctx: QueryCtx, org: Doc<"organizations">) {
   const [icon, logo] = await Promise.all([
     imageStoragePreview(ctx, org.iconStorageId, `${org.name} icon`, "Organisation icon"),
@@ -97,6 +98,7 @@ export async function withBrandingUrls(ctx: QueryCtx, org: Doc<"organizations">)
   };
 }
 
+/** Projects an organisation document into the safe public payload shown on the Organisation page and Public pages, with resolved Branding URLs and defaulted Country. */
 export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
   const [icon, logo] = await Promise.all([
     imageStoragePreview(ctx, org.iconStorageId, `${org.name} icon`, "Organisation icon"),
@@ -121,16 +123,19 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
   };
 }
 
+/** Resolves the public storage URL for the organisation's icon, or returns `null` when no icon is set. */
 export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
   return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
+/** Returns the current member's organisation record enriched with Branding URLs and previews. */
 export const get = memberQuery({
   permission: "org:read",
   args: {},
   handler: async (ctx) => await withBrandingUrls(ctx, ctx.org),
 });
 
+/** Returns the public Organisation page payload without requiring authentication, or `null` if no organisation exists. */
 export const getPublicPage = publicQuery({
   args: {},
   handler: async (ctx) => {
@@ -157,6 +162,7 @@ function publicEventCard(event: Doc<"events">) {
   };
 }
 
+/** Paginates public non-Draft Events ending on or after `today` (undated Events last), ordered ascending by last day and enriched with card details and images; rejects pages above `PUBLIC_EVENT_PAGE_SIZE`. */
 export const listPublicEvents = publicQuery({
   args: { paginationOpts: paginationOptsValidator, today: v.number() },
   handler: async (ctx, { paginationOpts, today }) => {
@@ -191,6 +197,7 @@ export const listPublicEvents = publicQuery({
 
 const EVENT_FEED_LIMIT = 50;
 
+/** Returns the Event feed payload of up to 50 upcoming public Events and organisation metadata for RSS and JSON feeds, or `null` if no organisation exists. */
 export const getEventFeed = publicQuery({
   args: { now: v.number() },
   handler: async (ctx, { now }) => {
@@ -233,6 +240,7 @@ export const getEventFeed = publicQuery({
 
 const SITEMAP_EVENT_LIMIT = 1000;
 
+/** Returns the organisation update timestamp and up to 1000 public Event slugs (latest last day first) with their update timestamps for sitemap generation, or `null` if no organisation exists. */
 export const getSitemap = publicQuery({
   args: {},
   handler: async (ctx) => {
@@ -255,6 +263,7 @@ export const getSitemap = publicQuery({
   },
 });
 
+/** Updates the organisation's name, accent colour, public description, Policy links, and pending Branding image uploads, deleting replaced icon or logo files from storage. */
 export const updateBranding = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Edited organisation branding", table: "organizations" },
@@ -321,6 +330,7 @@ export const updateBranding = zMemberMutation({
   },
 });
 
+/** Updates the organisation's IANA Time zone. */
 export const updateTimeZone = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Changed organisation time zone", table: "organizations" },
@@ -330,6 +340,7 @@ export const updateTimeZone = zMemberMutation({
   },
 });
 
+/** Session-only Admin mutation that enables or disables AI assistant access and revokes all existing OAuth grants when disabled. */
 export const setAllowAiAssistants = memberMutation({
   permission: "org:manage",
   sessionOnly: true,
@@ -348,6 +359,7 @@ export const setAllowAiAssistants = memberMutation({
   },
 });
 
+/** Updates the organisation's default Country code. */
 export const updateCountry = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Changed organisation country", table: "organizations" },
@@ -370,6 +382,7 @@ function unknownOrganizationLinkIdError(
   return new ConvexError(`Unknown link id "${id}"; current link ids: ${currentIds}`);
 }
 
+/** Updates general organisation settings, including Branding text, Policy links, Time zone, Country, and Organisation links. */
 export const updateSettings = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Edited organisation settings", table: "organizations" },
@@ -434,6 +447,7 @@ export const updateSettings = zMemberMutation({
   },
 });
 
+/** Issues a storage upload URL for a Branding image field and records an expiring pending upload slot, replacing any prior pending upload file. */
 export const generateBrandingUploadUrl = memberMutation({
   permission: "org:manage",
   audit: false,
@@ -466,6 +480,7 @@ export const generateBrandingUploadUrl = memberMutation({
   },
 });
 
+/** Binds an uploaded storage file to a pending Branding upload slot and deletes any previously staged file for that slot. */
 export const registerBrandingStorage = memberMutation({
   permission: "org:manage",
   audit: false,
@@ -495,6 +510,7 @@ export const registerBrandingStorage = memberMutation({
   },
 });
 
+/** Deletes an unreferenced pending Branding upload from storage unless it is currently active as the organisation's icon or logo. */
 export const cleanupBrandingUpload = memberMutation({
   permission: "org:manage",
   audit: false,
@@ -531,6 +547,7 @@ async function removeOrgImage(
   await ctx.db.patch("organizations", org._id, { [field]: undefined, updatedAt: Date.now() });
 }
 
+/** Internal audited mutation that validates an uploaded image's size and content type, sets it as the organisation's icon or logo, and deletes the prior file if unused. */
 export const commitBrandingImageStorage = internalMutation({
   args: { field: brandingField, storageId: v.id("_storage") },
   returns: v.null(),
@@ -580,6 +597,7 @@ export const commitBrandingImageStorage = internalMutation({
   },
 });
 
+/** Removes the organisation's icon and deletes its file from storage. */
 export const removeIcon = memberMutation({
   permission: "org:manage",
   audit: { action: "Removed organisation icon", table: "organizations" },
@@ -589,6 +607,7 @@ export const removeIcon = memberMutation({
   },
 });
 
+/** Removes the organisation's logo and deletes its file from storage. */
 export const removeLogo = memberMutation({
   permission: "org:manage",
   audit: { action: "Removed organisation logo", table: "organizations" },
@@ -598,6 +617,7 @@ export const removeLogo = memberMutation({
   },
 });
 
+/** Creates a new Organisation link (up to the link limit) or updates an existing Organisation link by ID. */
 export const saveOrganizationLink = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Saved organisation link", table: "organizations" },
@@ -637,6 +657,7 @@ export const saveOrganizationLink = zMemberMutation({
   },
 });
 
+/** Removes an Organisation link with the given ID from the organisation. */
 export const removeOrganizationLink = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Removed organisation link", table: "organizations" },
@@ -653,6 +674,7 @@ export const removeOrganizationLink = zMemberMutation({
   },
 });
 
+/** Reorders the organisation's Organisation links to match the supplied complete list of link IDs. */
 export const reorderOrganizationLinks = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Reordered organisation links", table: "organizations" },

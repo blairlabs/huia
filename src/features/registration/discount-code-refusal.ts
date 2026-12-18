@@ -8,6 +8,7 @@ type DiscountCodeForm = {
   ): void;
 };
 
+/** Set or clear the discount code field's server error and mark the field touched, doing nothing when the field is not mounted. */
 export function setDiscountCodeRefusal(form: DiscountCodeForm, message: string | undefined) {
   if (!form.getFieldMeta("discountCode")) return;
 

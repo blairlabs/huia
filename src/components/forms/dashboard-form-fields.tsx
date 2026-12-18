@@ -33,6 +33,7 @@ function numberFromInput(value: string): number | null {
   return parsed.ok ? parsed.value : null;
 }
 
+/** TanStack Form number input field bound to string field state via `parseDecimal`, rendering increment/decrement controls and validation errors. */
 export function NumberInputField({
   label,
   description,
@@ -77,6 +78,7 @@ export function NumberInputField({
 
 type DateFieldProps = BaseFieldProps & { min?: string; disabled?: boolean };
 
+/** TanStack Form date-and-time field wrapping `DateTimePicker` with `FieldShell` label, description, and validation error rendering. */
 export function DateTimeField({ label, description, required, id, ...props }: DateFieldProps) {
   const { field, isInvalid } = useFieldState<string>();
   const fieldId = id ?? field.name;
@@ -144,6 +146,7 @@ function InlineSwitchLayout({
   );
 }
 
+/** TanStack Form boolean switch field supporting either standard `FieldShell` stacking or a horizontal `inline` layout with label and description beside the switch. */
 export function SwitchField({
   label,
   description,

@@ -9,6 +9,7 @@ import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
 
+/** Event Waitlist route displaying Waitlist Entries with search and sorting. */
 export const Route = createFileRoute("/dashboard/events/$event/waitlist")({
   codeSplitGroupings: [["component"]],
   validateSearch: waitlistSearchSchema,

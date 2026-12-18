@@ -11,12 +11,15 @@ import { internalMutation } from "@/convex/_generated/server";
 
 export { userFacingErrorMessage };
 
+/** Wrapper around Convex `internalMutation` that validates arguments with Zod schemas. */
 export const zInternalMutation = zCustomMutation(internalMutation, NoOp);
 
+/** Construct a structured `ConvexError` containing a single field validation issue at `path`. */
 export function validationError(path: ConvexValidationIssue["path"], message: string) {
   return new ConvexError(convexValidationErrorData([{ path, message }]));
 }
 
+/** Parse `value` with a Zod `schema`, throwing a structured `ConvexError` of `ZodError` issues on failure. */
 export function parseOrThrow<Schema extends z.ZodType>(
   schema: Schema,
   value: z.input<Schema>,

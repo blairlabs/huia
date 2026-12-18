@@ -52,3 +52,11 @@ trustPolicyExclude:
   - tsrs@7.1.0-beta.tsrs2
 patchedDependencies:
   "@better-auth/oauth-provider@1.7.30": patches/@better-auth__oauth-provider@1.7.30.patch
+# pnpm 12 links agent skills that dependencies ship once approved.
+# Only pi's skill directory gets them.
+skills:
+  dirs:
+    - .agents/skills
+permissions:
+  traits:
+    skills: true

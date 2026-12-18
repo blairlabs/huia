@@ -13,6 +13,7 @@ import { currentUserQuery } from "@/lib/convex-queries";
 import { browserTimeZone } from "@/lib/format";
 import { signOut } from "@/lib/auth-client";
 
+/** Full-page view shown to a signed-in user without an active Membership, allowing profile edits, Connected app management, and sign-out. */
 export function NoAccess() {
   const { data: user } = useQuery(currentUserQuery());
   const { data: connectedApps } = useQuery(convexQuery(api.oauthGrants.listMine, {}));

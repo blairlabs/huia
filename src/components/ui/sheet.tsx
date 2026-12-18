@@ -9,18 +9,23 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
+/** Root state and open/close controller for a slide-over sheet, backed by Base UI Dialog. */
 export const Sheet: typeof SheetPrimitive.Root = SheetPrimitive.Root;
 
+/** Portal container rendering sheet overlays outside the parent DOM hierarchy. */
 export const SheetPortal: typeof SheetPrimitive.Portal = SheetPrimitive.Portal;
 
+/** Interactive trigger element that opens the parent `Sheet`. */
 export function SheetTrigger(props: SheetPrimitive.Trigger.Props): React.ReactElement {
   return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />;
 }
 
+/** Interactive element that closes the parent `Sheet`. */
 export function SheetClose(props: SheetPrimitive.Close.Props): React.ReactElement {
   return <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
 }
 
+/** Blurred, dimmed overlay behind an open sheet with fade transitions. */
 export function SheetBackdrop({
   className,
   ...props
@@ -37,6 +42,7 @@ export function SheetBackdrop({
   );
 }
 
+/** Fixed viewport container positioning the sheet against the chosen `side` and optional `"inset"` padding. */
 export function SheetViewport({
   className,
   side,
@@ -63,6 +69,11 @@ export function SheetViewport({
   );
 }
 
+/**
+ * Slide-over sheet surface rendered inside a portal with a backdrop and viewport.
+ *
+ * Defaults to `side="right"`, `variant="default"`, and `showCloseButton={true}`.
+ */
 export function SheetPopup({
   className,
   children,
@@ -117,6 +128,7 @@ export function SheetPopup({
   );
 }
 
+/** Top header region of a sheet, adjusting bottom padding when paired with a `SheetPanel`. */
 export function SheetHeader({
   className,
   render,
@@ -137,6 +149,7 @@ export function SheetHeader({
   });
 }
 
+/** Bottom action bar of a sheet with a bordered `"default"` surface or `"bare"` padding. */
 export function SheetFooter({
   className,
   variant = "default",
@@ -163,6 +176,7 @@ export function SheetFooter({
   });
 }
 
+/** Accessible heading for a sheet dialog. */
 export function SheetTitle({
   className,
   ...props
@@ -176,6 +190,7 @@ export function SheetTitle({
   );
 }
 
+/** Accessible supporting description for a sheet dialog. */
 export function SheetDescription({
   className,
   ...props
@@ -189,6 +204,7 @@ export function SheetDescription({
   );
 }
 
+/** Scrollable body region of a sheet, enabling `scrollFade` and overscroll containment by default. */
 export function SheetPanel({
   className,
   scrollFade = true,

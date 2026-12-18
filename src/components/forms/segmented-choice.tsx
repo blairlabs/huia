@@ -6,12 +6,14 @@ import {
   type SegmentedControlSize,
 } from "@/components/ui/segmented-control";
 
+/** Option item for `SegmentedChoice`, pairing a string or number `value`, an accessible `label`, and optional custom `content`. */
 export type SegmentedChoiceOption<TValue extends string | number> = {
   value: TValue;
   label: string;
   content?: ReactNode;
 };
 
+/** Radio-backed segmented control that renders `options`, requires an `aria-label` or `aria-labelledby`, and invokes `onValueChange` with the matched option value. */
 export function SegmentedChoice<TValue extends string | number>({
   options,
   value,

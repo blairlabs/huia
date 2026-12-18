@@ -702,6 +702,9 @@ const listAuditLogTargetsTool = defineMcpTool({
     ),
 });
 
+/**
+ * Build the MCP read tools, with the fetch schema narrowed to record types and the event-list schema narrowed to Event statuses the caller's role can read.
+ */
 export function buildReadMcpTools(caller: McpCallerContext): AnyMcpToolDefinition[] {
   return [
     buildFetchTool(caller),

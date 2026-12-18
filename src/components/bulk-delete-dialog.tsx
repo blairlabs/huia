@@ -8,6 +8,10 @@ function deleteSuccessMessage(count: number, noun: string, plural: string) {
   return `${count} ${plural} deleted`;
 }
 
+/**
+ * Confirmation dialog for batched bulk deletion that shows a success toast and calls `onDeleted` when all items succeed,
+ * or warns and calls `onPartial` with remaining IDs when a batch stops early.
+ */
 export function BulkDeleteDialog<TId>({
   count,
   noun,

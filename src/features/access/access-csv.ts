@@ -8,6 +8,7 @@ type AccessExportPage = PaginationResult<{
   membership: Pick<Doc<"memberships">, "status" | "role"> | null;
 }>;
 
+/** Fetches every Access page through the given query callback and formats the people as a Name, Email, Access CSV table. */
 export async function fetchAccessCsv(
   fetchPage: (options: Pick<PaginationOptions, "cursor" | "numItems">) => Promise<AccessExportPage>,
 ): Promise<string> {

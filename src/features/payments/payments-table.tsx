@@ -165,6 +165,7 @@ function buildColumns(
   ];
 }
 
+/** Renders an Event's Payments table with search, status filter, sorting, receipt actions and CSV export of all or selected Checkouts. */
 export function PaymentsDataTable({
   event,
   search,

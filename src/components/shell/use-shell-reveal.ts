@@ -40,6 +40,13 @@ function observeQueryCacheIdle(queryClient: QueryClient, onIdle: () => void) {
   };
 }
 
+/**
+ * Defers revealing the dashboard shell until `isOrgReady` is `true` and active queries settle, or a fallback timeout elapses.
+ *
+ * @param isWaiting - When `false`, reveals immediately on mount.
+ * @param isOrgReady - Enables observing TanStack Query cache idleness once the Organisation context is ready.
+ * @returns `true` when the shell should be revealed.
+ */
 export function useShellReveal(isWaiting: boolean, isOrgReady: boolean) {
   const queryClient = useQueryClient();
   const [isReady, setIsReady] = useState(!isWaiting);

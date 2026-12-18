@@ -8,6 +8,7 @@ import {
   type VerificationCodeSent,
 } from "@/shared/verification-code";
 
+/** Verified email submission pairing the entered Verification code with the request token issued when it was sent. */
 export type Verification = { verificationCode: string; verificationRequest: string };
 
 async function sendVerificationCode(body: {
@@ -34,6 +35,7 @@ async function sendVerificationCode(body: {
   return verificationCodeSentSchema.parse(await response.json());
 }
 
+/** Hook for a Public page form that exposes the ALTCHA ref and requests a Verification code for the Event, solving the spam check first and resetting it after each request. */
 export function useVerificationCodeRequest(eventSlug: string) {
   const altchaRef = useRef<AltchaHandle>(null);
 

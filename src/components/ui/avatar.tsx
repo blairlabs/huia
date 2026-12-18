@@ -4,6 +4,7 @@ import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Circular avatar container sized via `--avatar-size` (defaults to 2rem). */
 export function Avatar({ className, ...props }: AvatarPrimitive.Root.Props): React.ReactElement {
   return (
     <AvatarPrimitive.Root
@@ -17,6 +18,7 @@ export function Avatar({ className, ...props }: AvatarPrimitive.Root.Props): Rea
   );
 }
 
+/** Cover-fitted image inside `Avatar` that hides itself while loading or on error. */
 export function AvatarImage({
   className,
   ...props
@@ -33,6 +35,7 @@ export function AvatarImage({
   );
 }
 
+/** Centered fallback layer rendered inside `Avatar` when no image is visible. */
 export function AvatarFallback({
   className,
   ...props

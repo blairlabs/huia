@@ -23,6 +23,7 @@ import {
 } from "@/features/door-list/use-door-list-print";
 import type { ParticipantField } from "@/features/participants/participant-types";
 
+/** Choose optional email and Participant Field columns, then print or download the Event's door-list PDF. */
 export function DoorListDialog({
   event,
   fields,

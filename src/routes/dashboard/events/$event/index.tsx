@@ -16,6 +16,7 @@ import { useOrg } from "@/lib/use-org";
 import { env } from "@/lib/env";
 import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/event-status";
 
+/** Dashboard Event overview route showing status, actions, refund failure alerts, and registration statistics. */
 export const Route = createFileRoute("/dashboard/events/$event/")({
   codeSplitGroupings: [["component"]],
   loader: {

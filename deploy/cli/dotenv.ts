@@ -2,8 +2,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+/** Partial map of environment variable names to values, where `undefined` removes or skips the entry. */
 export type EnvChanges = Readonly<Partial<Record<string, string>>>;
 
+/** Parses `KEY=VALUE` lines with uppercase names into a map, unwrapping matching single or double quotes. */
 export function parseDotenv(text: string): Map<string, string> {
   const values = new Map<string, string>();
 
@@ -20,6 +22,7 @@ export function parseDotenv(text: string): Map<string, string> {
   return values;
 }
 
+/** Formats a `.env` value with minimal quoting, rejecting newlines or a single quote combined with `"`, `$`, `\` or `` ` ``. */
 export function formatDotenvValue(value: string): string {
   if (/[\n\r]/.test(value)) throw new Error("Values in .env files cannot contain newlines");
 
@@ -34,10 +37,12 @@ export function formatDotenvValue(value: string): string {
   );
 }
 
+/** Reads and parses a `.env` file, returning an empty map when `file` does not exist. */
 export function readDotenv(file: string): Map<string, string> {
   return existsSync(file) ? parseDotenv(readFileSync(file, "utf8")) : new Map<string, string>();
 }
 
+/** Merges `changes` into `file` (`undefined` deletes a key), creating parent directories (`0o700`) and writing `file` (`0o600`). */
 export function updateDotenv(file: string, changes: EnvChanges): void {
   const next = readDotenv(file);
 

@@ -16,8 +16,14 @@ import { hasPermission, type Permission } from "@/shared/permissions";
 import { base64url } from "@/shared/random-token";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 
+/**
+ * Page size used when an MCP paginated tool call omits `limit`.
+ */
 export const MCP_DEFAULT_PAGE_SIZE = 25;
 
+/**
+ * All four MCP tool behaviour hints with every field required.
+ */
 export type RequiredToolAnnotations = {
   readonly readOnlyHint: boolean;
   readonly destructiveHint: boolean;
@@ -25,6 +31,9 @@ export type RequiredToolAnnotations = {
   readonly openWorldHint: boolean;
 };
 
+/**
+ * MCP tool annotations for read-only, non-destructive, idempotent tools that touch only Huia data.
+ */
 export const READ_TOOL_ANNOTATIONS: RequiredToolAnnotations = {
   readOnlyHint: true,
   destructiveHint: false,
@@ -32,16 +41,25 @@ export const READ_TOOL_ANNOTATIONS: RequiredToolAnnotations = {
   openWorldHint: false,
 };
 
+/**
+ * Wrap a schema so an empty string input is treated as `undefined` before validation.
+ */
 export function emptyStringAsUndefined<Schema extends z.ZodType>(schema: Schema) {
   return z.preprocess((value) => (value === "" ? undefined : value), schema);
 }
 
+/**
+ * Build an optional string input schema that treats an empty string as omitted.
+ */
 export function optionalStringInput(description?: string) {
   const inner = description ? z.string().describe(description).optional() : z.string().optional();
 
   return emptyStringAsUndefined(inner);
 }
 
+/**
+ * Shared pagination input fields: a capped page size defaulting to {@link MCP_DEFAULT_PAGE_SIZE} and the opaque cursor from the previous page's `nextCursor`.
+ */
 export const mcpPaginationInputFields = {
   limit: emptyStringAsUndefined(
     z.number().int().min(1).max(TABLE_PAGE_SIZE).default(MCP_DEFAULT_PAGE_SIZE),
@@ -49,6 +67,9 @@ export const mcpPaginationInputFields = {
   cursor: optionalStringInput("nextCursor from the previous page."),
 };
 
+/**
+ * Build the structured output schema for a paginated tool result with `items`, `nextCursor` and `isDone`.
+ */
 export function paginatedOutputSchema<Item extends z.ZodType>(itemSchema: Item) {
   return z.object({
     items: z.array(itemSchema),
@@ -57,6 +78,9 @@ export function paginatedOutputSchema<Item extends z.ZodType>(itemSchema: Item) 
   });
 }
 
+/**
+ * Error message returned when a pagination cursor is malformed or was issued for a different tool or query.
+ */
 export const MCP_CURSOR_INVALID_MESSAGE = "cursor is invalid for this query; omit it to start over";
 
 type ConvexPage<Row> = {
@@ -115,6 +139,11 @@ async function confirmFullPageIsNotLast<Row>(
   return next.isDone && next.page.length === 0 ? { ...page, isDone: true } : page;
 }
 
+/**
+ * Run a paginated query and return a tool result whose opaque cursor is bound to the tool name and query filters.
+ *
+ * Set `peekPastFullPage` to fetch one extra row when a page is full, so `isDone` is accurate and no empty trailing page is advertised.
+ */
 export async function mcpPageResult<Row>(
   toolName: string,
   { limit, cursor, ...query }: McpPageArgs,
@@ -145,6 +174,9 @@ export async function mcpPageResult<Row>(
   });
 }
 
+/**
+ * Return a successful MCP tool result with the value as both structured content and JSON text.
+ */
 export function mcpToolSuccess(structuredContent: JSONObject): CallToolResult {
   return {
     content: [{ type: "text", text: JSON.stringify(structuredContent) }],
@@ -152,6 +184,9 @@ export function mcpToolSuccess(structuredContent: JSONObject): CallToolResult {
   };
 }
 
+/**
+ * Return an MCP tool error result carrying a plain-text message and no structured content.
+ */
 export function mcpToolError(message: string): CallToolResult {
   return {
     isError: true,
@@ -159,6 +194,9 @@ export function mcpToolError(message: string): CallToolResult {
   };
 }
 
+/**
+ * Build a string schema for a record id, with an optional description shown in the tool's input schema.
+ */
 export function mcpId(description?: string) {
   return description === undefined ? z.string() : z.string().describe(description);
 }
@@ -200,11 +238,17 @@ function mcpEmittedSchema<Input, Output>(
   };
 }
 
+/**
+ * Per-request caller identity and Convex access passed to each registered tool handler.
+ */
 export type McpToolExecutionContext = {
   readonly caller: McpCallerContext;
   readonly convex: McpConvexCaller;
 };
 
+/**
+ * Registered MCP tool metadata, access requirements and schema used to register it on a server.
+ */
 export type AnyMcpToolDefinition = {
   readonly name: string;
   readonly title: string;
@@ -227,6 +271,9 @@ const MCP_ID_ENTITIES: Readonly<Record<McpIdTable, string>> = {
   auditLog: "Audit log entry",
 };
 
+/**
+ * Map of id-argument names to the tables whose records they identify, used to report a missing record when a tool handler fails.
+ */
 export type McpIdArgs<Args> = { readonly [Arg in keyof Args & string]?: McpIdTable };
 
 const mcpIdArgValuesSchema = z.record(
@@ -269,6 +316,9 @@ async function missingMcpIdMessage(
   }
 }
 
+/**
+ * Define an MCP tool whose registration strips JSON-schema noise and whose handler failures become tool errors using the Convex error, missing-id lookup or configured fallback message.
+ */
 export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWithJSON>(config: {
   readonly name: string;
   readonly title: string;
@@ -325,6 +375,9 @@ export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWith
   };
 }
 
+/**
+ * Report whether the caller's role permission and granted scopes both allow the tool.
+ */
 export function callerCanUseTool(
   caller: McpCallerContext,
   tool: Pick<AnyMcpToolDefinition, "scope" | "permission">,
@@ -335,6 +388,9 @@ export function callerCanUseTool(
   );
 }
 
+/**
+ * Register only the tools the caller is permitted and scoped to use.
+ */
 export function registerAllowedMcpTools(
   server: McpServer,
   tools: readonly AnyMcpToolDefinition[],

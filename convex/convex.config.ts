@@ -4,6 +4,7 @@ import betterAuth from "@/convex/betterAuth/convex.config";
 import rateLimiter from "@convex-dev/rate-limiter/convex.config.js";
 import resend from "@convex-dev/resend/convex.config.js";
 
+/** Convex app definition mounting Better Auth, Resend, and rate limiter components and declaring environment variables. */
 const app = defineApp({
   env: {
     BETTER_AUTH_SECRET: v.optional(v.string()),

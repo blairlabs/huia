@@ -1,6 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+/** Table definitions for 6-digit email Verification codes, Altcha proof-of-work HMAC secrets, and spent Altcha nonces. */
 export const verificationTables = {
   verificationCodes: defineTable({
     eventId: v.id("events"),

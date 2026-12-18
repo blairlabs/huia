@@ -558,6 +558,12 @@ async function findCheckout(
   return null;
 }
 
+/**
+ * Validates a public Checkout submission (Verification code, Allowlist, Discount Code, and
+ * Capacity), reuses an eligible completed or pending Checkout attempt when possible, and either
+ * creates a free Registration or a pending paid Checkout, with a Seat hold when Capacity is
+ * limited.
+ */
 export const prepare = internalMutation({
   args: {
     eventSlug: v.string(),
@@ -667,6 +673,10 @@ export const prepare = internalMutation({
   },
 });
 
+/**
+ * Attaches a Stripe Checkout session ID to a Checkout and reports whether the Checkout had already
+ * expired or been superseded before attachment.
+ */
 export const attachSession = internalMutation({
   args: {
     checkoutId: v.id("checkoutSessions"),
@@ -690,6 +700,10 @@ export const attachSession = internalMutation({
   },
 });
 
+/**
+ * Expires a pending Checkout whose expiry timestamp has passed, releasing its Seat hold and any
+ * reserved Discount Code use.
+ */
 export const releaseIfLapsed = internalMutation({
   args: { checkoutId: v.id("checkoutSessions") },
   handler: async (ctx, { checkoutId }) => {
@@ -706,6 +720,11 @@ export const releaseIfLapsed = internalMutation({
   },
 });
 
+/**
+ * Idempotently completes a paid Stripe Checkout by creating its Registration and Ticket, or marks
+ * the Checkout for overflow refund when the email already has a conflicting Registration or the
+ * Event, Capacity, or Discount Code can no longer be fulfilled.
+ */
 export const complete = internalMutation({
   args: { stripeSessionId: v.string(), stripePaymentIntentId: v.optional(v.string()) },
   handler: async (ctx, { stripeSessionId, stripePaymentIntentId }) => {
@@ -790,6 +809,10 @@ export const complete = internalMutation({
   },
 });
 
+/**
+ * Closes the temporary Ticket access-token handoff window on a completed Checkout once
+ * `TICKET_HANDOFF_WINDOW_MS` has elapsed, rescheduling itself if invoked early.
+ */
 export const closeTicketHandoff = internalMutation({
   args: { checkoutId: v.id("checkoutSessions") },
   handler: async (ctx, { checkoutId }) => {
@@ -811,6 +834,10 @@ export const closeTicketHandoff = internalMutation({
   },
 });
 
+/**
+ * Expires a pending Checkout identified by Checkout ID or Stripe session ID, releasing its Seat
+ * hold and reserved Discount Code use.
+ */
 export const release = internalMutation({
   args: {
     checkoutId: v.optional(v.id("checkoutSessions")),
@@ -826,6 +853,10 @@ export const release = internalMutation({
   },
 });
 
+/**
+ * Extends a pending Checkout's expiry and Seat hold window while an asynchronous Stripe payment
+ * settles.
+ */
 export const markProcessing = internalMutation({
   args: { stripeSessionId: v.string() },
   handler: async (ctx, { stripeSessionId }) => {
@@ -841,6 +872,7 @@ export const markProcessing = internalMutation({
   },
 });
 
+/** Records that an overflow refund succeeded and triggers refund notifications. */
 export const markRefunded = internalMutation({
   args: { checkoutId: v.id("checkoutSessions") },
   handler: async (ctx, { checkoutId }) => {
@@ -852,6 +884,7 @@ export const markRefunded = internalMutation({
   },
 });
 
+/** Records that an overflow refund failed or timed out and triggers failure notifications. */
 export const markRefundFailed = internalMutation({
   args: { checkoutId: v.id("checkoutSessions") },
   handler: async (ctx, { checkoutId }) => {
@@ -863,6 +896,10 @@ export const markRefundFailed = internalMutation({
   },
 });
 
+/**
+ * Lists up to `LIST_LIMIT` failed overflow refunds for an Event, including Stripe Dashboard URLs
+ * when a PaymentIntent ID is recorded and whether results were capped.
+ */
 export const refundFailuresForEvent = memberQuery({
   permission: "payments:read",
   args: { eventId: v.id("events") },
@@ -892,6 +929,7 @@ export const refundFailuresForEvent = memberQuery({
   },
 });
 
+/** Expires a batch of lapsed pending Checkouts and reschedules itself while batches remain full. */
 export const sweepExpired = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -912,6 +950,10 @@ export const sweepExpired = internalMutation({
   },
 });
 
+/**
+ * Returns the public status of a Checkout by Stripe session ID, exposing the Ticket access token
+ * only while the post-completion handoff window is open, plus any deleted-Event contact email.
+ */
 export const statusBySession = publicQuery({
   args: { stripeSessionId: v.string() },
   handler: async (ctx, { stripeSessionId }) => {
@@ -949,6 +991,10 @@ export const statusBySession = publicQuery({
   },
 });
 
+/**
+ * Checks whether a Stripe Checkout session belongs to this deployment via deployment metadata, a
+ * matching `stripeSessionId`, or an unattached or matching Checkout ID.
+ */
 export const ownsStripeSession = internalQuery({
   args: {
     stripeSessionId: v.string(),

@@ -28,6 +28,7 @@ function requireServerEnv(name: string): string {
   return value;
 }
 
+/** Returns `VITE_CONVEX_SITE_URL` from server or Vite environment variables, throwing if unset. */
 export function requireConvexSiteUrl(): string {
   return requireServerEnv("VITE_CONVEX_SITE_URL");
 }
@@ -56,6 +57,7 @@ function proxySecret(): string | undefined {
   return secret;
 }
 
+/** Proxies an auth request to Convex Better Auth at the app origin with resolved client IP and converts navigation redirects. */
 export async function proxyAuthRequest(request: Request): Promise<Response> {
   auth ??= convexBetterAuthReactStart({
     convexUrl: env.VITE_CONVEX_URL,
@@ -69,6 +71,7 @@ export async function proxyAuthRequest(request: Request): Promise<Response> {
   return await asNavigationRedirect(request, response);
 }
 
+/** Validates origin, proxy secret, and body size before forwarding a Public page Verification code request to Convex with the client IP. */
 export async function proxyVerificationCodeRequest(request: Request): Promise<Response> {
   if (!isFromOrigin(request, env.VITE_APP_URL)) {
     return Response.json({ message: "Request from another site refused" }, { status: 403 });

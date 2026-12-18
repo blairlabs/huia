@@ -28,10 +28,13 @@ const mcpTokenClaims = z.object({
   cnf: z.object({ jkt: z.string() }).optional(),
 });
 
+/** Identifies an AI assistant Connected app acting on behalf of a person through MCP. */
 export type CallerVia = { kind: "mcp"; clientName: string };
 
+/** Access mode required by a Convex handler: an MCP scope or `"session-only"` to block AI assistants. */
 export type CallerAccess = McpScope | "session-only";
 
+/** Permissions that always require a signed-in browser session and are denied to Connected apps. */
 export const MCP_SESSION_ONLY_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
   "access:manage",
   "allowlist:manage",
@@ -115,6 +118,10 @@ async function findUserBySubject(
     .unique();
 }
 
+/**
+ * Returns the authenticated user document when allowed by `access`, or `null` when unauthenticated or absent.
+ * Rejects MCP callers whose token or Connected app grant does not permit `access`.
+ */
 export async function getCurrentUser(
   ctx: QueryCtx | MutationCtx,
   access: McpScope,
@@ -124,6 +131,7 @@ export async function getCurrentUser(
   return caller ? await findUserBySubject(ctx, caller.identity.subject) : null;
 }
 
+/** Returns the caller's verified identity after enforcing `access` on MCP tokens; rejects unauthenticated callers. */
 export async function requireIdentity(
   ctx: QueryCtx | MutationCtx,
   access: McpScope,
@@ -135,6 +143,7 @@ export async function requireIdentity(
   return caller.identity;
 }
 
+/** Returns the user document for a browser session only, rejecting unauthenticated callers and all MCP tokens. */
 export async function requireSessionUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"users">> {
   const identity = await ctx.auth.getUserIdentity();
 
@@ -149,12 +158,14 @@ export async function requireSessionUser(ctx: QueryCtx | MutationCtx): Promise<D
   return user;
 }
 
+/** Returns the single Organisation document if setup has completed, or `null` before initial setup. */
 export async function getOrganization(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Doc<"organizations"> | null> {
   return await ctx.db.query("organizations").first();
 }
 
+/** Returns the single Organisation document, rejecting the call if the Organisation is not set up. */
 export async function requireOrganization(
   ctx: QueryCtx | MutationCtx,
 ): Promise<Doc<"organizations">> {
@@ -165,6 +176,7 @@ export async function requireOrganization(
   return org;
 }
 
+/** Returns the authenticated caller's active Membership in `orgId` for `access`, or `null` if unavailable. */
 export async function getMembership(
   ctx: QueryCtx | MutationCtx,
   orgId: Id<"organizations">,
@@ -177,6 +189,7 @@ export async function getMembership(
   return await getActiveMembershipForUser(ctx, orgId, user._id);
 }
 
+/** Returns `userId`'s Membership in `orgId` only when its status is `"active"`, or `null` otherwise. */
 export async function getActiveMembershipForUser(
   ctx: QueryCtx | MutationCtx,
   orgId: Id<"organizations">,
@@ -192,6 +205,7 @@ export async function getActiveMembershipForUser(
   return membership;
 }
 
+/** Returns the caller's active Membership in the Organisation for `access`, or `null` if none exists. */
 export async function getCurrentMembership(
   ctx: QueryCtx | MutationCtx,
   access: McpScope,
@@ -203,6 +217,7 @@ export async function getCurrentMembership(
   return await getMembership(ctx, org._id, access);
 }
 
+/** Authenticated caller context with Organisation, user, and active Membership, plus MCP metadata when invoked by an AI assistant. */
 export type MemberActionContext = {
   org: Doc<"organizations">;
   user: Doc<"users">;
@@ -212,10 +227,12 @@ export type MemberActionContext = {
   mcpScopes?: readonly McpScope[];
 };
 
+/** Authenticated caller context extended with a synchronous `can` helper for role-based permission checks. */
 export type MemberContext = MemberActionContext & {
   can: (permission: Permission) => boolean;
 };
 
+/** Attaches a role-based `can` permission checker to a `MemberActionContext`. */
 export function withMemberCapabilities(base: MemberActionContext): MemberContext {
   return {
     ...base,
@@ -223,6 +240,10 @@ export function withMemberCapabilities(base: MemberActionContext): MemberContext
   };
 }
 
+/**
+ * Enforces Organisation setup, active Membership, `permission`, and `access`,
+ * upgrading `MCP_SESSION_ONLY_PERMISSIONS` to `"session-only"`.
+ */
 export async function requireMemberActionContextData(
   ctx: QueryCtx | MutationCtx,
   permission: Permission,
@@ -256,6 +277,7 @@ export async function requireMemberActionContextData(
   };
 }
 
+/** Enforces active Membership and `permission` like `requireMemberActionContextData`, adding a `can` helper. */
 export async function requireMemberContext(
   ctx: QueryCtx | MutationCtx,
   permission: Permission,

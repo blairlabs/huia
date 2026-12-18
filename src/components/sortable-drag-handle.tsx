@@ -3,6 +3,7 @@ import { GripVerticalIcon } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 
+/** Ghost icon button rendering a grip handle wired to `@dnd-kit/core` drag attributes and listeners. */
 export function SortableDragHandle({
   attributes,
   listeners,

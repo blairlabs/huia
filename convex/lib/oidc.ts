@@ -2,6 +2,7 @@ import { env } from "@/convex/_generated/server";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import { LOCAL_AUTH_CLIENT_ID } from "@/shared/local-auth";
 
+/** Resolved OpenID Connect provider configuration used for user sign-in. */
 export type OidcProvider = {
   issuer: string;
   clientId: string;
@@ -11,6 +12,7 @@ export type OidcProvider = {
 
 const DEFAULT_OIDC_NAME = "SSO";
 
+/** Resolve the configured OIDC provider, preferring local auth in local deployments, then `OIDC_*` over `AUTHENTIK_*` env vars, or `null` when incomplete. */
 export function findOidcProvider(): OidcProvider | null {
   if (isLocalDeployment() && env.LOCAL_AUTH_ISSUER) {
     return {
@@ -34,6 +36,7 @@ export function findOidcProvider(): OidcProvider | null {
   };
 }
 
+/** Build the `.well-known/openid-configuration` discovery URL for an OIDC issuer URL, normalising a missing trailing slash. */
 export function oidcDiscoveryUrl(issuer: string): string {
   const base = issuer.endsWith("/") ? issuer : `${issuer}/`;
 

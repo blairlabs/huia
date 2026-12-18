@@ -18,12 +18,14 @@ type Substitution = {
 
 type Substitutions = ReadonlyMap<string, Substitution>;
 
+/** Indexed type aliases, competing lexical type bindings, and AST visitor keys for a program. */
 export type TypeAliasEnvironment = {
 	readonly aliases: readonly ESTree.TSTypeAliasDeclaration[];
 	readonly bindingsByName: ReadonlyMap<string, readonly TypeBinding[]>;
 	readonly visitorKeys: VisitorKeys;
 };
 
+/** Predicate evaluated against each AST type node after resolving applicable aliases with a callback to recurse into child types. */
 export type ResolvedTypeMatcher = (
 	type: ESTree.TSType,
 	matches: (child: ESTree.TSType) => boolean,

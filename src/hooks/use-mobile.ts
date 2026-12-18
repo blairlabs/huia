@@ -17,6 +17,7 @@ function getServerSnapshot() {
   return false;
 }
 
+/** Subscribes to viewport width via `matchMedia` and returns `true` below the 768px mobile breakpoint (`false` during SSR). */
 export function useIsMobile() {
   return React.useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

@@ -34,6 +34,7 @@ async function fetchPhoton(url: string): Promise<string> {
   }
 }
 
+/** Searches Photon for Location matches for a member with `events:manage` permission and ranks places in the Organisation's Country first. */
 export const search = memberAction({
   permission: "events:manage",
   args: { query: v.string() },

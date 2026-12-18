@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 
 type PolicyOrg = Pick<Doc<"organizations">, "termsUrl" | "privacyUrl" | "refundPolicyUrl">;
 
+/** External policy link opening in a new tab (`target="_blank"`, `rel="noreferrer"`). */
 export function PolicyLink({
   href,
   className,
@@ -23,6 +24,7 @@ export function PolicyLink({
   );
 }
 
+/** Footer displaying the Organisation's configured Policy links and an optional RSS Event feed link, returning `null` when neither is present. */
 export function PolicyFooter({
   org,
   size,

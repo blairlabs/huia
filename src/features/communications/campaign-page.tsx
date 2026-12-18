@@ -182,6 +182,10 @@ function campaignTiming(
   return null;
 }
 
+/**
+ * Email Campaign page showing the Campaign's status, recipients, body and paginated deliveries in
+ * the Organisation time zone, with Admin controls to send a scheduled Campaign early or cancel it.
+ */
 export function CampaignPage({ event, campaignId }: { event: string; campaignId: string }) {
   const eventId = asId<"events">(event);
   const { isAdmin } = useOrg();

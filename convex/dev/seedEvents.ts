@@ -7,6 +7,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import type { SeedImage } from "@/convex/dev/seedFixtures";
 import { seedPeople, seedPeopleSlice, type SeedPerson } from "@/convex/dev/seedPeople";
 
+/** Identifier key for each fixture Event in the dev seed dataset. */
 export type SeedEventKey =
   | "meetup"
   | "workshop"
@@ -18,13 +19,16 @@ export type SeedEventKey =
 
 type SeedAnswer = NonNullable<ParticipantAnswerInput>;
 
+/** Fixture definition for an Event's Participant Field in the dev seed dataset. */
 export type SeedParticipantField = Pick<
   Doc<"participantFields">,
   "key" | "label" | "type" | "required" | "options"
 >;
 
+/** Fixture Check-in offset specifying the zero-based Check-in session index and minute offset from the Event start date plus `session` days. */
 export type SeedCheckIn = { session: number; minute: number };
 
+/** Fixture Registration for a seed Participant, including optional field answers, Check-ins, Discount Code, and Payment dispute state. */
 export type SeedRegistration = SeedPerson & {
   answers?: Record<string, SeedAnswer>;
   checkIns?: SeedCheckIn[];
@@ -32,6 +36,7 @@ export type SeedRegistration = SeedPerson & {
   dispute?: Extract<DisputeStatus, "under_review" | "lost">;
 };
 
+/** Fixture Discount Code configuration for a paid seed Event. */
 export type SeedDiscountCode = Pick<
   Doc<"discountCodes">,
   "code" | "type" | "value" | "maxUses" | "usedCount" | "active"
@@ -41,6 +46,7 @@ type DeliveryOutcome =
   | { status: Extract<DeliveryStatus, "sent" | "delivered" | "complained"> }
   | { status: Extract<DeliveryStatus, "bounced" | "failed">; error: string };
 
+/** Fixture email Campaign in the dev seed dataset, either already sent with per-recipient delivery outcomes or scheduled for future dispatch. */
 export type SeedCampaign =
   | {
       status: "sent";
@@ -56,6 +62,7 @@ export type SeedCampaign =
       sendInHours: number;
     };
 
+/** Complete fixture definition for a seeded Event and its fields, Registrations, Waitlist Entries, Discount Codes, Campaigns, and Badge Template. */
 export type SeedEvent = {
   key: SeedEventKey;
   name: string;
@@ -223,6 +230,7 @@ function seedOptionAnswer(label: string) {
   return { optionId: seedOptionId(label), label };
 }
 
+/** Canonical fixture Events across Draft, Waitlist, Open, and Closed statuses used by the local dev seed. */
 export const seedEvents: readonly SeedEvent[] = [
   {
     key: "meetup",

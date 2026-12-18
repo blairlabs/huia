@@ -6,11 +6,13 @@ import { isOpenStatus, isWaitlistStatus } from "@/shared/event-status";
 import { isEventFull } from "@/shared/seats";
 import { WAITLIST_EMAIL_COUNT_LIMIT } from "@/shared/limits";
 
+/** Convex validator for why a Waitlist notification batch was triggered (`registration-opened` or `spot-opened`). */
 export const waitlistEmailReason = v.union(
   v.literal("registration-opened"),
   v.literal("spot-opened"),
 );
 
+/** Reason a Waitlist notification batch was queued, inferred from `waitlistEmailReason`. */
 export type WaitlistEmailReason = Infer<typeof waitlistEmailReason>;
 
 type WaitlistEvent = Pick<
@@ -18,14 +20,17 @@ type WaitlistEvent = Pick<
   "status" | "capacity" | "registeredCount" | "heldCount" | "deletingAt"
 >;
 
+/** Report whether an Event currently accepts new Waitlist Entries (Waitlist status, or Open and Full). */
 export function canJoinWaitlist(event: WaitlistEvent): boolean {
   return isWaitlistStatus(event.status) || (isOpenStatus(event.status) && isEventFull(event));
 }
 
+/** Report whether an Event can notify its Waitlist (not deleting, Open status, and not Full). */
 export function canEmailWaitlist(event: WaitlistEvent): boolean {
   return event.deletingAt === undefined && isOpenStatus(event.status) && !isEventFull(event);
 }
 
+/** Schedule a Waitlist notification batch immediately if the Event has Waitlist Entries and `canEmailWaitlist` is true. */
 export async function queueWaitlistEmails(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -39,6 +44,7 @@ export async function queueWaitlistEmails(
   });
 }
 
+/** Count Waitlist Entries eligible for notification (neither queued nor notified), falling back to `event.waitlistCount` if eligible entries exceed `countLimit`. */
 export async function countWaitlistEmailsToQueue(
   ctx: QueryCtx,
   event: Doc<"events">,

@@ -9,6 +9,7 @@ import { organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 
+/** Settings route for configuring the Organisation's external Allowlist endpoint and bearer secret. */
 export const Route = createFileRoute("/dashboard/settings/allowlist")({
   codeSplitGroupings: [["component"]],
   loader: {

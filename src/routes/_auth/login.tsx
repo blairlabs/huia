@@ -7,6 +7,7 @@ import { SignInScreen } from "@/features/auth/sign-in-screen";
 
 const searchSchema = z.looseObject({ error: z.string().optional() });
 
+/** Sign-in route preloading auth provider options and handling redirect errors and OAuth continuation. */
 export const Route = createFileRoute("/_auth/login")({
   validateSearch: searchSchema,
   loader: async ({ context }) => {

@@ -10,6 +10,7 @@ import { emailBrandValidator } from "@/convex/lib/emailBrand";
 import { sendEmail } from "@/convex/lib/resend";
 import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 
+/** Internal Node action that renders and sends a 6-digit Verification code email for an Event with Organisation Branding and reply-to contact. */
 export const deliver = internalAction({
   args: {
     verificationCodeId: v.id("verificationCodes"),

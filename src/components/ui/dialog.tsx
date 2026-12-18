@@ -9,20 +9,26 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
+/** Creates an imperative handle for controlling a `Dialog` outside its React tree. */
 export const DialogCreateHandle: typeof DialogPrimitive.createHandle = DialogPrimitive.createHandle;
 
+/** Root dialog state and context provider from Base UI. */
 export const Dialog: typeof DialogPrimitive.Root = DialogPrimitive.Root;
 
+/** Portals dialog backdrop and popup content outside the current DOM hierarchy. */
 export const DialogPortal: typeof DialogPrimitive.Portal = DialogPrimitive.Portal;
 
+/** Button or element that opens its parent `Dialog`. */
 export function DialogTrigger(props: DialogPrimitive.Trigger.Props): React.ReactElement {
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
 
+/** Button or element that closes its parent `Dialog`. */
 export function DialogClose(props: DialogPrimitive.Close.Props): React.ReactElement {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
+/** Blurred modal overlay rendered behind the dialog popup. */
 export function DialogBackdrop({
   className,
   ...props
@@ -39,6 +45,7 @@ export function DialogBackdrop({
   );
 }
 
+/** Full-screen grid container positioning the dialog popup within the viewport. */
 export function DialogViewport({
   className,
   ...props
@@ -55,6 +62,7 @@ export function DialogViewport({
   );
 }
 
+/** Portaled dialog surface with backdrop, optional top-end close button (`showCloseButton` defaults to `true`), `size` width variants (`"default"`, `"sm"`, `"lg"`), and mobile bottom-sheet docking (`bottomStickOnMobile` defaults to `true`). */
 export function DialogPopup({
   className,
   children,
@@ -105,6 +113,7 @@ export function DialogPopup({
   );
 }
 
+/** Top layout container for `DialogTitle` and `DialogDescription`, adjusting bottom padding when paired with `DialogPanel`. */
 export function DialogHeader({
   className,
   render,
@@ -125,6 +134,7 @@ export function DialogHeader({
   });
 }
 
+/** Action footer bar for dialogs; `variant = "default"` renders a bordered muted strip, while `"bare"` renders unbordered spacing. */
 export function DialogFooter({
   className,
   variant = "default",
@@ -151,6 +161,7 @@ export function DialogFooter({
   });
 }
 
+/** Accessible heading element for a dialog. */
 export function DialogTitle({
   className,
   ...props
@@ -164,6 +175,7 @@ export function DialogTitle({
   );
 }
 
+/** Accessible supporting description text for a dialog. */
 export function DialogDescription({
   className,
   ...props
@@ -177,6 +189,7 @@ export function DialogDescription({
   );
 }
 
+/** Scrollable dialog body wrapped in a `ScrollArea` (`scrollFade` defaults to `true`). */
 export function DialogPanel({
   className,
   scrollFade = true,

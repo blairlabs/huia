@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+/** Container that observes its content's border-box height and transitions CSS height changes smoothly (disabled under reduced motion). */
 export function AnimatedHeight({ children }: { children: ReactNode }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | null>(null);

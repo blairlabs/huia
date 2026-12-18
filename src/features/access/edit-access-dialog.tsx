@@ -87,6 +87,7 @@ function EditAccessFields({ person, isCurrentUser }: { person: Person; isCurrent
   );
 }
 
+/** Dialog for choosing a person's role, revoking access when set to `"none"` and granting otherwise. */
 export function EditAccessDialog({
   person,
   isCurrentUser,

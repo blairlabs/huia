@@ -4,17 +4,21 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import type { MembershipRole } from "@/shared/permissions";
 
+/** Stored active or inactive status of a Membership record. */
 export type MembershipState = Doc<"memberships">["status"];
 
+/** Normalised state of a user's Membership in an Organisation (`"none"` when no record exists). */
 export type MembershipRecordState =
   | { readonly kind: "none" }
   | { readonly kind: "active"; readonly role: MembershipRole }
   | { readonly kind: "inactive"; readonly role: MembershipRole };
 
+/** Requested Access change applied to a Membership state. */
 export type MembershipEvent =
   | { readonly type: "grant-requested"; readonly role: MembershipRole }
   | { readonly type: "revoke-requested" };
 
+/** Outcome of applying a `MembershipEvent` to a `MembershipRecordState`. */
 export type MembershipTransition =
   | {
       readonly kind: "granted";
@@ -30,6 +34,7 @@ export type MembershipTransition =
   | { readonly kind: "revoked"; readonly role: MembershipRole }
   | { readonly kind: "already-inactive" };
 
+/** Convert a nullable Membership record into a `MembershipRecordState`, returning `"none"` for `null`. */
 export function deriveMembershipState(
   membership: { status: MembershipState; role: MembershipRole } | null,
 ): MembershipRecordState {
@@ -38,6 +43,7 @@ export function deriveMembershipState(
   return { kind: membership.status, role: membership.role };
 }
 
+/** Purely compute the resulting `MembershipTransition` without checking the last-Admin invariant or mutating the database. */
 export function transitionMembership(
   state: MembershipRecordState,
   event: MembershipEvent,
@@ -81,6 +87,7 @@ async function assertNotLastActiveAdmin(
   if (activeAdmins.length <= 1) throw new ConvexError(message);
 }
 
+/** Grant or update a user's active Membership role in an Organisation, no-oping if unchanged and rejecting demotion of the last active Admin. */
 export async function grantMembership(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
@@ -125,6 +132,7 @@ export async function grantMembership(
   return { membershipId, transition };
 }
 
+/** Grant or promote `userId` to an active Admin Membership in `orgId`. */
 export async function grantAdminMembership(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
@@ -133,6 +141,7 @@ export async function grantAdminMembership(
   return await grantMembership(ctx, orgId, userId, "admin");
 }
 
+/** Mark an active Membership inactive and revoke the user's OAuth grants, no-oping if already inactive and rejecting revocation of the last active Admin. */
 export async function revokeMembership(
   ctx: MutationCtx,
   membership: Doc<"memberships">,

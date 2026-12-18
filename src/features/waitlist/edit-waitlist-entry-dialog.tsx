@@ -32,6 +32,7 @@ function EditWaitlistFields() {
   );
 }
 
+/** Controlled dialog that edits a Waitlist Entry's name and email, validating them as a person and showing a success toast on save. */
 export function EditWaitlistEntryDialog({
   entry,
   open,

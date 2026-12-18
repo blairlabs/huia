@@ -1,3 +1,4 @@
+/** Returns the deterministic seed string used to render a person's fallback avatar. */
 export function personAvatarSeed(person: { _id: string }): string {
   return person._id;
 }
@@ -72,6 +73,7 @@ function getColors(hash: [number, number]): [[number, number, number], [number, 
   return [oklchToRgb(0.8, 0.18, hue), oklchToRgb(0.45, 0.18, hue)];
 }
 
+/** Shader uniforms (`S`, `H`, `P`, `Q`, and sRGB colours `C1`, `C2` normalised to 0–1) for a generative fallback avatar. */
 export interface Uniforms {
   S: number;
   H: number;
@@ -81,6 +83,7 @@ export interface Uniforms {
   C2: [number, number, number];
 }
 
+/** Derives deterministic shader uniforms and a two-tone OKLCH colour pair from a seed string. */
 export function computeUniforms(name: string): Uniforms {
   const hash = hashString(name);
   const rng = mulberry32(hash[0]);

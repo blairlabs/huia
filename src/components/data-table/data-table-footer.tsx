@@ -11,6 +11,7 @@ import { Text } from "@/components/text";
 import { displayedPageCount } from "@/components/data-table/displayed-page-count";
 import { describeTableCount, type DataTableCount } from "@/components/data-table/table-count";
 
+/** Pagination state and navigation callbacks consumed by `DataTableFooter`. */
 export type DataTablePage = {
   pageNumber: number;
   pageCount: number | null;
@@ -20,6 +21,7 @@ export type DataTablePage = {
   onNext: () => void;
 };
 
+/** Data table footer rendering the formatted row count summary and optional page controls; returns `null` if neither `count` nor `page` is provided. */
 export function DataTableFooter({ count, page }: { count?: DataTableCount; page?: DataTablePage }) {
   const countText = count ? describeTableCount(count) : null;
 

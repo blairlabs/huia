@@ -25,20 +25,25 @@ const verificationCodeEmails = new RateLimiter(components.rateLimiter, {
   },
 });
 
+/** Event, email address, and 6-digit code identifying a Verification code check. */
 export type VerificationCodeTarget = {
   eventId: Id<"events">;
   email: string;
   code: string;
 };
 
+/** Verification code check input pairing `VerificationCodeTarget` with the opaque request token. */
 export type VerificationCodeAttempt = VerificationCodeTarget & { request: string };
 
+/** Rejection result returned when a Verification code check or attempt spend fails. */
 export type VerificationCodeRejected = { kind: "code-rejected"; message: string };
 
+/** Result of checking a Verification code: either the verified record ID or a `VerificationCodeRejected` message. */
 export type VerificationCodeCheck =
   | { kind: "verified"; verificationCodeId: Id<"verificationCodes"> }
   | VerificationCodeRejected;
 
+/** Compute the SHA-256 hex digest binding an Event ID, email address, and Verification code. */
 export async function hashVerificationCode({ eventId, email, code }: VerificationCodeTarget) {
   return await sha256Hex(`${eventId}:${email}:${code}`);
 }
@@ -49,6 +54,7 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** Compute the SHA-256 hex digest of an opaque verification request token for indexed lookup. */
 export async function hashVerificationRequest(request: string): Promise<string> {
   return await sha256Hex(request);
 }
@@ -108,6 +114,7 @@ async function limitVerificationCodeEmails(
   }
 }
 
+/** Enforce rate limits and insert a new single-use Verification code record, returning the ID, plaintext code, and request token. */
 export async function issueVerificationCode(
   ctx: MutationCtx,
   target: { eventId: Id<"events">; email: string; requester: string },
@@ -133,6 +140,7 @@ export async function issueVerificationCode(
   return { verificationCodeId, code, verificationRequest };
 }
 
+/** Verify a submitted Verification code against its stored request hash, expiry, and attempt limit, incrementing `failedAttempts` on mismatch. */
 export async function checkVerificationCode(
   ctx: MutationCtx,
   attempt: VerificationCodeAttempt,
@@ -169,6 +177,7 @@ async function recordFailedAttempt(
   return failedAttempts >= VERIFICATION_CODE_MAX_FAILED_ATTEMPTS;
 }
 
+/** Consume one attempt against an active Verification code (for example after an Allowlist or Discount Code rejection), returning a rejection if missing or now locked out. */
 export async function spendVerificationAttempt(
   ctx: MutationCtx,
   verificationCodeId: Id<"verificationCodes">,
@@ -180,6 +189,7 @@ export async function spendVerificationAttempt(
   return (await recordFailedAttempt(ctx, stored)) ? rejected("locked-out") : null;
 }
 
+/** Delete a Verification code record so a single-use code cannot be verified again. */
 export async function consumeVerificationCode(
   ctx: MutationCtx,
   verificationCodeId: Id<"verificationCodes">,

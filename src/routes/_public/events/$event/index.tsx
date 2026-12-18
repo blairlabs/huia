@@ -4,6 +4,7 @@ import { PublicEventPage } from "@/features/public-event/public-event-page";
 import { publicEventHead } from "@/features/public-event/public-event-seo";
 import { env } from "@/lib/env";
 
+/** Public page route for an Event, loading its details and SEO head metadata or throwing notFound when unavailable. */
 export const Route = createFileRoute("/_public/events/$event/")({
   staticData: { cover: "prism" },
   loader: async ({ context, params }) => {

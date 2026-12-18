@@ -13,6 +13,7 @@ import { organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 
+/** Admin-only settings route listing configured Notification destinations for the Organisation. */
 export const Route = createFileRoute("/dashboard/settings/notifications/")({
   codeSplitGroupings: [["component"]],
   loader: {

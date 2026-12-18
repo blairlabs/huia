@@ -98,8 +98,10 @@ async function simulateOutboxEvent(
   await recordEmailEvent(ctx, { devOutboxId: outboxId }, simulatedEmailEvent(email, type));
 }
 
+/** Computes the next dev outbox status for a simulated email event, returning `null` if the transition is disallowed. */
 export const nextOutboxStatus = outboxMachine.next;
 
+/** Records an outbound email in the local dev outbox deduplicated by `idempotencyKey` and schedules simulated sent and delivered events. */
 export const capture = internalMutation({
   args: {
     from: v.string(),
@@ -134,6 +136,7 @@ export const capture = internalMutation({
   },
 });
 
+/** Applies a simulated email lifecycle event to a dev outbox entry and records it like a provider event: Suppressed address, then Campaign delivery or Notification email status. */
 export const simulateEvent = internalMutation({
   args: { outboxId: v.id("devOutbox"), type: simulatedEventType },
   handler: async (ctx, { outboxId, type }) => {
@@ -143,6 +146,7 @@ export const simulateEvent = internalMutation({
 
 const DEV_OUTBOX_ONLY_MESSAGE = "The dev outbox only exists on a local Convex backend";
 
+/** Simulates a permanent bounce or spam complaint for a dev outbox email on a local deployment. */
 export const simulateProblem = localDevMutation({
   message: DEV_OUTBOX_ONLY_MESSAGE,
   args: {
@@ -154,6 +158,7 @@ export const simulateProblem = localDevMutation({
   },
 });
 
+/** Lists the most recent dev outbox email summaries (capped at 200) on a local deployment. */
 export const list = localDevQuery({
   args: {},
   handler: async (ctx) => {
@@ -170,6 +175,7 @@ export const list = localDevQuery({
   },
 });
 
+/** Fetches a full dev outbox email record by ID on a local deployment, or `null` when absent. */
 export const get = localDevQuery({
   args: { id: v.id("devOutbox") },
   handler: async (ctx, { id }) => await ctx.db.get("devOutbox", id),
@@ -185,6 +191,7 @@ async function clearOutbox(ctx: MutationCtx) {
   }
 }
 
+/** Starts batched deletion of all dev outbox emails on a local deployment. */
 export const clear = localDevMutation({
   message: DEV_OUTBOX_ONLY_MESSAGE,
   args: {},
@@ -193,6 +200,7 @@ export const clear = localDevMutation({
   },
 });
 
+/** Continues batched deletion of remaining dev outbox emails on a local deployment. */
 export const clearRemaining = internalMutation({
   args: {},
   handler: async (ctx) => {

@@ -12,6 +12,9 @@ function absolute(rect: Rect) {
   } as const;
 }
 
+/**
+ * Render one laid-out badge into the given PDF rectangle; rects are in points.
+ */
 export function BadgePdf({ layout, rect }: { layout: BadgeLayout; rect: Rect }) {
   return (
     <View style={{ ...absolute(rect), overflow: "hidden" }}>

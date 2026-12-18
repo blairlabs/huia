@@ -64,6 +64,7 @@ function ConfirmationEmail({
   );
 }
 
+/** Render a Registration confirmation email with a Ticket link and optional Google/Outlook calendar links. */
 export function renderConfirmationEmail(props: ConfirmationEmailProps): Promise<string> {
   return render(<ConfirmationEmail {...props} />);
 }

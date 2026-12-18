@@ -4,6 +4,7 @@ import authSchema from "@/convex/betterAuth/schema";
 
 type TestApp = TestConvex<SchemaDefinition<GenericSchema, boolean>>;
 
+/** Registers the Better Auth Convex component schema and modules on a `convex-test` harness instance. */
 export function registerBetterAuth(
   t: TestApp,
   modules: Parameters<TestApp["registerComponent"]>[2],

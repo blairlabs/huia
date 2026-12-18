@@ -10,30 +10,35 @@ import {
 import { mcpScopeValidator } from "@/shared/mcp";
 import { permissionValidator } from "@/shared/permissions";
 
+/** Ticket document paired with its owning Registration and Event. */
 export type ResolvedTicket = {
   ticket: Doc<"tickets">;
   registration: Doc<"registrations">;
   event: Doc<"events">;
 };
 
+/** Event ID, verified email address, and Verification code record ID produced after verifying a public submission's Verification code. */
 export type VerifiedSubmissionContext = {
   eventId: Id<"events">;
   email: string;
   verificationCodeId: Id<"verificationCodes">;
 };
 
+/** Outcome of checking a public submission's Verification code, either verified context or a rejection message. */
 export type SubmissionCodeVerification =
   | ({ kind: "verified" } & VerifiedSubmissionContext)
   | VerificationCodeRejected;
 
 const callerAccessValidator = v.union(mcpScopeValidator, v.literal("session-only"));
 
+/** Internal query enforcing active Membership, permission, and MCP or session access rules for `memberAction`. */
 export const requireMemberActionContext = internalQuery({
   args: { permission: permissionValidator, access: callerAccessValidator },
   handler: async (ctx, { permission, access }): Promise<MemberActionContext> =>
     await requireMemberActionContextData(ctx, permission, access),
 });
 
+/** Internal query looking up a Ticket, Registration, and Event by Ticket access token, returning `null` if any record is missing. */
 export const resolveTicketByAccessToken = internalQuery({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }): Promise<ResolvedTicket | null> => {
@@ -55,6 +60,7 @@ export const resolveTicketByAccessToken = internalQuery({
   },
 });
 
+/** Internal mutation validating a Verification code against a public Event and email before a public submission runs. */
 export const verifySubmissionCode = internalMutation({
   args: {
     eventSlug: v.string(),

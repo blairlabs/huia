@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+/** Accepts Stripe Payment dispute statuses that Huia tracks, excluding preliminary inquiries and fraud warnings. */
 export const disputeStatusSchema = z.enum([
   "needs_response",
   "under_review",
@@ -9,8 +10,10 @@ export const disputeStatusSchema = z.enum([
   "lost",
 ]);
 
+/** Stored Payment dispute status, with appeal stages distinct from the initial review. */
 export type DisputeStatus = z.infer<typeof disputeStatusSchema>;
 
+/** Labels for Payments that identify whose side won when a dispute closes. */
 export const disputeStatusLabels = {
   needs_response: "Response needed",
   under_review: "Under review",
@@ -29,6 +32,7 @@ const disputeStatusOrder = {
   won: 6,
 };
 
+/** Ignores duplicate and backward dispute updates, but accepts a loss after an appeal and treats a win as final. */
 export function advancesDisputeStatus(
   current: z.infer<typeof disputeStatusSchema>,
   next: z.infer<typeof disputeStatusSchema>,

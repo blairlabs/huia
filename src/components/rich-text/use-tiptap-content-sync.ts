@@ -24,6 +24,7 @@ function isSameEditorDocument(
   }
 }
 
+/** Imperatively push an external `JSONContent` value into `editor` when it differs from `lastEmittedRef` and the current document, invoking `onExternalSync` before `setContent`. */
 export function syncEditorContent(
   editor: SyncableEditor,
   value: JSONContent | undefined,
@@ -49,6 +50,7 @@ export function syncEditorContent(
   editor.commands.setContent(prepared ?? "", { emitUpdate });
 }
 
+/** Effect hook that keeps a Tiptap `editor` synchronised with an external controlled `value` using `syncEditorContent`. */
 export function useTiptapContentSync(
   editor: Editor | null,
   value: JSONContent | undefined,

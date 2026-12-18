@@ -18,6 +18,7 @@ import { OverviewHero, OverviewHeroEmpty } from "@/features/overview/overview-he
 import { nextUpEvent } from "@/features/overview/overview-events";
 import { fillRegistrationDays } from "@/features/overview/registration-series";
 
+/** Renders the dashboard overview for the organisation, loading its working set and daily registrations before showing the hero and Events table. */
 export function OverviewPage({
   org,
 }: {

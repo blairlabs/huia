@@ -6,10 +6,12 @@ import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
+/** Navigation landmark container (`<nav aria-label="breadcrumb">`) for a breadcrumb trail. */
 export function Breadcrumb({ ...props }: React.ComponentProps<"nav">): React.ReactElement {
   return <nav aria-label="breadcrumb" data-slot="breadcrumb" {...props} />;
 }
 
+/** Ordered list laying out breadcrumb items and separators with responsive wrapping. */
 export function BreadcrumbList({
   className,
   ...props
@@ -26,6 +28,7 @@ export function BreadcrumbList({
   );
 }
 
+/** Individual list item inside `BreadcrumbList`. */
 export function BreadcrumbItem({
   className,
   ...props
@@ -39,6 +42,7 @@ export function BreadcrumbItem({
   );
 }
 
+/** Interactive breadcrumb link rendered as `<a>` by default or composed via `render`. */
 export function BreadcrumbLink({
   className,
   render,
@@ -56,6 +60,7 @@ export function BreadcrumbLink({
   });
 }
 
+/** Non-interactive current-page indicator marked with `aria-current="page"`. */
 export function BreadcrumbPage({
   className,
   ...props
@@ -70,6 +75,7 @@ export function BreadcrumbPage({
   );
 }
 
+/** Decorative separator between breadcrumb items, defaulting to a right chevron icon. */
 export function BreadcrumbSeparator({
   children,
   className,
@@ -88,6 +94,7 @@ export function BreadcrumbSeparator({
   );
 }
 
+/** Decorative ellipsis indicator representing collapsed breadcrumb items. */
 export function BreadcrumbEllipsis({
   className,
   ...props

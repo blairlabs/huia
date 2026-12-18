@@ -29,6 +29,10 @@ const mailboxStatusLabels: Record<MailboxEmail["status"], string> = {
   complained: "Marked as spam",
 };
 
+/**
+ * Local development mailbox page listing captured emails, previewing their HTML, and allowing the
+ * mailbox to be cleared or permanent bounces and spam complaints to be simulated.
+ */
 export function DevMailboxPage() {
   const { data: emails } = useQuery(convexQuery(api.dev.outbox.list));
   const timeZone = useOrgTimeZone();

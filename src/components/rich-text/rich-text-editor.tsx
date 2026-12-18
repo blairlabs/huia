@@ -45,6 +45,7 @@ import { safeAbsoluteLinkHref } from "@/shared/rich-text-links";
 const proseClass = cn("max-w-none text-sm focus:outline-none min-h-40", richTextContentClass);
 const linkHrefSchema = z.string();
 
+/** Imperative handle exposed via `RichTextEditor`'s `ref` for inserting text at the current selection. */
 export type RichTextEditorHandle = {
   insertText: (text: string) => void;
 };
@@ -236,6 +237,7 @@ function buildEditorAttributes(opts: {
   return Object.fromEntries(entries);
 }
 
+/** Controlled Tiptap rich-text editor supporting bold, italic, h2/h3 headings, bullet/ordered lists, validated `http://`/`https://`/`mailto:` links, and imperative token insertion with surrounding spacing. */
 export function RichTextEditor({
   ref,
   value,

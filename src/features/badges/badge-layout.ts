@@ -32,6 +32,7 @@ export {
   LINE_FONT_SIZE_STEP_PT,
 } from "@/shared/badge-config";
 
+/** Rectangle in PostScript points. */
 export type Rect = {
   x: number;
   y: number;
@@ -39,12 +40,17 @@ export type Rect = {
   height: number;
 };
 
+/** An image placed on the badge at a badge-local rectangle in points. */
 export type BadgePlacedImage = {
   key: string;
   src: string;
   rect: Rect;
 };
 
+/**
+ * A laid-out badge text line, with vertical and horizontal positions in points
+ * relative to the badge origin.
+ */
 export type BadgeText = BadgeTextStyle & {
   key: string;
   text: string;
@@ -54,6 +60,7 @@ export type BadgeText = BadgeTextStyle & {
   centerX: number;
 };
 
+/** Complete computed badge geometry in PostScript points. */
 export type BadgeLayout = {
   widthPt: number;
   heightPt: number;
@@ -97,6 +104,10 @@ function endAbove(edge: StackEdge, spacing: number): number {
   return edge.occupied ? edge.position - spacing : edge.position;
 }
 
+/**
+ * Interpolate a line template with the participant's name, email, and answers;
+ * without a participant, return the trimmed template unchanged.
+ */
 export function resolveBadgeLine(
   template: string,
   participant: BadgeParticipant | undefined,
@@ -110,6 +121,9 @@ export function resolveBadgeLine(
   }).trim();
 }
 
+/**
+ * Select the lines at a given badge position, sorted ascending by their order.
+ */
 export function linesForPosition(lines: BadgeLine[], position: BadgeLinePosition): BadgeLine[] {
   return lines.filter((line) => line.position === position).toSorted((a, b) => a.order - b.order);
 }
@@ -122,6 +136,10 @@ function lineTextStyle(line: BadgeLine): BadgeTextStyle {
   };
 }
 
+/**
+ * Build the font and text measurement requests for each configured line across
+ * all given participants.
+ */
 export function badgeTextRequests(
   config: BadgeConfig,
   participants: (BadgeParticipant | undefined)[],
@@ -328,6 +346,11 @@ function placeSponsorLogos(
   return { logos, top };
 }
 
+/**
+ * Compute a badge layout in points from the config, branding, participant, and
+ * text measurer: text shrinks to fit the content width down to the minimum
+ * font size, and the sponsor block is limited to 30% of the content height.
+ */
 export function computeBadgeLayout({
   config,
   branding,

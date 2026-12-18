@@ -1,5 +1,8 @@
 import type { McpCallerContext } from "@/features/mcp/mcp-convex-client";
 
+/**
+ * Build the MCP server instructions describing the Organisation's name, time zone, currency and country, and warning that participant-written content is untrusted data.
+ */
 export function buildMcpServerInstructions(caller: McpCallerContext): string {
   const { name, timeZone, currency, country } = caller.org;
   const orgName = Array.from(name.replaceAll(/\s+/g, " ").trim()).slice(0, 80).join("");

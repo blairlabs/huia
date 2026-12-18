@@ -24,12 +24,14 @@ const notificationVerification = v.union(
   v.object({ kind: v.literal("verified"), verifiedAt: v.number() }),
 );
 
+/** Convex validator for outbound Notification email delivery purposes (`notification`, `test`, or `verification`). */
 export const notificationEmailPurpose = v.union(
   v.literal("notification"),
   v.literal("test"),
   v.literal("verification"),
 );
 
+/** Table definitions for Organisation Notification channels (Discord, Pushover, or email) and tracked Notification email deliveries. */
 export const notificationTables = {
   notifications: defineTable({
     orgId: v.id("organizations"),

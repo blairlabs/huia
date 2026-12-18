@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 const POLL_MS = 500;
 const STALE_GUARD_MS = 10_000;
 
+/** Metadata stored in a machine lockfile identifying the owning process and label. */
 export type LockHolder = { pid: number; label: string };
 
 function isLockHolder(value: unknown): value is LockHolder {
@@ -62,6 +63,7 @@ function isStale(current: LockHolder | "missing" | "unreadable"): boolean {
   return current === "unreadable" || !isAlive(current.pid);
 }
 
+/** Guardedly remove `lockPath` if its holder is unreadable or dead; returns `false` while another process holds the reclaim guard. */
 export function reclaimStaleLock(lockPath: string, holder: LockHolder): boolean {
   const guard = `${lockPath}.reclaim`;
 
@@ -82,6 +84,7 @@ export function reclaimStaleLock(lockPath: string, holder: LockHolder): boolean 
   return true;
 }
 
+/** Atomically acquire `lockPath` for `label`, calling `onWait` once if blocked by a live holder, and return a release callback also hooked to process exit. */
 export async function acquireMachineLock(
   lockPath: string,
   label: string,

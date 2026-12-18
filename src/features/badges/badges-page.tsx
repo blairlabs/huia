@@ -49,6 +49,9 @@ const BadgePreview = lazy(() =>
 
 type Template = FunctionReturnType<typeof api.badges.getTemplate>;
 
+/**
+ * Page for editing and printing the selected Event's Badge Template.
+ */
 export function BadgesPage() {
   const { eventId, event } = useEvent();
   const { org } = useOrg();

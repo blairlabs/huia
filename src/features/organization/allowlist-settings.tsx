@@ -181,6 +181,7 @@ function TestRow() {
   );
 }
 
+/** Allowlist settings page for the endpoint URL and secret, the refusal message and link, and testing an email against the endpoint. */
 export function AllowlistSettings({
   settings,
   timeZone,

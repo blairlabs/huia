@@ -15,6 +15,7 @@ const NZD_STAT_FORMAT: Format = { style: "currency", currency: CURRENCY_CODE };
 
 type RefundFailures = FunctionReturnType<typeof api.checkouts.lifecycle.refundFailuresForEvent>;
 
+/** Alert listing failed refunds with amounts and times in the supplied time zone, marking a capped list with a plus; renders nothing when there are no failures. */
 export function RefundFailuresAlert({
   refunds,
   capped,
@@ -74,6 +75,7 @@ export function RefundFailuresAlert({
   );
 }
 
+/** Overview stat cards for Registrations, Check-ins, attendance, and optional revenue; a zero Capacity means unlimited, and undefined stats or revenue show loading placeholders. */
 export function EventStats({
   stats,
   capacity,

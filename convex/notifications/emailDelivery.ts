@@ -13,22 +13,26 @@ import { redactNotificationError } from "@/convex/notifications/notificationErro
 import { notificationEmailPurpose } from "@/convex/tables/notifications";
 import { storedFingerprint } from "@/convex/notifications/targets";
 
+/** Lifecycle state of a tracked Notification email send between dispatch and provider settlement. */
 export type NotificationEmailDeliveryState =
   | { kind: "untracked" }
   | { kind: "tracking" }
   | { kind: "delivered" }
   | { kind: "failed"; error: string };
 
+/** Inputs that advance email delivery tracking from initial send through Resend webhook events. */
 export type NotificationEmailDeliveryEvent =
   | { type: "sent" }
   | { type: "provider-event"; event: EmailEvent };
 
+/** Map an existing delivery tracking record to `"tracking"`, or `"untracked"` when no record exists. */
 export function deriveNotificationEmailDeliveryState(
   delivery: Doc<"notificationEmailDeliveries"> | null,
 ): NotificationEmailDeliveryState {
   return delivery === null ? { kind: "untracked" } : { kind: "tracking" };
 }
 
+/** Advance Notification email delivery state from a send confirmation or provider event, treating `"delivered"` and `"failed"` as terminal. */
 export function transitionNotificationEmailDelivery(
   state: NotificationEmailDeliveryState,
   event: NotificationEmailDeliveryEvent,
@@ -80,6 +84,7 @@ async function deliveryForReference(
   return null;
 }
 
+/** Insert a tracking record for an outgoing Notification email so later provider bounces or failures can update the Notification. */
 export const recordSent = internalMutation({
   args: {
     notificationId: v.id("notifications"),
@@ -138,6 +143,7 @@ async function recordEmailFailure(
   await ctx.db.patch("notifications", notification._id, notificationDeliveryFields(health));
 }
 
+/** Apply a Resend delivery, bounce, failure, or complaint event to a tracked Notification email and delete the tracking row once settled. */
 export async function applyNotificationEmailDeliveryEvent(
   ctx: MutationCtx,
   sent: EmailHandle,

@@ -22,6 +22,7 @@ const tones = {
   flat: "text-muted-foreground",
 };
 
+/** Shows the percentage change from a positive `comparison.previous` baseline as a coloured up, down or flat badge; callers should omit it when `previous` is 0. */
 export function TrendBadge({
   comparison,
   period,

@@ -6,6 +6,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { DoorListDialog } from "@/features/door-list/door-list-dialog";
 import { useOrg } from "@/lib/use-org";
 
+/** Manage an Event's door-list dialog, exposing role-gated availability, a loading-disabled flag, an open action, and the dialog element. */
 export function useDoorListDialog(
   event: Doc<"events">,
   returnFocus: RefObject<HTMLButtonElement | null>,

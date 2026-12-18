@@ -32,6 +32,9 @@ function badgesPerSheetLabel(config: BadgeConfig): string | null {
   return `${badges} per ${orientation} sheet`;
 }
 
+/**
+ * Renders the badge layout settings for paper size, badge dimensions in millimetres, and line gap bound to the customizer form.
+ */
 export function BadgeLayoutSection({
   config,
   form,

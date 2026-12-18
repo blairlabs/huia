@@ -91,6 +91,7 @@ const notificationEmailTarget = {
   brand: emailBrandValidator,
 };
 
+/** Render and send a Notification event or test email, returning a delivery outcome without throwing on send or suppression errors. */
 export const sendNotificationEmail = internalAction({
   args: {
     ...notificationEmailTarget,
@@ -108,6 +109,7 @@ export const sendNotificationEmail = internalAction({
     }),
 });
 
+/** Send the current email Verification code for an email Notification if pending, and record the send result or failure. */
 export const sendVerificationEmail = internalAction({
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, { notificationId }) => {

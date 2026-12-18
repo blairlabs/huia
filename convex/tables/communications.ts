@@ -16,6 +16,7 @@ const campaignStatus = v.union(
   v.literal("canceled"),
 );
 
+/** Convex validator for per-recipient Campaign email delivery lifecycle statuses. */
 export const deliveryStatus = v.union(
   v.literal("pending"),
   v.literal("queued"),
@@ -27,8 +28,10 @@ export const deliveryStatus = v.union(
   v.literal("suppressed"),
 );
 
+/** Convex validator for why a Suppressed address is blocked from receiving emails. */
 export const emailSuppressionReason = v.union(v.literal("hard_bounce"), v.literal("complaint"));
 
+/** Table definitions for Campaigns, rich-text Campaign bodies, test-send rate tracking, email deliveries, manual email idempotency, and Suppressed addresses. */
 export const communicationTables = {
   emailCampaigns: defineTable({
     eventId: v.id("events"),

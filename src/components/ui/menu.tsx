@@ -6,6 +6,7 @@ import { createContext, useContext, useState } from "react";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
+/** Creates an imperative handle for opening or controlling a `Menu` from outside its root. */
 export const MenuCreateHandle: typeof MenuPrimitive.createHandle = MenuPrimitive.createHandle;
 
 const AnchoredMenuMotionContext = createContext(false);
@@ -16,6 +17,7 @@ type MenuMotionState = {
   request?: { open: boolean; animate: boolean };
 };
 
+/** Root menu container that optionally animates pointer-triggered opens when `animated` is enabled. */
 export function Menu<Payload>({
   animated = false,
   open: controlledOpen,
@@ -64,8 +66,10 @@ export function Menu<Payload>({
   );
 }
 
+/** Portals menu popup content into `<body>`, or the given `container`. */
 export const MenuPortal: typeof MenuPrimitive.Portal = MenuPrimitive.Portal;
 
+/** Interactive trigger element that toggles the enclosing `Menu`. */
 export function MenuTrigger({
   className,
   children,
@@ -78,6 +82,7 @@ export function MenuTrigger({
   );
 }
 
+/** Portaled and positioned menu surface, defaulting to bottom-center placement with a 4px offset. */
 export function MenuPopup({
   children,
   className,
@@ -125,10 +130,12 @@ export function MenuPopup({
   );
 }
 
+/** Semantic container grouping related menu items under an optional `MenuGroupLabel`. */
 export function MenuGroup(props: MenuPrimitive.Group.Props): React.ReactElement {
   return <MenuPrimitive.Group data-slot="menu-group" {...props} />;
 }
 
+/** Selectable menu action item supporting `inset` alignment and `"default"` or `"destructive"` styling. */
 export function MenuItem({
   className,
   inset,
@@ -152,6 +159,7 @@ export function MenuItem({
   );
 }
 
+/** Navigation link item inside a menu that closes the menu on click by default. */
 export function MenuLinkItem({
   className,
   inset,
@@ -177,6 +185,7 @@ export function MenuLinkItem({
   );
 }
 
+/** Toggleable menu item rendered with a checkmark by default or a sliding switch when `variant` is `"switch"`. */
 export function MenuCheckboxItem({
   className,
   children,
@@ -232,10 +241,12 @@ export function MenuCheckboxItem({
   );
 }
 
+/** Container managing mutually exclusive `MenuRadioItem` selections within a menu. */
 export function MenuRadioGroup(props: MenuPrimitive.RadioGroup.Props): React.ReactElement {
   return <MenuPrimitive.RadioGroup data-slot="menu-radio-group" {...props} />;
 }
 
+/** Mutually exclusive radio option with a leading checkmark indicator for use inside `MenuRadioGroup`. */
 export function MenuRadioItem({
   className,
   children,
@@ -271,6 +282,7 @@ export function MenuRadioItem({
   );
 }
 
+/** Non-interactive section heading for a `MenuGroup` or `MenuRadioGroup`, supporting `inset` alignment. */
 export function MenuGroupLabel({
   className,
   inset,
@@ -291,6 +303,7 @@ export function MenuGroupLabel({
   );
 }
 
+/** Horizontal hairline divider separating groups of items inside a menu. */
 export function MenuSeparator({
   className,
   ...props
@@ -304,6 +317,7 @@ export function MenuSeparator({
   );
 }
 
+/** Right-aligned `<kbd>` badge displaying a keyboard shortcut hint inside a menu item. */
 export function MenuShortcut({
   className,
   ...props
@@ -320,6 +334,7 @@ export function MenuShortcut({
   );
 }
 
+/** Root container for a nested submenu within a parent `Menu`. */
 export function MenuSub(props: MenuPrimitive.SubmenuRoot.Props): React.ReactElement {
   return (
     <AnchoredMenuMotionContext value={false}>
@@ -328,6 +343,7 @@ export function MenuSub(props: MenuPrimitive.SubmenuRoot.Props): React.ReactElem
   );
 }
 
+/** Menu item with a trailing chevron that opens the enclosing `MenuSub` submenu. */
 export function MenuSubTrigger({
   className,
   inset,
@@ -352,6 +368,7 @@ export function MenuSubTrigger({
   );
 }
 
+/** Positioned popup surface for a nested `MenuSub`, anchored to `inline-end` and aligned to `start` by default. */
 export function MenuSubPopup({
   className,
   sideOffset = 0,

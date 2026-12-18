@@ -24,6 +24,7 @@ type ContainerProps<T extends ElementType = "div"> = {
 } & VariantProps<typeof containerVariants> &
   Omit<ComponentProps<T>, "as">;
 
+/** Centred padded layout container (`p-6`, default `max-w-5xl` via `size="5xl"`) rendered as the element specified by `as` (defaults to `"div"`). */
 export function Container<T extends ElementType = "div">({
   as,
   size,
@@ -47,10 +48,12 @@ const gapMap = {
 
 type Gap = keyof typeof gapMap;
 
+/** Vertical flex container (`flex-col`) with spacing controlled by `gap` (defaults to `4`). */
 export function Stack({ gap = 4, className, ...props }: ComponentProps<"div"> & { gap?: Gap }) {
   return <div className={cn("flex flex-col", gapMap[gap], className)} {...props} />;
 }
 
+/** Horizontal flex container (`flex-row items-center`) with spacing controlled by `gap` (defaults to `2`). */
 export function Row({ gap = 2, className, ...props }: ComponentProps<"div"> & { gap?: Gap }) {
   return <div className={cn("flex flex-row items-center", gapMap[gap], className)} {...props} />;
 }

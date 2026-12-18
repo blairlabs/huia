@@ -7,6 +7,7 @@ import { run, runOrThrow, type RunOptions } from "./run.ts";
 
 const CONVEX_BIN = path.join(APP_DIR, "node_modules/.bin/convex");
 
+/** Runs the local Convex CLI in `APP_DIR` with the given arguments and process options. */
 export function convex(args: readonly string[], options: RunOptions = {}) {
   return run(CONVEX_BIN, args, { cwd: APP_DIR, ...options });
 }
@@ -15,6 +16,7 @@ function withKey(deployKey: string, options: RunOptions = {}): RunOptions {
   return { ...options, cwd: APP_DIR, env: { ...options.env, CONVEX_DEPLOY_KEY: deployKey } };
 }
 
+/** Deploys Convex backend functions and schema using `deployKey`, skipping typecheck and codegen. */
 export async function deployBackend(deployKey: string): Promise<void> {
   await runOrThrow(
     CONVEX_BIN,
@@ -23,6 +25,7 @@ export async function deployBackend(deployKey: string): Promise<void> {
   );
 }
 
+/** Sets each defined entry in `values` on the Convex deployment, skipping `undefined` values. */
 export async function setConvexEnv(deployKey: string, values: EnvChanges): Promise<void> {
   const lines = Object.entries(values).flatMap(([name, value]) =>
     value === undefined ? [] : [`${name}=${formatDotenvValue(value)}`],
@@ -35,6 +38,7 @@ export async function setConvexEnv(deployKey: string, values: EnvChanges): Promi
   );
 }
 
+/** Reads the trimmed value of environment variable `name` from the Convex deployment. */
 export async function readConvexEnv(deployKey: string, name: string): Promise<string> {
   const result = await runOrThrow(
     CONVEX_BIN,
@@ -51,6 +55,7 @@ const jwksSchema = z
   .array(z.looseObject({ id: z.string(), publicKey: z.string(), privateKey: z.string() }))
   .min(1);
 
+/** Queries `setup:deploymentUrls` on the Convex deployment for its cloud and site URLs. */
 export async function readDeploymentUrls(deployKey: string) {
   const result = await runOrThrow(
     CONVEX_BIN,
@@ -61,6 +66,7 @@ export async function readDeploymentUrls(deployKey: string) {
   return urlsSchema.parse(JSON.parse(result.stdout));
 }
 
+/** Fetches and JSON-serialises the non-empty JWKS array from `auth:getLatestJwks`. */
 export async function readLatestJwks(deployKey: string): Promise<string> {
   const result = await runOrThrow(
     CONVEX_BIN,
@@ -76,6 +82,7 @@ const actionResponseSchema = z.union([
   z.object({ status: z.literal("error"), errorMessage: z.string(), errorData: z.unknown() }),
 ]);
 
+/** Invokes a Convex action at `functionPath` on `cloudUrl` with deploy-key authorisation. */
 export async function runAdminAction(
   cloudUrl: string,
   deployKey: string,

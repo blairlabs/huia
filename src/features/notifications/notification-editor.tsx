@@ -8,6 +8,10 @@ import { Text } from "@/components/text";
 import { NotificationForm } from "@/features/notifications/notification-form";
 import { useOrg } from "@/lib/use-org";
 
+/**
+ * Settings page for adding a Notification or editing one by id, restricted to Admins and throwing
+ * `notFound` when a requested id does not exist.
+ */
 export function NotificationEditor({ notificationId }: { notificationId?: string }) {
   const { isAdmin } = useOrg();
 

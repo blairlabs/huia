@@ -11,6 +11,7 @@ import { VERIFICATION_CODE_LENGTH } from "@/shared/verification-code";
 
 const CODE_SLOTS = Array.from({ length: VERIFICATION_CODE_LENGTH }, (_, index) => index);
 
+/** Verification code entry step that submits a complete code to onVerify, shows any returned rejection and lets the participant resend or change email. */
 export function VerificationCodeStep({
   email,
   onVerify,

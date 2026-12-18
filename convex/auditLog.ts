@@ -205,6 +205,7 @@ async function readAuditPage(ctx: QueryCtx & MemberContext, args: AuditPageArgs)
 
 const auditPageResult = paginationResultValidator(schema.doc("auditLog"));
 
+/** Return a paginated page of audit log entries for the organisation matching the given filters, record ID, or search term. */
 export const listPage = memberQuery({
   args: pageArgs,
   returns: auditPageResult,
@@ -212,6 +213,7 @@ export const listPage = memberQuery({
   handler: async (ctx, args) => await readAuditPage(ctx, args),
 });
 
+/** Open a multi-batch audit operation for the current member so `batches` mutations can share one audit log entry. */
 export const beginOperation = memberMutation({
   permission: "org:read",
   audit: false,
@@ -226,6 +228,7 @@ export const beginOperation = memberMutation({
   },
 });
 
+/** Close and delete an open multi-batch audit operation owned by the current member, no-oping if already removed. */
 export const finishOperation = memberMutation({
   permission: "org:read",
   audit: false,
@@ -244,6 +247,7 @@ export const finishOperation = memberMutation({
 
 const AUDIT_SWEEP_BATCH = 100;
 
+/** Delete expired multi-batch audit operations in batches, rescheduling itself until all stale records are cleared. */
 export const sweepExpiredOperations = internalMutation({
   args: {},
   returns: v.null(),
@@ -265,6 +269,7 @@ export const sweepExpiredOperations = internalMutation({
   },
 });
 
+/** Return up to 25 audit log filter options (`value` and `label`) for the organisation, filtered by `kind` and a required `term` (empty for no search). */
 export const filterOptions = memberQuery({
   permission: "audit-log:read",
   args: { kind: auditFilterKind, term: v.string() },
@@ -291,6 +296,7 @@ export const filterOptions = memberQuery({
   },
 });
 
+/** Return a paginated page of target records for an audit log entry with paginated targets, rejecting pages over 500 items. */
 export const listTargets = memberQuery({
   permission: "audit-log:read",
   args: {

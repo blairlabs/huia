@@ -420,6 +420,9 @@ const setEventLocationTool = defineMcpTool({
   },
 });
 
+/**
+ * Build the MCP tools for creating, updating, duplicating, changing the status of, or deleting Events and setting an Event's Location.
+ */
 export function buildEventMcpTools(): AnyMcpToolDefinition[] {
   return [
     createEventTool,

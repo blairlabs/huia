@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { todayInTimeZone } from "@/shared/time-zone";
 
+/** Returns today's calendar day in the given time zone as UTC-midnight milliseconds, refreshing every minute. */
 export function useToday(timeZone: string) {
   const [state, setState] = useState(() => ({
     timeZone,

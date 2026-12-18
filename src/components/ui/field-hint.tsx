@@ -20,6 +20,7 @@ const TONE = {
   },
 } as const;
 
+/** Interactive help or warning icon button that opens a tooltip; defaults to `tone = "info"` and suppresses click propagation so it can sit inside field labels. */
 export function FieldHint({
   children,
   tone = "info",

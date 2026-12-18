@@ -123,6 +123,10 @@ function AddToCalendarTrigger({
   );
 }
 
+/**
+ * Dropdown menu for downloading an Event `.ics` file or opening Google Calendar or Outlook links.
+ * Returns `null` when `event.startDate` is unset; `variant` defaults to `"default"`.
+ */
 export function AddToCalendarMenu({
   variant = "default",
   className,

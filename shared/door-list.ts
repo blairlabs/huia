@@ -8,26 +8,31 @@ import type { ParticipantFieldOption } from "@/shared/participant-fields";
 import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
 import { eventPdfFilename } from "@/shared/pdf-filename";
 
+/** Sort keys for a Participant row, including email even when it is not printed. */
 export type DoorListSortableParticipant = {
   _id: string;
   attendeeName: string;
   attendeeEmail: string;
 };
 
+/** A4 PDF orientation, which determines the available table width. */
 export type DoorListOrientation = "portrait" | "landscape";
 
+/** Pass only the sessions and optional columns being printed; the name column is implicit. */
 export type DoorListLayoutInput = {
   sessionNames: string[];
   includeEmail: boolean;
   fieldCount: number;
 };
 
+/** Page orientation, width in millimetres per session column, and how to label those columns. */
 export type DoorListLayout = {
   orientation: DoorListOrientation;
   sessionMm: number;
   sessionHeaders: "names" | "numbers";
 };
 
+/** Usable A4 width in millimetres after subtracting both 10 mm side margins. */
 export const DOOR_LIST_PAGE_WIDTH_MM = { portrait: 190, landscape: 277 } as const;
 
 const IDEAL_COLUMN_MM = { name: 55, email: 55, field: 38 } as const;
@@ -54,6 +59,10 @@ function doorListSurnameKey(name: string): string {
   return name.trim().split(/\s+/).at(-1) ?? "";
 }
 
+/**
+ * Compares the last whitespace-delimited name part, then full name and email, using
+ * case- and accent-insensitive numeric collation in the app locale. Breaks ties by row ID using default `localeCompare`.
+ */
 export function compareDoorListParticipants(
   left: DoorListSortableParticipant,
   right: DoorListSortableParticipant,
@@ -69,6 +78,7 @@ export function compareDoorListParticipants(
   );
 }
 
+/** Applies the Door list comparator to a new array without reordering the input. */
 export function sortDoorListParticipants<TParticipant extends DoorListSortableParticipant>(
   participants: TParticipant[],
 ): TParticipant[] {
@@ -124,6 +134,12 @@ function namedSessionMm(sessionNames: string[]): number | null {
   return widthMm <= NAMED_SESSION_MAX_MM ? widthMm : null;
 }
 
+/**
+ * Prefers named session headers in portrait at ideal widths, then in landscape at minimum widths.
+ * A single oversized name gets the maximum named width before considering numbered headers.
+ * If names do not fit, uses numbered headers in portrait if ideal widths fit, otherwise landscape.
+ * Numbered landscape does not guarantee the nominal minimum column widths.
+ */
 export function doorListLayout({
   sessionNames,
   includeEmail,
@@ -157,6 +173,10 @@ export function doorListLayout({
   };
 }
 
+/**
+ * Allocates the width left after session columns to the name and enabled email and Participant Field
+ * columns. Shrinks their minimum widths proportionally or distributes surplus by column weight.
+ */
 export function doorListColumnWidthsMm({
   layout,
   sessionCount,
@@ -181,6 +201,11 @@ export function doorListColumnWidthsMm({
   };
 }
 
+/**
+ * Prints checked boxes as “Yes” and unchecked or missing answers as blank. Formats parseable phone
+ * numbers internationally and leaves others unchanged. Uses the first select option matching the
+ * stored ID, even if removed, or falls back to the stored label.
+ */
 export function formatDoorListAnswer(
   value: ParticipantAnswerValue | undefined,
   options?: ParticipantFieldOption[],
@@ -196,6 +221,7 @@ export function formatDoorListAnswer(
   return value;
 }
 
+/** Appends `-door-list.pdf` to the Event name's ASCII slug, or uses `door-list.pdf` if empty. */
 export function doorListPdfFilename(eventName: string): string {
   return eventPdfFilename(eventName, "door-list");
 }
@@ -212,14 +238,20 @@ function doorListCellLineCount(text: string, widthMm: number): number {
   }, 0);
 }
 
+/** Estimates one-line fit from the cell width in millimetres and explicit newlines, not font metrics. */
 export function doorListTextFitsOnOneLine(text: string, widthMm: number): boolean {
   return doorListCellLineCount(text, widthMm) === 1;
 }
 
+/** Flags a formatted answer for the appendix if it exceeds 500 UTF-16 code units or 30 estimated lines at this width. */
 export function doorListAnswerNeedsAppendix(answer: string, widthMm: number): boolean {
   return answer.length > 500 || doorListCellLineCount(answer, widthMm) > 30;
 }
 
+/**
+ * Inserts breaks at grapheme boundaries inside overlong words using the cell width in millimetres.
+ * Preserves existing whitespace and leaves ordinary word wrapping to the PDF renderer.
+ */
 export function wrapDoorListCellText(text: string, widthMm: number): string {
   const maxUnits = doorListCellMaxChars(widthMm);
 

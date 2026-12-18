@@ -10,6 +10,10 @@ import type {
   BadgesValidationProps,
 } from "@/features/badges/badges-form-props";
 
+/**
+ * Settings row wrapping a unit input with its label, invalid state, and inline
+ * validation message.
+ */
 export function UnitSettingRow({
   label,
   path,
@@ -56,6 +60,9 @@ export function UnitSettingRow({
   );
 }
 
+/**
+ * Settings row binding a switch to a boolean badge config field.
+ */
 export function SwitchSettingRow({
   label,
   name,

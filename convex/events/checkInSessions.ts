@@ -107,6 +107,7 @@ function decrementDeletingSession(
   return next;
 }
 
+/** Appends a new Check-in session to an editable Event (up to `MAX_CHECK_IN_SESSIONS`) with a unique name and returns its ID. */
 export const create = zMemberMutation({
   permission: "events:manage",
   audit: { action: "Created check-in session", table: "events" },
@@ -139,6 +140,7 @@ export const create = zMemberMutation({
   },
 });
 
+/** Renames a non-deleting Check-in session on an editable Event after checking name uniqueness. */
 export const rename = zMemberMutation({
   permission: "events:manage",
   audit: { action: "Renamed check-in session", table: "events" },
@@ -170,6 +172,7 @@ export const rename = zMemberMutation({
   },
 });
 
+/** Reorders all Check-in sessions on an editable Event once no session deletion is in progress. */
 export const reorder = memberMutation({
   permission: "events:manage",
   audit: { action: "Reordered check-in sessions", table: "events" },
@@ -207,6 +210,7 @@ export const reorder = memberMutation({
   },
 });
 
+/** Switches an editable Event's Event-wide active Check-in session to a non-deleting session. */
 export const setActive = memberMutation({
   permission: "events:manage",
   audit: { action: "Switched active check-in session", table: "events" },
@@ -230,6 +234,7 @@ export const setActive = memberMutation({
   },
 });
 
+/** Deletes a Check-in session from an editable Event when another live session remains and `expectedCheckedInCount` matches, switching the active session if needed and purging Ticket Check-ins in batches. */
 export const remove = memberMutation({
   permission: "events:manage",
   audit: { action: "Deleted check-in session", table: "events" },
@@ -302,6 +307,7 @@ export const remove = memberMutation({
   },
 });
 
+/** Internal mutation that removes one batch of Ticket Check-ins for a deleting Check-in session, updates counts, and reschedules itself until complete. */
 export const purgeDeletedSessionBatch = internalMutation({
   args: {
     eventId: v.id("events"),

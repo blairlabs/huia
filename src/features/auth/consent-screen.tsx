@@ -115,6 +115,10 @@ function ConsentHeader({
   );
 }
 
+/**
+ * Screen for reviewing and answering an AI assistant's consent request; redirects unauthenticated
+ * users to sign-in and shows an error when the request is missing.
+ */
 export function ConsentScreen({ request }: { request: ConsentRequest | null }) {
   const { isLoading, isAuthenticated } = useConvexAuth();
 

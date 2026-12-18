@@ -212,6 +212,7 @@ function checkInToastMessage(result: {
   return result.alreadyCheckedIn ? "Already checked in" : "Checked in";
 }
 
+/** Render the Event check-in screen with rolling QR scanning and manual participant lookup for the active Check-in session. */
 export function CheckInPage() {
   const { eventId, event } = useEvent();
   const { can } = useOrg();

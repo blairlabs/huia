@@ -10,6 +10,7 @@ import {
 
 type MemberDbCtx = (QueryCtx | MutationCtx) & Pick<MemberContext, "org" | "can">;
 
+/** Looks up a non-Draft Event by slug along with its Organisation, returning `null` if missing or pending deletion. */
 export async function getPublicEventBySlug(
   ctx: QueryCtx | MutationCtx,
   eventSlug: string,
@@ -27,6 +28,7 @@ export async function getPublicEventBySlug(
   return { org, event };
 }
 
+/** Loads a non-Draft Event and its Organisation by slug, failing if missing or pending deletion. */
 export async function requirePublicEventBySlug(
   ctx: QueryCtx | MutationCtx,
   eventSlug: string,
@@ -38,6 +40,7 @@ export async function requirePublicEventBySlug(
   return found;
 }
 
+/** Validates that an Event's `isPublic` flag and `previewToken` match its lifecycle status and returns the derived lifecycle state. */
 export function assertEventLifecycle(event: Doc<"events">): EventLifecycle {
   const lifecycle = deriveEventLifecycle(event.status);
 
@@ -52,6 +55,7 @@ export function assertEventLifecycle(event: Doc<"events">): EventLifecycle {
   return lifecycle;
 }
 
+/** Verifies that `orgId` matches the caller's Organisation. */
 export function assertOrgOwnership(
   ctx: { org: Pick<Doc<"organizations">, "_id"> },
   orgId: Id<"organizations">,
@@ -61,6 +65,7 @@ export function assertOrgOwnership(
   }
 }
 
+/** Loads an Event within the member's Organisation, returning `null` if missing or if it is a Draft without `events:read-drafts` permission. */
 export async function getEventWithMembership(
   ctx: MemberDbCtx,
   eventId: Id<"events">,
@@ -75,6 +80,7 @@ export async function getEventWithMembership(
   return event;
 }
 
+/** Loads an Event visible to the caller's Membership within the Organisation, failing when absent or inaccessible. */
 export async function requireEventWithMembership(
   ctx: MemberDbCtx,
   eventId: Id<"events">,
@@ -86,6 +92,7 @@ export async function requireEventWithMembership(
   return event;
 }
 
+/** Computes clamped Event registration and Check-in counters plus updated `checkInSessions` after bulk deletions. */
 export function eventCountsAfterDeletes(
   event: Doc<"events">,
   deleted: {
@@ -117,6 +124,7 @@ export function eventCountsAfterDeletes(
   };
 }
 
+/** Loads an Event visible to the caller's Membership within a mutation; does not check `events:manage`. */
 export async function requireEventEditable(
   ctx: MutationCtx & Pick<MemberContext, "org" | "can">,
   eventId: Id<"events">,

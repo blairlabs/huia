@@ -17,6 +17,7 @@ import {
   type CurrentAccess,
 } from "@/shared/permissions";
 
+/** Return the signed-in user's active Membership role, or `{ kind: "none" }` when unauthenticated or lacking active Access. */
 export const current = publicQuery({
   args: {},
   returns: currentAccessValidator,
@@ -29,6 +30,7 @@ export const current = publicQuery({
   },
 });
 
+/** List recent users in descending order paired with their Organisation Membership, capped at the shared list limit. */
 export const listPeople = memberQuery({
   permission: "access:manage",
   args: {},
@@ -43,6 +45,7 @@ export const listPeople = memberQuery({
   },
 });
 
+/** Grant or update a user's active Membership role and schedule a Notification when Access is newly granted or changed. */
 export const grant = memberMutation({
   permission: "access:manage",
   audit: { action: "Changed access", table: "memberships" },
@@ -66,6 +69,7 @@ export const grant = memberMutation({
   },
 });
 
+/** Revoke an active Membership and the user's Connected apps, preventing removal of the last Admin, and schedule a Notification if the revocation changed state. */
 export const revoke = memberMutation({
   permission: "access:manage",
   audit: { action: "Revoked access", table: "memberships" },
@@ -94,6 +98,7 @@ export const revoke = memberMutation({
   },
 });
 
+/** Paginate users with their Organisation Membership for Access export, rejecting page sizes above 500. */
 export const exportPage = memberQuery({
   permission: "access:manage",
   args: {

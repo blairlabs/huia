@@ -13,6 +13,7 @@ import {
   type SaveState,
 } from "@/components/settings/auto-save-state";
 
+/** Provide shared auto-save tracking state and a save runner to descendant settings controls. */
 export function AutoSaveProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(saveReducer, initialSaveState());
 
@@ -68,6 +69,7 @@ function SaveStatusLine({ status }: { status: SaveStatusKind }) {
   );
 }
 
+/** Live status indicator for AutoSaveContext that displays saving, saved, or failure state without layout shift. */
 export function SaveStatus() {
   const { state } = useContext(AutoSaveContext);
   const status = saveStatusKind(state);

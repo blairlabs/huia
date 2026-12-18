@@ -3,11 +3,13 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 
+/** Context for undoing a Check-in in the active Check-in session; `expectedSessionId`, if supplied, must still be active, and `sessionName` is display-only. */
 export type UndoCheckInTarget = {
   sessionName?: string;
   expectedSessionId?: string;
 };
 
+/** Confirm and undo a Ticket check-in in the active Check-in session; `target.expectedSessionId`, if supplied, must still be active, and `target.sessionName` is display-only. */
 export function UndoCheckInDialog({
   ticketId,
   attendeeName,

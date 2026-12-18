@@ -12,6 +12,7 @@ const isInitProperty = (
 ): property is ESTree.ObjectProperty =>
 	property.type === "Property" && property.kind === "init";
 
+/** Oxlint rule banning literal `_tag` object construction outside `Match.when` or `Match.not` patterns. */
 export const noManualTaggedConstructionRule = defineRule({
 	meta: {
 		type: "problem",

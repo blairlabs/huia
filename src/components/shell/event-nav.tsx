@@ -19,6 +19,7 @@ import {
 import { NavMenu } from "@/components/shell/nav-menu";
 import { useOrg } from "@/lib/use-org";
 
+/** Sidebar navigation for a single Event, linking back to the Events list and rendering the Event's permitted sections. */
 export function EventNav({ eventId }: { eventId: Id<"events"> }) {
   const { can } = useOrg();
   const { data: event } = useQuery(eventByIdQuery(eventId));

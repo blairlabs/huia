@@ -17,13 +17,16 @@ export {
   type OrganizationLink,
 } from "@/shared/organization-links";
 
+/** Trims the Organisation name and rejects an empty result. */
 export const organizationNameSchema = z.string().trim().min(1, "Organisation name is required");
 
+/** Accepts a full `#rrggbb` accent colour and returns it in lowercase. */
 export const accentColorSchema = z
   .string()
   .regex(HEX_COLOR, "Colour must be a #rrggbb hex value")
   .transform((color) => color.toLowerCase());
 
+/** Returns a message when the public description exceeds its text limit, excluding markup. */
 export function publicDescriptionError(content: RichTextPlainTextNode | undefined) {
   if (!content) return undefined;
 
@@ -33,20 +36,25 @@ export function publicDescriptionError(content: RichTextPlainTextNode | undefine
     : undefined;
 }
 
+/** Policy link fields in the order shown in organisation settings. */
 export const POLICY_URL_FIELDS = ["termsUrl", "privacyUrl", "refundPolicyUrl"] as const;
 
+/** Organisation field key for a Policy link, not a general Organisation link. */
 export type PolicyUrlField = (typeof POLICY_URL_FIELDS)[number];
 
+/** Policy link names shared by settings labels and validation messages. */
 export const POLICY_URL_LABELS: Record<PolicyUrlField, string> = {
   termsUrl: "Event terms",
   privacyUrl: "Privacy policy",
   refundPolicyUrl: "Refund policy",
 };
 
+/** Normalises an HTTPS Policy link within the length limit, mapping blanks to `undefined`. */
 export function policyUrlSchema(field: PolicyUrlField) {
   return httpsLinkSchema(`${POLICY_URL_LABELS[field]} link`, POLICY_URL_MAX_CHARS);
 }
 
+/** Validates a branding patch: omitted or blank Policy links stay unchanged; `null` clears them. */
 export const updateOrganizationArgs = z.object({
   name: organizationNameSchema.optional(),
   accentColor: accentColorSchema.optional(),
@@ -57,8 +65,10 @@ export const updateOrganizationArgs = z.object({
   logoStorageId: zid("_storage").optional(),
 });
 
+/** Requires a time zone accepted by `Intl.DateTimeFormat` and returns its resolved identifier. */
 export const updateTimeZoneArgs = z.object({ timeZone: timeZoneSchema });
 
+/** Trims a country code and rejects countries unsupported by the phone parser. */
 export const countrySchema = z
   .string()
   .trim()
@@ -70,8 +80,10 @@ export const countrySchema = z
     return z.NEVER;
   });
 
+/** Requires a supported country for the Organisation rather than silently applying a default. */
 export const updateCountryArgs = z.object({ country: countrySchema });
 
+/** Validates settings patches without branding uploads; `links` replaces the ordered list. Omit IDs for new links. */
 export const updateOrganizationSettingsArgs = updateOrganizationArgs
   .omit({ iconStorageId: true, logoStorageId: true })
   .extend({

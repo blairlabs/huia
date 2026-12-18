@@ -1,7 +1,9 @@
 import { oklchToSrgb, rgbToOklch } from "@/lib/color";
 
+/** RGB colour tuple with each channel normalised to the `[0, 1]` range. */
 export type NormalizedRgb = [number, number, number];
 
+/** Three RGB silk-veil tint colours and blend `strength` passed to the aurora fragment shader. */
 export type SilkVeilPalette = {
   tintA: NormalizedRgb;
   tintB: NormalizedRgb;
@@ -40,6 +42,7 @@ const SILK_TONES: Record<"light" | "dark", SilkToneConfig> = {
   },
 };
 
+/** Derive light- or dark-mode `SilkVeilPalette` sRGB tints, computed in OKLCH, from normalised `accent` and `base` RGB colours (selecting light tones when `base` OKLCH lightness > 0.5). */
 export function silkVeilPalette(accent: NormalizedRgb, base: NormalizedRgb): SilkVeilPalette {
   const accentTone = rgbToOklch(accent);
   const tone = rgbToOklch(base).l > 0.5 ? SILK_TONES.light : SILK_TONES.dark;

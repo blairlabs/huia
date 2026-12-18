@@ -1,5 +1,6 @@
 import { ConvexError } from "convex/values";
 
+/** Opens a blank tab synchronously during a user click and navigates it to the URL returned by `loadUrl`, closing the tab on failure and raising a `ConvexError` if blocked or unavailable. */
 export async function openUrlInClickTab(
   loadUrl: () => Promise<string | null>,
   unavailableMessage: string,

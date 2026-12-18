@@ -15,6 +15,7 @@ import {
   type ConfirmationResendReservation,
 } from "@/convex/lib/emailSendSeed";
 
+/** Target Registration details needed to reserve and resend a Ticket confirmation email. */
 export type ConfirmationResendTarget = {
   eventId: Id<"events">;
   email: string;
@@ -27,6 +28,10 @@ function cooldownMessage(remainingMs: number): string {
   return `Please wait ${minutes} ${minutes === 1 ? "minute" : "minutes"} before emailing this ticket again`;
 }
 
+/**
+ * Reserves a confirmation resend slot for `(eventId, email)` at `now` (Unix milliseconds),
+ * enforcing that pair's cooldown and 24-hour cap before incrementing the reservation count.
+ */
 export async function reserveConfirmationResend(
   ctx: MutationCtx,
   eventId: Id<"events">,
@@ -79,6 +84,7 @@ export async function reserveConfirmationResend(
   return { resendId: existing._id, resendNumber: totalCount };
 }
 
+/** Internal mutation reserving a confirmation resend slot for `(eventId, email)` after normalising `email` at the current time. */
 export const reserve = internalMutation({
   args: { eventId: v.id("events"), email: v.string() },
   returns: confirmationResendReservationValidator,
@@ -86,6 +92,7 @@ export const reserve = internalMutation({
     await reserveConfirmationResend(ctx, eventId, email.trim().toLowerCase(), Date.now()),
 });
 
+/** Convex validator for confirmation resend audit metadata recorded when an Admin resends a Ticket confirmation. */
 export const confirmationResendAudit = v.object({
   actor: auditActorValidator,
   eventId: v.id("events"),
@@ -93,6 +100,7 @@ export const confirmationResendAudit = v.object({
   attendeeName: v.string(),
 });
 
+/** Internal mutation appending an audit log entry when an Admin queues a confirmation email resend. */
 export const recordMemberResend = internalMutation({
   args: { audit: confirmationResendAudit },
   returns: v.null(),
@@ -109,6 +117,7 @@ export const recordMemberResend = internalMutation({
   },
 });
 
+/** Reserves a rate-limited confirmation resend slot and dispatches the Ticket confirmation email, optionally logging `audit`. */
 export async function sendConfirmationResend(
   ctx: ActionCtx,
   target: ConfirmationResendTarget,

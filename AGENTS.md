@@ -13,6 +13,17 @@ Core priorities, in order: **performance**, **reliability**, **maintainability**
 - Domain terms in UI copy and errors come from [GLOSSARY.md](GLOSSARY.md).
 - Build UI from `src/components/ui`; add a missing primitive with `pnpm dlx shadcn@latest add @coss/<name>`.
 
+## Effect
+
+`effect` is the only Result and typed-error library; Zod stays for schemas.
+
+- Errors are `class X extends Data.TaggedError("X")<{ ... }> {}`. Throw only defects (`@/shared/defects`), a `ConvexError` that rejects a Convex request, or a rejection an external contract requires at its adapter.
+- Convex queries and mutations: no Effect runtime (timers throw). Domain code returns `Result.Result<A, E>`; handlers map it to a `kind` union.
+- Convex actions: Effect programs, one `Context.Service` per third-party SDK.
+- Server routes and the MCP HTTP handler: a `ManagedRuntime` and one edge runner mapping tagged errors to a `Response`.
+- React client, deploy CLI and scripts: `Result` and `Data` only.
+- Effect is v4; verify APIs in `node_modules/effect/src/`: `Context.Service` (no `ServiceMap` or `Context.Tag`), `Result` (no `Either`), and `Effect.fromResult` to use a `Result` in `Effect.gen`.
+
 ## Task completion
 
 Run `pnpm check:changed` before a task is complete: it formats the changed files, lints and typechecks the whole project, runs the tests and React Doctor, and checks dead code, then prints what ran and what it skipped. CI runs the whole-repo scripts in `package.json`.

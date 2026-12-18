@@ -24,6 +24,7 @@ const RULES = [
   "no-bespoke-styles",
   "ui-library-feedback",
   "icon-alignment",
+  "tagged-error-class",
 ] as const;
 
 const longRouteSource = [
@@ -505,6 +506,37 @@ export function Feedback({ failed, error }: { failed: boolean; error: string }) 
 }
 `,
   },
+  "convex/lib/errors.ts": {
+    rule: "tagged-error-class",
+    source: `
+import { Data } from "effect";
+import { ConvexError as RemoteError } from "convex/values";
+import * as values from "convex/values";
+import { Error as DataError } from "effect/Data";
+class PlainError extends Error {} // bad
+export class RangeFailure extends RangeError {} // bad
+const Anonymous = class extends TypeError {}; // bad
+const Global = class extends globalThis.SyntaxError {}; // bad
+class Remote extends RemoteError<{ code: string }> {} // bad
+class Namespaced extends values.ConvexError<string> {} // bad
+export default class extends AggregateError {} // bad
+export class EventClosed extends Data.TaggedError("EventClosed")<{ readonly eventId: string }> {}
+class Untagged extends Data.Error<{ readonly reason: string }> {}
+class Imported extends DataError<{ readonly reason: string }> {}
+class Service extends Base {}
+class Plain {}
+function shadowed(Error: new () => object) {
+  return class extends Error {};
+}
+`,
+  },
+  "convex/lib/errors.test.ts": {
+    rule: "tagged-error-class",
+    source: `
+class FixtureError extends Error {}
+const failure = new FixtureError();
+`,
+  },
   "src/components/ui/example-alert.tsx": {
     rule: "ui-library-feedback",
     source: `
@@ -648,6 +680,21 @@ describe("huia oxlint rules", () => {
     expect([...messages]).toEqual([
       'Use `Alert` from `@/components/ui/alert` for messages, `FieldError` from `@/components/ui/field` (or `InlineFieldError` outside a `Field`) for field errors, or `<Text variant="error">` for a status shown in red.',
     ]);
+  });
+
+  it("tagged-error-class names the Data.TaggedError declaration to write", () => {
+    const messages = diagnostics
+      .filter((d) => d.code === "huia(tagged-error-class)")
+      .map((d) => d.message);
+
+    expect(messages).toContain(
+      'Declare this error as `class RangeFailure extends Data.TaggedError("RangeFailure")<{ ... }> {}` with Data from "effect" instead of extending RangeError, and return it in a Result or an Effect failure. Throw defects with shouldNeverHappen or casesHandled from @/shared/defects.',
+    );
+    expect(
+      messages.some((message) =>
+        message.includes('class MyError extends Data.TaggedError("MyError")'),
+      ),
+    ).toBe(true);
   });
 
   it("no-raw-convex-functions names the guarded builders module in its message", () => {

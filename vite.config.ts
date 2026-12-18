@@ -94,6 +94,7 @@ const config = defineConfig({
       "anti-slop/require-safety-comment-for-type-assertion": "error",
       "huia/require-suppression-reason": "error",
       "huia/no-comments": "error",
+      "huia/tagged-error-class": "error",
       "no-unused-vars": "error",
       "no-underscore-dangle": "off",
       "no-await-in-loop": "off",
@@ -243,6 +244,7 @@ const config = defineConfig({
       "typescript/return-await": ["error", "always"],
       "typescript/strict-void-return": "off",
       "eslint/max-lines": "off",
+      "eslint/max-classes-per-file": "off",
       "eslint/max-lines-per-function": "off",
       "eslint/max-depth": "off",
       "eslint/require-await": "off",
@@ -625,6 +627,24 @@ const config = defineConfig({
               ],
             },
           ],
+        },
+      },
+      {
+        /** @better-auth/cimd reads `code` on this fetch rejection to classify transient Node network errors; it never reaches Huia code as a typed failure. */
+        files: ["convex/lib/oauthClientMetadata.ts"],
+        rules: {
+          "huia/tagged-error-class": "off",
+        },
+      },
+      {
+        /** Temporary: later huia#618 PRs migrate these errors to Data.TaggedError. Delete each file from this list as it moves. */
+        files: [
+          "convex/lib/protectedFetchNode.ts",
+          "scripts/lib/infisical.ts",
+          "src/lib/upload-workflow.ts",
+        ],
+        rules: {
+          "huia/tagged-error-class": "off",
         },
       },
       {

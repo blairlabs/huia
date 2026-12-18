@@ -353,6 +353,9 @@ importers:
       convex-helpers:
         specifier: ^0.1.140
         version: 0.1.140(@standard-schema/spec@1.1.0)(convex@1.51.2(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)
+      effect:
+        specifier: ^4.2.1
+        version: 4.2.1
       fontkit:
         specifier: ^3.0.0
         version: 3.1.1
@@ -450,9 +453,6 @@ importers:
       convex-test:
         specifier: ^0.0.76
         version: 0.0.76(convex@1.51.2(react@19.3.1))
-      effect:
-        specifier: ^4.2.1
-        version: 4.2.1
       eslint-plugin-react-you-might-not-need-an-effect:
         specifier: 1.4.0
         version: 1.4.0(eslint@10.17.0(jiti@2.7.0))

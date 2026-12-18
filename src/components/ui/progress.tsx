@@ -4,6 +4,7 @@ import { Progress as ProgressPrimitive } from "@base-ui/react/progress";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Root progress indicator container, rendering a default track and indicator when `children` is omitted. */
 export function Progress({
   className,
   children,
@@ -26,6 +27,7 @@ export function Progress({
   );
 }
 
+/** Accessible text label associated with the enclosing `Progress`. */
 export function ProgressLabel({
   className,
   ...props
@@ -39,6 +41,7 @@ export function ProgressLabel({
   );
 }
 
+/** Background track bar housing `ProgressIndicator`. */
 export function ProgressTrack({
   className,
   ...props
@@ -52,6 +55,7 @@ export function ProgressTrack({
   );
 }
 
+/** Filled bar inside `ProgressTrack` reflecting the current `Progress` value. */
 export function ProgressIndicator({
   className,
   ...props
@@ -68,6 +72,7 @@ export function ProgressIndicator({
   );
 }
 
+/** Tabular numeric text readout displaying the current `Progress` value. */
 export function ProgressValue({
   className,
   ...props

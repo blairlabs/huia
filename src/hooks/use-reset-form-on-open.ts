@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 
+/** Resets `form` on the closed-to-open transition (`false` -> `true`), preferring `getDefaultValues()` over `defaultValues` when provided. */
 export function useResetFormOnOpen<TFormData>(
   open: boolean,
   form: { reset: (values: TFormData) => void },

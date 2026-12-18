@@ -80,6 +80,7 @@ function usePrefersReducedMotion(): boolean {
   );
 }
 
+/** Renders the registrations area chart with pointer scrubbing and an accessible table of daily counts. */
 export function RegistrationsAreaChart({
   days,
   height = 168,

@@ -57,6 +57,7 @@ function createRefund(req: EmulatorRequest): Reply {
   return json(refund);
 }
 
+/** HTTP route table for creating and retrieving emulated Stripe refunds against paid Checkout Sessions. */
 export const refundRoutes: Route[] = [
   {
     method: "POST",

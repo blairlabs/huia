@@ -13,10 +13,15 @@ const SESSION_DELETION_PAGE_SIZE = 100;
 
 const authUserSchema = z.object({ _id: z.string(), emailVerified: z.boolean() });
 
+/** Trims surrounding whitespace and lowercases an email address for canonical lookup and storage. */
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/**
+ * Returns the Better Auth user ID for `email`, creating a verified user if absent.
+ * Rejects if an existing single sign-on user for `email` has an unverified address.
+ */
 export async function upsertAuthUser(
   ctx: MutationCtx,
   email: string,
@@ -66,6 +71,7 @@ async function revokeAuthSessions(ctx: MutationCtx, authUserId: string): Promise
   }
 }
 
+/** Sets or updates the credential password hash for `authUserId`, revoking existing sessions on update. */
 export async function setCredentialPassword(
   ctx: MutationCtx,
   authUserId: string,

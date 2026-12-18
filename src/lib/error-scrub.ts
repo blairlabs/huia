@@ -11,6 +11,7 @@ const CONVEX_SERVER_ERROR =
 const EMAIL = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const BREADCRUMB_URL_KEYS = ["url", "from", "to"];
 
+/** Strips query strings and hash fragments from `url` and masks Ticket paths (`/t/:token`). */
 export function scrubUrl(url: string): string {
   const end = url.search(/[?#]/);
   const path = end === -1 ? url : url.slice(0, end);
@@ -18,6 +19,7 @@ export function scrubUrl(url: string): string {
   return path.replaceAll(TICKET_PATH, "/t/:token");
 }
 
+/** Redacts Convex server error stack trailers, URL query/hash suffixes, Ticket tokens, and email addresses from error text. */
 export function scrubText(text: string): string {
   return text
     .replaceAll(CONVEX_SERVER_ERROR, "$1")
@@ -53,6 +55,7 @@ function scrubHeaders(headers: Record<string, string>) {
   );
 }
 
+/** Returns a copy of a Sentry `ErrorEvent` with messages, referer headers, and exception stack frames scrubbed, `request` cut to its scrubbed URL, method, and headers, and `extra` cleared. */
 export function scrubErrorEvent(event: ErrorEvent): ErrorEvent {
   const { request } = event;
   const exceptions = event.exception?.values;
@@ -70,6 +73,7 @@ export function scrubErrorEvent(event: ErrorEvent): ErrorEvent {
   };
 }
 
+/** Filters out expected errors and returns a scrubbed Sentry `ErrorEvent`, tagging and fingerprinting Convex function errors by function name. */
 export function prepareErrorEvent(event: ErrorEvent, cause: unknown): ErrorEvent | null {
   if (!isUnexpectedError(cause)) return null;
 
@@ -85,6 +89,7 @@ export function prepareErrorEvent(event: ErrorEvent, cause: unknown): ErrorEvent
   };
 }
 
+/** Returns a copy of a Sentry breadcrumb with its message scrubbed and `url`, `from`, and `to` data fields stripped of query/hash suffixes and Ticket tokens. */
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
   const { data } = breadcrumb;
   const scrubbedData = data && { ...data };

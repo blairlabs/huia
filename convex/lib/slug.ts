@@ -1,3 +1,4 @@
+/** Top-level route segments reserved by the application and disallowed as bare slugs. */
 export const RESERVED_SLUGS = new Set([
   "home",
   "legal",
@@ -9,8 +10,10 @@ export const RESERVED_SLUGS = new Set([
   "api",
 ]);
 
+/** Maximum character length for normalised and suffixed slugs. */
 export const SLUG_MAX_LENGTH = 60;
 
+/** Convert text to a lowercase ASCII hyphenated slug, trimming leading hyphens and capping length at `SLUG_MAX_LENGTH`. */
 export function slugify(input: string): string {
   return input
     .toLowerCase()
@@ -20,14 +23,17 @@ export function slugify(input: string): string {
     .slice(0, SLUG_MAX_LENGTH);
 }
 
+/** Report whether a slug matches one of `RESERVED_SLUGS`. */
 export function isReservedSlug(slug: string): boolean {
   return RESERVED_SLUGS.has(slug);
 }
 
+/** Slugify `base`, returning `fallback` unchanged when the slugified result is empty. */
 export function normalizeSlug(base: string, fallback: string): string {
   return slugify(base) || fallback;
 }
 
+/** Derive a unique, non-reserved slug from `base`, appending `fallback` if reserved and incrementing numeric suffixes within `SLUG_MAX_LENGTH` while skipping `excludeId`. */
 export async function uniqueSlug(
   base: string,
   fallback: string,

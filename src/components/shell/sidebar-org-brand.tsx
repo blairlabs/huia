@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { organizationQuery } from "@/lib/convex-queries";
 import { useOrg } from "@/lib/use-org";
 
+/** Sidebar header link showing the Organisation's avatar and name, or a loading skeleton while undefined. */
 export function SidebarOrgBrand() {
   const { can } = useOrg();
   const { data: org } = useQuery(organizationQuery());

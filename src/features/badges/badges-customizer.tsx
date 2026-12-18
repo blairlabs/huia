@@ -17,6 +17,9 @@ import { BadgeLinesSection } from "@/features/badges/badge-lines-section";
 import { OrgLogoRows, SponsorLogoRows } from "@/features/badges/logo-settings-rows";
 import { AccentColourRows } from "@/features/badges/accent-colour-rows";
 
+/**
+ * Form for editing an Event Badge Template across layout, text lines, logos, and accent colour, with save and undo controls.
+ */
 export const BadgesCustomizer = withForm({
   defaultValues: DEFAULT_BADGE_CONFIG,
   props: {

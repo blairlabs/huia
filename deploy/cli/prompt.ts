@@ -51,6 +51,7 @@ function lineReader(): Interface {
   return created;
 }
 
+/** Closes and clears the shared readline interface so child processes can read from stdin. */
 export function closePrompts(): void {
   const current = reader;
   reader = undefined;
@@ -76,6 +77,7 @@ function readLine(prompt: string): Promise<string> {
   });
 }
 
+/** Prompts with `question`, returning the trimmed answer or `fallback` (default `""`) on empty input. */
 export async function ask(question: string, fallback = ""): Promise<string> {
   const suffix = fallback ? ` [${fallback}]` : "";
   const answer = (await readLine(`${question}${suffix}: `)).trim();
@@ -83,6 +85,7 @@ export async function ask(question: string, fallback = ""): Promise<string> {
   return answer || fallback;
 }
 
+/** Prompts with `question` until a non-empty trimmed value or `fallback` is provided. */
 export async function askRequired(question: string, fallback = ""): Promise<string> {
   for (;;) {
     const answer = await ask(question, fallback);
@@ -93,6 +96,7 @@ export async function askRequired(question: string, fallback = ""): Promise<stri
   }
 }
 
+/** Prompts for yes/no confirmation, returning `fallback` on empty input or `true` for `"y..."`. */
 export async function confirm(question: string, fallback: boolean): Promise<boolean> {
   const answer = (await ask(`${question} (${fallback ? "Y/n" : "y/N"})`)).toLowerCase();
 
@@ -101,6 +105,7 @@ export async function confirm(question: string, fallback: boolean): Promise<bool
   return answer.startsWith("y");
 }
 
+/** Prompts for sensitive input with stdout echo suppressed and returns the trimmed value. */
 export async function askSecret(question: string): Promise<string> {
   process.stdout.write(`${question}: `);
   muted = true;
@@ -113,6 +118,7 @@ export async function askSecret(question: string): Promise<string> {
   }
 }
 
+/** Pauses setup until the user presses Enter after displaying `message`. */
 export async function waitForEnter(message: string): Promise<void> {
   await ask(`${message} Press Enter to continue`);
 }

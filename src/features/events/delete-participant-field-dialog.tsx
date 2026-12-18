@@ -3,6 +3,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 
+/** Confirmation dialog wrapping a trigger that archives a Participant Field so it leaves the registration form while existing answers are kept. */
 export function DeleteParticipantFieldDialog({
   fieldId,
   fieldLabel,

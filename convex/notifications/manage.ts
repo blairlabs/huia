@@ -56,6 +56,7 @@ function clientNotification(notification: Doc<"notifications">) {
   };
 }
 
+/** List the Organisation's Notifications with secret email Verification codes redacted. */
 export const list = memberQuery({
   permission: "notifications:manage",
   args: {},
@@ -66,6 +67,7 @@ export const list = memberQuery({
   },
 });
 
+/** Create a Notification within the per-Organisation limit and schedule a verification email when using the email channel. */
 export const create = zMemberMutation({
   permission: "notifications:manage",
   audit: { action: "Created notification", table: "notifications" },
@@ -126,6 +128,7 @@ function emailVerificationAfterUpdate(
   );
 }
 
+/** Replace a Notification's settings, resetting delivery health on connection changes and re-verifying only when an email address changes. */
 export const update = zMemberMutation({
   permission: "notifications:manage",
   audit: { action: "Edited notification", table: "notifications" },
@@ -192,6 +195,7 @@ async function emailNotificationForAdmin(
   return notification;
 }
 
+/** Submit a Verification code for an email Notification, recording an audit entry on verification or returning a user-facing rejection message. */
 export const verifyEmail = zMemberMutation({
   permission: "notifications:manage",
   audit: false,
@@ -224,6 +228,7 @@ export const verifyEmail = zMemberMutation({
   },
 });
 
+/** Issue a fresh Verification code for an unverified email Notification and schedule its verification email. */
 export const resendEmailVerification = memberMutation({
   permission: "notifications:manage",
   audit: false,
@@ -245,6 +250,7 @@ export const resendEmailVerification = memberMutation({
   },
 });
 
+/** Delete a Notification belonging to the caller's Organisation. */
 export const remove = memberMutation({
   permission: "notifications:manage",
   audit: { action: "Removed notification", table: "notifications" },
@@ -259,6 +265,7 @@ export const remove = memberMutation({
   },
 });
 
+/** Load a Notification target with its validated connection, Branding, and verification readiness for sending a test message, or null if missing. */
 export const testTarget = internalQuery({
   args: { orgId: v.id("organizations"), notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
@@ -285,6 +292,7 @@ export const testTarget = internalQuery({
   },
 });
 
+/** Send a test message to a verified Notification, recording delivery health and failing if the send fails. */
 export const sendTest = memberAction({
   permission: "notifications:manage",
   args: { notificationId: v.id("notifications") },

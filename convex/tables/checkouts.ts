@@ -4,6 +4,7 @@ import { zodToConvex } from "convex-helpers/server/zod4";
 import { fieldValues } from "@/convex/tables/events";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
 
+/** Convex validator for Payment dispute lifecycle statuses derived from `disputeStatusSchema`. */
 export const paymentDisputeStatus = zodToConvex(disputeStatusSchema);
 
 const checkoutDiscount = v.object({
@@ -36,6 +37,7 @@ const checkoutDetail = v.union(
   }),
 );
 
+/** Table definitions for paid Checkout sessions (including Seat holds and refunds) and Payment disputes. */
 export const checkoutTables = {
   checkoutSessions: defineTable({
     eventId: v.id("events"),

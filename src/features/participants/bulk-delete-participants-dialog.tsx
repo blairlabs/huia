@@ -4,6 +4,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
 import { BulkDeleteDialog } from "@/components/bulk-delete-dialog";
 
+/** Confirm deletion of the selected Registrations in batches, reporting full completion or the remaining IDs after a partial failure. */
 export function BulkDeleteParticipantsDialog({
   registrationIds,
   open,

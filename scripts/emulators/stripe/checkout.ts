@@ -153,6 +153,7 @@ async function expire(stored: StoredCheckoutSession) {
   await deliverCheckoutEvent("checkout.session.expired", stored.session);
 }
 
+/** Expires all open Checkout Sessions whose `expires_at` timestamp is at or before the current second and delivers `checkout.session.expired` webhooks. */
 export async function expireDueSessions() {
   const now = nowSeconds();
 
@@ -336,6 +337,7 @@ function hostedAction(
   };
 }
 
+/** HTTP route table for emulated Stripe Checkout Sessions, PaymentIntents, hosted checkout pages, and receipts. */
 export const checkoutRoutes: Route[] = [
   {
     method: "POST",

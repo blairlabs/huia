@@ -11,6 +11,11 @@ import {
 } from "@/convex/checkouts/stripeCompletion";
 import { getStripe } from "@/convex/checkouts/stripe";
 
+/**
+ * Verifies a Stripe webhook signature (returning `false` if invalid) and dispatches
+ * `charge.dispute.*` and `checkout.session.*` events to record Payment disputes, complete paid
+ * Checkouts, extend async-payment holds, or release expired and failed Checkouts.
+ */
 export const handleWebhook = internalAction({
   args: { payload: v.string(), signature: v.string() },
   returns: v.boolean(),

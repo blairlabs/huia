@@ -15,6 +15,7 @@ function colorIndexFor(name: string): number {
   return sum % COLORS.length;
 }
 
+/** Configuration for spawning a supervised child process in a `ProcessGroup`. */
 export type ProcessSpec = {
   name: string;
   command: string;
@@ -23,6 +24,7 @@ export type ProcessSpec = {
   cwd: string;
 };
 
+/** Coordinator for detached child processes with prefixed output logging and signal-driven shutdown. */
 export class ProcessGroup {
   #children = new Map<string, ChildProcess>();
   #labelWidth = 0;
@@ -35,6 +37,7 @@ export class ProcessGroup {
     }
   }
 
+  /** Write a prefixed log line for `name` to stdout, widening the aligned label column as needed. */
   log(name: string, message: string) {
     this.#labelWidth = Math.max(this.#labelWidth, name.length);
     const color = COLORS[colorIndexFor(name)];
@@ -43,6 +46,7 @@ export class ProcessGroup {
     process.stdout.write(`${prefix} ${message}\n`);
   }
 
+  /** Spawn a detached child process from a `ProcessSpec`, piping its output to `log` and stopping the group on failure or unexpected exit. */
   start({ name, command, args, env, cwd }: ProcessSpec) {
     if (this.#stopping) return;
 
@@ -74,6 +78,7 @@ export class ProcessGroup {
     });
   }
 
+  /** Stop all child process groups with `SIGTERM`, escalating to `SIGKILL` after 5 seconds. Exit with the highest recorded code, or `1` if escalation occurs with code `0`. */
   stop(exitCode: number) {
     this.#exitCode = Math.max(this.#exitCode, exitCode);
 

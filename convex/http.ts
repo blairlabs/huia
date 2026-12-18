@@ -14,6 +14,7 @@ import { MCP_DISCOVERY_PATHS } from "@/shared/mcp";
 import { STRIPE_WEBHOOK_PATH } from "@/shared/stripe-webhook";
 import { VERIFICATION_CODE_REQUEST_PATH } from "@/shared/verification-code";
 
+/** HTTP router registering Better Auth routes, rate-limited JWKS, MCP discovery, Stripe and Resend webhooks, and Verification code requests. */
 const http = httpRouter();
 
 // JWKS skips Better Auth's IP-keyed rate limiter https://github.com/better-auth/better-auth/blob/main/packages/better-auth/src/api/rate-limiter/index.ts

@@ -6,6 +6,7 @@ import { MAX_NOTIFICATIONS_PER_ORG } from "@/convex/notifications/notificationLi
 import { isNotificationReadyToDeliver } from "@/convex/notifications/notificationConnection";
 import type { NotificationMessage } from "@/convex/notifications/notificationMessage";
 
+/** Query the Organisation's Notifications, bounded by the per-Organisation limit. */
 export async function notificationsForOrg(ctx: QueryCtx, orgId: Id<"organizations">) {
   return await ctx.db
     .query("notifications")
@@ -13,6 +14,7 @@ export async function notificationsForOrg(ctx: QueryCtx, orgId: Id<"organization
     .take(MAX_NOTIFICATIONS_PER_ORG);
 }
 
+/** Filter an Organisation's Notifications to those subscribed to `kind` and ready to deliver. */
 export async function deliverableNotifications(
   ctx: QueryCtx,
   orgId: Id<"organizations">,
@@ -24,6 +26,7 @@ export async function deliverableNotifications(
   );
 }
 
+/** Schedule background delivery for every ready Notification subscribed to `kind` and return the number of deliveries queued. */
 export async function scheduleNotificationEvent(
   ctx: MutationCtx,
   args: {

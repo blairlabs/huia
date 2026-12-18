@@ -64,6 +64,7 @@ function applyTheme(resolved: ResolvedTheme) {
   root.style.colorScheme = resolved;
 }
 
+/** Provides theme state persisted in `localStorage`, resolves `"system"` against OS colour-scheme preference, and applies the active theme class before hydration. */
 export function ThemeProvider({
   children,
   defaultTheme = "system",

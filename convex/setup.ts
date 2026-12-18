@@ -14,6 +14,7 @@ const adminArgs = z.object({
   name: z.string().trim().min(1).max(200),
 });
 
+/** Internal action that validates Admin credentials, hashes the password, and saves the Admin user and Membership. */
 export const createAdmin = internalAction({
   args: { email: v.string(), password: v.string(), name: v.string() },
   returns: v.null(),
@@ -38,6 +39,7 @@ export const createAdmin = internalAction({
   },
 });
 
+/** Internal mutation that upserts the Better Auth credential user, syncs the app user, and grants an Admin Membership on the Organisation. */
 export const saveAdmin = internalMutation({
   args: { email: v.string(), name: v.string(), passwordHash: v.string() },
   returns: v.null(),
@@ -58,6 +60,7 @@ export const saveAdmin = internalMutation({
   },
 });
 
+/** Internal query returning the deployment's Convex cloud and site URLs from environment variables. */
 export const deploymentUrls = internalQuery({
   args: {},
   returns: v.object({ cloudUrl: v.string(), siteUrl: v.string() }),

@@ -46,6 +46,10 @@ const waitlistCopy = {
   },
 } as const satisfies Record<WaitlistEmailTrigger, { help: string; confirmation: string }>;
 
+/**
+ * Shows the waitlist confirmation for a named person, using `confirmationText` when non-blank and
+ * otherwise the default copy for `emailTrigger`.
+ */
 export function WaitlistJoined({
   name,
   emailTrigger,
@@ -67,6 +71,10 @@ export function WaitlistJoined({
   );
 }
 
+/**
+ * Renders the public Waitlist form using a Verification code and checking the Allowlist when
+ * required, choosing its copy for an Event on the Waitlist or an Open Event that is Full.
+ */
 export function WaitlistForm({
   event,
   emailTrigger,

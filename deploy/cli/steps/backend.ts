@@ -50,6 +50,7 @@ async function createProductionDeployment(project: string): Promise<string> {
   return deployment;
 }
 
+/** Authenticates with Convex Cloud, ensures the project and production deployment exist, and saves `CONVEX_DEPLOY_KEY`. */
 export async function convexStep(): Promise<void> {
   console.log(`
 Huia keeps its data in Convex Cloud. The free plan is enough for one organisation.
@@ -82,6 +83,7 @@ async function strongSecret(deployKey: string, name: string): Promise<string> {
   return existing.length >= MIN_AUTH_SECRET_LENGTH ? existing : randomBytes(32).toString("hex");
 }
 
+/** Configures backend auth secrets, deploys Convex functions, backfills `JWKS` if unset, and saves deployment URLs. */
 export async function backendStep(): Promise<void> {
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
 

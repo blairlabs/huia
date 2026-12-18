@@ -45,6 +45,7 @@ function filterTriggerLabel(
   return "Check-in: All";
 }
 
+/** Choose an Event-wide Check-in preset or per-session Check-in rules; choosing a per-session rule clears the Event-wide filter, and selecting a preset clears session rules. */
 export function SessionCheckInFilterPopover({
   sessions,
   checkIn,

@@ -4,8 +4,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 
+/** Allowlist denial refusal carrying the checked email, custom message and optional link. */
 export type NotAllowlisted = Extract<AllowlistRefusal, { kind: "not-allowlisted" }>;
 
+/** Show an allowlist denial with its message, optional external link and a way to change email. */
 export function AllowlistRefusalNotice({
   refusal,
   onChangeEmail,

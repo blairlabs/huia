@@ -9,6 +9,7 @@ import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 import { todayInTimeZone } from "@/shared/time-zone";
 
+/** Dashboard overview route preloading the Organisation, its visible overview Events, and daily Registration metrics. */
 export const Route = createFileRoute("/dashboard/")({
   codeSplitGroupings: [["component"]],
   loader: {

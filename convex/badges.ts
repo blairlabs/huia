@@ -76,6 +76,7 @@ async function loadTemplateWithSponsorUrls(ctx: QueryCtx, eventId: Id<"events">)
   return { ...template, sponsorLogos };
 }
 
+/** Load an Event's Badge Template with resolved Sponsor logo URLs, or `null` if the Event is inaccessible or has no template. */
 export const getTemplate = memberQuery({
   permission: "badges:manage",
   args: { eventId: v.id("events") },
@@ -88,6 +89,7 @@ export const getTemplate = memberQuery({
   },
 });
 
+/** Load the Event's Badge Template and Participant details needed to reprint a Badge for an unrestricted Ticket at Check-in. */
 export const getBadgeForCheckIn = memberQuery({
   permission: "badges:reprint",
   args: { eventId: v.id("events"), registrationId: v.id("registrations") },
@@ -140,6 +142,7 @@ export const getBadgeForCheckIn = memberQuery({
   },
 });
 
+/** Create or update an Event's Badge Template with normalized layout and text settings, returning the saved document. */
 export const saveTemplate = zMemberMutation({
   permission: "badges:manage",
   audit: { action: "Saved badge template", table: "badgeTemplates" },
@@ -184,6 +187,7 @@ async function requireTemplateForMutation(
   return { template, orgId: event.orgId };
 }
 
+/** Create an expiring Sponsor logo upload record for an Event's Badge Template and return its Convex upload URL and ID. */
 export const generateSponsorUploadUrl = memberMutation({
   permission: "badges:manage",
   audit: false,
@@ -204,6 +208,7 @@ export const generateSponsorUploadUrl = memberMutation({
   },
 });
 
+/** Attach an uploaded storage file to a pending Sponsor logo upload record, replacing any prior pending file on that upload. */
 export const registerSponsorLogoStorage = memberMutation({
   permission: "badges:manage",
   audit: false,
@@ -238,6 +243,7 @@ export const registerSponsorLogoStorage = memberMutation({
   },
 });
 
+/** Validate and claim a staged Sponsor logo upload, appending it to the Event's Badge Template. */
 export const addSponsorLogo = memberMutation({
   permission: "badges:manage",
   audit: { action: "Added badge sponsor logo", table: "badgeTemplates" },
@@ -286,6 +292,7 @@ export const addSponsorLogo = memberMutation({
   },
 });
 
+/** Delete an unclaimed pending Sponsor logo file from storage and clear its pending state on the upload record. */
 export const cleanupSponsorLogoUpload = memberMutation({
   permission: "badges:manage",
   audit: false,
@@ -317,6 +324,7 @@ export const cleanupSponsorLogoUpload = memberMutation({
   },
 });
 
+/** Remove a Sponsor logo from an Event's Badge Template, clean up its upload records, and delete unreferenced storage. */
 export const removeSponsorLogo = memberMutation({
   permission: "badges:manage",
   audit: { action: "Removed badge sponsor logo", table: "badgeTemplates" },
@@ -350,6 +358,7 @@ export const removeSponsorLogo = memberMutation({
   },
 });
 
+/** Reorder an Event's Badge Template Sponsor logos after validating an exact permutation of existing storage IDs. */
 export const reorderSponsorLogos = memberMutation({
   permission: "badges:manage",
   audit: { action: "Reordered badge sponsor logos", table: "badgeTemplates" },

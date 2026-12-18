@@ -1,6 +1,7 @@
 import { Outlet, createFileRoute } from "@tanstack/react-router";
 import { NOINDEX_META } from "@/lib/seo";
 
+/** Centered noindex layout route wrapping sign-in and OAuth consent screens. */
 export const Route = createFileRoute("/_auth")({
   head: () => ({ meta: [NOINDEX_META] }),
   component: AuthRouteLayout,

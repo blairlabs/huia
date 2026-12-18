@@ -72,6 +72,7 @@ function parseIpv6(text: string): number[] | null {
 
 const IPV4_MAPPED_PREFIX = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255];
 
+/** Parses and normalises an IPv4 or IPv6 address (unwrapping IPv4-mapped IPv6 addresses), returning `null` if invalid. */
 export function parseIp(value: string): Address | null {
   const text = value.trim().toLowerCase();
   const ipv4 = parseIpv4(text);
@@ -91,6 +92,7 @@ export function parseIp(value: string): Address | null {
   return { bytes: ipv6, text };
 }
 
+/** Parses a CIDR network range (`address/prefix`), throwing if the address or prefix length is invalid. */
 export function parseRange(value: string): Range {
   const [network = "", prefixText = ""] = value.split("/");
   const address = parseIp(network);
@@ -103,6 +105,7 @@ export function parseRange(value: string): Range {
   return { bytes: address.bytes, prefix };
 }
 
+/** Reports whether `address` falls inside the CIDR `range` for matching address families. */
 export function inRange(address: Address, range: Range): boolean {
   if (address.bytes.length !== range.bytes.length) return false;
 
@@ -146,6 +149,7 @@ function deliveringAddress(request: Request, peer: Address): Address | null {
   return parseIp(forwarded.split(",").at(-1) ?? "");
 }
 
+/** Resolves the client IP from `peerAddress`, trusted private/Cloud Run `x-forwarded-for`, and `cf-connecting-ip` when private or authenticated by `proxySecret`, falling back to `127.0.0.1` on loopback URLs or `null`. */
 export function clientIp(
   request: Request,
   peerAddress: string | undefined,

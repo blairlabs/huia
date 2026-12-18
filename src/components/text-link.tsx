@@ -21,6 +21,7 @@ const textLinkVariants = cva(
   },
 );
 
+/** Composable inline link with `hover` (default) or `always` underline styling that appends an external icon and screen-reader notice when `target="_blank"`. */
 export function TextLink({
   className,
   underline,

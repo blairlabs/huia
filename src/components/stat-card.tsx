@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { APP_LOCALE } from "@/shared/locale";
 
+/** Card displaying a labelled metric formatted with `NumberFlow` in `APP_LOCALE`, a skeleton while `loading` is `true`, and an optional `footer`. */
 export function StatCard({
   label,
   value,

@@ -29,6 +29,7 @@ function releaseParts(tag: string): number[] | null {
   return match ? match.slice(1).map(Number) : null;
 }
 
+/** Compares two `vMAJOR.MINOR.PATCH` release tags numerically, ordering invalid tags before valid ones. */
 export function compareReleases(a: string, b: string): number {
   const left = releaseParts(a) ?? [];
   const right = releaseParts(b) ?? [];
@@ -42,6 +43,7 @@ export function compareReleases(a: string, b: string): number {
   return 0;
 }
 
+/** Returns the highest `vMAJOR.MINOR.PATCH` tag in `tags` strictly newer than `current`, or `null`. */
 export function newerRelease(tags: readonly string[], current: string): string | null {
   const newest = tags
     .filter((tag) => RELEASE_TAG.test(tag))
@@ -74,6 +76,7 @@ function nextPage(link: string | null): string | null {
   return next ? new URL(next, `https://${REGISTRY}`).toString() : null;
 }
 
+/** Fetches all image tags for `blairlabs/huia` from GHCR using local Docker credentials. */
 export async function listTags(): Promise<string[]> {
   const token = await registryToken();
   const tags: string[] = [];

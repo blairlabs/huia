@@ -119,6 +119,7 @@ function fieldNotFoundMessage(fieldId: string): string {
   return `Field not found: ${fieldId}`;
 }
 
+/** Internal mutation that verifies a free public Registration submission (Open Event, Verification code, Allowlist, Capacity seat reservation) and creates the Registration and Ticket. */
 export const completeRegistration = zInternalMutation({
   args: z.object({
     eventSlug: z.string(),
@@ -192,6 +193,7 @@ type RegisterResult =
   | { kind: "full" }
   | { kind: "registered"; accessToken: string; registrationId: Id<"registrations"> };
 
+/** Public verified action that evaluates the Organisation's Allowlist if configured and completes a free Event Registration. */
 export const register = verifiedSubmissionAction({
   args: {
     eventSlug: v.string(),
@@ -283,6 +285,7 @@ function wrapListPageResult<T>(
   };
 }
 
+/** Paginates an Event's Registrations with their Tickets, supporting sorting by name, email, or registration order and filtering by overall or per-Check-in-session Check-in status; filtering requires the registration-order sort. */
 export const listPage = memberQuery({
   permission: "participants:read",
   args: {
@@ -385,6 +388,7 @@ export const listPage = memberQuery({
   },
 });
 
+/** Paginates full-text search matches across an Event's Registrations with their Tickets, returning an empty page when the search term is blank. */
 export const searchPage = memberQuery({
   permission: "participants:read",
   args: { eventId: v.id("events"), term: v.string(), paginationOpts: paginationOptsValidator },
@@ -404,6 +408,7 @@ export const searchPage = memberQuery({
   },
 });
 
+/** Searches an Event's Registrations by text, returning up to 20 matches with their Tickets. */
 export const searchForEvent = memberQuery({
   permission: "participants:read",
   args: { eventId: v.id("events"), term: v.string() },
@@ -422,6 +427,7 @@ export const searchForEvent = memberQuery({
   },
 });
 
+/** Searches an Event's Registrations by text for Check-in lookup, returning up to 20 matches with Ticket restriction status and active Check-in session state. */
 export const searchForCheckIn = memberQuery({
   permission: "check-in:read",
   args: { eventId: v.id("events"), term: v.string() },
@@ -491,6 +497,7 @@ const registrationPageConfig = {
   },
 };
 
+/** Paginates an Event's Registrations in registration order (up to 500 per page) shaped for Badge printing. */
 export const badgePage = memberQuery({
   args: registrationPageConfig.args,
   permission: "badges:manage",
@@ -501,6 +508,7 @@ export const badgePage = memberQuery({
   },
 });
 
+/** Paginates an Event's Registrations in registration order (up to 500 per page) for Door list generation, projecting selected Participant Field answers and Ticket restriction status. */
 export const doorListPage = memberQuery({
   args: {
     ...registrationPageConfig.args,
@@ -538,6 +546,7 @@ export const doorListPage = memberQuery({
   },
 });
 
+/** Paginates an Event's Registrations in registration order (up to 500 per page) for CSV export with Check-in and payment details. */
 export const exportPage = memberQuery({
   args: registrationPageConfig.args,
   permission: "participants:read",
@@ -586,6 +595,7 @@ const registrationsByIdsConfig = {
   },
 };
 
+/** Fetches up to 500 selected Registrations for an Event shaped for Badge printing, skipping missing IDs. */
 export const badgesByRegistrationIds = memberQuery({
   args: registrationsByIdsConfig.args,
   permission: "badges:manage",
@@ -593,6 +603,7 @@ export const badgesByRegistrationIds = memberQuery({
     (await registrationsByIdsConfig.handler(ctx, args)).map(registrationBadgeRow),
 });
 
+/** Fetches up to 500 selected Registrations for an Event shaped for CSV export with Check-in and payment details, skipping missing IDs. */
 export const exportByIds = memberQuery({
   args: registrationsByIdsConfig.args,
   permission: "participants:read",
@@ -603,6 +614,7 @@ export const exportByIds = memberQuery({
   },
 });
 
+/** Bulk-updates Participant Field answers for up to 500 Registrations matched by registration ID, aborting all updates if any row fails validation. */
 export const importByRegistrationId = bulkMemberMutation({
   permission: "participants:manage",
   audit: { action: "Updated registration answers", table: "registrations" },
@@ -709,6 +721,7 @@ type UpdatedRegistrationRow = {
   ticketId: Id<"tickets"> | null;
 };
 
+/** Imports up to 50 Participant rows into an Event, updating unique email matches or creating new Registrations and Tickets within Capacity, and optionally queueing confirmation emails. */
 export const importBatch = bulkMemberMutation({
   permission: "participants:manage",
   audit: { action: "Imported registrations", table: "registrations" },
@@ -904,6 +917,7 @@ export const importBatch = bulkMemberMutation({
   },
 });
 
+/** Deletes a Registration and its Ticket, updates Event and daily registration counts, and schedules deletion and Capacity-change notifications. */
 export const remove = memberMutation({
   permission: "participants:manage",
   audit: { action: "Removed registration", table: "registrations" },
@@ -948,6 +962,7 @@ export const remove = memberMutation({
 
 const BULK_MUTATION_LIMIT = 100;
 
+/** Deletes up to 100 Registrations from the same Event and their Tickets, updates Event and daily registration counts, and schedules deletion and Capacity-change notifications. */
 export const removeMany = bulkMemberMutation({
   permission: "participants:manage",
   audit: { action: "Removed registrations", table: "registrations" },
@@ -1024,6 +1039,7 @@ export const removeMany = bulkMemberMutation({
   },
 });
 
+/** Updates a Registration's Participant details, Participant Field answers (`answers` replace active fields unless `partialAnswers` is set), and Check-in states (`sessionCheckIns` takes precedence over `checkedIn`). */
 export const update = zMemberMutation({
   permission: "participants:manage",
   audit: { action: "Edited registration", table: ["registrations", "tickets"] },
@@ -1168,6 +1184,7 @@ export const update = zMemberMutation({
   },
 });
 
+/** Internal query that resolves an Organisation-scoped Registration's Event, Participant email and name, and Ticket access token for confirmation resending. */
 export const resendTarget = internalQuery({
   args: { orgId: v.id("organizations"), registrationId: v.id("registrations") },
   handler: async (ctx, { orgId, registrationId }) => {
@@ -1192,6 +1209,7 @@ export const resendTarget = internalQuery({
   },
 });
 
+/** Admin action that reserves a rate-limited resend slot, emails a Participant's Ticket confirmation link again, and records an audit entry. */
 export const resendConfirmation = memberAction({
   permission: "participants:manage",
   args: { registrationId: v.id("registrations") },
@@ -1210,6 +1228,7 @@ export const resendConfirmation = memberAction({
   },
 });
 
+/** Internal mutation that verifies a public resend request's Verification code, looks up the Event Registration by email, consumes the code, and reserves a rate-limited confirmation resend. */
 export const reserveVerifiedTicketResend = internalMutation({
   args: {
     eventSlug: v.string(),
@@ -1246,6 +1265,7 @@ export const reserveVerifiedTicketResend = internalMutation({
   },
 });
 
+/** Public verified action that consumes a Verification code, reserves a rate-limited Ticket resend, and sends the confirmation email, failing if the address is a Suppressed address or delivery is rejected. */
 export const resendTicketWithCode = verifiedSubmissionAction({
   args: {
     eventSlug: v.string(),

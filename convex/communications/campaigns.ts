@@ -71,6 +71,7 @@ function campaignSummary(campaign: Doc<"emailCampaigns">) {
   };
 }
 
+/** Load a Campaign's rich-text body and a capped count of problem deliveries (`PROBLEM_DELIVERY_STATUSES`), returning `null` if the body row is missing. */
 export async function loadCampaignDetail(ctx: QueryCtx, campaign: Doc<"emailCampaigns">) {
   const bodyRow = await ctx.db
     .query("emailCampaignBodies")
@@ -101,6 +102,7 @@ export async function loadCampaignDetail(ctx: QueryCtx, campaign: Doc<"emailCamp
   };
 }
 
+/** List recent Campaigns for an Event in reverse chronological order, capped at `LIST_LIMIT`, or an empty list if the Event is inaccessible. */
 export const listForEvent = memberQuery({
   permission: "campaigns:manage",
   args: { eventId: v.id("events") },
@@ -124,6 +126,7 @@ export const listForEvent = memberQuery({
   },
 });
 
+/** Paginate Campaigns for an Event in the requested sort order with exact page sizing. */
 export const listPage = memberQuery({
   permission: "campaigns:manage",
   args: {
@@ -149,6 +152,7 @@ export const listPage = memberQuery({
   },
 });
 
+/** Return the Campaign subject for breadcrumb navigation, or `null` if the Event or Campaign is missing. */
 export const getCampaignBreadcrumb = memberQuery({
   permission: "campaigns:manage",
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
@@ -159,6 +163,7 @@ export const getCampaignBreadcrumb = memberQuery({
   },
 });
 
+/** Fetch a single Campaign with its body and problem-delivery summary, or `null` if not found under the Event. */
 export const getCampaign = memberQuery({
   permission: "campaigns:manage",
   args: { eventId: v.id("events"), campaignId: v.id("emailCampaigns") },
@@ -171,6 +176,7 @@ export const getCampaign = memberQuery({
   },
 });
 
+/** Paginate Campaign email deliveries for an Event, optionally filtered by delivery status, enriched with each Participant's current name. */
 export const listDeliveries = memberQuery({
   permission: "campaigns:manage",
   args: {
@@ -216,6 +222,7 @@ export const listDeliveries = memberQuery({
   },
 });
 
+/** Return available template variables, Registration count, and whether the Event status allows sending Campaigns (`null` if inaccessible). */
 export const composeData = memberQuery({
   permission: "campaigns:manage",
   args: { eventId: v.id("events") },
@@ -233,6 +240,7 @@ export const composeData = memberQuery({
   },
 });
 
+/** Create a Campaign for a public (non-Draft) Event and either schedule or immediately enqueue dispatch, returning the Campaign ID and estimated recipient count (0 when scheduled). */
 export const createAndSend = zMemberMutation({
   permission: "campaigns:manage",
   audit: { action: "Created campaign", table: "emailCampaigns" },
@@ -307,6 +315,7 @@ export const createAndSend = zMemberMutation({
   },
 });
 
+/** Check the Event's public status and Organisation, address suppression, and per-user rate limits, then record the test send and return branding and Participant Field metadata. */
 export const prepareTestSend = internalMutation({
   args: {
     eventId: v.id("events"),
@@ -367,6 +376,7 @@ export const prepareTestSend = internalMutation({
   },
 });
 
+/** Immediately start dispatching a scheduled Campaign and cancel its pending scheduled job. */
 export const sendScheduledNow = memberMutation({
   permission: "campaigns:manage",
   audit: { action: "Requested campaign send", table: "emailCampaigns" },
@@ -381,6 +391,7 @@ export const sendScheduledNow = memberMutation({
   },
 });
 
+/** Cancel a scheduled Campaign and its pending scheduled dispatch job. */
 export const cancelScheduled = memberMutation({
   permission: "campaigns:manage",
   audit: { action: "Cancelled campaign", table: "emailCampaigns" },

@@ -27,12 +27,12 @@ const RULES = [
 ] as const;
 
 const longRouteSource = [
-  ...Array.from({ length: 120 }, (_, index) => `const line${index + 1} = ${index + 1};`),
-  "const line121 = 121; // bad",
+  ...Array.from({ length: 160 }, (_, index) => `const line${index + 1} = ${index + 1};`),
+  "const line161 = 161; // bad",
 ].join("\n");
 
 const boundaryRouteSource = Array.from(
-  { length: 120 },
+  { length: 160 },
   (_, index) => `const line${index + 1} = ${index + 1};`,
 ).join("\n");
 

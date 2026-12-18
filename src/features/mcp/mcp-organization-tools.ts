@@ -105,6 +105,7 @@ const updateOrganizationTool = defineMcpTool({
   },
 });
 
+/** Returns the Organisation settings update MCP tool, gated by manage scope and org:manage. */
 export function buildOrganizationMcpTools(): AnyMcpToolDefinition[] {
   return [updateOrganizationTool];
 }

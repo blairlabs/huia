@@ -111,6 +111,7 @@ function openGraphTree(
   };
 }
 
+/** Render the 1200x630 Open Graph PNG image from the site theme, landing copy, and dashboard screenshot. */
 export async function renderOpenGraphPng(): Promise<Uint8Array> {
   const [css, screenshot, font] = await Promise.all([
     readFile(stylesPath, "utf8"),

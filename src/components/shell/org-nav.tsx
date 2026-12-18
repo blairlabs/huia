@@ -7,6 +7,7 @@ import {
 import { NavMenu } from "@/components/shell/nav-menu";
 import { useOrg } from "@/lib/use-org";
 
+/** Sidebar navigation group listing the Organisation-level dashboard sections visible to the current user. */
 export function OrgNav() {
   const { can } = useOrg();
   const items = visibleNavItems(ORG_SECTIONS, DASHBOARD_PATH, can);

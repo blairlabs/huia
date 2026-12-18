@@ -1,6 +1,7 @@
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
+/** Rounded muted outer container that stacks `FramePanel` cards with consistent spacing. */
 export function Frame({ className, ...props }: React.ComponentProps<"div">): React.ReactElement {
   return (
     <div
@@ -15,6 +16,7 @@ export function Frame({ className, ...props }: React.ComponentProps<"div">): Rea
   );
 }
 
+/** Elevated bordered card surface placed inside a `Frame`. */
 export function FramePanel({
   className,
   ...props
@@ -31,6 +33,7 @@ export function FramePanel({
   );
 }
 
+/** Top header slot inside a `Frame` or `FramePanel`. */
 export function FrameHeader({
   className,
   ...props
@@ -44,6 +47,7 @@ export function FrameHeader({
   );
 }
 
+/** Title text element for a `FrameHeader`. */
 export function FrameTitle({
   className,
   ...props
@@ -57,6 +61,7 @@ export function FrameTitle({
   );
 }
 
+/** Muted subtitle or description element for a `FrameHeader`. */
 export function FrameDescription({
   className,
   ...props
@@ -70,6 +75,7 @@ export function FrameDescription({
   );
 }
 
+/** Bottom footer slot inside a `Frame` or `FramePanel`. */
 export function FrameFooter({
   className,
   ...props

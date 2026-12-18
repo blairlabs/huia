@@ -19,6 +19,7 @@ function redactAddress(address: string, value: string): string {
   return value.replaceAll(address, "[email address]").slice(0, ERROR_MAX_CHARS);
 }
 
+/** Transition an email Notification's verification state at `now` and patch the stored record unless the event is ignored. */
 export async function applyEmailVerificationEvent(
   ctx: MutationCtx,
   notification: Doc<"notifications">,
@@ -39,6 +40,7 @@ export async function applyEmailVerificationEvent(
   return transition;
 }
 
+/** Enqueue immediate background delivery of the email Notification's current Verification code. */
 export async function scheduleNotificationVerificationEmail(
   ctx: MutationCtx,
   notificationId: Id<"notifications">,
@@ -48,6 +50,7 @@ export async function scheduleNotificationVerificationEmail(
   });
 }
 
+/** Load the address, active Verification code, fingerprint, and Branding needed to send a verification email, or null if not awaiting code verification. */
 export const verificationEmailData = internalQuery({
   args: { notificationId: v.id("notifications"), now: v.number() },
   handler: async (ctx, args) => {
@@ -73,6 +76,7 @@ export const verificationEmailData = internalQuery({
   },
 });
 
+/** Record whether a verification email send succeeded or failed when its code still matches the Notification's outstanding code, redacting the address from errors. */
 export const recordVerificationEmail = internalMutation({
   args: {
     notificationId: v.id("notifications"),

@@ -331,6 +331,7 @@ function SessionRow({
   );
 }
 
+/** Event settings page for Check-in sessions: adding the first extra session enables multi-session Check-in, and the page handles renaming, reordering, deletion, and active-session selection. */
 export function EventCheckInSettings({ event }: { event: EventDoc }) {
   const reorder = useMutation(api.events.checkInSessions.reorder);
 

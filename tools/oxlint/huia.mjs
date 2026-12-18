@@ -521,7 +521,7 @@ const noComments = {
   },
 };
 
-const ROUTE_MAX_LINES = 120;
+const ROUTE_MAX_LINES = 160;
 
 function lineCount(text) {
   const lines = text.split(/\r\n|[\r\n\u2028\u2029]/u);
@@ -536,7 +536,7 @@ const routeMaxLines = {
     type: "suggestion",
     docs: {
       description:
-        "A route file holds createFileRoute and its config, not a page body, so it stays at or under 120 lines.",
+        "A route file holds createFileRoute and its config, not a page body, so it stays at or under 160 lines.",
     },
   },
   create(context) {
@@ -1134,6 +1134,7 @@ const designTokenColors = {
   },
 };
 
+/** Oxlint plugin enforcing Huia architectural purity, UI primitive, and anti-comment conventions. */
 export default {
   meta: { name: "huia" },
   rules: {

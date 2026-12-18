@@ -14,6 +14,9 @@ import type {
   SponsorLogo,
 } from "@/features/badges/badges-form-props";
 
+/**
+ * Renders the Organisation logo visibility toggle and height control for the badge when shown.
+ */
 export function OrgLogoRows({
   config,
   form,
@@ -42,6 +45,9 @@ export function OrgLogoRows({
   );
 }
 
+/**
+ * Renders the Sponsor logo visibility toggle, height control, and logo upload and reorder list when shown.
+ */
 export function SponsorLogoRows({
   config,
   form,

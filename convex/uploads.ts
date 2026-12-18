@@ -6,10 +6,14 @@ import type { MutationCtx } from "@/convex/_generated/server";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 import { deleteEventImageUpload } from "@/convex/lib/eventImages";
 
+/** Lifetime in milliseconds before a staged pending upload expires and becomes eligible for sweep cleanup. */
 export const PENDING_UPLOAD_TTL_MS = 60 * 60 * 1000;
+
+/** Minimum age in milliseconds before unreferenced `_storage` files are eligible for orphaned storage sweep deletion. */
 export const ORPHANED_STORAGE_GRACE_MS = 24 * 60 * 60 * 1000;
 const SWEEP_BATCH = 50;
 
+/** Compute the pending upload expiration timestamp in epoch milliseconds starting from `now` (defaults to `Date.now()`). */
 export function pendingUploadExpiresAt(now = Date.now()) {
   return now + PENDING_UPLOAD_TTL_MS;
 }
@@ -19,6 +23,7 @@ type UploadStagingFields = Pick<
   "pendingStorageId" | "pendingExpiresAt" | "claimedStorageId"
 >;
 
+/** Normalized staging lifecycle state derived from an upload row's pending and claimed storage fields. */
 export type UploadStagingState =
   | { kind: "empty" }
   | {
@@ -29,6 +34,7 @@ export type UploadStagingState =
     }
   | { kind: "claimed"; storageId: Id<"_storage"> };
 
+/** Classify an upload staging row as `"pending"`, `"claimed"`, or `"empty"` based on its pending and claimed storage fields. */
 export function deriveUploadStagingState(upload: UploadStagingFields): UploadStagingState {
   if (upload.pendingStorageId !== undefined || upload.pendingExpiresAt !== undefined) {
     return {
@@ -46,10 +52,13 @@ export function deriveUploadStagingState(upload: UploadStagingFields): UploadSta
   return { kind: "empty" };
 }
 
+/** Policy describing how a sweep handles an expired pending upload row (`"delete-row"`, `"clear-pending"`, or `"keep-claimed"`). */
 export type UploadStagingRetention = "delete-row" | "clear-pending" | "keep-claimed";
 
+/** Concrete row action chosen for an upload row during a sweep (`"delete-row"`, `"clear-pending"`, or `"keep-row"`). */
 export type UploadStagingSweepAction = Exclude<UploadStagingRetention, "keep-claimed"> | "keep-row";
 
+/** Determine the sweep action for an upload row given its derived staging state and retention policy. */
 export function uploadSweepAction(
   state: UploadStagingState,
   retention: UploadStagingRetention,
@@ -230,6 +239,7 @@ async function sweepOrphanedStorage(ctx: MutationCtx) {
   return !page.isDone;
 }
 
+/** Internal mutation that sweeps expired pending uploads across Event images, Organisation branding, user avatars, and Sponsor logos, plus orphaned `_storage` files, rescheduling itself until caught up. */
 export const sweepStaleUploads = internalMutation({
   args: { now: v.optional(v.number()) },
   handler: async (ctx, { now: requestedNow }) => {

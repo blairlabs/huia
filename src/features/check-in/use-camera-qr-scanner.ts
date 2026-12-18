@@ -334,6 +334,7 @@ function createCascadeQrDetector(onFatalFailure: () => void): QrDetector | null 
   };
 }
 
+/** Attach a camera stream (preferring the rear camera) to `videoRef` and report support and errors; `onScan` receives decoded QR values, suppressing repeats of the last emitted value within the cooldown (2500 ms by default). */
 export function useCameraQrScanner({
   onScan,
   duplicateCooldownMs = 2500,

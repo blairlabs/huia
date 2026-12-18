@@ -14,11 +14,13 @@ import { personEmailSchema } from "@/shared/person";
 
 const SWEEP_BATCH = 200;
 
+/** Create a signed Altcha proof-of-work challenge for a public Event form submission. */
 export const altchaChallenge = publicMutation({
   args: {},
   handler: async (ctx) => await createAltchaChallenge(ctx),
 });
 
+/** Record one failed attempt against a Verification code (for example after an Allowlist refusal). */
 export const spendAttempt = internalMutation({
   args: { verificationCodeId: v.id("verificationCodes") },
   handler: async (ctx, { verificationCodeId }) => {
@@ -26,6 +28,7 @@ export const spendAttempt = internalMutation({
   },
 });
 
+/** Issue a single-use Verification code for a public Event submission and schedule its delivery email. */
 export const issue = internalMutation({
   args: {
     eventSlug: v.string(),
@@ -64,6 +67,7 @@ export const issue = internalMutation({
   },
 });
 
+/** Delete expired Verification codes and used Altcha challenges in bounded batches, rescheduling until drained. */
 export const sweepExpired = internalMutation({
   args: {},
   handler: async (ctx) => {

@@ -1,3 +1,4 @@
+/** Pointer-driven 3D rotation angles in degrees and specular highlight coordinates in percentages. */
 export type Tilt = {
   rotateX: number;
   rotateY: number;
@@ -5,6 +6,14 @@ export type Tilt = {
   spotY: number;
 };
 
+/**
+ * Compute clamped 3D tilt angles and highlight percentages from a pointer position within a bounding box.
+ *
+ * @param pointer - Viewport pointer coordinates in pixels.
+ * @param rect - Element bounding box in the same viewport coordinate space.
+ * @param limitDeg - Maximum rotation magnitude in degrees along each axis.
+ * @returns Rotation angles clamped to `[-limitDeg, limitDeg]` and highlight coordinates in `[0, 100]`.
+ */
 export function tiltFromPointer(
   pointer: { x: number; y: number },
   rect: { left: number; top: number; width: number; height: number },

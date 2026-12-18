@@ -52,6 +52,7 @@ async function renderRecipient(data: BatchSendData, recipient: Recipient) {
 
 const MAX_RENDER_ROUNDS = 3;
 
+/** Render and enqueue a batch of Campaign emails, retrying up to three rounds when a Participant's email changes mid-flight and always finishing the batch. */
 export const sendBatch = internalAction({
   args: {
     campaignId: v.id("emailCampaigns"),
@@ -132,6 +133,7 @@ type SendTestResult =
   | { status: "sent"; to: string }
   | { status: "suppressed"; reason: EmailSuppressionReason; to: string };
 
+/** Render and send a `[Test]` Campaign email to the requesting member's address after validating permissions, rate limits, and address suppression. */
 export const sendTest = memberAction({
   permission: "campaigns:manage",
   args: {

@@ -19,16 +19,19 @@ import type { NavItem } from "@/components/shell/nav-types";
 import { aiAssistantsAllowed } from "@/shared/mcp";
 import type { Permission } from "@/shared/permissions";
 
+/** Minimal Organisation shape required to evaluate dashboard section visibility rules. */
 export type SectionOrg = {
   readonly allowAiAssistants?: boolean;
 };
 
+/** Sub-page entry under a dashboard section with its relative URL segment, label, and optional permission guard. */
 export type DashboardPage = {
   readonly segment: string;
   readonly label: string;
   readonly permission?: Permission;
 };
 
+/** Navigation and routing metadata for a dashboard section, including permission and visibility rules and optional nested pages. */
 export type DashboardSection = {
   readonly segment: string;
   readonly label: string;
@@ -40,10 +43,16 @@ export type DashboardSection = {
   readonly pages?: readonly DashboardPage[];
 };
 
+/** Base route path for the Organisation dashboard. */
 export const DASHBOARD_PATH = "/dashboard";
+
+/** Route path for the dashboard Events list and parent prefix for Event routes. */
 export const EVENTS_PATH = "/dashboard/events";
+
+/** Base route path for Organisation and personal settings pages. */
 export const SETTINGS_PATH = "/dashboard/settings";
 
+/** Top-level sections in the Organisation dashboard sidebar and route hierarchy. */
 export const ORG_SECTIONS: readonly DashboardSection[] = [
   {
     segment: "",
@@ -69,6 +78,7 @@ export const ORG_SECTIONS: readonly DashboardSection[] = [
   },
 ];
 
+/** Navigation sections and sub-pages under `/dashboard/settings`. */
 export const SETTINGS_SECTIONS: readonly DashboardSection[] = [
   {
     segment: "",
@@ -99,6 +109,7 @@ export const SETTINGS_SECTIONS: readonly DashboardSection[] = [
   { segment: "account", label: "Account", icon: UserIcon },
 ];
 
+/** Event overview section definition requiring `analytics:read` and exact path matching. */
 export const EVENT_OVERVIEW: DashboardSection = {
   segment: "",
   label: "Overview",
@@ -107,6 +118,7 @@ export const EVENT_OVERVIEW: DashboardSection = {
   permission: "analytics:read",
 };
 
+/** Event-scoped navigation sections and settings sub-pages under `/dashboard/events/$event`. */
 export const EVENT_SECTIONS: readonly DashboardSection[] = [
   EVENT_OVERVIEW,
   {
@@ -151,6 +163,7 @@ function joinPath(parentPath: string, segment: string): string {
   return segment === "" ? parentPath : `${parentPath}/${segment}`;
 }
 
+/** Find the matching section for a relative path by exact segment or by leading segment when the section is nested or has sub-pages. */
 export function sectionForPath(
   sections: readonly DashboardSection[],
   path: string,
@@ -164,6 +177,7 @@ export function sectionForPath(
   );
 }
 
+/** Look up the display label for an exact segment in a list of pages, or return `undefined` when absent. */
 export function labelForSegment(
   entries: readonly DashboardPage[],
   segment: string,
@@ -171,6 +185,7 @@ export function labelForSegment(
   return entries.find((entry) => entry.segment === segment)?.label;
 }
 
+/** Resolve the display label for a non-empty relative segment under `/dashboard/settings`, searching top-level sections then nested pages. */
 export function settingsPageLabel(segment: string): string | undefined {
   if (segment === "") return undefined;
 
@@ -183,6 +198,7 @@ export function settingsPageLabel(segment: string): string | undefined {
   );
 }
 
+/** Return whether a section is accessible for `can` and `org`, hiding sections with custom `visible` predicates while `org` is `undefined`. */
 export function isSectionVisible(
   section: DashboardSection,
   can: (permission: Permission) => boolean,
@@ -195,6 +211,7 @@ export function isSectionVisible(
   return org !== undefined && section.visible(org, can);
 }
 
+/** Build visible sidebar navigation items and permitted sub-pages under `parentPath`, returning `[]` until `org` loads when any section defines `visible`. */
 export function visibleNavItems(
   sections: readonly DashboardSection[],
   parentPath: string,
@@ -236,6 +253,7 @@ function visiblePages(
   return items.length > 0 ? items : undefined;
 }
 
+/** Return whether `pathname` belongs to `item`'s child links rather than a more specific sibling navigation item. */
 export function navGroupContainsPath(
   pathname: string,
   item: NavItem,

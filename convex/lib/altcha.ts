@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { randomToken } from "@/shared/random-token";
 
+/** Lifetime in milliseconds before an issued ALTCHA proof-of-work challenge expires. */
 export const ALTCHA_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
 const ALTCHA_ALGORITHM = "PBKDF2/SHA-256";
@@ -35,6 +36,7 @@ const altchaPayloadSchema = z.object({
   }),
 });
 
+/** Derives the HMAC signature and derived-key signature secrets for `altcha-lib` from a root secret. */
 export function altchaSecretsFor(hmacSecret: string) {
   return {
     hmacSignatureSecret: hmacSecret,
@@ -53,6 +55,7 @@ async function altchaSecrets(ctx: MutationCtx) {
   return altchaSecretsFor(hmacSecret);
 }
 
+/** Creates a signed PBKDF2/SHA-256 ALTCHA challenge expiring after `ALTCHA_CHALLENGE_TTL_MS` using the persisted HMAC secret. */
 export async function createAltchaChallenge(ctx: MutationCtx): Promise<Challenge> {
   return await createChallenge({
     algorithm: ALTCHA_ALGORITHM,
@@ -72,6 +75,7 @@ function parseAltchaPayload(payload: string) {
   }
 }
 
+/** Decodes and verifies a base64 ALTCHA solution payload, rejecting expired or replayed nonces and recording used nonces. */
 export async function verifyAltchaPayload(ctx: MutationCtx, payload: string): Promise<void> {
   const parsed = parseAltchaPayload(payload);
 

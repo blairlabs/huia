@@ -7,6 +7,7 @@ type VenueMapProps = {
   ariaLabel: string;
 };
 
+/** Interactive map section centred on `point` with a marker (tinted by `accentColor` when provided) and zoom controls. */
 export function VenueMap({ point, accentColor, ariaLabel }: VenueMapProps) {
   return (
     <section

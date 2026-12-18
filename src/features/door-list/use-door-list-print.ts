@@ -15,6 +15,7 @@ import { doorListPdfFilename } from "@/shared/door-list";
 
 const DOOR_LIST_PAGE_SIZE = 500;
 
+/** Output action for a generated door list: print it or download the PDF. */
 export type DoorListPrintOutput = "print" | "download";
 
 type DoorListPrintTask = { kind: DoorListPrintOutput };
@@ -23,6 +24,7 @@ type DoorListRegistration = FunctionReturnType<
   typeof api.registrations.doorListPage
 >["page"][number];
 
+/** Generate and print or download an Event's door-list PDF from all pages of Participants, using only live Check-in sessions and skipping requests while a run is in progress. */
 export function useDoorListPrint(event: Doc<"events">) {
   const convex = useConvex();
   const timeZone = useOrgTimeZone();

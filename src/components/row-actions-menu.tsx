@@ -10,6 +10,7 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 
+/** Overflow ellipsis dropdown menu rendering a list of `RowAction` items. */
 export function RowActionsMenu({ actions }: { actions: RowAction[] }) {
   return (
     <Menu>

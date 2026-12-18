@@ -116,6 +116,7 @@ const deleteWaitlistEntryTool = defineMcpTool({
   },
 });
 
+/** Returns the Waitlist Entry import, update, and delete MCP tools, gated by manage scope and waitlist:manage. */
 export function buildWaitlistMcpTools(): AnyMcpToolDefinition[] {
   return [importWaitlistTool, updateWaitlistEntryTool, deleteWaitlistEntryTool];
 }

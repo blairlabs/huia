@@ -10,6 +10,7 @@ import { AccessTable } from "@/features/access/access-table";
 import { currentUserQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 
+/** Dashboard route listing signed-in people and whether each is an Admin, a Helper, or has no access. */
 export const Route = createFileRoute("/dashboard/access")({
   codeSplitGroupings: [["component"]],
   loader: {

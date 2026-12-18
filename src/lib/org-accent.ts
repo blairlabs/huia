@@ -12,6 +12,7 @@ function hasDarkSurfaceContrast(color: string): boolean {
   return DARK_SURFACES.every((surface) => contrastRatio(color, surface) >= MIN_CONTROL_CONTRAST);
 }
 
+/** Derives a dark-mode accent hex colour and contrasting foreground (`#000000` or `accentForeground`) meeting minimum control contrast against dark surfaces and label contrast against the accent. */
 export function deriveDarkAccent(accent: string) {
   const { l, c, h } = hexToOklch(accent);
   const progress = Math.min(l / NEAR_BLACK_LIGHTNESS_LIMIT, 1) ** 2;
@@ -60,6 +61,7 @@ function accentVars(color: string, foreground: string): string {
   );
 }
 
+/** Builds light and dark CSS custom property rules (`--primary`, `--ring`, `--sidebar-primary` and foregrounds) for the Organisation's `accentColor`, or `null` when unset. */
 export function orgAccentCss(org: { accentColor?: string | null }): string | null {
   const light = org.accentColor;
 

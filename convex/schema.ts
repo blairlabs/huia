@@ -10,6 +10,7 @@ import { notificationTables } from "@/convex/tables/notifications";
 import { uploadTables } from "@/convex/tables/uploads";
 import { verificationTables } from "@/convex/tables/verification";
 
+/** Convex database schema combining all application table groups. */
 export default defineSchema({
   ...auditLogTables,
   ...identityTables,

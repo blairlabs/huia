@@ -7,8 +7,10 @@ import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
+/** Root combobox container managing open state, selection, and filtering via Base UI. */
 export const Combobox: typeof ComboboxPrimitive.Root = ComboboxPrimitive.Root;
 
+/** Combobox text input with optional leading addon, dropdown trigger (`showTrigger` defaults to `true`), and clear button (`showClear` defaults to `false`). */
 export function ComboboxInput({
   className,
   showTrigger = true,
@@ -84,6 +86,7 @@ export function ComboboxInput({
   );
 }
 
+/** Button that toggles the combobox popup list. */
 export function ComboboxTrigger({
   className,
   children,
@@ -96,6 +99,7 @@ export function ComboboxTrigger({
   );
 }
 
+/** Portaled and positioned combobox popup surface; defaults to `side = "bottom"`, `align = "start"`, and `sideOffset = 4`. */
 export function ComboboxPopup({
   className,
   children,
@@ -144,6 +148,7 @@ export function ComboboxPopup({
   );
 }
 
+/** Selectable combobox option row displaying a selection checkmark indicator beside its content. */
 export function ComboboxItem({
   className,
   children,
@@ -179,6 +184,7 @@ export function ComboboxItem({
   );
 }
 
+/** Horizontal divider between combobox items or groups, hidden when rendered last. */
 export function ComboboxSeparator({
   className,
   ...props
@@ -192,6 +198,7 @@ export function ComboboxSeparator({
   );
 }
 
+/** Container grouping related combobox items with top spacing between adjacent groups. */
 export function ComboboxGroup({
   className,
   ...props
@@ -205,6 +212,7 @@ export function ComboboxGroup({
   );
 }
 
+/** Heading label for a `ComboboxGroup`. */
 export function ComboboxGroupLabel({
   className,
   ...props
@@ -218,6 +226,7 @@ export function ComboboxGroupLabel({
   );
 }
 
+/** Empty-state message container displayed inside the popup when no combobox items match. */
 export function ComboboxEmpty({
   className,
   ...props
@@ -234,6 +243,7 @@ export function ComboboxEmpty({
   );
 }
 
+/** Row of combobox items in a grid listbox; enable `grid` on the root. */
 export function ComboboxRow({
   className,
   ...props
@@ -241,8 +251,10 @@ export function ComboboxRow({
   return <ComboboxPrimitive.Row className={className} data-slot="combobox-row" {...props} />;
 }
 
+/** Displays the currently selected value of the combobox. */
 export const ComboboxValue: typeof ComboboxPrimitive.Value = ComboboxPrimitive.Value;
 
+/** Scrollable list container wrapping combobox items inside a `ScrollArea` with fade and gutter support. */
 export function ComboboxList({
   className,
   ...props
@@ -261,6 +273,7 @@ export function ComboboxList({
   );
 }
 
+/** Button that clears the current combobox input and selection. */
 export function ComboboxClear({
   className,
   ...props
@@ -268,6 +281,7 @@ export function ComboboxClear({
   return <ComboboxPrimitive.Clear className={className} data-slot="combobox-clear" {...props} />;
 }
 
+/** Live status message region inside the combobox popup, collapsed when empty. */
 export function ComboboxStatus({
   className,
   ...props
@@ -284,11 +298,14 @@ export function ComboboxStatus({
   );
 }
 
+/** Declarative collection wrapper for rendering dynamic combobox item lists. */
 export const ComboboxCollection: typeof ComboboxPrimitive.Collection = ComboboxPrimitive.Collection;
 
+/** Helper that normalizes item arrays into Base UI combobox item definitions. */
 export const createComboboxItems: typeof ComboboxPrimitive.createItems =
   ComboboxPrimitive.createItems;
 
+/** Hook providing locale-aware item filtering utilities for combobox inputs. */
 export const useComboboxFilter: typeof ComboboxPrimitive.useFilter = ComboboxPrimitive.useFilter;
 
 export { ComboboxPrimitive };

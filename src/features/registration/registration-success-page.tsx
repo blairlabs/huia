@@ -165,6 +165,7 @@ function PaymentStatusActions({
   );
 }
 
+/** Payment return page that reconciles a Stripe Checkout session into a ticket or status message, clears the saved checkout attempt once payment completes and shows missing-reference when the session id is absent. */
 export function RegistrationSuccessPage({
   event,
   stripeSessionId,

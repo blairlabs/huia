@@ -74,10 +74,12 @@ function getEyeDropperServerSnapshot(): boolean {
   return false;
 }
 
+/** Returns `value` when it matches a valid hex colour, or `fallback` otherwise. */
 export function colorPickerSwatchValue(value: string, fallback: string): string {
   return HEX_COLOR.test(value) ? value : fallback;
 }
 
+/** Props for `ColorPicker`, controlling the hex colour value, callbacks, fallback swatch colour, and accessibility labels. */
 export type ColorPickerProps = {
   id?: string;
   value: string;
@@ -456,6 +458,7 @@ function ColorFormatInputs({
   );
 }
 
+/** Hex colour input paired with a swatch popover containing a 2D saturation/brightness area, hue slider, optional screen eyedropper, and HEX/RGB/HSL inputs. */
 export function ColorPicker({
   id,
   value,

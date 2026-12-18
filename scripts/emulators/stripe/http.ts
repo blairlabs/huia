@@ -4,12 +4,16 @@ import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import { text } from "node:stream/consumers";
 import { isString, parseJson, type JsonValue } from "../../lib/json.ts";
 
+/** Object map of parsed Stripe request query or form parameters keyed by field name. */
 export type Params = { [key: string]: Param };
 
+/** Recursive value type permitted inside parsed Stripe request parameters. */
 export type Param = string | number | boolean | null | Param[] | Params;
 
+/** Stripe API version shape (`"v1"` or `"v2"`) used when formatting error payloads. */
 export type ApiMode = "v1" | "v2";
 
+/** Normalised HTTP request passed to Stripe emulator route handlers. */
 export type EmulatorRequest = {
   method: string;
   path: string;
@@ -19,31 +23,41 @@ export type EmulatorRequest = {
   origin: string;
 };
 
+/** Discriminated union representing a JSON, HTML, or HTTP redirect response from an emulator handler. */
 export type Reply =
   | { kind: "json"; status: number; body: JsonValue; headers?: Record<string, string> }
   | { kind: "html"; status: number; body: string }
   | { kind: "redirect"; location: string };
 
+/** Route definition pairing an HTTP method and path `RegExp` with a handler receiving regex capture groups. */
 export type Route = {
   method: "GET" | "POST";
   pattern: RegExp;
   handler(req: EmulatorRequest, params: string[]): Reply | Promise<Reply>;
 };
 
+/** Builds a JSON `Reply` with the given body and HTTP status (defaults to `200`). */
 export const json = (body: JsonValue, status = 200): Reply => ({ kind: "json", status, body });
+
+/** Builds an HTML `Reply` with the given markup and HTTP status (defaults to `200`). */
 export const html = (body: string, status = 200): Reply => ({ kind: "html", status, body });
+
+/** Builds an HTTP redirect `Reply` targeting `location`. */
 export const redirect = (location: string): Reply => ({ kind: "redirect", location });
 
+/** Generates a Stripe-style identifier formatted as `${prefix}_` followed by up to `length` alphanumeric characters (defaults to `24`). */
 export function randomId(prefix: string, length = 24): string {
   return `${prefix}_${randomBytes(length).toString("base64url").replaceAll(/[-_]/g, "").slice(0, length)}`;
 }
 
+/** Returns the current Unix epoch time floored to whole seconds. */
 export const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 type ErrorDetails = { type?: string; code?: string; message: string; param?: string };
 
 type StripeErrorBody = { type: string; code?: string; param?: string; message: string };
 
+/** Builds a Stripe-formatted JSON error `Reply` for `"v1"` or `"v2"` API responses, defaulting `type` to `"invalid_request_error"`. */
 export function stripeError(mode: ApiMode, status: number, details: ErrorDetails): Reply {
   const type = details.type ?? "invalid_request_error";
 
@@ -109,6 +123,7 @@ function parseBracketed(search: URLSearchParams): Params {
   return isParams(parsed) ? parsed : root;
 }
 
+/** Parses an incoming Node HTTP request's URL query and JSON or form-encoded body into an `EmulatorRequest`. */
 export async function parseRequest(req: IncomingMessage, origin: string): Promise<EmulatorRequest> {
   const url = new URL(req.url ?? "/", origin);
   const raw = await text(req);
@@ -136,6 +151,7 @@ export async function parseRequest(req: IncomingMessage, origin: string): Promis
   };
 }
 
+/** Reads a case-insensitive header from `req`, taking the first element only when Node exposes an array (repeated headers are usually joined), or `undefined` when absent. */
 export function header(req: EmulatorRequest, name: string): string | undefined {
   const value = req.headers[name.toLowerCase()];
 
@@ -146,6 +162,7 @@ function isParams(value: Param | undefined): value is Params {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Traverses `params` along `path` and returns the leaf value if it is a string, otherwise `undefined`. */
 export function str(params: Params | undefined, ...path: string[]): string | undefined {
   let node: Param | undefined = params;
 
@@ -154,12 +171,14 @@ export function str(params: Params | undefined, ...path: string[]): string | und
   return isString(node) ? node : undefined;
 }
 
+/** Coerces a parameter value into an array, returning `[]` for `undefined` or wrapping a single scalar/object in a one-element array. */
 export function list(value: Param | undefined): Param[] {
   if (value === undefined) return [];
 
   return Array.isArray(value) ? value : [value];
 }
 
+/** Returns `value` as a `Params` record when it is a plain parameter object, or an empty object otherwise. */
 export function obj(value: Param | undefined): Params {
   return isParams(value) ? value : {};
 }

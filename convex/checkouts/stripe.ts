@@ -19,6 +19,11 @@ function emulatorHost(): Pick<StripeConfig, "host" | "port" | "protocol"> {
   };
 }
 
+/**
+ * Instantiates a configured Stripe client using `STRIPE_SECRET_KEY`, routing requests to
+ * `STRIPE_API_BASE_URL` in local deployments and throwing `ConvexError` if the secret key is
+ * missing.
+ */
 export function getStripe(): Stripe {
   const key = env.STRIPE_SECRET_KEY;
 

@@ -9,6 +9,7 @@ import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
 
+/** Dashboard route displaying an Event's searchable Checkouts and payment statuses. */
 export const Route = createFileRoute("/dashboard/events/$event/payments")({
   codeSplitGroupings: [["component"]],
   validateSearch: paymentsSearchSchema,

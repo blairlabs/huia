@@ -5,26 +5,32 @@ type SyncableForm<T> = {
   state: { isDefaultValue: boolean };
 };
 
+/** Whether a form still matches its loaded values, has unsaved user edits, or switched to a different record. */
 export type FormSyncState = "pristine" | "dirty" | "entity-changed";
 
+/** Classifies a form's sync state, treating a switched record as taking precedence over local edits. */
 export function formSyncState(isDefaultValue: boolean, entityChanged: boolean): FormSyncState {
   if (entityChanged) return "entity-changed";
 
   return isDefaultValue ? "pristine" : "dirty";
 }
 
+/** Reports whether incoming server state should reset the form: always after a record switch, otherwise only when it has no unsaved edits. */
 export function shouldResetForm(state: FormSyncState) {
   return state !== "dirty";
 }
 
+/** Reports whether the form currently differs from its default baseline values. */
 export function hasUnsavedChanges(state: { isDefaultValue: boolean }) {
   return formSyncState(state.isDefaultValue, false) === "dirty";
 }
 
+/** Checks whether a submit action may proceed given whether unsaved edits are required. */
 export function meetsDirtyRequirement(state: { isDefaultValue: boolean }, requireDirty: boolean) {
   return !requireDirty || hasUnsavedChanges(state);
 }
 
+/** Resets the form to `next` (defaulting to `submitted`) only if the user has not edited values since submission. */
 export function resetIfUnedited<T>(
   form: { state: { values: T }; reset: (values: T) => void },
   submitted: T,
@@ -33,6 +39,7 @@ export function resetIfUnedited<T>(
   if (form.state.values === submitted) form.reset(next);
 }
 
+/** Keeps a TanStack Form synchronised with a live-query entity, resetting on record switches (discarding any edits) or unedited updates, and keeping dirty edits on the same record. */
 export function useSyncedForm<T>(
   form: SyncableForm<T>,
   signature: string | number | undefined,

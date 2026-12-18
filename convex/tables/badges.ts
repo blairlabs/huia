@@ -4,6 +4,7 @@ import { zodToConvex } from "convex-helpers/server/zod4";
 import { badgeAccentColorSourceSchema, badgeLineSchema } from "@/shared/badge-config";
 import { badgeDimensionsSchema, paperSizeSchema } from "@/shared/badge-geometry";
 
+/** Table definition for per-Event Badge Templates, including sheet layout, badge dimensions, text lines, accent styling, and Sponsor logos. */
 export const badgeTables = {
   badgeTemplates: defineTable({
     eventId: v.id("events"),

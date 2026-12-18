@@ -5,13 +5,16 @@ import { useRender } from "@base-ui/react/use-render";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Visual layout style for a `Table`: standard bordered rows or rounded card-styled rows. */
 export type TableVariant = "default" | "card";
 
+/** Props for `Table`, extending native table attributes with a `variant` style and custom container `render` hook. */
 export type TableProps = React.ComponentProps<"table"> & {
   variant?: TableVariant;
   render?: useRender.ComponentProps<"div">["render"];
 };
 
+/** Scrollable table container and `<table>` root supporting `default` and `card` variants (defaults to `"default"`). */
 export function Table({
   className,
   variant = "default",
@@ -41,6 +44,7 @@ export function Table({
   });
 }
 
+/** Table header (`<thead>`) that adds bottom borders to its header rows. */
 export function TableHeader({
   className,
   ...props
@@ -48,6 +52,7 @@ export function TableHeader({
   return <thead className={cn("[&_tr]:border-b", className)} data-slot="table-header" {...props} />;
 }
 
+/** Table body (`<tbody>`) styled for row dividers, hover/selection states, and `card` variant cell borders. */
 export function TableBody({
   className,
   ...props
@@ -64,6 +69,7 @@ export function TableBody({
   );
 }
 
+/** Table footer (`<tfoot>`) with a top border and subtle surface contrast in the `default` variant. */
 export function TableFooter({
   className,
   ...props
@@ -80,6 +86,7 @@ export function TableFooter({
   );
 }
 
+/** Table row (`<tr>`) supporting hover and `data-state="selected"` highlight styling. */
 export function TableRow({ className, ...props }: React.ComponentProps<"tr">): React.ReactElement {
   return (
     <tr
@@ -93,6 +100,7 @@ export function TableRow({ className, ...props }: React.ComponentProps<"tr">): R
   );
 }
 
+/** Table header cell (`<th>`) with muted column-heading typography and compact checkbox sizing. */
 export function TableHead({ className, ...props }: React.ComponentProps<"th">): React.ReactElement {
   return (
     <th
@@ -106,6 +114,7 @@ export function TableHead({ className, ...props }: React.ComponentProps<"th">): 
   );
 }
 
+/** Table data cell (`<td>`) with standard cell padding, `card` edge alignment, and compact checkbox sizing. */
 export function TableCell({ className, ...props }: React.ComponentProps<"td">): React.ReactElement {
   return (
     <td
@@ -119,6 +128,7 @@ export function TableCell({ className, ...props }: React.ComponentProps<"td">): 
   );
 }
 
+/** Muted table caption (`<caption>`) placed below the table with spacing adjusted for `card` tables. */
 export function TableCaption({
   className,
   ...props

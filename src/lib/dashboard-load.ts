@@ -9,16 +9,19 @@ import type { CurrentAccess } from "@/shared/permissions";
 const accessQuery = convexQuery(api.memberships.current);
 const LOAD_TIMEOUT_MS = 8000;
 
+/** Loader inputs passed to {@link loadDashboardRoute}, including the router context, target pathname, and route abort controller. */
 export type DashboardLoadArgs = {
   context: RouterContext;
   location: { pathname: string };
   abortController: AbortController;
 };
 
+/** Executes a TanStack Query inside a dashboard route load while recording its query key for timeout cancellation and session cleanup. */
 export type DashboardQueryFn = <TData, TKey extends QueryKey>(
   options: QueryExecuteOptions<TData, Error, TData, TData, TKey>,
 ) => Promise<TData>;
 
+/** Starts a dashboard load session on `context` and returns a cleanup callback that aborts in-flight loads and removes cached queries loaded during that session. */
 export function startDashboardLoads(context: RouterContext) {
   const session = new AbortController();
   const loadedFunctions = new Set<unknown>();
@@ -39,6 +42,7 @@ export function startDashboardLoads(context: RouterContext) {
   };
 }
 
+/** Preloads queries for an active Membership's dashboard route, returning early without a `startDashboardLoads` session or if redirected or aborted, and failing after cancelling inactive queries if the 8-second deadline expires. */
 export async function loadDashboardRoute(
   { context, location, abortController }: DashboardLoadArgs,
   run: (tools: {

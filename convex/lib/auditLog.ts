@@ -118,6 +118,7 @@ const auditFields = {
 
 type AuditTable = keyof typeof auditFields;
 
+/** Audit configuration for a member mutation naming the audited table(s) and either a fixed action label or active-state labels. */
 export type MemberAudit = { table: AuditTable | AuditTable[] } & (
   | { action: string; byActive?: never }
   | { action?: never; byActive: { true: string; false: string } }
@@ -359,6 +360,7 @@ function auditDocumentFields(doc: Record<string, Value | undefined> | null) {
   return new Map(Object.entries(doc ?? {}));
 }
 
+/** Convex validator for the denormalised actor snapshot stored on audit log entries. */
 export const auditActorValidator = v.object({
   orgId: v.id("organizations"),
   actorId: v.id("users"),
@@ -368,6 +370,7 @@ export const auditActorValidator = v.object({
   via: v.optional(auditViaValidator),
 });
 
+/** Builds an audit actor snapshot from a member context, falling back to the user's email when `name` is blank. */
 export function auditActor(member: Pick<MemberActionContext, "org" | "user" | "role" | "via">) {
   return {
     orgId: member.org._id,
@@ -396,8 +399,10 @@ async function rememberAuditFilter(
   if (!existing) await ctx.db.insert("auditLogFilterValues", { orgId, kind, value, label });
 }
 
+/** Maximum age in milliseconds during which a multi-batch audit operation remains open. */
 export const AUDIT_OPERATION_LIFETIME_MS = 24 * 60 * 60_000;
 
+/** Opens a multi-batch audit operation bound to an actor and expected batch count so chunked mutations share one audit entry. */
 export async function openAuditOperation(
   ctx: MutationCtx,
   actor: Pick<Infer<typeof auditActorValidator>, "orgId" | "actorId" | "actorRole">,
@@ -411,6 +416,7 @@ export async function openAuditOperation(
   });
 }
 
+/** Loads an audit operation and verifies it matches the Organisation, actor, and role and has not expired. */
 export async function requireOpenAuditOperation(
   ctx: QueryCtx,
   operationId: Id<"auditLogOperations">,
@@ -430,6 +436,7 @@ export async function requireOpenAuditOperation(
   return operation;
 }
 
+/** Decrements `remainingBatches` on an open audit operation, deleting the operation once the final batch finishes. */
 export async function completeAuditBatch(
   ctx: MutationCtx,
   operationId: Id<"auditLogOperations"> | undefined,
@@ -448,6 +455,7 @@ export async function completeAuditBatch(
   await ctx.db.patch("auditLogOperations", operationId, { remainingBatches: remainingBatches - 1 });
 }
 
+/** Appends an audit log entry (or extends an open multi-batch operation's entry), updates filter facets and record links, and paginates targets when batched or over 20. */
 export async function appendAuditEntry(
   ctx: MutationCtx,
   actor: Infer<typeof auditActorValidator>,
@@ -539,6 +547,7 @@ export async function appendAuditEntry(
   ]);
 }
 
+/** Checks whether a search term normalises to a valid Convex document ID for an auditable table or `checkoutSessions`. */
 export function isAuditRecordId(ctx: QueryCtx, term: string) {
   return [
     ctx.db.normalizeId("organizations", term),
@@ -565,6 +574,7 @@ const auditFallbackLabels: Partial<Record<AuditTable, string>> = {
   users: "Profile",
 };
 
+/** Wraps `ctx.db` with triggers for the configured audited tables and returns a `commit` callback that logs the diffed field changes. */
 export function captureMemberAudit(
   ctx: MutationCtx,
   member: MemberActionContext,

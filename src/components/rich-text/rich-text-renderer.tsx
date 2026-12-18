@@ -9,6 +9,7 @@ import { safePublicLinkHref } from "@/shared/rich-text-links";
 
 type RichTextNode = NonNullable<RichTextContent["content"]>[number];
 
+/** Read-only React renderer for `RichTextContent` documents that sanitises link `href`s via `safePublicLinkHref` and returns `null` when `content` is `undefined`. */
 export function RichTextRenderer({ content }: { content?: RichTextContent }) {
   if (!content) return null;
 

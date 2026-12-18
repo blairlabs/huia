@@ -4,6 +4,7 @@ import { api } from "@/convex/_generated/api";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 
+/** Confirms and permanently deletes one Discount Code, showing a success toast on completion. */
 export function DeleteDiscountCodeDialog({
   code,
   open,

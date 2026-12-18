@@ -1,6 +1,10 @@
 import { ConvexError } from "convex/values";
 import type { TransitionResult } from "@/shared/state-machine";
 
+/**
+ * Commits a `TransitionResult` by rejecting on `"rejected"`, returning early on `"ignored"`,
+ * and otherwise persisting non-empty `fields` with `write` before running `effects` in order.
+ */
 export async function commitTransition<
   TState,
   TFields extends object,

@@ -5,6 +5,7 @@ import { orgPageQuery, publicEventsQuery } from "@/features/organization/queries
 import { organizationPageHead } from "@/features/organization/organization-seo";
 import { env } from "@/lib/env";
 
+/** Organisation page route at `/` preloading branding, upcoming public Events, and SEO head metadata. */
 export const Route = createFileRoute("/_public/")({
   staticData: { cover: "organisation" },
   loader: async ({ context }) => {

@@ -1,10 +1,12 @@
 import { v, type Infer } from "convex/values";
 
+/** Convex validator for a reserved confirmation resend (`resendId` and 1-based `resendNumber`). */
 export const confirmationResendReservationValidator = v.object({
   resendId: v.id("confirmationResends"),
   resendNumber: v.number(),
 });
 
+/** Reserved confirmation resend slot identifying a specific resend attempt. */
 export type ConfirmationResendReservation = Infer<typeof confirmationResendReservationValidator>;
 
 const notificationSeedValidator = v.object({
@@ -19,11 +21,13 @@ const notificationTestSeedValidator = v.object({
   testId: v.string(),
 });
 
+/** Convex validator for live and test Notification email seeds used to derive idempotency keys. */
 export const notificationDeliverySeedValidator = v.union(
   notificationSeedValidator,
   notificationTestSeedValidator,
 );
 
+/** Seed for a live Notification delivery or Notification test email. */
 export type NotificationDeliverySeed = Infer<typeof notificationDeliverySeedValidator>;
 
 const notificationVerificationSeedValidator = v.object({
@@ -67,13 +71,16 @@ const emailSendSeedValidator = v.union(
   notificationVerificationSeedValidator,
 );
 
+/** Discriminated union of all outbound email contexts used to derive idempotency keys. */
 export type EmailSendSeed = Infer<typeof emailSendSeedValidator>;
 
+/** Subset of `EmailSendSeed` for Notification deliveries, test emails, and email address Verification codes. */
 export type NotificationEmailSeed = Extract<
   EmailSendSeed,
   { purpose: "notification" | "notification-test" | "notification-verification" }
 >;
 
+/** Builds a deterministic idempotency key from `seed` so email retries do not produce duplicate sends. */
 export function emailIdempotencyKey(seed: EmailSendSeed): string {
   switch (seed.purpose) {
     case "checkout-refund":

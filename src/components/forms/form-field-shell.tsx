@@ -4,6 +4,7 @@ import { FieldErrors } from "@/components/forms/field-errors";
 
 type FieldErrorValue = React.ComponentProps<typeof FieldErrors>["errors"][number];
 
+/** Common label, description, required indicator, and ID props shared by form field components. */
 export type BaseFieldProps = {
   label: React.ReactNode;
   description?: React.ReactNode;
@@ -11,6 +12,7 @@ export type BaseFieldProps = {
   id?: string;
 };
 
+/** Layout wrapper rendering a `Field` with a label (or custom `inlineLabel`), control `children`, optional `description`, and validation `errors` when `isInvalid` is true. */
 export function FieldShell({
   label,
   description,

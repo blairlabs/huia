@@ -10,18 +10,23 @@ import {
   selectOptionsMissing,
 } from "@/shared/participant-fields";
 
+/** Editable Participant Field select option with a stable client ID and raw label text. */
 export type ParticipantFieldOptionDraft = { id: string; text: string };
 
+/** Creates a blank option draft with a fresh random ID, or seeds its text. */
 export function participantFieldOptionDraft(text = ""): ParticipantFieldOptionDraft {
   return { id: crypto.randomUUID(), text };
 }
 
+/** Input values for the Participant Field form before schema validation and transform. */
 export type ParticipantFieldFormValues = z.input<typeof participantFieldFormSchema>;
 
+/** Starting values for a new Participant Field: short text, optional, answered by Participants, with no options. */
 export function emptyParticipantFieldForm(): ParticipantFieldFormValues {
   return { label: "", type: "text", required: false, filledBy: "participant", options: [] };
 }
 
+/** Maps a stored Participant Field to editable form values, keeping only active select options and defaulting `filledBy` to Participants. */
 export function participantFieldFormValues(field: {
   label: string;
   type: ParticipantFieldType;
@@ -49,6 +54,7 @@ function parseOptions(options: ParticipantFieldOptionDraft[]) {
 
 const optionDraftSchema = z.object({ id: z.string(), text: z.string() });
 
+/** Validates Participant Field form values and transforms them into mutation input: select fields trim option labels, drop blank entries, and require at least one remaining option, while non-select fields drop options. */
 export const participantFieldFormSchema = z
   .object({
     label: participantFieldLabelSchema,

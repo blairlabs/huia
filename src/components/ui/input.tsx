@@ -4,6 +4,7 @@ import { Input as InputPrimitive } from "@base-ui/react/input";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
+/** Props for `Input`, adding `size` (`"sm" | "default" | "lg"`), `unstyled`, and `nativeInput` while omitting native `size` and narrowing `style` to `React.CSSProperties`. */
 export type InputProps = Omit<
   InputPrimitive.Props & React.RefAttributes<HTMLInputElement>,
   "size" | "style"
@@ -14,6 +15,7 @@ export type InputProps = Omit<
   nativeInput?: boolean;
 };
 
+/** Styled text input wrapper supporting `size` (defaults to `"default"`), `unstyled` mode for `InputGroup`, and `nativeInput` to bypass Base UI's input primitive. */
 export function Input({
   className,
   size = "default",

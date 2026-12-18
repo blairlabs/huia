@@ -4,6 +4,7 @@ import { OTPField as OTPFieldPrimitive } from "@base-ui/react/otp-field";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Segmented character-by-character input container supporting `"default"` and `"lg"` slot sizes. */
 export function OTPField({
   className,
   size = "default",
@@ -24,6 +25,7 @@ export function OTPField({
   );
 }
 
+/** Single-character input slot inside `OTPField` with spellcheck disabled. */
 export function OTPFieldInput({
   className,
   ...props

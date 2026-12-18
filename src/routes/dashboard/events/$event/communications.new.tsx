@@ -15,6 +15,7 @@ import { asId } from "@/lib/ids";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
+/** Admin-only dashboard route for composing and sending or scheduling a new Campaign for a non-Draft Event. */
 export const Route = createFileRoute("/dashboard/events/$event/communications/new")({
   codeSplitGroupings: [["component"]],
   loader: {

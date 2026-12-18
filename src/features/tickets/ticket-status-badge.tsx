@@ -4,6 +4,10 @@ import { TICKET_RESTRICTION_LABELS } from "@/features/tickets/ticket-restriction
 
 type TicketRestrictionKind = Pick<NonNullable<Doc<"tickets">["restriction"]>, "kind">;
 
+/**
+ * Shows an Active badge when there is no Ticket restriction, otherwise the Suspended or Void badge
+ * for the restriction kind.
+ */
 export function TicketStatusBadge({
   restriction,
 }: {

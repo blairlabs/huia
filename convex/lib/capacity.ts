@@ -4,10 +4,15 @@ import type { MutationCtx } from "@/convex/_generated/server";
 import { freeSeats } from "@/shared/seats";
 import { applyCheckoutEventById } from "@/convex/checkouts/transitions";
 
+/** Maximum concurrent pending Checkouts for one email address on an Event that allows multiple Registrations per email. */
 export const MAX_PENDING_CHECKOUTS_PER_EMAIL = 5;
 
 const LAPSED_HOLD_RECLAIM_LIMIT = 20;
 
+/**
+ * Expires up to 20 overdue pending Checkouts for `eventId` to release their Seat holds,
+ * then returns the refreshed Event document or `null` if deleted.
+ */
 export async function reclaimLapsedHolds(
   ctx: MutationCtx,
   eventId: Id<"events">,
@@ -28,6 +33,10 @@ export async function reclaimLapsedHolds(
   return await ctx.db.get("events", eventId);
 }
 
+/**
+ * Checks whether `seats` (default `1`) can fit in the Event's Capacity, reclaiming lapsed Seat holds if needed.
+ * Returns the Event document when they fit (always for unlimited Capacity), or `null` when they do not or the Event is missing.
+ */
 export async function reserveSeats(
   ctx: MutationCtx,
   event: Doc<"events">,
@@ -47,6 +56,7 @@ export async function reserveSeats(
   return freeSeats(fresh) + releasedHolds >= seats ? fresh : null;
 }
 
+/** Ensures `seats` (default `1`) are available after reclaiming lapsed holds, rejecting if they do not fit or the Event is missing. */
 export async function assertSeatsAvailable(
   ctx: MutationCtx,
   event: Doc<"events">,

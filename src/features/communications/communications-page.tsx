@@ -24,6 +24,10 @@ import { useOrg } from "@/lib/use-org";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { NoEmailsEmptyState } from "@/features/communications/no-emails-empty-state";
 
+/**
+ * Event Communications page listing recent Campaigns, with a composer link for Admins and an empty
+ * state when the Event has no emails.
+ */
 export function CommunicationsPage() {
   const { eventId } = useEvent();
   const { isAdmin } = useOrg();

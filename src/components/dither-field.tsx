@@ -24,6 +24,7 @@ function resolveRgb(color: string): readonly [number, number, number] {
   return [r, g, b];
 }
 
+/** Animated 8x8 Bayer-dithered `<canvas>` background tinted by the element's computed CSS `color`, reacting to resize, theme class changes, and viewport visibility, and staying still if `prefers-reduced-motion` is set at mount. */
 export function DitherField({
   className,
   style,

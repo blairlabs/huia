@@ -316,6 +316,9 @@ const undoCheckInTool = defineMcpTool({
   },
 });
 
+/**
+ * Build the MCP tools for creating, renaming, reordering, activating and deleting an Event's Check-in sessions.
+ */
 export function buildCheckInSessionMcpTools(): AnyMcpToolDefinition[] {
   return [
     createCheckInSessionTool,
@@ -326,6 +329,9 @@ export function buildCheckInSessionMcpTools(): AnyMcpToolDefinition[] {
   ];
 }
 
+/**
+ * Build the MCP tools for searching the door list, performing Check-in and undoing a Check-in.
+ */
 export function buildCheckInMcpTools(): AnyMcpToolDefinition[] {
   return [searchDoorListTool, checkInTool, undoCheckInTool];
 }

@@ -26,6 +26,10 @@ import {
 import type { PublicEventAvailability } from "@/features/public-event/public-event";
 import { PublicEventBanner } from "@/features/public-event/public-event-banner";
 
+/**
+ * Renders the Public Event page at `/events/$event`; `startRegistering` seeds the registration
+ * form's initial open state, and the form is shown when availability permits registration.
+ */
 export function PublicEventPage({
   event,
   startRegistering = false,
@@ -47,6 +51,7 @@ export function PublicEventPage({
   );
 }
 
+/** Renders a Draft Event's preview page, keeping its Registration disabled. */
 export function PublicEventPreviewPage({ event, token }: { event: string; token: string }) {
   const view = usePreviewEvent(event, token);
 

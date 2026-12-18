@@ -62,6 +62,7 @@ function ConnectedAppRow({ app, timeZone }: { app: ConnectedApp; timeZone: strin
   );
 }
 
+/** Lists the signed-in user's connected AI assistants with a revoke confirmation for each, using the given time zone for grant dates. */
 export function ConnectedAppsSection({ timeZone }: { timeZone: string }) {
   const { data: apps } = useQuery(convexQuery(api.oauthGrants.listMine, {}));
 

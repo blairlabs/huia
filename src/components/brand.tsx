@@ -3,6 +3,7 @@ import { CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ComponentProps } from "react";
 
+/** Huia brand icon and wordmark rendered as a router link, defaulting `to` to `"/"`. */
 export function Brand({
   className,
   to = "/",

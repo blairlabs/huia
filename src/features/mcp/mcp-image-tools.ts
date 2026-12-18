@@ -233,6 +233,7 @@ const removeOrganizationLogoTool = defineMcpTool({
   },
 });
 
+/** Returns the six image MCP tools to set or remove the Event image and Organisation icon and logo, gated by manage scope and events:manage or org:manage. */
 export function buildImageMcpTools(): AnyMcpToolDefinition[] {
   return [
     setEventImageTool,

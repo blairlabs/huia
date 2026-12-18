@@ -4,17 +4,22 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Factory for imperative handles controlling an `AlertDialog` outside its trigger. */
 export const AlertDialogCreateHandle: typeof AlertDialogPrimitive.createHandle =
   AlertDialogPrimitive.createHandle;
 
+/** Root alert dialog component wrapping `@base-ui/react/alert-dialog` `Root`. */
 export const AlertDialog: typeof AlertDialogPrimitive.Root = AlertDialogPrimitive.Root;
 
+/** Portal wrapper that renders alert dialog content outside the local DOM hierarchy. */
 export const AlertDialogPortal: typeof AlertDialogPrimitive.Portal = AlertDialogPrimitive.Portal;
 
+/** Interactive trigger element that opens an `AlertDialog`. */
 export function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props): React.ReactElement {
   return <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />;
 }
 
+/** Blurred translucent overlay rendered behind an open `AlertDialogPopup`. */
 export function AlertDialogBackdrop({
   className,
   ...props
@@ -31,6 +36,7 @@ export function AlertDialogBackdrop({
   );
 }
 
+/** Fixed viewport grid positioning `AlertDialogPopup` on screen. */
 export function AlertDialogViewport({
   className,
   ...props
@@ -47,6 +53,7 @@ export function AlertDialogViewport({
   );
 }
 
+/** Alert dialog surface rendered inside a portal with backdrop and viewport; pins to the bottom edge on small screens by default (`bottomStickOnMobile`). */
 export function AlertDialogPopup({
   className,
   bottomStickOnMobile = true,
@@ -77,6 +84,7 @@ export function AlertDialogPopup({
   );
 }
 
+/** Top layout container for an alert dialog's title and description. */
 export function AlertDialogHeader({
   className,
   ...props
@@ -90,6 +98,7 @@ export function AlertDialogHeader({
   );
 }
 
+/** Action button row at the bottom of an alert dialog, using a bordered muted bar by default or unstyled padding when `variant="bare"`. */
 export function AlertDialogFooter({
   className,
   variant = "default",
@@ -111,6 +120,7 @@ export function AlertDialogFooter({
   );
 }
 
+/** Accessible heading element for an `AlertDialog`. */
 export function AlertDialogTitle({
   className,
   ...props
@@ -124,6 +134,7 @@ export function AlertDialogTitle({
   );
 }
 
+/** Secondary descriptive copy explaining the impact of an `AlertDialog`. */
 export function AlertDialogDescription({
   className,
   ...props
@@ -137,6 +148,7 @@ export function AlertDialogDescription({
   );
 }
 
+/** Button or element that dismisses the enclosing `AlertDialog`. */
 export function AlertDialogClose(props: AlertDialogPrimitive.Close.Props): React.ReactElement {
   return <AlertDialogPrimitive.Close data-slot="alert-dialog-close" {...props} />;
 }

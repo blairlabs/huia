@@ -5,14 +5,17 @@ import type { RichTextContent } from "@/convex/lib/richText";
 
 export type { RichTextContent };
 
+/** Empty Tiptap/ProseMirror document containing a single empty paragraph node. */
 export const EMPTY_RICH_TEXT_CONTENT: RichTextContent = {
   type: "doc",
   content: [{ type: "paragraph" }],
 };
 
+/** Shared Tailwind typography classes for rendered rich-text headings, paragraphs, lists, and links. */
 export const richTextContentClass =
   "[&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:first:mt-0 [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3]:text-base [&_h3]:font-semibold [&_h3]:first:mt-0 [&_p]:mb-2 [&_p]:last:mb-0 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_li_p]:my-0 [&_a]:underline [&_a]:underline-offset-2";
 
+/** Zod schema accepting Tiptap `JSONContent | undefined` and casting it to `RichTextContent | undefined` for server-side validation. */
 export const richTextFieldSchema = z.custom<JSONContent | undefined>().transform((content) => {
   // SAFETY: Tiptap's JSON is structurally the same as the validator shape; the server validates the full shape.
   // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Tiptap's JSON is structurally the same; the server validates the full shape.
@@ -152,6 +155,7 @@ function hasOnlySupportedHeadings(doc: ProseMirrorNode): boolean {
   return valid;
 }
 
+/** Normalise arbitrary Tiptap `JSONContent` to Huia's supported blocks (paragraphs, h2/h3 headings, bullet/ordered lists) and marks (`bold`, `italic`, `link`), falling back to a single empty paragraph. */
 export function normalizeRichTextForEditor(content: JSONContent): JSONContent {
   const blocks = normalizeBlockNodes(content.content);
 
@@ -161,6 +165,7 @@ export function normalizeRichTextForEditor(content: JSONContent): JSONContent {
   };
 }
 
+/** Check that `content` uses only `schema`'s node and mark types (content rules are not checked) and supported heading levels (h2/h3), returning `content` as-is when valid or normalising it with `normalizeRichTextForEditor` otherwise; returns `undefined` when `content` is `undefined`. */
 export function prepareEditorContent(
   schema: Schema,
   content: JSONContent | undefined,

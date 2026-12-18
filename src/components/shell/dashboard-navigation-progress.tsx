@@ -2,6 +2,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { Spinner } from "@/components/ui/spinner";
 import { pendingDashboardNavigation } from "@/components/shell/use-dashboard-pathname";
 
+/** Delayed loading indicator shown in the dashboard header while an in-dashboard route transition is pending. */
 export function DashboardNavigationProgress() {
   const target = useRouterState({
     select: (state) => (pendingDashboardNavigation(state) ? state.location.pathname : undefined),

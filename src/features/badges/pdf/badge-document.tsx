@@ -9,6 +9,9 @@ import type { BadgeBranding, BadgeConfig, BadgeParticipant } from "@/features/ba
 
 registerBadgeFonts();
 
+/**
+ * Render the printable PDF document of badge sheets with cut guides.
+ */
 export function BadgeSheetDocument({
   participants,
   branding,

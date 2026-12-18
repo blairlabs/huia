@@ -66,6 +66,7 @@ async function waitForHttps(appUrl: string): Promise<void> {
   throw new Error(`${appUrl} did not answer over HTTPS within five minutes. See: huia logs`);
 }
 
+/** Configures and starts the `huia` and site-proxy containers, then waits up to five minutes for `/health` to respond over HTTPS. */
 export async function startStep(): Promise<void> {
   const appUrl = requireSetting("HUIA_APP_URL");
   const mode = siteMode();

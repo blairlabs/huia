@@ -19,6 +19,9 @@ function registerFontFamily(family: string, weights: BadgeFontSources) {
   Font.register({ family, fonts: registeredFontSources(weights) });
 }
 
+/**
+ * Registers all badge PDF fonts and disables hyphenation once per runtime; later calls do nothing.
+ */
 export function registerBadgeFonts() {
   if (registered) return;
   registered = true;

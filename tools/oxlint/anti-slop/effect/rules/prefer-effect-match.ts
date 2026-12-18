@@ -2,6 +2,7 @@ import { defineRule, type ESTree } from "vite-plus/lint/plugins";
 
 const equalityOperators = new Set(["==", "===", "!=", "!=="]);
 
+/** Oxlint rule preferring `Match` from Effect over chained literal ternaries on the same expression. */
 export const preferEffectMatchRule = defineRule({
 	meta: {
 		type: "problem",

@@ -51,6 +51,7 @@ async function storeAndCommitImage(
   }
 }
 
+/** Upload an Event image from a URL or raw bytes and replace the Event's stored image, deleting the uploaded blob if committing fails. */
 export const setEventImage = memberAction({
   permission: "events:manage",
   args: { eventId: v.id("events"), source: imageSourceValidator },
@@ -71,6 +72,7 @@ export const setEventImage = memberAction({
   },
 });
 
+/** Upload an Organisation icon from a URL or raw bytes and update Branding, deleting the uploaded blob if committing fails. */
 export const setOrganizationIcon = memberAction({
   permission: "org:manage",
   args: { source: imageSourceValidator },
@@ -92,6 +94,7 @@ export const setOrganizationIcon = memberAction({
   },
 });
 
+/** Upload an Organisation logo from a URL or raw bytes and update Branding, deleting the uploaded blob if committing fails. */
 export const setOrganizationLogo = memberAction({
   permission: "org:manage",
   args: { source: imageSourceValidator },

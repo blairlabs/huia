@@ -4,6 +4,7 @@ import { Meter as MeterPrimitive } from "@base-ui/react/meter";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Root meter display for a bounded measurement, rendering a default track and indicator when `children` is omitted. */
 export function Meter({
   className,
   children,
@@ -22,6 +23,7 @@ export function Meter({
   );
 }
 
+/** Accessible text label associated with the enclosing `Meter`. */
 export function MeterLabel({
   className,
   ...props
@@ -35,6 +37,7 @@ export function MeterLabel({
   );
 }
 
+/** Background track bar for `MeterIndicator`, supporting `"default"`, `"sm"`, and `"xs"` heights. */
 export function MeterTrack({
   className,
   size = "default",
@@ -55,6 +58,7 @@ export function MeterTrack({
   );
 }
 
+/** Filled progress bar inside `MeterTrack` reflecting the current `Meter` value. */
 export function MeterIndicator({
   className,
   ...props
@@ -71,6 +75,7 @@ export function MeterIndicator({
   );
 }
 
+/** Tabular numeric text readout displaying the current `Meter` value. */
 export function MeterValue({
   className,
   ...props

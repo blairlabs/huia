@@ -29,6 +29,7 @@ import {
 } from "@/shared/event-ics";
 import { eventCalendarLinks } from "@/shared/event-calendar-links";
 
+/** Render and send a Registration confirmation email with an `.ics` calendar attachment when the Event has a start date (or a Ticket-validity notice if restricted), optionally recording a member resend audit entry. */
 export async function sendConfirmationEmail(
   ctx: ActionCtx,
   args: {
@@ -109,6 +110,7 @@ export async function sendConfirmationEmail(
   return { status: "sent", handoff: sent.handoff };
 }
 
+/** Internal action wrapper that sends a Registration confirmation email via `sendConfirmationEmail`. */
 export const sendConfirmation = internalAction({
   args: {
     accessToken: v.string(),
@@ -118,6 +120,7 @@ export const sendConfirmation = internalAction({
   handler: async (ctx, args) => await sendConfirmationEmail(ctx, args),
 });
 
+/** Render and queue a Waitlist opening email for `entryId`, releasing or failing the queued notification if the entry is stale or email delivery is unavailable. */
 export const sendWaitlistOpen = internalAction({
   args: {
     entryId: v.id("waitlistEntries"),
@@ -181,6 +184,7 @@ export const sendWaitlistOpen = internalAction({
   },
 });
 
+/** Send a Ticket status update email (`active`, `suspended`, or `void`) for the Ticket identified by `accessToken`. */
 export const sendTicketValidity = internalAction({
   args: {
     accessToken: v.string(),
@@ -217,6 +221,7 @@ export const sendTicketValidity = internalAction({
   },
 });
 
+/** Send a payment refund or refund-failure notification email for a Checkout. */
 export const sendCheckoutRefund = internalAction({
   args: {
     checkoutId: v.id("checkoutSessions"),

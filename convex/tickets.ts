@@ -25,6 +25,7 @@ import {
   verifyTotp,
 } from "@/convex/lib/totp";
 
+/** Fetch a Ticket's public view by access token, excluding admin-only Participant Fields and non-public Event slugs, or `null` if not found. */
 export const getByAccessToken = ticketQuery({
   args: {},
   handler: async (ctx) => {
@@ -79,6 +80,7 @@ export const getByAccessToken = ticketQuery({
   },
 });
 
+/** Re-send the confirmation email for the Ticket addressed by `accessToken`, enforcing resend cooldown and daily limits. */
 export const resendConfirmation = ticketAction({
   args: {},
   handler: async (ctx): Promise<ConfirmationSendResult> =>
@@ -89,6 +91,7 @@ export const resendConfirmation = ticketAction({
     }),
 });
 
+/** Issue a Rolling QR code payload and expiry timestamp for an unrestricted Ticket, returning `null` payload and expiry if already checked into the active Check-in session. */
 export const issueRollingQrPayload = ticketAction({
   args: {},
   returns: v.object({
@@ -169,6 +172,7 @@ function assertExpectedActiveSession(
   }
 }
 
+/** Check in a Ticket for an Event by validating its Rolling QR code payload and optional `expectedSessionId`. */
 export const checkInWithRollingQr = memberMutation({
   permission: "check-in:perform",
   audit: { action: "Checked in ticket", table: "tickets" },
@@ -186,6 +190,7 @@ export const checkInWithRollingQr = memberMutation({
   },
 });
 
+/** Manually check in a Ticket for an Event by ticket ID for the active Check-in session, optionally guarding against a changed `expectedSessionId`. */
 export const checkInByTicketId = memberMutation({
   permission: "check-in:perform",
   audit: { action: "Checked in ticket", table: "tickets" },
@@ -209,6 +214,7 @@ export const checkInByTicketId = memberMutation({
   },
 });
 
+/** Undo a Ticket's Check-in for the Event's active Check-in session, optionally guarding against a changed `expectedSessionId`. */
 export const undoCheckIn = memberMutation({
   permission: "check-in:undo",
   audit: { action: "Undid check-in", table: "tickets" },

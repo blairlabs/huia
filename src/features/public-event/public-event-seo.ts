@@ -18,6 +18,10 @@ const OFFER_AVAILABILITY: Record<PublicEventAvailability["kind"], string | null>
   closed: "https://schema.org/SoldOut",
 };
 
+/**
+ * The Event and Organisation fields needed to build a Public Event page's metadata and structured
+ * data.
+ */
 export type PublicEventSeoInput = {
   readonly event: Pick<
     PublicEvent["event"],
@@ -91,6 +95,10 @@ function eventPlace(event: PublicEventSeoInput["event"]): JsonLd | undefined {
   return { "@type": "Place", name: event.location, address: event.location, geo };
 }
 
+/**
+ * Builds schema.org Event JSON-LD for a Public Event, timing dates in the Organisation's time zone,
+ * omitting the offer for a Draft Event, and returning null until the Event has a start date.
+ */
 export function eventJsonLd(
   appUrl: string,
   { event, org }: PublicEventSeoInput,
@@ -136,6 +144,10 @@ export function eventJsonLd(
   };
 }
 
+/**
+ * Builds the Public Event page head from a rich-text excerpt, canonicalising to `/events/$event`
+ * whatever the title.
+ */
 export function publicEventHead(
   appUrl: string,
   data: PublicEventSeoInput,

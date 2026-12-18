@@ -51,6 +51,7 @@ type InputProps = Omit<
   "value" | "onChange" | "onBlur" | "onKeyDown" | "aria-invalid"
 >;
 
+/** Text input bound to the auto-save context that trims by default, commits on blur or Enter, and reverts on Escape. */
 export function AutoSaveInput({
   value,
   onSave,
@@ -105,6 +106,7 @@ export function AutoSaveInput({
   );
 }
 
+/** Multi-line textarea bound to the auto-save context that trims and commits on blur with inline error display. */
 export function AutoSaveTextarea({
   value,
   onSave,
@@ -137,6 +139,7 @@ export function AutoSaveTextarea({
   );
 }
 
+/** Numeric field bound to the auto-save context for nullable numbers that commits on value commit or Enter with inline error display. */
 export function AutoSaveNumber({
   id,
   value,
@@ -203,6 +206,7 @@ export function AutoSaveNumber({
   );
 }
 
+/** Toggle switch bound to the auto-save context that applies optimistic state and saves immediately on change. */
 export function AutoSaveSwitch({
   id,
   checked,
@@ -222,6 +226,7 @@ export function AutoSaveSwitch({
   );
 }
 
+/** Select control bound to the auto-save context that optimistically updates and saves when a different valid option is chosen. */
 export function AutoSaveSelect<TValue extends string>({
   id,
   value,
@@ -264,6 +269,7 @@ export function AutoSaveSelect<TValue extends string>({
   );
 }
 
+/** Date picker bound to the auto-save context that validates and commits immediately on selection with inline error display. */
 export function AutoSaveDate({
   id,
   value,
@@ -300,6 +306,7 @@ export function AutoSaveDate({
   );
 }
 
+/** Rich text editor bound to the auto-save context that compares serialized content and saves debounced changes with inline error display. */
 export function AutoSaveRichText({
   value,
   onSave,
@@ -336,6 +343,7 @@ export function AutoSaveRichText({
   );
 }
 
+/** Colour picker bound to the auto-save context that saves debounced changes and optionally renders a preview from the draft value. */
 export function AutoSaveColor({
   id,
   value,
@@ -375,6 +383,7 @@ export function AutoSaveColor({
 
 const IMAGE_ACCEPT = "image/webp,image/png,image/jpeg";
 
+/** Image upload and removal control bound to the auto-save context that prevents concurrent upload or remove operations. */
 export function AutoSaveImage({
   hasImage,
   maxBytes,

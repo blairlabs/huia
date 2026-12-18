@@ -6,6 +6,10 @@ import { NotificationCard } from "@/features/notifications/notification-card";
 import type { NotificationRecord } from "@/features/notifications/notification-types";
 import { EmptyState } from "@/components/empty-state";
 
+/**
+ * Lists Notifications as cards with their delivery state and actions, or shows an empty state with
+ * a link to add the first Notification.
+ */
 export function NotificationList({
   notifications,
   timeZone,

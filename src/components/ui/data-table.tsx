@@ -30,6 +30,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
+/** Shared TanStack Table feature bundle enabling column visibility, column/global filtering, row selection, sorting (`alphanumeric`, `datetime`, `text`), and typed column metadata. */
 export const dataTableFeatures = tableFeatures({
   columnFilteringFeature,
   columnVisibilityFeature,
@@ -42,6 +43,7 @@ export const dataTableFeatures = tableFeatures({
   columnMeta: metaHelper<{ className?: string; label?: string; loadingClassName?: string }>(),
 });
 
+/** Type of the shared `dataTableFeatures` configuration for typing `TanstackTable` instances. */
 export type DataTableFeatures = typeof dataTableFeatures;
 
 interface DataTableProps<TData extends RowData> {
@@ -54,6 +56,7 @@ interface DataTableProps<TData extends RowData> {
   loadingRowClassName?: string;
 }
 
+/** Renders a framed TanStack Table with optional header/footer slots, skeleton loading rows (`loadingRows`), inline `expandedRow` expansion by row ID, and a default empty state when no rows match. */
 export function DataTable<TData extends RowData>({
   table,
   beforeRows,

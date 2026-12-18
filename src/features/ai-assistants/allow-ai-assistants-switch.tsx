@@ -5,6 +5,10 @@ import { ActionConfirmationDialog } from "@/components/action-confirmation-dialo
 import { Switch } from "@/components/ui/switch";
 import { toastError } from "@/lib/toast";
 
+/**
+ * Switch that toggles Organisation-wide AI assistant access, asking for confirmation before
+ * turning it off because every connected app loses access.
+ */
 export function AllowAiAssistantsSwitch({
   id,
   allowed,

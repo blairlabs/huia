@@ -32,6 +32,7 @@ type TextFieldProps = BaseFieldProps & { endAddon?: React.ReactNode } & Omit<
     "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
   >;
 
+/** Form text input bound to the active field context, with an optional inline-end addon. */
 function TextField({ label, description, required, id, endAddon, ...props }: TextFieldProps) {
   const { field, isInvalid } = useFieldState<string>();
   const fieldId = id ?? field.name;
@@ -72,6 +73,7 @@ function TextField({ label, description, required, id, endAddon, ...props }: Tex
 
 type PhoneFieldProps = BaseFieldProps & { disabled?: boolean };
 
+/** Form phone number input bound to the active `PhoneAnswerInput | null` field context. */
 function PhoneField({ label, description, required, id, ...props }: PhoneFieldProps) {
   const { field, isInvalid } = useFieldState<PhoneAnswerInput | null>();
   const fieldId = id ?? field.name;
@@ -102,6 +104,7 @@ type TextareaFieldProps = BaseFieldProps & { endAddon?: React.ReactNode } & Omit
     "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
   >;
 
+/** Form multiline text area bound to the active field context, with an optional block-end addon. */
 function TextareaField({
   label,
   description,
@@ -161,6 +164,7 @@ type SelectFieldProps = BaseFieldProps & {
   selection?: SelectFieldSelection;
 };
 
+/** Form select dropdown bound to the active field context or an explicit `selection` controller. */
 function SelectField({
   label,
   description,
@@ -221,6 +225,7 @@ type CheckboxFieldProps = BaseFieldProps &
     "name" | "checked" | "onBlur" | "onCheckedChange" | "aria-invalid"
   >;
 
+/** Form checkbox bound to the active boolean field context with an inline label. */
 function CheckboxField({ label, description, required, id, ...props }: CheckboxFieldProps) {
   const { field, isInvalid } = useFieldState<boolean>();
   const fieldId = id ?? field.name;
@@ -268,6 +273,10 @@ type SubmitButtonProps = Omit<
   requireNonEmpty?: string[];
 };
 
+/**
+ * Form submit button that subscribes to form state and disables while invalid, submitting,
+ * missing required non-empty string paths, or pristine when `requireDirty` is true.
+ */
 function SubmitButton({
   children,
   pendingLabel,

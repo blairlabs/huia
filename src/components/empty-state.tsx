@@ -10,6 +10,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 
+/** Centered empty-state display with an icon, title, optional description and action, optionally wrapped in a `Card` when `bordered` is true (default `false`). */
 export function EmptyState({
   icon: Icon,
   title,

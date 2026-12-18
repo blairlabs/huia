@@ -56,6 +56,7 @@ type MapProps = {
   className?: string;
 };
 
+/** Interactive MapLibre map synchronised to the active theme, defaulting zoom to 14 with rotation and scroll zoom disabled. */
 export function Map({ children, longitude, latitude, zoom = 14, className }: MapProps) {
   const { resolvedTheme } = useTheme();
   const appliedStyle = useRef(mapStyles[resolvedTheme]);
@@ -112,6 +113,7 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
   );
 }
 
+/** Renders children inside a MapLibre marker positioned at the given longitude and latitude within an enclosing `Map`. */
 export function MapMarker({
   longitude,
   latitude,
@@ -136,6 +138,7 @@ export function MapMarker({
   return createPortal(children, element);
 }
 
+/** Top-left zoom-in and zoom-out button overlay controlling the enclosing `Map`. */
 export function MapControls() {
   const map = useContext(MapContext);
 

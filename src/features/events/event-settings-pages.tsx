@@ -157,6 +157,7 @@ function EventImageUpload({
   );
 }
 
+/** General Event settings for name, URL slug, contact email, schedule, Location, public content, and image, saving edits automatically; deletion is shown only to Admins. */
 export function EventGeneralSettings({
   event,
   isAdmin,
@@ -380,6 +381,7 @@ function EventStatusControl({
   );
 }
 
+/** Lifecycle settings for changing an Event's status among legal transitions and managing its preview link while available; without manage access, status changes are disabled and preview controls are hidden. */
 export function EventLifecycleSettings({
   event,
   canManageEvent,
@@ -480,6 +482,7 @@ function TicketPricingSection({ event }: { event: EventDoc }) {
   );
 }
 
+/** Pricing settings for toggling a paid Event and setting its NZD ticket price; turning paid off saves a zero price. */
 export function EventPricingSettings({ event }: { event: EventDoc }) {
   return (
     <SettingsPage title="Pricing" description="What participants pay to register.">
@@ -488,6 +491,7 @@ export function EventPricingSettings({ event }: { event: EventDoc }) {
   );
 }
 
+/** Waitlist settings for editing the confirmation text shown after joining a Waitlist; an empty value clears the override so the default copy is used. */
 export function EventWaitlistSettings({ event }: { event: EventDoc }) {
   const update = useMutation(api.events.edit.update);
 
@@ -649,6 +653,7 @@ function AllowlistSection({ event }: { event: EventDoc }) {
   );
 }
 
+/** Registration settings for allowing multiple Registrations per email, Capacity, Allowlist-only mode, and Participant Fields. */
 export function EventRegistrationSettings({ event }: { event: EventDoc }) {
   return (
     <SettingsPage

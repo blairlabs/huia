@@ -106,6 +106,7 @@ async function waitUntilVerified(key: string, domainId: string): Promise<void> {
   }
 }
 
+/** Configures Resend delivery for all outgoing email, including confirmations, Tickets, Campaigns, and Verification codes (skipped if the API key is blank). */
 export async function emailStep(): Promise<void> {
   console.log(`
 Huia sends confirmations, Tickets and campaigns through Resend. Create a key with

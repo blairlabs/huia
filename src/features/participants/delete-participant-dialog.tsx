@@ -3,6 +3,7 @@ import { api } from "@/convex/_generated/api";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import type { Registration } from "@/features/participants/participant-types";
 
+/** Confirm and permanently delete one Participant's Registration and Ticket, then call `onDeleted`. */
 export function DeleteParticipantDialog({
   reg,
   open,

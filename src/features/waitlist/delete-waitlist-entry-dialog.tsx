@@ -5,6 +5,7 @@ import { ActionConfirmationDialog } from "@/components/action-confirmation-dialo
 
 type WaitlistEntry = Doc<"waitlistEntries">;
 
+/** Controlled confirmation dialog that permanently deletes one Waitlist Entry and calls onDeleted on success. */
 export function DeleteWaitlistEntryDialog({
   entry,
   open,

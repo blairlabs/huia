@@ -42,6 +42,7 @@ function digitCount(text: string) {
   return text.replaceAll(/\D/gu, "").length;
 }
 
+/** Searchable country combobox displaying the selected country's flag and dialling code, or `null` if `value` is unsupported. */
 export function PhoneCountryPicker({
   value,
   onChange,
@@ -104,6 +105,7 @@ export function PhoneCountryPicker({
   );
 }
 
+/** Telephone input with a country picker that defaults to `value.country` or the Organisation's Country and preserves digit-relative caret position during formatting. */
 export function PhoneInput({
   id,
   value,

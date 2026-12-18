@@ -10,15 +10,18 @@ type PaymentIntentReceipt = {
   latest_charge: string | { receipt_url: string | null } | null;
 };
 
+/** Minimal Stripe client interface for fetching a PaymentIntent with its latest charge expanded. */
 export type ReceiptStripe = {
   retrievePaymentIntent(paymentIntentId: string): Promise<PaymentIntentReceipt>;
 };
 
+/** Checkout amount in cents and optional PaymentIntent ID needed to fetch a Stripe receipt URL. */
 export type CheckoutReceiptFacts = {
   amountCents: number;
   stripePaymentIntentId: string | null;
 };
 
+/** Creates a `ReceiptStripe` client backed by the configured Stripe SDK. */
 export function stripeReceiptClient(): ReceiptStripe {
   return {
     retrievePaymentIntent: async (paymentIntentId) =>
@@ -34,6 +37,10 @@ const paymentIntentReceiptSchema = z.object({
   ]),
 });
 
+/**
+ * Returns the Stripe receipt URL from the Checkout's latest charge, or `null` when the Checkout
+ * was free, has no PaymentIntent ID, or has no receipt URL on its latest charge.
+ */
 export async function checkoutReceiptUrl(
   stripe: ReceiptStripe,
   checkout: CheckoutReceiptFacts,
@@ -45,6 +52,10 @@ export async function checkoutReceiptUrl(
   return paymentIntentReceiptSchema.parse(paymentIntent).latest_charge;
 }
 
+/**
+ * Ticket-authenticated action returning the Stripe receipt URL for the Ticket's completed
+ * Checkout, or `null` if unavailable.
+ */
 export const receiptUrlForTicket = ticketAction({
   args: {},
   handler: async (ctx): Promise<string | null> => {
@@ -59,6 +70,10 @@ export const receiptUrlForTicket = ticketAction({
   },
 });
 
+/**
+ * Organisation-scoped action (requiring `payments:read`) returning the Stripe receipt URL for a
+ * Checkout, or `null` when the Checkout was free or has no receipt.
+ */
 export const receiptUrlForPayment = memberAction({
   permission: "payments:read",
   args: { checkoutId: v.id("checkoutSessions") },

@@ -1,9 +1,11 @@
 const GiB = 1024 ** 3;
 
+/** Compute default worker concurrency from `cores` and `availableBytes`, capped at half the cores and 1 per 6 GiB (minimum 1). */
 export function defaultConcurrency(cores: number, availableBytes: number): number {
   return Math.max(1, Math.min(Math.floor(cores / 2), Math.floor(availableBytes / (6 * GiB))));
 }
 
+/** Read a positive safe integer from `process.env[name]`, returning `fallback` when unset or empty and throwing on invalid values. */
 export function positiveIntegerFromEnv(name: string, fallback: number): number {
   const raw = process.env[name];
 
@@ -17,6 +19,7 @@ export function positiveIntegerFromEnv(name: string, fallback: number): number {
   return value;
 }
 
+/** Run `run` over `items` with at most `limit` concurrent workers, preserving input order in the returned array. */
 export async function runLimited<T, R>(
   items: ReadonlyArray<T>,
   limit: number,

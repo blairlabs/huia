@@ -248,6 +248,7 @@ function UpcomingEvents({
   );
 }
 
+/** Public Organisation page showing the Organisation's branding and links with its paginated upcoming public Events, throwing `notFound()` when no Organisation exists. */
 export function OrganizationPage() {
   const { data: page } = useSuspenseQuery(orgPageQuery);
 

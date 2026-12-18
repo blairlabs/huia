@@ -204,6 +204,7 @@ function BroadcastEmail({ subject, body, vars, brand, eventName }: BroadcastEmai
   );
 }
 
+/** Render a Campaign rich-text body into HTML using `vars` for variable interpolation and Organisation branding. */
 export function renderBroadcastEmail(props: BroadcastEmailProps): Promise<string> {
   return render(<BroadcastEmail {...props} />);
 }

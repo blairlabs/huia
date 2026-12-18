@@ -1,5 +1,6 @@
 import type { EventStatus } from "@/shared/event-status";
 
+/** The registration options a Public Event page can offer to a visitor. */
 export type PublicEventAvailability =
   | { readonly kind: "preview" }
   | { readonly kind: "waitlist-open" }
@@ -7,6 +8,11 @@ export type PublicEventAvailability =
   | { readonly kind: "open-full" }
   | { readonly kind: "closed" };
 
+/**
+ * Resolves a Public Event's availability, treating Draft as preview and marking an Open Event full
+ * only when `spotsRemaining` is zero after adding the visitor's own Seat holds back to
+ * `spotsRemaining`.
+ */
 export function publicEventAvailability({
   mode,
   status,

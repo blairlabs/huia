@@ -5,6 +5,7 @@ import { canEmailWaitlist } from "@/convex/lib/waitlistEmails";
 import { eventSchedule } from "@/shared/event-schedule";
 import { isPublicEventStatus } from "@/shared/event-status";
 
+/** Load Ticket, Registration, Event, and Organisation branding data needed to render a confirmation or Ticket-validity email by `accessToken`, returning `null` if any record is missing. */
 export const confirmationData = internalQuery({
   args: { accessToken: v.string() },
   handler: async (ctx, { accessToken }) => {
@@ -40,6 +41,7 @@ export const confirmationData = internalQuery({
   },
 });
 
+/** Load pending Waitlist Entry, Event, and Organisation Branding data when the entry is still queued to be notified and the Event accepts Waitlist emails, returning `null` otherwise. */
 export const waitlistOpenData = internalQuery({
   args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.optional(v.number()) },
   handler: async (ctx, { entryId, notificationQueuedAt }) => {
@@ -73,6 +75,7 @@ export const waitlistOpenData = internalQuery({
   },
 });
 
+/** Load Checkout, Event (including deleted-Event fallback metadata), and Organisation branding data for a refund email, returning `null` if missing. */
 export const checkoutRefundData = internalQuery({
   args: { checkoutId: v.id("checkoutSessions") },
   handler: async (ctx, { checkoutId }) => {

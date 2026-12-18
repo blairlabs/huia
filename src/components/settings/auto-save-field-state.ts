@@ -1,11 +1,13 @@
 import type { SaveResult } from "@/components/settings/auto-save-state";
 import { appliedWithEffects, type AppliedTransition } from "@/shared/state-machine";
 
+/** Equality and optional validation rules governing a field's auto-save state machine. */
 export type FieldSaveRules<T> = {
   equals: (a: T, b: T) => boolean;
   validate?: (value: T) => string | undefined;
 };
 
+/** State for a field that stages edits locally and commits them when blurred or explicitly submitted. */
 export type CommitOnBlurState<T> = {
   draft: T;
   synced: T;
@@ -14,6 +16,7 @@ export type CommitOnBlurState<T> = {
   submitted: { value: T } | null;
 };
 
+/** Events accepted by the commit-on-blur field state machine. */
 export type CommitOnBlurEvent<T> =
   | { type: "server-value-changed"; value: T }
   | { type: "draft-changed"; value: T }
@@ -21,18 +24,22 @@ export type CommitOnBlurEvent<T> =
   | { type: "save-settled"; result: SaveResult }
   | { type: "reverted" };
 
+/** Side effect emitted when a commit-on-blur transition requests persisting a normalized value. */
 export type CommitOnBlurEffect<T> = { type: "save"; value: T };
 
+/** Transition result containing the next commit-on-blur state and any save effects to execute. */
 export type CommitOnBlurTransition<T> = AppliedTransition<
   CommitOnBlurState<T>,
   never,
   CommitOnBlurEffect<T>
 >;
 
+/** Create the initial commit-on-blur state synchronized to the given server value. */
 export function initialCommitOnBlurState<T>(value: T): CommitOnBlurState<T> {
   return { draft: value, synced: value, editing: false, error: undefined, submitted: null };
 }
 
+/** Advance the commit-on-blur state machine and emit a save effect only when a commit differs from both synced and last-submitted values and passes validation. */
 export function transitionCommitOnBlur<T>(
   state: CommitOnBlurState<T>,
   event: CommitOnBlurEvent<T>,
@@ -97,6 +104,7 @@ function commit<T>(
   ]);
 }
 
+/** State for a field that tracks monotonic edit versions to reconcile debounced saves with server updates. */
 export type DebouncedSaveState<T> = {
   draft: T;
   synced: T;
@@ -105,23 +113,28 @@ export type DebouncedSaveState<T> = {
   version: number;
 };
 
+/** Events accepted by the debounced-save field state machine. */
 export type DebouncedSaveEvent<T> =
   | { type: "server-value-changed"; value: T }
   | { type: "draft-changed"; value: T }
   | { type: "save-settled"; version: number; result: SaveResult };
 
+/** Side effect emitted when a valid draft change schedules a versioned debounced save. */
 export type DebouncedSaveEffect<T> = { type: "save"; value: T; version: number };
 
+/** Transition result containing the next debounced-save state and any versioned save effects to schedule. */
 export type DebouncedSaveTransition<T> = AppliedTransition<
   DebouncedSaveState<T>,
   never,
   DebouncedSaveEffect<T>
 >;
 
+/** Create the initial clean debounced-save state synchronized to the given server value at version 0. */
 export function initialDebouncedSaveState<T>(value: T): DebouncedSaveState<T> {
   return { draft: value, synced: value, dirty: false, error: undefined, version: 0 };
 }
 
+/** Advance the debounced-save state machine, suppressing save effects on validation errors and clearing dirty state only when the latest version settles successfully. */
 export function transitionDebouncedSave<T>(
   state: DebouncedSaveState<T>,
   event: DebouncedSaveEvent<T>,

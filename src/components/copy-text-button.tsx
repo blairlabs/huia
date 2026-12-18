@@ -17,6 +17,10 @@ type CopyFeedback = {
   value: string;
 };
 
+/**
+ * Inline button with tooltip feedback and screen-reader announcement that copies a code, email address, or phone number.
+ * When `masked` is true (default `false`), blurs the value until clicked once to unblur; skips copying when dragging a selection.
+ */
 export function CopyTextButton({
   value,
   subject,

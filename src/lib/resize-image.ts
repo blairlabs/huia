@@ -4,6 +4,7 @@ import { EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
 
 const UNREADABLE_IMAGE = "This image could not be read. Choose another image.";
 
+/** Maximum accepted input file size in bytes before client-side image resizing. */
 export const RESIZE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
 async function decodeImage(file: File) {
@@ -23,6 +24,7 @@ function drawResizedImage(bitmap: ImageBitmap, width: number, height: number) {
   return canvas;
 }
 
+/** Detects whether a WebP or PNG `File` contains animation flags/chunks (`WEBPVP8X` animation bit or PNG `acTL` before `IDAT`). */
 export async function isAnimatedEventImage(file: File) {
   if (file.type === "image/webp") {
     const header = new Uint8Array(await file.slice(0, 21).arrayBuffer());
@@ -66,6 +68,7 @@ type EncodedEventImage =
   | { kind: "responsive"; variants: { width: number; blob: Blob }[] }
   | { kind: "original"; file: File };
 
+/** Validates an Event image against `EVENT_IMAGE_MAX_BYTES` and encodes responsive WebP variants, returning the original file unchanged when animated or when OffscreenCanvas WebP encoding is unavailable. */
 export async function resizeEventImage(file: File): Promise<EncodedEventImage> {
   if (file.size > EVENT_IMAGE_MAX_BYTES) throw new ConvexError("Image must be under 4 MB");
 
@@ -111,6 +114,7 @@ export async function resizeEventImage(file: File): Promise<EncodedEventImage> {
   }
 }
 
+/** Scales an image down to fit within `maxSize` pixels on its longest edge without upscaling and re-encodes it as WebP (falling back to PNG). */
 export async function resizeImage(
   file: File,
   {

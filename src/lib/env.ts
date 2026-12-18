@@ -2,6 +2,7 @@ import { createEnv } from "@t3-oss/env-core";
 import { z } from "zod";
 import { readPublicEnv } from "@/lib/runtime-env";
 
+/** Validated public client environment variables read from runtime and Vite env sources, treating empty strings as undefined. */
 export const env = createEnv({
   clientPrefix: "VITE_",
   client: {

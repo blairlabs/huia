@@ -7,6 +7,7 @@ import { ArrowUpDownIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
 const SORT_ICONS = { asc: ChevronUpIcon, desc: ChevronDownIcon, unsorted: ArrowUpDownIcon };
 
+/** Column header button that toggles TanStack Table sorting direction, or disables sorting with a tooltip when `disabledReason` is provided. */
 export function SortableHeader<TData extends RowData>({
   label,
   column,

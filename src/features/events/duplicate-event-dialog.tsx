@@ -6,6 +6,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { eventNameSchema } from "@/shared/events";
 import { SingleFieldDialog } from "@/features/events/single-field-dialog";
 
+/** Controlled dialog that duplicates an Event under a new name and navigates to the copy; copies details, Participant Fields, Discount Codes, and the Badge Template but no Registrations, Waitlist Entries, Checkouts, Tickets, or Campaigns. */
 export function DuplicateEventDialog({
   eventId,
   eventName,

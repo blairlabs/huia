@@ -3,6 +3,7 @@ import type { DataTableFeatures } from "@/components/ui/data-table";
 
 type BulkSelectableRow = { _id: string };
 
+/** Extract selected row `_id` values from a TanStack Table instance along with `selectedCount`, `clearSelection`, and `setSelectedIds` helpers. */
 export function useBulkSelection<TData extends BulkSelectableRow>(
   table: TanstackTable<DataTableFeatures, TData>,
 ) {

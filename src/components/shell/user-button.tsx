@@ -16,6 +16,7 @@ import { replayShellEntrance } from "@/components/shell/shell-entered";
 import { signOut } from "@/lib/auth-client";
 import { currentUserQuery } from "@/lib/convex-queries";
 
+/** Sidebar account menu showing the signed-in user's avatar and name with Profile and Sign out actions, or `null` when unauthenticated or loading. */
 export function UserButton() {
   const { data: user } = useQuery(currentUserQuery());
   const navigate = useNavigate();

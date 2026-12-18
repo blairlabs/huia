@@ -51,6 +51,7 @@ async function createStoredSigningKey(
   return signingKey;
 }
 
+/** Builds the Better Auth JWT signing-key adapter from a static JWKS JSON string or the database-backed `jwks` store, filtering to RS256 keys. */
 export function mcpSigningKeys(staticJwks: string | undefined): NonNullable<JwtOptions["adapter"]> {
   if (!staticJwks) return { getJwks: storedSigningKeys, createJwk: createStoredSigningKey };
 

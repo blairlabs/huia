@@ -1,9 +1,12 @@
 import { hexToRgb, srgbToLinear, type Rgb } from "@/shared/color";
 
+/** Perceptual OKLCH colour with lightness `l` (0–1), chroma `c`, and hue `h` in degrees (0–360). */
 export type Oklch = { l: number; c: number; h: number };
 
+/** HSV colour with hue `h` (0–360) and saturation `s` and value `v` on the 0–100 scale. */
 export type Hsv = { h: number; s: number; v: number };
 
+/** HSL colour with hue `h` (0–360) and saturation `s` and lightness `l` on the 0–100 scale. */
 export type Hsl = { h: number; s: number; l: number };
 
 const HEX_6_BODY = /^[0-9a-f]{6}$/i;
@@ -73,10 +76,12 @@ function hueSectorToRgb(hue: number, chroma: number, secondary: number, match: n
   };
 }
 
+/** Formats 0–255 `Rgb` channels as a lowercase `#rrggbb` hex string, clamping out-of-range values. */
 export function rgbToHex({ r, g, b }: Rgb): string {
   return `#${byteToHex(r)}${byteToHex(g)}${byteToHex(b)}`;
 }
 
+/** Converts a `#rrggbb` hex colour to `Hsv` without validating the hex input. */
 export function hexToHsv(hex: string): Hsv {
   const { r, g, b } = hexToRgb(hex);
   const rn = clamp01(r / 255);
@@ -93,6 +98,7 @@ export function hexToHsv(hex: string): Hsv {
   };
 }
 
+/** Converts `Hsv` (wrapping hue and clamping `s`/`v` to 0–100) to a lowercase `#rrggbb` hex string. */
 export function hsvToHex({ h, s, v }: Hsv): string {
   const hue = normalizeHue(h);
   const sn = clamp(s, 0, 100) / 100;
@@ -104,6 +110,7 @@ export function hsvToHex({ h, s, v }: Hsv): string {
   return rgbToHex(hueSectorToRgb(hue, chroma, secondary, match));
 }
 
+/** Converts a `#rrggbb` hex colour to `Hsl` without validating the hex input. */
 export function hexToHsl(hex: string): Hsl {
   const { r, g, b } = hexToRgb(hex);
   const rn = clamp01(r / 255);
@@ -122,6 +129,7 @@ export function hexToHsl(hex: string): Hsl {
   };
 }
 
+/** Converts `Hsl` (wrapping hue and clamping `s`/`l` to 0–100) to a lowercase `#rrggbb` hex string. */
 export function hslToHex({ h, s, l }: Hsl): string {
   const hue = normalizeHue(h);
   const sn = clamp(s, 0, 100) / 100;
@@ -133,6 +141,7 @@ export function hslToHex({ h, s, l }: Hsl): string {
   return rgbToHex(hueSectorToRgb(hue, chroma, secondary, match));
 }
 
+/** Updates `Hsv` state from a hex colour while preserving `previous.h` when saturation or value hits zero. */
 export function syncHsvFromColor(hex: string, previous: Hsv): Hsv {
   const next = hexToHsv(hex);
 
@@ -143,6 +152,7 @@ export function syncHsvFromColor(hex: string, previous: Hsv): Hsv {
   return next;
 }
 
+/** Updates `Hsl` state from a hex colour while preserving `previous.h` at zero saturation and `previous.s` at 0% or 100% lightness. */
 export function syncHslFromColor(hex: string, previous: Hsl): Hsl {
   const next = hexToHsl(hex);
   const h = next.s === 0 ? previous.h : next.h;
@@ -151,6 +161,7 @@ export function syncHslFromColor(hex: string, previous: Hsl): Hsl {
   return { h, s, l: next.l };
 }
 
+/** Trims `input` and accepts 6-digit hex with or without `#`, returning lowercase `#rrggbb` or `undefined`. */
 export function parseHexColor(input: string): string | undefined {
   const trimmed = input.trim();
   const body = trimmed.startsWith("#") ? trimmed.slice(1) : trimmed;
@@ -168,12 +179,14 @@ function linearToSrgb(value: number): number {
   return Math.round(clamp01(c) * 255);
 }
 
+/** Converts a `#rrggbb` hex colour to `Oklch` without validating the hex input. */
 export function hexToOklch(hex: string): Oklch {
   const { r, g, b } = hexToRgb(hex);
 
   return rgbToOklch([r / 255, g / 255, b / 255]);
 }
 
+/** Converts normalised sRGB `[r, g, b]` channels on the 0–1 scale to `Oklch` with hue in 0–360 degrees. */
 export function rgbToOklch([r, g, b]: readonly [number, number, number]): Oklch {
   const lr = srgbToLinear(r);
   const lg = srgbToLinear(g);
@@ -211,6 +224,7 @@ function oklchToLinearRgb({ l, c, h }: Oklch): [number, number, number] {
   ];
 }
 
+/** Converts an `Oklch` colour to a lowercase `#rrggbb` hex string by clamping channels to the sRGB gamut. */
 export function oklchToHex(color: Oklch): string {
   const [lr, lg, lb] = oklchToLinearRgb(color);
 
@@ -221,6 +235,7 @@ function inSrgbGamut(color: Oklch): boolean {
   return oklchToLinearRgb(color).every((channel) => channel >= 0 && channel <= 1);
 }
 
+/** Converts an `Oklch` colour to `[r, g, b]` on the 0–1 scale, binary-searching chroma to stay within the sRGB gamut. */
 export function oklchToSrgb(color: Oklch): [number, number, number] {
   let low = 0;
   let high = color.c;

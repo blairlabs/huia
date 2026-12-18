@@ -5,6 +5,7 @@ import { eventByIdQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/lib/ids";
 
+/** Dashboard route for performing and undoing Ticket Check-in across an Event's Check-in sessions. */
 export const Route = createFileRoute("/dashboard/events/$event/check-in")({
   codeSplitGroupings: [["component"]],
   loader: {

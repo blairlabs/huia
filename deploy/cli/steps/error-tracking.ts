@@ -16,6 +16,7 @@ async function askDsn(): Promise<string> {
   }
 }
 
+/** Prompts for an optional Sentry DSN, updates `VITE_SENTRY_DSN` for `huia`, and restarts `huia` if installed. */
 export async function errorTrackingStep(): Promise<void> {
   console.log(`
 Huia sends browser errors to the Sentry DSN you paste here. Released images carry no

@@ -118,6 +118,12 @@ function RailAction({
 const revealClassName =
   "transition-opacity duration-150 ease-out starting:opacity-0 group-data-[instant]/registration:transition-none";
 
+/**
+ * Renders the Public Event registration rail with price, dates, calendar actions, and the register,
+ * waitlist, closed, or preview action for the availability. While `registering`, shows the form
+ * instead of price and availability actions; calendar actions require a dated, non-preview Event
+ * and a closed form.
+ */
 export function RegistrationRail({
   eventSlug,
   data,

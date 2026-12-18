@@ -189,6 +189,7 @@ function ParticipantFieldsManagerSkeleton() {
   );
 }
 
+/** Event settings manager for adding, editing, reordering, archiving, and restoring Participant Fields, with archived fields hidden until shown. */
 export function ParticipantFieldsManager({ eventId }: { eventId: Id<"events"> }) {
   const { data: fields } = useQuery(convexQuery(api.participantFields.listForEvent, { eventId }));
 

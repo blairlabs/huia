@@ -14,6 +14,7 @@ const FIELD_LIMIT = 512;
 const PERSON_LIMIT = 256;
 const SUBJECT_LIMIT = 256;
 
+/** Convex validator for a safe Notification message payload delivered across channels. */
 export const notificationMessageValidator = v.object({
   title: v.string(),
   person: v.optional(v.string()),
@@ -29,24 +30,31 @@ export const notificationMessageValidator = v.object({
   timestamp: v.number(),
 });
 
+/** Convex validator for Notification delivery content, representing either a formatted message or a test ping. */
 export const notificationContentValidator = v.union(
   v.object({ kind: v.literal("message"), message: notificationMessageValidator }),
   v.object({ kind: v.literal("test") }),
 );
 
+/** Discriminated union of Notification delivery payloads: either a formatted message or a test notification. */
 export type NotificationContent = Infer<typeof notificationContentValidator>;
 
+/** Convex validator fields for scheduling an internal Notification delivery request. */
 export const notificationDeliveryRequestValidator = {
   seed: notificationDeliverySeedValidator,
   emailErrorLabel: v.string(),
 };
 
+/** Arguments passed to internal Notification delivery actions, pairing a delivery seed with an error label. */
 export type NotificationDeliveryRequest = ObjectType<typeof notificationDeliveryRequestValidator>;
 
+/** Safe Notification message payload containing a title, optional person name, summary, structured fields, optional URL, and timestamp. */
 export type NotificationMessage = Infer<typeof notificationMessageValidator>;
 
+/** Single key-value detail field included in a Notification message. */
 export type NotificationMessageField = NotificationMessage["fields"][number];
 
+/** Subset of Event fields and schedule metadata used to populate Notification messages. */
 export type NotificationEventSummary = Pick<
   Doc<"events">,
   | "name"
@@ -59,6 +67,7 @@ export type NotificationEventSummary = Pick<
 > &
   EventScheduleEdit & { location?: string | null };
 
+/** Safe domain facts used to build a Notification message without exposing emails, Participant Field answers, or Ticket links. */
 export type NotificationFacts = {
   kind: NotificationEventType;
   event?: NotificationEventSummary;
@@ -143,6 +152,7 @@ function personName(facts: NotificationFacts): string | undefined {
   return facts.person ? safeText(facts.person, PERSON_LIMIT) : undefined;
 }
 
+/** Builds a channel-agnostic, safe Notification message from domain facts, truncating text fields to channel limits and defaulting the timestamp to now. */
 export function buildNotificationMessage(facts: NotificationFacts): NotificationMessage {
   const timestamp = facts.timestamp ?? Date.now();
   const event = facts.event;

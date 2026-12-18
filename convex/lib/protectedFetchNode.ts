@@ -17,12 +17,16 @@ import {
   type ParsedImage,
 } from "@/shared/image-bytes";
 
+/** Default request timeout in milliseconds when fetching a protected remote image. */
 export const IMAGE_FETCH_TIMEOUT_MS = 15_000;
 
+/** Error code returned when a protected HTTPS response exceeds `maxBytes`. */
 export const RESPONSE_TOO_LARGE_ERROR_CODE = "ERR_PROTECTED_FETCH_TOO_LARGE";
 
+/** Error code returned when a protected HTTPS fetch aborts due to timeout. */
 export const FETCH_TIMEOUT_ERROR_CODE = "ERR_PROTECTED_FETCH_TIMEOUT";
 
+/** Options controlling a bounded, timeout-enforced HTTPS fetch via `protectedHttpsFetch`. */
 export type ProtectedHttpsFetchOptions = {
   readonly url: string;
   readonly method: "GET" | "HEAD";
@@ -126,6 +130,7 @@ function isTimeoutError(error: Error | null, signal: AbortSignal): boolean {
   return error.name === "TimeoutError" || error.name === "AbortError";
 }
 
+/** Fetch an HTTPS resource with timeout and `maxBytes` enforcement, returning response metadata and optional body or a normalised error result. */
 export async function protectedHttpsFetch({
   url,
   method,
@@ -219,6 +224,7 @@ function isIdentityContentEncoding(headerValue: string | null): boolean {
   return normalized === "" || normalized === "identity";
 }
 
+/** Validate an HTTPS image URL, fetch it without following redirects or compressed encodings, and return verified image bytes; fails with `ConvexError` on invalid input, network failure, or size/type violations. */
 export async function fetchProtectedImage(options: {
   readonly url: string;
   readonly maxBytes: number;

@@ -17,6 +17,7 @@ import {
   type CheckoutTransition,
 } from "@/convex/checkouts/state";
 
+/** Schedule the lapsed-hold release job for a pending Checkout at the given epoch timestamp in milliseconds. */
 export async function scheduleHoldRelease(
   ctx: MutationCtx,
   checkoutId: Id<"checkoutSessions">,
@@ -25,6 +26,7 @@ export async function scheduleHoldRelease(
   await ctx.scheduler.runAt(at, internal.checkouts.lifecycle.releaseIfLapsed, { checkoutId });
 }
 
+/** Schedule immediate expiry of a superseded Stripe Checkout session. */
 export async function scheduleStripeSessionExpiry(
   ctx: MutationCtx,
   args: { stripeSessionId: string; stripeExpiresAt: number },
@@ -107,6 +109,7 @@ async function runEffect(
   }
 }
 
+/** Derive the Checkout state at `event.now`, apply `event`, validate invariants before patching, and run any resulting effects. */
 export async function applyCheckoutEvent(
   ctx: MutationCtx,
   checkout: Doc<"checkoutSessions">,
@@ -122,6 +125,7 @@ export async function applyCheckoutEvent(
   );
 }
 
+/** Load a Checkout by ID and apply `event`, returning `null` if the Checkout does not exist. */
 export async function applyCheckoutEventById(
   ctx: MutationCtx,
   checkoutId: Id<"checkoutSessions">,

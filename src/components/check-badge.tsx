@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 
+/** Circular success checkmark badge, with optional entry animation when `animate` is true (defaults to `false`). */
 export function CheckBadge({
   className,
   animate = false,

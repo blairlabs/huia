@@ -381,6 +381,11 @@ function createRenderer(
   return dispose;
 }
 
+/**
+ * Decorative WebGL cover backdrop that renders an animated top aurora band in default mode or a
+ * full-viewport silk veil when `prism` is true, adapting to `--primary` / `--background` and
+ * reduced-motion preferences.
+ */
 export function AuroraCover({
   accentColor,
   prism = false,

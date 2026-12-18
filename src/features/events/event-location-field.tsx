@@ -32,6 +32,7 @@ const SEARCH_DEBOUNCE_MS = 350;
 
 type PlaceResult = Awaited<FunctionReturnType<typeof api.geocoding.search>>[number];
 
+/** Editable Event Location value, with null coordinates when no place is pinned. */
 export type EventLocation = {
   location: string;
   latitude: number | null;
@@ -44,6 +45,7 @@ function sameLocation(a: EventLocation, b: EventLocation) {
   return a.location === b.location && a.latitude === b.latitude && a.longitude === b.longitude;
 }
 
+/** Autosaving Location input that searches places after enough characters and saves on blur or Enter; typing a custom name clears pinned coordinates, while selecting a result fills them. */
 export function EventLocationField({
   id,
   value,

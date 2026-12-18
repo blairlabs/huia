@@ -76,6 +76,7 @@ function publishConsequence(target: PublishTarget, publicUrl: string) {
   );
 }
 
+/** Dialog that publishes a Draft Event as Open or Waitlist (defaulting to the date-based suggestion), warns that the preview link stops working, and hides itself once the Event is public unless open to report a status change. */
 export function PublishEventDialog({
   event,
   publicUrl,

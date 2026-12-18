@@ -1,5 +1,6 @@
 import { nounForCount, type ListNoun } from "@/lib/list-noun";
 
+/** Row count inputs for `describeTableCount`, supporting known totals (`rowsTotal`), unknown totals (`null`), and capped queries (`cappedRows`). */
 export type DataTableCount = {
   rowsShown: number;
   rowsMatched?: number;
@@ -8,6 +9,7 @@ export type DataTableCount = {
   noun: ListNoun;
 };
 
+/** Format a human-readable row count summary (e.g. `"12 items"`, `"Showing 5 of 12 items"`, or capped `"Showing the first N items"`). */
 export function describeTableCount({
   rowsShown,
   rowsMatched = rowsShown,

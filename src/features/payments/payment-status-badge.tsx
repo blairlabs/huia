@@ -20,10 +20,12 @@ const disputeStatusVariants = {
   lost: "error",
 } as const satisfies Record<DisputeStatus, string>;
 
+/** Renders a coloured badge with the display label for a Checkout payment state. */
 export function PaymentStatusBadge({ state }: { state: PaymentState }) {
   return <Badge variant={paymentStateVariants[state]}>{paymentStateLabels[state]}</Badge>;
 }
 
+/** Renders a coloured badge showing the Payment dispute status prefixed with `Dispute:`. */
 export function PaymentDisputeBadge({ status }: { status: DisputeStatus }) {
   return (
     <Badge variant={disputeStatusVariants[status]}>Dispute: {disputeStatusLabels[status]}</Badge>

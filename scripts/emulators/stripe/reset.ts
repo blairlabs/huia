@@ -10,6 +10,7 @@ const RESET_PATH = "/__emulator/reset";
 
 const ROOT_HEADER = "X-Huia-Root";
 
+/** Builds the `POST /__emulator/reset` route, verifying the `X-Huia-Root` header matches `ROOT` before running `clearAndReseed`. */
 export function resetRoute(clearAndReseed: () => void): Route {
   return {
     method: "POST",
@@ -26,6 +27,7 @@ export function resetRoute(clearAndReseed: () => void): Route {
   };
 }
 
+/** Resets the running Stripe emulator over HTTP when reachable for this checkout, falling back to deleting the persisted state file. */
 export async function resetStripeEmulator(): Promise<void> {
   const port = readSavedPorts()[STRIPE_EMULATOR_SERVICE];
 

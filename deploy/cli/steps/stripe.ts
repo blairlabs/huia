@@ -78,6 +78,7 @@ async function replaceWebhook(key: string, deployKey: string, url: string): Prom
   return created.id;
 }
 
+/** Returns whether the saved webhook ID and secret are non-empty and the saved ID matches an enabled endpoint in `existing`. */
 export function canKeepWebhook(
   existing: readonly { id: string; status: string }[],
   savedId: string,
@@ -88,6 +89,7 @@ export function canKeepWebhook(
   return existing.some((endpoint) => endpoint.id === savedId && endpoint.status === "enabled");
 }
 
+/** Returns all webhook endpoints from `existing` whose `id` differs from `activeId`. */
 export function supersededWebhooks<T extends { id: string }>(
   existing: readonly T[],
   activeId: string,
@@ -95,6 +97,7 @@ export function supersededWebhooks<T extends { id: string }>(
   return existing.filter((endpoint) => endpoint.id !== activeId);
 }
 
+/** Prompts for a Stripe restricted key (skipping when blank), syncs the Convex Stripe secrets and webhook endpoint, and deletes superseded endpoints. */
 export async function stripeStep(): Promise<void> {
   console.log(`
 Paid Events take payment through Stripe. Create a restricted key at ${RESTRICTED_KEYS_URL}

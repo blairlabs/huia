@@ -22,6 +22,7 @@ import {
 
 const fields = createDiscountCodeArgs.shape;
 
+/** Raw form values accepted by the Discount Code form schema before parsing. */
 export type DiscountCodeFormValues = z.input<ReturnType<typeof discountCodeFormSchema>>;
 
 function valueToInput(code?: DiscountCode): string {
@@ -36,6 +37,7 @@ function parseDiscountValue(type: DiscountCodeType, input: string): ParsedNumber
   return type === "percent" ? parseWholeNumber(input) : parseCents(input);
 }
 
+/** Builds the form's initial values from an existing Discount Code, defaulting to a new percentage code when none is given. */
 export function formStateForCode(code?: DiscountCode): DiscountCodeFormValues {
   return {
     code: code?.code ?? "",
@@ -73,6 +75,7 @@ function dateTimeInput(message: string, original: number | undefined) {
   });
 }
 
+/** Builds the schema that parses Discount Code form input into mutation fields, validating value bounds against the Event's ticket price and the validity window's order while preserving untouched timestamps from the original code. */
 export function discountCodeFormSchema(ticketPriceCents: number, code?: DiscountCode) {
   return z
     .object({

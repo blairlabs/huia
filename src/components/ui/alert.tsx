@@ -20,6 +20,7 @@ const alertVariants = cva(
   },
 );
 
+/** Status callout banner (`role="alert"`) supporting `default`, `error`, `info`, `success`, and `warning` visual variants. */
 export function Alert({
   className,
   variant,
@@ -35,6 +36,7 @@ export function Alert({
   );
 }
 
+/** Primary heading slot inside an `Alert`. */
 export function AlertTitle({
   className,
   ...props
@@ -48,6 +50,7 @@ export function AlertTitle({
   );
 }
 
+/** Supporting message body slot inside an `Alert`. */
 export function AlertDescription({
   className,
   ...props
@@ -64,6 +67,7 @@ export function AlertDescription({
   );
 }
 
+/** Trailing action slot aligned alongside the content of an `Alert`. */
 export function AlertAction({
   className,
   ...props

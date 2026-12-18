@@ -35,6 +35,7 @@ import { randomToken } from "@/shared/random-token";
 import { richTextContentSchema } from "@/convex/lib/richText";
 import { claimSponsorLogoStorage } from "@/convex/lib/storageReferences";
 
+/** Derives `status`, `isPublic`, and `previewToken` for an Event, issuing or keeping a preview token only while Draft. */
 export function eventStatusFields(
   status: EventStatus,
   previewToken?: string,
@@ -96,6 +97,7 @@ type NewEventFields = Pick<Doc<"events">, "orgId" | "name"> &
     >
   >;
 
+/** Inserts a new Event with default Registration settings, zeroed counters, one default Check-in session, and a unique slug. */
 export async function insertEvent(
   ctx: MutationCtx,
   {
@@ -129,6 +131,7 @@ export async function insertEvent(
   return eventId;
 }
 
+/** Creates a new Draft Event for the member's Organisation from a name. */
 export const create = zMemberMutation({
   permission: "events:manage",
   audit: { action: "Created event", table: "events" },
@@ -136,6 +139,7 @@ export const create = zMemberMutation({
   handler: async (ctx, { name }) => await insertEvent(ctx, { orgId: ctx.org._id, name }),
 });
 
+/** Duplicates a non-deleting Event as a new Draft with fresh Check-in sessions, zeroed counters, and copied Participant Fields, Discount Codes, and Badge Template. */
 export const duplicate = zMemberMutation({
   permission: "events:manage",
   audit: {
@@ -252,6 +256,7 @@ export const duplicate = zMemberMutation({
   },
 });
 
+/** Updates editable Event fields, validating schedule, Location coordinates, slug uniqueness, Allowlist readiness, and Capacity before scheduling notifications. */
 export const update = zMemberMutation({
   permission: "events:manage",
   audit: { action: "Edited event", table: "events" },
@@ -430,6 +435,7 @@ export const update = zMemberMutation({
   },
 });
 
+/** Replaces the preview token on a Draft Event so earlier preview links stop working. */
 export const regeneratePreviewToken = memberMutation({
   permission: "events:manage",
   audit: { action: "Regenerated event preview link", table: "events" },

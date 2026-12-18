@@ -8,13 +8,19 @@ import {
 } from "@/features/public-event/public-event";
 import { useCheckoutSubmissionKey } from "@/features/registration/use-checkout-submission-key";
 
+/** The Event, Organisation, and Participant Fields returned for a Public Event page. */
 export type PublicEvent = NonNullable<FunctionReturnType<typeof api.events.queries.getPublic>>;
 
+/** A loaded Public Event page view with availability for the visitor, which may be provisional until the keyed result arrives. */
 export type PublicEventView = {
   readonly publicEvent: PublicEvent;
   readonly availability: PublicEventAvailability;
 };
 
+/**
+ * Builds the Convex query for a Public Event, optionally passing the visitor's Checkout submission
+ * key so it adds the visitor's own Seat holds back to `spotsRemaining`.
+ */
 export function publicEventQuery(eventSlug: string, submissionKey?: string) {
   return convexQuery(
     api.events.queries.getPublic,
@@ -22,10 +28,16 @@ export function publicEventQuery(eventSlug: string, submissionKey?: string) {
   );
 }
 
+/** Builds the preview query for a matching Event slug and preview token. */
 export function previewEventQuery(eventSlug: string, token: string) {
   return convexQuery(api.events.queries.getPreview, { eventSlug, token });
 }
 
+/**
+ * Loads a Public Event and its availability, keeping the server-rendered data as a placeholder
+ * (availability may be provisional until the keyed result arrives); returns `null` when the Event
+ * is not publicly available.
+ */
 export function usePublicEvent(eventSlug: string): PublicEventView | null {
   const submissionKey = useCheckoutSubmissionKey(eventSlug);
   const { data: serverData } = useSuspenseQuery(publicEventQuery(eventSlug));
@@ -50,6 +62,10 @@ export function usePublicEvent(eventSlug: string): PublicEventView | null {
   };
 }
 
+/**
+ * Loads an Event preview and its preview availability, returning null when the preview is not
+ * found.
+ */
 export function usePreviewEvent(eventSlug: string, token: string): PublicEventView | null {
   const { data: publicEvent } = useSuspenseQuery(previewEventQuery(eventSlug, token));
 

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import type { VariantProps } from "class-variance-authority";
 import { buttonVariants } from "@/components/ui/button";
 
+/** Navigation landmark container (`<nav aria-label="pagination">`) for page controls. */
 export function Pagination({
   className,
   ...props
@@ -22,6 +23,7 @@ export function Pagination({
   );
 }
 
+/** Horizontal list container (`<ul>`) arranging `PaginationItem` controls. */
 export function PaginationContent({
   className,
   ...props
@@ -35,15 +37,18 @@ export function PaginationContent({
   );
 }
 
+/** List item wrapper (`<li>`) for a single entry inside `PaginationContent`. */
 export function PaginationItem({ ...props }: React.ComponentProps<"li">): React.ReactElement {
   return <li data-slot="pagination-item" {...props} />;
 }
 
+/** Props for `PaginationLink`, combining polymorphic `<a>` render props with `isActive` and button `size`. */
 export type PaginationLinkProps = {
   isActive?: boolean;
   size?: VariantProps<typeof buttonVariants>["size"];
 } & useRender.ComponentProps<"a">;
 
+/** Page link defaulting to an `"icon"` button (`"outline"` when `isActive`, `"ghost"` otherwise) unless overridden via `render`. */
 export function PaginationLink({
   className,
   isActive,
@@ -73,6 +78,7 @@ export function PaginationLink({
   });
 }
 
+/** Previous-page link with a chevron icon and responsive `"Previous"` label. */
 export function PaginationPrevious({
   className,
   ...props
@@ -90,6 +96,7 @@ export function PaginationPrevious({
   );
 }
 
+/** Next-page link with a chevron icon and responsive `"Next"` label. */
 export function PaginationNext({
   className,
   ...props
@@ -107,6 +114,7 @@ export function PaginationNext({
   );
 }
 
+/** Decorative ellipsis indicator representing omitted pages. */
 export function PaginationEllipsis({
   className,
   ...props

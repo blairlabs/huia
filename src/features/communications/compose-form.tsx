@@ -55,6 +55,10 @@ const composeSchema = z
     scheduledFor: schedule ? Date.parse(scheduledAt) : undefined,
   }));
 
+/**
+ * Form for composing an Event Campaign email, optionally scheduling it for a later time, or
+ * sending a test copy to the signed-in user before sending to all recipients.
+ */
 export function ComposeForm({
   eventId,
   variables,

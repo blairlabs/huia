@@ -16,6 +16,7 @@ import {
   type CheckInSession,
 } from "@/shared/check-in-sessions";
 
+/** Stored map of a Ticket's Check-ins keyed by Check-in session ID. */
 export type TicketCheckIns = Doc<"tickets">["checkIns"];
 
 type CheckInRequested = {
@@ -31,8 +32,10 @@ type UndoRequested = {
   at: number;
 };
 
+/** Input event for `transitionTicketCheckIn` requesting a Check-in or an undo for one Check-in session. */
 export type TicketCheckInEvent = CheckInRequested | UndoRequested;
 
+/** Result of a Check-in transition, distinguishing a newly recorded Check-in from an already-checked-in no-op. */
 export type CheckInOutcome =
   | {
       kind: "checked-in";
@@ -44,6 +47,7 @@ export type CheckInOutcome =
     }
   | { kind: "already-checked-in"; sessionId: string; checkedInAt: number };
 
+/** Result of an undo-Check-in transition, distinguishing a removed Check-in from a not-checked-in no-op. */
 export type UndoCheckInOutcome =
   | {
       kind: "undone";
@@ -54,24 +58,29 @@ export type UndoCheckInOutcome =
     }
   | { kind: "not-checked-in"; sessionId: string };
 
+/** Union of Check-in and undo-Check-in transition outcomes returned by `transitionTicketCheckIn`. */
 export type TicketCheckInTransition = CheckInOutcome | UndoCheckInOutcome;
 
+/** `CheckInOutcome` enriched with the resolved Check-in session's name and whether the Event has multiple sessions. */
 export type TicketCheckInResult = CheckInOutcome & {
   sessionName: string;
   isMultiSession: boolean;
 };
 
+/** `UndoCheckInOutcome` enriched with the resolved Check-in session's name and whether the Event has multiple sessions. */
 export type UndoTicketCheckInResult = UndoCheckInOutcome & {
   sessionName: string;
   isMultiSession: boolean;
 };
 
+/** Optional overrides for Check-in mutations: target `sessionId` (defaults to active session), `notify` (defaults to `true`), and `now` in Unix milliseconds. */
 export type TicketCheckInOptions = {
   sessionId?: string;
   notify?: boolean;
   now?: number;
 };
 
+/** Purely computes the next `checkIns` map and Event unique-attendee change for a Check-in or undo event without writing to the database. */
 export function transitionTicketCheckIn(
   checkIns: TicketCheckIns,
   event: CheckInRequested,
@@ -230,6 +239,10 @@ async function applyTicketCheckInEvent(
   }
 }
 
+/**
+ * Checks a non-restricted Ticket into the resolved Check-in session, updating Ticket and Event Check-in counts.
+ * Schedules a Notification unless `options.notify` is `false` or the Ticket was already checked in for that session.
+ */
 export async function checkInTicket(
   ctx: MutationCtx,
   ticket: Doc<"tickets">,
@@ -262,6 +275,10 @@ export async function checkInTicket(
   );
 }
 
+/**
+ * Undoes a Ticket's Check-in for the resolved Check-in session, rejecting restricted Tickets checked into that session.
+ * Updates Ticket and Event Check-in counts and schedules a Notification unless `options.notify` is `false` or no Check-in existed.
+ */
 export async function undoTicketCheckIn(
   ctx: MutationCtx,
   ticket: Doc<"tickets">,

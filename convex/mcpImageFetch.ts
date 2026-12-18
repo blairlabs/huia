@@ -6,6 +6,7 @@ import { internalAction } from "@/convex/_generated/server";
 import { fetchProtectedImage } from "@/convex/lib/protectedFetchNode";
 import { toExactArrayBuffer } from "@/shared/image-bytes";
 
+/** Download an HTTPS image from a public address, without redirects, within the byte limit and store it in Convex storage, returning its storage ID. */
 export const fetchAndStore = internalAction({
   args: {
     url: v.string(),

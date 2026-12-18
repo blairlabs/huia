@@ -11,6 +11,7 @@ const TEMPLATE_FILES: Record<Service, readonly string[]> = {
   cloudflared: ["compose.yaml"],
 };
 
+/** Creates `serviceDir(service)` (mode `0o700`) and copies its templates from `TEMPLATE_DIR`. */
 export function writeServiceFiles(service: Service): void {
   const dir = serviceDir(service);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -20,10 +21,12 @@ export function writeServiceFiles(service: Service): void {
   }
 }
 
+/** Lists `SERVICES` whose `compose.yaml` exists under `HUIA_ROOT`, in canonical order. */
 export function installedServices(): Service[] {
   return SERVICES.filter((service) => existsSync(path.join(serviceDir(service), "compose.yaml")));
 }
 
+/** Tears down a service's containers and removes its directory, no-oping if not installed. */
 export async function removeService(service: Service): Promise<void> {
   const dir = serviceDir(service);
 
@@ -45,6 +48,7 @@ function composeArgs(service: Service): string[] {
   return ["compose", "--project-directory", dir, "-f", path.join(dir, "compose.yaml")];
 }
 
+/** Ensures the `proxy` network, starts `service` detached (300s wait), and reloads Caddy for `caddy`. */
 export async function composeUp(service: Service): Promise<void> {
   await ensureProxyNetwork();
   await runOrThrow("docker", [
@@ -75,10 +79,12 @@ async function reloadCaddy(): Promise<void> {
   ]);
 }
 
+/** Runs `docker compose logs` for `service` with any additional `extra` flags. */
 export async function composeLogs(service: Service, extra: readonly string[]): Promise<void> {
   await run("docker", [...composeArgs(service), "logs", ...extra]);
 }
 
+/** Runs the `huia` CLI inside an ephemeral container of `release` with `HUIA_ROOT` mounted. */
 export async function runInImage(
   release: Release,
   args: readonly string[],

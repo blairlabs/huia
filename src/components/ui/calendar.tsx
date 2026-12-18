@@ -57,6 +57,7 @@ function CalendarChevron({
   return <ChevronsUpDownIcon className={className} aria-hidden="true" />;
 }
 
+/** Styled `DayPicker` calendar wrapper with outside days enabled, custom chevrons, and short month dropdown labels. */
 export function Calendar(props: React.ComponentProps<typeof DayPicker>): React.ReactElement {
   return (
     <DayPicker

@@ -13,6 +13,7 @@ import { ShellFrame } from "@/components/shell/shell-frame";
 import { orgAccentCss } from "@/lib/org-accent";
 import { useDashboardPathname } from "@/components/shell/use-dashboard-pathname";
 
+/** Authenticated dashboard layout route enforcing Membership access and role-based redirects. */
 export const Route = createFileRoute("/dashboard")({ component: DashboardRoot });
 
 function DashboardRoot() {

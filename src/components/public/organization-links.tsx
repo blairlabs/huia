@@ -78,6 +78,7 @@ function OrganizationLinkItem({
   );
 }
 
+/** Wrapped row of icon-button Organisation links with tooltips, returning `null` when `org.links` is empty. */
 export function OrganizationLinks({ org, className }: { org: LinkOrg; className?: string }) {
   if (org.links.length === 0) return null;
 
@@ -92,6 +93,7 @@ export function OrganizationLinks({ org, className }: { org: LinkOrg; className?
   );
 }
 
+/** Organisation avatar, `title` caption, name, and `OrganizationLinks` stack, returning `null` when `org.links` is empty. */
 export function OrganizationFollow({
   org,
   title,

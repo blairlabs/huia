@@ -5,6 +5,9 @@ import {
 } from "lucide-react";
 import type { BadgeLineFontWeight, BadgeLinePosition } from "@/features/badges/badge-types";
 
+/**
+ * Vertical badge line positions with their editor labels and icons, in top-to-bottom order.
+ */
 export const LINE_POSITIONS: {
   value: BadgeLinePosition;
   label: string;
@@ -15,6 +18,9 @@ export const LINE_POSITIONS: {
   { value: "bottom", label: "Bottom", icon: AlignEndHorizontalIcon },
 ];
 
+/**
+ * Supported badge line font weights with their editor labels and stroke preview widths.
+ */
 export const LINE_FONT_WEIGHTS: {
   value: BadgeLineFontWeight;
   label: string;
@@ -27,6 +33,9 @@ export const LINE_FONT_WEIGHTS: {
   { value: 700, label: "Bold", strokeWidth: 2.5 },
 ];
 
+/**
+ * Returns the editor option for a line position, falling back to middle for an unknown value.
+ */
 export function selectedLinePosition(value: BadgeLinePosition) {
   return LINE_POSITIONS.find((position) => position.value === value) ?? LINE_POSITIONS[1];
 }

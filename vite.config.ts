@@ -31,6 +31,7 @@ function sentryPlugins() {
   );
 }
 
+/** Vite+ configuration for formatting, oxlint rules, path aliases, TanStack Start/Nitro/React plugins, and Vitest. */
 const config = defineConfig({
   fmt: {
     ignorePatterns: [

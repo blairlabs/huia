@@ -6,6 +6,7 @@ import { localAuthService } from "./localAuth.ts";
 import { stripeEmulatorService } from "./stripeEmulator.ts";
 import { localUrl } from "./urls.ts";
 
+/** Managed local development service definition for the dev runner. */
 export type DevService = {
   name: string;
   preferredPort: number;
@@ -22,12 +23,14 @@ export type DevService = {
   links?(ports: Ports): DevLink[];
 };
 
+/** Link displayed by the dev runner for a running service; `localOnly` links are shown only for local targets. */
 export type DevLink = {
   label: string;
   url: string;
   localOnly?: boolean;
 };
 
+/** Dev service definition for the Huia Vite/Nitro app server and its dev mailbox link. */
 export const appService: DevService = {
   name: "app",
   preferredPort: 3000,
@@ -44,8 +47,10 @@ export const appService: DevService = {
   ],
 };
 
+/** Local emulator services started alongside the app in development. */
 export const emulatorServices: readonly DevService[] = [localAuthService, stripeEmulatorService];
 
+/** Merge per-service environment maps picked from `services`, with later services overriding earlier keys. */
 export function mergeEnv(
   services: readonly DevService[],
   pick: (service: DevService) => Record<string, string> | undefined,

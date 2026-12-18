@@ -4,6 +4,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
 import { BulkDeleteDialog } from "@/components/bulk-delete-dialog";
 
+/** Confirms deletion of the selected Discount Codes in batches and reports any IDs left undeleted after a partial failure. */
 export function BulkDeleteDiscountCodesDialog({
   discountCodeIds,
   open,

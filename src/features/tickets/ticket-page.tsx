@@ -352,6 +352,10 @@ function TicketView({ token, data }: { token: string; data: TicketData }) {
   );
 }
 
+/**
+ * Renders the private Ticket page at `/t/$token`, showing a skeleton while loading and the router's
+ * not-found when the token does not resolve.
+ */
 export function TicketPage({ token }: { token: string }) {
   const { data } = useQuery(convexQuery(api.tickets.getByAccessToken, { accessToken: token }));
 

@@ -54,6 +54,10 @@ async function canDecideDispute(
   return blocking.every((record) => record === null);
 }
 
+/**
+ * Looks up a Checkout ID by Stripe PaymentIntent ID first, falling back to Stripe Checkout session
+ * ID, or returns `null` when neither matches.
+ */
 export const findDisputeCheckout = internalQuery({
   args: { stripePaymentIntentId: v.optional(v.string()), stripeSessionId: v.optional(v.string()) },
   returns: v.union(v.id("checkoutSessions"), v.null()),
@@ -133,6 +137,10 @@ async function changeTicketValidity(
   });
 }
 
+/**
+ * Upserts a Payment dispute for a Checkout, suspending the Ticket (or voiding it when lost) and
+ * notifying the Organisation; ignores updates that do not advance a linked dispute's status.
+ */
 export const recordDispute = internalMutation({
   args: {
     stripeDisputeId: v.string(),
@@ -239,6 +247,10 @@ export const recordDispute = internalMutation({
   },
 });
 
+/**
+ * Restores or permanently voids a Suspended Ticket once its Payment dispute has closed as won with
+ * no other active or lost disputes on the Checkout.
+ */
 export const decideDisputedTicket = memberMutation({
   permission: "participants:manage",
   audit: { action: "Resolved disputed ticket", table: "tickets" },
@@ -272,6 +284,10 @@ export const decideDisputedTicket = memberMutation({
   },
 });
 
+/**
+ * Returns the Stripe dispute ID and whether a Ticket's suspension can currently be resolved
+ * (won with no other blocking Payment disputes), or `null` if no dispute restriction applies.
+ */
 export const disputedTicket = memberQuery({
   permission: "participants:read",
   args: { ticketId: v.id("tickets") },
@@ -294,6 +310,10 @@ export const disputedTicket = memberQuery({
   },
 });
 
+/**
+ * Returns a paginated, sorted list of disputed Checkouts for an Event with Participant details,
+ * Ticket restriction, current Payment dispute status, and resolution eligibility.
+ */
 export const listPage = memberQuery({
   permission: "participants:read",
   args: {

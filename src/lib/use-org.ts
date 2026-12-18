@@ -5,6 +5,11 @@ import { api } from "@/convex/_generated/api";
 import { organizationQuery } from "@/lib/convex-queries";
 import { accessHasPermission, type MembershipRole, type Permission } from "@/shared/permissions";
 
+/**
+ * Subscribe to the current person's Membership access and the Organisation document when they have an active Membership.
+ *
+ * @returns Organisation record, raw access state, active `MembershipRole` or `null`, permission predicate `can`, and `isAdmin` flag.
+ */
 export function useOrg() {
   const { data: access } = useQuery(convexQuery(api.memberships.current));
   const hasMemberAccess = access?.kind === "member";

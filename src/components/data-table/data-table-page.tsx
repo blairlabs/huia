@@ -7,6 +7,10 @@ import {
   type DataTableToolbarOptions,
 } from "@/components/data-table/data-table-toolbar";
 
+/**
+ * Standard data table layout composing `DataTable` with `DataTableToolbar`, an optional `bulkBar`
+ * (hidden while `loadingRows` is set), `emptyState`, `footer`, and trailing `children` such as dialogs.
+ */
 export function DataTablePage<TData extends RowData>({
   toolbar,
   bulkBar,

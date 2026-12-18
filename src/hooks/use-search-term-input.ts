@@ -4,6 +4,7 @@ import { initialSearchTermSync, syncSearchTermWithUrl } from "@/lib/search-term-
 
 const SEARCH_DEBOUNCE_MS = 250;
 
+/** Manages a search input synchronised with `urlTerm`, debouncing trimmed updates (`undefined` when blank) to `onTermChange` and cancelling pending writes when `urlTerm` changes externally. */
 export function useSearchTermInput(
   urlTerm: string | undefined,
   onTermChange: (term: string | undefined) => void,

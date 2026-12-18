@@ -7,8 +7,13 @@ import {
   NumberFieldInput,
 } from "@/components/ui/number-field";
 
+/** Unit suffix shown beside the numeric value. */
 export type UnitInputUnit = "mm" | "pt";
 
+/**
+ * Numeric input with a unit suffix and optional steppers; changes are reported
+ * only when the value stays within `min` and `max`, with `step` defaulting to 1.
+ */
 export function UnitInput({
   id,
   value,

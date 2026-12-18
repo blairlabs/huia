@@ -12,6 +12,7 @@ const SUBJECT_LIMIT = 200;
 const BRAND_LIMIT = 256;
 const PERSON_LIMIT = 256;
 
+/** Rendered email payload containing a subject line and HTML body. */
 export type NotificationEmail = {
   subject: string;
   html: string;
@@ -62,6 +63,7 @@ function NotificationEmailBody({
   );
 }
 
+/** Render an Organisation Notification email with truncated brand-prefixed subject, safe-text summary, detail fields, and optional dashboard link. */
 export async function renderNotificationEmail(
   brand: NotificationBrand,
   message: NotificationMessage,
@@ -72,6 +74,7 @@ export async function renderNotificationEmail(
   };
 }
 
+/** Render a test Notification email confirming that email delivery is connected for an Organisation. */
 export async function renderNotificationTestEmail(
   brand: NotificationBrand,
 ): Promise<NotificationEmail> {
@@ -92,6 +95,7 @@ export async function renderNotificationTestEmail(
   };
 }
 
+/** Render a Notification channel verification email containing a one-time code and its expiry in minutes. */
 export async function renderNotificationVerificationEmail(args: {
   brand: NotificationBrand;
   address: string;

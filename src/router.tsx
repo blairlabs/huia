@@ -8,6 +8,11 @@ import type { RouterContext } from "@/lib/router-context";
 import type { PublicCover } from "@/components/public/public-cover-styles";
 import { routeTree } from "@/routeTree.gen";
 
+/**
+ * Create a TanStack Router instance wired with a per-request Convex QueryClient, SSR query integration, and client route preloading.
+ *
+ * @returns Configured TanStack Router instance.
+ */
 export function getRouter() {
   const convexQueryClient = new ConvexQueryClient(convex);
 
@@ -43,10 +48,12 @@ export function getRouter() {
 }
 
 declare module "@tanstack/react-router" {
+  /** TanStack Router module augmentation binding the router type globally for type-safe navigation. */
   interface Register {
     router: ReturnType<typeof getRouter>;
   }
 
+  /** TanStack Router module augmentation allowing routes to declare a public cover variant via `staticData.cover`. */
   interface StaticDataRouteOption {
     cover?: PublicCover;
   }

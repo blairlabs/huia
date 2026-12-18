@@ -2,6 +2,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { emailAttachment } from "@/convex/lib/emailAttachment";
 
+/** Table definitions for development-only email outbox simulation and database seed state tracking. */
 export const devTables = {
   devOutbox: defineTable({
     from: v.string(),

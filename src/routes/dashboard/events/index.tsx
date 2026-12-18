@@ -13,6 +13,7 @@ import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 import { EmptyState } from "@/components/empty-state";
 
+/** Dashboard Events list route showing the Organisation's Events and creation action for Admins. */
 export const Route = createFileRoute("/dashboard/events/")({
   codeSplitGroupings: [["component"]],
   loader: {

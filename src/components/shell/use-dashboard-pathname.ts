@@ -7,6 +7,7 @@ function isDashboardPathname(pathname: string) {
   return path === DASHBOARD_PATH || path.startsWith(`${DASHBOARD_PATH}/`);
 }
 
+/** Returns `true` when the router is mid-transition between two distinct committed and target dashboard pathnames. */
 export function pendingDashboardNavigation({ isLoading, location, matches }: RouterState) {
   const committed = matches.at(-1)?.pathname;
 
@@ -15,6 +16,7 @@ export function pendingDashboardNavigation({ isLoading, location, matches }: Rou
   return isDashboardPathname(committed) && isDashboardPathname(location.pathname);
 }
 
+/** Returns the active dashboard pathname, keeping the committed route pathname during pending dashboard-to-dashboard navigations. */
 export function useDashboardPathname() {
   return useRouterState({
     select: (state) =>

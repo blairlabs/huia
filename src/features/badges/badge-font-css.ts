@@ -45,6 +45,10 @@ function fontFaceRules({
     .join("\n");
 }
 
+/**
+ * `@font-face` CSS rules for all badge fonts, including latin-extended subsets
+ * and fallback families, suitable for embedding in the preview SVG.
+ */
 export const BADGE_FONT_FACE_CSS = [
   ...BADGE_FONTS.flatMap((font) => [
     fontFaceRules({ family: font.family, weights: font.weights }),
@@ -59,6 +63,10 @@ export const BADGE_FONT_FACE_CSS = [
   ),
 ].join("\n");
 
+/**
+ * Build a CSS font-family stack: the primary family, then every badge fallback
+ * family, then `sans-serif`.
+ */
 export function badgeFontStack(primary: string): string {
   return [
     `"${primary}"`,
@@ -67,6 +75,10 @@ export function badgeFontStack(primary: string): string {
   ].join(", ");
 }
 
+/**
+ * Build the PDF font-family fallback list: the primary family, its
+ * latin-extended companion, then the badge fallback families.
+ */
 export function badgeFontFamiliesPdf(primary: string): string[] {
   return [primary, badgeLatinExtendedFontFamily(primary), ...BADGE_FALLBACK_FONT_FAMILIES];
 }

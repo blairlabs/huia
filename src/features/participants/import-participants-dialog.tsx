@@ -258,6 +258,7 @@ function MappingPanel({
   );
 }
 
+/** Open a CSV import dialog that auto-maps columns: without a Registration ID column, create Registrations or update a unique email match; with it, update only mapped Participant Field answers, up to 500 rows, with no changes if any row fails. */
 export function ImportParticipantsDialog({
   eventId,
   fields,

@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { AutoSaveProvider, SaveStatus } from "@/components/settings/auto-save";
 
+/** Page shell for settings screens that provides AutoSaveProvider, a header with optional SaveStatus, and an optional notice banner. */
 export function SettingsPage({
   title,
   description,
@@ -44,6 +45,7 @@ export function SettingsPage({
   );
 }
 
+/** Titled section container for a settings group with optional description, heading hint, and header action. */
 export function SettingsSection({
   title,
   description,
@@ -80,6 +82,7 @@ export function SettingsSection({
   );
 }
 
+/** Divided card container for settings rows, supporting default and destructive border tones. */
 export function SettingsGroup({
   tone = "default",
   children,
@@ -96,6 +99,7 @@ export function SettingsGroup({
   );
 }
 
+/** Label-and-control row inside a SettingsGroup with responsive layout presets (`field` by default) and accessible label association. */
 export function SettingsRow({
   label,
   labelId,

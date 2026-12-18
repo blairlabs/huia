@@ -4,6 +4,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
 import { BulkDeleteDialog } from "@/components/bulk-delete-dialog";
 
+/** Controlled dialog that deletes selected Waitlist Entries in batches, calling onDeleted when all finish and onPartial with the remaining ids when a later batch fails. */
 export function BulkDeleteWaitlistEntriesDialog({
   entryIds,
   open,

@@ -6,6 +6,7 @@ import { PublicPage } from "@/components/public/public-page";
 import { orgPageQuery } from "@/features/organization/queries";
 import { cn } from "@/lib/utils";
 
+/** Public layout route preloading Organisation branding and rendering the animated cover behind public pages. */
 export const Route = createFileRoute("/_public")({
   loader: async ({ context }) => {
     await context.queryClient.query({ ...orgPageQuery, staleTime: "static" });

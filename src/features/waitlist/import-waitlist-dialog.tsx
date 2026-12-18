@@ -64,6 +64,7 @@ function describeImportedWaitlist(count: number) {
   return `${count} waitlist entr${count === 1 ? "y" : "ies"}`;
 }
 
+/** Dialog that parses a CSV with Name and Email columns (including common aliases) and imports its non-empty rows in batches, reporting failed rows and closing after a fully successful import. */
 export function ImportWaitlistDialog({
   eventId,
   handle,

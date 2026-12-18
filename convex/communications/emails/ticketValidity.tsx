@@ -2,6 +2,7 @@ import { render } from "react-email";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
 import { EmailLayout, Paragraph, PrimaryButton } from "@/convex/communications/emails/layout";
 
+/** Render the subject and HTML body explaining that a Participant's Ticket was restored, suspended, or voided. */
 export async function renderTicketValidityEmail(args: {
   attendeeName: string;
   eventName: string;

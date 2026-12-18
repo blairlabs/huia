@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { spawn } from "node:child_process";
 
+/** Result of spawning an external command, with `missing` set when the executable is `ENOENT`. */
 export type CommandResult = {
   code: number | null;
   stdout: string;
@@ -15,6 +16,7 @@ type RunCommandOptions = {
   onStderr?: (chunk: string) => void;
 };
 
+/** Spawn `command` with `args`, optionally feeding `input` and streaming stderr chunks, and resolve with a `CommandResult` even on failure. */
 export function runCommand(
   command: string,
   args: readonly string[],

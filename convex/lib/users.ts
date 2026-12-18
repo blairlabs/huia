@@ -7,8 +7,10 @@ import { grantAdminMembership } from "@/convex/lib/memberships";
 import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
 import { FALLBACK_COUNTRY } from "@/shared/phone";
 
+/** Subset of the auth provider's `UserIdentity` persisted on a Huia user record. */
 export type IdentityProfile = Pick<UserIdentity, "subject" | "email" | "name" | "pictureUrl">;
 
+/** Upsert a user from an auth identity (preserving customised name and avatar and falling back to the stored email), ensure the Organisation exists, and bootstrap an initial Admin Membership on local deployments. */
 export async function applyIdentity(
   ctx: MutationCtx,
   identity: IdentityProfile,
@@ -60,6 +62,7 @@ export async function applyIdentity(
 
 const PLACEHOLDER_ORG_NAME = "Organisation";
 
+/** Return the single Organisation's ID, inserting a default Organisation record if none exists yet. */
 export async function ensureOrg(ctx: MutationCtx): Promise<Id<"organizations">> {
   const org = await getOrganization(ctx);
 

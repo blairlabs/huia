@@ -19,6 +19,7 @@ type CsvField = {
 
 type CsvSession = Pick<CheckInSession, "id" | "name">;
 
+/** Registration row shape needed to build the Participant CSV export. */
 export type CsvRegistration = { _id: string } & Pick<
   FunctionReturnType<typeof api.registrations.exportByIds>[number],
   | "_creationTime"
@@ -48,6 +49,7 @@ function csvValue(
   return value;
 }
 
+/** Build a CSV table of Registrations with registration times in the supplied time zone, payment details, field answers, and either per-session or single check-in columns. */
 export function buildParticipantsCsv(
   registrations: CsvRegistration[],
   fields: CsvField[],
@@ -94,6 +96,7 @@ export function buildParticipantsCsv(
   return buildCsvTable(headers, rows, options);
 }
 
+/** Build the download filename for an Event's Participant CSV export. */
 export function participantsCsvFilename(slug: string) {
   return csvFilename(slug, "participants");
 }

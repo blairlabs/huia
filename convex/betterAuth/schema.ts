@@ -1,6 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+/** Convex table definitions for Better Auth users, sessions, accounts, verification tokens, JWKS keys, OAuth grants, and rate limits. */
 export const tables = {
   user: defineTable({
     name: v.string(),
@@ -197,6 +198,7 @@ export const tables = {
     .index("lastRequest", ["lastRequest"]),
 };
 
+/** Better Auth component schema extending `tables` with `expiresAt` indexes on OAuth token tables for cleanup sweeps. */
 const schema = defineSchema({
   ...tables,
   oauthRefreshToken: tables.oauthRefreshToken.index("expiresAt", ["expiresAt"]),

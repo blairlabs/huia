@@ -1,13 +1,17 @@
+/** Default maximum number of request tokens a subject's bucket can hold. */
 export const MCP_RATE_LIMIT_CAPACITY = 1_000;
 
+/** Default duration in milliseconds for one full MCP rate-limit token refill. */
 export const MCP_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1_000;
 
 const DEFAULT_MAX_BUCKETS = 10_000;
 
+/** Outcome of taking one MCP request token: remaining tokens when allowed, or the minimum whole seconds to wait when denied. */
 export type McpRateLimitDecision =
   | { readonly allowed: true; readonly remaining: number }
   | { readonly allowed: false; readonly retryAfterSeconds: number };
 
+/** Per-subject MCP rate limiter that takes one token and reports the decision without throwing. */
 export type McpRateLimiter = {
   take(subject: string): McpRateLimitDecision;
 };
@@ -35,6 +39,7 @@ function refillTokens(
   return Math.min(capacity, bucket.tokens + (elapsed * capacity) / windowMs);
 }
 
+/** Creates a per-subject token bucket that refills continuously over the window and evicts full or oldest buckets at the subject limit, defaulting to the exported capacity and window, the built-in subject limit, and `Date.now`. */
 export function createMcpTokenBucketRateLimiter(options: TokenBucketOptions = {}): McpRateLimiter {
   const capacity = options.capacity ?? MCP_RATE_LIMIT_CAPACITY;
   const windowMs = options.windowMs ?? MCP_RATE_LIMIT_WINDOW_MS;

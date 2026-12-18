@@ -4,6 +4,7 @@ import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Scrollable container with vertical and horizontal `ScrollBar`s, optional edge fade masks (`scrollFade`), scrollbar gutters, and overscroll containment. */
 export function ScrollArea({
   className,
   children,
@@ -48,6 +49,7 @@ export function ScrollArea({
   );
 }
 
+/** Auto-hiding scrollbar track and thumb for `ScrollArea`, defaulting to `"vertical"` orientation. */
 export function ScrollBar({
   className,
   orientation = "vertical",

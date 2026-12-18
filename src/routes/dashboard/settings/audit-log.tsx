@@ -12,6 +12,7 @@ import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 
+/** Settings route displaying the Organisation's audit log of Admin and Helper actions. */
 export const Route = createFileRoute("/dashboard/settings/audit-log")({
   codeSplitGroupings: [["component"]],
   loader: {

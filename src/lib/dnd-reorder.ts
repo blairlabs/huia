@@ -13,6 +13,7 @@ function sortableIndexes<T>(
   return oldIndex >= 0 && newIndex >= 0 ? [oldIndex, newIndex] : null;
 }
 
+/** Returns a reordered copy of `items` after a drag-and-drop event, or `null` if the drop target is missing, unchanged, or not found in `items`. */
 export function reorderByDragEvent<T>(
   items: T[],
   event: DragEndEvent,

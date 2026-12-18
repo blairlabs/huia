@@ -8,6 +8,7 @@ const searchSchema = z.object({
   token: z.string().min(1).optional().catch(undefined),
 });
 
+/** Token-gated noindex preview route letting anyone with the preview link view a Draft Event's Public page. */
 export const Route = createFileRoute("/_public/events/$event/preview")({
   staticData: { cover: "prism" },
   validateSearch: searchSchema,

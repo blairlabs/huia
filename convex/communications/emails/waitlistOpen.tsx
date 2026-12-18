@@ -11,6 +11,7 @@ interface WaitlistOpenEmailProps {
   registrationUrl: string;
 }
 
+/** Builds the email subject for a Waitlist Entry based on why the Event opened. */
 export function waitlistOpenEmailSubject(reason: WaitlistEmailReason, eventName: string): string {
   return reason === "spot-opened"
     ? `A spot has opened for ${eventName}`
@@ -59,6 +60,7 @@ function WaitlistOpenEmail({
   );
 }
 
+/** Renders the HTML email notifying a Waitlist Entry that Registration is open or a spot opened. */
 export function renderWaitlistOpenEmail(props: WaitlistOpenEmailProps): Promise<string> {
   return render(<WaitlistOpenEmail {...props} />);
 }

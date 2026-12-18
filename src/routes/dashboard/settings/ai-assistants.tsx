@@ -8,6 +8,7 @@ import { organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 
+/** Settings route for toggling Organisation AI assistant access, copying the MCP URL, and revoking Connected apps. */
 export const Route = createFileRoute("/dashboard/settings/ai-assistants")({
   codeSplitGroupings: [["component"]],
   loader: {

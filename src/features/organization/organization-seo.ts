@@ -6,6 +6,7 @@ import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 
 type PublicOrg = NonNullable<FunctionReturnType<typeof api.organizations.getPublicPage>>["org"];
 
+/** Builds the Organisation page's metadata and Organization JSON-LD from its public profile, using the logo or icon and non-email links. */
 export function organizationPageHead(appUrl: string, org: PublicOrg): PageHead {
   const description = richTextExcerpt(org.publicDescription, PUBLIC_EVENT_EXCERPT_MAX_CHARS);
   const logoUrl = org.logoUrl ?? org.iconUrl;

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 
 const CAN_TILT = "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
 
+/** Interactive card container that tilts toward the mouse pointer and tracks a spotlight via CSS variables when hover, fine pointer, and motion preferences allow. */
 export function TiltCard({
   children,
   className,

@@ -6,6 +6,7 @@ import {
 	tagMemberFromComparison,
 } from "../shared/tagged-values.ts";
 
+/** Oxlint rule banning manual `_tag` comparisons or switches outside broad `Effect` catch handlers. */
 export const noManualTagComparisonRule = defineRule({
 	meta: {
 		type: "problem",

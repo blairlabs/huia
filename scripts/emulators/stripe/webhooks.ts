@@ -45,6 +45,7 @@ async function deliver(path: string, type: string, payload: string, secret: stri
   }
 }
 
+/** Wraps `object` in a Stripe event envelope and delivers it to the local Convex `/webhooks/stripe` endpoint with up to three signed attempts. */
 export async function deliverCheckoutEvent(type: string, object: Params) {
   const event = {
     id: randomId("evt", 24),

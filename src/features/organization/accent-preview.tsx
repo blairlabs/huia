@@ -41,6 +41,7 @@ function ModeCard({
   );
 }
 
+/** Previews a hex accent colour on light and dark cards and warns when its light-mode contrast is below 3:1, returning null for an invalid colour. */
 export function AccentPreview({ accent }: { accent: string }) {
   if (!HEX_COLOR.test(accent)) return null;
 

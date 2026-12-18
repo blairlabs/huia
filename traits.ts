@@ -3,6 +3,7 @@ import { TypeSafeClient, TypeSafeDecisionModel } from "@effect/ai-typesafe";
 import { Config, Layer } from "effect";
 import type { TraitsConfig } from "traits";
 
+/** Traits configuration defining excluded generated paths and AI model layers for rule verification. */
 export default {
   excludes: [
     "convex/_generated",

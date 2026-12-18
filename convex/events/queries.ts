@@ -32,6 +32,7 @@ async function eventImagePreview(
   return { imageUrl: image.url, imagePreview: image.preview };
 }
 
+/** Lists up to the capped read limit of Events for the member's Organisation, excluding Drafts and `previewToken` unless `events:read-drafts` is granted. */
 export const listForOrg = memberQuery({
   permission: "events:read",
   args: {},
@@ -62,6 +63,7 @@ export const listForOrg = memberQuery({
   },
 });
 
+/** Returns a paginated page of Organisation Events optionally filtered by status, returning an empty page if Drafts are requested without `events:read-drafts`. */
 export const listPage = memberQuery({
   permission: "events:read",
   args: {
@@ -110,6 +112,7 @@ export const listPage = memberQuery({
   },
 });
 
+/** Returns the prioritised overview working set of current, upcoming, and (with `events:read-drafts`) recent Draft Events for the member's Organisation and whether any visible Events exist. */
 export const workingSetForOrg = memberQuery({
   permission: "events:read",
   args: {},
@@ -171,6 +174,7 @@ export const workingSetForOrg = memberQuery({
   },
 });
 
+/** Returns an Organisation Event with banner preview metadata, or `null` when missing or a Draft invisible to the member, stripping `previewToken` without `events:read-drafts`. */
 export const getById = memberQuery({
   permission: "events:read",
   args: { eventId: v.id("events") },
@@ -233,6 +237,7 @@ async function publicEventPayload(
   };
 }
 
+/** Returns the public Event payload, non-admin Participant Fields, public Organisation branding, and `spotsRemaining` including the caller's Seat holds, or `null` when unavailable. */
 export const getPublic = publicQuery({
   args: { eventSlug: v.string(), submissionKey: v.optional(v.string()) },
   handler: async (ctx, { eventSlug, submissionKey }) => {
@@ -244,6 +249,7 @@ export const getPublic = publicQuery({
   },
 });
 
+/** Returns the public-shape Event payload for a Draft Event matching both `eventSlug` and its preview token, or `null` when invalid or no longer Draft. */
 export const getPreview = publicQuery({
   args: { eventSlug: v.string(), token: v.string() },
   handler: async (ctx, { eventSlug, token }) => {

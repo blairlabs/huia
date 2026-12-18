@@ -8,8 +8,10 @@ import {
 } from "@/features/badges/badge-font-assets";
 import type { BadgeLine, BadgeLineFontWeight } from "@/shared/badge-config";
 
+/** Font family, weight, and size in points for a badge text line. */
 export type BadgeTextStyle = Pick<BadgeLine, "fontFamily" | "fontWeight" | "fontSizePt">;
 
+/** Measured text dimensions in points. */
 export type BadgeTextMetrics = {
   widthPt: number;
   ascentPt: number;
@@ -17,27 +19,44 @@ export type BadgeTextMetrics = {
   capHeightPt: number;
 };
 
+/**
+ * Measures and sanitises badge text against previously loaded font stacks;
+ * styles whose stack was not loaded are rejected.
+ */
 export type BadgeTextMeasurer = {
   printableText: (text: string, style: BadgeTextStyle) => string;
   measure: (text: string, style: BadgeTextStyle) => BadgeTextMetrics;
 };
 
+/**
+ * Font family and weight plus the texts whose glyph coverage must be loaded.
+ */
 export type BadgeTextRequest = Pick<BadgeTextStyle, "fontFamily" | "fontWeight"> & {
   texts: string[];
 };
 
+/** Load the raw font bytes for a font source URL. */
 export type FontBytesLoader = (src: string) => Promise<Uint8Array>;
 
 const DEFAULT_BADGE_FONT = BADGE_FONTS[0];
 
+/**
+ * Return the font asset definition for a family, falling back to the first
+ * badge font when the family is unknown.
+ */
 export function badgeFontDefinition(family: string) {
   return BADGE_FONTS.find((font) => font.family === family) ?? DEFAULT_BADGE_FONT;
 }
 
+/** Return the canonical badge font family, falling back to the default font. */
 export function resolveBadgeFontFamily(family: string): string {
   return badgeFontDefinition(family).family;
 }
 
+/**
+ * Return the available weight closest to the requested one for the resolved
+ * family.
+ */
 export function resolveBadgeFontWeight(
   family: string,
   weight: BadgeLineFontWeight,
@@ -110,6 +129,10 @@ const fetchFontBytes: FontBytesLoader = async (src) => {
   return new Uint8Array(await response.arrayBuffer());
 };
 
+/**
+ * Create a badge text measurer loader that caches fonts by URL and adds CJK or
+ * Arabic font sources only when the requested texts need their glyphs.
+ */
 export function createBadgeFontLoader(loadBytes: FontBytesLoader = fetchFontBytes) {
   const fonts = new Map<string, Promise<Font>>();
 
@@ -228,4 +251,5 @@ function measureText(stack: Font[], text: string, sizePt: number): BadgeTextMetr
   };
 }
 
+/** Shared badge text measurer loader that fetches font files over HTTP. */
 export const loadBadgeTextMeasurer = createBadgeFontLoader();

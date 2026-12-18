@@ -25,6 +25,7 @@ type DatePickerProps = {
   size?: "sm" | "default";
 };
 
+/** Popover calendar date picker operating on `YYYY-MM-DD` strings, enforcing an optional `min` date and starting weeks on Monday. */
 export function DatePicker({
   id,
   value,
@@ -187,6 +188,7 @@ function splitDateTime(value: string): DateTimeParts {
   return { date, time: time.slice(0, 5) };
 }
 
+/** Combined date and `HH:MM` time picker operating on `YYYY-MM-DDTHH:MM` strings, disabling time input until a date is chosen and defaulting new dates to `09:00`. */
 export function DateTimePicker({
   id,
   value,

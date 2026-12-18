@@ -1,6 +1,7 @@
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Shimmering placeholder box for loading states, respecting reduced-motion preferences. */
 export function Skeleton({ className, ...props }: React.ComponentProps<"div">): React.ReactElement {
   return (
     <div

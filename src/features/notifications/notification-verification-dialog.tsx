@@ -33,6 +33,10 @@ function VerificationFields() {
   );
 }
 
+/**
+ * Dialog for entering or resending the verification code sent to an email Notification's address;
+ * renders nothing for non-email channels.
+ */
 export function NotificationVerificationDialog({
   open,
   onOpenChange,

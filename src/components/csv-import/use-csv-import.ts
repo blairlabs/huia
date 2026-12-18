@@ -35,6 +35,10 @@ function partialImportMessage(
   return `Before the error, imported ${describeImported(imported)} and failed ${failed} row(s).`;
 }
 
+/**
+ * State and handlers for a modal CSV import flow: parses selected files while discarding stale parses,
+ * tracks mapping completeness, runs chunked batches inside `withAuditOperation`, and reports success, partial-failure, or abort toasts.
+ */
 export function useCsvImport<TCsv, TRow>({
   parse,
   buildRows,

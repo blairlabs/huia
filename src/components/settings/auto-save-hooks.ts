@@ -9,6 +9,7 @@ import {
 
 const DEBOUNCED_SAVE_MS = 700;
 
+/** Shared options configuring persistence, fallback error copy, validation, and value equality for auto-save field hooks. */
 export type FieldSaveOptions<T> = {
   onSave: (value: T) => SaveCompletion;
   errorLabel: string;
@@ -20,6 +21,7 @@ function sameValue<T>(a: T, b: T) {
   return Object.is(a, b);
 }
 
+/** Manage draft, inline error, commit, and revert state for a field that validates and saves via auto-save on blur (applying optional normalization before save). */
 export function useCommitOnBlur<T>(
   value: T,
   {
@@ -72,6 +74,7 @@ export function useCommitOnBlur<T>(
   };
 }
 
+/** Manage draft and validation state for a field whose valid edits trigger a debounced auto-save and flush on unmount. */
 export function useDebouncedSave<T>(
   value: T,
   { onSave, errorLabel, validate, equals = sameValue }: FieldSaveOptions<T>,
@@ -130,6 +133,7 @@ export function useDebouncedSave<T>(
   return { draft: state.draft, error: state.error, change };
 }
 
+/** Manage optimistic UI state for immediate-save controls, showing the pending value until the save settles and falling back to the server value. */
 export function useOptimisticSave<T>(value: T, { onSave, errorLabel }: FieldSaveOptions<T>) {
   const save = useAutoSave();
   const [optimistic, setOptimistic] = useState<{ value: T } | null>(null);

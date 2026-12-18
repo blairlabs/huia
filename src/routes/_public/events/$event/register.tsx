@@ -4,6 +4,7 @@ import { PublicEventPage } from "@/features/public-event/public-event-page";
 import { publicEventHead } from "@/features/public-event/public-event-seo";
 import { env } from "@/lib/env";
 
+/** Public page route for an Event that opens directly into the Registration or Waitlist form. */
 export const Route = createFileRoute("/_public/events/$event/register")({
   staticData: { cover: "prism" },
   loader: async ({ context, params }) => {

@@ -63,6 +63,7 @@ Huia uses the token once to create the tunnel and its DNS record, and does not s
   }
 }
 
+/** Prompts for the site exposure mode and hostname, writes the active proxy service files, and saves `HUIA_SITE` and `HUIA_APP_URL`. */
 export async function siteStep(): Promise<void> {
   const mode = await askSiteMode();
   const hostname = await askHostname();

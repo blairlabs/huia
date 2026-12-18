@@ -5,6 +5,7 @@ import { ConvexError } from "convex/values";
 import { State, type CSSVariables, type WidgetMethods } from "altcha/types";
 import { api } from "@/convex/_generated/api";
 
+/** Imperative handle for the ALTCHA widget: solve resolves the verified payload or rejects when the spam check fails, and reset clears it for another request. */
 export type AltchaHandle = {
   solve: () => Promise<string>;
   reset: () => void;
@@ -52,6 +53,7 @@ async function loadAltcha(): Promise<void> {
   await customElements.whenDefined("altcha-widget");
 }
 
+/** Render the ALTCHA spam-check widget for a form, fetching its challenge from the Convex backend and exposing solve and reset through its ref. */
 export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: string }) {
   const createChallenge = useMutation(api.verificationCodes.altchaChallenge);
   const createChallengeRef = useRef(createChallenge);

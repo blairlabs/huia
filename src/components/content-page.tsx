@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Text } from "@/components/text";
 
+/** Standard content page wrapper with a title header, optional description and action slot, and vertical body content. */
 export function ContentPage({
   title,
   description,

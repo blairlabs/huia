@@ -89,6 +89,10 @@ function DeliveryStatus({
   }
 }
 
+/**
+ * Card showing one Notification's destination, enabled event summary, verification and delivery
+ * state, with actions to send a test, verify an email address, edit or delete it.
+ */
 export function NotificationCard({
   notification,
   timeZone,

@@ -8,6 +8,7 @@ import { eventByIdQuery, organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/lib/ids";
 
+/** Dashboard route for designing an Event's Badge Template and printing Participant Badges. */
 export const Route = createFileRoute("/dashboard/events/$event/badges")({
   codeSplitGroupings: [["component"]],
   loader: {

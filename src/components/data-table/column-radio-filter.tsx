@@ -11,6 +11,7 @@ import {
 
 type FilterOption<T extends string> = { value: T; label: string };
 
+/** Single-select radio filter menu for a data table column, invoking `onChange` only when the selected value matches `options`. */
 export function ColumnRadioFilter<T extends string>({
   menuLabel,
   value,

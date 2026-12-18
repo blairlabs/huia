@@ -21,6 +21,12 @@ import type { AllowlistRefusal } from "@/shared/allowlist";
 
 import { REFUND_POLICY_CUSTOM_TEXT_PREFIX } from "@/shared/limits";
 
+/**
+ * Builds Stripe Checkout `custom_text` showing the Organisation's refund policy link on submit.
+ *
+ * @param refundPolicyUrl - Normalised refund policy URL, or `null` to omit the message.
+ * @returns Stripe `custom_text` configuration, or `undefined` when no URL is set.
+ */
 export function checkoutCustomText(
   refundPolicyUrl: string | null,
 ): Stripe.Checkout.SessionCreateParams.CustomText | undefined {
@@ -33,6 +39,10 @@ export function checkoutCustomText(
     : undefined;
 }
 
+/**
+ * Builds Stripe `payment_intent_data` with the Ticket description, Participant receipt email,
+ * and Checkout, Event, Participant, and deployment metadata.
+ */
 export function checkoutPaymentIntentData(
   checkout: {
     checkoutId: string;
@@ -65,6 +75,11 @@ type CreateCheckoutResult =
   | { kind: "already-registered" }
   | { kind: "full" };
 
+/**
+ * Prepares a Checkout after checking the Verification code and Allowlist, returning a Ticket
+ * access token immediately for free Registrations, a Stripe Checkout URL for paid ones, or a
+ * rejection result.
+ */
 export const createCheckout = verifiedSubmissionAction({
   args: {
     eventSlug: v.string(),
@@ -182,6 +197,10 @@ async function expireOpenSession(
   }
 }
 
+/**
+ * Expires a superseded open Stripe Checkout session with backoff retries, completing the Checkout
+ * if payment already succeeded before expiry.
+ */
 export const expireSupersededSession = internalAction({
   args: {
     stripeSessionId: v.string(),
@@ -252,6 +271,10 @@ function isPaymentIntentId(value: string | Stripe.PaymentIntent | null): value i
 
 type RefundOutcome = { id: string; status: string | null };
 
+/**
+ * Minimal Stripe client interface for retrieving a Checkout session's PaymentIntent, creating an
+ * idempotent refund, and polling refund status.
+ */
 export type RefundStripe = {
   retrievePaymentIntent(stripeSessionId: string): Promise<string | null>;
   createRefund(paymentIntent: string, idempotencyKey: string): Promise<RefundOutcome>;
@@ -277,6 +300,7 @@ const overflowRefundArgs = {
   attempt: v.optional(v.number()),
 };
 
+/** Arguments for initiating or retrying an overflow refund on an unfulfillable paid Checkout. */
 export type OverflowRefundArgs = ObjectType<typeof overflowRefundArgs>;
 
 const refundStatusArgs = {
@@ -285,6 +309,7 @@ const refundStatusArgs = {
   attempt: v.number(),
 };
 
+/** Arguments for polling the settlement status of a pending Stripe overflow refund. */
 export type RefundStatusArgs = ObjectType<typeof refundStatusArgs>;
 
 async function scheduleRefundCheck(
@@ -336,6 +361,10 @@ async function recordRefundStatus(
   await scheduleRefundCheck(ctx, checkoutId, refund.id, attempt);
 }
 
+/**
+ * Issues an idempotent Stripe refund for an unfulfillable paid Checkout, retrying transient
+ * failures with backoff and updating the Checkout to refunded or refund-failed.
+ */
 export async function runOverflowRefund(
   ctx: ActionCtx,
   stripe: RefundStripe,
@@ -409,11 +438,16 @@ export async function runOverflowRefund(
   });
 }
 
+/** Internal action that runs `runOverflowRefund` against the configured Stripe client. */
 export const refundOverflowPayment = internalAction({
   args: overflowRefundArgs,
   handler: async (ctx, args) => await runOverflowRefund(ctx, stripeRefundClient(), args),
 });
 
+/**
+ * Polls Stripe for a pending overflow refund's status, recording settlement or failure on the
+ * Checkout and rescheduling checks while still pending.
+ */
 export async function runRefundStatusCheck(
   ctx: ActionCtx,
   stripe: RefundStripe,
@@ -443,11 +477,17 @@ export async function runRefundStatusCheck(
   await recordRefundStatus(ctx, args.checkoutId, refund, args.attempt);
 }
 
+/** Internal action that runs `runRefundStatusCheck` against the configured Stripe client. */
 export const checkRefundStatus = internalAction({
   args: refundStatusArgs,
   handler: async (ctx, args) => await runRefundStatusCheck(ctx, stripeRefundClient(), args),
 });
 
+/**
+ * Rate-limited public action that retrieves a Stripe Checkout session, applies a paid Checkout if
+ * not yet completed, and returns `"pending"`, `"completed"`, `"refunded"`, `"refund-failed"`,
+ * `"failed"`, or `"unavailable"`.
+ */
 export const reconcilePayment = publicAction({
   args: { stripeSessionId: v.string() },
   returns: v.union(

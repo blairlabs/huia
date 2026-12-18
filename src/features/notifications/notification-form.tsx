@@ -320,6 +320,10 @@ function NotificationFormFields() {
   );
 }
 
+/**
+ * Form for creating or updating a Notification's channel connection, optional label and enabled
+ * events, sending only the fields for the selected channel and guarding unsaved changes.
+ */
 export function NotificationForm({ notification }: { notification?: NotificationRecord }) {
   const create = useMutation(api.notifications.manage.create);
   const update = useMutation(api.notifications.manage.update);

@@ -1,5 +1,6 @@
 import { Input } from "@/components/ui/input";
 
+/** CSV file input (`accept=".csv,text/csv"`) that resets its input value after each change so selecting the same file again still fires `onFile`. */
 export function CsvFileInput({
   id,
   disabled,

@@ -113,6 +113,9 @@ function AccentCustomColorPicker({
   );
 }
 
+/**
+ * Renders the badge accent colour toggle, source selector, and custom colour picker, falling back to the Organisation accent colour when seeding a custom override.
+ */
 export function AccentColourRows({
   config,
   form,

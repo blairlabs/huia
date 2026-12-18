@@ -45,6 +45,7 @@ function isControlledActionConfirmationDialog<TResult>(
   return "open" in props;
 }
 
+/** Confirmation alert dialog supporting controlled or trigger-driven open state, async confirmation with pending state, and error toasts. */
 export function ActionConfirmationDialog<TResult = void>(
   props: ActionConfirmationDialogProps<TResult>,
 ) {

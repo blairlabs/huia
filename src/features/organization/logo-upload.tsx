@@ -11,6 +11,7 @@ import { RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
 
 type OrgImageKind = Doc<"orgBrandingUploads">["field"];
 
+/** Upload row for the Organisation's icon or logo that registers the storage object, updates branding, and supports removal. */
 export function LogoUpload({
   kind,
   currentPreview,

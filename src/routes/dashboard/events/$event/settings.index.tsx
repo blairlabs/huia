@@ -3,6 +3,7 @@ import { EventGeneralSettings } from "@/features/events/event-settings-pages";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 
+/** Dashboard Event general settings route for editing details, Location, and deletion. */
 export const Route = createFileRoute("/dashboard/events/$event/settings/")({
   component: GeneralSettings,
 });

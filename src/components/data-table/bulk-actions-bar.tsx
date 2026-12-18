@@ -5,6 +5,10 @@ import { Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { CsvExportButton } from "@/components/data-table/csv-export-button";
 
+/**
+ * Toolbar rendered when `selectedCount > 0` showing the selection count, custom `children`,
+ * and optional CSV export and delete actions; returns `null` when nothing is selected.
+ */
 export function BulkActionsBar({
   selectedCount,
   onExportSelected,

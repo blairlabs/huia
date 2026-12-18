@@ -24,11 +24,13 @@ const avatarUploads = new RateLimiter(components.rateLimiter, {
   avatarUploadUrl: { kind: "token bucket", rate: 10, period: HOUR, capacity: 10 },
 });
 
+/** Return the currently authenticated user document for read access, or `null` when unauthenticated or missing. */
 export const current = publicQuery({
   args: {},
   handler: async (ctx) => await getCurrentUser(ctx, "read"),
 });
 
+/** Upsert the authenticated user from identity claims (preserving customised name/avatar) and ensure the Organisation and local Admin Membership exist. */
 export const ensureCurrent = authenticatedMutation({
   args: {},
   handler: async (ctx) => {
@@ -43,6 +45,7 @@ export const ensureCurrent = authenticatedMutation({
   },
 });
 
+/** Update the current user's display name, marking `nameCustomized` so identity sync does not overwrite it. */
 export const updateProfile = zUserMutation({
   audit: { action: "Edited profile", table: "users" },
   args: updateProfileArgs,
@@ -79,6 +82,7 @@ function ownAvatar(userId: Id<"users">): StorageReferenceExclusion {
   return { kind: "userAvatar", userId };
 }
 
+/** Rate-limited mutation that stages a `userAvatarUploads` row (cleaning up any prior pending file) and returns a storage upload URL and `uploadId`. */
 export const generateAvatarUploadUrl = userMutation({
   audit: false,
   args: {},
@@ -116,6 +120,7 @@ export const generateAvatarUploadUrl = userMutation({
   },
 });
 
+/** Validate uploaded avatar image metadata against size and format limits and attach `storageId` as the pending upload for `uploadId`. */
 export const registerAvatarStorage = userMutation({
   audit: false,
   args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
@@ -146,6 +151,7 @@ export const registerAvatarStorage = userMutation({
   },
 });
 
+/** Verify image file signature, commit a staged avatar upload to the current user's profile, delete the staging row, and remove any unreferenced prior avatar file. */
 export const setAvatar = userMutation({
   audit: { action: "Set profile picture", table: "users" },
   args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
@@ -179,6 +185,7 @@ export const setAvatar = userMutation({
   },
 });
 
+/** Clear the current user's profile picture, delete the previous avatar file if unreferenced, and mark `avatarCustomized` so identity sync does not restore it. */
 export const removeAvatar = userMutation({
   audit: { action: "Removed profile picture", table: "users" },
   args: {},
@@ -198,6 +205,7 @@ export const removeAvatar = userMutation({
   },
 });
 
+/** Discard an uncommitted pending avatar `storageId` for the current user without affecting their active avatar. */
 export const cleanupAvatarUpload = userMutation({
   audit: false,
   args: { storageId: v.id("_storage") },

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Row, Stack } from "@/components/layout";
 import { eventPreviewUrl } from "@/lib/event-urls";
 
+/** Controls to generate, view, open, and regenerate an Event preview link; callers show it only while preview links are available (Draft Events). */
 export function EventPreviewLink({
   eventId,
   eventSlug,

@@ -16,6 +16,7 @@ import { Text } from "@/components/text";
 import { toast, toastError } from "@/lib/toast";
 import { liveCheckInSessions, type CheckInSession } from "@/shared/check-in-sessions";
 
+/** Switch the Event's active Check-in session among live sessions, disabled when fewer than two exist or while a switch is pending. */
 export function ActiveSessionSelect({
   id,
   eventId,
@@ -75,6 +76,7 @@ export function ActiveSessionSelect({
   );
 }
 
+/** Show the active Check-in session as a selector when the caller allows switching, otherwise as a static badge. */
 export function ActiveSessionControl({
   id,
   eventId,

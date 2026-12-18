@@ -1,3 +1,4 @@
+/** Splits `items` into contiguous arrays of at most `size` elements, throwing if `size` is not a positive integer. */
 export function chunk<T>(items: readonly T[], size: number): T[][] {
   if (!Number.isInteger(size) || size < 1) {
     throw new Error("Chunk size must be a positive integer");
@@ -12,6 +13,7 @@ export function chunk<T>(items: readonly T[], size: number): T[][] {
   return chunks;
 }
 
+/** Sequentially runs `fetchChunk` over `chunk(items, size)` batches and returns the flattened results in order. */
 export async function fetchInChunks<T, R>(
   items: readonly T[],
   size: number,

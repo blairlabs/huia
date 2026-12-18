@@ -1,6 +1,7 @@
 import type { Doc } from "@/convex/_generated/dataModel";
 import { isPublicEventStatus } from "@/shared/event-status";
 
+/** Default maximum number of Events returned for the Organisation overview working set. */
 export const OVERVIEW_WORKING_SET_LIMIT = 5;
 
 type OverviewBucket = "current" | "upcoming" | "draft";
@@ -48,6 +49,7 @@ function byMostRecentlyUpdated(a: OverviewEvent, b: OverviewEvent): number {
   return b.updatedAt - a.updatedAt;
 }
 
+/** Select up to `limit` Events (default `OVERVIEW_WORKING_SET_LIMIT`) prioritised as current by soonest start, then upcoming by soonest start, then Drafts by most recently updated, excluding ended non-Draft Events. */
 export function selectOverviewWorkingSet<T extends OverviewEvent>(
   events: T[],
   now: number,

@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/progress";
 import type { CsvImportProgress } from "@/components/csv-import/csv-import-state";
 
+/** Progress bar showing percentage completion and processed, imported, and failed row counts for a CSV import. */
 export function CsvImportProgressBar({
   progress,
   failedCount,

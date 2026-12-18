@@ -75,6 +75,7 @@ async function findClient(ctx: QueryCtx, clientId: string) {
   return client && !client.disabled ? client : null;
 }
 
+/** Look up public display metadata for an enabled OAuth client (`Connected app`), or `null` if missing or disabled. */
 export const client = query({
   args: { clientId: v.string() },
   returns: v.union(grantClientValidator, v.null()),
@@ -85,6 +86,7 @@ export const client = query({
   },
 });
 
+/** Return the active OAuth consent summary (`clientName`, `grantedAt`, `scopes`) for a user and enabled client, or `null`. */
 export const activeGrant = query({
   args: { userId: v.string(), clientId: v.string() },
   returns: v.union(
@@ -111,6 +113,7 @@ export const activeGrant = query({
   },
 });
 
+/** List up to 50 active Connected app OAuth grants for a user, newest first, omitting disabled or missing clients. */
 export const listForUser = query({
   args: { userId: v.string() },
   returns: v.array(grantValidator),
@@ -438,12 +441,14 @@ async function startGrantRevocation(ctx: MutationCtx, scope: GrantSweepScope): P
   return deletedConsents > 0;
 }
 
+/** Continue deleting OAuth consents, pending authorization codes, and tokens across scheduled revocation batches. */
 export const continueRevokingGrant = internalMutation({
   args: grantSweep.fields,
   returns: v.null(),
   handler: async (ctx, args) => await sweepGrantRecords(ctx, args),
 });
 
+/** Revoke a user's Connected app grant for a single OAuth client, sweeping its consents, pending codes, and tokens. */
 export const revokeGrant = mutation({
   args: { userId: v.string(), clientId: v.string() },
   returns: v.boolean(),
@@ -451,6 +456,7 @@ export const revokeGrant = mutation({
     await startGrantRevocation(ctx, { kind: "client", userId, clientId }),
 });
 
+/** Revoke all Connected app OAuth grants, pending authorization codes, and tokens for a user. */
 export const revokeUserGrants = mutation({
   args: { userId: v.string() },
   returns: v.null(),
@@ -461,6 +467,7 @@ export const revokeUserGrants = mutation({
   },
 });
 
+/** Revoke every Connected app OAuth grant, pending authorization code, and token across all users. */
 export const revokeAllGrants = mutation({
   args: {},
   returns: v.null(),
@@ -497,12 +504,14 @@ async function sweepExpiredOAuthTokenBatch(ctx: MutationCtx, now: number) {
   return null;
 }
 
+/** Delete expired OAuth refresh and access tokens in batches as of `now` (defaulting to the current time), scheduling continuation when needed. */
 export const sweepExpiredOAuthTokens = mutation({
   args: { now: v.optional(v.number()) },
   returns: v.null(),
   handler: async (ctx, { now }) => await sweepExpiredOAuthTokenBatch(ctx, now ?? Date.now()),
 });
 
+/** Continue deleting expired OAuth refresh and access tokens prior to `now` in scheduled batches. */
 export const continueSweepingExpiredOAuthTokens = internalMutation({
   args: { now: v.number() },
   returns: v.null(),

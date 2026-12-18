@@ -49,6 +49,10 @@ function ConnectAssistantSection({ mcpUrl }: { mcpUrl: string }) {
   );
 }
 
+/**
+ * Renders the AI assistants settings page, with the allow switch disabled for non-Admins and the
+ * MCP server URL and connected apps shown only while the Organisation allows AI assistants.
+ */
 export function AiAssistantsSettings({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
   const allowed = aiAssistantsAllowed(org);
   const mcpUrl = mcpResourceUrl(env.VITE_APP_URL);

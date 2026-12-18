@@ -12,14 +12,17 @@ import { PLACE_QUERY_TOO_SHORT_MESSAGE } from "@/shared/place-search";
 
 const PHOTON_SEARCH_URL = "https://photon.komoot.io/api/";
 
+/** Location coordinates paired with a formatted display label. */
 export type PlaceResult = Coordinates & {
   label: string;
 };
 
+/** Geocoder Location candidate including an uppercase ISO country code for ranking. */
 export type PlaceCandidate = PlaceResult & {
   countryCode: string | null;
 };
 
+/** Trims and collapses whitespace in a Location search query and enforces minimum and maximum character limits. */
 export function normalisePlaceQuery(value: string): string {
   const query = value.trim().replaceAll(/\s+/gu, " ");
 
@@ -34,6 +37,7 @@ export function normalisePlaceQuery(value: string): string {
   return query;
 }
 
+/** Validates that latitude (`-90..90`) and longitude (`-180..180`) are finite numbers within geographic bounds. */
 export function assertCoordinates(latitude: number, longitude: number): void {
   const inRange =
     Number.isFinite(latitude) &&
@@ -46,6 +50,7 @@ export function assertCoordinates(latitude: number, longitude: number): void {
   if (!inRange) throw new ConvexError("Enter a valid latitude and longitude");
 }
 
+/** Builds the Photon geocoder API URL for a normalised Location query with English results capped at `PLACE_CANDIDATE_LIMIT`. */
 export function buildPlaceSearchUrl(query: string): string {
   const params = new URLSearchParams({
     q: query,
@@ -152,6 +157,7 @@ function placeKey(place: PlaceCandidate): string {
   return `${place.label}|${roundedLatitude}|${roundedLongitude}`;
 }
 
+/** Parses a Photon GeoJSON response string into deduplicated `PlaceCandidate` entries, returning an empty array on invalid JSON or schema mismatch. */
 export function parsePlaceResults(body: string): PlaceCandidate[] {
   let payload: unknown;
 
@@ -186,6 +192,7 @@ export function parsePlaceResults(body: string): PlaceCandidate[] {
   return places;
 }
 
+/** Orders `PlaceCandidate` matches with the Organisation's country first and truncates the list to `PLACE_RESULT_LIMIT`. */
 export function rankPlacesByCountry(places: PlaceCandidate[], country: string): PlaceResult[] {
   const inCountry = places.filter((place) => place.countryCode === country);
   const elsewhere = places.filter((place) => place.countryCode !== country);

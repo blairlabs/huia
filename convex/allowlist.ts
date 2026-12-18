@@ -48,6 +48,7 @@ async function upsertAllowlist(
   await ctx.db.insert("allowlists", { orgId, ...patch, revision: 0, updatedAt });
 }
 
+/** Fetch the organisation's Allowlist settings and failure notification status, omitting the secret value. */
 export const getSettings = memberQuery({
   permission: "allowlist:manage",
   args: {},
@@ -67,6 +68,7 @@ export const getSettings = memberQuery({
   },
 });
 
+/** Update the organisation's Allowlist endpoint URL, refusal message, or refusal link, bumping the revision if the URL changes. */
 export const update = memberMutation({
   permission: "allowlist:manage",
   audit: { action: "Edited allowlist settings", table: "allowlists" },
@@ -92,6 +94,7 @@ export const update = memberMutation({
   },
 });
 
+/** Generate and save a new Allowlist bearer secret for the organisation, returning the plaintext secret. */
 export const regenerateSecret = memberMutation({
   permission: "allowlist:manage",
   audit: { action: "Regenerated allowlist secret", table: "allowlists" },
@@ -105,6 +108,7 @@ export const regenerateSecret = memberMutation({
   },
 });
 
+/** Load an organisation's configured Allowlist endpoint URL and secret for testing, with `endpoint` `null` if incomplete. */
 export const endpointForTest = internalQuery({
   args: { orgId: v.id("organizations") },
   handler: async (ctx, { orgId }) => {
@@ -112,6 +116,7 @@ export const endpointForTest = internalQuery({
   },
 });
 
+/** Record an Allowlist endpoint check failure and schedule a failure Notification when cooled down. */
 export const recordCheckFailure = internalMutation({
   args: { orgId: v.id("organizations"), error: v.string() },
   handler: async (ctx, { orgId, error }) => {
@@ -119,6 +124,7 @@ export const recordCheckFailure = internalMutation({
   },
 });
 
+/** Store an Allowlist test error on the organisation's Allowlist record, or clear error state when `error` is `null`. */
 export const recordTestResult = internalMutation({
   args: { orgId: v.id("organizations"), error: v.union(v.string(), v.null()) },
   handler: async (ctx, { orgId, error }) => {
@@ -126,6 +132,7 @@ export const recordTestResult = internalMutation({
   },
 });
 
+/** Test an email address against the organisation's Allowlist endpoint, persist the result, and return the verdict. */
 export const test = memberAction({
   permission: "allowlist:manage",
   args: { email: v.string() },

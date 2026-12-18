@@ -2,6 +2,7 @@ import type { ColumnDef, RowData } from "@tanstack/react-table";
 import type { DataTableFeatures } from "@/components/ui/data-table";
 import { Checkbox } from "@/components/ui/checkbox";
 
+/** TanStack Table checkbox column definition for selecting individual rows and toggling all rows on the current page (sorting and hiding disabled). */
 export function selectionColumn<TData extends RowData>(): ColumnDef<DataTableFeatures, TData> {
   return {
     id: "select",

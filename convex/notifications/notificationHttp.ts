@@ -1,14 +1,17 @@
 import type { DiscordWebhookPayload } from "@/shared/notification-discord";
 import type { PushoverMessage } from "@/shared/notification-pushover";
 
+/** Maximum total delivery attempts (initial send plus retries) for a single Notification event. */
 export const NOTIFICATION_DELIVERY_ATTEMPTS = 3;
 
+/** JSON request body sent to external HTTP Notification channels (Discord webhooks or Pushover). */
 export type NotificationPayload = DiscordWebhookPayload | PushoverMessage;
 
 const RETRY_DELAYS_MS = [2_000, 10_000] as const;
 
 const HTTP_TIMEOUT_MS = 10_000;
 
+/** Result of a single Notification delivery attempt across HTTP or email channels, including retry timing metadata on failure. */
 export type NotificationDeliveryOutcome =
   | { ok: true }
   | { ok: false; status: number; retryAfterMs: number; error: string };
@@ -72,12 +75,14 @@ function headerRetryAfterMs(response: Response): number | undefined {
   return Number.isFinite(value) && value > 0 ? value * 1_000 : undefined;
 }
 
+/** Report whether a failed delivery outcome is eligible for retry (HTTP 429 rate limits or 5xx server errors). */
 export function isRetryableNotificationOutcome(
   outcome: NotificationDeliveryOutcome,
 ): outcome is Extract<NotificationDeliveryOutcome, { ok: false }> {
   return !outcome.ok && (outcome.status === 429 || outcome.status >= 500);
 }
 
+/** Return the retry backoff delay in milliseconds, honouring the provider's retry-after delay on HTTP 429 responses. */
 export function notificationRetryDelayMs(
   outcome: NotificationDeliveryOutcome,
   attempt: number,
@@ -87,6 +92,7 @@ export function notificationRetryDelayMs(
   return RETRY_DELAYS_MS[attempt] ?? RETRY_DELAYS_MS.at(-1);
 }
 
+/** POST a JSON Notification payload with redirects disabled and a timeout, mapping network, rate-limit, and HTTP errors into an outcome. */
 export async function postNotificationJson(
   url: string,
   payload: NotificationPayload,

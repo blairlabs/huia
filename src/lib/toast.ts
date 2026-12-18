@@ -10,6 +10,7 @@ function show(type: ToastType) {
   };
 }
 
+/** Imperative helpers to enqueue `success`, `error`, `info`, or `warning` UI toasts by title. */
 export const toast = {
   success: show("success"),
   error: show("error"),
@@ -17,11 +18,25 @@ export const toast = {
   warning: show("warning"),
 };
 
+/**
+ * Report an unexpected error to tracking and display a user-facing error toast.
+ *
+ * @param cause - Thrown error or rejection value; Convex user-facing messages take precedence over `fallback`.
+ * @param fallback - Copy shown when `cause` carries no user-facing Convex message.
+ */
 export function toastError(cause: unknown, fallback: string) {
   reportUnexpectedError(cause);
   toast.error(getUserErrorMessage(cause, fallback));
 }
 
+/**
+ * Bind a promise to loading, success, and error UI toasts while forwarding unexpected rejections to error tracking.
+ *
+ * @template T - Resolved value type of the tracked promise.
+ * @param promise - Async operation to observe.
+ * @param messages - Copy for the loading state, a formatter for the resolved value, and a fallback error message.
+ * @returns The original promise result or rejection.
+ */
 export function toastPromise<T>(
   promise: Promise<T>,
   messages: { loading: string; success: (value: T) => string; error: string },

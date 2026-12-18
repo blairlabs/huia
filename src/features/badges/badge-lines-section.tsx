@@ -33,6 +33,9 @@ function reorderLines(lines: BadgeLine[]) {
 
 function noop() {}
 
+/**
+ * Renders the sortable badge text line editor with add, delete, edit, and reorder controls bound to the customizer form.
+ */
 export function BadgeLinesSection({
   config,
   form,

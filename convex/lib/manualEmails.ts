@@ -4,6 +4,7 @@ import { components } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
 import { getEmailStatus } from "@/convex/lib/resend";
 
+/** Internal mutation that idempotently claims a manual email record by `idempotencyKey` and reports whether sending is still needed. */
 export const claim = internalMutation({
   args: {
     idempotencyKey: v.string(),

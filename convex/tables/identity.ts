@@ -5,8 +5,10 @@ import { richTextContent } from "@/convex/lib/richText";
 import { organizationLinkPlatformSchema } from "@/shared/organizations";
 import { membershipRoleValidator } from "@/shared/permissions";
 
+/** Convex validator for Membership state (`active` or `inactive`). */
 export const membershipStatus = v.union(v.literal("active"), v.literal("inactive"));
 
+/** Table definitions for users, the single Organisation, Memberships, and Allowlist endpoint configuration. */
 export const identityTables = {
   users: defineTable({
     subject: v.string(),

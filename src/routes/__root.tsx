@@ -18,6 +18,7 @@ import { RouteErrorScreen } from "@/components/route-error";
 import { startErrorTrackingWhenIdle } from "@/lib/error-tracking";
 import { publicEnvScript } from "@/lib/runtime-env";
 
+/** Root route configuring document metadata, fonts, theme, toast, and auth providers plus global error and not-found boundaries. */
 export const Route = createRootRouteWithContext<RouterContext>()({
   head: () => ({
     meta: [

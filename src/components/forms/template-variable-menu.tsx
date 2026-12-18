@@ -6,6 +6,7 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { ToolbarButton } from "@/components/ui/toolbar";
 import type { TemplateVariable } from "@/shared/template-variables";
 
+/** Dropdown menu of insertable `{{ key }}` template variables, rendered as a toolbar button when `inToolbar` is true. */
 export function TemplateVariableMenu({
   label,
   variables,

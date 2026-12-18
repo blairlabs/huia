@@ -18,6 +18,7 @@ import { eventStatusBadgeVariant, eventStatusLabel } from "@/features/events/eve
 import { cn } from "@/lib/utils";
 import type { Doc } from "@/convex/_generated/dataModel";
 
+/** Event fields read by EventsTable to render dates, Capacity, counts, and status. */
 export type EventsTableEvent = Pick<
   Doc<"events">,
   | "_id"
@@ -71,6 +72,7 @@ function StatusCell({ event, size }: { event: EventsTableEvent; size?: "sm" }) {
   );
 }
 
+/** Responsive Event table showing starts, Capacity against Registrations and Seat holds, counts, and status; `openToCheckIn` links each Event name to its Check-in screen instead of its overview. */
 export function EventsTable({
   events,
   timeZone,

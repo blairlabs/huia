@@ -8,6 +8,7 @@ import {
 import { NavMenu } from "@/components/shell/nav-menu";
 import { useOrg } from "@/lib/use-org";
 
+/** Sidebar navigation for the dashboard Settings area, including a back link and sections visible for the current Organisation and user permissions. */
 export function SettingsNav() {
   const { can, org } = useOrg();
 

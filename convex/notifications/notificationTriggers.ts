@@ -11,6 +11,7 @@ import {
 
 type EventDashboardSection = "participants" | "waitlist" | "settings" | "communications";
 
+/** Builds an absolute dashboard URL for an Event section with an optional query string, or returns `undefined` when no app URL is configured. */
 export function eventDashboardUrl(
   eventId: Id<"events">,
   section: EventDashboardSection,
@@ -21,18 +22,21 @@ export function eventDashboardUrl(
   return appUrl ? `${appUrl}/dashboard/events/${eventId}/${section}${search}` : undefined;
 }
 
+/** Builds the absolute dashboard URL for the Access screen, or returns `undefined` when no app URL is configured. */
 export function accessDashboardUrl(): string | undefined {
   const appUrl = findAppUrl();
 
   return appUrl ? `${appUrl}/dashboard/access` : undefined;
 }
 
+/** Builds the absolute dashboard URL for the Allowlist settings screen, or returns `undefined` when no app URL is configured. */
 export function allowlistSettingsUrl(): string | undefined {
   const appUrl = findAppUrl();
 
   return appUrl ? `${appUrl}/dashboard/settings/allowlist` : undefined;
 }
 
+/** Builds a Notification message from Event facts and schedules delivery to every enabled, ready Notification for the organisation, returning the number of scheduled deliveries. */
 export async function scheduleEventNotification(
   ctx: MutationCtx,
   args: {

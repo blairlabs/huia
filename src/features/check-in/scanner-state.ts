@@ -1,3 +1,4 @@
+/** Terminal camera or decoder failure state with a caller-facing message. */
 export type ScannerFailure =
   | { kind: "denied"; message: string }
   | { kind: "no-camera"; message: string }
@@ -5,22 +6,26 @@ export type ScannerFailure =
   | { kind: "failed"; message: string }
   | { kind: "decoder"; message: string };
 
+/** Lifecycle state of the camera QR scanner, from startup through scanning or a failure. */
 export type ScannerState =
   | { kind: "unsupported" }
   | { kind: "starting" }
   | { kind: "scanning" }
   | ScannerFailure;
 
+/** Events that transition the camera QR scanner state machine. */
 export type ScannerEvent =
   | { type: "camera-unsupported" }
   | { type: "stream-started" }
   | { type: "camera-failed"; failure: ScannerFailure }
   | { type: "decoder-failed" };
 
+/** Create the scanner state before camera startup or support has been determined. */
 export function initialScannerState(): ScannerState {
   return { kind: "starting" };
 }
 
+/** Map a media `DOMException` name to a scanner failure state and message. */
 export function cameraFailureForName(name: string): ScannerFailure {
   switch (name) {
     case "NotAllowedError":
@@ -39,6 +44,7 @@ export function cameraFailureForName(name: string): ScannerFailure {
   }
 }
 
+/** Reduce a scanner event, applying stream and failure transitions only while starting or scanning. */
 export function scannerReducer(state: ScannerState, event: ScannerEvent): ScannerState {
   switch (event.type) {
     case "camera-unsupported":
@@ -57,10 +63,12 @@ export function scannerReducer(state: ScannerState, event: ScannerEvent): Scanne
   }
 }
 
+/** Return the user-facing error message for a failed scanner state, or null otherwise. */
 export function scannerError(state: ScannerState): string | null {
   return "message" in state ? state.message : null;
 }
 
+/** Return false only once the scanner is marked unsupported. */
 export function scannerSupported(state: ScannerState): boolean {
   return state.kind !== "unsupported";
 }

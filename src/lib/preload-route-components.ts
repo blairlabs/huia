@@ -6,6 +6,7 @@ type ChunkPreloadRouter<TRoutes> = {
   loadRouteChunk: (route: AnyRoute) => Promise<void> | undefined;
 };
 
+/** Best-effort preloads route code chunks matching `pathname`, ignoring any matching or chunk-loading errors. */
 export function preloadRouteComponents<TRoutes>(
   router: ChunkPreloadRouter<TRoutes>,
   pathname: string,

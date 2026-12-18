@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import type { ComponentProps, ReactElement } from "react";
 
+/** Flex container pairing a leading or trailing `icon` (`iconSide` defaults to `"start"`) with text content. */
 export function IconText({
   icon,
   iconSide = "start",

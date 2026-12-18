@@ -39,6 +39,7 @@ import {
   mcpResourceUrl,
 } from "@/shared/mcp";
 
+/** Better Auth Convex component client configured with Huia's local auth schema. */
 export const authComponent = createClient<DataModel, typeof authSchema>(components.betterAuth, {
   local: { schema: authSchema },
 });
@@ -67,6 +68,7 @@ function readMcpSwitch(name: "MCP_DCR" | "MCP_CIMD"): boolean {
   return parsed.data !== "off";
 }
 
+/** Read MCP client registration switches (`MCP_DCR` and `MCP_CIMD`), enabling each unless explicitly `"off"` or invalid. */
 export function configuredMcpRegistration(): McpRegistration {
   return { dynamic: readMcpSwitch("MCP_DCR"), metadataDocuments: readMcpSwitch("MCP_CIMD") };
 }
@@ -209,6 +211,7 @@ function httpPictureUrl(image: string | null | undefined): string | undefined {
   return image?.startsWith("https://") || image?.startsWith("http://") ? image : undefined;
 }
 
+/** Read `BETTER_AUTH_SECRET` or `AUTH_PROXY_SECRET` from `env`, rejecting missing or short values on non-local request-handling deployments. */
 export function requireAuthSecret(
   name: "BETTER_AUTH_SECRET" | "AUTH_PROXY_SECRET",
   handlesRequests: boolean,
@@ -278,6 +281,7 @@ function createAuthOptions(ctx: GenericCtx<DataModel>, mcpServer: McpServerOptio
   } satisfies BetterAuthOptions;
 }
 
+/** Build `BetterAuthOptions` for schema generation and the Better Auth adapter with MCP plugins enabled. */
 export function createAuthSchemaOptions(ctx: GenericCtx<DataModel>) {
   return createAuthOptions(ctx, {
     appUrl: SCHEMA_APP_URL,
@@ -291,20 +295,24 @@ function mcpServerOptions(ctx: GenericCtx<DataModel>): McpServerOptions | undefi
   return appUrl ? { appUrl, registration: configuredMcpRegistration() } : undefined;
 }
 
+/** Create a Better Auth instance for the given Convex context, enabling MCP OAuth endpoints when an app URL is available. */
 export function createAuth(ctx: GenericCtx<DataModel>) {
   return betterAuth(createAuthOptions(ctx, mcpServerOptions(ctx)));
 }
 
+/** Fetch the latest Better Auth JWKS key set. */
 export const getLatestJwks = internalAction({
   args: {},
   handler: async (ctx) => await createAuth(ctx).api.getLatestJwks(),
 });
 
+/** Rotate Better Auth JWT signing keys. */
 export const rotateKeys = internalAction({
   args: {},
   handler: async (ctx) => await createAuth(ctx).api.rotateKeys(),
 });
 
+/** Return public sign-in options, exposing the configured OIDC provider name or `null` if unconfigured. */
 export const signInOptions = publicQuery({
   args: {},
   returns: v.object({ oidc: v.union(v.null(), v.object({ name: v.string() })) }),

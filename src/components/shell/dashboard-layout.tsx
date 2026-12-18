@@ -13,6 +13,7 @@ import { DashboardNavigationProgress } from "@/components/shell/dashboard-naviga
 import { hasShellEntered, markShellEntered } from "@/components/shell/shell-entered";
 import { useShellReveal } from "@/components/shell/use-shell-reveal";
 
+/** Top-level dashboard frame rendering the collapsible sidebar, header breadcrumbs and navigation progress, optional Organisation accent CSS, and first-entry reveal state. */
 export function DashboardLayout({
   children,
   accentCss,

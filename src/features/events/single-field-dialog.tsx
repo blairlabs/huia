@@ -45,6 +45,7 @@ function SingleFieldDialogInput({
   );
 }
 
+/** Reusable dialog for a single required text field; use either `trigger` for uncontrolled use or `open` and `onOpenChange` for controlled use, with `schema` validating the submitted string. */
 export function SingleFieldDialog(props: SingleFieldDialogProps) {
   const {
     trigger,

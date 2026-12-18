@@ -5,6 +5,7 @@ import { useRender } from "@base-ui/react/use-render";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+/** Rounded card surface container rendered as `<div>` by default or composed via `render`. */
 export function Card({
   className,
   render,
@@ -25,6 +26,7 @@ export function Card({
   });
 }
 
+/** Outer framed card container with muted backdrop styling for nested `Card` or table sections. */
 export function CardFrame({
   className,
   render,
@@ -45,6 +47,7 @@ export function CardFrame({
   });
 }
 
+/** Header row inside `CardFrame` aligning title, description, and an optional `CardFrameAction`. */
 export function CardFrameHeader({
   className,
   render,
@@ -65,6 +68,7 @@ export function CardFrameHeader({
   });
 }
 
+/** Primary title text inside `CardFrameHeader`. */
 export function CardFrameTitle({
   className,
   render,
@@ -82,6 +86,7 @@ export function CardFrameTitle({
   });
 }
 
+/** Secondary muted description text inside `CardFrameHeader`. */
 export function CardFrameDescription({
   className,
   render,
@@ -99,6 +104,7 @@ export function CardFrameDescription({
   });
 }
 
+/** Trailing action slot positioned in the top-right column of `CardFrameHeader`. */
 export function CardFrameAction({
   className,
   render,
@@ -119,6 +125,7 @@ export function CardFrameAction({
   });
 }
 
+/** Footer slot rendered at the bottom of `CardFrame`. */
 export function CardFrameFooter({
   className,
   render,
@@ -136,6 +143,7 @@ export function CardFrameFooter({
   });
 }
 
+/** Grid header inside `Card` accommodating title, description, and an optional `CardAction`. */
 export function CardHeader({
   className,
   render,
@@ -156,6 +164,7 @@ export function CardHeader({
   });
 }
 
+/** Heading text inside `CardHeader`. */
 export function CardTitle({
   className,
   render,
@@ -173,6 +182,7 @@ export function CardTitle({
   });
 }
 
+/** Muted supporting description text inside `CardHeader`. */
 export function CardDescription({
   className,
   render,
@@ -190,6 +200,7 @@ export function CardDescription({
   });
 }
 
+/** Trailing action slot aligned to the top-right of `CardHeader`. */
 export function CardAction({
   className,
   render,
@@ -210,6 +221,7 @@ export function CardAction({
   });
 }
 
+/** Main body container inside `Card` supporting `"default"` and compact `"sm"` vertical padding. */
 export function CardPanel({
   className,
   size = "default",
@@ -232,6 +244,7 @@ export function CardPanel({
   });
 }
 
+/** Flex footer container aligned along the bottom of `Card`. */
 export function CardFooter({
   className,
   render,

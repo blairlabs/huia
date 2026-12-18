@@ -19,6 +19,7 @@ import { eventStatus } from "@/convex/tables/events";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 import { deleteEventImageUpload, deleteUnusedEventImage } from "@/convex/lib/eventImages";
 
+/** Transitions an Event from an expected `from` status to a legal target status, queues Waitlist emails when opening, schedules notifications, and returns the queued count. */
 export const setStatus = memberMutation({
   permission: "events:manage",
   audit: { action: "Changed event status", table: "events" },
@@ -99,6 +100,7 @@ export const setStatus = memberMutation({
   },
 });
 
+/** Marks an Event as deleting (`deletingAt`) and schedules asynchronous cascade deletion if deletion has not already started. */
 export const remove = memberMutation({
   permission: "events:manage",
   audit: { action: "Requested event deletion", table: "events" },
@@ -130,6 +132,7 @@ async function cancelQueuedDelivery(ctx: MutationCtx, delivery: Doc<"emailDelive
 
 const DELETE_BATCH = 100;
 
+/** Internal mutation that batch-deletes an Event and its dependent records, supersedes pending Checkouts and keeps every Checkout with a `deletedEvent` snapshot, and re-schedules itself until cleanup finishes. */
 export const cascadeDelete = internalMutation({
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {

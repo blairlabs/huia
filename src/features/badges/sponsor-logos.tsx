@@ -64,6 +64,9 @@ function SortableSponsorLogo({ logo, onRemove }: { logo: SponsorLogo; onRemove: 
   );
 }
 
+/**
+ * Manages Sponsor logo uploads, drag reordering, and removal for an Event Badge Template, disabling uploads until the template is saved.
+ */
 export function SponsorLogos({
   eventId,
   logos,

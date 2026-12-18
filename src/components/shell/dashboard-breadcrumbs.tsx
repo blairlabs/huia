@@ -35,6 +35,7 @@ type Crumb = {
   skeletonClassName?: string;
 };
 
+/** Route-driven breadcrumb trail for dashboard, settings, Event, and Campaign pages, displaying skeletons while Organisation, Event, or Campaign queries load. */
 export function DashboardBreadcrumbs() {
   const pathname = useDashboardPathname();
   const { event, campaignId } = useRouteParams();

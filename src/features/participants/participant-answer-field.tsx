@@ -125,6 +125,7 @@ const answerFieldByType = {
   phone: PhoneAnswerField,
 } as const;
 
+/** Render the form control for one Participant Field inside a participant form's `answers` record. */
 export function ParticipantAnswerField({
   regId,
   participantField,

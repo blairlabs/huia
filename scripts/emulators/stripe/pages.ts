@@ -1,3 +1,4 @@
+/** Escapes `&`, `<`, `>`, `"`, and `'` as HTML character entities. */
 export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -7,6 +8,7 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
+/** Formats an integer minor-unit `amount` (cents) as an `en-NZ` currency string for `currency`. */
 export function formatAmount(amount: number, currency: string): string {
   return new Intl.NumberFormat("en-NZ", { style: "currency", currency }).format(amount / 100);
 }
@@ -32,6 +34,7 @@ const STYLES = `
   .primary { background: #635bff; border-color: #635bff; color: #fff; }
 `;
 
+/** Wraps `body` HTML in the Stripe emulator's test-mode document shell with the given `title`. */
 export function page(title: string, body: string): string {
   return `<!doctype html>
 <html lang="en">

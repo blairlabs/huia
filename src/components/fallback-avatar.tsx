@@ -137,6 +137,7 @@ type FallbackAvatarProps = {
   className?: string;
 };
 
+/** Deterministic WebGL gradient `<canvas>` avatar seeded by `name`, optionally animating on pointer hover when `animated` is true (default `true`) and reduced motion is not preferred. */
 export function FallbackAvatar({
   name,
   size = 32,

@@ -15,6 +15,7 @@ import {
 import type { BadgePrintOutput } from "@/features/badges/badge-print-output";
 import type { BadgeBatch } from "@/features/badges/use-badge-print";
 
+/** Confirm printing or downloading Badges for the selected Registrations using the saved template or default design, closing after the print call resolves. */
 export function PrintBadgesDialog({
   eventId,
   registrationIds,

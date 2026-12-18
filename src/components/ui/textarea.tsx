@@ -5,12 +5,14 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
+/** Props for `Textarea`, extending native `<textarea>` props with `size` (`"sm" | "default" | "lg"`) and `unstyled`. */
 export type TextareaProps = React.ComponentPropsWithoutRef<"textarea"> &
   React.RefAttributes<HTMLTextAreaElement> & {
     size?: "sm" | "default" | "lg";
     unstyled?: boolean;
   };
 
+/** Auto-sizing multiline textarea integrated with Base UI field state; defaults to `size = "default"` and `unstyled = false`. */
 export function Textarea({
   className,
   size = "default",

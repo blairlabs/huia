@@ -13,10 +13,12 @@ function readFinished(): Set<string> {
   );
 }
 
+/** Returns whether `step` has already been recorded as complete in `PROGRESS_FILE`. */
 export function isFinished(step: string): boolean {
   return readFinished().has(step);
 }
 
+/** Records `step` in `PROGRESS_FILE` as a unique line, writing the file with mode `0o600`. */
 export function markFinished(step: string): void {
   const finished = readFinished();
   finished.add(step);

@@ -4,12 +4,18 @@ import type { Rect } from "@/features/badges/badge-layout";
 import { mmToPt, sheetGrid, sheetSlotOriginMm } from "@/shared/badge-geometry";
 import { chunk } from "@/lib/chunk";
 
+/**
+ * One sheet page with each item placed at its badge rectangle in PDF points and the sheet cut guide path.
+ */
 export type BadgeSheetPage<T> = {
   key: string;
   badges: { item: T; rect: Rect }[];
   cutGuidePath: string;
 };
 
+/**
+ * Paginated badge sheet layout with page dimensions in PDF points and badges per sheet.
+ */
 export type BadgeSheet<T> = {
   widthPt: number;
   heightPt: number;
@@ -17,6 +23,9 @@ export type BadgeSheet<T> = {
   pages: BadgeSheetPage<T>[];
 };
 
+/**
+ * Lays items out across badge sheet pages using the config paper size and badge dimensions in millimetres, keying each page with the comma-joined item keys from keyOf.
+ */
 export function badgeSheet<T>(
   config: Pick<BadgeConfig, "paperSize" | "badge">,
   items: T[],

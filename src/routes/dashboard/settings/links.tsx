@@ -6,6 +6,7 @@ import { organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { useOrg } from "@/lib/use-org";
 
+/** Settings route for the Organisation's public Organisation links and Policy links. */
 export const Route = createFileRoute("/dashboard/settings/links")({
   codeSplitGroupings: [["component"]],
   loader: {

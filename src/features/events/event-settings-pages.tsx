@@ -75,6 +75,7 @@ import {
   waitlistConfirmationTextSchema,
 } from "@/shared/events";
 import { schemaValidator } from "@/lib/schema-validator";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const MIN_TICKET_PRICE = centsToPrice(MIN_CHARGE_CENTS);
 
@@ -114,7 +115,7 @@ function EventImageUpload({
       for (const [index, blob] of files.entries()) {
         const uploadUrl = uploadUrls[index];
 
-        if (!uploadUrl) throw new Error("Missing Event image upload URL");
+        if (!uploadUrl) shouldNeverHappen("Missing Event image upload URL");
 
         const storageId = await postToUploadUrl(blob, uploadUrl);
         await registerImageStorage({ eventId, uploadId, storageId });

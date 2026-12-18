@@ -12,6 +12,7 @@ import type { MembershipRole } from "@/shared/permissions";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
 import type { RichTextContent } from "@/convex/lib/richText";
 import { createDefaultCheckInSessions, type CheckInSession } from "@/shared/check-in-sessions";
+import { shouldNeverHappen } from "@/shared/defects";
 
 /** Build a minimal rich-text document containing a single paragraph with the given text. */
 export function richTextDoc(text: string): RichTextContent {
@@ -40,7 +41,7 @@ export function nextSubmissionKey(): string {
 }
 
 function requireInserted<T>(document: T | null, label: string): T {
-  if (!document) throw new Error(`Fixture ${label} was not inserted`);
+  if (!document) shouldNeverHappen(`Fixture ${label} was not inserted`);
 
   return document;
 }
@@ -273,7 +274,11 @@ export const TEST_VERIFICATION_CODE = "246810";
 /** Prefix used to build unique Verification code request tokens in tests. */
 export const TEST_VERIFICATION_REQUEST = "test-verification-request";
 
-/** Seed a valid Verification code row for an Event slug and email, returning the plaintext code and request token. */
+/**
+ * Seed a Verification code for an Event fixture and return the plaintext code and request token.
+ *
+ * @throws {Error} If the test has not seeded an Event with the supplied slug.
+ */
 export async function insertVerificationCode(
   t: TestConvexApp,
   target: { eventSlug: string; email: string },
@@ -286,7 +291,7 @@ export async function insertVerificationCode(
       .withIndex("by_slug", (q) => q.eq("slug", target.eventSlug))
       .unique();
 
-    if (!event) throw new Error(`Fixture event ${target.eventSlug} was not found`);
+    if (!event) shouldNeverHappen(`Fixture event ${target.eventSlug} was not found`);
 
     const email = target.email.trim().toLowerCase();
 

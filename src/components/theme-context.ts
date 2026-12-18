@@ -1,4 +1,5 @@
 import { createContext, use } from "react";
+import { shouldNeverHappen } from "@/shared/defects";
 
 /** User-selectable colour theme preference, including `"system"` to follow OS appearance. */
 export type Theme = "dark" | "light" | "system";
@@ -15,11 +16,15 @@ type ThemeProviderState = {
 /** React context holding the current `theme`, `resolvedTheme`, and `setTheme` setter, or `undefined` outside a `ThemeProvider`. */
 export const ThemeProviderContext = createContext<ThemeProviderState | undefined>(undefined);
 
-/** Returns the current `theme`, `resolvedTheme`, and `setTheme` from `ThemeProviderContext`; throws if called outside a `ThemeProvider`. */
+/**
+ * Returns the current theme, resolved theme, and theme setter.
+ *
+ * @throws {Error} If called outside a `ThemeProvider`.
+ */
 export function useTheme() {
   const context = use(ThemeProviderContext);
 
-  if (context === undefined) throw new Error("useTheme must be used within a ThemeProvider");
+  if (context === undefined) shouldNeverHappen("useTheme must be used within a ThemeProvider");
 
   return context;
 }

@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { casesHandled } from "@/shared/defects";
 
 /** Convex validator for a reserved confirmation resend (`resendId` and 1-based `resendNumber`). */
 export const confirmationResendReservationValidator = v.object({
@@ -80,7 +81,11 @@ export type NotificationEmailSeed = Extract<
   { purpose: "notification" | "notification-test" | "notification-verification" }
 >;
 
-/** Builds a deterministic idempotency key from `seed` so email retries do not produce duplicate sends. */
+/**
+ * Builds a deterministic idempotency key to prevent duplicate email sends on retries.
+ *
+ * @throws {Error} If the runtime seed purpose is unsupported.
+ */
 export function emailIdempotencyKey(seed: EmailSendSeed): string {
   switch (seed.purpose) {
     case "checkout-refund":
@@ -105,9 +110,7 @@ export function emailIdempotencyKey(seed: EmailSendSeed): string {
       return `notification-test:${seed.notificationId}:${seed.testId}`;
     case "notification-verification":
       return `notification-verification:${seed.notificationId}:${seed.code}:${seed.expiresAt}`;
-    default: {
-      seed satisfies never;
-      throw new Error("Unknown email send seed purpose");
-    }
+    default:
+      return casesHandled(seed, "Unknown email send seed purpose");
   }
 }

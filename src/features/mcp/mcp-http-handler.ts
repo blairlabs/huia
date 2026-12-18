@@ -38,6 +38,7 @@ import {
   mcpResourceUrl,
   type McpScope,
 } from "@/shared/mcp";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const MAX_MCP_REQUEST_BODY_BYTES = 6 * 1024 * 1024;
 
@@ -213,7 +214,7 @@ export function createMcpRouteHandler(
   const serverFactory = ({ requestInfo }: McpRequestContext) => {
     const context = requestInfo ? dispatchContexts.get(requestInfo) : undefined;
 
-    if (!context) throw new Error("MCP request context was not attached");
+    if (!context) shouldNeverHappen("MCP request context was not attached");
 
     return createHuiaMcpServer(context.caller, context.convex, extraTools);
   };

@@ -1,6 +1,7 @@
 import type { GenericEndpointContext } from "@better-auth/core";
 import type { Jwk, JwtOptions } from "better-auth/plugins/jwt";
 import { z } from "zod";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const SIGNING_ALG = "RS256";
 
@@ -46,7 +47,7 @@ async function createStoredSigningKey(
 
   const [signingKey] = signingKeys(storedKeys.parse([created]));
 
-  if (!signingKey) throw new Error(`The new signing key was not stored as ${SIGNING_ALG}`);
+  if (!signingKey) shouldNeverHappen(`The new signing key was not stored as ${SIGNING_ALG}`);
 
   return signingKey;
 }

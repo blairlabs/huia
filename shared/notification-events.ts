@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zodToConvex } from "convex-helpers/server/zod4";
+import { shouldNeverHappen } from "@/shared/defects";
 
 /** Complete set of accepted Notification event keys, independent of display order. */
 export const NOTIFICATION_EVENT_KEYS = [
@@ -283,18 +284,26 @@ export const NOTIFICATION_EVENT_GROUPS: readonly {
   return { key: group.key, label: group.label, definitions };
 });
 
-/** Look up catalogue metadata for a known key; a missing entry is a catalogue defect. */
+/**
+ * Look up catalogue metadata for a known Notification event key.
+ *
+ * @throws {Error} If the catalogue is missing a definition for the key.
+ */
 export function notificationEventDefinition(
   kind: NotificationEventType,
 ): NotificationEventDefinition {
   const definition = NOTIFICATION_EVENT_DEFINITIONS.find((candidate) => candidate.kind === kind);
 
-  if (!definition) throw new Error(`Unknown notification event: ${kind}`);
+  if (!definition) shouldNeverHappen(`Unknown notification event: ${kind}`);
 
   return definition;
 }
 
-/** Return the short settings label for a known event kind, not the Notification message title. */
+/**
+ * Return the short settings label for a known event kind, not the Notification message title.
+ *
+ * @throws {Error} If the catalogue is missing a definition for the key.
+ */
 export function notificationEventLabel(kind: NotificationEventType): string {
   return notificationEventDefinition(kind).label;
 }

@@ -1,7 +1,13 @@
-/** Splits `items` into contiguous arrays of at most `size` elements, throwing if `size` is not a positive integer. */
+import { shouldNeverHappen } from "@/shared/defects";
+
+/**
+ * Splits items into contiguous arrays of at most `size` elements.
+ *
+ * @throws {Error} If the caller supplies a chunk size that is not a positive integer.
+ */
 export function chunk<T>(items: readonly T[], size: number): T[][] {
   if (!Number.isInteger(size) || size < 1) {
-    throw new Error("Chunk size must be a positive integer");
+    shouldNeverHappen("Chunk size must be a positive integer");
   }
 
   const chunks: T[][] = [];

@@ -13,6 +13,7 @@ import {
 import { emailBrandValidator } from "@/convex/lib/emailBrand";
 import type { NotificationEmailSeed } from "@/convex/lib/emailSendSeed";
 import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
+import { casesHandled } from "@/shared/defects";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import type { NotificationDeliveryOutcome } from "@/convex/notifications/notificationHttp";
 import {
@@ -39,10 +40,8 @@ function notificationEmailPurpose(
       return "test";
     case "notification-verification":
       return "verification";
-    default: {
-      seed satisfies never;
-      throw new Error("Unknown notification email seed purpose");
-    }
+    default:
+      return casesHandled(seed, "Unknown notification email seed purpose");
   }
 }
 

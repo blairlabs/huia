@@ -1,6 +1,7 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
+import { shouldNeverHappen } from "@/shared/defects";
 
 /** Persisted lifecycle status discriminant of a Checkout document. */
 export type CheckoutStateKind = Doc<"checkoutSessions">["status"];
@@ -183,11 +184,15 @@ export function checkoutInvariantError(checkout: Doc<"checkoutSessions">): strin
   return null;
 }
 
-/** Throws an `Error` if `checkoutInvariantError` detects an invalid Checkout document state. */
+/**
+ * Checks that a Checkout document satisfies its structural invariants.
+ *
+ * @throws {Error} If the Checkout document violates an invariant.
+ */
 export function assertCheckoutInvariants(checkout: Doc<"checkoutSessions">): void {
   const error = checkoutInvariantError(checkout);
 
-  if (error) throw new Error(`Invalid checkout: ${error}`);
+  if (error) shouldNeverHappen(`Invalid checkout: ${error}`);
 }
 
 function refused(state: CheckoutState, event: CheckoutEvent): CheckoutTransition {

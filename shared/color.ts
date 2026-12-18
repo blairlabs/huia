@@ -1,15 +1,19 @@
 import { ConvexError } from "convex/values";
 import { ACCENT_DARK_FOREGROUND, ACCENT_LIGHT_FOREGROUND } from "@/shared/design-colors";
 
+/** sRGB channels on the 0–255 scale. */
 export type Rgb = { r: number; g: number; b: number };
 
+/** Matches a hash followed by six hex digits, in either case and without an alpha channel. */
 // eslint-disable-next-line regexp/use-ignore-case -- JSON Schema drops regex flags, so MCP agents would see a lowercase-only pattern.
 export const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
+/** Checks for a full `#rrggbb` colour without trimming or expanding shorthand. */
 export function isValidHexColor(value: string): boolean {
   return HEX_COLOR.test(value);
 }
 
+/** Lowercases a full `#rrggbb` colour, rejecting other formats with a Convex validation error. */
 export function normalizeHexColor(value: string): string {
   if (!isValidHexColor(value)) {
     throw new ConvexError("Colour must be a #rrggbb hex value");
@@ -18,6 +22,7 @@ export function normalizeHexColor(value: string): string {
   return value.toLowerCase();
 }
 
+/** Decodes a `#rrggbb` colour to 0–255 sRGB channels without validating the input. */
 export function hexToRgb(hex: string): Rgb {
   return {
     r: parseInt(hex.slice(1, 3), 16),
@@ -26,10 +31,12 @@ export function hexToRgb(hex: string): Rgb {
   };
 }
 
+/** Converts an sRGB channel on the 0–1 scale to linear light on the same scale. */
 export function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
+/** Computes WCAG relative luminance on the 0–1 scale from a `#rrggbb` colour. */
 export function relativeLuminance(hex: string): number {
   const { r, g, b } = hexToRgb(hex);
 
@@ -38,6 +45,7 @@ export function relativeLuminance(hex: string): number {
   );
 }
 
+/** Computes the WCAG contrast ratio between two `#rrggbb` colours, regardless of their order. */
 export function contrastRatio(a: string, b: string): number {
   const la = relativeLuminance(a);
   const lb = relativeLuminance(b);
@@ -47,6 +55,7 @@ export function contrastRatio(a: string, b: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+/** Picks the higher-contrast preset foreground for an accent, preferring dark on ties. */
 export function accentForeground(accentColor: string): string {
   const dark = ACCENT_DARK_FOREGROUND;
   const light = ACCENT_LIGHT_FOREGROUND;

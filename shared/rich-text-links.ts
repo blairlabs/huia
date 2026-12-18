@@ -1,11 +1,13 @@
 import { z } from "zod";
 import type { RichTextNode } from "@/convex/lib/richText";
 
+/** A raw rich-text attribute value before narrowing, including `undefined` when the attribute is absent. */
 export type RichTextAttrValue = NonNullable<RichTextNode["attrs"]>[string] | undefined;
 
 const ALLOWED_ABSOLUTE_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 const stringSchema = z.string();
 
+/** Normalises an absolute HTTP, HTTPS, or mailto link and returns `null` for other values. */
 export function safeAbsoluteLinkHref(href: RichTextAttrValue): string | null {
   const parsed = stringSchema.safeParse(href);
 
@@ -24,6 +26,7 @@ export function safeAbsoluteLinkHref(href: RichTextAttrValue): string | null {
   }
 }
 
+/** Accepts root-relative paths for public rich text in addition to safe absolute links, but rejects protocol-relative URLs. */
 export function safePublicLinkHref(href: RichTextAttrValue): string | null {
   const parsed = stringSchema.safeParse(href);
 

@@ -1,10 +1,13 @@
 import type { Doc } from "@/convex/_generated/dataModel";
 import { defineStatusMachine } from "@/shared/status-machine";
 
+/** The persisted delivery state of one personalised Campaign email. */
 export type DeliveryStatus = Doc<"emailDeliveries">["status"];
 
+/** An update that can advance a Campaign email beyond its initial pending state. */
 export type DeliveryEvent = Exclude<DeliveryStatus, "pending">;
 
+/** The full list used to filter Campaign recipients by delivery status. */
 export const DELIVERY_STATUSES = [
   "pending",
   "queued",
@@ -16,6 +19,7 @@ export const DELIVERY_STATUSES = [
   "suppressed",
 ] as const satisfies readonly DeliveryStatus[];
 
+/** The delivery statuses counted as problems in Campaign summaries, including suppressed sends. */
 export const PROBLEM_DELIVERY_STATUSES = [
   "bounced",
   "complained",
@@ -57,8 +61,10 @@ const deliveryMachine = defineStatusMachine<DeliveryStatus, DeliveryEvent>({
   suppressed: {},
 });
 
+/** Returns the next delivery status, or `null` when the event would not advance the current state. */
 export const nextDeliveryStatus = deliveryMachine.next;
 
+/** Checks for a state that accepts no further updates, which does not include `delivered`. */
 export function isTerminalDeliveryStatus(status: DeliveryStatus): boolean {
   return deliveryMachine.isTerminal(status);
 }

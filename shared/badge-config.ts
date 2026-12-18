@@ -14,15 +14,31 @@ import {
 } from "@/shared/badge-geometry";
 import { isValidHexColor, normalizeHexColor } from "@/shared/color";
 
+/** Inclusive lower bound, in points, for a Badge Template line's font size. */
 export const LINE_FONT_SIZE_MIN_PT = 1;
+
+/** Inclusive upper bound, in points, for a Badge Template line's font size. */
 export const LINE_FONT_SIZE_MAX_PT = 72;
+
+/** Font-size input step in points; validation checks the range, not alignment to this step. */
 export const LINE_FONT_SIZE_STEP_PT = 0.5;
+
+/** Maximum lines accepted by the Badge Template schema, including blank rows. */
 export const MAX_BADGE_LINES = 12;
+
+/** Maximum UTF-16 length of a trimmed line template, before Participant details are substituted. */
 export const MAX_LINE_TEMPLATE_LENGTH = 120;
+
+/** Maximum UTF-16 length of a trimmed font-family name; validation does not check font availability. */
 export const MAX_FONT_FAMILY_LENGTH = 80;
+
+/** Initial colour for new lines and normalisation fallback for an empty colour. */
 export const DEFAULT_LINE_TEXT_COLOR = "#18181b";
+
+/** Normalisation fallback for a font-family name that is blank after trimming. */
 export const DEFAULT_BADGE_FONT_FAMILY = "Geist";
 
+/** Field names used in Badge Template validation messages. */
 export const BADGE_FIELD_LABELS = {
   lineGap: "Line gap",
   orgLogoHeight: "Organisation logo height",
@@ -32,18 +48,22 @@ export const BADGE_FIELD_LABELS = {
   lineTextColour: "Line text colour",
 } as const;
 
+/** Format a field's allowed range in millimetres without checking a value. */
 export function mmRangeError(label: string, min: number, max: number): string {
   return `${label} must be ${min}–${max} mm.`;
 }
 
+/** Format a field's allowed range in typographic points without checking a value. */
 export function ptRangeError(label: string, min: number, max: number): string {
   return `${label} must be ${min}–${max} pt.`;
 }
 
+/** Format a field error requiring a leading `#` and six hex digits. */
 export function hexColorError(label: string): string {
   return `${label} must be a #rrggbb hex value.`;
 }
 
+/** Format the minimum side and usable short and long sheet limits, in millimetres, for either orientation. */
 export function badgeSizeError(
   min: number,
   shortMm: number,
@@ -55,10 +75,13 @@ export function badgeSizeError(
 
 const badgeLinePositionSchema = z.enum(["top", "middle", "bottom"]);
 
+/** Accept the Organisation colour or custom override selector, even when the accent is disabled. */
 export const badgeAccentColorSourceSchema = z.enum(["organization", "custom"]);
 
+/** Accepted vertical groups for text lines, in top-to-bottom order. */
 export const BADGE_LINE_POSITIONS = badgeLinePositionSchema.options;
 
+/** Schema-derived values used to check whether a selection is an accepted accent colour source. */
 export const BADGE_ACCENT_COLOR_SOURCES = badgeAccentColorSourceSchema.options;
 
 const badgeLineFontWeightSchema = z.union([
@@ -68,12 +91,16 @@ const badgeLineFontWeightSchema = z.union([
   z.literal(700),
 ]);
 
+/** Vertical text group on a Badge; `order` controls sequence within the group. */
 export type BadgeLinePosition = z.infer<typeof badgeLinePositionSchema>;
 
+/** Selects the Organisation accent or a custom override when the accent is enabled. */
 export type BadgeAccentColorSource = z.infer<typeof badgeAccentColorSourceSchema>;
 
+/** Numeric font weights accepted by the template, not a guarantee that a face is available. */
 export type BadgeLineFontWeight = z.infer<typeof badgeLineFontWeightSchema>;
 
+/** Validate one line's shape and allowed position and weight; the template schema checks line content and ID uniqueness. */
 export const badgeLineSchema = z.object({
   id: z.string(),
   template: z.string(),
@@ -85,8 +112,10 @@ export const badgeLineSchema = z.object({
   order: z.number(),
 });
 
+/** A line recipe before Participant details are substituted, with font size in points. */
 export type BadgeLine = z.infer<typeof badgeLineSchema>;
 
+/** Validate the editable Badge Template fields and their cross-field rules without normalising them. */
 export const badgeConfigSchema = z
   .object({
     paperSize: paperSizeSchema,
@@ -103,10 +132,12 @@ export const badgeConfigSchema = z
   })
   .superRefine(validateBadgeConfig);
 
+/** Adds a string `eventId` to template validation. Convex checks the ID's table; the mutation checks Event access. */
 export const saveTemplateArgsSchema = badgeConfigSchema.extend({
   eventId: zid("events"),
 });
 
+/** Editable Badge Template settings, separate from Event identity and uploaded logo assets. */
 export type BadgeConfig = z.infer<typeof badgeConfigSchema>;
 
 function mmOutOfRange(value: number, min: number, max: number): boolean {
@@ -147,6 +178,12 @@ function addPtRangeIssue(
   }
 }
 
+/**
+ * Refine shape-checked settings without mutating them. Check logo heights even when hidden and
+ * require a hex override only for an enabled custom accent. After reporting a blank or duplicate
+ * trimmed ID, skip the remaining checks for that line. At least one line that passes the ID check
+ * needs nonblank template text before substitution.
+ */
 export function validateBadgeConfig(config: BadgeConfig, ctx: RefinementCtx) {
   if (!isBadgeSizeValid(config)) {
     const limits = badgeSideLimitsMm(config.paperSize);
@@ -285,16 +322,22 @@ export function validateBadgeConfig(config: BadgeConfig, ctx: RefinementCtx) {
   }
 }
 
+/** Return Zod issues from the full Badge Template schema, or an empty array if it passes. */
 export function badgeConfigIssues(config: BadgeConfig) {
   const result = badgeConfigSchema.safeParse(config);
 
   return result.success ? [] : result.error.issues;
 }
 
+/** Return the first schema issue's message in validation order, or `null` if there are no issues. */
 export function firstBadgeConfigError(config: BadgeConfig): string | null {
   return badgeConfigIssues(config)[0]?.message ?? null;
 }
 
+/**
+ * Map each dot-separated path to its first issue, using indices such as `lines.0.id`.
+ * The joint size issue is keyed to `badge.widthMm` even when height is the failing side.
+ */
 export function badgeConfigIssuesByPath(config: BadgeConfig): Map<string, string> {
   const map = new Map<string, string>();
 
@@ -365,6 +408,14 @@ function normalizeAccent(config: BadgeConfig) {
   return normalizeHexColor(override);
 }
 
+/**
+ * Prepare a Badge Template for saving or export; this does not replace schema validation.
+ * Round badge sides and logo heights to whole millimetres, line gap to tenths of a millimetre,
+ * and font size to tenths of a point before clamping. Drop blank templates, generate missing line
+ * IDs, and renumber from zero after sorting by rounded order, preserving input order on ties.
+ * Lowercase colours; invalid colours on retained lines or on an enabled custom override throw.
+ * Discard other accent overrides and do not fill a missing custom override.
+ */
 export function normalizeBadgeConfig(config: BadgeConfig) {
   return {
     paperSize: config.paperSize,

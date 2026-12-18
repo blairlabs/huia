@@ -1,11 +1,13 @@
 import type { RichTextContent, RichTextNode } from "@/convex/lib/richText";
 
+/** The subset of a rich-text node needed to extract text, without its marks or attributes. */
 export type RichTextPlainTextNode = {
   type?: string;
   text?: string;
   content?: RichTextPlainTextNode[];
 };
 
+/** Makes paragraphs from nonblank blocks split on consecutive newlines, with single newlines becoming hard breaks. */
 export function plainTextToRichText(text: string): RichTextContent {
   const normalized = text.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
 
@@ -35,6 +37,7 @@ export function plainTextToRichText(text: string): RichTextContent {
   return { type: "doc", content };
 }
 
+/** Flattens rich text to non-blank blocks separated by blank lines, keeping hard breaks within a block. */
 export function richTextToPlainText(content: RichTextPlainTextNode | undefined): string {
   if (!content) return "";
 
@@ -70,10 +73,12 @@ export function richTextToPlainText(content: RichTextPlainTextNode | undefined):
   return blocks.join("\n\n");
 }
 
+/** Checks for non-whitespace text, so formatting and hard breaks alone do not count as content. */
 export function hasRichTextContent(content: RichTextPlainTextNode | undefined): boolean {
   return richTextToPlainText(content).length > 0;
 }
 
+/** Collapses whitespace into a single line and, if truncated, appends an ellipsis outside the `maxChars` budget. */
 export function richTextExcerpt(
   content: RichTextPlainTextNode | undefined,
   maxChars: number,
@@ -85,6 +90,7 @@ export function richTextExcerpt(
   return `${plainText.slice(0, maxChars).trimEnd()}…`;
 }
 
+/** Counts UTF-16 code units in node text only and may return a partial total once it exceeds `max`. */
 export function richTextPlainTextLength(content: RichTextPlainTextNode, max: number): number {
   let length = 0;
 

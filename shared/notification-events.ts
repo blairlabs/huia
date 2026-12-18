@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zodToConvex } from "convex-helpers/server/zod4";
 
+/** Complete set of accepted Notification event keys, independent of display order. */
 export const NOTIFICATION_EVENT_KEYS = [
   "registration.created",
   "registration.deleted",
@@ -31,12 +32,16 @@ export const NOTIFICATION_EVENT_KEYS = [
   "allowlist.check_failed",
 ] as const;
 
+/** Validate a single event selection against the supported Notification keys, not their labels. */
 export const notificationEventTypeSchema = z.enum(NOTIFICATION_EVENT_KEYS);
 
+/** Convex validator for event keys stored in a Notification's enabled events. */
 export const notificationEventType = zodToConvex(notificationEventTypeSchema);
 
+/** Identifies an occurrence a Notification can report, whether or not it belongs to an Event. */
 export type NotificationEventType = z.infer<typeof notificationEventTypeSchema>;
 
+/** Identifies a section in the Notification settings picker rather than a deliverable event. */
 export type NotificationEventGroupKey =
   | "registrations"
   | "waitlist"
@@ -45,6 +50,7 @@ export type NotificationEventGroupKey =
   | "communications"
   | "access";
 
+/** Picker copy, section and recommended-selection flag for one deliverable event kind. */
 export type NotificationEventDefinition = {
   kind: NotificationEventType;
   group: NotificationEventGroupKey;
@@ -53,6 +59,7 @@ export type NotificationEventDefinition = {
   recommended: boolean;
 };
 
+/** Catalogue of reportable events whose order determines how saved selections are normalised. */
 export const NOTIFICATION_EVENT_DEFINITIONS: readonly NotificationEventDefinition[] = [
   {
     kind: "payment.disputed",
@@ -245,6 +252,7 @@ export const NOTIFICATION_EVENT_DEFINITIONS: readonly NotificationEventDefinitio
   },
 ];
 
+/** Canonical order for selected event keys, regardless of input order or picker grouping. */
 export const NOTIFICATION_EVENT_ORDER: readonly NotificationEventType[] =
   NOTIFICATION_EVENT_DEFINITIONS.map((definition) => definition.kind);
 
@@ -260,6 +268,7 @@ const NOTIFICATION_EVENT_GROUP_HEADINGS: readonly {
   { key: "access", label: "Access" },
 ];
 
+/** Notification picker sections in heading order, with catalogue order preserved within each section. */
 export const NOTIFICATION_EVENT_GROUPS: readonly {
   key: NotificationEventGroupKey;
   label: string;
@@ -274,6 +283,7 @@ export const NOTIFICATION_EVENT_GROUPS: readonly {
   return { key: group.key, label: group.label, definitions };
 });
 
+/** Look up catalogue metadata for a known key; a missing entry is a catalogue defect. */
 export function notificationEventDefinition(
   kind: NotificationEventType,
 ): NotificationEventDefinition {
@@ -284,10 +294,12 @@ export function notificationEventDefinition(
   return definition;
 }
 
+/** Return the short settings label for a known event kind, not the Notification message title. */
 export function notificationEventLabel(kind: NotificationEventType): string {
   return notificationEventDefinition(kind).label;
 }
 
+/** Return a fresh selection of catalogue-recommended event keys in canonical order. */
 export function recommendedNotificationEvents(): NotificationEventType[] {
   const events: NotificationEventType[] = [];
 
@@ -298,6 +310,7 @@ export function recommendedNotificationEvents(): NotificationEventType[] {
   return events;
 }
 
+/** Remove duplicate selections and return the remaining keys in catalogue order. */
 export function normalizeNotificationEvents(
   values: readonly NotificationEventType[],
 ): NotificationEventType[] {

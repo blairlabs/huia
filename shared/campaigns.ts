@@ -11,6 +11,7 @@ import { safeAbsoluteLinkHref } from "@/shared/rich-text-links";
 const MAX_CAMPAIGN_NODE_DEPTH = 13;
 const headingLevelSchema = z.number().int();
 
+/** Trims the Campaign subject before checking that it is non-empty and within the length limit. */
 export const campaignSubjectSchema = z
   .string()
   .trim()
@@ -157,6 +158,7 @@ function validateBlockNodes(
   return undefined;
 }
 
+/** Returns the first Campaign body validation error, counting only text nodes towards the length limit. */
 export function campaignBodyError(content: RichTextContent | undefined): string | undefined {
   if (!content || content.type !== "doc") return "A message is required";
 
@@ -177,6 +179,7 @@ export function campaignBodyError(content: RichTextContent | undefined): string 
   return undefined;
 }
 
+/** Accepts a Unix timestamp in milliseconds strictly in the future and within the next 365 days. */
 export const campaignScheduledForSchema = z
   .number()
   .refine((scheduledFor) => scheduledFor > Date.now(), "Pick a time in the future")
@@ -185,6 +188,7 @@ export const campaignScheduledForSchema = z
     "Pick a time within the next year",
   );
 
+/** Validates the shared Campaign creation arguments without the body; omit `scheduledFor` to send now. */
 export const createCampaignArgs = z.object({
   eventId: zid("events"),
   subject: campaignSubjectSchema,

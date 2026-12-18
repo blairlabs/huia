@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ORGANIZATION_LINK_MAX_CHARS } from "@/shared/limits";
 
+/** Platform options for the Organisation link picker, including website and email. */
 export const ORGANIZATION_LINK_PLATFORMS = [
   "website",
   "instagram",
@@ -12,16 +13,20 @@ export const ORGANIZATION_LINK_PLATFORMS = [
   "email",
 ] as const;
 
+/** Validates the stored platform key rather than its display label. */
 export const organizationLinkPlatformSchema = z.enum(ORGANIZATION_LINK_PLATFORMS);
 
+/** Platform key that determines how an Organisation link's destination is validated. */
 export type OrganizationLinkPlatform = z.infer<typeof organizationLinkPlatformSchema>;
 
+/** Stored Organisation link whose `url` is a bare address for email and an HTTPS URL otherwise. */
 export type OrganizationLink = {
   id: string;
   platform: OrganizationLinkPlatform;
   url: string;
 };
 
+/** Display names shared by the Organisation link picker and public link labels. */
 export const ORGANIZATION_LINK_LABELS: Record<OrganizationLinkPlatform, string> = {
   website: "Website",
   instagram: "Instagram",
@@ -71,6 +76,7 @@ const publicEmailAddressSchema = z
     return address.slice(0, at + 1) + address.slice(at + 1).toLowerCase();
   });
 
+/** Builds a `mailto:` href for an address accepted by Organisation link validation, or returns `null`. */
 export function organizationEmailHref(address: string) {
   const result = publicEmailAddressSchema.safeParse(address);
 
@@ -148,6 +154,7 @@ function describeOrganizationLink({ platform, url }: OrganizationLink) {
   };
 }
 
+/** Builds public labels and tooltips, expanding labels that identify more than one destination. */
 export function labelOrganizationLinks(links: readonly OrganizationLink[]) {
   const firstUrlByLabel = new Map<string, string>();
   const ambiguousLabels = new Set<string>();
@@ -175,6 +182,10 @@ function isOnHost(url: URL, hosts: readonly string[]) {
   return hosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`));
 }
 
+/**
+ * Maps blank input to `undefined` and limits the normalised HTTPS URL's length,
+ * restricting it to the supplied hosts and their subdomains if the list is non-empty.
+ */
 export function httpsLinkSchema(label: string, maxChars: number, hosts: readonly string[] = []) {
   return z
     .string()
@@ -207,6 +218,7 @@ export function httpsLinkSchema(label: string, maxChars: number, hosts: readonly
     .pipe(z.string().max(maxChars, `${label} must be ${maxChars} characters or fewer`).optional());
 }
 
+/** Normalises the destination for the selected platform and allows new links to omit `id`. */
 export const organizationLinkInputSchema = z
   .object({
     id: z.string().min(1).optional(),

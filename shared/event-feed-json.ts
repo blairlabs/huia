@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { CURRENCY_CODE } from "@/shared/money";
 
+/** Enumerates the public registration states accepted by the JSON Event feed, excluding Draft. */
 export const EVENT_FEED_AVAILABILITIES = ["available", "full", "waitlist", "closed"] as const;
 
+/** Public registration state for choosing a registration or Waitlist action, distinguishing Open Events that are Full. */
 export type EventFeedAvailability = (typeof EVENT_FEED_AVAILABILITIES)[number];
 
 const eventFeedJsonEventSchema = z
@@ -37,6 +39,7 @@ const eventFeedJsonEventSchema = z
   })
   .meta({ title: "Event" });
 
+/** Validates the `/events.json` payload and defines the schema published at `/events.schema.json`. */
 export const eventFeedJsonSchema = z
   .object({
     events: z
@@ -45,6 +48,8 @@ export const eventFeedJsonSchema = z
   })
   .meta({ title: "Huia Event feed" });
 
+/** JSON feed payload listing upcoming public Events by last day, with undated Events last. */
 export type EventFeedJson = z.infer<typeof eventFeedJsonSchema>;
 
+/** One public Event with an ID stable across slug edits and date and time fields local to the Organisation. */
 export type EventFeedJsonEvent = EventFeedJson["events"][number];

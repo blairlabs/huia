@@ -1,6 +1,7 @@
 import { safeText, truncate, type NotificationBrand } from "@/shared/notification-content";
 import type { NotificationMessage } from "@/convex/notifications/notificationMessage";
 
+/** POST destination for both live and test Pushover Notifications. */
 export const PUSHOVER_ENDPOINT = "https://api.pushover.net/1/messages.json";
 
 const PUSHOVER_CREDENTIAL = /^[a-z0-9]{30}$/i;
@@ -12,11 +13,13 @@ const URL_TITLE_LIMIT = 100;
 const BRAND_LIMIT = 256;
 const PERSON_LIMIT = 256;
 
+/** Pair the sending application's token with the destination's user key. */
 export type PushoverCredentials = {
   appToken: string;
   userKey: string;
 };
 
+/** Pushover API request body, including credentials and a timestamp in Unix seconds. */
 export type PushoverMessage = {
   token: string;
   user: string;
@@ -28,16 +31,19 @@ export type PushoverMessage = {
   url_title?: string;
 };
 
+/** Trim either credential and return it only if it has the required 30 ASCII alphanumeric characters. */
 export function parsePushoverCredential(value: string): string | null {
   const trimmed = value.trim();
 
   return PUSHOVER_CREDENTIAL.test(trimmed) ? trimmed : null;
 }
 
+/** Return the trimmed application token or null for invalid syntax, without checking it with Pushover. */
 export function parsePushoverAppToken(value: string): string | null {
   return parsePushoverCredential(value);
 }
 
+/** Return the trimmed destination key or null for invalid syntax, without checking it with Pushover. */
 export function parsePushoverUserKey(value: string): string | null {
   return parsePushoverCredential(value);
 }
@@ -52,6 +58,7 @@ function messageBody(message: NotificationMessage): string {
   return [intro, "", ...message.fields.map((field) => `${field.label}: ${field.value}`)].join("\n");
 }
 
+/** Build a normal-priority push, flooring epoch milliseconds to seconds and truncating URLs at the Pushover limit. */
 export function buildPushoverNotification(
   credentials: PushoverCredentials,
   brand: NotificationBrand,
@@ -74,6 +81,7 @@ export function buildPushoverNotification(
   return payload;
 }
 
+/** Build a connection test without Event details, using the current time unless given epoch milliseconds. */
 export function buildPushoverTestNotification(
   credentials: PushoverCredentials,
   brand: NotificationBrand,

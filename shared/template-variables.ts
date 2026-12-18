@@ -13,15 +13,18 @@ type TemplateRegistration = Pick<Doc<"registrations">, "attendeeName" | "attende
 
 type TemplateField = Pick<Doc<"participantFields">, "_id" | "key" | "label" | "options">;
 
+/** A variable offered in template editors, with an insertion key and a human-readable label. */
 export type TemplateVariable = { key: string; label: string };
 
 const VARIABLE_PATTERN = /\{\{\s*([\w-]+)\s*\}\}/g;
 const RESERVED_VARIABLE_KEYS = new Set(["name", "email"]);
 
+/** Identifies the exact keys reserved for built-in Participant details rather than Participant Fields. */
 export function isReservedVariableKey(key: string): boolean {
   return RESERVED_VARIABLE_KEYS.has(key);
 }
 
+/** Formats absent answers as empty text and prefers current select option labels over stored labels. */
 export function formatAnswer(
   value: ParticipantAnswerValue,
   options?: ParticipantFieldOption[],
@@ -39,6 +42,7 @@ export function formatAnswer(
   return value;
 }
 
+/** Builds replacements for one Registration, with built-ins winning key collisions and unanswered fields left blank. */
 export function buildVariableMap(
   registration: TemplateRegistration,
   fields: Pick<TemplateField, "_id" | "key" | "options">[],
@@ -59,6 +63,7 @@ export function buildVariableMap(
   return vars;
 }
 
+/** Uses Admin details and bracketed field labels for test sends, falling back to email for a blank name. */
 export function buildTestVariableMap(
   admin: { name?: string; email: string },
   fields: Pick<TemplateField, "key" | "label">[],
@@ -76,10 +81,12 @@ export function buildTestVariableMap(
   return vars;
 }
 
+/** Replaces `{{key}}` placeholders with lookup values or empty text; keys allow ASCII letters, digits, underscores and hyphens. */
 export function interpolate(template: string, vars: Record<string, string>): string {
   return template.replaceAll(VARIABLE_PATTERN, (_, key: string) => vars[key] ?? "");
 }
 
+/** Collects distinct keys recognised by `interpolate`, in first-seen order. */
 export function extractTemplateVariableKeys(templates: readonly string[]): Set<string> {
   const keys = new Set<string>();
 
@@ -94,6 +101,7 @@ export function extractTemplateVariableKeys(templates: readonly string[]): Set<s
   return keys;
 }
 
+/** Lists built-in Participant variables first, then non-reserved fields in the supplied order. */
 export function availableVariables(
   fields: Pick<TemplateField, "key" | "label">[],
 ): TemplateVariable[] {

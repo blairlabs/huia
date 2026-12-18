@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+/** Fallback when the Organisation's time zone is unset or unrecognised. */
 export const DEFAULT_TIME_ZONE = "Pacific/Auckland";
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -21,6 +22,7 @@ function formatterFor(timeZone: string): Intl.DateTimeFormat {
   return formatter;
 }
 
+/** Checks whether the runtime recognises a non-empty time zone identifier as supplied. */
 export function isValidTimeZone(timeZone: string): boolean {
   if (!timeZone) return false;
 
@@ -33,12 +35,14 @@ export function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
+/** Returns the runtime's resolved time zone identifier, or `undefined` if it is unrecognised. */
 export function canonicalTimeZone(timeZone: string): string | undefined {
   if (!isValidTimeZone(timeZone)) return undefined;
 
   return formatterFor(timeZone).resolvedOptions().timeZone;
 }
 
+/** Encodes the zone's calendar day at `now` as UTC-midnight milliseconds, falling back to the default zone for invalid input. */
 export function todayInTimeZone(timeZone: string, now: number = Date.now()): number {
   const formatter = formatterFor(isValidTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE);
   let year = 0;
@@ -98,6 +102,7 @@ function zoneOffsetAt(timeZone: string, instant: number): number {
   return wallClock - Math.floor(instant / 1000) * 1000;
 }
 
+/** Converts UTC-encoded wall time to epoch milliseconds using the default for invalid zones; DST gaps are not rejected. */
 export function zonedWallClockToInstant(wallClock: number, timeZone: string): number {
   const zone = isValidTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE;
   const guess = wallClock - zoneOffsetAt(zone, wallClock);
@@ -105,6 +110,7 @@ export function zonedWallClockToInstant(wallClock: number, timeZone: string): nu
   return wallClock - zoneOffsetAt(zone, guess);
 }
 
+/** Trims a time zone identifier and returns the runtime's resolved form, rejecting unrecognised values. */
 export const timeZoneSchema = z
   .string()
   .trim()

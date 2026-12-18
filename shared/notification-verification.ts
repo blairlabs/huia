@@ -1,10 +1,13 @@
 import type { Doc } from "@/convex/_generated/dataModel";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
 
+/** Code lifetime in milliseconds from issuance, not from delivery of the verification email. */
 export const EMAIL_VERIFICATION_TTL_MS = 30 * 60 * 1_000;
 
+/** Number of wrong guesses on an unexpired code that triggers lockout. */
 export const EMAIL_VERIFICATION_MAX_ATTEMPTS = 5;
 
+/** Persisted verification record that can retain the secret code but does not store expiry as a separate state. */
 export type StoredVerification = Doc<"notifications">["verification"];
 
 type StoredVerificationOf<TKind extends StoredVerification["kind"]> = Extract<
@@ -12,6 +15,7 @@ type StoredVerificationOf<TKind extends StoredVerification["kind"]> = Extract<
   { kind: TKind }
 >;
 
+/** Client-facing verification status that retains delivery metadata but omits the secret code. */
 export type EmailVerificationView =
   | StoredVerificationOf<"none">
   | Omit<StoredVerificationOf<"code-sent">, "code">
@@ -19,10 +23,12 @@ export type EmailVerificationView =
   | StoredVerificationOf<"locked-out">
   | StoredVerificationOf<"verified">;
 
+/** Minimum stored shape readers need to inspect verification without the rest of the Notification. */
 export type EmailVerificationSource = {
   verification: StoredVerification;
 };
 
+/** Internal code with epoch-millisecond timestamps and a null send time until the send is recorded. */
 export type EmailVerificationCode = {
   code: string;
   expiresAt: number;
@@ -30,6 +36,7 @@ export type EmailVerificationCode = {
   attempts: number;
 };
 
+/** Working verification state that represents expiry separately from the stored `code-sent` status. */
 export type EmailVerificationState =
   | { kind: "awaiting-code" }
   | { kind: "code-sent"; code: EmailVerificationCode }
@@ -38,6 +45,7 @@ export type EmailVerificationState =
   | { kind: "locked-out" }
   | { kind: "verified"; verifiedAt: number };
 
+/** Inputs to the verification state machine, with newly issued codes and epoch-millisecond times supplied by the caller. */
 export type EmailVerificationEvent =
   | { type: "address-changed"; code: string; now: number }
   | { type: "code-resent"; code: string; now: number }
@@ -45,8 +53,10 @@ export type EmailVerificationEvent =
   | { type: "send-failed"; error: string }
   | { type: "code-entered"; code: string; now: number };
 
+/** Reasons for refusing a submitted code; `locked-out` marks the guess that exhausts the attempt limit. */
 export type EmailVerificationRejection = "no-code" | "expired" | "wrong-code" | "locked-out";
 
+/** Verification outcome whose state may record a wrong attempt or lockout even when the code was rejected. */
 export type EmailVerificationTransition = TransitionResult<
   EmailVerificationState,
   never,
@@ -54,6 +64,7 @@ export type EmailVerificationTransition = TransitionResult<
   EmailVerificationRejection
 >;
 
+/** User-facing feedback keyed by the reason a submitted code was refused. */
 export const EMAIL_VERIFICATION_REJECTION_MESSAGES: Record<EmailVerificationRejection, string> = {
   "no-code": "Request a new verification code",
   expired: "That verification code has expired. Send a new one.",
@@ -61,10 +72,12 @@ export const EMAIL_VERIFICATION_REJECTION_MESSAGES: Record<EmailVerificationReje
   "locked-out": "Too many incorrect attempts. Send a new code.",
 };
 
+/** Check the stored verified marker without deriving a time-dependent code state. */
 export function isEmailVerified(source: EmailVerificationSource): boolean {
   return source.verification.kind === "verified";
 }
 
+/** Derive state at the supplied epoch-millisecond time, treating `code-sent` as expired only after its deadline. */
 export function deriveEmailVerificationState(
   source: EmailVerificationSource,
   now: number,
@@ -92,6 +105,7 @@ export function deriveEmailVerificationState(
   }
 }
 
+/** Return the retained code for matching send results, even if it has expired or the send failed. */
 export function outstandingVerificationCode(state: EmailVerificationState): string | null {
   switch (state.kind) {
     case "code-sent":
@@ -105,6 +119,7 @@ export function outstandingVerificationCode(state: EmailVerificationState): stri
   }
 }
 
+/** Apply a verification event; callers must match delivery results to the outstanding code before applying them. */
 export function transitionEmailVerification(
   state: EmailVerificationState,
   event: EmailVerificationEvent,
@@ -126,6 +141,7 @@ export function transitionEmailVerification(
   }
 }
 
+/** Convert working state for storage, recording an expired code as `code-sent` so expiry can be derived on read. */
 export function emailVerificationValue(state: EmailVerificationState): StoredVerification {
   switch (state.kind) {
     case "awaiting-code":
@@ -143,6 +159,7 @@ export function emailVerificationValue(state: EmailVerificationState): StoredVer
   }
 }
 
+/** Remove the secret code before returning stored verification details to the client. */
 export function redactedEmailVerification(verification: StoredVerification): EmailVerificationView {
   switch (verification.kind) {
     case "code-sent":

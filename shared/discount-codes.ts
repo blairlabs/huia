@@ -3,16 +3,20 @@ import { zid } from "convex-helpers/server/zod4";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { formatPrice } from "@/shared/money";
 
+/** Validates the stored Discount Code kind independently of its value. */
 export const discountCodeTypeSchema = z.enum(["percent", "amount", "free"]);
 
+/** Determines whether a Discount Code value is a whole percentage, a cent amount or unused. */
 export type DiscountCodeType = z.infer<typeof discountCodeTypeSchema>;
 
+/** Minimum length of a Discount Code after trimming surrounding whitespace. */
 export const DISCOUNT_CODE_MIN_LENGTH = 8;
 
 const GENERATED_DISCOUNT_CODE_LENGTH = 10;
 
 const GENERATED_DISCOUNT_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+/** Generates a random uppercase Discount Code without easily confused characters such as O and 0. */
 export function generateDiscountCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(GENERATED_DISCOUNT_CODE_LENGTH));
 
@@ -22,6 +26,7 @@ export function generateDiscountCode(): string {
   ).join("");
 }
 
+/** Matches a nonempty code using only ASCII letters, digits, hyphens and underscores. */
 export const DISCOUNT_CODE_PATTERN = /^[\w-]+$/;
 
 const codeSchema = z
@@ -32,14 +37,19 @@ const codeSchema = z
   .regex(DISCOUNT_CODE_PATTERN, "Code can only use letters, numbers, - and _")
   .transform((code) => code.toUpperCase());
 
+/** Shared form and schema message for an invalid Discount Code use cap. */
 export const MAX_USES_MESSAGE = "Max uses must be a whole number of at least 1";
 
+/** Validates a positive whole-number use cap, not the absence of one. */
 export const maxUsesSchema = z.int(MAX_USES_MESSAGE).min(1, MAX_USES_MESSAGE);
 
+/** Base validation message for discount values, before applying kind-specific limits. */
 export const DISCOUNT_VALUE_MESSAGE = "Discount value must be a whole number of 0 or more";
 
+/** Validates the raw integer value without checking its kind or the Event's ticket price. */
 export const discountValueSchema = z.int(DISCOUNT_VALUE_MESSAGE).min(0, DISCOUNT_VALUE_MESSAGE);
 
+/** Normalises new Discount Code arguments; the mutation checks the value against its kind and validates date order. */
 export const createDiscountCodeArgs = z.object({
   eventId: zid("events"),
   code: codeSchema,
@@ -51,6 +61,7 @@ export const createDiscountCodeArgs = z.object({
   active: z.boolean(),
 });
 
+/** Validates a Discount Code patch where null clears a use cap or validity bound and omission preserves it. */
 export const updateDiscountCodeArgs = z.object({
   discountCodeId: zid("discountCodes"),
   code: codeSchema.optional(),
@@ -62,6 +73,7 @@ export const updateDiscountCodeArgs = z.object({
   active: z.boolean().optional(),
 });
 
+/** Returns an error unless the value is zero for free, a whole percent from 1 to 100, or whole cents from 1 to the ticket price. */
 export function discountValueError(
   type: DiscountCodeType,
   value: number,
@@ -82,11 +94,13 @@ export function discountValueError(
     : `Amount must be between ${formatPrice(1)} and the ticket price`;
 }
 
+/** Availability inputs for a Discount Code, with pending Checkout reservations included in the used count. */
 export type DiscountCodeCounters = Pick<
   Doc<"discountCodes">,
   "active" | "maxUses" | "usedCount" | "validFrom" | "validUntil"
 >;
 
+/** Availability result for one instant, carrying the relevant timestamp or cap when blocked by a date or usage limit. */
 export type DiscountCodeState =
   | { kind: "inactive" }
   | { kind: "scheduled"; validFrom: number }
@@ -94,8 +108,10 @@ export type DiscountCodeState =
   | { kind: "exhausted"; maxUses: number }
   | { kind: "expired"; validUntil: number };
 
+/** Public rejection message shared by missing and unusable Discount Codes. */
 export const DISCOUNT_CODE_REJECTED_MESSAGE = "This discount code is invalid or can't be used";
 
+/** Checks the use cap after subtracting reserved uses of this Discount Code that the current attempt can release. */
 export function isDiscountCodeExhausted(
   code: Pick<DiscountCodeCounters, "maxUses" | "usedCount">,
   ownHolds = 0,
@@ -103,6 +119,7 @@ export function isDiscountCodeExhausted(
   return code.maxUses !== undefined && code.usedCount - ownHolds >= code.maxUses;
 }
 
+/** Evaluates inactivity, scheduling, expiry and exhaustion in that order, with an inclusive start and exclusive end. */
 export function deriveDiscountCodeState(
   code: DiscountCodeCounters,
   now: number,
@@ -125,6 +142,7 @@ export function deriveDiscountCodeState(
   return { kind: "active" };
 }
 
+/** Checks whether a Discount Code is enabled, within its validity window and below its cap after crediting releasable uses of this code. */
 export function isDiscountCodeRedeemable(
   code: DiscountCodeCounters,
   now: number,
@@ -133,6 +151,7 @@ export function isDiscountCodeRedeemable(
   return deriveDiscountCodeState(code, now, ownHolds).kind === "active";
 }
 
+/** Shared messages for invalid date inputs and for an end that does not follow the start. */
 export const VALIDITY_WINDOW_MESSAGES = {
   validFrom: "The validity window start must be a valid date and time",
   validUntil: "The validity window end must be a valid date and time",
@@ -143,6 +162,7 @@ function isValidTimestamp(value: number): boolean {
   return Number.isFinite(value) && !Number.isNaN(new Date(value).getTime());
 }
 
+/** Validates optional epoch-millisecond bounds and reports a range ordering error on the end field. */
 export function validityWindowError(
   validFrom: number | undefined,
   validUntil: number | undefined,

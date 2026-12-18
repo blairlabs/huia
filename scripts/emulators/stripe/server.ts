@@ -19,6 +19,7 @@ import { LOOPBACK_HOST, httpUrl } from "../../lib/urls.ts";
 import { page } from "./pages.ts";
 import { resetRoute } from "./reset.ts";
 import { clearState, state } from "./store.ts";
+import { casesHandled } from "../../../shared/defects.ts";
 
 const EXPIRY_SWEEP_MS = 15_000;
 const HOST = LOOPBACK_HOST;
@@ -95,6 +96,10 @@ function send(res: ServerResponse, reply: Reply) {
     case "redirect":
       res.writeHead(303, { Location: reply.location });
       res.end();
+
+      return;
+    default:
+      return casesHandled(reply);
   }
 }
 

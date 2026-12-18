@@ -50,6 +50,7 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 import { applied, ignored, type TransitionResult } from "@/shared/state-machine";
+import { casesHandled } from "@/shared/defects";
 
 const EXPORT_PAGE_LIMIT = 500;
 const EXPORT_SELECTED_LIMIT = 500;
@@ -169,6 +170,8 @@ export function transitionWaitlistNotification(
       return moveTo({ kind: "idle" }, event.at);
     case "rejoined":
       return state.kind === "notified" ? moveTo({ kind: "idle" }, event.at) : ignored(state);
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -411,6 +414,8 @@ function entriesSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: WaitlistSor
       return entries.withIndex("by_event_and_email", (q) => q.eq("eventId", eventId));
     case "joined":
       return entries.withIndex("by_event", (q) => q.eq("eventId", eventId));
+    default:
+      return casesHandled(sort);
   }
 }
 

@@ -1,6 +1,7 @@
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { getOrganization } from "@/convex/lib/auth";
+import { casesHandled } from "@/shared/defects";
 
 /** Reference to a pending-upload tracking row that can be excluded when checking storage usage. */
 export type PendingUploadRow =
@@ -125,6 +126,9 @@ async function pendingUploadUses(
         (row) => !(ignored?.table === "badgeSponsorLogoUploads" && ignored.id === row._id),
       );
     }
+
+    default:
+      return casesHandled(table);
   }
 }
 

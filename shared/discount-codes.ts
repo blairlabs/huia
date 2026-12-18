@@ -2,6 +2,7 @@ import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { formatPrice } from "@/shared/money";
+import { casesHandled } from "@/shared/defects";
 
 /** Validates the stored Discount Code kind independently of its value. */
 export const discountCodeTypeSchema = z.enum(["percent", "amount", "free"]);
@@ -79,19 +80,20 @@ export function discountValueError(
   value: number,
   ticketPriceCents: number,
 ): string | null {
-  if (type === "free") {
-    return value === 0 ? null : "Free tickets don't take a value; omit it or pass 0";
+  switch (type) {
+    case "free":
+      return value === 0 ? null : "Free tickets don't take a value; omit it or pass 0";
+    case "percent":
+      return Number.isInteger(value) && value >= 1 && value <= 100
+        ? null
+        : "Enter a whole percent between 1 and 100";
+    case "amount":
+      return Number.isInteger(value) && value >= 1 && value <= ticketPriceCents
+        ? null
+        : `Amount must be between ${formatPrice(1)} and the ticket price`;
+    default:
+      return casesHandled(type);
   }
-
-  if (type === "percent") {
-    return Number.isInteger(value) && value >= 1 && value <= 100
-      ? null
-      : "Enter a whole percent between 1 and 100";
-  }
-
-  return Number.isInteger(value) && value >= 1 && value <= ticketPriceCents
-    ? null
-    : `Amount must be between ${formatPrice(1)} and the ticket price`;
 }
 
 /** Availability inputs for a Discount Code, with pending Checkout reservations included in the used count. */

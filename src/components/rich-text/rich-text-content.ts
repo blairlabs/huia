@@ -87,6 +87,7 @@ function normalizeBlockNodes(nodes: readonly JSONContent[] | undefined): JSONCon
   const result: JSONContent[] = [];
 
   for (const node of nodes) {
+    // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- JSONContent.type is an open string from TipTap documents; unknown node types are flattened into their children
     switch (node.type) {
       case "paragraph":
       case "codeBlock":

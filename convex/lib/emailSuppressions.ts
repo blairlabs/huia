@@ -1,3 +1,4 @@
+import { casesHandled } from "@/shared/defects";
 import type { EmailEvent } from "@convex-dev/resend";
 import { v } from "convex/values";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -37,8 +38,15 @@ function suppressionReasonFromEvent(event: EmailEvent): EmailSuppressionReason |
       return event.data.bounce.type === "Permanent" ? "hard_bounce" : null;
     case "email.complained":
       return "complaint";
-    default:
+    case "email.sent":
+    case "email.delivered":
+    case "email.delivery_delayed":
+    case "email.opened":
+    case "email.clicked":
+    case "email.failed":
       return null;
+    default:
+      return casesHandled(event);
   }
 }
 

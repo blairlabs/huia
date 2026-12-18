@@ -14,6 +14,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Fieldset } from "@/components/ui/fieldset";
 import { AnimatedHeight } from "@/components/animated-height";
 import { api } from "@/convex/_generated/api";
+import { casesHandled } from "@/shared/defects";
 import { formatTicketPrice } from "@/shared/money";
 import { personEmailSchema, personNameSchema } from "@/shared/person";
 import {
@@ -158,8 +159,12 @@ function FullAfterVerification({
         case "not-allowlisted":
           onNotAllowlisted(result);
           break;
-        default:
+        case "code-rejected":
+        case "allowlist-unavailable":
           toast.error(submissionRefusalMessage(result));
+          break;
+        default:
+          return casesHandled(result);
       }
     } catch (err) {
       toastError(err, "Could not join waitlist");
@@ -296,6 +301,8 @@ const ParticipantAnswerFields = withForm({
                         required={participantField.required}
                       />
                     );
+                  default:
+                    return casesHandled(participantField.type);
                 }
               }}
             </form.AppField>
@@ -416,6 +423,8 @@ export function RegistrationForm({
         setStep({ kind: "full", name: person.name, email: person.email, verification });
 
         return null;
+      default:
+        return casesHandled(outcome);
     }
   }
 
@@ -479,8 +488,14 @@ export function RegistrationForm({
           refuseDiscountCode(form, result.message);
 
           return null;
-        default:
+        case "code-rejected":
+        case "allowlist-unavailable":
+        case "not-allowlisted":
+        case "already-registered":
+        case "full":
           return showOutcome(result, person, verification);
+        default:
+          return casesHandled(result);
       }
     }
 

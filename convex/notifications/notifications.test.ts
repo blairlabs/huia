@@ -23,6 +23,7 @@ import {
   buildNotificationMessage,
   type NotificationEventSummary,
 } from "@/convex/notifications/notificationMessage";
+import { casesHandled } from "@/shared/defects";
 import { formatEventSchedule } from "@/shared/event-schedule";
 import { notificationFingerprint } from "@/convex/notifications/notificationConnection";
 import {
@@ -259,8 +260,13 @@ function outstandingCode(
     case "code-sent":
     case "send-failed":
       return verification.code;
-    default:
+    case undefined:
+    case "none":
+    case "verified":
+    case "locked-out":
       return null;
+    default:
+      return casesHandled(verification);
   }
 }
 

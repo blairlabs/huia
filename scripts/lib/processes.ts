@@ -104,5 +104,6 @@ function signalGroup(child: ChildProcess, signal: NodeJS.Signals) {
 
   try {
     process.kill(-child.pid, signal);
+    // oxlint-disable-next-line eslint/no-empty -- the process group may already have exited (ESRCH), and stopping is best-effort
   } catch {}
 }

@@ -1,12 +1,19 @@
 /// <reference types="vite/client" />
-import { createPublicKey } from "node:crypto";
+import { createHmac, createPublicKey } from "node:crypto";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
+import { register as registerResend } from "@convex-dev/resend/test";
+import { Result } from "effect";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { internal } from "@/convex/_generated/api";
+import { components, internal } from "@/convex/_generated/api";
 import { createAuthConfig } from "@/convex/auth.config";
 import { JWKS_CACHE_CONTROL, JWKS_PATH, JWKS_RATE_LIMITED_MESSAGE } from "@/convex/lib/jwks";
+import {
+  EmailConfigError,
+  handleResendEventWebhook,
+  ResendWebhookVerificationError,
+} from "@/convex/lib/resend";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
 import { clientIpHeaderName } from "@/shared/auth";
@@ -39,6 +46,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });
@@ -48,8 +56,27 @@ function setUp() {
 
   registerRateLimiter(t);
   registerBetterAuth(t, authModules);
+  registerResend(t);
 
   return t;
+}
+
+const RESEND_WEBHOOK_RAW_KEY = Buffer.from("resend-webhook-test-signing-key!");
+const RESEND_WEBHOOK_SECRET = `whsec_${RESEND_WEBHOOK_RAW_KEY.toString("base64")}`;
+
+function signedResendWebhookHeaders(body: string, msgId = "msg_1") {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+
+  const signature = createHmac("sha256", RESEND_WEBHOOK_RAW_KEY)
+    .update(`${msgId}.${timestamp}.${body}`)
+    .digest("base64");
+
+  return {
+    "content-type": "application/json",
+    "svix-id": msgId,
+    "svix-timestamp": timestamp,
+    "svix-signature": `v1,${signature}`,
+  };
 }
 
 test("the JWKS key set is routed on its own so Better Auth never rate limits it", async () => {
@@ -171,4 +198,197 @@ test("every /64 inside one IPv6 /48 shares one sign-in rate-limit bucket", async
   const otherPrefix = await attemptSignIn("2001:db8:43:1::1");
 
   expect(otherPrefix.status).toBe(401);
+});
+
+test("POST /webhooks/resend returns 500 without leaking detail when RESEND_WEBHOOK_SECRET is missing or invalid", async () => {
+  const t = setUp();
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  vi.stubEnv("RESEND_WEBHOOK_SECRET", "");
+
+  const missingResponse = await t.fetch("/webhooks/resend", {
+    method: "POST",
+    body: "{}",
+  });
+
+  expect(missingResponse.status).toBe(500);
+  expect(await missingResponse.text()).toBe("");
+  expect(logged).toHaveBeenCalledWith("Resend webhook is not configured", {
+    operation: "handleResendEventWebhook",
+    reason: "WebhookSecretMissing",
+  });
+
+  await t.run(async (ctx) => {
+    const missingResult = await handleResendEventWebhook(
+      ctx,
+      new Request("https://example.test/webhooks/resend", { method: "POST", body: "{}" }),
+    );
+
+    const missingError = Result.isFailure(missingResult) ? missingResult.failure : null;
+
+    expect(missingError).toBeInstanceOf(EmailConfigError);
+    expect(missingError).toMatchObject({
+      operation: "handleResendEventWebhook",
+      reason: "WebhookSecretMissing",
+    });
+  });
+
+  vi.stubEnv("RESEND_WEBHOOK_SECRET", "whsec_not-valid-base64!!!");
+
+  const invalidSecretResponse = await t.fetch("/webhooks/resend", {
+    method: "POST",
+    body: "{}",
+  });
+
+  expect(invalidSecretResponse.status).toBe(500);
+  expect(await invalidSecretResponse.text()).toBe("");
+
+  await t.run(async (ctx) => {
+    const invalidSecretResult = await handleResendEventWebhook(
+      ctx,
+      new Request("https://example.test/webhooks/resend", { method: "POST", body: "{}" }),
+    );
+
+    const invalidSecretError = Result.isFailure(invalidSecretResult)
+      ? invalidSecretResult.failure
+      : null;
+
+    expect(invalidSecretError).toBeInstanceOf(EmailConfigError);
+    expect(invalidSecretError).toMatchObject({
+      operation: "handleResendEventWebhook",
+      reason: "WebhookSecretInvalid",
+    });
+  });
+});
+
+test("POST /webhooks/resend returns 400 on bad Svix signatures and malformed JSON, and 201 on valid signed events", async () => {
+  vi.stubEnv("RESEND_WEBHOOK_SECRET", RESEND_WEBHOOK_SECRET);
+  const t = setUp();
+
+  const unsignedResponse = await t.fetch("/webhooks/resend", {
+    method: "POST",
+    body: JSON.stringify({ type: "email.sent" }),
+  });
+
+  expect(unsignedResponse.status).toBe(400);
+  expect(await unsignedResponse.text()).toBe("");
+
+  await t.run(async (ctx) => {
+    const badSignatureResult = await handleResendEventWebhook(
+      ctx,
+      new Request("https://example.test/webhooks/resend", {
+        method: "POST",
+        headers: {
+          "svix-id": "msg_bad",
+          "svix-timestamp": String(Math.floor(Date.now() / 1000)),
+          "svix-signature": "v1,invalid",
+        },
+        body: JSON.stringify({ type: "email.sent" }),
+      }),
+    );
+
+    const badSignatureError = Result.isFailure(badSignatureResult)
+      ? badSignatureResult.failure
+      : null;
+
+    expect(badSignatureError).toBeInstanceOf(ResendWebhookVerificationError);
+    expect(badSignatureError).toMatchObject({
+      operation: "handleResendEventWebhook",
+      reason: "InvalidSignature",
+    });
+  });
+
+  const invalidJsonBody = "{not-json";
+  const invalidJsonHeaders = signedResendWebhookHeaders(invalidJsonBody, "msg_bad_json");
+
+  const invalidJsonResponse = await t.fetch("/webhooks/resend", {
+    method: "POST",
+    headers: invalidJsonHeaders,
+    body: invalidJsonBody,
+  });
+
+  expect(invalidJsonResponse.status).toBe(400);
+  expect(await invalidJsonResponse.text()).toBe("");
+
+  await t.run(async (ctx) => {
+    const invalidJsonResult = await handleResendEventWebhook(
+      ctx,
+      new Request("https://example.test/webhooks/resend", {
+        method: "POST",
+        headers: invalidJsonHeaders,
+        body: invalidJsonBody,
+      }),
+    );
+
+    const invalidJsonError = Result.isFailure(invalidJsonResult) ? invalidJsonResult.failure : null;
+
+    expect(invalidJsonError).toBeInstanceOf(ResendWebhookVerificationError);
+    expect(invalidJsonError).toMatchObject({
+      operation: "handleResendEventWebhook",
+      reason: "InvalidPayload",
+    });
+  });
+
+  const emailId = await t.mutation(components.resend.lib.createManualEmail, {
+    from: "tickets@events.local",
+    to: "ana@example.com",
+    subject: "Ticket",
+  });
+
+  await t.mutation(components.resend.lib.updateManualEmail, {
+    emailId,
+    status: "sent",
+    resendId: "re_webhook_ok",
+  });
+
+  const validBody = JSON.stringify({
+    type: "email.delivered",
+    created_at: new Date().toISOString(),
+    data: {
+      created_at: new Date().toISOString(),
+      email_id: "re_webhook_ok",
+      from: "tickets@events.local",
+      to: ["ana@example.com"],
+      subject: "Ticket",
+    },
+  });
+
+  const validResponse = await t.fetch("/webhooks/resend", {
+    method: "POST",
+    headers: signedResendWebhookHeaders(validBody, "msg_valid"),
+    body: validBody,
+  });
+
+  expect(validResponse.status).toBe(201);
+});
+
+test("handleResendEventWebhook propagates unexpected component defects instead of swallowing them", async () => {
+  vi.stubEnv("RESEND_WEBHOOK_SECRET", RESEND_WEBHOOK_SECRET);
+  const t = convexTest(schema, modules);
+
+  const validBody = JSON.stringify({
+    type: "email.delivered",
+    created_at: new Date().toISOString(),
+    data: {
+      created_at: new Date().toISOString(),
+      email_id: "re_missing_component",
+      from: "tickets@events.local",
+      to: ["ana@example.com"],
+      subject: "Ticket",
+    },
+  });
+
+  await expect(
+    t.run(
+      async (ctx) =>
+        await handleResendEventWebhook(
+          ctx,
+          new Request("https://example.test/webhooks/resend", {
+            method: "POST",
+            headers: signedResendWebhookHeaders(validBody, "msg_defect"),
+            body: validBody,
+          }),
+        ),
+    ),
+  ).rejects.toThrow("resend");
 });

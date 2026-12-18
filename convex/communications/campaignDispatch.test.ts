@@ -337,7 +337,18 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       userId: fixture.user._id,
       toAddress: fixture.user.email,
     }),
-  ).rejects.toThrow("Publish the event before emailing participants");
+  ).resolves.toEqual({ kind: "event-not-public" });
+
+  const otherOrgId = await t.run(async (ctx) => (await insertOrganization(ctx))._id);
+
+  await expect(
+    t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.activeEvent._id,
+      orgId: otherOrgId,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    }),
+  ).resolves.toEqual({ kind: "event-not-found" });
 
   const expectedReady = {
     kind: "ready",
@@ -383,7 +394,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       userId: fixture.user._id,
       toAddress: fixture.user.email,
     }),
-  ).rejects.toThrow("You've sent too many test emails");
+  ).resolves.toEqual({ kind: "rate-limited" });
 
   vi.advanceTimersByTime(3 * 60 * 1000 + 59 * 1000);
 
@@ -394,7 +405,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       userId: fixture.user._id,
       toAddress: fixture.user.email,
     }),
-  ).rejects.toThrow("You've sent too many test emails");
+  ).resolves.toEqual({ kind: "rate-limited" });
 
   vi.advanceTimersByTime(2000);
 
@@ -416,7 +427,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       userId: fixture.user._id,
       toAddress: fixture.user.email,
     }),
-  ).rejects.toThrow("You've sent too many test emails");
+  ).resolves.toEqual({ kind: "rate-limited" });
 
   vi.advanceTimersByTime(6 * 60 * 1000);
 
@@ -450,6 +461,86 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
   });
 
   expect(suppressed).toEqual({ kind: "suppressed", reason: "hard_bounce" });
+});
+
+test("prepareTestSend returns org-missing without recording a test send when the organisation is deleted", async () => {
+  const t = convexTest(schema, modules);
+
+  const fixture = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, org._id);
+    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
+
+    await ctx.db.delete("organizations", org._id);
+
+    return { org, user, event };
+  });
+
+  await expect(
+    t.mutation(internal.communications.campaigns.prepareTestSend, {
+      eventId: fixture.event._id,
+      orgId: fixture.org._id,
+      userId: fixture.user._id,
+      toAddress: fixture.user.email,
+    }),
+  ).resolves.toEqual({ kind: "org-missing" });
+
+  const recorded = await t.run(async (ctx) => await ctx.db.query("campaignTestSends").collect());
+
+  expect(recorded).toHaveLength(0);
+});
+
+test("sendTest translates prepareTestSend failure variants into ConvexError messages at the memberAction boundary", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+
+  const t = convexTest(schema, modules);
+
+  const fixture = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const otherOrg = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, org._id);
+    const draftEvent = await insertEvent(ctx, { orgId: org._id, status: "draft" });
+    const foreignEvent = await insertEvent(ctx, { orgId: otherOrg._id, status: "open" });
+    const openEvent = await insertEvent(ctx, { orgId: org._id, status: "open" });
+
+    return { user, draftEvent, foreignEvent, openEvent };
+  });
+
+  const asAdmin = t.withIdentity({ subject: fixture.user.subject });
+  const body = richTextDoc("Hello {{ name }}");
+
+  await expect(
+    asAdmin.action(api.communications.campaignSend.sendTest, {
+      eventId: fixture.draftEvent._id,
+      subject: "Draft check",
+      body,
+    }),
+  ).rejects.toThrow("Publish the event before emailing participants");
+
+  await expect(
+    asAdmin.action(api.communications.campaignSend.sendTest, {
+      eventId: fixture.foreignEvent._id,
+      subject: "Foreign event check",
+      body,
+    }),
+  ).rejects.toThrow("Event not found");
+
+  await t.run(async (ctx) => {
+    const now = Date.now();
+
+    for (let count = 0; count < 5; count += 1) {
+      await ctx.db.insert("campaignTestSends", { userId: fixture.user._id, sentAt: now - count });
+    }
+  });
+
+  await expect(
+    asAdmin.action(api.communications.campaignSend.sendTest, {
+      eventId: fixture.openEvent._id,
+      subject: "Over limit",
+      body,
+    }),
+  ).rejects.toThrow("You've sent too many test emails. Try again in a few minutes.");
 });
 
 test("sendTest delivers a branded test email to the admin without writing campaign, delivery, notification, or audit records", async () => {

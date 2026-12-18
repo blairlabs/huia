@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
+import { Result } from "effect";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { normalizeCsvHeader, parseCsvFile, type ParsedCsv } from "@/lib/csv";
+import { parseCsvFile, normalizeCsvHeader, type ParsedCsv } from "@/lib/csv";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -44,9 +45,13 @@ import type { ParticipantAnswerInput } from "@/shared/participant-answers";
 import { PhoneCountryPicker } from "@/components/ui/phone-input";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { useOrgCountry } from "@/hooks/use-org-country";
+import {
+  checkParticipantImportLimit,
+  ID_IMPORT_LIMIT,
+} from "@/features/participants/participant-import";
+import { casesHandled } from "@/shared/defects";
 
 const IMPORT_BATCH_SIZE = 50;
-const ID_IMPORT_LIMIT = 500;
 
 type MappingState = Record<string, string>;
 
@@ -78,23 +83,29 @@ function answerValue(
   raw: string,
   phoneCountry: string,
 ): ParticipantAnswerInput {
-  if (field.type === "checkbox") return checkboxValue(raw);
+  switch (field.type) {
+    case "checkbox":
+      return checkboxValue(raw);
+    case "phone":
+      return { country: phoneCountry, text: raw.trim() };
+    case "select": {
+      const label = raw.trim();
 
-  if (field.type === "phone") return { country: phoneCountry, text: raw.trim() };
+      if (label === "") return null;
 
-  if (field.type === "select") {
-    const label = raw.trim();
+      const option = activeParticipantFieldOptions(field.options).find(
+        (candidate) => optionLabelKey(candidate.label) === optionLabelKey(label),
+      );
 
-    if (label === "") return null;
+      return option ? { optionId: option.id, label: option.label } : { unmatchedLabel: label };
+    }
 
-    const option = activeParticipantFieldOptions(field.options).find(
-      (candidate) => optionLabelKey(candidate.label) === optionLabelKey(label),
-    );
-
-    return option ? { optionId: option.id, label: option.label } : { unmatchedLabel: label };
+    case "text":
+    case "textarea":
+      return raw.trim();
+    default:
+      return casesHandled(field.type);
   }
-
-  return raw.trim();
 }
 
 function autoMappings(headers: string[], fields: ParticipantField[]) {
@@ -321,14 +332,13 @@ export function ImportParticipantsDialog({
     importErrorFallback: "Could not import CSV",
     onParsed: (parsed) => {
       const next = autoMappings(parsed.headers, activeFields);
+      const limit = checkParticipantImportLimit(Boolean(next.registrationId), parsed.rows.length);
 
-      if (next.registrationId && parsed.rows.length > ID_IMPORT_LIMIT) {
-        throw new Error(`Cannot update more than ${ID_IMPORT_LIMIT} registrations at once`);
-      }
+      if (Result.isFailure(limit)) return Result.fail(limit.failure);
 
       setMappings(next);
 
-      return parsed.rows.length > 0 && mappingComplete(next, activeFields);
+      return Result.succeed(parsed.rows.length > 0 && mappingComplete(next, activeFields));
     },
     onClear: () => {
       setMappings({});

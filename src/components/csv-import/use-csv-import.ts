@@ -1,5 +1,6 @@
 import { useConvex } from "convex/react";
 import type { Id } from "@/convex/_generated/dataModel";
+import type { Result } from "effect";
 import { withAuditOperation } from "@/lib/audit-operation";
 import { useReducer, useRef } from "react";
 import { toast } from "@/lib/toast";
@@ -12,16 +13,18 @@ import {
   csvImportView,
   type CsvImportBatchResult,
 } from "@/components/csv-import/csv-import-state";
+import { readCsvFile, type CsvImportError } from "@/components/csv-import/csv-file-read";
+import { casesHandled } from "@/shared/defects";
 
 type CsvImportOptions<TCsv, TRow> = {
-  parse: (file: File) => Promise<TCsv>;
+  parse: (file: File) => Promise<Result.Result<TCsv, CsvImportError>>;
   buildRows: (csv: TCsv) => TRow[];
   runBatch: (rows: TRow[], auditBatchId: Id<"auditLogOperations">) => Promise<CsvImportBatchResult>;
   batchSize: number;
   describeImported: (count: number) => string;
   importErrorFallback: string;
   closeOnSuccess?: boolean;
-  onParsed?: (csv: TCsv) => boolean | void;
+  onParsed?: (csv: TCsv) => Result.Result<boolean, CsvImportError>;
   onClear?: () => void;
 };
 
@@ -73,17 +76,40 @@ export function useCsvImport<TCsv, TRow>({
     dispatch({ type: "file-selected", request });
 
     try {
-      const parsed = await parse(file);
+      const outcome = await readCsvFile(file, {
+        parse,
+        buildRows,
+        onParsed,
+        isCurrent: () => requestRef.current === request,
+      });
 
-      if (requestRef.current !== request) return;
+      if (outcome === undefined) return;
 
-      const total = buildRows(parsed).length;
-      const mapped = onParsed?.(parsed) ?? true;
-      dispatch({ type: "parse-succeeded", request, csv: parsed, total, mapped });
+      switch (outcome.kind) {
+        case "failed":
+          toast.error(outcome.message);
+          dispatch({ type: "parse-failed", request });
+          onClear?.();
+
+          return;
+        case "parsed":
+          dispatch({
+            type: "parse-succeeded",
+            request,
+            csv: outcome.csv,
+            total: outcome.total,
+            mapped: outcome.mapped,
+          });
+
+          return;
+        default:
+          return casesHandled(outcome);
+      }
     } catch (err) {
       if (requestRef.current !== request) return;
 
-      toast.error(getUserErrorMessage(err, "Could not read CSV"));
+      reportUnexpectedError(err);
+      toast.error("Could not read CSV");
       dispatch({ type: "parse-failed", request });
       onClear?.();
     }

@@ -1,5 +1,14 @@
+import { Data, Result } from "effect";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { buildCsvTable, csvDateTimeHeader, csvFilename, formatCsvDateTime } from "@/lib/csv";
+import {
+  buildCsvTable,
+  csvDateTimeHeader,
+  csvFilename,
+  formatCsvDateTime,
+  normalizeCsvHeader,
+  parseCsvFile,
+  type CsvParseError,
+} from "@/lib/csv";
 
 /** Waitlist Entry fields needed for CSV export: name, email, join time, notification time and notification error. */
 export type WaitlistCsvEntry = Pick<
@@ -35,4 +44,78 @@ export function buildWaitlistCsv(
 /** CSV filename derived from the Event slug with a waitlist suffix. */
 export function waitlistCsvFilename(eventSlug: string) {
   return csvFilename(eventSlug, "waitlist");
+}
+
+/** Waitlist Entry row parsed from an import CSV. */
+export type WaitlistImportRow = {
+  rowNumber: number;
+  name: string;
+  email: string;
+};
+
+/** Parsed Waitlist import CSV: its filename and non-blank rows. */
+export type WaitlistImportCsv = {
+  filename: string;
+  rows: WaitlistImportRow[];
+};
+
+/** Failure when a Waitlist import CSV lacks a Name or Email column. */
+export class WaitlistCsvColumnsMissing extends Data.TaggedError("WaitlistCsvColumnsMissing")<{
+  readonly operation: "parseWaitlistCsv";
+  readonly reason: "MissingColumns";
+  readonly filename: string;
+  readonly missingColumns: readonly ("Name" | "Email")[];
+  readonly message: string;
+}> {}
+
+/**
+ * Parses a Waitlist import CSV with Name and Email columns (including common aliases).
+ *
+ * @returns The non-blank rows ready for `waitlist.importBatch`, or fails with `CsvParseError` when the file cannot be read or parsed, or `WaitlistCsvColumnsMissing` when the Name or Email column is absent.
+ */
+export async function parseWaitlistCsv(
+  file: File,
+): Promise<Result.Result<WaitlistImportCsv, CsvParseError | WaitlistCsvColumnsMissing>> {
+  const parsed = await parseCsvFile(file);
+
+  if (Result.isFailure(parsed)) return Result.fail(parsed.failure);
+
+  const headers = parsed.success.headers.map(normalizeCsvHeader);
+
+  const nameIndex = headers.findIndex((header) =>
+    ["name", "fullname", "waitlistname"].includes(header),
+  );
+
+  const emailIndex = headers.findIndex((header) =>
+    ["email", "emailaddress", "waitlistemail"].includes(header),
+  );
+
+  const missingColumns: ("Name" | "Email")[] = [];
+
+  if (nameIndex === -1) missingColumns.push("Name");
+
+  if (emailIndex === -1) missingColumns.push("Email");
+
+  if (missingColumns.length > 0) {
+    return Result.fail(
+      new WaitlistCsvColumnsMissing({
+        operation: "parseWaitlistCsv",
+        reason: "MissingColumns",
+        filename: parsed.success.filename,
+        missingColumns,
+        message: "CSV must include Name and Email columns",
+      }),
+    );
+  }
+
+  return Result.succeed({
+    filename: parsed.success.filename,
+    rows: parsed.success.rows
+      .map((row, index) => ({
+        rowNumber: index + 2,
+        name: row[nameIndex] ?? "",
+        email: row[emailIndex] ?? "",
+      }))
+      .filter((row) => row.name.trim() || row.email.trim()),
+  });
 }

@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "traits": {
+      "command": "pnpm",
+      "args": ["exec", "traits", "mcp"],
+      "tools": {
+        "check_traits": {
+          "eager": true
+        },
+        "derive_trait": {
+          "eager": true
+        }
+      }
+    }
+  }
+}

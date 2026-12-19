@@ -305,6 +305,7 @@ const config = defineConfig({
       "vitest/prefer-to-contain": "error",
       "vitest/prefer-to-have-length": "error",
       "vite-plus/prefer-vite-plus-imports": "error",
+      /** Style only: oxfmt keeps one-line guard clauses unambiguous, and the autofix would rewrite about 2,600 of them. */
       "eslint/curly": "off",
       "typescript/array-type": "off",
       "import/consistent-type-specifier-style": "off",

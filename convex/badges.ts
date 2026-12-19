@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { Result } from "effect";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { normalizeBadgeConfig, saveTemplateArgsSchema } from "@/shared/badge-config";
@@ -152,8 +153,14 @@ export const saveTemplate = zMemberMutation({
 
     const { eventId, ...config } = args;
 
+    const normalized = normalizeBadgeConfig(config);
+
+    if (Result.isFailure(normalized)) {
+      throw new ConvexError("Colour must be a #rrggbb hex value");
+    }
+
     const patch = {
-      ...normalizeBadgeConfig(config),
+      ...normalized.success,
       updatedAt: Date.now(),
     };
 

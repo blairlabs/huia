@@ -1,3 +1,4 @@
+import { Data, Result } from "effect";
 import { z, type RefinementCtx } from "zod";
 import { zid } from "convex-helpers/server/zod4";
 import {
@@ -375,37 +376,82 @@ function normalizeLineFontSizePt(fontSizePt: number): number {
   );
 }
 
-function normalizeLines(lines: BadgeLine[]) {
-  return lines
-    .flatMap((line) => {
-      const template = line.template.trim();
+/** Failure returned when a retained Badge Template colour is not a full `#rrggbb` hex value. */
+export class BadgeConfigColorError extends Data.TaggedError("BadgeConfigColorError")<{
+  readonly operation: "normalizeBadgeConfig";
+  readonly reason: "InvalidHexColor";
+  readonly path: readonly (string | number)[];
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
 
-      if (template.length === 0) return [];
-
-      return [
-        {
-          id: line.id.trim() || crypto.randomUUID(),
-          template,
-          position: line.position,
-          fontFamily: normalizeFontFamily(line.fontFamily),
-          fontSizePt: normalizeLineFontSizePt(line.fontSizePt),
-          fontWeight: line.fontWeight,
-          textColor: normalizeHexColor(line.textColor || DEFAULT_LINE_TEXT_COLOR),
-          order: Math.round(line.order),
-        },
-      ];
-    })
-    .toSorted((a, b) => a.order - b.order)
-    .map((line, index) => Object.assign(line, { order: index }));
+function normalizeBadgeColor(
+  value: string,
+  path: readonly (string | number)[],
+  label: string,
+): Result.Result<string, BadgeConfigColorError> {
+  return Result.mapError(
+    normalizeHexColor(value),
+    (cause) =>
+      new BadgeConfigColorError({
+        operation: "normalizeBadgeConfig",
+        reason: "InvalidHexColor",
+        path,
+        message: hexColorError(label),
+        cause,
+      }),
+  );
 }
 
-function normalizeAccent(config: BadgeConfig) {
-  if (!config.accentEnabled || config.accentColorSource !== "custom") return undefined;
+function normalizeLines(lines: BadgeLine[]) {
+  const retained = [];
+
+  for (const [index, line] of lines.entries()) {
+    const template = line.template.trim();
+
+    if (template.length === 0) continue;
+
+    const textColor = normalizeBadgeColor(
+      line.textColor || DEFAULT_LINE_TEXT_COLOR,
+      ["lines", index, "textColor"],
+      BADGE_FIELD_LABELS.lineTextColour,
+    );
+
+    if (Result.isFailure(textColor)) return Result.fail(textColor.failure);
+
+    retained.push({
+      id: line.id.trim() || crypto.randomUUID(),
+      template,
+      position: line.position,
+      fontFamily: normalizeFontFamily(line.fontFamily),
+      fontSizePt: normalizeLineFontSizePt(line.fontSizePt),
+      fontWeight: line.fontWeight,
+      textColor: textColor.success,
+      order: Math.round(line.order),
+    });
+  }
+
+  return Result.succeed(
+    retained
+      .toSorted((a, b) => a.order - b.order)
+      .map((line, index) => Object.assign(line, { order: index })),
+  );
+}
+
+function normalizeAccent(
+  config: BadgeConfig,
+): Result.Result<string | undefined, BadgeConfigColorError> {
+  if (!config.accentEnabled || config.accentColorSource !== "custom")
+    return Result.succeed(undefined);
   const override = config.accentColorOverride;
 
-  if (override === undefined) return undefined;
+  if (override === undefined) return Result.succeed(undefined);
 
-  return normalizeHexColor(override);
+  return normalizeBadgeColor(
+    override,
+    ["accentColorOverride"],
+    BADGE_FIELD_LABELS.customAccentColour,
+  );
 }
 
 /**
@@ -413,11 +459,16 @@ function normalizeAccent(config: BadgeConfig) {
  * Round badge sides and logo heights to whole millimetres, line gap to tenths of a millimetre,
  * and font size to tenths of a point before clamping. Drop blank templates, generate missing line
  * IDs, and renumber from zero after sorting by rounded order, preserving input order on ties.
- * Lowercase colours; invalid colours on retained lines or on an enabled custom override throw.
- * Discard other accent overrides and do not fill a missing custom override.
+ * Lowercase colours. Discard other accent overrides and do not fill a missing custom override.
+ *
+ * @returns The normalised Badge Template, or `BadgeConfigColorError` for the first invalid colour on an enabled custom override or a retained line, checking the override first and stopping at the first failure.
  */
 export function normalizeBadgeConfig(config: BadgeConfig) {
-  return {
+  const colors = Result.flatMap(normalizeAccent(config), (accentColorOverride) =>
+    Result.map(normalizeLines(config.lines), (lines) => ({ accentColorOverride, lines })),
+  );
+
+  return Result.map(colors, ({ accentColorOverride, lines }) => ({
     paperSize: config.paperSize,
     badge: {
       widthMm: roundBadgeMm(config.badge.widthMm),
@@ -429,8 +480,8 @@ export function normalizeBadgeConfig(config: BadgeConfig) {
     showSponsorLogos: config.showSponsorLogos,
     accentEnabled: config.accentEnabled,
     accentColorSource: config.accentColorSource,
-    accentColorOverride: normalizeAccent(config),
+    accentColorOverride,
     lineGapMm: roundMm(config.lineGapMm),
-    lines: normalizeLines(config.lines),
-  };
+    lines,
+  }));
 }

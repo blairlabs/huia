@@ -1,11 +1,12 @@
 import { ConvexError, v } from "convex/values";
+import { Result } from "effect";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc, Id, TableNames } from "@/convex/_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { insertEvent } from "@/convex/events/edit";
-import { badgeConfigSchema, normalizeBadgeConfig } from "@/shared/badge-config";
+import { badgeConfigSchema, normalizeBadgeConfig, type BadgeConfig } from "@/shared/badge-config";
 import { DELETE_BATCH_SIZE, deleteTableBatch } from "@/convex/lib/batch";
 import { checkInTicket } from "@/convex/lib/checkIn";
 import { normalizeHexColor } from "@/shared/color";
@@ -185,7 +186,9 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
 async function applyBranding(ctx: MutationCtx, org: Id<"organizations">, images: ImageIds) {
   await ctx.db.patch("organizations", org, {
     name: seedOrg.name,
-    accentColor: normalizeHexColor(seedOrg.accentColor),
+    accentColor: Result.getOrElse(normalizeHexColor(seedOrg.accentColor), () =>
+      shouldNeverHappen("Seed organisation accent colour is not #rrggbb"),
+    ),
     publicDescription: richText([seedOrg.publicDescription]),
     links: seedOrg.links,
     logoStorageId: images["org-logo"],
@@ -436,6 +439,26 @@ async function insertCampaign(
   }
 }
 
+function seedBadgeConfig(key: SeedEvent["key"], template: BadgeConfig) {
+  const parsed = badgeConfigSchema.safeParse(template);
+
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
+
+    return shouldNeverHappen(`Seed event ${key} badge template is invalid (${issues.join("; ")})`);
+  }
+
+  const normalized = normalizeBadgeConfig(parsed.data);
+
+  if (Result.isFailure(normalized)) {
+    return shouldNeverHappen(
+      `Seed event ${key} badge template has an invalid colour at ${normalized.failure.path.join(".")}`,
+    );
+  }
+
+  return normalized.success;
+}
+
 async function seedEvent(
   ctx: MutationCtx,
   ids: SeededIds,
@@ -523,7 +546,7 @@ async function seedEvent(
     await ctx.db.insert("badgeTemplates", {
       eventId,
       sponsorLogos: [],
-      ...normalizeBadgeConfig(badgeConfigSchema.parse(fixture.badgeTemplate)),
+      ...seedBadgeConfig(fixture.key, fixture.badgeTemplate),
       updatedAt: Date.now(),
     });
   }

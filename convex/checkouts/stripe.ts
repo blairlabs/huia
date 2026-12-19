@@ -1,6 +1,6 @@
 import { Stripe } from "stripe";
 import { ConvexError } from "convex/values";
-import { Context, Data, Effect, Layer, Redacted, Result } from "effect";
+import { Context, Data, Effect, Layer, Match, Redacted, Result } from "effect";
 import { z } from "zod";
 import { env } from "@/convex/_generated/server";
 import { parseEmulatorUrl } from "@/convex/lib/emulatorUrl";
@@ -9,12 +9,12 @@ import { STRIPE_API_VERSION } from "@/convex/lib/stripeApiVersion";
 
 type StripeConfig = NonNullable<ConstructorParameters<typeof Stripe>[1]>;
 
-type StripeOperation = "receiptUrl";
+type StripeOperation = "receiptUrl" | "retrieveDispute" | "findCheckoutSession";
 
-/** Failure returned when the Stripe secret key is not set. */
+/** Failure returned when the Stripe secret key or webhook signing secret is not set. */
 export class StripeConfigError extends Data.TaggedError("StripeConfigError")<{
-  readonly operation: "createStripeClient";
-  readonly reason: "SecretKeyMissing";
+  readonly operation: "createStripeClient" | "verifyWebhookEvent";
+  readonly reason: "SecretKeyMissing" | "WebhookSecretMissing";
   readonly message: string;
 }> {}
 
@@ -37,6 +37,48 @@ export class StripeResponseError extends Data.TaggedError("StripeResponseError")
   readonly message: string;
   readonly cause: unknown;
 }> {}
+
+/** Failure returned when a Stripe webhook delivery fails signature verification, or its verified body is not JSON. */
+export class StripeWebhookVerificationError extends Data.TaggedError(
+  "StripeWebhookVerificationError",
+)<{
+  readonly operation: "verifyWebhookEvent";
+  readonly reason: "InvalidSignature" | "InvalidPayload";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** Dispute facts read from Stripe, with the PaymentIntent taken from the dispute or its charge. */
+export type StripeDisputeFacts = {
+  readonly id: string;
+  readonly status: string;
+  readonly amountCents: number;
+  readonly paymentIntentId: string | undefined;
+};
+
+/** Extracts the string ID from an unexpanded Stripe ID, an expanded object, or `null`. */
+export function stripeObjectId(value: string | { id: string } | null): string | undefined {
+  return Match.value(value).pipe(
+    Match.when(Match.string, (id) => id),
+    Match.when({ id: Match.string }, (object) => object.id),
+    Match.orElse(() => undefined),
+  );
+}
+
+function chargePaymentIntentId(charge: string | Stripe.Charge | null): string | undefined {
+  return Match.value(charge).pipe(
+    Match.when({ object: "charge" }, (expanded) => stripeObjectId(expanded.payment_intent)),
+    Match.orElse(() => undefined),
+  );
+}
+
+function webhookSecretMissing(): StripeConfigError {
+  return new StripeConfigError({
+    operation: "verifyWebhookEvent",
+    reason: "WebhookSecretMissing",
+    message: "STRIPE_WEBHOOK_SECRET is not configured. Set it on the Convex deployment.",
+  });
+}
 
 const paymentIntentReceiptSchema = z.object({
   latest_charge: z.union([
@@ -156,8 +198,17 @@ export function getStripe(): Stripe {
   return createStripeSdk(Redacted.make(key));
 }
 
-/** Stripe operations used by Checkout receipts. */
+/** Stripe operations used by Checkout receipts and the Stripe webhook. */
 export interface IStripeClient {
+  /**
+   * Verifies a webhook delivery's signature against `STRIPE_WEBHOOK_SECRET`.
+   *
+   * @returns The Stripe event, `StripeConfigError` when the webhook secret is missing, or `StripeWebhookVerificationError` when the signature does not verify.
+   */
+  readonly verifyWebhookEvent: (
+    payload: string,
+    signature: string,
+  ) => Effect.Effect<Stripe.Event, StripeConfigError | StripeWebhookVerificationError>;
   /**
    * Reads the receipt URL of a PaymentIntent's latest charge.
    *
@@ -166,6 +217,22 @@ export interface IStripeClient {
   readonly receiptUrl: (
     paymentIntentId: string,
   ) => Effect.Effect<string | null, StripeRequestError | StripeResponseError>;
+  /**
+   * Reads a dispute's status, amount, and PaymentIntent ID, falling back to its charge's PaymentIntent.
+   *
+   * @returns The dispute facts, or `StripeRequestError` when Stripe rejects or cannot serve the lookup.
+   */
+  readonly retrieveDispute: (
+    disputeId: string,
+  ) => Effect.Effect<StripeDisputeFacts, StripeRequestError>;
+  /**
+   * Finds the Checkout session that created a PaymentIntent.
+   *
+   * @returns The session, `undefined` when there is none, or `StripeRequestError` when Stripe rejects or cannot serve the lookup.
+   */
+  readonly findCheckoutSession: (
+    paymentIntentId: string,
+  ) => Effect.Effect<Stripe.Checkout.Session | undefined, StripeRequestError>;
 }
 
 /** Effect service wrapping the Stripe SDK for Convex actions. */
@@ -180,12 +247,13 @@ function readSecret(value: string | undefined): Redacted.Redacted | undefined {
 }
 
 /**
- * Builds the `StripeClient` from `STRIPE_SECRET_KEY`.
+ * Builds the `StripeClient` from `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
  *
  * @returns The client, or fails with `StripeConfigError` when `STRIPE_SECRET_KEY` is missing or blank.
  */
 export const makeStripeClient = Effect.gen(function* () {
   const secretKey = readSecret(env.STRIPE_SECRET_KEY);
+  const webhookSecret = readSecret(env.STRIPE_WEBHOOK_SECRET);
 
   if (!secretKey) {
     return yield* new StripeConfigError({
@@ -198,6 +266,42 @@ export const makeStripeClient = Effect.gen(function* () {
   const stripe = createStripeSdk(secretKey);
 
   return StripeClient.of({
+    verifyWebhookEvent: Effect.fn("StripeClient.verifyWebhookEvent")(function* (
+      payload: string,
+      signature: string,
+    ) {
+      if (!webhookSecret) return yield* webhookSecretMissing();
+
+      return yield* Effect.tryPromise({
+        try: async () =>
+          await stripe.webhooks.constructEventAsync(
+            payload,
+            signature,
+            Redacted.value(webhookSecret),
+          ),
+        catch: (cause) => {
+          if (cause instanceof SyntaxError) {
+            return new StripeWebhookVerificationError({
+              operation: "verifyWebhookEvent",
+              reason: "InvalidPayload",
+              message:
+                "Stripe webhook body passed signature verification but is not JSON. Inspect the delivery in the Stripe dashboard; redelivering it cannot help.",
+              cause,
+            });
+          }
+
+          if (!(cause instanceof Stripe.errors.StripeSignatureVerificationError)) throw cause;
+
+          return new StripeWebhookVerificationError({
+            operation: "verifyWebhookEvent",
+            reason: "InvalidSignature",
+            message:
+              "Stripe webhook signature did not verify against STRIPE_WEBHOOK_SECRET. Check the endpoint's signing secret if genuine deliveries fail.",
+            cause,
+          });
+        },
+      });
+    }),
     receiptUrl: Effect.fn("StripeClient.receiptUrl")(function* (paymentIntentId: string) {
       const paymentIntent = yield* stripeRequest(
         "receiptUrl",
@@ -207,6 +311,33 @@ export const makeStripeClient = Effect.gen(function* () {
       );
 
       return yield* Effect.fromResult(receiptUrlFromPaymentIntent(paymentIntentId, paymentIntent));
+    }),
+    retrieveDispute: Effect.fn("StripeClient.retrieveDispute")(function* (disputeId: string) {
+      const dispute = yield* stripeRequest(
+        "retrieveDispute",
+        disputeId,
+        async () => await stripe.disputes.retrieve(disputeId, { expand: ["charge"] }),
+      );
+
+      return {
+        id: dispute.id,
+        status: dispute.status,
+        amountCents: dispute.amount,
+        paymentIntentId:
+          stripeObjectId(dispute.payment_intent) ?? chargePaymentIntentId(dispute.charge),
+      };
+    }),
+    findCheckoutSession: Effect.fn("StripeClient.findCheckoutSession")(function* (
+      paymentIntentId: string,
+    ) {
+      const sessions = yield* stripeRequest(
+        "findCheckoutSession",
+        paymentIntentId,
+        async () =>
+          await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 }),
+      );
+
+      return sessions.data[0];
     }),
   });
 });
@@ -224,3 +355,26 @@ export const stripeClientLayerWithoutDependencies = Layer.effect(StripeClient, m
  * @returns Fails to build with `StripeConfigError` when `STRIPE_SECRET_KEY` is missing or blank.
  */
 export const stripeClientLayer = stripeClientLayerWithoutDependencies;
+
+function missingStripeObject(operation: StripeOperation, resourceId: string): StripeRequestError {
+  return new StripeRequestError({
+    operation,
+    reason: "InvalidRequest",
+    resourceId,
+    code: "resource_missing",
+    requestId: undefined,
+    message: stripeRequestMessages.InvalidRequest,
+    cause: undefined,
+  });
+}
+
+/** `StripeClient` Layer for an empty Stripe account with no webhook endpoint: lookups find nothing and webhook verification reports a missing signing secret. */
+export const stripeClientTestLayer = Layer.succeed(
+  StripeClient,
+  StripeClient.of({
+    verifyWebhookEvent: () => Effect.fail(webhookSecretMissing()),
+    receiptUrl: (id) => Effect.fail(missingStripeObject("receiptUrl", id)),
+    retrieveDispute: (id) => Effect.fail(missingStripeObject("retrieveDispute", id)),
+    findCheckoutSession: () => Effect.succeed(undefined),
+  }),
+);

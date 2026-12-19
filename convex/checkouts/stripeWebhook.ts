@@ -1,123 +1,196 @@
 "use node";
 
-import { v } from "convex/values";
+import type Stripe from "stripe";
+import { Effect } from "effect";
+import { v, type Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
-import { env, internalAction } from "@/convex/_generated/server";
+import { internalAction, type ActionCtx } from "@/convex/_generated/server";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
 import {
-  completePaidSession,
   completeWebhookPayment,
-  stripeObjectId,
+  isPaidSession,
+  type StripePaymentNotAppliedError,
 } from "@/convex/checkouts/stripeCompletion";
-import { getStripe } from "@/convex/checkouts/stripe";
+import {
+  StripeClient,
+  stripeClientLayer,
+  type StripeConfigError,
+  type StripeRequestError,
+  type StripeWebhookVerificationError,
+} from "@/convex/checkouts/stripe";
+
+const stripeWebhookOutcome = v.object({
+  kind: v.union(
+    v.literal("processed"),
+    v.literal("invalid-signature"),
+    v.literal("invalid-payload"),
+    v.literal("not-configured"),
+    v.literal("retry-later"),
+    v.literal("failed"),
+  ),
+});
+
+/** Result of handling one Stripe webhook delivery, mapped to an HTTP status by the webhook route. */
+export type StripeWebhookOutcome = Infer<typeof stripeWebhookOutcome>;
+
+const recordStripeDispute = Effect.fn("recordStripeDispute")(function* (
+  ctx: ActionCtx,
+  disputeId: string,
+) {
+  const stripe = yield* StripeClient;
+  const dispute = yield* stripe.retrieveDispute(disputeId);
+  const parsedStatus = disputeStatusSchema.safeParse(dispute.status);
+
+  if (!parsedStatus.success) return;
+  const { paymentIntentId } = dispute;
+
+  const findCheckout = (args: { stripePaymentIntentId?: string; stripeSessionId?: string }) =>
+    Effect.promise(() => ctx.runQuery(internal.checkouts.disputes.findDisputeCheckout, args));
+
+  const direct = paymentIntentId
+    ? yield* findCheckout({ stripePaymentIntentId: paymentIntentId })
+    : null;
+
+  const session =
+    !paymentIntentId || direct?.settled
+      ? undefined
+      : yield* stripe.findCheckoutSession(paymentIntentId);
+
+  const match = direct ?? (session ? yield* findCheckout({ stripeSessionId: session.id }) : null);
+
+  if (match && !match.settled && session && isPaidSession(session))
+    yield* applyWebhookPayment(ctx, session);
+
+  yield* Effect.promise(() =>
+    ctx.runMutation(internal.checkouts.disputes.recordDispute, {
+      stripeDisputeId: dispute.id,
+      stripePaymentIntentId: paymentIntentId,
+      checkoutId: match?.checkoutId ?? null,
+      status: parsedStatus.data,
+      amountCents: dispute.amountCents,
+    }),
+  );
+});
+
+function applyWebhookPayment(ctx: ActionCtx, session: Stripe.Checkout.Session) {
+  return Effect.promise(() => completeWebhookPayment(ctx, session)).pipe(
+    Effect.flatMap(Effect.fromResult),
+  );
+}
+
+function releaseCheckout(
+  ctx: ActionCtx,
+  stripeSessionId: string,
+  reason: "expired" | "async_payment_failed",
+) {
+  return Effect.promise(() =>
+    ctx.runMutation(internal.checkouts.lifecycle.release, { stripeSessionId, reason }),
+  );
+}
 
 /**
- * Verifies a Stripe webhook signature (returning `false` if invalid) and dispatches
- * `charge.dispute.*` and `checkout.session.*` events to record Payment disputes, complete paid
- * Checkouts, extend async-payment holds, or release expired and failed Checkouts.
+ * Verifies a Stripe webhook delivery and applies `charge.dispute.*` and `checkout.session.*`
+ * events: records Payment disputes, completes paid Checkouts, extends async-payment holds, and
+ * releases expired and failed Checkouts.
+ *
+ * @returns `StripeConfigError` when the webhook secret is missing, `StripeWebhookVerificationError` for a bad signature, `StripeRequestError` when a Stripe lookup fails, or `StripePaymentNotAppliedError` when a payment for this deployment cannot be applied yet.
+ */
+export const processStripeWebhook: (
+  ctx: ActionCtx,
+  payload: string,
+  signature: string,
+) => Effect.Effect<
+  void,
+  | StripeConfigError
+  | StripeWebhookVerificationError
+  | StripeRequestError
+  | StripePaymentNotAppliedError,
+  StripeClient
+> = Effect.fn("processStripeWebhook")(function* (ctx, payload, signature) {
+  const stripe = yield* StripeClient;
+  const event = yield* stripe.verifyWebhookEvent(payload, signature);
+
+  // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Stripe.Event.Type is an open vendor union; unhandled events are acknowledged
+  switch (event.type) {
+    case "charge.dispute.created":
+    case "charge.dispute.updated":
+    case "charge.dispute.closed":
+      return yield* recordStripeDispute(ctx, event.data.object.id);
+    case "checkout.session.completed":
+      if (
+        event.data.object.payment_status === "paid" ||
+        event.data.object.payment_status === "no_payment_required"
+      ) {
+        return yield* applyWebhookPayment(ctx, event.data.object);
+      }
+
+      return yield* Effect.promise(() =>
+        ctx.runMutation(internal.checkouts.lifecycle.markProcessing, {
+          stripeSessionId: event.data.object.id,
+        }),
+      );
+    case "checkout.session.async_payment_succeeded":
+      return yield* applyWebhookPayment(ctx, event.data.object);
+    case "checkout.session.expired":
+      return yield* releaseCheckout(ctx, event.data.object.id, "expired");
+    case "checkout.session.async_payment_failed":
+      return yield* releaseCheckout(ctx, event.data.object.id, "async_payment_failed");
+    default:
+      break;
+  }
+});
+
+/**
+ * Internal action that runs `processStripeWebhook` against the configured Stripe client.
+ *
+ * @returns `processed`, `invalid-signature` for a bad signature, `invalid-payload` for a verified body that is not JSON, `not-configured` when a Stripe secret is missing, `retry-later` when Stripe is unavailable or the payment cannot be applied yet, or `failed` when Stripe rejects a lookup.
  */
 export const handleWebhook = internalAction({
   args: { payload: v.string(), signature: v.string() },
-  returns: v.boolean(),
-  handler: async (ctx, { payload, signature }): Promise<boolean> => {
-    const secret = env.STRIPE_WEBHOOK_SECRET;
+  returns: stripeWebhookOutcome,
+  handler: async (ctx, { payload, signature }): Promise<StripeWebhookOutcome> =>
+    await Effect.runPromise(
+      processStripeWebhook(ctx, payload, signature).pipe(
+        Effect.provide(stripeClientLayer),
+        Effect.as({ kind: "processed" as const }),
+        Effect.catchTags({
+          StripeWebhookVerificationError: ({ reason }) => {
+            console.warn("Rejected a Stripe webhook delivery", { reason });
 
-    if (!secret) throw new Error("STRIPE_WEBHOOK_SECRET is not configured");
-
-    const stripe = getStripe();
-    let event;
-
-    try {
-      event = await stripe.webhooks.constructEventAsync(payload, signature, secret);
-    } catch (err) {
-      console.error("Invalid Stripe webhook signature", err);
-
-      return false;
-    }
-
-    // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Stripe.Event.Type is an open vendor union; unhandled events are acknowledged
-    switch (event.type) {
-      case "charge.dispute.created":
-      case "charge.dispute.updated":
-      case "charge.dispute.closed": {
-        const dispute = await stripe.disputes.retrieve(event.data.object.id);
-        const parsedStatus = disputeStatusSchema.safeParse(dispute.status);
-
-        if (!parsedStatus.success) break;
-        const status = parsedStatus.data;
-        let paymentIntentId = stripeObjectId(dispute.payment_intent);
-
-        if (!paymentIntentId) {
-          const chargeId = stripeObjectId(dispute.charge);
-          const charge = await stripe.charges.retrieve(chargeId ?? "");
-          paymentIntentId = stripeObjectId(charge.payment_intent);
-        }
-
-        let checkoutId = await ctx.runQuery(internal.checkouts.disputes.findDisputeCheckout, {
-          stripePaymentIntentId: paymentIntentId,
-        });
-
-        if (!checkoutId && paymentIntentId) {
-          const sessions = await stripe.checkout.sessions.list({
-            payment_intent: paymentIntentId,
-            limit: 1,
-          });
-
-          const session = sessions.data[0];
-
-          if (session) {
-            checkoutId = await ctx.runQuery(internal.checkouts.disputes.findDisputeCheckout, {
-              stripeSessionId: session.id,
+            return Effect.succeed({
+              kind:
+                reason === "InvalidPayload"
+                  ? ("invalid-payload" as const)
+                  : ("invalid-signature" as const),
+            });
+          },
+          StripeConfigError: (error) => {
+            console.error("Stripe webhook is not configured", {
+              operation: error.operation,
+              reason: error.reason,
             });
 
-            if (checkoutId && session.payment_status === "paid")
-              await completePaidSession(ctx, session);
-          }
-        }
+            return Effect.succeed({ kind: "not-configured" as const });
+          },
+          StripePaymentNotAppliedError: (error) => {
+            console.error(error.message, { stripeSessionId: error.stripeSessionId });
 
-        await ctx.runMutation(internal.checkouts.disputes.recordDispute, {
-          stripeDisputeId: dispute.id,
-          stripePaymentIntentId: paymentIntentId,
-          checkoutId,
-          status,
-          amountCents: dispute.amount,
-        });
-        break;
-      }
+            return Effect.succeed({ kind: "retry-later" as const });
+          },
+          StripeRequestError: ({ operation, reason, resourceId, code, requestId }) => {
+            console.error("Stripe webhook could not read from Stripe", {
+              operation,
+              reason,
+              resourceId,
+              code,
+              requestId,
+            });
 
-      case "checkout.session.completed":
-        if (
-          event.data.object.payment_status === "paid" ||
-          event.data.object.payment_status === "no_payment_required"
-        ) {
-          await completeWebhookPayment(ctx, event.data.object);
-        } else {
-          await ctx.runMutation(internal.checkouts.lifecycle.markProcessing, {
-            stripeSessionId: event.data.object.id,
-          });
-        }
-
-        break;
-      case "checkout.session.async_payment_succeeded":
-        await completeWebhookPayment(ctx, event.data.object);
-        break;
-
-      case "checkout.session.expired":
-        await ctx.runMutation(internal.checkouts.lifecycle.release, {
-          stripeSessionId: event.data.object.id,
-          reason: "expired",
-        });
-        break;
-      case "checkout.session.async_payment_failed":
-        await ctx.runMutation(internal.checkouts.lifecycle.release, {
-          stripeSessionId: event.data.object.id,
-          reason: "async_payment_failed",
-        });
-        break;
-      default:
-        break;
-    }
-
-    return true;
-  },
+            return Effect.succeed({
+              kind: reason === "Unavailable" ? ("retry-later" as const) : ("failed" as const),
+            });
+          },
+        }),
+      ),
+    ),
 });

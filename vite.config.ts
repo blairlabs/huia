@@ -307,6 +307,7 @@ const config = defineConfig({
       "vite-plus/prefer-vite-plus-imports": "error",
       /** Style only: oxfmt keeps one-line guard clauses unambiguous, and the autofix would rewrite about 2,600 of them. */
       "eslint/curly": "off",
+      /** Style only: T[] is the codebase majority, and Array<T> adds no type safety. */
       "typescript/array-type": "off",
       "import/consistent-type-specifier-style": "off",
       "unicorn/numeric-separators-style": "off",

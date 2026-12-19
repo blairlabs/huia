@@ -1,10 +1,13 @@
-import { expect, test } from "vite-plus/test";
+import { Result } from "effect";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
+  ImageResizeFailed,
   RESIZE_IMAGE_MAX_BYTES,
   isAnimatedEventImage,
   resizeEventImage,
   resizeImage,
 } from "@/lib/resize-image";
+import { EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
 
 const ANIMATED_WEBP =
   "UklGRsAAAABXRUJQVlA4WAoAAAACAAAABwAABwAAQU5JTQYAAAD/////AABBTk1GSAAAAAAAAAAAAAcAAAcAADwAAAJWUDggMAAAANABAJ0BKggACAACADQloAJ0ugH4AAOwAP7wxAv/ILlhdcjX/yA/5Af8gP/48gAAAEFOTUZEAAAAAAAAAAAABwAABwAAPAAAAFZQOCAsAAAAlAEAnQEqCAAIAAAANCWgAnS6AAOYAP75k2//kB//kB//kB//ID/iF3sgMAA=";
@@ -21,24 +24,167 @@ function imageFile(encoded: string, type: string) {
   });
 }
 
+function successValue<A, E>(result: Result.Result<A, E>): A {
+  if (Result.isFailure(result)) throw new TypeError("Expected a successful Result");
+
+  return result.success;
+}
+
+function failureValue<A, E>(result: Result.Result<A, E>): E {
+  if (Result.isSuccess(result)) throw new TypeError("Expected a failed Result");
+
+  return result.failure;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
 test.each([
   { bytes: ANIMATED_WEBP, type: "image/webp" },
   { bytes: ANIMATED_PNG, type: "image/png" },
 ])("an animated $type is uploaded unchanged rather than flattened", async ({ bytes, type }) => {
   const file = imageFile(bytes, type);
 
-  expect(await isAnimatedEventImage(file)).toBe(true);
-  expect(await resizeEventImage(file)).toEqual({ kind: "original", file });
+  expect(successValue(await isAnimatedEventImage(file))).toBe(true);
+  expect(successValue(await resizeEventImage(file))).toEqual({ kind: "original", file });
 });
 
 test("a still PNG is eligible for responsive encoding", async () => {
-  expect(await isAnimatedEventImage(imageFile(STILL_PNG, "image/png"))).toBe(false);
+  expect(successValue(await isAnimatedEventImage(imageFile(STILL_PNG, "image/png")))).toBe(false);
 });
 
-test("resizeImage rejects files larger than RESIZE_IMAGE_MAX_BYTES", async () => {
+test("resizeImage returns ImageResizeFailed when a file exceeds RESIZE_IMAGE_MAX_BYTES", async () => {
   const oversized = new File([new Uint8Array(RESIZE_IMAGE_MAX_BYTES + 1)], "huge.png", {
     type: "image/png",
   });
 
-  await expect(resizeImage(oversized)).rejects.toThrow("Image must be under 5 MB");
+  const failure = failureValue(await resizeImage(oversized));
+
+  expect(failure).toBeInstanceOf(ImageResizeFailed);
+  expect(failure._tag).toBe("ImageResizeFailed");
+
+  if (!(failure instanceof ImageResizeFailed)) throw new TypeError("Expected ImageResizeFailed");
+
+  expect(failure.reason).toBe("TooLarge");
+  expect(failure.operation).toBe("resizeImage");
+  expect(failure.message).toBe("Image must be under 5 MB");
+});
+
+test("resizeEventImage returns ImageResizeFailed when a file exceeds EVENT_IMAGE_MAX_BYTES", async () => {
+  const oversized = new File([new Uint8Array(EVENT_IMAGE_MAX_BYTES + 1)], "huge.png", {
+    type: "image/png",
+  });
+
+  const failure = failureValue(await resizeEventImage(oversized));
+
+  expect(failure).toBeInstanceOf(ImageResizeFailed);
+
+  if (!(failure instanceof ImageResizeFailed)) throw new TypeError("Expected ImageResizeFailed");
+
+  expect(failure.reason).toBe("TooLarge");
+  expect(failure.operation).toBe("resizeEventImage");
+  expect(failure.message).toBe("Image must be under 4 MB");
+});
+
+test("a decode failure preserves the DOMException cause", async () => {
+  const cause = new DOMException("cannot decode image", "EncodingError");
+
+  vi.stubGlobal("createImageBitmap", () => Promise.reject(cause));
+
+  const failure = failureValue(await resizeImage(imageFile(STILL_PNG, "image/png")));
+
+  expect(failure).toBeInstanceOf(ImageResizeFailed);
+
+  if (!(failure instanceof ImageResizeFailed)) throw new TypeError("Expected ImageResizeFailed");
+
+  expect(failure.operation).toBe("resizeImage");
+  expect(failure.reason).toBe("Unreadable");
+  expect(failure.cause).toBe(cause);
+  expect(failure.message).toBe("This image could not be read. Choose another image.");
+});
+
+test("a file read failure while detecting animation returns ImageResizeFailed", async () => {
+  const cause = new DOMException("cannot read file", "NotReadableError");
+
+  vi.spyOn(Blob.prototype, "arrayBuffer").mockRejectedValueOnce(cause);
+
+  const failure = failureValue(await isAnimatedEventImage(imageFile(STILL_PNG, "image/png")));
+
+  expect(failure).toBeInstanceOf(ImageResizeFailed);
+
+  if (!(failure instanceof ImageResizeFailed)) throw new TypeError("Expected ImageResizeFailed");
+
+  expect(failure.operation).toBe("isAnimatedEventImage");
+  expect(failure.reason).toBe("ReadFailed");
+  expect(failure.cause).toBe(cause);
+});
+
+test("a canvas draw defect rejects resizeImage and closes the bitmap", async () => {
+  const close = vi.fn<() => void>();
+  const bitmap = { width: 10, height: 10, close };
+
+  class FakeOffscreenCanvas {
+    readonly width: number;
+    readonly height: number;
+
+    constructor(width: number, height: number) {
+      this.width = width;
+      this.height = height;
+    }
+
+    getContext() {
+      return {
+        drawImage() {
+          throw new Error("draw failed");
+        },
+      };
+    }
+  }
+
+  vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas);
+  vi.stubGlobal("createImageBitmap", () => Promise.resolve(bitmap));
+
+  await expect(resizeImage(imageFile(STILL_PNG, "image/png"))).rejects.toThrow("draw failed");
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+test("a canvas conversion failure returns ImageResizeFailed and closes the bitmap", async () => {
+  const cause = new DOMException("conversion failed", "InvalidStateError");
+  const close = vi.fn<() => void>();
+  const bitmap = { width: 10, height: 10, close };
+
+  class FakeOffscreenCanvas {
+    readonly width: number;
+    readonly height: number;
+
+    constructor(width: number, height: number) {
+      this.width = width;
+      this.height = height;
+    }
+
+    getContext() {
+      return { drawImage: vi.fn<() => void>() };
+    }
+
+    convertToBlob() {
+      return Promise.reject(cause);
+    }
+  }
+
+  vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas);
+  vi.stubGlobal("createImageBitmap", () => Promise.resolve(bitmap));
+
+  const failure = failureValue(await resizeEventImage(imageFile(STILL_PNG, "image/png")));
+
+  expect(failure).toBeInstanceOf(ImageResizeFailed);
+  expect(close).toHaveBeenCalledTimes(1);
+
+  if (!(failure instanceof ImageResizeFailed)) throw new TypeError("Expected ImageResizeFailed");
+
+  expect(failure.operation).toBe("resizeEventImage");
+  expect(failure.reason).toBe("Encode");
+  expect(failure.cause).toBe(cause);
+  expect(failure.message).toBe("This image could not be saved as WebP. Choose another image.");
 });

@@ -1,4 +1,5 @@
 import { useReducer, useState } from "react";
+import { Result } from "effect";
 import { useMutation } from "convex/react";
 import { convexQuery } from "@convex-dev/react-query";
 import { useQuery } from "@tanstack/react-query";
@@ -101,7 +102,17 @@ function EventImageUpload({
   const hasImage = Boolean(currentPreview);
 
   async function uploadEventImage(file: File) {
-    const encoded = await resizeEventImage(file);
+    const encodedResult = await resizeEventImage(file);
+
+    if (Result.isFailure(encodedResult)) {
+      const { failure } = encodedResult;
+
+      if (failure.reason === "Canvas" || failure.reason === "ReadFailed") throw failure;
+
+      return { ok: false, message: failure.message } as const;
+    }
+
+    const encoded = encodedResult.success;
 
     const widths =
       encoded.kind === "responsive" ? encoded.variants.map(({ width }) => width) : null;
@@ -117,8 +128,11 @@ function EventImageUpload({
 
         if (!uploadUrl) shouldNeverHappen("Missing Event image upload URL");
 
-        const storageId = await postToUploadUrl(blob, uploadUrl);
-        await registerImageStorage({ eventId, uploadId, storageId });
+        const stored = await postToUploadUrl(blob, uploadUrl);
+
+        if (Result.isFailure(stored)) throw stored.failure;
+
+        await registerImageStorage({ eventId, uploadId, storageId: stored.success });
       }
 
       await setImage({ eventId, uploadId });

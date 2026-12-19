@@ -648,11 +648,7 @@ const config = defineConfig({
       },
       {
         /** Temporary: later huia#618 PRs migrate these errors to Data.TaggedError. Delete each file from this list as it moves. */
-        files: [
-          "convex/lib/protectedFetchNode.ts",
-          "scripts/lib/infisical.ts",
-          "src/lib/upload-workflow.ts",
-        ],
+        files: ["convex/lib/protectedFetchNode.ts", "scripts/lib/infisical.ts"],
         rules: {
           "huia/tagged-error-class": "off",
         },

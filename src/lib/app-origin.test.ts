@@ -1,5 +1,6 @@
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
+import { Option, Result } from "effect";
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
 import {
@@ -8,6 +9,7 @@ import {
   forwardWithClientIp,
   isFromOrigin,
   readCappedBody,
+  RequestBodyError,
 } from "@/lib/app-origin";
 
 const APP_URL = "https://events.example.org";
@@ -139,8 +141,39 @@ function post(body: string) {
 }
 
 test("a code request body over the cap is refused before it is read in full", async () => {
-  await expect(readCappedBody(post("x".repeat(16)), 16)).resolves.toBe("x".repeat(16));
-  await expect(readCappedBody(post("x".repeat(17)), 16)).resolves.toBeNull();
+  await expect(readCappedBody(post("x".repeat(16)), 16)).resolves.toStrictEqual(
+    Result.succeed("x".repeat(16)),
+  );
+
+  const tooLarge = Option.getOrThrow(
+    Result.getFailure(await readCappedBody(post("x".repeat(17)), 16)),
+  );
+
+  expect(tooLarge).toBeInstanceOf(RequestBodyError);
+  expect(tooLarge).toMatchObject({
+    operation: "readCappedBody",
+    reason: "TooLarge",
+    maxBytes: 16,
+  });
+});
+
+test("a code request body whose stream fails is a read failure, not an oversized body", async () => {
+  const streamFailure = new TypeError("client went away");
+
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("{"));
+      controller.error(streamFailure);
+    },
+  });
+
+  const init: RequestInit & { duplex: "half" } = { method: "POST", body, duplex: "half" };
+  const request = new Request("http://huia:3000/api/verification-code", init);
+
+  const failed = Option.getOrThrow(Result.getFailure(await readCappedBody(request, 16)));
+
+  expect(failed).toBeInstanceOf(RequestBodyError);
+  expect(failed).toMatchObject({ reason: "ReadFailed", cause: streamFailure });
 });
 
 const PROXY_HEADERS = {

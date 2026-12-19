@@ -1,3 +1,4 @@
+import { Data, Result } from "effect";
 import { z } from "zod";
 import { clientIp } from "@/lib/client-ip";
 import { clientIpHeaderName } from "@/shared/auth";
@@ -14,11 +15,27 @@ const AUTH_REQUEST_HEADERS = [
   "user-agent",
 ];
 
-/** Reads a request body as UTF-8 text up to `maxBytes`, cancelling the stream and returning `null` if the limit is exceeded or reading fails. */
-export async function readCappedBody(request: Request, maxBytes: number): Promise<string | null> {
+/** Failure returned when a request body exceeds its byte limit or its stream fails while being read. */
+export class RequestBodyError extends Data.TaggedError("RequestBodyError")<{
+  readonly operation: "readCappedBody";
+  readonly reason: "TooLarge" | "ReadFailed";
+  readonly maxBytes: number;
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+/**
+ * Reads a request body as UTF-8 text up to `maxBytes`, cancelling the stream once the limit is exceeded.
+ *
+ * @returns The body text, or `RequestBodyError` with reason `TooLarge` past `maxBytes` or `ReadFailed` when the stream errors.
+ */
+export async function readCappedBody(
+  request: Request,
+  maxBytes: number,
+): Promise<Result.Result<string, RequestBodyError>> {
   const reader = request.body?.getReader();
 
-  if (!reader) return "";
+  if (!reader) return Result.succeed("");
 
   const decoder = new TextDecoder();
   let body = "";
@@ -28,20 +45,35 @@ export async function readCappedBody(request: Request, maxBytes: number): Promis
     for (;;) {
       const { done, value } = await reader.read();
 
-      if (done) return body + decoder.decode();
+      if (done) return Result.succeed(body + decoder.decode());
 
       size += value.byteLength;
 
       if (size > maxBytes) {
         await reader.cancel();
 
-        return null;
+        return Result.fail(
+          new RequestBodyError({
+            operation: "readCappedBody",
+            reason: "TooLarge",
+            maxBytes,
+            message: `Request body is over ${maxBytes} bytes. Send a smaller body.`,
+          }),
+        );
       }
 
       body += decoder.decode(value, { stream: true });
     }
-  } catch {
-    return null;
+  } catch (cause) {
+    return Result.fail(
+      new RequestBodyError({
+        operation: "readCappedBody",
+        reason: "ReadFailed",
+        maxBytes,
+        message: "Request body stream failed before it was read in full. Resend the request.",
+        cause,
+      }),
+    );
   }
 }
 

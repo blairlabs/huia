@@ -315,6 +315,7 @@ const config = defineConfig({
       /** console is the log channel: Convex functions log failures to the Convex dashboard, and scripts and the deploy CLI print with it. */
       "eslint/no-console": "off",
       "unicorn/catch-error-name": "off",
+      /** Its message names no fix, and it exempts *Error classes, so it blocks SDK, DOM and Zod checks without enforcing tagged-error dispatch. */
       "@nkzw/no-instanceof": "off",
       "import/no-namespace": "off",
       "unicorn/prefer-string-raw": "off",

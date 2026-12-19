@@ -62,11 +62,6 @@ const errorPayloadSchema = z.object({
   message: z.string().optional(),
 });
 
-/** Show recognised `.data` or a marked `.message`, otherwise use the caller's fallback. */
-export function userFacingErrorMessage(cause: unknown, fallback: string): string {
-  return convexErrorMessage(cause) ?? fallback;
-}
-
 /** Prefer structured Convex error data over a marked message, returning null if neither yields usable text. */
 export function convexErrorMessage(cause: unknown): string | null {
   if (cause instanceof ConvexError) {

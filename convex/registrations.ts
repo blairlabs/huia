@@ -48,6 +48,7 @@ import {
 } from "@/convex/lib/checkIn";
 import {
   confirmationFailureMessage,
+  confirmationResendFailureMessage,
   reserveConfirmationResend,
   sendConfirmationResend,
   type ConfirmationResendTarget,
@@ -1225,7 +1226,11 @@ export const resendTarget = internalQuery({
   },
 });
 
-/** Admin action that reserves a rate-limited resend slot, emails a Participant's Ticket confirmation link again, and records an audit entry. */
+/**
+ * Admin action that reserves a rate-limited resend slot, emails a Participant's Ticket confirmation link again, and records an audit entry.
+ *
+ * @throws {ConvexError} When the Registration is not in the Organisation, the resend is refused by its cooldown or 24-hour cap, or the email could not be handed off.
+ */
 export const resendConfirmation = memberAction({
   permission: "participants:manage",
   args: { registrationId: v.id("registrations") },
@@ -1235,12 +1240,18 @@ export const resendConfirmation = memberAction({
       { orgId: ctx.org._id, registrationId },
     );
 
-    return await sendConfirmationResend(ctx, target, {
+    const sent = await sendConfirmationResend(ctx, target, {
       actor: auditActor(ctx),
       eventId: target.eventId,
       registrationId,
       attendeeName: target.attendeeName,
     });
+
+    if (Result.isFailure(sent)) {
+      throw new ConvexError(confirmationResendFailureMessage(sent.failure));
+    }
+
+    return sent.success;
   },
 });
 
@@ -1275,9 +1286,14 @@ export const reserveVerifiedTicketResend = internalMutation({
     if (!ticket) throw new ConvexError("Registration not found");
 
     const resend = await reserveConfirmationResend(ctx, event._id, email, Date.now());
+
+    if (Result.isFailure(resend)) {
+      throw new ConvexError(confirmationResendFailureMessage(resend.failure));
+    }
+
     await consumeVerificationCode(ctx, check.verificationCodeId);
 
-    return { kind: "reserved" as const, accessToken: ticket.accessToken, resend };
+    return { kind: "reserved" as const, accessToken: ticket.accessToken, resend: resend.success };
   },
 });
 

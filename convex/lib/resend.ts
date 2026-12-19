@@ -86,6 +86,7 @@ export type ResendWebhookError = EmailConfigError | ResendWebhookVerificationErr
 function createResendClient(): Resend {
   return new Resend(components.resend, {
     testMode: false,
+    webhookSecret: env.RESEND_WEBHOOK_SECRET ?? "",
     onEmailEvent: internal.communications.campaignDispatch.handleEmailEvent,
   });
 }
@@ -152,6 +153,16 @@ export async function cancelEmail(
   }
 }
 
+function invalidWebhookSecretError(cause?: unknown): EmailConfigError {
+  return new EmailConfigError({
+    operation: "handleResendEventWebhook",
+    reason: "WebhookSecretInvalid",
+    message:
+      "Resend webhook verification failed because the webhook secret is invalid. Update the webhook secret to a valid signing secret and retry.",
+    cause,
+  });
+}
+
 function classifyResendWebhookError(cause: unknown): ResendWebhookError | null {
   if (cause instanceof SyntaxError) {
     return new ResendWebhookVerificationError({
@@ -180,13 +191,7 @@ function classifyResendWebhookError(cause: unknown): ResendWebhookError | null {
     cause.message === "Expected secret to be of type string" ||
     cause.message.toLowerCase().includes("base64")
   ) {
-    return new EmailConfigError({
-      operation: "handleResendEventWebhook",
-      reason: "WebhookSecretInvalid",
-      message:
-        "Resend webhook verification failed because the webhook secret is invalid. Update the webhook secret to a valid signing secret and retry.",
-      cause,
-    });
+    return invalidWebhookSecretError(cause);
   }
 
   if (cause.name === "WebhookVerificationError") {
@@ -202,17 +207,25 @@ function classifyResendWebhookError(cause: unknown): ResendWebhookError | null {
   return null;
 }
 
+const SVIX_SECRET_PREFIX = "whsec_";
+
 /**
  * Verify and dispatch an incoming Resend webhook request.
  *
- * @returns The HTTP `Response` from Resend handling on success, `EmailConfigError` when the webhook secret is missing or invalid, or `ResendWebhookVerificationError` when Svix signature or JSON payload verification fails.
+ * @returns `Result.succeed(undefined)` once the event is handled, `EmailConfigError` when the webhook secret is missing or invalid, or `ResendWebhookVerificationError` when Svix signature or JSON payload verification fails.
  */
 export async function handleResendEventWebhook(
   ctx: MutationCtx | ActionCtx,
   request: Request,
-): Promise<Result.Result<Response, ResendWebhookError>> {
+): Promise<Result.Result<void, ResendWebhookError>> {
+  if (env.RESEND_WEBHOOK_SECRET === SVIX_SECRET_PREFIX) {
+    return Result.fail(invalidWebhookSecretError());
+  }
+
   try {
-    return Result.succeed(await createResendClient().handleResendEventWebhook(ctx, request));
+    await createResendClient().handleResendEventWebhook(ctx, request);
+
+    return Result.succeed(undefined);
   } catch (cause) {
     const classified = classifyResendWebhookError(cause);
 

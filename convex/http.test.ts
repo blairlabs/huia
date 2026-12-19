@@ -261,7 +261,7 @@ test("POST /webhooks/resend returns 500 without leaking detail when RESEND_WEBHO
   });
 });
 
-test("POST /webhooks/resend returns 400 on bad Svix signatures and malformed JSON, and 201 on valid signed events", async () => {
+test("POST /webhooks/resend returns 400 on bad Svix signatures and malformed JSON, and 200 on valid signed events", async () => {
   vi.stubEnv("RESEND_WEBHOOK_SECRET", RESEND_WEBHOOK_SECRET);
   const t = setUp();
 
@@ -359,7 +359,27 @@ test("POST /webhooks/resend returns 400 on bad Svix signatures and malformed JSO
     body: validBody,
   });
 
-  expect(validResponse.status).toBe(201);
+  expect(validResponse.status).toBe(200);
+});
+
+test("POST /webhooks/resend treats a prefix-only RESEND_WEBHOOK_SECRET as a configuration failure, not a bad signature", async () => {
+  vi.stubEnv("RESEND_WEBHOOK_SECRET", "whsec_");
+  const t = setUp();
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const body = JSON.stringify({ type: "email.sent" });
+
+  const response = await t.fetch("/webhooks/resend", {
+    method: "POST",
+    headers: signedResendWebhookHeaders(body, "msg_genuine"),
+    body,
+  });
+
+  expect(response.status).toBe(500);
+  expect(await response.text()).toBe("");
+  expect(logged).toHaveBeenCalledWith("Resend webhook is not configured", {
+    operation: "handleResendEventWebhook",
+    reason: "WebhookSecretInvalid",
+  });
 });
 
 test("handleResendEventWebhook propagates unexpected component defects instead of swallowing them", async () => {

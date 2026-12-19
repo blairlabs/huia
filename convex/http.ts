@@ -96,7 +96,7 @@ http.route({
     const handled = await handleResendEventWebhook(ctx, request);
 
     return Result.match(handled, {
-      onSuccess: (response) => response,
+      onSuccess: () => new Response(null, { status: 200 }),
       onFailure: Match.valueTags({
         EmailConfigError: (error) => {
           console.error("Resend webhook is not configured", {

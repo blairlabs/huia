@@ -1,10 +1,12 @@
 /// <reference types="vite/client" />
+import { createServer } from "node:http";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { Effect, Layer } from "effect";
 import { Stripe } from "stripe";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { internal } from "@/convex/_generated/api";
+import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { ActionCtx } from "@/convex/_generated/server";
 import {
@@ -12,6 +14,8 @@ import {
   checkoutPaymentIntentData,
   runOverflowRefund as overflowRefund,
   runRefundStatusCheck as refundStatusCheck,
+  runSupersededSessionExpiry,
+  type ExpireSupersededSessionArgs,
   type OverflowRefundArgs,
   type RefundStatusArgs,
 } from "@/convex/checkouts/actions";
@@ -27,7 +31,12 @@ import {
   REFUND_POLICY_CUSTOM_TEXT_PREFIX,
   STRIPE_CUSTOM_TEXT_MAX_CHARS,
 } from "@/shared/limits";
-import { insertEvent, insertOrganization, nextSubmissionKey } from "@/convex/test/huiaFixtures";
+import {
+  insertEvent,
+  insertOrganization,
+  nextSubmissionKey,
+  prepareVerified,
+} from "@/convex/test/huiaFixtures";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
@@ -44,7 +53,11 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function checkoutSession(paymentIntent: string | null): Stripe.Checkout.Session {
+function checkoutSession(
+  paymentIntent: string | null,
+  status: "open" | "complete" | "expired" = "complete",
+  paymentStatus: "paid" | "unpaid" = "unpaid",
+): Stripe.Checkout.Session {
   const event = new Stripe("sk_test_fixture").webhooks.constructEventWithoutVerification(
     JSON.stringify({
       id: "evt_overflow",
@@ -55,6 +68,8 @@ function checkoutSession(paymentIntent: string | null): Stripe.Checkout.Session 
           id: STRIPE_SESSION_ID,
           object: "checkout.session",
           payment_intent: paymentIntent,
+          status,
+          payment_status: paymentStatus,
         },
       },
     }),
@@ -534,4 +549,163 @@ test("a transient error on the first try still refunds on the retry", async () =
   const refunded = await readCheckout(t, checkoutId);
 
   expect(refundOutcome(refunded)).toBe("succeeded");
+});
+
+const expiryArgs: ExpireSupersededSessionArgs = {
+  stripeSessionId: STRIPE_SESSION_ID,
+  stripeExpiresAt: Math.floor(new Date("2026-10-29T09:00:00.000Z").getTime() / 1_000),
+};
+
+async function expireSession(t: TestConvexApp, stripe: StripeDouble) {
+  await t.action(
+    async (ctx) =>
+      await Effect.runPromise(
+        runSupersededSessionExpiry(ctx, expiryArgs).pipe(Effect.provide(stripe)),
+      ),
+  );
+}
+
+test("does not retry expiring a superseded session when Stripe is not configured", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "");
+  const t = convexTest(schema, modules);
+
+  await t.action(internal.checkouts.actions.expireSupersededSession, expiryArgs);
+
+  expect(await pendingJobs(t, "expireSupersededSession")).toHaveLength(0);
+});
+
+test("retries a superseded session that Stripe could not expire, and gives up on one Stripe rejects", async () => {
+  const unavailable = convexTest(schema, modules);
+
+  await expireSession(
+    unavailable,
+    stripeDouble({
+      retrieveCheckoutSession: () => Effect.succeed(checkoutSession(null, "open")),
+      expireCheckoutSession: () => stripeFailure("Unavailable"),
+    }),
+  );
+
+  expect((await latestScheduledRun(unavailable, "expireSupersededSession"))?.args).toEqual({
+    ...expiryArgs,
+    attempt: 1,
+  });
+
+  const rejected = convexTest(schema, modules);
+
+  await expireSession(
+    rejected,
+    stripeDouble({ retrieveCheckoutSession: () => stripeFailure("InvalidRequest") }),
+  );
+
+  expect(await pendingJobs(rejected, "expireSupersededSession")).toHaveLength(0);
+});
+
+test("a superseded session paid before Stripe could expire it completes the Checkout without a retry", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+
+  const event = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+
+    return await insertEvent(ctx, { orgId: organization._id, ticketPriceCents: 2_500 });
+  });
+
+  const prepared = await prepareVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: {},
+    submissionKey: nextSubmissionKey(),
+  });
+
+  if (prepared.kind !== "paid") throw new Error("Expected a paid Checkout");
+
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: prepared.checkoutId,
+    stripeSessionId: STRIPE_SESSION_ID,
+  });
+
+  const reads: string[] = [];
+
+  await expireSession(
+    t,
+    stripeDouble({
+      retrieveCheckoutSession: () => {
+        reads.push(reads.length === 0 ? "open" : "paid");
+
+        return Effect.succeed(
+          reads.length === 1
+            ? checkoutSession(null, "open")
+            : checkoutSession("pi_paid", "complete", "paid"),
+        );
+      },
+      expireCheckoutSession: () => stripeFailure("InvalidRequest"),
+    }),
+  );
+
+  expect(reads).toEqual(["open", "paid"]);
+  expect((await readCheckout(t, prepared.checkoutId))?.status).toBe("completed");
+  expect(await pendingJobs(t, "expireSupersededSession")).toHaveLength(0);
+});
+
+test("a defect while expiring a superseded session propagates instead of being retried", async () => {
+  const t = convexTest(schema, modules);
+
+  await expect(
+    expireSession(
+      t,
+      stripeDouble({
+        retrieveCheckoutSession: () => Effect.succeed(checkoutSession(null, "open")),
+        expireCheckoutSession: () => Effect.die(new Error("expiry defect")),
+      }),
+    ),
+  ).rejects.toThrow("expiry defect");
+  expect(await pendingJobs(t, "expireSupersededSession")).toHaveLength(0);
+});
+
+test("payment reconciliation reports missing Stripe configuration and Stripe outages as messages", async () => {
+  vi.useRealTimers();
+
+  const server = createServer((_request, response) => {
+    response.writeHead(503, {
+      "content-type": "application/json",
+      "stripe-should-retry": "false",
+    });
+    response.end(JSON.stringify({ error: { type: "api_error", message: "Try again later" } }));
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = z.object({ port: z.number() }).parse(server.address());
+
+  try {
+    const args = { stripeSessionId: STRIPE_SESSION_ID };
+    const unconfigured = (await setUpRefundedCheckout()).t;
+    registerRateLimiter(unconfigured);
+
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+    await expect(
+      unconfigured.action(api.checkouts.actions.reconcilePayment, args),
+    ).rejects.toMatchObject({ name: "ConvexError", data: "Stripe is not configured" });
+
+    const unavailable = (await setUpRefundedCheckout()).t;
+    registerRateLimiter(unavailable);
+
+    vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+    vi.stubEnv("STRIPE_API_BASE_URL", `http://127.0.0.1:${port}`);
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+    await expect(
+      unavailable.action(api.checkouts.actions.reconcilePayment, args),
+    ).rejects.toMatchObject({
+      name: "ConvexError",
+      data: "Stripe is unavailable right now. Check the payment status again shortly.",
+    });
+  } finally {
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+    });
+  }
 });

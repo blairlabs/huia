@@ -2,7 +2,7 @@
 
 import { v, ConvexError, type ObjectType } from "convex/values";
 import { api, internal } from "@/convex/_generated/api";
-import { Stripe } from "stripe";
+import type { Stripe } from "stripe";
 import { Effect, Result } from "effect";
 import { completePaidSession, isPaidSession } from "@/convex/checkouts/stripeCompletion";
 import { internalAction, env } from "@/convex/_generated/server";
@@ -14,6 +14,7 @@ import {
   getStripe,
   StripeClient,
   stripeClientLayer,
+  type IStripeClient,
   stripeObjectId,
   type StripeRefund,
   type StripeRequestError,
@@ -177,74 +178,124 @@ export const createCheckout = verifiedSubmissionAction({
 
 const EXPIRE_RETRY_DELAYS_MS = [30_000, 2 * 60_000, 5 * 60_000, 10 * 60_000];
 
-function isPermanentStripeError(err: unknown): err is Stripe.errors.StripeInvalidRequestError {
-  return err instanceof Stripe.errors.StripeInvalidRequestError;
+const expireSupersededSessionArgs = {
+  stripeSessionId: v.string(),
+  stripeExpiresAt: v.number(),
+  attempt: v.optional(v.number()),
+};
+
+/** Arguments for expiring a superseded Stripe Checkout session, with the retry attempt. */
+export type ExpireSupersededSessionArgs = ObjectType<typeof expireSupersededSessionArgs>;
+
+function expireOpenSession(
+  stripe: IStripeClient,
+  stripeSessionId: string,
+): Effect.Effect<Stripe.Checkout.Session, StripeRequestError> {
+  return Effect.gen(function* () {
+    const session = yield* stripe.retrieveCheckoutSession(stripeSessionId);
+
+    if (session.status !== "open") return session;
+
+    return yield* stripe.expireCheckoutSession(stripeSessionId).pipe(
+      Effect.catchTag("StripeRequestError", (error) => {
+        console.warn(
+          "Could not expire superseded Stripe session",
+          stripeSessionId,
+          stripeFailureFields(error),
+        );
+
+        return stripe.retrieveCheckoutSession(stripeSessionId);
+      }),
+    );
+  });
 }
 
-async function expireOpenSession(
-  stripe: Stripe,
-  stripeSessionId: string,
-): Promise<Stripe.Checkout.Session> {
-  const session = await stripe.checkout.sessions.retrieve(stripeSessionId);
+async function retrySessionExpiry(
+  ctx: ActionCtx,
+  args: ExpireSupersededSessionArgs,
+  failure: ReturnType<typeof stripeFailureFields> | { reason: "SessionStillOpen" },
+): Promise<void> {
+  const attempt = args.attempt ?? 0;
+  const delayMs = EXPIRE_RETRY_DELAYS_MS[attempt];
 
-  if (session.status !== "open") return session;
+  if (delayMs === undefined || Date.now() + delayMs >= args.stripeExpiresAt * 1000) {
+    console.error(
+      "Gave up expiring superseded Stripe session; Stripe will expire it",
+      args.stripeSessionId,
+      { attempts: attempt + 1, stripeExpiresAt: args.stripeExpiresAt },
+      failure,
+    );
 
-  try {
-    return await stripe.checkout.sessions.expire(stripeSessionId);
-  } catch (err) {
-    console.warn("Could not expire superseded Stripe session", stripeSessionId, err);
-
-    return await stripe.checkout.sessions.retrieve(stripeSessionId);
+    return;
   }
+
+  await ctx.scheduler.runAfter(delayMs, internal.checkouts.actions.expireSupersededSession, {
+    ...args,
+    attempt: attempt + 1,
+  });
 }
 
 /**
- * Expires a superseded open Stripe Checkout session with backoff retries, completing the Checkout
- * if payment already succeeded before expiry.
+ * Expires a superseded open Stripe Checkout session, completing the Checkout if payment already
+ * succeeded before expiry, and retries with backoff while Stripe is unavailable or the session
+ * stays open.
  */
-export const expireSupersededSession = internalAction({
-  args: {
-    stripeSessionId: v.string(),
-    stripeExpiresAt: v.number(),
-    attempt: v.optional(v.number()),
-  },
-  handler: async (ctx, args) => {
-    const attempt = args.attempt ?? 0;
-    let failure: string | Error = "session still open";
+export const runSupersededSessionExpiry: (
+  ctx: ActionCtx,
+  args: ExpireSupersededSessionArgs,
+) => Effect.Effect<void, never, StripeClient> = Effect.fn("runSupersededSessionExpiry")(function* (
+  ctx: ActionCtx,
+  args: ExpireSupersededSessionArgs,
+) {
+  const stripe = yield* StripeClient;
+  const expired = yield* Effect.result(expireOpenSession(stripe, args.stripeSessionId));
 
-    try {
-      const session = await expireOpenSession(getStripe(), args.stripeSessionId);
-      await completePaidSession(ctx, session);
-
-      if (session.status !== "open") return;
-    } catch (err) {
-      if (isPermanentStripeError(err)) {
-        console.warn("Not retrying superseded Stripe session expiry", args.stripeSessionId, err);
-
-        return;
-      }
-
-      failure = err instanceof Error ? err : String(err);
-    }
-
-    const delayMs = EXPIRE_RETRY_DELAYS_MS[attempt];
-
-    if (delayMs === undefined || Date.now() + delayMs >= args.stripeExpiresAt * 1000) {
-      console.error(
-        "Gave up expiring superseded Stripe session; Stripe will expire it",
+  if (Result.isFailure(expired)) {
+    if (expired.failure.reason === "InvalidRequest") {
+      console.warn(
+        "Not retrying superseded Stripe session expiry",
         args.stripeSessionId,
-        { attempts: attempt + 1, stripeExpiresAt: args.stripeExpiresAt },
-        failure,
+        stripeFailureFields(expired.failure),
       );
 
       return;
     }
 
-    await ctx.scheduler.runAfter(delayMs, internal.checkouts.actions.expireSupersededSession, {
-      ...args,
-      attempt: attempt + 1,
-    });
-  },
+    const failure = stripeFailureFields(expired.failure);
+
+    return yield* Effect.promise(() => retrySessionExpiry(ctx, args, failure));
+  }
+
+  const session = expired.success;
+
+  yield* Effect.promise(() => completePaidSession(ctx, session));
+
+  if (session.status !== "open") return;
+
+  yield* Effect.promise(() => retrySessionExpiry(ctx, args, { reason: "SessionStillOpen" }));
+});
+
+/**
+ * Internal action that runs `runSupersededSessionExpiry` against the configured Stripe client. A
+ * missing `STRIPE_SECRET_KEY` is logged once and not retried; Stripe expires the session at
+ * `stripeExpiresAt`.
+ */
+export const expireSupersededSession = internalAction({
+  args: expireSupersededSessionArgs,
+  handler: async (ctx, args) =>
+    await Effect.runPromise(
+      runSupersededSessionExpiry(ctx, args).pipe(
+        Effect.provide(stripeClientLayer),
+        Effect.catchTag("StripeConfigError", (error) => {
+          console.error(
+            "Cannot expire a superseded Stripe session because STRIPE_SECRET_KEY is not configured. Set it; Stripe expires the session at stripeExpiresAt.",
+            { stripeSessionId: args.stripeSessionId, reason: error.reason },
+          );
+
+          return Effect.void;
+        }),
+      ),
+    ),
 });
 
 const REFUND_RETRY_DELAYS_MS = [30_000, 2 * 60_000, 5 * 60_000, 10 * 60_000];
@@ -536,10 +587,57 @@ export const checkRefundStatus = internalAction({
     ),
 });
 
+type ReconciledPayment =
+  | "pending"
+  | "completed"
+  | "refunded"
+  | "failed"
+  | "unavailable"
+  | "refund-failed";
+
+const reconcileStripeSession = Effect.fn("reconcileStripeSession")(function* (
+  ctx: ActionCtx,
+  stripeSessionId: string,
+) {
+  const stripe = yield* StripeClient;
+  const session = yield* stripe.retrieveCheckoutSession(stripeSessionId);
+
+  if (isPaidSession(session)) {
+    const completed = yield* Effect.promise(() => completePaidSession(ctx, session));
+
+    if (!completed || completed.alreadyCompleted) return "unavailable";
+
+    if (completed.refunded) {
+      const status = yield* Effect.promise(() =>
+        ctx.runQuery(api.checkouts.lifecycle.statusBySession, { stripeSessionId }),
+      );
+
+      return status.status === "refund-failed" ? "refund-failed" : "refunded";
+    }
+
+    return "completed";
+  }
+
+  if (session.status === "expired") return "failed";
+
+  const paymentIntentId =
+    session.status === "complete" ? stripeObjectId(session.payment_intent) : undefined;
+
+  if (paymentIntentId) {
+    const status = yield* stripe.paymentIntentStatus(paymentIntentId);
+
+    if (status === "canceled" || status === "requires_payment_method") return "failed";
+  }
+
+  return "pending";
+});
+
 /**
  * Rate-limited public action that retrieves a Stripe Checkout session, applies a paid Checkout if
  * not yet completed, and returns `"pending"`, `"completed"`, `"refunded"`, `"refund-failed"`,
  * `"failed"`, or `"unavailable"`.
+ *
+ * @throws {ConvexError} When Stripe is not configured, unavailable, or rejects the lookup.
  */
 export const reconcilePayment = publicAction({
   args: { stripeSessionId: v.string() },
@@ -551,10 +649,7 @@ export const reconcilePayment = publicAction({
     v.literal("unavailable"),
     v.literal("refund-failed"),
   ),
-  handler: async (
-    ctx,
-    { stripeSessionId },
-  ): Promise<"pending" | "completed" | "refunded" | "failed" | "unavailable" | "refund-failed"> => {
+  handler: async (ctx, { stripeSessionId }): Promise<ReconciledPayment> => {
     if (!stripeSessionId.startsWith("cs_") || stripeSessionId.length > 256) return "unavailable";
 
     const allowed = await ctx.runMutation(internal.checkouts.reconciliation.reserveReconciliation, {
@@ -563,37 +658,27 @@ export const reconcilePayment = publicAction({
 
     if (!allowed) return "pending";
 
-    const session = await getStripe().checkout.sessions.retrieve(stripeSessionId);
+    return await Effect.runPromise(
+      reconcileStripeSession(ctx, stripeSessionId).pipe(
+        Effect.provide(stripeClientLayer),
+        Effect.catchTags({
+          StripeConfigError: () => Effect.fail(new ConvexError("Stripe is not configured")),
+          StripeRequestError: (error) => {
+            console.error("Could not reconcile a Stripe payment", {
+              stripeSessionId,
+              ...stripeFailureFields(error),
+            });
 
-    if (isPaidSession(session)) {
-      const completed = await completePaidSession(ctx, session);
-
-      if (!completed || completed.alreadyCompleted) return "unavailable";
-
-      if (completed.refunded) {
-        const status = await ctx.runQuery(api.checkouts.lifecycle.statusBySession, {
-          stripeSessionId,
-        });
-
-        return status.status === "refund-failed" ? "refund-failed" : "refunded";
-      }
-
-      return "completed";
-    }
-
-    if (session.status === "expired") return "failed";
-
-    if (session.status === "complete") {
-      const paymentIntentId = stripeObjectId(session.payment_intent);
-
-      if (paymentIntentId) {
-        const intent = await getStripe().paymentIntents.retrieve(paymentIntentId);
-
-        if (intent.status === "canceled" || intent.status === "requires_payment_method")
-          return "failed";
-      }
-    }
-
-    return "pending";
+            return Effect.fail(
+              new ConvexError(
+                error.reason === "Unavailable"
+                  ? "Stripe is unavailable right now. Check the payment status again shortly."
+                  : "Stripe could not check this payment. Contact the Organisation if your Ticket does not arrive.",
+              ),
+            );
+          },
+        }),
+      ),
+    );
   },
 });

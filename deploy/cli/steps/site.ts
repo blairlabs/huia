@@ -1,6 +1,8 @@
 /// <reference types="node" />
+import { Result } from "effect";
 import { createTunnel } from "../cloudflare.ts";
 import { removeService, writeServiceFiles } from "../docker.ts";
+import type { DeployCliError } from "../errors.ts";
 import { ask, askRequired, askSecret } from "../prompt.ts";
 import { readSetting, updateServiceEnv, updateSettings, type SiteMode } from "../settings.ts";
 
@@ -35,7 +37,7 @@ How will people reach this server?
   return (await ask("Choose 1 or 2", "1")) === "2" ? "cloudflared" : "caddy";
 }
 
-async function setUpTunnel(hostname: string): Promise<void> {
+async function setUpTunnel(hostname: string): Promise<Result.Result<void, DeployCliError>> {
   console.log(`
 Create a Cloudflare API token at ${CLOUDFLARE_TOKEN_URL}
 Use "Create Custom Token" with these permissions:
@@ -52,41 +54,63 @@ Huia uses the token once to create the tunnel and its DNS record, and does not s
 
     try {
       const tunnelToken = await createTunnel(apiToken, hostname);
-      updateServiceEnv("cloudflared", { TUNNEL_TOKEN: tunnelToken });
+      const saved = updateServiceEnv("cloudflared", { TUNNEL_TOKEN: tunnelToken });
+
+      if (Result.isFailure(saved)) return saved;
+
       writeServiceFiles("cloudflared");
       console.log(`Created a tunnel for ${hostname}.`);
 
-      return;
+      return Result.void;
     } catch (cause) {
       console.log(cause instanceof Error ? cause.message : String(cause));
     }
   }
 }
 
-/** Prompts for the site exposure mode and hostname, writes the active proxy service files, and saves `HUIA_SITE` and `HUIA_APP_URL`. */
-export async function siteStep(): Promise<void> {
+/**
+ * Prompts for the site exposure mode and hostname, writes the active proxy service files, and saves `HUIA_SITE` and `HUIA_APP_URL`.
+ *
+ * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ */
+export async function siteStep(): Promise<Result.Result<void, DeployCliError>> {
   const mode = await askSiteMode();
   const hostname = await askHostname();
   const appUrl = `https://${hostname}`;
-  const previousUrl = readSetting("HUIA_APP_URL");
-  const previousMode = readSetting("HUIA_SITE");
+
+  const previous = Result.all({
+    url: readSetting("HUIA_APP_URL"),
+    mode: readSetting("HUIA_SITE"),
+  });
+
+  if (Result.isFailure(previous)) return Result.fail(previous.failure);
 
   if (mode === "cloudflared") {
-    await setUpTunnel(hostname);
+    const tunnel = await setUpTunnel(hostname);
+
+    if (Result.isFailure(tunnel)) return tunnel;
+
     await removeService("caddy");
   } else {
-    updateServiceEnv("caddy", { HUIA_DOMAIN: hostname });
+    const caddySaved = updateServiceEnv("caddy", { HUIA_DOMAIN: hostname });
+
+    if (Result.isFailure(caddySaved)) return caddySaved;
+
     writeServiceFiles("caddy");
     await removeService("cloudflared");
   }
 
-  updateSettings({ HUIA_SITE: mode, HUIA_APP_URL: appUrl });
+  const settingsSaved = updateSettings({ HUIA_SITE: mode, HUIA_APP_URL: appUrl });
 
-  if (previousUrl && previousUrl !== appUrl) {
+  if (Result.isFailure(settingsSaved)) return settingsSaved;
+
+  if (previous.success.url && previous.success.url !== appUrl) {
     console.log(
-      `The address changed from ${previousUrl}. Run sudo huia setup backend, then sudo huia setup start.`,
+      `The address changed from ${previous.success.url}. Run sudo huia setup backend, then sudo huia setup start.`,
     );
-  } else if (previousMode && previousMode !== mode) {
+  } else if (previous.success.mode && previous.success.mode !== mode) {
     console.log("The site is offline until you run: sudo huia setup start");
   }
+
+  return Result.void;
 }

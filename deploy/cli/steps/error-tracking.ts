@@ -1,6 +1,8 @@
 /// <reference types="node" />
+import { Result } from "effect";
 import { z } from "zod";
 import { composeUp, installedServices } from "../docker.ts";
+import type { DeployCliError } from "../errors.ts";
 import { ask, confirm } from "../prompt.ts";
 import { updateServiceEnv } from "../settings.ts";
 
@@ -16,8 +18,12 @@ async function askDsn(): Promise<string> {
   }
 }
 
-/** Prompts for an optional Sentry DSN, updates `VITE_SENTRY_DSN` for `huia`, and restarts `huia` if installed. */
-export async function errorTrackingStep(): Promise<void> {
+/**
+ * Prompts for an optional Sentry DSN, updates `VITE_SENTRY_DSN` for `huia`, and restarts `huia` if installed.
+ *
+ * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ */
+export async function errorTrackingStep(): Promise<Result.Result<void, DeployCliError>> {
   console.log(`
 Huia sends browser errors to the Sentry DSN you paste here. Released images carry no
 DSN, so this turns reporting on with your own account and project.
@@ -38,9 +44,13 @@ build your own image with your own Sentry settings, as docs/error-tracking.md de
 
   const dsn = (await confirm("Turn on error reporting?", false)) ? await askDsn() : "";
 
-  updateServiceEnv("huia", { VITE_SENTRY_DSN: dsn || undefined });
+  const saved = updateServiceEnv("huia", { VITE_SENTRY_DSN: dsn || undefined });
+
+  if (Result.isFailure(saved)) return saved;
 
   if (installedServices().includes("huia")) await composeUp("huia");
 
   console.log(dsn ? "Error reporting is on." : "Error reporting is off.");
+
+  return Result.void;
 }

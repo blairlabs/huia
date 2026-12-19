@@ -1,7 +1,9 @@
 /// <reference types="node" />
 import { setTimeout as sleep } from "node:timers/promises";
+import { Result } from "effect";
 import { z } from "zod";
 import { setConvexEnv } from "../convex.ts";
+import type { DeployCliError } from "../errors.ts";
 import { askRequired, askSecret, waitForEnter } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
@@ -106,8 +108,12 @@ async function waitUntilVerified(key: string, domainId: string): Promise<void> {
   }
 }
 
-/** Configures Resend delivery for all outgoing email, including confirmations, Tickets, Campaigns, and Verification codes (skipped if the API key is blank). */
-export async function emailStep(): Promise<void> {
+/**
+ * Configures Resend delivery for all outgoing email, including confirmations, Tickets, Campaigns, and Verification codes (skipped if the API key is blank).
+ *
+ * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ */
+export async function emailStep(): Promise<Result.Result<void, DeployCliError>> {
   console.log(`
 Huia sends confirmations, Tickets and campaigns through Resend. Create a key with
 full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email later.
@@ -115,7 +121,7 @@ full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email 
 
   const key = await askSecret("Resend API key");
 
-  if (!key) return;
+  if (!key) return Result.void;
 
   let from = "";
   let domainName: string | null = null;
@@ -134,6 +140,13 @@ full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email 
 
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
 
-  await setConvexEnv(deployKey, { RESEND_API_KEY: key, EMAIL_FROM: from });
+  if (Result.isFailure(deployKey)) return Result.fail(deployKey.failure);
+
+  const saved = await setConvexEnv(deployKey.success, { RESEND_API_KEY: key, EMAIL_FROM: from });
+
+  if (Result.isFailure(saved)) return Result.fail(saved.failure);
+
   console.log(`Huia sends email as ${from}.`);
+
+  return Result.void;
 }

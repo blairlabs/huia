@@ -1,8 +1,10 @@
 /// <reference types="node" />
 import { resolve4 } from "node:dns/promises";
 import { setTimeout as sleep } from "node:timers/promises";
+import { Result } from "effect";
 import { z } from "zod";
 import { composeUp, writeServiceFiles } from "../docker.ts";
+import type { DeployCliError } from "../errors.ts";
 import { IMAGE } from "../paths.ts";
 import { readRelease } from "../release.ts";
 import { ask } from "../prompt.ts";
@@ -66,20 +68,36 @@ async function waitForHttps(appUrl: string): Promise<void> {
   throw new Error(`${appUrl} did not answer over HTTPS within five minutes. See: huia logs`);
 }
 
-/** Configures and starts the `huia` and site-proxy containers, then waits up to five minutes for `/health` to respond over HTTPS. */
-export async function startStep(): Promise<void> {
-  const appUrl = requireSetting("HUIA_APP_URL");
-  const mode = siteMode();
+/**
+ * Configures and starts the `huia` and site-proxy containers, then waits up to five minutes for `/health` to respond over HTTPS.
+ *
+ * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ */
+export async function startStep(): Promise<Result.Result<void, DeployCliError>> {
+  const settings = Result.all({
+    appUrl: requireSetting("HUIA_APP_URL"),
+    mode: siteMode(),
+    convexUrl: requireSetting("CONVEX_URL"),
+    convexSiteUrl: requireSetting("CONVEX_SITE_URL"),
+    authProxySecret: requireSetting("AUTH_PROXY_SECRET"),
+  });
+
+  if (Result.isFailure(settings)) return Result.fail(settings.failure);
+
+  const { appUrl, mode, convexUrl, convexSiteUrl, authProxySecret } = settings.success;
 
   writeServiceFiles("huia");
-  updateServiceEnv("huia", {
+
+  const saved = updateServiceEnv("huia", {
     HUIA_IMAGE: IMAGE,
     HUIA_TAG: readRelease().ref,
     VITE_APP_URL: appUrl,
-    VITE_CONVEX_URL: requireSetting("CONVEX_URL"),
-    VITE_CONVEX_SITE_URL: requireSetting("CONVEX_SITE_URL"),
-    HUIA_AUTH_PROXY_SECRET: requireSetting("AUTH_PROXY_SECRET"),
+    VITE_CONVEX_URL: convexUrl,
+    VITE_CONVEX_SITE_URL: convexSiteUrl,
+    HUIA_AUTH_PROXY_SECRET: authProxySecret,
   });
+
+  if (Result.isFailure(saved)) return saved;
 
   if (mode === "caddy") await waitForARecord(new URL(appUrl).hostname);
 
@@ -88,4 +106,6 @@ export async function startStep(): Promise<void> {
   console.log(`Waiting for ${appUrl} to answer over HTTPS…`);
   await waitForHttps(appUrl);
   console.log(`Huia is live at ${appUrl}. Sign in at ${appUrl}/login`);
+
+  return Result.void;
 }

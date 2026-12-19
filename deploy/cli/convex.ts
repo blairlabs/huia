@@ -1,7 +1,9 @@
 /// <reference types="node" />
 import path from "node:path";
+import { Result } from "effect";
 import { z } from "zod";
 import { formatDotenvValue, type EnvChanges } from "./dotenv.ts";
+import type { DotenvValueError } from "./errors.ts";
 import { APP_DIR } from "./paths.ts";
 import { run, runOrThrow, type RunOptions } from "./run.ts";
 
@@ -25,17 +27,32 @@ export async function deployBackend(deployKey: string): Promise<void> {
   );
 }
 
-/** Sets each defined entry in `values` on the Convex deployment, skipping `undefined` values. */
-export async function setConvexEnv(deployKey: string, values: EnvChanges): Promise<void> {
-  const lines = Object.entries(values).flatMap(([name, value]) =>
-    value === undefined ? [] : [`${name}=${formatDotenvValue(value)}`],
+/**
+ * Sets each defined entry in `values` on the Convex deployment, skipping `undefined` values.
+ *
+ * @returns Nothing on success, or `DotenvValueError` when a value cannot be formatted for the Convex CLI.
+ */
+export async function setConvexEnv(
+  deployKey: string,
+  values: EnvChanges,
+): Promise<Result.Result<void, DotenvValueError>> {
+  const lines = Result.all(
+    Object.entries(values).flatMap(([name, value]) =>
+      value === undefined
+        ? []
+        : [Result.map(formatDotenvValue(value), (formatted) => `${name}=${formatted}`)],
+    ),
   );
+
+  if (Result.isFailure(lines)) return Result.fail(lines.failure);
 
   await runOrThrow(
     CONVEX_BIN,
     ["env", "set", "--force"],
-    withKey(deployKey, { input: `${lines.join("\n")}\n`, capture: true }),
+    withKey(deployKey, { input: `${lines.success.join("\n")}\n`, capture: true }),
   );
+
+  return Result.void;
 }
 
 /** Reads the trimmed value of environment variable `name` from the Convex deployment. */

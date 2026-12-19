@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { Result } from "effect";
 import { deployBackend } from "./convex.ts";
 import {
   composeLogs,
@@ -7,6 +8,7 @@ import {
   runInImage,
   writeServiceFiles,
 } from "./docker.ts";
+import { UnknownSetupStepError, type DeployCliError } from "./errors.ts";
 import { isFinished, markFinished } from "./progress.ts";
 import { closePrompts } from "./prompt.ts";
 import { listTags, newerRelease } from "./registry.ts";
@@ -22,7 +24,11 @@ import { startStep } from "./steps/start.ts";
 import { IMAGE } from "./paths.ts";
 import { stripeStep } from "./steps/stripe.ts";
 
-type SetupStep = { name: string; title: string; run: () => Promise<void> };
+type SetupStep = {
+  name: string;
+  title: string;
+  run: () => Promise<Result.Result<void, DeployCliError>>;
+};
 
 const SETUP_STEPS: readonly SetupStep[] = [
   { name: "site", title: "Choose how people reach Huia", run: siteStep },
@@ -44,33 +50,58 @@ const USAGE = `Usage: huia <command>
   logs [options]   Show container logs. Options pass through to docker compose logs.
   version          Show the installed release and whether a newer one exists.`;
 
-async function setup(only: string | undefined): Promise<void> {
+async function setup(only: string | undefined): Promise<Result.Result<void, DeployCliError>> {
   const steps = only ? SETUP_STEPS.filter((step) => step.name === only) : SETUP_STEPS;
 
-  if (steps.length === 0) throw new Error(`Unknown step ${only}.\n\n${USAGE}`);
+  if (steps.length === 0) {
+    return Result.fail(
+      new UnknownSetupStepError({
+        operation: "setup",
+        reason: "UnknownStep",
+        step: only ?? "",
+        message: `Unknown step ${only}.\n\n${USAGE}`,
+      }),
+    );
+  }
 
   for (const [index, step] of steps.entries()) {
-    if (!only && isFinished(step.name)) continue;
+    if (!only) {
+      const finished = isFinished(step.name);
+
+      if (Result.isFailure(finished)) return Result.fail(finished.failure);
+
+      if (finished.success) continue;
+    }
 
     console.log(`\n== ${only ? "" : `${index + 1}/${steps.length} `}${step.title} ==`);
-    await step.run();
-    markFinished(step.name);
+
+    const outcome = await step.run();
+
+    if (Result.isFailure(outcome)) return outcome;
+
+    const marked = markFinished(step.name);
+
+    if (Result.isFailure(marked)) return marked;
   }
 
   console.log(only ? `\nFinished ${only}.` : "\nSetup is complete.");
+
+  return Result.void;
 }
 
-async function update(requested: string | undefined): Promise<void> {
+async function update(requested: string | undefined): Promise<Result.Result<void, DeployCliError>> {
   const current = readRelease();
   const tag = requested ?? newerRelease(await listTags(), current.tag);
 
   if (!tag) {
     console.log(`${current.tag} is the newest release.`);
 
-    return;
+    return Result.void;
   }
 
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
+
+  if (Result.isFailure(deployKey)) return Result.fail(deployKey.failure);
 
   console.log(`Updating ${current.tag} to ${tag}.`);
   const target = await pullRelease(tag);
@@ -78,17 +109,22 @@ async function update(requested: string | undefined): Promise<void> {
   if (target.ref === current.ref) {
     console.log(`Already on ${tag}.`);
 
-    return;
+    return Result.void;
   }
 
-  await runInImage(target, ["deploy-backend"], { CONVEX_DEPLOY_KEY: deployKey });
+  await runInImage(target, ["deploy-backend"], { CONVEX_DEPLOY_KEY: deployKey.success });
   await runInImage(target, ["write-files"], {});
-  updateServiceEnv("huia", { HUIA_IMAGE: IMAGE, HUIA_TAG: target.ref });
+
+  const saved = updateServiceEnv("huia", { HUIA_IMAGE: IMAGE, HUIA_TAG: target.ref });
+
+  if (Result.isFailure(saved)) return saved;
 
   for (const service of installedServices()) await composeUp(service);
 
   writeRelease(target);
   console.log(`Huia is on ${tag}.`);
+
+  return Result.void;
 }
 
 async function version(): Promise<void> {
@@ -116,7 +152,7 @@ async function logs(args: readonly string[]): Promise<void> {
   await Promise.all(installedServices().map((service) => composeLogs(service, options)));
 }
 
-async function main(): Promise<void> {
+async function main(): Promise<Result.Result<void, DeployCliError>> {
   const [command, ...args] = process.argv.slice(2);
 
   switch (command) {
@@ -125,23 +161,40 @@ async function main(): Promise<void> {
     case "update":
       return await update(args[0]);
     case "logs":
-      return await logs(args);
+      await logs(args);
+
+      return Result.void;
     case "version":
-      return await version();
+      await version();
+
+      return Result.void;
     case "deploy-backend":
-      return await deployBackend(process.env.CONVEX_DEPLOY_KEY ?? "");
+      await deployBackend(process.env.CONVEX_DEPLOY_KEY ?? "");
+
+      return Result.void;
     case "write-files":
       for (const service of installedServices()) writeServiceFiles(service);
 
-      return;
+      return Result.void;
     default:
       console.log(USAGE);
       process.exitCode = command && command !== "help" ? 1 : 0;
+
+      return Result.void;
   }
 }
 
 main()
-  .then(closePrompts)
+  .then((outcome) => {
+    closePrompts();
+
+    if (Result.isFailure(outcome)) {
+      console.error(outcome.failure.message);
+      process.exit(1);
+    }
+
+    return outcome;
+  })
   .catch((cause: unknown) => {
     closePrompts();
     console.error(cause instanceof Error ? cause.message : cause);

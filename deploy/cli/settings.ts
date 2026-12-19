@@ -1,40 +1,93 @@
 /// <reference types="node" />
 import path from "node:path";
+import { Result } from "effect";
 import { readDotenv, updateDotenv, type EnvChanges } from "./dotenv.ts";
+import {
+  SettingInvalidError,
+  SettingMissingError,
+  type DotenvValueError,
+  type FileAccessError,
+} from "./errors.ts";
 import { SETTINGS_FILE, serviceDir, type Service } from "./paths.ts";
 
 /** Ingress proxy mode governing whether public traffic terminates at Caddy or a Cloudflare Tunnel. */
 export type SiteMode = "caddy" | "cloudflared";
 
-/** Merges `changes` into the root `SETTINGS_FILE`, deleting keys mapped to `undefined`. */
-export function updateSettings(changes: EnvChanges): void {
-  updateDotenv(SETTINGS_FILE, changes);
+/**
+ * Merges `changes` into the root `SETTINGS_FILE`, deleting keys mapped to `undefined`.
+ *
+ * @returns Nothing on success, `FileAccessError` when the settings file cannot be read or written, or `DotenvValueError` when a value cannot be saved.
+ */
+export function updateSettings(
+  changes: EnvChanges,
+): Result.Result<void, FileAccessError | DotenvValueError> {
+  return updateDotenv(SETTINGS_FILE, changes);
 }
 
-/** Reads setting `name` from `SETTINGS_FILE`, returning `undefined` when missing. */
-export function readSetting(name: string): string | undefined {
-  return readDotenv(SETTINGS_FILE).get(name);
+/**
+ * Reads setting `name` from `SETTINGS_FILE`, returning `undefined` when missing.
+ *
+ * @returns The setting value, `undefined` when it is not set, or `FileAccessError` when the settings file cannot be read.
+ */
+export function readSetting(name: string): Result.Result<string | undefined, FileAccessError> {
+  return Result.map(readDotenv(SETTINGS_FILE), (values) => values.get(name));
 }
 
-/** Reads a non-empty setting `name` from `SETTINGS_FILE`, throwing if unset or empty. */
-export function requireSetting(name: string): string {
-  const value = readSetting(name);
-
-  if (!value) throw new Error(`${name} is missing from ${SETTINGS_FILE}. Run huia setup.`);
-
-  return value;
+/**
+ * Reads a non-empty setting `name` from `SETTINGS_FILE`, failing if unset or empty.
+ *
+ * @returns The non-empty value, `SettingMissingError` when it is unset or empty, or `FileAccessError` when the settings file cannot be read.
+ */
+export function requireSetting(
+  name: string,
+): Result.Result<string, FileAccessError | SettingMissingError> {
+  return Result.flatMap(readSetting(name), (value) =>
+    value
+      ? Result.succeed(value)
+      : Result.fail(
+          new SettingMissingError({
+            operation: "requireSetting",
+            reason: "MissingOrEmpty",
+            name,
+            file: SETTINGS_FILE,
+            message: `${name} is missing from ${SETTINGS_FILE}. Run huia setup.`,
+          }),
+        ),
+  );
 }
 
-/** Reads and validates `HUIA_SITE` from `SETTINGS_FILE` as `"caddy"` or `"cloudflared"`. */
-export function siteMode(): SiteMode {
-  const mode = requireSetting("HUIA_SITE");
-
-  if (mode !== "caddy" && mode !== "cloudflared") throw new Error(`Unknown HUIA_SITE ${mode}`);
-
-  return mode;
+/**
+ * Reads and validates `HUIA_SITE` from `SETTINGS_FILE` as `"caddy"` or `"cloudflared"`.
+ *
+ * @returns The site mode, `SettingInvalidError` when `HUIA_SITE` is neither mode, `SettingMissingError` when it is unset, or `FileAccessError` when the settings file cannot be read.
+ */
+export function siteMode(): Result.Result<
+  SiteMode,
+  FileAccessError | SettingMissingError | SettingInvalidError
+> {
+  return Result.flatMap(requireSetting("HUIA_SITE"), (mode) =>
+    mode === "caddy" || mode === "cloudflared"
+      ? Result.succeed(mode)
+      : Result.fail(
+          new SettingInvalidError({
+            operation: "siteMode",
+            reason: "UnknownValue",
+            name: "HUIA_SITE",
+            value: mode,
+            message: `Unknown HUIA_SITE ${mode}. Run huia setup site to choose caddy or cloudflared.`,
+          }),
+        ),
+  );
 }
 
-/** Merges `changes` into a managed service's `.env` file under `serviceDir(service)`. */
-export function updateServiceEnv(service: Service, changes: EnvChanges): void {
-  updateDotenv(path.join(serviceDir(service), ".env"), changes);
+/**
+ * Merges `changes` into a managed service's `.env` file under `serviceDir(service)`.
+ *
+ * @returns Nothing on success, `FileAccessError` when the service `.env` cannot be read or written, or `DotenvValueError` when a value cannot be saved.
+ */
+export function updateServiceEnv(
+  service: Service,
+  changes: EnvChanges,
+): Result.Result<void, FileAccessError | DotenvValueError> {
+  return updateDotenv(path.join(serviceDir(service), ".env"), changes);
 }

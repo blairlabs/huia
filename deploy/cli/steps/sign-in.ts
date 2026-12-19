@@ -1,5 +1,7 @@
 /// <reference types="node" />
+import { Result } from "effect";
 import { setConvexEnv } from "../convex.ts";
+import type { DeployCliError } from "../errors.ts";
 import { ask, askRequired, askSecret, confirm } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
@@ -29,9 +31,15 @@ async function checkDiscovery(issuer: string): Promise<boolean> {
   return ok;
 }
 
-/** Optionally configures an HTTPS OIDC identity provider for Admin and Access sign-in via Convex environment variables. */
-export async function signInStep(): Promise<void> {
+/**
+ * Optionally configures an HTTPS OIDC identity provider for Admin and Access sign-in via Convex environment variables.
+ *
+ * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ */
+export async function signInStep(): Promise<Result.Result<void, DeployCliError>> {
   const appUrl = requireSetting("HUIA_APP_URL");
+
+  if (Result.isFailure(appUrl)) return Result.fail(appUrl.failure);
 
   console.log(`
 Admins can also sign in through your organisation's identity provider, such as Authentik,
@@ -39,12 +47,12 @@ Keycloak or Google Workspace, over OpenID Connect. Skip this to use passwords on
 You can add it later with: huia setup sign-in
 `);
 
-  if (!(await confirm("Connect an identity provider now?", false))) return;
+  if (!(await confirm("Connect an identity provider now?", false))) return Result.void;
 
   console.log(`
 In your provider, create an OAuth2/OpenID application for Huia:
 
-  Redirect URI   ${appUrl}/api/auth/callback/oidc
+  Redirect URI   ${appUrl.success}/api/auth/callback/oidc
   Scopes         openid, profile, email
   Client type    Confidential (recommended) or public
 
@@ -70,12 +78,18 @@ signs in waits on a holding screen until an Admin grants access.
   const name = await ask('Name on the sign-in button, as in "Continue with <name>"', "SSO");
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
 
-  await setConvexEnv(deployKey, {
+  if (Result.isFailure(deployKey)) return Result.fail(deployKey.failure);
+
+  const saved = await setConvexEnv(deployKey.success, {
     OIDC_ISSUER: issuer,
     OIDC_CLIENT_ID: clientId,
     OIDC_CLIENT_SECRET: clientSecret,
     OIDC_NAME: name,
   });
 
+  if (Result.isFailure(saved)) return Result.fail(saved.failure);
+
   console.log(`The sign-in page now shows "Continue with ${name}".`);
+
+  return Result.void;
 }

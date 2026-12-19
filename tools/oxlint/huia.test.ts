@@ -910,14 +910,15 @@ function parseDiagnostics(output: string): Diagnostic[] {
   return parsed.diagnostics.filter(isDiagnostic);
 }
 
-let workDir: string;
-let diagnostics: Diagnostic[];
-let lintOutput: string;
+type RuleSetting = "error" | ["error", { ignoredProperties: string[] }];
 
-beforeAll(() => {
-  workDir = mkdtempSync(path.join(tmpdir(), "huia-oxlint-"));
-
-  for (const [file, { source }] of Object.entries(FIXTURES)) {
+function lintFixtures(
+  workDir: string,
+  sources: Record<string, string>,
+  jsPlugins: string[],
+  rules: Record<string, RuleSetting>,
+): string {
+  for (const [file, source] of Object.entries(sources)) {
     mkdirSync(path.dirname(path.join(workDir, file)), { recursive: true });
     writeFileSync(path.join(workDir, file), source.replaceAll(/ *\/\/ bad$/gmu, ""));
   }
@@ -928,24 +929,44 @@ beforeAll(() => {
       plugins: [],
       categories: { correctness: "off" },
       env: { browser: true, es2024: true, node: true },
-      jsPlugins: [pluginPath],
-      rules: Object.fromEntries(RULES.map((rule) => [`huia/${rule}`, "error"])),
+      jsPlugins,
+      rules,
     }),
   );
 
-  let output: string;
-
   try {
-    output = execFileSync(oxlintBin, ["--config=.oxlintrc.json", "--format=json", "."], {
+    return execFileSync(oxlintBin, ["--config=.oxlintrc.json", "--format=json", "."], {
       cwd: workDir,
       encoding: "utf8",
     });
   } catch (error) {
-    output = stdoutOf(error);
+    return stdoutOf(error);
   }
+}
 
-  lintOutput = output;
-  diagnostics = parseDiagnostics(output);
+function markedLinesOf(source: string): number[] {
+  return source.split("\n").flatMap((line, index) => (line.endsWith("// bad") ? [index + 1] : []));
+}
+
+function reportedLinesIn(found: Diagnostic[], file: string, code: string): number[] {
+  return found
+    .flatMap((d) => (d.filename === file && d.code === code ? [d.labels[0].span.line] : []))
+    .toSorted((a, b) => a - b);
+}
+
+let workDir: string;
+let diagnostics: Diagnostic[];
+let lintOutput: string;
+
+beforeAll(() => {
+  workDir = mkdtempSync(path.join(tmpdir(), "huia-oxlint-"));
+  lintOutput = lintFixtures(
+    workDir,
+    Object.fromEntries(Object.entries(FIXTURES).map(([file, { source }]) => [file, source])),
+    [pluginPath],
+    Object.fromEntries(RULES.map((rule) => [`huia/${rule}`, "error"])),
+  );
+  diagnostics = parseDiagnostics(lintOutput);
 });
 
 afterAll(() => {
@@ -953,16 +974,11 @@ afterAll(() => {
 });
 
 function reportedLines(file: string, rule: string): number[] {
-  return diagnostics
-    .filter((d) => d.filename === file && d.code === `huia(${rule})`)
-    .map((d) => d.labels[0].span.line)
-    .toSorted((a, b) => a - b);
+  return reportedLinesIn(diagnostics, file, `huia(${rule})`);
 }
 
 function markedLines(file: string): number[] {
-  return FIXTURES[file].source
-    .split("\n")
-    .flatMap((line, index) => (line.endsWith("// bad") ? [index + 1] : []));
+  return markedLinesOf(FIXTURES[file].source);
 }
 
 describe("huia oxlint rules", () => {
@@ -1056,5 +1072,108 @@ describe("huia oxlint rules", () => {
     );
 
     expect(unexpected).toEqual([]);
+  });
+});
+
+const effectPluginPath = path.join(repoRoot, "tools/oxlint/anti-slop/effect/index.ts");
+
+const EFFECT_FIXTURES: Record<string, { rule: string; source: string }> = {
+  "src/effect/tagged-construction.ts": {
+    rule: "no-manual-tagged-construction",
+    source: `
+import { Match } from "effect";
+const literal = { _tag: "Failure" }; // bad
+const matcher = Match.type<Value>().pipe(
+  Match.when({ _tag: "A" }, () => 1),
+  Match.whenOr({ _tag: "B" }, { _tag: "C" }, () => 2),
+  Match.whenAnd({ _tag: "D" }, { value: 1 }, () => 3),
+  Match.when({ error: { _tag: "E" } }, () => 4),
+  Match.not({ _tag: "F" }, () => 5),
+  Match.when({ _tag: "H" }, () => ({ _tag: "I" })), // bad
+  Match.orElse(() => ({ _tag: "G" })), // bad
+);
+`,
+  },
+  "src/effect/tag-comparison.ts": {
+    rule: "no-manual-tag-comparison",
+    source: `
+const direct = value._tag === "A"; // bad
+const optional = value?._tag === "A"; // bad
+const optionalNested = value?.failure?._tag !== "B"; // bad
+const optionalBracket = value?.["_tag"] === "C"; // bad
+const other = value?.kind === "A";
+switch (value?._tag) { // bad
+  default:
+}
+`,
+  },
+  "src/effect/effect-error-tag.ts": {
+    rule: "no-manual-effect-error-tag",
+    source: `
+import { Effect } from "effect";
+const handled = Effect.catch(program, (error) =>
+  error?._tag === "NotFound" ? Effect.succeed(1) : Effect.fail(error), // bad
+);
+`,
+  },
+  "src/effect/service-imports.ts": {
+    rule: "no-service-constructor-imports",
+    source: `
+import { makeMailer } from "@/features/mail/mailer"; // bad
+import type { makeStore } from "@/features/store";
+import { type makeQueue } from "./queue";
+import { type Thing, makeClock } from "./clock"; // bad
+`,
+  },
+  "src/effect/effect-match.ts": {
+    rule: "prefer-effect-match",
+    source: `
+const label = status === "a" ? 1 : status === "b" ? 2 : 3; // bad
+const nested = value.status === "a" ? 1 : value.status === "b" ? 2 : 3; // bad
+const kindLabel = result.kind === "ok" ? 1 : result.kind === "notFound" ? 2 : 3;
+const optionalKind = result?.kind === "ok" ? 1 : result?.kind === "notFound" ? 2 : 3;
+`,
+  },
+};
+
+const EFFECT_RULES = [...new Set(Object.values(EFFECT_FIXTURES).map(({ rule }) => rule))];
+
+let effectWorkDir: string;
+let effectDiagnostics: Diagnostic[];
+let effectLintOutput: string;
+
+function effectReportedLines(file: string, rule: string): number[] {
+  return reportedLinesIn(effectDiagnostics, file, `anti-slop-effect(${rule})`);
+}
+
+describe("anti-slop-effect oxlint rules", () => {
+  beforeAll(() => {
+    effectWorkDir = mkdtempSync(path.join(tmpdir(), "huia-anti-slop-effect-"));
+    effectLintOutput = lintFixtures(
+      effectWorkDir,
+      Object.fromEntries(
+        Object.entries(EFFECT_FIXTURES).map(([file, { source }]) => [file, source]),
+      ),
+      [effectPluginPath],
+      {
+        ...Object.fromEntries(EFFECT_RULES.map((rule) => [`anti-slop-effect/${rule}`, "error"])),
+        "anti-slop-effect/prefer-effect-match": ["error", { ignoredProperties: ["kind"] }],
+      },
+    );
+    effectDiagnostics = parseDiagnostics(effectLintOutput);
+  });
+
+  afterAll(() => {
+    rmSync(effectWorkDir, { recursive: true, force: true });
+  });
+
+  for (const [file, { rule, source }] of Object.entries(EFFECT_FIXTURES)) {
+    it(`${rule} reports exactly the marked lines of ${file}`, () => {
+      expect(effectReportedLines(file, rule)).toEqual(markedLinesOf(source));
+    });
+  }
+
+  it("runs every rule on every fixture without crashing", () => {
+    expect(effectLintOutput).not.toContain("Error running JS plugin");
   });
 });

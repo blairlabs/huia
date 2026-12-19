@@ -113,7 +113,10 @@ function rejectedImage(
       operation,
       reason,
       storageId,
-      message: `The uploaded image ${storageId} was rejected (${reason}). Upload a WebP, PNG or JPEG image and try again.`,
+      message:
+        reason === "FileNotFound"
+          ? `The uploaded image ${storageId} was rejected (FileNotFound): it is no longer in storage. Upload the image again.`
+          : `The uploaded image ${storageId} was rejected (${reason}). Upload a WebP, PNG or JPEG image and try again.`,
     }),
   );
 }

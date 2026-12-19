@@ -695,3 +695,21 @@ test("rejected image uploads come back as typed failures and are left for the sw
   });
   expect(outcome.kept).toEqual([true, true, true]);
 });
+
+test("a missing image upload tells the operator to upload the file again, not to change its type", async () => {
+  const t = convexTest(schema, modules);
+
+  const diagnostic = await t.run(async (ctx) => {
+    const gone = await ctx.storage.store(new Blob([PNG_BYTES], { type: "image/png" }));
+
+    await ctx.storage.delete(gone);
+
+    const missing = await validateImageStorage(ctx, gone, 1024);
+
+    return Result.isFailure(missing) ? { gone, message: missing.failure.message } : null;
+  });
+
+  expect(diagnostic?.message).toBe(
+    `The uploaded image ${diagnostic?.gone} was rejected (FileNotFound): it is no longer in storage. Upload the image again.`,
+  );
+});

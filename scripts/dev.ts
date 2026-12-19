@@ -9,9 +9,19 @@ import {
   ensureLocalDeployment,
   readConvexTarget,
   syncConvexEnv,
+  type ConvexCommandError,
+  type ConvexLocalConfigError,
+  type ConvexTarget,
 } from "./lib/convex.ts";
-import { appService, emulatorServices, mergeEnv } from "./lib/devServices.ts";
-import { allocatePorts, type Ports } from "./lib/ports.ts";
+import { appService, emulatorServices, mergeEnv, type DevService } from "./lib/devServices.ts";
+import type { LocalAuthSeedError } from "./lib/localAuth.ts";
+import {
+  allocatePorts,
+  type PortProbeError,
+  type PortRangeExhaustedError,
+  type PortStateError,
+  type Ports,
+} from "./lib/ports.ts";
 import { ProcessGroup } from "./lib/processes.ts";
 
 const READY_TIMEOUT_MS = 120_000;
@@ -32,30 +42,63 @@ async function waitUntilReady(url: string): Promise<boolean> {
   return false;
 }
 
-async function main() {
-  const target = readConvexTarget();
+type DevSetup = { ports: Ports; viteEnv: Record<string, string>; changed: string[] };
+
+type DevSetupError =
+  | ConvexLocalConfigError
+  | ConvexCommandError
+  | PortProbeError
+  | PortRangeExhaustedError
+  | PortStateError
+  | LocalAuthSeedError;
+
+/**
+ * Create the local backend when needed, allocate ports, sync Convex env and run each service's `prepare` step.
+ *
+ * @returns The allocated ports, the Vite env and the changed Convex env names, or the first setup failure.
+ */
+async function prepareDev(
+  target: ConvexTarget,
+  services: readonly DevService[],
+): Promise<Result.Result<DevSetup, DevSetupError>> {
   const isLocal = target.kind === "local";
-  const services = isLocal ? [appService, ...emulatorServices] : [appService];
+  const ensured = await ensureLocalDeployment(target);
 
-  Result.getOrThrow(await ensureLocalDeployment(target));
-  const ports: Ports = Result.getOrThrow(await allocatePorts(services));
+  if (Result.isFailure(ensured)) return Result.fail(ensured.failure);
+  const ports = await allocatePorts(services);
 
-  const viteEnv = isLocal ? mergeEnv(services, (s) => s.viteEnv?.(ports)) : {};
+  if (Result.isFailure(ports)) return Result.fail(ports.failure);
+  let changed: string[] = [];
 
-  const changed = isLocal
-    ? Result.getOrThrow(
-        await syncConvexEnv(
-          target,
-          mergeEnv(services, (s) => s.convexEnv?.(ports)),
-        ),
-      )
-    : [];
+  if (isLocal) {
+    const synced = await syncConvexEnv(
+      target,
+      mergeEnv(services, (s) => s.convexEnv?.(ports.success)),
+    );
+
+    if (Result.isFailure(synced)) return Result.fail(synced.failure);
+    changed = synced.success;
+  }
 
   for (const service of services) {
     const prepared = await service.prepare?.(target);
 
-    if (prepared !== undefined) Result.getOrThrow(prepared);
+    if (prepared !== undefined && Result.isFailure(prepared)) return Result.fail(prepared.failure);
   }
+
+  const viteEnv = isLocal ? mergeEnv(services, (s) => s.viteEnv?.(ports.success)) : {};
+
+  return Result.succeed({ ports: ports.success, viteEnv, changed });
+}
+
+async function main() {
+  const target = readConvexTarget();
+  const isLocal = target.kind === "local";
+  const services = isLocal ? [appService, ...emulatorServices] : [appService];
+  const setup = await prepareDev(target, services);
+
+  if (Result.isFailure(setup)) return exitOnError(setup.failure);
+  const { ports, viteEnv, changed } = setup.success;
 
   const group = new ProcessGroup();
   group.log("dev", isLocal ? "local Convex backend" : `Convex deployment ${target.deployment}`);

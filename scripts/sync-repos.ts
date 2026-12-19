@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:f
 import path from "node:path";
 import { Data, Match, Result } from "effect";
 import { z } from "zod";
+import { parseJson } from "../shared/json.ts";
 import { runCommand } from "./lib/runCommand.ts";
 
 // Adapted from T3 Code (MIT): https://github.com/pingdotgg/t3code/blob/main/scripts/sync-reference-repos.ts
@@ -74,20 +75,20 @@ function resolveEffectRef(): Result.Result<string, SyncRepoInputError> {
     );
   }
 
-  let parsed: ReturnType<typeof packageVersionSchema.safeParse>;
+  const json = parseJson(raw);
 
-  try {
-    parsed = packageVersionSchema.safeParse(JSON.parse(raw));
-  } catch (cause) {
+  if (Result.isFailure(json)) {
     return Result.fail(
       new SyncRepoInputError({
         operation: "resolveRef",
         reason: "InvalidJson",
         detail: sourcePath,
-        cause,
+        cause: json.failure,
       }),
     );
   }
+
+  const parsed = packageVersionSchema.safeParse(json.success);
 
   if (!parsed.success) {
     return Result.fail(

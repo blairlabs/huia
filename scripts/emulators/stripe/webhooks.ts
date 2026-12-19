@@ -17,7 +17,15 @@ function sign(payload: string, secret: string): string {
 }
 
 async function deliver(path: string, type: string, payload: string, secret: string) {
-  const siteUrl = Result.getOrThrow(readLocalConvexSiteUrl());
+  const site = readLocalConvexSiteUrl();
+
+  if (Result.isFailure(site)) {
+    console.error(`webhook ${type} not delivered: ${site.failure.message}`);
+
+    return;
+  }
+
+  const siteUrl = site.success;
 
   if (!siteUrl) {
     console.error(`webhook ${type} not delivered: no local Convex backend found`);

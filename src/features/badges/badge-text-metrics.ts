@@ -1,5 +1,6 @@
 import type { Font } from "fontkit";
 import { Data, Result } from "effect";
+import { allResultsFailFast } from "@/lib/all-results-fail-fast";
 import { splitGraphemes } from "@/lib/format";
 import {
   BADGE_ARABIC_FONT,
@@ -193,8 +194,8 @@ export function createBadgeFontLoader(
   ): Promise<Result.Result<Font[], BadgeFontError>> {
     const weight = resolveBadgeFontWeight(request.fontFamily, request.fontWeight);
 
-    const latin = Result.all(
-      await Promise.all(latinFontSources(request.fontFamily, weight).map(loadFont)),
+    const latin = await allResultsFailFast(
+      latinFontSources(request.fontFamily, weight).map(loadFont),
     );
 
     if (Result.isFailure(latin)) return Result.fail(latin.failure);
@@ -234,14 +235,12 @@ export function createBadgeFontLoader(
       else merged.set(key, { ...request, texts: [...request.texts] });
     }
 
-    const loaded = Result.all(
-      await Promise.all(
-        [...merged].map(async ([key, request]) => {
-          const stack = await loadStack(request);
+    const loaded = await allResultsFailFast(
+      [...merged].map(async ([key, request]) => {
+        const stack = await loadStack(request);
 
-          return Result.map(stack, (loadedFonts) => [key, loadedFonts] as const);
-        }),
-      ),
+        return Result.map(stack, (loadedFonts) => [key, loadedFonts] as const);
+      }),
     );
 
     if (Result.isFailure(loaded)) return Result.fail(loaded.failure);

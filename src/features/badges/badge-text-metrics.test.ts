@@ -167,3 +167,30 @@ test("unexpected defects from a font byte loader reject instead of becoming type
 
   await expect(loadMeasurer(requests())).rejects.toBe(defect);
 });
+
+test("a typed font failure settles the loader without waiting for sibling font loads", async () => {
+  const failure = new BadgeFontError({
+    operation: "fetchFontBytes",
+    reason: "HttpStatus",
+    src: SRC,
+  });
+
+  let call = 0;
+
+  const loadMeasurer = createBadgeFontLoader(() => {
+    call += 1;
+
+    return call === 1 ? Promise.resolve(Result.fail(failure)) : new Promise(() => {});
+  });
+
+  const pending = Symbol("pending");
+
+  const settled = await Promise.race([
+    loadMeasurer(requests()),
+    new Promise<typeof pending>((resolve) => {
+      setTimeout(() => resolve(pending), 50);
+    }),
+  ]);
+
+  expect(settled).toStrictEqual(Result.fail(failure));
+});

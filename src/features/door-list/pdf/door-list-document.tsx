@@ -1,6 +1,7 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { Id } from "@/convex/_generated/dataModel";
 import { badgeFontFamiliesPdf } from "@/features/badges/badge-font-css";
+import { registerBadgeFonts } from "@/features/badges/pdf/badge-fonts";
 import { TICKET_RESTRICTION_LABELS } from "@/features/tickets/ticket-restriction-labels";
 import { mmToPt } from "@/shared/badge-geometry";
 import {
@@ -14,6 +15,8 @@ import {
 } from "@/shared/door-list";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import type { ParticipantFieldOption } from "@/shared/participant-fields";
+
+registerBadgeFonts();
 
 /** Check-in session shown as a checkbox column on the door list. */
 export type DoorListPdfSession = {

@@ -1,4 +1,5 @@
 import type { Doc } from "@/convex/_generated/dataModel";
+import { casesHandled } from "@/shared/defects";
 
 /** Stored health fields for one Notification, with absent values left unset. */
 export type NotificationDeliverySource = Pick<
@@ -60,6 +61,8 @@ export function transitionNotificationDelivery(
         attemptedAt: event.at,
         deliveredAt: deliveredAtOrNull(health),
       };
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -82,6 +85,8 @@ export function notificationDeliveryFields(
         lastSuccessAt: health.deliveredAt ?? undefined,
         lastError: health.error,
       };
+    default:
+      return casesHandled(health);
   }
 }
 

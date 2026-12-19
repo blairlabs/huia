@@ -4,6 +4,7 @@ import { isEmailVerified } from "@/shared/notification-verification";
 import { parseDiscordWebhookUrl } from "@/shared/notification-discord";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
 import { parsePushoverAppToken, parsePushoverUserKey } from "@/shared/notification-pushover";
+import { casesHandled } from "@/shared/defects";
 
 /** Re-parse and validate a stored Notification's channel connection details, returning null if any field is invalid. */
 export function connectionFromNotification(
@@ -28,6 +29,9 @@ export function connectionFromNotification(
 
       return address ? { channel: "email", address } : null;
     }
+
+    default:
+      return casesHandled(notification.connection);
   }
 }
 
@@ -45,5 +49,7 @@ export function notificationFingerprint(connection: NotificationConnection): str
       return `pushover:${connection.appToken}:${connection.userKey}`;
     case "email":
       return `email:${connection.address}`;
+    default:
+      return casesHandled(connection);
   }
 }

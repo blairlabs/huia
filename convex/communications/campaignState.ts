@@ -1,5 +1,6 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
+import { casesHandled } from "@/shared/defects";
 
 /** Persisted status values of an email Campaign record. */
 export type CampaignStatus = Doc<"emailCampaigns">["status"];
@@ -56,6 +57,8 @@ export function deriveCampaignState(campaign: CampaignStateSource): CampaignStat
       return { kind: "sent" };
     case "canceled":
       return { kind: "canceled" };
+    default:
+      return casesHandled(campaign.status);
   }
 }
 
@@ -115,5 +118,7 @@ export function transitionCampaign(
       return isDispatching(current)
         ? applied({ kind: "sent" }, { status: "sent", sentAt: event.now, updatedAt: event.now }, [])
         : ignored(current);
+    default:
+      return casesHandled(event);
   }
 }

@@ -109,6 +109,8 @@ export async function sendNotification(
         }),
         target.notificationId,
       );
+    default:
+      return casesHandled(target.connection);
   }
 }
 

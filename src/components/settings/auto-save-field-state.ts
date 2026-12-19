@@ -1,5 +1,6 @@
 import type { SaveResult } from "@/components/settings/auto-save-state";
 import { appliedWithEffects, type AppliedTransition } from "@/shared/state-machine";
+import { casesHandled } from "@/shared/defects";
 
 /** Equality and optional validation rules governing a field's auto-save state machine. */
 export type FieldSaveRules<T> = {
@@ -77,6 +78,8 @@ export function transitionCommitOnBlur<T>(
         error: undefined,
         editing: false,
       });
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -161,5 +164,7 @@ export function transitionDebouncedSave<T>(
       return appliedWithEffects(
         event.version === state.version && event.result.ok ? { ...state, dirty: false } : state,
       );
+    default:
+      return casesHandled(event);
   }
 }

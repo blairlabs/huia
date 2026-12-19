@@ -1,4 +1,5 @@
 import { useCallback, useReducer, useRef } from "react";
+import { casesHandled } from "@/shared/defects";
 
 /** Base constraint for discriminated task values tracked by `useExclusiveTask`. */
 export type ExclusiveTask = { kind: string };
@@ -28,6 +29,8 @@ export function exclusiveTaskReducer<TTask extends ExclusiveTask>(
       return state.kind === "idle" ? event.task : state;
     case "task-settled":
       return { kind: "idle" };
+    default:
+      return casesHandled(event);
   }
 }
 

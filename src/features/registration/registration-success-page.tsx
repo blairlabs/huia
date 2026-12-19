@@ -31,6 +31,7 @@ import {
 import { publicEventQuery, type PublicEvent } from "@/features/public-event/use-public-event";
 import { AddToCalendarMenu } from "@/components/add-to-calendar-menu";
 import { ticketCalendarUid } from "@/shared/event-ics";
+import { casesHandled } from "@/shared/defects";
 
 function StatusHeading({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -124,6 +125,8 @@ function PaymentStatusContent({
           </StatusHeading>
         </>
       );
+    default:
+      return casesHandled(outcome);
   }
 }
 

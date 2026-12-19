@@ -47,6 +47,7 @@ import {
   sortOrderSchema,
   waitlistSortSchema,
 } from "@/shared/table-page";
+import { casesHandled } from "@/shared/defects";
 
 const FETCH_TYPES = [
   { type: "organization", permission: "org:read" },
@@ -165,6 +166,9 @@ function buildFetchTool(caller: McpCallerContext): AnyMcpToolDefinition {
             ? mcpToolSuccess({ type, item: campaign })
             : mcpToolError("Campaign not found");
         }
+
+        default:
+          return casesHandled(type);
       }
     },
   });

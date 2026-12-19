@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import { getUserErrorMessage } from "@/lib/errors";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { toast } from "@/lib/toast";
+import { casesHandled } from "@/shared/defects";
 
 /** Expected user-facing failure returned by an auto-save callback; auto-save reports its optional `cause` when that cause is unexpected. */
 export type SaveFailure = { ok: false; message: string; cause?: unknown };
@@ -65,6 +66,8 @@ export function saveReducer(state: SaveState, event: SaveEvent): SaveState {
       }
 
       return { kind: "failed" };
+    default:
+      return casesHandled(event);
   }
 }
 

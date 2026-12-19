@@ -6,6 +6,7 @@ import {
   type CheckoutAttemptEvent,
   type CheckoutAttempts,
 } from "@/features/registration/checkout-attempt-machine";
+import { casesHandled } from "@/shared/defects";
 
 function storageKey(event: string): string {
   return `huia:checkout-attempt:${event}`;
@@ -37,11 +38,21 @@ export function subscribeCheckoutAttempt(listener: () => void): () => void {
 }
 
 function applyEffect(effect: CheckoutAttemptEffect): void {
+  switch (effect.type) {
+    case "store":
+      return writeTabStorage((storage) => storage.setItem(storageKey(effect.event), effect.key));
+    case "drop":
+      return writeTabStorage((storage) => storage.removeItem(storageKey(effect.event)));
+    default:
+      return casesHandled(effect);
+  }
+}
+
+function writeTabStorage(write: (storage: Storage) => void): void {
   try {
     const storage = tabStorage();
 
-    if (effect.type === "store") storage?.setItem(storageKey(effect.event), effect.key);
-    else storage?.removeItem(storageKey(effect.event));
+    if (storage) write(storage);
     // oxlint-disable-next-line eslint/no-empty -- sessionStorage writes can throw when blocked or full, and the in-memory attempt state stays authoritative
   } catch {}
 }

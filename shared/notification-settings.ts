@@ -10,6 +10,7 @@ import {
   notificationEventTypeSchema,
 } from "@/shared/notification-events";
 import { parsePushoverAppToken, parsePushoverUserKey } from "@/shared/notification-pushover";
+import { casesHandled } from "@/shared/defects";
 
 /** Validate the delivery service selected for a single Notification. */
 export const notificationChannelSchema = z.enum(["discord", "pushover", "email"]);
@@ -71,6 +72,9 @@ export function validateNotificationConnection(
 
       return { ok: true, connection: { channel: "email", address } };
     }
+
+    default:
+      return casesHandled(input.channel);
   }
 }
 

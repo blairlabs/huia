@@ -685,5 +685,7 @@ function RegistrationStepPanel({
           confirmationText={waitlistConfirmationText}
         />
       );
+    default:
+      return casesHandled(step);
   }
 }

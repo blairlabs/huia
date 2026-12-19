@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 
 import type { api } from "@/convex/_generated/api";
+import { casesHandled } from "@/shared/defects";
 
 /** Checkout status returned by the server's payment-status query. */
 export type CheckoutStatus = FunctionReturnType<typeof api.checkouts.lifecycle.statusBySession>;
@@ -67,6 +68,8 @@ export function reducePaymentResult(
       return timeout(result);
     case "status-received":
       return receiveStatus(result, event.status);
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -109,5 +112,7 @@ function outcomeForCheckoutStatus(status: CheckoutStatus): PaymentOutcome {
       return { kind: "refunded" };
     case "refund-failed":
       return { kind: "refund-failed" };
+    default:
+      return casesHandled(status);
   }
 }

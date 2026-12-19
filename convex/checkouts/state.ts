@@ -1,7 +1,7 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
-import { shouldNeverHappen } from "@/shared/defects";
+import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 
 /** Persisted lifecycle status discriminant of a Checkout document. */
 export type CheckoutStateKind = Doc<"checkoutSessions">["status"];
@@ -161,6 +161,8 @@ export function deriveCheckoutState(checkout: Doc<"checkoutSessions">, now: numb
       return { ...base, kind: "expired", discountCodeId: checkout.discount?.codeId ?? null };
     case "refunded":
       return refundedState(checkout);
+    default:
+      return casesHandled(checkout.detail);
   }
 }
 
@@ -373,6 +375,8 @@ function transitionPending(state: PendingCheckoutState, event: CheckoutEvent): C
       return ignored(state);
     case "ticket-handoff-closed":
       return refused(state, event);
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -407,6 +411,8 @@ function transitionCompleted(
     case "checkout-completed":
     case "checkout-refunded":
       return refused(state, event);
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -426,6 +432,8 @@ function transitionExpired(state: ExpiredCheckoutState, event: CheckoutEvent): C
       return ignored(state);
     case "ticket-handoff-closed":
       return refused(state, event);
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -466,6 +474,8 @@ function transitionRefunded(
     case "checkout-refunded":
     case "ticket-handoff-closed":
       return refused(state, event);
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -483,5 +493,7 @@ export function transitionCheckout(state: CheckoutState, event: CheckoutEvent): 
       return transitionExpired(state, event);
     case "refunded":
       return transitionRefunded(state, event);
+    default:
+      return casesHandled(state);
   }
 }

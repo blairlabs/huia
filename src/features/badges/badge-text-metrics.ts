@@ -1,4 +1,5 @@
 import type { Font } from "fontkit";
+import { Data, Result } from "effect";
 import { splitGraphemes } from "@/lib/format";
 import {
   BADGE_ARABIC_FONT,
@@ -36,8 +37,22 @@ export type BadgeTextRequest = Pick<BadgeTextStyle, "fontFamily" | "fontWeight">
   texts: string[];
 };
 
-/** Load the raw font bytes for a font source URL. */
-export type FontBytesLoader = (src: string) => Promise<Uint8Array>;
+/** Expected failure while fetching or parsing a badge font. */
+export class BadgeFontError extends Data.TaggedError("BadgeFontError")<{
+  readonly operation: "fetchFontBytes" | "loadFont";
+  readonly reason: "Network" | "HttpStatus" | "FontUnavailable";
+  readonly src: string;
+  readonly cause?: unknown;
+}> {}
+
+function failFont<A>(
+  operation: BadgeFontError["operation"],
+  reason: BadgeFontError["reason"],
+  src: string,
+  cause?: unknown,
+): Result.Result<A, BadgeFontError> {
+  return Result.fail(new BadgeFontError({ operation, reason, src, cause }));
+}
 
 const DEFAULT_BADGE_FONT = BADGE_FONTS[0];
 
@@ -122,55 +137,93 @@ function printableText(stack: Font[], text: string): string {
   return drawable.join("").replaceAll(/\s+/gu, " ").trim();
 }
 
-const fetchFontBytes: FontBytesLoader = async (src) => {
-  const response = await fetch(src);
+const fetchFontBytes = async (src: string) => {
+  try {
+    const response = await fetch(src);
 
-  if (!response.ok) throw new Error(`Could not load badge font ${src}: ${response.status}`);
+    if (!response.ok) return failFont<Uint8Array>("fetchFontBytes", "HttpStatus", src);
 
-  return new Uint8Array(await response.arrayBuffer());
+    return Result.succeed(new Uint8Array(await response.arrayBuffer()));
+  } catch (cause) {
+    return failFont<Uint8Array>("fetchFontBytes", "Network", src, cause);
+  }
 };
 
 /**
- * Create a badge text measurer loader that caches fonts by URL and adds CJK or
+ * Creates a badge text measurer loader that caches fonts by URL and adds CJK or
  * Arabic font sources only when the requested texts need their glyphs.
+ * @returns A loader resolving to the measurer, or failing with `BadgeFontError` when a font cannot be fetched or parsed.
  */
-export function createBadgeFontLoader(loadBytes: FontBytesLoader = fetchFontBytes) {
-  const fonts = new Map<string, Promise<Font>>();
+export function createBadgeFontLoader(
+  loadBytes: (src: string) => Promise<Result.Result<Uint8Array, BadgeFontError>> = fetchFontBytes,
+  loadFontkit: () => Promise<{ create: (buffer: Uint8Array) => Font }> = () => import("fontkit"),
+) {
+  const fonts = new Map<string, Promise<Result.Result<Font, BadgeFontError>>>();
 
-  function loadFont(src: string): Promise<Font> {
+  function loadFont(src: string): Promise<Result.Result<Font, BadgeFontError>> {
     const cached = fonts.get(src);
 
     if (cached) return cached;
 
-    const promise = Promise.all([import("fontkit"), loadBytes(src)]).then(([fontkit, bytes]) =>
-      fontkit.create(bytes),
-    );
+    const promise = (async (): Promise<Result.Result<Font, BadgeFontError>> => {
+      const bytes = await loadBytes(src);
 
-    promise.catch(() => fonts.delete(src));
+      if (Result.isFailure(bytes)) return Result.fail(bytes.failure);
+
+      try {
+        const fontkit = await loadFontkit();
+
+        return Result.succeed(fontkit.create(bytes.success));
+      } catch (cause) {
+        return failFont<Font>("loadFont", "FontUnavailable", src, cause);
+      }
+    })();
+
+    void promise.then(
+      (result) => (Result.isFailure(result) ? fonts.delete(src) : undefined),
+      () => fonts.delete(src),
+    );
     fonts.set(src, promise);
 
     return promise;
   }
 
-  async function loadStack(request: BadgeTextRequest): Promise<Font[]> {
+  async function loadStack(
+    request: BadgeTextRequest,
+  ): Promise<Result.Result<Font[], BadgeFontError>> {
     const weight = resolveBadgeFontWeight(request.fontFamily, request.fontWeight);
-    const stack = await Promise.all(latinFontSources(request.fontFamily, weight).map(loadFont));
+
+    const latin = Result.all(
+      await Promise.all(latinFontSources(request.fontFamily, weight).map(loadFont)),
+    );
+
+    if (Result.isFailure(latin)) return Result.fail(latin.failure);
+
+    const stack = [...latin.success];
 
     for (const src of cjkFontSources(weight)) {
       if (!hasUncoveredText(stack, request.texts, CJK_TEXT)) break;
-      stack.push(await loadFont(src));
+      const loaded = await loadFont(src);
+
+      if (Result.isFailure(loaded)) return Result.fail(loaded.failure);
+      stack.push(loaded.success);
     }
 
     const arabicSrc = BADGE_ARABIC_FONT.weights[weight];
 
     if (arabicSrc && hasUncoveredText(stack, request.texts, ARABIC_TEXT)) {
-      stack.push(await loadFont(arabicSrc));
+      const loaded = await loadFont(arabicSrc);
+
+      if (Result.isFailure(loaded)) return Result.fail(loaded.failure);
+      stack.push(loaded.success);
     }
 
-    return stack;
+    return Result.succeed(stack);
   }
 
-  return async function loadMeasurer(requests: BadgeTextRequest[]): Promise<BadgeTextMeasurer> {
+  return async function loadMeasurer(
+    requests: BadgeTextRequest[],
+  ): Promise<Result.Result<BadgeTextMeasurer, BadgeFontError>> {
     const merged = new Map<string, BadgeTextRequest>();
 
     for (const request of requests) {
@@ -181,11 +234,18 @@ export function createBadgeFontLoader(loadBytes: FontBytesLoader = fetchFontByte
       else merged.set(key, { ...request, texts: [...request.texts] });
     }
 
-    const stacks = new Map(
+    const loaded = Result.all(
       await Promise.all(
-        [...merged].map(async ([key, request]) => [key, await loadStack(request)] as const),
+        [...merged].map(async ([key, request]) => {
+          const stack = await loadStack(request);
+
+          return Result.map(stack, (loadedFonts) => [key, loadedFonts] as const);
+        }),
       ),
     );
+
+    if (Result.isFailure(loaded)) return Result.fail(loaded.failure);
+    const stacks = new Map(loaded.success);
 
     function stackFor(style: BadgeTextStyle): Font[] {
       const stack = stacks.get(stackKey(style.fontFamily, style.fontWeight));
@@ -197,10 +257,10 @@ export function createBadgeFontLoader(loadBytes: FontBytesLoader = fetchFontByte
       return stack;
     }
 
-    return {
+    return Result.succeed({
       printableText: (text, style) => printableText(stackFor(style), text),
       measure: (text, style) => measureText(stackFor(style), text, style.fontSizePt),
-    };
+    });
   };
 }
 

@@ -1,6 +1,16 @@
+import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
 import { reprintBadgeConfig } from "@/features/badges/reprint-config";
 import { DEFAULT_BADGE_CONFIG } from "@/features/badges/badge-types";
+
+function failureOf<A, E>(result: Result.Result<A, E>): E {
+  return Result.match(result, {
+    onSuccess: () => {
+      throw new Error("Expected failure");
+    },
+    onFailure: (failure) => failure,
+  });
+}
 
 test("a reprint uses an A4 page but keeps the template's badge size and design", () => {
   const template = {
@@ -10,7 +20,7 @@ test("a reprint uses an A4 page but keeps the template's badge size and design",
     lines: DEFAULT_BADGE_CONFIG.lines.slice(0, 1),
   };
 
-  const config = reprintBadgeConfig(template);
+  const config = Result.getOrThrow(reprintBadgeConfig(template));
 
   expect(config.paperSize).toBe("a4");
   expect(config.badge).toEqual(template.badge);
@@ -18,28 +28,38 @@ test("a reprint uses an A4 page but keeps the template's badge size and design",
 });
 
 test("without a template a reprint falls back to the default badge on A4", () => {
-  expect(reprintBadgeConfig()).toMatchObject({
+  expect(Result.getOrThrow(reprintBadgeConfig())).toMatchObject({
     paperSize: "a4",
     badge: DEFAULT_BADGE_CONFIG.badge,
   });
 });
 
 test("a badge wider than portrait A4 still reprints on a sideways page", () => {
-  const config = reprintBadgeConfig({
-    ...DEFAULT_BADGE_CONFIG,
-    paperSize: "a3",
-    badge: { widthMm: 270, heightMm: 180 },
-  });
+  const config = Result.getOrThrow(
+    reprintBadgeConfig({
+      ...DEFAULT_BADGE_CONFIG,
+      paperSize: "a3",
+      badge: { widthMm: 270, heightMm: 180 },
+    }),
+  );
 
   expect(config.paperSize).toBe("a4");
 });
 
 test("a badge that cannot fit A4 either way is rejected before printing", () => {
-  expect(() =>
+  const failure = failureOf(
     reprintBadgeConfig({
       ...DEFAULT_BADGE_CONFIG,
       paperSize: "a3",
       badge: { widthMm: 250, heightMm: 250 },
     }),
-  ).toThrow("This badge is too large for an A4 page");
+  );
+
+  expect(failure._tag).toBe("BadgeReprintConfigError");
+  expect(failure).toMatchObject({
+    operation: "reprintBadgeConfig",
+    reason: "TooLargeForA4",
+    message:
+      "This badge is too large for an A4 page. Reduce its width and height in the badge template before reprinting.",
+  });
 });

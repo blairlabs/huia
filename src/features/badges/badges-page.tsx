@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { Result } from "effect";
 import { notFound } from "@tanstack/react-router";
 import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "convex/react";
@@ -190,13 +191,15 @@ function BadgesEditor({
 
     await testSheetTask.run({ kind: "printing-test-sheet" }, async () => {
       try {
-        const blob = await generateBadgePdfBlob({
+        const blobResult = await generateBadgePdfBlob({
           participants: testSheetParticipants(config, participants),
           branding: brandingFor(config),
           config,
         });
 
-        printPdfBlob(blob);
+        if (Result.isFailure(blobResult)) return toast.error("Could not print test sheet");
+
+        printPdfBlob(blobResult.success);
       } catch (err) {
         toastError(err, "Could not print test sheet");
       }

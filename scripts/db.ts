@@ -21,24 +21,33 @@ async function main() {
     );
   }
 
-  const created = Result.getOrThrow(await ensureLocalDeployment(target));
+  const created = await ensureLocalDeployment(target);
 
-  const run = async (fn: string, push: boolean) =>
-    Result.getOrThrow(
-      await runConvex(target, ["run", fn, ...(push ? ["--push", "--typecheck", "disable"] : [])]),
-    );
+  if (Result.isFailure(created)) return exitOnError(created.failure);
+
+  const run = (fn: string, push: boolean) =>
+    runConvex(target, ["run", fn, ...(push ? ["--push", "--typecheck", "disable"] : [])]);
 
   if (command === "reset") {
-    await run("dev/seed:reset", !created);
+    const reset = await run("dev/seed:reset", !created.success);
+
+    if (Result.isFailure(reset)) return exitOnError(reset.failure);
     const emulatorReset = await resetStripeEmulator();
 
-    if (Result.isFailure(emulatorReset)) throw emulatorReset.failure;
+    if (Result.isFailure(emulatorReset)) return exitOnError(emulatorReset.failure);
     console.log("Local database and Stripe emulator reset.");
   }
 
-  const result = await run("dev/seed:seed", !created && command === "seed");
-  const parsed = Result.getOrThrow(parseJson(result));
-  const seeded = isRecord(parsed) && parsed.seeded === true;
+  const result = await run("dev/seed:seed", !created.success && command === "seed");
+
+  if (Result.isFailure(result)) return exitOnError(result.failure);
+  const parsed = parseJson(result.success);
+
+  if (Result.isFailure(parsed)) {
+    return exitOnError(`dev/seed:seed printed output that is not JSON. ${parsed.failure.message}`);
+  }
+
+  const seeded = isRecord(parsed.success) && parsed.success.seeded === true;
   console.log(seeded ? "Seeded local database." : "Local database already seeded.");
 }
 

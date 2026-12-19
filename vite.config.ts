@@ -355,20 +355,6 @@ const config = defineConfig({
     ],
     overrides: [
       {
-        /** Temporary: wave 13e migrates these. */
-        files: ["scripts/mcp-oauth-check.ts", "scripts/sync-repos.ts"],
-        rules: {
-          "huia/no-raw-json-parse": "off",
-        },
-      },
-      {
-        /** Temporary: wave 13e migrates these. */
-        files: ["scripts/mcp-oauth-check.ts"],
-        rules: {
-          "huia/no-untyped-error-throw": "off",
-        },
-      },
-      {
         files: ["convex/**/*.ts"],
         rules: {
           "@convex-dev/no-old-registered-function-syntax": "error",

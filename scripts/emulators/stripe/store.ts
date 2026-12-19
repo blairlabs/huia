@@ -1,10 +1,11 @@
 /// <reference types="node" />
 import { z } from "zod";
 import { disputeStatusSchema, type DisputeStatus } from "../../../shared/payment-disputes.ts";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { Result } from "effect";
+import { Data, Result } from "effect";
 import { parseJson, type JsonValue } from "../../../shared/json.ts";
+import { errnoCode } from "../../lib/errno.ts";
 import { isRecord } from "../../lib/json.ts";
 import { STRIPE_EMULATOR_STATE_FILE as STATE_FILE } from "./config.ts";
 import type { Reply } from "./http.ts";
@@ -125,59 +126,123 @@ function isStoredRefund(value: unknown): value is StoredRefund {
   );
 }
 
-function load(): State {
-  if (!existsSync(STATE_FILE)) return emptyState();
+/** Failure returned when the persisted Stripe emulator state file exists but cannot be used. */
+export class StripeEmulatorStateError extends Data.TaggedError("StripeEmulatorStateError")<{
+  readonly operation: "loadStoredState";
+  readonly reason: "ReadFailed" | "InvalidJson" | "InvalidShape";
+  readonly path: string;
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+/**
+ * Read the persisted emulator state from `stateFile`, defaulting to `STRIPE_EMULATOR_STATE_FILE`, dropping entries that no longer have the stored shape.
+ *
+ * @returns The stored state, an empty state when the file is missing, or `StripeEmulatorStateError` when the file cannot be read or is not a JSON object.
+ */
+export function loadStoredState(
+  stateFile = STATE_FILE,
+): Result.Result<State, StripeEmulatorStateError> {
+  let raw: string;
 
   try {
-    const parsed = Result.getOrThrow(parseJson(readFileSync(STATE_FILE, "utf8")));
+    raw = readFileSync(stateFile, "utf8");
+  } catch (cause) {
+    const code = errnoCode(cause);
 
-    if (!isRecord(parsed)) return emptyState();
-    const state = emptyState();
+    if (code === "ENOENT") return Result.succeed(emptyState());
 
-    const disputes = z
-      .record(
-        z.string(),
-        z.object({
-          id: z.string(),
-          object: z.literal("dispute"),
-          payment_intent: z.string(),
-          charge: z.string(),
-          amount: z.number(),
-          status: disputeStatusSchema,
-        }),
-      )
-      .safeParse(parsed.disputes);
-
-    if (disputes.success) state.disputes = disputes.data;
-
-    if (isRecord(parsed.checkoutSessions)) {
-      for (const [id, session] of Object.entries(parsed.checkoutSessions)) {
-        if (isStoredCheckoutSession(session)) state.checkoutSessions[id] = session;
-      }
-    }
-
-    if (isRecord(parsed.paymentIntents)) {
-      for (const [id, paymentIntent] of Object.entries(parsed.paymentIntents)) {
-        if (isStoredPaymentIntent(paymentIntent)) state.paymentIntents[id] = paymentIntent;
-      }
-    }
-
-    if (isRecord(parsed.refunds)) {
-      for (const [id, refund] of Object.entries(parsed.refunds)) {
-        if (isStoredRefund(refund)) state.refunds[id] = refund;
-      }
-    }
-
-    if (isRecord(parsed.idempotency)) {
-      for (const [key, reply] of Object.entries(parsed.idempotency)) {
-        if (isIdempotentReply(reply)) state.idempotency[key] = reply;
-      }
-    }
-
-    return state;
-  } catch {
-    return emptyState();
+    return Result.fail(
+      new StripeEmulatorStateError({
+        operation: "loadStoredState",
+        reason: "ReadFailed",
+        path: stateFile,
+        message: `The Stripe emulator state ${stateFile} could not be read (${code ?? "unknown error"}). Fix its permissions or delete it.`,
+        cause,
+      }),
+    );
   }
+
+  const parsed = parseJson(raw);
+
+  if (Result.isFailure(parsed)) {
+    return Result.fail(
+      new StripeEmulatorStateError({
+        operation: "loadStoredState",
+        reason: "InvalidJson",
+        path: stateFile,
+        message: `The Stripe emulator state ${stateFile} is not valid JSON. Delete it to start clean.`,
+        cause: parsed.failure,
+      }),
+    );
+  }
+
+  if (!isRecord(parsed.success)) {
+    return Result.fail(
+      new StripeEmulatorStateError({
+        operation: "loadStoredState",
+        reason: "InvalidShape",
+        path: stateFile,
+        message: `The Stripe emulator state ${stateFile} is not a JSON object. Delete it to start clean.`,
+      }),
+    );
+  }
+
+  const stored = parsed.success;
+  const state = emptyState();
+
+  const disputes = z
+    .record(
+      z.string(),
+      z.object({
+        id: z.string(),
+        object: z.literal("dispute"),
+        payment_intent: z.string(),
+        charge: z.string(),
+        amount: z.number(),
+        status: disputeStatusSchema,
+      }),
+    )
+    .safeParse(stored.disputes);
+
+  if (disputes.success) state.disputes = disputes.data;
+
+  if (isRecord(stored.checkoutSessions)) {
+    for (const [id, session] of Object.entries(stored.checkoutSessions)) {
+      if (isStoredCheckoutSession(session)) state.checkoutSessions[id] = session;
+    }
+  }
+
+  if (isRecord(stored.paymentIntents)) {
+    for (const [id, paymentIntent] of Object.entries(stored.paymentIntents)) {
+      if (isStoredPaymentIntent(paymentIntent)) state.paymentIntents[id] = paymentIntent;
+    }
+  }
+
+  if (isRecord(stored.refunds)) {
+    for (const [id, refund] of Object.entries(stored.refunds)) {
+      if (isStoredRefund(refund)) state.refunds[id] = refund;
+    }
+  }
+
+  if (isRecord(stored.idempotency)) {
+    for (const [key, reply] of Object.entries(stored.idempotency)) {
+      if (isIdempotentReply(reply)) state.idempotency[key] = reply;
+    }
+  }
+
+  return Result.succeed(state);
+}
+
+function load(): State {
+  return Result.match(loadStoredState(), {
+    onFailure: (error) => {
+      console.error(`${error.message} Starting with an empty state.`);
+
+      return emptyState();
+    },
+    onSuccess: (state) => state,
+  });
 }
 
 /** In-memory Stripe emulator state hydrated from disk on module load, falling back to an empty store if missing or invalid. */

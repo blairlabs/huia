@@ -1,5 +1,6 @@
 import { convexQuery } from "@convex-dev/react-query";
 import { QueryClient } from "@tanstack/react-query";
+import { Result } from "effect";
 import { expect, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import {
@@ -11,9 +12,16 @@ import {
   waitlistListQuery,
 } from "@/features/events/event-table-queries";
 import { eventByIdQuery } from "@/lib/convex-queries";
-import { loadDashboardRoute, startDashboardLoads } from "@/lib/dashboard-load";
+import {
+  attemptDashboardLoad,
+  DashboardLoadTimeoutError,
+  loadDashboardRoute,
+  startDashboardLoads,
+  type DashboardQueryFn,
+} from "@/lib/dashboard-load";
 import { asId } from "@/lib/ids";
 import type { RouterContext } from "@/lib/router-context";
+import { shouldNeverHappen } from "@/shared/defects";
 import type { CurrentAccess } from "@/shared/permissions";
 
 const EVENT_ID = asId<"events">("event");
@@ -181,5 +189,82 @@ test("releases a superseded route immediately and times out a stalled active rou
   } finally {
     end();
     vi.useRealTimers();
+  }
+});
+
+async function stalledPaymentsLoad<Outcome>(
+  load: (
+    args: Parameters<typeof attemptDashboardLoad>[0],
+    run: (tools: { query: DashboardQueryFn }) => Promise<void>,
+  ) => Promise<Outcome>,
+) {
+  vi.useFakeTimers();
+  const { context, controller, queryClient } = setup();
+  const end = startDashboardLoads(context);
+
+  try {
+    queryClient.setDefaultOptions({ queries: { queryFn: () => new Promise(() => {}) } });
+
+    const [outcome] = await Promise.all([
+      load(
+        {
+          context,
+          location: { pathname: `/dashboard/events/${EVENT_ID}/payments` },
+          abortController: controller,
+        },
+        async ({ query }) => {
+          await query(paymentsListQuery(EVENT_ID, FIRST_TABLE_PAGE));
+        },
+      ),
+      vi.advanceTimersByTimeAsync(8000),
+    ]);
+
+    return outcome;
+  } finally {
+    end();
+    vi.useRealTimers();
+  }
+}
+
+test("a stalled load returns a typed timeout failure naming the route", async () => {
+  const outcome = await stalledPaymentsLoad(attemptDashboardLoad);
+
+  const failure = Result.match(outcome, {
+    onSuccess: () => shouldNeverHappen("Expected a failure result"),
+    onFailure: (error) => error,
+  });
+
+  expect(failure._tag).toBe("DashboardLoadTimeoutError");
+  expect(failure).toMatchObject({
+    operation: "loadDashboardRoute",
+    reason: "DeadlineExceeded",
+    pathname: `/dashboard/events/${EVENT_ID}/payments`,
+    timeoutMs: 8000,
+  });
+});
+
+test("the route loader boundary throws the timeout as its tagged error", async () => {
+  await stalledPaymentsLoad((args, run) =>
+    expect(loadDashboardRoute(args, run)).rejects.toBeInstanceOf(DashboardLoadTimeoutError),
+  );
+});
+
+test("a defect thrown by the page's load function propagates instead of becoming a timeout", async () => {
+  const { context, controller } = setup();
+  const end = startDashboardLoads(context);
+
+  try {
+    await expect(
+      loadDashboardRoute(
+        {
+          context,
+          location: { pathname: `/dashboard/events/${EVENT_ID}/payments` },
+          abortController: controller,
+        },
+        () => Promise.reject(new TypeError("loader bug")),
+      ),
+    ).rejects.toThrow(TypeError);
+  } finally {
+    end();
   }
 });

@@ -27,5 +27,11 @@
     "scripts/emulators/stripe/server.ts",
     "scripts/emulators/localAuth/server.ts",
     "deploy/cli/main.ts"
+  ],
+  "overrides": [
+    {
+      "files": ["src/lib/csv-test-helper.ts"],
+      "rules": { "unused-class-members": "off" }
+    }
   ]
 }

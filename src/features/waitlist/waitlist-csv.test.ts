@@ -7,6 +7,7 @@ import {
   WaitlistCsvColumnsMissing,
   type WaitlistCsvEntry,
 } from "@/features/waitlist/waitlist-csv";
+import { TestFileReader } from "@/lib/csv-test-helper";
 import { shouldNeverHappen } from "@/shared/defects";
 
 const TIME_ZONE = "Pacific/Auckland";
@@ -60,30 +61,6 @@ function failureOf<A, E>(result: Result.Result<A, E>) {
     onSuccess: () => shouldNeverHappen("Expected a failure result"),
     onFailure: (failure) => failure,
   });
-}
-
-class TestFileReader {
-  result: string | null = null;
-  error: Error | null = null;
-  onload: ((event: { target: TestFileReader }) => void) | null = null;
-  onerror: (() => void) | null = null;
-
-  readAsText(file: Blob) {
-    void file.text().then(
-      (text) => {
-        this.result = text;
-        this.onload?.({ target: this });
-
-        return null;
-      },
-      (cause: unknown) => {
-        this.error = cause instanceof Error ? cause : new Error(String(cause));
-        this.onerror?.();
-
-        return null;
-      },
-    );
-  }
 }
 
 describe("parseWaitlistCsv", () => {

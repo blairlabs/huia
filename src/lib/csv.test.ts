@@ -1,7 +1,15 @@
 import { Result } from "effect";
 import Papa from "papaparse";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { buildCsvTable, csvBlob, CsvMalformed, CsvUnreadable, parseCsvFile } from "@/lib/csv";
+import {
+  buildCsvTable,
+  csvBlob,
+  CsvHeaderMissing,
+  CsvMalformed,
+  CsvUnreadable,
+  parseCsvFile,
+} from "@/lib/csv";
+import { TestFileReader } from "@/lib/csv-test-helper";
 import { shouldNeverHappen } from "@/shared/defects";
 
 describe("buildCsvTable", () => {
@@ -82,30 +90,6 @@ function failureOf<A, E>(result: Result.Result<A, E>) {
   });
 }
 
-class TestFileReader {
-  result: string | null = null;
-  error: Error | null = null;
-  onload: ((event: { target: TestFileReader }) => void) | null = null;
-  onerror: (() => void) | null = null;
-
-  readAsText(file: Blob) {
-    void file.text().then(
-      (text) => {
-        this.result = text;
-        this.onload?.({ target: this });
-
-        return null;
-      },
-      (cause: unknown) => {
-        this.error = cause instanceof Error ? cause : new Error(String(cause));
-        this.onerror?.();
-
-        return null;
-      },
-    );
-  }
-}
-
 describe("parseCsvFile", () => {
   beforeEach(() => {
     vi.stubGlobal("FileReader", TestFileReader);
@@ -154,5 +138,32 @@ describe("parseCsvFile", () => {
       message: "Could not read CSV",
       cause: expect.any(Error),
     });
+  });
+
+  it.each(["", "  \n\t\n"])(
+    "returns a CsvHeaderMissing failure for the empty file %j",
+    async (text) => {
+      const failure = failureOf(await parseCsvFile(csvFile(text, "empty.csv")));
+
+      expect(failure).toBeInstanceOf(CsvHeaderMissing);
+      expect(failure).toMatchObject({
+        operation: "parseCsvFile",
+        reason: "MissingHeader",
+        filename: "empty.csv",
+        message: "CSV must include a header row",
+      });
+    },
+  );
+
+  it("rejects with a defect thrown while handling the parsed rows", async () => {
+    const defect = new Error("name unavailable");
+
+    class NamelessFile extends File {
+      override get name(): string {
+        throw defect;
+      }
+    }
+
+    await expect(parseCsvFile(new NamelessFile(["Name\nAda"], "people.csv"))).rejects.toBe(defect);
   });
 });

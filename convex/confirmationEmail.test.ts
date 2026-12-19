@@ -287,9 +287,23 @@ test("sendConfirmation returns typed kind outcomes for missing, suppressed, unco
 
   await expect(sendConfirmation()).resolves.toEqual({ kind: "rejected" });
 
-  fetchMock.mockResolvedValueOnce(new Response("{bad-json", { status: 200 }));
+  vi.useFakeTimers();
+  fetchMock.mockImplementation(() =>
+    Promise.resolve(new Response("service unavailable", { status: 503 })),
+  );
 
-  await expect(sendConfirmation()).resolves.toEqual({ kind: "unavailable" });
+  const unavailable = sendConfirmation();
+  const progress = { settled: false };
+
+  const markSettled = () => {
+    progress.settled = true;
+  };
+
+  void unavailable.then(markSettled, markSettled);
+
+  while (!progress.settled) await vi.advanceTimersByTimeAsync(500);
+
+  await expect(unavailable).resolves.toEqual({ kind: "unavailable" });
   expect(logged).toHaveBeenCalled();
 });
 

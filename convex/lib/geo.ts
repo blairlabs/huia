@@ -1,4 +1,4 @@
-import { ConvexError } from "convex/values";
+import { Data, Result } from "effect";
 import { z } from "zod";
 import type { Coordinates } from "@/shared/coordinates";
 import {
@@ -8,7 +8,7 @@ import {
   PLACE_QUERY_MIN_CHARS,
   PLACE_RESULT_LIMIT,
 } from "@/shared/limits";
-import { PLACE_QUERY_TOO_SHORT_MESSAGE } from "@/shared/place-search";
+import { parseJson } from "@/shared/json";
 
 const PHOTON_SEARCH_URL = "https://photon.komoot.io/api/";
 
@@ -22,32 +22,57 @@ export type PlaceCandidate = PlaceResult & {
   countryCode: string | null;
 };
 
-/** Trims and collapses whitespace in a Location search query and enforces minimum and maximum character limits. */
-export function normalisePlaceQuery(value: string): string {
+/** Failure returned when a Location search query is outside the provider's length limits after trimming. */
+export class PlaceQueryError extends Data.TaggedError("PlaceQueryError")<{
+  readonly operation: "normalisePlaceQuery";
+  readonly reason: "TooShort" | "TooLong";
+  readonly length: number;
+  readonly message: string;
+}> {}
+
+/**
+ * Trims and collapses whitespace in a Location search query.
+ *
+ * @returns The normalised query, or `PlaceQueryError` when it is shorter than `PLACE_QUERY_MIN_CHARS` or longer than `PLACE_QUERY_MAX_CHARS`.
+ */
+export function normalisePlaceQuery(value: string): Result.Result<string, PlaceQueryError> {
   const query = value.trim().replaceAll(/\s+/gu, " ");
 
   if (query.length < PLACE_QUERY_MIN_CHARS) {
-    throw new ConvexError(PLACE_QUERY_TOO_SHORT_MESSAGE);
+    return Result.fail(
+      new PlaceQueryError({
+        operation: "normalisePlaceQuery",
+        reason: "TooShort",
+        length: query.length,
+        message: `The Location search has fewer than ${PLACE_QUERY_MIN_CHARS} characters. Type more of the place name.`,
+      }),
+    );
   }
 
   if (query.length > PLACE_QUERY_MAX_CHARS) {
-    throw new ConvexError(`Search is limited to ${PLACE_QUERY_MAX_CHARS} characters`);
+    return Result.fail(
+      new PlaceQueryError({
+        operation: "normalisePlaceQuery",
+        reason: "TooLong",
+        length: query.length,
+        message: `The Location search has more than ${PLACE_QUERY_MAX_CHARS} characters. Shorten it and search again.`,
+      }),
+    );
   }
 
-  return query;
+  return Result.succeed(query);
 }
 
-/** Validates that latitude (`-90..90`) and longitude (`-180..180`) are finite numbers within geographic bounds. */
-export function assertCoordinates(latitude: number, longitude: number): void {
-  const inRange =
+/** Checks that latitude (`-90..90`) and longitude (`-180..180`) are finite numbers within geographic bounds. */
+export function isValidCoordinates(latitude: number, longitude: number): boolean {
+  return (
     Number.isFinite(latitude) &&
     Number.isFinite(longitude) &&
     latitude >= -90 &&
     latitude <= 90 &&
     longitude >= -180 &&
-    longitude <= 180;
-
-  if (!inRange) throw new ConvexError("Enter a valid latitude and longitude");
+    longitude <= 180
+  );
 }
 
 /** Builds the Photon geocoder API URL for a normalised Location query with English results capped at `PLACE_CANDIDATE_LIMIT`. */
@@ -87,6 +112,8 @@ const photonFeatureCollection = z.object({
 });
 
 type PhotonProperties = z.infer<typeof photonPlace>["properties"];
+
+type PhotonFeature = z.infer<typeof photonFeatureCollection>["features"][number];
 
 function collapseConsecutive(parts: string[]): string[] {
   const collapsed: string[] = [];
@@ -128,18 +155,14 @@ function placeLabel(properties: PhotonProperties): string {
   return collapseConsecutive(parts).join(", ");
 }
 
-function toPlaceResult(feature: z.infer<typeof photonFeatureCollection>["features"][number]) {
+function toPlaceResult(feature: PhotonFeature) {
   const parsed = photonPlace.safeParse(feature);
 
   if (!parsed.success) return null;
 
   const [longitude, latitude] = parsed.data.geometry.coordinates;
 
-  try {
-    assertCoordinates(latitude, longitude);
-  } catch {
-    return null;
-  }
+  if (!isValidCoordinates(latitude, longitude)) return null;
 
   const label = placeLabel(parsed.data.properties).slice(0, PLACE_LABEL_MAX_CHARS).trim();
 
@@ -157,24 +180,59 @@ function placeKey(place: PlaceCandidate): string {
   return `${place.label}|${roundedLatitude}|${roundedLongitude}`;
 }
 
-/** Parses a Photon GeoJSON response string into deduplicated `PlaceCandidate` entries, returning an empty array on invalid JSON or schema mismatch. */
-export function parsePlaceResults(body: string): PlaceCandidate[] {
-  let payload: unknown;
+/** Failure returned when a Photon response body is not a JSON GeoJSON feature collection. */
+export class PhotonResponseError extends Data.TaggedError("PhotonResponseError")<{
+  readonly operation: "parsePlaceResults";
+  readonly reason: "InvalidJson" | "InvalidShape";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
 
-  try {
-    payload = JSON.parse(body);
-  } catch {
-    return [];
-  }
+function photonFeatures(body: string): Result.Result<PhotonFeature[], PhotonResponseError> {
+  const json = Result.mapError(
+    parseJson(body),
+    (cause) =>
+      new PhotonResponseError({
+        operation: "parsePlaceResults",
+        reason: "InvalidJson",
+        message: "Photon returned a body that is not JSON. Retry the Location search shortly.",
+        cause,
+      }),
+  );
 
-  const parsed = photonFeatureCollection.safeParse(payload);
+  return Result.flatMap(json, (payload) => {
+    const parsed = photonFeatureCollection.safeParse(payload);
 
-  if (!parsed.success) return [];
+    if (parsed.success) return Result.succeed(parsed.data.features);
+
+    return Result.fail(
+      new PhotonResponseError({
+        operation: "parsePlaceResults",
+        reason: "InvalidShape",
+        message:
+          "Photon returned JSON that is not a feature collection. Retry the Location search shortly.",
+        cause: parsed.error,
+      }),
+    );
+  });
+}
+
+/**
+ * Parses a Photon GeoJSON response string into deduplicated `PlaceCandidate` entries, skipping features that are malformed, off the map, or unlabelled.
+ *
+ * @returns The candidates, or `PhotonResponseError` when the body is not JSON or not a feature collection.
+ */
+export function parsePlaceResults(
+  body: string,
+): Result.Result<PlaceCandidate[], PhotonResponseError> {
+  const features = photonFeatures(body);
+
+  if (Result.isFailure(features)) return Result.fail(features.failure);
 
   const places: PlaceCandidate[] = [];
   const seen = new Set<string>();
 
-  for (const feature of parsed.data.features) {
+  for (const feature of features.success) {
     const place = toPlaceResult(feature);
 
     if (!place) continue;
@@ -189,7 +247,7 @@ export function parsePlaceResults(body: string): PlaceCandidate[] {
     if (places.length === PLACE_CANDIDATE_LIMIT) break;
   }
 
-  return places;
+  return Result.succeed(places);
 }
 
 /** Orders `PlaceCandidate` matches with the Organisation's country first and truncates the list to `PLACE_RESULT_LIMIT`. */

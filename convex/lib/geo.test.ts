@@ -1,5 +1,5 @@
+import { Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { ConvexError } from "convex/values";
 import {
   PLACE_CANDIDATE_LIMIT,
   PLACE_LABEL_MAX_CHARS,
@@ -7,12 +7,15 @@ import {
   PLACE_RESULT_LIMIT,
 } from "@/shared/limits";
 import {
-  assertCoordinates,
+  PhotonResponseError,
+  PlaceQueryError,
   buildPlaceSearchUrl,
+  isValidCoordinates,
   normalisePlaceQuery,
   parsePlaceResults,
   rankPlacesByCountry,
 } from "@/convex/lib/geo";
+import { JsonParseError } from "@/shared/json";
 
 function photonFeature(feature: {
   coordinates: [number, number];
@@ -59,9 +62,13 @@ function clockTower(city: string, countrycode: string, longitude: number) {
   });
 }
 
+function places(body: string) {
+  return Result.getOrThrow(parsePlaceResults(body));
+}
+
 describe("parsePlaceResults", () => {
   it("maps Photon's [longitude, latitude] to latitude and longitude and builds labels", () => {
-    expect(parsePlaceResults(photonBody([engineering, queenStreet]))).toEqual([
+    expect(places(photonBody([engineering, queenStreet]))).toEqual([
       {
         latitude: -36.8525,
         longitude: 174.7693,
@@ -89,9 +96,9 @@ describe("parsePlaceResults", () => {
       },
     });
 
-    const places = parsePlaceResults(photonBody([queenStreet, queenStreet, repeated]));
+    const deduplicated = places(photonBody([queenStreet, queenStreet, repeated]));
 
-    expect(places.map((place) => place.label)).toEqual([
+    expect(deduplicated.map((place) => place.label)).toEqual([
       "1 Queen Street, Auckland CBD, Auckland, New Zealand / Aotearoa",
       "1 Queen Street, Auckland, New Zealand / Aotearoa",
     ]);
@@ -103,7 +110,7 @@ describe("parsePlaceResults", () => {
       properties: { name: "Nowhere" },
     });
 
-    expect(parsePlaceResults(photonBody([invalid, engineering]))).toEqual([
+    expect(places(photonBody([invalid, engineering]))).toEqual([
       {
         latitude: -36.8525,
         longitude: 174.7693,
@@ -123,10 +130,10 @@ describe("parsePlaceResults", () => {
       }),
     );
 
-    const places = parsePlaceResults(photonBody(features));
+    const capped = places(photonBody(features));
 
-    expect(places).toHaveLength(PLACE_CANDIDATE_LIMIT);
-    expect(places.every((place) => place.label.length <= PLACE_LABEL_MAX_CHARS)).toBe(true);
+    expect(capped).toHaveLength(PLACE_CANDIDATE_LIMIT);
+    expect(capped.every((place) => place.label.length <= PLACE_LABEL_MAX_CHARS)).toBe(true);
   });
 
   it("reads Photon's countrycode in upper case", () => {
@@ -135,18 +142,33 @@ describe("parsePlaceResults", () => {
       properties: { name: "Clock Tower", city: "Auckland", countrycode: "nz" },
     });
 
-    expect(parsePlaceResults(photonBody([tower]))[0]?.countryCode).toBe("NZ");
+    expect(places(photonBody([tower]))[0]?.countryCode).toBe("NZ");
   });
 
-  it("returns no places for malformed payloads instead of throwing", () => {
-    expect(parsePlaceResults("not json")).toEqual([]);
-    expect(parsePlaceResults("{}")).toEqual([]);
-    expect(parsePlaceResults(JSON.stringify({ features: "not an array" }))).toEqual([]);
+  it("skips features that are not Photon places", () => {
+    expect(places(JSON.stringify({ features: [{ geometry: null }, engineering] }))).toHaveLength(1);
+  });
+
+  it("returns a typed error for a body that is not a JSON feature collection", () => {
+    const notJson = parsePlaceResults("not json");
+    const notJsonFailure = Result.isFailure(notJson) ? notJson.failure : null;
+
+    expect(notJsonFailure).toBeInstanceOf(PhotonResponseError);
+    expect(notJsonFailure).toMatchObject({ operation: "parsePlaceResults", reason: "InvalidJson" });
+    expect(notJsonFailure?.cause).toBeInstanceOf(JsonParseError);
+
+    for (const body of ["{}", JSON.stringify({ features: "not an array" })]) {
+      const parsed = parsePlaceResults(body);
+
+      expect(Result.isFailure(parsed) ? parsed.failure : null).toMatchObject({
+        reason: "InvalidShape",
+      });
+    }
   });
 });
 
 describe("rankPlacesByCountry", () => {
-  const mixed = parsePlaceResults(
+  const mixed = places(
     photonBody([
       clockTower("Charlottesville", "US", -78.5),
       clockTower("Auckland", "NZ", 174.77),
@@ -171,7 +193,7 @@ describe("rankPlacesByCountry", () => {
   });
 
   it("returns no more than the dashboard's result count", () => {
-    const many = parsePlaceResults(
+    const many = places(
       photonBody(
         Array.from({ length: PLACE_CANDIDATE_LIMIT }, (_, index) =>
           clockTower(`Town ${index}`, index === PLACE_CANDIDATE_LIMIT - 1 ? "NZ" : "US", index),
@@ -199,20 +221,36 @@ describe("URL building", () => {
 
 describe("normalisePlaceQuery", () => {
   it("trims and collapses whitespace", () => {
-    expect(normalisePlaceQuery("  Symonds   Street \n Auckland ")).toBe("Symonds Street Auckland");
+    expect(normalisePlaceQuery("  Symonds   Street \n Auckland ")).toEqual(
+      Result.succeed("Symonds Street Auckland"),
+    );
   });
 
-  it("rejects queries outside the provider's limits", () => {
-    expect(() => normalisePlaceQuery(" a ")).toThrow(ConvexError);
-    expect(() => normalisePlaceQuery("a".repeat(PLACE_QUERY_MAX_CHARS + 1))).toThrow(ConvexError);
+  it("returns a typed error for queries outside the provider's limits", () => {
+    const short = normalisePlaceQuery(" a ");
+    const shortFailure = Result.isFailure(short) ? short.failure : null;
+
+    expect(shortFailure).toBeInstanceOf(PlaceQueryError);
+    expect(shortFailure).toMatchObject({
+      operation: "normalisePlaceQuery",
+      reason: "TooShort",
+      length: 1,
+    });
+
+    const long = normalisePlaceQuery("a".repeat(PLACE_QUERY_MAX_CHARS + 1));
+
+    expect(Result.isFailure(long) ? long.failure : null).toMatchObject({
+      reason: "TooLong",
+      length: PLACE_QUERY_MAX_CHARS + 1,
+    });
   });
 });
 
-describe("assertCoordinates", () => {
+describe("isValidCoordinates", () => {
   it("accepts coordinates on the map", () => {
-    expect(() => assertCoordinates(-36.85, 174.76)).not.toThrow();
-    expect(() => assertCoordinates(-90, -180)).not.toThrow();
-    expect(() => assertCoordinates(90, 180)).not.toThrow();
+    expect(isValidCoordinates(-36.85, 174.76)).toBe(true);
+    expect(isValidCoordinates(-90, -180)).toBe(true);
+    expect(isValidCoordinates(90, 180)).toBe(true);
   });
 
   it("rejects coordinates off the map or not finite", () => {
@@ -224,7 +262,7 @@ describe("assertCoordinates", () => {
       [Number.NaN, 0],
       [0, Number.POSITIVE_INFINITY],
     ]) {
-      expect(() => assertCoordinates(latitude, longitude)).toThrow(ConvexError);
+      expect(isValidCoordinates(latitude, longitude)).toBe(false);
     }
   });
 });

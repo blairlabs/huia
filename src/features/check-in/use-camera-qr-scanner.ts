@@ -1,4 +1,6 @@
 import { useEffect, useReducer, useRef } from "react";
+import { Result } from "effect";
+import type * as ZxingReader from "zxing-wasm/reader";
 import {
   cameraFailureForName,
   scannerError,
@@ -6,17 +8,28 @@ import {
   scannerSupported,
   initialScannerState,
 } from "@/features/check-in/scanner-state";
-import type { QrWorkerResponse } from "@/features/check-in/qr-decoder.worker";
+import {
+  QrDecoderError,
+  applyWorkerResponse,
+  type PendingQrScan,
+  type QrDecoderName,
+  type QrDetectOutcome,
+  type QrWorkerResponse,
+} from "@/features/check-in/qr-decoder-protocol";
 import {
   ZXING_READER_OPTIONS,
   createDecodeFailureTracker,
   locateZxingReaderWasm,
 } from "@/features/check-in/qr-zxing-shared";
+import { reportUnexpectedError } from "@/lib/error-tracking";
+import { casesHandled } from "@/shared/defects";
 
 type QrDetector = {
-  detect: (source: HTMLVideoElement) => Promise<string | null>;
+  detect: (source: HTMLVideoElement) => Promise<QrDetectOutcome>;
   dispose: () => void;
 };
+
+type DecoderFailureHandler = (failure: QrDecoderError) => void;
 
 type BarcodeDetectorInstance = {
   detect: (source: HTMLVideoElement) => Promise<{ rawValue?: string }[]>;
@@ -77,6 +90,8 @@ function getScanSize(source: HTMLVideoElement, maxSize: number): ScanSize | null
   };
 }
 
+type ScanFrame = { imageData: ImageData; size: ScanSize };
+
 function createScanCanvas() {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -86,198 +101,316 @@ function createScanCanvas() {
   return {
     canvas,
     context,
-    frame(source: HTMLVideoElement, maxSize: number) {
+    frame(
+      source: HTMLVideoElement,
+      maxSize: number,
+      decoder: QrDecoderName,
+    ): Result.Result<ScanFrame | null, QrDecoderError> {
       const size = getScanSize(source, maxSize);
 
-      if (!size) return null;
+      if (!size) return Result.succeed(null);
 
-      if (canvas.width !== size.width) canvas.width = size.width;
+      try {
+        if (canvas.width !== size.width) canvas.width = size.width;
 
-      if (canvas.height !== size.height) canvas.height = size.height;
+        if (canvas.height !== size.height) canvas.height = size.height;
 
-      context.drawImage(source, 0, 0, size.width, size.height);
+        context.drawImage(source, 0, 0, size.width, size.height);
 
-      return { imageData: context.getImageData(0, 0, size.width, size.height), size };
+        return Result.succeed({
+          imageData: context.getImageData(0, 0, size.width, size.height),
+          size,
+        });
+      } catch (cause) {
+        if (!(cause instanceof DOMException)) throw cause;
+
+        return Result.fail(
+          new QrDecoderError({
+            operation: "captureFrame",
+            decoder,
+            reason: "FrameCaptureFailed",
+            message: "The camera frame could not be read. Scanning continues with the next frame.",
+            cause,
+          }),
+        );
+      }
     },
   };
 }
 
-function createNativeQrDetector(onFailure: () => void): QrDetector | null {
+function decodeFailure(decoder: QrDecoderName, cause: unknown) {
+  return new QrDecoderError({
+    operation: "decodeFrame",
+    decoder,
+    reason: "DecodeFailed",
+    message: "A camera frame could not be decoded. Scanning continues with the next frame.",
+    cause,
+  });
+}
+
+function constructBarcodeDetector(
+  Detector: BarcodeDetectorConstructor,
+): Result.Result<BarcodeDetectorInstance, QrDecoderError> {
+  try {
+    return Result.succeed(new Detector({ formats: ["qr_code"] }));
+  } catch (cause) {
+    if (!(cause instanceof TypeError) && !(cause instanceof DOMException)) throw cause;
+
+    return Result.fail(
+      new QrDecoderError({
+        operation: "createDetector",
+        decoder: "native",
+        reason: "DetectorUnsupported",
+        message: "This browser's barcode detector does not support QR codes.",
+        cause,
+      }),
+    );
+  }
+}
+
+function createNativeQrDetector(onFailure: DecoderFailureHandler): QrDetector | null {
   const Detector = window.BarcodeDetector;
 
   if (!Detector) return null;
 
-  try {
-    const detector = new Detector({ formats: ["qr_code"] });
+  const constructed = constructBarcodeDetector(Detector);
 
-    const failureTracker = createDecodeFailureTracker(onFailure);
+  if (Result.isFailure(constructed)) {
+    reportUnexpectedError(constructed.failure);
 
-    return {
-      async detect(source) {
-        try {
-          const [code] = await detector.detect(source);
-
-          failureTracker.reportSuccess();
-
-          return code?.rawValue ?? null;
-        } catch (error) {
-          failureTracker.reportFailure();
-
-          throw error;
-        }
-      },
-      dispose() {},
-    };
-  } catch {
     return null;
   }
-}
 
-function createMainThreadQrDetector(onFailure: () => void): QrDetector | null {
-  if (typeof WebAssembly === "undefined") return null;
-
-  const scanCanvas = createScanCanvas();
-
-  if (!scanCanvas) return null;
-
-  let failed = false;
-  let lastDecodeAt = 0;
-  const failureTracker = createDecodeFailureTracker(onFailure);
-
-  const ready = (async () => {
-    const reader = await import("zxing-wasm/reader");
-    await reader.prepareZXingModule({
-      overrides: { locateFile: locateZxingReaderWasm },
-      fireImmediately: true,
-    });
-
-    return reader;
-  })();
-
-  ready.catch(() => {
-    if (failed) return;
-
-    failed = true;
-    onFailure();
-  });
+  const detector = constructed.success;
+  let lastFailure = decodeFailure("native", undefined);
+  const failureTracker = createDecodeFailureTracker(() => onFailure(lastFailure));
 
   return {
     async detect(source) {
-      if (failed) throw new Error("QR decoder failed");
-
-      const now = performance.now();
-
-      if (now - lastDecodeAt < MAIN_THREAD_SCAN_INTERVAL_MS) return null;
-      lastDecodeAt = now;
-
-      const frame = scanCanvas.frame(source, MAX_SCAN_SIZE);
-
-      if (!frame) return null;
-
-      const reader = await ready;
-
       try {
-        const [code] = await reader.readBarcodes(frame.imageData, ZXING_READER_OPTIONS);
+        const [code] = await detector.detect(source);
 
         failureTracker.reportSuccess();
 
-        return code?.text ?? null;
-      } catch (error) {
+        return Result.succeed(code?.rawValue ?? null);
+      } catch (cause) {
+        lastFailure = decodeFailure("native", cause);
         failureTracker.reportFailure();
 
-        throw error;
+        return Result.fail(lastFailure);
       }
     },
     dispose() {},
   };
 }
 
-type PendingScan = {
-  resolve: (value: string | null) => void;
-  reject: (reason: Error) => void;
-};
+function createMainThreadQrDetector(onFailure: DecoderFailureHandler): QrDetector | null {
+  if (typeof WebAssembly === "undefined") return null;
 
-function createWorkerQrDetector(onFailure: () => void): QrDetector | null {
+  const scanCanvas = createScanCanvas();
+
+  if (!scanCanvas) return null;
+
+  let initializationFailure: QrDecoderError | null = null;
+  let lastDecodeAt = 0;
+  let lastFailure = decodeFailure("main-thread", undefined);
+  const failureTracker = createDecodeFailureTracker(() => onFailure(lastFailure));
+
+  const ready = (async (): Promise<Result.Result<typeof ZxingReader, QrDecoderError>> => {
+    try {
+      const reader = await import("zxing-wasm/reader");
+      await reader.prepareZXingModule({
+        overrides: { locateFile: locateZxingReaderWasm },
+        fireImmediately: true,
+      });
+
+      return Result.succeed(reader);
+    } catch (cause) {
+      const failure = new QrDecoderError({
+        operation: "initializeDecoder",
+        decoder: "main-thread",
+        reason: "InitializationFailed",
+        message: "The QR decoder could not be loaded. Reopen the scanner to try again.",
+        cause,
+      });
+
+      initializationFailure = failure;
+      onFailure(failure);
+
+      return Result.fail(failure);
+    }
+  })();
+
+  return {
+    async detect(source) {
+      if (initializationFailure) return Result.fail(initializationFailure);
+
+      const now = performance.now();
+
+      if (now - lastDecodeAt < MAIN_THREAD_SCAN_INTERVAL_MS) return Result.succeed(null);
+      lastDecodeAt = now;
+
+      const frame = scanCanvas.frame(source, MAX_SCAN_SIZE, "main-thread");
+
+      if (Result.isFailure(frame)) return Result.fail(frame.failure);
+
+      if (!frame.success) return Result.succeed(null);
+
+      const loaded = await ready;
+
+      if (Result.isFailure(loaded)) return Result.fail(loaded.failure);
+
+      try {
+        const [code] = await loaded.success.readBarcodes(
+          frame.success.imageData,
+          ZXING_READER_OPTIONS,
+        );
+
+        failureTracker.reportSuccess();
+
+        return Result.succeed(code?.text ?? null);
+      } catch (cause) {
+        lastFailure = decodeFailure("main-thread", cause);
+        failureTracker.reportFailure();
+
+        return Result.fail(lastFailure);
+      }
+    },
+    dispose() {},
+  };
+}
+
+function startQrWorker(): Result.Result<Worker, QrDecoderError> {
+  try {
+    return Result.succeed(
+      new Worker(new URL("./qr-decoder.worker.ts", import.meta.url), { type: "module" }),
+    );
+  } catch (cause) {
+    if (!(cause instanceof DOMException) && !(cause instanceof TypeError)) throw cause;
+
+    return Result.fail(
+      new QrDecoderError({
+        operation: "createDetector",
+        decoder: "worker",
+        reason: "WorkerStartFailed",
+        message: "The QR decoder worker could not start. Scanning falls back to the main thread.",
+        cause,
+      }),
+    );
+  }
+}
+
+function stoppedFailure(decoder: QrDecoderName) {
+  return new QrDecoderError({
+    operation: "detect",
+    decoder,
+    reason: "Stopped",
+    message: "The QR decoder was stopped before this frame finished decoding.",
+  });
+}
+
+function createWorkerQrDetector(onFailure: DecoderFailureHandler): QrDetector | null {
   if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") return null;
 
   const scanCanvas = createScanCanvas();
 
   if (!scanCanvas) return null;
 
-  let worker: Worker;
+  const started = startQrWorker();
 
-  try {
-    worker = new Worker(new URL("./qr-decoder.worker.ts", import.meta.url), { type: "module" });
-  } catch {
+  if (Result.isFailure(started)) {
+    reportUnexpectedError(started.failure);
+
     return null;
   }
 
+  const worker = started.success;
   let nextScanId = 0;
-  let decoderFailed = false;
-  const pendingScans = new Map<number, PendingScan>();
+  let decoderFailure: QrDecoderError | null = null;
+  const pendingScans = new Map<number, PendingQrScan>();
 
-  function rejectPendingScans(reason: Error) {
+  function settlePendingScans(failure: QrDecoderError) {
     const scans = [...pendingScans.values()];
     pendingScans.clear();
 
-    for (const scan of scans) scan.reject(reason);
+    for (const scan of scans) scan.resolve(Result.fail(failure));
   }
 
-  function failDecoder() {
-    if (decoderFailed) return;
+  function failDecoder(failure: QrDecoderError) {
+    if (decoderFailure) return;
 
-    decoderFailed = true;
-    rejectPendingScans(new Error("QR decoder worker failed"));
-    onFailure();
+    decoderFailure = failure;
+    settlePendingScans(failure);
+    onFailure(failure);
   }
 
   worker.addEventListener("message", (event: MessageEvent<QrWorkerResponse>) => {
-    if (event.data.type === "decoder-error") {
-      failDecoder();
+    const failure = applyWorkerResponse(pendingScans, event.data);
 
-      return;
-    }
-
-    const scan = pendingScans.get(event.data.id);
-
-    if (!scan) return;
-
-    pendingScans.delete(event.data.id);
-    scan.resolve(event.data.value);
+    if (failure) failDecoder(failure);
   });
 
-  worker.addEventListener("error", failDecoder);
+  worker.addEventListener("error", (event) => {
+    failDecoder(
+      new QrDecoderError({
+        operation: "decodeFrame",
+        decoder: "worker",
+        reason: "WorkerCrashed",
+        message: "The QR decoder worker crashed. Scanning falls back to the main thread.",
+        cause: event,
+      }),
+    );
+  });
 
   return {
     detect(source) {
-      if (decoderFailed) return Promise.reject(new Error("QR decoder worker failed"));
+      if (decoderFailure) return Promise.resolve(Result.fail(decoderFailure));
 
-      const frame = scanCanvas.frame(source, MAX_SCAN_SIZE);
+      const frame = scanCanvas.frame(source, MAX_SCAN_SIZE, "worker");
 
-      if (!frame) return Promise.resolve(null);
+      if (Result.isFailure(frame)) return Promise.resolve(Result.fail(frame.failure));
 
-      const buffer = frame.imageData.data.buffer;
+      if (!frame.success) return Promise.resolve(Result.succeed(null));
+
+      const { imageData, size } = frame.success;
+      const buffer = imageData.data.buffer;
       const id = nextScanId;
       nextScanId += 1;
 
-      return new Promise((resolve, reject) => {
-        pendingScans.set(id, { resolve, reject });
+      return new Promise<QrDetectOutcome>((resolve) => {
+        pendingScans.set(id, { resolve });
 
         try {
-          worker.postMessage({ id, width: frame.size.width, height: frame.size.height, buffer }, [
-            buffer,
-          ]);
-        } catch {
+          worker.postMessage({ id, width: size.width, height: size.height, buffer }, [buffer]);
+        } catch (cause) {
+          if (!(cause instanceof DOMException)) throw cause;
+
+          const failure = new QrDecoderError({
+            operation: "decodeFrame",
+            decoder: "worker",
+            reason: "WorkerRejectedFrame",
+            message:
+              "The QR decoder worker rejected a frame. Scanning falls back to the main thread.",
+            cause,
+          });
+
           pendingScans.delete(id);
-          reject(new Error("QR decoder worker rejected a frame"));
-          failDecoder();
+          resolve(Result.fail(failure));
+          failDecoder(failure);
         }
       });
     },
     dispose() {
       worker.terminate();
-      rejectPendingScans(new Error("QR decoder worker stopped"));
+      settlePendingScans(stoppedFailure("worker"));
     },
+  };
+}
+
+function reportingFailureTo(handle: DecoderFailureHandler): DecoderFailureHandler {
+  return (failure) => {
+    reportUnexpectedError(failure);
+    handle(failure);
   };
 }
 
@@ -300,22 +433,22 @@ function createCascadeQrDetector(onFatalFailure: () => void): QrDetector | null 
   }
 
   function fallbackToNative() {
-    replaceInner(createNativeQrDetector(fatal));
+    replaceInner(createNativeQrDetector(reportingFailureTo(fatal)));
 
     if (!inner) fatal();
   }
 
   function fallbackToMainThread() {
-    replaceInner(createMainThreadQrDetector(fallbackToNative));
+    replaceInner(createMainThreadQrDetector(reportingFailureTo(fallbackToNative)));
 
     if (!inner) fallbackToNative();
   }
 
-  inner = createWorkerQrDetector(fallbackToMainThread);
+  inner = createWorkerQrDetector(reportingFailureTo(fallbackToMainThread));
 
-  inner ??= createMainThreadQrDetector(fallbackToNative);
+  inner ??= createMainThreadQrDetector(reportingFailureTo(fallbackToNative));
 
-  inner ??= createNativeQrDetector(fatal);
+  inner ??= createNativeQrDetector(reportingFailureTo(fatal));
 
   if (!inner) return null;
 
@@ -323,7 +456,18 @@ function createCascadeQrDetector(onFatalFailure: () => void): QrDetector | null 
     detect(source) {
       const current = inner;
 
-      if (!current) return Promise.reject(new Error("QR decoder unavailable"));
+      if (!current) {
+        return Promise.resolve(
+          Result.fail(
+            new QrDecoderError({
+              operation: "detect",
+              decoder: "cascade",
+              reason: "Unavailable",
+              message: "No QR decoder is available. Reopen the scanner to try again.",
+            }),
+          ),
+        );
+      }
 
       return current.detect(source);
     },
@@ -364,6 +508,7 @@ export function useCameraQrScanner({
     let cancelled = false;
     let scanning = false;
     let lastVideoTime = -1;
+    let reportedCaptureFailure = false;
 
     const detector = createCascadeQrDetector(() => {
       if (cancelled) return;
@@ -400,6 +545,29 @@ export function useCameraQrScanner({
       return true;
     }
 
+    function reportScanFailure(failure: QrDecoderError) {
+      switch (failure.reason) {
+        case "FrameCaptureFailed":
+          if (reportedCaptureFailure) return;
+
+          reportedCaptureFailure = true;
+          reportUnexpectedError(failure);
+
+          return;
+        case "DecodeFailed":
+        case "InitializationFailed":
+        case "WorkerStartFailed":
+        case "WorkerCrashed":
+        case "WorkerRejectedFrame":
+        case "DetectorUnsupported":
+        case "Stopped":
+        case "Unavailable":
+          return;
+        default:
+          return casesHandled(failure.reason);
+      }
+    }
+
     async function scanFrame() {
       const video = videoRef.current;
 
@@ -415,10 +583,17 @@ export function useCameraQrScanner({
       const scanCallback = onScanRef.current;
 
       try {
-        const value = await activeDetector.detect(video);
+        const outcome = await activeDetector.detect(video);
+
+        if (Result.isFailure(outcome)) {
+          reportScanFailure(outcome.failure);
+
+          return;
+        }
+
+        const value = outcome.success;
 
         if (!cancelled && value && shouldEmitScan(value)) scanCallback(value);
-      } catch {
       } finally {
         scanning = false;
       }

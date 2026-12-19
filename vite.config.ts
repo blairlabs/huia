@@ -354,7 +354,6 @@ const config = defineConfig({
           "scripts/screenshots.ts",
           "scripts/bench-server.ts",
           "scripts/emulators/stripe/reset.ts",
-          "src/features/check-in/use-camera-qr-scanner.ts",
         ],
         rules: {
           "eslint/no-empty": "off",

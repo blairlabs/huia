@@ -126,3 +126,33 @@ test("a spam check defect still rejects and resets the spam check", async () => 
   await expect(requestVerificationCode(altcha, "launch", "ana@example.com")).rejects.toBe(defect);
   expect(altcha.reset).toHaveBeenCalledOnce();
 });
+
+function bodyThatFailsToRead(cause: unknown) {
+  return new ReadableStream({
+    start(controller) {
+      controller.error(cause);
+    },
+  });
+}
+
+test("an error answer whose body cannot be read fails with its status", async () => {
+  const cause = new TypeError("network error");
+
+  appAnswers(() => new Response(bodyThatFailsToRead(cause), { status: 502 }));
+
+  const failure = await requestFailure(solvedAltcha());
+
+  expect(failure).toBeInstanceOf(VerificationCodeRequestError);
+  expect(failure).toMatchObject({ reason: "Failed", status: 502, cause });
+});
+
+test("a success whose body cannot be read fails as an unexpected response with its status", async () => {
+  const cause = new TypeError("network error");
+
+  appAnswers(() => new Response(bodyThatFailsToRead(cause), { status: 200 }));
+
+  const failure = await requestFailure(solvedAltcha());
+
+  expect(failure).toBeInstanceOf(VerificationCodeRequestError);
+  expect(failure).toMatchObject({ reason: "UnexpectedResponse", status: 200, cause });
+});

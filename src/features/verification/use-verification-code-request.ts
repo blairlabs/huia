@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Data, Result } from "effect";
 import type { AltchaHandle } from "@/features/verification/altcha-widget";
-import { SpamCheckError } from "@/features/verification/spam-check-error";
+import { spamCheckFailure, type SpamCheckError } from "@/features/verification/spam-check-error";
 import { parseJson } from "@/shared/json";
 import {
   VERIFICATION_CODE_REQUEST_PATH,
@@ -26,25 +26,25 @@ export class VerificationCodeRequestError extends Data.TaggedError("Verification
 /** Every expected failure of asking for a Verification code, from the spam check or the request itself. */
 export type VerificationCodeRequestFailure = SpamCheckError | VerificationCodeRequestError;
 
-type CodeRequestReply = { readonly ok: boolean; readonly status: number; readonly text: string };
+type CodeRequestReply = {
+  readonly ok: boolean;
+  readonly status: number;
+  readonly text: Result.Result<string, unknown>;
+};
 
 async function postCodeRequest(body: {
   eventSlug: string;
   email: string;
   altcha: string;
-}): Promise<Result.Result<CodeRequestReply, VerificationCodeRequestError>> {
+}): Promise<Result.Result<Response, VerificationCodeRequestError>> {
   try {
-    const response = await fetch(VERIFICATION_CODE_REQUEST_PATH, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-
-    const { status } = response;
-
-    if (!response.ok) return Result.succeed({ ok: false, status, text: await response.text() });
-
-    return Result.succeed({ ok: true, status, text: await response.text() });
+    return Result.succeed(
+      await fetch(VERIFICATION_CODE_REQUEST_PATH, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
   } catch (cause) {
     return Result.fail(
       new VerificationCodeRequestError({
@@ -59,11 +59,22 @@ async function postCodeRequest(body: {
   }
 }
 
+async function readCodeRequestText(response: Response): Promise<CodeRequestReply> {
+  const { ok, status } = response;
+
+  try {
+    return { ok, status, text: Result.succeed(await response.text()) };
+  } catch (cause) {
+    return { ok, status, text: Result.fail(cause) };
+  }
+}
+
 function readCodeRequestReply(
   eventSlug: string,
   reply: CodeRequestReply,
 ): Result.Result<VerificationCodeSent, VerificationCodeRequestError> {
-  const json = Result.getOrUndefined(parseJson(reply.text));
+  const json = Result.getOrUndefined(Result.flatMap(reply.text, parseJson));
+  const unreadText = Result.isFailure(reply.text) ? reply.text.failure : undefined;
 
   if (!reply.ok) {
     const refusal = verificationCodeRequestRefusedSchema.safeParse(json);
@@ -77,6 +88,7 @@ function readCodeRequestReply(
         message:
           refusal.data?.message ??
           "The Verification code request failed without a readable refusal. Request another code shortly.",
+        cause: unreadText,
       }),
     );
   }
@@ -93,7 +105,7 @@ function readCodeRequestReply(
       status: reply.status,
       message:
         "The Verification code request succeeded without a readable receipt, so the code may have been sent. Check the inbox or request another code.",
-      cause: sent.error,
+      cause: unreadText ?? sent.error,
     }),
   );
 }
@@ -111,13 +123,7 @@ export async function requestVerificationCode(
   email: string,
 ): Promise<Result.Result<VerificationCodeSent, VerificationCodeRequestFailure>> {
   if (!altcha) {
-    return Result.fail(
-      new SpamCheckError({
-        operation: "solveSpamCheck",
-        reason: "NotReady",
-        message: "The spam check is still loading. Try again.",
-      }),
-    );
+    return spamCheckFailure("NotReady");
   }
 
   try {
@@ -125,9 +131,11 @@ export async function requestVerificationCode(
 
     if (Result.isFailure(solved)) return Result.fail(solved.failure);
 
-    const reply = await postCodeRequest({ eventSlug, email, altcha: solved.success });
+    const posted = await postCodeRequest({ eventSlug, email, altcha: solved.success });
 
-    return Result.flatMap(reply, (received) => readCodeRequestReply(eventSlug, received));
+    if (Result.isFailure(posted)) return Result.fail(posted.failure);
+
+    return readCodeRequestReply(eventSlug, await readCodeRequestText(posted.success));
   } finally {
     altcha.reset();
   }

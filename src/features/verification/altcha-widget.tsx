@@ -4,13 +4,13 @@ import { useMutation } from "convex/react";
 import { Result } from "effect";
 import { State, type CSSVariables, type WidgetMethods } from "altcha/types";
 import { api } from "@/convex/_generated/api";
-import { SpamCheckError } from "@/features/verification/spam-check-error";
+import { spamCheckFailure, type SpamCheckError } from "@/features/verification/spam-check-error";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 
 /**
  * Imperative handle for the ALTCHA widget; `reset` clears the solved payload for another request.
  *
- * `solve` resolves the verified payload, or a `SpamCheckError` with reason `NotReady` before the widget mounts, `LoadFailed` when the ALTCHA script cannot load, or `Failed` when verification ends without a payload.
+ * `solve` resolves the verified payload, or a `SpamCheckError` with reason `LoadFailed` when the ALTCHA script cannot load, or `Failed` when verification ends without a payload.
  */
 export type AltchaHandle = {
   solve: () => Promise<Result.Result<string, SpamCheckError>>;
@@ -22,12 +22,6 @@ type AltchaElement = HTMLElement & WidgetMethods;
 type StateChange = CustomEvent<{ state: State; payload: string | null }>;
 
 const CHALLENGE_URL = "convex:altcha-challenge";
-
-const SPAM_CHECK_MESSAGES = {
-  NotReady: "The spam check is still loading. Try again.",
-  Failed: "The spam check failed. Try again.",
-  LoadFailed: "The spam check could not load. Reload the page and try again.",
-} satisfies Record<SpamCheckError["reason"], string>;
 
 const themeVariables: CSSProperties & Partial<CSSVariables> = {
   "--altcha-max-width": "100%",
@@ -56,17 +50,6 @@ function isStateChange(event: Event): event is StateChange {
   const detail: unknown = event.detail;
 
   return typeof detail === "object" && detail !== null && "state" in detail;
-}
-
-function spamCheckFailure(reason: SpamCheckError["reason"], cause?: unknown) {
-  return Result.fail(
-    new SpamCheckError({
-      operation: "solveSpamCheck",
-      reason,
-      message: SPAM_CHECK_MESSAGES[reason],
-      cause,
-    }),
-  );
 }
 
 async function loadAltcha(): Promise<Result.Result<void, SpamCheckError>> {

@@ -637,12 +637,14 @@ const config = defineConfig({
         },
       },
       {
+        /** Dynamic form input is this file's whole job. Keep this and the two oxlint-plugin exceptions below to their files; do not widen them. */
         files: ["src/features/badges/badges-form-props.ts"],
         rules: {
           "anti-slop/no-unknown-parameters": "off",
         },
       },
       {
+        /** The lint plugin inspects untyped AST input by design. */
         files: ["tools/oxlint/huia.mjs"],
         rules: {
           "anti-slop/no-runtime-typeof": "off",

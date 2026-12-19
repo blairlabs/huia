@@ -20,16 +20,19 @@ const storedKeys = z.array(
   }),
 );
 
-const publicKeyObject = z.looseObject({});
+function serializedJwkField(schema: z.ZodType) {
+  return z.string().refine((value) => {
+    const json = parseJson(value);
+
+    return Result.isSuccess(json) && schema.safeParse(json.success).success;
+  });
+}
 
 const staticStoredKeys = z
   .array(
     storedKeys.element.extend({
-      publicKey: z.string().refine((value) => {
-        const json = parseJson(value);
-
-        return Result.isSuccess(json) && publicKeyObject.safeParse(json.success).success;
-      }),
+      publicKey: serializedJwkField(z.looseObject({})),
+      privateKey: serializedJwkField(z.string()),
     }),
   )
   .min(1);
@@ -123,7 +126,7 @@ export function parseStaticJwks(staticJwks: string): Result.Result<Jwk[], McpSig
       signingKeysFrom(
         "readStaticJwks",
         staticStoredKeys.safeParse(json),
-        `JWKS does not list signing keys with id, privateKey, createdAt and a publicKey JSON object. ${STATIC_JWKS_RECOVERY}`,
+        `JWKS does not list signing keys with id, createdAt, a publicKey JSON object and an encrypted privateKey JSON string. ${STATIC_JWKS_RECOVERY}`,
       ),
   );
 }

@@ -74,7 +74,13 @@ test.each([
   ["keys without a public key", '[{"id":"key-1","privateKey":"SECRET693"}]'],
   [
     "a key with malformed public JSON",
-    JSON.stringify([{ id: "key-1", publicKey: "{", privateKey: "SECRET693", createdAt: 1 }]),
+    JSON.stringify([
+      { id: "key-1", publicKey: "{", privateKey: JSON.stringify("SECRET693"), createdAt: 1 },
+    ]),
+  ],
+  [
+    "a key with malformed private JSON",
+    JSON.stringify([{ id: "key-1", publicKey: "{}", privateKey: "SECRET693", createdAt: 1 }]),
   ],
   ["null", "null"],
   ["an empty key array", "[]"],
@@ -107,7 +113,7 @@ test("when JWKS is set, auth config embeds only the public keys as a data URI", 
       alg: "RS256",
       createdAt: 1,
       publicKey: JSON.stringify({ kty: "RSA", n: "abc", e: "AQAB" }),
-      privateKey: "encrypted-private-material",
+      privateKey: JSON.stringify("encrypted-private-material"),
     },
   ]);
 

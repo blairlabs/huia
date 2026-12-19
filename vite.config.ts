@@ -653,16 +653,6 @@ const config = defineConfig({
         },
       },
       {
-        files: [
-          "src/features/mcp/mcp-registration-tools.ts",
-          "src/features/mcp/mcp-registration-tools.test.ts",
-        ],
-        rules: {
-          "anti-slop-effect/no-manual-tag-comparison": "off",
-          "anti-slop-effect/no-manual-tagged-construction": "off",
-        },
-      },
-      {
         files: ["shared/**/*.ts", "shared/**/*.tsx"],
         rules: {
           "huia/shared-module-purity": "error",

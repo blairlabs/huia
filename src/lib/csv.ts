@@ -134,8 +134,10 @@ function parsedCsvResult(
   file: File,
   result: Papa.ParseResult<string[]>,
 ): Result.Result<ParsedCsv, CsvParseError> {
+  const oneColumn = result.data.every((row) => row.length <= 1);
+
   const parseError = result.errors.find(
-    (error) => result.data.length > 0 || error.code !== "UndetectableDelimiter",
+    (error) => !(oneColumn && error.code === "UndetectableDelimiter"),
   );
 
   if (parseError) {

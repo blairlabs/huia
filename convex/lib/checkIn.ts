@@ -1,4 +1,4 @@
-import { ConvexError } from "convex/values";
+import { Data, Match, Result } from "effect";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import {
@@ -15,6 +15,7 @@ import {
   ticketCheckInForSession,
   type CheckInSession,
 } from "@/shared/check-in-sessions";
+import { casesHandled } from "@/shared/defects";
 
 /** Stored map of a Ticket's Check-ins keyed by Check-in session ID. */
 export type TicketCheckIns = Doc<"tickets">["checkIns"];
@@ -80,6 +81,62 @@ export type TicketCheckInOptions = {
   now?: number;
 };
 
+/** Failure returned when the requested Check-in session does not exist or is being deleted. */
+export class CheckInSessionUnavailableError extends Data.TaggedError(
+  "CheckInSessionUnavailableError",
+)<{
+  readonly operation: "checkInTicket" | "undoTicketCheckIn";
+  readonly reason: "SessionNotFound" | "SessionDeleting";
+  readonly eventId: Id<"events">;
+  readonly sessionId: string;
+  readonly message: string;
+}> {}
+
+/** Failure returned when a void or suspended Ticket is checked in, or its Check-in for the session is undone. */
+export class TicketRestrictedError extends Data.TaggedError("TicketRestrictedError")<{
+  readonly operation: "checkInTicket" | "undoTicketCheckIn";
+  readonly reason: "TicketVoid" | "TicketSuspended";
+  readonly ticketId: Id<"tickets">;
+  readonly message: string;
+}> {}
+
+/** Typed failures returned by `checkInTicket` and `undoTicketCheckIn`. */
+export type TicketCheckInError = CheckInSessionUnavailableError | TicketRestrictedError;
+
+function restrictedCheckInMessage(error: TicketRestrictedError): string {
+  if (error.operation === "undoTicketCheckIn") {
+    return "Cannot undo check-in while this ticket is suspended or void";
+  }
+
+  switch (error.reason) {
+    case "TicketVoid":
+      return "Ticket void: entry is not permitted";
+    case "TicketSuspended":
+      return "Ticket suspended: payment is disputed";
+    default:
+      return casesHandled(error.reason, "Unknown restricted ticket reason");
+  }
+}
+
+function unavailableSessionMessage(error: CheckInSessionUnavailableError): string {
+  switch (error.reason) {
+    case "SessionNotFound":
+      return "Check-in session not found";
+    case "SessionDeleting":
+      return "This check-in session is being deleted";
+    default:
+      return casesHandled(error.reason, "Unknown unavailable check-in session reason");
+  }
+}
+
+/** Translate a refused Check-in or undo into the message shown to the Admin or Helper. */
+export function ticketCheckInRefusalMessage(error: TicketCheckInError): string {
+  return Match.valueTags(error, {
+    CheckInSessionUnavailableError: unavailableSessionMessage,
+    TicketRestrictedError: restrictedCheckInMessage,
+  });
+}
+
 /** Purely computes the next `checkIns` map and Event unique-attendee change for a Check-in or undo event without writing to the database. */
 export function transitionTicketCheckIn(
   checkIns: TicketCheckIns,
@@ -134,22 +191,53 @@ export function transitionTicketCheckIn(
         lostLastCheckIn: !hasAnyTicketCheckIn(nextCheckIns),
       };
     }
+
+    default:
+      return casesHandled(event);
   }
 }
 
-function resolveSession(event: Doc<"events">, sessionId?: string): CheckInSession {
-  const session =
-    sessionId === undefined
-      ? getActiveCheckInSession(event)
-      : findCheckInSession(event.checkInSessions, sessionId);
+function resolveSession(
+  event: Doc<"events">,
+  operation: CheckInSessionUnavailableError["operation"],
+  sessionId?: string,
+): Result.Result<CheckInSession, CheckInSessionUnavailableError> {
+  if (sessionId === undefined)
+    return usableSession(event, operation, getActiveCheckInSession(event));
 
-  if (!session) throw new ConvexError("Check-in session not found");
+  const session = findCheckInSession(event.checkInSessions, sessionId);
 
-  if (isCheckInSessionDeleting(session)) {
-    throw new ConvexError("This check-in session is being deleted");
+  if (!session) {
+    return Result.fail(
+      new CheckInSessionUnavailableError({
+        operation,
+        reason: "SessionNotFound",
+        eventId: event._id,
+        sessionId,
+        message: `The Check-in session ${sessionId} does not exist on this Event. Choose another session and try again.`,
+      }),
+    );
   }
 
-  return session;
+  return usableSession(event, operation, session);
+}
+
+function usableSession(
+  event: Doc<"events">,
+  operation: CheckInSessionUnavailableError["operation"],
+  session: CheckInSession,
+): Result.Result<CheckInSession, CheckInSessionUnavailableError> {
+  if (!isCheckInSessionDeleting(session)) return Result.succeed(session);
+
+  return Result.fail(
+    new CheckInSessionUnavailableError({
+      operation,
+      reason: "SessionDeleting",
+      eventId: event._id,
+      sessionId: session.id,
+      message: `The Check-in session ${session.id} is being deleted. Choose another session and try again.`,
+    }),
+  );
 }
 
 function updateSessionCheckInCount(
@@ -236,12 +324,33 @@ async function applyTicketCheckInEvent(
     case "already-checked-in":
     case "not-checked-in":
       return { ...transition, sessionName: session.name, isMultiSession: multiSession };
+    default:
+      return casesHandled(transition);
   }
+}
+
+function restrictedTicket(
+  ticket: Doc<"tickets">,
+  restriction: NonNullable<Doc<"tickets">["restriction"]>,
+  operation: TicketRestrictedError["operation"],
+): Result.Result<never, TicketRestrictedError> {
+  const reason = restriction.kind === "void" ? "TicketVoid" : "TicketSuspended";
+
+  return Result.fail(
+    new TicketRestrictedError({
+      operation,
+      reason,
+      ticketId: ticket._id,
+      message: `The Ticket ${ticket._id} is ${restriction.kind}, so its Check-in cannot change. Resolve the payment dispute first.`,
+    }),
+  );
 }
 
 /**
  * Checks a non-restricted Ticket into the resolved Check-in session, updating Ticket and Event Check-in counts.
  * Schedules a Notification unless `options.notify` is `false` or the Ticket was already checked in for that session.
+ *
+ * @returns `TicketRestrictedError` when the Ticket is void or suspended, or `CheckInSessionUnavailableError` when the session does not exist or is being deleted. Nothing is written on failure.
  */
 export async function checkInTicket(
   ctx: MutationCtx,
@@ -249,55 +358,59 @@ export async function checkInTicket(
   event: Doc<"events">,
   membershipId: Id<"memberships">,
   options: TicketCheckInOptions = {},
-): Promise<TicketCheckInResult> {
-  if (ticket.restriction) {
-    throw new ConvexError(
-      ticket.restriction.kind === "void"
-        ? "Ticket void: entry is not permitted"
-        : "Ticket suspended: payment is disputed",
-    );
-  }
+): Promise<Result.Result<TicketCheckInResult, TicketCheckInError>> {
+  if (ticket.restriction) return restrictedTicket(ticket, ticket.restriction, "checkInTicket");
 
-  const session = resolveSession(event, options.sessionId);
+  const session = resolveSession(event, "checkInTicket", options.sessionId);
 
-  return await applyTicketCheckInEvent(
-    ctx,
-    ticket,
-    event,
-    session,
-    {
-      type: "check-in-requested",
-      sessionId: session.id,
-      at: options.now ?? Date.now(),
-      membershipId,
-    },
-    options.notify ?? true,
+  if (Result.isFailure(session)) return Result.fail(session.failure);
+
+  return Result.succeed(
+    await applyTicketCheckInEvent(
+      ctx,
+      ticket,
+      event,
+      session.success,
+      {
+        type: "check-in-requested",
+        sessionId: session.success.id,
+        at: options.now ?? Date.now(),
+        membershipId,
+      },
+      options.notify ?? true,
+    ),
   );
 }
 
 /**
- * Undoes a Ticket's Check-in for the resolved Check-in session, rejecting restricted Tickets checked into that session.
+ * Undoes a Ticket's Check-in for the resolved Check-in session.
  * Updates Ticket and Event Check-in counts and schedules a Notification unless `options.notify` is `false` or no Check-in existed.
+ *
+ * @returns `CheckInSessionUnavailableError` when the session does not exist or is being deleted, or `TicketRestrictedError` when a void or suspended Ticket is checked into that session. Nothing is written on failure.
  */
 export async function undoTicketCheckIn(
   ctx: MutationCtx,
   ticket: Doc<"tickets">,
   event: Doc<"events">,
   options: TicketCheckInOptions = {},
-): Promise<UndoTicketCheckInResult> {
-  const session = resolveSession(event, options.sessionId);
+): Promise<Result.Result<UndoTicketCheckInResult, TicketCheckInError>> {
+  const session = resolveSession(event, "undoTicketCheckIn", options.sessionId);
 
-  if (ticket.restriction && isTicketCheckedInForSession(ticket.checkIns, session.id)) {
-    throw new ConvexError("Cannot undo check-in while this ticket is suspended or void");
+  if (Result.isFailure(session)) return Result.fail(session.failure);
+
+  if (ticket.restriction && isTicketCheckedInForSession(ticket.checkIns, session.success.id)) {
+    return restrictedTicket(ticket, ticket.restriction, "undoTicketCheckIn");
   }
 
-  return await applyTicketCheckInEvent(
-    ctx,
-    ticket,
-    event,
-    session,
-    { type: "undo-requested", sessionId: session.id, at: options.now ?? Date.now() },
-    options.notify ?? true,
+  return Result.succeed(
+    await applyTicketCheckInEvent(
+      ctx,
+      ticket,
+      event,
+      session.success,
+      { type: "undo-requested", sessionId: session.success.id, at: options.now ?? Date.now() },
+      options.notify ?? true,
+    ),
   );
 }
 

@@ -11,6 +11,7 @@ import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
 import { richTextContent } from "@/convex/lib/richText";
 import { parseOrThrow, validationError } from "@/convex/lib/zodMutations";
 import { campaignBodyError, campaignSubjectSchema } from "@/shared/campaigns";
+import { casesHandled } from "@/shared/defects";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
 import { buildTestVariableMap, buildVariableMap, interpolate } from "@/shared/template-variables";
 
@@ -120,7 +121,11 @@ export const sendBatch = internalAction({
 });
 
 type PreparedTestSend =
+  | { kind: "event-not-found" }
+  | { kind: "event-not-public" }
   | { kind: "suppressed"; reason: EmailSuppressionReason }
+  | { kind: "rate-limited" }
+  | { kind: "org-missing" }
   | {
       kind: "ready";
       eventName: string;
@@ -161,8 +166,21 @@ export const sendTest = memberAction({
       },
     );
 
-    if (prepared.kind === "suppressed") {
-      return { status: "suppressed" as const, reason: prepared.reason, to: ctx.user.email };
+    switch (prepared.kind) {
+      case "event-not-found":
+        throw new ConvexError("Event not found");
+      case "event-not-public":
+        throw new ConvexError("Publish the event before emailing participants");
+      case "rate-limited":
+        throw new ConvexError("You've sent too many test emails. Try again in a few minutes.");
+      case "org-missing":
+        throw new ConvexError("Organisation not found");
+      case "suppressed":
+        return { status: "suppressed" as const, reason: prepared.reason, to: ctx.user.email };
+      case "ready":
+        break;
+      default:
+        return casesHandled(prepared);
     }
 
     const vars = buildTestVariableMap(

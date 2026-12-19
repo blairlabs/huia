@@ -1,10 +1,16 @@
 /// <reference types="vite/client" />
 import type { EmailId } from "@convex-dev/resend";
 import * as resendTest from "@convex-dev/resend/test";
+import { Result } from "effect";
 import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
+import {
+  cancelEmail,
+  EmailAlreadySentError,
+  ResendProviderRejectedError,
+} from "@/convex/lib/resend";
 import schema from "@/convex/schema";
 import {
   insertAdmin,
@@ -73,6 +79,18 @@ function eventById(t: TestApp, eventId: Doc<"events">["_id"]) {
   return t.run(async (ctx) => await ctx.db.get("events", eventId));
 }
 
+async function createRemovedEmailId(t: TestApp): Promise<EmailId> {
+  const createdId = await t.mutation(components.resend.lib.createManualEmail, {
+    from: "tickets@events.local",
+    to: "participant@example.com",
+    subject: "Event update",
+  });
+
+  await t.mutation(components.resend.lib.cleanupAbandonedEmails, { olderThan: -1 });
+
+  return emailId(createdId);
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -110,7 +128,8 @@ test("deleting an event removes its confirmation resend records", async () => {
 
 test("deleting an event logs a queued email it could not cancel and keeps deleting", async () => {
   const t = setUpApp();
-  const { event, deliveryId } = await seedQueuedDelivery(t, emailId("email_missing"));
+  const removedEmailId = await createRemovedEmailId(t);
+  const { event, deliveryId } = await seedQueuedDelivery(t, removedEmailId);
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
   await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
@@ -152,4 +171,53 @@ test("deleting an event ignores a queued email that already left the queue", asy
 
   expect(logged).not.toHaveBeenCalled();
   expect(await eventById(t, event._id)).toBeNull();
+});
+
+test("cancelEmail returns typed EmailAlreadySentError and ResendProviderRejectedError values", async () => {
+  const t = setUpApp();
+  const removedEmailId = await createRemovedEmailId(t);
+
+  const sentEmailId = await t.mutation(components.resend.lib.createManualEmail, {
+    from: "tickets@events.local",
+    to: "participant@example.com",
+    subject: "Event update",
+  });
+
+  await t.mutation(components.resend.lib.updateManualEmail, {
+    emailId: sentEmailId,
+    status: "sent",
+  });
+
+  await t.run(async (ctx) => {
+    const alreadySent = await cancelEmail(ctx, emailId(sentEmailId));
+    const alreadySentError = Result.isFailure(alreadySent) ? alreadySent.failure : null;
+
+    expect(alreadySentError).toBeInstanceOf(EmailAlreadySentError);
+    expect(alreadySentError).toMatchObject({
+      operation: "cancelEmail",
+      reason: "AlreadySent",
+      emailId: sentEmailId,
+    });
+
+    const missing = await cancelEmail(ctx, removedEmailId);
+    const missingError = Result.isFailure(missing) ? missing.failure : null;
+
+    expect(missingError).toBeInstanceOf(ResendProviderRejectedError);
+    expect(missingError).toMatchObject({
+      operation: "cancelEmail",
+      reason: "EmailNotFound",
+      emailId: removedEmailId,
+    });
+
+    await expect(cancelEmail(ctx, emailId("email_invalid"))).rejects.toThrow("Validator error");
+  });
+});
+
+test("deleting an event propagates unexpected defects from cancelEmail instead of swallowing them", async () => {
+  const t = convexTest(schema, modules);
+  const { event } = await seedQueuedDelivery(t, emailId("email_defect"));
+
+  await expect(
+    t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id }),
+  ).rejects.toThrow("resend");
 });

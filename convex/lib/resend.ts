@@ -1,4 +1,5 @@
 import { Resend, type EmailId, type EmailStatus } from "@convex-dev/resend";
+import { Data, Result } from "effect";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -11,37 +12,185 @@ import type { EmailHandoff } from "@/shared/confirmation-email";
 import { casesHandled } from "@/shared/defects";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
 
-const resend: Resend = new Resend(components.resend, {
-  testMode: false,
-  onEmailEvent: internal.communications.campaignDispatch.handleEmailEvent,
-});
+/** Failure returned when Resend webhook configuration is missing or invalid. */
+export class EmailConfigError extends Data.TaggedError("EmailConfigError")<{
+  readonly operation: "handleResendEventWebhook";
+  readonly reason: "WebhookSecretMissing" | "WebhookSecretInvalid";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** Failure returned when Resend rejects an email cancellation because the tracked email cannot be found. */
+export class ResendProviderRejectedError extends Data.TaggedError("ResendProviderRejectedError")<{
+  readonly operation: "cancelEmail";
+  readonly reason: "EmailNotFound";
+  readonly emailId: EmailId;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** Failure returned when cancelling a queued Resend email that has already left the queue. */
+export class EmailAlreadySentError extends Data.TaggedError("EmailAlreadySentError")<{
+  readonly operation: "cancelEmail";
+  readonly reason: "AlreadySent";
+  readonly emailId: EmailId;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** Failure returned when an incoming Resend webhook fails Svix signature or JSON payload verification. */
+export class ResendWebhookVerificationError extends Data.TaggedError(
+  "ResendWebhookVerificationError",
+)<{
+  readonly operation: "handleResendEventWebhook";
+  readonly reason: "InvalidSignature" | "InvalidPayload";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** Typed failures returned by `cancelEmail`. */
+export type CancelEmailError = EmailAlreadySentError | ResendProviderRejectedError;
+
+/** Typed failures returned by `handleResendEventWebhook`. */
+export type ResendWebhookError = EmailConfigError | ResendWebhookVerificationError;
+
+function createResendClient(): Resend {
+  return new Resend(components.resend, {
+    testMode: false,
+    onEmailEvent: internal.communications.campaignDispatch.handleEmailEvent,
+  });
+}
 
 /** Look up the Resend delivery status for a tracked email ID, returning null when unknown. */
 export async function getEmailStatus(
   ctx: QueryCtx | MutationCtx | ActionCtx,
   emailId: EmailId,
 ): Promise<EmailStatus | null> {
-  return await resend.status(ctx, emailId);
+  return await createResendClient().status(ctx, emailId);
 }
 
 const EMAIL_ALREADY_SENT = "Email has already been sent";
 
-/** Report whether a Resend cancellation failed because the email was already sent. */
-export function isEmailAlreadySentError(error: Error): boolean {
-  return error.message.includes(EMAIL_ALREADY_SENT);
+const EMAIL_NOT_FOUND = "Email not found";
+
+function classifyCancelEmailError(cause: unknown, emailId: EmailId): CancelEmailError | null {
+  if (!(cause instanceof Error)) return null;
+
+  if (cause.message.includes(EMAIL_ALREADY_SENT)) {
+    return new EmailAlreadySentError({
+      operation: "cancelEmail",
+      reason: "AlreadySent",
+      emailId,
+      message:
+        "Queued email could not be cancelled because it has already been sent. Inspect the email status instead of retrying cancellation.",
+      cause,
+    });
+  }
+
+  if (cause.message.includes(EMAIL_NOT_FOUND)) {
+    return new ResendProviderRejectedError({
+      operation: "cancelEmail",
+      reason: "EmailNotFound",
+      emailId,
+      message:
+        "Queued email could not be cancelled because the email record was not found. Verify the email ID before retrying.",
+      cause,
+    });
+  }
+
+  return null;
 }
 
-/** Request cancellation of a queued Resend email that has not yet been sent. */
-export async function cancelEmail(ctx: MutationCtx | ActionCtx, emailId: EmailId): Promise<void> {
-  await resend.cancelEmail(ctx, emailId);
+/**
+ * Request cancellation of a queued Resend email that has not yet been sent.
+ *
+ * @returns `Result.succeed(undefined)` when cancelled, `EmailAlreadySentError` when the email has already left the queue, or `ResendProviderRejectedError` when the email record cannot be found.
+ */
+export async function cancelEmail(
+  ctx: MutationCtx | ActionCtx,
+  emailId: EmailId,
+): Promise<Result.Result<void, CancelEmailError>> {
+  try {
+    await createResendClient().cancelEmail(ctx, emailId);
+
+    return Result.succeed(undefined);
+  } catch (cause) {
+    const classified = classifyCancelEmailError(cause, emailId);
+
+    if (classified) return Result.fail(classified);
+
+    throw cause;
+  }
 }
 
-/** Verify and dispatch an incoming Resend webhook request to the email event handler. */
+function classifyResendWebhookError(cause: unknown): ResendWebhookError | null {
+  if (cause instanceof SyntaxError) {
+    return new ResendWebhookVerificationError({
+      operation: "handleResendEventWebhook",
+      reason: "InvalidPayload",
+      message:
+        "Resend webhook payload could not be parsed because the body is not valid JSON. Send a valid JSON webhook payload.",
+      cause,
+    });
+  }
+
+  if (!(cause instanceof Error)) return null;
+
+  if (cause.message === "Webhook secret is not set") {
+    return new EmailConfigError({
+      operation: "handleResendEventWebhook",
+      reason: "WebhookSecretMissing",
+      message:
+        "Resend webhook verification failed because the webhook secret is not configured. Configure the webhook secret and retry.",
+      cause,
+    });
+  }
+
+  if (
+    cause.message === "Secret can't be empty." ||
+    cause.message === "Expected secret to be of type string" ||
+    cause.message.toLowerCase().includes("base64")
+  ) {
+    return new EmailConfigError({
+      operation: "handleResendEventWebhook",
+      reason: "WebhookSecretInvalid",
+      message:
+        "Resend webhook verification failed because the webhook secret is invalid. Update the webhook secret to a valid signing secret and retry.",
+      cause,
+    });
+  }
+
+  if (cause.name === "WebhookVerificationError") {
+    return new ResendWebhookVerificationError({
+      operation: "handleResendEventWebhook",
+      reason: "InvalidSignature",
+      message:
+        "Resend webhook signature verification failed. Verify the Svix signing headers and secret before retrying.",
+      cause,
+    });
+  }
+
+  return null;
+}
+
+/**
+ * Verify and dispatch an incoming Resend webhook request.
+ *
+ * @returns The HTTP `Response` from Resend handling on success, `EmailConfigError` when the webhook secret is missing or invalid, or `ResendWebhookVerificationError` when Svix signature or JSON payload verification fails.
+ */
 export async function handleResendEventWebhook(
   ctx: MutationCtx | ActionCtx,
   request: Request,
-): Promise<Response> {
-  return await resend.handleResendEventWebhook(ctx, request);
+): Promise<Result.Result<Response, ResendWebhookError>> {
+  try {
+    return Result.succeed(await createResendClient().handleResendEventWebhook(ctx, request));
+  } catch (cause) {
+    const classified = classifyResendWebhookError(cause);
+
+    if (classified) return Result.fail(classified);
+
+    throw cause;
+  }
 }
 
 type EmailTransport = "resend" | "devOutbox";
@@ -158,7 +307,7 @@ export async function sendEmail(
   switch (prepared.transport) {
     case "resend":
       return {
-        resendEmailId: await resend.sendEmail(ctx, {
+        resendEmailId: await createResendClient().sendEmail(ctx, {
           from: prepared.from,
           to: prepared.recipient,
           replyTo: email.replyTo ? [email.replyTo] : undefined,

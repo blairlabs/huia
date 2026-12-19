@@ -1,3 +1,4 @@
+import { Match, Result } from "effect";
 import { httpRouter } from "convex/server";
 import { httpAction } from "@/convex/_generated/server";
 import { internal } from "@/convex/_generated/api";
@@ -82,7 +83,22 @@ http.route({
   path: "/webhooks/resend",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    return await handleResendEventWebhook(ctx, request);
+    const handled = await handleResendEventWebhook(ctx, request);
+
+    return Result.match(handled, {
+      onSuccess: (response) => response,
+      onFailure: Match.valueTags({
+        EmailConfigError: (error) => {
+          console.error("Resend webhook is not configured", {
+            operation: error.operation,
+            reason: error.reason,
+          });
+
+          return new Response(null, { status: 500 });
+        },
+        ResendWebhookVerificationError: () => new Response(null, { status: 400 }),
+      }),
+    });
   }),
 });
 

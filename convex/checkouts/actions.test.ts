@@ -1,18 +1,26 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
-import { ConvexError } from "convex/values";
+import { Effect, Layer } from "effect";
+import { Stripe } from "stripe";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
+import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { ActionCtx } from "@/convex/_generated/server";
 import {
   checkoutCustomText,
   checkoutPaymentIntentData,
-  runOverflowRefund,
-  runRefundStatusCheck,
+  runOverflowRefund as overflowRefund,
+  runRefundStatusCheck as refundStatusCheck,
   type OverflowRefundArgs,
   type RefundStatusArgs,
-  type RefundStripe,
 } from "@/convex/checkouts/actions";
+import {
+  StripeClient,
+  StripeRequestError,
+  stripeClientTestLayer,
+  type IStripeClient,
+} from "@/convex/checkouts/stripe";
 import schema from "@/convex/schema";
 import {
   POLICY_URL_MAX_CHARS,
@@ -33,15 +41,70 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
-function stripeDouble(overrides: Partial<RefundStripe> = {}): RefundStripe {
-  return {
-    retrievePaymentIntent: () => Promise.resolve("pi_overflow"),
-    createRefund: () => Promise.resolve({ id: "re_overflow", status: "succeeded" }),
-    retrieveRefund: () => Promise.resolve({ id: "re_overflow", status: "succeeded" }),
-    ...overrides,
-  };
+function checkoutSession(paymentIntent: string | null): Stripe.Checkout.Session {
+  const event = new Stripe("sk_test_fixture").webhooks.constructEventWithoutVerification(
+    JSON.stringify({
+      id: "evt_overflow",
+      object: "event",
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: STRIPE_SESSION_ID,
+          object: "checkout.session",
+          payment_intent: paymentIntent,
+        },
+      },
+    }),
+  );
+
+  if (event.type !== "checkout.session.completed") throw new Error("Expected a Checkout session");
+
+  return event.data.object;
+}
+
+const emptyAccount = Effect.runSync(StripeClient.pipe(Effect.provide(stripeClientTestLayer)));
+
+type StripeDouble = Layer.Layer<StripeClient>;
+
+function stripeDouble(overrides: Partial<IStripeClient> = {}): StripeDouble {
+  return Layer.succeed(
+    StripeClient,
+    StripeClient.of({
+      ...emptyAccount,
+      retrieveCheckoutSession: () => Effect.succeed(checkoutSession("pi_overflow")),
+      createRefund: () => Effect.succeed({ id: "re_overflow", status: "succeeded" }),
+      retrieveRefund: () => Effect.succeed({ id: "re_overflow", status: "succeeded" }),
+      ...overrides,
+    }),
+  );
+}
+
+function stripeFailure(
+  reason: StripeRequestError["reason"],
+  code?: string,
+): Effect.Effect<never, StripeRequestError> {
+  return Effect.fail(
+    new StripeRequestError({
+      operation: "createRefund",
+      reason,
+      resourceId: "pi_overflow",
+      code,
+      requestId: "req_fixture",
+      message: "Stripe request failed in a test double.",
+      cause: undefined,
+    }),
+  );
+}
+
+async function runOverflowRefund(ctx: ActionCtx, stripe: StripeDouble, args: OverflowRefundArgs) {
+  await Effect.runPromise(overflowRefund(ctx, args).pipe(Effect.provide(stripe)));
+}
+
+async function runRefundStatusCheck(ctx: ActionCtx, stripe: StripeDouble, args: RefundStatusArgs) {
+  await Effect.runPromise(refundStatusCheck(ctx, args).pipe(Effect.provide(stripe)));
 }
 
 async function setUpRefundedCheckout() {
@@ -170,7 +233,7 @@ test("waits for a pending refund, then records the later success", async () => {
       await runOverflowRefund(
         ctx,
         stripeDouble({
-          createRefund: () => Promise.resolve({ id: "re_pending", status: "pending" }),
+          createRefund: () => Effect.succeed({ id: "re_pending", status: "pending" }),
         }),
         { checkoutId, stripeSessionId: STRIPE_SESSION_ID },
       ),
@@ -190,7 +253,7 @@ test("waits for a pending refund, then records the later success", async () => {
       await runRefundStatusCheck(
         ctx,
         stripeDouble({
-          retrieveRefund: () => Promise.resolve({ id: "re_pending", status: "succeeded" }),
+          retrieveRefund: () => Effect.succeed({ id: "re_pending", status: "succeeded" }),
         }),
         { checkoutId, refundId: "re_pending", attempt: 1 },
       ),
@@ -209,7 +272,7 @@ test("waits for a pending refund, then records the later failure", async () => {
       await runOverflowRefund(
         ctx,
         stripeDouble({
-          createRefund: () => Promise.resolve({ id: "re_pending", status: "requires_action" }),
+          createRefund: () => Effect.succeed({ id: "re_pending", status: "requires_action" }),
         }),
         { checkoutId, stripeSessionId: STRIPE_SESSION_ID },
       ),
@@ -222,7 +285,7 @@ test("waits for a pending refund, then records the later failure", async () => {
       await runRefundStatusCheck(
         ctx,
         stripeDouble({
-          retrieveRefund: () => Promise.resolve({ id: "re_pending", status: "failed" }),
+          retrieveRefund: () => Effect.succeed({ id: "re_pending", status: "failed" }),
         }),
         { checkoutId, refundId: "re_pending", attempt: 1 },
       ),
@@ -241,7 +304,7 @@ test("records a refund Stripe rejects outright", async () => {
       await runOverflowRefund(
         ctx,
         stripeDouble({
-          createRefund: () => Promise.resolve({ id: "re_failed", status: "failed" }),
+          createRefund: () => Effect.succeed({ id: "re_failed", status: "failed" }),
         }),
         { checkoutId, stripeSessionId: STRIPE_SESSION_ID },
       ),
@@ -253,25 +316,94 @@ test("records a refund Stripe rejects outright", async () => {
   expect(await pendingStatusChecks(t)).toHaveLength(0);
 });
 
-function stripeNotConfigured(): Promise<never> {
-  return Promise.reject(new ConvexError("Stripe is not configured"));
-}
+test("marks a refund failed without retrying when Stripe is not configured", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "");
+  const { t, checkoutId } = await setUpRefundedCheckout();
 
-test("retries a refund while Stripe is not configured instead of dropping it", async () => {
+  await t.action(internal.checkouts.actions.refundOverflowPayment, {
+    checkoutId,
+    stripeSessionId: STRIPE_SESSION_ID,
+  });
+
+  expect(refundOutcome(await readCheckout(t, checkoutId))).toBe("failed");
+  expect(await pendingJobs(t, "refundOverflowPayment")).toHaveLength(0);
+});
+
+test("keeps checking a refund already sent to Stripe while Stripe is not configured", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "");
+  const { t, checkoutId } = await setUpRefundedCheckout();
+
+  await t.action(internal.checkouts.actions.checkRefundStatus, {
+    checkoutId,
+    refundId: "re_pending",
+    attempt: 1,
+  });
+
+  expect(refundOutcome(await readCheckout(t, checkoutId))).toBe("pending");
+  expect(await pendingStatusChecks(t)).toHaveLength(1);
+});
+
+test("records a refund Stripe already made and gives up on a refund Stripe rejects", async () => {
+  const already = await setUpRefundedCheckout();
+
+  await already.t.action(
+    async (ctx) =>
+      await runOverflowRefund(
+        ctx,
+        stripeDouble({
+          createRefund: () => stripeFailure("InvalidRequest", "charge_already_refunded"),
+        }),
+        { checkoutId: already.checkoutId, stripeSessionId: STRIPE_SESSION_ID },
+      ),
+  );
+
+  expect(refundOutcome(await readCheckout(already.t, already.checkoutId))).toBe("succeeded");
+
+  const rejected = await setUpRefundedCheckout();
+
+  await rejected.t.action(
+    async (ctx) =>
+      await runOverflowRefund(
+        ctx,
+        stripeDouble({ createRefund: () => stripeFailure("InvalidRequest") }),
+        { checkoutId: rejected.checkoutId, stripeSessionId: STRIPE_SESSION_ID },
+      ),
+  );
+
+  expect(refundOutcome(await readCheckout(rejected.t, rejected.checkoutId))).toBe("failed");
+  expect(await pendingJobs(rejected.t, "refundOverflowPayment")).toHaveLength(0);
+});
+
+test("marks a refund failed when the Checkout session has no PaymentIntent", async () => {
   const { t, checkoutId } = await setUpRefundedCheckout();
 
   await t.action(
     async (ctx) =>
-      await runOverflowRefund(ctx, stripeDouble({ retrievePaymentIntent: stripeNotConfigured }), {
-        checkoutId,
-        stripeSessionId: STRIPE_SESSION_ID,
-      }),
+      await runOverflowRefund(
+        ctx,
+        stripeDouble({ retrieveCheckoutSession: () => Effect.succeed(checkoutSession(null)) }),
+        { checkoutId, stripeSessionId: STRIPE_SESSION_ID },
+      ),
   );
 
-  const checkout = await readCheckout(t, checkoutId);
+  expect(refundOutcome(await readCheckout(t, checkoutId))).toBe("failed");
+});
 
-  expect(refundOutcome(checkout)).toBe("pending");
-  expect(await pendingJobs(t, "refundOverflowPayment")).toHaveLength(1);
+test("a defect while refunding propagates instead of being retried as a Stripe failure", async () => {
+  const { t, checkoutId } = await setUpRefundedCheckout();
+
+  await expect(
+    t.action(
+      async (ctx) =>
+        await runOverflowRefund(
+          ctx,
+          stripeDouble({ createRefund: () => Effect.die(new Error("refund defect")) }),
+          { checkoutId, stripeSessionId: STRIPE_SESSION_ID },
+        ),
+    ),
+  ).rejects.toThrow("refund defect");
+  expect(refundOutcome(await readCheckout(t, checkoutId))).toBe("pending");
+  expect(await pendingJobs(t, "refundOverflowPayment")).toHaveLength(0);
 });
 
 const scheduledRunArgs = z.object({ attempt: z.number().optional() });
@@ -286,12 +418,12 @@ async function latestScheduledRun(t: TestConvexApp, name: string) {
   return runs.toSorted((a, b) => b.attempt - a.attempt)[0] ?? null;
 }
 
-function transientStripeError(): Promise<never> {
-  return Promise.reject(new Error("socket hang up"));
+function transientStripeError(): Effect.Effect<never, StripeRequestError> {
+  return stripeFailure("Unavailable");
 }
 
 function stillPending(refundId: string) {
-  return () => Promise.resolve({ id: refundId, status: "pending" });
+  return () => Effect.succeed({ id: refundId, status: "pending" });
 }
 
 test("gives up on a refund still pending after the last status check", async () => {

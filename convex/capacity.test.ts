@@ -9,6 +9,7 @@ import { MAX_PENDING_CHECKOUTS_PER_EMAIL } from "@/convex/lib/capacity";
 import { eventCapacitySchema } from "@/shared/events";
 import { CHECKOUT_ATTEMPTS_READ_LIMIT, MAX_EVENT_CAPACITY } from "@/shared/limits";
 import schema from "@/convex/schema";
+import type { CompletionOutcome } from "@/convex/checkouts/lifecycle";
 import {
   insertAdmin,
   insertDiscountCode,
@@ -22,6 +23,10 @@ import {
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+function accessTokenOf(outcome: CompletionOutcome): string | undefined {
+  return outcome.kind === "registered" ? outcome.accessToken : undefined;
+}
 
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 
@@ -258,7 +263,7 @@ test("a paid checkout holds a seat, expiry frees it, and completion converts it"
     stripeSessionId: "cs_capacity_paid",
   });
 
-  expect(completed?.accessToken).toBeTruthy();
+  expect(accessTokenOf(completed)).toBeTruthy();
 
   const state = await t.run(async (ctx) => ({
     event: await ctx.db.get("events", event._id),
@@ -284,7 +289,7 @@ test("completion without a hold registers when a seat is free", async () => {
     stripeSessionId: "cs_free_seat",
   });
 
-  expect(completed?.accessToken).toBeTruthy();
+  expect(accessTokenOf(completed)).toBeTruthy();
 
   const eventAfter = await t.run(async (ctx) => await ctx.db.get("events", event._id));
   expect(eventAfter?.registeredCount).toBe(2);
@@ -304,7 +309,7 @@ test("completion without a hold refunds an overflow payment instead of overselli
     stripeSessionId: "cs_overflow",
   });
 
-  expect(completed).toEqual({ refunded: true });
+  expect(completed).toEqual({ kind: "refunded" });
 
   const state = await t.run(async (ctx) => ({
     event: await ctx.db.get("events", event._id),
@@ -324,7 +329,7 @@ test("completion without a hold refunds an overflow payment instead of overselli
     stripeSessionId: "cs_overflow",
   });
 
-  expect(replay).toEqual({ refunded: true });
+  expect(replay).toEqual({ kind: "refunded" });
   expect(await pendingRefundJobs(t)).toHaveLength(1);
 });
 
@@ -498,7 +503,7 @@ test("a live hold cannot oversell an Event already filled by Registrations", asy
     stripeSessionId: "cs_live_hold",
   });
 
-  expect(completed).toEqual({ refunded: true });
+  expect(completed).toEqual({ kind: "refunded" });
 
   const state = await t.run(async (ctx) => ({
     event: await ctx.db.get("events", event._id),
@@ -543,8 +548,8 @@ test("raising an unlimited Event to a limit leaves live unheld checkouts to comp
     stripeSessionId: "cs_unlimited_bea",
   });
 
-  expect(first?.accessToken).toBeTruthy();
-  expect(second).toEqual({ refunded: true });
+  expect(accessTokenOf(first)).toBeTruthy();
+  expect(second).toEqual({ kind: "refunded" });
 
   const state = await t.run(async (ctx) => ({
     event: await ctx.db.get("events", event._id),
@@ -815,7 +820,7 @@ test("an overflow refund releases the Seat hold and the reserved Discount Code u
     stripeSessionId: "cs_overflow_discount",
   });
 
-  expect(completed).toEqual({ refunded: true });
+  expect(completed).toEqual({ kind: "refunded" });
 
   const state = await t.run(async (ctx) => ({
     event: await ctx.db.get("events", event._id),

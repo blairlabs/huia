@@ -9,6 +9,8 @@ import {
   type DiscountCodeCounters,
 } from "@/shared/discount-codes";
 import schema from "@/convex/schema";
+import { reserveDiscountUse } from "@/convex/discountCodes";
+import { applyCheckoutEvent } from "@/convex/checkouts/transitions";
 import { hashVerificationRequest } from "@/convex/lib/verificationCodes";
 import {
   insertAdmin,
@@ -16,6 +18,7 @@ import {
   insertEvent,
   insertExpiredCheckout,
   insertOrganization,
+  insertRegistration,
   insertVerificationCode,
   nextSubmissionKey,
   prepareVerified,
@@ -549,7 +552,7 @@ test("a late payment is refunded when its released discount use was taken by ano
     stripeSessionId: "cs_late_discount",
   });
 
-  expect(completed).toEqual({ refunded: true });
+  expect(completed).toEqual({ kind: "refunded" });
 
   const stored = await t.run(async (ctx) => ({
     code: await ctx.db.get("discountCodes", code._id),
@@ -705,4 +708,66 @@ test("a free discount code saves with value 0, including an amount code changing
   expect(stored.free?.value).toBe(0);
   expect(stored.changed?.type).toBe("free");
   expect(stored.changed?.value).toBe(0);
+});
+
+test("reserving a Discount Code use reports reserved, exhausted, and missing codes as values", async () => {
+  const { t, code } = await setUpEventWithCode();
+
+  const outcomes = await t.run(async (ctx) => {
+    const reserved = await reserveDiscountUse(ctx, code);
+    const exhausted = await reserveDiscountUse(ctx, code);
+    const usedCount = (await ctx.db.get("discountCodes", code._id))?.usedCount;
+
+    await ctx.db.delete("discountCodes", code._id);
+
+    return { reserved, exhausted, usedCount, missing: await reserveDiscountUse(ctx, code) };
+  });
+
+  expect(outcomes).toEqual({
+    reserved: { kind: "reserved" },
+    exhausted: { kind: "exhausted" },
+    usedCount: 1,
+    missing: { kind: "missing" },
+  });
+});
+
+test("completing a Checkout that consumes an exhausted Discount Code is a defect", async () => {
+  const { t, event, code } = await setUpEventWithCode();
+
+  const completion = t.run(async (ctx) => {
+    await ctx.db.patch("discountCodes", code._id, { usedCount: 1 });
+    const { registration } = await insertRegistration(ctx, { event });
+    const now = Date.now();
+
+    const checkoutId = await ctx.db.insert("checkoutSessions", {
+      eventId: event._id,
+      attendeeName: registration.attendeeName,
+      attendeeEmail: registration.attendeeEmail,
+      searchText: "",
+      fieldValues: {},
+      discount: { codeId: code._id, code: code.code, amountCents: 500 },
+      amountCents: 2_000,
+      status: "pending",
+      detail: { kind: "pending", seatHeld: false, discountReserved: false },
+      submissionKey: nextSubmissionKey(),
+      stripeSessionId: "cs_exhausted_discount",
+      stripeExpiresAt: Math.floor(now / 1_000) + 3_600,
+      expiresAt: now + 60_000,
+      updatedAt: now,
+    });
+
+    const checkout = await ctx.db.get("checkoutSessions", checkoutId);
+
+    if (!checkout) throw new Error("Expected the seeded Checkout");
+
+    await applyCheckoutEvent(ctx, checkout, {
+      type: "checkout-completed",
+      now,
+      registrationId: registration._id,
+    });
+  });
+
+  await expect(completion).rejects.toThrow(
+    "Checkout completion consumed an exhausted Discount Code",
+  );
 });

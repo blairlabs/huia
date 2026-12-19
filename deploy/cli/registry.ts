@@ -11,7 +11,9 @@ const REGISTRY = "ghcr.io";
 const REPOSITORY = "blairlabs/huia";
 const RELEASE_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
 const LOGIN_HINT = `Run: sudo docker login ${REGISTRY} -u <your GitHub username>`;
-const NAMED_RELEASE_HINT = "To update anyway, name the release: huia update vMAJOR.MINOR.PATCH";
+
+const NAMED_RELEASE_HINT =
+  "To update anyway, name the release: sudo huia update vMAJOR.MINOR.PATCH";
 
 const dockerConfigSchema = z.object({
   auths: z.record(z.string(), z.object({ auth: z.string().optional() })).default({}),

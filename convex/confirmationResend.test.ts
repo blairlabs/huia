@@ -434,7 +434,7 @@ test("a failed confirmation handoff names a way forward that fits its reason", a
 
   expect(messages).toEqual([
     "The confirmation resend used a resend slot but email is not configured (NotConfigured). Configure the email transport; resending will fail until then.",
-    "The confirmation resend used a resend slot but Resend rejected the email (Rejected). Check the address and the Resend logs; the same request will be rejected again.",
+    "The confirmation resend used a resend slot but Resend rejected the email (Rejected). Check the rejection in the Resend logs and reconcile any earlier send before requesting another resend.",
     "The confirmation resend used a resend slot but Resend was unavailable (Unavailable), so delivery is uncertain. Check the Resend logs for this address before resending after the cooldown.",
   ]);
 });

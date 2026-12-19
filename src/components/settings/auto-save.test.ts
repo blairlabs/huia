@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vite-plus/test";
-import { initialSaveState, saveReducer } from "@/components/settings/auto-save-state";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { initialSaveState, runSave, saveReducer } from "@/components/settings/auto-save-state";
+import { toastManager } from "@/components/ui/toast";
 
 describe("saveReducer", () => {
   it("shows a save in flight", () => {
@@ -52,5 +53,22 @@ describe("saveReducer", () => {
 
     expect(savingAgain).toEqual({ kind: "saving", pending: 1, failed: false });
     expect(saveReducer(savingAgain, { type: "save-succeeded" })).toEqual({ kind: "saved" });
+  });
+
+  it("turns a returned callback failure into one error toast and a failed save", async () => {
+    const add = vi.spyOn(toastManager, "add").mockReturnValue("toast-id");
+
+    try {
+      const result = await runSave(
+        () => Promise.resolve({ ok: false, message: "Could not upload" } as const),
+        { errorLabel: "Fallback" },
+      );
+
+      expect(result).toEqual({ ok: false, message: "Could not upload" });
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(add).toHaveBeenCalledWith({ title: "Could not upload", type: "error" });
+    } finally {
+      add.mockRestore();
+    }
   });
 });

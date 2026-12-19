@@ -1,5 +1,7 @@
+import { Data, Result } from "effect";
 import type { Id } from "@/convex/_generated/dataModel";
-import { postToUploadUrl } from "@/lib/upload-storage";
+import { isUserFacingConvexError } from "@/lib/errors";
+import { postToUploadUrl, type UploadStorageFailed } from "@/lib/upload-storage";
 
 /** Presigned upload URL and workflow-specific context returned by `prepare` before uploading bytes. */
 export type UploadPrepareResult<TContext> = {
@@ -17,41 +19,88 @@ export type UploadCommitArgs<TContext> = {
 /** Arguments passed to `cleanup` when `commit` fails after the file was already stored. */
 export type UploadCleanupArgs<TContext> = UploadCommitArgs<TContext>;
 
+/** Failure returned by a workflow step callback when its adapter operation fails. */
+export class UploadStepFailed extends Data.TaggedError("UploadStepFailed")<{
+  readonly operation: "prepare" | "commit";
+  readonly cause: unknown;
+}> {}
+
 /** Three-stage upload contract (`prepare`, `commit`, and optional best-effort `cleanup` on commit failure). */
 export type UploadWorkflow<TContext, TResult> = {
-  prepare: (file: File) => Promise<UploadPrepareResult<TContext>>;
-  commit: (args: UploadCommitArgs<TContext>) => Promise<TResult>;
+  prepare: (file: File) => Promise<Result.Result<UploadPrepareResult<TContext>, UploadStepFailed>>;
+  commit: (args: UploadCommitArgs<TContext>) => Promise<Result.Result<TResult, UploadStepFailed>>;
   cleanup?: (args: UploadCleanupArgs<TContext>) => Promise<void>;
 };
 
-/** Error thrown by `uploadFilesSequentially` when one file fails, preserving already-committed results and failure context. */
-export class UploadFilesSequentiallyError<TResult> extends Error {
-  /** Results committed for files that succeeded before `failedIndex`. */
-  readonly partialResults: TResult[];
-  /** The `File` instance whose prepare, upload, or commit step failed. */
-  readonly failedFile: File;
-  /** Zero-based index of `failedFile` in the input array. */
-  readonly failedIndex: number;
-  /** Underlying error thrown while uploading `failedFile`. */
-  readonly originalError: unknown;
+/** Translates a user-facing Convex mutation rejection into an `UploadStepFailed`; unexpected failures reject unchanged. */
+export async function uploadStep<A>(
+  operation: UploadStepFailed["operation"],
+  call: () => Promise<A>,
+): Promise<Result.Result<A, UploadStepFailed>> {
+  try {
+    return Result.succeed(await call());
+  } catch (cause) {
+    if (!isUserFacingConvexError(cause)) throw cause;
 
-  constructor({
-    partialResults,
-    failedFile,
-    failedIndex,
-    originalError,
-  }: {
-    partialResults: TResult[];
-    failedFile: File;
-    failedIndex: number;
-    originalError: unknown;
-  }) {
-    super(`Could not upload ${failedFile.name}`);
-    this.name = "UploadFilesSequentiallyError";
-    this.partialResults = partialResults;
-    this.failedFile = failedFile;
-    this.failedIndex = failedIndex;
-    this.originalError = originalError;
+    return Result.fail(new UploadStepFailed({ operation, cause }));
+  }
+}
+
+/** Failure returned when a workflow prepare or commit step rejects. */
+export class UploadFileFailed extends Data.TaggedError("UploadFileFailed")<{
+  readonly operation: "uploadFileWithWorkflow";
+  readonly reason: "PrepareFailed" | "CommitFailed";
+  readonly file: File;
+  readonly storageId: Id<"_storage"> | null;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** Failure returned by `uploadFilesSequentially` when one file fails, preserving already-committed results. */
+export class UploadFilesSequentiallyError<TResult> extends Data.TaggedError(
+  "UploadFilesSequentiallyError",
+)<{
+  readonly operation: "uploadFilesSequentially";
+  readonly partialResults: readonly TResult[];
+  readonly failedFile: File;
+  readonly failedIndex: number;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** Union of expected failures returned by `uploadFileWithWorkflow`. */
+export type UploadFileWorkflowError = UploadFileFailed | UploadStorageFailed;
+
+/** Returns the underlying cause of a failed upload workflow step for boundary translation. */
+export function uploadFailureCause(cause: unknown) {
+  return cause instanceof UploadFileFailed ? cause.cause : cause;
+}
+
+function fileFailed(
+  file: File,
+  reason: UploadFileFailed["reason"],
+  cause: unknown,
+  storageId: Id<"_storage"> | null = null,
+) {
+  return new UploadFileFailed({
+    operation: "uploadFileWithWorkflow",
+    reason,
+    file,
+    storageId,
+    message: `Could not upload ${file.name}`,
+    cause,
+  });
+}
+
+async function settleStep<A>(
+  call: () => Promise<Result.Result<A, UploadStepFailed>>,
+): Promise<Result.Result<A, UploadStepFailed>> {
+  try {
+    return await call();
+  } catch (cause) {
+    if (cause instanceof UploadStepFailed) return Result.fail(cause);
+
+    throw cause;
   }
 }
 
@@ -67,26 +116,53 @@ export class UploadFilesSequentiallyError<TResult> extends Error {
 export async function uploadFileWithWorkflow<TContext, TResult>(
   file: File,
   workflow: UploadWorkflow<TContext, TResult>,
-): Promise<TResult> {
-  const { uploadUrl, context } = await workflow.prepare(file);
-  const storageId = await postToUploadUrl(file, uploadUrl);
+): Promise<Result.Result<TResult, UploadFileWorkflowError>> {
+  const prepared = await settleStep(() => workflow.prepare(file));
 
-  try {
-    return await workflow.commit({ file, storageId, context });
-  } catch (err) {
+  if (Result.isFailure(prepared))
+    return Result.fail(fileFailed(file, "PrepareFailed", prepared.failure.cause));
+
+  const upload = prepared.success;
+  const uploaded = await postToUploadUrl(file, upload.uploadUrl);
+
+  if (Result.isFailure(uploaded)) return Result.fail(uploaded.failure);
+
+  const storageId = uploaded.success;
+
+  const cleanup = async () => {
+    if (!workflow.cleanup) return;
+
     try {
-      await workflow.cleanup?.({ file, storageId, context });
-    } catch (cleanupError) {
+      await workflow.cleanup({ file, storageId, context: upload.context });
+    } catch (cleanupCause) {
       console.error("Upload cleanup failed after commit error", {
         file: { name: file.name, size: file.size, type: file.type },
         storageId,
-        context,
-        cleanupError,
+        context: upload.context,
+        cleanupError: cleanupCause,
       });
     }
+  };
 
-    throw err;
+  let committed: Result.Result<TResult, UploadStepFailed>;
+
+  try {
+    committed = await settleStep(() =>
+      workflow.commit({ file, storageId, context: upload.context }),
+    );
+  } catch (defect) {
+    await cleanup();
+
+    throw defect;
   }
+
+  if (Result.isFailure(committed)) {
+    await cleanup();
+
+    return Result.fail(fileFailed(file, "CommitFailed", committed.failure.cause, storageId));
+  }
+
+  return Result.succeed(committed.success);
 }
 
 /**
@@ -101,21 +177,27 @@ export async function uploadFileWithWorkflow<TContext, TResult>(
 export async function uploadFilesSequentially<TContext, TResult>(
   files: File[],
   workflow: UploadWorkflow<TContext, TResult>,
-): Promise<TResult[]> {
+): Promise<Result.Result<readonly TResult[], UploadFilesSequentiallyError<TResult>>> {
   const results: TResult[] = [];
 
   for (const [failedIndex, file] of files.entries()) {
-    try {
-      results.push(await uploadFileWithWorkflow(file, workflow));
-    } catch (originalError) {
-      throw new UploadFilesSequentiallyError({
-        partialResults: results,
-        failedFile: file,
-        failedIndex,
-        originalError,
-      });
+    const result = await uploadFileWithWorkflow(file, workflow);
+
+    if (Result.isFailure(result)) {
+      return Result.fail(
+        new UploadFilesSequentiallyError({
+          operation: "uploadFilesSequentially",
+          partialResults: results,
+          failedFile: file,
+          failedIndex,
+          message: `Could not upload ${file.name}`,
+          cause: result.failure,
+        }),
+      );
     }
+
+    results.push(result.success);
   }
 
-  return results;
+  return Result.succeed(results);
 }

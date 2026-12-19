@@ -25,10 +25,13 @@ test("a typed failure is answered with the route's response", async () => {
   expect(response.status).toBe(503);
 });
 
-test("a typed failure logged to stderr keeps its tag and diagnostic fields", async () => {
+test("a typed failure logged to stderr keeps its tag, its fields and its nested fetch error code", async () => {
   const stdout = vi.spyOn(console, "log").mockImplementation(() => undefined);
   const stderr = vi.spyOn(console, "error").mockImplementation(() => undefined);
-  const cause = Object.assign(new Error("Feed query failed"), { code: "TEST_FEED_UNAVAILABLE" });
+
+  const cause = new TypeError("fetch failed", {
+    cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+  });
 
   await runServerRoute(
     Effect.fail(new RouteFailure({ status: 503, cause })),
@@ -40,7 +43,8 @@ test("a typed failure logged to stderr keeps its tag and diagnostic fields", asy
   expect(logged).toContain("Server route failed");
   expect(logged).toContain("RouteFailure");
   expect(logged).toContain('"status":503');
-  expect(logged).toContain('"code":"TEST_FEED_UNAVAILABLE"');
+  expect(logged).toContain("fetch failed");
+  expect(logged).toContain('"code":"ECONNREFUSED"');
   expect(stdout).not.toHaveBeenCalled();
 });
 

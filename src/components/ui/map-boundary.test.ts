@@ -56,11 +56,15 @@ const styleUrl = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"
 
 function watch(map: FakeMap) {
   const reports: MapBoundaryError[] = [];
-  const unavailable = { count: 0 };
+  const unavailable = { count: 0, showing: false };
 
   listenForMapErrors(map, {
     onUnavailable: () => {
       unavailable.count += 1;
+      unavailable.showing = true;
+    },
+    onAvailable: () => {
+      unavailable.showing = false;
     },
     report: (error) => reports.push(error),
   });
@@ -85,6 +89,19 @@ test("marks the map unavailable and reports once when the style fails to load", 
   });
   expect(consoleError).not.toHaveBeenCalled();
   consoleError.mockRestore();
+});
+
+test("shows the map again when a later style loads after the first failed", () => {
+  const map = new FakeMap();
+  const { reports, unavailable } = watch(map);
+
+  map.fire(new ErrorEvent(new AJAXError(503, "Service Unavailable", styleUrl, new Blob())));
+  expect(unavailable.showing).toBe(true);
+
+  map.fire(new MapStyleLoadEvent());
+
+  expect(unavailable.showing).toBe(false);
+  expect(reports).toHaveLength(1);
 });
 
 test("ignores tile errors bubbled up with a sourceId", () => {

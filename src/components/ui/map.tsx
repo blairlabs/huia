@@ -59,7 +59,7 @@ type MapProps = {
   className?: string;
 };
 
-/** Interactive MapLibre map synchronised to the active theme, defaulting zoom to 14 with rotation and scroll zoom disabled. */
+/** Interactive MapLibre map synchronised to the active theme, defaulting zoom to 14 with rotation and scroll zoom disabled, showing "Map unavailable" while WebGL or the map style has failed. */
 export function Map({ children, longitude, latitude, zoom = 14, className }: MapProps) {
   const { resolvedTheme } = useTheme();
   const appliedStyle = useRef(mapStyles[resolvedTheme]);
@@ -99,6 +99,7 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
     const instance = created.success;
     listenForMapErrors(instance, {
       onUnavailable: () => setUnavailable(true),
+      onAvailable: () => setUnavailable(false),
       report: reportUnexpectedError,
     });
     instance.touchZoomRotate.disableRotation();
@@ -125,14 +126,15 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
 
   return (
     <MapContext value={map}>
-      <div ref={containerRef} className={cn("relative h-full w-full", className)}>
+      <div className={cn("relative h-full w-full", className)}>
+        <div ref={containerRef} inert={unavailable} className="relative h-full w-full">
+          {!unavailable && map && children}
+        </div>
         {unavailable ? (
           <p className="absolute inset-0 z-10 grid place-items-center bg-muted text-sm text-muted-foreground">
             Map unavailable
           </p>
-        ) : (
-          map && children
-        )}
+        ) : null}
       </div>
     </MapContext>
   );

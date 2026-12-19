@@ -37,6 +37,7 @@ const config = defineConfig({
     ignorePatterns: [
       ".agents/**",
       ".claude/**",
+      ".repos/**",
       "tools/oxlint/anti-slop/**",
       "pnpm-lock.yaml",
       "**/_generated/**",
@@ -65,6 +66,7 @@ const config = defineConfig({
       "node_modules",
       ".agents/**",
       ".claude/**",
+      ".repos/**",
       "tools/oxlint/anti-slop/**",
     ],
     rules: {
@@ -242,6 +244,7 @@ const config = defineConfig({
       "typescript/return-await": ["error", "always"],
       "typescript/strict-void-return": "off",
       "eslint/max-lines": "off",
+      "eslint/max-classes-per-file": "off",
       "eslint/max-lines-per-function": "off",
       "eslint/max-depth": "off",
       "eslint/require-await": "off",
@@ -657,6 +660,7 @@ const config = defineConfig({
       ".claude/worktrees/**",
       ".agents/skills/**",
       ".claude/skills/**",
+      ".repos/**",
     ],
   },
 });

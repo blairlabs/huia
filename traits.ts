@@ -8,6 +8,7 @@ export default {
   excludes: [
     "convex/_generated",
     "convex/betterAuth/_generated",
+    ".repos",
     "src/routeTree.gen.ts",
     "pnpm-lock.yaml",
     "site/pnpm-lock.yaml",

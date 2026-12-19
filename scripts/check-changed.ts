@@ -1,7 +1,15 @@
 /// <reference types="node" />
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import path from "node:path";
 import { acquireMachineLock } from "./lib/machineLock.ts";
@@ -26,6 +34,7 @@ const ANTI_SLOP_TSCONFIG = "tools/oxlint/tsconfig.anti-slop.json";
 const CACHE = path.join(ROOT, "node_modules/.cache/check-changed.json");
 const LOCK = path.join(tmpdir(), "huia-check-changed.lock");
 const MAX_BUFFER = 256 * 1024 * 1024;
+const REPO_FILES_PATHSPEC = ["--", ".", ":(exclude).repos"] as const;
 
 type Step = { name: string; args: ReadonlyArray<string> };
 
@@ -88,14 +97,42 @@ function readCache(): CacheEntry | undefined {
   }
 }
 
-function inputKey(base: string, files: ReadonlyArray<string>): string {
+type ReactDoctorScope = "changed" | "files";
+
+function resolveReactDoctorScope(base: string): ReactDoctorScope {
+  const trackedReposChanged =
+    spawnSync("git", ["diff", "--quiet", base, "--", ".repos"], { cwd: ROOT }).status !== 0;
+
+  if (trackedReposChanged) return "files";
+
+  const untrackedReposChanged =
+    git("ls-files", "--others", "--exclude-standard", "--", ".repos").length > 0;
+
+  return untrackedReposChanged ? "files" : "changed";
+}
+
+function inputKey(
+  base: string,
+  files: ReadonlyArray<string>,
+  reactDoctorScope: ReactDoctorScope,
+): string {
   const diff = execFileSync(
     "git",
-    ["diff", "--binary", "--no-renames", "--no-ext-diff", "--no-textconv", base, "--"],
+    [
+      "diff",
+      "--binary",
+      "--no-renames",
+      "--no-ext-diff",
+      "--no-textconv",
+      base,
+      ...REPO_FILES_PATHSPEC,
+    ],
     { cwd: ROOT, maxBuffer: MAX_BUFFER },
   );
 
-  const hash = createHash("sha256").update(`${base}\0${process.version}\0`).update(diff);
+  const hash = createHash("sha256")
+    .update(`${base}\0${process.version}\0${reactDoctorScope}\0`)
+    .update(diff);
 
   for (const file of files) {
     hash.update(`\0${file}\0`);
@@ -187,8 +224,8 @@ async function main(): Promise<void> {
 
   const base = mergeBase.stdout.trim();
   const shortBase = base.slice(0, 12);
-  const untracked = git("ls-files", "--others", "--exclude-standard");
-  const changed = git("diff", "--name-only", "--no-renames", base, "--");
+  const untracked = git("ls-files", "--others", "--exclude-standard", ...REPO_FILES_PATHSPEC);
+  const changed = git("diff", "--name-only", "--no-renames", base, ...REPO_FILES_PATHSPEC);
   const files = [...new Set([...changed, ...untracked])].toSorted();
 
   if (files.length === 0) {
@@ -196,8 +233,9 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
+  const reactDoctorScope = resolveReactDoctorScope(base);
   const cache = readCache();
-  const key = inputKey(base, files);
+  const key = inputKey(base, files, reactDoctorScope);
 
   if (cache?.key === key) {
     console.log("Nothing changed since the last passing run.\n");
@@ -214,7 +252,7 @@ async function main(): Promise<void> {
   const configChanged = files.some((file) => CONFIG.test(file));
   const contextChanged = files.some((file) => CONTEXT.test(file));
   const docsOnly = files.every((file) => DOCS.test(file));
-  const statuses = git("diff", "--name-status", "--no-renames", base, "--");
+  const statuses = git("diff", "--name-status", "--no-renames", base, ...REPO_FILES_PATHSPEC);
 
   const addedOrDeleted =
     untracked.length > 0 ||
@@ -235,6 +273,8 @@ async function main(): Promise<void> {
     });
   }
 
+  const reactDoctorFilesPath = path.join(tmpdir(), `huia-react-doctor-files-${process.pid}.txt`);
+
   if (docsOnly) {
     skipped.push("lint, typecheck and fallow: documentation only");
   } else {
@@ -254,7 +294,10 @@ async function main(): Promise<void> {
           args: ["vp", "test", "run"],
         },
         { name: "typecheck:anti-slop", args: ["tsc", "-p", ANTI_SLOP_TSCONFIG, "--noEmit"] },
-        {
+      );
+
+      if (reactDoctorScope === "changed") {
+        steps.push({
           name: "react doctor (new issues since the base)",
           args: [
             "react-doctor",
@@ -267,8 +310,23 @@ async function main(): Promise<void> {
             "warning",
             "--no-score",
           ],
-        },
-      );
+        });
+      } else if (present.length > 0) {
+        writeFileSync(reactDoctorFilesPath, `${present.join("\n")}\n`);
+        steps.push({
+          name: "react doctor (changed files, excluding .repos)",
+          args: [
+            "react-doctor",
+            "--scope",
+            "files",
+            "--changed-files-from",
+            reactDoctorFilesPath,
+            "--blocking",
+            "warning",
+            "--no-score",
+          ],
+        });
+      }
     } else {
       skipped.push("lint and typecheck: no code or config changed");
     }
@@ -321,7 +379,14 @@ async function main(): Promise<void> {
   );
 
   console.log(`check:changed: up to ${concurrency} steps at once`);
-  const results = await runLimited(steps, concurrency, (step) => runStep(step, timeoutSeconds));
+  let results: Result[];
+
+  try {
+    results = await runLimited(steps, concurrency, (step) => runStep(step, timeoutSeconds));
+  } finally {
+    rmSync(reactDoctorFilesPath, { force: true });
+  }
+
   const summary = ["check:changed summary"];
 
   for (const result of results) {
@@ -349,7 +414,7 @@ async function main(): Promise<void> {
 
   if (results.some((result) => result.outcome !== "pass")) {
     process.exitCode = 1;
-  } else if (inputKey(base, files) === key) {
+  } else if (inputKey(base, files, resolveReactDoctorScope(base)) === key) {
     writeCache(key, summary);
   } else {
     console.log("  pass not cached: files changed during the run");

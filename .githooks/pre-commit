@@ -6,7 +6,7 @@ cd "$(git rev-parse --show-toplevel)"
 staged=()
 while IFS= read -r -d '' file; do
   staged+=("$file")
-done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+done < <(git diff --cached --name-only --diff-filter=ACMR -z -- . ':(exclude).repos')
 
 if [ ${#staged[@]} -eq 0 ]; then
   exit 0

@@ -8,7 +8,6 @@ const skillsDirectory = path.join(repoRoot, ".agents/skills");
 
 type Budget = {
   agentsMdBytes: number;
-  claudeMdBytes: number;
   glossaryMdBytes: number;
   skillCatalogBytes: number;
 };
@@ -19,7 +18,6 @@ const ceilings: Budget = JSON.parse(
 
 const measuredKeys = [
   "agentsMdBytes",
-  "claudeMdBytes",
   "glossaryMdBytes",
   "skillCatalogBytes",
 ] as const satisfies ReadonlyArray<keyof Budget>;
@@ -72,7 +70,6 @@ describe("agent context budget", () => {
   it("stays under the committed ceilings", () => {
     const measured: Budget = {
       agentsMdBytes: bytesOf("AGENTS.md"),
-      claudeMdBytes: bytesOf("CLAUDE.md"),
       glossaryMdBytes: bytesOf("GLOSSARY.md"),
       skillCatalogBytes: skillCatalogBytes(),
     };

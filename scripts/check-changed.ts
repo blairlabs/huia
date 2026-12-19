@@ -25,13 +25,13 @@ const FORMATTABLE = /\.[cm]?[jt]sx?$|\.jsonc?$|\.css$|\.md$|\.html$|\.ya?ml$/u;
 const DOCS = /(?:^|\/)(?:docs|\.agents)\/|\.md$/u;
 
 const CONTEXT =
-  /^(?:AGENTS\.md|CLAUDE\.md|GLOSSARY\.md)$|^\.agents\/skills\/[^/]+\/SKILL\.md$|^tools\/agent-context\//u;
+  /^(?:AGENTS\.md|GLOSSARY\.md)$|^\.agents\/skills\/[^/]+\/SKILL\.md$|^tools\/agent-context\//u;
 
 const CONFIG =
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json|doctor\.config\.jsonc)$/u;
 
 const FORMAT_IGNORED =
-  /^\.agents\/|^\.claude\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$|^site\/pnpm-lock\.yaml$/u;
+  /^\.agents\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$|^site\/pnpm-lock\.yaml$/u;
 
 const ANTI_SLOP_TSCONFIG = "tools/oxlint/tsconfig.anti-slop.json";
 const CACHE = path.join(ROOT, "node_modules/.cache/check-changed.json");

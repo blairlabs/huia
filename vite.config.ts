@@ -36,7 +36,6 @@ const config = defineConfig({
   fmt: {
     ignorePatterns: [
       ".agents/**",
-      ".claude/**",
       ".repos/**",
       "tools/oxlint/anti-slop/**",
       "pnpm-lock.yaml",
@@ -65,7 +64,6 @@ const config = defineConfig({
       ".output",
       "node_modules",
       ".agents/**",
-      ".claude/**",
       ".repos/**",
       "tools/oxlint/anti-slop/**",
     ],
@@ -678,13 +676,7 @@ const config = defineConfig({
   ]),
   test: {
     environment: "edge-runtime",
-    exclude: [
-      ...configDefaults.exclude,
-      ".claude/worktrees/**",
-      ".agents/skills/**",
-      ".claude/skills/**",
-      ".repos/**",
-    ],
+    exclude: [...configDefaults.exclude, ".agents/skills/**", ".repos/**"],
   },
 });
 

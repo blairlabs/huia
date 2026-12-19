@@ -90,6 +90,7 @@ import type * as lib_orgOverview from "../lib/orgOverview.js";
 import type * as lib_outboundUserAgent from "../lib/outboundUserAgent.js";
 import type * as lib_participantFieldAnswerCounts from "../lib/participantFieldAnswerCounts.js";
 import type * as lib_participantFields from "../lib/participantFields.js";
+import type * as lib_placeSearch from "../lib/placeSearch.js";
 import type * as lib_protectedFetchAddress from "../lib/protectedFetchAddress.js";
 import type * as lib_protectedFetchNode from "../lib/protectedFetchNode.js";
 import type * as lib_protectedHttpsTransport from "../lib/protectedHttpsTransport.js";
@@ -244,6 +245,7 @@ declare const fullApi: ApiFromModules<{
   "lib/outboundUserAgent": typeof lib_outboundUserAgent;
   "lib/participantFieldAnswerCounts": typeof lib_participantFieldAnswerCounts;
   "lib/participantFields": typeof lib_participantFields;
+  "lib/placeSearch": typeof lib_placeSearch;
   "lib/protectedFetchAddress": typeof lib_protectedFetchAddress;
   "lib/protectedFetchNode": typeof lib_protectedFetchNode;
   "lib/protectedHttpsTransport": typeof lib_protectedHttpsTransport;

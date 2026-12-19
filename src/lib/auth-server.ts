@@ -11,7 +11,7 @@ import {
 } from "@/lib/app-origin";
 import { env } from "@/lib/env";
 import { runServerRoute } from "@/lib/server-runtime";
-import { casesHandled } from "@/shared/defects";
+import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 import {
   VERIFICATION_CODE_REQUEST_MAX_BYTES,
   VERIFICATION_CODE_REQUEST_PATH,
@@ -94,6 +94,11 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MISSING_PROXY_SECRET =
   "HUIA_AUTH_PROXY_SECRET is not set, so every visitor shares one sign-in rate limit and Convex refuses every verification code request. Set it to AUTH_PROXY_SECRET from Convex.";
 
+const INVALID_PROXY_SECRET =
+  "HUIA_AUTH_PROXY_SECRET has characters an HTTP header name cannot carry, so auth requests cannot be forwarded to Convex. Set it and AUTH_PROXY_SECRET on Convex to the same letters-and-digits value, such as the output of openssl rand -hex 32.";
+
+const HEADER_NAME_TOKEN = /^[\w!#$%&'*+.^`|~-]+$/u;
+
 const VERIFICATION_CODES_UNAVAILABLE =
   "Verification codes aren't available right now. Try again later.";
 
@@ -103,6 +108,8 @@ function servesPublicOrigin(): boolean {
 
 function proxySecret(): string | undefined {
   const secret = readServerEnv("HUIA_AUTH_PROXY_SECRET");
+
+  if (secret && !HEADER_NAME_TOKEN.test(secret)) shouldNeverHappen(INVALID_PROXY_SECRET);
 
   if (secret || checkedMissingProxySecret) return secret;
 
@@ -148,7 +155,7 @@ function sendUpstream(
  * `peerAddress` and converts navigation redirects.
  *
  * @returns The upstream response, or `503` when `VITE_CONVEX_SITE_URL` is invalid or Convex cannot be reached.
- * @throws Rejects only on a defect, which TanStack Start answers with 500.
+ * @throws Rejects when `HUIA_AUTH_PROXY_SECRET` cannot be part of a header name, or on another defect; TanStack Start answers with 500.
  */
 export async function proxyAuthRequest(
   request: Request,
@@ -157,12 +164,12 @@ export async function proxyAuthRequest(
   return await runServerRoute(
     Effect.gen(function* () {
       const proxy = yield* Effect.fromResult(authProxy());
+      const upstreamRequest = atAppOrigin(request, env.VITE_APP_URL, proxySecret(), peerAddress);
 
       const response = yield* sendUpstream(
         "proxyAuthRequest",
         request,
-        async () =>
-          await proxy.handler(atAppOrigin(request, env.VITE_APP_URL, proxySecret(), peerAddress)),
+        async () => await proxy.handler(upstreamRequest),
       );
 
       return yield* Effect.promise(async () => await asNavigationRedirect(request, response));
@@ -201,7 +208,7 @@ function refuseVerificationCodeBody(error: RequestBodyError): Response {
  * request to Convex with the client IP from `peerAddress`.
  *
  * @returns The upstream response; `403` for another site, `413` for an oversized body, `400` for an unreadable body, or `503` when the proxy secret or `VITE_CONVEX_SITE_URL` is missing or Convex cannot be reached.
- * @throws Rejects only on a defect, which TanStack Start answers with 500.
+ * @throws Rejects when `HUIA_AUTH_PROXY_SECRET` cannot be part of a header name, or on another defect; TanStack Start answers with 500.
  */
 export async function proxyVerificationCodeRequest(
   request: Request,

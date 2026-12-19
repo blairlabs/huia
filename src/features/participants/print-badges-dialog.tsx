@@ -13,9 +13,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { BadgePrintOutput } from "@/features/badges/badge-print-output";
-import type { BadgeBatch } from "@/features/badges/use-badge-print";
+import type { BadgeBatch, BadgePrintOutcome } from "@/features/badges/use-badge-print";
 
-/** Confirm printing or downloading Badges for the selected Registrations using the saved template or default design, closing after the print call resolves. */
+/** Confirm printing or downloading Badges for the selected Registrations, closing only after successful handoff to the browser. */
 export function PrintBadgesDialog({
   eventId,
   registrationIds,
@@ -29,15 +29,16 @@ export function PrintBadgesDialog({
   registrationIds: Id<"registrations">[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  printBadges: (batch: BadgeBatch, output: BadgePrintOutput) => Promise<void>;
+  printBadges: (batch: BadgeBatch, output: BadgePrintOutput) => Promise<BadgePrintOutcome>;
   batchOutput: BadgePrintOutput | null;
   busy: boolean;
 }) {
   const count = registrationIds.length;
 
   async function run(output: BadgePrintOutput) {
-    await printBadges({ kind: "selected", registrationIds }, output);
-    onOpenChange(false);
+    const result = await printBadges({ kind: "selected", registrationIds }, output);
+
+    if (result.ok) onOpenChange(false);
   }
 
   return (

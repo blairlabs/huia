@@ -36,7 +36,7 @@ function fakeImage(outcomeFor: (url: string) => "load" | "error"): FakeImage {
     set src(value: string) {
       const outcome = outcomeFor(value);
 
-      listeners[outcome]?.(new Event(outcome));
+      queueMicrotask(() => listeners[outcome]?.(new Event(outcome)));
     },
     addEventListener(type: "load" | "error", listener: (event: Event) => void) {
       listeners[type] = listener;
@@ -160,15 +160,22 @@ test("failed loads are evicted so the next call retries", async () => {
   expect(attempt).toBe(2);
 });
 
-test("unexpected defects during rasterization reject instead of becoming typed failures", async () => {
+test("a canvas setup defect after an asynchronous image load rejects and allows a retry", async () => {
   const defect = new Error("canvas factory exploded");
+  const url = "https://example.org/async-defect.png";
+  let attempts = 0;
 
   stubBrowser(
     () => fakeImage(() => "load"),
     () => {
-      throw defect;
+      attempts += 1;
+
+      if (attempts === 1) throw defect;
+
+      return fakeCanvas({ drawImage: () => {} });
     },
   );
 
-  await expect(rasterizeToPng("https://example.org/defect.png")).rejects.toBe(defect);
+  await expect(rasterizeToPng(url)).rejects.toBe(defect);
+  expect(Result.isSuccess(await rasterizeToPng(url))).toBe(true);
 });

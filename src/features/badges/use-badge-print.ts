@@ -40,6 +40,9 @@ export type BadgeBatch =
   | { kind: "selected"; registrationIds: Id<"registrations">[] }
   | { kind: "all" };
 
+/** A badge batch succeeds only after its print or download has been handed off to the browser. */
+export type BadgePrintOutcome = { ok: true } | { ok: false };
+
 type BadgePrintTask =
   | { kind: "printing-one"; registrationId: Id<"registrations"> }
   | { kind: "printing-batch"; output: BadgePrintOutput };
@@ -207,8 +210,10 @@ export function useBadgePrint() {
   );
 
   const printBadges = useCallback(
-    (batch: BadgeBatch, output: BadgePrintOutput) =>
-      run({ kind: "printing-batch", output }, async () => {
+    async (batch: BadgeBatch, output: BadgePrintOutput): Promise<BadgePrintOutcome> => {
+      let outcome: BadgePrintOutcome = { ok: false };
+
+      await run({ kind: "printing-batch", output }, async () => {
         const fallback =
           output === "download" ? "Could not generate badges" : "Could not print badges";
 
@@ -241,10 +246,15 @@ export function useBadgePrint() {
             printPdfBlob(blob);
             toast.success(`Printing ${plural(count, "badge")}`);
           }
+
+          outcome = { ok: true };
         } catch (err) {
           toastError(err, fallback);
         }
-      }),
+      });
+
+      return outcome;
+    },
     [convex, eventId, eventName, loadAllRegistrations, org, renderBadges, run],
   );
 

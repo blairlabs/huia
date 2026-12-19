@@ -151,7 +151,10 @@ async function requireMemberEventForRollingPayload(
   payload: string,
 ) {
   const parsed = parseRollingTicketPayload(payload);
-  const ticketId = ctx.db.normalizeId("tickets", parsed.ticketId);
+
+  if (Result.isFailure(parsed)) throw new ConvexError("Invalid ticket QR code");
+
+  const ticketId = ctx.db.normalizeId("tickets", parsed.success.ticketId);
 
   if (!ticketId) throw new ConvexError("Invalid ticket QR code");
 
@@ -162,7 +165,7 @@ async function requireMemberEventForRollingPayload(
   if (ticket.eventId !== eventId) throw new ConvexError("Ticket is for another event");
 
   const event = await requireEventWithMembership(ctx, ticket.eventId);
-  const isValid = await verifyTotp(ticket.totpSecret, parsed.otp, Date.now());
+  const isValid = await verifyTotp(ticket.totpSecret, parsed.success.otp, Date.now());
 
   if (!isValid) throw new ConvexError("Ticket QR code has expired");
 

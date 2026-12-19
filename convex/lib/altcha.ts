@@ -1,9 +1,10 @@
 import { createChallenge, randomInt, verifySolution } from "altcha-lib";
 import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
 import type { Challenge } from "altcha-lib/types";
-import { ConvexError } from "convex/values";
+import { Data, Result } from "effect";
 import { z } from "zod";
 import type { MutationCtx } from "@/convex/_generated/server";
+import { parseJson } from "@/shared/json";
 import { randomToken } from "@/shared/random-token";
 
 /** Lifetime in milliseconds before an issued ALTCHA proof-of-work challenge expires. */
@@ -13,7 +14,7 @@ const ALTCHA_ALGORITHM = "PBKDF2/SHA-256";
 const ALTCHA_COST = 5_000;
 const ALTCHA_COUNTER_MIN = 2_500;
 const ALTCHA_COUNTER_MAX = 5_000;
-const ALTCHA_FAILED = "The spam check failed. Wait for it to finish, then try again.";
+const BASE64_PAYLOAD = /^(?:[\d+/A-Za-z]{4})*(?:[\d+/A-Za-z]{2}(?:==)?|[\d+/A-Za-z]{3}=?)?$/u;
 
 const altchaPayloadSchema = z.object({
   challenge: z.object({
@@ -67,41 +68,120 @@ export async function createAltchaChallenge(ctx: MutationCtx): Promise<Challenge
   });
 }
 
-function parseAltchaPayload(payload: string) {
-  try {
-    return altchaPayloadSchema.parse(JSON.parse(atob(payload)));
-  } catch {
-    return null;
+type AltchaPayload = z.infer<typeof altchaPayloadSchema>;
+
+/** Failure returned when an ALTCHA solution payload is not base64 JSON in the solution shape. */
+export class AltchaPayloadError extends Data.TaggedError("AltchaPayloadError")<{
+  readonly operation: "parseAltchaPayload";
+  readonly reason: "InvalidEncoding" | "InvalidJson" | "InvalidShape";
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+/** Failure returned when a well-formed ALTCHA solution has expired, does not verify, or was already used. */
+export class AltchaVerificationError extends Data.TaggedError("AltchaVerificationError")<{
+  readonly operation: "verifyAltchaPayload";
+  readonly reason: "Expired" | "Unverified" | "Replayed";
+  readonly message: string;
+}> {}
+
+function parseAltchaPayload(payload: string): Result.Result<AltchaPayload, AltchaPayloadError> {
+  if (!BASE64_PAYLOAD.test(payload)) {
+    return Result.fail(
+      new AltchaPayloadError({
+        operation: "parseAltchaPayload",
+        reason: "InvalidEncoding",
+        message: "The ALTCHA payload is not base64. Submit the payload the ALTCHA widget produced.",
+      }),
+    );
   }
+
+  const json = Result.mapError(
+    parseJson(atob(payload)),
+    (cause) =>
+      new AltchaPayloadError({
+        operation: "parseAltchaPayload",
+        reason: "InvalidJson",
+        message: "The ALTCHA payload is not JSON. Submit the payload the ALTCHA widget produced.",
+        cause,
+      }),
+  );
+
+  return Result.flatMap(json, (value) => {
+    const parsed = altchaPayloadSchema.safeParse(value);
+
+    if (parsed.success) return Result.succeed(parsed.data);
+
+    return Result.fail(
+      new AltchaPayloadError({
+        operation: "parseAltchaPayload",
+        reason: "InvalidShape",
+        message:
+          "The ALTCHA payload is not a challenge and solution. Submit the payload the ALTCHA widget produced.",
+        cause: parsed.error,
+      }),
+    );
+  });
 }
 
-/** Decodes and verifies a base64 ALTCHA solution payload, rejecting expired or replayed nonces and recording used nonces. */
-export async function verifyAltchaPayload(ctx: MutationCtx, payload: string): Promise<void> {
+function altchaRejected(reason: AltchaVerificationError["reason"], message: string) {
+  return Result.fail(
+    new AltchaVerificationError({ operation: "verifyAltchaPayload", reason, message }),
+  );
+}
+
+/**
+ * Decodes and verifies a base64 ALTCHA solution payload, recording its nonce so it cannot be used again.
+ *
+ * @returns Nothing once the nonce is recorded, `AltchaPayloadError` when the payload is not a base64 JSON challenge and solution, or `AltchaVerificationError` when the challenge expired, the solution does not verify, or the nonce was already used.
+ * @throws {Error} A defect when altcha-lib rejects the stored HMAC secret or cannot derive the key.
+ */
+export async function verifyAltchaPayload(
+  ctx: MutationCtx,
+  payload: string,
+): Promise<Result.Result<void, AltchaPayloadError | AltchaVerificationError>> {
   const parsed = parseAltchaPayload(payload);
 
-  if (!parsed) throw new ConvexError(ALTCHA_FAILED);
+  if (Result.isFailure(parsed)) return Result.fail(parsed.failure);
+
+  const { challenge, solution } = parsed.success;
 
   const result = await verifySolution({
-    challenge: parsed.challenge,
-    solution: parsed.solution,
+    challenge,
+    solution,
     deriveKey,
     ...(await altchaSecrets(ctx)),
   });
 
   if (result.expired) {
-    throw new ConvexError("The spam check expired. Wait for it to finish again, then try again.");
+    return altchaRejected(
+      "Expired",
+      "The ALTCHA challenge expired. Solve a new challenge and retry.",
+    );
   }
 
-  if (!result.verified) throw new ConvexError(ALTCHA_FAILED);
+  if (!result.verified) {
+    return altchaRejected(
+      "Unverified",
+      "The ALTCHA solution does not match its signed challenge. Solve a new challenge and retry.",
+    );
+  }
 
-  const { nonce, expiresAt } = parsed.challenge.parameters;
+  const { nonce, expiresAt } = challenge.parameters;
 
   const used = await ctx.db
     .query("usedAltchaChallenges")
     .withIndex("by_nonce", (q) => q.eq("nonce", nonce))
     .first();
 
-  if (used) throw new ConvexError(ALTCHA_FAILED);
+  if (used) {
+    return altchaRejected(
+      "Replayed",
+      "The ALTCHA challenge was already used. Solve a new challenge and retry.",
+    );
+  }
 
   await ctx.db.insert("usedAltchaChallenges", { nonce, expiresAt: expiresAt * 1000 });
+
+  return Result.void;
 }

@@ -103,7 +103,10 @@ async function seedPeople(ctx: MutationCtx): Promise<SeededIds> {
   for (const key of SEED_USER_KEYS) {
     const user = seedUsers[key];
     const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
-    const subject = await upsertAuthUser(ctx, user.email, name);
+
+    const subject = Result.getOrElse(await upsertAuthUser(ctx, user.email, name), () =>
+      shouldNeverHappen(`Seed user ${key} is an unverified single sign-on user`),
+    );
 
     const existing = await ctx.db
       .query("users")

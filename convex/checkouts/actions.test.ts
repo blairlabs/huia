@@ -849,12 +849,103 @@ test("a Stripe outage while opening a Checkout is a calm message and attaches no
 
       await expect(checkout).rejects.toMatchObject({
         name: "ConvexError",
-        data: "Stripe is unavailable right now. Try again shortly.",
+        data: "Stripe is unavailable right now. Wait a moment, then send a new verification code to try again.",
       });
       expect(await attachedSessions(t)).toEqual([null]);
     },
   );
 });
+
+test("after a Stripe outage the Participant is sent for a new verification code, because the first one is spent", async () => {
+  vi.useRealTimers();
+  let stripeUp = false;
+
+  await withFakeStripe(
+    () =>
+      stripeUp
+        ? {
+            status: 200,
+            body: JSON.stringify({
+              id: "cs_after_outage",
+              object: "checkout.session",
+              status: "open",
+              url: "https://checkout.stripe.test/cs_after_outage",
+            }),
+          }
+        : {
+            status: 503,
+            body: JSON.stringify({ error: { type: "api_error", message: "Try again later" } }),
+          },
+    async () => {
+      const { t, submission } = await paidCheckoutSubmission();
+
+      await expect(
+        t.action(api.checkouts.actions.createCheckout, submission),
+      ).rejects.toMatchObject({
+        name: "ConvexError",
+        data: "Stripe is unavailable right now. Wait a moment, then send a new verification code to try again.",
+      });
+
+      stripeUp = true;
+
+      await expect(t.action(api.checkouts.actions.createCheckout, submission)).resolves.toEqual({
+        kind: "code-rejected",
+        message: "That verification code has expired or was already used. Send a new code.",
+      });
+
+      const newCode = await insertVerificationCode(t, {
+        eventSlug: submission.eventSlug,
+        email: submission.attendeeEmail,
+      });
+
+      await expect(
+        t.action(api.checkouts.actions.createCheckout, { ...submission, ...newCode }),
+      ).resolves.toEqual({ kind: "redirect", url: "https://checkout.stripe.test/cs_after_outage" });
+      expect(await attachedSessions(t)).toEqual(["cs_after_outage"]);
+    },
+  );
+});
+
+test.each([
+  {
+    failure: "refuses the request",
+    reply: {
+      status: 400,
+      body: JSON.stringify({
+        error: { type: "invalid_request_error", message: "Invalid currency" },
+      }),
+    },
+  },
+  {
+    failure: "opens a session without a URL",
+    reply: {
+      status: 200,
+      body: JSON.stringify({
+        id: "cs_without_url",
+        object: "checkout.session",
+        status: "open",
+        url: null,
+      }),
+    },
+  },
+])(
+  "when Stripe $failure, the Participant is sent for a new verification code",
+  async ({ reply }) => {
+    vi.useRealTimers();
+
+    await withFakeStripe(
+      () => reply,
+      async () => {
+        const { checkout } = await startPaidCheckout();
+
+        await expect(checkout).rejects.toMatchObject({
+          name: "ConvexError",
+          data: "Stripe could not start this checkout. Send a new verification code to try again, or contact the Organisation if this keeps happening.",
+        });
+      },
+    );
+  },
+);
 
 test("a blank Stripe secret key is reported as missing configuration when opening a Checkout", async () => {
   vi.useRealTimers();

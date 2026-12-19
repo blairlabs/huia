@@ -3,7 +3,7 @@ import { z } from "zod";
 
 /** Failure to read, write or create a file or directory that the deploy CLI manages. */
 export class FileAccessError extends Data.TaggedError("FileAccessError")<{
-  readonly operation: "readFile" | "writeFile" | "createDirectory";
+  readonly operation: "readFile" | "writeFile" | "createDirectory" | "copyFile" | "removeDirectory";
   readonly reason: "NotFound" | "PermissionDenied" | "Failed";
   readonly file: string;
   readonly message: string;
@@ -70,6 +70,68 @@ export class PromptInputEndedError extends Data.TaggedError("PromptInputEndedErr
   readonly message: string;
 }> {}
 
+/** A subprocess that exited successfully but printed output the deploy CLI cannot use. */
+export class CommandOutputError extends Data.TaggedError("CommandOutputError")<{
+  readonly operation: "readDeploymentUrls" | "readLatestJwks" | "pullRelease";
+  readonly reason: "InvalidJson" | "UnexpectedShape";
+  readonly command: string;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** The user declined to retry after a network failure that was already shown to them. */
+export class RetryDeclinedError extends Data.TaggedError("RetryDeclinedError")<{
+  readonly operation: "retryWhileUnreachable";
+  readonly reason: "Declined";
+  readonly host: string;
+  readonly message: string;
+}> {}
+
+/** An HTTP request that never produced a JSON response. */
+export class HttpRequestError extends Data.TaggedError("HttpRequestError")<{
+  readonly operation: "fetchJson";
+  readonly reason: "Unreachable" | "InvalidJson";
+  readonly host: string;
+  readonly status: number | null;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** The Cloudflare API refused a request or answered with something the deploy CLI cannot use. */
+export class CloudflareError extends Data.TaggedError("CloudflareError")<{
+  readonly operation: "request" | "findZone" | "pointHostnameAtTunnel";
+  readonly reason: "InvalidToken" | "Rejected" | "UnexpectedResponse" | "NoZone" | "BlockingRecord";
+  readonly subject: string;
+  readonly message: string;
+}> {}
+
+/** A Convex admin action that could not run or that Convex rejected. */
+export class ConvexActionError extends Data.TaggedError("ConvexActionError")<{
+  readonly operation: "runAdminAction";
+  readonly reason: "InvalidUrl" | "Rejected" | "Failed" | "UnexpectedResponse";
+  readonly functionPath: string;
+  readonly message: string;
+}> {}
+
+/** The container registry refused a request, or no usable login is saved for it. */
+export class RegistryError extends Data.TaggedError("RegistryError")<{
+  readonly operation: "readLogin" | "requestToken" | "listTags";
+  readonly reason:
+    | "NoSavedLogin"
+    | "ConfigInvalid"
+    | "LoginRefused"
+    | "BadStatus"
+    | "UnexpectedResponse";
+  readonly message: string;
+}> {}
+
+/** The recorded release is missing, or a pulled image has no digest to pin. */
+export class ReleaseError extends Data.TaggedError("ReleaseError")<{
+  readonly operation: "readRelease" | "pullRelease";
+  readonly reason: "NotRecorded" | "DigestMissing";
+  readonly message: string;
+}> {}
+
 /** Either way a subprocess can fail to complete successfully. */
 export type CommandError = CommandSpawnError | CommandFailedError;
 
@@ -81,7 +143,14 @@ export type DeployCliError =
   | SettingInvalidError
   | UnknownSetupStepError
   | CommandError
-  | PromptInputEndedError;
+  | PromptInputEndedError
+  | CommandOutputError
+  | HttpRequestError
+  | RetryDeclinedError
+  | CloudflareError
+  | ConvexActionError
+  | RegistryError
+  | ReleaseError;
 
 const systemCodeSchema = z.string().regex(/^E[A-Z\d]+$/);
 

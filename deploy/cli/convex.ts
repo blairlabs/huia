@@ -3,9 +3,16 @@ import path from "node:path";
 import { Result } from "effect";
 import { z } from "zod";
 import { formatDotenvValue, type EnvChanges } from "./dotenv.ts";
-import type { CommandError, DotenvValueError } from "./errors.ts";
+import {
+  ConvexActionError,
+  type CommandError,
+  type CommandOutputError,
+  type DotenvValueError,
+  type HttpRequestError,
+} from "./errors.ts";
+import { fetchJson } from "./http.ts";
 import { APP_DIR } from "./paths.ts";
-import { run, runChecked, type RunOptions } from "./run.ts";
+import { parseCommandOutput, run, runChecked, type RunOptions } from "./run.ts";
 
 const CONVEX_BIN = path.join(APP_DIR, "node_modules/.bin/convex");
 
@@ -83,6 +90,8 @@ export async function readConvexEnv(
   return Result.map(result, ({ stdout }) => stdout.trim());
 }
 
+const BACKEND_HINT = "Check that the backend is up to date, then run the command again.";
+
 const urlsSchema = z.object({ cloudUrl: z.url(), siteUrl: z.url() });
 
 const jwksSchema = z
@@ -92,30 +101,36 @@ const jwksSchema = z
 /**
  * Queries `setup:deploymentUrls` on the Convex deployment for its cloud and site URLs.
  *
- * @returns The cloud and site URLs, or `CommandError` when `convex run` cannot run or fails.
- * @throws {SyntaxError} When the command output is not JSON.
- * @throws {z.ZodError} When the output is not the expected cloud and site URLs.
+ * @returns The cloud and site URLs, `CommandError` when `convex run` cannot run or fails, or `CommandOutputError` when its output is not the expected JSON.
  */
-export async function readDeploymentUrls(deployKey: string) {
+export async function readDeploymentUrls(
+  deployKey: string,
+): Promise<Result.Result<z.infer<typeof urlsSchema>, CommandError | CommandOutputError>> {
   const result = await runChecked(
     CONVEX_BIN,
     ["run", "setup:deploymentUrls"],
     withKey(deployKey, { capture: true }),
   );
 
-  return Result.map(result, ({ stdout }) => urlsSchema.parse(JSON.parse(stdout)));
+  return Result.flatMap(result, ({ stdout }) =>
+    parseCommandOutput(
+      "readDeploymentUrls",
+      "convex run setup:deploymentUrls",
+      stdout,
+      urlsSchema,
+      BACKEND_HINT,
+    ),
+  );
 }
 
 /**
  * Fetches and JSON-serialises the non-empty JWKS array from `auth:getLatestJwks`.
  *
- * @returns The serialised JWKS, or `CommandError` when `convex run` cannot run or fails.
- * @throws {SyntaxError} When the command output is not JSON.
- * @throws {z.ZodError} When the output is not a non-empty JWKS array.
+ * @returns The serialised JWKS, `CommandError` when `convex run` cannot run or fails, or `CommandOutputError` when its output is not a non-empty JWKS array.
  */
 export async function readLatestJwks(
   deployKey: string,
-): Promise<Result.Result<string, CommandError>> {
+): Promise<Result.Result<string, CommandError | CommandOutputError>> {
   const result = await runChecked(
     CONVEX_BIN,
     ["run", "auth:getLatestJwks"],
@@ -130,25 +145,59 @@ const actionResponseSchema = z.union([
   z.object({ status: z.literal("error"), errorMessage: z.string(), errorData: z.unknown() }),
 ]);
 
-/** Invokes a Convex action at `functionPath` on `cloudUrl` with deploy-key authorisation. */
+/**
+ * Invokes a Convex action at `functionPath` on `cloudUrl` with deploy-key authorisation.
+ *
+ * @returns Nothing on success, `ConvexActionError` when the URL is invalid, Convex answers unexpectedly, or the action fails (`Rejected` when it returned a message for the user), or `HttpRequestError` when Convex cannot be reached.
+ */
 export async function runAdminAction(
   cloudUrl: string,
   deployKey: string,
   functionPath: string,
   args: Partial<Record<string, string>>,
-): Promise<void> {
-  const response = await fetch(new URL("/api/action", cloudUrl), {
+): Promise<Result.Result<void, ConvexActionError | HttpRequestError>> {
+  if (!URL.canParse("/api/action", cloudUrl)) {
+    return Result.fail(
+      new ConvexActionError({
+        operation: "runAdminAction",
+        reason: "InvalidUrl",
+        functionPath,
+        message: `CONVEX_URL is not a valid URL, so ${functionPath} cannot run. Run huia setup backend to save it again.`,
+      }),
+    );
+  }
+
+  const response = await fetchJson(new URL("/api/action", cloudUrl), {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Convex ${deployKey}` },
     body: JSON.stringify({ path: functionPath, args, format: "json" }),
   });
 
-  const parsed = actionResponseSchema.safeParse(await response.json());
+  if (Result.isFailure(response)) return Result.fail(response.failure);
 
-  if (!parsed.success) throw new Error(`Convex returned ${response.status} for ${functionPath}`);
+  const parsed = actionResponseSchema.safeParse(response.success.body);
 
-  if (parsed.data.status === "error") {
-    const userMessage = z.string().safeParse(parsed.data.errorData);
-    throw new Error(userMessage.success ? userMessage.data : parsed.data.errorMessage);
+  if (!parsed.success) {
+    return Result.fail(
+      new ConvexActionError({
+        operation: "runAdminAction",
+        reason: "UnexpectedResponse",
+        functionPath,
+        message: `Convex returned ${response.success.status} for ${functionPath}. Check that the backend is deployed, then try again.`,
+      }),
+    );
   }
+
+  if (parsed.data.status === "success") return Result.void;
+
+  const userMessage = z.string().safeParse(parsed.data.errorData);
+
+  return Result.fail(
+    new ConvexActionError({
+      operation: "runAdminAction",
+      reason: userMessage.success ? "Rejected" : "Failed",
+      functionPath,
+      message: userMessage.success ? userMessage.data : parsed.data.errorMessage,
+    }),
+  );
 }

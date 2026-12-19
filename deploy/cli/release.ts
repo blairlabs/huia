@@ -1,10 +1,15 @@
 /// <reference types="node" />
-import { readFileSync, writeFileSync } from "node:fs";
 import { Result } from "effect";
 import { z } from "zod";
-import type { CommandError } from "./errors.ts";
+import {
+  ReleaseError,
+  type CommandError,
+  type CommandOutputError,
+  type FileAccessError,
+} from "./errors.ts";
+import { readTextFile, writeTextFile } from "./files.ts";
 import { IMAGE, RELEASE_FILE } from "./paths.ts";
-import { runChecked } from "./run.ts";
+import { parseCommandOutput, runChecked } from "./run.ts";
 
 /** Pinned release identifier pairing the tag name with its full `tag@digest` or `tag` reference. */
 export type Release = { tag: string; ref: string };
@@ -16,14 +21,32 @@ export function parseRelease(text: string): Release {
   return { tag: ref.split("@")[0], ref };
 }
 
-/** Reads and parses the active release from `RELEASE_FILE`. */
-export function readRelease(): Release {
-  return parseRelease(readFileSync(RELEASE_FILE, "utf8"));
+/**
+ * Reads and parses the active release from `RELEASE_FILE`.
+ *
+ * @returns The active release, `ReleaseError` when no release is recorded, or `FileAccessError` when the file cannot be read.
+ */
+export function readRelease(): Result.Result<Release, ReleaseError | FileAccessError> {
+  return Result.flatMap(readTextFile(RELEASE_FILE), (text) =>
+    text === undefined
+      ? Result.fail(
+          new ReleaseError({
+            operation: "readRelease",
+            reason: "NotRecorded",
+            message: `No release is recorded in ${RELEASE_FILE}. Run the Huia installer again.`,
+          }),
+        )
+      : Result.succeed(parseRelease(text)),
+  );
 }
 
-/** Persists `release.ref` to `RELEASE_FILE` with mode `0o600`. */
-export function writeRelease(release: Release): void {
-  writeFileSync(RELEASE_FILE, `${release.ref}\n`, { mode: 0o600 });
+/**
+ * Persists `release.ref` to `RELEASE_FILE` with mode `0o600`.
+ *
+ * @returns Nothing on success, or `FileAccessError` when `RELEASE_FILE` cannot be written.
+ */
+export function writeRelease(release: Release): Result.Result<void, FileAccessError> {
+  return writeTextFile(RELEASE_FILE, `${release.ref}\n`, 0o600);
 }
 
 /** Formats the full container image reference for `release` under `IMAGE`. */
@@ -34,12 +57,11 @@ export function imageOf(release: Release): string {
 /**
  * Pulls `IMAGE:tag` with Docker and returns a `Release` pinned to its `RepoDigests` digest.
  *
- * @returns The release pinned by digest, or `CommandError` when `docker pull` or `docker image inspect` cannot run or fails.
- * @throws {SyntaxError} When `docker image inspect` prints invalid JSON.
- * @throws {z.ZodError} When the inspected digests are not a string array.
- * @throws {Error} When the pulled image has no digest.
+ * @returns The release pinned by digest, `CommandError` when `docker pull` or `docker image inspect` cannot run or fails, `CommandOutputError` when the inspected digests are not a string array, or `ReleaseError` when the pulled image has no digest.
  */
-export async function pullRelease(tag: string): Promise<Result.Result<Release, CommandError>> {
+export async function pullRelease(
+  tag: string,
+): Promise<Result.Result<Release, CommandError | CommandOutputError | ReleaseError>> {
   const pulled = await runChecked("docker", ["pull", `${IMAGE}:${tag}`]);
 
   if (Result.isFailure(pulled)) return Result.fail(pulled.failure);
@@ -52,12 +74,27 @@ export async function pullRelease(tag: string): Promise<Result.Result<Release, C
 
   if (Result.isFailure(inspected)) return Result.fail(inspected.failure);
 
-  const pinned = z
-    .array(z.string())
-    .parse(JSON.parse(inspected.success.stdout))
-    .find((digest) => digest.startsWith(`${IMAGE}@`));
+  const digests = parseCommandOutput(
+    "pullRelease",
+    "docker image inspect",
+    inspected.success.stdout,
+    z.array(z.string()),
+    "Check that Docker is working, then run the command again.",
+  );
 
-  if (!pinned) throw new Error(`Could not find the digest of ${IMAGE}:${tag}.`);
+  if (Result.isFailure(digests)) return Result.fail(digests.failure);
+
+  const pinned = digests.success.find((digest) => digest.startsWith(`${IMAGE}@`));
+
+  if (!pinned) {
+    return Result.fail(
+      new ReleaseError({
+        operation: "pullRelease",
+        reason: "DigestMissing",
+        message: `Could not find the digest of ${IMAGE}:${tag}. Remove the local image with docker image rm ${IMAGE}:${tag}, then run the command again.`,
+      }),
+    );
+  }
 
   return Result.succeed({ tag, ref: `${tag}@${pinned.slice(IMAGE.length + 1)}` });
 }

@@ -84,17 +84,20 @@ export async function startStep(): Promise<Result.Result<void, DeployCliError>> 
     convexUrl: requireSetting("CONVEX_URL"),
     convexSiteUrl: requireSetting("CONVEX_SITE_URL"),
     authProxySecret: requireSetting("AUTH_PROXY_SECRET"),
+    release: readRelease(),
   });
 
   if (Result.isFailure(settings)) return Result.fail(settings.failure);
 
-  const { appUrl, mode, convexUrl, convexSiteUrl, authProxySecret } = settings.success;
+  const { appUrl, mode, convexUrl, convexSiteUrl, authProxySecret, release } = settings.success;
 
-  writeServiceFiles("huia");
+  const written = writeServiceFiles("huia");
+
+  if (Result.isFailure(written)) return written;
 
   const saved = updateServiceEnv("huia", {
     HUIA_IMAGE: IMAGE,
-    HUIA_TAG: readRelease().ref,
+    HUIA_TAG: release.ref,
     VITE_APP_URL: appUrl,
     VITE_CONVEX_URL: convexUrl,
     VITE_CONVEX_SITE_URL: convexSiteUrl,

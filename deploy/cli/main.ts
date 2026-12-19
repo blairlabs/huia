@@ -8,7 +8,7 @@ import {
   runInImage,
   writeServiceFiles,
 } from "./docker.ts";
-import { UnknownSetupStepError, type CommandError, type DeployCliError } from "./errors.ts";
+import { UnknownSetupStepError, type DeployCliError } from "./errors.ts";
 import { isFinished, markFinished } from "./progress.ts";
 import { closePrompts } from "./prompt.ts";
 import { listTags, newerRelease } from "./registry.ts";
@@ -90,8 +90,20 @@ async function setup(only: string | undefined): Promise<Result.Result<void, Depl
 }
 
 async function update(requested: string | undefined): Promise<Result.Result<void, DeployCliError>> {
-  const current = readRelease();
-  const tag = requested ?? newerRelease(await listTags(), current.tag);
+  const installed = readRelease();
+
+  if (Result.isFailure(installed)) return Result.fail(installed.failure);
+
+  const current = installed.success;
+  let tag = requested;
+
+  if (!tag) {
+    const tags = await listTags();
+
+    if (Result.isFailure(tags)) return Result.fail(tags.failure);
+
+    tag = newerRelease(tags.success, current.tag) ?? undefined;
+  }
 
   if (!tag) {
     console.log(`${current.tag} is the newest release.`);
@@ -136,32 +148,40 @@ async function update(requested: string | undefined): Promise<Result.Result<void
     if (Result.isFailure(started)) return Result.fail(started.failure);
   }
 
-  writeRelease(target);
+  const recorded = writeRelease(target);
+
+  if (Result.isFailure(recorded)) return recorded;
+
   console.log(`Huia is on ${tag}.`);
 
   return Result.void;
 }
 
-async function version(): Promise<void> {
-  const current = readRelease();
+async function version(): Promise<Result.Result<void, DeployCliError>> {
+  const installed = readRelease();
+
+  if (Result.isFailure(installed)) return Result.fail(installed.failure);
+
+  const current = installed.success;
   console.log(`Installed: ${current.ref}`);
 
-  const latest = await listTags().then(
-    (tags) => newerRelease(tags, current.tag),
-    (cause: unknown) => {
-      console.log(
-        `Could not check for updates: ${cause instanceof Error ? cause.message : String(cause)}`,
-      );
+  const tags = await listTags();
 
-      return undefined;
-    },
-  );
+  if (Result.isFailure(tags)) {
+    console.log(`Could not check for updates: ${tags.failure.message}`);
+
+    return Result.void;
+  }
+
+  const latest = newerRelease(tags.success, current.tag);
 
   if (latest) console.log(`Available: ${latest}. Run: huia update`);
-  else if (latest === null) console.log("This is the newest release.");
+  else console.log("This is the newest release.");
+
+  return Result.void;
 }
 
-async function logs(args: readonly string[]): Promise<Result.Result<void, CommandError>> {
+async function logs(args: readonly string[]): Promise<Result.Result<void, DeployCliError>> {
   const options = args.length > 0 ? args : ["--follow", "--tail", "100"];
 
   const outcomes = await Promise.all(
@@ -169,6 +189,16 @@ async function logs(args: readonly string[]): Promise<Result.Result<void, Comman
   );
 
   return Result.map(Result.all(outcomes), () => undefined);
+}
+
+function writeInstalledServiceFiles(): Result.Result<void, DeployCliError> {
+  for (const service of installedServices()) {
+    const written = writeServiceFiles(service);
+
+    if (Result.isFailure(written)) return written;
+  }
+
+  return Result.void;
 }
 
 async function main(): Promise<Result.Result<void, DeployCliError>> {
@@ -182,15 +212,11 @@ async function main(): Promise<Result.Result<void, DeployCliError>> {
     case "logs":
       return await logs(args);
     case "version":
-      await version();
-
-      return Result.void;
+      return await version();
     case "deploy-backend":
       return await deployBackend(process.env.CONVEX_DEPLOY_KEY ?? "");
     case "write-files":
-      for (const service of installedServices()) writeServiceFiles(service);
-
-      return Result.void;
+      return writeInstalledServiceFiles();
     default:
       console.log(USAGE);
       process.exitCode = command && command !== "help" ? 1 : 0;

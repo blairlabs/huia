@@ -1,9 +1,10 @@
 /// <reference types="node" />
-import { Result } from "effect";
+import { Match, Result } from "effect";
 import { createTunnel } from "../cloudflare.ts";
 import { removeService, writeServiceFiles } from "../docker.ts";
 import type { DeployCliError, PromptInputEndedError } from "../errors.ts";
 import { ask, askRequired, askSecret } from "../prompt.ts";
+import { retryWhileUnreachable } from "../retry.ts";
 import { readSetting, updateServiceEnv, updateSettings, type SiteMode } from "../settings.ts";
 
 const HOSTNAME =
@@ -60,19 +61,31 @@ Huia uses the token once to create the tunnel and its DNS record, and does not s
 
     if (Result.isFailure(apiToken)) return Result.fail(apiToken.failure);
 
-    try {
-      const tunnelToken = await createTunnel(apiToken.success, hostname);
-      const saved = updateServiceEnv("cloudflared", { TUNNEL_TOKEN: tunnelToken });
+    const tunnel = await retryWhileUnreachable(() => createTunnel(apiToken.success, hostname));
 
-      if (Result.isFailure(saved)) return saved;
+    if (Result.isFailure(tunnel)) {
+      const reprompt = Match.value(tunnel.failure).pipe(
+        Match.tag("CloudflareError", (error) => error.reason !== "UnexpectedResponse"),
+        Match.orElse(() => false),
+      );
 
-      writeServiceFiles("cloudflared");
-      console.log(`Created a tunnel for ${hostname}.`);
+      if (!reprompt) return Result.fail(tunnel.failure);
 
-      return Result.void;
-    } catch (cause) {
-      console.log(cause instanceof Error ? cause.message : String(cause));
+      console.log(tunnel.failure.message);
+      continue;
     }
+
+    const saved = updateServiceEnv("cloudflared", { TUNNEL_TOKEN: tunnel.success });
+
+    if (Result.isFailure(saved)) return saved;
+
+    const written = writeServiceFiles("cloudflared");
+
+    if (Result.isFailure(written)) return written;
+
+    console.log(`Created a tunnel for ${hostname}.`);
+
+    return Result.void;
   }
 }
 
@@ -110,7 +123,9 @@ export async function siteStep(): Promise<Result.Result<void, DeployCliError>> {
 
     if (Result.isFailure(caddySaved)) return caddySaved;
 
-    writeServiceFiles("caddy");
+    const written = writeServiceFiles("caddy");
+
+    if (Result.isFailure(written)) return written;
   }
 
   const removed = await removeService(mode === "cloudflared" ? "caddy" : "cloudflared");

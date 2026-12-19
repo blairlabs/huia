@@ -17,19 +17,17 @@ import {
   type QrWorkerResponse,
 } from "@/features/check-in/qr-decoder-protocol";
 import {
+  createCascadeQrDetector,
+  type DecoderFailureHandler,
+  type QrDetector,
+} from "@/features/check-in/qr-decoder-cascade";
+import {
   ZXING_READER_OPTIONS,
   createDecodeFailureTracker,
   locateZxingReaderWasm,
 } from "@/features/check-in/qr-zxing-shared";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { casesHandled } from "@/shared/defects";
-
-type QrDetector = {
-  detect: (source: HTMLVideoElement) => Promise<QrDetectOutcome>;
-  dispose: () => void;
-};
-
-type DecoderFailureHandler = (failure: QrDecoderError) => void;
 
 type BarcodeDetectorInstance = {
   detect: (source: HTMLVideoElement) => Promise<{ rawValue?: string }[]>;
@@ -168,7 +166,9 @@ function constructBarcodeDetector(
   }
 }
 
-function createNativeQrDetector(onFailure: DecoderFailureHandler): QrDetector | null {
+function createNativeQrDetector(
+  onFailure: DecoderFailureHandler,
+): QrDetector<HTMLVideoElement> | null {
   const Detector = window.BarcodeDetector;
 
   if (!Detector) return null;
@@ -204,7 +204,9 @@ function createNativeQrDetector(onFailure: DecoderFailureHandler): QrDetector | 
   };
 }
 
-function createMainThreadQrDetector(onFailure: DecoderFailureHandler): QrDetector | null {
+function createMainThreadQrDetector(
+  onFailure: DecoderFailureHandler,
+): QrDetector<HTMLVideoElement> | null {
   if (typeof WebAssembly === "undefined") return null;
 
   const scanCanvas = createScanCanvas();
@@ -309,7 +311,9 @@ function stoppedFailure(decoder: QrDecoderName) {
   });
 }
 
-function createWorkerQrDetector(onFailure: DecoderFailureHandler): QrDetector | null {
+function createWorkerQrDetector(
+  onFailure: DecoderFailureHandler,
+): QrDetector<HTMLVideoElement> | null {
   if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") return null;
 
   const scanCanvas = createScanCanvas();
@@ -407,77 +411,6 @@ function createWorkerQrDetector(onFailure: DecoderFailureHandler): QrDetector | 
   };
 }
 
-function reportingFailureTo(handle: DecoderFailureHandler): DecoderFailureHandler {
-  return (failure) => {
-    reportUnexpectedError(failure);
-    handle(failure);
-  };
-}
-
-function createCascadeQrDetector(onFatalFailure: () => void): QrDetector | null {
-  let inner: QrDetector | null = null;
-  let fatallyFailed = false;
-
-  function fatal() {
-    if (fatallyFailed) return;
-
-    fatallyFailed = true;
-    inner?.dispose();
-    inner = null;
-    onFatalFailure();
-  }
-
-  function replaceInner(next: QrDetector | null) {
-    inner?.dispose();
-    inner = next;
-  }
-
-  function fallbackToNative() {
-    replaceInner(createNativeQrDetector(reportingFailureTo(fatal)));
-
-    if (!inner) fatal();
-  }
-
-  function fallbackToMainThread() {
-    replaceInner(createMainThreadQrDetector(reportingFailureTo(fallbackToNative)));
-
-    if (!inner) fallbackToNative();
-  }
-
-  inner = createWorkerQrDetector(reportingFailureTo(fallbackToMainThread));
-
-  inner ??= createMainThreadQrDetector(reportingFailureTo(fallbackToNative));
-
-  inner ??= createNativeQrDetector(reportingFailureTo(fatal));
-
-  if (!inner) return null;
-
-  return {
-    detect(source) {
-      const current = inner;
-
-      if (!current) {
-        return Promise.resolve(
-          Result.fail(
-            new QrDecoderError({
-              operation: "detect",
-              decoder: "cascade",
-              reason: "Unavailable",
-              message: "No QR decoder is available. Reopen the scanner to try again.",
-            }),
-          ),
-        );
-      }
-
-      return current.detect(source);
-    },
-    dispose() {
-      inner?.dispose();
-      inner = null;
-    },
-  };
-}
-
 /** Attach a camera stream (preferring the rear camera) to `videoRef` and report support and errors; `onScan` receives decoded QR values, suppressing repeats of the last emitted value within the cooldown (2500 ms by default). */
 export function useCameraQrScanner({
   onScan,
@@ -510,13 +443,19 @@ export function useCameraQrScanner({
     let lastVideoTime = -1;
     let reportedCaptureFailure = false;
 
-    const detector = createCascadeQrDetector(() => {
-      if (cancelled) return;
+    const detector = createCascadeQrDetector({
+      worker: createWorkerQrDetector,
+      mainThread: createMainThreadQrDetector,
+      native: createNativeQrDetector,
+      report: reportUnexpectedError,
+      onFatalFailure() {
+        if (cancelled) return;
 
-      cancelled = true;
-      cancelScheduledFrame();
-      stopStream();
-      dispatch({ type: "decoder-failed" });
+        cancelled = true;
+        cancelScheduledFrame();
+        stopStream();
+        dispatch({ type: "decoder-failed" });
+      },
     });
 
     if (!detector) {
@@ -560,6 +499,7 @@ export function useCameraQrScanner({
         case "WorkerCrashed":
         case "WorkerRejectedFrame":
         case "DetectorUnsupported":
+        case "DecoderCrashed":
         case "Stopped":
         case "Unavailable":
           return;

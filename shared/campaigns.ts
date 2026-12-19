@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { zid } from "convex-helpers/server/zod4";
-import type { RichTextContent, RichTextNode } from "@/convex/lib/richText";
+import type { RichTextContent, RichTextNode } from "@/shared/rich-text";
 import {
   CAMPAIGN_BODY_MAX_CHARS,
   CAMPAIGN_SUBJECT_MAX_CHARS,

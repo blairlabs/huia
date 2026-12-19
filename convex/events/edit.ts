@@ -32,7 +32,7 @@ import {
   liveCheckInSessions,
 } from "@/shared/check-in-sessions";
 import { randomToken } from "@/shared/random-token";
-import { richTextContentSchema } from "@/convex/lib/richText";
+import { richTextContentSchema } from "@/shared/rich-text";
 import { claimSponsorLogoStorage } from "@/convex/lib/storageReferences";
 
 /** Derives `status`, `isPublic`, and `previewToken` for an Event, issuing or keeping a preview token only while Draft. */

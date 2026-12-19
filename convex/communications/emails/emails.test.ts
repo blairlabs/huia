@@ -18,7 +18,7 @@ import {
   emailDesignTokens,
 } from "@/convex/communications/emails/emailTheme";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
-import type { RichTextContent } from "@/convex/lib/richText";
+import type { RichTextContent } from "@/shared/rich-text";
 import { contrastRatio } from "@/shared/color";
 import { ACCENT_DARK_FOREGROUND, ACCENT_LIGHT_FOREGROUND } from "@/shared/design-colors";
 

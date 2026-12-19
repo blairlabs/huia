@@ -1,6 +1,7 @@
 import { DEFAULT_ACCENT_COLOR } from "@/shared/design-colors";
 import { useMemo, type ReactNode } from "react";
 import { useMutation } from "convex/react";
+import { Result } from "effect";
 import { api } from "@/convex/_generated/api";
 import type { useOrg } from "@/lib/use-org";
 import { Text } from "@/components/text";
@@ -16,7 +17,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@/components/settings/settings-layout";
-import { richTextFieldSchema } from "@/components/rich-text/rich-text-content";
+import { parseRichTextField } from "@/components/rich-text/rich-text-content";
 import { LogoUpload } from "@/features/organization/logo-upload";
 import { AccentPreview } from "@/features/organization/accent-preview";
 import { supportedTimeZones } from "@/lib/format";
@@ -33,6 +34,8 @@ import { OrganizationLinksSection } from "@/features/organization/organization-l
 import { schemaValidator } from "@/lib/schema-validator";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
+
+const PUBLIC_DESCRIPTION_SAVE_FAILED = "Could not save the public description";
 
 const validateOrganizationName = schemaValidator(organizationNameSchema);
 
@@ -108,11 +111,23 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
               value={org.publicDescription}
               aria-labelledby="org-public-description-label"
               disabled={!isAdmin}
-              errorLabel="Could not save the public description"
-              validate={(value) => publicDescriptionError(richTextFieldSchema.parse(value))}
-              onSave={(content) =>
-                update({ publicDescription: richTextFieldSchema.parse(content) })
-              }
+              errorLabel={PUBLIC_DESCRIPTION_SAVE_FAILED}
+              validate={(value) => {
+                const parsed = parseRichTextField(value);
+
+                return Result.isFailure(parsed)
+                  ? PUBLIC_DESCRIPTION_SAVE_FAILED
+                  : publicDescriptionError(parsed.success);
+              }}
+              onSave={async (content) => {
+                const parsed = parseRichTextField(content);
+
+                if (Result.isFailure(parsed)) {
+                  return { ok: false, message: PUBLIC_DESCRIPTION_SAVE_FAILED };
+                }
+
+                return await update({ publicDescription: parsed.success });
+              }}
             />
           </SettingsRow>
         </SettingsGroup>

@@ -1,4 +1,4 @@
-import type { RichTextContent, RichTextNode } from "@/convex/lib/richText";
+import type { RichTextContent, RichTextNode } from "@/shared/rich-text";
 
 /** The subset of a rich-text node needed to extract text, without its marks or attributes. */
 export type RichTextPlainTextNode = {

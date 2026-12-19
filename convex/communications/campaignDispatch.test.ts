@@ -4,7 +4,7 @@ import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
-import type { RichTextContent } from "@/convex/lib/richText";
+import type { RichTextContent } from "@/shared/rich-text";
 import schema from "@/convex/schema";
 import { nextOutboxStatus } from "@/convex/dev/outbox";
 import {

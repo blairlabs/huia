@@ -9,7 +9,7 @@ import { renderBroadcastEmail } from "@/convex/communications/emails/broadcast";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
 import { memberAction } from "@/convex/lib/functions";
 import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
-import { richTextContent } from "@/convex/lib/richText";
+import { richTextContent } from "@/shared/rich-text";
 import { parseOrThrow, validationError } from "@/convex/lib/zodMutations";
 import { campaignBodyError, campaignSubjectSchema } from "@/shared/campaigns";
 import { casesHandled } from "@/shared/defects";

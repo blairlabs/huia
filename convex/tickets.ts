@@ -12,7 +12,10 @@ import {
   undoTicketCheckIn,
   type TicketCheckInResult,
 } from "@/convex/lib/checkIn";
-import { sendConfirmationResend } from "@/convex/lib/confirmationResends";
+import {
+  confirmationResendFailureMessage,
+  sendConfirmationResend,
+} from "@/convex/lib/confirmationResends";
 import { completedCheckoutForRegistration } from "@/convex/lib/receiptLookup";
 import {
   getActiveCheckInSession,
@@ -86,15 +89,26 @@ export const getByAccessToken = ticketQuery({
   },
 });
 
-/** Re-send the confirmation email for the Ticket addressed by `accessToken`, enforcing resend cooldown and daily limits. */
+/**
+ * Re-send the confirmation email for the Ticket addressed by `accessToken`, enforcing resend cooldown and daily limits.
+ *
+ * @throws {ConvexError} When the resend is refused by its cooldown or 24-hour cap, the Event is gone, or the email could not be handed off.
+ */
 export const resendConfirmation = ticketAction({
   args: {},
-  handler: async (ctx): Promise<ConfirmationSendResult> =>
-    await sendConfirmationResend(ctx, {
+  handler: async (ctx): Promise<ConfirmationSendResult> => {
+    const sent = await sendConfirmationResend(ctx, {
       eventId: ctx.ticket.eventId,
       email: ctx.registration.attendeeEmail,
       accessToken: ctx.ticket.accessToken,
-    }),
+    });
+
+    if (Result.isFailure(sent)) {
+      throw new ConvexError(confirmationResendFailureMessage(sent.failure));
+    }
+
+    return sent.success;
+  },
 });
 
 /** Issue a Rolling QR code payload and expiry timestamp for an unrestricted Ticket, returning `null` payload and expiry if already checked into the active Check-in session. */

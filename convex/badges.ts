@@ -6,7 +6,7 @@ import { normalizeBadgeConfig, saveTemplateArgsSchema } from "@/shared/badge-con
 import type { MemberContext } from "@/convex/lib/auth";
 import { getEventWithMembership, requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
-import { validateImageStorage } from "@/convex/lib/images";
+import { imageStorageRejectionMessage, validateImageStorage } from "@/convex/lib/images";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { ticketForRegistration } from "@/convex/lib/registrations";
 import { LIST_LIMIT, SPONSOR_LOGO_MAX_BYTES } from "@/shared/limits";
@@ -250,7 +250,11 @@ export const registerSponsorLogoStorage = memberMutation({
   },
 });
 
-/** Validate and claim a staged Sponsor logo upload, appending it to the Event's Badge Template. */
+/**
+ * Validate and claim a staged Sponsor logo upload, appending it to the Event's Badge Template.
+ *
+ * @throws {ConvexError} When the upload is not valid for the template, the logo limit is reached, or the file is missing, too large, or not an allowed image, so no audit entry is recorded.
+ */
 export const addSponsorLogo = memberMutation({
   permission: "badges:manage",
   audit: { action: "Added badge sponsor logo", table: "badgeTemplates" },
@@ -282,7 +286,12 @@ export const addSponsorLogo = memberMutation({
       throw new ConvexError(`You can add at most ${MAX_SPONSOR_LOGOS} sponsor logos`);
     }
 
-    await validateImageStorage(ctx, storageId, SPONSOR_LOGO_MAX_BYTES);
+    const validated = await validateImageStorage(ctx, storageId, SPONSOR_LOGO_MAX_BYTES);
+
+    if (Result.isFailure(validated)) {
+      throw new ConvexError(imageStorageRejectionMessage(validated.failure));
+    }
+
     await ctx.db.patch("badgeSponsorLogoUploads", uploadId, {
       claimedStorageId: storageId,
       pendingStorageId: undefined,

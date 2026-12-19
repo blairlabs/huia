@@ -7,6 +7,7 @@ import { nitro } from "nitro/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
+import cloudflare from "@cloudflare/oxlint-config/vite-plus";
 
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 const sentryOrg = process.env.SENTRY_ORG;
@@ -45,6 +46,7 @@ const config = defineConfig({
     ],
   },
   lint: {
+    extends: [cloudflare],
     plugins: ["react", "typescript", "import", "jsx-a11y", "promise", "vitest", "unicorn", "oxc"],
     categories: {
       correctness: "error",
@@ -52,14 +54,11 @@ const config = defineConfig({
       perf: "error",
       pedantic: "error",
     },
-    env: {
-      browser: true,
-      es2024: true,
-      node: true,
-    },
+    env: cloudflare.env,
     ignorePatterns: [
+      ...cloudflare.ignorePatterns,
       "src/routeTree.gen.ts",
-      "convex/_generated",
+      "**/_generated/**",
       "dist",
       ".vercel",
       ".output",
@@ -70,15 +69,9 @@ const config = defineConfig({
     ],
     rules: {
       "oxc/no-accumulating-spread": "error",
-      "anti-slop/no-array-filter-map": "error",
-      "anti-slop/no-reduce-accumulator-copy": "error",
-      "anti-slop/no-chained-type-assertions": "error",
-      "anti-slop/no-conditional-empty-object-spread": "error",
-      "anti-slop/no-known-value-widening": "error",
+      "quality/no-known-value-widening": "error",
       "anti-slop/no-module-mocking": "error",
-      "anti-slop/no-object-parameters": "error",
-      "anti-slop/no-reflect-apply": "error",
-      "anti-slop/no-reflect-get": "error",
+      "quality/no-object-parameters": "error",
       "anti-slop/no-runtime-typeof": [
         "error",
         {
@@ -87,10 +80,6 @@ const config = defineConfig({
       ],
       "anti-slop/no-shape-in-symbol-names": "error",
       "anti-slop/no-unknown-parameters": "error",
-      "anti-slop/no-unknown-returns": "error",
-      "anti-slop/no-unknown-type-aliases": "error",
-      "anti-slop/no-unsafe-dictionary-type": "error",
-      "anti-slop/no-widen-then-assert": "error",
       "anti-slop/require-readable-spacing": "error",
       "anti-slop/require-safety-comment-for-type-assertion": "error",
       "anti-slop-effect/no-manual-effect-error-tag": "error",
@@ -204,18 +193,6 @@ const config = defineConfig({
       "typescript/no-explicit-any": "error",
       "typescript/ban-ts-comment": "error",
       "import/no-cycle": "error",
-      "typescript/only-throw-error": [
-        "error",
-        {
-          allow: [
-            {
-              from: "package",
-              package: "@tanstack/router-core",
-              name: "NotFoundError",
-            },
-          ],
-        },
-      ],
       "typescript/no-deprecated": "error",
       "import/no-duplicates": "error",
       eqeqeq: [
@@ -328,6 +305,21 @@ const config = defineConfig({
       "vitest/prefer-to-contain": "error",
       "vitest/prefer-to-have-length": "error",
       "vite-plus/prefer-vite-plus-imports": "error",
+      "no-warning-comments": ["error", { terms: ["todo", "fixme", "xxx", "@nocommit"] }],
+      /** Style only: oxfmt keeps one-line guard clauses unambiguous, and the autofix would rewrite about 2,600 of them. */
+      "eslint/curly": "off",
+      /** Style only: T[] is the codebase majority, and Array<T> adds no type safety. */
+      "typescript/array-type": "off",
+      "import/consistent-type-specifier-style": "off",
+      /** Digit grouping is deliberate (2_000, 0.003_130_8), and this rule would regroup it. */
+      "unicorn/numeric-separators-style": "off",
+      /** console is the log channel: Convex functions log failures to the Convex dashboard, and scripts and the deploy CLI print with it. */
+      "eslint/no-console": "off",
+      "unicorn/catch-error-name": "off",
+      /** Its message names no fix, and it exempts *Error classes, so it blocks SDK, DOM and Zod checks without enforcing tagged-error dispatch. */
+      "@nkzw/no-instanceof": "off",
+      /** import * as React matches the coss UI primitives, and import type * as types a module that loads lazily. */
+      "import/no-namespace": "off",
     },
     options: {
       typeAware: true,
@@ -354,6 +346,56 @@ const config = defineConfig({
     ],
     overrides: [
       {
+        files: [
+          "**/*.ts",
+          "**/*.tsx",
+          "**/*.mts",
+          "**/*.cts",
+          "**/*.js",
+          "**/*.jsx",
+          "**/*.mjs",
+          "**/*.cjs",
+        ],
+        rules: {
+          "typescript/only-throw-error": [
+            "error",
+            {
+              allow: [
+                {
+                  from: "package",
+                  package: "@tanstack/router-core",
+                  name: "NotFoundError",
+                },
+              ],
+            },
+          ],
+          "typescript/no-explicit-any": "error",
+          "typescript/no-non-null-assertion": "error",
+          "typescript/no-unsafe-argument": "error",
+          "typescript/no-unsafe-assignment": "error",
+          "typescript/no-unsafe-call": "error",
+          "typescript/no-unsafe-member-access": "error",
+          "typescript/no-unsafe-return": "error",
+          "typescript/unbound-method": "error",
+          "constructor-super": "error",
+          "getter-return": "error",
+          "no-class-assign": "error",
+          "no-const-assign": "error",
+          "no-dupe-class-members": "error",
+          "no-dupe-keys": "error",
+          "no-func-assign": "error",
+          "no-import-assign": "error",
+          "no-new-native-nonconstructor": "error",
+          "no-obj-calls": "error",
+          "no-redeclare": "error",
+          "no-setter-return": "error",
+          "no-this-before-super": "error",
+          "no-unreachable": "error",
+          "no-unsafe-negation": "error",
+          "no-with": "error",
+        },
+      },
+      {
         files: ["convex/**/*.ts"],
         rules: {
           "@convex-dev/no-old-registered-function-syntax": "error",
@@ -369,8 +411,7 @@ const config = defineConfig({
           "@convex-dev/require-access-control": [
             "error",
             {
-              pattern:
-                "^(require|assertLocalDeployment|isLocalDeployment|getMembership|getCurrent(User|Membership)|get\\w*WithMembership)",
+              pattern: String.raw`^(require|assertLocalDeployment|isLocalDeployment|getMembership|getCurrent(User|Membership)|get\w*WithMembership)`,
             },
           ],
           "huia/single-email-path": "error",
@@ -396,7 +437,7 @@ const config = defineConfig({
             {
               patterns: [
                 {
-                  regex: "^\\.\\.?/",
+                  regex: String.raw`^\.\.?/`,
                   message:
                     'Import through a path alias, not a relative path: "@/convex/..." for convex/, "@/shared/..." for shared/.',
                 },
@@ -519,7 +560,7 @@ const config = defineConfig({
                     'src/ bundles only server-free code: values come from "@/shared/..." and "@/convex/_generated/..." only. Move the server-free part of this module into shared/, or use "import type".',
                 },
                 {
-                  regex: "^\\.\\.?/",
+                  regex: String.raw`^\.\.?/`,
                   message:
                     'Import through a path alias, not a relative path: "@/..." for src/, "@/convex/..." for convex/, "@/shared/..." for shared/.',
                 },
@@ -555,6 +596,13 @@ const config = defineConfig({
         ],
         rules: {
           "huia/no-number-coercion": "error",
+        },
+      },
+      {
+        /** HTML requires `<meta charset="utf-8">`; the rule's fix to `utf8` targets Node encodings. */
+        files: ["src/routes/__root.tsx"],
+        rules: {
+          "unicorn/text-encoding-identifier-case": "off",
         },
       },
       {
@@ -608,7 +656,7 @@ const config = defineConfig({
       {
         files: ["tools/oxlint/huia.test.ts"],
         rules: {
-          "anti-slop/no-known-value-widening": "off",
+          "quality/no-known-value-widening": "off",
           "anti-slop/no-runtime-typeof": "off",
           "anti-slop/no-unknown-parameters": "off",
         },
@@ -621,7 +669,7 @@ const config = defineConfig({
             {
               patterns: [
                 {
-                  regex: "^\\.\\.?/",
+                  regex: String.raw`^\.\.?/`,
                   message:
                     'Import through a path alias, not a relative path: "@/..." for src/, "@/convex/..." for convex/, "@/shared/..." for shared/.',
                 },
@@ -646,7 +694,7 @@ const config = defineConfig({
             {
               patterns: [
                 {
-                  regex: "^\\.\\.?/",
+                  regex: String.raw`^\.\.?/`,
                   message:
                     'Import through the path alias, not a relative path: "@/shared/..." for shared/.',
                 },

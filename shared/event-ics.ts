@@ -21,10 +21,10 @@ function addUtcDays(ts: number, days: number): number {
 
 function escapeIcsText(value: string): string {
   return value
-    .replaceAll("\\", "\\\\")
-    .replaceAll(";", "\\;")
-    .replaceAll(",", "\\,")
-    .replaceAll(/\r?\n/g, "\\n");
+    .replaceAll("\\", String.raw`\\`)
+    .replaceAll(";", String.raw`\;`)
+    .replaceAll(",", String.raw`\,`)
+    .replaceAll(/\r?\n/g, String.raw`\n`);
 }
 
 /** Formats epoch milliseconds as a UTC iCalendar timestamp, defaulting to now and leaving the year unpadded. */

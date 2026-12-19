@@ -43,7 +43,7 @@ export type DiscordWebhookPayload = {
 };
 
 function escapeMarkdown(value: string): string {
-  return value.replaceAll(/[\\*_~`|>()[\]<]/g, "\\$&");
+  return value.replaceAll(/[\\*_~`|>()[\]<]/g, String.raw`\$&`);
 }
 
 function avatarUrl(brand: NotificationBrand): string | undefined {

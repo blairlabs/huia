@@ -268,7 +268,7 @@ function initials(account: Account): string {
 }
 
 function hue(subject: string): number {
-  return parseInt(createHash("sha256").update(subject).digest("hex").slice(0, 4), 16) % 360;
+  return Number.parseInt(createHash("sha256").update(subject).digest("hex").slice(0, 4), 16) % 360;
 }
 
 function avatarSvg(account: Account): string {

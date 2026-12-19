@@ -40,7 +40,7 @@ import { Result } from "effect";
 import { Minus, Plus } from "lucide-react";
 import { useTheme } from "@/components/theme-context";
 import { Button } from "@/components/ui/button";
-import { initializeMap } from "@/components/ui/map-boundary";
+import { initializeMap, listenForMapErrors } from "@/components/ui/map-boundary";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { cn } from "@/lib/utils";
 
@@ -64,6 +64,7 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
   const { resolvedTheme } = useTheme();
   const appliedStyle = useRef(mapStyles[resolvedTheme]);
   const [map, setMap] = useState<MapLibreMap | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const initialView = useRef({ longitude, latitude, zoom });
 
   const containerRef = useCallback((container: HTMLDivElement | null) => {
@@ -90,11 +91,16 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
 
     if (Result.isFailure(created)) {
       reportUnexpectedError(created.failure);
+      setUnavailable(true);
 
       return;
     }
 
     const instance = created.success;
+    listenForMapErrors(instance, {
+      onUnavailable: () => setUnavailable(true),
+      report: reportUnexpectedError,
+    });
     instance.touchZoomRotate.disableRotation();
     instance.keyboard.disableRotation();
     setMap(instance);
@@ -120,7 +126,13 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
   return (
     <MapContext value={map}>
       <div ref={containerRef} className={cn("relative h-full w-full", className)}>
-        {map && children}
+        {unavailable ? (
+          <p className="absolute inset-0 z-10 grid place-items-center bg-muted text-sm text-muted-foreground">
+            Map unavailable
+          </p>
+        ) : (
+          map && children
+        )}
       </div>
     </MapContext>
   );

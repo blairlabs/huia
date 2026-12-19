@@ -1,10 +1,10 @@
 import { Data, Result } from "effect";
-import { GPUInitializationError } from "maplibre-gl";
+import { GPUInitializationError, type Evented, type MapEventType } from "maplibre-gl";
 
-/** Expected failure when the browser cannot create the GPU context a map needs. */
+/** Expected failure when the browser cannot create the GPU context a map needs, or MapLibre reports an error while loading the map. */
 export class MapBoundaryError extends Data.TaggedError("MapBoundaryError")<{
-  readonly operation: "initializeMap";
-  readonly reason: "WebGlUnavailable";
+  readonly operation: "initializeMap" | "loadMap";
+  readonly reason: "WebGlUnavailable" | "StyleUnavailable" | "MapFailed";
   readonly message: string;
   readonly cause: unknown;
 }> {}
@@ -30,4 +30,56 @@ export function initializeMap<TMap>(create: () => TMap): Result.Result<TMap, Map
       }),
     );
   }
+}
+
+/** Callbacks `listenForMapErrors` calls for a map's asynchronous failures. */
+type MapErrorHandlers = {
+  /** Called for each failure that leaves the map blank, so it may run more than once. */
+  readonly onUnavailable: () => void;
+  /** Called with the first failure only. */
+  readonly report: (error: MapBoundaryError) => void;
+};
+
+/**
+ * Handles MapLibre's `error` event, which carries the style, sprite, tile and worker failures that
+ * MapLibre otherwise only logs with `console.error`. Tile and source errors carry a `sourceId` and
+ * are ignored as network noise MapLibre recovers from. Any other error before `style.load` leaves
+ * the map blank, so it calls `onUnavailable`. Reports at most one `MapBoundaryError` per map.
+ */
+export function listenForMapErrors(
+  map: Evented<MapEventType>,
+  { onUnavailable, report }: MapErrorHandlers,
+): void {
+  let styleLoaded = false;
+  let reported = false;
+
+  map.once("style.load", () => {
+    styleLoaded = true;
+  });
+  map.on("error", (event) => {
+    if ("sourceId" in event) return;
+
+    if (!styleLoaded) onUnavailable();
+
+    if (reported) return;
+
+    reported = true;
+    report(
+      styleLoaded
+        ? new MapBoundaryError({
+            operation: "loadMap",
+            reason: "MapFailed",
+            message:
+              "MapLibre reported an error after the map style loaded. Inspect the cause for the failing resource.",
+            cause: event.error,
+          })
+        : new MapBoundaryError({
+            operation: "loadMap",
+            reason: "StyleUnavailable",
+            message:
+              "MapLibre could not load the map style, so the map is not shown. Check that the style URL in the cause still loads.",
+            cause: event.error,
+          }),
+    );
+  });
 }

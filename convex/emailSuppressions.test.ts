@@ -329,15 +329,9 @@ test("a notification email to a suppressed address fails with the reason", async
     brand: { name: "Huia" },
     content: { kind: "test" },
     seed: { purpose: "notification-test", notificationId, testId: "test_1" },
-    emailErrorLabel: "Test email could not be sent",
   });
 
-  expect(outcome).toEqual({
-    ok: false,
-    status: 0,
-    retryAfterMs: 0,
-    error: "Email not sent: this address bounced permanently",
-  });
+  expect(outcome).toEqual({ kind: "suppressed", reason: "hard_bounce" });
   expect(await outboxEmails(t)).toEqual([]);
 });
 

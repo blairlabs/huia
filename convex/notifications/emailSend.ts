@@ -1,7 +1,7 @@
 "use node";
 
 import { Match, Result } from "effect";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalAction, type ActionCtx } from "@/convex/_generated/server";
@@ -15,19 +15,22 @@ import { emailBrandValidator } from "@/convex/lib/emailBrand";
 import type { NotificationEmailSeed } from "@/convex/lib/emailSendSeed";
 import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
 import { casesHandled } from "@/shared/defects";
-import { emailSuppressionMessage } from "@/shared/email-suppression";
-import type { NotificationDeliveryOutcome } from "@/convex/notifications/notificationHttp";
+import { notificationDeliverySeedValidator } from "@/convex/lib/emailSendSeed";
+import { emailSuppressionReason } from "@/convex/tables/communications";
 import {
-  notificationContentValidator,
-  notificationDeliveryRequestValidator,
-} from "@/convex/notifications/notificationMessage";
+  notificationEmailError,
+  notificationEmailSuppressedError,
+  notificationFailureText,
+  type NotificationEmailError,
+  type NotificationEmailSuppressedError,
+} from "@/convex/notifications/notificationHttp";
+import { notificationContentValidator } from "@/convex/notifications/notificationMessage";
 
 type NotificationEmailSend = {
   notificationId: Id<"notifications">;
   fingerprint: string;
   address: string;
   seed: NotificationEmailSeed;
-  fallbackError: string;
   render: () => Promise<NotificationEmail>;
 };
 
@@ -46,15 +49,13 @@ function notificationEmailPurpose(
   }
 }
 
-function failure(error: string): NotificationDeliveryOutcome {
-  return { ok: false, status: 0, retryAfterMs: 0, error };
-}
-
 async function sendRenderedNotificationEmail(
   ctx: ActionCtx,
   send: NotificationEmailSend,
-): Promise<NotificationDeliveryOutcome> {
-  if (!isEmailConfigured()) return failure("Email delivery is not configured");
+): Promise<Result.Result<void, NotificationEmailError | NotificationEmailSuppressedError>> {
+  if (!isEmailConfigured()) {
+    return Result.fail(notificationEmailError(send.notificationId, "NotConfigured"));
+  }
 
   const email = await send.render();
 
@@ -67,16 +68,21 @@ async function sendRenderedNotificationEmail(
   });
 
   if (Result.isFailure(sent)) {
-    return failure(
+    return Result.fail(
       Match.valueTags(sent.failure, {
-        EmailConfigError: () => "Email delivery is not configured",
-        ResendProviderRejectedError: () => send.fallbackError,
+        EmailConfigError: (cause) =>
+          notificationEmailError(send.notificationId, "NotConfigured", cause),
+        ResendProviderRejectedError: (cause) =>
+          notificationEmailError(send.notificationId, "Rejected", cause),
       }),
     );
   }
 
-  if ("suppressed" in sent.success)
-    return failure(emailSuppressionMessage(sent.success.suppressed));
+  if ("suppressed" in sent.success) {
+    return Result.fail(
+      notificationEmailSuppressedError(send.notificationId, sent.success.suppressed),
+    );
+  }
 
   await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
     notificationId: send.notificationId,
@@ -87,8 +93,18 @@ async function sendRenderedNotificationEmail(
       : { devOutboxId: sent.success.devOutboxId }),
   });
 
-  return { ok: true };
+  return Result.void;
 }
+
+const notificationEmailOutcomeValidator = v.union(
+  v.object({ kind: v.literal("sent") }),
+  v.object({ kind: v.literal("not-configured") }),
+  v.object({ kind: v.literal("rejected") }),
+  v.object({ kind: v.literal("suppressed"), reason: emailSuppressionReason }),
+);
+
+/** Outcome of `sendNotificationEmail`. */
+export type NotificationEmailOutcome = Infer<typeof notificationEmailOutcomeValidator>;
 
 const notificationEmailTarget = {
   notificationId: v.id("notifications"),
@@ -97,22 +113,42 @@ const notificationEmailTarget = {
   brand: emailBrandValidator,
 };
 
-/** Render and send a Notification event or test email, returning a delivery outcome without throwing on send or suppression errors. */
+/**
+ * Render and send a Notification event or test email.
+ *
+ * @returns `sent`, or `not-configured`, `rejected` or `suppressed` when email delivery is unavailable, the provider rejects the send, or the address is suppressed.
+ * @throws {Error} When rendering or recording the sent email hits a defect.
+ */
 export const sendNotificationEmail = internalAction({
   args: {
     ...notificationEmailTarget,
     content: notificationContentValidator,
-    ...notificationDeliveryRequestValidator,
+    seed: notificationDeliverySeedValidator,
   },
-  handler: async (ctx, { content, emailErrorLabel, ...args }) =>
-    await sendRenderedNotificationEmail(ctx, {
+  returns: notificationEmailOutcomeValidator,
+  handler: async (ctx, { content, ...args }): Promise<NotificationEmailOutcome> => {
+    const sent = await sendRenderedNotificationEmail(ctx, {
       ...args,
-      fallbackError: emailErrorLabel,
       render: () =>
         content.kind === "test"
           ? renderNotificationTestEmail(args.brand)
           : renderNotificationEmail(args.brand, content.message),
-    }),
+    });
+
+    return Result.match(sent, {
+      onSuccess: () => ({ kind: "sent" as const }),
+      onFailure: Match.valueTags({
+        NotificationEmailError: ({ reason }) =>
+          reason === "NotConfigured"
+            ? { kind: "not-configured" as const }
+            : { kind: "rejected" as const },
+        NotificationEmailSuppressedError: ({ suppression }) => ({
+          kind: "suppressed" as const,
+          reason: suppression,
+        }),
+      }),
+    });
+  },
 });
 
 /** Send the current email Verification code for an email Notification if pending, and record the send result or failure. */
@@ -139,7 +175,6 @@ export const sendVerificationEmail = internalAction({
         code: data.code,
         expiresAt: data.expiresAt,
       },
-      fallbackError: "Verification email could not be sent",
       render: () =>
         renderNotificationVerificationEmail({
           brand: data.brand,
@@ -152,7 +187,9 @@ export const sendVerificationEmail = internalAction({
     await ctx.runMutation(internal.notifications.emailVerification.recordVerificationEmail, {
       notificationId,
       code: data.code,
-      error: outcome.ok ? null : outcome.error,
+      error: Result.isFailure(outcome)
+        ? notificationFailureText(outcome.failure, "Verification email could not be sent")
+        : null,
     });
   },
 });

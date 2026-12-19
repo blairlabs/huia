@@ -2467,7 +2467,69 @@ test("sendNotificationEmail propagates unexpected defects instead of swallowing 
       brand: { name: "Test Organisation", accentColor: "#0e7490", iconUrl: null, logoUrl: null },
       content: { kind: "test" },
       seed: { purpose: "notification-test", notificationId, testId: "defect-test" },
-      emailErrorLabel: "Test email failed",
     }),
   ).rejects.toThrow("resend");
+});
+
+test("a timeout is recorded without a retry, and a server error is retried", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { orgId, identity, event } = await seedEvent(t);
+
+  vi.stubGlobal("fetch", () =>
+    Promise.reject(new DOMException("The operation timed out", "TimeoutError")),
+  );
+
+  await createDiscordNotification(t, identity, ["registration.created"]);
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ada Lovelace",
+    attendeeEmail: "ada@example.com",
+    answers: {},
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  const pendingRetries = async () =>
+    await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) =>
+          job.state.kind === "pending" && job.name.includes("notifications/delivery:deliver"),
+      ),
+    );
+
+  expect((await notificationRows(t, orgId))[0]?.lastError).toBe("Could not reach Discord");
+  expect(await pendingRetries()).toHaveLength(0);
+
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 503 })));
+
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Grace Hopper",
+    attendeeEmail: "grace@example.com",
+    answers: {},
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect((await notificationRows(t, orgId))[0]?.lastError).toBe("Discord responded with 503");
+  expect(await pendingRetries()).toHaveLength(1);
+});
+
+test("sendTest records and reports a suppressed email address with its reason", async () => {
+  useLocalEmailTransport();
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+
+  await verifyEmailNotification(t, identity, notificationId);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("emailSuppressions", { address: EMAIL_ADDRESS, reason: "hard_bounce" });
+  });
+
+  await expect(
+    t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId }),
+  ).rejects.toThrow("Email not sent: this address bounced permanently");
+  expect((await emailNotification(t, notificationId))?.lastError).toBe(
+    "Email not sent: this address bounced permanently",
+  );
 });

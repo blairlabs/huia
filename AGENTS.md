@@ -51,6 +51,12 @@ This project uses a two-way synced mirror with GitCafe.
 
 If `origin` is git.cafe, push to `origin`, open, track, and merge PRs with `cafe`.
 
+## Vendored repositories
+
+- `.repos/effect` is read-only Effect source at the installed version; never edit or import from it.
+- Before writing Effect code, read `.repos/effect/LLMS.md` and check APIs against `.repos/effect/packages/effect/src` and its tests.
+- Run `pnpm sync:repos` after changing the `effect` dependency.
+
 ## Agent skills
 
 Issue tracking, triage labels and domain docs: see [docs/agents/](docs/agents/).

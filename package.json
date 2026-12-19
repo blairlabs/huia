@@ -28,6 +28,7 @@
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "doctor": "react-doctor",
     "screenshots": "node scripts/screenshots.ts",
+    "sync:repos": "node scripts/sync-repos.ts",
     "bench:server": "node scripts/bench-server.ts",
     "bench:qr": "node scripts/bench-qr-decoder.ts"
   },

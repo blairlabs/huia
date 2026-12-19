@@ -7,8 +7,8 @@
     "react-doctor/no-prevent-default": "off",
   },
   "ignore": {
-    // The landing page is its own Astro project; scripts and tools are Node dev tooling, not the React app.
-    "files": ["site/**", "scripts/**", "tools/**"],
+    // The landing page is its own Astro project; scripts and tools are Node dev tooling; .repos holds vendored reference code.
+    "files": ["site/**", "scripts/**", "tools/**", ".repos/**"],
     "overrides": [
       {
         // Authorisation runs before input validation, so an unauthorised caller learns nothing from the error.

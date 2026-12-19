@@ -321,7 +321,6 @@ const config = defineConfig({
       "import/no-namespace": "off",
       "unicorn/prefer-string-raw": "off",
       "unicorn/prefer-number-properties": "off",
-      "unicorn/no-abusive-eslint-disable": "off",
       "unicorn/text-encoding-identifier-case": "off",
     },
     options: {

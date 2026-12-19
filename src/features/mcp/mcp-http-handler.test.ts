@@ -1,5 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { JSONObject } from "@modelcontextprotocol/server";
+import { ConvexError } from "convex/values";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
@@ -12,6 +13,7 @@ import {
   exchangeCode,
   registerClient,
 } from "@/convex/test/mcpOAuth";
+import { classifyMcpConvexCaller, type McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import { createMcpRouteHandler } from "@/features/mcp/mcp-http-handler";
 import { createMcpTokenBucketRateLimiter } from "@/features/mcp/mcp-rate-limit";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
@@ -56,6 +58,24 @@ const MANAGE_PROBE_TOOL = defineMcpTool({
   fallbackError: "Failed",
   handler: async () => await Promise.resolve(mcpToolSuccess({ ok: true })),
 });
+
+function rejectingCaller(cause: Error): McpConvexCaller {
+  return {
+    query: async () => await Promise.reject(cause),
+    mutation: async () => await Promise.reject(cause),
+    action: async () => await Promise.reject(cause),
+  };
+}
+
+function handlerWithCaller(convex: McpConvexCaller): (request: Request) => Promise<Response> {
+  return createMcpRouteHandler({
+    appUrl: APP_URL,
+    isAvailable: async () => await Promise.resolve(true),
+    createVerifiedHandler: (onVerified) => async (request) =>
+      await onVerified(request, { token: "valid-token", subject: "user-1" }),
+    createCaller: () => convex,
+  });
+}
 
 function mcpPost(body: JSONObject, headers: Record<string, string> = {}): Request {
   return new Request(`${APP_URL}/mcp`, {
@@ -376,21 +396,49 @@ describe("MCP HTTP handler", () => {
   });
 
   it("returns 503 instead of 401 when Convex fails unexpectedly", async () => {
-    const failingHandler = createMcpRouteHandler({
-      appUrl: APP_URL,
-      isAvailable: async () => await Promise.resolve(true),
-      createVerifiedHandler: (onVerified) => async (request) =>
-        await onVerified(request, { token: "valid-token", subject: "user-1" }),
-      createCaller: () => ({
-        query: async () => await Promise.reject(new Error("Convex connection reset")),
-        mutation: async () => await Promise.reject(new Error("Convex connection reset")),
-        action: async () => await Promise.reject(new Error("Convex connection reset")),
-      }),
-    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const connectionReset = new Error("Convex connection reset");
 
-    const response = await failingHandler(mcpPost(LEGACY_INITIALIZE));
-    expect(response.status).toBe(503);
-    expect(response.headers.get("www-authenticate")).toBeNull();
+    try {
+      const response = await handlerWithCaller(
+        classifyMcpConvexCaller(rejectingCaller(connectionReset)),
+      )(mcpPost(LEGACY_INITIALIZE));
+
+      expect(response.status).toBe(503);
+      expect(response.headers.get("www-authenticate")).toBeNull();
+      expect(logged).toHaveBeenCalledWith("MCP caller context could not be loaded", {
+        errorTag: "McpConvexCallFailed",
+        operation: "query",
+        functionName: "mcp:callerContext",
+        reason: "RequestFailed",
+        cause: connectionReset,
+      });
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("returns 503 for an unrecognised Convex rejection of the caller context", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const response = await handlerWithCaller(
+        classifyMcpConvexCaller(rejectingCaller(new ConvexError("Organisation is not set up"))),
+      )(mcpPost(LEGACY_INITIALIZE));
+
+      expect(response.status).toBe(503);
+      expect(logged).toHaveBeenCalledOnce();
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("lets a defect loading the caller context propagate", async () => {
+    const defect = new Error("Internal invariant violated");
+
+    await expect(
+      handlerWithCaller(rejectingCaller(defect))(mcpPost(LEGACY_INITIALIZE)),
+    ).rejects.toBe(defect);
   });
 
   it("normalizes a trailing slash in appUrl when verifying tokens and building metadata challenges", async () => {

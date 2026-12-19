@@ -1,7 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { vEmailId } from "@convex-dev/resend";
-import { richTextContent } from "@/convex/lib/richText";
+import { richTextContent } from "@/shared/rich-text";
 
 const templateFieldSnapshot = v.object({
   _id: v.id("participantFields"),

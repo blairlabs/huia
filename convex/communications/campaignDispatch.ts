@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { Match, Result } from "effect";
 import { vOnEmailEventArgs, type EmailEvent, type EmailStatus } from "@convex-dev/resend";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -19,14 +20,19 @@ import {
 } from "@/convex/notifications/notificationTriggers";
 import { applyNotificationEmailDeliveryEvent } from "@/convex/notifications/emailDelivery";
 import { nextDeliveryStatus, type DeliveryEvent } from "@/shared/delivery-status";
-import { commitTransition } from "@/convex/lib/commitTransition";
+import {
+  commitTransition,
+  type CommittedTransition,
+  type TransitionRejectedError,
+} from "@/convex/lib/commitTransition";
 import {
   deriveCampaignState,
   transitionCampaign,
   type CampaignEffect,
   type CampaignEvent,
-  type CampaignTransition,
+  type CampaignState,
 } from "@/convex/communications/campaignState";
+import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 
 const DISPATCH_BATCH = 100;
 
@@ -324,20 +330,65 @@ async function runCampaignEffect(
       return;
     case "continueDispatch":
       await continueOrFinish(ctx, campaign._id, effect.nextCursor);
+
+      return;
+    default:
+      return casesHandled(effect);
   }
 }
 
-/** Derive the Campaign state, apply `event` to the database, and execute any resulting dispatch or batch-settlement effects. */
-export async function applyCampaignEvent(
+/** An Admin's request to send a scheduled Campaign now or cancel it; a Campaign that is no longer scheduled refuses it. */
+type CampaignChangeRequest = Extract<
+  CampaignEvent,
+  { type: "send-requested" | "cancellation-requested" }
+>;
+
+type CommittedCampaignTransition = CommittedTransition<
+  CampaignState,
+  Partial<Doc<"emailCampaigns">>,
+  CampaignEffect
+>;
+
+async function commitCampaignEvent(
   ctx: MutationCtx,
   campaign: Doc<"emailCampaigns">,
   event: CampaignEvent,
-): Promise<CampaignTransition> {
+): Promise<Result.Result<CommittedCampaignTransition, TransitionRejectedError>> {
   return await commitTransition(
     transitionCampaign(deriveCampaignState(campaign), event),
     async (fields) => await ctx.db.patch("emailCampaigns", campaign._id, fields),
     async (effect) => await runCampaignEffect(ctx, campaign, effect),
   );
+}
+
+/**
+ * Derive the Campaign state, apply a dispatch `event` to the database, and execute any resulting dispatch or batch-settlement effects.
+ *
+ * @throws {Error} A defect if the Campaign refuses the event; dispatch events are never refused.
+ */
+export async function applyCampaignEvent(
+  ctx: MutationCtx,
+  campaign: Doc<"emailCampaigns">,
+  event: Exclude<CampaignEvent, CampaignChangeRequest>,
+): Promise<CommittedCampaignTransition> {
+  const committed = await commitCampaignEvent(ctx, campaign, event);
+
+  if (Result.isFailure(committed)) return shouldNeverHappen(committed.failure.reason);
+
+  return committed.success;
+}
+
+/**
+ * Apply an Admin's request to send a scheduled Campaign now or cancel it.
+ *
+ * @returns `TransitionRejectedError` without writing when the Campaign is no longer scheduled.
+ */
+export async function requestCampaignChange(
+  ctx: MutationCtx,
+  campaign: Doc<"emailCampaigns">,
+  request: CampaignChangeRequest,
+): Promise<Result.Result<CommittedCampaignTransition, TransitionRejectedError>> {
+  return await commitCampaignEvent(ctx, campaign, request);
 }
 
 /** Mark the active Campaign batch as finished so any pending deliveries are settled and dispatch continues or completes. */
@@ -471,11 +522,38 @@ export const enqueueDelivery = internalMutation({
       seed: { purpose: "campaign-delivery", deliveryId: delivery._id },
     });
 
-    if ("suppressed" in sent) {
+    if (Result.isFailure(sent)) {
+      console.error("Campaign email could not be queued", {
+        deliveryId: delivery._id,
+        operation: sent.failure.operation,
+        reason: sent.failure.reason,
+      });
+
+      const failedStatus = nextDeliveryStatus(delivery.status, "failed");
+
+      if (failedStatus !== null) {
+        const errorMessage = Match.valueTags(sent.failure, {
+          EmailConfigError: () => "Email delivery is not configured",
+          ResendProviderRejectedError: () => "Send failed",
+        });
+
+        await ctx.db.patch("emailDeliveries", delivery._id, {
+          status: failedStatus,
+          error: errorMessage,
+          updatedAt: now,
+        });
+      }
+
+      await notifyCampaignFailureOnce(ctx, delivery.campaignId);
+
+      return { kind: "done" as const };
+    }
+
+    if ("suppressed" in sent.success) {
       await ctx.db.patch("emailDeliveries", delivery._id, {
         status: "suppressed",
         toAddress: args.toAddress,
-        error: emailSuppressionMessage(sent.suppressed),
+        error: emailSuppressionMessage(sent.success.suppressed),
         updatedAt: now,
       });
 
@@ -485,7 +563,7 @@ export const enqueueDelivery = internalMutation({
     await ctx.db.patch("emailDeliveries", delivery._id, {
       status: queuedStatus,
       toAddress: args.toAddress,
-      ...sent,
+      ...sent.success,
       updatedAt: now,
     });
     await countHandedOffDelivery(ctx, delivery.campaignId);
@@ -514,8 +592,12 @@ function deliveryUpdateFromEvent(event: EmailEvent): DeliveryUpdate | null {
       return { event: "complained" };
     case "email.failed":
       return { event: "failed", error: event.data.failed.reason };
-    default:
+    case "email.delivery_delayed":
+    case "email.opened":
+    case "email.clicked":
       return null;
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -573,8 +655,12 @@ function deliveryUpdateFromStatus(status: EmailStatus | null): DeliveryUpdate | 
       return { event: "delivered" };
     case "sent":
       return { event: "sent" };
-    default:
+    case "waiting":
+    case "queued":
+    case "delivery_delayed":
       return null;
+    default:
+      return casesHandled(status.status);
   }
 }
 

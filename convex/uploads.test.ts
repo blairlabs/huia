@@ -5,6 +5,13 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
+import {
+  imageStorageRejectionMessage,
+  validateImageStorage,
+  validateImageStorageSignature,
+  type ImageStorageError,
+} from "@/convex/lib/images";
+import { Match, Result } from "effect";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
 import {
   deriveUploadStagingState,
@@ -605,4 +612,86 @@ test("an avatar upload that isn't a small image can't be registered to keep it a
   const upload = await t.run(async (ctx) => await ctx.db.get("userAvatarUploads", uploadId));
 
   expect(upload?.pendingStorageId).toBeUndefined();
+
+  expect(
+    await t.run(async (ctx) => (await ctx.db.system.get("_storage", notAnImage)) !== null),
+  ).toBe(true);
+});
+
+const PNG_BYTES = new Uint8Array(3000);
+
+PNG_BYTES.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function imageRejection(result: Result.Result<void, ImageStorageError>) {
+  return Result.match(result, {
+    onSuccess: () => null,
+    onFailure: (error) => ({
+      ...Match.valueTags(error, {
+        ImageStorageRejectedError: (rejected) => ({ reason: rejected.reason, maxBytes: null }),
+        ImageTooLargeError: (tooLarge) => ({
+          reason: tooLarge.reason,
+          maxBytes: tooLarge.maxBytes,
+        }),
+      }),
+      operation: error.operation,
+      storageId: error.storageId,
+      refusal: imageStorageRejectionMessage(error),
+    }),
+  });
+}
+
+test("rejected image uploads come back as typed failures and are left for the sweep", async () => {
+  const t = convexTest(schema, modules);
+
+  const outcome = await t.run(async (ctx) => {
+    const png = await ctx.storage.store(new Blob([PNG_BYTES], { type: "image/png" }));
+    const text = await ctx.storage.store(new Blob(["not an image"], { type: "text/plain" }));
+    const fakePng = await ctx.storage.store(new Blob(["not an image"], { type: "image/png" }));
+    const gone = await ctx.storage.store(new Blob([PNG_BYTES], { type: "image/png" }));
+
+    await ctx.storage.delete(gone);
+
+    return {
+      ids: { png, text, fakePng, gone },
+      valid: imageRejection(await validateImageStorage(ctx, png, 4096)),
+      tooLarge: imageRejection(await validateImageStorage(ctx, png, 2048)),
+      wrongType: imageRejection(await validateImageStorage(ctx, text, 1024)),
+      wrongBytes: imageRejection(await validateImageStorageSignature(ctx, fakePng)),
+      missing: imageRejection(await validateImageStorage(ctx, gone, 1024)),
+      kept: await Promise.all(
+        [png, text, fakePng].map(async (id) => (await ctx.db.system.get("_storage", id)) !== null),
+      ),
+    };
+  });
+
+  expect(outcome.valid).toBeNull();
+  expect(outcome.tooLarge).toEqual({
+    reason: "SizeLimitExceeded",
+    maxBytes: 2048,
+    operation: "validateImageStorage",
+    storageId: outcome.ids.png,
+    refusal: "Image must be under 2 KB",
+  });
+  expect(outcome.wrongType).toEqual({
+    reason: "TypeNotAllowed",
+    maxBytes: null,
+    operation: "validateImageStorage",
+    storageId: outcome.ids.text,
+    refusal: "File must be a WebP, PNG, or JPEG image",
+  });
+  expect(outcome.wrongBytes).toEqual({
+    reason: "SignatureMismatch",
+    maxBytes: null,
+    operation: "validateImageStorageSignature",
+    storageId: outcome.ids.fakePng,
+    refusal: "File must be a WebP, PNG, or JPEG image",
+  });
+  expect(outcome.missing).toEqual({
+    reason: "FileNotFound",
+    maxBytes: null,
+    operation: "validateImageStorage",
+    storageId: outcome.ids.gone,
+    refusal: "Uploaded file not found",
+  });
+  expect(outcome.kept).toEqual([true, true, true]);
 });

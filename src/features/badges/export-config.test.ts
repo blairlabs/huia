@@ -31,4 +31,17 @@ describe("normalizeBadgeExportConfig", () => {
     expect(config.accentColorOverride).toBe("#aabbcc");
     expect(config.lines.map((line) => line.textColor)).toEqual(["#abcdef", "#abcdef", "#abcdef"]);
   });
+
+  it("throws a defect for a colour that schema validation should have rejected", () => {
+    const draft: BadgeConfig = {
+      ...DEFAULT_BADGE_CONFIG,
+      lines: DEFAULT_BADGE_CONFIG.lines.map((line) =>
+        Object.assign({}, line, { textColor: "red" }),
+      ),
+    };
+
+    expect(() => normalizeBadgeExportConfig(draft)).toThrow(
+      "Badge export config at lines.0.textColor skipped schema validation",
+    );
+  });
 });

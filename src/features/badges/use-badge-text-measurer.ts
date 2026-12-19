@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { toastError } from "@/lib/toast";
+import { Result } from "effect";
+import { toast, toastError } from "@/lib/toast";
 import { badgeTextRequests } from "@/features/badges/badge-layout";
 import {
   loadBadgeTextMeasurer,
@@ -30,12 +31,12 @@ export function useMeasuredBadgeConfig(
 
     async function measure(source: BadgeConfig, sourceParticipant: BadgeParticipant | undefined) {
       try {
-        const measurer = await loadBadgeTextMeasurer(
-          badgeTextRequests(source, [sourceParticipant]),
-        );
+        const result = await loadBadgeTextMeasurer(badgeTextRequests(source, [sourceParticipant]));
 
-        if (active)
-          setMeasured({ config: source, participant: sourceParticipant, measure: measurer });
+        if (!active) return;
+
+        if (Result.isFailure(result)) return toast.error("Could not load badge fonts");
+        setMeasured({ config: source, participant: sourceParticipant, measure: result.success });
       } catch (err) {
         if (active) toastError(err, "Could not load badge fonts");
       }

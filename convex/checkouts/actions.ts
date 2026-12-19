@@ -1,24 +1,30 @@
 "use node";
 
 import { v, ConvexError, type ObjectType } from "convex/values";
+import type { FunctionReturnType } from "convex/server";
 import { api, internal } from "@/convex/_generated/api";
-import { Stripe } from "stripe";
-import {
-  completePaidSession,
-  isPaidSession,
-  stripeObjectId,
-} from "@/convex/checkouts/stripeCompletion";
+import type { Stripe } from "stripe";
+import { Data, Effect, Result } from "effect";
+import { completePaidSession, isPaidSession } from "@/convex/checkouts/stripeCompletion";
 import { internalAction, env } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { Id } from "@/convex/_generated/dataModel";
 import { getAppUrl } from "@/convex/lib/appUrl";
 import { publicAction, verifiedSubmissionAction } from "@/convex/lib/functions";
-import { getStripe } from "@/convex/checkouts/stripe";
+import {
+  StripeClient,
+  stripeClientLayer,
+  type IStripeClient,
+  stripeObjectId,
+  type StripeRefund,
+  type StripeRequestError,
+} from "@/convex/checkouts/stripe";
 import { participantAnswers } from "@/convex/tables/events";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 
+import { casesHandled } from "@/shared/defects";
 import { REFUND_POLICY_CUSTOM_TEXT_PREFIX } from "@/shared/limits";
 
 /**
@@ -75,10 +81,110 @@ type CreateCheckoutResult =
   | { kind: "already-registered" }
   | { kind: "full" };
 
+type PaidCheckout = Extract<
+  FunctionReturnType<typeof internal.checkouts.lifecycle.prepare>,
+  { kind: "paid" }
+>;
+
+/** Failure returned when a paid Checkout's Stripe session can no longer be used. */
+class CheckoutSessionUnavailableError extends Data.TaggedError("CheckoutSessionUnavailableError")<{
+  readonly operation: "createCheckout";
+  readonly reason: "SessionClosed" | "SessionSuperseded" | "SessionUrlMissing";
+  readonly checkoutId: Id<"checkoutSessions">;
+  readonly message: string;
+}> {}
+
+const checkoutUnavailableMessages = {
+  SessionClosed: "This checkout is no longer available. Reload the page to try again.",
+  SessionSuperseded: "This checkout is no longer available. Reload the page to try again.",
+  SessionUrlMissing: "Could not create checkout session",
+} satisfies Record<CheckoutSessionUnavailableError["reason"], string>;
+
+function checkoutUnavailable(
+  prep: PaidCheckout,
+  reason: CheckoutSessionUnavailableError["reason"],
+): CheckoutSessionUnavailableError {
+  return new CheckoutSessionUnavailableError({
+    operation: "createCheckout",
+    reason,
+    checkoutId: prep.checkoutId,
+    message: checkoutUnavailableMessages[reason],
+  });
+}
+
+const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
+  ctx: ActionCtx,
+  prep: PaidCheckout,
+) {
+  const stripe = yield* StripeClient;
+  const appUrl = yield* Effect.fromResult(getAppUrl());
+  const eventUrl = `${appUrl}/events/${prep.eventSlug}`;
+
+  if (prep.stripeSessionId) {
+    const existing = yield* stripe.retrieveCheckoutSession(prep.stripeSessionId);
+
+    if (existing.status === "open" && existing.url)
+      return { kind: "redirect" as const, url: existing.url };
+
+    if (existing.status === "complete") {
+      const completed = yield* Effect.promise(() => completePaidSession(ctx, existing));
+
+      if (completed?.kind === "registered") {
+        return { kind: "registered" as const, accessToken: completed.accessToken };
+      }
+
+      return { kind: "redirect" as const, url: `${eventUrl}/success?cs=${existing.id}` };
+    }
+
+    return yield* checkoutUnavailable(prep, "SessionClosed");
+  }
+
+  const session = yield* stripe.createCheckoutSession(
+    {
+      mode: "payment",
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: "nzd",
+            unit_amount: prep.amountCents,
+            product_data: { name: `${prep.eventName} ticket` },
+          },
+        },
+      ],
+      customer_email: prep.attendeeEmail,
+      client_reference_id: prep.checkoutId,
+      metadata: { checkoutId: prep.checkoutId, huiaDeployment: env.CONVEX_CLOUD_URL },
+      payment_intent_data: checkoutPaymentIntentData(prep, env.CONVEX_CLOUD_URL),
+      custom_text: checkoutCustomText(prep.refundPolicyUrl),
+      expires_at: prep.stripeExpiresAt,
+      success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${eventUrl}/register`,
+    },
+    prep.checkoutId,
+  );
+
+  if (!session.url) return yield* checkoutUnavailable(prep, "SessionUrlMissing");
+  const url = session.url;
+
+  const attached = yield* Effect.promise(() =>
+    ctx.runMutation(internal.checkouts.lifecycle.attachSession, {
+      checkoutId: prep.checkoutId,
+      stripeSessionId: session.id,
+    }),
+  );
+
+  if (attached.superseded) return yield* checkoutUnavailable(prep, "SessionSuperseded");
+
+  return { kind: "redirect" as const, url };
+});
+
 /**
  * Prepares a Checkout after checking the Verification code and Allowlist, returning a Ticket
  * access token immediately for free Registrations, a Stripe Checkout URL for paid ones, or a
  * rejection result.
+ *
+ * @throws {ConvexError} When Stripe or `APP_URL` is not configured, Stripe cannot start the checkout, or the Checkout's Stripe session can no longer be used.
  */
 export const createCheckout = verifiedSubmissionAction({
   args: {
@@ -99,151 +205,157 @@ export const createCheckout = verifiedSubmissionAction({
         await ctx.runMutation(internal.checkouts.lifecycle.prepare, { ...args, allowlistRevision }),
     );
 
+    if (prep.kind === "checkout-refused") throw new ConvexError(prep.message);
+
     if (prep.kind !== "paid") return prep;
 
-    const stripe = getStripe();
-    const appUrl = getAppUrl();
-    const eventUrl = `${appUrl}/events/${prep.eventSlug}`;
+    return await Effect.runPromise(
+      startPaidCheckout(ctx, prep).pipe(
+        Effect.provide(stripeClientLayer),
+        Effect.catchTags({
+          StripeConfigError: () => Effect.fail(new ConvexError("Stripe is not configured")),
+          AppUrlConfigError: () => Effect.fail(new ConvexError("APP_URL is not configured")),
+          CheckoutSessionUnavailableError: (error) => Effect.fail(new ConvexError(error.message)),
+          StripeRequestError: (error) => {
+            console.error("Could not start a Stripe Checkout", {
+              checkoutId: prep.checkoutId,
+              ...stripeFailureFields(error),
+            });
 
-    if (prep.stripeSessionId) {
-      const existing = await stripe.checkout.sessions.retrieve(prep.stripeSessionId);
-
-      if (existing.status === "open" && existing.url)
-        return { kind: "redirect", url: existing.url };
-
-      if (existing.status === "complete") {
-        const completed = await completePaidSession(ctx, existing);
-
-        if (completed && "refunded" in completed) {
-          return { kind: "redirect", url: `${eventUrl}/success?cs=${existing.id}` };
-        }
-
-        if (completed?.accessToken) {
-          return { kind: "registered", accessToken: completed.accessToken };
-        }
-
-        return { kind: "redirect", url: `${eventUrl}/success?cs=${existing.id}` };
-      }
-
-      throw new ConvexError("This checkout is no longer available. Reload the page to try again.");
-    }
-
-    const session = await stripe.checkout.sessions.create(
-      {
-        mode: "payment",
-        line_items: [
-          {
-            quantity: 1,
-            price_data: {
-              currency: "nzd",
-              unit_amount: prep.amountCents,
-              product_data: { name: `${prep.eventName} ticket` },
-            },
+            return Effect.fail(
+              new ConvexError(
+                error.reason === "Unavailable"
+                  ? "Stripe is unavailable right now. Try again shortly."
+                  : "Stripe could not start this checkout. Contact the Organisation if this keeps happening.",
+              ),
+            );
           },
-        ],
-        customer_email: prep.attendeeEmail,
-        client_reference_id: prep.checkoutId,
-        metadata: { checkoutId: prep.checkoutId, huiaDeployment: env.CONVEX_CLOUD_URL },
-        payment_intent_data: checkoutPaymentIntentData(prep, env.CONVEX_CLOUD_URL),
-        custom_text: checkoutCustomText(prep.refundPolicyUrl),
-        expires_at: prep.stripeExpiresAt,
-        success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${eventUrl}/register`,
-      },
-      { idempotencyKey: prep.checkoutId },
+        }),
+      ),
     );
-
-    if (!session.url) throw new ConvexError("Could not create checkout session");
-
-    const attached = await ctx.runMutation(internal.checkouts.lifecycle.attachSession, {
-      checkoutId: prep.checkoutId,
-      stripeSessionId: session.id,
-    });
-
-    if (attached.superseded) {
-      throw new ConvexError("This checkout is no longer available. Reload the page to try again.");
-    }
-
-    return { kind: "redirect", url: session.url };
   },
 });
 
 const EXPIRE_RETRY_DELAYS_MS = [30_000, 2 * 60_000, 5 * 60_000, 10 * 60_000];
 
-function isPermanentStripeError(err: unknown): err is Stripe.errors.StripeInvalidRequestError {
-  return err instanceof Stripe.errors.StripeInvalidRequestError;
-}
+const expireSupersededSessionArgs = {
+  stripeSessionId: v.string(),
+  stripeExpiresAt: v.number(),
+  attempt: v.optional(v.number()),
+};
 
-function isAlreadyRefundedError(err: unknown): err is Stripe.errors.StripeInvalidRequestError {
-  return (
-    err instanceof Stripe.errors.StripeInvalidRequestError && err.code === "charge_already_refunded"
-  );
-}
+/** Arguments for expiring a superseded Stripe Checkout session, with the retry attempt. */
+export type ExpireSupersededSessionArgs = ObjectType<typeof expireSupersededSessionArgs>;
 
-async function expireOpenSession(
-  stripe: Stripe,
+function expireOpenSession(
+  stripe: IStripeClient,
   stripeSessionId: string,
-): Promise<Stripe.Checkout.Session> {
-  const session = await stripe.checkout.sessions.retrieve(stripeSessionId);
+): Effect.Effect<Stripe.Checkout.Session, StripeRequestError> {
+  return Effect.gen(function* () {
+    const session = yield* stripe.retrieveCheckoutSession(stripeSessionId);
 
-  if (session.status !== "open") return session;
+    if (session.status !== "open") return session;
 
-  try {
-    return await stripe.checkout.sessions.expire(stripeSessionId);
-  } catch (err) {
-    console.warn("Could not expire superseded Stripe session", stripeSessionId, err);
+    return yield* stripe.expireCheckoutSession(stripeSessionId).pipe(
+      Effect.catchTag("StripeRequestError", (error) => {
+        console.warn(
+          "Could not expire superseded Stripe session",
+          stripeSessionId,
+          stripeFailureFields(error),
+        );
 
-    return await stripe.checkout.sessions.retrieve(stripeSessionId);
+        return stripe.retrieveCheckoutSession(stripeSessionId);
+      }),
+    );
+  });
+}
+
+async function retrySessionExpiry(
+  ctx: ActionCtx,
+  args: ExpireSupersededSessionArgs,
+  failure: ReturnType<typeof stripeFailureFields> | { reason: "SessionStillOpen" },
+): Promise<void> {
+  const attempt = args.attempt ?? 0;
+  const delayMs = EXPIRE_RETRY_DELAYS_MS[attempt];
+
+  if (delayMs === undefined || Date.now() + delayMs >= args.stripeExpiresAt * 1000) {
+    console.error(
+      "Gave up expiring superseded Stripe session; Stripe will expire it",
+      args.stripeSessionId,
+      { attempts: attempt + 1, stripeExpiresAt: args.stripeExpiresAt },
+      failure,
+    );
+
+    return;
   }
+
+  await ctx.scheduler.runAfter(delayMs, internal.checkouts.actions.expireSupersededSession, {
+    ...args,
+    attempt: attempt + 1,
+  });
 }
 
 /**
- * Expires a superseded open Stripe Checkout session with backoff retries, completing the Checkout
- * if payment already succeeded before expiry.
+ * Expires a superseded open Stripe Checkout session, completing the Checkout if payment already
+ * succeeded before expiry, and retries with backoff while Stripe is unavailable or the session
+ * stays open.
  */
-export const expireSupersededSession = internalAction({
-  args: {
-    stripeSessionId: v.string(),
-    stripeExpiresAt: v.number(),
-    attempt: v.optional(v.number()),
-  },
-  handler: async (ctx, args) => {
-    const attempt = args.attempt ?? 0;
-    let failure: string | Error = "session still open";
+export const runSupersededSessionExpiry: (
+  ctx: ActionCtx,
+  args: ExpireSupersededSessionArgs,
+) => Effect.Effect<void, never, StripeClient> = Effect.fn("runSupersededSessionExpiry")(function* (
+  ctx: ActionCtx,
+  args: ExpireSupersededSessionArgs,
+) {
+  const stripe = yield* StripeClient;
+  const expired = yield* Effect.result(expireOpenSession(stripe, args.stripeSessionId));
 
-    try {
-      const session = await expireOpenSession(getStripe(), args.stripeSessionId);
-      await completePaidSession(ctx, session);
-
-      if (session.status !== "open") return;
-    } catch (err) {
-      if (isPermanentStripeError(err)) {
-        console.warn("Not retrying superseded Stripe session expiry", args.stripeSessionId, err);
-
-        return;
-      }
-
-      failure = err instanceof Error ? err : String(err);
-    }
-
-    const delayMs = EXPIRE_RETRY_DELAYS_MS[attempt];
-
-    if (delayMs === undefined || Date.now() + delayMs >= args.stripeExpiresAt * 1000) {
-      console.error(
-        "Gave up expiring superseded Stripe session; Stripe will expire it",
+  if (Result.isFailure(expired)) {
+    if (expired.failure.reason === "InvalidRequest") {
+      console.warn(
+        "Not retrying superseded Stripe session expiry",
         args.stripeSessionId,
-        { attempts: attempt + 1, stripeExpiresAt: args.stripeExpiresAt },
-        failure,
+        stripeFailureFields(expired.failure),
       );
 
       return;
     }
 
-    await ctx.scheduler.runAfter(delayMs, internal.checkouts.actions.expireSupersededSession, {
-      ...args,
-      attempt: attempt + 1,
-    });
-  },
+    const failure = stripeFailureFields(expired.failure);
+
+    return yield* Effect.promise(() => retrySessionExpiry(ctx, args, failure));
+  }
+
+  const session = expired.success;
+
+  yield* Effect.promise(() => completePaidSession(ctx, session));
+
+  if (session.status !== "open") return;
+
+  yield* Effect.promise(() => retrySessionExpiry(ctx, args, { reason: "SessionStillOpen" }));
+});
+
+/**
+ * Internal action that runs `runSupersededSessionExpiry` against the configured Stripe client. A
+ * missing `STRIPE_SECRET_KEY` is logged once and not retried; Stripe expires the session at
+ * `stripeExpiresAt`.
+ */
+export const expireSupersededSession = internalAction({
+  args: expireSupersededSessionArgs,
+  handler: async (ctx, args) =>
+    await Effect.runPromise(
+      runSupersededSessionExpiry(ctx, args).pipe(
+        Effect.provide(stripeClientLayer),
+        Effect.catchTag("StripeConfigError", (error) => {
+          console.error(
+            "Cannot expire a superseded Stripe session because STRIPE_SECRET_KEY is not configured. Set it; Stripe expires the session at stripeExpiresAt.",
+            { stripeSessionId: args.stripeSessionId, reason: error.reason },
+          );
+
+          return Effect.void;
+        }),
+      ),
+    ),
 });
 
 const REFUND_RETRY_DELAYS_MS = [30_000, 2 * 60_000, 5 * 60_000, 10 * 60_000];
@@ -264,35 +376,6 @@ const REFUND_STATUS_CHECK_DELAYS_MS = [
   24 * HOUR_MS,
   24 * HOUR_MS,
 ];
-
-function isPaymentIntentId(value: string | Stripe.PaymentIntent | null): value is string {
-  return typeof value === "string";
-}
-
-type RefundOutcome = { id: string; status: string | null };
-
-/**
- * Minimal Stripe client interface for retrieving a Checkout session's PaymentIntent, creating an
- * idempotent refund, and polling refund status.
- */
-export type RefundStripe = {
-  retrievePaymentIntent(stripeSessionId: string): Promise<string | null>;
-  createRefund(paymentIntent: string, idempotencyKey: string): Promise<RefundOutcome>;
-  retrieveRefund(refundId: string): Promise<RefundOutcome>;
-};
-
-function stripeRefundClient(): RefundStripe {
-  return {
-    retrievePaymentIntent: async (stripeSessionId) => {
-      const session = await getStripe().checkout.sessions.retrieve(stripeSessionId);
-
-      return isPaymentIntentId(session.payment_intent) ? session.payment_intent : null;
-    },
-    createRefund: async (paymentIntent, idempotencyKey) =>
-      await getStripe().refunds.create({ payment_intent: paymentIntent }, { idempotencyKey }),
-    retrieveRefund: async (refundId) => await getStripe().refunds.retrieve(refundId),
-  };
-}
 
 const overflowRefundArgs = {
   checkoutId: v.id("checkoutSessions"),
@@ -338,7 +421,7 @@ async function scheduleRefundCheck(
 async function recordRefundStatus(
   ctx: ActionCtx,
   checkoutId: Id<"checkoutSessions">,
-  refund: RefundOutcome,
+  refund: StripeRefund,
   attempt: number,
 ): Promise<void> {
   if (refund.status === "succeeded") {
@@ -361,68 +444,34 @@ async function recordRefundStatus(
   await scheduleRefundCheck(ctx, checkoutId, refund.id, attempt);
 }
 
-/**
- * Issues an idempotent Stripe refund for an unfulfillable paid Checkout, retrying transient
- * failures with backoff and updating the Checkout to refunded or refund-failed.
- */
-export async function runOverflowRefund(
+function markRefundFailed(ctx: ActionCtx, checkoutId: Id<"checkoutSessions">): Effect.Effect<void> {
+  return Effect.promise(
+    async (): Promise<null> =>
+      await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, { checkoutId }),
+  ).pipe(Effect.asVoid);
+}
+
+function stripeFailureFields(error: StripeRequestError) {
+  return {
+    operation: error.operation,
+    reason: error.reason,
+    code: error.code,
+    requestId: error.requestId,
+  };
+}
+
+async function retryOverflowRefund(
   ctx: ActionCtx,
-  stripe: RefundStripe,
   args: OverflowRefundArgs,
+  failure: StripeRequestError,
 ): Promise<void> {
   const attempt = args.attempt ?? 0;
-  let failure: string | Error = "refund still pending";
-
-  try {
-    const paymentIntent = await stripe.retrievePaymentIntent(args.stripeSessionId);
-
-    if (!paymentIntent) {
-      console.error(
-        "Cannot refund an overflow payment without a PaymentIntent",
-        args.stripeSessionId,
-        args.checkoutId,
-      );
-
-      await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
-        checkoutId: args.checkoutId,
-      });
-
-      return;
-    }
-
-    const refund = await stripe.createRefund(paymentIntent, `overflow-refund-${args.checkoutId}`);
-
-    await recordRefundStatus(ctx, args.checkoutId, refund, 0);
-
-    return;
-  } catch (err) {
-    if (isAlreadyRefundedError(err)) {
-      await ctx.runMutation(internal.checkouts.lifecycle.markRefunded, {
-        checkoutId: args.checkoutId,
-      });
-
-      return;
-    }
-
-    if (isPermanentStripeError(err)) {
-      console.error("Giving up refunding an overflow payment", args.checkoutId, err);
-
-      await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
-        checkoutId: args.checkoutId,
-      });
-
-      return;
-    }
-
-    failure = err instanceof Error ? err : String(err);
-  }
-
   const delayMs = REFUND_RETRY_DELAYS_MS[attempt];
 
   if (delayMs === undefined) {
     console.error("Gave up refunding an overflow payment", args.checkoutId, {
       attempts: attempt + 1,
-      failure,
+      ...stripeFailureFields(failure),
     });
 
     await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
@@ -438,55 +487,226 @@ export async function runOverflowRefund(
   });
 }
 
-/** Internal action that runs `runOverflowRefund` against the configured Stripe client. */
+/**
+ * Issues an idempotent Stripe refund for an unfulfillable paid Checkout, retrying while Stripe is
+ * unavailable and updating the Checkout to refunded or refund-failed.
+ */
+export const runOverflowRefund: (
+  ctx: ActionCtx,
+  args: OverflowRefundArgs,
+) => Effect.Effect<void, never, StripeClient> = Effect.fn("runOverflowRefund")(function* (
+  ctx: ActionCtx,
+  args: OverflowRefundArgs,
+) {
+  const stripe = yield* StripeClient;
+
+  const created = yield* Effect.result(
+    Effect.gen(function* () {
+      const session = yield* stripe.retrieveCheckoutSession(args.stripeSessionId);
+      const paymentIntentId = stripeObjectId(session.payment_intent);
+
+      if (!paymentIntentId) return undefined;
+
+      return yield* stripe.createRefund(paymentIntentId, `overflow-refund-${args.checkoutId}`);
+    }),
+  );
+
+  if (Result.isSuccess(created)) {
+    const refund = created.success;
+
+    if (refund) {
+      return yield* Effect.promise(() => recordRefundStatus(ctx, args.checkoutId, refund, 0));
+    }
+
+    console.error(
+      "Cannot refund an overflow payment without a PaymentIntent",
+      args.stripeSessionId,
+      args.checkoutId,
+    );
+
+    return yield* markRefundFailed(ctx, args.checkoutId);
+  }
+
+  const failure = created.failure;
+
+  if (failure.code === "charge_already_refunded") {
+    return yield* Effect.promise(
+      async (): Promise<null> =>
+        await ctx.runMutation(internal.checkouts.lifecycle.markRefunded, {
+          checkoutId: args.checkoutId,
+        }),
+    ).pipe(Effect.asVoid);
+  }
+
+  if (failure.reason === "InvalidRequest") {
+    console.error(
+      "Giving up refunding an overflow payment",
+      args.checkoutId,
+      stripeFailureFields(failure),
+    );
+
+    return yield* markRefundFailed(ctx, args.checkoutId);
+  }
+
+  yield* Effect.promise(() => retryOverflowRefund(ctx, args, failure));
+});
+
+/**
+ * Internal action that runs `runOverflowRefund` against the configured Stripe client, marking the
+ * refund failed without retrying when `STRIPE_SECRET_KEY` is missing, because no Stripe call can be
+ * made until it is set.
+ */
 export const refundOverflowPayment = internalAction({
   args: overflowRefundArgs,
-  handler: async (ctx, args) => await runOverflowRefund(ctx, stripeRefundClient(), args),
+  handler: async (ctx, args) =>
+    await Effect.runPromise(
+      runOverflowRefund(ctx, args).pipe(
+        Effect.provide(stripeClientLayer),
+        Effect.catchTag("StripeConfigError", (error) => {
+          console.error(
+            "Cannot refund an overflow payment because STRIPE_SECRET_KEY is not configured. Set it, check the payment's refunds in Stripe, refund it if none exists, then record it with checkouts/lifecycle:markRefunded.",
+            {
+              checkoutId: args.checkoutId,
+              reason: error.reason,
+            },
+          );
+
+          return markRefundFailed(ctx, args.checkoutId);
+        }),
+      ),
+    ),
 });
 
 /**
  * Polls Stripe for a pending overflow refund's status, recording settlement or failure on the
  * Checkout and rescheduling checks while still pending.
  */
-export async function runRefundStatusCheck(
+export const runRefundStatusCheck: (
   ctx: ActionCtx,
-  stripe: RefundStripe,
   args: RefundStatusArgs,
-): Promise<void> {
-  let refund: RefundOutcome;
+) => Effect.Effect<void, never, StripeClient> = Effect.fn("runRefundStatusCheck")(function* (
+  ctx: ActionCtx,
+  args: RefundStatusArgs,
+) {
+  const stripe = yield* StripeClient;
+  const refund = yield* Effect.result(stripe.retrieveRefund(args.refundId));
 
-  try {
-    refund = await stripe.retrieveRefund(args.refundId);
-  } catch (err) {
-    if (isPermanentStripeError(err)) {
-      console.error("Cannot check an overflow refund", args.refundId, err);
+  if (Result.isSuccess(refund)) {
+    const settled = refund.success;
 
-      await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
-        checkoutId: args.checkoutId,
-      });
-
-      return;
-    }
-
-    console.error("Could not check an overflow refund status", args.refundId, err);
-    await scheduleRefundCheck(ctx, args.checkoutId, args.refundId, args.attempt);
-
-    return;
+    return yield* Effect.promise(() =>
+      recordRefundStatus(ctx, args.checkoutId, settled, args.attempt),
+    );
   }
 
-  await recordRefundStatus(ctx, args.checkoutId, refund, args.attempt);
-}
+  if (refund.failure.reason === "InvalidRequest") {
+    console.error(
+      "Cannot check an overflow refund",
+      args.refundId,
+      stripeFailureFields(refund.failure),
+    );
 
-/** Internal action that runs `runRefundStatusCheck` against the configured Stripe client. */
+    return yield* markRefundFailed(ctx, args.checkoutId);
+  }
+
+  console.error(
+    "Could not check an overflow refund status",
+    args.refundId,
+    stripeFailureFields(refund.failure),
+  );
+  yield* Effect.promise(() =>
+    scheduleRefundCheck(ctx, args.checkoutId, args.refundId, args.attempt),
+  );
+});
+
+/**
+ * Internal action that runs `runRefundStatusCheck` against the configured Stripe client. A missing
+ * `STRIPE_SECRET_KEY` keeps the status check scheduled, because the refund already exists in
+ * Stripe and its outcome is unknown.
+ */
 export const checkRefundStatus = internalAction({
   args: refundStatusArgs,
-  handler: async (ctx, args) => await runRefundStatusCheck(ctx, stripeRefundClient(), args),
+  handler: async (ctx, args) =>
+    await Effect.runPromise(
+      runRefundStatusCheck(ctx, args).pipe(
+        Effect.provide(stripeClientLayer),
+        Effect.catchTag("StripeConfigError", (error) => {
+          console.error(
+            "Cannot check an overflow refund because STRIPE_SECRET_KEY is not configured. Set it so the next scheduled check can read the refund.",
+            {
+              refundId: args.refundId,
+              reason: error.reason,
+            },
+          );
+
+          return Effect.promise(() =>
+            scheduleRefundCheck(ctx, args.checkoutId, args.refundId, args.attempt),
+          );
+        }),
+      ),
+    ),
+});
+
+type ReconciledPayment =
+  | "pending"
+  | "completed"
+  | "refunded"
+  | "failed"
+  | "unavailable"
+  | "refund-failed";
+
+const reconcileStripeSession = Effect.fn("reconcileStripeSession")(function* (
+  ctx: ActionCtx,
+  stripeSessionId: string,
+) {
+  const stripe = yield* StripeClient;
+  const session = yield* stripe.retrieveCheckoutSession(stripeSessionId);
+
+  if (isPaidSession(session)) {
+    const completed = yield* Effect.promise(() => completePaidSession(ctx, session));
+
+    if (!completed) return "unavailable";
+
+    switch (completed.kind) {
+      case "registered":
+        return "completed";
+      case "refunded": {
+        const status = yield* Effect.promise(() =>
+          ctx.runQuery(api.checkouts.lifecycle.statusBySession, { stripeSessionId }),
+        );
+
+        return status.status === "refund-failed" ? "refund-failed" : "refunded";
+      }
+
+      case "already-completed":
+      case "checkout-missing":
+      case "event-missing":
+        return "unavailable";
+      default:
+        return casesHandled(completed);
+    }
+  }
+
+  if (session.status === "expired") return "failed";
+
+  const paymentIntentId =
+    session.status === "complete" ? stripeObjectId(session.payment_intent) : undefined;
+
+  if (paymentIntentId) {
+    const status = yield* stripe.paymentIntentStatus(paymentIntentId);
+
+    if (status === "canceled" || status === "requires_payment_method") return "failed";
+  }
+
+  return "pending";
 });
 
 /**
  * Rate-limited public action that retrieves a Stripe Checkout session, applies a paid Checkout if
  * not yet completed, and returns `"pending"`, `"completed"`, `"refunded"`, `"refund-failed"`,
  * `"failed"`, or `"unavailable"`.
+ *
+ * @throws {ConvexError} When Stripe is not configured, unavailable, or rejects the lookup.
  */
 export const reconcilePayment = publicAction({
   args: { stripeSessionId: v.string() },
@@ -498,10 +718,7 @@ export const reconcilePayment = publicAction({
     v.literal("unavailable"),
     v.literal("refund-failed"),
   ),
-  handler: async (
-    ctx,
-    { stripeSessionId },
-  ): Promise<"pending" | "completed" | "refunded" | "failed" | "unavailable" | "refund-failed"> => {
+  handler: async (ctx, { stripeSessionId }): Promise<ReconciledPayment> => {
     if (!stripeSessionId.startsWith("cs_") || stripeSessionId.length > 256) return "unavailable";
 
     const allowed = await ctx.runMutation(internal.checkouts.reconciliation.reserveReconciliation, {
@@ -510,37 +727,27 @@ export const reconcilePayment = publicAction({
 
     if (!allowed) return "pending";
 
-    const session = await getStripe().checkout.sessions.retrieve(stripeSessionId);
+    return await Effect.runPromise(
+      reconcileStripeSession(ctx, stripeSessionId).pipe(
+        Effect.provide(stripeClientLayer),
+        Effect.catchTags({
+          StripeConfigError: () => Effect.fail(new ConvexError("Stripe is not configured")),
+          StripeRequestError: (error) => {
+            console.error("Could not reconcile a Stripe payment", {
+              stripeSessionId,
+              ...stripeFailureFields(error),
+            });
 
-    if (isPaidSession(session)) {
-      const completed = await completePaidSession(ctx, session);
-
-      if (!completed || completed.alreadyCompleted) return "unavailable";
-
-      if (completed.refunded) {
-        const status = await ctx.runQuery(api.checkouts.lifecycle.statusBySession, {
-          stripeSessionId,
-        });
-
-        return status.status === "refund-failed" ? "refund-failed" : "refunded";
-      }
-
-      return "completed";
-    }
-
-    if (session.status === "expired") return "failed";
-
-    if (session.status === "complete") {
-      const paymentIntentId = stripeObjectId(session.payment_intent);
-
-      if (paymentIntentId) {
-        const intent = await getStripe().paymentIntents.retrieve(paymentIntentId);
-
-        if (intent.status === "canceled" || intent.status === "requires_payment_method")
-          return "failed";
-      }
-    }
-
-    return "pending";
+            return Effect.fail(
+              new ConvexError(
+                error.reason === "Unavailable"
+                  ? "Stripe is unavailable right now. Check the payment status again shortly."
+                  : "Stripe could not check this payment. Contact the Organisation if your Ticket does not arrive.",
+              ),
+            );
+          },
+        }),
+      ),
+    );
   },
 });

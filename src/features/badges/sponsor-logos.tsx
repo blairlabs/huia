@@ -1,4 +1,5 @@
 import { useMutation } from "convex/react";
+import { Result } from "effect";
 import { toast, toastError } from "@/lib/toast";
 import { closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, horizontalListSortingStrategy } from "@dnd-kit/sortable";
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import type { SponsorLogo } from "@/features/badges/badges-form-props";
-import { UploadFilesSequentiallyError, uploadFilesSequentially } from "@/lib/upload-workflow";
+import { uploadFailureCause, uploadFilesSequentially, uploadStep } from "@/lib/upload-workflow";
 
 function sponsorLogoCount(count: number) {
   return `${count} sponsor ${count === 1 ? "logo" : "logos"}`;
@@ -110,39 +111,55 @@ export function SponsorLogos({
   );
 
   async function handleFiles(files: File[]) {
-    try {
-      const results = await uploadFilesSequentially(files, {
-        prepare: async () => {
-          const upload = await generateUploadUrl({ eventId });
+    const fallback =
+      files.length === 1 ? "Could not add sponsor logo" : "Could not add sponsor logos";
 
-          return { uploadUrl: upload.uploadUrl, context: upload };
+    try {
+      const result = await uploadFilesSequentially(files, {
+        prepare: async () => {
+          const upload = await uploadStep("prepare", () => generateUploadUrl({ eventId }));
+
+          return Result.map(upload, (values) => ({ uploadUrl: values.uploadUrl, context: values }));
         },
         commit: async ({ storageId, context }) => {
-          await registerSponsorLogoStorage({ eventId, storageId, uploadId: context.uploadId });
-          await addSponsorLogo({ eventId, storageId, uploadId: context.uploadId });
+          const registered = await uploadStep("commit", () =>
+            registerSponsorLogoStorage({ eventId, storageId, uploadId: context.uploadId }),
+          );
+
+          if (Result.isFailure(registered)) return registered;
+
+          return await uploadStep("commit", () =>
+            addSponsorLogo({ eventId, storageId, uploadId: context.uploadId }),
+          );
         },
         cleanup: async ({ storageId, context }) => {
           await cleanupSponsorLogoUpload({ eventId, storageId, uploadId: context.uploadId });
         },
       });
 
-      toast.success(
-        results.length === 1 ? "Sponsor logo added" : `${sponsorLogoCount(results.length)} added`,
-      );
-    } catch (err) {
-      if (err instanceof UploadFilesSequentiallyError && err.partialResults.length > 0) {
-        const failedCount = files.length - err.partialResults.length;
-        toast.error(
-          `${sponsorLogoCount(err.partialResults.length)} added; ${sponsorLogoCount(failedCount)} failed`,
-        );
+      if (Result.isFailure(result)) {
+        const { failure } = result;
+
+        if (failure.partialResults.length > 0) {
+          const failedCount = files.length - failure.partialResults.length;
+          toast.error(
+            `${sponsorLogoCount(failure.partialResults.length)} added; ${sponsorLogoCount(failedCount)} failed`,
+          );
+
+          return;
+        }
+
+        toastError(uploadFailureCause(failure.cause), fallback);
 
         return;
       }
 
-      toastError(
-        err instanceof UploadFilesSequentiallyError ? err.originalError : err,
-        files.length === 1 ? "Could not add sponsor logo" : "Could not add sponsor logos",
+      const results = result.success;
+      toast.success(
+        results.length === 1 ? "Sponsor logo added" : `${sponsorLogoCount(results.length)} added`,
       );
+    } catch (err) {
+      toastError(err, fallback);
     }
   }
 

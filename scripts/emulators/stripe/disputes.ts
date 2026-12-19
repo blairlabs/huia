@@ -1,3 +1,4 @@
+import { shouldNeverHappen } from "../../../shared/defects.ts";
 import { disputeStatusSchema } from "../../../shared/payment-disputes.ts";
 import { json, stripeError, type Route } from "./http.ts";
 import { state, save, type StoredDispute } from "./store.ts";
@@ -18,13 +19,18 @@ export const disputeRoutes: Route[] = [
     pattern:
       /^\/checkout\/([^/]+)\/dispute\/(needs_response|under_review|appeal_needs_response|appeal_under_review|won|lost)$/,
     handler: async (_req, [sessionId, status]) => {
+      const parsedStatus = disputeStatusSchema.safeParse(status);
+
+      if (!parsedStatus.success) {
+        return shouldNeverHappen("Dispute route pattern accepted a status the schema rejects");
+      }
+
       const session = state.checkoutSessions[sessionId]?.session;
 
       if (!session?.payment_intent)
         return stripeError("v1", 400, { message: "Pay the Checkout before disputing it" });
       const id = `dp_${session.payment_intent}`;
 
-      const parsedStatus = disputeStatusSchema.parse(status);
       const existed = Boolean(state.disputes[id]);
 
       const dispute: StoredDispute = {
@@ -33,7 +39,7 @@ export const disputeRoutes: Route[] = [
         payment_intent: session.payment_intent,
         charge: `ch_${session.payment_intent}`,
         amount: session.amount_total,
-        status: parsedStatus,
+        status: parsedStatus.data,
       };
 
       state.disputes[id] = dispute;

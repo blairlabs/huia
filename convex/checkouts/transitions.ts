@@ -7,15 +7,24 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 import { releaseSeat } from "@/convex/checkouts/seatHold";
-import { commitTransition } from "@/convex/lib/commitTransition";
+import { commitTransition, type CommittedTransition } from "@/convex/lib/commitTransition";
 import {
   assertCheckoutInvariants,
   deriveCheckoutState,
   transitionCheckout,
   type CheckoutEffect,
   type CheckoutEvent,
-  type CheckoutTransition,
+  type CheckoutState,
 } from "@/convex/checkouts/state";
+import { casesHandled, shouldNeverHappen } from "@/shared/defects";
+import { Result } from "effect";
+
+/** A Checkout transition that was applied or ignored; callers guard every event a Checkout's state would refuse. */
+export type CommittedCheckoutTransition = CommittedTransition<
+  CheckoutState,
+  Partial<Doc<"checkoutSessions">>,
+  CheckoutEffect
+>;
 
 /** Schedule the lapsed-hold release job for a pending Checkout at the given epoch timestamp in milliseconds. */
 export async function scheduleHoldRelease(
@@ -75,7 +84,9 @@ async function runEffect(
 
       return;
     case "consumeDiscountUse":
-      await reserveDiscountUseById(ctx, effect.discountCodeId);
+      if ((await reserveDiscountUseById(ctx, effect.discountCodeId)).kind === "exhausted") {
+        shouldNeverHappen("Checkout completion consumed an exhausted Discount Code");
+      }
 
       return;
     case "scheduleHoldRelease":
@@ -106,16 +117,24 @@ async function runEffect(
       return;
     case "notifyRefund":
       await notifyRefund(ctx, checkout, effect.outcome);
+
+      return;
+    default:
+      return casesHandled(effect);
   }
 }
 
-/** Derive the Checkout state at `event.now`, apply `event`, validate invariants before patching, and run any resulting effects. */
+/**
+ * Derive the Checkout state at `event.now`, apply `event`, validate invariants before patching, and run any resulting effects.
+ *
+ * @throws {Error} A defect when the Checkout's state refuses `event`; every caller checks the state before sending an event it could refuse.
+ */
 export async function applyCheckoutEvent(
   ctx: MutationCtx,
   checkout: Doc<"checkoutSessions">,
   event: CheckoutEvent,
-): Promise<CheckoutTransition> {
-  return await commitTransition(
+): Promise<CommittedCheckoutTransition> {
+  const committed = await commitTransition(
     transitionCheckout(deriveCheckoutState(checkout, event.now), event),
     async (fields) => {
       assertCheckoutInvariants({ ...checkout, ...fields });
@@ -123,6 +142,10 @@ export async function applyCheckoutEvent(
     },
     async (effect) => await runEffect(ctx, checkout, effect),
   );
+
+  if (Result.isFailure(committed)) return shouldNeverHappen(committed.failure.reason);
+
+  return committed.success;
 }
 
 /** Load a Checkout by ID and apply `event`, returning `null` if the Checkout does not exist. */
@@ -130,7 +153,7 @@ export async function applyCheckoutEventById(
   ctx: MutationCtx,
   checkoutId: Id<"checkoutSessions">,
   event: CheckoutEvent,
-): Promise<CheckoutTransition | null> {
+): Promise<CommittedCheckoutTransition | null> {
   const checkout = await ctx.db.get("checkoutSessions", checkoutId);
 
   return checkout ? await applyCheckoutEvent(ctx, checkout, event) : null;

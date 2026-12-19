@@ -12,6 +12,9 @@ import {
 } from "node:fs";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import path from "node:path";
+import { Data, Result } from "effect";
+import { readCache } from "./lib/checkCache.ts";
+import { errnoCode } from "./lib/errno.ts";
 import { acquireMachineLock } from "./lib/machineLock.ts";
 import { defaultConcurrency, positiveIntegerFromEnv, runLimited } from "./lib/stepBudget.ts";
 
@@ -40,7 +43,7 @@ type Step = { name: string; args: ReadonlyArray<string> };
 
 type Outcome = "pass" | "FAIL" | "TIMEOUT";
 
-type Result = { name: string; outcome: Outcome; time: string };
+type StepResult = { name: string; outcome: Outcome; time: string };
 
 const runningGroups = new Set<number>();
 
@@ -64,71 +67,92 @@ for (const [signal, code] of [
   process.on(signal, () => process.exit(code));
 }
 
-type CacheEntry = { key: string; summary: ReadonlyArray<string> };
+class CheckInputError extends Data.TaggedError("CheckInputError")<{
+  readonly operation: "git" | "inputKey";
+  readonly reason: "GitFailed" | "FileReadFailed";
+  readonly detail: string;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
 
-function git(...args: ReadonlyArray<string>): string[] {
-  return execFileSync("git", ["-c", "core.quotePath=false", ...args], {
-    cwd: ROOT,
-    encoding: "utf8",
-    maxBuffer: MAX_BUFFER,
-  })
-    .split("\n")
-    .filter((line) => line !== "");
+function gitFailure(args: ReadonlyArray<string>, cause: unknown): CheckInputError {
+  return new CheckInputError({
+    operation: "git",
+    reason: "GitFailed",
+    detail: `git ${args.join(" ")}`,
+    message: `git ${args.join(" ")} failed (${errnoCode(cause) ?? "non-zero exit"}). Run check:changed inside the repository with git installed.`,
+    cause,
+  });
 }
 
-function isCacheEntry(value: unknown): value is CacheEntry {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "key" in value &&
-    typeof value.key === "string" &&
-    "summary" in value &&
-    Array.isArray(value.summary)
-  );
-}
-
-function readCache(): CacheEntry | undefined {
+/**
+ * Run `git` with `args` in the repository root and return its non-empty output lines.
+ *
+ * @returns The output lines, or `CheckInputError` when git cannot run or exits non-zero.
+ */
+function git(...args: ReadonlyArray<string>): Result.Result<string[], CheckInputError> {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(CACHE, "utf8"));
-
-    return isCacheEntry(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
+    return Result.succeed(
+      execFileSync("git", ["-c", "core.quotePath=false", ...args], {
+        cwd: ROOT,
+        encoding: "utf8",
+        maxBuffer: MAX_BUFFER,
+      })
+        .split("\n")
+        .filter((line) => line !== ""),
+    );
+  } catch (cause) {
+    return Result.fail(gitFailure(args, cause));
   }
 }
 
 type ReactDoctorScope = "changed" | "files";
 
-function resolveReactDoctorScope(base: string): ReactDoctorScope {
+/**
+ * Choose whether react doctor can diff against the base or must scan the changed files, which happens when `.repos` differs from the base.
+ *
+ * @returns The scope, or `CheckInputError` when listing untracked `.repos` files fails.
+ */
+function resolveReactDoctorScope(base: string): Result.Result<ReactDoctorScope, CheckInputError> {
   const trackedReposChanged =
     spawnSync("git", ["diff", "--quiet", base, "--", ".repos"], { cwd: ROOT }).status !== 0;
 
-  if (trackedReposChanged) return "files";
+  if (trackedReposChanged) return Result.succeed("files");
 
-  const untrackedReposChanged =
-    git("ls-files", "--others", "--exclude-standard", "--", ".repos").length > 0;
+  const untracked = git("ls-files", "--others", "--exclude-standard", "--", ".repos");
 
-  return untrackedReposChanged ? "files" : "changed";
+  if (Result.isFailure(untracked)) return Result.fail(untracked.failure);
+
+  return Result.succeed(untracked.success.length > 0 ? "files" : "changed");
 }
 
+/**
+ * Hash the diff against `base` and the content of every changed file into the cache key.
+ *
+ * @returns The hex digest, or `CheckInputError` when the diff cannot be produced or a changed file cannot be read.
+ */
 function inputKey(
   base: string,
   files: ReadonlyArray<string>,
   reactDoctorScope: ReactDoctorScope,
-): string {
-  const diff = execFileSync(
-    "git",
-    [
-      "diff",
-      "--binary",
-      "--no-renames",
-      "--no-ext-diff",
-      "--no-textconv",
-      base,
-      ...REPO_FILES_PATHSPEC,
-    ],
-    { cwd: ROOT, maxBuffer: MAX_BUFFER },
-  );
+): Result.Result<string, CheckInputError> {
+  const diffArgs = [
+    "diff",
+    "--binary",
+    "--no-renames",
+    "--no-ext-diff",
+    "--no-textconv",
+    base,
+    ...REPO_FILES_PATHSPEC,
+  ];
+
+  let diff: Buffer;
+
+  try {
+    diff = execFileSync("git", diffArgs, { cwd: ROOT, maxBuffer: MAX_BUFFER });
+  } catch (cause) {
+    return Result.fail(gitFailure(diffArgs, cause));
+  }
 
   const hash = createHash("sha256")
     .update(`${base}\0${process.version}\0${reactDoctorScope}\0`)
@@ -138,11 +162,23 @@ function inputKey(
     hash.update(`\0${file}\0`);
     const absolute = path.join(ROOT, file);
 
-    if (statSync(absolute, { throwIfNoEntry: false })?.isFile())
-      hash.update(readFileSync(absolute));
+    try {
+      if (statSync(absolute, { throwIfNoEntry: false })?.isFile())
+        hash.update(readFileSync(absolute));
+    } catch (cause) {
+      return Result.fail(
+        new CheckInputError({
+          operation: "inputKey",
+          reason: "FileReadFailed",
+          detail: file,
+          message: `${file} could not be read to key the check cache (${errnoCode(cause) ?? "unknown error"}). Fix its permissions and retry.`,
+          cause,
+        }),
+      );
+    }
   }
 
-  return hash.digest("hex");
+  return Result.succeed(hash.digest("hex"));
 }
 
 function writeCache(key: string, summary: ReadonlyArray<string>): void {
@@ -157,7 +193,7 @@ function writeCache(key: string, summary: ReadonlyArray<string>): void {
   }
 }
 
-function runStep(step: Step, timeoutSeconds: number): Promise<Result> {
+function runStep(step: Step, timeoutSeconds: number): Promise<StepResult> {
   return new Promise((resolve) => {
     const started = performance.now();
     let pending = "";
@@ -212,38 +248,63 @@ function runStep(step: Step, timeoutSeconds: number): Promise<Result> {
   });
 }
 
-async function main(): Promise<void> {
+function reportFailure(error: { readonly message: string }): number {
+  console.error(`check:changed: ${error.message}`);
+
+  return 1;
+}
+
+async function main(): Promise<number> {
   const mergeBase = spawnSync("git", ["merge-base", "HEAD", REF], { cwd: ROOT, encoding: "utf8" });
 
   if (mergeBase.status !== 0) {
     console.error(
       `check:changed: no merge base with ${REF}. Run \`git fetch origin\`, or pass a ref: pnpm check:changed <ref>.`,
     );
-    process.exit(1);
+
+    return 1;
   }
 
   const base = mergeBase.stdout.trim();
   const shortBase = base.slice(0, 12);
-  const untracked = git("ls-files", "--others", "--exclude-standard", ...REPO_FILES_PATHSPEC);
-  const changed = git("diff", "--name-only", "--no-renames", base, ...REPO_FILES_PATHSPEC);
+
+  const listed = Result.all({
+    untracked: git("ls-files", "--others", "--exclude-standard", ...REPO_FILES_PATHSPEC),
+    changed: git("diff", "--name-only", "--no-renames", base, ...REPO_FILES_PATHSPEC),
+    statuses: git("diff", "--name-status", "--no-renames", base, ...REPO_FILES_PATHSPEC),
+  });
+
+  if (Result.isFailure(listed)) return reportFailure(listed.failure);
+  const { untracked, changed, statuses } = listed.success;
   const files = [...new Set([...changed, ...untracked])].toSorted();
 
   if (files.length === 0) {
     console.log(`check:changed: no changes since ${shortBase}.`);
-    process.exit(0);
+
+    return 0;
   }
 
   const reactDoctorScope = resolveReactDoctorScope(base);
-  const cache = readCache();
-  const key = inputKey(base, files, reactDoctorScope);
 
-  if (cache?.key === key) {
+  if (Result.isFailure(reactDoctorScope)) return reportFailure(reactDoctorScope.failure);
+  const cache = readCache(CACHE);
+
+  if (Result.isFailure(cache)) console.warn(`check:changed: ${cache.failure.message}`);
+  const key = inputKey(base, files, reactDoctorScope.success);
+
+  if (Result.isFailure(key)) return reportFailure(key.failure);
+
+  if (Result.isSuccess(cache) && cache.success?.key === key.success) {
     console.log("Nothing changed since the last passing run.\n");
-    console.log(cache.summary.join("\n"));
-    process.exit(0);
+    console.log(cache.success.summary.join("\n"));
+
+    return 0;
   }
 
-  const timeoutSeconds = positiveIntegerFromEnv("CHECK_CHANGED_TIMEOUT", 900);
+  const timeout = positiveIntegerFromEnv("CHECK_CHANGED_TIMEOUT", 900);
+
+  if (Result.isFailure(timeout)) return reportFailure(timeout.failure);
+  const timeoutSeconds = timeout.success;
   console.log(`check:changed: ${files.length} files since ${shortBase}`);
 
   const present = files.filter((file) => existsSync(path.join(ROOT, file)));
@@ -252,7 +313,6 @@ async function main(): Promise<void> {
   const configChanged = files.some((file) => CONFIG.test(file));
   const contextChanged = files.some((file) => CONTEXT.test(file));
   const docsOnly = files.every((file) => DOCS.test(file));
-  const statuses = git("diff", "--name-status", "--no-renames", base, ...REPO_FILES_PATHSPEC);
 
   const addedOrDeleted =
     untracked.length > 0 ||
@@ -296,7 +356,7 @@ async function main(): Promise<void> {
         { name: "typecheck:anti-slop", args: ["tsc", "-p", ANTI_SLOP_TSCONFIG, "--noEmit"] },
       );
 
-      if (reactDoctorScope === "changed") {
+      if (reactDoctorScope.success === "changed") {
         steps.push({
           name: "react doctor (new issues since the base)",
           args: [
@@ -364,13 +424,15 @@ async function main(): Promise<void> {
     });
   }
 
-  await acquireMachineLock(LOCK, ROOT, (holder) => {
+  const lock = await acquireMachineLock(LOCK, ROOT, (holder) => {
     console.log(
       `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
     );
   });
 
-  const concurrency = positiveIntegerFromEnv(
+  if (Result.isFailure(lock)) return reportFailure(lock.failure);
+
+  const budget = positiveIntegerFromEnv(
     "CHECK_CHANGED_CONCURRENCY",
     defaultConcurrency(
       availableParallelism(),
@@ -378,8 +440,11 @@ async function main(): Promise<void> {
     ),
   );
 
+  if (Result.isFailure(budget)) return reportFailure(budget.failure);
+  const concurrency = budget.success;
+
   console.log(`check:changed: up to ${concurrency} steps at once`);
-  let results: Result[];
+  let results: StepResult[];
 
   try {
     results = await runLimited(steps, concurrency, (step) => runStep(step, timeoutSeconds));
@@ -412,17 +477,28 @@ async function main(): Promise<void> {
 
   console.log(`\n${summary.join("\n")}`);
 
-  if (results.some((result) => result.outcome !== "pass")) {
-    process.exitCode = 1;
-  } else if (inputKey(base, files, resolveReactDoctorScope(base)) === key) {
-    writeCache(key, summary);
+  if (results.some((result) => result.outcome !== "pass")) return 1;
+  const finalScope = resolveReactDoctorScope(base);
+
+  const finalKey = Result.isSuccess(finalScope)
+    ? inputKey(base, files, finalScope.success)
+    : finalScope;
+
+  if (Result.isSuccess(finalKey) && finalKey.success === key.success) {
+    writeCache(key.success, summary);
   } else {
-    console.log("  pass not cached: files changed during the run");
+    const reason = Result.isFailure(finalKey)
+      ? finalKey.failure.message
+      : "files changed during the run";
+
+    console.log(`  pass not cached: ${reason}`);
   }
+
+  return 0;
 }
 
 try {
-  await main();
+  process.exitCode = await main();
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);

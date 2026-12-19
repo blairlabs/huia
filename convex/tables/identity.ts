@@ -1,7 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { zodToConvex } from "convex-helpers/server/zod4";
-import { richTextContent } from "@/convex/lib/richText";
+import { richTextContent } from "@/shared/rich-text";
 import { organizationLinkPlatformSchema } from "@/shared/organizations";
 import { membershipRoleValidator } from "@/shared/permissions";
 

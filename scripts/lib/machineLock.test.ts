@@ -1,10 +1,33 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
-import { acquireMachineLock, reclaimStaleLock, type LockHolder } from "./machineLock.ts";
+import {
+  acquireMachineLock as acquireResult,
+  reclaimStaleLock,
+  type LockHolder,
+  LockReadError,
+  LockWriteError,
+} from "./machineLock.ts";
+
+async function acquireMachineLock(
+  file: string,
+  label: string,
+  onWait: (holder: LockHolder) => void,
+): Promise<() => void> {
+  return Result.getOrThrow(await acquireResult(file, label, onWait));
+}
 
 function lockPath(): string {
   return path.join(mkdtempSync(path.join(tmpdir(), "machine-lock-")), "test.lock");
@@ -57,7 +80,7 @@ test("a reclaim that finds the lock already retaken by a live run leaves it alon
   const live = { pid: process.pid, label: "retaken" };
   writeFileSync(lock, JSON.stringify(live));
 
-  expect(reclaimStaleLock(lock, { pid: process.pid, label: "late" })).toBe(true);
+  expect(reclaimStaleLock(lock, { pid: process.pid, label: "late" })).toEqual(Result.succeed(true));
   expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual(live);
   expect(existsSync(`${lock}.reclaim`)).toBe(false);
 });
@@ -93,4 +116,58 @@ test("a reclaim guard left by a crash is cleared after 10 seconds", async () => 
 
   expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual({ pid: process.pid, label: "next" });
   release();
+});
+
+test("a lock whose content is not a holder record is taken over", async () => {
+  const lock = lockPath();
+  writeFileSync(lock, "not json");
+
+  const release = await acquireMachineLock(lock, "next", () => {});
+
+  expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual({ pid: process.pid, label: "next" });
+  release();
+});
+
+test("a lock that exists but cannot be read is reported and left in place", async () => {
+  const lock = lockPath();
+  mkdirSync(lock);
+
+  const failure = Result.getOrThrow(Result.flip(await acquireResult(lock, "next", () => {})));
+
+  expect(failure).toBeInstanceOf(LockReadError);
+  expect(failure).toMatchObject({
+    operation: "readHolder",
+    reason: "ReadFailed",
+    lockPath: lock,
+    errorCode: "EISDIR",
+  });
+  expect(existsSync(lock)).toBe(true);
+  expect(existsSync(`${lock}.reclaim`)).toBe(false);
+});
+
+test("reclaiming a lock that cannot be read reports it and releases the guard", () => {
+  const lock = lockPath();
+  mkdirSync(lock);
+
+  const failure = Result.getOrThrow(
+    Result.flip(reclaimStaleLock(lock, { pid: process.pid, label: "late" })),
+  );
+
+  expect(failure).toBeInstanceOf(LockReadError);
+  expect(failure).toMatchObject({ errorCode: "EISDIR" });
+  expect(existsSync(lock)).toBe(true);
+  expect(existsSync(`${lock}.reclaim`)).toBe(false);
+});
+
+test("a lock that cannot be created reports where and why", async () => {
+  const lock = path.join(lockPath(), "missing-directory", "test.lock");
+
+  const failure = Result.getOrThrow(Result.flip(await acquireResult(lock, "next", () => {})));
+
+  expect(failure).toBeInstanceOf(LockWriteError);
+  expect(failure).toMatchObject({
+    operation: "tryLink",
+    lockPath: lock,
+    errorCode: "ENOENT",
+  });
 });

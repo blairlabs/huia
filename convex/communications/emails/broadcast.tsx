@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { Heading, Link, render, Text } from "react-email";
 import { z } from "zod";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
-import type { RichTextContent, RichTextNode } from "@/convex/lib/richText";
+import type { RichTextContent, RichTextNode } from "@/shared/rich-text";
 import { EmailLayout, FooterText, Paragraph } from "@/convex/communications/emails/layout";
 import { safeAbsoluteLinkHref, type RichTextAttrValue } from "@/shared/rich-text-links";
 import { interpolate } from "@/shared/template-variables";

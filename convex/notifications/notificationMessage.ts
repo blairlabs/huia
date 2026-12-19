@@ -8,6 +8,7 @@ import { safeText, truncate } from "@/shared/notification-content";
 import type { NotificationEventType } from "@/shared/notification-events";
 import { membershipRoleLabel, type MembershipRole } from "@/shared/permissions";
 import { notificationDeliverySeedValidator } from "@/convex/lib/emailSendSeed";
+import { casesHandled } from "@/shared/defects";
 
 const SUMMARY_LIMIT = 1_024;
 const FIELD_LIMIT = 512;
@@ -343,6 +344,8 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
       summary = "An allowlist-only event couldn't check an email and turned the person away.";
       fields = [field("Error", facts.error ?? "", false)];
       break;
+    default:
+      return casesHandled(facts.kind);
   }
 
   const message: NotificationMessage = {

@@ -13,9 +13,13 @@ import {
 } from "@modelcontextprotocol/client";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
+import { Data, Result } from "effect";
 import { z } from "zod";
-import { makePngOfSize } from "../shared/image-test-fixtures.ts";
+import { shouldNeverHappen } from "../shared/defects.ts";
+import { createPngOfSize } from "../shared/image-test-fixtures.ts";
+import { parseJson } from "../shared/json.ts";
 import { exitOnError } from "./lib/cli.ts";
+import { errnoCode } from "./lib/errno.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
@@ -50,20 +54,67 @@ const updateTimeZone = makeFunctionReference<"mutation", { timeZone: string }, n
   "organizations:updateTimeZone",
 );
 
+/** Failure returned when a setup or I/O step of the OAuth check cannot complete, as opposed to a failed `check()` assertion. */
+class McpOauthCheckError extends Data.TaggedError("McpOauthCheckError")<{
+  readonly operation:
+    | "parseArgs"
+    | "readEnvLocal"
+    | "jwtClaims"
+    | "signIn"
+    | "sessionJwt"
+    | "redirectTarget"
+    | "consent"
+    | "refresh"
+    | "writeOutcome";
+  readonly reason:
+    | "MissingArguments"
+    | "ReadFailed"
+    | "MissingVariable"
+    | "NotJwt"
+    | "InvalidClaims"
+    | "UnexpectedBody"
+    | "NoSessionCookie"
+    | "WriteFailed";
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
 function check(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(`FAILED: ${message}`);
+  if (!condition) shouldNeverHappen(`FAILED: ${message}`);
 
   console.log(`ok - ${message}`);
 }
 
-function readEnvLocal(name: string): string {
-  const line = readFileSync(path.join(ROOT, ".env.local"), "utf8")
-    .split("\n")
-    .find((entry) => entry.startsWith(`${name}=`));
+function readEnvLocal(name: string): Result.Result<string, McpOauthCheckError> {
+  const file = path.join(ROOT, ".env.local");
+  let content: string;
 
-  if (!line) throw new Error(`${name} is not in .env.local`);
+  try {
+    content = readFileSync(file, "utf8");
+  } catch (cause) {
+    return Result.fail(
+      new McpOauthCheckError({
+        operation: "readEnvLocal",
+        reason: "ReadFailed",
+        message: `${file} could not be read (${errnoCode(cause) ?? "unknown error"}). Run pnpm dev once to create it.`,
+        cause,
+      }),
+    );
+  }
 
-  return line.slice(name.length + 1).trim();
+  const line = content.split("\n").find((entry) => entry.startsWith(`${name}=`));
+
+  if (!line) {
+    return Result.fail(
+      new McpOauthCheckError({
+        operation: "readEnvLocal",
+        reason: "MissingVariable",
+        message: `${name} is not in .env.local. Run pnpm dev once to set it.`,
+      }),
+    );
+  }
+
+  return Result.succeed(line.slice(name.length + 1).trim());
 }
 
 const accessTokenClaims = z.object({
@@ -76,12 +127,60 @@ const accessTokenClaims = z.object({
 
 const redirectBody = z.object({ redirect: z.boolean().optional(), url: z.string().optional() });
 
-function jwtClaims(token: string): z.infer<typeof accessTokenClaims> {
+function jwtClaims(
+  token: string,
+): Result.Result<z.infer<typeof accessTokenClaims>, McpOauthCheckError> {
   const [, payload] = token.split(".");
 
-  if (!payload) throw new Error("The token is not a JWT");
+  if (!payload) {
+    return Result.fail(
+      new McpOauthCheckError({
+        operation: "jwtClaims",
+        reason: "NotJwt",
+        message:
+          "The access token is not a JWT. Check that the authorization server issues JWT access tokens.",
+      }),
+    );
+  }
 
-  return accessTokenClaims.parse(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
+  const parsed = parseJson(Buffer.from(payload, "base64url").toString("utf8"));
+  const claims = Result.isSuccess(parsed) ? accessTokenClaims.safeParse(parsed.success) : undefined;
+
+  if (claims?.success !== true) {
+    return Result.fail(
+      new McpOauthCheckError({
+        operation: "jwtClaims",
+        reason: "InvalidClaims",
+        message:
+          "The access token payload is missing the iss, aud, azp, iat or exp claims. Check the authorization server's token claims.",
+        cause: Result.isFailure(parsed) ? parsed.failure : claims?.error,
+      }),
+    );
+  }
+
+  return Result.succeed(claims.data);
+}
+
+async function readBody<T>(
+  operation: McpOauthCheckError["operation"],
+  response: Response,
+  schema: z.ZodType<T>,
+): Promise<Result.Result<T, McpOauthCheckError>> {
+  const parsed = parseJson(await response.text());
+  const body = Result.isSuccess(parsed) ? schema.safeParse(parsed.success) : undefined;
+
+  if (body?.success !== true) {
+    return Result.fail(
+      new McpOauthCheckError({
+        operation,
+        reason: "UnexpectedBody",
+        message: `${operation} got a response (${response.status}) that is not the expected JSON. Check the app's auth endpoints.`,
+        cause: Result.isFailure(parsed) ? parsed.failure : body?.error,
+      }),
+    );
+  }
+
+  return Result.succeed(body.data);
 }
 
 class MemoryProvider implements OAuthClientProvider {
@@ -149,7 +248,11 @@ class MemoryProvider implements OAuthClientProvider {
   }
 }
 
-async function signIn(appUrl: string, email: string, password: string): Promise<string> {
+async function signIn(
+  appUrl: string,
+  email: string,
+  password: string,
+): Promise<Result.Result<string, McpOauthCheckError>> {
   const response = await fetch(`${appUrl}/api/auth/sign-in/email`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: appUrl },
@@ -163,35 +266,55 @@ async function signIn(appUrl: string, email: string, password: string): Promise<
     .map((header) => header.split(";")[0] ?? "")
     .find((pair) => pair.startsWith("better-auth.session_token="));
 
-  if (!cookie) throw new Error("Sign-in set no session cookie");
+  if (!cookie) {
+    return Result.fail(
+      new McpOauthCheckError({
+        operation: "signIn",
+        reason: "NoSessionCookie",
+        message: "Sign-in set no session cookie. Check the email, password and app URL.",
+      }),
+    );
+  }
 
-  return cookie;
+  return Result.succeed(cookie);
 }
 
-async function sessionJwt(appUrl: string, cookie: string): Promise<string> {
+async function sessionJwt(
+  appUrl: string,
+  cookie: string,
+): Promise<Result.Result<string, McpOauthCheckError>> {
   const response = await fetch(`${appUrl}/api/auth/convex/token`, { headers: { cookie } });
+  const body = await readBody("sessionJwt", response, z.object({ token: z.string() }));
 
-  return z.object({ token: z.string() }).parse(await response.json()).token;
+  return Result.map(body, ({ token }) => token);
 }
 
-async function redirectTarget(response: Response): Promise<string | null> {
-  if (response.status === 302) return response.headers.get("location");
+async function redirectTarget(
+  response: Response,
+): Promise<Result.Result<string | null, McpOauthCheckError>> {
+  if (response.status === 302) return Result.succeed(response.headers.get("location"));
 
-  const body = redirectBody.parse(await response.json());
+  const body = await readBody("redirectTarget", response, redirectBody);
 
-  return body.redirect ? (body.url ?? null) : null;
+  return Result.map(body, ({ redirect, url }) => (redirect ? (url ?? null) : null));
 }
 
-async function consent(appUrl: string, cookie: string, authorizationUrl: URL): Promise<URL> {
+async function consent(
+  appUrl: string,
+  cookie: string,
+  authorizationUrl: URL,
+): Promise<Result.Result<URL, McpOauthCheckError>> {
   const authorize = await fetch(authorizationUrl, { headers: { cookie }, redirect: "manual" });
   const consentLocation = await redirectTarget(authorize);
 
+  if (Result.isFailure(consentLocation)) return Result.fail(consentLocation.failure);
+
   check(
-    consentLocation?.startsWith("/consent?") === true,
+    consentLocation.success?.startsWith("/consent?") === true,
     `authorize sends a signed-in person to the consent page`,
   );
 
-  const oauthQuery = new URL(consentLocation, appUrl).search.slice(1);
+  const oauthQuery = new URL(consentLocation.success, appUrl).search.slice(1);
 
   const accepted = await fetch(`${appUrl}/api/auth/oauth2/consent`, {
     method: "POST",
@@ -199,11 +322,13 @@ async function consent(appUrl: string, cookie: string, authorizationUrl: URL): P
     body: JSON.stringify({ accept: true, oauth_query: oauthQuery }),
   });
 
-  const { url } = z.object({ url: z.string() }).parse(await accepted.json());
+  const body = await readBody("consent", accepted, z.object({ url: z.string() }));
+
+  if (Result.isFailure(body)) return Result.fail(body.failure);
 
   check(accepted.ok, "consent returns the client redirect");
 
-  return new URL(url);
+  return Result.succeed(new URL(body.success.url));
 }
 
 async function identityFor(convexUrl: string, token: string): Promise<Identity> {
@@ -220,7 +345,7 @@ async function connect(
   appUrl: string,
   cookie: string,
   registration: Registration,
-): Promise<StoredOAuthTokens> {
+): Promise<Result.Result<StoredOAuthTokens, McpOauthCheckError>> {
   const serverUrl = `${appUrl}/mcp`;
   const provider = new MemoryProvider(registration);
 
@@ -237,14 +362,21 @@ async function connect(
     `${registration}: the client id is ${client?.client_id}`,
   );
 
-  if (!provider.authorizationUrl) throw new Error("The client was never sent to authorize");
+  check(
+    provider.authorizationUrl !== undefined,
+    `${registration}: the client is sent to authorize`,
+  );
 
   const callback = await consent(appUrl, cookie, provider.authorizationUrl);
-  const code = callback.searchParams.get("code");
-  const iss = callback.searchParams.get("iss");
 
-  if (!code || !iss)
-    throw new Error(`The consent redirect carried no code or iss: ${callback.href}`);
+  if (Result.isFailure(callback)) return Result.fail(callback.failure);
+  const code = callback.success.searchParams.get("code");
+  const iss = callback.success.searchParams.get("iss");
+
+  check(
+    code !== null && code !== "" && iss !== null && iss !== "",
+    `${registration}: the consent redirect carries code and iss (${callback.success.href})`,
+  );
 
   const finished = await auth(provider, { serverUrl, authorizationCode: code, iss });
 
@@ -252,12 +384,16 @@ async function connect(
 
   const tokens = provider.tokens();
 
-  if (!tokens) throw new Error("No tokens were saved");
+  check(tokens !== undefined, `${registration}: the tokens were saved`);
 
-  return tokens;
+  return Result.succeed(tokens);
 }
 
-async function refresh(appUrl: string, tokens: StoredOAuthTokens, clientId: string) {
+async function refresh(
+  appUrl: string,
+  tokens: StoredOAuthTokens,
+  clientId: string,
+): Promise<Result.Result<void, McpOauthCheckError>> {
   const response = await fetch(`${appUrl}/api/auth/oauth2/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -271,11 +407,17 @@ async function refresh(appUrl: string, tokens: StoredOAuthTokens, clientId: stri
 
   check(response.ok, "the refresh token is accepted");
 
-  const body = z
-    .object({ access_token: z.string(), refresh_token: z.string() })
-    .parse(await response.json());
+  const body = await readBody(
+    "refresh",
+    response,
+    z.object({ access_token: z.string(), refresh_token: z.string() }),
+  );
 
-  check(body.refresh_token !== tokens.refresh_token, "the refresh token rotates");
+  if (Result.isFailure(body)) return Result.fail(body.failure);
+
+  check(body.success.refresh_token !== tokens.refresh_token, "the refresh token rotates");
+
+  return Result.succeed(undefined);
 }
 
 async function audienceCheck(appUrl: string, token: string): Promise<number> {
@@ -298,15 +440,27 @@ async function audienceCheck(appUrl: string, token: string): Promise<number> {
   return response.status;
 }
 
-async function writeOutcome(client: ConvexHttpClient, timeZone: string): Promise<string> {
+async function writeOutcome(
+  client: ConvexHttpClient,
+  timeZone: string,
+): Promise<Result.Result<"allowed" | "refused", McpOauthCheckError>> {
   try {
     await client.mutation(updateTimeZone, { timeZone });
 
-    return "allowed";
+    return Result.succeed("allowed");
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    if (!(error instanceof Error)) throw error;
 
-    return message.includes(READ_ONLY_DENIAL) ? "refused" : message;
+    if (error.message.includes(READ_ONLY_DENIAL)) return Result.succeed("refused");
+
+    return Result.fail(
+      new McpOauthCheckError({
+        operation: "writeOutcome",
+        reason: "WriteFailed",
+        message: `The time zone update failed for a reason other than read-only access: ${error.message}`,
+        cause: error,
+      }),
+    );
   }
 }
 
@@ -434,7 +588,7 @@ async function checkMcpToolCalls(
         `${registration}: tools/call update_event updates event description`,
       );
 
-      const maxEventImage = makePngOfSize(4 * 1024 * 1024);
+      const maxEventImage = createPngOfSize(4 * 1024 * 1024);
 
       const imageSet = await client.callTool({
         name: "set_event_image",
@@ -576,34 +730,57 @@ async function checkMcpToolCalls(
   }
 }
 
-async function main() {
+async function main(): Promise<Result.Result<void, McpOauthCheckError>> {
   const [appUrl, email, password] = process.argv.slice(2);
 
   if (!appUrl || !email || !password) {
-    throw new Error("Usage: node scripts/mcp-oauth-check.ts <app url> <email> <password>");
+    return Result.fail(
+      new McpOauthCheckError({
+        operation: "parseArgs",
+        reason: "MissingArguments",
+        message: "Usage: node scripts/mcp-oauth-check.ts <app url> <email> <password>",
+      }),
+    );
   }
 
   await checkMcpEndpointGuards(appUrl);
 
   const convexUrl = readEnvLocal("VITE_CONVEX_URL");
+
+  if (Result.isFailure(convexUrl)) return Result.fail(convexUrl.failure);
   const cookie = await signIn(appUrl, email, password);
-  const session = await sessionJwt(appUrl, cookie);
-  const sessionIdentity = await identityFor(convexUrl, session);
+
+  if (Result.isFailure(cookie)) return Result.fail(cookie.failure);
+  const session = await sessionJwt(appUrl, cookie.success);
+
+  if (Result.isFailure(session)) return Result.fail(session.failure);
+  const sessionIdentity = await identityFor(convexUrl.success, session.success);
 
   check(sessionIdentity.userId !== null, "the session JWT resolves a Huia user in Convex");
 
   for (const registration of ["dcr", "cimd"] as const) {
-    const tokens = await connect(appUrl, cookie, registration);
-    const claims = jwtClaims(tokens.access_token);
+    const tokens = await connect(appUrl, cookie.success, registration);
 
-    check(claims.aud === `${appUrl}/mcp`, `${registration}: the access token audience is /mcp`);
-    check(claims.iss === `${appUrl}/api/auth`, `${registration}: the issuer is the auth server`);
+    if (Result.isFailure(tokens)) return Result.fail(tokens.failure);
+    const claims = jwtClaims(tokens.success.access_token);
 
-    const lifetime = claims.exp - claims.iat;
+    if (Result.isFailure(claims)) return Result.fail(claims.failure);
+
+    check(
+      claims.success.aud === `${appUrl}/mcp`,
+      `${registration}: the access token audience is /mcp`,
+    );
+
+    check(
+      claims.success.iss === `${appUrl}/api/auth`,
+      `${registration}: the issuer is the auth server`,
+    );
+
+    const lifetime = claims.success.exp - claims.success.iat;
 
     check(lifetime === 900, `${registration}: the access token lasts 15 minutes`);
 
-    const mcpIdentity = await identityFor(convexUrl, tokens.access_token);
+    const mcpIdentity = await identityFor(convexUrl.success, tokens.success.access_token);
 
     check(
       mcpIdentity.userId === sessionIdentity.userId &&
@@ -612,29 +789,42 @@ async function main() {
     );
 
     check(
-      (await audienceCheck(appUrl, tokens.access_token)) === 204,
+      (await audienceCheck(appUrl, tokens.success.access_token)) === 204,
       `${registration}: the MCP audience check accepts the access token`,
     );
 
-    await checkMcpToolCalls(appUrl, tokens.access_token, sessionIdentity.orgName, registration);
+    await checkMcpToolCalls(
+      appUrl,
+      tokens.success.access_token,
+      sessionIdentity.orgName,
+      registration,
+    );
 
-    const writer = new ConvexHttpClient(convexUrl);
-    writer.setAuth(tokens.access_token);
+    const writer = new ConvexHttpClient(convexUrl.success);
+    writer.setAuth(tokens.success.access_token);
 
     const outcome = await writeOutcome(writer, sessionIdentity.timeZone);
 
+    if (Result.isFailure(outcome)) return Result.fail(outcome.failure);
+
     check(
-      outcome === (SCOPES[registration].includes("manage") ? "allowed" : "refused"),
-      `${registration}: a memberMutation is ${outcome} for scope "${SCOPES[registration]}"`,
+      outcome.success === (SCOPES[registration].includes("manage") ? "allowed" : "refused"),
+      `${registration}: a memberMutation is ${outcome.success} for scope "${SCOPES[registration]}"`,
     );
 
-    await refresh(appUrl, tokens, claims.azp);
+    const refreshed = await refresh(appUrl, tokens.success, claims.success.azp);
+
+    if (Result.isFailure(refreshed)) return Result.fail(refreshed.failure);
   }
 
   check(
-    (await audienceCheck(appUrl, session)) === 401,
+    (await audienceCheck(appUrl, session.success)) === 401,
     "the MCP audience check rejects the session JWT",
   );
+
+  return Result.succeed(undefined);
 }
 
-main().catch(exitOnError);
+const outcome = await main().catch(exitOnError);
+
+if (Result.isFailure(outcome)) exitOnError(outcome.failure);

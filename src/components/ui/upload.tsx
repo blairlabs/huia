@@ -4,7 +4,11 @@ import { Button, type ButtonSizeProps, type buttonVariants } from "@/components/
 import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
+import { getUserErrorMessage } from "@/lib/errors";
+import { reportUnexpectedError } from "@/lib/error-tracking";
+import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { casesHandled } from "@/shared/defects";
 import type { VariantProps } from "class-variance-authority";
 
 type UploadVariant = NonNullable<VariantProps<typeof buttonVariants>["variant"]>;
@@ -302,10 +306,33 @@ function CurrentImagePreview({ preview }: { preview: CurrentPreview }) {
   );
 }
 
-function messageFromUploadError(cause: unknown): string {
-  if (cause instanceof Error && cause.message) return cause.message;
+const UPLOAD_FAILED_MESSAGE = "Upload failed";
 
-  return "Upload failed";
+const REMOVE_FAILED_MESSAGE = "Remove failed";
+
+/** Runs `onUpload` and returns the widget event for its outcome, reporting unexpected rejections and showing only user-facing messages. */
+export async function settleUpload(
+  onUpload: UploadCommonProps["onUpload"],
+  files: File[],
+): Promise<UploadWidgetEvent> {
+  try {
+    await onUpload(files);
+
+    return { type: "upload-succeeded" };
+  } catch (err) {
+    reportUnexpectedError(err);
+
+    return { type: "upload-failed", message: getUserErrorMessage(err, UPLOAD_FAILED_MESSAGE) };
+  }
+}
+
+/** Runs `onRemove`, reporting an unexpected rejection and showing it as an error toast instead of leaving it unhandled. */
+export async function settleRemove(onRemove: () => Promise<void> | void): Promise<void> {
+  try {
+    await onRemove();
+  } catch (err) {
+    toastError(err, REMOVE_FAILED_MESSAGE);
+  }
 }
 
 type FileInputRef = { current: HTMLInputElement | null };
@@ -367,6 +394,9 @@ export function uploadWidgetReducer(
 
     case "reset-requested":
       return { kind: "idle" };
+
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -382,6 +412,9 @@ export function uploadWidgetView(state: UploadWidgetState): UploadWidgetView {
 
     case "idle":
       return { selectedFiles: EMPTY_FILES, uploading: false, errors: EMPTY_ERRORS };
+
+    default:
+      return casesHandled(state);
   }
 }
 
@@ -421,10 +454,7 @@ function useUploadState({
     dispatch({ type: "upload-started" });
 
     try {
-      await onUpload(files);
-      dispatch({ type: "upload-succeeded" });
-    } catch (err) {
-      dispatch({ type: "upload-failed", message: messageFromUploadError(err) });
+      dispatch(await settleUpload(onUpload, files));
     } finally {
       resetFileInput(inputRef);
     }
@@ -623,7 +653,7 @@ export function UploadDropzone({
                   size="sm"
                   onClick={(event) => {
                     event.stopPropagation();
-                    void onRemove();
+                    void settleRemove(onRemove);
                   }}
                   disabled={isDisabled}
                 >

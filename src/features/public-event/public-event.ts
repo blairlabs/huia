@@ -1,4 +1,5 @@
 import type { EventStatus } from "@/shared/event-status";
+import { casesHandled } from "@/shared/defects";
 
 /** The registration options a Public Event page can offer to a visitor. */
 export type PublicEventAvailability =
@@ -37,5 +38,7 @@ export function publicEventAvailability({
         : { kind: "open-available" };
     case "closed":
       return { kind: "closed" };
+    default:
+      return casesHandled(status);
   }
 }

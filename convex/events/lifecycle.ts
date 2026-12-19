@@ -1,3 +1,4 @@
+import { Match, Result } from "effect";
 import { applyCheckoutEvent } from "@/convex/checkouts/transitions";
 import { v, ConvexError } from "convex/values";
 import { internal } from "@/convex/_generated/api";
@@ -13,7 +14,7 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 import { countWaitlistEmailsToQueue, queueWaitlistEmails } from "@/convex/lib/waitlistEmails";
-import { cancelEmail, isEmailAlreadySentError } from "@/convex/lib/resend";
+import { cancelEmail } from "@/convex/lib/resend";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
 import { eventStatus } from "@/convex/tables/events";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
@@ -118,14 +119,17 @@ export const remove = memberMutation({
 async function cancelQueuedDelivery(ctx: MutationCtx, delivery: Doc<"emailDeliveries">) {
   if (delivery.status !== "queued" || !delivery.resendEmailId) return;
 
-  try {
-    await cancelEmail(ctx, delivery.resendEmailId);
-  } catch (error) {
-    if (error instanceof Error && isEmailAlreadySentError(error)) return;
+  const cancelled = await cancelEmail(ctx, delivery.resendEmailId);
 
-    console.error("Could not cancel a queued email while deleting an event", {
-      deliveryId: delivery._id,
-      err: error,
+  if (Result.isFailure(cancelled)) {
+    Match.valueTags(cancelled.failure, {
+      EmailAlreadySentError: () => {},
+      ResendProviderRejectedError: (error) => {
+        console.error("Could not cancel a queued email while deleting an event", {
+          deliveryId: delivery._id,
+          err: error,
+        });
+      },
     });
   }
 }

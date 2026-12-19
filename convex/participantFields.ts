@@ -1,11 +1,16 @@
 import { ConvexError, v } from "convex/values";
+import { Match, Result } from "effect";
 import { paginationOptsValidator } from "convex/server";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import { commitTransition } from "@/convex/lib/commitTransition";
+import {
+  commitTransition,
+  type CommittedTransition,
+  type TransitionRejectedError,
+} from "@/convex/lib/commitTransition";
 import {
   getEventWithMembership,
   requireEventEditable,
@@ -36,9 +41,10 @@ import {
   isActiveParticipantField,
   transitionParticipantField,
   type ParticipantFieldEvent,
-  type ParticipantFieldTransition,
+  type ParticipantFieldState,
 } from "@/shared/participant-field-state";
 import { isReservedVariableKey } from "@/shared/template-variables";
+import { shouldNeverHappen } from "@/shared/defects";
 
 async function requireEventFields(
   ctx: QueryCtx & Pick<MemberContext, "org" | "can">,
@@ -272,17 +278,15 @@ export const update = zMemberMutation({
 
     await ctx.db.patch("participantFields", fieldId, patch);
 
-    if (patch.options && field.answerCount > 0) {
-      const optionIds = changedOptionIds(field.options, patch.options);
-
-      if (optionIds.length > 0) {
-        await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
-          fieldId,
-          paginationOpts: { numItems: RELABEL_BATCH, cursor: null },
-          attempt: 0,
-          optionIds,
-        });
-      }
+    if (
+      patch.options &&
+      field.answerCount > 0 &&
+      changedOptionIds(field.options, patch.options).length > 0
+    ) {
+      await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
+        fieldId,
+        paginationOpts: { numItems: RELABEL_BATCH, cursor: null },
+      });
     }
   },
 });
@@ -360,78 +364,60 @@ function changedOptionIds(
 
 const RELABEL_BATCH = 100;
 
-const RELABEL_RETRY_MS = 5_000;
-const RELABEL_MAX_ATTEMPTS = 5;
-
-/** Internal paginated mutation that updates stored select-option labels and search indexes on existing Registrations after a Participant Field option is renamed, retrying failed batches. */
+/**
+ * Internal paginated mutation that updates stored select-option labels and search indexes on existing Registrations after a Participant Field option is renamed, scheduling itself for the next page.
+ *
+ * @throws {Error} When a batch cannot be written; the scheduled run fails visibly in the Convex dashboard and the sweep stops at that page.
+ */
 export const relabelAnswers = internalMutation({
   args: {
     fieldId: v.id("participantFields"),
     paginationOpts: paginationOptsValidator,
-    attempt: v.number(),
-    optionIds: v.array(v.string()),
   },
   returns: v.null(),
-  handler: async (ctx, { fieldId, paginationOpts, attempt, optionIds }) => {
+  handler: async (ctx, { fieldId, paginationOpts }) => {
     const field = await ctx.db.get("participantFields", fieldId);
 
     if (!field) return null;
 
-    try {
-      const page = await ctx.db
-        .query("registrations")
-        .withIndex("by_event", (q) => q.eq("eventId", field.eventId))
-        .paginate(paginationOpts);
+    const page = await ctx.db
+      .query("registrations")
+      .withIndex("by_event", (q) => q.eq("eventId", field.eventId))
+      .paginate(paginationOpts);
 
-      await Promise.all(
-        page.page.flatMap((registration) => {
-          const answer = registration.fieldValues[fieldId]?.value;
+    await Promise.all(
+      page.page.flatMap((registration) => {
+        const answer = registration.fieldValues[fieldId]?.value;
 
-          if (!isSelectAnswer(answer)) return [];
+        if (!isSelectAnswer(answer)) return [];
 
-          const label = selectAnswerLabel(field.options, answer);
+        const label = selectAnswerLabel(field.options, answer);
 
-          if (label === answer.label) return [];
+        if (label === answer.label) return [];
 
-          const fieldValues = {
-            ...registration.fieldValues,
-            [fieldId]: { ...registration.fieldValues[fieldId], value: { ...answer, label } },
-          };
+        const fieldValues = {
+          ...registration.fieldValues,
+          [fieldId]: { ...registration.fieldValues[fieldId], value: { ...answer, label } },
+        };
 
-          return [
-            ctx.db.patch("registrations", registration._id, {
-              fieldValues,
-              ...personIndexFields(
-                registration.attendeeName,
-                registration.attendeeEmail,
-                fieldValuesSearchText(fieldValues),
-              ),
-            }),
-          ];
-        }),
-      );
+        return [
+          ctx.db.patch("registrations", registration._id, {
+            fieldValues,
+            ...personIndexFields(
+              registration.attendeeName,
+              registration.attendeeEmail,
+              fieldValuesSearchText(fieldValues),
+            ),
+          }),
+        ];
+      }),
+    );
 
-      if (!page.isDone) {
-        await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
-          fieldId,
-          paginationOpts: { numItems: RELABEL_BATCH, cursor: page.continueCursor },
-          attempt: 0,
-          optionIds,
-        });
-      }
-    } catch (error) {
-      if (attempt < RELABEL_MAX_ATTEMPTS) {
-        await ctx.scheduler.runAfter(RELABEL_RETRY_MS, internal.participantFields.relabelAnswers, {
-          fieldId,
-          paginationOpts,
-          attempt: attempt + 1,
-          optionIds,
-        });
-
-        return null;
-      }
-
-      console.error("Relabel sweep gave up", fieldId, optionIds, paginationOpts.cursor, error);
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.participantFields.relabelAnswers, {
+        fieldId,
+        paginationOpts: { numItems: RELABEL_BATCH, cursor: page.continueCursor },
+      });
     }
 
     return null;
@@ -442,7 +428,15 @@ async function applyParticipantFieldEvent(
   ctx: MutationCtx,
   field: Doc<"participantFields">,
   event: ParticipantFieldEvent,
-): Promise<ParticipantFieldTransition> {
+): Promise<
+  Result.Result<
+    CommittedTransition<
+      ParticipantFieldState,
+      Pick<Doc<"participantFields">, "archivedAt" | "updatedAt">
+    >,
+    TransitionRejectedError
+  >
+> {
   return await commitTransition(
     transitionParticipantField(deriveParticipantFieldState(field), event),
     async (fields) => await ctx.db.patch("participantFields", field._id, fields),
@@ -469,11 +463,21 @@ export const archive = memberMutation({
   handler: async (ctx, { fieldId }) => {
     const field = await requireEditableField(ctx, fieldId);
 
-    await applyParticipantFieldEvent(ctx, field, { type: "archive-requested", now: Date.now() });
+    const archived = await applyParticipantFieldEvent(ctx, field, {
+      type: "archive-requested",
+      now: Date.now(),
+    });
+
+    if (Result.isFailure(archived))
+      shouldNeverHappen("Archiving a Participant Field is never refused");
   },
 });
 
-/** Restores an archived Participant Field on an editable Event while enforcing the active Participant Field limit. */
+/**
+ * Restores an archived Participant Field on an editable Event while enforcing the active Participant Field limit.
+ *
+ * @throws {ConvexError} When the Event already has the most active Participant Fields allowed, so no audit entry is recorded.
+ */
 export const restore = memberMutation({
   permission: "participants:manage",
   audit: { action: "Restored participant field", table: "participantFields" },
@@ -481,11 +485,17 @@ export const restore = memberMutation({
   handler: async (ctx, { fieldId }) => {
     const field = await requireEditableField(ctx, fieldId);
 
-    await applyParticipantFieldEvent(ctx, field, {
+    const restored = await applyParticipantFieldEvent(ctx, field, {
       type: "restore-requested",
       now: Date.now(),
       activeFieldCount: activeFieldCount(await listParticipantFields(ctx, field.eventId)),
     });
+
+    if (Result.isFailure(restored)) {
+      throw Match.valueTags(restored.failure, {
+        TransitionRejectedError: (rejected) => new ConvexError(rejected.reason),
+      });
+    }
   },
 });
 

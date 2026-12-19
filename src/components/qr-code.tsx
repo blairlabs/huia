@@ -1,15 +1,18 @@
 "use client";
 
 import * as React from "react";
-import QRCodeLib from "qrcode";
+import { Result } from "effect";
+import { reportUnexpectedError } from "@/lib/error-tracking";
+import { encodeQrCode, type QrErrorCorrectionLevel } from "@/lib/qr-encoding";
 import { cn } from "@/lib/utils";
 
 interface QRCodeProps extends React.SVGProps<SVGSVGElement> {
   value: string;
+  fallback: React.ReactNode;
   size?: number;
   fgColor?: string;
   bgColor?: string;
-  errorCorrectionLevel?: "L" | "M" | "Q" | "H";
+  errorCorrectionLevel?: QrErrorCorrectionLevel;
   className?: string;
 }
 
@@ -17,9 +20,10 @@ function isInFinderPattern(row: number, col: number, size: number): boolean {
   return (row < 7 && col < 7) || (row < 7 && col >= size - 7) || (row >= size - 7 && col < 7);
 }
 
-/** Renders `value` as a stylised SVG QR code with rounded finder patterns and circular data modules, or `null` if QR encoding fails. */
+/** Renders `value` as a stylised SVG QR code with rounded finder patterns and circular data modules, or `fallback` when the value cannot be encoded; every encoding failure is reported. */
 export function QRCode({
   value,
+  fallback,
   size = 268,
   fgColor = "var(--foreground)",
   bgColor = "var(--background)",
@@ -27,17 +31,23 @@ export function QRCode({
   className,
   ...props
 }: QRCodeProps) {
-  const qrData = React.useMemo(() => {
-    try {
-      return QRCodeLib.create(value, { errorCorrectionLevel });
-    } catch {
-      return null;
-    }
-  }, [value, errorCorrectionLevel]);
+  const encoded = React.useMemo(
+    () => encodeQrCode(value, errorCorrectionLevel),
+    [value, errorCorrectionLevel],
+  );
 
-  if (!qrData) {
-    return null;
+  React.useEffect(() => {
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler -- Reporting an encoding failure to error tracking is a one-off external side effect that must not run during render.
+    if (Result.isFailure(encoded)) {
+      reportUnexpectedError(encoded.failure);
+    }
+  }, [encoded]);
+
+  if (Result.isFailure(encoded)) {
+    return fallback;
   }
+
+  const qrData = encoded.success;
 
   const moduleCount = qrData.modules.size;
   const moduleSize = size / moduleCount;

@@ -1,3 +1,4 @@
+import { Data, Result } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { asId } from "@/lib/ids";
@@ -33,6 +34,7 @@ import {
 } from "@/shared/participant-fields";
 import { randomToken } from "@/shared/random-token";
 import { updateRegistrationArgs } from "@/shared/registrations";
+import { casesHandled } from "@/shared/defects";
 
 const REGISTRATION_IMPORT_LIMIT = 50;
 
@@ -40,9 +42,14 @@ const MAX_FIELD_KEYS_IN_ERROR = 10;
 
 type ParticipantAnswersByFieldId = Record<string, ParticipantAnswerInput>;
 
-type AnswerKeysResolution =
-  | { readonly _tag: "ok"; readonly answers: ParticipantAnswersByFieldId }
-  | { readonly _tag: "invalidFieldKeys"; readonly message: string };
+/** Answers named a Participant Field the Event does not have, or answered one field more than once. */
+export class ParticipantFieldKeysInvalid extends Data.TaggedError("ParticipantFieldKeysInvalid")<{
+  readonly operation: "resolveParticipantAnswers";
+  readonly reason: "UnknownOrDuplicateFieldKeys";
+  readonly unknownKeys: readonly string[];
+  readonly duplicateKeys: readonly string[];
+  readonly message: string;
+}> {}
 
 function unknownFieldKeysMessage(
   unknownKeys: readonly string[],
@@ -61,18 +68,23 @@ function unknownFieldKeysMessage(
   return `Unknown Participant Field ${unknown}. Valid keys: ${shown}${more}`;
 }
 
-/** Resolves answer keys by Participant Field key or ID to field IDs without validating answer values, or returns invalidFieldKeys when a field is unknown or answered twice; a null field list passes answers through unchanged. */
+/**
+ * Resolves answer keys by Participant Field key or ID to field IDs without validating answer values; a null field list passes answers through unchanged.
+ *
+ * @returns The answers keyed by field ID, or fails with `ParticipantFieldKeysInvalid` when a key names no field of the Event or two keys answer the same field.
+ */
 export function answersByParticipantFieldId(
   answers: ParticipantAnswersByFieldId,
   fields: readonly ParticipantFieldKeyRef[] | null,
-): AnswerKeysResolution {
-  if (fields === null) return { _tag: "ok", answers };
+): Result.Result<ParticipantAnswersByFieldId, ParticipantFieldKeysInvalid> {
+  if (fields === null) return Result.succeed(answers);
 
   const fieldsByKey = new Map(fields.map((field) => [field.key, field]));
   const fieldsById = new Map(fields.map((field) => [field.id, field]));
   const namesByFieldId = new Map<string, string>();
   const resolved: ParticipantAnswersByFieldId = {};
   const unknownKeys: string[] = [];
+  const duplicateKeys: string[] = [];
   const errors: string[] = [];
 
   for (const [keyOrId, answer] of Object.entries(answers)) {
@@ -86,6 +98,7 @@ export function answersByParticipantFieldId(
     const earlierName = namesByFieldId.get(field.id);
 
     if (earlierName !== undefined) {
+      duplicateKeys.push(keyOrId);
       errors.push(
         `Participant Field "${field.key}" is answered twice, as "${earlierName}" and "${keyOrId}"`,
       );
@@ -98,9 +111,17 @@ export function answersByParticipantFieldId(
 
   if (unknownKeys.length > 0) errors.push(unknownFieldKeysMessage(unknownKeys, fields));
 
-  return errors.length > 0
-    ? { _tag: "invalidFieldKeys", message: errors.join("; ") }
-    : { _tag: "ok", answers: resolved };
+  if (errors.length === 0) return Result.succeed(resolved);
+
+  return Result.fail(
+    new ParticipantFieldKeysInvalid({
+      operation: "resolveParticipantAnswers",
+      reason: "UnknownOrDuplicateFieldKeys",
+      unknownKeys,
+      duplicateKeys,
+      message: errors.join("; "),
+    }),
+  );
 }
 
 const PARTICIPANT_FIELD_OPTION_LABEL_REQUIRED_MESSAGE =
@@ -343,15 +364,15 @@ const importRegistrationsTool = defineMcpTool({
     for (const [index, row] of rows.entries()) {
       const answers = answersByParticipantFieldId(row.answers ?? {}, fields);
 
-      if (answers._tag === "invalidFieldKeys") {
-        return mcpToolError(`Row ${index + 1}: ${answers.message}`);
+      if (Result.isFailure(answers)) {
+        return mcpToolError(`Row ${index + 1}: ${answers.failure.message}`);
       }
 
       importRows.push({
         rowNumber: index + 1,
         attendeeName: row.attendeeName,
         attendeeEmail: row.attendeeEmail,
-        answers: answers.answers,
+        answers: answers.success,
       });
     }
 
@@ -418,13 +439,15 @@ const updateRegistrationTool = defineMcpTool({
             await convex.query(api.mcp.participantFieldKeysForRegistration, { registrationId }),
           );
 
-    if (answersById?._tag === "invalidFieldKeys") return mcpToolError(answersById.message);
+    if (answersById !== undefined && Result.isFailure(answersById)) {
+      return mcpToolError(answersById.failure.message);
+    }
 
     await convex.mutation(api.registrations.update, {
       registrationId: asId<"registrations">(registrationId),
       attendeeName,
       attendeeEmail,
-      answers: answersById?.answers,
+      answers: answersById?.success,
       partialAnswers: true,
       checkedIn,
       sessionCheckIns,
@@ -490,6 +513,8 @@ const resendConfirmationTool = defineMcpTool({
         return mcpToolError(emailSuppressionMessage(result.reason));
       case "missing":
         return mcpToolError("Registration not found");
+      default:
+        return casesHandled(result);
     }
   },
 });

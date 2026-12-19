@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { RichTextNode } from "@/convex/lib/richText";
+import type { RichTextNode } from "@/shared/rich-text";
 
 /** A raw rich-text attribute value before narrowing, including `undefined` when the attribute is absent. */
 export type RichTextAttrValue = NonNullable<RichTextNode["attrs"]>[string] | undefined;

@@ -13,7 +13,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import { commitTransition } from "@/convex/lib/commitTransition";
+import { commitTransition, type CommittedTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isOpenStatus } from "@/shared/event-status";
 import { WAITLIST_NOTIFICATION_ERROR_MAX_CHARS } from "@/shared/limits";
@@ -36,20 +36,21 @@ import { paginator } from "convex-helpers/server/pagination";
 import schema from "@/convex/schema";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { updateWaitlistEntryArgs } from "@/shared/waitlist";
-import { parseOrThrow, userFacingErrorMessage, zInternalMutation } from "@/convex/lib/zodMutations";
+import { firstZodIssueMessage, zInternalMutation } from "@/convex/lib/zodMutations";
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
+import { Match, Result } from "effect";
 import { sendEmail } from "@/convex/lib/resend";
 import { checkVerificationCode, consumeVerificationCode } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
-import { findEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 import { applied, ignored, type TransitionResult } from "@/shared/state-machine";
+import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 
 const EXPORT_PAGE_LIMIT = 500;
 const EXPORT_SELECTED_LIMIT = 500;
@@ -169,6 +170,8 @@ export function transitionWaitlistNotification(
       return moveTo({ kind: "idle" }, event.at);
     case "rejoined":
       return state.kind === "notified" ? moveTo({ kind: "idle" }, event.at) : ignored(state);
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -176,11 +179,17 @@ async function applyWaitlistNotificationEvent(
   ctx: MutationCtx,
   entry: Doc<"waitlistEntries">,
   event: WaitlistNotificationEvent,
-): Promise<WaitlistNotificationTransition> {
-  return await commitTransition(
+): Promise<CommittedTransition<WaitlistNotificationState, WaitlistNotificationFields>> {
+  const committed = await commitTransition(
     transitionWaitlistNotification(deriveWaitlistNotificationState(entry), event),
     async (fields) => await ctx.db.patch("waitlistEntries", entry._id, fields),
   );
+
+  if (Result.isFailure(committed)) {
+    return shouldNeverHappen("Waitlist notification transitions are never refused");
+  }
+
+  return committed.success;
 }
 
 /** Project a Waitlist Entry document into its serialisable client snapshot with derived notification status and nullable timestamps. */
@@ -411,6 +420,8 @@ function entriesSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: WaitlistSor
       return entries.withIndex("by_event_and_email", (q) => q.eq("eventId", eventId));
     case "joined":
       return entries.withIndex("by_event", (q) => q.eq("eventId", eventId));
+    default:
+      return casesHandled(sort);
   }
 }
 
@@ -499,19 +510,26 @@ export const importBatch = bulkMemberMutation({
     const candidates: typeof rows = [];
 
     for (const row of rows) {
-      try {
-        const person = parseOrThrow(personSchema, { name: row.name, email: row.email });
+      const rejectRow = (reason: string) => {
+        failed.push({ rowNumber: row.rowNumber, email: row.email.trim().toLowerCase(), reason });
+      };
 
-        if (seenEmails.has(person.email)) throw new ConvexError("Duplicate email in CSV");
-        seenEmails.add(person.email);
-        candidates.push({ rowNumber: row.rowNumber, ...person });
-      } catch (err) {
-        failed.push({
-          rowNumber: row.rowNumber,
-          email: row.email.trim().toLowerCase(),
-          reason: userFacingErrorMessage(err, "Could not import waitlist entry"),
-        });
+      const parsedPerson = personSchema.safeParse({ name: row.name, email: row.email });
+
+      if (!parsedPerson.success) {
+        rejectRow(firstZodIssueMessage(parsedPerson.error, "Could not import waitlist entry"));
+        continue;
       }
+
+      const person = parsedPerson.data;
+
+      if (seenEmails.has(person.email)) {
+        rejectRow("Duplicate email in CSV");
+        continue;
+      }
+
+      seenEmails.add(person.email);
+      candidates.push({ rowNumber: row.rowNumber, ...person });
     }
 
     const now = Date.now();
@@ -757,28 +775,11 @@ export const queueWaitlistOpenEmail = internalMutation({
 
     if (!entry || entry.email !== args.email) return;
 
-    const suppression = await findEmailSuppression(ctx, args.email);
+    const state = deriveWaitlistNotificationState(entry);
 
-    if (suppression) {
-      await applyWaitlistNotificationEvent(ctx, entry, {
-        type: "send-failed",
-        at: Date.now(),
-        queuedAt: args.notificationQueuedAt,
-        error: emailSuppressionMessage(suppression.reason),
-      });
+    if (!isQueuedWith(state, args.notificationQueuedAt)) return;
 
-      return;
-    }
-
-    const transition = await applyWaitlistNotificationEvent(ctx, entry, {
-      type: "email-handed-off",
-      at: Date.now(),
-      queuedAt: args.notificationQueuedAt,
-    });
-
-    if (transition.outcome !== "applied") return;
-
-    await sendEmail(ctx, {
+    const sent = await sendEmail(ctx, {
       to: args.email,
       toName: args.recipientName,
       replyTo: args.replyTo,
@@ -789,6 +790,45 @@ export const queueWaitlistOpenEmail = internalMutation({
         entryId: entry._id,
         notificationQueuedAt: args.notificationQueuedAt,
       },
+    });
+
+    if (Result.isFailure(sent)) {
+      console.error("Waitlist open email could not be queued", {
+        entryId: entry._id,
+        operation: sent.failure.operation,
+        reason: sent.failure.reason,
+      });
+
+      const errorMessage = Match.valueTags(sent.failure, {
+        EmailConfigError: () => "Email delivery is not configured",
+        ResendProviderRejectedError: () => "Email could not be queued",
+      });
+
+      await applyWaitlistNotificationEvent(ctx, entry, {
+        type: "send-failed",
+        at: Date.now(),
+        queuedAt: args.notificationQueuedAt,
+        error: errorMessage,
+      });
+
+      return;
+    }
+
+    if ("suppressed" in sent.success) {
+      await applyWaitlistNotificationEvent(ctx, entry, {
+        type: "send-failed",
+        at: Date.now(),
+        queuedAt: args.notificationQueuedAt,
+        error: emailSuppressionMessage(sent.success.suppressed),
+      });
+
+      return;
+    }
+
+    await applyWaitlistNotificationEvent(ctx, entry, {
+      type: "email-handed-off",
+      at: Date.now(),
+      queuedAt: args.notificationQueuedAt,
     });
   },
 });

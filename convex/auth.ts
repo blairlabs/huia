@@ -8,6 +8,7 @@ import { betterAuth } from "better-auth/minimal";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { jwt } from "better-auth/plugins/jwt";
 import { v } from "convex/values";
+import { Result } from "effect";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import type { DataModel } from "@/convex/_generated/dataModel";
@@ -38,6 +39,7 @@ import {
   mcpIssuerUrl,
   mcpResourceUrl,
 } from "@/shared/mcp";
+import { shouldNeverHappen } from "@/shared/defects";
 
 /** Better Auth Convex component client configured with Huia's local auth schema. */
 export const authComponent = createClient<DataModel, typeof authSchema>(components.betterAuth, {
@@ -84,7 +86,9 @@ function oidcPlugins(provider: OidcProvider | null) {
         {
           providerId: OIDC_PROVIDER_ID,
           name: provider.name,
-          discoveryUrl: oidcDiscoveryUrl(provider.issuer),
+          discoveryUrl: Result.getOrElse(oidcDiscoveryUrl(provider), (error) =>
+            shouldNeverHappen(error.message),
+          ),
           requireIdTokenVerification: true,
           clientId: provider.clientId,
           clientSecret: provider.clientSecret,
@@ -121,7 +125,7 @@ function mcpPlugins(
       disableSettingJwtHeader: true,
       jwt: { issuer: mcpIssuerUrl(appUrl) },
       jwks: { keyPairConfig: { alg: "RS256", modulusLength: 2048 } },
-      adapter: mcpSigningKeys(jwks),
+      adapter: Result.getOrElse(mcpSigningKeys(jwks), (error) => shouldNeverHappen(error.message)),
     }),
     mcp({
       resource: mcpResourceUrl(appUrl),
@@ -220,7 +224,7 @@ export function requireAuthSecret(
   const weak = !secret || secret.length < MIN_AUTH_SECRET_LENGTH;
 
   if (handlesRequests && weak && !isLocalDeployment()) {
-    throw new Error(
+    shouldNeverHappen(
       `Set ${name} on this Convex deployment to a random value of at least ${MIN_AUTH_SECRET_LENGTH} characters.`,
     );
   }
@@ -295,7 +299,11 @@ function mcpServerOptions(ctx: GenericCtx<DataModel>): McpServerOptions | undefi
   return appUrl ? { appUrl, registration: configuredMcpRegistration() } : undefined;
 }
 
-/** Create a Better Auth instance for the given Convex context, enabling MCP OAuth endpoints when an app URL is available. */
+/**
+ * Create a Better Auth instance for the given Convex context, enabling MCP OAuth endpoints when an app URL is available.
+ *
+ * @throws {Error} A defect naming the environment variable when the OIDC issuer is not a URL or the static `JWKS` does not list signing keys.
+ */
 export function createAuth(ctx: GenericCtx<DataModel>) {
   return betterAuth(createAuthOptions(ctx, mcpServerOptions(ctx)));
 }

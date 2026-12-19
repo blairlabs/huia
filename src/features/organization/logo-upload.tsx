@@ -1,4 +1,5 @@
 import { useMutation } from "convex/react";
+import { Result } from "effect";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { LOGO_MAX_BYTES } from "@/shared/limits";
@@ -6,7 +7,7 @@ import type { CurrentPreview } from "@/components/ui/upload";
 import { ImageThumbnail } from "@/components/image-thumbnail";
 import { AutoSaveImage } from "@/components/settings/auto-save-controls";
 import { SettingsRow } from "@/components/settings/settings-layout";
-import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
+import { uploadFailureCause, uploadFileWithWorkflow, uploadStep } from "@/lib/upload-workflow";
 import { RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
 
 type OrgImageKind = Doc<"orgBrandingUploads">["field"];
@@ -32,27 +33,41 @@ export function LogoUpload({
   const maxBytes = kind === "icon" ? RESIZE_IMAGE_MAX_BYTES : LOGO_MAX_BYTES;
 
   async function uploadBrandingImage(file: File) {
-    const uploadFile = kind === "icon" ? await resizeImage(file) : file;
-    await uploadFileWithWorkflow(uploadFile, {
-      prepare: async () => {
-        const upload = await generateUploadUrl({ field: kind });
+    const uploadFileResult = kind === "icon" ? await resizeImage(file) : Result.succeed(file);
 
-        return { uploadUrl: upload.uploadUrl, context: upload };
+    if (Result.isFailure(uploadFileResult)) {
+      const { failure } = uploadFileResult;
+
+      if (failure.reason === "Canvas" || failure.reason === "Encode") throw failure;
+
+      return { ok: false, message: failure.message } as const;
+    }
+
+    const result = await uploadFileWithWorkflow(uploadFileResult.success, {
+      prepare: async () => {
+        const upload = await uploadStep("prepare", () => generateUploadUrl({ field: kind }));
+
+        return Result.map(upload, (values) => ({ uploadUrl: values.uploadUrl, context: values }));
       },
       commit: async ({ storageId, context }) => {
-        await registerBrandingStorage({
-          uploadId: context.uploadId,
-          field: kind,
-          storageId,
-        });
-        await updateBranding(
-          kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId },
+        const registered = await uploadStep("commit", () =>
+          registerBrandingStorage({ uploadId: context.uploadId, field: kind, storageId }),
+        );
+
+        if (Result.isFailure(registered)) return registered;
+
+        return await uploadStep("commit", () =>
+          updateBranding(
+            kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId },
+          ),
         );
       },
       cleanup: async ({ storageId }) => {
         await cleanupUpload({ storageId });
       },
     });
+
+    if (Result.isFailure(result)) throw uploadFailureCause(result.failure);
   }
 
   function removeBrandingImage() {

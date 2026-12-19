@@ -4,10 +4,19 @@ import { createChallenge, solveChallenge } from "altcha-lib";
 import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { Result } from "effect";
 import { z } from "zod";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { altchaSecretsFor, ALTCHA_CHALLENGE_TTL_MS } from "@/convex/lib/altcha";
+import {
+  limitPublicSubmission,
+  PublicSubmissionRateLimitedError,
+} from "@/convex/lib/publicSubmissions";
+import {
+  issueVerificationCode,
+  VerificationCodeRateLimitedError,
+} from "@/convex/lib/verificationCodes";
 import schema from "@/convex/schema";
 import {
   insertEvent,
@@ -302,6 +311,23 @@ test("a duplicate after a correct code offers Resend my Ticket with the same cod
       ...code,
     }),
   ).resolves.toMatchObject({ kind: "code-rejected" });
+});
+
+test("resendTicketWithCode reports a clear ConvexError when email delivery is unconfigured", async () => {
+  const { t, event } = await setUp();
+  await t.run(async (ctx) => await insertRegistration(ctx, { event, email: "ana@example.com" }));
+  const code = await requestCode(t, event.slug, "ana@example.com");
+
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "");
+
+  await expect(
+    t.action(api.registrations.resendTicketWithCode, {
+      eventSlug: event.slug,
+      email: "ana@example.com",
+      ...code,
+    }),
+  ).rejects.toThrow("Email delivery is not configured");
 });
 
 test("an Event that fills while a code is pending shows Full and the code joins the Waitlist", async () => {
@@ -781,4 +807,115 @@ test("the sweep deletes expired codes and used challenge records", async () => {
   vi.advanceTimersByTime(VERIFICATION_CODE_TTL_MS + 1);
   await t.mutation(internal.verificationCodes.sweepExpired, {});
   expect(await tables()).toEqual({ codes: 0, challenges: 0 });
+});
+
+function rateLimitFailure(
+  result: Result.Result<
+    unknown,
+    PublicSubmissionRateLimitedError | VerificationCodeRateLimitedError
+  >,
+) {
+  return Result.match(result, {
+    onSuccess: () => null,
+    onFailure: (error) => ({
+      isTypedError:
+        error instanceof PublicSubmissionRateLimitedError ||
+        error instanceof VerificationCodeRateLimitedError,
+      operation: error.operation,
+      reason: error.reason,
+      eventId: error.eventId,
+      retryAfterMs: error.retryAfterMs,
+      message: error.message,
+    }),
+  });
+}
+
+test("an exhausted Event submission limit returns PublicSubmissionRateLimitedError", async () => {
+  const { t, event } = await setUp();
+
+  const outcomes = await t.run(async (ctx) => {
+    const results = [];
+
+    for (let index = 0; index < 41; index += 1) {
+      results.push(rateLimitFailure(await limitPublicSubmission(ctx, event._id)));
+    }
+
+    return results;
+  });
+
+  expect(outcomes.slice(0, 40)).toEqual(Array.from({ length: 40 }, () => null));
+  expect(outcomes[40]).toEqual({
+    isTypedError: true,
+    operation: "limitPublicSubmission",
+    reason: "EventSubmissionsExhausted",
+    eventId: event._id,
+    retryAfterMs: expect.any(Number),
+    message: expect.stringMatching(
+      /^The public submission was refused because the Event submission rate limit is exhausted\. Retry after \d+ ms\.$/u,
+    ),
+  });
+  expect(outcomes[40]?.retryAfterMs).toBeGreaterThan(0);
+});
+
+test("a second code within the cooldown returns VerificationCodeRateLimitedError without a code", async () => {
+  const { t, event } = await setUp();
+  const target = { eventId: event._id, email: "ana@example.com", requester: VISITOR };
+
+  const outcome = await t.run(async (ctx) => {
+    const first = await issueVerificationCode(ctx, target);
+    const second = await issueVerificationCode(ctx, target);
+
+    return {
+      firstIssued: Result.isSuccess(first),
+      second: rateLimitFailure(second),
+      codes: (await ctx.db.query("verificationCodes").take(5)).length,
+    };
+  });
+
+  expect(outcome).toEqual({
+    firstIssued: true,
+    second: {
+      isTypedError: true,
+      operation: "issueVerificationCode",
+      reason: "EmailCooldown",
+      eventId: event._id,
+      retryAfterMs: expect.any(Number),
+      message: expect.stringMatching(
+        /^The Verification code was not issued because the EmailCooldown rate limit is exhausted\. Retry after \d+ ms\.$/u,
+      ),
+    },
+    codes: 1,
+  });
+});
+
+test("a refused code request spends no Event or requester tokens", async () => {
+  const { t, event } = await setUp();
+
+  await sendCode(t, event.slug, "ana@example.com");
+
+  for (let attempt = 1; attempt < REQUESTER_BURST; attempt += 1) {
+    await expect(sendCode(t, event.slug, "ana@example.com")).rejects.toThrow(
+      /^Wait \d+ seconds? before requesting another code$/u,
+    );
+  }
+
+  await expect(sendCode(t, event.slug, "ben@example.com")).resolves.toMatchObject({
+    email: "ben@example.com",
+  });
+});
+
+test("a rate limiter failure propagates instead of reading as an exhausted limit", async () => {
+  const t = convexTest(schema, modules);
+
+  const event = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+
+    return await insertEvent(ctx, { orgId: organization._id });
+  });
+
+  await expect(
+    t.run(async (ctx) => {
+      await limitPublicSubmission(ctx, event._id);
+    }),
+  ).rejects.toThrow('Component "rateLimiter" is not registered');
 });

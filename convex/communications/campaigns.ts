@@ -1,5 +1,6 @@
 import { countRegistrations } from "@/shared/seats";
 import { ConvexError, v } from "convex/values";
+import { Match, Result } from "effect";
 import { paginationOptsValidator } from "convex/server";
 import { paginator } from "convex-helpers/server/pagination";
 import { zodToConvex } from "convex-helpers/server/zod4";
@@ -7,7 +8,7 @@ import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, type QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import { emailBrandFor } from "@/convex/lib/emailBrand";
+import { emailBrandFor, emailBrandValidator } from "@/convex/lib/emailBrand";
 import { findEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { getEventWithMembership, requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
@@ -15,7 +16,7 @@ import { assertTablePageSize, paginateToExactEnd } from "@/convex/lib/tablePages
 import schema from "@/convex/schema";
 import { isPublicEventStatus } from "@/shared/event-status";
 import { listActiveParticipantFields } from "@/convex/lib/participantFields";
-import { richTextContentSchema } from "@/convex/lib/richText";
+import { richTextContentSchema } from "@/shared/rich-text";
 import { validationError } from "@/convex/lib/zodMutations";
 import { LIST_LIMIT } from "@/shared/limits";
 import { campaignBodyError, createCampaignArgs } from "@/shared/campaigns";
@@ -25,11 +26,11 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
-import { deliveryStatus } from "@/convex/tables/communications";
+import { deliveryStatus, emailSuppressionReason } from "@/convex/tables/communications";
 import { PROBLEM_DELIVERY_STATUSES } from "@/shared/delivery-status";
 import {
-  applyCampaignEvent,
   countCampaignAudience,
+  requestCampaignChange,
 } from "@/convex/communications/campaignDispatch";
 import { initialCampaignState } from "@/convex/communications/campaignState";
 
@@ -315,6 +316,21 @@ export const createAndSend = zMemberMutation({
   },
 });
 
+const prepareTestSendResultValidator = v.union(
+  v.object({ kind: v.literal("event-not-found") }),
+  v.object({ kind: v.literal("event-not-public") }),
+  v.object({ kind: v.literal("suppressed"), reason: emailSuppressionReason }),
+  v.object({ kind: v.literal("rate-limited") }),
+  v.object({ kind: v.literal("org-missing") }),
+  v.object({
+    kind: v.literal("ready"),
+    eventName: v.string(),
+    contactEmail: v.union(v.string(), v.null()),
+    brand: emailBrandValidator,
+    fields: v.array(v.object({ key: v.string(), label: v.string() })),
+  }),
+);
+
 /** Check the Event's public status and Organisation, address suppression, and per-user rate limits, then record the test send and return branding and Participant Field metadata. */
 export const prepareTestSend = internalMutation({
   args: {
@@ -323,15 +339,16 @@ export const prepareTestSend = internalMutation({
     userId: v.id("users"),
     toAddress: v.string(),
   },
+  returns: prepareTestSendResultValidator,
   handler: async (ctx, { eventId, orgId, userId, toAddress }) => {
     const event = await ctx.db.get("events", eventId);
 
     if (!event || event.orgId !== orgId) {
-      throw new ConvexError("Event not found");
+      return { kind: "event-not-found" as const };
     }
 
     if (!isPublicEventStatus(event.status)) {
-      throw new ConvexError("Publish the event before emailing participants");
+      return { kind: "event-not-public" as const };
     }
 
     const suppression = await findEmailSuppression(ctx, toAddress);
@@ -349,8 +366,12 @@ export const prepareTestSend = internalMutation({
       .take(TEST_SEND_LIMIT);
 
     if (recentSends.length >= TEST_SEND_LIMIT) {
-      throw new ConvexError("You've sent too many test emails. Try again in a few minutes.");
+      return { kind: "rate-limited" as const };
     }
+
+    const org = await ctx.db.get("organizations", orgId);
+
+    if (!org) return { kind: "org-missing" as const };
 
     const expiredSends = await ctx.db
       .query("campaignTestSends")
@@ -359,10 +380,6 @@ export const prepareTestSend = internalMutation({
 
     await Promise.all(expiredSends.map((entry) => ctx.db.delete("campaignTestSends", entry._id)));
     await ctx.db.insert("campaignTestSends", { userId, sentAt: now });
-
-    const org = await ctx.db.get("organizations", orgId);
-
-    if (!org) throw new ConvexError("Organisation not found");
 
     const fields = await listActiveParticipantFields(ctx, eventId);
 
@@ -376,7 +393,11 @@ export const prepareTestSend = internalMutation({
   },
 });
 
-/** Immediately start dispatching a scheduled Campaign and cancel its pending scheduled job. */
+/**
+ * Immediately start dispatching a scheduled Campaign and cancel its pending scheduled job.
+ *
+ * @throws {ConvexError} When the Campaign is missing or no longer scheduled, so no audit entry is recorded.
+ */
 export const sendScheduledNow = memberMutation({
   permission: "campaigns:manage",
   audit: { action: "Requested campaign send", table: "emailCampaigns" },
@@ -387,11 +408,24 @@ export const sendScheduledNow = memberMutation({
     if (!campaign) throw new ConvexError("Email not found");
     await requireEventWithMembership(ctx, campaign.eventId);
 
-    await applyCampaignEvent(ctx, campaign, { type: "send-requested", now: Date.now() });
+    const requested = await requestCampaignChange(ctx, campaign, {
+      type: "send-requested",
+      now: Date.now(),
+    });
+
+    if (Result.isFailure(requested)) {
+      throw Match.valueTags(requested.failure, {
+        TransitionRejectedError: (rejected) => new ConvexError(rejected.reason),
+      });
+    }
   },
 });
 
-/** Cancel a scheduled Campaign and its pending scheduled dispatch job. */
+/**
+ * Cancel a scheduled Campaign and its pending scheduled dispatch job.
+ *
+ * @throws {ConvexError} When the Campaign is missing or no longer scheduled, so no audit entry is recorded.
+ */
 export const cancelScheduled = memberMutation({
   permission: "campaigns:manage",
   audit: { action: "Cancelled campaign", table: "emailCampaigns" },
@@ -402,6 +436,15 @@ export const cancelScheduled = memberMutation({
     if (!campaign) throw new ConvexError("Email not found");
     await requireEventWithMembership(ctx, campaign.eventId);
 
-    await applyCampaignEvent(ctx, campaign, { type: "cancellation-requested", now: Date.now() });
+    const requested = await requestCampaignChange(ctx, campaign, {
+      type: "cancellation-requested",
+      now: Date.now(),
+    });
+
+    if (Result.isFailure(requested)) {
+      throw Match.valueTags(requested.failure, {
+        TransitionRejectedError: (rejected) => new ConvexError(rejected.reason),
+      });
+    }
   },
 });

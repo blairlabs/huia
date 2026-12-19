@@ -1,4 +1,4 @@
-import { ConvexError } from "convex/values";
+import { Data, Result } from "effect";
 import { env } from "@/convex/_generated/server";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 
@@ -16,11 +16,31 @@ export function findAppUrl(): string | undefined {
   return appUrlFrom(env.APP_URL);
 }
 
-/** Returns the configured application base URL without a trailing slash, failing with `ConvexError` when `APP_URL` is missing outside local deployments. */
-export function getAppUrl(): string {
+/** Failure returned when `APP_URL` is unset outside local deployments. */
+export class AppUrlConfigError extends Data.TaggedError("AppUrlConfigError")<{
+  readonly operation: "getAppUrl";
+  readonly reason: "AppUrlMissing";
+  readonly message: string;
+}> {}
+
+/**
+ * Returns the configured application base URL without a trailing slash.
+ *
+ * @returns The base URL, or `AppUrlConfigError` when `APP_URL` is unset outside local deployments.
+ */
+export function getAppUrl(): Result.Result<string, AppUrlConfigError> {
   const appUrl = findAppUrl();
 
-  if (!appUrl) throw new ConvexError("APP_URL is not configured");
+  if (!appUrl) {
+    return Result.fail(
+      new AppUrlConfigError({
+        operation: "getAppUrl",
+        reason: "AppUrlMissing",
+        message:
+          "APP_URL is not configured. Set it on the Convex deployment to the app's public URL.",
+      }),
+    );
+  }
 
-  return appUrl;
+  return Result.succeed(appUrl);
 }

@@ -12,8 +12,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { text } from "node:stream/consumers";
+import { shouldNeverHappen } from "../../../shared/defects.ts";
 import { LOCAL_AUTH_CLIENT_ID } from "../../../shared/local-auth.ts";
-import { isRecord, parseJson, type JsonValue } from "../../lib/json.ts";
+import { Data, Match, Result } from "effect";
+import { parseJson, type JsonValue } from "../../../shared/json.ts";
+import { errnoCode } from "../../lib/errno.ts";
+import { isRecord } from "../../lib/json.ts";
 
 const TOKEN_TTL_SECONDS = 60 * 60;
 const CODE_TTL_MS = 2 * 60 * 1000;
@@ -70,24 +74,87 @@ if (!issuer.endsWith("/")) {
 
 const origin = `http://127.0.0.1:${port}`;
 
-function loadPrivateKey(): KeyObject {
+class LocalAuthStartupError extends Data.TaggedError("LocalAuthStartupError")<{
+  readonly operation: "loadPrivateKey" | "loadSeed";
+  readonly reason: "ReadFailed" | "InvalidKey" | "WriteFailed" | "InvalidJson" | "InvalidShape";
+  readonly path: string;
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+class LocalAuthRequestError extends Data.TaggedError("LocalAuthRequestError")<{
+  readonly operation: "requestUrl" | "decodeAvatarSubject";
+  readonly reason: "InvalidUrl" | "InvalidEncoding";
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+function attempt<A>(
+  failure: Pick<LocalAuthStartupError, "operation" | "path"> & {
+    reason: "ReadFailed" | "InvalidKey" | "WriteFailed";
+  },
+  fn: () => A,
+): Result.Result<A, LocalAuthStartupError> {
+  try {
+    return Result.succeed(fn());
+  } catch (cause) {
+    const code = errnoCode(cause) ?? "unknown error";
+
+    const message = Match.value(failure.reason).pipe(
+      Match.when(
+        "InvalidKey",
+        () => "is not a valid PKCS#8 private key. Delete it to generate one",
+      ),
+      Match.when(
+        "WriteFailed",
+        () => `could not be written (${code}). Fix its path or permissions`,
+      ),
+      Match.when("ReadFailed", () => `could not be read (${code}). Fix its path or permissions`),
+      Match.exhaustive,
+    );
+
+    return Result.fail(
+      new LocalAuthStartupError({ ...failure, message: `${failure.path} ${message}.`, cause }),
+    );
+  }
+}
+
+function loadPrivateKey(): Result.Result<KeyObject, LocalAuthStartupError> {
+  const target = { operation: "loadPrivateKey", path: keyPath } as const;
+
   if (existsSync(keyPath)) {
-    return createPrivateKey(readFileSync(keyPath, "utf8"));
+    const pem = attempt({ ...target, reason: "ReadFailed" }, () => readFileSync(keyPath, "utf8"));
+
+    if (Result.isFailure(pem)) return Result.fail(pem.failure);
+
+    return attempt({ ...target, reason: "InvalidKey" }, () => createPrivateKey(pem.success));
   }
 
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const pem = privateKey.export({ type: "pkcs8", format: "pem" });
-  mkdirSync(path.dirname(keyPath), { recursive: true });
-  writeFileSync(keyPath, pem, { mode: 0o600 });
 
-  return privateKey;
+  const written = attempt({ ...target, reason: "WriteFailed" }, () => {
+    mkdirSync(path.dirname(keyPath), { recursive: true });
+    writeFileSync(keyPath, pem, { mode: 0o600 });
+  });
+
+  return Result.isFailure(written) ? Result.fail(written.failure) : Result.succeed(privateKey);
 }
 
-const privateKey = loadPrivateKey();
+function exitOnStartupError(error: LocalAuthStartupError): never {
+  console.error(error.message);
+  process.exit(1);
+}
+
+const privateKey = Result.match(loadPrivateKey(), {
+  onFailure: exitOnStartupError,
+  onSuccess: (key) => key,
+});
+
 const publicJwk = createPublicKey(privateKey).export({ format: "jwk" });
 const { kty, n, e } = publicJwk;
 
-if (!kty || !n || !e) throw new Error("Generated RSA public key is missing JWK parameters");
+if (!kty || !n || !e) shouldNeverHappen("Generated RSA public key is missing JWK parameters");
 
 const keyId = createHash("sha256")
   .update(JSON.stringify(publicJwk))
@@ -106,13 +173,38 @@ function isAccount(value: unknown): value is Account {
   );
 }
 
-const parsedSeed = parseJson(readFileSync(seedPath, "utf8"));
+function loadSeed(): Result.Result<Seed, LocalAuthStartupError> {
+  const target = { operation: "loadSeed", path: seedPath } as const;
+  const raw = attempt({ ...target, reason: "ReadFailed" }, () => readFileSync(seedPath, "utf8"));
 
-if (!isRecord(parsedSeed) || !Array.isArray(parsedSeed.accounts)) {
-  throw new Error("Local auth seed is missing its accounts");
+  if (Result.isFailure(raw)) return Result.fail(raw.failure);
+  const parsed = parseJson(raw.success);
+
+  if (Result.isFailure(parsed)) {
+    return Result.fail(
+      new LocalAuthStartupError({
+        ...target,
+        reason: "InvalidJson",
+        message: `The local auth seed ${seedPath} is not valid JSON. Rerun pnpm dev to regenerate it.`,
+        cause: parsed.failure,
+      }),
+    );
+  }
+
+  if (!isRecord(parsed.success) || !Array.isArray(parsed.success.accounts)) {
+    return Result.fail(
+      new LocalAuthStartupError({
+        ...target,
+        reason: "InvalidShape",
+        message: `The local auth seed ${seedPath} is missing its accounts. Rerun pnpm dev to regenerate it.`,
+      }),
+    );
+  }
+
+  return Result.succeed({ accounts: parsed.success.accounts.filter(isAccount) });
 }
 
-const seed: Seed = { accounts: parsedSeed.accounts.filter(isAccount) };
+const seed = Result.match(loadSeed(), { onFailure: exitOnStartupError, onSuccess: (s) => s });
 const accounts = new Map(seed.accounts.map((account) => [account.subject, account]));
 const codes = new Map<string, AuthorizationCode>();
 const refreshTokens = new Map<string, string>();
@@ -255,15 +347,44 @@ async function readBody(req: IncomingMessage): Promise<URLSearchParams> {
 }
 
 function isAllowedRedirect(uri: string): boolean {
-  try {
-    const url = new URL(uri);
+  if (!URL.canParse(uri)) return false;
+  const url = new URL(uri);
 
-    return (
-      (url.hostname === "localhost" || url.hostname === "127.0.0.1") &&
-      (url.protocol === "http:" || url.protocol === "https:")
+  return (
+    (url.hostname === "localhost" || url.hostname === "127.0.0.1") &&
+    (url.protocol === "http:" || url.protocol === "https:")
+  );
+}
+
+function requestUrl(req: IncomingMessage): Result.Result<URL, LocalAuthRequestError> {
+  const target = req.url ?? "/";
+
+  if (URL.canParse(target, origin)) return Result.succeed(new URL(target, origin));
+
+  return Result.fail(
+    new LocalAuthRequestError({
+      operation: "requestUrl",
+      reason: "InvalidUrl",
+      message: "The request URL is invalid. Send a path such as /authorize.",
+    }),
+  );
+}
+
+function decodeAvatarSubject(segment: string): Result.Result<string, LocalAuthRequestError> {
+  try {
+    return Result.succeed(decodeURIComponent(segment));
+  } catch (cause) {
+    if (!(cause instanceof URIError)) throw cause;
+
+    return Result.fail(
+      new LocalAuthRequestError({
+        operation: "decodeAvatarSubject",
+        reason: "InvalidEncoding",
+        message:
+          "The avatar path is not valid percent-encoding. Percent-encode the account subject and retry.",
+        cause,
+      }),
     );
-  } catch {
-    return false;
   }
 }
 
@@ -298,9 +419,8 @@ function pickerForm(params: URLSearchParams): string {
   );
 }
 
-async function handleAuthorize(req: IncomingMessage, res: ServerResponse) {
+async function handleAuthorize(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (req.method === "GET") {
-    const url = new URL(req.url ?? "/", origin);
     const params = url.searchParams;
 
     if (params.get("client_id") !== LOCAL_AUTH_CLIENT_ID) {
@@ -436,7 +556,13 @@ const server = createServer((req, res) => {
         return res.end();
       }
 
-      const url = new URL(req.url ?? "/", origin);
+      const parsedUrl = requestUrl(req);
+
+      if (Result.isFailure(parsedUrl)) {
+        return sendError(res, 400, "invalid_request", parsedUrl.failure.message);
+      }
+
+      const url = parsedUrl.success;
 
       if (url.pathname === "/health") return sendJson(res, 200, { ok: true });
 
@@ -469,14 +595,20 @@ const server = createServer((req, res) => {
         });
       }
 
-      if (url.pathname === "/authorize") return await handleAuthorize(req, res);
+      if (url.pathname === "/authorize") return await handleAuthorize(req, res, url);
 
       if (url.pathname === "/token") return await handleToken(req, res);
 
       const avatarMatch = /^\/avatars\/([^/]+)$/.exec(url.pathname);
 
       if (avatarMatch) {
-        const account = accounts.get(decodeURIComponent(avatarMatch[1]));
+        const subject = decodeAvatarSubject(avatarMatch[1]);
+
+        if (Result.isFailure(subject)) {
+          return sendError(res, 400, "invalid_request", subject.failure.message);
+        }
+
+        const account = accounts.get(subject.success);
 
         if (!account) return sendJson(res, 404, { error: "not_found" });
         res.writeHead(200, {

@@ -1,5 +1,6 @@
 import { HOUR, RateLimiter } from "@convex-dev/rate-limiter";
 import { ConvexError, v } from "convex/values";
+import { Result } from "effect";
 import { components } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
@@ -12,6 +13,7 @@ import {
 } from "@/convex/lib/functions";
 import {
   ICON_MAX_BYTES,
+  imageStorageRejectionMessage,
   validateImageStorageMetadata,
   validateImageStorageSignature,
 } from "@/convex/lib/images";
@@ -120,7 +122,11 @@ export const generateAvatarUploadUrl = userMutation({
   },
 });
 
-/** Validate uploaded avatar image metadata against size and format limits and attach `storageId` as the pending upload for `uploadId`. */
+/**
+ * Validate uploaded avatar image metadata against size and format limits and attach `storageId` as the pending upload for `uploadId`.
+ *
+ * @throws {ConvexError} When the upload is not this user's, or the file is missing, too large, or not an allowed image type.
+ */
 export const registerAvatarStorage = userMutation({
   audit: false,
   args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
@@ -136,7 +142,11 @@ export const registerAvatarStorage = userMutation({
       throw new ConvexError("Avatar upload is not valid for this user");
     }
 
-    await validateImageStorageMetadata(ctx, storageId, ICON_MAX_BYTES);
+    const validated = await validateImageStorageMetadata(ctx, storageId, ICON_MAX_BYTES);
+
+    if (Result.isFailure(validated)) {
+      throw new ConvexError(imageStorageRejectionMessage(validated.failure));
+    }
 
     if (upload.pendingStorageId && upload.pendingStorageId !== storageId) {
       await deleteAvatarStorageIfUnused(ctx, upload.pendingStorageId, ownPendingUpload(uploadId));
@@ -151,7 +161,11 @@ export const registerAvatarStorage = userMutation({
   },
 });
 
-/** Verify image file signature, commit a staged avatar upload to the current user's profile, delete the staging row, and remove any unreferenced prior avatar file. */
+/**
+ * Verify image file signature, commit a staged avatar upload to the current user's profile, delete the staging row, and remove any unreferenced prior avatar file.
+ *
+ * @throws {ConvexError} When the upload is not this user's, or the file is missing or its bytes are not an allowed image, so no audit entry is recorded.
+ */
 export const setAvatar = userMutation({
   audit: { action: "Set profile picture", table: "users" },
   args: { uploadId: v.id("userAvatarUploads"), storageId: v.id("_storage") },
@@ -167,7 +181,12 @@ export const setAvatar = userMutation({
       throw new ConvexError("Avatar upload is not valid for this user");
     }
 
-    await validateImageStorageSignature(ctx, storageId);
+    const signature = await validateImageStorageSignature(ctx, storageId);
+
+    if (Result.isFailure(signature)) {
+      throw new ConvexError(imageStorageRejectionMessage(signature.failure));
+    }
+
     const url = await ctx.storage.getUrl(storageId);
 
     if (!url) throw new ConvexError("Uploaded file not found");

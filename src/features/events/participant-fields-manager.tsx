@@ -39,6 +39,7 @@ import {
 import { EmptyState } from "@/components/empty-state";
 import { ParticipantFieldOptionsField } from "@/features/events/participant-field-options";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
+import { parseValidated } from "@/lib/schema-validator";
 
 const fieldTypeLabels: Record<ParticipantFieldType, string> = {
   text: "Short text",
@@ -340,7 +341,9 @@ function FieldFormDialog({
       defaultValues={defaultValues()}
       getDefaultValues={defaultValues}
       validators={{ onSubmit: participantFieldFormSchema }}
-      onSubmit={async ({ value }) => await onSubmit(participantFieldFormSchema.parse(value))}
+      onSubmit={async ({ value }) =>
+        await onSubmit(parseValidated(participantFieldFormSchema, value))
+      }
     >
       <ParticipantFieldFormFields {...fieldFormProps} />
     </FormDialog>

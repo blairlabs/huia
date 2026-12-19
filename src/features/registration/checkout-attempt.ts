@@ -42,6 +42,7 @@ function applyEffect(effect: CheckoutAttemptEffect): void {
 
     if (effect.type === "store") storage?.setItem(storageKey(effect.event), effect.key);
     else storage?.removeItem(storageKey(effect.event));
+    // oxlint-disable-next-line eslint/no-empty -- sessionStorage writes can throw when blocked or full, and the in-memory attempt state stays authoritative
   } catch {}
 }
 

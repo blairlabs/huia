@@ -6,11 +6,16 @@ import type {
   StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
 import type { PaginationOptions } from "convex/server";
+import { Match } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { McpIdTable } from "@/convex/mcp";
-import type { McpCallerContext, McpConvexCaller } from "@/features/mcp/mcp-convex-client";
-import { convexErrorMessage } from "@/shared/convex-error";
+import {
+  isMcpConvexFailure,
+  type McpCallerContext,
+  type McpConvexCaller,
+  type McpConvexFailure,
+} from "@/features/mcp/mcp-convex-client";
 import { mcpScopeGrants, type McpScope } from "@/shared/mcp";
 import { hasPermission, type Permission } from "@/shared/permissions";
 import { base64url } from "@/shared/random-token";
@@ -311,13 +316,67 @@ async function missingMcpIdMessage(
     const missing = await convex.query(api.mcp.findMissingId, { ids: lookups });
 
     return missing ? `${MCP_ID_ENTITIES[missing.table]} not found (${missing.arg})` : null;
-  } catch {
+  } catch (cause) {
+    if (!isMcpConvexFailure(cause)) throw cause;
+
+    console.error("MCP missing-id lookup failed", mcpConvexFailureLog(cause));
+
     return null;
   }
 }
 
+function mcpConvexFailureLog(failure: McpConvexFailure) {
+  return {
+    errorTag: failure._tag,
+    operation: failure.operation,
+    functionName: failure.functionName,
+    reason: failure.reason,
+    cause: failure.cause,
+  };
+}
+
+type McpToolFailureContext = {
+  readonly toolName: string;
+  readonly fallbackError: string;
+  readonly ids: Readonly<Partial<Record<string, McpIdTable>>>;
+  readonly args: unknown;
+  readonly convex: McpConvexCaller;
+};
+
+async function mcpToolFailureMessage(tool: McpToolFailureContext, cause: unknown): Promise<string> {
+  if (!isMcpConvexFailure(cause)) {
+    console.error("MCP tool failed unexpectedly", { tool: tool.toolName, cause });
+
+    return tool.fallbackError;
+  }
+
+  return await Match.valueTags(cause, {
+    McpConvexRejected: (rejected) => rejected.message,
+    McpConvexCallFailed: async (failed) => {
+      const idArgs = mcpIdArgValuesSchema.safeParse(tool.args);
+
+      const missingId = await missingMcpIdMessage(
+        tool.ids,
+        idArgs.success ? idArgs.data : {},
+        tool.convex,
+      );
+
+      if (missingId !== null) return missingId;
+
+      console.error("MCP tool Convex call failed", {
+        tool: tool.toolName,
+        ...mcpConvexFailureLog(failed),
+      });
+
+      return tool.fallbackError;
+    },
+  });
+}
+
 /**
- * Define an MCP tool whose registration strips JSON-schema noise and whose handler failures become tool errors using the Convex error, missing-id lookup or configured fallback message.
+ * Define an MCP tool whose registration strips JSON-schema noise and whose handler failures become `isError` tool results.
+ *
+ * A Convex rejection shows its message; a failed Convex call names a missing id argument or logs and shows the configured fallback; any other thrown error is a defect, logged and answered with the fallback so its message never reaches the client.
  */
 export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWithJSON>(config: {
   readonly name: string;
@@ -360,13 +419,16 @@ export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWith
             return await config.handler(args, ctx);
           } catch (cause) {
             return mcpToolError(
-              convexErrorMessage(cause) ??
-                (await missingMcpIdMessage(
-                  config.ids ?? {},
-                  mcpIdArgValuesSchema.catch({}).parse(args),
-                  ctx.convex,
-                )) ??
-                config.fallbackError,
+              await mcpToolFailureMessage(
+                {
+                  toolName: config.name,
+                  fallbackError: config.fallbackError,
+                  ids: config.ids ?? {},
+                  args,
+                  convex: ctx.convex,
+                },
+                cause,
+              ),
             );
           }
         },

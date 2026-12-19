@@ -1,7 +1,10 @@
 /// <reference types="node" />
+import { Match, Result } from "effect";
 import { createTunnel } from "../cloudflare.ts";
 import { removeService, writeServiceFiles } from "../docker.ts";
+import type { DeployCliError, PromptInputEndedError } from "../errors.ts";
 import { ask, askRequired, askSecret } from "../prompt.ts";
+import { retryWhileUnreachable } from "../retry.ts";
 import { readSetting, updateServiceEnv, updateSettings, type SiteMode } from "../settings.ts";
 
 const HOSTNAME =
@@ -9,20 +12,24 @@ const HOSTNAME =
 
 const CLOUDFLARE_TOKEN_URL = "https://dash.cloudflare.com/profile/api-tokens";
 
-async function askHostname(): Promise<string> {
+async function askHostname(): Promise<Result.Result<string, PromptInputEndedError>> {
   for (;;) {
-    const answer = (await askRequired("Hostname for Huia, for example events.example.org"))
+    const entered = await askRequired("Hostname for Huia, for example events.example.org");
+
+    if (Result.isFailure(entered)) return entered;
+
+    const answer = entered.success
       .toLowerCase()
       .replace(/^https?:\/\//, "")
       .replace(/\/.*$/, "");
 
-    if (HOSTNAME.test(answer)) return answer;
+    if (HOSTNAME.test(answer)) return Result.succeed(answer);
 
     console.log(`${answer} is not a hostname. Enter just the name, without a path.`);
   }
 }
 
-async function askSiteMode(): Promise<SiteMode> {
+async function askSiteMode(): Promise<Result.Result<SiteMode, PromptInputEndedError>> {
   console.log(`
 How will people reach this server?
 
@@ -32,10 +39,12 @@ How will people reach this server?
      on a zone in your Cloudflare account.
 `);
 
-  return (await ask("Choose 1 or 2", "1")) === "2" ? "cloudflared" : "caddy";
+  return Result.map(await ask("Choose 1 or 2", "1"), (choice) =>
+    choice === "2" ? "cloudflared" : "caddy",
+  );
 }
 
-async function setUpTunnel(hostname: string): Promise<void> {
+async function setUpTunnel(hostname: string): Promise<Result.Result<void, DeployCliError>> {
   console.log(`
 Create a Cloudflare API token at ${CLOUDFLARE_TOKEN_URL}
 Use "Create Custom Token" with these permissions:
@@ -50,43 +59,90 @@ Huia uses the token once to create the tunnel and its DNS record, and does not s
   for (;;) {
     const apiToken = await askSecret("Cloudflare API token");
 
-    try {
-      const tunnelToken = await createTunnel(apiToken, hostname);
-      updateServiceEnv("cloudflared", { TUNNEL_TOKEN: tunnelToken });
-      writeServiceFiles("cloudflared");
-      console.log(`Created a tunnel for ${hostname}.`);
+    if (Result.isFailure(apiToken)) return Result.fail(apiToken.failure);
 
-      return;
-    } catch (cause) {
-      console.log(cause instanceof Error ? cause.message : String(cause));
+    const tunnel = await retryWhileUnreachable(() => createTunnel(apiToken.success, hostname));
+
+    if (Result.isFailure(tunnel)) {
+      const reprompt = Match.value(tunnel.failure).pipe(
+        Match.tag("CloudflareError", (error) => error.reason !== "UnexpectedResponse"),
+        Match.orElse(() => false),
+      );
+
+      if (!reprompt) return Result.fail(tunnel.failure);
+
+      console.log(tunnel.failure.message);
+      continue;
     }
+
+    const saved = updateServiceEnv("cloudflared", { TUNNEL_TOKEN: tunnel.success });
+
+    if (Result.isFailure(saved)) return saved;
+
+    const written = writeServiceFiles("cloudflared");
+
+    if (Result.isFailure(written)) return written;
+
+    console.log(`Created a tunnel for ${hostname}.`);
+
+    return Result.void;
   }
 }
 
-/** Prompts for the site exposure mode and hostname, writes the active proxy service files, and saves `HUIA_SITE` and `HUIA_APP_URL`. */
-export async function siteStep(): Promise<void> {
-  const mode = await askSiteMode();
-  const hostname = await askHostname();
+/**
+ * Prompts for the site exposure mode and hostname, writes the active proxy service files, and saves `HUIA_SITE` and `HUIA_APP_URL`.
+ *
+ * @returns Nothing on success, or a `DeployCliError` when input ends, a command fails, or a setting or file the step needs is missing or cannot be read or written.
+ */
+export async function siteStep(): Promise<Result.Result<void, DeployCliError>> {
+  const modeAnswer = await askSiteMode();
+
+  if (Result.isFailure(modeAnswer)) return Result.fail(modeAnswer.failure);
+
+  const hostnameAnswer = await askHostname();
+
+  if (Result.isFailure(hostnameAnswer)) return Result.fail(hostnameAnswer.failure);
+
+  const mode = modeAnswer.success;
+  const hostname = hostnameAnswer.success;
   const appUrl = `https://${hostname}`;
-  const previousUrl = readSetting("HUIA_APP_URL");
-  const previousMode = readSetting("HUIA_SITE");
+
+  const previous = Result.all({
+    url: readSetting("HUIA_APP_URL"),
+    mode: readSetting("HUIA_SITE"),
+  });
+
+  if (Result.isFailure(previous)) return Result.fail(previous.failure);
 
   if (mode === "cloudflared") {
-    await setUpTunnel(hostname);
-    await removeService("caddy");
+    const tunnel = await setUpTunnel(hostname);
+
+    if (Result.isFailure(tunnel)) return tunnel;
   } else {
-    updateServiceEnv("caddy", { HUIA_DOMAIN: hostname });
-    writeServiceFiles("caddy");
-    await removeService("cloudflared");
+    const caddySaved = updateServiceEnv("caddy", { HUIA_DOMAIN: hostname });
+
+    if (Result.isFailure(caddySaved)) return caddySaved;
+
+    const written = writeServiceFiles("caddy");
+
+    if (Result.isFailure(written)) return written;
   }
 
-  updateSettings({ HUIA_SITE: mode, HUIA_APP_URL: appUrl });
+  const removed = await removeService(mode === "cloudflared" ? "caddy" : "cloudflared");
 
-  if (previousUrl && previousUrl !== appUrl) {
+  if (Result.isFailure(removed)) return removed;
+
+  const settingsSaved = updateSettings({ HUIA_SITE: mode, HUIA_APP_URL: appUrl });
+
+  if (Result.isFailure(settingsSaved)) return settingsSaved;
+
+  if (previous.success.url && previous.success.url !== appUrl) {
     console.log(
-      `The address changed from ${previousUrl}. Run sudo huia setup backend, then sudo huia setup start.`,
+      `The address changed from ${previous.success.url}. Run sudo huia setup backend, then sudo huia setup start.`,
     );
-  } else if (previousMode && previousMode !== mode) {
+  } else if (previous.success.mode && previous.success.mode !== mode) {
     console.log("The site is offline until you run: sudo huia setup start");
   }
+
+  return Result.void;
 }

@@ -1,9 +1,12 @@
 /// <reference types="node" />
-import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
+import { Result } from "effect";
+import type { CommandError, FileAccessError } from "./errors.ts";
+import { copyTextFile, createDirectory, removeDirectory } from "./files.ts";
 import { HUIA_ROOT, IMAGE, SERVICES, TEMPLATE_DIR, serviceDir, type Service } from "./paths.ts";
 import { imageOf, type Release } from "./release.ts";
-import { run, runOrThrow } from "./run.ts";
+import { run, runChecked, type RunResult } from "./run.ts";
 
 const TEMPLATE_FILES: Record<Service, readonly string[]> = {
   huia: ["compose.yaml"],
@@ -11,14 +14,24 @@ const TEMPLATE_FILES: Record<Service, readonly string[]> = {
   cloudflared: ["compose.yaml"],
 };
 
-/** Creates `serviceDir(service)` (mode `0o700`) and copies its templates from `TEMPLATE_DIR`. */
-export function writeServiceFiles(service: Service): void {
+/**
+ * Creates `serviceDir(service)` (mode `0o700`) and copies its templates from `TEMPLATE_DIR`.
+ *
+ * @returns Nothing on success, or `FileAccessError` when the directory cannot be created or a template cannot be copied.
+ */
+export function writeServiceFiles(service: Service): Result.Result<void, FileAccessError> {
   const dir = serviceDir(service);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const created = createDirectory(dir, 0o700);
+
+  if (Result.isFailure(created)) return created;
 
   for (const file of TEMPLATE_FILES[service]) {
-    copyFileSync(path.join(TEMPLATE_DIR, service, file), path.join(dir, file));
+    const copied = copyTextFile(path.join(TEMPLATE_DIR, service, file), path.join(dir, file));
+
+    if (Result.isFailure(copied)) return copied;
   }
+
+  return Result.void;
 }
 
 /** Lists `SERVICES` whose `compose.yaml` exists under `HUIA_ROOT`, in canonical order. */
@@ -26,20 +39,31 @@ export function installedServices(): Service[] {
   return SERVICES.filter((service) => existsSync(path.join(serviceDir(service), "compose.yaml")));
 }
 
-/** Tears down a service's containers and removes its directory, no-oping if not installed. */
-export async function removeService(service: Service): Promise<void> {
+/**
+ * Tears down a service's containers and removes its directory, no-oping if not installed.
+ *
+ * @returns Nothing on success, `CommandError` when `docker compose down` cannot run or fails, or `FileAccessError` when the directory cannot be removed.
+ */
+export async function removeService(
+  service: Service,
+): Promise<Result.Result<void, CommandError | FileAccessError>> {
   const dir = serviceDir(service);
 
-  if (!existsSync(path.join(dir, "compose.yaml"))) return;
+  if (!existsSync(path.join(dir, "compose.yaml"))) return Result.void;
 
-  await runOrThrow("docker", [...composeArgs(service), "down", "--remove-orphans"]);
-  rmSync(dir, { recursive: true, force: true });
+  const down = await runChecked("docker", [...composeArgs(service), "down", "--remove-orphans"]);
+
+  if (Result.isFailure(down)) return Result.fail(down.failure);
+
+  return removeDirectory(dir);
 }
 
-async function ensureProxyNetwork(): Promise<void> {
+async function ensureProxyNetwork(): Promise<Result.Result<RunResult, CommandError>> {
   const inspect = await run("docker", ["network", "inspect", "proxy"], { capture: true });
 
-  if (inspect.code !== 0) await runOrThrow("docker", ["network", "create", "proxy"]);
+  if (Result.isFailure(inspect) || inspect.success.code === 0) return inspect;
+
+  return await runChecked("docker", ["network", "create", "proxy"]);
 }
 
 function composeArgs(service: Service): string[] {
@@ -48,10 +72,17 @@ function composeArgs(service: Service): string[] {
   return ["compose", "--project-directory", dir, "-f", path.join(dir, "compose.yaml")];
 }
 
-/** Ensures the `proxy` network, starts `service` detached (300s wait), and reloads Caddy for `caddy`. */
-export async function composeUp(service: Service): Promise<void> {
-  await ensureProxyNetwork();
-  await runOrThrow("docker", [
+/**
+ * Ensures the `proxy` network, starts `service` detached (300s wait), and reloads Caddy for `caddy`.
+ *
+ * @returns The compose output, or `CommandError` when the network, `docker compose up` or the Caddy reload cannot run or fails.
+ */
+export async function composeUp(service: Service): Promise<Result.Result<RunResult, CommandError>> {
+  const network = await ensureProxyNetwork();
+
+  if (Result.isFailure(network)) return network;
+
+  const up = await runChecked("docker", [
     ...composeArgs(service),
     "up",
     "--detach",
@@ -61,11 +92,13 @@ export async function composeUp(service: Service): Promise<void> {
     "300",
   ]);
 
-  if (service === "caddy") await reloadCaddy();
+  if (Result.isFailure(up) || service !== "caddy") return up;
+
+  return await reloadCaddy();
 }
 
-async function reloadCaddy(): Promise<void> {
-  await runOrThrow("docker", [
+async function reloadCaddy(): Promise<Result.Result<RunResult, CommandError>> {
+  return await runChecked("docker", [
     ...composeArgs("caddy"),
     "exec",
     "-T",
@@ -79,20 +112,31 @@ async function reloadCaddy(): Promise<void> {
   ]);
 }
 
-/** Runs `docker compose logs` for `service` with any additional `extra` flags. */
-export async function composeLogs(service: Service, extra: readonly string[]): Promise<void> {
-  await run("docker", [...composeArgs(service), "logs", ...extra]);
+/**
+ * Runs `docker compose logs` for `service` with any additional `extra` flags.
+ *
+ * @returns The log run, or `CommandError` when `docker` cannot start or `docker compose logs` exits non-zero.
+ */
+export async function composeLogs(
+  service: Service,
+  extra: readonly string[],
+): Promise<Result.Result<RunResult, CommandError>> {
+  return await runChecked("docker", [...composeArgs(service), "logs", ...extra]);
 }
 
-/** Runs the `huia` CLI inside an ephemeral container of `release` with `HUIA_ROOT` mounted. */
+/**
+ * Runs the `huia` CLI inside an ephemeral container of `release` with `HUIA_ROOT` mounted.
+ *
+ * @returns The container run, or `CommandError` when `docker run` cannot start or exits non-zero.
+ */
 export async function runInImage(
   release: Release,
   args: readonly string[],
   env: Partial<Record<string, string>>,
-): Promise<void> {
+): Promise<Result.Result<RunResult, CommandError>> {
   const envArgs = Object.keys(env).flatMap((name) => ["--env", name]);
 
-  await runOrThrow(
+  return await runChecked(
     "docker",
     [
       "run",

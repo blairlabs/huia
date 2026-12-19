@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { createHmac } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { Result } from "effect";
 import { readLocalConvexSiteUrl } from "../../lib/convex.ts";
 import { STRIPE_API_VERSION, STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET } from "./config.ts";
 import { nowSeconds, randomId, type Params } from "./http.ts";
@@ -16,7 +17,15 @@ function sign(payload: string, secret: string): string {
 }
 
 async function deliver(path: string, type: string, payload: string, secret: string) {
-  const siteUrl = readLocalConvexSiteUrl();
+  const site = readLocalConvexSiteUrl();
+
+  if (Result.isFailure(site)) {
+    console.error(`webhook ${type} not delivered: ${site.failure.message}`);
+
+    return;
+  }
+
+  const siteUrl = site.success;
 
   if (!siteUrl) {
     console.error(`webhook ${type} not delivered: no local Convex backend found`);

@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link, notFound } from "@tanstack/react-router";
 import { useAction } from "convex/react";
+import { Result } from "effect";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { EllipsisIcon, MailIcon, ReceiptIcon } from "lucide-react";
-import { ConvexError } from "convex/values";
 import { openUrlInClickTab } from "@/lib/open-click-tab";
-import { toastError, toastPromise } from "@/lib/toast";
+import { showOpenClickTabFailure } from "@/lib/open-click-tab-feedback";
+import { reportUnexpectedError } from "@/lib/error-tracking";
+import { toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
+import { toastManager } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardPanel } from "@/components/ui/card";
 import {
@@ -32,7 +35,6 @@ import { TicketSkeleton } from "@/components/public/public-page-skeletons";
 import { formatDateTime, formatEventDates } from "@/lib/format";
 import { AddToCalendarMenu } from "@/components/add-to-calendar-menu";
 import { ticketCalendarUid } from "@/shared/event-ics";
-import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   CHECK_IN_SCAN_MS,
   finishCheckInScan,
@@ -46,12 +48,21 @@ import {
   type RollingQrState,
   type RollingQrTransition,
 } from "@/features/tickets/rolling-qr";
+import { loadRollingQrTransition } from "@/features/tickets/rolling-qr-loader";
+import { confirmationResendNotice } from "@/features/tickets/confirmation-resend";
 
 type TicketData = NonNullable<FunctionReturnType<typeof api.tickets.getByAccessToken>>;
 
 const QR_SIZE = 208;
 
-const MISSING_TICKET_MESSAGE = "We could not find the details for this ticket.";
+function RollingQrPlaceholder({ retrying }: { retrying: boolean }) {
+  return (
+    <Stack gap={2} className="items-center">
+      <Skeleton className="size-[208px] rounded-xl" />
+      {retrying ? <Text variant="muted">Could not refresh QR code. Retrying...</Text> : null}
+    </Stack>
+  );
+}
 
 function RollingTicketQr({ accessToken }: { accessToken: string }) {
   const issueRollingQrPayload = useAction(api.tickets.issueRollingQrPayload);
@@ -62,16 +73,15 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     async function loadTransition(): Promise<RollingQrTransition> {
-      try {
-        const issued = await issueRollingQrPayload({ accessToken });
+      const loaded = await loadRollingQrTransition(() => issueRollingQrPayload({ accessToken }));
 
-        return transitionRollingQr({
-          type: "payload-received",
-          ...issued,
-        });
-      } catch {
+      if (Result.isFailure(loaded)) {
+        reportUnexpectedError(loaded.failure.cause);
+
         return transitionRollingQr({ type: "refresh-failed" });
       }
+
+      return loaded.success;
     }
 
     async function refresh() {
@@ -99,6 +109,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
       <QRCode
         aria-label="Ticket QR code"
         value={qr.payload}
+        fallback={<RollingQrPlaceholder retrying />}
         size={QR_SIZE}
         fgColor="var(--qr-ink)"
         bgColor="var(--qr-paper)"
@@ -106,14 +117,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
     );
   }
 
-  return (
-    <Stack gap={2} className="items-center">
-      <Skeleton className="size-[208px] rounded-xl" />
-      {qr.kind === "refresh-error-retrying" ? (
-        <Text variant="muted">Could not refresh QR code. Retrying...</Text>
-      ) : null}
-    </Stack>
-  );
+  return <RollingQrPlaceholder retrying={qr.kind === "refresh-error-retrying"} />;
 }
 
 function useCheckInScan(checkedInAt: number | null): CheckInScan {
@@ -194,28 +198,23 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
   const [openingReceipt, setOpeningReceipt] = useState(false);
   const { slug } = data.event;
 
-  async function emailTicket() {
-    const result = await resendConfirmation({ accessToken: token });
-
-    if (result.status === "suppressed") {
-      throw new ConvexError(emailSuppressionMessage(result.reason));
-    }
-
-    if (result.status !== "sent") throw new ConvexError(MISSING_TICKET_MESSAGE);
-
-    return result;
-  }
-
   async function handleResend() {
     setResending(true);
 
+    const toastId = toastManager.add({
+      title: "Emailing your ticket…",
+      type: "loading",
+      timeout: 0,
+    });
+
     try {
-      await toastPromise(emailTicket(), {
-        loading: "Emailing your ticket…",
-        success: () => `We've emailed your ticket to ${data.registration.attendeeEmail}.`,
-        error: "Could not email your ticket",
-      });
-    } catch {
+      const result = await resendConfirmation({ accessToken: token });
+      const notice = confirmationResendNotice(result, data.registration.attendeeEmail);
+
+      toastManager.update(toastId, { title: notice.message, type: notice.kind, timeout: 5_000 });
+    } catch (cause) {
+      toastManager.close(toastId);
+      toastError(cause, "Could not email your ticket");
     } finally {
       setResending(false);
     }
@@ -225,10 +224,14 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
     setOpeningReceipt(true);
 
     try {
-      await openUrlInClickTab(
+      const opened = await openUrlInClickTab(
         async () => await receiptUrlForTicket({ accessToken: token }),
         "Stripe has not created a receipt for this payment yet.",
       );
+
+      if (Result.isFailure(opened)) {
+        showOpenClickTabFailure(opened.failure, "Could not open the payment receipt");
+      }
     } catch (err) {
       toastError(err, "Could not open the payment receipt");
     } finally {

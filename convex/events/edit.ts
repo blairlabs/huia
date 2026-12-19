@@ -16,7 +16,7 @@ import {
   type EventScheduleEdit,
 } from "@/shared/event-schedule";
 import { validationError } from "@/convex/lib/zodMutations";
-import { assertCoordinates } from "@/convex/lib/geo";
+import { isValidCoordinates } from "@/convex/lib/geo";
 import { isEventFull } from "@/shared/seats";
 import {
   eventDashboardUrl,
@@ -32,7 +32,7 @@ import {
   liveCheckInSessions,
 } from "@/shared/check-in-sessions";
 import { randomToken } from "@/shared/random-token";
-import { richTextContentSchema } from "@/convex/lib/richText";
+import { richTextContentSchema } from "@/shared/rich-text";
 import { claimSponsorLogoStorage } from "@/convex/lib/storageReferences";
 
 /** Derives `status`, `isPublic`, and `previewToken` for an Event, issuing or keeping a preview token only while Draft. */
@@ -356,7 +356,10 @@ export const update = zMemberMutation({
         }
 
         if (nextLatitude !== undefined && nextLongitude !== undefined) {
-          assertCoordinates(nextLatitude, nextLongitude);
+          if (!isValidCoordinates(nextLatitude, nextLongitude)) {
+            throw new ConvexError("Enter a valid latitude and longitude");
+          }
+
           patch.latitude = nextLatitude;
           patch.longitude = nextLongitude;
         } else {

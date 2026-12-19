@@ -1,47 +1,113 @@
+import { Data, Result } from "effect";
 import type { ConvexReactClient } from "convex/react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { withAuditOperation } from "@/lib/audit-operation";
 import { chunk } from "@/lib/chunk";
+import { reportUnexpectedError } from "@/lib/error-tracking";
+import { casesHandled } from "@/shared/defects";
 
 /** Default number of IDs processed per bulk action batch. */
 export const BULK_ACTION_BATCH_SIZE = 100;
 
-/** Outcome of a batched operation, listing IDs processed before completion or partial failure and any remaining IDs. */
+/** IDs processed by a batched operation that ran every batch, so `remainingIds` is empty. */
 export type BatchedRunResult<TId> = {
   completedIds: TId[];
   remainingIds: TId[];
 };
 
-/** Executes `runBatch` sequentially in chunks of `batchSize` inside an audit operation, rethrowing if the first batch fails and returning partial progress if a later batch fails. */
+/** Expected failure when a batch rejects: `NoBatchCompleted` when the first batch failed, `PartiallyCompleted` when earlier batches succeeded. */
+export class BatchedRunError<TId> extends Data.TaggedError("BatchedRunError")<{
+  readonly operation: "runBatched";
+  readonly reason: "NoBatchCompleted" | "PartiallyCompleted";
+  readonly batchIndex: number;
+  readonly completedIds: TId[];
+  readonly remainingIds: TId[];
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/**
+ * Runs `runBatch` over `batches` in order under `auditBatchId`, stopping at the first rejected batch.
+ *
+ * @returns Every ID completed, or fails with `BatchedRunError` carrying the failing batch's cause,
+ * its index, and the completed and remaining IDs.
+ */
+export async function runBatchSequence<TId, TResult>(
+  ids: readonly TId[],
+  batches: readonly TId[][],
+  auditBatchId: Id<"auditLogOperations">,
+  runBatch: (batch: TId[], auditBatchId: Id<"auditLogOperations">) => Promise<TResult>,
+): Promise<Result.Result<BatchedRunResult<TId>, BatchedRunError<TId>>> {
+  const completedIds: TId[] = [];
+
+  for (const [batchIndex, batch] of batches.entries()) {
+    try {
+      await runBatch(batch, auditBatchId);
+    } catch (cause) {
+      return Result.fail(
+        new BatchedRunError({
+          operation: "runBatched",
+          reason: completedIds.length === 0 ? "NoBatchCompleted" : "PartiallyCompleted",
+          batchIndex,
+          completedIds,
+          remainingIds: ids.slice(completedIds.length),
+          message: `Batch ${batchIndex + 1} of ${batches.length} failed. Retry the remaining items.`,
+          cause,
+        }),
+      );
+    }
+
+    completedIds.push(...batch);
+  }
+
+  return Result.succeed({ completedIds, remainingIds: [] });
+}
+
+/**
+ * Executes `runBatch` sequentially in chunks of `batchSize` inside an audit operation and stops at
+ * the first rejected batch. Failures to open or finish the audit operation are not translated.
+ *
+ * @returns Every ID completed, or fails with `BatchedRunError` as `runBatchSequence` does.
+ */
 export async function runBatched<TId, TResult>(
   convex: ConvexReactClient,
   ids: readonly TId[],
   batchSize: number,
   runBatch: (batch: TId[], auditBatchId: Id<"auditLogOperations">) => Promise<TResult>,
-): Promise<BatchedRunResult<TId>> {
+): Promise<Result.Result<BatchedRunResult<TId>, BatchedRunError<TId>>> {
   const batches = chunk(ids, batchSize);
 
-  if (batches.length === 0) return { completedIds: [], remainingIds: [] };
+  if (batches.length === 0) return Result.succeed({ completedIds: [], remainingIds: [] });
 
   return await withAuditOperation(
     convex,
-    async (auditBatchId) => {
-      const completedIds: TId[] = [];
-
-      for (const batch of batches) {
-        try {
-          await runBatch(batch, auditBatchId);
-        } catch (error) {
-          if (completedIds.length === 0) throw error;
-
-          return { completedIds, remainingIds: ids.slice(completedIds.length) };
-        }
-
-        completedIds.push(...batch);
-      }
-
-      return { completedIds, remainingIds: [] };
-    },
+    (auditBatchId) => runBatchSequence(ids, batches, auditBatchId, runBatch),
     batches.length,
   );
+}
+
+/**
+ * Turns a batched run into the progress callers act on: a full run or a partial run returns its
+ * completed and remaining IDs (reporting the failing batch's cause), while a run whose first batch
+ * failed rethrows that original rejection so the caller's confirmation or toast boundary shows it.
+ *
+ * @throws {unknown} The first batch's rejection when no batch completed.
+ */
+export function batchedRunProgress<TId>(
+  outcome: Result.Result<BatchedRunResult<TId>, BatchedRunError<TId>>,
+): BatchedRunResult<TId> {
+  if (Result.isSuccess(outcome)) return outcome.success;
+
+  const failure = outcome.failure;
+
+  switch (failure.reason) {
+    case "NoBatchCompleted":
+      throw failure.cause;
+    case "PartiallyCompleted":
+      reportUnexpectedError(failure.cause);
+
+      return { completedIds: failure.completedIds, remainingIds: failure.remainingIds };
+    default:
+      return casesHandled(failure.reason);
+  }
 }

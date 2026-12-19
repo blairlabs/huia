@@ -3,13 +3,14 @@ import { useConvex } from "convex/react";
 import type { FunctionReturnType, PaginationResult } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
+import { Result } from "effect";
 import { printPdfBlob } from "@/lib/print-pdf";
 import type { DoorListPdfField } from "@/features/door-list/pdf/door-list-document";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { downloadBlob } from "@/lib/download";
 import { formatDateTimeMinute, formatEventDates } from "@/lib/format";
-import { toastError } from "@/lib/toast";
+import { toast, toastError } from "@/lib/toast";
 import { liveCheckInSessions } from "@/shared/check-in-sessions";
 import { doorListPdfFilename } from "@/shared/door-list";
 
@@ -39,7 +40,12 @@ export function useDoorListPrint(event: Doc<"events">) {
       output: DoorListPrintOutput;
       includeEmail: boolean;
       fields: DoorListPdfField[];
-    }) => {
+    }): Promise<{ ok: true } | { ok: false }> => {
+      let outcome: { ok: true } | { ok: false } = { ok: false };
+
+      const fallback =
+        output === "download" ? "Could not generate door list" : "Could not print door list";
+
       await run({ kind: output }, async () => {
         try {
           const fieldIds = fields.map((field) => field._id);
@@ -65,7 +71,7 @@ export function useDoorListPrint(event: Doc<"events">) {
           const { generateDoorListPdfBlob } =
             await import("@/features/door-list/pdf/generate-door-list-pdf");
 
-          const blob = await generateDoorListPdfBlob({
+          const blobResult = await generateDoorListPdfBlob({
             eventName: event.name,
             eventDates: formatEventDates(event, timeZone),
             generatedAt: formatDateTimeMinute(Date.now(), timeZone),
@@ -75,15 +81,18 @@ export function useDoorListPrint(event: Doc<"events">) {
             participants,
           });
 
-          if (output === "download") downloadBlob(blob, doorListPdfFilename(event.name));
-          else printPdfBlob(blob);
+          if (Result.isFailure(blobResult)) return toast.error(fallback);
+
+          if (output === "download")
+            downloadBlob(blobResult.success, doorListPdfFilename(event.name));
+          else printPdfBlob(blobResult.success);
+          outcome = { ok: true };
         } catch (error) {
-          toastError(
-            error,
-            output === "download" ? "Could not generate door list" : "Could not print door list",
-          );
+          toastError(error, fallback);
         }
       });
+
+      return outcome;
     },
     [convex, event, run, timeZone],
   );

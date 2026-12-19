@@ -22,7 +22,6 @@ import {
 } from "@/convex/notifications/notificationTriggers";
 import {
   createDiscountCodeArgs,
-  DISCOUNT_CODE_REJECTED_MESSAGE,
   discountValueError,
   isDiscountCodeExhausted,
   isDiscountCodeRedeemable,
@@ -101,18 +100,22 @@ export async function resolveDiscount(
   };
 }
 
-/** Increments `usedCount` for a Discount Code, throwing a `ConvexError` when exhausted, and triggers a depletion Notification once `maxUses` is reached. */
+/** Outcome of reserving one Discount Code use: `missing` when the code was deleted, `exhausted` when it reached `maxUses`. */
+export type DiscountUseReservation =
+  | { kind: "reserved" }
+  | { kind: "missing" }
+  | { kind: "exhausted" };
+
+/** Increments `usedCount` for a Discount Code and triggers a depletion Notification once `maxUses` is reached, or returns `missing` or `exhausted` without writing. */
 export async function reserveDiscountUse(
   ctx: MutationCtx,
   codeDoc: Doc<"discountCodes">,
-): Promise<void> {
+): Promise<DiscountUseReservation> {
   const fresh = await ctx.db.get("discountCodes", codeDoc._id);
 
-  if (!fresh) return;
+  if (!fresh) return { kind: "missing" };
 
-  if (isDiscountCodeExhausted(fresh)) {
-    throw new ConvexError(DISCOUNT_CODE_REJECTED_MESSAGE);
-  }
+  if (isDiscountCodeExhausted(fresh)) return { kind: "exhausted" };
 
   await ctx.db.patch("discountCodes", fresh._id, {
     usedCount: fresh.usedCount + 1,
@@ -122,6 +125,8 @@ export async function reserveDiscountUse(
   if (fresh.maxUses !== undefined && fresh.usedCount + 1 >= fresh.maxUses) {
     await notifyDiscountDepleted(ctx, fresh._id);
   }
+
+  return { kind: "reserved" };
 }
 
 /** Returns whether the Discount Code exists and has reached its `maxUses` cap; returns `false` if deleted. */
@@ -134,15 +139,16 @@ export async function isDiscountCodeExhaustedById(
   return codeDoc !== null && isDiscountCodeExhausted(codeDoc);
 }
 
-/** Loads a Discount Code by ID and reserves one use via `reserveDiscountUse`, or no-ops if missing. */
+/** Loads a Discount Code by ID and reserves one use via `reserveDiscountUse`, returning `missing` when it was deleted. */
 export async function reserveDiscountUseById(
   ctx: MutationCtx,
   discountCodeId: Id<"discountCodes">,
-): Promise<void> {
+): Promise<DiscountUseReservation> {
   const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
 
-  if (!codeDoc) return;
-  await reserveDiscountUse(ctx, codeDoc);
+  if (!codeDoc) return { kind: "missing" };
+
+  return await reserveDiscountUse(ctx, codeDoc);
 }
 
 /** Decrements `usedCount` by one for a Discount Code when its document exists and `usedCount` is positive. */

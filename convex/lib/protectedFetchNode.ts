@@ -2,6 +2,7 @@
 
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
 import { ConvexError } from "convex/values";
+import { Data, Result } from "effect";
 import { z } from "zod";
 import type { ClientMetadataResult } from "@/convex/lib/oauthClientMetadata";
 import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
@@ -38,13 +39,26 @@ export type ProtectedHttpsFetchOptions = {
   readonly fetcher?: ClientMetadataResourceFetch;
 };
 
-class ResponseTooLargeError extends Error {
-  readonly code = RESPONSE_TOO_LARGE_ERROR_CODE;
+class ResponseTooLargeError extends Data.TaggedError("ResponseTooLargeError")<{
+  readonly operation: "readCappedBytes";
+  readonly reason: "ContentLengthTooLarge" | "BodyTooLarge";
+  readonly code: typeof RESPONSE_TOO_LARGE_ERROR_CODE;
+  readonly maxBytes: number;
+  readonly message: string;
+}> {}
 
-  constructor(maxBytes: number, customMessage?: string) {
-    super(customMessage ?? `The response is larger than ${maxBytes} bytes`);
-    this.name = "ResponseTooLargeError";
-  }
+function responseTooLarge(
+  reason: ResponseTooLargeError["reason"],
+  maxBytes: number,
+  tooLargeMessage: string | undefined,
+): ResponseTooLargeError {
+  return new ResponseTooLargeError({
+    operation: "readCappedBytes",
+    reason,
+    code: RESPONSE_TOO_LARGE_ERROR_CODE,
+    maxBytes,
+    message: tooLargeMessage ?? `The response is larger than ${maxBytes} bytes`,
+  });
 }
 
 function parseContentLengthHeader(value: string | null): number | null {
@@ -76,18 +90,18 @@ async function readCappedBytes(
   maxBytes: number,
   signal: AbortSignal,
   tooLargeMessage?: string,
-): Promise<ArrayBuffer | null> {
+): Promise<Result.Result<ArrayBuffer | null, ResponseTooLargeError>> {
   const contentLength = parseContentLengthHeader(response.headers.get("content-length"));
 
   if (contentLength !== null && contentLength > maxBytes) {
     await response.body?.cancel().catch(() => {});
 
-    throw new ResponseTooLargeError(maxBytes, tooLargeMessage);
+    return Result.fail(responseTooLarge("ContentLengthTooLarge", maxBytes, tooLargeMessage));
   }
 
   const reader = response.body?.getReader();
 
-  if (!reader) return null;
+  if (!reader) return Result.succeed(null);
 
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -104,12 +118,12 @@ async function readCappedBytes(
       const { done, value } = await reader.read();
       signal.throwIfAborted();
 
-      if (done) return concatenateChunks(chunks, size);
+      if (done) return Result.succeed(concatenateChunks(chunks, size));
 
       if (size + value.byteLength > maxBytes) {
         await reader.cancel();
 
-        throw new ResponseTooLargeError(maxBytes, tooLargeMessage);
+        return Result.fail(responseTooLarge("BodyTooLarge", maxBytes, tooLargeMessage));
       }
 
       chunks.push(value);
@@ -155,7 +169,13 @@ export async function protectedHttpsFetch({
     let body: ArrayBuffer | null = null;
 
     if (shouldReadBody) {
-      body = await readCappedBytes(response, maxBytes, signal, tooLargeMessage);
+      const read = await readCappedBytes(response, maxBytes, signal, tooLargeMessage);
+
+      if (Result.isFailure(read)) {
+        return { kind: "error", message: read.failure.message, code: read.failure.code };
+      }
+
+      body = read.success;
     } else {
       await response.body?.cancel().catch(() => {});
     }

@@ -1,4 +1,5 @@
-import { v, ConvexError } from "convex/values";
+import { v, ConvexError, type Infer } from "convex/values";
+import { Data, Result } from "effect";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env, internalMutation, internalQuery } from "@/convex/_generated/server";
@@ -34,6 +35,7 @@ import {
   findConflictingRegistration,
   confirmRegistration,
   type FieldValues,
+  registrationRejection,
   validateAndBuildFieldValues,
 } from "@/convex/lib/registrations";
 import { personSchema } from "@/shared/person";
@@ -175,6 +177,43 @@ type CheckoutAttempts = {
   competing: Doc<"checkoutSessions">[];
 };
 
+/** Failure returned when a Checkout submission is refused before anything is written. */
+class CheckoutRefusedError extends Data.TaggedError("CheckoutRefusedError")<{
+  readonly operation: "prepare";
+  readonly reason:
+    | "RegistrationClosed"
+    | "PaymentNotRequired"
+    | "CheckoutInProgress"
+    | "TooManyCheckouts"
+    | "StripeNotConfigured";
+  readonly message: string;
+}> {}
+
+const checkoutRefusalMessages = {
+  RegistrationClosed: "Registration is closed for this event",
+  PaymentNotRequired: "This event does not require payment",
+  CheckoutInProgress:
+    "A checkout for this email is already in progress. Complete it or try again shortly.",
+  TooManyCheckouts: `This email already has ${MAX_PENDING_CHECKOUTS_PER_EMAIL} checkouts in progress. Complete one or try again shortly.`,
+  StripeNotConfigured: "Stripe is not configured",
+} satisfies Record<CheckoutRefusedError["reason"], string>;
+
+function checkoutRefused(
+  reason: CheckoutRefusedError["reason"],
+): Result.Result<never, CheckoutRefusedError> {
+  return Result.fail(
+    new CheckoutRefusedError({
+      operation: "prepare",
+      reason,
+      message: checkoutRefusalMessages[reason],
+    }),
+  );
+}
+
+function refusedCheckout(error: CheckoutRefusedError) {
+  return { kind: "checkout-refused" as const, reason: error.reason, message: error.message };
+}
+
 async function loadCheckoutDraft(
   ctx: MutationCtx,
   args: {
@@ -184,16 +223,12 @@ async function loadCheckoutDraft(
     answers: Record<string, ParticipantAnswerInput>;
   },
   submissionKey: string,
-): Promise<CheckoutDraft> {
+): Promise<Result.Result<CheckoutDraft, CheckoutRefusedError>> {
   const { event, org } = await requirePublicEventBySlug(ctx, args.eventSlug);
 
-  if (!isOpenStatus(event.status)) {
-    throw new ConvexError("Registration is closed for this event");
-  }
+  if (!isOpenStatus(event.status)) return checkoutRefused("RegistrationClosed");
 
-  if (event.ticketPriceCents <= 0) {
-    throw new ConvexError("This event does not require payment");
-  }
+  if (event.ticketPriceCents <= 0) return checkoutRefused("PaymentNotRequired");
 
   const { name, email } = parseOrThrow(personSchema, {
     name: args.attendeeName,
@@ -210,7 +245,16 @@ async function loadCheckoutDraft(
     attempts[0]?.fieldValues ?? {},
   );
 
-  return { event, name, email, fieldValues, submissionKey, attempts };
+  if (Result.isFailure(fieldValues)) throw registrationRejection(fieldValues.failure);
+
+  return Result.succeed({
+    event,
+    name,
+    email,
+    fieldValues: fieldValues.success,
+    submissionKey,
+    attempts,
+  });
 }
 
 async function loadAttemptsForSubmission(
@@ -247,26 +291,12 @@ async function loadLiveAttemptsForEmail(
   });
 }
 
-function assertNoAttachedCheckout(competing: Doc<"checkoutSessions">[], now: number): void {
-  if (
-    competing.some((checkout) => {
-      const state = deriveCheckoutState(checkout, now);
+function hasAttachedCheckout(competing: Doc<"checkoutSessions">[], now: number): boolean {
+  return competing.some((checkout) => {
+    const state = deriveCheckoutState(checkout, now);
 
-      return state.kind === "pending" && state.stripeSession.kind !== "unattached";
-    })
-  ) {
-    throw new ConvexError(
-      "A checkout for this email is already in progress. Complete it or try again shortly.",
-    );
-  }
-}
-
-function assertUnderAttemptCap(liveAttempts: Doc<"checkoutSessions">[]): void {
-  if (liveAttempts.length >= MAX_PENDING_CHECKOUTS_PER_EMAIL) {
-    throw new ConvexError(
-      `This email already has ${MAX_PENDING_CHECKOUTS_PER_EMAIL} checkouts in progress. Complete one or try again shortly.`,
-    );
-  }
+    return state.kind === "pending" && state.stripeSession.kind !== "unattached";
+  });
 }
 
 async function loadAllowedAttempts(
@@ -274,7 +304,7 @@ async function loadAllowedAttempts(
   draft: CheckoutDraft,
   forSubmission: Doc<"checkoutSessions">[],
   now: number,
-): Promise<CheckoutAttempts> {
+): Promise<Result.Result<CheckoutAttempts, CheckoutRefusedError>> {
   const pendingForSubmission = forSubmission.filter(
     (checkout) => deriveCheckoutState(checkout, now).kind === "pending",
   );
@@ -289,11 +319,16 @@ async function loadAllowedAttempts(
 
   const competing = draft.event.allowMultipleRegistrationsPerEmail ? [] : pendingForEmail;
 
-  assertNoAttachedCheckout(competing, now);
+  if (hasAttachedCheckout(competing, now)) return checkoutRefused("CheckoutInProgress");
 
-  if (draft.event.allowMultipleRegistrationsPerEmail) assertUnderAttemptCap(pendingForEmail);
+  if (
+    draft.event.allowMultipleRegistrationsPerEmail &&
+    pendingForEmail.length >= MAX_PENDING_CHECKOUTS_PER_EMAIL
+  ) {
+    return checkoutRefused("TooManyCheckouts");
+  }
 
-  return { pendingForSubmission, competing };
+  return Result.succeed({ pendingForSubmission, competing });
 }
 
 function supersededAttempts(attempts: CheckoutAttempts): Doc<"checkoutSessions">[] {
@@ -349,9 +384,22 @@ async function resolveCheckoutPrice(
   };
 }
 
-function assertStripeConfigured(amountCents: number): void {
-  if (amountCents > 0 && !env.STRIPE_SECRET_KEY) {
-    throw new ConvexError("Stripe is not configured");
+function checkStripeConfigured(amountCents: number): Result.Result<void, CheckoutRefusedError> {
+  return amountCents > 0 && !env.STRIPE_SECRET_KEY
+    ? checkoutRefused("StripeNotConfigured")
+    : Result.succeed(undefined);
+}
+
+/**
+ * Reserves the resolved Discount Code use after earlier writes in the same transaction. An
+ * exhausted code throws to roll those writes back, because `resolveDiscount` already accepted it.
+ */
+async function reserveResolvedDiscount(
+  ctx: MutationCtx,
+  codeDoc: Doc<"discountCodes">,
+): Promise<void> {
+  if ((await reserveDiscountUse(ctx, codeDoc)).kind === "exhausted") {
+    throw new ConvexError(DISCOUNT_CODE_REJECTED_MESSAGE);
   }
 }
 
@@ -434,7 +482,7 @@ async function completeFreeCheckout(
     fieldValues: draft.fieldValues,
   });
 
-  if (price.resolvedCode) await reserveDiscountUse(ctx, price.resolvedCode);
+  if (price.resolvedCode) await reserveResolvedDiscount(ctx, price.resolvedCode);
 
   await ctx.db.insert("checkoutSessions", {
     eventId: draft.event._id,
@@ -500,7 +548,7 @@ async function createPaidCheckout(
   price: CheckoutPrice,
   now: number,
 ) {
-  if (price.resolvedCode) await reserveDiscountUse(ctx, price.resolvedCode);
+  if (price.resolvedCode) await reserveResolvedDiscount(ctx, price.resolvedCode);
 
   const stripeExpiresAt = Math.floor((now + STRIPE_SESSION_TTL_MS) / 1000);
   const seatHeld = draft.event.capacity > 0;
@@ -563,6 +611,9 @@ async function findCheckout(
  * Capacity), reuses an eligible completed or pending Checkout attempt when possible, and either
  * creates a free Registration or a pending paid Checkout, with a Seat hold when Capacity is
  * limited.
+ *
+ * @returns `checkout-refused` with a reason and public message when the Event is closed or free, another Checkout for the email is in progress or over the cap, or Stripe is not configured; nothing is written in that case.
+ * @throws {ConvexError} When the submission key or Participant details are invalid, or when an exhausted Discount Code must roll back writes already made.
  */
 export const prepare = internalMutation({
   args: {
@@ -581,7 +632,10 @@ export const prepare = internalMutation({
 
     if (!isCheckoutAttemptKey(submissionKey)) throw new ConvexError("Invalid submission");
 
-    const draft = await loadCheckoutDraft(ctx, args, submissionKey);
+    const loaded = await loadCheckoutDraft(ctx, args, submissionKey);
+
+    if (Result.isFailure(loaded)) return refusedCheckout(loaded.failure);
+    const draft = loaded.success;
 
     const check = await checkVerificationCode(ctx, {
       eventId: draft.event._id,
@@ -629,7 +683,10 @@ export const prepare = internalMutation({
 
     if (gate) return gate;
 
-    const attempts = await loadAllowedAttempts(ctx, draft, draft.attempts, now);
+    const allowed = await loadAllowedAttempts(ctx, draft, draft.attempts, now);
+
+    if (Result.isFailure(allowed)) return refusedCheckout(allowed.failure);
+    const attempts = allowed.success;
 
     const price = await resolveCheckoutPrice(
       ctx,
@@ -649,7 +706,9 @@ export const prepare = internalMutation({
       );
     }
 
-    assertStripeConfigured(price.amountCents);
+    const configured = checkStripeConfigured(price.amountCents);
+
+    if (Result.isFailure(configured)) return refusedCheckout(configured.failure);
 
     const chosen = await chooseCheckoutAttempt(ctx, draft, price, attempts, now);
 
@@ -720,17 +779,31 @@ export const releaseIfLapsed = internalMutation({
   },
 });
 
+const completionOutcome = v.union(
+  v.object({ kind: v.literal("registered"), accessToken: v.string() }),
+  v.object({ kind: v.literal("refunded") }),
+  v.object({ kind: v.literal("already-completed") }),
+  v.object({ kind: v.literal("checkout-missing") }),
+  v.object({ kind: v.literal("event-missing") }),
+);
+
+/** Outcome of completing a paid Checkout: its Ticket, an overflow refund, a completed Checkout whose Ticket is gone, or a missing Checkout or Event. */
+export type CompletionOutcome = Infer<typeof completionOutcome>;
+
 /**
  * Idempotently completes a paid Stripe Checkout by creating its Registration and Ticket, or marks
  * the Checkout for overflow refund when the email already has a conflicting Registration or the
  * Event, Capacity, or Discount Code can no longer be fulfilled.
+ *
+ * @returns `registered` with the Ticket access token, `refunded`, `already-completed` when the Ticket is gone, or `checkout-missing` / `event-missing` so the caller can retry.
  */
 export const complete = internalMutation({
   args: { stripeSessionId: v.string(), stripePaymentIntentId: v.optional(v.string()) },
-  handler: async (ctx, { stripeSessionId, stripePaymentIntentId }) => {
+  returns: completionOutcome,
+  handler: async (ctx, { stripeSessionId, stripePaymentIntentId }): Promise<CompletionOutcome> => {
     const checkout = await checkoutByStripeSession(ctx, stripeSessionId);
 
-    if (!checkout) return null;
+    if (!checkout) return { kind: "checkout-missing" };
 
     if (stripePaymentIntentId) {
       await ctx.db.patch("checkoutSessions", checkout._id, { stripePaymentIntentId });
@@ -739,7 +812,7 @@ export const complete = internalMutation({
     const now = Date.now();
     const state = deriveCheckoutState(checkout, now);
 
-    if (state.kind === "refunded") return { refunded: true as const };
+    if (state.kind === "refunded") return { kind: "refunded" };
 
     if (state.kind === "completed") {
       const registrationId = state.registrationId;
@@ -749,7 +822,9 @@ export const complete = internalMutation({
         .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
         .unique();
 
-      return ticket ? { accessToken: ticket.accessToken } : { alreadyCompleted: true as const };
+      return ticket
+        ? { kind: "registered", accessToken: ticket.accessToken }
+        : { kind: "already-completed" };
     }
 
     const event = await ctx.db.get("events", checkout.eventId);
@@ -757,13 +832,13 @@ export const complete = internalMutation({
     if (checkout.deletedEvent || event?.deletingAt !== undefined) {
       await applyCheckoutEvent(ctx, checkout, { type: "checkout-refunded", now, stripeSessionId });
 
-      return { refunded: true as const };
+      return { kind: "refunded" };
     }
 
     if (!event) {
       console.error("Checkout completed for a missing event", checkout._id);
 
-      return null;
+      return { kind: "event-missing" };
     }
 
     const discountCodeId = discountUseToConsume(state);
@@ -774,7 +849,7 @@ export const complete = internalMutation({
     ) {
       await applyCheckoutEvent(ctx, checkout, { type: "checkout-refunded", now, stripeSessionId });
 
-      return { refunded: true as const };
+      return { kind: "refunded" };
     }
 
     const seatHeld = state.kind === "pending" && state.seatHeld;
@@ -787,7 +862,7 @@ export const complete = internalMutation({
     if (heldSeatOverbooked || !reserved) {
       await applyCheckoutEvent(ctx, checkout, { type: "checkout-refunded", now, stripeSessionId });
 
-      return { refunded: true as const };
+      return { kind: "refunded" };
     }
 
     const { accessToken, registrationId } = await confirmRegistration(ctx, {
@@ -805,7 +880,7 @@ export const complete = internalMutation({
       registrationId,
     });
 
-    return { accessToken };
+    return { kind: "registered", accessToken };
   },
 });
 

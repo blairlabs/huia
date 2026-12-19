@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { getRequestIP } from "@tanstack/react-start/server";
 import { proxyAuthRequest } from "@/lib/auth-server";
 import { MCP_DISCOVERY_PATHS } from "@/shared/mcp";
 
@@ -10,7 +11,7 @@ export const Route = createFileRoute("/.well-known/$")({
     handlers: {
       GET: ({ request }) =>
         discoveryPaths.has(new URL(request.url).pathname)
-          ? proxyAuthRequest(request)
+          ? proxyAuthRequest(request, getRequestIP())
           : new Response(null, { status: 404 }),
     },
   },

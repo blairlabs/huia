@@ -1,3 +1,5 @@
+import { casesHandled } from "@/shared/defects";
+
 /** State of the Location place-search autocomplete, pairing the current request token and popup openness with its result status. */
 export type PlaceSearchState<TPlace> = { request: number; open: boolean } & (
   | { kind: "idle" }
@@ -52,5 +54,7 @@ export function transitionPlaceSearch<TPlace>(
       return { ...state, open: event.open && hasSomethingToShow(state) };
     case "input-focused":
       return placesOf(state).length > 0 ? { ...state, open: true } : state;
+    default:
+      return casesHandled(event);
   }
 }

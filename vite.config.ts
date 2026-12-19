@@ -94,8 +94,19 @@ const config = defineConfig({
       "anti-slop/no-widen-then-assert": "error",
       "anti-slop/require-readable-spacing": "error",
       "anti-slop/require-safety-comment-for-type-assertion": "error",
+      "anti-slop-effect/no-manual-effect-error-tag": "error",
+      "anti-slop-effect/no-manual-tag-comparison": "error",
+      "anti-slop-effect/no-manual-tagged-construction": "error",
+      "anti-slop-effect/no-service-constructor-imports": "error",
+      "anti-slop-effect/prefer-effect-match": "error",
       "huia/require-suppression-reason": "error",
       "huia/no-comments": "error",
+      "huia/tagged-error-class": "error",
+      "huia/no-convex-error-in-client-or-shared": "error",
+      "huia/no-raw-json-parse": "error",
+      "huia/single-sdk-adapter": "error",
+      "huia/no-mid-stack-process-exit": "error",
+      "huia/no-untyped-error-throw": "error",
       "no-unused-vars": "error",
       "no-underscore-dangle": "off",
       "no-await-in-loop": "off",
@@ -128,10 +139,11 @@ const config = defineConfig({
       "typescript/switch-exhaustiveness-check": [
         "error",
         {
-          considerDefaultExhaustiveForUnions: true,
+          considerDefaultExhaustiveForUnions: false,
         },
       ],
       "typescript/no-unsafe-type-assertion": "error",
+      "eslint/no-empty": ["error", { allowEmptyCatch: false }],
       "regexp/confusing-quantifier": "error",
       "regexp/control-character-escape": "error",
       "regexp/match-any": "error",
@@ -331,6 +343,10 @@ const config = defineConfig({
       {
         name: "anti-slop",
         specifier: "./tools/oxlint/anti-slop/index.ts",
+      },
+      {
+        name: "anti-slop-effect",
+        specifier: "./tools/oxlint/anti-slop/effect/index.ts",
       },
       {
         name: "vite-plus",
@@ -613,6 +629,13 @@ const config = defineConfig({
               ],
             },
           ],
+        },
+      },
+      {
+        /** @better-auth/cimd reads `code` on this fetch rejection to classify transient Node network errors; it never reaches Huia code as a typed failure. */
+        files: ["convex/lib/oauthClientMetadata.ts"],
+        rules: {
+          "huia/tagged-error-class": "off",
         },
       },
       {

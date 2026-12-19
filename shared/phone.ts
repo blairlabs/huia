@@ -25,8 +25,8 @@ const regionNames = new Intl.DisplayNames([APP_LOCALE], { type: "region" });
 
 const countryNames = new Intl.Collator(APP_LOCALE);
 
-/** Returns the localised name or the code if no name is available. Malformed region codes throw. */
-export function phoneCountryName(code: string): string {
+/** Returns the localised name of a supported phone country, or the code if no name is available. */
+export function phoneCountryName(code: CountryCode): string {
   return regionNames.of(code) ?? code;
 }
 

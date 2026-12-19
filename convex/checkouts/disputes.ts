@@ -54,13 +54,23 @@ async function canDecideDispute(
   return blocking.every((record) => record === null);
 }
 
+function disputeCheckoutMatch(checkout: Doc<"checkoutSessions">) {
+  return {
+    checkoutId: checkout._id,
+    settled: checkout.status === "completed" || checkout.status === "refunded",
+  };
+}
+
 /**
- * Looks up a Checkout ID by Stripe PaymentIntent ID first, falling back to Stripe Checkout session
- * ID, or returns `null` when neither matches.
+ * Looks up a Checkout by Stripe PaymentIntent ID first, falling back to Stripe Checkout session
+ * ID, and reports whether it is already completed or refunded; returns `null` when neither matches.
  */
 export const findDisputeCheckout = internalQuery({
   args: { stripePaymentIntentId: v.optional(v.string()), stripeSessionId: v.optional(v.string()) },
-  returns: v.union(v.id("checkoutSessions"), v.null()),
+  returns: v.union(
+    v.object({ checkoutId: v.id("checkoutSessions"), settled: v.boolean() }),
+    v.null(),
+  ),
   handler: async (ctx, args) => {
     if (args.stripePaymentIntentId) {
       const checkout = await ctx.db
@@ -70,7 +80,7 @@ export const findDisputeCheckout = internalQuery({
         )
         .unique();
 
-      if (checkout) return checkout._id;
+      if (checkout) return disputeCheckoutMatch(checkout);
     }
 
     if (!args.stripeSessionId) return null;
@@ -80,7 +90,7 @@ export const findDisputeCheckout = internalQuery({
       .withIndex("by_stripe_session", (q) => q.eq("stripeSessionId", args.stripeSessionId))
       .unique();
 
-    return checkout?._id ?? null;
+    return checkout ? disputeCheckoutMatch(checkout) : null;
   },
 });
 

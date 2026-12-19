@@ -30,6 +30,16 @@ import {
 } from "@/shared/participant-answers";
 import { isPhoneAnswer, phoneInputFromStored } from "@/shared/phone";
 import { z } from "zod";
+import { Match, Result } from "effect";
+import {
+  checkEmailAvailableForEvent,
+  checkFieldValuesWithinTotal,
+  confirmRegistration,
+  importRowFieldValues,
+  validateAndBuildFieldValues,
+  validatedAnswerFieldValue,
+  type RegistrationValidationError,
+} from "@/convex/lib/registrations";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -1866,4 +1876,176 @@ test("importing a retained removed option's label keeps it when no active option
 
   expect(byEmail.failed).toEqual([]);
   expect(await storedShirt()).toEqual(retained);
+});
+
+function registrationFailure(result: Result.Result<unknown, RegistrationValidationError>) {
+  return Result.match(result, {
+    onSuccess: () => null,
+    onFailure: Match.valueTags({
+      ParticipantAnswersRejectedError: (error) => ({
+        failure: "answers-rejected",
+        operation: error.operation,
+        reason: error.reason,
+        issues: error.issues,
+      }),
+      EmailAlreadyRegisteredError: (error) => ({
+        failure: "email-taken",
+        operation: error.operation,
+        reason: error.reason,
+        eventId: error.eventId,
+        registrationId: error.registrationId,
+      }),
+    }),
+  });
+}
+
+test("rejected answers and a taken email come back as typed failures", async () => {
+  const { t, event, registration, checkboxId, textId } = await setUpEventWithFields();
+
+  const outcome = await t.run(async (ctx) => {
+    await ctx.db.patch("participantFields", textId, { filledBy: "admin" });
+
+    const checkbox = await ctx.db.get("participantFields", checkboxId);
+
+    if (!checkbox) throw new Error("Expected the seeded checkbox field");
+
+    const longText = {
+      labelSnapshot: "Notes",
+      typeSnapshot: "text" as const,
+      value: "x".repeat(PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS + 1),
+    };
+
+    return {
+      adminOnly: registrationFailure(
+        await validateAndBuildFieldValues(ctx, event, { [textId]: "Vegan" }, "NZ"),
+      ),
+      invalid: registrationFailure(validatedAnswerFieldValue(checkbox, "yes", { country: "NZ" })),
+      tooLong: registrationFailure(checkFieldValuesWithinTotal({ [textId]: longText })),
+      importRow: registrationFailure(
+        importRowFieldValues([checkbox], { [checkboxId]: "yes" }, {}, "NZ", ["Unknown field: x"]),
+      ),
+      emailTaken: registrationFailure(
+        await checkEmailAvailableForEvent(
+          ctx,
+          { ...event, allowMultipleRegistrationsPerEmail: false },
+          registration.attendeeEmail,
+        ),
+      ),
+    };
+  });
+
+  expect(outcome).toEqual({
+    adminOnly: {
+      failure: "answers-rejected",
+      operation: "validateAndBuildFieldValues",
+      reason: "AdminOnlyField",
+      issues: [{ path: ["answers", textId], message: "Only an admin can fill this field" }],
+    },
+    invalid: {
+      failure: "answers-rejected",
+      operation: "validatedAnswerFieldValue",
+      reason: "InvalidAnswer",
+      issues: [{ path: ["answers", checkboxId], message: "Photos must be a yes/no value" }],
+    },
+    tooLong: {
+      failure: "answers-rejected",
+      operation: "checkFieldValuesWithinTotal",
+      reason: "TotalTooLong",
+      issues: [{ path: ["answers"], message: PARTICIPANT_ANSWERS_TOTAL_MESSAGE }],
+    },
+    importRow: {
+      failure: "answers-rejected",
+      operation: "importRowFieldValues",
+      reason: "InvalidImportRow",
+      issues: [{ path: ["answers"], message: "Unknown field: x; Photos must be a yes/no value" }],
+    },
+    emailTaken: {
+      failure: "email-taken",
+      operation: "checkEmailAvailableForEvent",
+      reason: "EmailTaken",
+      eventId: event._id,
+      registrationId: registration._id,
+    },
+  });
+});
+
+test("a taken email is refused when editing a Registration", async () => {
+  const { t, event, registration, asAdmin } = await setUpEventWithFields();
+
+  const other = await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { allowMultipleRegistrationsPerEmail: false });
+
+    return (await insertRegistration(ctx, { event, email: "bea@example.com" })).registration;
+  });
+
+  await expect(
+    asAdmin.mutation(api.registrations.update, {
+      registrationId: other._id,
+      attendeeEmail: registration.attendeeEmail,
+    }),
+  ).rejects.toThrow("This email is already registered for this event");
+});
+
+test("importing by registration ID reports unknown, missing and repeated IDs without applying any row", async () => {
+  const { t, event, registration, asAdmin, textId } = await setUpEventWithFields();
+
+  const result = await asAdmin.mutation(api.registrations.importByRegistrationId, {
+    eventId: event._id,
+    rows: [
+      { rowNumber: 2, registrationId: registration._id, answers: { [textId]: "Vegan" } },
+      { rowNumber: 3, registrationId: "not-an-id", answers: {} },
+      { rowNumber: 4, registrationId: "  ", answers: {} },
+      { rowNumber: 5, registrationId: registration._id, answers: {} },
+    ],
+  });
+
+  expect(result).toEqual({
+    imported: 0,
+    failed: [
+      { rowNumber: 3, email: "", reason: "Unknown registration ID" },
+      { rowNumber: 4, email: "", reason: "Missing registration ID" },
+      { rowNumber: 5, email: "", reason: "Duplicate registration ID in CSV" },
+    ],
+  });
+
+  const stored = await t.run(async (ctx) => await ctx.db.get("registrations", registration._id));
+
+  expect(stored?.fieldValues[textId]).toBeUndefined();
+});
+
+test("importing a batch reports a repeated email in the CSV", async () => {
+  const { t, event, asAdmin } = await setUpEventWithFields();
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { allowMultipleRegistrationsPerEmail: false });
+  });
+
+  const result = await asAdmin.mutation(api.registrations.importBatch, {
+    eventId: event._id,
+    sendConfirmationEmails: false,
+    rows: [
+      { rowNumber: 2, attendeeName: "Ana Ngata", attendeeEmail: "ana@example.com", answers: {} },
+      { rowNumber: 3, attendeeName: "Ana Again", attendeeEmail: "ANA@example.com", answers: {} },
+    ],
+  });
+
+  expect(result.failed).toEqual([
+    { rowNumber: 3, email: "ana@example.com", reason: "Duplicate email in CSV" },
+  ]);
+});
+
+test("confirming a Registration for an Event that is gone is a defect", async () => {
+  const { t, event } = await setUpEventWithFields();
+
+  await expect(
+    t.run(async (ctx) => {
+      await ctx.db.delete("events", event._id);
+      await confirmRegistration(ctx, {
+        event,
+        name: "Ana",
+        email: "ana@example.com",
+        fieldValues: {},
+      });
+    }),
+  ).rejects.toThrow("confirmRegistration runs on an Event read in the same transaction");
 });

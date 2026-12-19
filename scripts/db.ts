@@ -2,37 +2,52 @@
 import { resetStripeEmulator } from "./emulators/stripe/reset.ts";
 import { exitOnError } from "./lib/cli.ts";
 import { ensureLocalDeployment, readConvexTarget, runConvex } from "./lib/convex.ts";
-import { isRecord, parseJson } from "./lib/json.ts";
+import { Result } from "effect";
+import { parseJson } from "../shared/json.ts";
+import { isRecord } from "./lib/json.ts";
 
 async function main() {
   const command = process.argv[2];
 
   if (command !== "seed" && command !== "reset") {
-    throw new Error("Usage: node scripts/db.ts <seed|reset>");
+    exitOnError("Usage: node scripts/db.ts <seed|reset>");
   }
 
   const target = readConvexTarget();
 
   if (target.kind !== "local") {
-    throw new Error(
+    exitOnError(
       `db:${command} only runs against a local Convex backend; .env.local targets ${target.deployment}.`,
     );
   }
 
   const created = await ensureLocalDeployment(target);
 
+  if (Result.isFailure(created)) return exitOnError(created.failure);
+
   const run = (fn: string, push: boolean) =>
     runConvex(target, ["run", fn, ...(push ? ["--push", "--typecheck", "disable"] : [])]);
 
   if (command === "reset") {
-    await run("dev/seed:reset", !created);
-    await resetStripeEmulator();
+    const reset = await run("dev/seed:reset", !created.success);
+
+    if (Result.isFailure(reset)) return exitOnError(reset.failure);
+    const emulatorReset = await resetStripeEmulator();
+
+    if (Result.isFailure(emulatorReset)) return exitOnError(emulatorReset.failure);
     console.log("Local database and Stripe emulator reset.");
   }
 
-  const result = await run("dev/seed:seed", !created && command === "seed");
-  const parsed = parseJson(result);
-  const seeded = isRecord(parsed) && parsed.seeded === true;
+  const result = await run("dev/seed:seed", !created.success && command === "seed");
+
+  if (Result.isFailure(result)) return exitOnError(result.failure);
+  const parsed = parseJson(result.success);
+
+  if (Result.isFailure(parsed)) {
+    return exitOnError(`dev/seed:seed printed output that is not JSON. ${parsed.failure.message}`);
+  }
+
+  const seeded = isRecord(parsed.success) && parsed.success.seeded === true;
   console.log(seeded ? "Seeded local database." : "Local database already seeded.");
 }
 

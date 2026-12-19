@@ -19,7 +19,7 @@ import {
   signIn,
   signInAdmin,
 } from "@/convex/test/mcpOAuth";
-import type { McpConvexCaller } from "@/features/mcp/mcp-convex-client";
+import { classifyMcpConvexCaller, type McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import {
   createBetterAuthMcpVerifier,
   createMcpRouteHandler,
@@ -61,13 +61,13 @@ export function createMcpConvexTestApp(): TestConvexApp {
   return t;
 }
 
-/** Adapts an identity-bound Convex test app or `withIdentity` client to the MCP caller interface without changing authentication. */
+/** Adapts an identity-bound Convex test app or `withIdentity` client to the classified MCP caller interface without changing authentication. */
 export function toMcpConvexCaller(
   identity: Pick<TestConvexApp, "query" | "mutation" | "action">,
 ): McpConvexCaller {
   // SAFETY: TestConvex accepts every public FunctionReference and its FunctionArgs; TypeScript cannot simplify TestConvex's deferred conditional rest-args signature when assigned to McpConvexCaller.
   // eslint-disable-next-line typescript/no-unsafe-type-assertion -- TestConvex matches McpConvexCaller for all public FunctionReferences; see above.
-  return identity as McpConvexCaller;
+  return classifyMcpConvexCaller(identity as McpConvexCaller);
 }
 
 /** In-memory connected MCP client returned by `McpTestHelper.connect`, including its OAuth credentials, session cookie, and `close` to release the in-memory transport and server. */

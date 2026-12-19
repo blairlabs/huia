@@ -1,10 +1,12 @@
 /// <reference types="node" />
 import { createServer, type ServerResponse } from "node:http";
+import { Result } from "effect";
 import { checkoutRoutes, expireDueSessions } from "./checkout.ts";
 import { STRIPE_EMULATOR_PORT_ENV, STRIPE_EMULATOR_SECRET_KEY } from "./config.ts";
 import { disputeRoutes } from "./disputes.ts";
 import { refundRoutes } from "./refunds.ts";
 import {
+  badRequestReply,
   header,
   html,
   parseRequest,
@@ -19,6 +21,7 @@ import { LOOPBACK_HOST, httpUrl } from "../../lib/urls.ts";
 import { page } from "./pages.ts";
 import { resetRoute } from "./reset.ts";
 import { clearState, state } from "./store.ts";
+import { casesHandled } from "../../../shared/defects.ts";
 
 const EXPIRY_SWEEP_MS = 15_000;
 const HOST = LOOPBACK_HOST;
@@ -95,6 +98,10 @@ function send(res: ServerResponse, reply: Reply) {
     case "redirect":
       res.writeHead(303, { Location: reply.location });
       res.end();
+
+      return;
+    default:
+      return casesHandled(reply);
   }
 }
 
@@ -110,7 +117,15 @@ const origin = httpUrl(HOST, port);
 const server = createServer((req, res) => {
   void (async () => {
     try {
-      const request = await parseRequest(req, origin);
+      const parsed = await parseRequest(req, origin);
+
+      if (Result.isFailure(parsed)) {
+        send(res, badRequestReply(parsed.failure));
+
+        return;
+      }
+
+      const request = parsed.success;
       const reply = await handle(request);
 
       if (apiMode(request.path)) {

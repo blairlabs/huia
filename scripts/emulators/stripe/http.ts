@@ -2,7 +2,9 @@
 import { randomBytes } from "node:crypto";
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import { text } from "node:stream/consumers";
-import { isString, parseJson, type JsonValue } from "../../lib/json.ts";
+import { Data, Result } from "effect";
+import { parseJson, type JsonValue } from "../../../shared/json.ts";
+import { isString } from "../../lib/json.ts";
 
 /** Object map of parsed Stripe request query or form parameters keyed by field name. */
 export type Params = { [key: string]: Param };
@@ -123,32 +125,99 @@ function parseBracketed(search: URLSearchParams): Params {
   return isParams(parsed) ? parsed : root;
 }
 
-/** Parses an incoming Node HTTP request's URL query and JSON or form-encoded body into an `EmulatorRequest`. */
-export async function parseRequest(req: IncomingMessage, origin: string): Promise<EmulatorRequest> {
-  const url = new URL(req.url ?? "/", origin);
-  const raw = await text(req);
-  const isJson = req.headers["content-type"]?.includes("application/json") ?? false;
-  let body: Params;
+/** Failure returned when an incoming emulator request cannot be parsed, which Stripe reports as `400 invalid_request_error`. */
+export class BadRequestError extends Data.TaggedError("BadRequestError")<{
+  readonly operation: "parseRequest";
+  readonly reason: "InvalidUrl" | "UnreadableBody" | "InvalidJsonBody" | "JsonBodyNotObject";
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
 
-  if (raw === "") {
-    body = {};
-  } else if (isJson) {
-    const parsed = parseJson(raw);
+/** Builds the Stripe-style `400 invalid_request_error` reply for a request that failed to parse. */
+export function badRequestReply(error: BadRequestError): Reply {
+  return stripeError("v1", 400, { message: error.message });
+}
 
-    if (!isParams(parsed)) throw new Error("Stripe emulator JSON body must be an object");
-    body = parsed;
-  } else {
-    body = parseBracketed(new URLSearchParams(raw));
+function parseBody(raw: string, isJson: boolean): Result.Result<Params, BadRequestError> {
+  if (raw === "") return Result.succeed({});
+
+  if (!isJson) return Result.succeed(parseBracketed(new URLSearchParams(raw)));
+
+  const parsed = parseJson(raw);
+
+  if (Result.isFailure(parsed)) {
+    return Result.fail(
+      new BadRequestError({
+        operation: "parseRequest",
+        reason: "InvalidJsonBody",
+        message: "Invalid JSON request body. Send a valid JSON object.",
+        cause: parsed.failure,
+      }),
+    );
   }
 
-  return {
+  if (!isParams(parsed.success)) {
+    return Result.fail(
+      new BadRequestError({
+        operation: "parseRequest",
+        reason: "JsonBodyNotObject",
+        message: "The JSON request body must be an object. Send a JSON object.",
+      }),
+    );
+  }
+
+  return Result.succeed(parsed.success);
+}
+
+/**
+ * Parses an incoming Node HTTP request's URL query and JSON or form-encoded body into an `EmulatorRequest`.
+ *
+ * @returns The request, or `BadRequestError` when the URL is invalid, the body cannot be read, or a JSON body is not an object.
+ */
+export async function parseRequest(
+  req: IncomingMessage,
+  origin: string,
+): Promise<Result.Result<EmulatorRequest, BadRequestError>> {
+  const target = req.url ?? "/";
+
+  if (!URL.canParse(target, origin)) {
+    return Result.fail(
+      new BadRequestError({
+        operation: "parseRequest",
+        reason: "InvalidUrl",
+        message: "The request URL is invalid. Send a path such as /v1/customers.",
+      }),
+    );
+  }
+
+  const url = new URL(target, origin);
+  let raw: string;
+
+  try {
+    raw = await text(req);
+  } catch (cause) {
+    return Result.fail(
+      new BadRequestError({
+        operation: "parseRequest",
+        reason: "UnreadableBody",
+        message: "The request body could not be read. Resend the request.",
+        cause,
+      }),
+    );
+  }
+
+  const body = parseBody(raw, req.headers["content-type"]?.includes("application/json") ?? false);
+
+  if (Result.isFailure(body)) return Result.fail(body.failure);
+
+  return Result.succeed({
     method: req.method ?? "GET",
     path: url.pathname,
     query: parseBracketed(url.searchParams),
-    body,
+    body: body.success,
     headers: req.headers,
     origin,
-  };
+  });
 }
 
 /** Reads a case-insensitive header from `req`, taking the first element only when Node exposes an array (repeated headers are usually joined), or `undefined` when absent. */

@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
-import { expect, test } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -24,6 +24,11 @@ import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 async function seedWaitlist(t: TestConvexApp, entriesPerEvent: number) {
   return await t.run(async (ctx) => {
@@ -858,4 +863,73 @@ test("a send job scheduled before queue tokens releases its entry when the Event
 
   expect(entry?.notificationQueuedAt).toBeUndefined();
   expect(entry?.notificationError).toBeUndefined();
+});
+
+test("queueWaitlistOpenEmail records EmailConfigError on the Waitlist Entry instead of throwing", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "");
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { entryIds } = await seedOpenWaitlist(t, ["ana@example.com"]);
+  const [entryId] = entryIds;
+
+  await t.run(
+    async (ctx) => await ctx.db.patch("waitlistEntries", entryId, { notificationQueuedAt: 2_000 }),
+  );
+
+  await t.mutation(internal.waitlist.queueWaitlistOpenEmail, {
+    entryId,
+    email: "ana@example.com",
+    notificationQueuedAt: 2_000,
+    recipientName: "Ana",
+    replyTo: null,
+    subject: "Spots are open",
+    html: "<p>Open</p>",
+  });
+
+  expect(logged).toHaveBeenCalledWith(
+    "Waitlist open email could not be queued",
+    expect.objectContaining({
+      entryId,
+      operation: "prepareEmail",
+      reason: "TransportNotConfigured",
+    }),
+  );
+
+  const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
+
+  expect(entry).toMatchObject({
+    notificationError: "Email delivery is not configured",
+  });
+  expect(entry?.notificationQueuedAt).toBeUndefined();
+});
+
+test("sendWaitlistOpen marks the entry failed with a generic error and rethrows unexpected defects", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { entryIds } = await seedOpenWaitlist(t, ["ana@example.com"]);
+  const [entryId] = entryIds;
+
+  await t.run(
+    async (ctx) => await ctx.db.patch("waitlistEntries", entryId, { notificationQueuedAt: 2_000 }),
+  );
+
+  await expect(
+    t.action(internal.communications.emails.sendWaitlistOpen, {
+      entryId,
+      reason: "registration-opened",
+      notificationQueuedAt: 2_000,
+    }),
+  ).rejects.toThrow("resend");
+
+  const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
+
+  expect(entry?.notificationQueuedAt).toBeUndefined();
+  expect(entry?.notificationError).toBe("Email could not be queued");
 });

@@ -1,35 +1,46 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ConvexHttpClient } from "convex/browser";
+import { Effect, Match } from "effect";
 import { api } from "@/convex/_generated/api";
+import { ConvexPublicClient } from "@/lib/convex-public-client";
 import { env } from "@/lib/env";
 import { sitemapXml } from "@/lib/seo";
+import { runServerRoute } from "@/lib/server-runtime";
 
 /** Public XML sitemap route listing the Organisation page and public Event URLs. */
 export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
-      GET: async () => {
-        const sitemap = await new ConvexHttpClient(env.VITE_CONVEX_URL).query(
-          api.organizations.getSitemap,
-        );
+      GET: async () =>
+        await runServerRoute(
+          Effect.map(
+            Effect.flatMap(ConvexPublicClient, (convex) =>
+              convex.query(api.organizations.getSitemap),
+            ),
+            (sitemap) => {
+              const entries = sitemap
+                ? [
+                    { path: "/", updatedAt: sitemap.updatedAt },
+                    ...sitemap.events.map((event) => ({
+                      path: `/events/${event.slug}`,
+                      updatedAt: event.updatedAt,
+                    })),
+                  ]
+                : [];
 
-        const entries = sitemap
-          ? [
-              { path: "/", updatedAt: sitemap.updatedAt },
-              ...sitemap.events.map((event) => ({
-                path: `/events/${event.slug}`,
-                updatedAt: event.updatedAt,
-              })),
-            ]
-          : [];
-
-        return new Response(sitemapXml(env.VITE_APP_URL, entries), {
-          headers: {
-            "Content-Type": "application/xml; charset=utf-8",
-            "Cache-Control": "public, max-age=3600",
-          },
-        });
-      },
+              return new Response(sitemapXml(env.VITE_APP_URL, entries), {
+                headers: {
+                  "Content-Type": "application/xml; charset=utf-8",
+                  "Cache-Control": "public, max-age=3600",
+                },
+              });
+            },
+          ),
+          (error) =>
+            Match.valueTags(error, {
+              ConvexQueryError: () =>
+                new Response("Sitemap unavailable. Try again later.", { status: 503 }),
+            }),
+        ),
     },
   },
 });

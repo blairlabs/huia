@@ -15,6 +15,7 @@ import { RegistrationForm } from "@/features/registration/registration-form";
 import { WaitlistForm } from "@/features/public-event/waitlist-form";
 import type { PublicEventAvailability } from "@/features/public-event/public-event";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
+import { casesHandled } from "@/shared/defects";
 
 function spotsLeftLabel(spots: number): string {
   return spots === 1 ? "1 spot left" : `${spots} spots left`;
@@ -112,6 +113,8 @@ function RailAction({
           confirmationText={event.waitlistConfirmationText}
         />
       );
+    default:
+      return casesHandled(availability);
   }
 }
 

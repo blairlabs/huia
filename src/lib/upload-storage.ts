@@ -1,8 +1,22 @@
+import { Data, Result } from "effect";
 import { z } from "zod";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asStorageId } from "@/lib/ids";
 
-const uploadResponseSchema = z.object({ storageId: z.string() });
+const UPLOAD_FAILED = "Upload failed";
+const MISSING_STORAGE_ID = "Upload response did not include a storage id";
+
+/** Failure returned when uploading bytes to Convex storage fails. */
+export class UploadStorageFailed extends Data.TaggedError("UploadStorageFailed")<{
+  readonly operation: "postToUploadUrl";
+  readonly reason: "NetworkFailed" | "ResponseReadFailed" | "Rejected" | "MissingStorageId";
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+function storageFailed(reason: UploadStorageFailed["reason"], message: string, cause?: unknown) {
+  return new UploadStorageFailed({ operation: "postToUploadUrl", reason, message, cause });
+}
 
 /**
  * Upload a binary blob to a Convex-generated upload URL and validate the returned storage ID.
@@ -11,18 +25,36 @@ const uploadResponseSchema = z.object({ storageId: z.string() });
  * @param uploadUrl - Presigned upload URL returned by Convex storage.
  * @returns The persisted Convex `_storage` document ID.
  */
-export async function postToUploadUrl(blob: Blob, uploadUrl: string): Promise<Id<"_storage">> {
-  const res = await fetch(uploadUrl, {
-    method: "POST",
-    headers: { "Content-Type": blob.type },
-    body: blob,
-  });
+export async function postToUploadUrl(
+  blob: Blob,
+  uploadUrl: string,
+): Promise<Result.Result<Id<"_storage">, UploadStorageFailed>> {
+  let response: Response;
 
-  if (!res.ok) throw new Error("Upload failed");
+  try {
+    response = await fetch(uploadUrl, {
+      method: "POST",
+      headers: { "Content-Type": blob.type },
+      body: blob,
+    });
+  } catch (cause) {
+    return Result.fail(storageFailed("NetworkFailed", UPLOAD_FAILED, cause));
+  }
 
-  const parsed = uploadResponseSchema.safeParse(await res.json());
+  if (!response.ok) return Result.fail(storageFailed("Rejected", UPLOAD_FAILED));
 
-  if (!parsed.success) throw new Error("Upload response did not include a storage id");
+  let body: unknown;
 
-  return asStorageId(parsed.data.storageId);
+  try {
+    body = await response.json();
+  } catch (cause) {
+    return Result.fail(storageFailed("ResponseReadFailed", MISSING_STORAGE_ID, cause));
+  }
+
+  const parsed = z.object({ storageId: z.string() }).safeParse(body);
+
+  if (!parsed.success)
+    return Result.fail(storageFailed("MissingStorageId", MISSING_STORAGE_ID, parsed.error));
+
+  return Result.succeed(asStorageId(parsed.data.storageId));
 }

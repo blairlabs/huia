@@ -1,47 +1,71 @@
 import { ConvexError, v } from "convex/values";
+import { Effect, Result } from "effect";
 import { memberAction } from "@/convex/lib/functions";
 import {
-  buildPlaceSearchUrl,
   normalisePlaceQuery,
-  parsePlaceResults,
   rankPlacesByCountry,
+  type PlaceQueryError,
   type PlaceResult,
 } from "@/convex/lib/geo";
-import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
+import { PlaceSearch, placeSearchLayer } from "@/convex/lib/placeSearch";
+import { casesHandled } from "@/shared/defects";
+import { PLACE_QUERY_MAX_CHARS } from "@/shared/limits";
 import { orgCountry } from "@/shared/phone";
+import { PLACE_QUERY_TOO_SHORT_MESSAGE } from "@/shared/place-search";
 
-const REQUEST_TIMEOUT_MS = 8_000;
 const UNAVAILABLE_MESSAGE = "Location search is unavailable right now";
 
-async function fetchPhoton(url: string): Promise<string> {
-  let response: Response;
-
-  try {
-    response = await fetch(url, {
-      headers: { "User-Agent": OUTBOUND_USER_AGENT, Accept: "application/json" },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-  } catch {
-    throw new ConvexError(UNAVAILABLE_MESSAGE);
-  }
-
-  if (!response.ok) throw new ConvexError(UNAVAILABLE_MESSAGE);
-
-  try {
-    return await response.text();
-  } catch {
-    throw new ConvexError(UNAVAILABLE_MESSAGE);
+function placeQueryRejection(error: PlaceQueryError): ConvexError<string> {
+  switch (error.reason) {
+    case "TooShort":
+      return new ConvexError(PLACE_QUERY_TOO_SHORT_MESSAGE);
+    case "TooLong":
+      return new ConvexError(`Search is limited to ${PLACE_QUERY_MAX_CHARS} characters`);
+    default:
+      return casesHandled(error.reason, "Unknown Location search query rejection");
   }
 }
 
-/** Searches Photon for Location matches for a member with `events:manage` permission and ranks places in the Organisation's Country first. */
+/**
+ * Searches Photon for Location matches for a member with `events:manage` permission and ranks places in the Organisation's Country first.
+ *
+ * @throws {ConvexError} When the query is too short or too long, or when Photon is unreachable, times out, fails, or returns a body that is not a feature collection.
+ */
 export const search = memberAction({
   permission: "events:manage",
   args: { query: v.string() },
   handler: async (ctx, args): Promise<PlaceResult[]> => {
     const query = normalisePlaceQuery(args.query);
-    const body = await fetchPhoton(buildPlaceSearchUrl(query));
 
-    return rankPlacesByCountry(parsePlaceResults(body), orgCountry(ctx.org));
+    if (Result.isFailure(query)) throw placeQueryRejection(query.failure);
+
+    return await Effect.runPromise(
+      PlaceSearch.pipe(
+        Effect.flatMap((places) => places.search(query.success)),
+        Effect.map((candidates) => rankPlacesByCountry(candidates, orgCountry(ctx.org))),
+        Effect.provide(placeSearchLayer),
+        Effect.catchTags({
+          PhotonRequestError: (error) => {
+            console.error("Location search failed", {
+              errorTag: error._tag,
+              operation: error.operation,
+              reason: error.reason,
+              status: error.status,
+            });
+
+            return Effect.fail(new ConvexError(UNAVAILABLE_MESSAGE));
+          },
+          PhotonResponseError: (error) => {
+            console.error("Location search failed", {
+              errorTag: error._tag,
+              operation: error.operation,
+              reason: error.reason,
+            });
+
+            return Effect.fail(new ConvexError(UNAVAILABLE_MESSAGE));
+          },
+        }),
+      ),
+    );
   },
 });

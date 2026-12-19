@@ -1,7 +1,9 @@
 import type { Node as ProseMirrorNode, Schema } from "@tiptap/pm/model";
 import type { JSONContent } from "@tiptap/react";
+import { Data, Result } from "effect";
 import { z } from "zod";
-import type { RichTextContent } from "@/convex/lib/richText";
+import { parseEditorDocument } from "@/components/rich-text/editor-document";
+import { richTextContentSchema, type RichTextContent } from "@/shared/rich-text";
 
 export type { RichTextContent };
 
@@ -21,6 +23,30 @@ export const richTextFieldSchema = z.custom<JSONContent | undefined>().transform
   // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Tiptap's JSON is structurally the same; the server validates the full shape.
   return content as RichTextContent | undefined;
 });
+
+/** Failure returned when editor JSON does not match the persisted rich-text shape. */
+export class RichTextFieldInvalid extends Data.TaggedError("RichTextFieldInvalid")<{
+  readonly operation: "parseRichTextField";
+  readonly reason: "SchemaRejected";
+  readonly cause: unknown;
+}> {}
+
+/** Parses editor JSON against the persisted rich-text shape the mutations validate, returning the parsed value or `RichTextFieldInvalid`. */
+export function parseRichTextField(
+  content: JSONContent | undefined,
+): Result.Result<RichTextContent | undefined, RichTextFieldInvalid> {
+  const parsed = richTextContentSchema.optional().safeParse(content);
+
+  return parsed.success
+    ? Result.succeed(parsed.data)
+    : Result.fail(
+        new RichTextFieldInvalid({
+          operation: "parseRichTextField",
+          reason: "SchemaRejected",
+          cause: parsed.error,
+        }),
+      );
+}
 
 const ALLOWED_MARKS = new Set(["bold", "italic", "link"]);
 const headingLevelSchema = z.number().int();
@@ -87,6 +113,7 @@ function normalizeBlockNodes(nodes: readonly JSONContent[] | undefined): JSONCon
   const result: JSONContent[] = [];
 
   for (const node of nodes) {
+    // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- JSONContent.type is an open string from TipTap documents; unknown node types are flattened into their children
     switch (node.type) {
       case "paragraph":
       case "codeBlock":
@@ -172,13 +199,9 @@ export function prepareEditorContent(
 ): JSONContent | undefined {
   if (!content) return undefined;
 
-  try {
-    const parsed = schema.nodeFromJSON(content);
+  const parsed = parseEditorDocument(schema, content);
 
-    if (hasOnlySupportedHeadings(parsed)) return content;
-  } catch {
-    return normalizeRichTextForEditor(content);
-  }
+  if (Result.isSuccess(parsed) && hasOnlySupportedHeadings(parsed.success)) return content;
 
   return normalizeRichTextForEditor(content);
 }

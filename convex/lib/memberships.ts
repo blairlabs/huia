@@ -1,7 +1,8 @@
-import { ConvexError } from "convex/values";
+import { Data, Result } from "effect";
 import { components } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
+import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 import type { MembershipRole } from "@/shared/permissions";
 
 /** Stored active or inactive status of a Membership record. */
@@ -62,6 +63,8 @@ export function transitionMembership(
       return state.kind === "active"
         ? { kind: "revoked", role: state.role }
         : { kind: "already-inactive" };
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -72,11 +75,19 @@ async function findMembership(ctx: MutationCtx, orgId: Id<"organizations">, user
     .unique();
 }
 
-async function assertNotLastActiveAdmin(
+/** Failure returned when a grant or revoke would leave an Organisation without an active Admin. */
+export class LastActiveAdminError extends Data.TaggedError("LastActiveAdminError")<{
+  readonly operation: "grantMembership" | "revokeMembership";
+  readonly reason: "WouldDemoteLastAdmin" | "WouldRevokeLastAdmin";
+  readonly orgId: Id<"organizations">;
+  readonly userId: Id<"users">;
+  readonly message: string;
+}> {}
+
+async function hasAnotherActiveAdmin(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
-  message: string,
-): Promise<void> {
+): Promise<boolean> {
   const activeAdmins = await ctx.db
     .query("memberships")
     .withIndex("by_org_and_status_and_role", (q) =>
@@ -84,16 +95,25 @@ async function assertNotLastActiveAdmin(
     )
     .take(2);
 
-  if (activeAdmins.length <= 1) throw new ConvexError(message);
+  return activeAdmins.length > 1;
 }
 
-/** Grant or update a user's active Membership role in an Organisation, no-oping if unchanged and rejecting demotion of the last active Admin. */
+/**
+ * Grant or update a user's active Membership role in an Organisation, no-oping if unchanged.
+ *
+ * @returns `LastActiveAdminError` without writing when the change would demote the last active Admin.
+ */
 export async function grantMembership(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
   userId: Id<"users">,
   role: MembershipRole,
-): Promise<{ membershipId: Id<"memberships">; transition: MembershipTransition }> {
+): Promise<
+  Result.Result<
+    { membershipId: Id<"memberships">; transition: MembershipTransition },
+    LastActiveAdminError
+  >
+> {
   const existing = await findMembership(ctx, orgId, userId);
 
   const transition = transitionMembership(deriveMembershipState(existing), {
@@ -102,11 +122,24 @@ export async function grantMembership(
   });
 
   if (transition.kind === "already-has-role" && existing) {
-    return { membershipId: existing._id, transition };
+    return Result.succeed({ membershipId: existing._id, transition });
   }
 
-  if (transition.kind === "role-changed" && transition.fromRole === "admin") {
-    await assertNotLastActiveAdmin(ctx, orgId, "The last admin cannot be demoted");
+  if (
+    transition.kind === "role-changed" &&
+    transition.fromRole === "admin" &&
+    !(await hasAnotherActiveAdmin(ctx, orgId))
+  ) {
+    return Result.fail(
+      new LastActiveAdminError({
+        operation: "grantMembership",
+        reason: "WouldDemoteLastAdmin",
+        orgId,
+        userId,
+        message:
+          "The Membership was not changed because it would demote the last active Admin. Make another person an Admin first.",
+      }),
+    );
   }
 
   const now = Date.now();
@@ -129,31 +162,50 @@ export async function grantMembership(
     });
   }
 
-  return { membershipId, transition };
+  return Result.succeed({ membershipId, transition });
 }
 
-/** Grant or promote `userId` to an active Admin Membership in `orgId`. */
+/** Grant or promote `userId` to an active Admin Membership in `orgId`; promoting to Admin never demotes anyone. */
 export async function grantAdminMembership(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
   userId: Id<"users">,
 ): Promise<{ membershipId: Id<"memberships">; transition: MembershipTransition }> {
-  return await grantMembership(ctx, orgId, userId, "admin");
+  const granted = await grantMembership(ctx, orgId, userId, "admin");
+
+  if (Result.isFailure(granted)) {
+    return shouldNeverHappen("Granting the Admin role cannot demote the last Admin");
+  }
+
+  return granted.success;
 }
 
-/** Mark an active Membership inactive and revoke the user's OAuth grants, no-oping if already inactive and rejecting revocation of the last active Admin. */
+/**
+ * Mark an active Membership inactive and revoke the user's OAuth grants, no-oping if already inactive.
+ *
+ * @returns `LastActiveAdminError` without writing when the Membership is the last active Admin.
+ */
 export async function revokeMembership(
   ctx: MutationCtx,
   membership: Doc<"memberships">,
-): Promise<MembershipTransition> {
+): Promise<Result.Result<MembershipTransition, LastActiveAdminError>> {
   const transition = transitionMembership(deriveMembershipState(membership), {
     type: "revoke-requested",
   });
 
-  if (transition.kind !== "revoked") return transition;
+  if (transition.kind !== "revoked") return Result.succeed(transition);
 
-  if (transition.role === "admin") {
-    await assertNotLastActiveAdmin(ctx, membership.orgId, "The last admin cannot be revoked");
+  if (transition.role === "admin" && !(await hasAnotherActiveAdmin(ctx, membership.orgId))) {
+    return Result.fail(
+      new LastActiveAdminError({
+        operation: "revokeMembership",
+        reason: "WouldRevokeLastAdmin",
+        orgId: membership.orgId,
+        userId: membership.userId,
+        message:
+          "The Membership was not revoked because it is the last active Admin. Make another person an Admin first.",
+      }),
+    );
   }
 
   await ctx.db.patch("memberships", membership._id, { status: "inactive", updatedAt: Date.now() });
@@ -166,5 +218,5 @@ export async function revokeMembership(
     });
   }
 
-  return transition;
+  return Result.succeed(transition);
 }

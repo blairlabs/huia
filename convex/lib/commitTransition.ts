@@ -1,9 +1,26 @@
-import { ConvexError } from "convex/values";
-import type { TransitionResult } from "@/shared/state-machine";
+import { Data, Result } from "effect";
+import type {
+  AppliedTransition,
+  IgnoredTransition,
+  TransitionResult,
+} from "@/shared/state-machine";
+
+/** Failure returned when a state machine refuses an event, carrying the machine's rejection reason. */
+export class TransitionRejectedError extends Data.TaggedError("TransitionRejectedError")<{
+  readonly operation: "commitTransition";
+  readonly reason: string;
+  readonly message: string;
+}> {}
+
+/** A transition that `commitTransition` applied or ignored. */
+export type CommittedTransition<TState, TFields = never, TEffect = never> =
+  | AppliedTransition<TState, TFields, TEffect>
+  | IgnoredTransition<TState>;
 
 /**
- * Commits a `TransitionResult` by rejecting on `"rejected"`, returning early on `"ignored"`,
- * and otherwise persisting non-empty `fields` with `write` before running `effects` in order.
+ * Commits a `TransitionResult`, returning early on `"ignored"` and otherwise persisting non-empty `fields` with `write` before running `effects` in order.
+ *
+ * @returns `TransitionRejectedError` without writing or running effects when the transition is `"rejected"`.
  */
 export async function commitTransition<
   TState,
@@ -14,10 +31,18 @@ export async function commitTransition<
   transition: TransitionResult<TState, TFields, TEffect, TReason>,
   write: (fields: TFields) => Promise<void>,
   runEffect: (effect: TEffect) => Promise<void> = async () => {},
-): Promise<TransitionResult<TState, TFields, TEffect, TReason>> {
-  if (transition.outcome === "rejected") throw new ConvexError(transition.reason);
+): Promise<Result.Result<CommittedTransition<TState, TFields, TEffect>, TransitionRejectedError>> {
+  if (transition.outcome === "rejected") {
+    return Result.fail(
+      new TransitionRejectedError({
+        operation: "commitTransition",
+        reason: transition.reason,
+        message: `The state machine refused the event and nothing was written: ${transition.reason}. Check the current state before sending this event again.`,
+      }),
+    );
+  }
 
-  if (transition.outcome === "ignored") return transition;
+  if (transition.outcome === "ignored") return Result.succeed(transition);
 
   if (transition.fields !== undefined && Object.keys(transition.fields).length > 0) {
     await write(transition.fields);
@@ -25,5 +50,5 @@ export async function commitTransition<
 
   for (const effect of transition.effects ?? []) await runEffect(effect);
 
-  return transition;
+  return Result.succeed(transition);
 }

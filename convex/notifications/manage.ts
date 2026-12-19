@@ -1,5 +1,6 @@
 import { appendAuditEntry, auditActor } from "@/convex/lib/auditLog";
-import { ConvexError, v } from "convex/values";
+import { Result } from "effect";
+import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalQuery } from "@/convex/_generated/server";
@@ -26,8 +27,11 @@ import {
 } from "@/convex/notifications/emailVerification";
 import { newVerificationCode } from "@/shared/verification-code";
 import { sendNotification } from "@/convex/notifications/delivery";
-import { emailBrandFor } from "@/convex/lib/emailBrand";
-import { storedFingerprint, type NotificationTarget } from "@/convex/notifications/targets";
+import { emailBrandFor, emailBrandValidator } from "@/convex/lib/emailBrand";
+import { notificationFailureText } from "@/convex/notifications/notificationHttp";
+import { storedFingerprint } from "@/convex/notifications/targets";
+import { notificationTables } from "@/convex/tables/notifications";
+import { casesHandled } from "@/shared/defects";
 import {
   EMAIL_VERIFICATION_REJECTION_MESSAGES,
   emailVerificationValue,
@@ -265,24 +269,41 @@ export const remove = memberMutation({
   },
 });
 
-/** Load a Notification target with its validated connection, Branding, and verification readiness for sending a test message, or null if missing. */
+const testTargetResultValidator = v.union(
+  v.object({ kind: v.literal("not-found") }),
+  v.object({ kind: v.literal("invalid-connection") }),
+  v.object({
+    kind: v.literal("ready"),
+    notificationId: v.id("notifications"),
+    connection: notificationTables.notifications.validator.fields.connection,
+    brand: emailBrandValidator,
+    fingerprint: v.string(),
+    verified: v.boolean(),
+  }),
+);
+
+/**
+ * Load a Notification target with its validated connection, Branding, and verification readiness for sending a test message.
+ *
+ * @returns `ready` with the target, `not-found` when the Organisation or Notification is missing or belongs to another Organisation, or `invalid-connection` when the saved connection no longer parses.
+ */
 export const testTarget = internalQuery({
   args: { orgId: v.id("organizations"), notificationId: v.id("notifications") },
+  returns: testTargetResultValidator,
   handler: async (ctx, args) => {
     const org = await ctx.db.get("organizations", args.orgId);
 
-    if (!org) return null;
+    if (!org) return { kind: "not-found" as const };
     const notification = await ctx.db.get("notifications", args.notificationId);
 
-    if (!notification || notification.orgId !== org._id) return null;
+    if (!notification || notification.orgId !== org._id) return { kind: "not-found" as const };
 
     const connection = connectionFromNotification(notification);
 
-    if (!connection) {
-      throw new ConvexError("The saved notification connection is invalid. Save it again.");
-    }
+    if (!connection) return { kind: "invalid-connection" as const };
 
     return {
+      kind: "ready" as const,
       notificationId: notification._id,
       connection,
       brand: await emailBrandFor(ctx, org),
@@ -292,23 +313,38 @@ export const testTarget = internalQuery({
   },
 });
 
-/** Send a test message to a verified Notification, recording delivery health and failing if the send fails. */
+/**
+ * Send a test message to a verified Notification, recording delivery health and failing if the send fails.
+ *
+ * @throws {ConvexError} When the Notification is missing, its saved connection is invalid, its email address is unverified, or the send fails.
+ */
 export const sendTest = memberAction({
   permission: "notifications:manage",
   args: { notificationId: v.id("notifications") },
-  handler: async (ctx, args) => {
-    const target: NotificationTarget | null = await ctx.runQuery(
+  handler: async (ctx, args): Promise<void> => {
+    const target: Infer<typeof testTargetResultValidator> = await ctx.runQuery(
       internal.notifications.manage.testTarget,
       { orgId: ctx.org._id, notificationId: args.notificationId },
     );
 
-    if (!target) throw new ConvexError("Notification not found");
+    switch (target.kind) {
+      case "not-found":
+        throw new ConvexError("Notification not found");
+      case "invalid-connection":
+        throw new ConvexError("The saved notification connection is invalid. Save it again.");
+      case "ready":
+        break;
+      default:
+        return casesHandled(target, "Unknown notification test target");
+    }
 
     if (!target.verified) {
       throw new ConvexError("Verify the email address before sending a test message");
     }
 
-    const outcome = await sendNotification(
+    const emailErrorLabel = "Test email failed";
+
+    const sent = await sendNotification(
       ctx,
       target,
       { kind: "test" },
@@ -318,18 +354,20 @@ export const sendTest = memberAction({
           notificationId: target.notificationId,
           testId: crypto.randomUUID(),
         },
-        emailErrorLabel: "Test email failed",
+        emailErrorLabel,
       },
     );
 
-    if (!outcome.ok) {
+    if (Result.isFailure(sent)) {
+      const error = notificationFailureText(sent.failure, emailErrorLabel);
+
       await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
         notificationId: target.notificationId,
         fingerprint: target.fingerprint,
         success: false,
-        error: outcome.error,
+        error,
       });
-      throw new ConvexError(outcome.error);
+      throw new ConvexError(error);
     }
 
     await ctx.runMutation(internal.notifications.delivery.recordDelivery, {

@@ -1,3 +1,6 @@
+/// <reference types="node" />
+import { Data, Result } from "effect";
+
 const GiB = 1024 ** 3;
 
 /** Compute default worker concurrency from `cores` and `availableBytes`, capped at half the cores and 1 per 6 GiB (minimum 1). */
@@ -5,18 +8,41 @@ export function defaultConcurrency(cores: number, availableBytes: number): numbe
   return Math.max(1, Math.min(Math.floor(cores / 2), Math.floor(availableBytes / (6 * GiB))));
 }
 
-/** Read a positive safe integer from `process.env[name]`, returning `fallback` when unset or empty and throwing on invalid values. */
-export function positiveIntegerFromEnv(name: string, fallback: number): number {
-  const raw = process.env[name];
+/** Failure returned when an environment variable that must hold a positive whole number holds something else. */
+export class InvalidEnvIntegerError extends Data.TaggedError("InvalidEnvIntegerError")<{
+  readonly operation: "positiveIntegerFromEnv";
+  readonly reason: "NotPositiveInteger";
+  readonly name: string;
+  readonly message: string;
+}> {}
 
-  if (raw === undefined || raw === "") return fallback;
+/**
+ * Read a positive safe integer from `env[name]`.
+ *
+ * @returns The integer, `fallback` when the variable is unset or empty, or `InvalidEnvIntegerError` when it is not a whole number of 1 or more.
+ */
+export function positiveIntegerFromEnv(
+  name: string,
+  fallback: number,
+  env: NodeJS.ProcessEnv = process.env,
+): Result.Result<number, InvalidEnvIntegerError> {
+  const raw = env[name];
+
+  if (raw === undefined || raw === "") return Result.succeed(fallback);
   const value = Number(raw);
 
   if (!Number.isSafeInteger(value) || value < 1) {
-    throw new Error(`${name} must be a whole number of 1 or more, not "${raw}".`);
+    return Result.fail(
+      new InvalidEnvIntegerError({
+        operation: "positiveIntegerFromEnv",
+        reason: "NotPositiveInteger",
+        name,
+        message: `${name} must be a whole number of 1 or more, not "${raw}".`,
+      }),
+    );
   }
 
-  return value;
+  return Result.succeed(value);
 }
 
 /** Run `run` over `items` with at most `limit` concurrent workers, preserving input order in the returned array. */

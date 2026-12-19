@@ -19,6 +19,7 @@ import {
   type McpScope,
 } from "@/shared/mcp";
 import { hasPermission, type MembershipRole, type Permission } from "@/shared/permissions";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const mcpTokenClaims = z.object({
   scope: z.string().default(""),
@@ -60,7 +61,17 @@ async function requireMcpGrant(
   identity: UserIdentity,
   access: McpScope,
 ): Promise<{ via: CallerVia; mcpScopes: readonly McpScope[] }> {
-  const claims = mcpTokenClaims.parse(identity);
+  const parsedClaims = mcpTokenClaims.safeParse(identity);
+
+  if (!parsedClaims.success) {
+    const paths = parsedClaims.error.issues.map((issue) => issue.path.join("."));
+
+    return shouldNeverHappen(
+      `An MCP access token from Huia's issuer has malformed claims: ${paths.join(", ")}`,
+    );
+  }
+
+  const claims = parsedClaims.data;
 
   if (claims.cnf || claims["cnf.jkt"]) throw new ConvexError(MCP_SENDER_CONSTRAINED_MESSAGE);
 

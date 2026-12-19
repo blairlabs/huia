@@ -1,7 +1,9 @@
 import type { GenericEndpointContext } from "@better-auth/core";
 import type { Jwk, JwtOptions } from "better-auth/plugins/jwt";
+import { Data, Result } from "effect";
 import { z } from "zod";
 import { shouldNeverHappen } from "@/shared/defects";
+import { parseJson } from "@/shared/json";
 
 const SIGNING_ALG = "RS256";
 
@@ -20,6 +22,14 @@ const storedKeys = z.array(
 
 type StoredKey = z.infer<typeof storedKeys>[number];
 
+/** Failure returned when MCP signing keys from the `JWKS` environment variable or the `jwks` store cannot be read. */
+export class McpSigningKeysError extends Data.TaggedError("McpSigningKeysError")<{
+  readonly operation: "readStaticJwks" | "readStoredJwks" | "createStoredJwk";
+  readonly reason: "InvalidJson" | "InvalidShape";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
 function toSigningKey({ id, publicKey, privateKey, createdAt, expiresAt }: StoredKey): Jwk {
   const key: Jwk = { id, publicKey, privateKey, createdAt, alg: SIGNING_ALG };
 
@@ -32,8 +42,29 @@ function signingKeys(keys: ReadonlyArray<StoredKey>): Jwk[] {
   return keys.flatMap((key) => (!key.alg || key.alg === SIGNING_ALG ? [toSigningKey(key)] : []));
 }
 
+function signingKeysFrom(
+  operation: McpSigningKeysError["operation"],
+  parsed: z.ZodSafeParseResult<StoredKey[]>,
+  message: string,
+): Result.Result<Jwk[], McpSigningKeysError> {
+  if (!parsed.success) {
+    return Result.fail(
+      new McpSigningKeysError({ operation, reason: "InvalidShape", message, cause: parsed.error }),
+    );
+  }
+
+  return Result.succeed(signingKeys(parsed.data));
+}
+
+const STORED_KEYS_MESSAGE =
+  "MCP signing keys in the jwks table have an unexpected shape. Rotate the keys with auth:rotateKeys.";
+
 async function storedSigningKeys(ctx: GenericEndpointContext): Promise<Jwk[]> {
-  return signingKeys(storedKeys.parse(await ctx.context.adapter.findMany({ model: "jwks" })));
+  const rows = await ctx.context.adapter.findMany({ model: "jwks" });
+
+  return Result.getOrThrow(
+    signingKeysFrom("readStoredJwks", storedKeys.safeParse(rows), STORED_KEYS_MESSAGE),
+  );
 }
 
 async function createStoredSigningKey(
@@ -45,23 +76,52 @@ async function createStoredSigningKey(
     data: { ...key, createdAt: new Date() },
   });
 
-  const [signingKey] = signingKeys(storedKeys.parse([created]));
+  const [signingKey] = Result.getOrThrow(
+    signingKeysFrom("createStoredJwk", storedKeys.safeParse([created]), STORED_KEYS_MESSAGE),
+  );
 
   if (!signingKey) shouldNeverHappen(`The new signing key was not stored as ${SIGNING_ALG}`);
 
   return signingKey;
 }
 
-/** Builds the Better Auth JWT signing-key adapter from a static JWKS JSON string or the database-backed `jwks` store, filtering to RS256 keys. */
-export function mcpSigningKeys(staticJwks: string | undefined): NonNullable<JwtOptions["adapter"]> {
-  if (!staticJwks) return { getJwks: storedSigningKeys, createJwk: createStoredSigningKey };
+function parseStaticJwks(staticJwks: string): Result.Result<Jwk[], McpSigningKeysError> {
+  return Result.flatMap(
+    Result.mapError(
+      parseJson(staticJwks),
+      (cause) =>
+        new McpSigningKeysError({
+          operation: "readStaticJwks",
+          reason: "InvalidJson",
+          message: "JWKS is not valid JSON. Set it to the key array printed by auth:getLatestJwks.",
+          cause,
+        }),
+    ),
+    (json) =>
+      signingKeysFrom(
+        "readStaticJwks",
+        storedKeys.safeParse(json),
+        "JWKS does not list signing keys with id, publicKey, privateKey and createdAt. Set it to the key array printed by auth:getLatestJwks.",
+      ),
+  );
+}
 
-  const keys = signingKeys(storedKeys.parse(JSON.parse(staticJwks)));
+/**
+ * Builds the Better Auth JWT signing-key adapter from a static JWKS JSON string or the database-backed `jwks` store, filtering to RS256 keys.
+ * The adapter's `getJwks` and `createJwk` reject with `McpSigningKeysError` when a stored key has an unexpected shape, as Better Auth's adapter contract requires.
+ *
+ * @returns The adapter, or `McpSigningKeysError` when `staticJwks` is not JSON or does not list signing keys.
+ */
+export function mcpSigningKeys(
+  staticJwks: string | undefined,
+): Result.Result<NonNullable<JwtOptions["adapter"]>, McpSigningKeysError> {
+  if (!staticJwks) {
+    return Result.succeed({ getJwks: storedSigningKeys, createJwk: createStoredSigningKey });
+  }
 
-  return {
+  return Result.map(parseStaticJwks(staticJwks), (keys) => ({
     getJwks: () => Promise.resolve(keys),
-    createJwk: () => {
-      throw new Error("Rotate the static JWKS with auth:rotateKeys instead of creating a key");
-    },
-  };
+    createJwk: () =>
+      shouldNeverHappen("Rotate the static JWKS with auth:rotateKeys instead of creating a key"),
+  }));
 }

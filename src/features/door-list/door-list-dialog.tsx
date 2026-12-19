@@ -51,8 +51,9 @@ export function DoorListDialog({
   }
 
   async function run(output: DoorListPrintOutput) {
-    await printDoorList({ output, includeEmail, fields: selectedFields });
-    onOpenChange(false);
+    const result = await printDoorList({ output, includeEmail, fields: selectedFields });
+
+    if (result.ok) onOpenChange(false);
   }
 
   return (

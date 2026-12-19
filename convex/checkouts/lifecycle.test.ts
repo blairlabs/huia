@@ -7,6 +7,8 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import type { DiscountCodeType } from "@/shared/discount-codes";
 import { SESSION_ATTACH_LEASE_MS, TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import schema from "@/convex/schema";
+import type { CompletionOutcome } from "@/convex/checkouts/lifecycle";
+import { applyCheckoutEvent } from "@/convex/checkouts/transitions";
 import {
   insertDiscountCode,
   insertAdmin,
@@ -18,6 +20,10 @@ import {
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
+
+function accessTokenOf(outcome: CompletionOutcome): string | undefined {
+  return outcome.kind === "registered" ? outcome.accessToken : undefined;
+}
 
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 
@@ -120,7 +126,7 @@ test("a paid checkout creates exactly one registration and one ticket", async ()
     stripeSessionId: "cs_test_paid",
   });
 
-  expect(completed?.accessToken).toBeTruthy();
+  expect(accessTokenOf(completed)).toBeTruthy();
 
   const state = await t.run(async (ctx) => ({
     registrations: await ctx.db.query("registrations").collect(),
@@ -131,7 +137,7 @@ test("a paid checkout creates exactly one registration and one ticket", async ()
   expect(state.registrations).toHaveLength(1);
   expect(state.registrations[0]?.attendeeEmail).toBe("ana@example.com");
   expect(state.tickets).toHaveLength(1);
-  expect(state.tickets[0]?.accessToken).toBe(completed?.accessToken);
+  expect(state.tickets[0]?.accessToken).toBe(accessTokenOf(completed));
   expect(state.event?.registeredCount).toBe(1);
 });
 
@@ -165,7 +171,7 @@ test("a replayed webhook returns the original ticket without registering twice",
     stripeSessionId: "cs_test_replayed",
   });
 
-  expect(replay?.accessToken).toBe(first?.accessToken);
+  expect(accessTokenOf(replay)).toBe(accessTokenOf(first));
 
   const state = await t.run(async (ctx) => ({
     registrations: await ctx.db.query("registrations").collect(),
@@ -194,7 +200,7 @@ test("the success page hands over the Ticket while the Checkout is recent", asyn
     stripeSessionId: "cs_test_handoff_open",
   });
 
-  expect(status).toEqual({ status: "completed", accessToken: completed?.accessToken });
+  expect(status).toEqual({ status: "completed", accessToken: accessTokenOf(completed) });
 });
 
 test("the Stripe session id stops returning the Ticket once the handoff window closes", async () => {
@@ -380,7 +386,7 @@ test("retrying a completed submission returns the original ticket", async () => 
 
   const retry = await prepareForEvent(t, event.slug, "ana@example.com", submissionKey);
 
-  expect(retry).toEqual({ kind: "registered", accessToken: completed?.accessToken });
+  expect(retry).toEqual({ kind: "registered", accessToken: accessTokenOf(completed) });
 });
 
 test("retrying the same submission reuses its Checkout inside the attach lease", async () => {
@@ -421,7 +427,7 @@ test("a payment that arrives after the Checkout expired still registers when a s
     stripeSessionId: "cs_late_payment",
   });
 
-  expect(completed?.accessToken).toBeTruthy();
+  expect(accessTokenOf(completed)).toBeTruthy();
 
   const state = await t.run(async (ctx) => ({
     checkout: await ctx.db.get("checkoutSessions", prepared.checkoutId),
@@ -458,7 +464,7 @@ test("a payment that arrives after the Checkout expired is refunded when the eve
     stripeSessionId: "cs_late_full",
   });
 
-  expect(completed).toEqual({ refunded: true });
+  expect(completed).toEqual({ kind: "refunded" });
 
   const checkout = await t.run(
     async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId),
@@ -496,7 +502,7 @@ test("a discounted Checkout that expired and then paid consumes one use", async 
     stripeSessionId: "cs_expired_discount_paid",
   });
 
-  expect(completed?.accessToken).toBeTruthy();
+  expect(accessTokenOf(completed)).toBeTruthy();
 
   const afterPayment = await t.run(async (ctx) => ({
     checkout: await ctx.db.get("checkoutSessions", prepared.checkoutId),
@@ -521,7 +527,7 @@ test("a completed Checkout ignores a later expiry sweep and an async-payment not
     stripeSessionId: "cs_completed_terminal",
   });
 
-  expect(completed?.accessToken).toBeTruthy();
+  expect(accessTokenOf(completed)).toBeTruthy();
 
   const before = await t.run(
     async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId),
@@ -588,7 +594,7 @@ test("a completed discounted Checkout keeps its consumed use and closes its Tick
     stripeSessionId: "cs_discounted_complete",
   });
 
-  expect(completed?.accessToken).toBeTruthy();
+  expect(accessTokenOf(completed)).toBeTruthy();
 
   vi.advanceTimersByTime(TICKET_HANDOFF_WINDOW_MS + 1);
   await t.finishInProgressScheduledFunctions();
@@ -637,8 +643,8 @@ test.each([
       stripeSessionId: otherSession,
     });
 
-    expect(Boolean(completed?.accessToken)).toBe(multiple);
-    expect(Boolean(completed?.refunded)).toBe(!multiple);
+    expect(Boolean(accessTokenOf(completed))).toBe(multiple);
+    expect(completed.kind === "refunded").toBe(!multiple);
     expect(
       await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: otherSession }),
     ).toEqual(completed);
@@ -677,7 +683,7 @@ test("deleting an Event expires attached Checkouts and retains a late-payment re
     await t.mutation(internal.checkouts.lifecycle.complete, {
       stripeSessionId: "cs_deleted_event",
     }),
-  ).toEqual({ refunded: true });
+  ).toEqual({ kind: "refunded" });
   expect(
     await t.query(api.checkouts.lifecycle.statusBySession, { stripeSessionId: "cs_deleted_event" }),
   ).toMatchObject({ status: "refunded", contactEmail: "contact@example.com" });
@@ -694,7 +700,7 @@ test("a Session attached after Event deletion is expired and can still be refund
     await t.mutation(internal.checkouts.lifecycle.complete, {
       stripeSessionId: "cs_attach_after_delete",
     }),
-  ).toEqual({ refunded: true });
+  ).toEqual({ kind: "refunded" });
   expect(await t.run(async (ctx) => await ctx.db.query("registrations").take(10))).toEqual([]);
 });
 
@@ -745,4 +751,43 @@ test("deleting an Event does not retrieve long-expired Stripe Sessions", async (
   expect(
     await t.run(async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId)),
   ).not.toBeNull();
+});
+
+test("a Checkout event that its state refuses is a defect and writes nothing", async () => {
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: organization._id, ticketPriceCents: 2_000 });
+    const now = Date.now();
+
+    return await ctx.db.insert("checkoutSessions", {
+      eventId: event._id,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      searchText: "",
+      fieldValues: {},
+      amountCents: 2_000,
+      status: "pending",
+      detail: { kind: "pending", seatHeld: false, discountReserved: false },
+      submissionKey: nextSubmissionKey(),
+      stripeExpiresAt: Math.floor(now / 1_000) + 3_600,
+      expiresAt: now + 60_000,
+      updatedAt: now,
+    });
+  });
+
+  await expect(
+    t.run(async (ctx) => {
+      const checkout = await ctx.db.get("checkoutSessions", seeded);
+
+      if (!checkout) throw new Error("Expected the seeded Checkout");
+
+      await applyCheckoutEvent(ctx, checkout, { type: "ticket-handoff-closed", now: Date.now() });
+    }),
+  ).rejects.toThrow("A pending checkout cannot handle ticket-handoff-closed");
+
+  const stored = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", seeded));
+
+  expect(stored?.detail).toEqual({ kind: "pending", seatHeld: false, discountReserved: false });
 });

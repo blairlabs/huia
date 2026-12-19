@@ -1,13 +1,16 @@
 import { createContext, useContext } from "react";
 import { getUserErrorMessage } from "@/lib/errors";
 import { reportUnexpectedError } from "@/lib/error-tracking";
-import { toastError } from "@/lib/toast";
+import { toast, toastError } from "@/lib/toast";
+
+/** Expected user-facing failure returned by an auto-save callback without reporting it as unexpected. */
+export type SaveFailure = { ok: false; message: string };
 
 /** Async return type accepted from auto-save mutation callbacks. */
-export type SaveCompletion = Promise<null | void>;
+export type SaveCompletion = Promise<null | void | SaveFailure>;
 
 /** Outcome of an auto-save attempt, carrying a user-facing error message on failure. */
-export type SaveResult = { ok: true } | { ok: false; message: string };
+export type SaveResult = { ok: true } | SaveFailure;
 
 /** Aggregate auto-save lifecycle state across concurrent field saves. */
 export type SaveState =
@@ -71,7 +74,13 @@ export async function runSave(
   { errorLabel, inlineError = false }: SaveOptions,
 ): Promise<SaveResult> {
   try {
-    await run();
+    const outcome = await run();
+
+    if (outcome) {
+      if (!inlineError) toast.error(outcome.message);
+
+      return outcome;
+    }
 
     return { ok: true };
   } catch (err) {

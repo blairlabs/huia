@@ -1,12 +1,21 @@
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { v, ConvexError } from "convex/values";
+import { Result } from "effect";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, ticketAction, ticketQuery } from "@/convex/lib/functions";
-import { checkInTicket, undoTicketCheckIn, type TicketCheckInResult } from "@/convex/lib/checkIn";
-import { sendConfirmationResend } from "@/convex/lib/confirmationResends";
+import {
+  checkInTicket,
+  ticketCheckInRefusalMessage,
+  undoTicketCheckIn,
+  type TicketCheckInResult,
+} from "@/convex/lib/checkIn";
+import {
+  confirmationResendFailureMessage,
+  sendConfirmationResend,
+} from "@/convex/lib/confirmationResends";
 import { completedCheckoutForRegistration } from "@/convex/lib/receiptLookup";
 import {
   getActiveCheckInSession,
@@ -80,15 +89,26 @@ export const getByAccessToken = ticketQuery({
   },
 });
 
-/** Re-send the confirmation email for the Ticket addressed by `accessToken`, enforcing resend cooldown and daily limits. */
+/**
+ * Re-send the confirmation email for the Ticket addressed by `accessToken`, enforcing resend cooldown and daily limits.
+ *
+ * @throws {ConvexError} When the resend is refused by its cooldown or 24-hour cap, the Event is gone, or the email could not be handed off.
+ */
 export const resendConfirmation = ticketAction({
   args: {},
-  handler: async (ctx): Promise<ConfirmationSendResult> =>
-    await sendConfirmationResend(ctx, {
+  handler: async (ctx): Promise<ConfirmationSendResult> => {
+    const sent = await sendConfirmationResend(ctx, {
       eventId: ctx.ticket.eventId,
       email: ctx.registration.attendeeEmail,
       accessToken: ctx.ticket.accessToken,
-    }),
+    });
+
+    if (Result.isFailure(sent)) {
+      throw new ConvexError(confirmationResendFailureMessage(sent.failure));
+    }
+
+    return sent.success;
+  },
 });
 
 /** Issue a Rolling QR code payload and expiry timestamp for an unrestricted Ticket, returning `null` payload and expiry if already checked into the active Check-in session. */
@@ -131,7 +151,10 @@ async function requireMemberEventForRollingPayload(
   payload: string,
 ) {
   const parsed = parseRollingTicketPayload(payload);
-  const ticketId = ctx.db.normalizeId("tickets", parsed.ticketId);
+
+  if (Result.isFailure(parsed)) throw new ConvexError("Invalid ticket QR code");
+
+  const ticketId = ctx.db.normalizeId("tickets", parsed.success.ticketId);
 
   if (!ticketId) throw new ConvexError("Invalid ticket QR code");
 
@@ -142,7 +165,7 @@ async function requireMemberEventForRollingPayload(
   if (ticket.eventId !== eventId) throw new ConvexError("Ticket is for another event");
 
   const event = await requireEventWithMembership(ctx, ticket.eventId);
-  const isValid = await verifyTotp(ticket.totpSecret, parsed.otp, Date.now());
+  const isValid = await verifyTotp(ticket.totpSecret, parsed.success.otp, Date.now());
 
   if (!isValid) throw new ConvexError("Ticket QR code has expired");
 
@@ -172,7 +195,11 @@ function assertExpectedActiveSession(
   }
 }
 
-/** Check in a Ticket for an Event by validating its Rolling QR code payload and optional `expectedSessionId`. */
+/**
+ * Check in a Ticket for an Event by validating its Rolling QR code payload and optional `expectedSessionId`.
+ *
+ * @throws {ConvexError} When the QR code is invalid or expired, the Ticket is for another Event, the active session changed, or the Ticket is void or suspended, so no audit entry is recorded.
+ */
 export const checkInWithRollingQr = memberMutation({
   permission: "check-in:perform",
   audit: { action: "Checked in ticket", table: "tickets" },
@@ -184,13 +211,21 @@ export const checkInWithRollingQr = memberMutation({
   handler: async (ctx, { eventId, payload, expectedSessionId }) => {
     const { ticket, event } = await requireMemberEventForRollingPayload(ctx, eventId, payload);
     assertExpectedActiveSession(event, expectedSessionId);
-    const transition = await checkInTicket(ctx, ticket, event, ctx.membership._id);
+    const checkedIn = await checkInTicket(ctx, ticket, event, ctx.membership._id);
 
-    return checkInResponse(transition);
+    if (Result.isFailure(checkedIn)) {
+      throw new ConvexError(ticketCheckInRefusalMessage(checkedIn.failure));
+    }
+
+    return checkInResponse(checkedIn.success);
   },
 });
 
-/** Manually check in a Ticket for an Event by ticket ID for the active Check-in session, optionally guarding against a changed `expectedSessionId`. */
+/**
+ * Manually check in a Ticket for an Event by ticket ID for the active Check-in session, optionally guarding against a changed `expectedSessionId`.
+ *
+ * @throws {ConvexError} When the Ticket is missing or for another Event, the active session changed, or the Ticket is void or suspended, so no audit entry is recorded.
+ */
 export const checkInByTicketId = memberMutation({
   permission: "check-in:perform",
   audit: { action: "Checked in ticket", table: "tickets" },
@@ -208,13 +243,21 @@ export const checkInByTicketId = memberMutation({
 
     const event = await requireEventWithMembership(ctx, ticket.eventId);
     assertExpectedActiveSession(event, expectedSessionId);
-    const transition = await checkInTicket(ctx, ticket, event, ctx.membership._id);
+    const checkedIn = await checkInTicket(ctx, ticket, event, ctx.membership._id);
 
-    return checkInResponse(transition);
+    if (Result.isFailure(checkedIn)) {
+      throw new ConvexError(ticketCheckInRefusalMessage(checkedIn.failure));
+    }
+
+    return checkInResponse(checkedIn.success);
   },
 });
 
-/** Undo a Ticket's Check-in for the Event's active Check-in session, optionally guarding against a changed `expectedSessionId`. */
+/**
+ * Undo a Ticket's Check-in for the Event's active Check-in session, optionally guarding against a changed `expectedSessionId`.
+ *
+ * @throws {ConvexError} When the Ticket is missing, the active session changed, or a void or suspended Ticket is checked into the session, so no audit entry is recorded.
+ */
 export const undoCheckIn = memberMutation({
   permission: "check-in:undo",
   audit: { action: "Undid check-in", table: "tickets" },
@@ -227,6 +270,10 @@ export const undoCheckIn = memberMutation({
     assertExpectedActiveSession(event, expectedSessionId);
     const outcome = await undoTicketCheckIn(ctx, ticket, event);
 
-    return { undone: outcome.kind === "undone" };
+    if (Result.isFailure(outcome)) {
+      throw new ConvexError(ticketCheckInRefusalMessage(outcome.failure));
+    }
+
+    return { undone: outcome.success.kind === "undone" };
   },
 });

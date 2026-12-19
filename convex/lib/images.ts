@@ -1,4 +1,4 @@
-import { ConvexError } from "convex/values";
+import { Data, Match, Result } from "effect";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
@@ -7,6 +7,7 @@ import {
   INVALID_IMAGE_TYPE_MESSAGE,
   type AllowedImageMimeType,
 } from "@/shared/image-bytes";
+import { casesHandled } from "@/shared/defects";
 import { ICON_MAX_BYTES } from "@/shared/limits";
 
 /** Readonly set of lowercase MIME types accepted for stored image uploads. */
@@ -57,64 +58,169 @@ export async function imageStoragePreview(
   };
 }
 
-async function requireImageStorageMetadata(
+/** Failure returned when an uploaded image is missing, declares a type that is not allowed, or its bytes do not match its declared type. */
+export class ImageStorageRejectedError extends Data.TaggedError("ImageStorageRejectedError")<{
+  readonly operation:
+    | "validateImageStorage"
+    | "validateImageStorageMetadata"
+    | "validateImageStorageSignature";
+  readonly reason: "FileNotFound" | "TypeNotAllowed" | "SignatureMismatch";
+  readonly storageId: Id<"_storage">;
+  readonly message: string;
+}> {}
+
+/** Failure returned when an uploaded image is larger than the limit for its use. */
+export class ImageTooLargeError extends Data.TaggedError("ImageTooLargeError")<{
+  readonly operation: "validateImageStorage" | "validateImageStorageMetadata";
+  readonly reason: "SizeLimitExceeded";
+  readonly storageId: Id<"_storage">;
+  readonly sizeBytes: number;
+  readonly maxBytes: number;
+  readonly message: string;
+}> {}
+
+/** Typed failures returned by the stored image validators. */
+export type ImageStorageError = ImageStorageRejectedError | ImageTooLargeError;
+
+function rejectedImageMessage(error: ImageStorageRejectedError): string {
+  switch (error.reason) {
+    case "FileNotFound":
+      return "Uploaded file not found";
+    case "TypeNotAllowed":
+    case "SignatureMismatch":
+      return INVALID_IMAGE_TYPE_MESSAGE;
+    default:
+      return casesHandled(error.reason, "Unknown image rejection reason");
+  }
+}
+
+/** Translate a rejected image upload into the message shown to the uploader. */
+export function imageStorageRejectionMessage(error: ImageStorageError): string {
+  return Match.valueTags(error, {
+    ImageStorageRejectedError: rejectedImageMessage,
+    ImageTooLargeError: (tooLarge) =>
+      `Image must be under ${Math.round(tooLarge.maxBytes / 1024)} KB`,
+  });
+}
+
+function rejectedImage(
+  operation: ImageStorageRejectedError["operation"],
+  reason: ImageStorageRejectedError["reason"],
+  storageId: Id<"_storage">,
+): Result.Result<never, ImageStorageRejectedError> {
+  return Result.fail(
+    new ImageStorageRejectedError({
+      operation,
+      reason,
+      storageId,
+      message: `The uploaded image ${storageId} was rejected (${reason}). Upload a WebP, PNG or JPEG image and try again.`,
+    }),
+  );
+}
+
+async function checkedImageStorageMetadata(
   ctx: MutationCtx,
+  operation: ImageTooLargeError["operation"],
   storageId: Id<"_storage">,
   maxBytes: number,
   allowedTypes: ReadonlySet<string>,
-) {
+): Promise<Result.Result<{ contentType: string }, ImageStorageError>> {
   const metadata = await ctx.db.system.get("_storage", storageId);
 
-  if (!metadata) throw new ConvexError("Uploaded file not found");
+  if (!metadata) return rejectedImage(operation, "FileNotFound", storageId);
 
   if (metadata.size > maxBytes) {
-    await ctx.storage.delete(storageId);
-    throw new ConvexError(`Image must be under ${Math.round(maxBytes / 1024)} KB`);
+    return Result.fail(
+      new ImageTooLargeError({
+        operation,
+        reason: "SizeLimitExceeded",
+        storageId,
+        sizeBytes: metadata.size,
+        maxBytes,
+        message: `The uploaded image ${storageId} is ${metadata.size} bytes, over the ${maxBytes} byte limit. Upload a smaller image and try again.`,
+      }),
+    );
   }
 
   if (!metadata.contentType || !allowedTypes.has(metadata.contentType)) {
-    await ctx.storage.delete(storageId);
-    throw new ConvexError(INVALID_IMAGE_TYPE_MESSAGE);
+    return rejectedImage(operation, "TypeNotAllowed", storageId);
   }
 
-  return metadata;
+  return Result.succeed({ contentType: metadata.contentType });
 }
 
-/** Verifies that a stored file exists, fits within `maxBytes`, and declares an allowed MIME type, deleting the file on failure. */
+/**
+ * Verifies that a stored file exists, fits within `maxBytes`, and declares an allowed MIME type.
+ *
+ * @returns `ImageStorageRejectedError` when the file is missing or its type is not allowed, or `ImageTooLargeError` when it exceeds `maxBytes`. A rejected file is left for the stale upload sweep to delete.
+ */
 export async function validateImageStorageMetadata(
   ctx: MutationCtx,
   storageId: Id<"_storage">,
   maxBytes: number,
   allowedTypes: ReadonlySet<string> = IMAGE_ALLOWED_TYPES,
-) {
-  await requireImageStorageMetadata(ctx, storageId, maxBytes, allowedTypes);
+): Promise<Result.Result<void, ImageStorageError>> {
+  const metadata = await checkedImageStorageMetadata(
+    ctx,
+    "validateImageStorageMetadata",
+    storageId,
+    maxBytes,
+    allowedTypes,
+  );
+
+  return Result.isFailure(metadata) ? Result.fail(metadata.failure) : Result.void;
 }
 
-/** Verifies that a stored image's leading magic bytes match its recorded `contentType`, without deleting the file on mismatch. */
-export async function validateImageStorageSignature(ctx: MutationCtx, storageId: Id<"_storage">) {
+/**
+ * Verifies that a stored image's leading magic bytes match its recorded `contentType`.
+ *
+ * @returns `ImageStorageRejectedError` when the file is missing, has no type, or its bytes do not match its type.
+ */
+export async function validateImageStorageSignature(
+  ctx: MutationCtx,
+  storageId: Id<"_storage">,
+): Promise<Result.Result<void, ImageStorageRejectedError>> {
+  const operation = "validateImageStorageSignature";
   const metadata = await ctx.db.system.get("_storage", storageId);
 
-  if (!metadata) throw new ConvexError("Uploaded file not found");
+  if (!metadata) return rejectedImage(operation, "FileNotFound", storageId);
 
   if (
     !metadata.contentType ||
     (await storedImageMimeType(ctx, storageId)) !== metadata.contentType
   ) {
-    throw new ConvexError(INVALID_IMAGE_TYPE_MESSAGE);
+    return rejectedImage(operation, "SignatureMismatch", storageId);
   }
+
+  return Result.void;
 }
 
-/** Validates both storage metadata and leading magic bytes against `maxBytes` and `allowedTypes`, deleting the file on failure. */
+/**
+ * Validates both storage metadata and leading magic bytes against `maxBytes` and `allowedTypes`.
+ *
+ * @returns `ImageStorageRejectedError` when the file is missing, its type is not allowed, or its bytes do not match its type, or `ImageTooLargeError` when it exceeds `maxBytes`. A rejected file is left for the stale upload sweep to delete.
+ */
 export async function validateImageStorage(
   ctx: MutationCtx,
   storageId: Id<"_storage">,
   maxBytes: number,
   allowedTypes: ReadonlySet<string> = IMAGE_ALLOWED_TYPES,
-) {
-  const metadata = await requireImageStorageMetadata(ctx, storageId, maxBytes, allowedTypes);
+): Promise<Result.Result<void, ImageStorageError>> {
+  const operation = "validateImageStorage";
 
-  if ((await storedImageMimeType(ctx, storageId)) !== metadata.contentType) {
-    await ctx.storage.delete(storageId);
-    throw new ConvexError(INVALID_IMAGE_TYPE_MESSAGE);
+  const metadata = await checkedImageStorageMetadata(
+    ctx,
+    operation,
+    storageId,
+    maxBytes,
+    allowedTypes,
+  );
+
+  if (Result.isFailure(metadata)) return Result.fail(metadata.failure);
+
+  if ((await storedImageMimeType(ctx, storageId)) !== metadata.success.contentType) {
+    return rejectedImage(operation, "SignatureMismatch", storageId);
   }
+
+  return Result.void;
 }

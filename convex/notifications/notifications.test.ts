@@ -23,6 +23,7 @@ import {
   buildNotificationMessage,
   type NotificationEventSummary,
 } from "@/convex/notifications/notificationMessage";
+import { casesHandled } from "@/shared/defects";
 import { formatEventSchedule } from "@/shared/event-schedule";
 import { notificationFingerprint } from "@/convex/notifications/notificationConnection";
 import {
@@ -259,8 +260,13 @@ function outstandingCode(
     case "code-sent":
     case "send-failed":
       return verification.code;
-    default:
+    case undefined:
+    case "none":
+    case "verified":
+    case "locked-out":
       return null;
+    default:
+      return casesHandled(verification);
   }
 }
 
@@ -2432,4 +2438,135 @@ test("a delivered notification email stops being tracked", async () => {
 
   expect(remaining).toEqual([]);
   expect((await emailNotification(t, notificationId))?.lastSuccessAt).toBeUndefined();
+});
+
+test("sendNotificationEmail propagates unexpected defects instead of swallowing them", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { orgId } = await seedEvent(t);
+
+  const notificationId = await t.run(
+    async (ctx) =>
+      await ctx.db.insert("notifications", {
+        orgId,
+        enabledEvents: ["registration.created"],
+        connection: { channel: "email", address: EMAIL_ADDRESS },
+        verification: { kind: "verified", verifiedAt: Date.now() },
+        updatedAt: Date.now(),
+      }),
+  );
+
+  await expect(
+    t.action(internal.notifications.emailSend.sendNotificationEmail, {
+      notificationId,
+      fingerprint: notificationFingerprint({ channel: "email", address: EMAIL_ADDRESS }),
+      address: EMAIL_ADDRESS,
+      brand: { name: "Test Organisation", accentColor: "#0e7490", iconUrl: null, logoUrl: null },
+      content: { kind: "test" },
+      seed: { purpose: "notification-test", notificationId, testId: "defect-test" },
+    }),
+  ).rejects.toThrow("resend");
+});
+
+test("testTarget reports a missing, invalid, or ready Notification as a kind", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { orgId, identity } = await seedEvent(t);
+  const notificationId = await createDiscordNotification(t, identity);
+  const otherNotificationId = await insertNotificationForOtherOrg(t);
+
+  const invalidNotificationId = await t.run(
+    async (ctx) =>
+      await ctx.db.insert("notifications", {
+        orgId,
+        enabledEvents: ["registration.created"],
+        connection: { channel: "discord", webhookUrl: "https://example.com/webhook" },
+        verification: { kind: "none" },
+        updatedAt: Date.now(),
+      }),
+  );
+
+  const testTarget = async (id: Id<"notifications">) =>
+    await t.query(internal.notifications.manage.testTarget, { orgId, notificationId: id });
+
+  expect(await testTarget(otherNotificationId)).toEqual({ kind: "not-found" });
+  expect(await testTarget(invalidNotificationId)).toEqual({ kind: "invalid-connection" });
+  expect(await testTarget(notificationId)).toMatchObject({
+    kind: "ready",
+    notificationId,
+    connection: { channel: "discord", webhookUrl: DISCORD_URL },
+    verified: true,
+  });
+
+  await expect(
+    t
+      .withIdentity(identity)
+      .action(api.notifications.manage.sendTest, { notificationId: invalidNotificationId }),
+  ).rejects.toThrow("The saved notification connection is invalid. Save it again.");
+});
+
+test("a timeout is recorded without a retry, and a server error is retried", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { orgId, identity, event } = await seedEvent(t);
+
+  vi.stubGlobal("fetch", () =>
+    Promise.reject(new DOMException("The operation timed out", "TimeoutError")),
+  );
+
+  await createDiscordNotification(t, identity, ["registration.created"]);
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ada Lovelace",
+    attendeeEmail: "ada@example.com",
+    answers: {},
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  const pendingRetries = async () =>
+    await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) =>
+          job.state.kind === "pending" && job.name.includes("notifications/delivery:deliver"),
+      ),
+    );
+
+  expect((await notificationRows(t, orgId))[0]?.lastError).toBe("Could not reach Discord");
+  expect(await pendingRetries()).toHaveLength(0);
+
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 503 })));
+
+  await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Grace Hopper",
+    attendeeEmail: "grace@example.com",
+    answers: {},
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect((await notificationRows(t, orgId))[0]?.lastError).toBe("Discord responded with 503");
+  expect(await pendingRetries()).toHaveLength(1);
+});
+
+test("sendTest records and reports a suppressed email address with its reason", async () => {
+  useLocalEmailTransport();
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+
+  await verifyEmailNotification(t, identity, notificationId);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("emailSuppressions", { address: EMAIL_ADDRESS, reason: "hard_bounce" });
+  });
+
+  await expect(
+    t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId }),
+  ).rejects.toThrow("Email not sent: this address bounced permanently");
+  expect((await emailNotification(t, notificationId))?.lastError).toBe(
+    "Email not sent: this address bounced permanently",
+  );
 });

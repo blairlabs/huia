@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import {
   badgeTextRequests,
@@ -23,8 +24,8 @@ import { badgeAccentHeightMm, badgeSpacingMm, mmToPt } from "@/shared/badge-geom
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
-const loadMeasurer = createBadgeFontLoader(
-  async (src) => new Uint8Array(await readFile(`${PROJECT_ROOT}${src.replace(/^\//u, "")}`)),
+const loadMeasurer = createBadgeFontLoader(async (src) =>
+  Result.succeed(new Uint8Array(await readFile(`${PROJECT_ROOT}${src.replace(/^\//u, "")}`))),
 );
 
 const WIDE_LOGO: BadgeImage = { src: "logo", widthPx: 400, heightPx: 100 };
@@ -53,7 +54,7 @@ async function layoutFor(
   branding: BadgeBranding,
   participant?: BadgeParticipant,
 ): Promise<{ layout: BadgeLayout; measure: BadgeTextMeasurer["measure"] }> {
-  const measurer = await loadMeasurer(badgeTextRequests(config, [participant]));
+  const measurer = Result.getOrThrow(await loadMeasurer(badgeTextRequests(config, [participant])));
 
   return {
     layout: computeBadgeLayout({ config, branding, participant, measure: measurer }),
@@ -90,9 +91,9 @@ describe("badge layout", () => {
   });
 
   it("measures with the font's kerning, like react-pdf", async () => {
-    const { measure } = await loadMeasurer([
-      { fontFamily: "Geist", fontWeight: 400, texts: ["AV", "A", "V"] },
-    ]);
+    const { measure } = Result.getOrThrow(
+      await loadMeasurer([{ fontFamily: "Geist", fontWeight: 400, texts: ["AV", "A", "V"] }]),
+    );
 
     const style = { fontFamily: "Geist", fontWeight: 400, fontSizePt: 100 } as const;
     const pair = measure("AV", style).widthPt;
@@ -131,7 +132,9 @@ describe("badge layout", () => {
     const load = createBadgeFontLoader(async (src) => {
       loaded.push(src);
 
-      return new Uint8Array(await readFile(`${PROJECT_ROOT}${src.replace(/^\//u, "")}`));
+      return Result.succeed(
+        new Uint8Array(await readFile(`${PROJECT_ROOT}${src.replace(/^\//u, "")}`)),
+      );
     });
 
     await load([{ fontFamily: "Geist", fontWeight: 400, texts: ["Zoë 🎉 Smith"] }]);
@@ -147,7 +150,9 @@ describe("badge layout", () => {
     const load = createBadgeFontLoader(async (src) => {
       loaded.push(src);
 
-      return new Uint8Array(await readFile(`${PROJECT_ROOT}${src.replace(/^\//u, "")}`));
+      return Result.succeed(
+        new Uint8Array(await readFile(`${PROJECT_ROOT}${src.replace(/^\//u, "")}`)),
+      );
     });
 
     await load([{ fontFamily: "Geist", fontWeight: 400, texts: ["محمد"] }]);

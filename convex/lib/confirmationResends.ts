@@ -1,10 +1,12 @@
 import { appendAuditEntry, auditActorValidator } from "@/convex/lib/auditLog";
-import { ConvexError, v, type Infer } from "convex/values";
+import { v, type Infer } from "convex/values";
+import { Data, Match, Result } from "effect";
 import { internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
 import type { ActionCtx, MutationCtx } from "@/convex/_generated/server";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
+import { casesHandled } from "@/shared/defects";
 import {
   CONFIRMATION_RESEND_COOLDOWN_MS,
   CONFIRMATION_RESEND_DAILY_LIMIT,
@@ -22,25 +24,131 @@ export type ConfirmationResendTarget = {
   accessToken: string;
 };
 
+/** Failure returned when a confirmation resend is refused by its cooldown or rolling 24-hour cap. */
+export class ConfirmationResendRateLimitedError extends Data.TaggedError(
+  "ConfirmationResendRateLimitedError",
+)<{
+  readonly operation: "reserveConfirmationResend";
+  readonly reason: "Cooldown" | "DailyLimit";
+  readonly eventId: Id<"events">;
+  readonly retryAfterMs: number;
+  readonly message: string;
+}> {}
+
+/** Failure returned when a confirmation resend targets an Event that no longer exists. */
+export class ConfirmationResendEventNotFoundError extends Data.TaggedError(
+  "ConfirmationResendEventNotFoundError",
+)<{
+  readonly operation: "reserveConfirmationResend";
+  readonly reason: "EventNotFound";
+  readonly eventId: Id<"events">;
+  readonly message: string;
+}> {}
+
+/** Failure returned when the confirmation email for a reserved resend could not be handed off. */
+export class ConfirmationDeliveryFailedError extends Data.TaggedError(
+  "ConfirmationDeliveryFailedError",
+)<{
+  readonly operation: "sendConfirmationResend";
+  readonly reason: "NotConfigured" | "Rejected" | "Unavailable";
+  readonly eventId: Id<"events">;
+  readonly message: string;
+}> {}
+
+/** Typed failures returned by `reserveConfirmationResend`. */
+export type ConfirmationResendRefusal =
+  | ConfirmationResendRateLimitedError
+  | ConfirmationResendEventNotFoundError;
+
+/** Typed failures returned by `sendConfirmationResend`. */
+export type ConfirmationResendError = ConfirmationResendRefusal | ConfirmationDeliveryFailedError;
+
+function rateLimitedResend(
+  eventId: Id<"events">,
+  reason: ConfirmationResendRateLimitedError["reason"],
+  retryAfterMs: number,
+): Result.Result<never, ConfirmationResendRateLimitedError> {
+  return Result.fail(
+    new ConfirmationResendRateLimitedError({
+      operation: "reserveConfirmationResend",
+      reason,
+      eventId,
+      retryAfterMs,
+      message: `The confirmation resend was refused by its ${reason} limit. Retry after ${retryAfterMs} ms.`,
+    }),
+  );
+}
+
+function missingResendEvent(
+  eventId: Id<"events">,
+): Result.Result<never, ConfirmationResendEventNotFoundError> {
+  return Result.fail(
+    new ConfirmationResendEventNotFoundError({
+      operation: "reserveConfirmationResend",
+      reason: "EventNotFound",
+      eventId,
+      message: `The confirmation resend was refused because Event ${eventId} no longer exists. Reload the Ticket to check the Event.`,
+    }),
+  );
+}
+
 function cooldownMessage(remainingMs: number): string {
   const minutes = Math.max(1, Math.ceil(remainingMs / 60_000));
 
   return `Please wait ${minutes} ${minutes === 1 ? "minute" : "minutes"} before emailing this ticket again`;
 }
 
+function rateLimitedResendMessage(error: ConfirmationResendRateLimitedError): string {
+  switch (error.reason) {
+    case "Cooldown":
+      return cooldownMessage(error.retryAfterMs);
+    case "DailyLimit":
+      return "This ticket has been emailed too many times in the last 24 hours. Try again later.";
+    default:
+      return casesHandled(error.reason, "Unknown confirmation resend limit");
+  }
+}
+
+function deliveryFailureKind(
+  reason: ConfirmationDeliveryFailedError["reason"],
+): "not-configured" | "rejected" | "unavailable" {
+  switch (reason) {
+    case "NotConfigured":
+      return "not-configured";
+    case "Rejected":
+      return "rejected";
+    case "Unavailable":
+      return "unavailable";
+    default:
+      return casesHandled(reason, "Unknown confirmation delivery failure");
+  }
+}
+
+/** Translate a refused or failed confirmation resend into the message shown to the Participant or Admin. */
+export function confirmationResendFailureMessage(error: ConfirmationResendError): string {
+  return Match.valueTags(error, {
+    ConfirmationResendRateLimitedError: rateLimitedResendMessage,
+    ConfirmationResendEventNotFoundError: () => "Event not found",
+    ConfirmationDeliveryFailedError: (failed) =>
+      confirmationFailureMessage(deliveryFailureKind(failed.reason)),
+  });
+}
+
 /**
  * Reserves a confirmation resend slot for `(eventId, email)` at `now` (Unix milliseconds),
  * enforcing that pair's cooldown and 24-hour cap before incrementing the reservation count.
+ *
+ * @returns `ConfirmationResendEventNotFoundError` when the Event is gone, or `ConfirmationResendRateLimitedError` when the cooldown or 24-hour cap applies. Nothing is written on failure.
  */
 export async function reserveConfirmationResend(
   ctx: MutationCtx,
   eventId: Id<"events">,
   email: string,
   now: number,
-): Promise<ConfirmationResendReservation> {
+): Promise<Result.Result<ConfirmationResendReservation, ConfirmationResendRefusal>> {
   const event = await ctx.db.get("events", eventId);
 
-  if (!event) throw new ConvexError("Event not found");
+  if (!event) return missingResendEvent(eventId);
 
   const existing = await ctx.db
     .query("confirmationResends")
@@ -56,21 +164,21 @@ export async function reserveConfirmationResend(
       totalCount: 1,
     });
 
-    return { resendId, resendNumber: 1 };
+    return Result.succeed({ resendId, resendNumber: 1 });
   }
 
   const cooldownEndsAt = existing.lastRequestedAt + CONFIRMATION_RESEND_COOLDOWN_MS;
 
-  if (now < cooldownEndsAt) throw new ConvexError(cooldownMessage(cooldownEndsAt - now));
+  if (now < cooldownEndsAt) return rateLimitedResend(eventId, "Cooldown", cooldownEndsAt - now);
 
   const recentRequestTimes = existing.recentRequestTimes.filter(
     (requestedAt) => now - requestedAt <= CONFIRMATION_RESEND_WINDOW_MS,
   );
 
   if (recentRequestTimes.length >= CONFIRMATION_RESEND_DAILY_LIMIT) {
-    throw new ConvexError(
-      "This ticket has been emailed too many times in the last 24 hours. Try again later.",
-    );
+    const windowEndsAt = Math.min(...recentRequestTimes) + CONFIRMATION_RESEND_WINDOW_MS;
+
+    return rateLimitedResend(eventId, "DailyLimit", windowEndsAt - now);
   }
 
   const totalCount = existing.totalCount + 1;
@@ -81,15 +189,41 @@ export async function reserveConfirmationResend(
     totalCount,
   });
 
-  return { resendId: existing._id, resendNumber: totalCount };
+  return Result.succeed({ resendId: existing._id, resendNumber: totalCount });
 }
 
-/** Internal mutation reserving a confirmation resend slot for `(eventId, email)` after normalising `email` at the current time. */
+const confirmationResendReserveOutcome = v.union(
+  v.object({ kind: v.literal("reserved"), reservation: confirmationResendReservationValidator }),
+  v.object({
+    kind: v.literal("rate-limited"),
+    reason: v.union(v.literal("Cooldown"), v.literal("DailyLimit")),
+    retryAfterMs: v.number(),
+  }),
+  v.object({ kind: v.literal("event-not-found") }),
+);
+
+/** Internal mutation reserving a confirmation resend slot for `(eventId, email)` after normalising `email` at the current time, returning the reservation or why it was refused. */
 export const reserve = internalMutation({
   args: { eventId: v.id("events"), email: v.string() },
-  returns: confirmationResendReservationValidator,
-  handler: async (ctx, { eventId, email }) =>
-    await reserveConfirmationResend(ctx, eventId, email.trim().toLowerCase(), Date.now()),
+  returns: confirmationResendReserveOutcome,
+  handler: async (
+    ctx,
+    { eventId, email },
+  ): Promise<Infer<typeof confirmationResendReserveOutcome>> =>
+    Result.match(
+      await reserveConfirmationResend(ctx, eventId, email.trim().toLowerCase(), Date.now()),
+      {
+        onSuccess: (reservation) => ({ kind: "reserved" as const, reservation }),
+        onFailure: Match.valueTags({
+          ConfirmationResendRateLimitedError: (error) => ({
+            kind: "rate-limited" as const,
+            reason: error.reason,
+            retryAfterMs: error.retryAfterMs,
+          }),
+          ConfirmationResendEventNotFoundError: () => ({ kind: "event-not-found" as const }),
+        }),
+      },
+    ),
 });
 
 /** Convex validator for confirmation resend audit metadata recorded when an Admin resends a Ticket confirmation. */
@@ -117,13 +251,47 @@ export const recordMemberResend = internalMutation({
   },
 });
 
-/** Reserves a rate-limited confirmation resend slot and dispatches the Ticket confirmation email, optionally logging `audit`. */
+/** Translate a failed `sendConfirmation` outcome kind into a safe caller-facing message. */
+export function confirmationFailureMessage(
+  kind: "not-configured" | "rejected" | "unavailable",
+): string {
+  switch (kind) {
+    case "not-configured":
+      return "Email delivery is not configured";
+    case "rejected":
+      return "The confirmation email could not be sent because the email service rejected the request. Check the email address or contact the Organisation.";
+    case "unavailable":
+      return "The confirmation email could not be sent because email delivery is temporarily unavailable. Try again shortly.";
+    default:
+      return casesHandled(kind, "Unknown confirmation failure kind");
+  }
+}
+
+function deliveryFailed(
+  eventId: Id<"events">,
+  reason: ConfirmationDeliveryFailedError["reason"],
+): Result.Result<never, ConfirmationDeliveryFailedError> {
+  return Result.fail(
+    new ConfirmationDeliveryFailedError({
+      operation: "sendConfirmationResend",
+      reason,
+      eventId,
+      message: `The confirmation email could not be handed off (${reason}). Try the resend again shortly.`,
+    }),
+  );
+}
+
+/**
+ * Reserves a rate-limited confirmation resend slot and dispatches the Ticket confirmation email, optionally logging `audit`.
+ *
+ * @returns `ConfirmationResendRateLimitedError` or `ConfirmationResendEventNotFoundError` when the resend is refused before sending, or `ConfirmationDeliveryFailedError` when the email could not be handed off.
+ */
 export async function sendConfirmationResend(
   ctx: ActionCtx,
   target: ConfirmationResendTarget,
   audit?: Infer<typeof confirmationResendAudit>,
-): Promise<ConfirmationSendResult> {
-  const resend: ConfirmationResendReservation = await ctx.runMutation(
+): Promise<Result.Result<ConfirmationSendResult, ConfirmationResendError>> {
+  const reserved: Infer<typeof confirmationResendReserveOutcome> = await ctx.runMutation(
     internal.lib.confirmationResends.reserve,
     {
       eventId: target.eventId,
@@ -131,9 +299,37 @@ export async function sendConfirmationResend(
     },
   );
 
-  return await ctx.runAction(internal.communications.emails.sendConfirmation, {
+  switch (reserved.kind) {
+    case "reserved":
+      break;
+    case "rate-limited":
+      return rateLimitedResend(target.eventId, reserved.reason, reserved.retryAfterMs);
+    case "event-not-found":
+      return missingResendEvent(target.eventId);
+    default:
+      return casesHandled(reserved, "Unknown confirmation resend reservation");
+  }
+
+  const outcome = await ctx.runAction(internal.communications.emails.sendConfirmation, {
     accessToken: target.accessToken,
-    resend,
+    resend: reserved.reservation,
     audit,
   });
+
+  switch (outcome.kind) {
+    case "sent":
+      return Result.succeed({ status: "sent", handoff: outcome.handoff });
+    case "missing":
+      return Result.succeed({ status: "missing" });
+    case "suppressed":
+      return Result.succeed({ status: "suppressed", reason: outcome.reason });
+    case "not-configured":
+      return deliveryFailed(target.eventId, "NotConfigured");
+    case "rejected":
+      return deliveryFailed(target.eventId, "Rejected");
+    case "unavailable":
+      return deliveryFailed(target.eventId, "Unavailable");
+    default:
+      return casesHandled(outcome, "Unknown confirmation email outcome");
+  }
 }

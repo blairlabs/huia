@@ -1,6 +1,7 @@
 import { userNameSchema } from "@/shared/users";
 import { schemaValidator } from "@/lib/schema-validator";
 import { useMutation } from "convex/react";
+import { Result } from "effect";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -19,7 +20,7 @@ import { useTheme } from "@/components/theme-context";
 import { Input } from "@/components/ui/input";
 import { currentUserQuery } from "@/lib/convex-queries";
 import { RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
-import { uploadFileWithWorkflow } from "@/lib/upload-workflow";
+import { uploadFailureCause, uploadFileWithWorkflow, uploadStep } from "@/lib/upload-workflow";
 
 const themeOptions = [
   { value: "light", label: "Light" },
@@ -36,22 +37,39 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
   const displayName = user.name ?? user.email;
 
   async function uploadProfilePhoto(file: File) {
-    const uploadFile = await resizeImage(file, { fileNameStem: "avatar" });
+    const uploadFileResult = await resizeImage(file, { fileNameStem: "avatar" });
 
-    await uploadFileWithWorkflow(uploadFile, {
+    if (Result.isFailure(uploadFileResult)) {
+      const { failure } = uploadFileResult;
+
+      if (failure.reason === "Canvas" || failure.reason === "Encode") throw failure;
+
+      return { ok: false, message: failure.message } as const;
+    }
+
+    const result = await uploadFileWithWorkflow(uploadFileResult.success, {
       prepare: async () => {
-        const upload = await generateUploadUrl();
+        const upload = await uploadStep("prepare", () => generateUploadUrl());
 
-        return { uploadUrl: upload.uploadUrl, context: upload };
+        return Result.map(upload, (values) => ({ uploadUrl: values.uploadUrl, context: values }));
       },
       commit: async ({ storageId, context }) => {
-        await registerAvatarStorage({ uploadId: context.uploadId, storageId });
-        await setAvatar({ uploadId: context.uploadId, storageId });
+        const registered = await uploadStep("commit", () =>
+          registerAvatarStorage({ uploadId: context.uploadId, storageId }),
+        );
+
+        if (Result.isFailure(registered)) return registered;
+
+        return await uploadStep("commit", () =>
+          setAvatar({ uploadId: context.uploadId, storageId }),
+        );
       },
       cleanup: async ({ storageId }) => {
         await cleanupUpload({ storageId });
       },
     });
+
+    if (Result.isFailure(result)) throw uploadFailureCause(result.failure);
   }
 
   return (

@@ -1,4 +1,4 @@
-import { ConvexError } from "convex/values";
+import { Data, Result } from "effect";
 import { ACCENT_DARK_FOREGROUND, ACCENT_LIGHT_FOREGROUND } from "@/shared/design-colors";
 
 /** sRGB channels on the 0–255 scale. */
@@ -13,13 +13,32 @@ export function isValidHexColor(value: string): boolean {
   return HEX_COLOR.test(value);
 }
 
-/** Lowercases a full `#rrggbb` colour, rejecting other formats with a Convex validation error. */
-export function normalizeHexColor(value: string): string {
+/** Failure returned when a colour is not a full `#rrggbb` hex value. */
+export class InvalidHexColorError extends Data.TaggedError("InvalidHexColorError")<{
+  readonly operation: "normalizeHexColor";
+  readonly reason: "NotSixDigitHex";
+  readonly value: string;
+  readonly message: string;
+}> {}
+
+/**
+ * Lowercases a full `#rrggbb` colour without trimming or expanding shorthand.
+ *
+ * @returns The lowercased colour, or `InvalidHexColorError` when `value` is not a full `#rrggbb` hex value.
+ */
+export function normalizeHexColor(value: string): Result.Result<string, InvalidHexColorError> {
   if (!isValidHexColor(value)) {
-    throw new ConvexError("Colour must be a #rrggbb hex value");
+    return Result.fail(
+      new InvalidHexColorError({
+        operation: "normalizeHexColor",
+        reason: "NotSixDigitHex",
+        value,
+        message: "Colour must be a #rrggbb hex value. Enter # followed by six hex digits.",
+      }),
+    );
   }
 
-  return value.toLowerCase();
+  return Result.succeed(value.toLowerCase());
 }
 
 /** Decodes a `#rrggbb` colour to 0–255 sRGB channels without validating the input. */

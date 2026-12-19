@@ -4,6 +4,8 @@ import { isEventFull, spotsRemaining } from "@/shared/seats";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { orgCountry } from "@/shared/phone";
 import { v, ConvexError } from "convex/values";
+import { Result } from "effect";
+import { parseJson } from "@/shared/json";
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
@@ -39,8 +41,15 @@ import {
   requirePublicEventBySlug,
 } from "@/convex/lib/events";
 import { isOpenStatus } from "@/shared/event-status";
-import { checkInTicket, undoTicketCheckIn } from "@/convex/lib/checkIn";
 import {
+  checkInTicket,
+  ticketCheckInRefusalMessage,
+  undoTicketCheckIn,
+  type TicketCheckInError,
+} from "@/convex/lib/checkIn";
+import {
+  confirmationFailureMessage,
+  confirmationResendFailureMessage,
   reserveConfirmationResend,
   sendConfirmationResend,
   type ConfirmationResendTarget,
@@ -76,7 +85,7 @@ import { answerHasValue, participantAnswersSchema } from "@/shared/participant-a
 import { updateRegistrationArgs } from "@/shared/registrations";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zodToConvex } from "convex-helpers/server/zod4";
-import { parseOrThrow, userFacingErrorMessage, zInternalMutation } from "@/convex/lib/zodMutations";
+import { firstZodIssueMessage, parseOrThrow, zInternalMutation } from "@/convex/lib/zodMutations";
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 import { reclaimLapsedHolds, reserveSeats } from "@/convex/lib/capacity";
@@ -86,12 +95,14 @@ import {
 } from "@/convex/notifications/notificationTriggers";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import {
-  assertEmailAvailableForEvent,
-  assertFieldValuesWithinTotal,
+  checkEmailAvailableForEvent,
+  checkFieldValuesWithinTotal,
   findConflictingRegistration,
   confirmRegistration,
   importRowFieldValues,
   insertRegistrationWithTicket,
+  participantAnswersRejectionReason,
+  registrationRejection,
   ticketForRegistration,
   validateAndBuildFieldValues,
   validatedAnswerFieldValue,
@@ -108,6 +119,7 @@ import {
   mergeFieldAnswerDeltas,
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
+import { casesHandled } from "@/shared/defects";
 
 const IMPORT_BATCH_LIMIT = 50;
 const EXPORT_SELECTED_LIMIT = 500;
@@ -119,7 +131,11 @@ function fieldNotFoundMessage(fieldId: string): string {
   return `Field not found: ${fieldId}`;
 }
 
-/** Internal mutation that verifies a free public Registration submission (Open Event, Verification code, Allowlist, Capacity seat reservation) and creates the Registration and Ticket. */
+/**
+ * Internal mutation that verifies a free public Registration submission (Open Event, Verification code, Allowlist, Capacity seat reservation) and creates the Registration and Ticket.
+ *
+ * @throws {ConvexError} When the Event is closed or paid, or the Participant Field answers are rejected; the field issues travel as Convex validation error data.
+ */
 export const completeRegistration = zInternalMutation({
   args: z.object({
     eventSlug: z.string(),
@@ -171,6 +187,8 @@ export const completeRegistration = zInternalMutation({
       orgCountry(org),
     );
 
+    if (Result.isFailure(fieldValues)) throw registrationRejection(fieldValues.failure);
+
     if (!(await reserveSeats(ctx, event))) return { kind: "full" as const };
 
     await consumeVerificationCode(ctx, check.verificationCodeId);
@@ -179,7 +197,7 @@ export const completeRegistration = zInternalMutation({
       event,
       name: args.attendeeName,
       email: args.attendeeEmail,
-      fieldValues,
+      fieldValues: fieldValues.success,
     });
 
     return { kind: "registered" as const, ...registered };
@@ -252,19 +270,17 @@ function listPageCursorScope(
 function unwrapListPageCursor(cursor: string | null, expectedScope: string): string | null {
   if (cursor === null || !cursor.startsWith(SCOPED_CURSOR_PREFIX)) return null;
 
-  try {
-    const parsed = scopedCursorPayloadSchema.safeParse(
-      JSON.parse(cursor.slice(SCOPED_CURSOR_PREFIX.length)),
-    );
+  const json = parseJson(cursor.slice(SCOPED_CURSOR_PREFIX.length));
 
-    if (!parsed.success) return null;
+  if (Result.isFailure(json)) return null;
 
-    const [scope, rawCursor] = parsed.data;
+  const parsed = scopedCursorPayloadSchema.safeParse(json.success);
 
-    return scope === expectedScope ? rawCursor : null;
-  } catch {
-    return null;
-  }
+  if (!parsed.success) return null;
+
+  const [scope, rawCursor] = parsed.data;
+
+  return scope === expectedScope ? rawCursor : null;
 }
 
 function wrapListPageCursor(cursor: string, scope: string): string {
@@ -649,45 +665,51 @@ export const importByRegistrationId = bulkMemberMutation({
     const country = orgCountry(ctx.org);
 
     for (const row of rows) {
-      try {
-        const id = ctx.db.normalizeId("registrations", row.registrationId.trim());
-        const reg = id ? await ctx.db.get("registrations", id) : null;
+      const rejectRow = (reason: string) => {
+        failed.push({ rowNumber: row.rowNumber, email: "", reason });
+      };
 
-        if (!reg || reg.eventId !== eventId) {
-          throw new ConvexError(
-            row.registrationId.trim() ? "Unknown registration ID" : "Missing registration ID",
-          );
-        }
+      const id = ctx.db.normalizeId("registrations", row.registrationId.trim());
+      const reg = id ? await ctx.db.get("registrations", id) : null;
 
-        if (seen.has(reg._id)) throw new ConvexError("Duplicate registration ID in CSV");
-        seen.add(reg._id);
-
-        const rowFields: (typeof fields)[number][] = [];
-        const rowFieldIdErrors: string[] = [];
-
-        for (const fieldId of Object.keys(row.answers)) {
-          const field = fieldsById.get(fieldId);
-
-          if (field) rowFields.push(field);
-          else rowFieldIdErrors.push(fieldNotFoundMessage(fieldId));
-        }
-
-        const fieldValues = importRowFieldValues(
-          rowFields,
-          row.answers,
-          reg.fieldValues,
-          country,
-          rowFieldIdErrors,
+      if (!reg || reg.eventId !== eventId) {
+        rejectRow(
+          row.registrationId.trim() ? "Unknown registration ID" : "Missing registration ID",
         );
-
-        candidates.push({ reg, fieldValues });
-      } catch (err) {
-        failed.push({
-          rowNumber: row.rowNumber,
-          email: "",
-          reason: userFacingErrorMessage(err, "Could not import participant"),
-        });
+        continue;
       }
+
+      if (seen.has(reg._id)) {
+        rejectRow("Duplicate registration ID in CSV");
+        continue;
+      }
+
+      seen.add(reg._id);
+
+      const rowFields: (typeof fields)[number][] = [];
+      const rowFieldIdErrors: string[] = [];
+
+      for (const fieldId of Object.keys(row.answers)) {
+        const field = fieldsById.get(fieldId);
+
+        if (field) rowFields.push(field);
+        else rowFieldIdErrors.push(fieldNotFoundMessage(fieldId));
+      }
+
+      const fieldValues = importRowFieldValues(
+        rowFields,
+        row.answers,
+        reg.fieldValues,
+        country,
+        rowFieldIdErrors,
+      );
+
+      if (Result.isFailure(fieldValues)) {
+        rejectRow(participantAnswersRejectionReason(fieldValues.failure));
+        continue;
+      }
+
+      candidates.push({ reg, fieldValues: fieldValues.success });
     }
 
     if (failed.length > 0) return { imported: 0, failed };
@@ -770,68 +792,89 @@ export const importBatch = bulkMemberMutation({
     let seatsLeft = countedEvent ? (spotsRemaining(countedEvent) ?? Number.POSITIVE_INFINITY) : 0;
 
     for (const row of rows) {
-      try {
-        const person = parseOrThrow(personSchema, {
-          name: row.attendeeName,
-          email: row.attendeeEmail,
-        });
-
-        if (importedEmails.has(person.email)) throw new ConvexError("Duplicate email in CSV");
-
-        const matches = await ctx.db
-          .query("registrations")
-          .withIndex("by_event_and_email", (q) =>
-            q.eq("eventId", eventId).eq("attendeeEmail", person.email),
-          )
-          .take(2);
-
-        if (matches.length > 1)
-          throw new ConvexError("Multiple registrations use this email; import by registration ID");
-        const reg = matches[0];
-
-        const rowFieldIdErrors: string[] = [];
-
-        for (const fieldId of Object.keys(row.answers)) {
-          if (activeFieldIds.has(fieldId)) continue;
-
-          rowFieldIdErrors.push(
-            archivedFieldIds.has(fieldId)
-              ? `Cannot import an answer for an archived field: ${fieldId}`
-              : fieldNotFoundMessage(fieldId),
-          );
-        }
-
-        const rowFields = reg
-          ? fields.filter((field) => Object.hasOwn(row.answers, field._id))
-          : fields;
-
-        const fieldValues = importRowFieldValues(
-          rowFields,
-          row.answers,
-          reg?.fieldValues ?? {},
-          country,
-          rowFieldIdErrors,
-        );
-
-        if (!reg && seatsLeft <= 0) throw new ConvexError("Event is full");
-        successfulCandidates.push({
-          rowNumber: row.rowNumber,
-          name: person.name,
-          email: person.email,
-          fieldValues,
-          reg,
-        });
-
-        if (!reg) seatsLeft -= 1;
-
-        if (enforceUniqueEmails || reg) importedEmails.add(person.email);
-      } catch (err) {
+      const rejectRow = (reason: string) => {
         failed.push({
           rowNumber: row.rowNumber,
           email: row.attendeeEmail.trim().toLowerCase(),
-          reason: userFacingErrorMessage(err, "Could not import participant"),
+          reason,
         });
+      };
+
+      const parsedPerson = personSchema.safeParse({
+        name: row.attendeeName,
+        email: row.attendeeEmail,
+      });
+
+      if (!parsedPerson.success) {
+        rejectRow(firstZodIssueMessage(parsedPerson.error, "Could not import participant"));
+        continue;
       }
+
+      const person = parsedPerson.data;
+
+      if (importedEmails.has(person.email)) {
+        rejectRow("Duplicate email in CSV");
+        continue;
+      }
+
+      const matches = await ctx.db
+        .query("registrations")
+        .withIndex("by_event_and_email", (q) =>
+          q.eq("eventId", eventId).eq("attendeeEmail", person.email),
+        )
+        .take(2);
+
+      if (matches.length > 1) {
+        rejectRow("Multiple registrations use this email; import by registration ID");
+        continue;
+      }
+
+      const reg = matches[0];
+      const rowFieldIdErrors: string[] = [];
+
+      for (const fieldId of Object.keys(row.answers)) {
+        if (activeFieldIds.has(fieldId)) continue;
+
+        rowFieldIdErrors.push(
+          archivedFieldIds.has(fieldId)
+            ? `Cannot import an answer for an archived field: ${fieldId}`
+            : fieldNotFoundMessage(fieldId),
+        );
+      }
+
+      const rowFields = reg
+        ? fields.filter((field) => Object.hasOwn(row.answers, field._id))
+        : fields;
+
+      const fieldValues = importRowFieldValues(
+        rowFields,
+        row.answers,
+        reg?.fieldValues ?? {},
+        country,
+        rowFieldIdErrors,
+      );
+
+      if (Result.isFailure(fieldValues)) {
+        rejectRow(participantAnswersRejectionReason(fieldValues.failure));
+        continue;
+      }
+
+      if (!reg && seatsLeft <= 0) {
+        rejectRow("Event is full");
+        continue;
+      }
+
+      successfulCandidates.push({
+        rowNumber: row.rowNumber,
+        name: person.name,
+        email: person.email,
+        fieldValues: fieldValues.success,
+        reg,
+      });
+
+      if (!reg) seatsLeft -= 1;
+
+      if (enforceUniqueEmails || reg) importedEmails.add(person.email);
     }
 
     const created: CreatedRegistrationRow[] = [];
@@ -1039,7 +1082,11 @@ export const removeMany = bulkMemberMutation({
   },
 });
 
-/** Updates a Registration's Participant details, Participant Field answers (`answers` replace active fields unless `partialAnswers` is set), and Check-in states (`sessionCheckIns` takes precedence over `checkedIn`). */
+/**
+ * Updates a Registration's Participant details, Participant Field answers (`answers` replace active fields unless `partialAnswers` is set), and Check-in states (`sessionCheckIns` takes precedence over `checkedIn`).
+ *
+ * @throws {ConvexError} When an answer or email is rejected, a Check-in session is missing or being deleted, or a Check-in change is refused for a void or suspended Ticket; the whole edit rolls back.
+ */
 export const update = zMemberMutation({
   permission: "participants:manage",
   audit: { action: "Edited registration", table: ["registrations", "tickets"] },
@@ -1054,7 +1101,9 @@ export const update = zMemberMutation({
     const email = args.attendeeEmail ?? reg.attendeeEmail;
 
     if (email !== reg.attendeeEmail) {
-      await assertEmailAvailableForEvent(ctx, event, email, reg._id);
+      const available = await checkEmailAvailableForEvent(ctx, event, email, reg._id);
+
+      if (Result.isFailure(available)) throw registrationRejection(available.failure);
     }
 
     const fields = await listParticipantFields(ctx, event._id);
@@ -1081,11 +1130,15 @@ export const update = zMemberMutation({
           continue;
         }
 
-        fieldValues[field._id] = validatedAnswerFieldValue(field, raw, {
+        const value = validatedAnswerFieldValue(field, raw, {
           archived: isArchived,
           keptValue: reg.fieldValues[field._id],
           country,
         });
+
+        if (Result.isFailure(value)) throw registrationRejection(value.failure);
+
+        fieldValues[field._id] = value.success;
       }
     } else if (args.answers !== undefined) {
       for (const field of fields) {
@@ -1093,15 +1146,21 @@ export const update = zMemberMutation({
 
         if (isArchived && !answerHasValue(reg.fieldValues[field._id]?.value)) continue;
 
-        fieldValues[field._id] = validatedAnswerFieldValue(field, args.answers[field._id], {
+        const value = validatedAnswerFieldValue(field, args.answers[field._id], {
           archived: isArchived,
           keptValue: reg.fieldValues[field._id],
           country,
         });
+
+        if (Result.isFailure(value)) throw registrationRejection(value.failure);
+
+        fieldValues[field._id] = value.success;
       }
     }
 
-    assertFieldValuesWithinTotal(fieldValues);
+    const withinTotal = checkFieldValuesWithinTotal(fieldValues);
+
+    if (Result.isFailure(withinTotal)) throw registrationRejection(withinTotal.failure);
 
     const ticket = await ticketForRegistration(ctx, reg._id);
 
@@ -1141,16 +1200,18 @@ export const update = zMemberMutation({
         const alreadyCheckedIn = isTicketCheckedInForSession(freshTicket.checkIns, session.id);
 
         if (desired !== alreadyCheckedIn) {
-          if (desired) {
-            await checkInTicket(ctx, freshTicket, freshEvent, membership._id, {
-              sessionId: session.id,
-              now,
-            });
-          } else {
-            await undoTicketCheckIn(ctx, freshTicket, freshEvent, {
-              sessionId: session.id,
-              now,
-            });
+          const changed: Result.Result<unknown, TicketCheckInError> = desired
+            ? await checkInTicket(ctx, freshTicket, freshEvent, membership._id, {
+                sessionId: session.id,
+                now,
+              })
+            : await undoTicketCheckIn(ctx, freshTicket, freshEvent, {
+                sessionId: session.id,
+                now,
+              });
+
+          if (Result.isFailure(changed)) {
+            throw new ConvexError(ticketCheckInRefusalMessage(changed.failure));
           }
         }
       }
@@ -1159,13 +1220,15 @@ export const update = zMemberMutation({
       const alreadyCheckedIn = isTicketCheckedInForSession(ticket.checkIns, targetSessionId);
 
       if (args.checkedIn !== alreadyCheckedIn) {
-        if (args.checkedIn) {
-          await checkInTicket(ctx, ticket, event, membership._id, {
-            sessionId: targetSessionId,
-            now,
-          });
-        } else {
-          await undoTicketCheckIn(ctx, ticket, event, { sessionId: targetSessionId, now });
+        const changed: Result.Result<unknown, TicketCheckInError> = args.checkedIn
+          ? await checkInTicket(ctx, ticket, event, membership._id, {
+              sessionId: targetSessionId,
+              now,
+            })
+          : await undoTicketCheckIn(ctx, ticket, event, { sessionId: targetSessionId, now });
+
+        if (Result.isFailure(changed)) {
+          throw new ConvexError(ticketCheckInRefusalMessage(changed.failure));
         }
       }
     }
@@ -1209,7 +1272,11 @@ export const resendTarget = internalQuery({
   },
 });
 
-/** Admin action that reserves a rate-limited resend slot, emails a Participant's Ticket confirmation link again, and records an audit entry. */
+/**
+ * Admin action that reserves a rate-limited resend slot, emails a Participant's Ticket confirmation link again, and records an audit entry.
+ *
+ * @throws {ConvexError} When the Registration is not in the Organisation, the resend is refused by its cooldown or 24-hour cap, or the email could not be handed off.
+ */
 export const resendConfirmation = memberAction({
   permission: "participants:manage",
   args: { registrationId: v.id("registrations") },
@@ -1219,12 +1286,18 @@ export const resendConfirmation = memberAction({
       { orgId: ctx.org._id, registrationId },
     );
 
-    return await sendConfirmationResend(ctx, target, {
+    const sent = await sendConfirmationResend(ctx, target, {
       actor: auditActor(ctx),
       eventId: target.eventId,
       registrationId,
       attendeeName: target.attendeeName,
     });
+
+    if (Result.isFailure(sent)) {
+      throw new ConvexError(confirmationResendFailureMessage(sent.failure));
+    }
+
+    return sent.success;
   },
 });
 
@@ -1259,9 +1332,14 @@ export const reserveVerifiedTicketResend = internalMutation({
     if (!ticket) throw new ConvexError("Registration not found");
 
     const resend = await reserveConfirmationResend(ctx, event._id, email, Date.now());
+
+    if (Result.isFailure(resend)) {
+      throw new ConvexError(confirmationResendFailureMessage(resend.failure));
+    }
+
     await consumeVerificationCode(ctx, check.verificationCodeId);
 
-    return { kind: "reserved" as const, accessToken: ticket.accessToken, resend };
+    return { kind: "reserved" as const, accessToken: ticket.accessToken, resend: resend.success };
   },
 });
 
@@ -1282,16 +1360,25 @@ export const resendTicketWithCode = verifiedSubmissionAction({
 
     if (reserved.kind === "code-rejected") return reserved;
 
-    const sent: ConfirmationSendResult = await ctx.runAction(
-      internal.communications.emails.sendConfirmation,
-      { accessToken: reserved.accessToken, resend: reserved.resend },
-    );
+    const sent = await ctx.runAction(internal.communications.emails.sendConfirmation, {
+      accessToken: reserved.accessToken,
+      resend: reserved.resend,
+    });
 
-    if (sent.status === "suppressed") throw new ConvexError(emailSuppressionMessage(sent.reason));
-
-    if (sent.status !== "sent") throw new ConvexError("Registration not found");
-
-    return { kind: "sent" };
+    switch (sent.kind) {
+      case "sent":
+        return { kind: "sent" };
+      case "suppressed":
+        throw new ConvexError(emailSuppressionMessage(sent.reason));
+      case "missing":
+        throw new ConvexError("Registration not found");
+      case "not-configured":
+      case "rejected":
+      case "unavailable":
+        throw new ConvexError(confirmationFailureMessage(sent.kind));
+      default:
+        return casesHandled(sent, "Unknown confirmation email outcome");
+    }
   },
 });
 
@@ -1349,7 +1436,9 @@ function filteredTicketStream(
   checkIn: CheckInFilter | undefined,
   requiresCheckedIn: boolean,
 ) {
-  switch (ticketFilterIndex(checkIn, requiresCheckedIn)) {
+  const index = ticketFilterIndex(checkIn, requiresCheckedIn);
+
+  switch (index) {
     case "has_true":
       return stream(ctx.db, schema)
         .query("tickets")
@@ -1371,6 +1460,9 @@ function filteredTicketStream(
         .query("tickets")
         .withIndex("by_event", (q) => q.eq("eventId", eventId))
         .order(order);
+
+    default:
+      return casesHandled(index);
   }
 }
 
@@ -1384,6 +1476,8 @@ function registrationsSortedBy(ctx: QueryCtx, eventId: Id<"events">, sort: Parti
       return registrations.withIndex("by_event_and_email", (q) => q.eq("eventId", eventId));
     case "registered":
       return registrations.withIndex("by_event", (q) => q.eq("eventId", eventId));
+    default:
+      return casesHandled(sort);
   }
 }
 

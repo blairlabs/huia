@@ -1,12 +1,13 @@
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
 import { v, ConvexError } from "convex/values";
+import { Result } from "effect";
 import { components } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "@/convex/_generated/server";
 import { captureMemberAudit } from "@/convex/lib/auditLog";
 import { requireMemberContext } from "@/convex/lib/auth";
-import { richTextContentSchema } from "@/convex/lib/richText";
+import { richTextContentSchema } from "@/shared/rich-text";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 import { brandingField } from "@/convex/tables/uploads";
 import { memberMutation, memberQuery, publicQuery, zMemberMutation } from "@/convex/lib/functions";
@@ -24,6 +25,7 @@ import {
   ICON_MAX_BYTES,
   IMAGE_ALLOWED_TYPES,
   imageStoragePreview,
+  imageStorageRejectionMessage,
   validateImageStorage,
 } from "@/convex/lib/images";
 import {
@@ -46,12 +48,16 @@ import { todayInTimeZone } from "@/shared/time-zone";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { eventImageUrl, publicEventImage } from "@/convex/lib/eventImages";
 
-function validateIconStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
-  return validateImageStorage(ctx, storageId, ICON_MAX_BYTES);
-}
+async function requireValidImageStorage(
+  ctx: MutationCtx,
+  storageId: Id<"_storage">,
+  maxBytes: number,
+): Promise<void> {
+  const validated = await validateImageStorage(ctx, storageId, maxBytes);
 
-function validateLogoStorage(ctx: MutationCtx, storageId: Id<"_storage">) {
-  return validateImageStorage(ctx, storageId, LOGO_MAX_BYTES);
+  if (Result.isFailure(validated)) {
+    throw new ConvexError(imageStorageRejectionMessage(validated.failure));
+  }
 }
 
 type BrandingField = Doc<"orgBrandingUploads">["field"];
@@ -263,7 +269,11 @@ export const getSitemap = publicQuery({
   },
 });
 
-/** Updates the organisation's name, accent colour, public description, Policy links, and pending Branding image uploads, deleting replaced icon or logo files from storage. */
+/**
+ * Updates the organisation's name, accent colour, public description, Policy links, and pending Branding image uploads, deleting replaced icon or logo files from storage.
+ *
+ * @throws {ConvexError} When a field is invalid, or a Branding upload is not pending or its file is missing, too large, or not an allowed image, so no audit entry is recorded.
+ */
 export const updateBranding = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Edited organisation branding", table: "organizations" },
@@ -298,14 +308,14 @@ export const updateBranding = zMemberMutation({
 
     if (rest.iconStorageId !== undefined) {
       const upload = await requirePendingBrandingStorage(ctx, org._id, "icon", rest.iconStorageId);
-      await validateIconStorage(ctx, rest.iconStorageId);
+      await requireValidImageStorage(ctx, rest.iconStorageId, ICON_MAX_BYTES);
       patch.iconStorageId = rest.iconStorageId;
       await ctx.db.delete("orgBrandingUploads", upload._id);
     }
 
     if (rest.logoStorageId !== undefined) {
       const upload = await requirePendingBrandingStorage(ctx, org._id, "logo", rest.logoStorageId);
-      await validateLogoStorage(ctx, rest.logoStorageId);
+      await requireValidImageStorage(ctx, rest.logoStorageId, LOGO_MAX_BYTES);
       patch.logoStorageId = rest.logoStorageId;
       await ctx.db.delete("orgBrandingUploads", upload._id);
     }

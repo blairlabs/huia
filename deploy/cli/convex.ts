@@ -1,13 +1,26 @@
 /// <reference types="node" />
 import path from "node:path";
+import { Result } from "effect";
 import { z } from "zod";
 import { formatDotenvValue, type EnvChanges } from "./dotenv.ts";
+import {
+  ConvexActionError,
+  type CommandError,
+  type CommandOutputError,
+  type DotenvValueError,
+  type HttpRequestError,
+} from "./errors.ts";
+import { fetchJson } from "./http.ts";
 import { APP_DIR } from "./paths.ts";
-import { run, runOrThrow, type RunOptions } from "./run.ts";
+import { parseCommandOutput, run, runChecked, type RunOptions } from "./run.ts";
 
 const CONVEX_BIN = path.join(APP_DIR, "node_modules/.bin/convex");
 
-/** Runs the local Convex CLI in `APP_DIR` with the given arguments and process options. */
+/**
+ * Runs the local Convex CLI in `APP_DIR` with the given arguments and process options.
+ *
+ * @returns The captured output and exit code, or `CommandSpawnError` when the CLI cannot start.
+ */
 export function convex(args: readonly string[], options: RunOptions = {}) {
   return run(CONVEX_BIN, args, { cwd: APP_DIR, ...options });
 }
@@ -16,38 +29,68 @@ function withKey(deployKey: string, options: RunOptions = {}): RunOptions {
   return { ...options, cwd: APP_DIR, env: { ...options.env, CONVEX_DEPLOY_KEY: deployKey } };
 }
 
-/** Deploys Convex backend functions and schema using `deployKey`, skipping typecheck and codegen. */
-export async function deployBackend(deployKey: string): Promise<void> {
-  await runOrThrow(
+/**
+ * Deploys Convex backend functions and schema using `deployKey`, skipping typecheck and codegen.
+ *
+ * @returns Nothing on success, or `CommandError` when `convex deploy` cannot run or fails.
+ */
+export async function deployBackend(deployKey: string): Promise<Result.Result<void, CommandError>> {
+  const deployed = await runChecked(
     CONVEX_BIN,
     ["deploy", "--typecheck", "disable", "--codegen", "disable"],
     withKey(deployKey),
   );
+
+  return Result.map(deployed, () => undefined);
 }
 
-/** Sets each defined entry in `values` on the Convex deployment, skipping `undefined` values. */
-export async function setConvexEnv(deployKey: string, values: EnvChanges): Promise<void> {
-  const lines = Object.entries(values).flatMap(([name, value]) =>
-    value === undefined ? [] : [`${name}=${formatDotenvValue(value)}`],
+/**
+ * Sets each defined entry in `values` on the Convex deployment, skipping `undefined` values.
+ *
+ * @returns Nothing on success, `DotenvValueError` when a value cannot be formatted for the Convex CLI, or `CommandError` when `convex env set` cannot run or fails.
+ */
+export async function setConvexEnv(
+  deployKey: string,
+  values: EnvChanges,
+): Promise<Result.Result<void, CommandError | DotenvValueError>> {
+  const lines = Result.all(
+    Object.entries(values).flatMap(([name, value]) =>
+      value === undefined
+        ? []
+        : [Result.map(formatDotenvValue(value), (formatted) => `${name}=${formatted}`)],
+    ),
   );
 
-  await runOrThrow(
+  if (Result.isFailure(lines)) return Result.fail(lines.failure);
+
+  const set = await runChecked(
     CONVEX_BIN,
     ["env", "set", "--force"],
-    withKey(deployKey, { input: `${lines.join("\n")}\n`, capture: true }),
+    withKey(deployKey, { input: `${lines.success.join("\n")}\n`, capture: true }),
   );
+
+  return Result.map(set, () => undefined);
 }
 
-/** Reads the trimmed value of environment variable `name` from the Convex deployment. */
-export async function readConvexEnv(deployKey: string, name: string): Promise<string> {
-  const result = await runOrThrow(
+/**
+ * Reads the trimmed value of environment variable `name` from the Convex deployment.
+ *
+ * @returns The trimmed value, or `CommandError` when `convex env get` cannot run or fails.
+ */
+export async function readConvexEnv(
+  deployKey: string,
+  name: string,
+): Promise<Result.Result<string, CommandError>> {
+  const result = await runChecked(
     CONVEX_BIN,
     ["env", "get", name],
     withKey(deployKey, { capture: true }),
   );
 
-  return result.stdout.trim();
+  return Result.map(result, ({ stdout }) => stdout.trim());
 }
+
+const BACKEND_HINT = "Check that the backend is up to date, then run the command again.";
 
 const urlsSchema = z.object({ cloudUrl: z.url(), siteUrl: z.url() });
 
@@ -55,26 +98,57 @@ const jwksSchema = z
   .array(z.looseObject({ id: z.string(), publicKey: z.string(), privateKey: z.string() }))
   .min(1);
 
-/** Queries `setup:deploymentUrls` on the Convex deployment for its cloud and site URLs. */
-export async function readDeploymentUrls(deployKey: string) {
-  const result = await runOrThrow(
+/**
+ * Queries `setup:deploymentUrls` on the Convex deployment for its cloud and site URLs.
+ *
+ * @returns The cloud and site URLs, `CommandError` when `convex run` cannot run or fails, or `CommandOutputError` when its output is not the expected JSON.
+ */
+export async function readDeploymentUrls(
+  deployKey: string,
+): Promise<Result.Result<z.infer<typeof urlsSchema>, CommandError | CommandOutputError>> {
+  const result = await runChecked(
     CONVEX_BIN,
     ["run", "setup:deploymentUrls"],
     withKey(deployKey, { capture: true }),
   );
 
-  return urlsSchema.parse(JSON.parse(result.stdout));
+  return Result.flatMap(result, ({ stdout }) =>
+    parseCommandOutput(
+      "readDeploymentUrls",
+      "convex run setup:deploymentUrls",
+      stdout,
+      urlsSchema,
+      BACKEND_HINT,
+    ),
+  );
 }
 
-/** Fetches and JSON-serialises the non-empty JWKS array from `auth:getLatestJwks`. */
-export async function readLatestJwks(deployKey: string): Promise<string> {
-  const result = await runOrThrow(
+/**
+ * Fetches and JSON-serialises the non-empty JWKS array from `auth:getLatestJwks`.
+ *
+ * @returns The serialised JWKS, `CommandError` when `convex run` cannot run or fails, or `CommandOutputError` when its output is not a non-empty JWKS array.
+ */
+export async function readLatestJwks(
+  deployKey: string,
+): Promise<Result.Result<string, CommandError | CommandOutputError>> {
+  const result = await runChecked(
     CONVEX_BIN,
     ["run", "auth:getLatestJwks"],
     withKey(deployKey, { capture: true }),
   );
 
-  return JSON.stringify(jwksSchema.parse(JSON.parse(result.stdout)));
+  return Result.flatMap(result, ({ stdout }) =>
+    Result.map(
+      parseCommandOutput(
+        "readLatestJwks",
+        "convex run auth:getLatestJwks",
+        stdout,
+        jwksSchema,
+        BACKEND_HINT,
+      ),
+      (jwks) => JSON.stringify(jwks),
+    ),
+  );
 }
 
 const actionResponseSchema = z.union([
@@ -82,25 +156,59 @@ const actionResponseSchema = z.union([
   z.object({ status: z.literal("error"), errorMessage: z.string(), errorData: z.unknown() }),
 ]);
 
-/** Invokes a Convex action at `functionPath` on `cloudUrl` with deploy-key authorisation. */
+/**
+ * Invokes a Convex action at `functionPath` on `cloudUrl` with deploy-key authorisation.
+ *
+ * @returns Nothing on success, `ConvexActionError` when the URL is invalid, Convex answers unexpectedly, or the action fails (`Rejected` when it returned a message for the user), or `HttpRequestError` when Convex cannot be reached.
+ */
 export async function runAdminAction(
   cloudUrl: string,
   deployKey: string,
   functionPath: string,
   args: Partial<Record<string, string>>,
-): Promise<void> {
-  const response = await fetch(new URL("/api/action", cloudUrl), {
+): Promise<Result.Result<void, ConvexActionError | HttpRequestError>> {
+  if (!URL.canParse("/api/action", cloudUrl)) {
+    return Result.fail(
+      new ConvexActionError({
+        operation: "runAdminAction",
+        reason: "InvalidUrl",
+        functionPath,
+        message: `CONVEX_URL is not a valid URL, so ${functionPath} cannot run. Run huia setup backend to save it again.`,
+      }),
+    );
+  }
+
+  const response = await fetchJson(new URL("/api/action", cloudUrl), {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Convex ${deployKey}` },
     body: JSON.stringify({ path: functionPath, args, format: "json" }),
   });
 
-  const parsed = actionResponseSchema.safeParse(await response.json());
+  if (Result.isFailure(response)) return Result.fail(response.failure);
 
-  if (!parsed.success) throw new Error(`Convex returned ${response.status} for ${functionPath}`);
+  const parsed = actionResponseSchema.safeParse(response.success.body);
 
-  if (parsed.data.status === "error") {
-    const userMessage = z.string().safeParse(parsed.data.errorData);
-    throw new Error(userMessage.success ? userMessage.data : parsed.data.errorMessage);
+  if (!parsed.success) {
+    return Result.fail(
+      new ConvexActionError({
+        operation: "runAdminAction",
+        reason: "UnexpectedResponse",
+        functionPath,
+        message: `Convex returned ${response.success.status} for ${functionPath}. Check that the backend is deployed, then try again.`,
+      }),
+    );
   }
+
+  if (parsed.data.status === "success") return Result.void;
+
+  const userMessage = z.string().safeParse(parsed.data.errorData);
+
+  return Result.fail(
+    new ConvexActionError({
+      operation: "runAdminAction",
+      reason: userMessage.success ? "Rejected" : "Failed",
+      functionPath,
+      message: userMessage.success ? userMessage.data : parsed.data.errorMessage,
+    }),
+  );
 }

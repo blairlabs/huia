@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Effect, Match } from "effect";
 import { eventFeedXml } from "@/features/organization/event-feed";
 import { fetchEventFeed } from "@/features/organization/fetch-event-feed";
 import { env } from "@/lib/env";
+import { runServerRoute } from "@/lib/server-runtime";
 
 /** Public RSS Event feed route returning upcoming non-Draft Events as RSS XML. */
 export const Route = createFileRoute("/events.rss")({
@@ -9,16 +11,24 @@ export const Route = createFileRoute("/events.rss")({
     handlers: {
       GET: async () => {
         const now = Date.now();
-        const feed = await fetchEventFeed(now);
 
-        if (!feed) return new Response("Not found", { status: 404 });
+        return await runServerRoute(
+          Effect.map(fetchEventFeed(now), (feed) => {
+            if (!feed) return new Response("Not found", { status: 404 });
 
-        return new Response(eventFeedXml(env.VITE_APP_URL, feed, now), {
-          headers: {
-            "Content-Type": "application/rss+xml; charset=utf-8",
-            "Cache-Control": "public, max-age=900",
-          },
-        });
+            return new Response(eventFeedXml(env.VITE_APP_URL, feed, now), {
+              headers: {
+                "Content-Type": "application/rss+xml; charset=utf-8",
+                "Cache-Control": "public, max-age=900",
+              },
+            });
+          }),
+          (error) =>
+            Match.valueTags(error, {
+              ConvexQueryError: () =>
+                new Response("Event feed unavailable. Try again later.", { status: 503 }),
+            }),
+        );
       },
     },
   },

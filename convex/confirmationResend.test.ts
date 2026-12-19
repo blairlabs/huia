@@ -5,6 +5,13 @@ import { api, internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import {
+  confirmationResendFailureMessage,
+  reserveConfirmationResend,
+  type ConfirmationResendRefusal,
+} from "@/convex/lib/confirmationResends";
+import { CONFIRMATION_RESEND_COOLDOWN_MS, CONFIRMATION_RESEND_WINDOW_MS } from "@/shared/limits";
+import { Match, Result } from "effect";
+import {
   insertAdmin,
   insertEvent,
   insertOrganization,
@@ -74,7 +81,7 @@ test("the ticket page reserves a resend and reports when email delivery is unava
 
   await expect(
     t.action(api.tickets.resendConfirmation, { accessToken: first.ticket.accessToken }),
-  ).rejects.toThrow("RESEND_API_KEY is not configured");
+  ).rejects.toThrow("Email delivery is not configured");
   expect(await readResend(t, event._id)).toMatchObject({
     email: "ana@example.com",
     totalCount: 1,
@@ -162,10 +169,14 @@ test("a retried confirmation or resend sends one email", async () => {
   await t.action(internal.communications.emails.sendConfirmation, { accessToken });
   await t.action(internal.communications.emails.sendConfirmation, { accessToken });
 
-  const resend = await t.mutation(internal.lib.confirmationResends.reserve, {
+  const reserved = await t.mutation(internal.lib.confirmationResends.reserve, {
     eventId: event._id,
     email: "ana@example.com",
   });
+
+  if (reserved.kind !== "reserved") throw new Error("Expected the first resend to be reserved");
+
+  const resend = reserved.reservation;
 
   await t.action(internal.communications.emails.sendConfirmation, { accessToken, resend });
   await t.action(internal.communications.emails.sendConfirmation, { accessToken, resend });
@@ -240,9 +251,116 @@ test("a resend reserved after its event is deleted leaves no record behind", asy
       eventId: resolved.ticket.eventId,
       email: resolved.registration.attendeeEmail,
     }),
-  ).rejects.toThrow("Event not found");
+  ).resolves.toEqual({ kind: "event-not-found" });
 
   const remaining = await t.run(async (ctx) => await ctx.db.query("confirmationResends").take(10));
 
   expect(remaining).toHaveLength(0);
+});
+
+function resendRefusal(result: Result.Result<unknown, ConfirmationResendRefusal>) {
+  return Result.match(result, {
+    onSuccess: () => null,
+    onFailure: (error) => ({
+      ...Match.valueTags(error, {
+        ConfirmationResendRateLimitedError: (limited) => ({
+          failure: "rate-limited",
+          reason: limited.reason,
+          retryAfterMs: limited.retryAfterMs,
+        }),
+        ConfirmationResendEventNotFoundError: (missing) => ({
+          failure: "event-not-found",
+          reason: missing.reason,
+          retryAfterMs: null,
+        }),
+      }),
+      eventId: error.eventId,
+      refusal: confirmationResendFailureMessage(error),
+    }),
+  });
+}
+
+test("refused resend reservations come back as typed failures without writing", async () => {
+  const { t, event } = await setUpConfirmationResends();
+  const start = Date.now();
+  const email = "ana@example.com";
+
+  const outcome = await t.run(async (ctx) => {
+    const firstReserved = Result.isSuccess(
+      await reserveConfirmationResend(ctx, event._id, email, start),
+    );
+
+    const cooldown = resendRefusal(
+      await reserveConfirmationResend(ctx, event._id, email, start + 60_000),
+    );
+
+    for (let send = 1; send < 5; send += 1) {
+      await reserveConfirmationResend(
+        ctx,
+        event._id,
+        email,
+        start + send * CONFIRMATION_RESEND_COOLDOWN_MS,
+      );
+    }
+
+    const dailyAt = start + 5 * CONFIRMATION_RESEND_COOLDOWN_MS;
+    const daily = resendRefusal(await reserveConfirmationResend(ctx, event._id, email, dailyAt));
+
+    const stored = await ctx.db
+      .query("confirmationResends")
+      .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("email", email))
+      .unique();
+
+    await ctx.db.delete("events", event._id);
+
+    const missing = resendRefusal(
+      await reserveConfirmationResend(ctx, event._id, "ben@example.com", dailyAt),
+    );
+
+    return { firstReserved, cooldown, daily, missing, totalCount: stored?.totalCount, dailyAt };
+  });
+
+  expect(outcome.firstReserved).toBe(true);
+  expect(outcome.cooldown).toEqual({
+    failure: "rate-limited",
+    reason: "Cooldown",
+    retryAfterMs: CONFIRMATION_RESEND_COOLDOWN_MS - 60_000,
+    eventId: event._id,
+    refusal: "Please wait 9 minutes before emailing this ticket again",
+  });
+  expect(outcome.daily).toEqual({
+    failure: "rate-limited",
+    reason: "DailyLimit",
+    retryAfterMs: start + CONFIRMATION_RESEND_WINDOW_MS - outcome.dailyAt,
+    eventId: event._id,
+    refusal: "This ticket has been emailed too many times in the last 24 hours. Try again later.",
+  });
+  expect(outcome.missing).toEqual({
+    failure: "event-not-found",
+    reason: "EventNotFound",
+    retryAfterMs: null,
+    eventId: event._id,
+    refusal: "Event not found",
+  });
+  expect(outcome.totalCount).toBe(5);
+});
+
+test("a duplicated resend record is a defect, not a refused resend", async () => {
+  const { t, event } = await setUpConfirmationResends();
+
+  await expect(
+    t.run(async (ctx) => {
+      for (let copy = 0; copy < 2; copy += 1) {
+        await ctx.db.insert("confirmationResends", {
+          eventId: event._id,
+          email: "ana@example.com",
+          lastRequestedAt: 0,
+          recentRequestTimes: [],
+          totalCount: 1,
+        });
+      }
+
+      await reserveConfirmationResend(ctx, event._id, "ana@example.com", Date.now());
+    }),
+  ).rejects.toThrow("unique() query returned more than one");
 });

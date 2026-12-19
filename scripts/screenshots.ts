@@ -4,11 +4,20 @@ import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
+import { Data, Result } from "effect";
+import {
+  chromium,
+  errors,
+  type Browser,
+  type BrowserContextOptions,
+  type Page,
+} from "playwright-core";
 import { seedOrg, seedUsers } from "../convex/dev/seedFixtures.ts";
-import { exitOnError } from "./lib/cli.ts";
+import { shouldNeverHappen } from "../shared/defects.ts";
 import { ROOT, readConvexTarget } from "./lib/convex.ts";
-import { readSavedPorts } from "./lib/ports.ts";
+import { errnoCode } from "./lib/errno.ts";
+import { isNetworkFailure } from "./lib/fetchFailure.ts";
+import { readSavedPorts, type PortStateError } from "./lib/ports.ts";
 import { runCommand } from "./lib/runCommand.ts";
 import { localUrl, loopbackUrl } from "./lib/urls.ts";
 
@@ -19,7 +28,7 @@ type Screenshot = {
   viewport: { width: number; height: number };
   deviceScaleFactor: number;
   outputs: readonly string[];
-  prepare?(page: Page): Promise<void>;
+  prepare?(page: Page): Promise<Result.Result<void, ScreenshotCaptureError>>;
 };
 
 const SCREENSHOTS: readonly Screenshot[] = [
@@ -40,52 +49,102 @@ const STOP_TIMEOUT_MS = 10_000;
 
 type DevServer = { appUrl: string; stop(): Promise<void> };
 
-async function normalizeSeedOrgAvatar(page: Page): Promise<void> {
+/** Failure returned when the local environment cannot produce screenshots: no dev server, failed reset, no browser, or unwritable output. */
+export class ScreenshotSetupError extends Data.TaggedError("ScreenshotSetupError")<{
+  readonly operation: "startDevServer" | "resetDatabase" | "launchBrowser" | "writeOutputs";
+  readonly reason:
+    | "DevServerNotReady"
+    | "DatabaseResetFailed"
+    | "BrowserLaunchFailed"
+    | "OutputWriteFailed";
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+/** Failure returned when a page does not reach the state a screenshot needs. */
+export class ScreenshotCaptureError extends Data.TaggedError("ScreenshotCaptureError")<{
+  readonly operation: "normalizeSeedOrgAvatar" | "capture";
+  readonly reason: "AvatarNotFound" | "Unstable";
+  readonly shot?: string;
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+type ScreenshotError = ScreenshotSetupError | ScreenshotCaptureError | PortStateError;
+
+async function normalizeSeedOrgAvatar(
+  page: Page,
+): Promise<Result.Result<void, ScreenshotCaptureError>> {
   const avatar = page
     .locator('[data-sidebar="sidebar"]')
     .getByRole("link", { name: seedOrg.name, exact: true })
     .locator('[data-slot="avatar-fallback"] canvas');
 
-  await avatar.waitFor({ state: "visible", timeout: 10_000 }).catch((cause: unknown) => {
-    throw new Error(`Could not find the ${seedOrg.name} sidebar fallback avatar for capture.`, {
-      cause,
-    });
-  });
+  try {
+    await avatar.waitFor({ state: "visible", timeout: 10_000 });
+  } catch (cause) {
+    if (!(cause instanceof errors.TimeoutError)) throw cause;
 
-  await avatar.evaluate((canvas) => {
+    return Result.fail(
+      new ScreenshotCaptureError({
+        operation: "normalizeSeedOrgAvatar",
+        reason: "AvatarNotFound",
+        message: `Could not find the ${seedOrg.name} sidebar fallback avatar for capture. Check that the seed organisation loaded and retry.`,
+        cause,
+      }),
+    );
+  }
+
+  const cleared = await avatar.evaluate((canvas) => {
     if (!(canvas instanceof HTMLCanvasElement))
       throw new TypeError("Expected a fallback avatar canvas.");
 
     const context = canvas.getContext("2d");
 
-    if (!context) throw new Error("Could not clear the fallback avatar canvas for capture.");
+    if (!context) return false;
 
     context.clearRect(0, 0, canvas.width, canvas.height);
     canvas.style.background =
       "radial-gradient(circle at 34% 28%, #67e8f9, #0e7490 44%, #082f49 70%, #070d15 96%)";
+
+    return true;
   });
+
+  if (!cleared) shouldNeverHappen("Could not clear the fallback avatar canvas for capture.");
+
+  return Result.succeed(undefined);
 }
 
-async function answers(url: string): Promise<boolean> {
+/**
+ * Check whether `url` answers with a success status within two seconds.
+ *
+ * @returns `false` when the request is refused, dropped, times out or gets a non-success status.
+ * @throws {unknown} Any fetch failure that is not a network failure, which is a defect.
+ */
+export async function answers(url: string): Promise<boolean> {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
 
     return response.ok;
-  } catch {
-    return false;
+  } catch (cause) {
+    if (isNetworkFailure(cause)) return false;
+    throw cause;
   }
 }
 
-async function runningDevServer(): Promise<string | undefined> {
-  const { app, auth } = readSavedPorts();
+async function runningDevServer(): Promise<Result.Result<string | undefined, PortStateError>> {
+  const saved = readSavedPorts();
 
-  if (app === undefined || auth === undefined) return undefined;
+  if (Result.isFailure(saved)) return Result.fail(saved.failure);
+  const { app, auth } = saved.success;
+
+  if (app === undefined || auth === undefined) return Result.succeed(undefined);
 
   const appUrl = localUrl(app);
   const ownsApp = await answers(`${appUrl}/@fs${ROOT}/package.json`);
   const ready = ownsApp && (await answers(`${loopbackUrl(auth)}/health`));
 
-  return ready ? appUrl : undefined;
+  return Result.succeed(ready ? appUrl : undefined);
 }
 
 function signalGroup(child: ChildProcess, signal: NodeJS.Signals) {
@@ -93,10 +152,14 @@ function signalGroup(child: ChildProcess, signal: NodeJS.Signals) {
 
   try {
     process.kill(-child.pid, signal);
-  } catch {}
+  } catch (cause) {
+    const code = errnoCode(cause);
+
+    if (code !== "ESRCH" && code !== "EPERM") throw cause;
+  }
 }
 
-async function startDevServer(): Promise<DevServer> {
+async function startDevServer(): Promise<Result.Result<DevServer, ScreenshotError>> {
   console.log("Starting the dev server…");
 
   const child = spawn(process.execPath, [path.join(ROOT, "scripts/dev.ts")], {
@@ -119,27 +182,67 @@ async function startDevServer(): Promise<DevServer> {
 
   const deadline = Date.now() + READY_TIMEOUT_MS;
 
-  while (Date.now() < deadline && child.exitCode === null) {
-    const appUrl = await runningDevServer();
+  try {
+    while (Date.now() < deadline && child.exitCode === null) {
+      const running = await runningDevServer();
 
-    if (appUrl) return { appUrl, stop };
-    await sleep(500);
+      if (Result.isFailure(running)) {
+        await stop();
+
+        return Result.fail(running.failure);
+      }
+
+      if (running.success) return Result.succeed({ appUrl: running.success, stop });
+      await sleep(500);
+    }
+  } catch (defect) {
+    await stop();
+    throw defect;
   }
 
   await stop();
-  throw new Error("The dev server did not become ready; run `pnpm dev` to see why.");
+
+  return Result.fail(
+    new ScreenshotSetupError({
+      operation: "startDevServer",
+      reason: "DevServerNotReady",
+      message: "The dev server did not become ready; run `pnpm dev` to see why.",
+    }),
+  );
 }
 
-async function resetDatabase(): Promise<void> {
-  const { code, stdout } = await runCommand(
-    process.execPath,
-    [path.join(ROOT, "scripts/db.ts"), "reset"],
-    { cwd: ROOT, onStderr: (chunk) => process.stderr.write(chunk) },
-  );
+async function resetDatabase(): Promise<Result.Result<void, ScreenshotSetupError>> {
+  const result = await runCommand(process.execPath, [path.join(ROOT, "scripts/db.ts"), "reset"], {
+    cwd: ROOT,
+    onStderr: (chunk) => process.stderr.write(chunk),
+  });
+
+  if (Result.isFailure(result)) {
+    return Result.fail(
+      new ScreenshotSetupError({
+        operation: "resetDatabase",
+        reason: "DatabaseResetFailed",
+        message: `db:reset could not be started: ${result.failure.message}`,
+        cause: result.failure,
+      }),
+    );
+  }
+
+  const { code, stdout } = result.success;
 
   process.stdout.write(stdout);
 
-  if (code !== 0) throw new Error(`db:reset exited with ${code}`);
+  if (code !== 0) {
+    return Result.fail(
+      new ScreenshotSetupError({
+        operation: "resetDatabase",
+        reason: "DatabaseResetFailed",
+        message: `db:reset exited with ${code}. Check the output above and retry.`,
+      }),
+    );
+  }
+
+  return Result.succeed(undefined);
 }
 
 async function signIn(browser: Browser, appUrl: string) {
@@ -162,7 +265,7 @@ async function capture(
   appUrl: string,
   storageState: BrowserContextOptions["storageState"],
   shot: Screenshot,
-): Promise<Buffer> {
+): Promise<Result.Result<Buffer, ScreenshotCaptureError>> {
   const context = await browser.newContext({
     storageState,
     viewport: shot.viewport,
@@ -191,61 +294,127 @@ async function capture(
       document.documentElement.setAttribute("class", document.documentElement.className);
     });
 
-    await shot.prepare?.(page);
+    const prepared = await shot.prepare?.(page);
+
+    if (prepared !== undefined && Result.isFailure(prepared)) return Result.fail(prepared.failure);
 
     let previous: Buffer | undefined;
 
     for (let attempt = 0; attempt < STABLE_ATTEMPTS; attempt += 1) {
       const image = await page.screenshot({ animations: "disabled", caret: "hide" });
 
-      if (previous?.equals(image)) return image;
+      if (previous?.equals(image)) return Result.succeed(image);
 
       previous = image;
       await sleep(250);
     }
 
-    throw new Error(`${shot.name} kept changing between captures.`);
+    return Result.fail(
+      new ScreenshotCaptureError({
+        operation: "capture",
+        reason: "Unstable",
+        shot: shot.name,
+        message: `${shot.name} kept changing between captures. Check for animations or live data on ${shot.route} and retry.`,
+      }),
+    );
   } finally {
     await context.close();
   }
 }
 
-async function main() {
-  if (readConvexTarget().kind !== "local") {
-    throw new Error("pnpm screenshots only runs against a local Convex backend.");
+function writeOutputs(shot: Screenshot, image: Buffer): Result.Result<void, ScreenshotSetupError> {
+  for (const output of shot.outputs) {
+    const file = path.join(ROOT, output);
+
+    try {
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, image);
+    } catch (cause) {
+      return Result.fail(
+        new ScreenshotSetupError({
+          operation: "writeOutputs",
+          reason: "OutputWriteFailed",
+          message: `${output} could not be written (${errnoCode(cause) ?? "unknown error"}). Fix the directory permissions and retry.`,
+          cause,
+        }),
+      );
+    }
+
+    console.log(`${shot.name} → ${output}`);
   }
 
-  const reusedUrl = await runningDevServer();
+  return Result.succeed(undefined);
+}
 
-  if (reusedUrl) console.log(`Reusing the dev server at ${reusedUrl}.`);
-
-  const server: DevServer = reusedUrl
-    ? { appUrl: reusedUrl, stop: async () => {} }
-    : await startDevServer();
-
-  let browser: Browser | undefined;
+async function captureAll(appUrl: string): Promise<Result.Result<void, ScreenshotError>> {
+  let browser: Browser;
 
   try {
     browser = await chromium.launch({ channel: "chrome" });
-    await resetDatabase();
+  } catch (cause) {
+    return Result.fail(
+      new ScreenshotSetupError({
+        operation: "launchBrowser",
+        reason: "BrowserLaunchFailed",
+        message: `Chrome could not be launched: ${cause instanceof Error ? cause.message.split("\n")[0] : "unknown error"}. Install Google Chrome and retry.`,
+        cause,
+      }),
+    );
+  }
 
-    const storageState = await signIn(browser, server.appUrl);
+  try {
+    const reset = await resetDatabase();
+
+    if (Result.isFailure(reset)) return Result.fail(reset.failure);
+    const storageState = await signIn(browser, appUrl);
 
     for (const shot of SCREENSHOTS) {
-      const image = await capture(browser, server.appUrl, storageState, shot);
+      const image = await capture(browser, appUrl, storageState, shot);
 
-      for (const output of shot.outputs) {
-        const file = path.join(ROOT, output);
+      if (Result.isFailure(image)) return Result.fail(image.failure);
+      const written = writeOutputs(shot, image.success);
 
-        mkdirSync(path.dirname(file), { recursive: true });
-        writeFileSync(file, image);
-        console.log(`${shot.name} → ${output}`);
-      }
+      if (Result.isFailure(written)) return Result.fail(written.failure);
     }
+
+    return Result.succeed(undefined);
   } finally {
-    await browser?.close();
-    await server.stop();
+    await browser.close();
   }
 }
 
-main().catch(exitOnError);
+function reportFailure(message: string): number {
+  console.error(message);
+
+  return 1;
+}
+
+async function main(): Promise<number> {
+  if (readConvexTarget().kind !== "local") {
+    return reportFailure("pnpm screenshots only runs against a local Convex backend.");
+  }
+
+  const reused = await runningDevServer();
+
+  if (Result.isFailure(reused)) return reportFailure(reused.failure.message);
+
+  if (reused.success) console.log(`Reusing the dev server at ${reused.success}.`);
+
+  const started: Result.Result<DevServer, ScreenshotError> = reused.success
+    ? Result.succeed({ appUrl: reused.success, stop: async () => {} })
+    : await startDevServer();
+
+  if (Result.isFailure(started)) return reportFailure(started.failure.message);
+
+  try {
+    const captured = await captureAll(started.success.appUrl);
+
+    return Result.isFailure(captured) ? reportFailure(captured.failure.message) : 0;
+  } finally {
+    await started.success.stop();
+  }
+}
+
+if (import.meta.main) {
+  process.exitCode = await main();
+}

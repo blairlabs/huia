@@ -1,5 +1,6 @@
 import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
 import { ConvexError } from "convex/values";
+import { Data, Match, Result } from "effect";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
@@ -20,7 +21,8 @@ import {
 } from "@/shared/participant-answers";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { optionLabelKey } from "@/shared/participant-fields";
-import { validationError } from "@/convex/lib/zodMutations";
+import { convexValidationErrorData, type ConvexValidationIssue } from "@/shared/convex-error";
+import { shouldNeverHappen } from "@/shared/defects";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "@/shared/random-token";
 import { isEventFull } from "@/shared/seats";
@@ -48,19 +50,88 @@ export function fieldValuesSearchText(fieldValues: FieldValues): string {
     .join(" ");
 }
 
-/** Validate visitor-submitted answers against active non-admin Participant Fields for `event` and build a `FieldValues` map within the total character limit. */
+/** Failure returned when Participant Field answers are not accepted, carrying the field issues to show the submitter. */
+export class ParticipantAnswersRejectedError extends Data.TaggedError(
+  "ParticipantAnswersRejectedError",
+)<{
+  readonly operation:
+    | "validateAndBuildFieldValues"
+    | "validatedAnswerFieldValue"
+    | "buildFieldValuesFromFields"
+    | "importRowFieldValues"
+    | "checkFieldValuesWithinTotal";
+  readonly reason: "AdminOnlyField" | "InvalidAnswer" | "TotalTooLong" | "InvalidImportRow";
+  readonly issues: readonly ConvexValidationIssue[];
+  readonly message: string;
+}> {}
+
+/** Failure returned when an email already has a Registration for an Event that allows one Registration per email. */
+export class EmailAlreadyRegisteredError extends Data.TaggedError("EmailAlreadyRegisteredError")<{
+  readonly operation: "checkEmailAvailableForEvent";
+  readonly reason: "EmailTaken";
+  readonly eventId: Id<"events">;
+  readonly registrationId: Id<"registrations">;
+  readonly message: string;
+}> {}
+
+/** Typed failures returned by the Registration validation helpers. */
+export type RegistrationValidationError =
+  | ParticipantAnswersRejectedError
+  | EmailAlreadyRegisteredError;
+
+/** Translate a rejected Registration edit or submission into the `ConvexError` that rejects the request. */
+export function registrationRejection(error: RegistrationValidationError) {
+  return Match.valueTags(error, {
+    ParticipantAnswersRejectedError: (rejected) =>
+      new ConvexError(convexValidationErrorData([...rejected.issues])),
+    EmailAlreadyRegisteredError: () =>
+      new ConvexError("This email is already registered for this event"),
+  });
+}
+
+/** Translate rejected answers into the reason shown on a failed CSV import row. */
+export function participantAnswersRejectionReason(error: ParticipantAnswersRejectedError): string {
+  return error.issues.map((issue) => issue.message).join("; ");
+}
+
+function rejectedAnswers(
+  operation: ParticipantAnswersRejectedError["operation"],
+  reason: ParticipantAnswersRejectedError["reason"],
+  path: ConvexValidationIssue["path"],
+  detail: string,
+): Result.Result<never, ParticipantAnswersRejectedError> {
+  return Result.fail(
+    new ParticipantAnswersRejectedError({
+      operation,
+      reason,
+      issues: [{ path, message: detail }],
+      message: `The Participant Field answers were rejected (${reason} at ${path.join(".")}): ${detail}. Correct the answers and submit again.`,
+    }),
+  );
+}
+
+/**
+ * Validate visitor-submitted answers against active non-admin Participant Fields for `event` and build a `FieldValues` map within the total character limit.
+ *
+ * @returns `ParticipantAnswersRejectedError` when an admin-only field is answered, an answer is invalid, or the answers exceed the total character limit.
+ */
 export async function validateAndBuildFieldValues(
   ctx: MutationCtx,
   event: Doc<"events">,
   answers: Record<string, ParticipantAnswerInput>,
   country: string,
   keptValues: FieldValues = {},
-): Promise<FieldValues> {
+): Promise<Result.Result<FieldValues, ParticipantAnswersRejectedError>> {
   const fields = await listActiveParticipantFields(ctx, event._id);
 
   for (const field of fields) {
     if (field.filledBy === "admin" && Object.hasOwn(answers, field._id)) {
-      throw validationError(["answers", field._id], "Only an admin can fill this field");
+      return rejectedAnswers(
+        "validateAndBuildFieldValues",
+        "AdminOnlyField",
+        ["answers", field._id],
+        "Only an admin can fill this field",
+      );
     }
   }
 
@@ -70,16 +141,6 @@ export async function validateAndBuildFieldValues(
     keptValues,
     country,
   );
-}
-
-function assertParticipantAnswer(
-  field: Doc<"participantFields">,
-  raw: AnyParticipantAnswer,
-  options?: { archived?: boolean; keptOption?: SelectAnswer | null },
-): void {
-  const message = participantAnswerError(field, raw, options);
-
-  if (message) throw validationError(["answers", field._id], message);
 }
 
 function canonicalSelectAnswer(
@@ -123,7 +184,11 @@ function answerFieldValue(
   };
 }
 
-/** Resolve, validate, and snapshot a single Participant Field answer, using `country` for phone parsing and `keptValue` to preserve existing select choices. */
+/**
+ * Resolve, validate, and snapshot a single Participant Field answer, using `country` for phone parsing and `keptValue` to preserve existing select choices.
+ *
+ * @returns `ParticipantAnswersRejectedError` when the answer is not valid for the field.
+ */
 export function validatedAnswerFieldValue(
   field: Doc<"participantFields">,
   raw: AnyParticipantAnswer,
@@ -132,44 +197,66 @@ export function validatedAnswerFieldValue(
     keptValue,
     country,
   }: { archived?: boolean; keptValue?: FieldValues[string]; country: string },
-): FieldValues[string] {
+): Result.Result<FieldValues[string], ParticipantAnswersRejectedError> {
   const keptOption = keptSelectAnswer(keptValue?.value, field.options);
   const resolved = resolveAnswerString(field, raw, country, keptOption);
+  const problem = participantAnswerError(field, resolved, { archived, keptOption });
 
-  assertParticipantAnswer(field, resolved, { archived, keptOption });
+  if (problem) {
+    return rejectedAnswers(
+      "validatedAnswerFieldValue",
+      "InvalidAnswer",
+      ["answers", field._id],
+      problem,
+    );
+  }
 
-  return answerFieldValue(field, resolved, keptValue);
+  return Result.succeed(answerFieldValue(field, resolved, keptValue));
 }
 
-/** Validate and snapshot answers for all `fields` and enforce the combined answer character budget. */
+/**
+ * Validate and snapshot answers for all `fields` and enforce the combined answer character budget.
+ *
+ * @returns `ParticipantAnswersRejectedError` for the first invalid answer, or when the answers exceed the total character limit.
+ */
 export function buildFieldValuesFromFields(
   fields: Doc<"participantFields">[],
   answers: Record<string, ParticipantAnswerInput>,
   keptValues: FieldValues,
   country: string,
-) {
+): Result.Result<FieldValues, ParticipantAnswersRejectedError> {
   const fieldValues: FieldValues = {};
 
   for (const field of fields) {
-    fieldValues[field._id] = validatedAnswerFieldValue(field, answers[field._id], {
+    const value = validatedAnswerFieldValue(field, answers[field._id], {
       keptValue: keptValues[field._id],
       country,
     });
+
+    if (Result.isFailure(value)) return Result.fail(value.failure);
+
+    fieldValues[field._id] = value.success;
   }
 
-  assertFieldValuesWithinTotal(fieldValues);
+  const withinTotal = checkFieldValuesWithinTotal(fieldValues);
 
-  return fieldValues;
+  return Result.isFailure(withinTotal)
+    ? Result.fail(withinTotal.failure)
+    : Result.succeed(fieldValues);
 }
 
-/** Validate and merge imported row answers over `keptValues` across active and archived `fields`, collecting all field and total-budget errors into one validation failure. */
+/**
+ * Validate and merge imported row answers over `keptValues` across active and archived `fields`, collecting all field and total-budget errors into one failure.
+ *
+ * @returns `ParticipantAnswersRejectedError` listing every field problem in `fieldIdErrors` and the row's answers.
+ */
 export function importRowFieldValues(
   fields: Doc<"participantFields">[],
   answers: Record<string, ParticipantAnswerInput>,
   keptValues: FieldValues,
   country: string,
   fieldIdErrors: Iterable<string> = [],
-): FieldValues {
+): Result.Result<FieldValues, ParticipantAnswersRejectedError> {
   const rowValues: FieldValues = {};
   const errors: string[] = [...fieldIdErrors];
 
@@ -196,16 +283,36 @@ export function importRowFieldValues(
 
   if (answersExceedTotal(budgetedValues)) errors.push(PARTICIPANT_ANSWERS_TOTAL_MESSAGE);
 
-  if (errors.length > 0) throw validationError(["answers"], errors.join("; "));
+  if (errors.length > 0) {
+    return rejectedAnswers(
+      "importRowFieldValues",
+      "InvalidImportRow",
+      ["answers"],
+      errors.join("; "),
+    );
+  }
 
-  return fieldValues;
+  return Result.succeed(fieldValues);
 }
 
-/** Reject `fieldValues` with a validation error if combined answer text exceeds the total character budget. */
-export function assertFieldValuesWithinTotal(fieldValues: FieldValues): void {
-  if (answersExceedTotal(Object.values(fieldValues).map((answer) => answer?.value))) {
-    throw validationError(["answers"], PARTICIPANT_ANSWERS_TOTAL_MESSAGE);
+/**
+ * Check that the combined answer text in `fieldValues` fits the total character budget.
+ *
+ * @returns `ParticipantAnswersRejectedError` when the answers exceed the total character limit.
+ */
+export function checkFieldValuesWithinTotal(
+  fieldValues: FieldValues,
+): Result.Result<void, ParticipantAnswersRejectedError> {
+  if (!answersExceedTotal(Object.values(fieldValues).map((answer) => answer?.value))) {
+    return Result.void;
   }
+
+  return rejectedAnswers(
+    "checkFieldValuesWithinTotal",
+    "TotalTooLong",
+    ["answers"],
+    PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
+  );
 }
 
 /** Find an existing Registration for `email` on `event` (excluding `excludeRegistrationId`), or return `null` when multiple Registrations per email are allowed or none exists. */
@@ -228,16 +335,30 @@ export async function findConflictingRegistration(
   return await query.first();
 }
 
-/** Reject with `ConvexError` if `email` already has a conflicting Registration for `event` (excluding `excludeRegistrationId`). */
-export async function assertEmailAvailableForEvent(
+/**
+ * Check that `email` has no conflicting Registration for `event` (excluding `excludeRegistrationId`).
+ *
+ * @returns `EmailAlreadyRegisteredError` when another Registration already uses the email.
+ */
+export async function checkEmailAvailableForEvent(
   ctx: MutationCtx,
   event: Doc<"events">,
   email: string,
   excludeRegistrationId?: Id<"registrations">,
-): Promise<void> {
-  if (await findConflictingRegistration(ctx, event, email, excludeRegistrationId)) {
-    throw new ConvexError("This email is already registered for this event");
-  }
+): Promise<Result.Result<void, EmailAlreadyRegisteredError>> {
+  const conflict = await findConflictingRegistration(ctx, event, email, excludeRegistrationId);
+
+  if (!conflict) return Result.void;
+
+  return Result.fail(
+    new EmailAlreadyRegisteredError({
+      operation: "checkEmailAvailableForEvent",
+      reason: "EmailTaken",
+      eventId: event._id,
+      registrationId: conflict._id,
+      message: `The email is already used by Registration ${conflict._id} on this Event. Use another email or edit that Registration.`,
+    }),
+  );
 }
 
 /** Fetch the single Ticket for `registrationId`, or return `null` if none exists. */
@@ -267,7 +388,11 @@ export async function withTickets(
   );
 }
 
-/** Finalise a Registration by relabelling field snapshots, inserting the Registration and Ticket, updating Event counts (`registeredCount` and optional `heldCount`), syncing field answer counts, and scheduling confirmation, Event, and Capacity notifications. */
+/**
+ * Finalise a Registration by relabelling field snapshots, inserting the Registration and Ticket, updating Event counts (`registeredCount` and optional `heldCount`), syncing field answer counts, and scheduling confirmation, Event, and Capacity notifications.
+ *
+ * @throws {Error} A defect when `args.event` no longer exists; every caller reads it earlier in the same transaction.
+ */
 export async function confirmRegistration(
   ctx: MutationCtx,
   args: {
@@ -281,7 +406,8 @@ export async function confirmRegistration(
 ): Promise<{ accessToken: string; registrationId: Id<"registrations"> }> {
   const event = await ctx.db.get("events", args.event._id);
 
-  if (!event) throw new ConvexError("Event not found");
+  if (!event)
+    return shouldNeverHappen("confirmRegistration runs on an Event read in the same transaction");
 
   const wasFull = isEventFull(event);
   const fieldValues = await relabelledFieldValues(ctx, event, args.fieldValues);
@@ -394,7 +520,7 @@ export async function insertRegistrationWithTicket(
   });
 
   if (args.sendConfirmationEmail) {
-    await ctx.scheduler.runAfter(0, internal.communications.emails.sendConfirmation, {
+    await ctx.scheduler.runAfter(0, internal.communications.emails.sendScheduledConfirmation, {
       accessToken,
     });
   }

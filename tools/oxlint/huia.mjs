@@ -1134,6 +1134,448 @@ const designTokenColors = {
   },
 };
 
+const BUILT_IN_ERRORS = new Set([
+  "Error",
+  "AggregateError",
+  "EvalError",
+  "RangeError",
+  "ReferenceError",
+  "SuppressedError",
+  "SyntaxError",
+  "TypeError",
+  "URIError",
+  "DOMException",
+]);
+
+const TEST_FILE = /\.test\.[jt]sx?$/u;
+
+function convexErrorBindings(program) {
+  const names = new Set();
+  const namespaces = new Set();
+
+  for (const statement of program.body) {
+    if (statement.type !== "ImportDeclaration" || statement.source.value !== "convex/values") {
+      continue;
+    }
+
+    for (const specifier of statement.specifiers) {
+      if (specifier.type === "ImportNamespaceSpecifier") namespaces.add(specifier.local.name);
+      else if (
+        specifier.type === "ImportSpecifier" &&
+        importedSpecifierName(specifier.imported) === "ConvexError"
+      ) {
+        names.add(specifier.local.name);
+      }
+    }
+  }
+
+  return { names, namespaces };
+}
+
+function isLocallyBound(context, identifier) {
+  for (let scope = context.sourceCode.getScope(identifier); scope; scope = scope.upper) {
+    if ((scope.set.get(identifier.name)?.defs.length ?? 0) > 0) return true;
+  }
+
+  return false;
+}
+
+const taggedErrorClass = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Error classes extend Data.TaggedError from effect, so every expected failure is a typed value with a stable _tag.",
+    },
+  },
+  create(context) {
+    if (TEST_FILE.test(posixPath(context))) return {};
+    const convexError = convexErrorBindings(context.sourceCode.ast);
+
+    const errorSuperclass = (superClass) => {
+      if (superClass.type === "Identifier") {
+        if (convexError.names.has(superClass.name)) return "ConvexError";
+
+        return BUILT_IN_ERRORS.has(superClass.name) && !isLocallyBound(context, superClass)
+          ? superClass.name
+          : null;
+      }
+
+      if (
+        superClass.type !== "MemberExpression" ||
+        superClass.computed ||
+        superClass.object.type !== "Identifier"
+      ) {
+        return null;
+      }
+
+      const { object, property } = superClass;
+
+      if (convexError.namespaces.has(object.name) && property.name === "ConvexError") {
+        return "ConvexError";
+      }
+
+      return object.name === "globalThis" && BUILT_IN_ERRORS.has(property.name)
+        ? property.name
+        : null;
+    };
+
+    const check = (node) => {
+      if (node.superClass === null) return;
+      const superName = errorSuperclass(node.superClass);
+
+      if (superName === null) return;
+      const name = declaredFunctionName(node) ?? "MyError";
+      context.report({
+        node: node.superClass,
+        message: `Declare this error as \`class ${name} extends Data.TaggedError("${name}")<{ ... }> {}\` with Data from "effect" instead of extending ${superName}, and return it in a Result or an Effect failure. Throw defects with shouldNeverHappen or casesHandled from @/shared/defects.`,
+      });
+    };
+
+    return {
+      ClassDeclaration: check,
+      ClassExpression: check,
+    };
+  },
+};
+
+function resolvedDefinition(context, identifier) {
+  for (let scope = context.sourceCode.getScope(identifier); scope; scope = scope.upper) {
+    const definition = scope.set.get(identifier.name)?.defs[0];
+
+    if (definition !== undefined) return definition;
+  }
+
+  return null;
+}
+
+function memberPropertyName(node) {
+  if (node?.type !== "MemberExpression") return null;
+
+  if (!node.computed) return node.property.name;
+
+  return node.property.type === "Literal" && typeof node.property.value === "string"
+    ? node.property.value
+    : null;
+}
+
+function isGlobalObject(context, node, name) {
+  if (node?.type === "Identifier") return node.name === name && !isLocallyBound(context, node);
+
+  return (
+    memberPropertyName(node) === name &&
+    node.object.type === "Identifier" &&
+    node.object.name === "globalThis" &&
+    !isLocallyBound(context, node.object)
+  );
+}
+
+function importOf(context, identifier) {
+  const definition = resolvedDefinition(context, identifier);
+
+  if (definition?.type !== "ImportBinding") return null;
+  const specifier = definition.node;
+  const declaration = definition.parent ?? specifier.parent;
+
+  return { specifier, source: declaration.source.value };
+}
+
+function isGlobalMember(context, node, objectName, propertyName) {
+  return (
+    memberPropertyName(node) === propertyName && isGlobalObject(context, node.object, objectName)
+  );
+}
+
+const CLIENT_OR_SHARED_PATH = /(?:^|\/)(?:src|shared)\//u;
+
+const noConvexErrorInClientOrShared = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "A ConvexError rejects a Convex request, so only convex/ constructs one; src/ and shared/ return typed failures.",
+    },
+  },
+  create(context) {
+    const path = posixPath(context);
+
+    if (!CLIENT_OR_SHARED_PATH.test(path) || TEST_FILE.test(path)) return {};
+    const convexError = convexErrorBindings(context.sourceCode.ast);
+
+    const isConvexError = (callee) => {
+      if (callee.type === "Identifier") {
+        return (
+          convexError.names.has(callee.name) &&
+          resolvedDefinition(context, callee)?.type === "ImportBinding"
+        );
+      }
+
+      return (
+        callee.type === "MemberExpression" &&
+        !callee.computed &&
+        callee.object.type === "Identifier" &&
+        convexError.namespaces.has(callee.object.name) &&
+        callee.property.name === "ConvexError"
+      );
+    };
+
+    return {
+      NewExpression(node) {
+        if (!isConvexError(node.callee)) return;
+        context.report({
+          node,
+          message:
+            'Return a tagged failure (`class X extends Data.TaggedError("X")`) in a Result, or a `kind` union, instead of constructing a ConvexError: a ConvexError rejects a Convex request, so only convex/ creates one. Importing ConvexError to classify a caught error with `instanceof` is fine.',
+        });
+      },
+    };
+  },
+};
+
+const JSON_MODULE_PATH = /(?:^|\/)shared\/json\.ts$/u;
+
+const noRawJsonParse = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "JSON is parsed by parseJson in shared/json.ts, which returns a typed failure instead of throwing a SyntaxError.",
+    },
+  },
+  create(context) {
+    const path = posixPath(context);
+
+    if (JSON_MODULE_PATH.test(path) || TEST_FILE.test(path)) return {};
+
+    const report = (node) => {
+      context.report({
+        node,
+        message:
+          'Parse with parseJson from "@/shared/json" (a relative import of shared/json.ts in scripts/ and deploy/), which returns a Result that fails with JsonParseError instead of throwing a SyntaxError; then validate the JsonValue with a Zod schema.',
+      });
+    };
+
+    return {
+      MemberExpression(node) {
+        if (isGlobalMember(context, node, "JSON", "parse")) report(node);
+      },
+      VariableDeclarator(node) {
+        if (node.id.type !== "ObjectPattern" || !isGlobalObject(context, node.init, "JSON")) return;
+
+        const destructuresParse = node.id.properties.some(
+          (property) =>
+            property.type === "Property" &&
+            (property.computed
+              ? property.key.type === "Literal" && property.key.value === "parse"
+              : property.key.name === "parse"),
+        );
+
+        if (destructuresParse) report(node);
+      },
+    };
+  },
+};
+
+const SDK_ADAPTERS = [
+  { sdk: "stripe", owners: ["convex/checkouts/stripe.ts"] },
+  { sdk: "papaparse", owners: ["src/lib/csv.ts"] },
+  { sdk: "fontkit", owners: ["src/features/badges/badge-text-metrics.ts"] },
+  {
+    sdk: "@react-pdf/renderer",
+    owners: ["src/lib/pdf-renderer.ts", "src/features/badges/pdf/", "src/features/door-list/pdf/"],
+  },
+  { sdk: "zxing-wasm", owners: ["src/features/check-in/", "scripts/bench-qr-decoder.ts"] },
+  { sdk: "qrcode", owners: ["src/lib/qr-encoding.ts", "scripts/bench-qr-decoder.ts"] },
+  { sdk: "altcha", owners: ["src/features/verification/altcha-widget.tsx"] },
+  { sdk: "altcha-lib", owners: ["convex/lib/altcha.ts"] },
+];
+
+function isOwnedBy(path, owner) {
+  const rooted = `/${path}`;
+
+  return owner.endsWith("/") ? rooted.includes(`/${owner}`) : rooted.endsWith(`/${owner}`);
+}
+
+function ownerLabel(owner) {
+  return owner.endsWith("/") ? `${owner}**` : owner;
+}
+
+const singleSdkAdapter = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Each third-party SDK is imported by one adapter module, which translates its failures into typed values.",
+    },
+  },
+  create(context) {
+    const path = posixPath(context);
+
+    if (TEST_FILE.test(path)) return {};
+
+    const check = (node, source) => {
+      const adapter = SDK_ADAPTERS.find(
+        ({ sdk }) => source === sdk || source.startsWith(`${sdk}/`),
+      );
+
+      if (adapter === undefined || adapter.owners.some((owner) => isOwnedBy(path, owner))) return;
+      const owners = adapter.owners.map(ownerLabel).join(" or ");
+      context.report({
+        node,
+        message: `Call the adapter in ${owners} instead of importing "${source}" here, so one module owns the ${adapter.sdk} SDK and translates its failures into typed values. A type-only import is fine.`,
+      });
+    };
+
+    return {
+      ImportDeclaration(node) {
+        if (isTypeOnlyImport(node) || typeof node.source.value !== "string") return;
+        check(node, node.source.value);
+      },
+      ExportNamedDeclaration(node) {
+        if (node.exportKind === "type" || node.source === null) return;
+
+        const typeOnlySpecifiers =
+          node.specifiers.length > 0 &&
+          node.specifiers.every((specifier) => specifier.exportKind === "type");
+
+        if (typeOnlySpecifiers) return;
+
+        if (typeof node.source.value === "string") check(node, node.source.value);
+      },
+      ExportAllDeclaration(node) {
+        if (node.exportKind === "type") return;
+
+        if (typeof node.source.value === "string") check(node, node.source.value);
+      },
+      ImportExpression(node) {
+        if (node.source.type !== "Literal" || typeof node.source.value !== "string") return;
+        check(node, node.source.value);
+      },
+    };
+  },
+};
+
+const PROCESS_MODULES = new Set(["node:process", "process"]);
+
+function isProcessObject(context, node) {
+  if (isGlobalObject(context, node, "process")) return true;
+
+  if (node.type !== "Identifier") return false;
+  const imported = importOf(context, node);
+
+  if (imported === null || !PROCESS_MODULES.has(imported.source)) return false;
+  const { specifier } = imported;
+
+  return (
+    specifier.type === "ImportDefaultSpecifier" ||
+    specifier.type === "ImportNamespaceSpecifier" ||
+    (specifier.type === "ImportSpecifier" &&
+      importedSpecifierName(specifier.imported) === "default")
+  );
+}
+
+function isProcessExit(context, callee) {
+  if (callee.type === "MemberExpression") {
+    return memberPropertyName(callee) === "exit" && isProcessObject(context, callee.object);
+  }
+
+  if (callee.type !== "Identifier") return false;
+  const imported = importOf(context, callee);
+
+  return (
+    imported !== null &&
+    PROCESS_MODULES.has(imported.source) &&
+    imported.specifier.type === "ImportSpecifier" &&
+    importedSpecifierName(imported.specifier.imported) === "exit"
+  );
+}
+
+const PROCESS_EXIT_SCOPES = [
+  {
+    scope: /(?:^|\/)deploy\/cli\//u,
+    entrypoints: [/(?:^|\/)deploy\/cli\/main\.ts$/u],
+    fix: "Return a tagged failure to deploy/cli/main.ts, which maps it to an exit code",
+  },
+  {
+    scope: /(?:^|\/)scripts\/lib\//u,
+    entrypoints: [/(?:^|\/)scripts\/lib\/cli\.ts$/u, /(?:^|\/)scripts\/lib\/processes\.ts$/u],
+    fix: "Return a tagged failure to the script's entrypoint, which ends the process with exitOnError from scripts/lib/cli.ts",
+  },
+];
+
+const noMidStackProcessExit = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Only a CLI entrypoint ends the process; library code returns failures so callers can clean up and tests can run it.",
+    },
+  },
+  create(context) {
+    const path = posixPath(context);
+    const exitScope = PROCESS_EXIT_SCOPES.find(({ scope }) => scope.test(path));
+
+    if (
+      exitScope === undefined ||
+      TEST_FILE.test(path) ||
+      exitScope.entrypoints.some((entrypoint) => entrypoint.test(path))
+    ) {
+      return {};
+    }
+
+    return {
+      CallExpression(node) {
+        if (!isProcessExit(context, node.callee)) return;
+        context.report({
+          node,
+          message: `${exitScope.fix}, instead of calling process.exit here: exiting mid-stack skips the caller's cleanup and ends the test run.`,
+        });
+      },
+    };
+  },
+};
+
+const UNTYPED_THROW_EXEMPT_PATH = [
+  /(?:^|\/)convex\/test\//u,
+  /(?:^|\/)src\/features\/mcp\/mcp-test-helper\.ts$/u,
+  /(?:^|\/)shared\/defects\.ts$/u,
+];
+
+const noUntypedErrorThrow = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Expected failures are tagged values and defects go through shouldNeverHappen or casesHandled, so nothing throws a bare Error.",
+    },
+  },
+  create(context) {
+    const path = posixPath(context);
+
+    if (TEST_FILE.test(path) || UNTYPED_THROW_EXEMPT_PATH.some((pattern) => pattern.test(path))) {
+      return {};
+    }
+
+    return {
+      ThrowStatement(node) {
+        const { argument } = node;
+
+        if (argument.type !== "NewExpression" && argument.type !== "CallExpression") return;
+        const { callee } = argument;
+
+        if (callee.type !== "Identifier" || callee.name !== "Error") return;
+
+        if (isLocallyBound(context, callee)) return;
+        context.report({
+          node,
+          message:
+            'Return a tagged failure (`class X extends Data.TaggedError("X")`) in a Result or an Effect failure instead of throwing an untyped Error; for a defect, call shouldNeverHappen or casesHandled from @/shared/defects.',
+        });
+      },
+    };
+  },
+};
+
 /** Oxlint plugin enforcing Huia architectural purity, UI primitive, and anti-comment conventions. */
 export default {
   meta: { name: "huia" },
@@ -1152,5 +1594,11 @@ export default {
     "no-bespoke-styles": noBespokeStyles,
     "ui-library-feedback": uiLibraryFeedback,
     "icon-alignment": iconAlignment,
+    "tagged-error-class": taggedErrorClass,
+    "no-convex-error-in-client-or-shared": noConvexErrorInClientOrShared,
+    "no-raw-json-parse": noRawJsonParse,
+    "single-sdk-adapter": singleSdkAdapter,
+    "no-mid-stack-process-exit": noMidStackProcessExit,
+    "no-untyped-error-throw": noUntypedErrorThrow,
   },
 };

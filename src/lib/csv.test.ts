@@ -1,6 +1,8 @@
+import { Result } from "effect";
 import Papa from "papaparse";
-import { describe, expect, it } from "vite-plus/test";
-import { buildCsvTable, csvBlob } from "@/lib/csv";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { buildCsvTable, csvBlob, CsvMalformed, CsvUnreadable, parseCsvFile } from "@/lib/csv";
+import { shouldNeverHappen } from "@/shared/defects";
 
 describe("buildCsvTable", () => {
   it("puts the headers above the rows", () => {
@@ -56,5 +58,101 @@ describe("csvBlob", () => {
     const expected = new TextEncoder().encode("\uFEFFName\r\nMāori");
 
     expect(bytes).toEqual(expected);
+  });
+});
+
+class UnreadableFile extends File {
+  override text(): Promise<string> {
+    return Promise.reject(new Error("disk unavailable"));
+  }
+
+  override slice(): Blob {
+    return this;
+  }
+}
+
+function csvFile(text: string, name = "people.csv") {
+  return new File([text], name, { type: "text/csv" });
+}
+
+function failureOf<A, E>(result: Result.Result<A, E>) {
+  return Result.match(result, {
+    onSuccess: () => shouldNeverHappen("Expected a failure result"),
+    onFailure: (failure) => failure,
+  });
+}
+
+class TestFileReader {
+  result: string | null = null;
+  error: Error | null = null;
+  onload: ((event: { target: TestFileReader }) => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  readAsText(file: Blob) {
+    void file.text().then(
+      (text) => {
+        this.result = text;
+        this.onload?.({ target: this });
+
+        return null;
+      },
+      (cause: unknown) => {
+        this.error = cause instanceof Error ? cause : new Error(String(cause));
+        this.onerror?.();
+
+        return null;
+      },
+    );
+  }
+}
+
+describe("parseCsvFile", () => {
+  beforeEach(() => {
+    vi.stubGlobal("FileReader", TestFileReader);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("returns the trimmed header and non-empty rows", async () => {
+    const result = await parseCsvFile(csvFile("Name,Email\nAda,ada@example.com\n\n"));
+
+    expect(result).toEqual(
+      Result.succeed({
+        filename: "people.csv",
+        headers: ["Name", "Email"],
+        rows: [["Ada", "ada@example.com"]],
+      }),
+    );
+  });
+
+  it("returns a CsvMalformed failure with the row and reason for malformed rows", async () => {
+    const failure = failureOf(await parseCsvFile(csvFile('Name,Email\nAda,"a@example.com')));
+
+    expect(failure).toBeInstanceOf(CsvMalformed);
+    expect(failure._tag).toBe("CsvMalformed");
+    expect(failure).toMatchObject({
+      operation: "parseCsvFile",
+      filename: "people.csv",
+      rowNumber: 2,
+      reason: "Quotes",
+      message: "CSV parse error on row 2: Quoted field unterminated",
+      cause: { code: "MissingQuotes" },
+    });
+  });
+
+  it("returns a CsvUnreadable failure with the cause when the file cannot be read", async () => {
+    const failure = failureOf(await parseCsvFile(new UnreadableFile(["Name,Email"], "locked.csv")));
+
+    expect(failure).toBeInstanceOf(CsvUnreadable);
+    expect(failure._tag).toBe("CsvUnreadable");
+    expect(failure).toMatchObject({
+      operation: "parseCsvFile",
+      reason: "ReadFailed",
+      filename: "locked.csv",
+      message: "Could not read CSV",
+      cause: expect.any(Error),
+    });
   });
 });

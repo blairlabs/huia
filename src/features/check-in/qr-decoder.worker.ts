@@ -1,22 +1,15 @@
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import {
+  describeWorkerError,
+  type QrDecodeRequest,
+  type QrWorkerErrorDetails,
+  type QrWorkerResponse,
+} from "@/features/check-in/qr-decoder-protocol";
+import {
   ZXING_READER_OPTIONS,
   createDecodeFailureTracker,
   locateZxingReaderWasm,
 } from "@/features/check-in/qr-zxing-shared";
-
-/** Frame sent to the QR decoder worker with its scan id, pixel dimensions, and RGBA pixel buffer. */
-export type QrDecodeRequest = {
-  id: number;
-  width: number;
-  height: number;
-  buffer: ArrayBuffer;
-};
-
-/** Message the QR decoder worker posts back: a decode result for the request id or a fatal decoder error. */
-export type QrWorkerResponse =
-  | { type: "decode-result"; id: number; value: string | null }
-  | { type: "decoder-error" };
 
 type WorkerScope = {
   addEventListener: (
@@ -35,20 +28,31 @@ const zxingReady = prepareZXingModule({
   fireImmediately: true,
 });
 
-void zxingReady.catch(() => {
-  workerScope.postMessage({ type: "decoder-error" }, []);
+void zxingReady.catch((cause: unknown) => {
+  workerScope.postMessage(
+    { type: "decoder-error", reason: "InitializationFailed", error: describeWorkerError(cause) },
+    [],
+  );
 });
 
 workerScope.addEventListener("message", (event) => {
   void decodeFrame(event.data);
 });
 
+let lastDecodeFailure: QrWorkerErrorDetails = {
+  name: "UnknownError",
+  message: "No decode failure recorded",
+};
+
 const failureTracker = createDecodeFailureTracker(() => {
-  workerScope.postMessage({ type: "decoder-error" }, []);
+  workerScope.postMessage(
+    { type: "decoder-error", reason: "DecodeFailed", error: lastDecodeFailure },
+    [],
+  );
 });
 
 async function decodeFrame(request: QrDecodeRequest) {
-  let value: string | null = null;
+  let response: QrWorkerResponse;
 
   try {
     await zxingReady;
@@ -56,11 +60,13 @@ async function decodeFrame(request: QrDecodeRequest) {
     const imageData = new ImageData(pixels, request.width, request.height);
     const [code] = await readBarcodes(imageData, ZXING_READER_OPTIONS);
 
-    value = code?.text ?? null;
     failureTracker.reportSuccess();
-  } catch {
+    response = { type: "decode-result", id: request.id, value: code?.text ?? null };
+  } catch (cause) {
+    lastDecodeFailure = describeWorkerError(cause);
     failureTracker.reportFailure();
-  } finally {
-    workerScope.postMessage({ type: "decode-result", id: request.id, value }, []);
+    response = { type: "decode-failed", id: request.id, error: lastDecodeFailure };
   }
+
+  workerScope.postMessage(response, []);
 }

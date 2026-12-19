@@ -34,7 +34,7 @@ const SETUP_STEPS: readonly SetupStep[] = [
   { name: "site", title: "Choose how people reach Huia", run: siteStep },
   { name: "convex", title: "Create the Convex backend", run: convexStep },
   { name: "backend", title: "Deploy the backend", run: backendStep },
-  { name: "admin", title: "Create the first Admin", run: adminStep },
+  { name: "admin", title: "Create the first admin", run: adminStep },
   { name: "start", title: "Start Huia", run: startStep },
   { name: "sign-in", title: "Single sign-on (optional)", run: signInStep },
   { name: "stripe", title: "Stripe payments (optional)", run: stripeStep },

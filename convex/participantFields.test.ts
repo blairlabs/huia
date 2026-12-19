@@ -362,7 +362,7 @@ test("a Participant Field reorder must list exactly the Event's active fields", 
         eventId: event._id,
         fieldIds: [...fieldIds],
       }),
-    ).rejects.toThrow(`fieldIds must list every active Participant Field once: ${problems}`);
+    ).rejects.toThrow(`fieldIds must list every active participant field once: ${problems}`);
   }
 });
 

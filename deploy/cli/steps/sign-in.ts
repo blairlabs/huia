@@ -75,13 +75,13 @@ In your provider, create an OAuth2/OpenID application for Huia:
   Scopes         openid, profile, email
   Client type    Confidential (recommended) or public
 
-Huia links a provider account to an Admin only when the provider says the email is
+Huia links a provider account to an admin only when the provider says the email is
 verified. Authentik sends email_verified as false unless you add a scope mapping for it:
 ${AUTHENTIK_VERIFY_URL}
 
 Authentik's guide: ${AUTHENTIK_GUIDE_URL}
-A verified email from the provider signs in to the Admin with that email. Anyone else who
-signs in waits on a holding screen until an Admin grants access.
+A verified email from the provider signs in to the admin with that email. Anyone else who
+signs in waits on a holding screen until an admin grants access.
 `);
 
   let issuer = "";

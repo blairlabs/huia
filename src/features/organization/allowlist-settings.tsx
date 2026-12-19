@@ -74,7 +74,7 @@ function SecretRow({ hasSecret }: { hasSecret: boolean }) {
         label="Secret"
         hint={
           <FieldHint label="About the secret">
-            Huia sends it as a Bearer token. It's shown once, when you generate it.
+            Huia sends it as a bearer token. It's shown once, when you generate it.
           </FieldHint>
         }
         control="compact"

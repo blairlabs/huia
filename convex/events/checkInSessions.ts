@@ -188,7 +188,7 @@ export const reorder = memberMutation({
 
     const mismatch = reorderMismatchMessage(
       "sessionIds",
-      "Check-in session",
+      "check-in session",
       sessionIds,
       currentIds,
     );

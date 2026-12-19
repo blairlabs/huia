@@ -190,7 +190,7 @@ function assertExpectedActiveSession(
     const active = getActiveCheckInSession(event);
 
     throw new ConvexError(
-      `The active Check-in session is now "${active.name}" (id ${active.id}). Try again.`,
+      `The active check-in session is now "${active.name}" (id ${active.id}). Try again.`,
     );
   }
 }

@@ -33,7 +33,7 @@ DSN, so this turns reporting on with your own account and project.
 When something breaks, the browser sends:
 
   - the error message and stack, with email addresses replaced by [email]
-  - page URLs without query strings, with Ticket links replaced by /t/:token
+  - page URLs without query strings, with ticket links replaced by /t/:token
   - recent page navigations and network requests, scrubbed the same way
   - the browser and operating system
 

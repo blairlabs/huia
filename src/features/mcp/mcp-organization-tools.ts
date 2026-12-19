@@ -81,7 +81,7 @@ const updateOrganizationTool = defineMcpTool({
       links !== undefined;
 
     if (!hasChanges) {
-      return mcpToolError("Provide at least one Organisation field to update.");
+      return mcpToolError("Provide at least one organisation field to update.");
     }
 
     const richPublicDescription =

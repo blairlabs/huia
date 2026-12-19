@@ -126,7 +126,7 @@ test("an Admin that Convex rejects with a message is asked for again until it is
 
   expect(result.status).toBe(0);
   expect(result.stdout).toContain("That email is already an Admin.");
-  expect(result.stdout).toContain("ann@example.org is an Admin.");
+  expect(result.stdout).toContain("ann@example.org is an admin.");
   expect(convex.calls()).toBe(2);
 });
 

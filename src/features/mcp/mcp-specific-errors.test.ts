@@ -92,7 +92,7 @@ describe("MCP specific errors", () => {
         [
           "update_participant_field",
           { fieldId: MALFORMED_ID, label: "Size" },
-          "Participant Field not found (fieldId)",
+          "Participant field not found (fieldId)",
         ],
         ["duplicate_event", { eventId: MALFORMED_ID, name: "Copy" }, "Event not found (eventId)"],
         [
@@ -121,7 +121,7 @@ describe("MCP specific errors", () => {
         [
           "set_discount_code_active",
           { discountCodeId: MALFORMED_ID, active: false },
-          "Discount Code not found (discountCodeId)",
+          "Discount code not found (discountCodeId)",
         ],
         ["update_event", { eventId: registrationId, name: "Renamed" }, "Event not found (eventId)"],
         ["update_event", { eventId: "", name: "Renamed" }, "Event not found (eventId)"],
@@ -153,7 +153,7 @@ describe("MCP specific errors", () => {
           eventId,
           fieldIds: [field.id, MALFORMED_ID],
         }),
-      ).toBe("Participant Field not found (fieldIds[1])");
+      ).toBe("Participant field not found (fieldIds[1])");
 
       expect(
         await errorText(admin, "reorder_participant_fields", {
@@ -251,7 +251,7 @@ describe("MCP specific errors", () => {
 
       expect(
         await errorText(admin, "reorder_participant_fields", { eventId, fieldIds: [second] }),
-      ).toBe(`fieldIds must list every active Participant Field once: missing [${first}]`);
+      ).toBe(`fieldIds must list every active participant field once: missing [${first}]`);
 
       const session = z.object({ checkInSessions: z.array(z.object({ id: z.string() })) }).parse(
         (
@@ -270,7 +270,7 @@ describe("MCP specific errors", () => {
           sessionIds: [day2, "gone"],
         }),
       ).toBe(
-        `sessionIds must list every Check-in session once: missing [${day1}]; unexpected [gone]`,
+        `sessionIds must list every check-in session once: missing [${day1}]; unexpected [gone]`,
       );
     } finally {
       await admin.close();

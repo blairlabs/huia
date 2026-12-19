@@ -742,7 +742,7 @@ export const reconcilePayment = publicAction({
               new ConvexError(
                 error.reason === "Unavailable"
                   ? "Stripe is unavailable right now. Check the payment status again shortly."
-                  : "Stripe could not check this payment. Contact the Organisation if your Ticket does not arrive.",
+                  : "Stripe could not check this payment. Contact the organisation if your ticket does not arrive.",
               ),
             );
           },

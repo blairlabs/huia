@@ -124,7 +124,7 @@ export function supersededWebhooks<T extends { id: string }>(
  */
 export async function stripeStep(): Promise<Result.Result<void, DeployCliError>> {
   console.log(`
-Paid Events take payment through Stripe. Create a restricted key at ${RESTRICTED_KEYS_URL}
+Paid events take payment through Stripe. Create a restricted key at ${RESTRICTED_KEYS_URL}
 with these permissions, and leave everything else as None:
 
   Checkout Sessions   Write

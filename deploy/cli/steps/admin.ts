@@ -38,7 +38,7 @@ async function askPassword(): Promise<Result.Result<string, PromptInputEndedErro
  * @returns Nothing on success, or a `DeployCliError` when input ends, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
 export async function adminStep(): Promise<Result.Result<void, DeployCliError>> {
-  console.log("\nCreate the first Admin. They sign in with this email and password.\n");
+  console.log("\nCreate the first admin. They sign in with this email and password.\n");
 
   const settings = Result.all({
     cloudUrl: requireSetting("CONVEX_URL"),
@@ -71,7 +71,7 @@ export async function adminStep(): Promise<Result.Result<void, DeployCliError>> 
     );
 
     if (Result.isSuccess(created)) {
-      console.log(`${email.success} is an Admin.`);
+      console.log(`${email.success} is an admin.`);
 
       return Result.void;
     }

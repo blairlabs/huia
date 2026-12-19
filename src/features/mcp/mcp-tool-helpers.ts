@@ -268,9 +268,9 @@ export type AnyMcpToolDefinition = {
 const MCP_ID_ENTITIES: Readonly<Record<McpIdTable, string>> = {
   events: "Event",
   registrations: "Registration",
-  participantFields: "Participant Field",
-  discountCodes: "Discount Code",
-  waitlistEntries: "Waitlist Entry",
+  participantFields: "Participant field",
+  discountCodes: "Discount code",
+  waitlistEntries: "Waitlist entry",
   emailCampaigns: "Campaign",
   tickets: "Ticket",
   auditLog: "Audit log entry",

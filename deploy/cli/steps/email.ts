@@ -145,7 +145,7 @@ async function waitUntilVerified(
  */
 export async function emailStep(): Promise<Result.Result<void, DeployCliError>> {
   console.log(`
-Huia sends confirmations, Tickets and campaigns through Resend. Create a key with
+Huia sends confirmations, tickets and campaigns through Resend. Create a key with
 full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email later.
 `);
 

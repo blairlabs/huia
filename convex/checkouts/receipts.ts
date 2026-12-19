@@ -22,7 +22,7 @@ function receiptPaymentIntentId(checkout: CheckoutReceiptFacts): string | null {
 }
 
 const TICKET_RECEIPT_UNAVAILABLE_MESSAGE =
-  "Stripe could not provide this payment's receipt. Check your email for a Stripe receipt if you received one, or contact the Organisation.";
+  "Stripe could not provide this payment's receipt. Check your email for a Stripe receipt if you received one, or contact the organisation.";
 
 const PAYMENT_RECEIPT_UNAVAILABLE_MESSAGE =
   "Stripe could not provide this payment's receipt. Use Open in Stripe to view the payment in Stripe.";

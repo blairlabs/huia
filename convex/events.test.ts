@@ -237,7 +237,7 @@ test("a slug another event uses is rejected with a free suggestion", async () =>
 
   await expect(
     asAdmin.mutation(api.events.edit.update, { eventId: event._id, slug: "launch-night" }),
-  ).rejects.toThrow("launch-night is taken by another Event; launch-night-2 is free");
+  ).rejects.toThrow("launch-night is taken by another event; launch-night-2 is free");
 
   const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
@@ -291,7 +291,7 @@ test("the free slug suggested for a long taken slug can be saved", async () => {
 
   await expect(
     asAdmin.mutation(api.events.edit.update, { eventId: event._id, slug: takenSlug }),
-  ).rejects.toThrow(`${takenSlug} is taken by another Event; ${suggestion} is free`);
+  ).rejects.toThrow(`${takenSlug} is taken by another event; ${suggestion} is free`);
 
   await asAdmin.mutation(api.events.edit.update, { eventId: event._id, slug: suggestion });
 

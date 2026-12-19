@@ -511,7 +511,7 @@ export const reorder = memberMutation({
 
     const mismatch = reorderMismatchMessage(
       "fieldIds",
-      "active Participant Field",
+      "active participant field",
       fieldIds,
       active.map((field) => field._id),
     );

@@ -210,7 +210,7 @@ test("saveOrganizationLink rejects an unknown link id and names current ids", as
     admin.mutation(api.organizations.saveOrganizationLink, {
       link: { id: "does-not-exist", platform: "website", url: "https://huia.app/" },
     }),
-  ).rejects.toThrow('Unknown link id "does-not-exist"; this Organisation has no links yet');
+  ).rejects.toThrow('Unknown link id "does-not-exist"; this organisation has no links yet');
 
   await admin.mutation(api.organizations.saveOrganizationLink, {
     link: { platform: "website", url: "https://huia.app/" },
@@ -239,7 +239,7 @@ test("updateSettings generates ids for new links, keeps known ids, rejects unkno
     admin.mutation(api.organizations.updateSettings, {
       links: [{ id: "does-not-exist", platform: "website", url: "https://huia.app/" }],
     }),
-  ).rejects.toThrow('Unknown link id "does-not-exist"; this Organisation has no links yet');
+  ).rejects.toThrow('Unknown link id "does-not-exist"; this organisation has no links yet');
   expect(await currentLinks()).toEqual([]);
 
   await admin.mutation(api.organizations.updateSettings, {
@@ -369,7 +369,7 @@ test("admins reorder organisation links, and a stale order changes nothing", asy
   ] as const) {
     await expect(
       admin.mutation(api.organizations.reorderOrganizationLinks, { ids: [...ids] }),
-    ).rejects.toThrow(`ids must list every Organisation link once: ${problems}`);
+    ).rejects.toThrow(`ids must list every organisation link once: ${problems}`);
   }
 
   expect(await savedIds()).toEqual([third, first, second]);

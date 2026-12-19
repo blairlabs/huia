@@ -59,13 +59,13 @@ function unknownFieldKeysMessage(
   const keys = fields.flatMap((field) => (field.archived ? [] : [field.key]));
 
   if (keys.length === 0) {
-    return `Unknown Participant Field ${unknown}: this Event has no active Participant Fields`;
+    return `Unknown participant field ${unknown}: this event has no active participant fields`;
   }
 
   const shown = keys.slice(0, MAX_FIELD_KEYS_IN_ERROR).join(", ");
   const more = keys.length > MAX_FIELD_KEYS_IN_ERROR ? ", …" : "";
 
-  return `Unknown Participant Field ${unknown}. Valid keys: ${shown}${more}`;
+  return `Unknown participant field ${unknown}. Valid keys: ${shown}${more}`;
 }
 
 /**
@@ -100,7 +100,7 @@ export function answersByParticipantFieldId(
     if (earlierName !== undefined) {
       duplicateKeys.push(keyOrId);
       errors.push(
-        `Participant Field "${field.key}" is answered twice, as "${earlierName}" and "${keyOrId}"`,
+        `Participant field "${field.key}" is answered twice, as "${earlierName}" and "${keyOrId}"`,
       );
       continue;
     }
@@ -218,7 +218,7 @@ const updateParticipantFieldTool = defineMcpTool({
       options !== undefined;
 
     if (!hasChanges) {
-      return mcpToolError("Provide at least one Participant Field property to update.");
+      return mcpToolError("Provide at least one participant field property to update.");
     }
 
     await convex.mutation(api.participantFields.update, {
@@ -428,7 +428,7 @@ const updateRegistrationTool = defineMcpTool({
       sessionCheckIns !== undefined;
 
     if (!hasChanges) {
-      return mcpToolError("Provide at least one Registration field to update.");
+      return mcpToolError("Provide at least one registration field to update.");
     }
 
     const answersById =

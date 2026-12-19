@@ -10,13 +10,13 @@ async function main() {
   const command = process.argv[2];
 
   if (command !== "seed" && command !== "reset") {
-    throw new Error("Usage: node scripts/db.ts <seed|reset>");
+    exitOnError("Usage: node scripts/db.ts <seed|reset>");
   }
 
   const target = readConvexTarget();
 
   if (target.kind !== "local") {
-    throw new Error(
+    exitOnError(
       `db:${command} only runs against a local Convex backend; .env.local targets ${target.deployment}.`,
     );
   }

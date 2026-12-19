@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { Result } from "effect";
+import { shouldNeverHappen } from "../../shared/defects.ts";
 import { HttpRequestError } from "./errors.ts";
 
 /** HTTP response whose body has been read and parsed as JSON. */
@@ -47,9 +48,10 @@ function failureOf(
   }
 
   if (cause instanceof TypeError && !isNetworkFailure(cause)) {
-    throw new Error(`The ${request.method ?? "GET"} request to ${host} could not be built.`, {
+    return shouldNeverHappen(
+      `The ${request.method ?? "GET"} request to ${host} could not be built.`,
       cause,
-    });
+    );
   }
 
   if (!isNetworkFailure(cause)) throw cause;

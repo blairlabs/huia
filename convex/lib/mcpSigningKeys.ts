@@ -121,8 +121,7 @@ export function mcpSigningKeys(
 
   return Result.map(parseStaticJwks(staticJwks), (keys) => ({
     getJwks: () => Promise.resolve(keys),
-    createJwk: () => {
-      throw new Error("Rotate the static JWKS with auth:rotateKeys instead of creating a key");
-    },
+    createJwk: () =>
+      shouldNeverHappen("Rotate the static JWKS with auth:rotateKeys instead of creating a key"),
   }));
 }

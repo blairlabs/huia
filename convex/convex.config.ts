@@ -25,6 +25,7 @@ const app = defineApp({
     MCP_DCR: v.optional(v.string()),
     MCP_CIMD: v.optional(v.string()),
     RESEND_API_KEY: v.optional(v.string()),
+    RESEND_WEBHOOK_SECRET: v.optional(v.string()),
     EMAIL_FROM: v.optional(v.string()),
   },
 });

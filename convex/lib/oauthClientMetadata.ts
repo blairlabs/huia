@@ -1,6 +1,7 @@
 import type { GenericCtx } from "@convex-dev/better-auth";
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
-import { v, type Infer } from "convex/values";
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { DataModel } from "@/convex/_generated/dataModel";
 

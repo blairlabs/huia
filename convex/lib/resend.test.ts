@@ -14,8 +14,8 @@ import {
   ResendProviderUnavailableError,
   sendEmail,
   sendEmailWithAttachments,
-  type OutgoingEmail,
 } from "@/convex/lib/resend";
+import type { OutgoingEmail } from "@/convex/lib/resend";
 import schema from "@/convex/schema";
 import { insertOrganization } from "@/convex/test/huiaFixtures";
 

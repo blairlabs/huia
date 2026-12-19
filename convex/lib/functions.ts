@@ -1,11 +1,5 @@
-import {
-  ConvexError,
-  v,
-  type ObjectType,
-  type PropertyValidators,
-  type Validator,
-  type Value,
-} from "convex/values";
+import { ConvexError, v } from "convex/values";
+import type { ObjectType, PropertyValidators, Validator, Value } from "convex/values";
 import { z } from "zod";
 import {
   customAction,
@@ -22,14 +16,8 @@ import type {
   ValidatorTypeToReturnType,
 } from "convex/server";
 import { internal } from "@/convex/_generated/api";
-import {
-  action,
-  mutation,
-  query,
-  type ActionCtx,
-  type MutationCtx,
-  type QueryCtx,
-} from "@/convex/_generated/server";
+import { action, mutation, query } from "@/convex/_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
   getActiveMembershipForUser,
   getOrganization,
@@ -37,15 +25,10 @@ import {
   requireMemberContext,
   requireSessionUser,
   withMemberCapabilities,
-  type MemberActionContext,
-  type MemberContext,
 } from "@/convex/lib/auth";
-import {
-  auditActor,
-  captureMemberAudit,
-  completeAuditBatch,
-  type MemberAudit,
-} from "@/convex/lib/auditLog";
+import type { MemberActionContext, MemberContext } from "@/convex/lib/auth";
+import { auditActor, captureMemberAudit, completeAuditBatch } from "@/convex/lib/auditLog";
+import type { MemberAudit } from "@/convex/lib/auditLog";
 import { shouldNeverHappen } from "@/shared/defects";
 import type { Permission } from "@/shared/permissions";
 import type {

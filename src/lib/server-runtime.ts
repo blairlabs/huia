@@ -1,5 +1,6 @@
 import { Effect, ManagedRuntime } from "effect";
-import { convexPublicClientLayer, type ConvexPublicClient } from "@/lib/convex-public-client";
+import { convexPublicClientLayer } from "@/lib/convex-public-client";
+import type { ConvexPublicClient } from "@/lib/convex-public-client";
 
 const serverRuntime = ManagedRuntime.make(convexPublicClientLayer);
 

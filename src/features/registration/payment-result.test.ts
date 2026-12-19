@@ -4,8 +4,10 @@ import {
   initialPaymentResultState,
   isCompletedPaymentOutcome,
   reducePaymentResult,
-  type PaymentResultState,
-  type PaymentResultEvent,
+} from "@/features/registration/payment-result";
+import type {
+  PaymentResultState,
+  PaymentResultEvent,
 } from "@/features/registration/payment-result";
 
 function run(events: readonly PaymentResultEvent[], hasReference = true): PaymentResultState {

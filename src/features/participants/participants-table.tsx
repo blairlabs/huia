@@ -4,13 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { toast, toastError } from "@/lib/toast";
-import {
-  type ColumnDef,
-  type ColumnVisibilityState,
-  type SortingState,
-  type Updater,
-  functionalUpdate,
-  useTable,
+import { functionalUpdate, useTable } from "@tanstack/react-table";
+import type {
+  ColumnDef,
+  ColumnVisibilityState,
+  SortingState,
+  Updater,
 } from "@tanstack/react-table";
 import { MailIcon, PrinterIcon, UsersIcon, TicketIcon, BanIcon, UploadIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
@@ -19,7 +18,8 @@ import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogCreateHandle } from "@/components/ui/dialog";
-import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
+import { dataTableFeatures } from "@/components/ui/data-table";
+import type { DataTableFeatures } from "@/components/ui/data-table";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { answerHasValue, participantAnswerValueSchema } from "@/shared/participant-answers";
@@ -52,8 +52,8 @@ import { ImportParticipantsDialog } from "@/features/participants/import-partici
 import {
   buildParticipantsCsv,
   participantsCsvFilename,
-  type CsvRegistration,
 } from "@/features/participants/participant-csv";
+import type { CsvRegistration } from "@/features/participants/participant-csv";
 import { participantsListQuery } from "@/features/events/event-table-queries";
 import { SessionCheckInFilterPopover } from "@/features/participants/session-check-in-filter";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
@@ -63,17 +63,12 @@ import {
   isMultiSessionEvent,
   isTicketCheckedInForSession,
   normalizeSessionCheckInFilter,
-  type CheckInSession,
 } from "@/shared/check-in-sessions";
+import type { CheckInSession } from "@/shared/check-in-sessions";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { countRegistrations } from "@/shared/seats";
-import {
-  TABLE_PAGE_SIZE,
-  participantSortSchema,
-  type CheckInFilter,
-  type ParticipantSort,
-  type SessionCheckInFilter,
-} from "@/shared/table-page";
+import { TABLE_PAGE_SIZE, participantSortSchema } from "@/shared/table-page";
+import type { CheckInFilter, ParticipantSort, SessionCheckInFilter } from "@/shared/table-page";
 import { casesHandled } from "@/shared/defects";
 
 function ActionsCell({

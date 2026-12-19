@@ -1,12 +1,16 @@
-import { disputeStatusLabels, type DisputeStatus } from "@/shared/payment-disputes";
+import { disputeStatusLabels } from "@/shared/payment-disputes";
+import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { v, type Infer, type ObjectType } from "convex/values";
+import { v } from "convex/values";
+import type { Infer, ObjectType } from "convex/values";
 import { formatPrice } from "@/shared/money";
 import type { EventStatus } from "@/shared/event-status";
-import { type EventScheduleEdit, formatEventSchedule } from "@/shared/event-schedule";
+import { formatEventSchedule } from "@/shared/event-schedule";
+import type { EventScheduleEdit } from "@/shared/event-schedule";
 import { safeText, truncate } from "@/shared/notification-content";
 import type { NotificationEventType } from "@/shared/notification-events";
-import { membershipRoleLabel, type MembershipRole } from "@/shared/permissions";
+import { membershipRoleLabel } from "@/shared/permissions";
+import type { MembershipRole } from "@/shared/permissions";
 import { notificationDeliverySeedValidator } from "@/convex/lib/emailSendSeed";
 import { casesHandled } from "@/shared/defects";
 

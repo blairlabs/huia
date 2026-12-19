@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 /** Container that observes its content's border-box height and transitions CSS height changes smoothly (disabled under reduced motion). */
 export function AnimatedHeight({ children }: { children: ReactNode }) {

@@ -1,4 +1,5 @@
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useState } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { z } from "zod";
 import { BadgeCheckIcon, PlusIcon } from "lucide-react";
@@ -30,8 +31,8 @@ import {
   isMultiSessionEvent,
   liveCheckInSessions,
   nextDefaultCheckInSessionName,
-  type CheckInSession,
 } from "@/shared/check-in-sessions";
+import type { CheckInSession } from "@/shared/check-in-sessions";
 import { MAX_CHECK_IN_SESSIONS } from "@/shared/limits";
 import { parseValidated } from "@/lib/schema-validator";
 

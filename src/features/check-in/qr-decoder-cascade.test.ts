@@ -1,12 +1,13 @@
 import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
-import {
-  createCascadeQrDetector,
-  type DecoderFailureHandler,
-  type QrDetector,
-  type QrDetectorFactory,
+import { createCascadeQrDetector } from "@/features/check-in/qr-decoder-cascade";
+import type {
+  DecoderFailureHandler,
+  QrDetector,
+  QrDetectorFactory,
 } from "@/features/check-in/qr-decoder-cascade";
-import { QrDecoderError, type QrDetectOutcome } from "@/features/check-in/qr-decoder-protocol";
+import { QrDecoderError } from "@/features/check-in/qr-decoder-protocol";
+import type { QrDetectOutcome } from "@/features/check-in/qr-decoder-protocol";
 import { shouldNeverHappen } from "@/shared/defects";
 
 type Level = "worker" | "mainThread" | "native";

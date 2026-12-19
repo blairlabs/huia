@@ -12,7 +12,8 @@ import {
   settingsPageLabel,
   visibleNavItems,
 } from "@/components/shell/dashboard-sections";
-import { accessHasPermission, type CurrentAccess, type Permission } from "@/shared/permissions";
+import { accessHasPermission } from "@/shared/permissions";
+import type { CurrentAccess, Permission } from "@/shared/permissions";
 
 const admin: CurrentAccess = { kind: "member", role: "admin" };
 const helper: CurrentAccess = { kind: "member", role: "helper" };

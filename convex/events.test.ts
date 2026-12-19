@@ -12,9 +12,8 @@ import {
   deriveEventLifecycle,
   eventStatusTransition,
   nextEventStatuses,
-  type EventLifecycleEvent,
-  type EventStatus,
 } from "@/shared/event-status";
+import type { EventLifecycleEvent, EventStatus } from "@/shared/event-status";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

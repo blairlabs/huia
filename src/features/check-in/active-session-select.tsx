@@ -14,7 +14,8 @@ import { Label } from "@/components/ui/label";
 import { Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { toast, toastError } from "@/lib/toast";
-import { liveCheckInSessions, type CheckInSession } from "@/shared/check-in-sessions";
+import { liveCheckInSessions } from "@/shared/check-in-sessions";
+import type { CheckInSession } from "@/shared/check-in-sessions";
 
 /** Switch the Event's active Check-in session among live sessions, disabled when fewer than two exist or while a switch is pending. */
 export function ActiveSessionSelect({

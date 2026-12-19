@@ -6,8 +6,8 @@ import {
   CLIENT_METADATA_TIMEOUT_MS,
   clientMetadataRequestFields,
   clientMetadataResult,
-  type ClientMetadataResult,
 } from "@/convex/lib/oauthClientMetadata";
+import type { ClientMetadataResult } from "@/convex/lib/oauthClientMetadata";
 import { protectedHttpsFetch } from "@/convex/lib/protectedFetchNode";
 
 /** Internal Node action that fetches an OAuth client metadata resource over protected HTTPS with bounded response size and timeout. */

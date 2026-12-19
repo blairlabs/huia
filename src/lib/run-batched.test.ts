@@ -4,12 +4,8 @@ import { Result } from "effect";
 import { expect, test, vi } from "vite-plus/test";
 import { asId } from "@/lib/ids";
 import { chunk } from "@/lib/chunk";
-import {
-  batchedRunProgress,
-  runBatched,
-  runBatchSequence,
-  type BatchedRunError,
-} from "@/lib/run-batched";
+import { batchedRunProgress, runBatched, runBatchSequence } from "@/lib/run-batched";
+import type { BatchedRunError } from "@/lib/run-batched";
 import { shouldNeverHappen } from "@/shared/defects";
 
 const AUDIT_BATCH_ID = asId<"auditLogOperations">("audit-1");

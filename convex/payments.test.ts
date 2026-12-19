@@ -13,8 +13,8 @@ import {
   insertRegistration,
   nextSubmissionKey,
   prepareVerified,
-  type TestConvexApp,
 } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 

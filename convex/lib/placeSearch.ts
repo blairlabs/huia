@@ -1,10 +1,6 @@
 import { Context, Data, Effect, Layer } from "effect";
-import {
-  buildPlaceSearchUrl,
-  parsePlaceResults,
-  type PhotonResponseError,
-  type PlaceCandidate,
-} from "@/convex/lib/geo";
+import { buildPlaceSearchUrl, parsePlaceResults } from "@/convex/lib/geo";
+import type { PhotonResponseError, PlaceCandidate } from "@/convex/lib/geo";
 import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
 
 const REQUEST_TIMEOUT_MS = 8_000;

@@ -2,19 +2,19 @@ import { useCallback, useMemo, useState } from "react";
 import { Result } from "effect";
 import { useConvex } from "convex/react";
 import { convexQuery } from "@convex-dev/react-query";
-import {
-  type ColumnDef,
-  type ColumnVisibilityState,
-  type SortingState,
-  type Updater,
-  functionalUpdate,
-  useTable,
+import { functionalUpdate, useTable } from "@tanstack/react-table";
+import type {
+  ColumnDef,
+  ColumnVisibilityState,
+  SortingState,
+  Updater,
 } from "@tanstack/react-table";
 import { ArrowUpRightIcon, ReceiptIcon } from "lucide-react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
+import { dataTableFeatures } from "@/components/ui/data-table";
+import type { DataTableFeatures } from "@/components/ui/data-table";
 import { Stack } from "@/components/layout";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Text } from "@/components/text";
@@ -36,15 +36,13 @@ import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
 import { paymentsListQuery } from "@/features/events/event-table-queries";
-import {
-  buildPaymentsCsv,
-  paymentsCsvFilename,
-  type CsvPayment,
-} from "@/features/payments/payment-csv";
+import { buildPaymentsCsv, paymentsCsvFilename } from "@/features/payments/payment-csv";
+import type { CsvPayment } from "@/features/payments/payment-csv";
 import { PaymentDisputeBadge, PaymentStatusBadge } from "@/features/payments/payment-status-badge";
 import type { PaymentsSearch } from "@/features/payments/payments-search";
 import { formatPrice } from "@/shared/money";
-import { paymentFilterLabels, paymentFilterSchema, type PaymentFilter } from "@/shared/payments";
+import { paymentFilterLabels, paymentFilterSchema } from "@/shared/payments";
+import type { PaymentFilter } from "@/shared/payments";
 
 type Payment = FunctionReturnType<typeof api.payments.listPage>["page"][number];
 

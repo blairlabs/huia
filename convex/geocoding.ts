@@ -1,12 +1,8 @@
 import { ConvexError, v } from "convex/values";
 import { Effect, Result } from "effect";
 import { memberAction } from "@/convex/lib/functions";
-import {
-  normalisePlaceQuery,
-  rankPlacesByCountry,
-  type PlaceQueryError,
-  type PlaceResult,
-} from "@/convex/lib/geo";
+import { normalisePlaceQuery, rankPlacesByCountry } from "@/convex/lib/geo";
+import type { PlaceQueryError, PlaceResult } from "@/convex/lib/geo";
 import { PlaceSearch, placeSearchLayer } from "@/convex/lib/placeSearch";
 import { casesHandled } from "@/shared/defects";
 import { PLACE_QUERY_MAX_CHARS } from "@/shared/limits";

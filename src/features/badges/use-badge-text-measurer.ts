@@ -2,10 +2,8 @@ import { useEffect, useState } from "react";
 import { Result } from "effect";
 import { toast, toastError } from "@/lib/toast";
 import { badgeTextRequests } from "@/features/badges/badge-layout";
-import {
-  loadBadgeTextMeasurer,
-  type BadgeTextMeasurer,
-} from "@/features/badges/badge-text-metrics";
+import { loadBadgeTextMeasurer } from "@/features/badges/badge-text-metrics";
+import type { BadgeTextMeasurer } from "@/features/badges/badge-text-metrics";
 import type { BadgeConfig, BadgeParticipant } from "@/features/badges/badge-types";
 
 /** Config and participant paired with the measurer loaded for them. */

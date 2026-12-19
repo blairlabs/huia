@@ -2,8 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   buildParticipantsCsv,
   participantsCsvFilename,
-  type CsvRegistration,
 } from "@/features/participants/participant-csv";
+import type { CsvRegistration } from "@/features/participants/participant-csv";
 
 const TIME_ZONE = "Pacific/Auckland";
 

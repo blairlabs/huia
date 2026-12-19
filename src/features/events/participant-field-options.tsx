@@ -18,10 +18,8 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { InputPrimitive } from "@/components/ui/input";
 import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import { cn } from "@/lib/utils";
-import {
-  participantFieldOptionDraft,
-  type ParticipantFieldOptionDraft,
-} from "@/features/events/participant-field-form";
+import { participantFieldOptionDraft } from "@/features/events/participant-field-form";
+import type { ParticipantFieldOptionDraft } from "@/features/events/participant-field-form";
 import { MAX_PARTICIPANT_FIELD_OPTIONS } from "@/shared/limits";
 
 function OptionRow({

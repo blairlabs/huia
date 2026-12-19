@@ -1,4 +1,5 @@
-import { v, type Infer } from "convex/values";
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
 
 /** Convex validator for a plain-text email attachment (`filename`, `contentType`, and UTF-8 `text`). */
 export const emailAttachment = v.object({

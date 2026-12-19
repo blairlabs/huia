@@ -1,7 +1,8 @@
 import { useMutation } from "convex/react";
 import { Result } from "effect";
 import { toast, toastError } from "@/lib/toast";
-import { closestCenter, type DragEndEvent } from "@dnd-kit/core";
+import { closestCenter } from "@dnd-kit/core";
+import type { DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, horizontalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ImagePlusIcon, XIcon } from "lucide-react";

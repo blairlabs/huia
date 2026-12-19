@@ -1,4 +1,5 @@
-import { MCP_SCOPES, type McpScope } from "@/shared/mcp";
+import { MCP_SCOPES } from "@/shared/mcp";
+import type { McpScope } from "@/shared/mcp";
 
 /**
  * Parsed AI assistant connection request naming the client, the redirect host (falling back to the

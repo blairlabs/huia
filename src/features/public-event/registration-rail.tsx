@@ -1,4 +1,5 @@
-import { useState, type MouseEventHandler, type Ref } from "react";
+import { useState } from "react";
+import type { MouseEventHandler, Ref } from "react";
 import { CalendarIcon, MapPinIcon } from "lucide-react";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";

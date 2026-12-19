@@ -15,8 +15,8 @@ import {
   isAllowedImageResponseContentType,
   parseHttpsImageUrl,
   parseImageBytes,
-  type ParsedImage,
 } from "@/shared/image-bytes";
+import type { ParsedImage } from "@/shared/image-bytes";
 
 /** Default request timeout in milliseconds when fetching a protected remote image. */
 export const IMAGE_FETCH_TIMEOUT_MS = 15_000;

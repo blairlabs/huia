@@ -7,8 +7,8 @@ import {
   forwardWithClientIp,
   isFromOrigin,
   readCappedBody,
-  type RequestBodyError,
 } from "@/lib/app-origin";
+import type { RequestBodyError } from "@/lib/app-origin";
 import { env } from "@/lib/env";
 import { runServerRoute } from "@/lib/server-runtime";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";

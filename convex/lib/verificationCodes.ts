@@ -9,8 +9,8 @@ import {
   VERIFICATION_CODE_TTL_MS,
   newVerificationCode,
   newVerificationRequest,
-  type VerificationCodeRejection,
 } from "@/shared/verification-code";
+import type { VerificationCodeRejection } from "@/shared/verification-code";
 
 const verificationCodeEmails = new RateLimiter(components.rateLimiter, {
   verificationCodeRequester: { kind: "token bucket", rate: 180, period: HOUR, capacity: 60 },

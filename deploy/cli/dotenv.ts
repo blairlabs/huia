@@ -1,7 +1,8 @@
 /// <reference types="node" />
 import path from "node:path";
 import { Result } from "effect";
-import { DotenvValueError, type FileAccessError } from "./errors.ts";
+import { DotenvValueError } from "./errors.ts";
+import type { FileAccessError } from "./errors.ts";
 import { createDirectory, readTextFile, writeTextFile } from "./files.ts";
 
 /** Partial map of environment variable names to values, where `undefined` removes or skips the entry. */

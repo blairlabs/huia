@@ -1,15 +1,11 @@
 import { connect } from "node:net";
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
 import { Predicate, Result } from "effect";
 import { shouldNeverHappen } from "../../../shared/defects.ts";
 import { afterEach, expect, test } from "vite-plus/test";
-import {
-  BadRequestError,
-  badRequestReply,
-  parseRequest,
-  parseRequestUrl,
-  type EmulatorRequest,
-} from "./http.ts";
+import { BadRequestError, badRequestReply, parseRequest, parseRequestUrl } from "./http.ts";
+import type { EmulatorRequest } from "./http.ts";
 
 const servers: Server[] = [];
 

@@ -1,4 +1,5 @@
-import { SearchIcon, type LucideIcon } from "lucide-react";
+import { SearchIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 
 /** Empty state switching between `emptyTitle`/`emptyDescription` with `icon` when `isEmpty` is true and search-no-match copy otherwise. */

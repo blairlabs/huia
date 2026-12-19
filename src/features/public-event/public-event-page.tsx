@@ -1,4 +1,5 @@
-import { useRef, useState, type MouseEvent } from "react";
+import { useRef, useState } from "react";
+import type { MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { notFound } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -18,11 +19,8 @@ import { formatTicketPrice } from "@/shared/money";
 import { formatEventDates } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { RegistrationRail } from "@/features/public-event/registration-rail";
-import {
-  usePreviewEvent,
-  usePublicEvent,
-  type PublicEvent,
-} from "@/features/public-event/use-public-event";
+import { usePreviewEvent, usePublicEvent } from "@/features/public-event/use-public-event";
+import type { PublicEvent } from "@/features/public-event/use-public-event";
 import type { PublicEventAvailability } from "@/features/public-event/public-event";
 import { PublicEventBanner } from "@/features/public-event/public-event-banner";
 

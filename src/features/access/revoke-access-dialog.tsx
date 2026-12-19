@@ -3,7 +3,8 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { toast } from "@/lib/toast";
-import { membershipRoleLabel, type MembershipRole } from "@/shared/permissions";
+import { membershipRoleLabel } from "@/shared/permissions";
+import type { MembershipRole } from "@/shared/permissions";
 
 /** Confirmation dialog that revokes a Membership so the person loses access while earlier check-ins stay attributed to them. */
 export function RevokeAccessDialog({

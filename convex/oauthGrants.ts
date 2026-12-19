@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { components } from "@/convex/_generated/api";
-import { internalQuery, type QueryCtx } from "@/convex/_generated/server";
+import { internalQuery } from "@/convex/_generated/server";
+import type { QueryCtx } from "@/convex/_generated/server";
 import { getActiveMembershipForUser, getOrganization, requireSessionUser } from "@/convex/lib/auth";
 import { publicMutation, publicQuery } from "@/convex/lib/functions";
 import { aiAssistantsAllowed } from "@/shared/mcp";

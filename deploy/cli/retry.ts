@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { Result } from "effect";
-import { HttpRequestError, RetryDeclinedError, type PromptInputEndedError } from "./errors.ts";
+import { HttpRequestError, RetryDeclinedError } from "./errors.ts";
+import type { PromptInputEndedError } from "./errors.ts";
 import { confirm } from "./prompt.ts";
 
 /**

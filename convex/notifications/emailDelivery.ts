@@ -1,7 +1,9 @@
-import { vEmailId, type EmailEvent } from "@convex-dev/resend";
+import { vEmailId } from "@convex-dev/resend";
+import type { EmailEvent } from "@convex-dev/resend";
 import { v } from "convex/values";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { internalMutation, type MutationCtx } from "@/convex/_generated/server";
+import { internalMutation } from "@/convex/_generated/server";
+import type { MutationCtx } from "@/convex/_generated/server";
 import type { EmailHandle } from "@/convex/lib/resend";
 import {
   notificationDeliveryFields,

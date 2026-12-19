@@ -10,9 +10,11 @@ import {
   mcpToolError,
   mcpToolSuccess,
   optionalStringInput,
-  type AnyMcpToolDefinition,
-  type RequiredToolAnnotations,
   mcpId,
+} from "@/features/mcp/mcp-tool-helpers";
+import type {
+  AnyMcpToolDefinition,
+  RequiredToolAnnotations,
 } from "@/features/mcp/mcp-tool-helpers";
 import { asId } from "@/lib/ids";
 import { parseBase64Image, parseHttpsImageUrl, toExactArrayBuffer } from "@/shared/image-bytes";

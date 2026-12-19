@@ -1,10 +1,12 @@
-import { ConvexError, v, type Infer, type Value } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import type { Infer, Value } from "convex/values";
 import { z } from "zod";
 import { Triggers } from "convex-helpers/server/triggers";
 import type { DataModel, Doc, Id, TableNames } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberActionContext } from "@/convex/lib/auth";
-import { auditViaValidator, type auditTargetValidator } from "@/convex/tables/auditLog";
+import { auditViaValidator } from "@/convex/tables/auditLog";
+import type { auditTargetValidator } from "@/convex/tables/auditLog";
 
 import type { auditFilterKind } from "@/shared/audit-log";
 import { findCheckInSession, isMultiSessionEvent } from "@/shared/check-in-sessions";

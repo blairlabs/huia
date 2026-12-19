@@ -1,18 +1,14 @@
-import {
-  useId,
-  type ChangeEvent,
-  type ComponentProps,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useId } from "react";
+import type { ChangeEvent, ComponentProps, KeyboardEvent, ReactNode } from "react";
 import type { JSONContent } from "@tiptap/react";
 import {
   useCommitOnBlur,
   useDebouncedSave,
   useOptimisticSave,
-  type FieldSaveOptions,
 } from "@/components/settings/auto-save-hooks";
-import { useAutoSave, type SaveCompletion } from "@/components/settings/auto-save-state";
+import type { FieldSaveOptions } from "@/components/settings/auto-save-hooks";
+import { useAutoSave } from "@/components/settings/auto-save-state";
+import type { SaveCompletion } from "@/components/settings/auto-save-state";
 import { InlineFieldError } from "@/components/forms/field-errors";
 import { DatePicker } from "@/components/date-picker";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";

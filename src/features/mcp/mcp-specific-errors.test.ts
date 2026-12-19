@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
-import { createMcpTestHelper, type ConnectedMcpClient } from "@/features/mcp/mcp-test-helper";
+import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
+import type { ConnectedMcpClient } from "@/features/mcp/mcp-test-helper";
 import { McpConvexCallFailed } from "@/features/mcp/mcp-convex-client";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import { READ_TOOL_ANNOTATIONS, defineMcpTool, mcpId } from "@/features/mcp/mcp-tool-helpers";

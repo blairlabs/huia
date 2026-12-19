@@ -25,9 +25,8 @@ import {
   rgbToHex,
   syncHslFromColor,
   syncHsvFromColor,
-  type Hsl,
-  type Hsv,
 } from "@/lib/color";
+import type { Hsl, Hsv } from "@/lib/color";
 import { cssVars } from "@/lib/css-vars";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { cn } from "@/lib/utils";

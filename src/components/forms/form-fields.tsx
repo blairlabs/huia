@@ -3,7 +3,8 @@ import { getBy } from "@tanstack/react-form";
 
 import { useFieldState, useFormContext } from "@/components/forms/form-context";
 import { BaseSubmitButton } from "@/components/forms/submit-button";
-import { FieldShell, type BaseFieldProps } from "@/components/forms/form-field-shell";
+import { FieldShell } from "@/components/forms/form-field-shell";
+import type { BaseFieldProps } from "@/components/forms/form-field-shell";
 import { meetsDirtyRequirement } from "@/hooks/use-synced-form";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FieldLabel } from "@/components/ui/field";

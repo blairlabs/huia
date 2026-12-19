@@ -6,16 +6,18 @@ import {
   generateKeyPairSync,
   randomUUID,
   sign,
-  type KeyObject,
 } from "node:crypto";
+import type { KeyObject } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { text } from "node:stream/consumers";
 import { shouldNeverHappen } from "../../../shared/defects.ts";
 import { LOCAL_AUTH_CLIENT_ID } from "../../../shared/local-auth.ts";
 import { Data, Match, Result } from "effect";
-import { parseJson, type JsonValue } from "../../../shared/json.ts";
+import { parseJson } from "../../../shared/json.ts";
+import type { JsonValue } from "../../../shared/json.ts";
 import { errnoCode } from "../../lib/errno.ts";
 import { isRecord } from "../../lib/json.ts";
 

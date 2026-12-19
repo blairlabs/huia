@@ -1,4 +1,5 @@
-import { nounForCount, type ListNoun } from "@/lib/list-noun";
+import { nounForCount } from "@/lib/list-noun";
+import type { ListNoun } from "@/lib/list-noun";
 
 /** Row count inputs for `describeTableCount`, supporting known totals (`rowsTotal`), unknown totals (`null`), and capped queries (`cappedRows`). */
 export type DataTableCount = {

@@ -1,4 +1,5 @@
-import { useRouterState, type RouterState } from "@tanstack/react-router";
+import { useRouterState } from "@tanstack/react-router";
+import type { RouterState } from "@tanstack/react-router";
 import { DASHBOARD_PATH } from "@/components/shell/dashboard-sections";
 
 function isDashboardPathname(pathname: string) {

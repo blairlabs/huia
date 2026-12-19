@@ -12,11 +12,8 @@ import {
   accessDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
-import {
-  currentAccessValidator,
-  membershipRoleValidator,
-  type CurrentAccess,
-} from "@/shared/permissions";
+import { currentAccessValidator, membershipRoleValidator } from "@/shared/permissions";
+import type { CurrentAccess } from "@/shared/permissions";
 
 /** Return the signed-in user's active Membership role, or `{ kind: "none" }` when unauthenticated or lacking active Access. */
 export const current = publicQuery({

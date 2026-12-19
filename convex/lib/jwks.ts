@@ -1,4 +1,5 @@
-import { SECOND, RateLimiter, type RateLimitReturns } from "@convex-dev/rate-limiter";
+import { SECOND, RateLimiter } from "@convex-dev/rate-limiter";
+import type { RateLimitReturns } from "@convex-dev/rate-limiter";
 import { components } from "@/convex/_generated/api";
 import type { ActionCtx } from "@/convex/_generated/server";
 

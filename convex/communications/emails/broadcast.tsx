@@ -1,10 +1,12 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
+import type { ReactNode } from "react";
 import { Heading, Link, render, Text } from "react-email";
 import { z } from "zod";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
 import type { RichTextContent, RichTextNode } from "@/shared/rich-text";
 import { EmailLayout, FooterText, Paragraph } from "@/convex/communications/emails/layout";
-import { safeAbsoluteLinkHref, type RichTextAttrValue } from "@/shared/rich-text-links";
+import { safeAbsoluteLinkHref } from "@/shared/rich-text-links";
+import type { RichTextAttrValue } from "@/shared/rich-text-links";
 import { interpolate } from "@/shared/template-variables";
 
 interface BroadcastEmailProps {

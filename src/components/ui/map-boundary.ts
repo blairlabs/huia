@@ -1,5 +1,6 @@
 import { Data, Result } from "effect";
-import { GPUInitializationError, type Evented, type MapEventType } from "maplibre-gl";
+import { GPUInitializationError } from "maplibre-gl";
+import type { Evented, MapEventType } from "maplibre-gl";
 
 /** Expected failure when the browser cannot create the GPU context a map needs, or MapLibre reports an error while loading the map. */
 export class MapBoundaryError extends Data.TaggedError("MapBoundaryError")<{

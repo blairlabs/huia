@@ -8,7 +8,8 @@ import { createAuthConfig } from "@/convex/auth.config";
 import { JWKS_PATH } from "@/convex/lib/jwks";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
-import { insertAdmin, insertOrganization, type TestConvexApp } from "@/convex/test/huiaFixtures";
+import { insertAdmin, insertOrganization } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import {
   APP_URL,
   CLIENT_METADATA,

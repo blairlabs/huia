@@ -1,6 +1,7 @@
 import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
-import { persistTheme, type ThemeStorageError } from "@/components/theme-storage";
+import { persistTheme } from "@/components/theme-storage";
+import type { ThemeStorageError } from "@/components/theme-storage";
 import { shouldNeverHappen } from "@/shared/defects";
 
 function failureOf(result: Result.Result<void, ThemeStorageError>) {

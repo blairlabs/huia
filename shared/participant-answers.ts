@@ -1,13 +1,10 @@
-import { z, type RefinementCtx } from "zod";
+import { z } from "zod";
+import type { RefinementCtx } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { casesHandled } from "@/shared/defects";
 import { PARTICIPANT_ANSWER_MAX_CHARS, PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS } from "@/shared/limits";
-import {
-  activeParticipantFieldOptions,
-  optionLabelKey,
-  type ParticipantFieldOption,
-  type ParticipantFieldType,
-} from "@/shared/participant-fields";
+import { activeParticipantFieldOptions, optionLabelKey } from "@/shared/participant-fields";
+import type { ParticipantFieldOption, ParticipantFieldType } from "@/shared/participant-fields";
 import {
   isPhoneAnswer,
   isPhoneAnswerInput,

@@ -8,8 +8,8 @@ import {
   isBadgeSizeValid,
   mmToPt,
   sheetGrid,
-  type PaperSize,
 } from "@/shared/badge-geometry";
+import type { PaperSize } from "@/shared/badge-geometry";
 
 const SHEET_SIDES_MM: Record<PaperSize, [number, number]> = { a4: [210, 297], a3: [297, 420] };
 

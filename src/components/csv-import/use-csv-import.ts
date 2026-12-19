@@ -11,9 +11,10 @@ import {
   initialCsvImportState,
   csvImportReducer,
   csvImportView,
-  type CsvImportBatchResult,
 } from "@/components/csv-import/csv-import-state";
-import { readCsvFile, type CsvImportError } from "@/components/csv-import/csv-file-read";
+import type { CsvImportBatchResult } from "@/components/csv-import/csv-import-state";
+import { readCsvFile } from "@/components/csv-import/csv-file-read";
+import type { CsvImportError } from "@/components/csv-import/csv-file-read";
 import { casesHandled } from "@/shared/defects";
 
 type CsvImportOptions<TCsv, TRow> = {

@@ -5,8 +5,8 @@ import {
   parseWaitlistCsv,
   waitlistCsvFilename,
   WaitlistCsvColumnsMissing,
-  type WaitlistCsvEntry,
 } from "@/features/waitlist/waitlist-csv";
+import type { WaitlistCsvEntry } from "@/features/waitlist/waitlist-csv";
 import { TestFileReader } from "@/lib/csv-test-helper";
 import { shouldNeverHappen } from "@/shared/defects";
 

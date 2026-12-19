@@ -1,7 +1,8 @@
 import { Data, Result } from "effect";
 import type { Id } from "@/convex/_generated/dataModel";
 import { isUserFacingConvexError } from "@/lib/errors";
-import { postToUploadUrl, type UploadStorageFailed } from "@/lib/upload-storage";
+import { postToUploadUrl } from "@/lib/upload-storage";
+import type { UploadStorageFailed } from "@/lib/upload-storage";
 
 /** Presigned upload URL and workflow-specific context returned by `prepare` before uploading bytes. */
 export type UploadPrepareResult<TContext> = {

@@ -13,7 +13,8 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import { commitTransition, type CommittedTransition } from "@/convex/lib/commitTransition";
+import { commitTransition } from "@/convex/lib/commitTransition";
+import type { CommittedTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isOpenStatus } from "@/shared/event-status";
 import { WAITLIST_NOTIFICATION_ERROR_MAX_CHARS } from "@/shared/limits";
@@ -21,8 +22,8 @@ import {
   canEmailWaitlist,
   canJoinWaitlist,
   waitlistEmailReason,
-  type WaitlistEmailReason,
 } from "@/convex/lib/waitlistEmails";
+import type { WaitlistEmailReason } from "@/convex/lib/waitlistEmails";
 import {
   assertTablePageSize,
   emptyPage,
@@ -30,7 +31,8 @@ import {
   personIndexFields,
   searchableTerm,
 } from "@/convex/lib/tablePages";
-import { sortOrderSchema, waitlistSortSchema, type WaitlistSort } from "@/shared/table-page";
+import { sortOrderSchema, waitlistSortSchema } from "@/shared/table-page";
+import type { WaitlistSort } from "@/shared/table-page";
 import { zodToConvex } from "convex-helpers/server/zod4";
 import { paginator } from "convex-helpers/server/pagination";
 import schema from "@/convex/schema";
@@ -49,7 +51,8 @@ import {
   eventDashboardUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
-import { applied, ignored, type TransitionResult } from "@/shared/state-machine";
+import { applied, ignored } from "@/shared/state-machine";
+import type { TransitionResult } from "@/shared/state-machine";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 
 const EXPORT_PAGE_LIMIT = 500;

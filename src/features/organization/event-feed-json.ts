@@ -1,8 +1,6 @@
 import type { EventFeed } from "@/features/organization/event-feed";
-import {
-  publicEventAvailability,
-  type PublicEventAvailability,
-} from "@/features/public-event/public-event";
+import { publicEventAvailability } from "@/features/public-event/public-event";
+import type { PublicEventAvailability } from "@/features/public-event/public-event";
 import { formatEventDates } from "@/lib/format";
 import { eventScheduleIsoStrings } from "@/shared/event-schedule";
 import { absoluteAppUrl } from "@/lib/seo";

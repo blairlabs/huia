@@ -3,8 +3,8 @@ import {
   EVENT_COVER_HEIGHT,
   EVENT_COVER_WIDTH,
   eventCoverPattern,
-  type EventCoverFamily,
 } from "@/features/organization/event-cover-pattern";
+import type { EventCoverFamily } from "@/features/organization/event-cover-pattern";
 
 const EVENT_IDS = Array.from({ length: 40 }, (_, index) => `event_${index}7xk2m9`);
 

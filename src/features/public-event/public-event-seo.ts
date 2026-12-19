@@ -1,8 +1,7 @@
-import { absoluteAppUrl, publicPageHead, type JsonLd, type PageHead } from "@/lib/seo";
-import {
-  publicEventAvailability,
-  type PublicEventAvailability,
-} from "@/features/public-event/public-event";
+import { absoluteAppUrl, publicPageHead } from "@/lib/seo";
+import type { JsonLd, PageHead } from "@/lib/seo";
+import { publicEventAvailability } from "@/features/public-event/public-event";
+import type { PublicEventAvailability } from "@/features/public-event/public-event";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { MINUTE_MS } from "@/shared/event-schedule";
 import { PUBLIC_EVENT_EXCERPT_MAX_CHARS } from "@/shared/limits";

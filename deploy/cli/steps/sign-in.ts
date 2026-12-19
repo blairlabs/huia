@@ -1,7 +1,8 @@
 /// <reference types="node" />
 import { Result } from "effect";
 import { setConvexEnv } from "../convex.ts";
-import { OidcDiscoveryError, type DeployCliError } from "../errors.ts";
+import { OidcDiscoveryError } from "../errors.ts";
+import type { DeployCliError } from "../errors.ts";
 import { fetchStatus } from "../http.ts";
 import { ask, askRequired, askSecret, confirm } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";

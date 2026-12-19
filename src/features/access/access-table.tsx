@@ -5,15 +5,12 @@ import { useMemo, useState } from "react";
 import { useConvex } from "convex/react";
 import { toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
-import { Badge, type BadgeProps } from "@/components/ui/badge";
-import {
-  type ColumnDef,
-  type SortingState,
-  type Updater,
-  functionalUpdate,
-  useTable,
-} from "@tanstack/react-table";
-import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
+import { Badge } from "@/components/ui/badge";
+import type { BadgeProps } from "@/components/ui/badge";
+import { functionalUpdate, useTable } from "@tanstack/react-table";
+import type { ColumnDef, SortingState, Updater } from "@tanstack/react-table";
+import { dataTableFeatures } from "@/components/ui/data-table";
+import type { DataTableFeatures } from "@/components/ui/data-table";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { Row } from "@/components/layout";
@@ -27,14 +24,10 @@ import { RowActionsMenu } from "@/components/row-actions-menu";
 import type { RowAction } from "@/components/row-actions";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 import { downloadCsv } from "@/lib/csv";
-import { membershipRoleLabel, type MembershipRole } from "@/shared/permissions";
-import {
-  activeRole,
-  personName,
-  type AccessRoleChoice,
-  type PeopleList,
-  type Person,
-} from "@/features/access/access-types";
+import { membershipRoleLabel } from "@/shared/permissions";
+import type { MembershipRole } from "@/shared/permissions";
+import { activeRole, personName } from "@/features/access/access-types";
+import type { AccessRoleChoice, PeopleList, Person } from "@/features/access/access-types";
 import { EditAccessDialog } from "@/features/access/edit-access-dialog";
 import { RevokeAccessDialog } from "@/features/access/revoke-access-dialog";
 

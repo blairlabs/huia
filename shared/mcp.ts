@@ -1,4 +1,5 @@
-import { v, type Validator } from "convex/values";
+import { v } from "convex/values";
+import type { Validator } from "convex/values";
 
 /** Auth handler mount path that also forms the path portion of the MCP token issuer. */
 export const AUTH_BASE_PATH = "/api/auth";

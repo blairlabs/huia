@@ -8,8 +8,8 @@ import {
   recordAllowlistCheckFailure,
   recordAllowlistTestResult,
   requestAllowlist,
-  type AllowlistEndpoint,
 } from "@/convex/lib/allowlist";
+import type { AllowlistEndpoint } from "@/convex/lib/allowlist";
 import { deliverableNotifications } from "@/convex/notifications/notificationDelivery";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import {
@@ -17,8 +17,8 @@ import {
   allowlistMessageSchema,
   allowlistUrlSchema,
   newAllowlistSecret,
-  type AllowlistVerdict,
 } from "@/shared/allowlist";
+import type { AllowlistVerdict } from "@/shared/allowlist";
 import { personEmailSchema } from "@/shared/person";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";

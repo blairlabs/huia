@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { computeUniforms, type Uniforms } from "@/lib/avatar-fallback";
+import { computeUniforms } from "@/lib/avatar-fallback";
+import type { Uniforms } from "@/lib/avatar-fallback";
 import { cn } from "@/lib/utils";
 
 const VERT_SRC = "attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}";

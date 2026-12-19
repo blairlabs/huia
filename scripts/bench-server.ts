@@ -1,12 +1,14 @@
 /// <reference types="node" />
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseEnv } from "node:util";
 import { Data, Result } from "effect";
-import { parseJson, type JsonValue } from "../shared/json.ts";
+import { parseJson } from "../shared/json.ts";
+import type { JsonValue } from "../shared/json.ts";
 import { ENV_LOCAL, ROOT } from "./lib/convex.ts";
 import { errnoCode } from "./lib/errno.ts";
 import { isNetworkFailure } from "./lib/fetchFailure.ts";

@@ -7,15 +7,14 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 import { releaseSeat } from "@/convex/checkouts/seatHold";
-import { commitTransition, type CommittedTransition } from "@/convex/lib/commitTransition";
+import { commitTransition } from "@/convex/lib/commitTransition";
+import type { CommittedTransition } from "@/convex/lib/commitTransition";
 import {
   assertCheckoutInvariants,
   deriveCheckoutState,
   transitionCheckout,
-  type CheckoutEffect,
-  type CheckoutEvent,
-  type CheckoutState,
 } from "@/convex/checkouts/state";
+import type { CheckoutEffect, CheckoutEvent, CheckoutState } from "@/convex/checkouts/state";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 import { Result } from "effect";
 

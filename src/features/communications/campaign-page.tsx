@@ -9,7 +9,8 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { asId } from "@/lib/ids";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
+import type { BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
 import {
@@ -37,7 +38,8 @@ import { toast, toastError } from "@/lib/toast";
 import { useOrg } from "@/lib/use-org";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { EmptyState } from "@/components/empty-state";
-import { DELIVERY_STATUSES, type DeliveryStatus } from "@/shared/delivery-status";
+import { DELIVERY_STATUSES } from "@/shared/delivery-status";
+import type { DeliveryStatus } from "@/shared/delivery-status";
 
 type BadgeVariant = BadgeProps["variant"];
 

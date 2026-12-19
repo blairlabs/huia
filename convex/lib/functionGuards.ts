@@ -1,12 +1,11 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, internalQuery } from "@/convex/_generated/server";
-import { requireMemberActionContextData, type MemberActionContext } from "@/convex/lib/auth";
+import { requireMemberActionContextData } from "@/convex/lib/auth";
+import type { MemberActionContext } from "@/convex/lib/auth";
 import { requirePublicEventBySlug } from "@/convex/lib/events";
-import {
-  checkVerificationCode,
-  type VerificationCodeRejected,
-} from "@/convex/lib/verificationCodes";
+import { checkVerificationCode } from "@/convex/lib/verificationCodes";
+import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { mcpScopeValidator } from "@/shared/mcp";
 import { permissionValidator } from "@/shared/permissions";
 

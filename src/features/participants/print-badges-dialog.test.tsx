@@ -1,5 +1,6 @@
 import { zid } from "convex-helpers/server/zod4";
-import { isValidElement, type ReactNode } from "react";
+import { isValidElement } from "react";
+import type { ReactNode } from "react";
 import { expect, test } from "vite-plus/test";
 import { Button } from "@/components/ui/button";
 import type { BadgePrintOutput } from "@/features/badges/badge-print-output";

@@ -1,9 +1,9 @@
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
-import {
-  describeWorkerError,
-  type QrDecodeRequest,
-  type QrWorkerErrorDetails,
-  type QrWorkerResponse,
+import { describeWorkerError } from "@/features/check-in/qr-decoder-protocol";
+import type {
+  QrDecodeRequest,
+  QrWorkerErrorDetails,
+  QrWorkerResponse,
 } from "@/features/check-in/qr-decoder-protocol";
 import {
   ZXING_READER_OPTIONS,

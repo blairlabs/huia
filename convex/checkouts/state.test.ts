@@ -16,10 +16,12 @@ import {
   checkoutInvariantError,
   deriveCheckoutState,
   transitionCheckout,
-  type CheckoutEvent,
-  type CheckoutEventType,
-  type CheckoutStateKind,
-  type CheckoutTransition,
+} from "@/convex/checkouts/state";
+import type {
+  CheckoutEvent,
+  CheckoutEventType,
+  CheckoutStateKind,
+  CheckoutTransition,
 } from "@/convex/checkouts/state";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);

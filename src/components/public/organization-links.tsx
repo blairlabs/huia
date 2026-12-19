@@ -6,12 +6,8 @@ import { Text } from "@/components/text";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  organizationEmailHref,
-  labelOrganizationLinks,
-  type OrganizationLink,
-  type OrganizationLinkPlatform,
-} from "@/shared/organization-links";
+import { organizationEmailHref, labelOrganizationLinks } from "@/shared/organization-links";
+import type { OrganizationLink, OrganizationLinkPlatform } from "@/shared/organization-links";
 
 type LinkOrg = Pick<Doc<"organizations">, "links">;
 

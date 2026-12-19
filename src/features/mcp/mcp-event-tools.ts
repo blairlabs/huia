@@ -8,9 +8,9 @@ import {
   defineMcpTool,
   mcpToolError,
   mcpToolSuccess,
-  type AnyMcpToolDefinition,
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
+import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import {
   EMPTY_STRING_CLEARS_MESSAGE,
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,

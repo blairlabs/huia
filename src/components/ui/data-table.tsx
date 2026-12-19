@@ -1,8 +1,7 @@
 import { SearchIcon } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
+import type { ReactNode } from "react";
 import {
-  type RowData,
-  type Table as TanstackTable,
   columnFilteringFeature,
   columnVisibilityFeature,
   createFilteredRowModel,
@@ -17,6 +16,7 @@ import {
   sortFn_text,
   tableFeatures,
 } from "@tanstack/react-table";
+import type { RowData, Table as TanstackTable } from "@tanstack/react-table";
 import {
   Table,
   TableBody,

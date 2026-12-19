@@ -3,7 +3,8 @@ import type { JSONContent } from "@tiptap/react";
 import { Data, Result } from "effect";
 import { z } from "zod";
 import { parseEditorDocument } from "@/components/rich-text/editor-document";
-import { richTextContentSchema, type RichTextContent } from "@/shared/rich-text";
+import { richTextContentSchema } from "@/shared/rich-text";
+import type { RichTextContent } from "@/shared/rich-text";
 
 export type { RichTextContent };
 

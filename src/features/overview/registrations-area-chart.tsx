@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import type { PointerEvent } from "react";
 import { formatCalendarDay } from "@/lib/format";
 import {
   Table,

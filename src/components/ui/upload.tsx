@@ -1,6 +1,8 @@
-import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useReducer, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { CloudUploadIcon, FileIcon, XIcon } from "lucide-react";
-import { Button, type ButtonSizeProps, type buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import type { ButtonSizeProps, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";

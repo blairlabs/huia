@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
-import { absoluteAppUrl, publicPageHead, type PageHead } from "@/lib/seo";
+import { absoluteAppUrl, publicPageHead } from "@/lib/seo";
+import type { PageHead } from "@/lib/seo";
 import { PUBLIC_EVENT_EXCERPT_MAX_CHARS } from "@/shared/limits";
 import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 

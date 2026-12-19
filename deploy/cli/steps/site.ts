@@ -5,7 +5,8 @@ import { removeService, writeServiceFiles } from "../docker.ts";
 import type { DeployCliError, PromptInputEndedError } from "../errors.ts";
 import { ask, askRequired, askSecret } from "../prompt.ts";
 import { retryWhileUnreachable } from "../retry.ts";
-import { readSetting, updateServiceEnv, updateSettings, type SiteMode } from "../settings.ts";
+import { readSetting, updateServiceEnv, updateSettings } from "../settings.ts";
+import type { SiteMode } from "../settings.ts";
 
 const HOSTNAME =
   /^(?=.{1,253}$)[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)+$/;

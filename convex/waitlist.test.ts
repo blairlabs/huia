@@ -18,8 +18,8 @@ import {
   deriveWaitlistNotificationState,
   NOTIFICATION_BATCH_LIMIT,
   transitionWaitlistNotification,
-  type WaitlistNotificationState,
 } from "@/convex/waitlist";
+import type { WaitlistNotificationState } from "@/convex/waitlist";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { personIndexFields } from "@/convex/lib/tablePages";
 

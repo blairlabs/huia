@@ -1,4 +1,5 @@
-import { skipToken, useQueries, type Query } from "@tanstack/react-query";
+import { skipToken, useQueries } from "@tanstack/react-query";
+import type { Query } from "@tanstack/react-query";
 import { Result } from "effect";
 import { rasterizeToPng } from "@/features/badges/rasterize-image";
 import type { BadgeImage } from "@/features/badges/badge-types";

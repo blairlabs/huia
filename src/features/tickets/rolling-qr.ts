@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
-import { appliedWithEffects, type AppliedTransition } from "@/shared/state-machine";
+import { appliedWithEffects } from "@/shared/state-machine";
+import type { AppliedTransition } from "@/shared/state-machine";
 import { casesHandled } from "@/shared/defects";
 
 /** The shortest delay in milliseconds before a Ticket requests another Rolling QR payload. */

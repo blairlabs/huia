@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { silkVeilPalette, type NormalizedRgb } from "@/components/public/aurora-palette";
+import { silkVeilPalette } from "@/components/public/aurora-palette";
+import type { NormalizedRgb } from "@/components/public/aurora-palette";
 import { oklchToSrgb, rgbToHex, rgbToOklch } from "@/lib/color";
 import { deriveDarkAccent } from "@/lib/org-accent";
 import { contrastRatio, hexToRgb } from "@/shared/color";

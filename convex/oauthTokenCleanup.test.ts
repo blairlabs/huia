@@ -7,7 +7,8 @@ import { components, internal } from "@/convex/_generated/api";
 import crons from "@/convex/crons";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
-import { insertOrganization, type TestConvexApp } from "@/convex/test/huiaFixtures";
+import { insertOrganization } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { MCP_TEST_ENV } from "@/convex/test/mcpOAuth";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

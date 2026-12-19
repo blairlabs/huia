@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { nextAuroraDrawTime } from "@/components/public/aurora-frame-pacing";
-import { silkVeilPalette, type NormalizedRgb } from "@/components/public/aurora-palette";
+import { silkVeilPalette } from "@/components/public/aurora-palette";
+import type { NormalizedRgb } from "@/components/public/aurora-palette";
 import { tallestCoverRem } from "@/components/public/public-cover-styles";
 import { cn } from "@/lib/utils";
 

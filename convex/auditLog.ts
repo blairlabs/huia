@@ -2,7 +2,8 @@ import { internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
-import { ConvexError, v, type Infer } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import type { Infer } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import {

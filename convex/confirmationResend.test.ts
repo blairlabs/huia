@@ -9,8 +9,8 @@ import {
   confirmationResendFailureMessage,
   reserveConfirmationResend,
   sendConfirmationResend,
-  type ConfirmationResendRefusal,
 } from "@/convex/lib/confirmationResends";
+import type { ConfirmationResendRefusal } from "@/convex/lib/confirmationResends";
 import { CONFIRMATION_RESEND_COOLDOWN_MS, CONFIRMATION_RESEND_WINDOW_MS } from "@/shared/limits";
 import { Match, Result } from "effect";
 import {

@@ -9,25 +9,18 @@ import { useEvent } from "@/lib/use-event";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 import { useOrg } from "@/lib/use-org";
 import type { OrgDoc } from "@/lib/convex-queries";
-import {
-  resolveParticipant,
-  templateToConfig,
-  type BadgeRegistration,
-} from "@/features/badges/badge-template-config";
+import { resolveParticipant, templateToConfig } from "@/features/badges/badge-template-config";
+import type { BadgeRegistration } from "@/features/badges/badge-template-config";
 import { badgeBrandingFor } from "@/features/badges/badge-branding";
-import {
-  badgesPdfFilename,
-  batchBadgeConfig,
-  type BadgePrintOutput,
-} from "@/features/badges/badge-print-output";
-import {
-  generateBadgePdfBlob,
-  type BadgePdfGenerationError,
-} from "@/features/badges/pdf/generate-pdf";
+import { badgesPdfFilename, batchBadgeConfig } from "@/features/badges/badge-print-output";
+import type { BadgePrintOutput } from "@/features/badges/badge-print-output";
+import { generateBadgePdfBlob } from "@/features/badges/pdf/generate-pdf";
+import type { BadgePdfGenerationError } from "@/features/badges/pdf/generate-pdf";
 import { printPdfBlob } from "@/lib/print-pdf";
 import { downloadBlob } from "@/lib/download";
 import { fetchInChunks } from "@/lib/chunk";
-import { reprintBadgeConfig, type BadgeReprintConfigError } from "@/features/badges/reprint-config";
+import { reprintBadgeConfig } from "@/features/badges/reprint-config";
+import type { BadgeReprintConfigError } from "@/features/badges/reprint-config";
 import { rasterizeLogoSet } from "@/features/badges/use-rasterized-logos";
 import type { BadgeConfig } from "@/features/badges/badge-types";
 

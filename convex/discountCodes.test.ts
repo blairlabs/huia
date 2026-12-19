@@ -3,11 +3,8 @@ import { convexTest } from "convex-test";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
-import {
-  DISCOUNT_CODE_REJECTED_MESSAGE,
-  deriveDiscountCodeState,
-  type DiscountCodeCounters,
-} from "@/shared/discount-codes";
+import { DISCOUNT_CODE_REJECTED_MESSAGE, deriveDiscountCodeState } from "@/shared/discount-codes";
+import type { DiscountCodeCounters } from "@/shared/discount-codes";
 import schema from "@/convex/schema";
 import { reserveDiscountUse } from "@/convex/discountCodes";
 import { applyCheckoutEvent } from "@/convex/checkouts/transitions";

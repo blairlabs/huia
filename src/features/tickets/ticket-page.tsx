@@ -40,14 +40,10 @@ import {
   finishCheckInScan,
   initialCheckInScan,
   observeCheckIn,
-  type CheckInScan,
 } from "@/features/tickets/check-in-scan";
-import {
-  initialRollingQrState,
-  transitionRollingQr,
-  type RollingQrState,
-  type RollingQrTransition,
-} from "@/features/tickets/rolling-qr";
+import type { CheckInScan } from "@/features/tickets/check-in-scan";
+import { initialRollingQrState, transitionRollingQr } from "@/features/tickets/rolling-qr";
+import type { RollingQrState, RollingQrTransition } from "@/features/tickets/rolling-qr";
 import { loadRollingQrTransition } from "@/features/tickets/rolling-qr-loader";
 import { confirmationResendNotice } from "@/features/tickets/confirmation-resend";
 

@@ -4,10 +4,8 @@ import { findAppUrl } from "@/convex/lib/appUrl";
 import { notificationEventSummary } from "@/convex/notifications/notificationEventSummary";
 import { scheduleNotificationEvent } from "@/convex/notifications/notificationDelivery";
 import type { NotificationEventType } from "@/shared/notification-events";
-import {
-  buildNotificationMessage,
-  type NotificationFacts,
-} from "@/convex/notifications/notificationMessage";
+import { buildNotificationMessage } from "@/convex/notifications/notificationMessage";
+import type { NotificationFacts } from "@/convex/notifications/notificationMessage";
 
 type EventDashboardSection = "participants" | "waitlist" | "settings" | "communications";
 

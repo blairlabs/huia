@@ -1,7 +1,8 @@
 import { Data, Match, Option, Result } from "effect";
 import type { Id } from "@/convex/_generated/dataModel";
 import { shouldNeverHappen } from "@/shared/defects";
-import { emailSuppressionMessage, type EmailSuppressionReason } from "@/shared/email-suppression";
+import { emailSuppressionMessage } from "@/shared/email-suppression";
+import type { EmailSuppressionReason } from "@/shared/email-suppression";
 import { parseJson } from "@/shared/json";
 import type { DiscordWebhookPayload } from "@/shared/notification-discord";
 import type { PushoverMessage } from "@/shared/notification-pushover";

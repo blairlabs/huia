@@ -1,5 +1,6 @@
 import { zodToConvex } from "convex-helpers/server/zod4";
-import { getFunctionName, type FunctionReference } from "convex/server";
+import { getFunctionName } from "convex/server";
+import type { FunctionReference } from "convex/server";
 import { describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";

@@ -9,9 +9,8 @@ import {
   ALLOWLIST_TIMEOUT_MS,
   DEFAULT_ALLOWLIST_REFUSAL_MESSAGE,
   allowlistVerdictFromResponse,
-  type AllowlistRefusal,
-  type AllowlistVerdict,
 } from "@/shared/allowlist";
+import type { AllowlistRefusal, AllowlistVerdict } from "@/shared/allowlist";
 
 /** Configured Allowlist endpoint URL and bearer secret. */
 export type AllowlistEndpoint = { url: string; secret: string };

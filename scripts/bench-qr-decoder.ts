@@ -4,7 +4,8 @@ import QRCode from "qrcode";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
-import { prepareZXingModule, readBarcodes, type ReaderOptions } from "zxing-wasm/reader";
+import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
+import type { ReaderOptions } from "zxing-wasm/reader";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PAYLOAD = "events-ticket:v1:j57f8wzdn3f4xxd6m6byv97gxn7k5t2h:12345678";

@@ -10,7 +10,8 @@ import {
   readLatestJwks,
   setConvexEnv,
 } from "../convex.ts";
-import { ConvexSetupError, type CommandError, type DeployCliError } from "../errors.ts";
+import { ConvexSetupError } from "../errors.ts";
+import type { CommandError, DeployCliError } from "../errors.ts";
 import { ask } from "../prompt.ts";
 import { stripAnsi } from "../run.ts";
 import { readSetting, requireSetting, updateSettings } from "../settings.ts";

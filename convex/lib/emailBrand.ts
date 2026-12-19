@@ -1,4 +1,5 @@
-import { v, type Infer } from "convex/values";
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 

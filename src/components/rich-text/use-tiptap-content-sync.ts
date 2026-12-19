@@ -1,4 +1,5 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect } from "react";
+import type { RefObject } from "react";
 import { Result } from "effect";
 import type { Schema } from "@tiptap/pm/model";
 import type { Editor, JSONContent } from "@tiptap/react";

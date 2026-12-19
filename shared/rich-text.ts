@@ -1,4 +1,5 @@
-import { v, type Infer, type Validator } from "convex/values";
+import { v } from "convex/values";
+import type { Infer, Validator } from "convex/values";
 import { convexToZod } from "convex-helpers/server/zod4";
 import { z } from "zod";
 

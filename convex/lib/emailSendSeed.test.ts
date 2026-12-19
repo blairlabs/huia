@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import type { Id, TableNames } from "@/convex/_generated/dataModel";
-import { emailIdempotencyKey, type EmailSendSeed } from "@/convex/lib/emailSendSeed";
+import { emailIdempotencyKey } from "@/convex/lib/emailSendSeed";
+import type { EmailSendSeed } from "@/convex/lib/emailSendSeed";
 
 function id<Table extends TableNames>(value: string): Id<Table> {
   // SAFETY: Id is a branded string; the key builder only reads the id as text.

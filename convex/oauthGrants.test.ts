@@ -8,7 +8,8 @@ import { api as betterAuthApi } from "@/convex/betterAuth/_generated/api";
 import authSchema from "@/convex/betterAuth/schema";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
-import { insertOrganization, type TestConvexApp } from "@/convex/test/huiaFixtures";
+import { insertOrganization } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import {
   APP_URL,
   CLIENT_METADATA,

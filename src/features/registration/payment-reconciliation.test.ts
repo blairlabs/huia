@@ -3,8 +3,8 @@ import { expect, test } from "vite-plus/test";
 import {
   createFirstFailureReporter,
   requestPaymentReconciliation,
-  type PaymentReconciliationError,
 } from "@/features/registration/payment-reconciliation";
+import type { PaymentReconciliationError } from "@/features/registration/payment-reconciliation";
 import { shouldNeverHappen } from "@/shared/defects";
 
 function failureOf<A>(result: Result.Result<A, PaymentReconciliationError>) {

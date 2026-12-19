@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import { text } from "node:stream/consumers";
 import { Data, Result } from "effect";
-import { parseJson, type JsonValue } from "../../../shared/json.ts";
+import { parseJson } from "../../../shared/json.ts";
+import type { JsonValue } from "../../../shared/json.ts";
 import { isString } from "../../lib/json.ts";
 
 /** Object map of parsed Stripe request query or form parameters keyed by field name. */

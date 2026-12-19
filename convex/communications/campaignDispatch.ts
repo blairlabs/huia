@@ -1,10 +1,13 @@
 import { v } from "convex/values";
 import { Match, Result } from "effect";
-import { vOnEmailEventArgs, type EmailEvent, type EmailStatus } from "@convex-dev/resend";
+import { vOnEmailEventArgs } from "@convex-dev/resend";
+import type { EmailEvent, EmailStatus } from "@convex-dev/resend";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_generated/server";
-import { getEmailStatus, sendEmail, type EmailHandle } from "@/convex/lib/resend";
+import { internalMutation, internalQuery } from "@/convex/_generated/server";
+import type { MutationCtx } from "@/convex/_generated/server";
+import { getEmailStatus, sendEmail } from "@/convex/lib/resend";
+import type { EmailHandle } from "@/convex/lib/resend";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { emailSuppressionAddress, recordEmailSuppression } from "@/convex/lib/emailSuppressions";
@@ -19,18 +22,15 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 import { applyNotificationEmailDeliveryEvent } from "@/convex/notifications/emailDelivery";
-import { nextDeliveryStatus, type DeliveryEvent } from "@/shared/delivery-status";
-import {
-  commitTransition,
-  type CommittedTransition,
-  type TransitionRejectedError,
-} from "@/convex/lib/commitTransition";
-import {
-  deriveCampaignState,
-  transitionCampaign,
-  type CampaignEffect,
-  type CampaignEvent,
-  type CampaignState,
+import { nextDeliveryStatus } from "@/shared/delivery-status";
+import type { DeliveryEvent } from "@/shared/delivery-status";
+import { commitTransition } from "@/convex/lib/commitTransition";
+import type { CommittedTransition, TransitionRejectedError } from "@/convex/lib/commitTransition";
+import { deriveCampaignState, transitionCampaign } from "@/convex/communications/campaignState";
+import type {
+  CampaignEffect,
+  CampaignEvent,
+  CampaignState,
 } from "@/convex/communications/campaignState";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 

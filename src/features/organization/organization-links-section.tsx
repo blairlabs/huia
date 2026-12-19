@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { LinkIcon, PlusIcon } from "lucide-react";
 import type { z } from "zod";
@@ -21,8 +22,8 @@ import {
   ORGANIZATION_LINK_LABELS,
   ORGANIZATION_LINK_PLATFORMS,
   organizationLinkInputSchema,
-  type OrganizationLink,
 } from "@/shared/organization-links";
+import type { OrganizationLink } from "@/shared/organization-links";
 import { parseValidated } from "@/lib/schema-validator";
 
 type LinkFormValues = z.input<typeof organizationLinkInputSchema>;

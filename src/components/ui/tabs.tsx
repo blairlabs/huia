@@ -4,11 +4,11 @@ import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import {
-  type SegmentedControlSize,
   segmentedControlIndicatorSurfaceClassName,
   segmentedControlItemLayoutClassName,
   segmentedControlItemSizeClassNames,
 } from "@/components/ui/segmented-control";
+import type { SegmentedControlSize } from "@/components/ui/segmented-control";
 
 /** Visual style for `TabsList`: pill-backed segmented tabs (`"default"`) or an underline indicator (`"underline"`). */
 type TabsVariant = "default" | "underline";

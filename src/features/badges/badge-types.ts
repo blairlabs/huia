@@ -3,10 +3,8 @@ import {
   BADGE_ACCENT_COLOR_SOURCES,
   BADGE_LINE_POSITIONS,
   DEFAULT_BADGE_FONT_FAMILY,
-  type BadgeAccentColorSource,
-  type BadgeConfig,
-  type BadgeLinePosition,
 } from "@/shared/badge-config";
+import type { BadgeAccentColorSource, BadgeConfig, BadgeLinePosition } from "@/shared/badge-config";
 
 export type {
   BadgeConfig,

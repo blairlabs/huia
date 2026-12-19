@@ -1,11 +1,10 @@
 import { UploadIcon } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { type ColumnDef, useTable } from "@tanstack/react-table";
+import { useTable } from "@tanstack/react-table";
+import type { ColumnDef } from "@tanstack/react-table";
 import { expect, test, vi } from "vite-plus/test";
-import {
-  DataTableToolbar,
-  type DataTableToolbarOptions,
-} from "@/components/data-table/data-table-toolbar";
+import { DataTableToolbar } from "@/components/data-table/data-table-toolbar";
+import type { DataTableToolbarOptions } from "@/components/data-table/data-table-toolbar";
 import { dataTableFeatures } from "@/components/ui/data-table";
 
 const data = [{ name: "Ruby Taylor" }];

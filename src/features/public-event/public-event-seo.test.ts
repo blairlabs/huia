@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  eventJsonLd,
-  publicEventHead,
-  type PublicEventSeoInput,
-} from "@/features/public-event/public-event-seo";
+import { eventJsonLd, publicEventHead } from "@/features/public-event/public-event-seo";
+import type { PublicEventSeoInput } from "@/features/public-event/public-event-seo";
 
 const APP_URL = "https://huia.example";
 

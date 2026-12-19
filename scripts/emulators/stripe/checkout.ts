@@ -10,19 +10,11 @@ import {
   redirect,
   str,
   stripeError,
-  type EmulatorRequest,
-  type Params,
-  type Reply,
-  type Route,
 } from "./http.ts";
+import type { EmulatorRequest, Params, Reply, Route } from "./http.ts";
 import { escapeHtml, formatAmount, page } from "./pages.ts";
-import {
-  save,
-  state,
-  withIdempotency,
-  type LineItem,
-  type StoredCheckoutSession,
-} from "./store.ts";
+import { save, state, withIdempotency } from "./store.ts";
+import type { LineItem, StoredCheckoutSession } from "./store.ts";
 import { deliverCheckoutEvent } from "./webhooks.ts";
 
 const MIN_EXPIRY_SECONDS = 30 * 60;

@@ -1,19 +1,15 @@
 import { z } from "zod";
 import { priceToInput } from "@/shared/money";
-import {
-  NUMBER_INPUT_MESSAGES,
-  parseCents,
-  parseWholeNumber,
-  type ParsedNumber,
-} from "@/shared/numeric-input";
+import { NUMBER_INPUT_MESSAGES, parseCents, parseWholeNumber } from "@/shared/numeric-input";
+import type { ParsedNumber } from "@/shared/numeric-input";
 import {
   createDiscountCodeArgs,
   discountValueError,
   MAX_USES_MESSAGE,
   VALIDITY_WINDOW_MESSAGES,
   validityWindowError,
-  type DiscountCodeType,
 } from "@/shared/discount-codes";
+import type { DiscountCodeType } from "@/shared/discount-codes";
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 import {
   timestampFromInput,

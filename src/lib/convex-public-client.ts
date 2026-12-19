@@ -1,10 +1,6 @@
 import { ConvexHttpClient } from "convex/browser";
-import {
-  getFunctionName,
-  type FunctionReference,
-  type FunctionReturnType,
-  type OptionalRestArgs,
-} from "convex/server";
+import { getFunctionName } from "convex/server";
+import type { FunctionReference, FunctionReturnType, OptionalRestArgs } from "convex/server";
 import { ConvexError } from "convex/values";
 import { Context, Data, Effect, Layer } from "effect";
 import { env } from "@/lib/env";

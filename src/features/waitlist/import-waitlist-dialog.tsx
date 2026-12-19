@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
-  type DialogCreateHandle,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -13,6 +12,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { DialogCreateHandle } from "@/components/ui/dialog";
 import { CsvFileInput } from "@/components/csv-import/csv-file-input";
 import { CsvImportProgressBar } from "@/components/csv-import/csv-import-progress";
 import type { RefObject } from "react";

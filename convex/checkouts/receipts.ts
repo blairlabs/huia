@@ -4,12 +4,8 @@ import { ConvexError, v } from "convex/values";
 import { Effect, Match } from "effect";
 import { internal } from "@/convex/_generated/api";
 import { memberAction, ticketAction } from "@/convex/lib/functions";
-import {
-  StripeClient,
-  stripeClientLayer,
-  type StripeRequestError,
-  type StripeResponseError,
-} from "@/convex/checkouts/stripe";
+import { StripeClient, stripeClientLayer } from "@/convex/checkouts/stripe";
+import type { StripeRequestError, StripeResponseError } from "@/convex/checkouts/stripe";
 
 /** Checkout amount in cents and optional PaymentIntent ID needed to fetch a Stripe receipt URL. */
 type CheckoutReceiptFacts = {

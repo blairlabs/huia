@@ -23,8 +23,8 @@ import {
   insertOrganization,
   insertRegistration,
   nextSubmissionKey,
-  type TestConvexApp,
 } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { clientIpHeaderName } from "@/shared/auth";
 import {
   VERIFICATION_CODE_MAX_FAILED_ATTEMPTS,

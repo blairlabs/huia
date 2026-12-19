@@ -1,9 +1,7 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
-import {
-  richTextContentClass,
-  type RichTextContent,
-} from "@/components/rich-text/rich-text-content";
+import { richTextContentClass } from "@/components/rich-text/rich-text-content";
+import type { RichTextContent } from "@/components/rich-text/rich-text-content";
 import { cn } from "@/lib/utils";
 import { safePublicLinkHref } from "@/shared/rich-text-links";
 

@@ -4,8 +4,8 @@ import {
   eventDateToInput,
   formatEventSchedule,
   padTwoDigits,
-  type EventSchedule,
 } from "@/shared/event-schedule";
+import type { EventSchedule } from "@/shared/event-schedule";
 import { todayInTimeZone } from "@/shared/time-zone";
 
 const eventDateTexts = new Map<string, string>();

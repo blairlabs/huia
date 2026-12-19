@@ -1,10 +1,13 @@
 /// <reference types="altcha/types/react" />
-import { useEffect, useImperativeHandle, useRef, type CSSProperties, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef } from "react";
+import type { CSSProperties, Ref } from "react";
 import { useMutation } from "convex/react";
 import { Result } from "effect";
-import { State, type CSSVariables, type WidgetMethods } from "altcha/types";
+import { State } from "altcha/types";
+import type { CSSVariables, WidgetMethods } from "altcha/types";
 import { api } from "@/convex/_generated/api";
-import { spamCheckFailure, type SpamCheckError } from "@/features/verification/spam-check-error";
+import { spamCheckFailure } from "@/features/verification/spam-check-error";
+import type { SpamCheckError } from "@/features/verification/spam-check-error";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 
 /**

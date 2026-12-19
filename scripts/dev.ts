@@ -9,18 +9,17 @@ import {
   ensureLocalDeployment,
   readConvexTarget,
   syncConvexEnv,
-  type ConvexCommandError,
-  type ConvexLocalConfigError,
-  type ConvexTarget,
 } from "./lib/convex.ts";
-import { appService, emulatorServices, mergeEnv, type DevService } from "./lib/devServices.ts";
+import type { ConvexCommandError, ConvexLocalConfigError, ConvexTarget } from "./lib/convex.ts";
+import { appService, emulatorServices, mergeEnv } from "./lib/devServices.ts";
+import type { DevService } from "./lib/devServices.ts";
 import type { LocalAuthSeedError } from "./lib/localAuth.ts";
-import {
-  allocatePorts,
-  type PortProbeError,
-  type PortRangeExhaustedError,
-  type PortStateError,
-  type Ports,
+import { allocatePorts } from "./lib/ports.ts";
+import type {
+  PortProbeError,
+  PortRangeExhaustedError,
+  PortStateError,
+  Ports,
 } from "./lib/ports.ts";
 import { ProcessGroup } from "./lib/processes.ts";
 

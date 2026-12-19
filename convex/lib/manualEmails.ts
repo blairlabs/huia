@@ -1,4 +1,5 @@
-import { vEmailId, type EmailId } from "@convex-dev/resend";
+import { vEmailId } from "@convex-dev/resend";
+import type { EmailId } from "@convex-dev/resend";
 import { v } from "convex/values";
 import { components } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";

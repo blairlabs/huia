@@ -1,11 +1,13 @@
 import type { ParticipantAnswerInput } from "@/shared/participant-answers";
-import { DEFAULT_BADGE_FONT_FAMILY, type BadgeConfig } from "@/shared/badge-config";
+import { DEFAULT_BADGE_FONT_FAMILY } from "@/shared/badge-config";
+import type { BadgeConfig } from "@/shared/badge-config";
 import type { DeliveryStatus } from "@/shared/delivery-status";
 import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { EventStatus } from "@/shared/event-status";
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { SeedImage } from "@/convex/dev/seedFixtures";
-import { seedPeople, seedPeopleSlice, type SeedPerson } from "@/convex/dev/seedPeople";
+import { seedPeople, seedPeopleSlice } from "@/convex/dev/seedPeople";
+import type { SeedPerson } from "@/convex/dev/seedPeople";
 
 /** Identifier key for each fixture Event in the dev seed dataset. */
 export type SeedEventKey =

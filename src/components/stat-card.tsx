@@ -1,5 +1,6 @@
 import { Card, CardPanel, CardHeader, CardTitle } from "@/components/ui/card";
-import NumberFlow, { type Format } from "@number-flow/react";
+import NumberFlow from "@number-flow/react";
+import type { Format } from "@number-flow/react";
 import type { ReactNode } from "react";
 import { LineSkeleton } from "@/components/line-skeleton";
 import { APP_LOCALE } from "@/shared/locale";

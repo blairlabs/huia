@@ -6,18 +6,16 @@ import { FormDialog } from "@/components/form-dialog";
 import { Stack } from "@/components/layout";
 import { Fieldset, FieldsetLegend } from "@/components/ui/fieldset";
 import { ParticipantAnswerField } from "@/features/participants/participant-answer-field";
-import {
-  participantSchema,
-  type ParticipantFormValues,
-} from "@/features/participants/participant-form";
+import { participantSchema } from "@/features/participants/participant-form";
+import type { ParticipantFormValues } from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 import {
   checkInSessionLabel,
   diffSessionCheckIns,
   isCheckInSessionDeleting,
   isTicketCheckedInForSession,
-  type CheckInSession,
 } from "@/shared/check-in-sessions";
+import type { CheckInSession } from "@/shared/check-in-sessions";
 import type { ParticipantAnswerInput, ParticipantAnswerValue } from "@/shared/participant-answers";
 import { isPhoneAnswer, phoneInputFromStored } from "@/shared/phone";
 import { parseValidated } from "@/lib/schema-validator";

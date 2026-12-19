@@ -3,9 +3,8 @@ import {
   initialCsvImportState,
   csvImportReducer,
   csvImportView,
-  type CsvImportEvent,
-  type CsvImportState,
 } from "@/components/csv-import/csv-import-state";
+import type { CsvImportEvent, CsvImportState } from "@/components/csv-import/csv-import-state";
 
 type Parsed = { rows: { email: string }[] };
 

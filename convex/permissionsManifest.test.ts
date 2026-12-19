@@ -14,11 +14,12 @@ import {
   insertOrganization,
   insertRegistration,
   richTextDoc,
-  type TestConvexApp,
 } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { APP_URL } from "@/convex/test/mcpOAuth";
 import { MCP_SESSION_ONLY_MESSAGE, mcpIssuerUrl } from "@/shared/mcp";
-import { hasPermission, type Permission } from "@/shared/permissions";
+import { hasPermission } from "@/shared/permissions";
+import type { Permission } from "@/shared/permissions";
 
 const convexModules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const authModules = import.meta.glob("./betterAuth/**/*.ts");

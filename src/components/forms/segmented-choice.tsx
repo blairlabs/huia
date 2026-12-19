@@ -1,10 +1,7 @@
 import type { ReactNode } from "react";
 import { RadioGroupPrimitive, RadioPrimitive } from "@/components/ui/radio-group";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-  type SegmentedControlSize,
-} from "@/components/ui/segmented-control";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import type { SegmentedControlSize } from "@/components/ui/segmented-control";
 
 /** Option item for `SegmentedChoice`, pairing a string or number `value`, an accessible `label`, and optional custom `content`. */
 export type SegmentedChoiceOption<TValue extends string | number> = {

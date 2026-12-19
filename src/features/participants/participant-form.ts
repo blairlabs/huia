@@ -5,14 +5,14 @@ import {
   participantAnswersSchema,
   selectAnswerLabel,
   validateParticipantAnswers,
-  type AnyParticipantAnswer,
-  type ParticipantAnswerValue,
-  type SelectAnswer,
 } from "@/shared/participant-answers";
-import {
-  activeParticipantFieldOptions,
-  type ParticipantFieldOption,
-} from "@/shared/participant-fields";
+import type {
+  AnyParticipantAnswer,
+  ParticipantAnswerValue,
+  SelectAnswer,
+} from "@/shared/participant-answers";
+import { activeParticipantFieldOptions } from "@/shared/participant-fields";
+import type { ParticipantFieldOption } from "@/shared/participant-fields";
 import type { ParticipantField } from "@/features/participants/participant-types";
 
 /** Build select options and a bound selection handler from active Participant Field options, optionally retaining a stored answer whose option is no longer offered. */

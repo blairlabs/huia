@@ -1,4 +1,5 @@
-import { v, type Infer } from "convex/values";
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { loadCampaignDetail } from "@/convex/communications/campaigns";
@@ -14,10 +15,8 @@ import { waitlistEntrySnapshot } from "@/convex/waitlist";
 import { eventScheduleIsoStrings } from "@/shared/event-schedule";
 import { aiAssistantsAllowed, MCP_SCOPES } from "@/shared/mcp";
 import { CURRENCY_CODE } from "@/shared/money";
-import {
-  participantAnswersByFieldKey,
-  type ParticipantFieldKeyRef,
-} from "@/shared/participant-answers";
+import { participantAnswersByFieldKey } from "@/shared/participant-answers";
+import type { ParticipantFieldKeyRef } from "@/shared/participant-answers";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { orgCountry } from "@/shared/phone";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";

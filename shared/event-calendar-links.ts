@@ -1,9 +1,5 @@
-import {
-  eventCalendarSpan,
-  icsDate,
-  icsUtcStamp,
-  type EventCalendarDetails,
-} from "@/shared/event-ics";
+import { eventCalendarSpan, icsDate, icsUtcStamp } from "@/shared/event-ics";
+import type { EventCalendarDetails } from "@/shared/event-ics";
 
 function calendarQuery(params: Record<string, string | undefined>): string {
   const query = new URLSearchParams();

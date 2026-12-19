@@ -3,7 +3,8 @@ import { convexClient } from "@convex-dev/better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import { Result } from "effect";
 import { env } from "@/lib/env";
-import { requestSignOut, type SignOutError } from "@/lib/sign-out";
+import { requestSignOut } from "@/lib/sign-out";
+import type { SignOutError } from "@/lib/sign-out";
 
 /** Browser Better Auth client configured for `VITE_APP_URL` with Convex and OAuth provider plugins. */
 export const authClient = createAuthClient({

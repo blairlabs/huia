@@ -25,8 +25,8 @@ import {
   allowlistLinkUrlSchema,
   allowlistMessageSchema,
   allowlistUrlSchema,
-  type AllowlistVerdict,
 } from "@/shared/allowlist";
+import type { AllowlistVerdict } from "@/shared/allowlist";
 import { personEmailSchema } from "@/shared/person";
 
 type AllowlistSettingsData = FunctionReturnType<typeof api.allowlist.getSettings>;

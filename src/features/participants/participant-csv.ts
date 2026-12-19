@@ -3,11 +3,8 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import type { CheckInSession } from "@/shared/check-in-sessions";
 import { centsToPrice, CURRENCY_CODE } from "@/shared/money";
-import {
-  isSelectAnswer,
-  type ParticipantAnswerValue,
-  selectAnswerLabel,
-} from "@/shared/participant-answers";
+import { isSelectAnswer, selectAnswerLabel } from "@/shared/participant-answers";
+import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import type { ParticipantFieldOption } from "@/shared/participant-fields";
 import { isPhoneAnswer } from "@/shared/phone";
 

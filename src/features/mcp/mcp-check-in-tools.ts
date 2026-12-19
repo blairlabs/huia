@@ -9,9 +9,9 @@ import {
   mcpToolSuccess,
   optionalStringInput,
   READ_TOOL_ANNOTATIONS,
-  type AnyMcpToolDefinition,
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
+import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import {
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_ANNOTATIONS,

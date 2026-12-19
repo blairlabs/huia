@@ -1,4 +1,5 @@
-import { useEffect, useReducer, useState, type ReactNode } from "react";
+import { useEffect, useReducer, useState } from "react";
+import type { ReactNode } from "react";
 import { Result } from "effect";
 import { Link } from "@tanstack/react-router";
 import { useAction } from "convex/react";
@@ -22,13 +23,14 @@ import {
   initialPaymentResultState,
   isCompletedPaymentOutcome,
   reducePaymentResult,
-  type SettledPaymentOutcome,
 } from "@/features/registration/payment-result";
+import type { SettledPaymentOutcome } from "@/features/registration/payment-result";
 import {
   createFirstFailureReporter,
   requestPaymentReconciliation,
 } from "@/features/registration/payment-reconciliation";
-import { publicEventQuery, type PublicEvent } from "@/features/public-event/use-public-event";
+import { publicEventQuery } from "@/features/public-event/use-public-event";
+import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { AddToCalendarMenu } from "@/components/add-to-calendar-menu";
 import { ticketCalendarUid } from "@/shared/event-ics";
 import { casesHandled } from "@/shared/defects";

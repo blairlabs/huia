@@ -5,8 +5,8 @@ import {
   eventScheduleError,
   eventScheduleIsoStrings,
   formatEventSchedule,
-  type EventSchedule,
 } from "@/shared/event-schedule";
+import type { EventSchedule } from "@/shared/event-schedule";
 
 function when(schedule: EventSchedule, currentYear?: number) {
   return formatEventSchedule(schedule, currentYear);

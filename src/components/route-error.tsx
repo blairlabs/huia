@@ -1,6 +1,7 @@
 import { Text } from "@/components/text";
 import { Row } from "@/components/layout";
-import { Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
+import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { getUserErrorMessage, isUserFacingConvexError } from "@/lib/errors";
 

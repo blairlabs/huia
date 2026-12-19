@@ -15,10 +15,12 @@ import {
 import {
   resolveBadgeFontFamily,
   resolveBadgeFontWeight,
-  type BadgeTextMeasurer,
-  type BadgeTextMetrics,
-  type BadgeTextRequest,
-  type BadgeTextStyle,
+} from "@/features/badges/badge-text-metrics";
+import type {
+  BadgeTextMeasurer,
+  BadgeTextMetrics,
+  BadgeTextRequest,
+  BadgeTextStyle,
 } from "@/features/badges/badge-text-metrics";
 import { DEFAULT_LINE_TEXT_COLOR, LINE_FONT_SIZE_MIN_PT } from "@/shared/badge-config";
 import { badgeAccentHeightMm, badgeSpacingMm, LOGO_SIZE_MIN_MM } from "@/shared/badge-geometry";

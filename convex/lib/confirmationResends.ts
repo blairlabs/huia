@@ -1,5 +1,6 @@
 import { appendAuditEntry, auditActorValidator } from "@/convex/lib/auditLog";
-import { v, type Infer } from "convex/values";
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import { Data, Match, Result } from "effect";
 import { internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -12,10 +13,8 @@ import {
   CONFIRMATION_RESEND_DAILY_LIMIT,
   CONFIRMATION_RESEND_WINDOW_MS,
 } from "@/shared/limits";
-import {
-  confirmationResendReservationValidator,
-  type ConfirmationResendReservation,
-} from "@/convex/lib/emailSendSeed";
+import { confirmationResendReservationValidator } from "@/convex/lib/emailSendSeed";
+import type { ConfirmationResendReservation } from "@/convex/lib/emailSendSeed";
 
 /** Target Registration details needed to reserve and resend a Ticket confirmation email. */
 export type ConfirmationResendTarget = {

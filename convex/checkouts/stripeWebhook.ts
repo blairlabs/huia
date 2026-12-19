@@ -2,21 +2,19 @@
 
 import type Stripe from "stripe";
 import { Effect } from "effect";
-import { v, type Infer } from "convex/values";
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
-import { internalAction, type ActionCtx } from "@/convex/_generated/server";
+import { internalAction } from "@/convex/_generated/server";
+import type { ActionCtx } from "@/convex/_generated/server";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
-import {
-  completeWebhookPayment,
-  isPaidSession,
-  type StripePaymentNotAppliedError,
-} from "@/convex/checkouts/stripeCompletion";
-import {
-  StripeClient,
-  stripeClientLayer,
-  type StripeConfigError,
-  type StripeRequestError,
-  type StripeWebhookVerificationError,
+import { completeWebhookPayment, isPaidSession } from "@/convex/checkouts/stripeCompletion";
+import type { StripePaymentNotAppliedError } from "@/convex/checkouts/stripeCompletion";
+import { StripeClient, stripeClientLayer } from "@/convex/checkouts/stripe";
+import type {
+  StripeConfigError,
+  StripeRequestError,
+  StripeWebhookVerificationError,
 } from "@/convex/checkouts/stripe";
 
 const stripeWebhookOutcome = v.object({

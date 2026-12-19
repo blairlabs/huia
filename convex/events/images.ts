@@ -1,6 +1,7 @@
 import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_generated/server";
+import { internalMutation, internalQuery } from "@/convex/_generated/server";
+import type { MutationCtx } from "@/convex/_generated/server";
 import { captureMemberAudit } from "@/convex/lib/auditLog";
 import { requireMemberContext } from "@/convex/lib/auth";
 import { memberMutation } from "@/convex/lib/functions";

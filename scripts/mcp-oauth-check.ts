@@ -2,14 +2,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createMcpProtectedRequestHandler } from "@better-auth/mcp";
-import {
-  Client,
-  StreamableHTTPClientTransport,
-  auth,
-  type OAuthClientProvider,
-  type OAuthDiscoveryState,
-  type StoredOAuthClientInformation,
-  type StoredOAuthTokens,
+import { Client, StreamableHTTPClientTransport, auth } from "@modelcontextprotocol/client";
+import type {
+  OAuthClientProvider,
+  OAuthDiscoveryState,
+  StoredOAuthClientInformation,
+  StoredOAuthTokens,
 } from "@modelcontextprotocol/client";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";

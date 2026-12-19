@@ -4,7 +4,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Result } from "effect";
 import { readLocalConvexSiteUrl } from "../../lib/convex.ts";
 import { STRIPE_API_VERSION, STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET } from "./config.ts";
-import { nowSeconds, randomId, type Params } from "./http.ts";
+import { nowSeconds, randomId } from "./http.ts";
+import type { Params } from "./http.ts";
 
 const ATTEMPTS = 3;
 const RETRY_DELAY_MS = 1000;

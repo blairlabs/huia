@@ -4,11 +4,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseEnv } from "node:util";
 import { Data, Result } from "effect";
-import { parseJson, type JsonValue } from "../../shared/json.ts";
+import { parseJson } from "../../shared/json.ts";
+import type { JsonValue } from "../../shared/json.ts";
 import { errnoCode } from "./errno.ts";
 import { isNumber, isRecord, isString } from "./json.ts";
-import { isPortFree, type PortProbeError } from "./ports.ts";
-import { runCommand, type CommandResult, type CommandSpawnError } from "./runCommand.ts";
+import { isPortFree } from "./ports.ts";
+import type { PortProbeError } from "./ports.ts";
+import { runCommand } from "./runCommand.ts";
+import type { CommandResult, CommandSpawnError } from "./runCommand.ts";
 import { loopbackUrl } from "./urls.ts";
 
 /** Absolute path to the repository root directory. */

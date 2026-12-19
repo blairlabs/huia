@@ -23,12 +23,12 @@ import {
 } from "@/components/ui/popover";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
 import { dateInputToLocalDate, formatPickerDate } from "@/lib/format";
-import {
-  EMPTY_AUDIT_DATE_RANGE,
-  type AuditDateRange,
-  type AuditFilterKind,
-  type AuditFilterOption,
-  type useAuditLogFilters,
+import { EMPTY_AUDIT_DATE_RANGE } from "@/features/audit-log/use-audit-log-filters";
+import type {
+  AuditDateRange,
+  AuditFilterKind,
+  AuditFilterOption,
+  useAuditLogFilters,
 } from "@/features/audit-log/use-audit-log-filters";
 
 function FilterPicker({

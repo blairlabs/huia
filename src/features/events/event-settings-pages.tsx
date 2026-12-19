@@ -56,8 +56,8 @@ import {
   eventTimeFromInput,
   eventTimeToInput,
   nextEventSchedule,
-  type EventScheduleField,
 } from "@/shared/event-schedule";
+import type { EventScheduleField } from "@/shared/event-schedule";
 import { centsToPrice, NZD_INPUT_FORMAT, priceToCents } from "@/shared/money";
 import { toast, toastError } from "@/lib/toast";
 import { reportUnexpectedError } from "@/lib/error-tracking";

@@ -1,4 +1,5 @@
-import { eventSchedule, MINUTE_MS, type EventSchedule } from "@/shared/event-schedule";
+import { eventSchedule, MINUTE_MS } from "@/shared/event-schedule";
+import type { EventSchedule } from "@/shared/event-schedule";
 import { zonedWallClockToInstant } from "@/shared/time-zone";
 
 function pad(value: number): string {

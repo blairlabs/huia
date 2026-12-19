@@ -1,11 +1,8 @@
 import { CheckIcon } from "lucide-react";
 import { CopyTextButton } from "@/components/copy-text-button";
 import { Text } from "@/components/text";
-import {
-  isSelectAnswer,
-  selectAnswerLabel,
-  type ParticipantAnswerValue,
-} from "@/shared/participant-answers";
+import { isSelectAnswer, selectAnswerLabel } from "@/shared/participant-answers";
+import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import type { ParticipantFieldOption } from "@/shared/participant-fields";
 import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
 

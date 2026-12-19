@@ -6,18 +6,15 @@ import type { Doc, Id, TableNames } from "@/convex/_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { insertEvent } from "@/convex/events/edit";
-import { badgeConfigSchema, normalizeBadgeConfig, type BadgeConfig } from "@/shared/badge-config";
+import { badgeConfigSchema, normalizeBadgeConfig } from "@/shared/badge-config";
+import type { BadgeConfig } from "@/shared/badge-config";
 import { DELETE_BATCH_SIZE, deleteTableBatch } from "@/convex/lib/batch";
 import { checkInTicket } from "@/convex/lib/checkIn";
 import { normalizeHexColor } from "@/shared/color";
-import { seedEvents, type SeedCampaign, type SeedEvent } from "@/convex/dev/seedEvents";
-import {
-  SEED_USER_KEYS,
-  seedOrg,
-  seedMemberships,
-  seedUsers,
-  type SeedImage,
-} from "@/convex/dev/seedFixtures";
+import { seedEvents } from "@/convex/dev/seedEvents";
+import type { SeedCampaign, SeedEvent } from "@/convex/dev/seedEvents";
+import { SEED_USER_KEYS, seedOrg, seedMemberships, seedUsers } from "@/convex/dev/seedFixtures";
+import type { SeedImage } from "@/convex/dev/seedFixtures";
 import { renderSeedImagePng } from "@/convex/dev/seedImages";
 import { assertLocalDeployment } from "@/convex/lib/localMode";
 import { upsertAuthUser } from "@/convex/lib/authUsers";

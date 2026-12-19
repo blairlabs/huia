@@ -4,15 +4,12 @@ import {
   Evented,
   GPUInitializationError,
   MapStyleLoadEvent,
-  type MapEventType,
 } from "maplibre-gl";
+import type { MapEventType } from "maplibre-gl";
 import { Result } from "effect";
 import { expect, test, vi } from "vite-plus/test";
-import {
-  initializeMap,
-  listenForMapErrors,
-  type MapBoundaryError,
-} from "@/components/ui/map-boundary";
+import { initializeMap, listenForMapErrors } from "@/components/ui/map-boundary";
+import type { MapBoundaryError } from "@/components/ui/map-boundary";
 import { shouldNeverHappen } from "@/shared/defects";
 
 test("returns the created map", () => {

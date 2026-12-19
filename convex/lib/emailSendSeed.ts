@@ -1,4 +1,5 @@
-import { v, type Infer } from "convex/values";
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import { casesHandled } from "@/shared/defects";
 
 /** Convex validator for a reserved confirmation resend (`resendId` and 1-based `resendNumber`). */

@@ -14,8 +14,8 @@ import {
   nextSubmissionKey,
   registerVerified,
   prepareVerified,
-  type TestConvexApp,
 } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import {
   MAX_PARTICIPANT_FIELD_OPTIONS_TOTAL,
   PARTICIPANT_ANSWER_MAX_CHARS,
@@ -38,8 +38,8 @@ import {
   importRowFieldValues,
   validateAndBuildFieldValues,
   validatedAnswerFieldValue,
-  type RegistrationValidationError,
 } from "@/convex/lib/registrations";
+import type { RegistrationValidationError } from "@/convex/lib/registrations";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

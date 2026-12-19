@@ -1,4 +1,5 @@
-import { useState, type RefObject } from "react";
+import { useState } from "react";
+import type { RefObject } from "react";
 import { DownloadIcon, PrinterIcon } from "lucide-react";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -17,10 +18,8 @@ import { Label } from "@/components/ui/label";
 import { IconText } from "@/components/icon-text";
 import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
-import {
-  useDoorListPrint,
-  type DoorListPrintOutput,
-} from "@/features/door-list/use-door-list-print";
+import { useDoorListPrint } from "@/features/door-list/use-door-list-print";
+import type { DoorListPrintOutput } from "@/features/door-list/use-door-list-print";
 import type { ParticipantField } from "@/features/participants/participant-types";
 
 /** Choose optional email and Participant Field columns, then print or download the Event's door-list PDF. */

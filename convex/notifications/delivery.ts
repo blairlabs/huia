@@ -7,7 +7,8 @@ import {
   buildDiscordNotification,
   buildDiscordTestNotification,
 } from "@/shared/notification-discord";
-import { notificationEventType, type NotificationEventType } from "@/shared/notification-events";
+import { notificationEventType } from "@/shared/notification-events";
+import type { NotificationEventType } from "@/shared/notification-events";
 import {
   NOTIFICATION_DELIVERY_ATTEMPTS,
   notificationEmailError,
@@ -15,9 +16,11 @@ import {
   notificationFailureText,
   notificationRetryDelayMs,
   postNotificationJson,
-  type NotificationDeliveryError,
-  type NotificationEmailError,
-  type NotificationEmailSuppressedError,
+} from "@/convex/notifications/notificationHttp";
+import type {
+  NotificationDeliveryError,
+  NotificationEmailError,
+  NotificationEmailSuppressedError,
 } from "@/convex/notifications/notificationHttp";
 import type { NotificationEmailOutcome } from "@/convex/notifications/emailSend";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -27,10 +30,10 @@ import {
   buildPushoverTestNotification,
   PUSHOVER_ENDPOINT,
 } from "@/shared/notification-pushover";
-import {
-  notificationMessageValidator,
-  type NotificationContent,
-  type NotificationDeliveryRequest,
+import { notificationMessageValidator } from "@/convex/notifications/notificationMessage";
+import type {
+  NotificationContent,
+  NotificationDeliveryRequest,
 } from "@/convex/notifications/notificationMessage";
 import {
   connectionFromNotification,
@@ -38,7 +41,8 @@ import {
   notificationFingerprint,
 } from "@/convex/notifications/notificationConnection";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
-import { storedFingerprint, type NotificationTarget } from "@/convex/notifications/targets";
+import { storedFingerprint } from "@/convex/notifications/targets";
+import type { NotificationTarget } from "@/convex/notifications/targets";
 import { redactNotificationError } from "@/convex/notifications/notificationError";
 import {
   notificationDeliveryFields,

@@ -11,9 +11,10 @@ import { Row, Stack } from "@/components/layout";
 import {
   EMPTY_RICH_TEXT_CONTENT,
   richTextFieldSchema,
-  type RichTextContent,
 } from "@/components/rich-text/rich-text-content";
-import { RichTextEditor, type RichTextEditorHandle } from "@/components/rich-text/rich-text-editor";
+import type { RichTextContent } from "@/components/rich-text/rich-text-content";
+import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
+import type { RichTextEditorHandle } from "@/components/rich-text/rich-text-editor";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";

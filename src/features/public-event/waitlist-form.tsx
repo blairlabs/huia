@@ -17,16 +17,12 @@ import {
 } from "@/shared/events";
 import { personSchema } from "@/shared/person";
 import { AltchaWidget } from "@/features/verification/altcha-widget";
-import {
-  useVerificationCodeRequest,
-  type Verification,
-} from "@/features/verification/use-verification-code-request";
+import { useVerificationCodeRequest } from "@/features/verification/use-verification-code-request";
+import type { Verification } from "@/features/verification/use-verification-code-request";
 import { showVerificationCodeRequestFailure } from "@/features/verification/verification-code-request-feedback";
 import { VerificationCodeStep } from "@/features/verification/verification-code-step";
-import {
-  AllowlistRefusalNotice,
-  type NotAllowlisted,
-} from "@/features/verification/allowlist-refusal";
+import { AllowlistRefusalNotice } from "@/features/verification/allowlist-refusal";
+import type { NotAllowlisted } from "@/features/verification/allowlist-refusal";
 import { submissionRefusalMessage } from "@/features/verification/submission-refusal";
 import { parseValidated } from "@/lib/schema-validator";
 

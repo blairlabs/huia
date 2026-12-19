@@ -1,6 +1,7 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
-import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
+import { applied, ignored, rejected } from "@/shared/state-machine";
+import type { TransitionResult } from "@/shared/state-machine";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 
 /** Persisted lifecycle status discriminant of a Checkout document. */

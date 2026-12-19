@@ -10,18 +10,21 @@ import {
   isSelectLabelInput,
   keptSelectAnswer,
   PARTICIPANT_ANSWERS_TOTAL_MESSAGE,
-  type AnyParticipantAnswer,
-  type ParticipantAnswerInput,
-  type ParticipantAnswerValue,
   participantAnswerError,
   resolveAnswerString,
-  type SelectAnswer,
-  type SelectLabelInput,
   storedAnswerValue,
+} from "@/shared/participant-answers";
+import type {
+  AnyParticipantAnswer,
+  ParticipantAnswerInput,
+  ParticipantAnswerValue,
+  SelectAnswer,
+  SelectLabelInput,
 } from "@/shared/participant-answers";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { optionLabelKey } from "@/shared/participant-fields";
-import { convexValidationErrorData, type ConvexValidationIssue } from "@/shared/convex-error";
+import { convexValidationErrorData } from "@/shared/convex-error";
+import type { ConvexValidationIssue } from "@/shared/convex-error";
 import { shouldNeverHappen } from "@/shared/defects";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "@/shared/random-token";

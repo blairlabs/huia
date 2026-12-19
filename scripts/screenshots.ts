@@ -1,23 +1,20 @@
 /// <reference types="node" />
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Data, Result } from "effect";
-import {
-  chromium,
-  errors,
-  type Browser,
-  type BrowserContextOptions,
-  type Page,
-} from "playwright-core";
+import { chromium, errors } from "playwright-core";
+import type { Browser, BrowserContextOptions, Page } from "playwright-core";
 import { seedOrg, seedUsers } from "../convex/dev/seedFixtures.ts";
 import { shouldNeverHappen } from "../shared/defects.ts";
 import { ROOT, readConvexTarget } from "./lib/convex.ts";
 import { errnoCode } from "./lib/errno.ts";
 import { isNetworkFailure } from "./lib/fetchFailure.ts";
-import { readSavedPorts, type PortStateError } from "./lib/ports.ts";
+import { readSavedPorts } from "./lib/ports.ts";
+import type { PortStateError } from "./lib/ports.ts";
 import { runCommand } from "./lib/runCommand.ts";
 import { localUrl, loopbackUrl } from "./lib/urls.ts";
 

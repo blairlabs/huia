@@ -1,15 +1,15 @@
-import { McpServer, type JSONValue } from "@modelcontextprotocol/server";
+import { McpServer } from "@modelcontextprotocol/server";
+import type { JSONValue } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { McpCallerContext, McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import { buildImageMcpTools } from "@/features/mcp/mcp-image-tools";
 import { buildMcpServerInstructions } from "@/features/mcp/mcp-instructions";
 import { buildReadMcpTools } from "@/features/mcp/mcp-read-tools";
 import { buildWriteMcpTools } from "@/features/mcp/mcp-write-tools";
-import {
-  registerAllowedMcpTools,
-  type AnyMcpToolDefinition,
-} from "@/features/mcp/mcp-tool-helpers";
-import { mcpScopeGrants, type McpScope } from "@/shared/mcp";
+import { registerAllowedMcpTools } from "@/features/mcp/mcp-tool-helpers";
+import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
+import { mcpScopeGrants } from "@/shared/mcp";
+import type { McpScope } from "@/shared/mcp";
 import { hasPermission } from "@/shared/permissions";
 
 /**

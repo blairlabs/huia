@@ -1,4 +1,5 @@
-import { useCallback, useContext, useMemo, useReducer, type ReactNode } from "react";
+import { useCallback, useContext, useMemo, useReducer } from "react";
+import type { ReactNode } from "react";
 import { CheckIcon, TriangleAlertIcon } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/text";
@@ -8,10 +9,8 @@ import {
   initialSaveState,
   runSave,
   saveReducer,
-  type SaveCompletion,
-  type SaveOptions,
-  type SaveState,
 } from "@/components/settings/auto-save-state";
+import type { SaveCompletion, SaveOptions, SaveState } from "@/components/settings/auto-save-state";
 import { casesHandled } from "@/shared/defects";
 
 /** Provide shared auto-save tracking state and a save runner to descendant settings controls. */

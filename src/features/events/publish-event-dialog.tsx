@@ -25,10 +25,11 @@ import {
   eventStatusLabel,
   publishDate,
   suggestedPublishTarget,
-  type PublishDate,
 } from "@/features/events/event-status";
+import type { PublishDate } from "@/features/events/event-status";
 import type { EventDoc } from "@/lib/convex-queries";
-import { deriveEventLifecycle, nextEventStatuses, type PublishTarget } from "@/shared/event-status";
+import { deriveEventLifecycle, nextEventStatuses } from "@/shared/event-status";
+import type { PublishTarget } from "@/shared/event-status";
 import { todayInTimeZone } from "@/shared/time-zone";
 
 const PUBLISH_TARGETS = nextEventStatuses("draft");

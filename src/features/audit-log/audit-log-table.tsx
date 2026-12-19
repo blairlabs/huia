@@ -1,13 +1,8 @@
 import { createContext, use, useMemo, useRef, useState } from "react";
 import { useConvex, usePaginatedQuery } from "convex/react";
 import type { PaginationResult } from "convex/server";
-import {
-  functionalUpdate,
-  useTable,
-  type CellContext,
-  type ColumnDef,
-  type SortingState,
-} from "@tanstack/react-table";
+import { functionalUpdate, useTable } from "@tanstack/react-table";
+import type { CellContext, ColumnDef, SortingState } from "@tanstack/react-table";
 import { ChevronRightIcon, HistoryIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -21,7 +16,8 @@ import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { dataTableFeatures, type DataTableFeatures } from "@/components/ui/data-table";
+import { dataTableFeatures } from "@/components/ui/data-table";
+import type { DataTableFeatures } from "@/components/ui/data-table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCsvExport } from "@/hooks/use-csv-export";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";

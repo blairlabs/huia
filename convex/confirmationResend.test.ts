@@ -3,10 +3,12 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import type { ActionCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
 import {
   confirmationResendFailureMessage,
   reserveConfirmationResend,
+  sendConfirmationResend,
   type ConfirmationResendRefusal,
 } from "@/convex/lib/confirmationResends";
 import { CONFIRMATION_RESEND_COOLDOWN_MS, CONFIRMATION_RESEND_WINDOW_MS } from "@/shared/limits";
@@ -331,7 +333,7 @@ test("refused resend reservations come back as typed failures without writing", 
   expect(outcome.daily).toEqual({
     failure: "rate-limited",
     reason: "DailyLimit",
-    retryAfterMs: start + CONFIRMATION_RESEND_WINDOW_MS - outcome.dailyAt,
+    retryAfterMs: start + CONFIRMATION_RESEND_WINDOW_MS - outcome.dailyAt + 1,
     eventId: event._id,
     refusal: "This ticket has been emailed too many times in the last 24 hours. Try again later.",
   });
@@ -363,4 +365,76 @@ test("a duplicated resend record is a defect, not a refused resend", async () =>
       await reserveConfirmationResend(ctx, event._id, "ana@example.com", Date.now());
     }),
   ).rejects.toThrow("unique() query returned more than one");
+});
+
+test("a daily-capped resend succeeds exactly when its retry time arrives", async () => {
+  const { t, event } = await setUpConfirmationResends();
+  const start = Date.now();
+  const email = "ana@example.com";
+
+  const outcome = await t.run(async (ctx) => {
+    for (let send = 0; send < 5; send += 1) {
+      await reserveConfirmationResend(
+        ctx,
+        event._id,
+        email,
+        start + send * CONFIRMATION_RESEND_COOLDOWN_MS,
+      );
+    }
+
+    const dailyAt = start + 5 * CONFIRMATION_RESEND_COOLDOWN_MS;
+
+    const retryAfterMs =
+      resendRefusal(await reserveConfirmationResend(ctx, event._id, email, dailyAt))
+        ?.retryAfterMs ?? 0;
+
+    const early = resendRefusal(
+      await reserveConfirmationResend(ctx, event._id, email, dailyAt + retryAfterMs - 1),
+    );
+
+    const onTime = await reserveConfirmationResend(ctx, event._id, email, dailyAt + retryAfterMs);
+
+    return {
+      retryAt: dailyAt + retryAfterMs,
+      early: early?.reason,
+      onTime: Result.isSuccess(onTime),
+    };
+  });
+
+  expect(outcome).toEqual({
+    retryAt: start + CONFIRMATION_RESEND_WINDOW_MS + 1,
+    early: "DailyLimit",
+    onTime: true,
+  });
+});
+
+test("a failed confirmation handoff names a way forward that fits its reason", async () => {
+  const { t, event, first } = await setUpConfirmationResends();
+
+  const messages = await t.action(async (ctx) => {
+    const kinds = ["not-configured", "rejected", "unavailable"] as const;
+
+    return await Promise.all(
+      kinds.map(async (kind) => {
+        const runAction: ActionCtx["runAction"] = () => Promise.resolve({ kind });
+
+        const sent = await sendConfirmationResend(
+          { ...ctx, runAction },
+          {
+            eventId: event._id,
+            email: `${kind}@example.com`,
+            accessToken: first.ticket.accessToken,
+          },
+        );
+
+        return Result.isFailure(sent) ? sent.failure.message : null;
+      }),
+    );
+  });
+
+  expect(messages).toEqual([
+    "The confirmation resend used a resend slot but email is not configured (NotConfigured). Configure the email transport; resending will fail until then.",
+    "The confirmation resend used a resend slot but Resend rejected the email (Rejected). Check the rejection in the Resend logs and reconcile any earlier send before requesting another resend.",
+    "The confirmation resend used a resend slot but Resend was unavailable (Unavailable), so delivery is uncertain. Check the Resend logs for this address before resending after the cooldown.",
+  ]);
 });

@@ -178,7 +178,7 @@ export async function reserveConfirmationResend(
   if (recentRequestTimes.length >= CONFIRMATION_RESEND_DAILY_LIMIT) {
     const windowEndsAt = Math.min(...recentRequestTimes) + CONFIRMATION_RESEND_WINDOW_MS;
 
-    return rateLimitedResend(eventId, "DailyLimit", windowEndsAt - now);
+    return rateLimitedResend(eventId, "DailyLimit", windowEndsAt - now + 1);
   }
 
   const totalCount = existing.totalCount + 1;
@@ -267,6 +267,19 @@ export function confirmationFailureMessage(
   }
 }
 
+function deliveryFailedMessage(reason: ConfirmationDeliveryFailedError["reason"]): string {
+  switch (reason) {
+    case "NotConfigured":
+      return "The confirmation resend used a resend slot but email is not configured (NotConfigured). Configure the email transport; resending will fail until then.";
+    case "Rejected":
+      return "The confirmation resend used a resend slot but Resend rejected the email (Rejected). Check the rejection in the Resend logs and reconcile any earlier send before requesting another resend.";
+    case "Unavailable":
+      return "The confirmation resend used a resend slot but Resend was unavailable (Unavailable), so delivery is uncertain. Check the Resend logs for this address before resending after the cooldown.";
+    default:
+      return casesHandled(reason, "Unknown confirmation delivery failure");
+  }
+}
+
 function deliveryFailed(
   eventId: Id<"events">,
   reason: ConfirmationDeliveryFailedError["reason"],
@@ -276,7 +289,7 @@ function deliveryFailed(
       operation: "sendConfirmationResend",
       reason,
       eventId,
-      message: `The confirmation email could not be handed off (${reason}). Try the resend again shortly.`,
+      message: deliveryFailedMessage(reason),
     }),
   );
 }

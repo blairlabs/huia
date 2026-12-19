@@ -72,6 +72,10 @@ test.each([
   ["invalid JSON", '[{"id":"key-1","privateKey":SECRET693}]'],
   ["an object instead of the key array", '{"privateKey":"SECRET693"}'],
   ["keys without a public key", '[{"id":"key-1","privateKey":"SECRET693"}]'],
+  [
+    "a key with malformed public JSON",
+    JSON.stringify([{ id: "key-1", publicKey: "{", privateKey: "SECRET693", createdAt: 1 }]),
+  ],
   ["null", "null"],
   ["an empty key array", "[]"],
 ])("when JWKS is %s, auth config fails naming JWKS without its value", (_case, stored) => {
@@ -90,7 +94,7 @@ test.each([
 
   expect(failure).toBeInstanceOf(Error);
   expect(String(failure)).toContain("JWKS");
-  expect(String(failure)).toContain("auth:getLatestJwks");
+  expect(String(failure)).toContain("unset JWKS before running auth:getLatestJwks");
   expect(String(failure)).not.toContain("SECRET693");
 });
 

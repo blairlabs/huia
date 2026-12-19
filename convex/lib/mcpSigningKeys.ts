@@ -20,6 +20,23 @@ const storedKeys = z.array(
   }),
 );
 
+const publicKeyObject = z.looseObject({});
+
+const staticStoredKeys = z
+  .array(
+    storedKeys.element.extend({
+      publicKey: z.string().refine((value) => {
+        const json = parseJson(value);
+
+        return Result.isSuccess(json) && publicKeyObject.safeParse(json.success).success;
+      }),
+    }),
+  )
+  .min(1);
+
+const STATIC_JWKS_RECOVERY =
+  "Restore a known-good key array, or unset JWKS before running auth:getLatestJwks.";
+
 type StoredKey = z.infer<typeof storedKeys>[number];
 
 /** Failure returned when MCP signing keys from the `JWKS` environment variable or the `jwks` store cannot be read. */
@@ -98,15 +115,15 @@ export function parseStaticJwks(staticJwks: string): Result.Result<Jwk[], McpSig
         new McpSigningKeysError({
           operation: "readStaticJwks",
           reason: "InvalidJson",
-          message: "JWKS is not valid JSON. Set it to the key array printed by auth:getLatestJwks.",
+          message: `JWKS is not valid JSON. ${STATIC_JWKS_RECOVERY}`,
           cause,
         }),
     ),
     (json) =>
       signingKeysFrom(
         "readStaticJwks",
-        storedKeys.min(1).safeParse(json),
-        "JWKS does not list signing keys with id, publicKey, privateKey and createdAt. Set it to the key array printed by auth:getLatestJwks.",
+        staticStoredKeys.safeParse(json),
+        `JWKS does not list signing keys with id, privateKey, createdAt and a publicKey JSON object. ${STATIC_JWKS_RECOVERY}`,
       ),
   );
 }

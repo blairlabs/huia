@@ -317,6 +317,7 @@ const config = defineConfig({
       "unicorn/catch-error-name": "off",
       /** Its message names no fix, and it exempts *Error classes, so it blocks SDK, DOM and Zod checks without enforcing tagged-error dispatch. */
       "@nkzw/no-instanceof": "off",
+      /** import * as React matches the coss UI primitives, and import type * as types a module that loads lazily. */
       "import/no-namespace": "off",
       "unicorn/prefer-string-raw": "off",
       "unicorn/prefer-number-properties": "off",

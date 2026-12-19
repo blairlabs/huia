@@ -759,14 +759,14 @@ async function withFakeStripe(
   }
 }
 
-async function startPaidCheckout() {
+async function paidCheckoutSubmission(status: Doc<"events">["status"] = "open") {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
 
   const event = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
 
-    return await insertEvent(ctx, { orgId: organization._id, ticketPriceCents: 2_500 });
+    return await insertEvent(ctx, { orgId: organization._id, ticketPriceCents: 2_500, status });
   });
 
   const verification = await insertVerificationCode(t, {
@@ -774,16 +774,22 @@ async function startPaidCheckout() {
     email: "ana@example.com",
   });
 
-  const checkout = t.action(api.checkouts.actions.createCheckout, {
+  const submission = {
     eventSlug: event.slug,
     attendeeName: "Ana Ngata",
     attendeeEmail: "ana@example.com",
     answers: {},
     submissionKey: nextSubmissionKey(),
     ...verification,
-  });
+  };
 
-  return { t, checkout };
+  return { t, submission };
+}
+
+async function startPaidCheckout() {
+  const { t, submission } = await paidCheckoutSubmission();
+
+  return { t, checkout: t.action(api.checkouts.actions.createCheckout, submission) };
 }
 
 async function attachedSessions(t: TestConvexApp) {
@@ -870,4 +876,20 @@ test("an invalid local Stripe emulator URL is a defect, not a checkout message",
 
   await expect(checkout).rejects.toThrow("STRIPE_API_BASE_URL");
   await expect(checkout).rejects.not.toMatchObject({ name: "ConvexError" });
+});
+
+test("a refused Checkout comes back from prepare as a value and keeps its public message", async () => {
+  vi.useRealTimers();
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  const { t, submission } = await paidCheckoutSubmission("closed");
+  const refusal = "Registration is closed for this event";
+
+  await expect(
+    t.mutation(internal.checkouts.lifecycle.prepare, { ...submission, allowlistRevision: null }),
+  ).resolves.toEqual({ kind: "checkout-refused", reason: "RegistrationClosed", message: refusal });
+  await expect(t.action(api.checkouts.actions.createCheckout, submission)).rejects.toMatchObject({
+    name: "ConvexError",
+    data: refusal,
+  });
+  expect(await attachedSessions(t)).toEqual([]);
 });

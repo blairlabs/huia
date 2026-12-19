@@ -187,7 +187,7 @@ test("a dispute cannot recreate a Registration deleted by an Admin", async () =>
   expect(await t.run(async (ctx) => await ctx.db.query("tickets").take(10))).toEqual([]);
   expect(
     await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_dispute" }),
-  ).toEqual({ alreadyCompleted: true });
+  ).toEqual({ kind: "already-completed" });
 });
 
 test("an unmatched dispute is recorded without changing any Ticket", async () => {

@@ -58,11 +58,20 @@ async function setupCheckout() {
   return { t, event, prepared };
 }
 
-test("completion reports missing records so the webhook can request a retry", async () => {
-  const t = convexTest(schema, modules);
+test("completion reports a missing Checkout and a missing Event separately so the webhook can request a retry", async () => {
+  const { t, event } = await setupCheckout();
+
   expect(
     await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_missing" }),
-  ).toBeNull();
+  ).toEqual({ kind: "checkout-missing" });
+
+  await t.run(async (ctx) => await ctx.db.delete("events", event._id));
+
+  expect(
+    await t.mutation(internal.checkouts.lifecycle.complete, {
+      stripeSessionId: "cs_test_reconcile",
+    }),
+  ).toEqual({ kind: "event-missing" });
 });
 
 test("page and webhook completion attempts create one Registration and store the PaymentIntent", async () => {
@@ -91,7 +100,7 @@ test("overflow completion also stores the PaymentIntent", async () => {
       stripeSessionId: "cs_test_reconcile",
       stripePaymentIntentId: "pi_overflow",
     }),
-  ).toEqual({ refunded: true });
+  ).toEqual({ kind: "refunded" });
   expect(
     (await t.run(async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId)))
       ?.stripePaymentIntentId,

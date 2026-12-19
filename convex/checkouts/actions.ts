@@ -24,6 +24,7 @@ import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 
+import { casesHandled } from "@/shared/defects";
 import { REFUND_POLICY_CUSTOM_TEXT_PREFIX } from "@/shared/limits";
 
 /**
@@ -128,11 +129,7 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
     if (existing.status === "complete") {
       const completed = yield* Effect.promise(() => completePaidSession(ctx, existing));
 
-      if (completed && "refunded" in completed) {
-        return { kind: "redirect" as const, url: `${eventUrl}/success?cs=${existing.id}` };
-      }
-
-      if (completed?.accessToken) {
+      if (completed?.kind === "registered") {
         return { kind: "registered" as const, accessToken: completed.accessToken };
       }
 
@@ -207,6 +204,8 @@ export const createCheckout = verifiedSubmissionAction({
       async (allowlistRevision) =>
         await ctx.runMutation(internal.checkouts.lifecycle.prepare, { ...args, allowlistRevision }),
     );
+
+    if (prep.kind === "checkout-refused") throw new ConvexError(prep.message);
 
     if (prep.kind !== "paid") return prep;
 
@@ -666,17 +665,26 @@ const reconcileStripeSession = Effect.fn("reconcileStripeSession")(function* (
   if (isPaidSession(session)) {
     const completed = yield* Effect.promise(() => completePaidSession(ctx, session));
 
-    if (!completed || completed.alreadyCompleted) return "unavailable";
+    if (!completed) return "unavailable";
 
-    if (completed.refunded) {
-      const status = yield* Effect.promise(() =>
-        ctx.runQuery(api.checkouts.lifecycle.statusBySession, { stripeSessionId }),
-      );
+    switch (completed.kind) {
+      case "registered":
+        return "completed";
+      case "refunded": {
+        const status = yield* Effect.promise(() =>
+          ctx.runQuery(api.checkouts.lifecycle.statusBySession, { stripeSessionId }),
+        );
 
-      return status.status === "refund-failed" ? "refund-failed" : "refunded";
+        return status.status === "refund-failed" ? "refund-failed" : "refunded";
+      }
+
+      case "already-completed":
+      case "checkout-missing":
+      case "event-missing":
+        return "unavailable";
+      default:
+        return casesHandled(completed);
     }
-
-    return "completed";
   }
 
   if (session.status === "expired") return "failed";

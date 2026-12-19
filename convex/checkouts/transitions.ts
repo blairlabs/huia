@@ -16,7 +16,7 @@ import {
   type CheckoutEvent,
   type CheckoutTransition,
 } from "@/convex/checkouts/state";
-import { casesHandled } from "@/shared/defects";
+import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 
 /** Schedule the lapsed-hold release job for a pending Checkout at the given epoch timestamp in milliseconds. */
 export async function scheduleHoldRelease(
@@ -76,7 +76,9 @@ async function runEffect(
 
       return;
     case "consumeDiscountUse":
-      await reserveDiscountUseById(ctx, effect.discountCodeId);
+      if ((await reserveDiscountUseById(ctx, effect.discountCodeId)).kind === "exhausted") {
+        shouldNeverHappen("Checkout completion consumed an exhausted Discount Code");
+      }
 
       return;
     case "scheduleHoldRelease":

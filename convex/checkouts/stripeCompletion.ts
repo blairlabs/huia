@@ -3,6 +3,8 @@ import { Data, Result } from "effect";
 import { internal } from "@/convex/_generated/api";
 import type { ActionCtx } from "@/convex/_generated/server";
 import { stripeObjectId } from "@/convex/checkouts/stripe";
+import type { CompletionOutcome } from "@/convex/checkouts/lifecycle";
+import { casesHandled } from "@/shared/defects";
 
 /** Failure returned when a paid Stripe Checkout session belongs to this deployment but its Checkout or Event is missing, so Stripe should redeliver the webhook. */
 export class StripePaymentNotAppliedError extends Data.TaggedError("StripePaymentNotAppliedError")<{
@@ -27,13 +29,30 @@ export function isPaidSession(session: Stripe.Checkout.Session): boolean {
  * Runs the internal `complete` mutation for a paid Stripe Checkout session, or returns `null`
  * without mutating if the session is not yet paid.
  */
-export async function completePaidSession(ctx: ActionCtx, session: Stripe.Checkout.Session) {
+export async function completePaidSession(
+  ctx: ActionCtx,
+  session: Stripe.Checkout.Session,
+): Promise<CompletionOutcome | null> {
   if (!isPaidSession(session)) return null;
 
   return await ctx.runMutation(internal.checkouts.lifecycle.complete, {
     stripeSessionId: session.id,
     stripePaymentIntentId: stripeObjectId(session.payment_intent),
   });
+}
+
+function isAppliedCompletion(completed: CompletionOutcome): boolean {
+  switch (completed.kind) {
+    case "registered":
+    case "refunded":
+    case "already-completed":
+      return true;
+    case "checkout-missing":
+    case "event-missing":
+      return false;
+    default:
+      return casesHandled(completed);
+  }
 }
 
 /**
@@ -48,7 +67,7 @@ export async function completeWebhookPayment(
 ): Promise<Result.Result<void, StripePaymentNotAppliedError>> {
   const completed = await completePaidSession(ctx, session);
 
-  if (completed) return Result.succeed(undefined);
+  if (completed && isAppliedCompletion(completed)) return Result.succeed(undefined);
 
   const owned = await ctx.runQuery(internal.checkouts.lifecycle.ownsStripeSession, {
     stripeSessionId: session.id,

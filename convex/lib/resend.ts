@@ -1,4 +1,5 @@
-import { Resend, type EmailId, type EmailStatus } from "@convex-dev/resend";
+import { Resend } from "@convex-dev/resend";
+import type { EmailId, EmailStatus } from "@convex-dev/resend";
 import { Data, Result } from "effect";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
@@ -6,7 +7,8 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env } from "@/convex/_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { EmailAttachment } from "@/convex/lib/emailAttachment";
-import { emailIdempotencyKey, type EmailSendSeed } from "@/convex/lib/emailSendSeed";
+import { emailIdempotencyKey } from "@/convex/lib/emailSendSeed";
+import type { EmailSendSeed } from "@/convex/lib/emailSendSeed";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import type { EmailHandoff } from "@/shared/confirmation-email";
 import { casesHandled } from "@/shared/defects";

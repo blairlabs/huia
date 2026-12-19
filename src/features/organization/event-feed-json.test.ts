@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { asId } from "@/lib/ids";
-import { eventFeedJson, type EventFeedJsonInput } from "@/features/organization/event-feed-json";
+import { eventFeedJson } from "@/features/organization/event-feed-json";
+import type { EventFeedJsonInput } from "@/features/organization/event-feed-json";
 import { eventFeedJsonSchema } from "@/shared/event-feed-json";
 
 type FeedEvent = EventFeedJsonInput["events"][number];

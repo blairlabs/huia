@@ -3,7 +3,8 @@ import { InlineFieldError } from "@/components/forms/field-errors";
 import { Stack } from "@/components/layout";
 import { SettingsRow } from "@/components/settings/settings-layout";
 import { Switch } from "@/components/ui/switch";
-import { UnitInput, type UnitInputUnit } from "@/features/badges/unit-input";
+import { UnitInput } from "@/features/badges/unit-input";
+import type { UnitInputUnit } from "@/features/badges/unit-input";
 import type {
   BadgeConfigFieldPath,
   BadgesFormApi,

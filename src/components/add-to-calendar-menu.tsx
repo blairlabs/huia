@@ -12,9 +12,8 @@ import {
   eventCalendarDetails,
   ICS_CONTENT_TYPE,
   icsFilename,
-  type CalendarEvent,
-  type EventCalendarDetails,
 } from "@/shared/event-ics";
+import type { CalendarEvent, EventCalendarDetails } from "@/shared/event-ics";
 
 const ROW_LABEL_INSET_REM = 1 + 0.75;
 

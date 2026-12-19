@@ -10,8 +10,8 @@ import {
   checkInTicket,
   ticketCheckInRefusalMessage,
   undoTicketCheckIn,
-  type TicketCheckInResult,
 } from "@/convex/lib/checkIn";
+import type { TicketCheckInResult } from "@/convex/lib/checkIn";
 import {
   confirmationResendFailureMessage,
   sendConfirmationResend,

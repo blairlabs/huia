@@ -1,4 +1,5 @@
-import { ConvexError, v, type Infer } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ActionCtx } from "@/convex/_generated/server";
@@ -45,9 +46,9 @@ async function storeAndCommitImage(
 
   try {
     await commit(storageId);
-  } catch (error) {
+  } catch (cause) {
     await deleteUncommittedImage(ctx, storageId);
-    throw error;
+    throw cause;
   }
 }
 
@@ -57,10 +58,10 @@ async function deleteUncommittedImage(
 ): Promise<void> {
   try {
     await ctx.storage.delete(storageId);
-  } catch (cleanupError) {
+  } catch (cause) {
     console.error("Could not delete an uncommitted MCP image; the stale upload sweep removes it", {
       storageId,
-      error: cleanupError,
+      error: cause,
     });
   }
 }

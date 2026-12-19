@@ -1,4 +1,5 @@
-import { useState, type ComponentProps, type MouseEvent } from "react";
+import { useState } from "react";
+import type { ComponentProps, MouseEvent } from "react";
 import { Link, createLink } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
 import {

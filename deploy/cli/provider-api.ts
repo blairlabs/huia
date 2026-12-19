@@ -1,7 +1,8 @@
 /// <reference types="node" />
 import { Result } from "effect";
 import type { z } from "zod";
-import { ServiceApiError, type HttpRequestError } from "./errors.ts";
+import { ServiceApiError } from "./errors.ts";
+import type { HttpRequestError } from "./errors.ts";
 import { fetchJson, isHeaderSafeCredential } from "./http.ts";
 
 /** Request to a third-party JSON API authenticated with a bearer key. */

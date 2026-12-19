@@ -9,8 +9,8 @@ import {
   ticketCheckInRefusalMessage,
   transitionTicketCheckIn,
   undoTicketCheckIn,
-  type TicketCheckInError,
 } from "@/convex/lib/checkIn";
+import type { TicketCheckInError } from "@/convex/lib/checkIn";
 import { Match, Result } from "effect";
 import schema from "@/convex/schema";
 import {

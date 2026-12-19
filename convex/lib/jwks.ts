@@ -1,4 +1,5 @@
-import { SECOND, RateLimiter, type RateLimitReturns } from "@convex-dev/rate-limiter";
+import { SECOND, RateLimiter } from "@convex-dev/rate-limiter";
+import type { RateLimitReturns } from "@convex-dev/rate-limiter";
 import { components } from "@/convex/_generated/api";
 import type { ActionCtx } from "@/convex/_generated/server";
 
@@ -20,10 +21,10 @@ const jwksRequests = new RateLimiter(components.rateLimiter, {
 export async function limitJwksRequest(ctx: ActionCtx): Promise<RateLimitReturns> {
   try {
     return await jwksRequests.limit(ctx, "deploymentJwks");
-  } catch (error) {
+  } catch (cause) {
     console.error(
       "The shared JWKS rate limit could not be applied, so the key set was served",
-      error,
+      cause,
     );
 
     return { ok: true };

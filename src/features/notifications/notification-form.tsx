@@ -8,8 +8,8 @@ import {
   notificationEventTypeSchema,
   NOTIFICATION_EVENT_ORDER,
   notificationEventDefinition,
-  type NotificationEventType,
 } from "@/shared/notification-events";
+import type { NotificationEventType } from "@/shared/notification-events";
 import {
   addNotificationConnectionIssue,
   notificationChannelSchema,
@@ -358,8 +358,8 @@ export function NotificationForm({ notification }: { notification?: Notification
 
         form.reset(value);
         await navigate({ to: "/dashboard/settings/notifications", ignoreBlocker: true });
-      } catch (err) {
-        toastError(err, "Could not save the notification");
+      } catch (cause) {
+        toastError(cause, "Could not save the notification");
       }
     },
   });

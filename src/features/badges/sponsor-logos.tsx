@@ -1,7 +1,8 @@
 import { useMutation } from "convex/react";
 import { Result } from "effect";
 import { toast, toastError } from "@/lib/toast";
-import { closestCenter, type DragEndEvent } from "@dnd-kit/core";
+import { closestCenter } from "@dnd-kit/core";
+import type { DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, horizontalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ImagePlusIcon, XIcon } from "lucide-react";
@@ -158,16 +159,16 @@ export function SponsorLogos({
       toast.success(
         results.length === 1 ? "Sponsor logo added" : `${sponsorLogoCount(results.length)} added`,
       );
-    } catch (err) {
-      toastError(err, fallback);
+    } catch (cause) {
+      toastError(cause, fallback);
     }
   }
 
   async function handleRemove(storageId: Id<"_storage">) {
     try {
       await removeSponsorLogo({ eventId, storageId });
-    } catch (err) {
-      toastError(err, "Could not remove sponsor logo");
+    } catch (cause) {
+      toastError(cause, "Could not remove sponsor logo");
     }
   }
 
@@ -181,8 +182,8 @@ export function SponsorLogos({
         eventId,
         storageIds: reordered.map((item) => item.storageId),
       });
-    } catch (err) {
-      toastError(err, "Could not reorder sponsor logos");
+    } catch (cause) {
+      toastError(cause, "Could not reorder sponsor logos");
     }
   }
 

@@ -8,9 +8,9 @@ import {
   defineMcpTool,
   mcpToolError,
   mcpToolSuccess,
-  type AnyMcpToolDefinition,
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
+import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import {
   importRegistrationsResultOutputSchema,
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
@@ -21,12 +21,8 @@ import {
 } from "@/features/mcp/mcp-write-tool-helpers";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
-import {
-  phoneAnswerInputSchema,
-  selectAnswerSchema,
-  type ParticipantAnswerInput,
-  type ParticipantFieldKeyRef,
-} from "@/shared/participant-answers";
+import { phoneAnswerInputSchema, selectAnswerSchema } from "@/shared/participant-answers";
+import type { ParticipantAnswerInput, ParticipantFieldKeyRef } from "@/shared/participant-answers";
 import {
   createParticipantFieldArgs,
   participantFieldOptionInputSchema,

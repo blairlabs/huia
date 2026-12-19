@@ -3,9 +3,8 @@ import {
   initialPlaceSearchState,
   placesOf,
   transitionPlaceSearch,
-  type PlaceSearchEvent,
-  type PlaceSearchState,
 } from "@/features/events/place-search-state";
+import type { PlaceSearchEvent, PlaceSearchState } from "@/features/events/place-search-state";
 
 type Place = { label: string };
 

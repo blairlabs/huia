@@ -2,7 +2,8 @@ import { casesHandled } from "@/shared/defects";
 import type { EmailEvent } from "@convex-dev/resend";
 import { v } from "convex/values";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { internalQuery, type MutationCtx, type QueryCtx } from "@/convex/_generated/server";
+import { internalQuery } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { EmailHandle } from "@/convex/lib/resend";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
 

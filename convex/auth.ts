@@ -1,6 +1,7 @@
 import { cimd } from "@better-auth/cimd";
 import { mcp } from "@better-auth/mcp";
-import { createClient, type GenericCtx } from "@convex-dev/better-auth";
+import { createClient } from "@convex-dev/better-auth";
+import type { GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
 import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -23,7 +24,8 @@ import {
   actionClientMetadataTransport,
   createClientMetadataFetch,
 } from "@/convex/lib/oauthClientMetadata";
-import { findOidcProvider, oidcDiscoveryUrl, type OidcProvider } from "@/convex/lib/oidc";
+import { findOidcProvider, oidcDiscoveryUrl } from "@/convex/lib/oidc";
+import type { OidcProvider } from "@/convex/lib/oidc";
 import {
   CLIENT_IPV6_SUBNET,
   clientIpHeaderName,

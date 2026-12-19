@@ -1,4 +1,5 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef } from "react";
+import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 
 const bayer8 = [

@@ -1,4 +1,5 @@
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
 import { Result } from "effect";
 import { afterEach, expect, test } from "vite-plus/test";
 import { z } from "zod";

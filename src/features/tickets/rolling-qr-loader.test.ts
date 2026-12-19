@@ -1,9 +1,7 @@
 import { Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  loadRollingQrTransition,
-  type RollingQrLoadError,
-} from "@/features/tickets/rolling-qr-loader";
+import { loadRollingQrTransition } from "@/features/tickets/rolling-qr-loader";
+import type { RollingQrLoadError } from "@/features/tickets/rolling-qr-loader";
 import { QR_REFRESH_BUFFER_MS } from "@/features/tickets/rolling-qr";
 import { shouldNeverHappen } from "@/shared/defects";
 

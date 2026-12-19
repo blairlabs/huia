@@ -9,8 +9,8 @@ import {
   imageStorageRejectionMessage,
   validateImageStorage,
   validateImageStorageSignature,
-  type ImageStorageError,
 } from "@/convex/lib/images";
+import type { ImageStorageError } from "@/convex/lib/images";
 import { Match, Result } from "effect";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
 import {

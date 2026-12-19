@@ -10,14 +10,16 @@ import { Match } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { McpIdTable } from "@/convex/mcp";
-import {
-  isMcpConvexFailure,
-  type McpCallerContext,
-  type McpConvexCaller,
-  type McpConvexFailure,
+import { isMcpConvexFailure } from "@/features/mcp/mcp-convex-client";
+import type {
+  McpCallerContext,
+  McpConvexCaller,
+  McpConvexFailure,
 } from "@/features/mcp/mcp-convex-client";
-import { mcpScopeGrants, type McpScope } from "@/shared/mcp";
-import { hasPermission, type Permission } from "@/shared/permissions";
+import { mcpScopeGrants } from "@/shared/mcp";
+import type { McpScope } from "@/shared/mcp";
+import { hasPermission } from "@/shared/permissions";
+import type { Permission } from "@/shared/permissions";
 import { base64url } from "@/shared/random-token";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 

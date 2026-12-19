@@ -68,13 +68,11 @@ function lookupWithAbort(
 
   try {
     lookupPromise = lookup(hostname, { all: true, order: "verbatim" });
-  } catch (error) {
+  } catch (cause) {
     outstandingDNSLookups -= 1;
 
     return Promise.reject(
-      error instanceof Error
-        ? error
-        : new TypeError("metadata DNS lookup failed", { cause: error }),
+      cause instanceof Error ? cause : new TypeError("metadata DNS lookup failed", { cause }),
     );
   }
 
@@ -215,12 +213,12 @@ export const fetchProtectedHttpsResource: ClientMetadataResourceFetch = async (i
               statusText: response.statusMessage,
             }),
           );
-        } catch (error) {
+        } catch (cause) {
           response.destroy();
           reject(
-            error instanceof Error
-              ? error
-              : new TypeError("metadata response construction failed", { cause: error }),
+            cause instanceof Error
+              ? cause
+              : new TypeError("metadata response construction failed", { cause }),
           );
         }
       },

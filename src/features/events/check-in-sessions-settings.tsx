@@ -1,4 +1,5 @@
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useState } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { z } from "zod";
 import { BadgeCheckIcon, PlusIcon } from "lucide-react";
@@ -30,8 +31,8 @@ import {
   isMultiSessionEvent,
   liveCheckInSessions,
   nextDefaultCheckInSessionName,
-  type CheckInSession,
 } from "@/shared/check-in-sessions";
+import type { CheckInSession } from "@/shared/check-in-sessions";
 import { MAX_CHECK_IN_SESSIONS } from "@/shared/limits";
 import { parseValidated } from "@/lib/schema-validator";
 
@@ -238,8 +239,8 @@ function DeleteCheckInSessionButton({
         expectedCheckedInCount: 0,
       });
       toast.success(`Deleted ${session.name}`);
-    } catch (err) {
-      toastError(err, "Could not delete check-in session");
+    } catch (cause) {
+      toastError(cause, "Could not delete check-in session");
     } finally {
       setDeleting(false);
     }
@@ -286,9 +287,9 @@ function DeleteCheckInSessionButton({
               expectedCheckedInCount,
             });
             toast.success(`Deleted ${session.name}`);
-          } catch (err) {
+          } catch (cause) {
             setConfirmCount(null);
-            throw err;
+            throw cause;
           }
         }}
       />

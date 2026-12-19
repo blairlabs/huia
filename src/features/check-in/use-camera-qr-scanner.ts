@@ -8,19 +8,15 @@ import {
   scannerSupported,
   initialScannerState,
 } from "@/features/check-in/scanner-state";
-import {
-  QrDecoderError,
-  applyWorkerResponse,
-  type PendingQrScan,
-  type QrDecoderName,
-  type QrDetectOutcome,
-  type QrWorkerResponse,
+import { QrDecoderError, applyWorkerResponse } from "@/features/check-in/qr-decoder-protocol";
+import type {
+  PendingQrScan,
+  QrDecoderName,
+  QrDetectOutcome,
+  QrWorkerResponse,
 } from "@/features/check-in/qr-decoder-protocol";
-import {
-  createCascadeQrDetector,
-  type DecoderFailureHandler,
-  type QrDetector,
-} from "@/features/check-in/qr-decoder-cascade";
+import { createCascadeQrDetector } from "@/features/check-in/qr-decoder-cascade";
+import type { DecoderFailureHandler, QrDetector } from "@/features/check-in/qr-decoder-cascade";
 import {
   ZXING_READER_OPTIONS,
   createDecodeFailureTracker,
@@ -602,12 +598,12 @@ export function useCameraQrScanner({
 
         dispatch({ type: "stream-started" });
         scheduleNextFrame();
-      } catch (err) {
+      } catch (cause) {
         stopStream();
 
         if (cancelled) return;
 
-        const name = err instanceof DOMException ? err.name : "";
+        const name = cause instanceof DOMException ? cause.name : "";
         dispatch({ type: "camera-failed", failure: cameraFailureForName(name) });
       }
     }

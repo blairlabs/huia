@@ -13,8 +13,8 @@ import {
   SparklesIcon,
   UserIcon,
   UsersIcon,
-  type LucideIcon,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { NavItem } from "@/components/shell/nav-types";
 import { aiAssistantsAllowed } from "@/shared/mcp";
 import type { Permission } from "@/shared/permissions";

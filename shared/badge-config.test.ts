@@ -1,11 +1,7 @@
 import { Result } from "effect";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-  BadgeConfigColorError,
-  normalizeBadgeConfig,
-  type BadgeConfig,
-  type BadgeLine,
-} from "@/shared/badge-config";
+import { BadgeConfigColorError, normalizeBadgeConfig } from "@/shared/badge-config";
+import type { BadgeConfig, BadgeLine } from "@/shared/badge-config";
 import { InvalidHexColorError } from "@/shared/color";
 
 function line(id: string, overrides: Partial<BadgeLine> = {}): BadgeLine {

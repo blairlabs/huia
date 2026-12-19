@@ -9,8 +9,10 @@ import {
   notificationFailureText,
   notificationRetryDelayMs,
   postNotificationJson,
-  type NotificationDeliveryError,
-  type NotificationPayload,
+} from "@/convex/notifications/notificationHttp";
+import type {
+  NotificationDeliveryError,
+  NotificationPayload,
 } from "@/convex/notifications/notificationHttp";
 import { PUSHOVER_ENDPOINT } from "@/shared/notification-pushover";
 

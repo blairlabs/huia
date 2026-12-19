@@ -1,4 +1,5 @@
-import { v, ConvexError, type Infer } from "convex/values";
+import { v, ConvexError } from "convex/values";
+import type { Infer } from "convex/values";
 import { Data, Result } from "effect";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -34,12 +35,13 @@ import { checkoutHoldsSeat, isCheckoutAttemptKey } from "@/shared/checkout-attem
 import {
   findConflictingRegistration,
   confirmRegistration,
-  type FieldValues,
   registrationRejection,
   validateAndBuildFieldValues,
 } from "@/convex/lib/registrations";
+import type { FieldValues } from "@/convex/lib/registrations";
 import { personSchema } from "@/shared/person";
-import { isSelectAnswer, type ParticipantAnswerInput } from "@/shared/participant-answers";
+import { isSelectAnswer } from "@/shared/participant-answers";
+import type { ParticipantAnswerInput } from "@/shared/participant-answers";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { personSearchText } from "@/convex/lib/tablePages";
 import {

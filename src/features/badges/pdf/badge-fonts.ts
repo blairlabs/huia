@@ -3,8 +3,8 @@ import {
   BADGE_FALLBACK_FONTS,
   BADGE_FONTS,
   badgeLatinExtendedFontFamily,
-  type BadgeFontSources,
 } from "@/features/badges/badge-font-assets";
+import type { BadgeFontSources } from "@/features/badges/badge-font-assets";
 
 let registered = false;
 

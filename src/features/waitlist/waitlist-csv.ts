@@ -7,8 +7,8 @@ import {
   formatCsvDateTime,
   normalizeCsvHeader,
   parseCsvFile,
-  type CsvParseError,
 } from "@/lib/csv";
+import type { CsvParseError } from "@/lib/csv";
 
 /** Waitlist Entry fields needed for CSV export: name, email, join time, notification time and notification error. */
 export type WaitlistCsvEntry = Pick<

@@ -13,8 +13,8 @@ import {
   isMultiSessionEvent,
   isTicketCheckedInForSession,
   ticketCheckInForSession,
-  type CheckInSession,
 } from "@/shared/check-in-sessions";
+import type { CheckInSession } from "@/shared/check-in-sessions";
 import { casesHandled } from "@/shared/defects";
 
 /** Stored map of a Ticket's Check-ins keyed by Check-in session ID. */

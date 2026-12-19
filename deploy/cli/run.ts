@@ -10,8 +10,8 @@ import {
   CommandSpawnError,
   systemErrorCode,
   systemFailureReason,
-  type CommandError,
 } from "./errors.ts";
+import type { CommandError } from "./errors.ts";
 import { closePrompts } from "./prompt.ts";
 
 /** Subprocess options for working directory, extra environment variables, stdin input, and stdout capture. */

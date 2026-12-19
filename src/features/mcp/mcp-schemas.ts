@@ -8,8 +8,8 @@ import { organizationLinkPlatformSchema } from "@/shared/organizations";
 import {
   participantAnswersByFieldKey,
   participantAnswersByKeyOutputSchema,
-  type ParticipantFieldKeyRef,
 } from "@/shared/participant-answers";
+import type { ParticipantFieldKeyRef } from "@/shared/participant-answers";
 import { participantFieldTypeSchema } from "@/shared/participant-fields";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
 import { PAYMENT_STATES } from "@/shared/payments";

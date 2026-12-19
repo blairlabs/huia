@@ -1,6 +1,7 @@
 import { appendAuditEntry, auditActor } from "@/convex/lib/auditLog";
 import { Result } from "effect";
-import { ConvexError, v, type Infer } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalQuery } from "@/convex/_generated/server";
@@ -16,8 +17,8 @@ import {
   updateNotificationArgs,
   validateNotificationConnection,
   verifyNotificationEmailArgs,
-  type NotificationConnectionInput,
 } from "@/shared/notification-settings";
+import type { NotificationConnectionInput } from "@/shared/notification-settings";
 import { validationError } from "@/convex/lib/zodMutations";
 import { MAX_NOTIFICATIONS_PER_ORG } from "@/convex/notifications/notificationLimits";
 import { notificationsForOrg } from "@/convex/notifications/notificationDelivery";

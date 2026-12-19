@@ -1,12 +1,8 @@
 /// <reference types="node" />
 import { Result } from "effect";
 import { z } from "zod";
-import {
-  ReleaseError,
-  type CommandError,
-  type CommandOutputError,
-  type FileAccessError,
-} from "./errors.ts";
+import { ReleaseError } from "./errors.ts";
+import type { CommandError, CommandOutputError, FileAccessError } from "./errors.ts";
 import { readTextFile, writeTextFile } from "./files.ts";
 import { IMAGE, RELEASE_FILE } from "./paths.ts";
 import { parseCommandOutput, runChecked } from "./run.ts";

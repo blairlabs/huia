@@ -13,8 +13,8 @@ import {
   insertRegistration,
   joinWaitlistVerified,
   registerVerified,
-  type TestConvexApp,
 } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

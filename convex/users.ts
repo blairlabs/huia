@@ -17,7 +17,8 @@ import {
   validateImageStorageMetadata,
   validateImageStorageSignature,
 } from "@/convex/lib/images";
-import { isStorageInUse, type StorageReferenceExclusion } from "@/convex/lib/storageReferences";
+import { isStorageInUse } from "@/convex/lib/storageReferences";
+import type { StorageReferenceExclusion } from "@/convex/lib/storageReferences";
 import { applyIdentity } from "@/convex/lib/users";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { updateProfileArgs } from "@/shared/users";

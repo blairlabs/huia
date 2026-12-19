@@ -1,5 +1,6 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
+import { applied, ignored, rejected } from "@/shared/state-machine";
+import type { TransitionResult } from "@/shared/state-machine";
 import { casesHandled } from "@/shared/defects";
 
 /** Code lifetime in milliseconds from issuance, not from delivery of the verification email. */

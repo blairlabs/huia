@@ -1,4 +1,5 @@
-import { useRef, type PointerEvent, type ReactNode } from "react";
+import { useRef } from "react";
+import type { PointerEvent, ReactNode } from "react";
 import { cssVars } from "@/lib/css-vars";
 import { tiltFromPointer } from "@/lib/tilt";
 import { cn } from "@/lib/utils";

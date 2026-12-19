@@ -1,14 +1,12 @@
 /// <reference types="node" />
 import path from "node:path";
 import { Result } from "effect";
-import { readDotenv, updateDotenv, type EnvChanges } from "./dotenv.ts";
-import {
-  SettingInvalidError,
-  SettingMissingError,
-  type DotenvValueError,
-  type FileAccessError,
-} from "./errors.ts";
-import { SETTINGS_FILE, serviceDir, type Service } from "./paths.ts";
+import { readDotenv, updateDotenv } from "./dotenv.ts";
+import type { EnvChanges } from "./dotenv.ts";
+import { SettingInvalidError, SettingMissingError } from "./errors.ts";
+import type { DotenvValueError, FileAccessError } from "./errors.ts";
+import { SETTINGS_FILE, serviceDir } from "./paths.ts";
+import type { Service } from "./paths.ts";
 
 /** Ingress proxy mode governing whether public traffic terminates at Caddy or a Cloudflare Tunnel. */
 export type SiteMode = "caddy" | "cloudflared";

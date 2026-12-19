@@ -5,7 +5,8 @@ import { ROOT } from "../../lib/convex.ts";
 import { readSavedPorts } from "../../lib/ports.ts";
 import { loopbackUrl } from "../../lib/urls.ts";
 import { STRIPE_EMULATOR_SERVICE, STRIPE_EMULATOR_STATE_FILE } from "./config.ts";
-import { header, json, type Route } from "./http.ts";
+import { header, json } from "./http.ts";
+import type { Route } from "./http.ts";
 
 const RESET_PATH = "/__emulator/reset";
 

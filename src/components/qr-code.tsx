@@ -3,7 +3,8 @@
 import * as React from "react";
 import { Result } from "effect";
 import { reportUnexpectedError } from "@/lib/error-tracking";
-import { encodeQrCode, type QrErrorCorrectionLevel } from "@/lib/qr-encoding";
+import { encodeQrCode } from "@/lib/qr-encoding";
+import type { QrErrorCorrectionLevel } from "@/lib/qr-encoding";
 import { cn } from "@/lib/utils";
 
 interface QRCodeProps extends React.SVGProps<SVGSVGElement> {

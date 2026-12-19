@@ -79,8 +79,8 @@ export function FormDialog<TFormData>({
         }
 
         onOpenChange(false);
-      } catch (err) {
-        toastError(err, errorLabel);
+      } catch (cause) {
+        toastError(cause, errorLabel);
       }
     },
   });

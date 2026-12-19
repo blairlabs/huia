@@ -1,4 +1,5 @@
-import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { useRef, useState } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
@@ -24,17 +25,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DeleteParticipantFieldDialog } from "@/features/events/delete-participant-field-dialog";
 import { toastError } from "@/lib/toast";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
-import {
-  activeParticipantFieldOptions,
-  type ParticipantFieldOption,
-  type ParticipantFieldType,
-} from "@/shared/participant-fields";
+import { activeParticipantFieldOptions } from "@/shared/participant-fields";
+import type { ParticipantFieldOption, ParticipantFieldType } from "@/shared/participant-fields";
 import {
   emptyParticipantFieldForm,
   participantFieldFormSchema,
-  type ParticipantFieldFormValues,
   participantFieldFormValues,
-  type ParticipantFieldOptionDraft,
+} from "@/features/events/participant-field-form";
+import type {
+  ParticipantFieldFormValues,
+  ParticipantFieldOptionDraft,
 } from "@/features/events/participant-field-form";
 import { EmptyState } from "@/components/empty-state";
 import { ParticipantFieldOptionsField } from "@/features/events/participant-field-options";
@@ -416,8 +416,8 @@ function RestoreFieldButton({ fieldId }: { fieldId: Id<"participantFields"> }) {
 
     try {
       await restore({ fieldId });
-    } catch (err) {
-      toastError(err, "Could not restore field");
+    } catch (cause) {
+      toastError(cause, "Could not restore field");
     } finally {
       setPending(false);
     }

@@ -1,4 +1,5 @@
-import { v, type Validator } from "convex/values";
+import { v } from "convex/values";
+import type { Validator } from "convex/values";
 
 /** Assignable Organisation Membership roles, excluding no access. */
 export const MEMBERSHIP_ROLES = ["admin", "helper"] as const;

@@ -3,9 +3,8 @@ import {
   DELIVERY_STATUSES,
   isTerminalDeliveryStatus,
   nextDeliveryStatus,
-  type DeliveryEvent,
-  type DeliveryStatus,
 } from "@/shared/delivery-status";
+import type { DeliveryEvent, DeliveryStatus } from "@/shared/delivery-status";
 
 const EVENTS: readonly DeliveryEvent[] = [
   "queued",

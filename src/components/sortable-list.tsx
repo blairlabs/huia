@@ -1,11 +1,7 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import {
-  DragOverlay,
-  closestCenter,
-  type Announcements,
-  type DragEndEvent,
-  type UniqueIdentifier,
-} from "@dnd-kit/core";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { DragOverlay, closestCenter } from "@dnd-kit/core";
+import type { Announcements, DragEndEvent, UniqueIdentifier } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { PencilIcon, Trash2Icon } from "lucide-react";
@@ -184,9 +180,9 @@ export function SortableList<T, Id extends UniqueIdentifier>({
       setDrop((current) =>
         current?.ids === ids ? { ids, settledItems: renderedItems.current } : current,
       );
-    } catch (err) {
+    } catch (cause) {
       setDrop((current) => (current?.ids === ids ? null : current));
-      toastError(err, errorLabel);
+      toastError(cause, errorLabel);
     }
   }
 

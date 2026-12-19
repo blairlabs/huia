@@ -2,9 +2,11 @@ import {
   checkoutAttemptKey,
   hasCheckoutAttempt,
   transitionCheckoutAttempts,
-  type CheckoutAttemptEffect,
-  type CheckoutAttemptEvent,
-  type CheckoutAttempts,
+} from "@/features/registration/checkout-attempt-machine";
+import type {
+  CheckoutAttemptEffect,
+  CheckoutAttemptEvent,
+  CheckoutAttempts,
 } from "@/features/registration/checkout-attempt-machine";
 import { casesHandled } from "@/shared/defects";
 

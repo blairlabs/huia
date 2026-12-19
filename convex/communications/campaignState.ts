@@ -1,5 +1,6 @@
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
+import { applied, ignored, rejected } from "@/shared/state-machine";
+import type { TransitionResult } from "@/shared/state-machine";
 import { casesHandled } from "@/shared/defects";
 
 /** Persisted status values of an email Campaign record. */

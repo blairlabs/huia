@@ -6,11 +6,8 @@ import { internalMutation } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import {
-  commitTransition,
-  type CommittedTransition,
-  type TransitionRejectedError,
-} from "@/convex/lib/commitTransition";
+import { commitTransition } from "@/convex/lib/commitTransition";
+import type { CommittedTransition, TransitionRejectedError } from "@/convex/lib/commitTransition";
 import {
   getEventWithMembership,
   requireEventEditable,
@@ -40,8 +37,10 @@ import {
   deriveParticipantFieldState,
   isActiveParticipantField,
   transitionParticipantField,
-  type ParticipantFieldEvent,
-  type ParticipantFieldState,
+} from "@/shared/participant-field-state";
+import type {
+  ParticipantFieldEvent,
+  ParticipantFieldState,
 } from "@/shared/participant-field-state";
 import { isReservedVariableKey } from "@/shared/template-variables";
 import { shouldNeverHappen } from "@/shared/defects";

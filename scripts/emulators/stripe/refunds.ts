@@ -1,16 +1,8 @@
 /// <reference types="node" />
-import {
-  header,
-  json,
-  nowSeconds,
-  randomId,
-  stripeError,
-  str,
-  type EmulatorRequest,
-  type Reply,
-  type Route,
-} from "./http.ts";
-import { save, state, withIdempotency, type StoredRefund } from "./store.ts";
+import { header, json, nowSeconds, randomId, stripeError, str } from "./http.ts";
+import type { EmulatorRequest, Reply, Route } from "./http.ts";
+import { save, state, withIdempotency } from "./store.ts";
+import type { StoredRefund } from "./store.ts";
 
 const invalid = (message: string, param?: string) =>
   stripeError("v1", 400, { message, param, code: param ? "parameter_invalid" : undefined });

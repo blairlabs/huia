@@ -7,9 +7,9 @@ import {
   defineMcpTool,
   mcpToolError,
   mcpToolSuccess,
-  type AnyMcpToolDefinition,
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
+import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import {
   emailsQueuedOutputSchema,
   importWaitlistResultOutputSchema,

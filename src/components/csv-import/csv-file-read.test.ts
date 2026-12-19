@@ -1,6 +1,7 @@
 import { Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { readCsvFile, type CsvImportError } from "@/components/csv-import/csv-file-read";
+import { readCsvFile } from "@/components/csv-import/csv-file-read";
+import type { CsvImportError } from "@/components/csv-import/csv-file-read";
 import { CsvMalformed } from "@/lib/csv";
 import { ParticipantImportLimitExceeded } from "@/features/participants/participant-import";
 

@@ -1,4 +1,5 @@
-import { type AnyFormApi, createFormHook } from "@tanstack/react-form";
+import { createFormHook } from "@tanstack/react-form";
+import type { AnyFormApi } from "@tanstack/react-form";
 
 import { fieldContext, formContext } from "@/components/forms/form-context";
 import {

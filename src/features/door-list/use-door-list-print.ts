@@ -87,8 +87,8 @@ export function useDoorListPrint(event: Doc<"events">) {
             downloadBlob(blobResult.success, doorListPdfFilename(event.name));
           else printPdfBlob(blobResult.success);
           outcome = { ok: true };
-        } catch (error) {
-          toastError(error, fallback);
+        } catch (cause) {
+          toastError(cause, fallback);
         }
       });
 

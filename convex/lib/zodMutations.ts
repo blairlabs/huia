@@ -2,7 +2,8 @@ import { zCustomMutation } from "convex-helpers/server/zod4";
 import { NoOp } from "convex-helpers/server/customFunctions";
 import { ConvexError } from "convex/values";
 import type { z } from "zod";
-import { convexValidationErrorData, type ConvexValidationIssue } from "@/shared/convex-error";
+import { convexValidationErrorData } from "@/shared/convex-error";
+import type { ConvexValidationIssue } from "@/shared/convex-error";
 import { internalMutation } from "@/convex/_generated/server";
 
 /** Wrapper around Convex `internalMutation` that validates arguments with Zod schemas. */

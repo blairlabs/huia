@@ -1,28 +1,24 @@
 import { NOTIFICATION_LABEL_MAX_CHARS } from "@/shared/limits";
 /// <reference types="vite/client" />
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
-import { convexTest, type TestConvex } from "convex-test";
+import { convexTest } from "convex-test";
+import type { TestConvex } from "convex-test";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import {
-  buildDiscordNotification,
-  parseDiscordWebhookUrl,
-  type DiscordWebhookPayload,
-} from "@/shared/notification-discord";
+import { buildDiscordNotification, parseDiscordWebhookUrl } from "@/shared/notification-discord";
+import type { DiscordWebhookPayload } from "@/shared/notification-discord";
 import { reserveDiscountUse } from "@/convex/discountCodes";
 import {
   NOTIFICATION_EVENT_DEFINITIONS,
   NOTIFICATION_EVENT_GROUPS,
   NOTIFICATION_EVENT_KEYS,
   recommendedNotificationEvents,
-  type NotificationEventType,
 } from "@/shared/notification-events";
-import {
-  buildNotificationMessage,
-  type NotificationEventSummary,
-} from "@/convex/notifications/notificationMessage";
+import type { NotificationEventType } from "@/shared/notification-events";
+import { buildNotificationMessage } from "@/convex/notifications/notificationMessage";
+import type { NotificationEventSummary } from "@/convex/notifications/notificationMessage";
 import { casesHandled } from "@/shared/defects";
 import { formatEventSchedule } from "@/shared/event-schedule";
 import { notificationFingerprint } from "@/convex/notifications/notificationConnection";
@@ -36,8 +32,8 @@ import {
   emailVerificationValue,
   deriveEmailVerificationState,
   transitionEmailVerification,
-  type EmailVerificationState,
 } from "@/shared/notification-verification";
+import type { EmailVerificationState } from "@/shared/notification-verification";
 import {
   notificationDeliveryFields,
   deriveNotificationDeliveryState,
@@ -48,8 +44,8 @@ import {
   PUSHOVER_ENDPOINT,
   parsePushoverAppToken,
   parsePushoverUserKey,
-  type PushoverMessage,
 } from "@/shared/notification-pushover";
+import type { PushoverMessage } from "@/shared/notification-pushover";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
 import schema from "@/convex/schema";

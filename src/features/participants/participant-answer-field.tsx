@@ -2,10 +2,8 @@ import type { ReactNode } from "react";
 import { useAppFormContext } from "@/components/forms/form";
 import { useFieldContext } from "@/components/forms/form-context";
 import type { ParticipantAnswerInput } from "@/shared/participant-answers";
-import {
-  selectAnswerControl,
-  type ParticipantFormValues,
-} from "@/features/participants/participant-form";
+import { selectAnswerControl } from "@/features/participants/participant-form";
+import type { ParticipantFormValues } from "@/features/participants/participant-form";
 import type { ParticipantField, Registration } from "@/features/participants/participant-types";
 
 type AnswerFieldRenderer = {

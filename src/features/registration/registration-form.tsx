@@ -1,4 +1,5 @@
-import { useId, useState, type MouseEventHandler } from "react";
+import { useId, useState } from "react";
+import type { MouseEventHandler } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { AnyFormApi } from "@tanstack/react-form";
 import { useAction } from "convex/react";
@@ -33,17 +34,15 @@ import { setDiscountCodeRefusal } from "@/features/registration/discount-code-re
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { WaitlistJoined } from "@/features/public-event/waitlist-form";
 import { AltchaWidget } from "@/features/verification/altcha-widget";
-import {
-  useVerificationCodeRequest,
-  type Verification,
-  type VerificationCodeRequestFailure,
+import { useVerificationCodeRequest } from "@/features/verification/use-verification-code-request";
+import type {
+  Verification,
+  VerificationCodeRequestFailure,
 } from "@/features/verification/use-verification-code-request";
 import { showVerificationCodeRequestFailure } from "@/features/verification/verification-code-request-feedback";
 import { VerificationCodeStep } from "@/features/verification/verification-code-step";
-import {
-  AllowlistRefusalNotice,
-  type NotAllowlisted,
-} from "@/features/verification/allowlist-refusal";
+import { AllowlistRefusalNotice } from "@/features/verification/allowlist-refusal";
+import type { NotAllowlisted } from "@/features/verification/allowlist-refusal";
 import { submissionRefusalMessage } from "@/features/verification/submission-refusal";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 import { parseValidated } from "@/lib/schema-validator";
@@ -104,8 +103,8 @@ function AlreadyRegistered({
       }
 
       setState("sent");
-    } catch (err) {
-      toastError(err, "Could not email your ticket");
+    } catch (cause) {
+      toastError(cause, "Could not email your ticket");
       setState("idle");
     }
   }
@@ -170,8 +169,8 @@ function FullAfterVerification({
         default:
           return casesHandled(result);
       }
-    } catch (err) {
-      toastError(err, "Could not join waitlist");
+    } catch (cause) {
+      toastError(cause, "Could not join waitlist");
     } finally {
       setJoining(false);
     }
@@ -414,8 +413,8 @@ export function RegistrationForm({
         }
 
         setStep({ kind: "code", ...sent.success });
-      } catch (err) {
-        toastError(err, "Could not send a verification code");
+      } catch (cause) {
+        toastError(cause, "Could not send a verification code");
       }
     },
   });

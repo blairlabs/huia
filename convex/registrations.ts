@@ -24,11 +24,8 @@ import schema from "@/convex/schema";
 import { participantAnswers } from "@/convex/tables/events";
 import { paginator } from "convex-helpers/server/pagination";
 import { stream } from "convex-helpers/server/stream";
-import {
-  checkVerificationCode,
-  consumeVerificationCode,
-  type VerificationCodeRejected,
-} from "@/convex/lib/verificationCodes";
+import { checkVerificationCode, consumeVerificationCode } from "@/convex/lib/verificationCodes";
+import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
 import type { MemberContext } from "@/convex/lib/auth";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
@@ -45,15 +42,15 @@ import {
   checkInTicket,
   ticketCheckInRefusalMessage,
   undoTicketCheckIn,
-  type TicketCheckInError,
 } from "@/convex/lib/checkIn";
+import type { TicketCheckInError } from "@/convex/lib/checkIn";
 import {
   confirmationFailureMessage,
   confirmationResendFailureMessage,
   reserveConfirmationResend,
   sendConfirmationResend,
-  type ConfirmationResendTarget,
 } from "@/convex/lib/confirmationResends";
+import type { ConfirmationResendTarget } from "@/convex/lib/confirmationResends";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import {
@@ -78,8 +75,8 @@ import {
   isMultiSessionEvent,
   isTicketCheckedInForSession,
   matchesSessionCheckInRules,
-  type SessionCheckInRule,
 } from "@/shared/check-in-sessions";
+import type { SessionCheckInRule } from "@/shared/check-in-sessions";
 import { MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
 import { answerHasValue, participantAnswersSchema } from "@/shared/participant-answers";
 import { updateRegistrationArgs } from "@/shared/registrations";
@@ -108,17 +105,16 @@ import {
   validatedAnswerFieldValue,
   withTickets,
   fieldValuesSearchText,
-  type FieldValues,
-  type RegistrationWithTicket,
 } from "@/convex/lib/registrations";
+import type { FieldValues, RegistrationWithTicket } from "@/convex/lib/registrations";
 import {
   answerCountDeltasFromValues,
   applyFieldAnswerCountDeltas,
-  type FieldAnswerDelta,
   decrementFieldAnswerCountsFromValues,
   mergeFieldAnswerDeltas,
   syncFieldAnswerCountsOnUpdate,
 } from "@/convex/lib/participantFieldAnswerCounts";
+import type { FieldAnswerDelta } from "@/convex/lib/participantFieldAnswerCounts";
 import { casesHandled } from "@/shared/defects";
 
 const IMPORT_BATCH_LIMIT = 50;

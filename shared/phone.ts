@@ -5,8 +5,8 @@ import {
   isSupportedCountry,
   parsePhoneNumberFromString,
   validatePhoneNumberLength,
-  type CountryCode,
 } from "libphonenumber-js";
+import type { CountryCode } from "libphonenumber-js";
 import { APP_LOCALE } from "@/shared/locale";
 
 /** Default country when no supported Organisation or input country is available. */

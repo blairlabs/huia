@@ -46,9 +46,9 @@ export function UndoCheckInDialog({
       onConfirm={async () => {
         try {
           await undoCheckIn({ ticketId, expectedSessionId: target.expectedSessionId });
-        } catch (err) {
+        } catch (cause) {
           onOpenChange(false);
-          throw err;
+          throw cause;
         }
       }}
     />

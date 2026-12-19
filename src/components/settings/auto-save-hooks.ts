@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useAutoSave, type SaveCompletion } from "@/components/settings/auto-save-state";
+import { useAutoSave } from "@/components/settings/auto-save-state";
+import type { SaveCompletion } from "@/components/settings/auto-save-state";
 import {
   initialCommitOnBlurState,
   initialDebouncedSaveState,

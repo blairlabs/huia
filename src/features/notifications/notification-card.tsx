@@ -4,10 +4,8 @@ import { Link } from "@tanstack/react-router";
 import { toast, toastError } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import { notificationEventLabel } from "@/shared/notification-events";
-import {
-  deriveNotificationDeliveryState,
-  type NotificationDeliveryState,
-} from "@/shared/notification-delivery";
+import { deriveNotificationDeliveryState } from "@/shared/notification-delivery";
+import type { NotificationDeliveryState } from "@/shared/notification-delivery";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -15,10 +13,8 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
-import {
-  notificationChannelLabel,
-  type NotificationRecord,
-} from "@/features/notifications/notification-types";
+import { notificationChannelLabel } from "@/features/notifications/notification-types";
+import type { NotificationRecord } from "@/features/notifications/notification-types";
 import { NotificationVerificationDialog } from "@/features/notifications/notification-verification-dialog";
 import { casesHandled } from "@/shared/defects";
 
@@ -118,8 +114,8 @@ export function NotificationCard({
     try {
       await sendTest({ notificationId: notification._id });
       toast.success("Test message sent");
-    } catch (err) {
-      toastError(err, "Could not send the test message");
+    } catch (cause) {
+      toastError(cause, "Could not send the test message");
     } finally {
       setSendingTest(false);
     }

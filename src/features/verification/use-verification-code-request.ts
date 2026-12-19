@@ -1,14 +1,15 @@
 import { useRef } from "react";
 import { Data, Result } from "effect";
 import type { AltchaHandle } from "@/features/verification/altcha-widget";
-import { spamCheckFailure, type SpamCheckError } from "@/features/verification/spam-check-error";
+import { spamCheckFailure } from "@/features/verification/spam-check-error";
+import type { SpamCheckError } from "@/features/verification/spam-check-error";
 import { parseJson } from "@/shared/json";
 import {
   VERIFICATION_CODE_REQUEST_PATH,
   verificationCodeRequestRefusedSchema,
   verificationCodeSentSchema,
-  type VerificationCodeSent,
 } from "@/shared/verification-code";
+import type { VerificationCodeSent } from "@/shared/verification-code";
 
 /** Verified email submission pairing the entered Verification code with the request token issued when it was sent. */
 export type Verification = { verificationCode: string; verificationRequest: string };

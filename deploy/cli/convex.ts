@@ -2,17 +2,19 @@
 import path from "node:path";
 import { Result } from "effect";
 import { z } from "zod";
-import { formatDotenvValue, type EnvChanges } from "./dotenv.ts";
-import {
-  ConvexActionError,
-  type CommandError,
-  type CommandOutputError,
-  type DotenvValueError,
-  type HttpRequestError,
+import { formatDotenvValue } from "./dotenv.ts";
+import type { EnvChanges } from "./dotenv.ts";
+import { ConvexActionError } from "./errors.ts";
+import type {
+  CommandError,
+  CommandOutputError,
+  DotenvValueError,
+  HttpRequestError,
 } from "./errors.ts";
 import { fetchJson } from "./http.ts";
 import { APP_DIR } from "./paths.ts";
-import { parseCommandOutput, run, runChecked, type RunOptions } from "./run.ts";
+import { parseCommandOutput, run, runChecked } from "./run.ts";
+import type { RunOptions } from "./run.ts";
 
 const CONVEX_BIN = path.join(APP_DIR, "node_modules/.bin/convex");
 

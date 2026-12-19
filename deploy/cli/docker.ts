@@ -4,9 +4,12 @@ import path from "node:path";
 import { Result } from "effect";
 import type { CommandError, FileAccessError } from "./errors.ts";
 import { copyTextFile, createDirectory, removeDirectory } from "./files.ts";
-import { HUIA_ROOT, IMAGE, SERVICES, TEMPLATE_DIR, serviceDir, type Service } from "./paths.ts";
-import { imageOf, type Release } from "./release.ts";
-import { run, runChecked, type RunResult } from "./run.ts";
+import { HUIA_ROOT, IMAGE, SERVICES, TEMPLATE_DIR, serviceDir } from "./paths.ts";
+import type { Service } from "./paths.ts";
+import { imageOf } from "./release.ts";
+import type { Release } from "./release.ts";
+import { run, runChecked } from "./run.ts";
+import type { RunResult } from "./run.ts";
 
 const TEMPLATE_FILES: Record<Service, readonly string[]> = {
   huia: ["compose.yaml"],

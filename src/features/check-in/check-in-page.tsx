@@ -19,21 +19,16 @@ import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Text } from "@/components/text";
 import { ActiveSessionControl } from "@/features/check-in/active-session-select";
 import { DoorListButton } from "@/features/door-list/door-list-button";
-import {
-  UndoCheckInDialog,
-  type UndoCheckInTarget,
-} from "@/features/check-in/undo-check-in-dialog";
+import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
+import type { UndoCheckInTarget } from "@/features/check-in/undo-check-in-dialog";
 import { QrScanner } from "@/features/check-in/qr-scanner";
 import { useBadgePrint } from "@/features/badges/use-badge-print";
 import { useDebouncedValue } from "@tanstack/react-pacer/debouncer";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { EmptyState } from "@/components/empty-state";
-import {
-  getActiveCheckInSession,
-  isMultiSessionEvent,
-  type CheckInSession,
-} from "@/shared/check-in-sessions";
+import { getActiveCheckInSession, isMultiSessionEvent } from "@/shared/check-in-sessions";
+import type { CheckInSession } from "@/shared/check-in-sessions";
 
 type CheckInSearchMatch = FunctionReturnType<typeof api.registrations.searchForCheckIn>[number];
 
@@ -248,8 +243,8 @@ export function CheckInPage() {
 
         if (res.alreadyCheckedIn) toast.info(message);
         else toast.success(message);
-      } catch (err) {
-        toastError(err, "Check-in failed");
+      } catch (cause) {
+        toastError(cause, "Check-in failed");
       }
     },
     [activeSessionId, checkInWithRollingQr, eventId],
@@ -263,8 +258,8 @@ export function CheckInPage() {
 
         if (res.alreadyCheckedIn) toast.info(message);
         else toast.success(message);
-      } catch (err) {
-        toastError(err, "Check-in failed");
+      } catch (cause) {
+        toastError(cause, "Check-in failed");
       }
     },
     [checkInByTicketId, eventId],

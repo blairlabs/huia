@@ -1,5 +1,6 @@
 import { DEFAULT_ACCENT_COLOR } from "@/shared/design-colors";
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
+import type { ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { Result } from "effect";
 import { api } from "@/convex/_generated/api";
@@ -28,8 +29,8 @@ import {
   organizationNameSchema,
   policyUrlSchema,
   publicDescriptionError,
-  type PolicyUrlField,
 } from "@/shared/organizations";
+import type { PolicyUrlField } from "@/shared/organizations";
 import { OrganizationLinksSection } from "@/features/organization/organization-links-section";
 import { schemaValidator } from "@/lib/schema-validator";
 

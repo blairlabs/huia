@@ -1,8 +1,10 @@
 import type { BadgeBranding, BadgeConfig, BadgeParticipant } from "@/features/badges/badge-types";
 import { badgeTextRequests } from "@/features/badges/badge-layout";
-import { loadBadgeTextMeasurer, type BadgeFontError } from "@/features/badges/badge-text-metrics";
+import { loadBadgeTextMeasurer } from "@/features/badges/badge-text-metrics";
+import type { BadgeFontError } from "@/features/badges/badge-text-metrics";
 import { allResultsFailFast } from "@/lib/all-results-fail-fast";
-import { runPdf, type PdfRendererError } from "@/lib/pdf-renderer";
+import { runPdf } from "@/lib/pdf-renderer";
+import type { PdfRendererError } from "@/lib/pdf-renderer";
 import { Result } from "effect";
 
 /** Expected failures when generating a badge PDF. */

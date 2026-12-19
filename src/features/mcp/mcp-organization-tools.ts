@@ -1,17 +1,14 @@
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { organizationOutputFromDoc, organizationOutputSchema } from "@/features/mcp/mcp-schemas";
-import {
-  defineMcpTool,
-  mcpToolError,
-  mcpToolSuccess,
-  type AnyMcpToolDefinition,
-} from "@/features/mcp/mcp-tool-helpers";
+import { defineMcpTool, mcpToolError, mcpToolSuccess } from "@/features/mcp/mcp-tool-helpers";
+import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import {
   EMPTY_STRING_CLEARS_MESSAGE,
   WRITE_DELETE_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
-import { updateOrganizationSettingsArgs, type PolicyUrlField } from "@/shared/organizations";
+import { updateOrganizationSettingsArgs } from "@/shared/organizations";
+import type { PolicyUrlField } from "@/shared/organizations";
 import { plainTextToRichText } from "@/shared/rich-text-plain-text";
 
 function policyUrlInput(field: PolicyUrlField) {

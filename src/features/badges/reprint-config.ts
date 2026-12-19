@@ -1,9 +1,6 @@
 import { Data, Result } from "effect";
-import {
-  DEFAULT_BADGE_CONFIG,
-  isBadgeSizeValid,
-  type BadgeConfig,
-} from "@/features/badges/badge-types";
+import { DEFAULT_BADGE_CONFIG, isBadgeSizeValid } from "@/features/badges/badge-types";
+import type { BadgeConfig } from "@/features/badges/badge-types";
 
 /** Expected failure when a badge cannot fit on an A4 page for reprinting. */
 export class BadgeReprintConfigError extends Data.TaggedError("BadgeReprintConfigError")<{

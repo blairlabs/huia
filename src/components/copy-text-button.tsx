@@ -1,5 +1,6 @@
 import { CheckIcon } from "lucide-react";
-import { useId, useRef, useState, type MouseEvent } from "react";
+import { useId, useRef, useState } from "react";
+import type { MouseEvent } from "react";
 import { IconText } from "@/components/icon-text";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";

@@ -9,10 +9,10 @@ import {
   isSectionVisible,
   sectionForPath,
   visibleNavItems,
-  type DashboardSection,
-  type SectionOrg,
 } from "@/components/shell/dashboard-sections";
-import { accessHasPermission, type CurrentAccess, type Permission } from "@/shared/permissions";
+import type { DashboardSection, SectionOrg } from "@/components/shell/dashboard-sections";
+import { accessHasPermission } from "@/shared/permissions";
+import type { CurrentAccess, Permission } from "@/shared/permissions";
 
 const UNKNOWN_ROUTE_PERMISSION: Permission = "org:manage";
 

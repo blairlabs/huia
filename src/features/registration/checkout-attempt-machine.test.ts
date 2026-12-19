@@ -4,9 +4,11 @@ import {
   checkoutAttemptKey,
   hasCheckoutAttempt,
   transitionCheckoutAttempts,
-  type CheckoutAttempt,
-  type CheckoutAttemptEffect,
-  type CheckoutAttempts,
+} from "@/features/registration/checkout-attempt-machine";
+import type {
+  CheckoutAttempt,
+  CheckoutAttemptEffect,
+  CheckoutAttempts,
 } from "@/features/registration/checkout-attempt-machine";
 
 const KEY = "00000000-0000-4000-8000-000000000000";

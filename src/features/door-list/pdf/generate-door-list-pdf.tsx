@@ -1,7 +1,8 @@
 import { Result } from "effect";
 import { sortDoorListParticipants } from "@/shared/door-list";
 import type { DoorListPdfDocumentProps } from "@/features/door-list/pdf/door-list-document";
-import { runPdf, type PdfRendererError } from "@/lib/pdf-renderer";
+import { runPdf } from "@/lib/pdf-renderer";
+import type { PdfRendererError } from "@/lib/pdf-renderer";
 
 /**
  * Generate a door-list PDF Blob, sorting Participants for the paper list and registering badge fonts after the renderer loads.

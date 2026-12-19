@@ -16,9 +16,10 @@ import {
   effectiveMcpScopes,
   mcpIssuerUrl,
   mcpScopeGrants,
-  type McpScope,
 } from "@/shared/mcp";
-import { hasPermission, type MembershipRole, type Permission } from "@/shared/permissions";
+import type { McpScope } from "@/shared/mcp";
+import { hasPermission } from "@/shared/permissions";
+import type { MembershipRole, Permission } from "@/shared/permissions";
 import { shouldNeverHappen } from "@/shared/defects";
 
 const mcpTokenClaims = z.object({

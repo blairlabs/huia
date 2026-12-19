@@ -1,4 +1,5 @@
-import { safeText, truncate, type NotificationBrand } from "@/shared/notification-content";
+import { safeText, truncate } from "@/shared/notification-content";
+import type { NotificationBrand } from "@/shared/notification-content";
 import type { NotificationMessage } from "@/convex/notifications/notificationMessage";
 
 /** POST destination for both live and test Pushover Notifications. */

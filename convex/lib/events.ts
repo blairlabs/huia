@@ -2,11 +2,8 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import {
-  deriveEventLifecycle,
-  isPublicEventStatus,
-  type EventLifecycle,
-} from "@/shared/event-status";
+import { deriveEventLifecycle, isPublicEventStatus } from "@/shared/event-status";
+import type { EventLifecycle } from "@/shared/event-status";
 
 type MemberDbCtx = (QueryCtx | MutationCtx) & Pick<MemberContext, "org" | "can">;
 

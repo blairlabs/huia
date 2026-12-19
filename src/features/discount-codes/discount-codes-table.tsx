@@ -7,13 +7,15 @@ import { FormFieldset } from "@/components/forms/form-fieldset";
 import { useCallback, useMemo, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
-import { type ColumnDef, type ColumnVisibilityState, useTable } from "@tanstack/react-table";
+import { useTable } from "@tanstack/react-table";
+import type { ColumnDef, ColumnVisibilityState } from "@tanstack/react-table";
 import { DicesIcon, PlusIcon, TicketPercentIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { CopyTextButton } from "@/components/copy-text-button";
-import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
+import { dataTableFeatures } from "@/components/ui/data-table";
+import type { DataTableFeatures } from "@/components/ui/data-table";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
@@ -33,10 +35,10 @@ import type { CappedList } from "@/shared/capped-list";
 import { BulkDeleteDiscountCodesDialog } from "@/features/discount-codes/bulk-delete-discount-codes-dialog";
 import { DeleteDiscountCodeDialog } from "@/features/discount-codes/delete-discount-code-dialog";
 import {
-  type DiscountCodeFormValues,
   discountCodeFormSchema,
   formStateForCode,
 } from "@/features/discount-codes/discount-code-form";
+import type { DiscountCodeFormValues } from "@/features/discount-codes/discount-code-form";
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 import { DISCOUNT_CODE_MIN_LENGTH, generateDiscountCode } from "@/shared/discount-codes";
 import { EmptyState } from "@/components/empty-state";
@@ -386,8 +388,8 @@ export function DiscountCodesDataTable({
 
       clearSelection();
       toast.success(`${selectedIds.length} discount code(s) ${action}`);
-    } catch (err) {
-      toastError(err, active ? "Could not activate discounts" : "Could not deactivate discounts");
+    } catch (cause) {
+      toastError(cause, active ? "Could not activate discounts" : "Could not deactivate discounts");
     } finally {
       setBulkPending(false);
     }

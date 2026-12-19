@@ -32,15 +32,16 @@ import {
   optionalStringInput,
   paginatedOutputSchema,
   READ_TOOL_ANNOTATIONS,
-  type AnyMcpToolDefinition,
   mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
+import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import { asId } from "@/lib/ids";
 import { EVENT_STATUSES, PUBLIC_EVENT_STATUSES } from "@/shared/event-status";
 import { CURRENCY_CODE } from "@/shared/money";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
 import { paymentFilterSchema } from "@/shared/payments";
-import { hasPermission, type Permission } from "@/shared/permissions";
+import { hasPermission } from "@/shared/permissions";
+import type { Permission } from "@/shared/permissions";
 import {
   checkInFilterSchema,
   participantSortSchema,

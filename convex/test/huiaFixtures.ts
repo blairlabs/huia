@@ -11,7 +11,8 @@ import { FALLBACK_COUNTRY } from "@/shared/phone";
 import type { MembershipRole } from "@/shared/permissions";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
 import type { RichTextContent } from "@/shared/rich-text";
-import { createDefaultCheckInSessions, type CheckInSession } from "@/shared/check-in-sessions";
+import { createDefaultCheckInSessions } from "@/shared/check-in-sessions";
+import type { CheckInSession } from "@/shared/check-in-sessions";
 import { shouldNeverHappen } from "@/shared/defects";
 
 /** Build a minimal rich-text document containing a single paragraph with the given text. */

@@ -1,4 +1,5 @@
-import { pixelBasedPreset, type TailwindConfig } from "react-email";
+import { pixelBasedPreset } from "react-email";
+import type { TailwindConfig } from "react-email";
 import { accentForeground, contrastRatio, isValidHexColor } from "@/shared/color";
 
 const MIN_BUTTON_CONTRAST = 4.5;

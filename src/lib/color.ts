@@ -1,4 +1,5 @@
-import { hexToRgb, srgbToLinear, type Rgb } from "@/shared/color";
+import { hexToRgb, srgbToLinear } from "@/shared/color";
+import type { Rgb } from "@/shared/color";
 
 /** Perceptual OKLCH colour with lightness `l` (0–1), chroma `c`, and hue `h` in degrees (0–360). */
 export type Oklch = { l: number; c: number; h: number };

@@ -9,9 +9,8 @@ import {
   SettingInvalidError,
   StartupTimeoutError,
   systemErrorCode,
-  type DeployCliError,
-  type PromptInputEndedError,
 } from "../errors.ts";
+import type { DeployCliError, PromptInputEndedError } from "../errors.ts";
 import { fetchStatus } from "../http.ts";
 import { IMAGE } from "../paths.ts";
 import { readRelease } from "../release.ts";

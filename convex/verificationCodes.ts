@@ -3,20 +3,13 @@ import { Match, Result } from "effect";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
 import { publicMutation } from "@/convex/lib/functions";
-import {
-  createAltchaChallenge,
-  verifyAltchaPayload,
-  type AltchaPayloadError,
-  type AltchaVerificationError,
-} from "@/convex/lib/altcha";
+import { createAltchaChallenge, verifyAltchaPayload } from "@/convex/lib/altcha";
+import type { AltchaPayloadError, AltchaVerificationError } from "@/convex/lib/altcha";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { requirePublicEventBySlug } from "@/convex/lib/events";
 import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
-import {
-  issueVerificationCode,
-  spendVerificationAttempt,
-  type VerificationCodeRateLimitedError,
-} from "@/convex/lib/verificationCodes";
+import { issueVerificationCode, spendVerificationAttempt } from "@/convex/lib/verificationCodes";
+import type { VerificationCodeRateLimitedError } from "@/convex/lib/verificationCodes";
 import { canJoinWaitlist } from "@/convex/lib/waitlistEmails";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { casesHandled } from "@/shared/defects";

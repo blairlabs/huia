@@ -1,16 +1,18 @@
 "use node";
 
 import { Match, Result } from "effect";
-import { v, type Infer } from "convex/values";
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { internalAction, type ActionCtx } from "@/convex/_generated/server";
+import { internalAction } from "@/convex/_generated/server";
+import type { ActionCtx } from "@/convex/_generated/server";
 import {
   renderNotificationEmail,
   renderNotificationTestEmail,
   renderNotificationVerificationEmail,
-  type NotificationEmail,
 } from "@/convex/communications/emails/notification";
+import type { NotificationEmail } from "@/convex/communications/emails/notification";
 import { emailBrandValidator } from "@/convex/lib/emailBrand";
 import type { NotificationEmailSeed } from "@/convex/lib/emailSendSeed";
 import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
@@ -21,8 +23,10 @@ import {
   notificationEmailError,
   notificationEmailSuppressedError,
   notificationFailureText,
-  type NotificationEmailError,
-  type NotificationEmailSuppressedError,
+} from "@/convex/notifications/notificationHttp";
+import type {
+  NotificationEmailError,
+  NotificationEmailSuppressedError,
 } from "@/convex/notifications/notificationHttp";
 import { notificationContentValidator } from "@/convex/notifications/notificationMessage";
 

@@ -1,12 +1,8 @@
 import { toast } from "@/lib/toast";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import type { Result } from "effect";
-import {
-  batchedRunProgress,
-  type BatchedRunError,
-  type BatchedRunProgress,
-  type BatchedRunResult,
-} from "@/lib/run-batched";
+import { batchedRunProgress } from "@/lib/run-batched";
+import type { BatchedRunError, BatchedRunProgress, BatchedRunResult } from "@/lib/run-batched";
 
 function deleteSuccessMessage(count: number, noun: string, plural: string) {
   if (count === 1) return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} deleted`;

@@ -6,7 +6,8 @@ import {
   POLICY_URL_MAX_CHARS,
   PUBLIC_DESCRIPTION_MAX_CHARS,
 } from "@/shared/limits";
-import { richTextPlainTextLength, type RichTextPlainTextNode } from "@/shared/rich-text-plain-text";
+import { richTextPlainTextLength } from "@/shared/rich-text-plain-text";
+import type { RichTextPlainTextNode } from "@/shared/rich-text-plain-text";
 import { timeZoneSchema } from "@/shared/time-zone";
 import { isPhoneCountry } from "@/shared/phone";
 import { httpsLinkSchema, organizationLinkInputSchema } from "@/shared/organization-links";

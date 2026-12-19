@@ -3,7 +3,8 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { memberMutation, zMemberMutation } from "@/convex/lib/functions";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
-import { deriveEventLifecycle, type EventStatus } from "@/shared/event-status";
+import { deriveEventLifecycle } from "@/shared/event-status";
+import type { EventStatus } from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT } from "@/shared/capped-list";
 import { LIST_LIMIT } from "@/shared/limits";
 import { allowlistEndpoint, findAllowlist } from "@/convex/lib/allowlist";
@@ -13,8 +14,8 @@ import {
   eventLastDaySort,
   eventScheduleError,
   nextEventSchedule,
-  type EventScheduleEdit,
 } from "@/shared/event-schedule";
+import type { EventScheduleEdit } from "@/shared/event-schedule";
 import { validationError } from "@/convex/lib/zodMutations";
 import { isValidCoordinates } from "@/convex/lib/geo";
 import { isEventFull } from "@/shared/seats";

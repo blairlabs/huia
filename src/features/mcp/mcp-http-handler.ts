@@ -5,24 +5,20 @@ import {
   isLegacyRequest,
   readRequestBody,
   WebStandardStreamableHTTPServerTransport,
-  type JSONValue,
-  type McpRequestContext,
 } from "@modelcontextprotocol/server";
+import type { JSONValue, McpRequestContext } from "@modelcontextprotocol/server";
 import { Match, Result } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import {
-  createHttpMcpConvexCaller,
-  isMcpConvexFailure,
-  type McpCallerContext,
-  type McpConvexCaller,
-  type McpConvexFailure,
-  type McpConvexRejected,
+import { createHttpMcpConvexCaller, isMcpConvexFailure } from "@/features/mcp/mcp-convex-client";
+import type {
+  McpCallerContext,
+  McpConvexCaller,
+  McpConvexFailure,
+  McpConvexRejected,
 } from "@/features/mcp/mcp-convex-client";
-import {
-  createMcpTokenBucketRateLimiter,
-  type McpRateLimiter,
-} from "@/features/mcp/mcp-rate-limit";
+import { createMcpTokenBucketRateLimiter } from "@/features/mcp/mcp-rate-limit";
+import type { McpRateLimiter } from "@/features/mcp/mcp-rate-limit";
 import {
   allHuiaMcpTools,
   createHuiaMcpServer,
@@ -39,8 +35,8 @@ import {
   mcpIssuerUrl,
   mcpProtectedResourceMetadataUrl,
   mcpResourceUrl,
-  type McpScope,
 } from "@/shared/mcp";
+import type { McpScope } from "@/shared/mcp";
 import { shouldNeverHappen } from "@/shared/defects";
 import { parseJson } from "@/shared/json";
 

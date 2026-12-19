@@ -6,10 +6,8 @@ import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
 import { FIRST_TABLE_PAGE, participantsListQuery } from "@/features/events/event-table-queries";
 import { ParticipantsDataTable } from "@/features/participants/participants-table";
-import {
-  participantsSearchSchema,
-  type ParticipantsSearch,
-} from "@/features/participants/participants-search";
+import { participantsSearchSchema } from "@/features/participants/participants-search";
+import type { ParticipantsSearch } from "@/features/participants/participants-search";
 import { eventByIdQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
 import { asId } from "@/lib/ids";

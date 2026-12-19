@@ -1,7 +1,5 @@
 import { z } from "zod";
 import {
-  type ParticipantFieldOption,
-  type ParticipantFieldType,
   SELECT_OPTIONS_REQUIRED_MESSAGE,
   activeParticipantFieldOptions,
   participantFieldLabelSchema,
@@ -9,6 +7,7 @@ import {
   participantFieldTypeSchema,
   selectOptionsMissing,
 } from "@/shared/participant-fields";
+import type { ParticipantFieldOption, ParticipantFieldType } from "@/shared/participant-fields";
 
 /** Editable Participant Field select option with a stable client ID and raw label text. */
 export type ParticipantFieldOptionDraft = { id: string; text: string };

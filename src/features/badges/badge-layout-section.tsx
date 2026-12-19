@@ -12,8 +12,8 @@ import {
   MIN_LINE_GAP_MM,
   badgeSideLimitsMm,
   isBadgeSizeValid,
-  type BadgeConfig,
 } from "@/features/badges/badge-types";
+import type { BadgeConfig } from "@/features/badges/badge-types";
 import type { BadgesFormApi, BadgesValidationProps } from "@/features/badges/badges-form-props";
 import { UnitSettingRow } from "@/features/badges/badges-setting-rows";
 import { sheetGrid } from "@/shared/badge-geometry";

@@ -1,11 +1,7 @@
 import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
-import {
-  LicenseReportError,
-  licenseProblems,
-  parseLicenseReport,
-  type LicenseGroups,
-} from "./licenses.ts";
+import { LicenseReportError, licenseProblems, parseLicenseReport } from "./licenses.ts";
+import type { LicenseGroups } from "./licenses.ts";
 
 function groupsOf(...licenses: string[]): LicenseGroups {
   return Object.fromEntries(

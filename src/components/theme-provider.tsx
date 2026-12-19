@@ -3,7 +3,8 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { Result } from "effect";
 import { persistTheme } from "@/components/theme-storage";
-import { ThemeProviderContext, type ResolvedTheme, type Theme } from "@/components/theme-context";
+import { ThemeProviderContext } from "@/components/theme-context";
+import type { ResolvedTheme, Theme } from "@/components/theme-context";
 
 function getThemeScript(storageKey: string, defaultTheme: Theme) {
   const key = JSON.stringify(storageKey);

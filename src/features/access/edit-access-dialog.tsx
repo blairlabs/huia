@@ -9,12 +9,8 @@ import { useAppFormContext } from "@/components/forms/form";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { membershipRoleLabel } from "@/shared/permissions";
-import {
-  activeRole,
-  personName,
-  type AccessRoleChoice,
-  type Person,
-} from "@/features/access/access-types";
+import { activeRole, personName } from "@/features/access/access-types";
+import type { AccessRoleChoice, Person } from "@/features/access/access-types";
 import { parseValidated } from "@/lib/schema-validator";
 
 const editAccessSchema = z.object({

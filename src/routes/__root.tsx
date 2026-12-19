@@ -4,7 +4,8 @@ import {
   Scripts,
   createRootRouteWithContext,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect } from "react";
+import type { ReactNode } from "react";
 
 import alloLatin from "@/assets/fonts/allo-rond85-latin-wght-normal.woff2?url";
 

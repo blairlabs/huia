@@ -45,12 +45,12 @@ export async function handleVerificationCodeRequest(
         requester,
       }),
     );
-  } catch (error) {
+  } catch (cause) {
     const message =
-      error instanceof ConvexError ? convexErrorMessageSchema.safeParse(error.data) : null;
+      cause instanceof ConvexError ? convexErrorMessageSchema.safeParse(cause.data) : null;
 
     if (message?.success) return refused(message.data);
 
-    throw error;
+    throw cause;
   }
 }

@@ -1,5 +1,6 @@
 /// <reference types="node" />
-import { createServer, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
+import type { ServerResponse } from "node:http";
 import { Result } from "effect";
 import { checkoutRoutes, expireDueSessions } from "./checkout.ts";
 import { STRIPE_EMULATOR_PORT_ENV, STRIPE_EMULATOR_SECRET_KEY } from "./config.ts";
@@ -12,11 +13,8 @@ import {
   parseRequestUrl,
   randomId,
   stripeError,
-  type ApiMode,
-  type EmulatorRequest,
-  type Reply,
-  type Route,
 } from "./http.ts";
+import type { ApiMode, EmulatorRequest, Reply, Route } from "./http.ts";
 import { LOOPBACK_HOST, httpUrl } from "../../lib/urls.ts";
 import { page } from "./pages.ts";
 import { resetRoute } from "./reset.ts";
@@ -156,13 +154,13 @@ const server = createServer((req, res) => {
       }
 
       send(res, reply);
-    } catch (err) {
-      console.error(err);
+    } catch (cause) {
+      console.error(cause);
       send(
         res,
         stripeError("v1", 500, {
           type: "api_error",
-          message: err instanceof Error ? err.message : String(err),
+          message: cause instanceof Error ? cause.message : String(cause),
         }),
       );
     }

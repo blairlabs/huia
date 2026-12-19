@@ -2,10 +2,8 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "vite-plus/test";
 import { internal } from "@/convex/_generated/api";
-import {
-  createClientMetadataFetch,
-  type ClientMetadataResult,
-} from "@/convex/lib/oauthClientMetadata";
+import { createClientMetadataFetch } from "@/convex/lib/oauthClientMetadata";
+import type { ClientMetadataResult } from "@/convex/lib/oauthClientMetadata";
 import schema from "@/convex/schema";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

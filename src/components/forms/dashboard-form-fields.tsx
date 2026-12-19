@@ -1,6 +1,7 @@
 import type * as React from "react";
 import { useFieldState } from "@/components/forms/form-context";
-import { FieldShell, type BaseFieldProps } from "@/components/forms/form-field-shell";
+import { FieldShell } from "@/components/forms/form-field-shell";
+import type { BaseFieldProps } from "@/components/forms/form-field-shell";
 import { FieldErrors } from "@/components/forms/field-errors";
 import { DateTimePicker } from "@/components/date-picker";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";

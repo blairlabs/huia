@@ -1,20 +1,7 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useImperativeHandle,
-  useRef,
-  useState,
-  type ReactNode,
-  type Ref,
-} from "react";
-import {
-  EditorContent,
-  useEditor,
-  useEditorState,
-  type Editor,
-  type JSONContent,
-} from "@tiptap/react";
+import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
+import type { ReactNode, Ref } from "react";
+import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import type { Editor, JSONContent } from "@tiptap/react";
 import {
   BoldIcon,
   Heading2Icon,

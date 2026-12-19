@@ -3,7 +3,8 @@ import { Data, Result } from "effect";
 import type { QueryExecuteOptions, QueryKey } from "@tanstack/react-query";
 import { api } from "@/convex/_generated/api";
 import { dashboardRedirectForAccess } from "@/components/shell/dashboard-route-guard";
-import { organizationQuery, type OrgDoc } from "@/lib/convex-queries";
+import { organizationQuery } from "@/lib/convex-queries";
+import type { OrgDoc } from "@/lib/convex-queries";
 import type { RouterContext } from "@/lib/router-context";
 import type { CurrentAccess } from "@/shared/permissions";
 

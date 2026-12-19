@@ -1,6 +1,7 @@
 import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
-import { encodeQrCode, type QrEncodingError } from "@/lib/qr-encoding";
+import { encodeQrCode } from "@/lib/qr-encoding";
+import type { QrEncodingError } from "@/lib/qr-encoding";
 import { shouldNeverHappen } from "@/shared/defects";
 
 function failureOf<A>(result: Result.Result<A, QrEncodingError>) {

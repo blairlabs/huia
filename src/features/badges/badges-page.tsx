@@ -113,8 +113,8 @@ function BadgesEditor({
     onSubmit: async () => {
       try {
         if (await saveAndGetConfig()) toast.success("Template saved");
-      } catch (err) {
-        toastError(err, "Could not save template");
+      } catch (cause) {
+        toastError(cause, "Could not save template");
       }
     },
   });
@@ -201,8 +201,8 @@ function BadgesEditor({
         if (Result.isFailure(blobResult)) return toast.error("Could not print test sheet");
 
         printPdfBlob(blobResult.success);
-      } catch (err) {
-        toastError(err, "Could not print test sheet");
+      } catch (cause) {
+        toastError(cause, "Could not print test sheet");
       }
     });
   }

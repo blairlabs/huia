@@ -1,5 +1,6 @@
 /// <reference types="node" />
-import { createInterface, type Interface } from "node:readline/promises";
+import { createInterface } from "node:readline/promises";
+import type { Interface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { Result } from "effect";
 import { PromptInputEndedError } from "./errors.ts";

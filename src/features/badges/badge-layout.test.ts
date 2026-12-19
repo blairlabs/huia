@@ -3,15 +3,10 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  badgeTextRequests,
-  computeBadgeLayout,
-  type BadgeLayout,
-} from "@/features/badges/badge-layout";
-import {
-  createBadgeFontLoader,
-  type BadgeTextMeasurer,
-} from "@/features/badges/badge-text-metrics";
+import { badgeTextRequests, computeBadgeLayout } from "@/features/badges/badge-layout";
+import type { BadgeLayout } from "@/features/badges/badge-layout";
+import { createBadgeFontLoader } from "@/features/badges/badge-text-metrics";
+import type { BadgeTextMeasurer } from "@/features/badges/badge-text-metrics";
 import { DEFAULT_BADGE_CONFIG } from "@/features/badges/badge-types";
 import type {
   BadgeBranding,

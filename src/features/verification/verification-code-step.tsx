@@ -46,9 +46,9 @@ export function VerificationCodeStep({
         setCode("");
         firstInputRef.current?.focus();
       }
-    } catch (err) {
-      reportUnexpectedError(err);
-      setError(getUserErrorMessage(err, "Could not check the code"));
+    } catch (cause) {
+      reportUnexpectedError(cause);
+      setError(getUserErrorMessage(cause, "Could not check the code"));
     } finally {
       setVerifying(false);
     }
@@ -71,8 +71,8 @@ export function VerificationCodeStep({
       setCode("");
       setError(null);
       toast.success(`We've sent a new code to ${email}`);
-    } catch (err) {
-      toastError(err, "Could not send a new code");
+    } catch (cause) {
+      toastError(cause, "Could not send a new code");
     } finally {
       setResending(false);
     }

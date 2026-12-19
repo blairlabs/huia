@@ -25,10 +25,11 @@ import {
   eventStatusLabel,
   publishDate,
   suggestedPublishTarget,
-  type PublishDate,
 } from "@/features/events/event-status";
+import type { PublishDate } from "@/features/events/event-status";
 import type { EventDoc } from "@/lib/convex-queries";
-import { deriveEventLifecycle, nextEventStatuses, type PublishTarget } from "@/shared/event-status";
+import { deriveEventLifecycle, nextEventStatuses } from "@/shared/event-status";
+import type { PublishTarget } from "@/shared/event-status";
 import { todayInTimeZone } from "@/shared/time-zone";
 
 const PUBLISH_TARGETS = nextEventStatuses("draft");
@@ -108,8 +109,8 @@ export function PublishEventDialog({
       await setStatus({ eventId: event._id, from: event.status, status: target });
       setOpen(false);
       toast.success(PUBLISH_TOASTS[target]);
-    } catch (err) {
-      toastError(err, "Could not publish the event");
+    } catch (cause) {
+      toastError(cause, "Could not publish the event");
     } finally {
       setPending(false);
     }

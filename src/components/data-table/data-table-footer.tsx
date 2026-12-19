@@ -9,7 +9,8 @@ import {
 import { Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { displayedPageCount } from "@/components/data-table/displayed-page-count";
-import { describeTableCount, type DataTableCount } from "@/components/data-table/table-count";
+import { describeTableCount } from "@/components/data-table/table-count";
+import type { DataTableCount } from "@/components/data-table/table-count";
 
 /** Pagination state and navigation callbacks consumed by `DataTableFooter`. */
 export type DataTablePage = {

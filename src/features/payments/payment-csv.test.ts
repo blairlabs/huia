@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { buildPaymentsCsv, type CsvPayment } from "@/features/payments/payment-csv";
+import { buildPaymentsCsv } from "@/features/payments/payment-csv";
+import type { CsvPayment } from "@/features/payments/payment-csv";
 
 const TIME_ZONE = "Pacific/Auckland";
 

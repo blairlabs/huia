@@ -92,8 +92,8 @@ function ClearMailboxButton({ disabled }: { disabled: boolean }) {
 
     try {
       await clear();
-    } catch (err) {
-      toastError(err, "Could not clear the mailbox");
+    } catch (cause) {
+      toastError(cause, "Could not clear the mailbox");
     } finally {
       setIsClearing(false);
     }
@@ -249,8 +249,8 @@ function SimulateProblemButton({
 
     try {
       await simulate({ outboxId: id, type });
-    } catch (err) {
-      toastError(err, "Could not simulate the event");
+    } catch (cause) {
+      toastError(cause, "Could not simulate the event");
     } finally {
       setIsSimulating(false);
     }

@@ -16,10 +16,10 @@ import { expect, test } from "vite-plus/test";
 import {
   acquireMachineLock as acquireResult,
   reclaimStaleLock,
-  type LockHolder,
   LockReadError,
   LockWriteError,
 } from "./machineLock.ts";
+import type { LockHolder } from "./machineLock.ts";
 
 async function acquireMachineLock(
   file: string,

@@ -1,14 +1,17 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internal } from "@/convex/_generated/api";
-import { internalMutation, internalQuery, type MutationCtx } from "@/convex/_generated/server";
+import { internalMutation, internalQuery } from "@/convex/_generated/server";
+import type { MutationCtx } from "@/convex/_generated/server";
 import {
   deriveEmailVerificationState,
   emailVerificationValue,
   outstandingVerificationCode,
   transitionEmailVerification,
-  type EmailVerificationEvent,
-  type EmailVerificationTransition,
+} from "@/shared/notification-verification";
+import type {
+  EmailVerificationEvent,
+  EmailVerificationTransition,
 } from "@/shared/notification-verification";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { notificationFingerprint } from "@/convex/notifications/notificationConnection";

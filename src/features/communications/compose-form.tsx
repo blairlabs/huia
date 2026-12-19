@@ -11,9 +11,10 @@ import { Row, Stack } from "@/components/layout";
 import {
   EMPTY_RICH_TEXT_CONTENT,
   richTextFieldSchema,
-  type RichTextContent,
 } from "@/components/rich-text/rich-text-content";
-import { RichTextEditor, type RichTextEditorHandle } from "@/components/rich-text/rich-text-editor";
+import type { RichTextContent } from "@/components/rich-text/rich-text-content";
+import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
+import type { RichTextEditorHandle } from "@/components/rich-text/rich-text-editor";
 import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -113,8 +114,8 @@ export function ComposeForm({
           to: "/dashboard/events/$event/communications",
           params: { event: eventId },
         });
-      } catch (err) {
-        toastError(err, "Could not send email");
+      } catch (cause) {
+        toastError(cause, "Could not send email");
       }
     },
   });
@@ -165,8 +166,8 @@ export function ComposeForm({
       }
 
       toast.success(`Test email sent to ${result.to}`);
-    } catch (err) {
-      toastError(err, "Could not send test email");
+    } catch (cause) {
+      toastError(cause, "Could not send test email");
     } finally {
       setSendingTest(false);
     }

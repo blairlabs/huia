@@ -6,8 +6,8 @@ import {
   hasPermission,
   membershipRoleLabel,
   permissionValidator,
-  type Permission,
 } from "@/shared/permissions";
+import type { Permission } from "@/shared/permissions";
 
 describe("permissions", () => {
   it("grants admins every defined permission", () => {

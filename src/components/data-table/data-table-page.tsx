@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 import type { RowData, Table as TanstackTable } from "@tanstack/react-table";
-import { DataTable, type DataTableFeatures } from "@/components/ui/data-table";
+import { DataTable } from "@/components/ui/data-table";
+import type { DataTableFeatures } from "@/components/ui/data-table";
 import { Stack } from "@/components/layout";
-import {
-  DataTableToolbar,
-  type DataTableToolbarOptions,
-} from "@/components/data-table/data-table-toolbar";
+import { DataTableToolbar } from "@/components/data-table/data-table-toolbar";
+import type { DataTableToolbarOptions } from "@/components/data-table/data-table-toolbar";
 
 /**
  * Standard data table layout composing `DataTable` with `DataTableToolbar`, an optional `bulkBar`

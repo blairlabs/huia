@@ -14,13 +14,8 @@ import {
   ComboboxTrigger,
 } from "@/components/ui/combobox";
 import { useOrgCountry } from "@/hooks/use-org-country";
-import {
-  phoneCountries,
-  replacePhoneCountry,
-  replacePhoneInput,
-  type PhoneAnswerInput,
-  type PhoneCountry,
-} from "@/shared/phone";
+import { phoneCountries, replacePhoneCountry, replacePhoneInput } from "@/shared/phone";
+import type { PhoneAnswerInput, PhoneCountry } from "@/shared/phone";
 
 function countryLabel(country: PhoneCountry) {
   return `${country.name} ${country.dialCode} ${country.code}`;

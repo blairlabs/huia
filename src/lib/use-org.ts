@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import { organizationQuery } from "@/lib/convex-queries";
-import { accessHasPermission, type MembershipRole, type Permission } from "@/shared/permissions";
+import { accessHasPermission } from "@/shared/permissions";
+import type { MembershipRole, Permission } from "@/shared/permissions";
 
 /**
  * Subscribe to the current person's Membership access and the Organisation document when they have an active Membership.

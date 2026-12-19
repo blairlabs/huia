@@ -1,8 +1,10 @@
 import type { EmailEvent } from "@convex-dev/resend";
-import { v, type Infer } from "convex/values";
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { internalMutation, type MutationCtx } from "@/convex/_generated/server";
+import { internalMutation } from "@/convex/_generated/server";
+import type { MutationCtx } from "@/convex/_generated/server";
 import { recordEmailEvent } from "@/convex/communications/campaignDispatch";
 import { deleteTableBatch } from "@/convex/lib/batch";
 import { emailAttachment } from "@/convex/lib/emailAttachment";

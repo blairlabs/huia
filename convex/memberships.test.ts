@@ -12,8 +12,8 @@ import {
   LastActiveAdminError,
   revokeMembership,
   transitionMembership,
-  type MembershipState,
 } from "@/convex/lib/memberships";
+import type { MembershipState } from "@/convex/lib/memberships";
 import { Result } from "effect";
 import type { MembershipRole } from "@/shared/permissions";
 

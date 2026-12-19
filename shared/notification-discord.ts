@@ -1,9 +1,5 @@
-import {
-  accentColorToInt,
-  safeText,
-  truncate,
-  type NotificationBrand,
-} from "@/shared/notification-content";
+import { accentColorToInt, safeText, truncate } from "@/shared/notification-content";
+import type { NotificationBrand } from "@/shared/notification-content";
 import type { NotificationMessage } from "@/convex/notifications/notificationMessage";
 
 const DISCORD_WEBHOOK_HOSTS = new Set([

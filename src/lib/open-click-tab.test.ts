@@ -1,6 +1,7 @@
 import { Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { openUrlInClickTab, type OpenClickTabError } from "@/lib/open-click-tab";
+import { openUrlInClickTab } from "@/lib/open-click-tab";
+import type { OpenClickTabError } from "@/lib/open-click-tab";
 import { shouldNeverHappen } from "@/shared/defects";
 
 afterEach(() => {

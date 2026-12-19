@@ -1,10 +1,12 @@
 /// <reference types="node" />
 import { z } from "zod";
-import { disputeStatusSchema, type DisputeStatus } from "../../../shared/payment-disputes.ts";
+import { disputeStatusSchema } from "../../../shared/payment-disputes.ts";
+import type { DisputeStatus } from "../../../shared/payment-disputes.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Data, Result } from "effect";
-import { parseJson, type JsonValue } from "../../../shared/json.ts";
+import { parseJson } from "../../../shared/json.ts";
+import type { JsonValue } from "../../../shared/json.ts";
 import { errnoCode } from "../../lib/errno.ts";
 import { isRecord } from "../../lib/json.ts";
 import { STRIPE_EMULATOR_STATE_FILE as STATE_FILE } from "./config.ts";

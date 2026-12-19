@@ -8,7 +8,8 @@ import {
   runInImage,
   writeServiceFiles,
 } from "./docker.ts";
-import { UnknownSetupStepError, type DeployCliError } from "./errors.ts";
+import { UnknownSetupStepError } from "./errors.ts";
+import type { DeployCliError } from "./errors.ts";
 import { isFinished, markFinished } from "./progress.ts";
 import { closePrompts } from "./prompt.ts";
 import { listTags, newerRelease } from "./registry.ts";

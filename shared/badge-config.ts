@@ -1,5 +1,6 @@
 import { Data, Result } from "effect";
-import { z, type RefinementCtx } from "zod";
+import { z } from "zod";
+import type { RefinementCtx } from "zod";
 import { zid } from "convex-helpers/server/zod4";
 import {
   MIN_BADGE_MM,

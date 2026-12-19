@@ -310,12 +310,12 @@ const config = defineConfig({
       "eslint/curly": "off",
       /** Style only: T[] is the codebase majority, and Array<T> adds no type safety. */
       "typescript/array-type": "off",
-      "import/consistent-type-specifier-style": "off",
+      "import/consistent-type-specifier-style": ["error", "prefer-top-level"],
       /** Digit grouping is deliberate (2_000, 0.003_130_8), and this rule would regroup it. */
       "unicorn/numeric-separators-style": "off",
       /** console is the log channel: Convex functions log failures to the Convex dashboard, and scripts and the deploy CLI print with it. */
       "eslint/no-console": "off",
-      "unicorn/catch-error-name": "off",
+      "unicorn/catch-error-name": ["error", { name: "cause", ignore: ["^defect$"] }],
       /** Its message names no fix, and it exempts *Error classes, so it blocks SDK, DOM and Zod checks without enforcing tagged-error dispatch. */
       "@nkzw/no-instanceof": "off",
       /** import * as React matches the coss UI primitives, and import type * as types a module that loads lazily. */

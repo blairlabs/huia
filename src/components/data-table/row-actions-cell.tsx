@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { editDeleteActions, type RowAction } from "@/components/row-actions";
+import { editDeleteActions } from "@/components/row-actions";
+import type { RowAction } from "@/components/row-actions";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 
 type RowActionDialogProps = {

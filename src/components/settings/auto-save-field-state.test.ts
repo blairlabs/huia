@@ -4,8 +4,10 @@ import {
   initialDebouncedSaveState,
   transitionCommitOnBlur,
   transitionDebouncedSave,
-  type CommitOnBlurEvent,
-  type CommitOnBlurState,
+} from "@/components/settings/auto-save-field-state";
+import type {
+  CommitOnBlurEvent,
+  CommitOnBlurState,
 } from "@/components/settings/auto-save-field-state";
 
 const rules = {

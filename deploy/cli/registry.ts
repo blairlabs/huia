@@ -3,7 +3,8 @@ import path from "node:path";
 import { Result } from "effect";
 import { z } from "zod";
 import { parseJson } from "../../shared/json.ts";
-import { RegistryError, type FileAccessError, type HttpRequestError } from "./errors.ts";
+import { RegistryError } from "./errors.ts";
+import type { FileAccessError, HttpRequestError } from "./errors.ts";
 import { readTextFile } from "./files.ts";
 import { fetchJson, isHeaderSafeCredential } from "./http.ts";
 

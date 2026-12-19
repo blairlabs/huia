@@ -1,5 +1,6 @@
 import { Result } from "effect";
-import { QrDecoderError, type QrDetectOutcome } from "@/features/check-in/qr-decoder-protocol";
+import { QrDecoderError } from "@/features/check-in/qr-decoder-protocol";
+import type { QrDetectOutcome } from "@/features/check-in/qr-decoder-protocol";
 
 /** One QR decoder: `detect` decodes a frame of `Source`, and `dispose` releases the decoder's resources. */
 export type QrDetector<Source> = {

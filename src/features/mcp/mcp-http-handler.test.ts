@@ -13,7 +13,8 @@ import {
   exchangeCode,
   registerClient,
 } from "@/convex/test/mcpOAuth";
-import { classifyMcpConvexCaller, type McpConvexCaller } from "@/features/mcp/mcp-convex-client";
+import { classifyMcpConvexCaller } from "@/features/mcp/mcp-convex-client";
+import type { McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import { createMcpRouteHandler } from "@/features/mcp/mcp-http-handler";
 import { createMcpTokenBucketRateLimiter } from "@/features/mcp/mcp-rate-limit";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";

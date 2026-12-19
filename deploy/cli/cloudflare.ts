@@ -1,7 +1,8 @@
 /// <reference types="node" />
 import { Result } from "effect";
 import { z } from "zod";
-import { CloudflareError, type HttpRequestError } from "./errors.ts";
+import { CloudflareError } from "./errors.ts";
+import type { HttpRequestError } from "./errors.ts";
 import { fetchJson, isHeaderSafeCredential } from "./http.ts";
 
 const API = "https://api.cloudflare.com/client/v4";

@@ -1,7 +1,9 @@
 import { shouldNeverHappen } from "../../../shared/defects.ts";
 import { disputeStatusSchema } from "../../../shared/payment-disputes.ts";
-import { json, stripeError, type Route } from "./http.ts";
-import { state, save, type StoredDispute } from "./store.ts";
+import { json, stripeError } from "./http.ts";
+import type { Route } from "./http.ts";
+import { state, save } from "./store.ts";
+import type { StoredDispute } from "./store.ts";
 import { deliverCheckoutEvent } from "./webhooks.ts";
 
 /** HTTP route table for retrieving emulated Payment disputes and triggering dispute status transitions with webhook delivery. */

@@ -3,9 +3,8 @@ import {
   deriveCampaignState,
   initialCampaignState,
   transitionCampaign,
-  type CampaignEvent,
-  type CampaignState,
 } from "@/convex/communications/campaignState";
+import type { CampaignEvent, CampaignState } from "@/convex/communications/campaignState";
 
 const NOW = 1_000;
 const scheduled: CampaignState = { kind: "scheduled" };

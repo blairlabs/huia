@@ -4,14 +4,8 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Data, Result } from "effect";
 import { exitOnError } from "./lib/cli.ts";
-import {
-  ENV_LOCAL,
-  ROOT,
-  convexTargetFor,
-  syncConvexEnv,
-  type ConvexCommandError,
-  type ConvexTarget,
-} from "./lib/convex.ts";
+import { ENV_LOCAL, ROOT, convexTargetFor, syncConvexEnv } from "./lib/convex.ts";
+import type { ConvexCommandError, ConvexTarget } from "./lib/convex.ts";
 import { emulatorServices } from "./lib/devServices.ts";
 import { errnoCode } from "./lib/errno.ts";
 import {

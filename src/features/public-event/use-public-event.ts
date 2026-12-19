@@ -2,10 +2,8 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
-import {
-  publicEventAvailability,
-  type PublicEventAvailability,
-} from "@/features/public-event/public-event";
+import { publicEventAvailability } from "@/features/public-event/public-event";
+import type { PublicEventAvailability } from "@/features/public-event/public-event";
 import { useCheckoutSubmissionKey } from "@/features/registration/use-checkout-submission-key";
 
 /** The Event, Organisation, and Participant Fields returned for a Public Event page. */

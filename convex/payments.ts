@@ -1,10 +1,12 @@
 import { memberQuery } from "@/convex/lib/functions";
 import { ConvexError, v } from "convex/values";
-import { paginationOptsValidator, type PaginationOptions } from "convex/server";
+import { paginationOptsValidator } from "convex/server";
+import type { PaginationOptions } from "convex/server";
 import { paginator } from "convex-helpers/server/pagination";
 import { zodToConvex } from "convex-helpers/server/zod4";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { env, type QueryCtx } from "@/convex/_generated/server";
+import { env } from "@/convex/_generated/server";
+import type { QueryCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
 import { stripePaymentDashboardUrl } from "@/convex/checkouts/stripeDashboard";
 import { requireEventWithMembership } from "@/convex/lib/events";
@@ -16,12 +18,8 @@ import {
 } from "@/convex/lib/tablePages";
 import { REVENUE_CHECKOUT_READ_LIMIT } from "@/shared/limits";
 import type { DisputeStatus } from "@/shared/payment-disputes";
-import {
-  paymentFilterSchema,
-  paymentState,
-  type PaymentFilter,
-  type RefundOutcome,
-} from "@/shared/payments";
+import { paymentFilterSchema, paymentState } from "@/shared/payments";
+import type { PaymentFilter, RefundOutcome } from "@/shared/payments";
 import { sortOrderSchema } from "@/shared/table-page";
 import { casesHandled } from "@/shared/defects";
 

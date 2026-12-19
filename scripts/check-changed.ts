@@ -188,8 +188,8 @@ function writeCache(key: string, summary: ReadonlyArray<string>): void {
     mkdirSync(path.dirname(CACHE), { recursive: true });
     writeFileSync(temp, JSON.stringify({ key, summary }));
     renameSync(temp, CACHE);
-  } catch (error) {
-    console.warn(`  pass not cached: ${error instanceof Error ? error.message : String(error)}`);
+  } catch (cause) {
+    console.warn(`  pass not cached: ${cause instanceof Error ? cause.message : String(cause)}`);
   }
 }
 
@@ -499,7 +499,7 @@ async function main(): Promise<number> {
 
 try {
   process.exitCode = await main();
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
+} catch (cause) {
+  console.error(cause instanceof Error ? cause.message : cause);
   process.exit(1);
 }

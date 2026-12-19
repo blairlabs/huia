@@ -4,9 +4,8 @@ import {
   QrDecoderError,
   applyWorkerResponse,
   describeWorkerError,
-  type PendingQrScan,
-  type QrDetectOutcome,
 } from "@/features/check-in/qr-decoder-protocol";
+import type { PendingQrScan, QrDetectOutcome } from "@/features/check-in/qr-decoder-protocol";
 import { shouldNeverHappen } from "@/shared/defects";
 
 function pending(ids: number[]) {

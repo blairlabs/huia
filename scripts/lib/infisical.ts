@@ -4,7 +4,8 @@ import path from "node:path";
 import { Data, Predicate, Result } from "effect";
 import { parseJson } from "../../shared/json.ts";
 import { ROOT } from "./convex.ts";
-import { runCommand, type CommandResult, type CommandSpawnError } from "./runCommand.ts";
+import { runCommand } from "./runCommand.ts";
+import type { CommandResult, CommandSpawnError } from "./runCommand.ts";
 
 const INFISICAL_ENV = "dev";
 

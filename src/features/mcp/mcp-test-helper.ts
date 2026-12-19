@@ -19,7 +19,8 @@ import {
   signIn,
   signInAdmin,
 } from "@/convex/test/mcpOAuth";
-import { classifyMcpConvexCaller, type McpConvexCaller } from "@/features/mcp/mcp-convex-client";
+import { classifyMcpConvexCaller } from "@/features/mcp/mcp-convex-client";
+import type { McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import {
   createBetterAuthMcpVerifier,
   createMcpRouteHandler,

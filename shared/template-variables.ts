@@ -1,9 +1,6 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import {
-  isSelectAnswer,
-  type ParticipantAnswerValue,
-  selectAnswerLabel,
-} from "@/shared/participant-answers";
+import { isSelectAnswer, selectAnswerLabel } from "@/shared/participant-answers";
+import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import type { ParticipantFieldOption } from "@/shared/participant-fields";
 import { isPhoneAnswer, phoneAnswerDisplay } from "@/shared/phone";
 

@@ -1,7 +1,8 @@
 import { Data, Result } from "effect";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
-import { transitionRollingQr, type RollingQrTransition } from "@/features/tickets/rolling-qr";
+import { transitionRollingQr } from "@/features/tickets/rolling-qr";
+import type { RollingQrTransition } from "@/features/tickets/rolling-qr";
 
 type RollingQrPayload = FunctionReturnType<typeof api.tickets.issueRollingQrPayload>;
 

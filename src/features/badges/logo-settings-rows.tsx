@@ -6,8 +6,8 @@ import {
   LOGO_SIZE_MIN_MM,
   ORG_LOGO_SIZE_MAX_MM,
   SPONSOR_LOGO_SIZE_MAX_MM,
-  type BadgeConfig,
 } from "@/features/badges/badge-types";
+import type { BadgeConfig } from "@/features/badges/badge-types";
 import type {
   BadgesFormApi,
   BadgesValidationProps,

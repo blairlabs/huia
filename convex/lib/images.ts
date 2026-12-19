@@ -5,8 +5,8 @@ import {
   ALLOWED_IMAGE_MIME_TYPES,
   detectAllowedImageMimeType,
   INVALID_IMAGE_TYPE_MESSAGE,
-  type AllowedImageMimeType,
 } from "@/shared/image-bytes";
+import type { AllowedImageMimeType } from "@/shared/image-bytes";
 import { casesHandled } from "@/shared/defects";
 import { ICON_MAX_BYTES } from "@/shared/limits";
 

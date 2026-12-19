@@ -56,8 +56,8 @@ import {
   eventTimeFromInput,
   eventTimeToInput,
   nextEventSchedule,
-  type EventScheduleField,
 } from "@/shared/event-schedule";
+import type { EventScheduleField } from "@/shared/event-schedule";
 import { centsToPrice, NZD_INPUT_FORMAT, priceToCents } from "@/shared/money";
 import { toast, toastError } from "@/lib/toast";
 import { reportUnexpectedError } from "@/lib/error-tracking";
@@ -137,13 +137,17 @@ function EventImageUpload({
     async function cleanUpFailedUpload(uploadMessage: string) {
       try {
         await cleanupImageUpload({ eventId, uploadId });
-      } catch (cleanupError) {
-        console.error("Event image upload cleanup failed", { eventId, uploadId, cleanupError });
-        reportUnexpectedError(cleanupError);
+      } catch (cause) {
+        console.error("Event image upload cleanup failed", {
+          eventId,
+          uploadId,
+          cleanupError: cause,
+        });
+        reportUnexpectedError(cause);
 
         const notice = eventImageCleanupNotice(
           uploadMessage,
-          getUserErrorMessage(cleanupError, EVENT_IMAGE_CLEANUP_FAILED),
+          getUserErrorMessage(cause, EVENT_IMAGE_CLEANUP_FAILED),
         );
 
         if (notice) toast.error(notice);
@@ -168,10 +172,10 @@ function EventImageUpload({
       }
 
       await setImage({ eventId, uploadId });
-    } catch (error) {
-      await cleanUpFailedUpload(getUserErrorMessage(error, EVENT_IMAGE_UPLOAD_FAILED));
+    } catch (cause) {
+      await cleanUpFailedUpload(getUserErrorMessage(cause, EVENT_IMAGE_UPLOAD_FAILED));
 
-      throw error;
+      throw cause;
     }
   }
 
@@ -393,8 +397,8 @@ function EventStatusControl({
     try {
       await setStatus({ eventId: event._id, from: event.status, status: state.selectedStatus });
       toast.success("Event status updated");
-    } catch (err) {
-      toastError(err, "Could not update event status");
+    } catch (cause) {
+      toastError(cause, "Could not update event status");
     } finally {
       dispatch({ type: "save-finished" });
     }

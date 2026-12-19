@@ -1,5 +1,6 @@
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
-import { ALLOWLIST_UNAVAILABLE_MESSAGE, type AllowlistRefusal } from "@/shared/allowlist";
+import { ALLOWLIST_UNAVAILABLE_MESSAGE } from "@/shared/allowlist";
+import type { AllowlistRefusal } from "@/shared/allowlist";
 
 type MessageRefusal =
   | VerificationCodeRejected

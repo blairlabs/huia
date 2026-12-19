@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 
-import { Button, type TextButtonSize } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import type { TextButtonSize } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
 type BaseSubmitButtonProps = Omit<ComponentProps<typeof Button>, "type" | "children" | "size"> & {

@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Id } from "@/convex/_generated/dataModel";
-import {
-  type AnswerFieldForValidation,
-  participantAnswerError,
-  resolveAnswerString,
-} from "@/shared/participant-answers";
+import { participantAnswerError, resolveAnswerString } from "@/shared/participant-answers";
+import type { AnswerFieldForValidation } from "@/shared/participant-answers";
 
 function participantFieldId(value: string): Id<"participantFields"> {
   // SAFETY: Id is a branded string; the validator only echoes the field into error paths.

@@ -1,15 +1,14 @@
 "use node";
 
 import { Match, Result } from "effect";
-import { ConvexError, v, type Infer } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalAction } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
-import {
-  confirmationResendReservationValidator,
-  type ConfirmationResendReservation,
-} from "@/convex/lib/emailSendSeed";
+import { confirmationResendReservationValidator } from "@/convex/lib/emailSendSeed";
+import type { ConfirmationResendReservation } from "@/convex/lib/emailSendSeed";
 import { findAppUrl } from "@/convex/lib/appUrl";
 import { renderCheckoutRefundEmail } from "@/convex/communications/emails/checkoutRefund";
 import { renderTicketValidityEmail } from "@/convex/communications/emails/ticketValidity";
@@ -28,9 +27,8 @@ import {
   isEmailConfigured,
   sendEmail,
   sendEmailWithAttachments,
-  type SendEmailError,
-  type SendEmailWithAttachmentsError,
 } from "@/convex/lib/resend";
+import type { SendEmailError, SendEmailWithAttachmentsError } from "@/convex/lib/resend";
 import { emailSuppressionReason } from "@/convex/tables/communications";
 import { casesHandled } from "@/shared/defects";
 import {

@@ -12,7 +12,8 @@ import { formatEventDates } from "@/lib/format";
 import { spotsRemaining } from "@/shared/seats";
 import { RegistrationsAreaChart } from "@/features/overview/registrations-area-chart";
 import { TrendBadge } from "@/features/overview/trend-badge";
-import { compareLastPeriods, type RegistrationDay } from "@/features/overview/registration-series";
+import { compareLastPeriods } from "@/features/overview/registration-series";
+import type { RegistrationDay } from "@/features/overview/registration-series";
 import type { OverviewEvent } from "@/features/overview/overview-events";
 
 const CHART_DAYS = 30;

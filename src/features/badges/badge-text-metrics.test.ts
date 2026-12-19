@@ -1,10 +1,7 @@
 import { Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import {
-  BadgeFontError,
-  createBadgeFontLoader,
-  type BadgeTextRequest,
-} from "@/features/badges/badge-text-metrics";
+import { BadgeFontError, createBadgeFontLoader } from "@/features/badges/badge-text-metrics";
+import type { BadgeTextRequest } from "@/features/badges/badge-text-metrics";
 
 const SRC = "https://example.org/font.woff";
 

@@ -1,5 +1,6 @@
 import { FunnelIcon } from "lucide-react";
-import { SegmentedChoice, type SegmentedChoiceOption } from "@/components/forms/segmented-choice";
+import { SegmentedChoice } from "@/components/forms/segmented-choice";
+import type { SegmentedChoiceOption } from "@/components/forms/segmented-choice";
 import { Row, Stack } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
@@ -8,8 +9,8 @@ import {
   activeSessionCheckInRules,
   checkInSessionLabel,
   findCheckInSession,
-  type CheckInSession,
 } from "@/shared/check-in-sessions";
+import type { CheckInSession } from "@/shared/check-in-sessions";
 import type { CheckInFilter, SessionCheckInFilter } from "@/shared/table-page";
 
 type SessionRuleOption = "any" | CheckInFilter;

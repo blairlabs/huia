@@ -1,6 +1,8 @@
-import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useReducer, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { CloudUploadIcon, FileIcon, XIcon } from "lucide-react";
-import { Button, type ButtonSizeProps, type buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import type { ButtonSizeProps, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -319,10 +321,10 @@ export async function settleUpload(
     await onUpload(files);
 
     return { type: "upload-succeeded" };
-  } catch (err) {
-    reportUnexpectedError(err);
+  } catch (cause) {
+    reportUnexpectedError(cause);
 
-    return { type: "upload-failed", message: getUserErrorMessage(err, UPLOAD_FAILED_MESSAGE) };
+    return { type: "upload-failed", message: getUserErrorMessage(cause, UPLOAD_FAILED_MESSAGE) };
   }
 }
 
@@ -330,8 +332,8 @@ export async function settleUpload(
 export async function settleRemove(onRemove: () => Promise<void> | void): Promise<void> {
   try {
     await onRemove();
-  } catch (err) {
-    toastError(err, REMOVE_FAILED_MESSAGE);
+  } catch (cause) {
+    toastError(cause, REMOVE_FAILED_MESSAGE);
   }
 }
 

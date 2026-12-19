@@ -1,4 +1,5 @@
-import { useRef, type ReactNode } from "react";
+import { useRef } from "react";
+import type { ReactNode } from "react";
 import { BoldIcon, SlidersHorizontalIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InlineFieldError } from "@/components/forms/field-errors";
@@ -30,7 +31,8 @@ import {
   selectedLinePosition,
 } from "@/features/badges/badge-constants";
 import { badgeFontWeights, closestBadgeFontWeight } from "@/features/badges/badge-font-assets";
-import { isBadgeLinePosition, type BadgeLine } from "@/features/badges/badge-types";
+import { isBadgeLinePosition } from "@/features/badges/badge-types";
+import type { BadgeLine } from "@/features/badges/badge-types";
 import type { ParticipantField } from "@/features/badges/badges-form-props";
 import { availableVariables } from "@/shared/template-variables";
 

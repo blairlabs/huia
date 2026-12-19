@@ -11,9 +11,10 @@ import {
   initialCsvImportState,
   csvImportReducer,
   csvImportView,
-  type CsvImportBatchResult,
 } from "@/components/csv-import/csv-import-state";
-import { readCsvFile, type CsvImportError } from "@/components/csv-import/csv-file-read";
+import type { CsvImportBatchResult } from "@/components/csv-import/csv-import-state";
+import { readCsvFile } from "@/components/csv-import/csv-file-read";
+import type { CsvImportError } from "@/components/csv-import/csv-file-read";
 import { casesHandled } from "@/shared/defects";
 
 type CsvImportOptions<TCsv, TRow> = {
@@ -105,10 +106,10 @@ export function useCsvImport<TCsv, TRow>({
         default:
           return casesHandled(outcome);
       }
-    } catch (err) {
+    } catch (cause) {
       if (requestRef.current !== request) return;
 
-      reportUnexpectedError(err);
+      reportUnexpectedError(cause);
       toast.error("Could not read CSV");
       dispatch({ type: "parse-failed", request });
       onClear?.();
@@ -152,10 +153,10 @@ export function useCsvImport<TCsv, TRow>({
         cancelPendingParse();
         onClear?.();
       }
-    } catch (err) {
-      reportUnexpectedError(err);
+    } catch (cause) {
+      reportUnexpectedError(cause);
       toast.error(
-        `${getUserErrorMessage(err, importErrorFallback)} ${partialImportMessage(
+        `${getUserErrorMessage(cause, importErrorFallback)} ${partialImportMessage(
           importedCount,
           failedCount,
           describeImported,

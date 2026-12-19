@@ -1,6 +1,8 @@
 import { Badge } from "@/components/ui/badge";
-import { disputeStatusLabels, type DisputeStatus } from "@/shared/payment-disputes";
-import { paymentStateLabels, type PaymentState } from "@/shared/payments";
+import { disputeStatusLabels } from "@/shared/payment-disputes";
+import type { DisputeStatus } from "@/shared/payment-disputes";
+import { paymentStateLabels } from "@/shared/payments";
+import type { PaymentState } from "@/shared/payments";
 
 const paymentStateVariants = {
   pending: "info",

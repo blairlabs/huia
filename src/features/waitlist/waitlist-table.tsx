@@ -1,19 +1,19 @@
 import { useMemo, useRef, useState } from "react";
 import { useConvex } from "convex/react";
 import { convexQuery } from "@convex-dev/react-query";
-import {
-  type ColumnDef,
-  type ColumnVisibilityState,
-  type SortingState,
-  type Updater,
-  functionalUpdate,
-  useTable,
+import { functionalUpdate, useTable } from "@tanstack/react-table";
+import type {
+  ColumnDef,
+  ColumnVisibilityState,
+  SortingState,
+  Updater,
 } from "@tanstack/react-table";
 import { HourglassIcon, UploadIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
-import { type DataTableFeatures, dataTableFeatures } from "@/components/ui/data-table";
+import { dataTableFeatures } from "@/components/ui/data-table";
+import type { DataTableFeatures } from "@/components/ui/data-table";
 import { DialogCreateHandle } from "@/components/ui/dialog";
 import { Stack } from "@/components/layout";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
@@ -37,12 +37,10 @@ import { DeleteWaitlistEntryDialog } from "@/features/waitlist/delete-waitlist-e
 import { EditWaitlistEntryDialog } from "@/features/waitlist/edit-waitlist-entry-dialog";
 import { ImportWaitlistDialog } from "@/features/waitlist/import-waitlist-dialog";
 import { waitlistListQuery } from "@/features/events/event-table-queries";
-import {
-  buildWaitlistCsv,
-  waitlistCsvFilename,
-  type WaitlistCsvEntry,
-} from "@/features/waitlist/waitlist-csv";
-import { TABLE_PAGE_SIZE, waitlistSortSchema, type WaitlistSort } from "@/shared/table-page";
+import { buildWaitlistCsv, waitlistCsvFilename } from "@/features/waitlist/waitlist-csv";
+import type { WaitlistCsvEntry } from "@/features/waitlist/waitlist-csv";
+import { TABLE_PAGE_SIZE, waitlistSortSchema } from "@/shared/table-page";
+import type { WaitlistSort } from "@/shared/table-page";
 
 const SEARCH_SORT_REASON = "Search results are in order of relevance";
 

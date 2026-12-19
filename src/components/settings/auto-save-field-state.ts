@@ -1,5 +1,6 @@
 import type { SaveResult } from "@/components/settings/auto-save-state";
-import { appliedWithEffects, type AppliedTransition } from "@/shared/state-machine";
+import { appliedWithEffects } from "@/shared/state-machine";
+import type { AppliedTransition } from "@/shared/state-machine";
 import { casesHandled } from "@/shared/defects";
 
 /** Equality and optional validation rules governing a field's auto-save state machine. */

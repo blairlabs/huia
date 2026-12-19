@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
-import { computeBadgeLayout, type BadgeLayout } from "@/features/badges/badge-layout";
+import { computeBadgeLayout } from "@/features/badges/badge-layout";
+import type { BadgeLayout } from "@/features/badges/badge-layout";
 import { rectPath } from "@/features/badges/badge-cut-guides";
 import { BADGE_FONT_FACE_CSS, badgeFontStack } from "@/features/badges/badge-font-css";
 import { useMeasuredBadgeConfig } from "@/features/badges/use-badge-text-measurer";

@@ -471,6 +471,14 @@ test("refused check-ins and undos come back as typed failures without writing", 
       ),
       voidCheckIn: checkInFailure(await checkInTicket(ctx, voided, event, membership._id)),
       voidUndo: checkInFailure(await undoTicketCheckIn(ctx, voided, event)),
+      suspendedCheckIn: checkInFailure(
+        await checkInTicket(
+          ctx,
+          { ...ticket, restriction: { kind: "suspended" as const, disputeId } },
+          event,
+          membership._id,
+        ),
+      ),
       stored: await ctx.db.get("tickets", ticket._id),
     };
   });
@@ -506,6 +514,13 @@ test("refused check-ins and undos come back as typed failures without writing", 
     operation: "undoTicketCheckIn",
     reason: "TicketVoid",
     refusal: "Cannot undo check-in while this ticket is suspended or void",
+  });
+  expect(outcome.voidCheckIn?.message).not.toContain("dispute");
+  expect(outcome.voidUndo?.message).not.toContain("dispute");
+  expect(outcome.suspendedCheckIn).toMatchObject({
+    reason: "TicketSuspended",
+    message: expect.stringContaining("Resolve the payment dispute first"),
+    refusal: "Ticket suspended: payment is disputed",
   });
   expect(outcome.stored?.checkIns).toEqual({});
 });

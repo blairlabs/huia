@@ -334,14 +334,16 @@ function restrictedTicket(
   restriction: NonNullable<Doc<"tickets">["restriction"]>,
   operation: TicketRestrictedError["operation"],
 ): Result.Result<never, TicketRestrictedError> {
-  const reason = restriction.kind === "void" ? "TicketVoid" : "TicketSuspended";
+  const voided = restriction.kind === "void";
 
   return Result.fail(
     new TicketRestrictedError({
       operation,
-      reason,
+      reason: voided ? "TicketVoid" : "TicketSuspended",
       ticketId: ticket._id,
-      message: `The Ticket ${ticket._id} is ${restriction.kind}, so its Check-in cannot change. Resolve the payment dispute first.`,
+      message: voided
+        ? `The Ticket ${ticket._id} is void, so its Check-in cannot change. A void Ticket cannot be checked in or restored.`
+        : `The Ticket ${ticket._id} is suspended, so its Check-in cannot change. Resolve the payment dispute first.`,
     }),
   );
 }

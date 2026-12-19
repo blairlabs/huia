@@ -71,4 +71,48 @@ describe("saveReducer", () => {
       add.mockRestore();
     }
   });
+
+  it("reports a returned failure's cause once and toasts its message once without a rejection", async () => {
+    const add = vi.spyOn(toastManager, "add").mockReturnValue("toast-id");
+    const report = vi.fn<(cause: unknown) => void>();
+    const cause = new Error("Upload response did not include a storage id");
+
+    try {
+      const result = await runSave(
+        () => Promise.resolve({ ok: false, message: "Could not upload logo", cause } as const),
+        { errorLabel: "Could not upload logo" },
+        report,
+      );
+
+      expect(result).toEqual({ ok: false, message: "Could not upload logo", cause });
+      expect(report).toHaveBeenCalledTimes(1);
+      expect(report).toHaveBeenCalledWith(cause);
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(add).toHaveBeenCalledWith({ title: "Could not upload logo", type: "error" });
+    } finally {
+      add.mockRestore();
+    }
+  });
+
+  it("reports a rejection once and toasts its fallback label once", async () => {
+    const add = vi.spyOn(toastManager, "add").mockReturnValue("toast-id");
+    const report = vi.fn<(cause: unknown) => void>();
+    const cause = new Error("Canvas 2D context unavailable");
+
+    try {
+      const result = await runSave(
+        () => Promise.reject(cause),
+        { errorLabel: "Could not upload icon" },
+        report,
+      );
+
+      expect(result).toEqual({ ok: false, message: "Could not upload icon" });
+      expect(report).toHaveBeenCalledTimes(1);
+      expect(report).toHaveBeenCalledWith(cause);
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(add).toHaveBeenCalledWith({ title: "Could not upload icon", type: "error" });
+    } finally {
+      add.mockRestore();
+    }
+  });
 });

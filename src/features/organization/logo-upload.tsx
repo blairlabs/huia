@@ -3,6 +3,7 @@ import { Result } from "effect";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { LOGO_MAX_BYTES } from "@/shared/limits";
+import { getUserErrorMessage } from "@/lib/errors";
 import type { CurrentPreview } from "@/components/ui/upload";
 import { ImageThumbnail } from "@/components/image-thumbnail";
 import { AutoSaveImage } from "@/components/settings/auto-save-controls";
@@ -31,6 +32,7 @@ export function LogoUpload({
   const hasImage = Boolean(currentPreview);
   const label = kind === "icon" ? "Icon" : "Logo";
   const maxBytes = kind === "icon" ? RESIZE_IMAGE_MAX_BYTES : LOGO_MAX_BYTES;
+  const uploadErrorLabel = `Could not upload ${label.toLowerCase()}`;
 
   async function uploadBrandingImage(file: File) {
     const uploadFileResult = kind === "icon" ? await resizeImage(file) : Result.succeed(file);
@@ -67,7 +69,11 @@ export function LogoUpload({
       },
     });
 
-    if (Result.isFailure(result)) throw uploadFailureCause(result.failure);
+    if (Result.isFailure(result)) {
+      const cause = uploadFailureCause(result.failure);
+
+      return { ok: false, message: getUserErrorMessage(cause, uploadErrorLabel), cause } as const;
+    }
   }
 
   function removeBrandingImage() {
@@ -92,7 +98,7 @@ export function LogoUpload({
         disabled={disabled}
         onUpload={uploadBrandingImage}
         onRemove={removeBrandingImage}
-        uploadErrorLabel={`Could not upload ${label.toLowerCase()}`}
+        uploadErrorLabel={uploadErrorLabel}
         removeErrorLabel={`Could not remove ${label.toLowerCase()}`}
         uploadAriaLabel={`Upload organisation ${label.toLowerCase()}`}
       />

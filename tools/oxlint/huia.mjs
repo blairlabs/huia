@@ -1060,7 +1060,7 @@ const DEFAULT_PALETTE =
   "(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|mauve|mist|olive|taupe)";
 
 const PALETTE_REFERENCE = new RegExp(
-  `(?:--color-${DEFAULT_PALETTE}-\\d+|(?:^|[\\s:!])(?:[\\w-]+)-${DEFAULT_PALETTE}-\\d+)`,
+  `--color-${DEFAULT_PALETTE}-\\d+|(?:^|[\\s:!])[\\w-]+-${DEFAULT_PALETTE}-\\d+`,
 );
 
 const CONCRETE_COLOR = /#[\da-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch|oklab|lab|lch|hwb|color)\(/i;

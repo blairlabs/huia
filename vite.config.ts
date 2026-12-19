@@ -166,7 +166,7 @@ const config = defineConfig({
       "regexp/no-useless-escape": "error",
       "regexp/no-useless-flag": "error",
       "regexp/no-useless-lazy": "error",
-      "regexp/no-useless-non-capturing-group": "off",
+      "regexp/no-useless-non-capturing-group": "error",
       "regexp/no-useless-quantifier": "error",
       "regexp/no-useless-range": "error",
       "regexp/no-useless-set-operand": "error",

@@ -1,5 +1,6 @@
 "use node";
 
+import { Match, Result } from "effect";
 import { v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -55,32 +56,38 @@ async function sendRenderedNotificationEmail(
 ): Promise<NotificationDeliveryOutcome> {
   if (!isEmailConfigured()) return failure("Email delivery is not configured");
 
-  try {
-    const email = await send.render();
+  const email = await send.render();
 
-    const sent = await sendEmail(ctx, {
-      to: send.address,
-      replyTo: null,
-      subject: email.subject,
-      html: email.html,
-      seed: send.seed,
-    });
+  const sent = await sendEmail(ctx, {
+    to: send.address,
+    replyTo: null,
+    subject: email.subject,
+    html: email.html,
+    seed: send.seed,
+  });
 
-    if ("suppressed" in sent) return failure(emailSuppressionMessage(sent.suppressed));
-
-    await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
-      notificationId: send.notificationId,
-      fingerprint: send.fingerprint,
-      purpose: notificationEmailPurpose(send.seed),
-      ...("resendEmailId" in sent
-        ? { resendEmailId: sent.resendEmailId }
-        : { devOutboxId: sent.devOutboxId }),
-    });
-
-    return { ok: true };
-  } catch (err) {
-    return failure(err instanceof Error ? err.message : send.fallbackError);
+  if (Result.isFailure(sent)) {
+    return failure(
+      Match.valueTags(sent.failure, {
+        EmailConfigError: () => "Email delivery is not configured",
+        ResendProviderRejectedError: () => send.fallbackError,
+      }),
+    );
   }
+
+  if ("suppressed" in sent.success)
+    return failure(emailSuppressionMessage(sent.success.suppressed));
+
+  await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
+    notificationId: send.notificationId,
+    fingerprint: send.fingerprint,
+    purpose: notificationEmailPurpose(send.seed),
+    ...("resendEmailId" in sent.success
+      ? { resendEmailId: sent.success.resendEmailId }
+      : { devOutboxId: sent.success.devOutboxId }),
+  });
+
+  return { ok: true };
 }
 
 const notificationEmailTarget = {

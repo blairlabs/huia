@@ -2439,3 +2439,35 @@ test("a delivered notification email stops being tracked", async () => {
   expect(remaining).toEqual([]);
   expect((await emailNotification(t, notificationId))?.lastSuccessAt).toBeUndefined();
 });
+
+test("sendNotificationEmail propagates unexpected defects instead of swallowing them", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { orgId } = await seedEvent(t);
+
+  const notificationId = await t.run(
+    async (ctx) =>
+      await ctx.db.insert("notifications", {
+        orgId,
+        enabledEvents: ["registration.created"],
+        connection: { channel: "email", address: EMAIL_ADDRESS },
+        verification: { kind: "verified", verifiedAt: Date.now() },
+        updatedAt: Date.now(),
+      }),
+  );
+
+  await expect(
+    t.action(internal.notifications.emailSend.sendNotificationEmail, {
+      notificationId,
+      fingerprint: notificationFingerprint({ channel: "email", address: EMAIL_ADDRESS }),
+      address: EMAIL_ADDRESS,
+      brand: { name: "Test Organisation", accentColor: "#0e7490", iconUrl: null, logoUrl: null },
+      content: { kind: "test" },
+      seed: { purpose: "notification-test", notificationId, testId: "defect-test" },
+      emailErrorLabel: "Test email failed",
+    }),
+  ).rejects.toThrow("resend");
+});

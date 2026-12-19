@@ -40,10 +40,10 @@ import { parseOrThrow, userFacingErrorMessage, zInternalMutation } from "@/conve
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
+import { Match, Result } from "effect";
 import { sendEmail } from "@/convex/lib/resend";
 import { checkVerificationCode, consumeVerificationCode } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
-import { findEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
   eventDashboardUrl,
@@ -762,28 +762,11 @@ export const queueWaitlistOpenEmail = internalMutation({
 
     if (!entry || entry.email !== args.email) return;
 
-    const suppression = await findEmailSuppression(ctx, args.email);
+    const state = deriveWaitlistNotificationState(entry);
 
-    if (suppression) {
-      await applyWaitlistNotificationEvent(ctx, entry, {
-        type: "send-failed",
-        at: Date.now(),
-        queuedAt: args.notificationQueuedAt,
-        error: emailSuppressionMessage(suppression.reason),
-      });
+    if (!isQueuedWith(state, args.notificationQueuedAt)) return;
 
-      return;
-    }
-
-    const transition = await applyWaitlistNotificationEvent(ctx, entry, {
-      type: "email-handed-off",
-      at: Date.now(),
-      queuedAt: args.notificationQueuedAt,
-    });
-
-    if (transition.outcome !== "applied") return;
-
-    await sendEmail(ctx, {
+    const sent = await sendEmail(ctx, {
       to: args.email,
       toName: args.recipientName,
       replyTo: args.replyTo,
@@ -794,6 +777,45 @@ export const queueWaitlistOpenEmail = internalMutation({
         entryId: entry._id,
         notificationQueuedAt: args.notificationQueuedAt,
       },
+    });
+
+    if (Result.isFailure(sent)) {
+      console.error("Waitlist open email could not be queued", {
+        entryId: entry._id,
+        operation: sent.failure.operation,
+        reason: sent.failure.reason,
+      });
+
+      const errorMessage = Match.valueTags(sent.failure, {
+        EmailConfigError: () => "Email delivery is not configured",
+        ResendProviderRejectedError: () => "Email could not be queued",
+      });
+
+      await applyWaitlistNotificationEvent(ctx, entry, {
+        type: "send-failed",
+        at: Date.now(),
+        queuedAt: args.notificationQueuedAt,
+        error: errorMessage,
+      });
+
+      return;
+    }
+
+    if ("suppressed" in sent.success) {
+      await applyWaitlistNotificationEvent(ctx, entry, {
+        type: "send-failed",
+        at: Date.now(),
+        queuedAt: args.notificationQueuedAt,
+        error: emailSuppressionMessage(sent.success.suppressed),
+      });
+
+      return;
+    }
+
+    await applyWaitlistNotificationEvent(ctx, entry, {
+      type: "email-handed-off",
+      at: Date.now(),
+      queuedAt: args.notificationQueuedAt,
     });
   },
 });

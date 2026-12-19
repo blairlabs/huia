@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { Match, Result } from "effect";
 import { vOnEmailEventArgs, type EmailEvent, type EmailStatus } from "@convex-dev/resend";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -476,11 +477,38 @@ export const enqueueDelivery = internalMutation({
       seed: { purpose: "campaign-delivery", deliveryId: delivery._id },
     });
 
-    if ("suppressed" in sent) {
+    if (Result.isFailure(sent)) {
+      console.error("Campaign email could not be queued", {
+        deliveryId: delivery._id,
+        operation: sent.failure.operation,
+        reason: sent.failure.reason,
+      });
+
+      const failedStatus = nextDeliveryStatus(delivery.status, "failed");
+
+      if (failedStatus !== null) {
+        const errorMessage = Match.valueTags(sent.failure, {
+          EmailConfigError: () => "Email delivery is not configured",
+          ResendProviderRejectedError: () => "Send failed",
+        });
+
+        await ctx.db.patch("emailDeliveries", delivery._id, {
+          status: failedStatus,
+          error: errorMessage,
+          updatedAt: now,
+        });
+      }
+
+      await notifyCampaignFailureOnce(ctx, delivery.campaignId);
+
+      return { kind: "done" as const };
+    }
+
+    if ("suppressed" in sent.success) {
       await ctx.db.patch("emailDeliveries", delivery._id, {
         status: "suppressed",
         toAddress: args.toAddress,
-        error: emailSuppressionMessage(sent.suppressed),
+        error: emailSuppressionMessage(sent.success.suppressed),
         updatedAt: now,
       });
 
@@ -490,7 +518,7 @@ export const enqueueDelivery = internalMutation({
     await ctx.db.patch("emailDeliveries", delivery._id, {
       status: queuedStatus,
       toAddress: args.toAddress,
-      ...sent,
+      ...sent.success,
       updatedAt: now,
     });
     await countHandedOffDelivery(ctx, delivery.campaignId);

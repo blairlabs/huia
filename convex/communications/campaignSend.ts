@@ -1,5 +1,6 @@
 "use node";
 
+import { Match, Result } from "effect";
 import { ConvexError, v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -67,9 +68,11 @@ export const sendBatch = internalAction({
         error,
       });
 
+    let firstDefect: Error | undefined;
+
     try {
       if (!isEmailConfigured()) {
-        await failDeliveries(deliveryIds, "RESEND_API_KEY is not configured");
+        await failDeliveries(deliveryIds, "Email delivery is not configured");
 
         return;
       }
@@ -82,7 +85,7 @@ export const sendBatch = internalAction({
         if (!data) {
           await failDeliveries(remaining, "Event no longer available");
 
-          return;
+          break;
         }
 
         const stale: Id<"emailDeliveries">[] = [];
@@ -96,16 +99,25 @@ export const sendBatch = internalAction({
               email,
             );
 
-            if (result.kind === "stale") stale.push(recipient.deliveryId);
-          } catch (err) {
+            switch (result.kind) {
+              case "stale":
+                stale.push(recipient.deliveryId);
+                break;
+              case "done":
+                break;
+              default:
+                casesHandled(result);
+            }
+          } catch (defect) {
+            firstDefect ??=
+              defect instanceof Error
+                ? defect
+                : new Error("Campaign email batch encountered a defect", { cause: defect });
             console.error("Campaign email could not be queued", {
               deliveryId: recipient.deliveryId,
-              err,
+              err: defect,
             });
-            await failDeliveries(
-              [recipient.deliveryId],
-              err instanceof Error ? err.message : "Send failed",
-            );
+            await failDeliveries([recipient.deliveryId], "Send failed");
           }
         }
 
@@ -117,6 +129,8 @@ export const sendBatch = internalAction({
         batchNumber,
       });
     }
+
+    if (firstDefect !== undefined) throw firstDefect;
   },
 });
 
@@ -212,10 +226,25 @@ export const sendTest = memberAction({
       },
     });
 
-    if ("suppressed" in sent) {
-      return { status: "suppressed" as const, reason: sent.suppressed, to: ctx.user.email };
-    }
+    return Result.match(sent, {
+      onSuccess: (outcome) =>
+        "suppressed" in outcome
+          ? { status: "suppressed" as const, reason: outcome.suppressed, to: ctx.user.email }
+          : { status: "sent" as const, to: ctx.user.email },
+      onFailure: Match.valueTags({
+        EmailConfigError: () => {
+          throw new ConvexError("Email delivery is not configured");
+        },
+        ResendProviderRejectedError: (error) => {
+          console.error("Test campaign email could not be queued", {
+            eventId: args.eventId,
+            operation: error.operation,
+            reason: error.reason,
+          });
 
-    return { status: "sent" as const, to: ctx.user.email };
+          throw new ConvexError("Could not send the test email. Try again shortly.");
+        },
+      }),
+    });
   },
 });

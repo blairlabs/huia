@@ -12,19 +12,20 @@ import type { EmailHandoff } from "@/shared/confirmation-email";
 import { casesHandled } from "@/shared/defects";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
 
-/** Failure returned when Resend webhook configuration is missing or invalid. */
+/** Failure returned when email delivery or Resend webhook configuration is missing or invalid. */
 export class EmailConfigError extends Data.TaggedError("EmailConfigError")<{
-  readonly operation: "handleResendEventWebhook";
-  readonly reason: "WebhookSecretMissing" | "WebhookSecretInvalid";
+  readonly operation: "prepareEmail" | "sendEmail" | "handleResendEventWebhook";
+  readonly reason: "TransportNotConfigured" | "WebhookSecretMissing" | "WebhookSecretInvalid";
   readonly message: string;
-  readonly cause: unknown;
+  readonly cause?: unknown;
 }> {}
 
-/** Failure returned when Resend rejects an email cancellation because the tracked email cannot be found. */
+/** Failure returned when Resend or its Convex component rejects an email send or cancellation. */
 export class ResendProviderRejectedError extends Data.TaggedError("ResendProviderRejectedError")<{
-  readonly operation: "cancelEmail";
-  readonly reason: "EmailNotFound";
-  readonly emailId: EmailId;
+  readonly operation: "sendEmail" | "cancelEmail";
+  readonly reason: "Rejected" | "EmailNotFound";
+  readonly emailId?: EmailId;
+  readonly idempotencyKey?: string;
   readonly message: string;
   readonly cause: unknown;
 }> {}
@@ -47,6 +48,9 @@ export class ResendWebhookVerificationError extends Data.TaggedError(
   readonly message: string;
   readonly cause: unknown;
 }> {}
+
+/** Typed failures returned by `sendEmail`. */
+export type SendEmailError = EmailConfigError | ResendProviderRejectedError;
 
 /** Typed failures returned by `cancelEmail`. */
 export type CancelEmailError = EmailAlreadySentError | ResendProviderRejectedError;
@@ -252,24 +256,35 @@ type PreparedEmail = {
 async function prepareEmail(
   ctx: MutationCtx | ActionCtx,
   email: OutgoingEmail,
-): Promise<PreparedEmail | { suppressed: EmailSuppressionReason }> {
+): Promise<
+  Result.Result<PreparedEmail | { suppressed: EmailSuppressionReason }, EmailConfigError>
+> {
   const suppression: Doc<"emailSuppressions"> | null = await ctx.runQuery(
     internal.lib.emailSuppressions.find,
     { recipient: email.to },
   );
 
-  if (suppression) return { suppressed: suppression.reason };
+  if (suppression) return Result.succeed({ suppressed: suppression.reason });
 
   const transport = emailTransport();
 
-  if (transport === null) throw new Error("Email delivery is not configured");
+  if (transport === null) {
+    return Result.fail(
+      new EmailConfigError({
+        operation: "prepareEmail",
+        reason: "TransportNotConfigured",
+        message:
+          "Email could not be queued because email delivery is not configured. Configure email delivery and retry.",
+      }),
+    );
+  }
 
-  return {
+  return Result.succeed({
     transport,
     from: getEmailFromAddress(),
     recipient: formatRecipient(email.toName, email.to),
     idempotencyKey: emailIdempotencyKey(email.seed),
-  };
+  });
 }
 
 async function captureInDevOutbox(
@@ -291,35 +306,81 @@ async function captureInDevOutbox(
   };
 }
 
+function classifyResendComponentSendError(
+  cause: unknown,
+  idempotencyKey: string,
+): SendEmailError | null {
+  if (!(cause instanceof Error)) return null;
+
+  if (cause.message === "API key is not set") {
+    return new EmailConfigError({
+      operation: "sendEmail",
+      reason: "TransportNotConfigured",
+      message:
+        "Email could not be queued because email delivery is not configured. Configure email delivery and retry.",
+      cause,
+    });
+  }
+
+  if (
+    cause.message.includes("Test mode is enabled") ||
+    cause.message.includes("Either html/text") ||
+    cause.message.includes("Cannot provide both") ||
+    cause.message.includes("Subject is required")
+  ) {
+    return new ResendProviderRejectedError({
+      operation: "sendEmail",
+      reason: "Rejected",
+      idempotencyKey,
+      message: `Email could not be queued because Resend rejected the request (${cause.message}). Fix the email payload or Resend configuration and retry.`,
+      cause,
+    });
+  }
+
+  return null;
+}
+
 /**
  * Queue an email via Resend or capture it in the dev outbox, skipping any Suppressed address.
  *
- * @throws {Error} Rejects if no transport is configured, the email contract is invalid, or the lookup or handoff fails.
+ * @returns `SendEmailResult` on success, `EmailConfigError` when no email transport is configured, or `ResendProviderRejectedError` when the Resend component rejects the email contract.
  */
 export async function sendEmail(
   ctx: MutationCtx | ActionCtx,
   email: OutgoingEmail,
-): Promise<SendEmailResult> {
+): Promise<Result.Result<SendEmailResult, SendEmailError>> {
   const prepared = await prepareEmail(ctx, email);
 
-  if ("suppressed" in prepared) return prepared;
+  if (Result.isFailure(prepared)) return Result.fail(prepared.failure);
 
-  switch (prepared.transport) {
-    case "resend":
-      return {
-        resendEmailId: await createResendClient().sendEmail(ctx, {
-          from: prepared.from,
-          to: prepared.recipient,
+  if ("suppressed" in prepared.success) return Result.succeed(prepared.success);
+
+  switch (prepared.success.transport) {
+    case "resend": {
+      try {
+        const resendEmailId = await createResendClient().sendEmail(ctx, {
+          from: prepared.success.from,
+          to: prepared.success.recipient,
           replyTo: email.replyTo ? [email.replyTo] : undefined,
           subject: email.subject,
           html: email.html,
-          idempotencyKey: prepared.idempotencyKey,
-        }),
-      };
+          idempotencyKey: prepared.success.idempotencyKey,
+        });
+
+        return Result.succeed({ resendEmailId });
+      } catch (cause) {
+        const classified = classifyResendComponentSendError(cause, prepared.success.idempotencyKey);
+
+        if (classified) return Result.fail(classified);
+
+        throw cause;
+      }
+    }
+
     case "devOutbox":
-      return await captureInDevOutbox(ctx, prepared, email);
+      return Result.succeed(await captureInDevOutbox(ctx, prepared.success, email));
     default:
-      return casesHandled(prepared.transport, "Unknown email transport");
+      return casesHandled(prepared.success.transport, "Unknown email transport");
   }
 }
 
@@ -336,26 +397,32 @@ export async function sendEmailWithAttachments(
   if (attachments.length === 0) {
     const queued = await sendEmail(ctx, email);
 
-    return "suppressed" in queued ? queued : { ...queued, handoff: "queued" };
+    if (Result.isFailure(queued)) throw queued.failure;
+
+    return "suppressed" in queued.success
+      ? queued.success
+      : { ...queued.success, handoff: "queued" };
   }
 
   const prepared = await prepareEmail(ctx, email);
 
-  if ("suppressed" in prepared) return prepared;
+  if (Result.isFailure(prepared)) throw prepared.failure;
 
-  switch (prepared.transport) {
+  if ("suppressed" in prepared.success) return prepared.success;
+
+  switch (prepared.success.transport) {
     case "resend":
       return {
-        resendEmailId: await sendManualEmail(ctx, prepared, email, attachments),
+        resendEmailId: await sendManualEmail(ctx, prepared.success, email, attachments),
         handoff: "sent",
       };
     case "devOutbox":
       return {
-        ...(await captureInDevOutbox(ctx, prepared, email, attachments)),
+        ...(await captureInDevOutbox(ctx, prepared.success, email, attachments)),
         handoff: "sent",
       };
     default:
-      return casesHandled(prepared.transport, "Unknown email transport");
+      return casesHandled(prepared.success.transport, "Unknown email transport");
   }
 }
 

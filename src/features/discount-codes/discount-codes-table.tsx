@@ -378,6 +378,7 @@ export function DiscountCodesDataTable({
         setSelectedIds(result.remainingIds);
         toast.warning(
           `${result.completedIds.length} of ${selectedIds.length} discount code(s) ${action}. ${result.remainingIds.length} still selected.`,
+          result.failureReason,
         );
 
         return;

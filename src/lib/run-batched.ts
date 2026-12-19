@@ -4,6 +4,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { withAuditOperation } from "@/lib/audit-operation";
 import { chunk } from "@/lib/chunk";
 import { reportUnexpectedError } from "@/lib/error-tracking";
+import { getUserErrorMessage } from "@/lib/errors";
 import { casesHandled } from "@/shared/defects";
 
 /** Default number of IDs processed per bulk action batch. */
@@ -14,6 +15,9 @@ export type BatchedRunResult<TId> = {
   completedIds: TId[];
   remainingIds: TId[];
 };
+
+/** Progress of a batched run; `failureReason` is the user-facing reason the run stopped early, absent when every batch completed. */
+export type BatchedRunProgress<TId> = BatchedRunResult<TId> & { failureReason?: string };
 
 /** Expected failure when a batch rejects: `NoBatchCompleted` when the first batch failed, `PartiallyCompleted` when earlier batches succeeded. */
 export class BatchedRunError<TId> extends Data.TaggedError("BatchedRunError")<{
@@ -88,14 +92,15 @@ export async function runBatched<TId, TResult>(
 
 /**
  * Turns a batched run into the progress callers act on: a full run or a partial run returns its
- * completed and remaining IDs (reporting the failing batch's cause), while a run whose first batch
- * failed rethrows that original rejection so the caller's confirmation or toast boundary shows it.
+ * completed and remaining IDs, while a run whose first batch failed rethrows that original rejection
+ * so the caller's confirmation or toast boundary shows it. A partial run reports an unexpected cause
+ * and returns the failing batch's user-facing Convex reason, or a generic one, as `failureReason`.
  *
  * @throws {unknown} The first batch's rejection when no batch completed.
  */
 export function batchedRunProgress<TId>(
   outcome: Result.Result<BatchedRunResult<TId>, BatchedRunError<TId>>,
-): BatchedRunResult<TId> {
+): BatchedRunProgress<TId> {
   if (Result.isSuccess(outcome)) return outcome.success;
 
   const failure = outcome.failure;
@@ -106,7 +111,14 @@ export function batchedRunProgress<TId>(
     case "PartiallyCompleted":
       reportUnexpectedError(failure.cause);
 
-      return { completedIds: failure.completedIds, remainingIds: failure.remainingIds };
+      return {
+        completedIds: failure.completedIds,
+        remainingIds: failure.remainingIds,
+        failureReason: getUserErrorMessage(
+          failure.cause,
+          "An unexpected error stopped the rest. Try again.",
+        ),
+      };
     default:
       return casesHandled(failure.reason);
   }

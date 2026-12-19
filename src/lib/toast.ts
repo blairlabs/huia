@@ -5,12 +5,12 @@ import { reportUnexpectedError } from "@/lib/error-tracking";
 type ToastType = "success" | "error" | "info" | "warning";
 
 function show(type: ToastType) {
-  return (title: string) => {
-    toastManager.add({ title, type });
+  return (title: string, description?: string) => {
+    toastManager.add({ title, description, type });
   };
 }
 
-/** Imperative helpers to enqueue `success`, `error`, `info`, or `warning` UI toasts by title. */
+/** Imperative helpers to enqueue `success`, `error`, `info`, or `warning` UI toasts by title, with an optional description. */
 export const toast = {
   success: show("success"),
   error: show("error"),

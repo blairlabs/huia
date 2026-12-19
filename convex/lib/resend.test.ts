@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
+import { createServer } from "node:http";
 import { register as registerResend } from "@convex-dev/resend/test";
 import { Result } from "effect";
 import { convexTest } from "convex-test";
 import { z } from "zod";
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { components } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "@/convex/_generated/server";
@@ -401,6 +402,63 @@ test("sendEmailWithAttachments treats a 2xx with an unreadable or unparseable bo
       t.query(components.resend.lib.get, { emailId: claim.resendEmailId }),
     ).resolves.toMatchObject({ status: "sent" });
   }
+});
+
+test("sendEmailWithAttachments retries a stalled 409 body and records a stalled 202 body as sent", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+
+  let requests = 0;
+
+  const server = createServer((_request, response) => {
+    requests++;
+    response.writeHead(requests === 1 ? 409 : 202, { "retry-after": "0.001" });
+    response.write("{");
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  onTestFinished(async () => {
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
+  });
+
+  const { port } = z.object({ port: z.number() }).parse(server.address());
+  const fetchFromFixture = fetch;
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    if (url === "https://api.resend.com/emails/batch") {
+      return Promise.resolve(Response.json({ data: [{ id: "re_queued_fixture" }] }));
+    }
+
+    return fetchFromFixture(`http://127.0.0.1:${port}`, init);
+  });
+
+  const t = convexTest(schema, modules);
+  registerResend(t);
+  const notificationId = await t.run(seedNotificationId);
+
+  const result = await t.action((ctx) =>
+    sendEmailWithAttachments(ctx, sampleOutgoingEmail(notificationId, "att_stalled"), [
+      SAMPLE_ATTACHMENT,
+    ]),
+  );
+
+  expect(result).toMatchObject(Result.succeed({ handoff: "sent" }));
+  expect(requests).toBe(2);
+
+  const claims = await t.run(async (ctx) => await ctx.db.query("manualEmails").take(5));
+  expect(claims).toHaveLength(1);
+
+  const email = await t.query(components.resend.lib.get, {
+    emailId: claims[0]?.resendEmailId ?? "",
+  });
+
+  expect(email).toMatchObject({ status: "sent" });
+  expect(email?.resendId).toBeUndefined();
 });
 
 test("sendEmailWithAttachments rejects a 409 invalid_idempotent_request without retrying", async () => {

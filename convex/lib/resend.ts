@@ -410,7 +410,7 @@ export async function sendEmail(
 }
 
 /**
- * Send an email with attachments, or queue it when attachments are empty, skipping any Suppressed address.
+ * Send an email with attachments from a Node action, or queue it when attachments are empty, skipping any Suppressed address.
  *
  * @returns `SendEmailWithAttachmentsResult` on success, `EmailConfigError` when no email transport is configured, `ResendProviderRejectedError` when Resend rejects the email request, or `ResendProviderUnavailableError` when Resend is unreachable, rate-limited, or returns a conflict or server error after retries.
  */
@@ -506,6 +506,8 @@ const RESEND_SEND_ATTEMPTS = 4;
 
 const RESEND_RETRY_BASE_MS = 1_000;
 
+const RESEND_RESPONSE_BODY_TIMEOUT_MS = 1_000;
+
 function isRetryableResendStatus(status: number): boolean {
   return status === 409 || status === 429 || status >= 500;
 }
@@ -571,9 +573,10 @@ function warnUnreadableAcceptedResponse(
 
 async function acceptedResendEmailId(
   response: Response,
+  requestController: AbortController,
   idempotencyKey: string,
 ): Promise<string | undefined> {
-  const body = await readResponseText(response);
+  const body = await readResendResponseText(response, requestController);
 
   if (Result.isFailure(body)) {
     return warnUnreadableAcceptedResponse("UnreadableBody", response.status, idempotencyKey);
@@ -594,13 +597,20 @@ async function acceptedResendEmailId(
   return parsedResponse.data.id;
 }
 
-async function readResponseText(response: Response): Promise<Result.Result<string, Error>> {
+async function readResendResponseText(
+  response: Response,
+  requestController: AbortController,
+): Promise<Result.Result<string, Error>> {
+  const timer = setTimeout(() => requestController.abort(), RESEND_RESPONSE_BODY_TIMEOUT_MS);
+
   try {
     return Result.succeed(await response.text());
   } catch (cause) {
     return Result.fail(
       cause instanceof Error ? cause : new Error("Failed to read Resend response body", { cause }),
     );
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -625,6 +635,7 @@ async function postEmailToResend(
 
   for (let attempt = 1; ; attempt++) {
     const isLastAttempt = attempt >= RESEND_SEND_ATTEMPTS;
+    const requestController = new AbortController();
     let response: Response;
 
     try {
@@ -636,6 +647,7 @@ async function postEmailToResend(
           "Idempotency-Key": idempotencyKey,
         },
         body: requestBody,
+        signal: requestController.signal,
       });
     } catch (cause) {
       if (isLastAttempt) {
@@ -657,7 +669,8 @@ async function postEmailToResend(
     }
 
     if (!response.ok) {
-      const conflictBody = response.status === 409 ? await readResponseText(response) : null;
+      const conflictBody =
+        response.status === 409 ? await readResendResponseText(response, requestController) : null;
 
       const isIdempotencyConflict =
         conflictBody !== null && isInvalidIdempotentRequest(conflictBody);
@@ -670,7 +683,7 @@ async function postEmailToResend(
         continue;
       }
 
-      const body = conflictBody ?? (await readResponseText(response));
+      const body = conflictBody ?? (await readResendResponseText(response, requestController));
       const cause = Result.isSuccess(body) ? body.success : body.failure;
 
       if (isIdempotencyConflict) {
@@ -714,7 +727,7 @@ async function postEmailToResend(
       );
     }
 
-    return Result.succeed(await acceptedResendEmailId(response, idempotencyKey));
+    return Result.succeed(await acceptedResendEmailId(response, requestController, idempotencyKey));
   }
 }
 

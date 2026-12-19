@@ -41,6 +41,7 @@ import { useOrg } from "@/lib/use-org";
 import { asId } from "@/lib/ids";
 import { countRegistrations } from "@/shared/seats";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
+import { parseValidated } from "@/lib/schema-validator";
 
 const BadgePreview = lazy(() =>
   import("@/features/badges/badge-preview").then((m) => ({
@@ -120,7 +121,7 @@ function BadgesEditor({
 
   async function saveAndGetConfig(): Promise<boolean> {
     const value = form.state.values;
-    badgeConfigSchema.parse(value);
+    parseValidated(badgeConfigSchema, value);
     const saved = await saveTemplate({ eventId, ...value });
 
     if (!saved) return false;

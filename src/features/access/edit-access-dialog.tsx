@@ -15,6 +15,7 @@ import {
   type AccessRoleChoice,
   type Person,
 } from "@/features/access/access-types";
+import { parseValidated } from "@/lib/schema-validator";
 
 const editAccessSchema = z.object({
   role: z.enum(["admin", "helper", "none"]),
@@ -116,7 +117,7 @@ export function EditAccessDialog({
       getDefaultValues={() => defaultValues(person)}
       validators={{ onSubmit: editAccessSchema }}
       onSubmit={async ({ value }) => {
-        const parsed = editAccessSchema.parse(value);
+        const parsed = parseValidated(editAccessSchema, value);
         const currentRole = activeRole(person);
 
         if (parsed.role === "none") {

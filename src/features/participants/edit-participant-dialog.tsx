@@ -20,6 +20,7 @@ import {
 } from "@/shared/check-in-sessions";
 import type { ParticipantAnswerInput, ParticipantAnswerValue } from "@/shared/participant-answers";
 import { isPhoneAnswer, phoneInputFromStored } from "@/shared/phone";
+import { parseValidated } from "@/lib/schema-validator";
 
 function initialAnswer(value: ParticipantAnswerValue): ParticipantAnswerInput {
   return isPhoneAnswer(value) ? phoneInputFromStored(value) : value;
@@ -179,7 +180,7 @@ export function EditParticipantDialog({
       validators={{ onSubmit: schema }}
       revalidateOnChange
       onSubmit={async ({ value }) => {
-        const parsed = schema.parse(value);
+        const parsed = parseValidated(schema, value);
 
         const sessionUpdates = diffSessionCheckIns(
           sessions,

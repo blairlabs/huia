@@ -97,8 +97,16 @@ export function ComposeForm({
 
       if (campaignBodyError(body)) return;
 
+      const parsed = composeSchema.safeParse(value);
+
+      if (!parsed.success) {
+        toast.error(parsed.error.issues[0]?.message ?? "Check the email details and try again");
+
+        return;
+      }
+
       try {
-        const { scheduledFor, subject } = composeSchema.parse(value);
+        const { scheduledFor, subject } = parsed.data;
         await createAndSend({ subject, body, eventId, scheduledFor });
         toast.success(scheduledFor ? "Email scheduled" : "Email is sending");
         await navigate({

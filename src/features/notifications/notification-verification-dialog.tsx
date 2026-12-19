@@ -1,4 +1,3 @@
-import { ConvexError } from "convex/values";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast, toastError } from "@/lib/toast";
@@ -11,6 +10,7 @@ import { Text } from "@/components/text";
 import { Button } from "@/components/ui/button";
 import type { NotificationRecord } from "@/features/notifications/notification-types";
 import { VERIFICATION_CODE_LENGTH, verificationCodeSchema } from "@/shared/verification-code";
+import { parseValidated } from "@/lib/schema-validator";
 
 const verificationSchema = z.object({ code: verificationCodeSchema });
 
@@ -79,10 +79,10 @@ export function NotificationVerificationDialog({
       getDefaultValues={() => ({ code: "" })}
       validators={{ onSubmit: verificationSchema }}
       onSubmit={async ({ value }) => {
-        const parsed = verificationSchema.parse(value);
+        const parsed = parseValidated(verificationSchema, value);
         const result = await verify({ notificationId: notification._id, code: parsed.code });
 
-        if (!result.ok) throw new ConvexError(result.error);
+        if (!result.ok) return result;
 
         toast.success("Email verified");
       }}

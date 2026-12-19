@@ -33,6 +33,7 @@ import {
   type CheckInSession,
 } from "@/shared/check-in-sessions";
 import { MAX_CHECK_IN_SESSIONS } from "@/shared/limits";
+import { parseValidated } from "@/lib/schema-validator";
 
 type SessionFormValues = { name: string };
 
@@ -117,7 +118,7 @@ function SessionFormDialog({
       getDefaultValues={() => ({ name: defaultName() })}
       validators={{ onSubmit: schema }}
       onSubmit={async ({ value }) => {
-        const parsed = schema.parse(value);
+        const parsed = parseValidated(schema, value);
         await onSubmit(parsed.name);
       }}
     >

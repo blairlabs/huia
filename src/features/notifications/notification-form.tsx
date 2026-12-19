@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/accordion";
 import type { NotificationRecord } from "@/features/notifications/notification-types";
 import { shouldNeverHappen } from "@/shared/defects";
+import { parseValidated } from "@/lib/schema-validator";
 
 const notificationSchema = z
   .object({
@@ -335,7 +336,7 @@ export function NotificationForm({ notification }: { notification?: Notification
     validators: { onSubmit: notificationSchema },
     onSubmit: async ({ value }) => {
       try {
-        const parsed = notificationSchema.parse(value);
+        const parsed = parseValidated(notificationSchema, value);
 
         const args = {
           channel: parsed.channel,

@@ -111,6 +111,18 @@ describe("parseCsvFile", () => {
     );
   });
 
+  it("returns a one-column file whose delimiter PapaParse cannot detect", async () => {
+    const result = await parseCsvFile(csvFile("Name\nAda\nGrace\n"));
+
+    expect(result).toEqual(
+      Result.succeed({
+        filename: "people.csv",
+        headers: ["Name"],
+        rows: [["Ada"], ["Grace"]],
+      }),
+    );
+  });
+
   it("returns a CsvMalformed failure with the row and reason for malformed rows", async () => {
     const failure = failureOf(await parseCsvFile(csvFile('Name,Email\nAda,"a@example.com')));
 

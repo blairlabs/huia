@@ -22,6 +22,7 @@ Vendored copy of [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop).
     `isMatchPatternObject`).
   - `no-manual-tag-comparison` and `no-manual-effect-error-tag` also see `_tag`
     reads through an optional chain (`value?._tag`), in comparisons and `switch`
-    discriminants (`shared/tagged-values.ts` `tagMember`).
+    discriminants (`shared/tagged-values.ts` `tagMember`), and still pick the
+    `reason` message for a grouped receiver (`(error?.reason)?._tag`).
   - `no-service-constructor-imports` skips type-only imports
     (`import type { makeX }` and `import { type makeX }`).

@@ -67,15 +67,20 @@ export const isInsideBroadEffectHandler = (node: ESTree.Node): boolean => {
 	return false;
 };
 
-/** Return whether a `_tag` member expression is accessed on a `.reason` or `["reason"]` property. */
-export const isReasonTagMember = (node: ESTree.MemberExpression): boolean =>
-	node.object.type === "MemberExpression" &&
-	((!node.object.computed &&
-		node.object.property.type === "Identifier" &&
-		node.object.property.name === "reason") ||
-		(node.object.computed &&
-			isStringLiteral(node.object.property) &&
-			node.object.property.value === "reason"));
+/** Return whether a `_tag` member expression is accessed on a `.reason` or `["reason"]` property, including a grouped optional receiver such as `(error?.reason)?._tag`. */
+export const isReasonTagMember = (node: ESTree.MemberExpression): boolean => {
+	const receiver =
+		node.object.type === "ChainExpression" ? node.object.expression : node.object;
+	return (
+		receiver.type === "MemberExpression" &&
+		((!receiver.computed &&
+			receiver.property.type === "Identifier" &&
+			receiver.property.name === "reason") ||
+			(receiver.computed &&
+				isStringLiteral(receiver.property) &&
+				receiver.property.value === "reason"))
+	);
+};
 
 /** Return the static property name of an `ObjectProperty` identifier or string literal key, or `undefined`. */
 export const propertyName = (

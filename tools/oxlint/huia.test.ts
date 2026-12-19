@@ -1118,6 +1118,18 @@ const handled = Effect.catch(program, (error) =>
 );
 `,
   },
+  "src/effect/effect-error-reason.ts": {
+    rule: "no-manual-effect-error-tag",
+    source: `
+import { Effect } from "effect";
+const plain = Effect.catch(program, (error) =>
+  error?.reason?._tag === "Timeout" ? Effect.succeed(1) : Effect.fail(error), // bad
+);
+const grouped = Effect.catch(program, (error) =>
+  (error?.reason)?._tag === "Timeout" ? Effect.succeed(1) : Effect.fail(error), // bad
+);
+`,
+  },
   "src/effect/service-imports.ts": {
     rule: "no-service-constructor-imports",
     source: `
@@ -1165,5 +1177,18 @@ describe("anti-slop-effect oxlint rules", () => {
 
   it("runs every rule on every fixture without crashing", () => {
     expect(effectLintOutput).not.toContain("Error running JS plugin");
+  });
+
+  it("no-manual-effect-error-tag points a grouped optional reason tag at catchReason", () => {
+    const messages = effectDiagnostics
+      .filter(
+        (diagnostic) =>
+          diagnostic.filename.endsWith("src/effect/effect-error-reason.ts") &&
+          diagnostic.code === "anti-slop-effect(no-manual-effect-error-tag)",
+      )
+      .map((diagnostic) => diagnostic.message);
+
+    expect(messages).toHaveLength(2);
+    expect(messages.every((message) => message.includes("Effect.catchReason"))).toBe(true);
   });
 });

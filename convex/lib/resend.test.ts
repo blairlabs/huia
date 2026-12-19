@@ -17,7 +17,6 @@ import {
 } from "@/convex/lib/resend";
 import schema from "@/convex/schema";
 import { insertOrganization } from "@/convex/test/huiaFixtures";
-import { JsonParseError } from "@/shared/json";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
@@ -25,6 +24,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 const SAMPLE_ATTACHMENT = {
@@ -305,59 +305,6 @@ test("sendEmailWithAttachments returns ResendProviderUnavailableError after exha
   );
 });
 
-test("sendEmailWithAttachments returns InvalidResponse without retrying when Resend returns malformed JSON or an unexpected payload", async () => {
-  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
-  vi.stubEnv("RESEND_API_KEY", "re_test");
-
-  const fetchMock = vi.fn<typeof fetch>();
-  vi.stubGlobal("fetch", fetchMock);
-
-  const t = convexTest(schema, modules);
-  registerResend(t);
-  const notificationId = await t.run(async (ctx) => await seedNotificationId(ctx));
-
-  await t.action(async (ctx) => {
-    fetchMock.mockResolvedValueOnce(new Response("{not-json", { status: 200 }));
-
-    const badJsonResult = await sendEmailWithAttachments(
-      ctx,
-      sampleOutgoingEmail(notificationId, "att_bad_json"),
-      [SAMPLE_ATTACHMENT],
-    );
-
-    const badJsonError = Result.isFailure(badJsonResult) ? badJsonResult.failure : null;
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(badJsonError).toBeInstanceOf(ResendProviderUnavailableError);
-    expect(badJsonError).toMatchObject({
-      operation: "postEmailToResend",
-      reason: "InvalidResponse",
-      status: 200,
-    });
-    expect(badJsonError?.cause).toBeInstanceOf(JsonParseError);
-
-    fetchMock.mockResolvedValueOnce(Response.json({ unexpected: true }));
-
-    const unexpectedPayloadResult = await sendEmailWithAttachments(
-      ctx,
-      sampleOutgoingEmail(notificationId, "att_unexpected_payload"),
-      [SAMPLE_ATTACHMENT],
-    );
-
-    const unexpectedPayloadError = Result.isFailure(unexpectedPayloadResult)
-      ? unexpectedPayloadResult.failure
-      : null;
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(unexpectedPayloadError).toBeInstanceOf(ResendProviderUnavailableError);
-    expect(unexpectedPayloadError).toMatchObject({
-      operation: "postEmailToResend",
-      reason: "InvalidResponse",
-      status: 200,
-    });
-  });
-});
-
 test("sendEmailWithAttachments propagates updateManualEmail defects without marking the sent email failed", async () => {
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   vi.stubEnv("RESEND_API_KEY", "re_test");
@@ -396,4 +343,152 @@ test("sendEmailWithAttachments propagates updateManualEmail defects without mark
   });
 
   expect(updateStatuses).toEqual(["sent"]);
+});
+
+test("sendEmailWithAttachments treats a 2xx with an unreadable or unparseable body as sent, without retrying", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+
+  const fetchMock = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetchMock);
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+  const t = convexTest(schema, modules);
+  registerResend(t);
+  const notificationId = await t.run(async (ctx) => await seedNotificationId(ctx));
+
+  const unreadableBody = new ReadableStream({
+    start(controller) {
+      controller.error(new TypeError("body stream failed"));
+    },
+  });
+
+  fetchMock
+    .mockResolvedValueOnce(new Response("{not-json", { status: 200 }))
+    .mockResolvedValueOnce(Response.json({ unexpected: true }))
+    .mockResolvedValueOnce(new Response(unreadableBody, { status: 200 }));
+
+  await t.action(async (ctx) => {
+    for (const testId of ["att_accepted_bad_json", "att_accepted_payload", "att_accepted_read"]) {
+      const result = await sendEmailWithAttachments(
+        ctx,
+        sampleOutgoingEmail(notificationId, testId),
+        [SAMPLE_ATTACHMENT],
+      );
+
+      expect(Result.isSuccess(result) ? result.success : result.failure).toMatchObject({
+        handoff: "sent",
+      });
+    }
+  });
+
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(warned).toHaveBeenCalledTimes(3);
+
+  for (const reason of ["InvalidJson", "UnexpectedPayload", "UnreadableBody"]) {
+    expect(warned).toHaveBeenCalledWith(
+      "Resend accepted the email but its response could not be read",
+      expect.objectContaining({ operation: "postEmailToResend", reason, status: 200 }),
+    );
+  }
+
+  const claims = await t.run(async (ctx) => await ctx.db.query("manualEmails").take(5));
+
+  expect(claims).toHaveLength(3);
+
+  for (const claim of claims) {
+    await expect(
+      t.query(components.resend.lib.get, { emailId: claim.resendEmailId }),
+    ).resolves.toMatchObject({ status: "sent" });
+  }
+});
+
+test("sendEmailWithAttachments rejects a 409 invalid_idempotent_request without retrying", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.useFakeTimers();
+
+  const fetchMock = vi.fn<typeof fetch>(() =>
+    Promise.resolve(
+      Response.json(
+        {
+          statusCode: 409,
+          name: "invalid_idempotent_request",
+          message: "This idempotency key has been used with a different request body.",
+        },
+        { status: 409 },
+      ),
+    ),
+  );
+
+  vi.stubGlobal("fetch", fetchMock);
+
+  const t = convexTest(schema, modules);
+  registerResend(t);
+  const notificationId = await t.run(async (ctx) => await seedNotificationId(ctx));
+
+  await runWithRetryTimers(
+    t.action(async (ctx) => {
+      const result = await sendEmailWithAttachments(
+        ctx,
+        sampleOutgoingEmail(notificationId, "att_409_invalid"),
+        [SAMPLE_ATTACHMENT],
+      );
+
+      const failure = Result.isFailure(result) ? result.failure : null;
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(failure).toBeInstanceOf(ResendProviderRejectedError);
+      expect(failure).toMatchObject({
+        operation: "postEmailToResend",
+        reason: "Rejected",
+        status: 409,
+      });
+    }),
+  );
+});
+
+test("sendEmailWithAttachments retries a 409 concurrent_idempotent_requests as unavailable", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.useFakeTimers();
+
+  const fetchMock = vi.fn<typeof fetch>(() =>
+    Promise.resolve(
+      Response.json(
+        {
+          statusCode: 409,
+          name: "concurrent_idempotent_requests",
+          message: "There is another request in progress with the same idempotency key.",
+        },
+        { status: 409 },
+      ),
+    ),
+  );
+
+  vi.stubGlobal("fetch", fetchMock);
+
+  const t = convexTest(schema, modules);
+  registerResend(t);
+  const notificationId = await t.run(async (ctx) => await seedNotificationId(ctx));
+
+  await runWithRetryTimers(
+    t.action(async (ctx) => {
+      const result = await sendEmailWithAttachments(
+        ctx,
+        sampleOutgoingEmail(notificationId, "att_409_concurrent"),
+        [SAMPLE_ATTACHMENT],
+      );
+
+      const failure = Result.isFailure(result) ? result.failure : null;
+
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(failure).toBeInstanceOf(ResendProviderUnavailableError);
+      expect(failure).toMatchObject({
+        operation: "postEmailToResend",
+        reason: "Conflict",
+        status: 409,
+      });
+    }),
+  );
 });

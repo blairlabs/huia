@@ -37,12 +37,12 @@ export class ResendProviderRejectedError extends Data.TaggedError("ResendProvide
   readonly cause: unknown;
 }> {}
 
-/** Failure returned when Resend is unreachable, rate-limited, returns a server error after retries, or returns an unreadable or invalid response. */
+/** Failure returned when Resend is unreachable, rate-limited, or returns a conflict or server error after retries. */
 export class ResendProviderUnavailableError extends Data.TaggedError(
   "ResendProviderUnavailableError",
 )<{
   readonly operation: "postEmailToResend";
-  readonly reason: "NetworkError" | "RateLimited" | "Conflict" | "ServerError" | "InvalidResponse";
+  readonly reason: "NetworkError" | "RateLimited" | "Conflict" | "ServerError";
   readonly idempotencyKey: string;
   readonly status?: number;
   readonly message: string;
@@ -412,7 +412,7 @@ export async function sendEmail(
 /**
  * Send an email with attachments, or queue it when attachments are empty, skipping any Suppressed address.
  *
- * @returns `SendEmailWithAttachmentsResult` on success, `EmailConfigError` when no email transport is configured, `ResendProviderRejectedError` when Resend rejects the email request, or `ResendProviderUnavailableError` when Resend is unreachable, rate-limited, returns a server error after retries, or returns an invalid response.
+ * @returns `SendEmailWithAttachmentsResult` on success, `EmailConfigError` when no email transport is configured, `ResendProviderRejectedError` when Resend rejects the email request, or `ResendProviderUnavailableError` when Resend is unreachable, rate-limited, or returns a conflict or server error after retries.
  */
 export async function sendEmailWithAttachments(
   ctx: ActionCtx,
@@ -541,6 +541,59 @@ type ResendEmailPayload = {
 
 const resendSendResponse = z.object({ id: z.string() });
 
+const resendInvalidIdempotentRequest = z.object({ name: z.literal("invalid_idempotent_request") });
+
+function isInvalidIdempotentRequest(body: Result.Result<string, Error>): boolean {
+  if (Result.isFailure(body)) return false;
+
+  const parsedJson = parseJson(body.success);
+
+  return (
+    Result.isSuccess(parsedJson) &&
+    resendInvalidIdempotentRequest.safeParse(parsedJson.success).success
+  );
+}
+
+function warnUnreadableAcceptedResponse(
+  reason: "UnreadableBody" | "InvalidJson" | "UnexpectedPayload",
+  status: number,
+  idempotencyKey: string,
+): undefined {
+  console.warn("Resend accepted the email but its response could not be read", {
+    operation: "postEmailToResend",
+    reason,
+    status,
+    idempotencyKey,
+  });
+
+  return undefined;
+}
+
+async function acceptedResendEmailId(
+  response: Response,
+  idempotencyKey: string,
+): Promise<string | undefined> {
+  const body = await readResponseText(response);
+
+  if (Result.isFailure(body)) {
+    return warnUnreadableAcceptedResponse("UnreadableBody", response.status, idempotencyKey);
+  }
+
+  const parsedJson = parseJson(body.success);
+
+  if (Result.isFailure(parsedJson)) {
+    return warnUnreadableAcceptedResponse("InvalidJson", response.status, idempotencyKey);
+  }
+
+  const parsedResponse = resendSendResponse.safeParse(parsedJson.success);
+
+  if (!parsedResponse.success) {
+    return warnUnreadableAcceptedResponse("UnexpectedPayload", response.status, idempotencyKey);
+  }
+
+  return parsedResponse.data.id;
+}
+
 async function readResponseText(response: Response): Promise<Result.Result<string, Error>> {
   try {
     return Result.succeed(await response.text());
@@ -554,7 +607,7 @@ async function readResponseText(response: Response): Promise<Result.Result<strin
 async function postEmailToResend(
   payload: ResendEmailPayload,
   idempotencyKey: string,
-): Promise<Result.Result<string, SendEmailWithAttachmentsError>> {
+): Promise<Result.Result<string | undefined, SendEmailWithAttachmentsError>> {
   const apiKey = env.RESEND_API_KEY;
 
   if (!apiKey) {
@@ -604,16 +657,37 @@ async function postEmailToResend(
     }
 
     if (!response.ok) {
-      if (!isLastAttempt && isRetryableResendStatus(response.status)) {
+      const conflictBody = response.status === 409 ? await readResponseText(response) : null;
+
+      const isIdempotencyConflict =
+        conflictBody !== null && isInvalidIdempotentRequest(conflictBody);
+
+      const isRetryable = !isIdempotencyConflict && isRetryableResendStatus(response.status);
+
+      if (!isLastAttempt && isRetryable) {
         await waitBeforeResendRetry(resendRetryDelayMs(response, attempt));
 
         continue;
       }
 
-      const body = await readResponseText(response);
+      const body = conflictBody ?? (await readResponseText(response));
       const cause = Result.isSuccess(body) ? body.success : body.failure;
 
-      if (isRetryableResendStatus(response.status)) {
+      if (isIdempotencyConflict) {
+        return Result.fail(
+          new ResendProviderRejectedError({
+            operation: "postEmailToResend",
+            reason: "Rejected",
+            status: response.status,
+            idempotencyKey,
+            message:
+              "Email could not be sent because Resend already received a different email with the same idempotency key (HTTP 409 invalid_idempotent_request). Check delivery status instead of retrying.",
+            cause,
+          }),
+        );
+      }
+
+      if (isRetryable) {
         const reason = unavailableReasonForStatus(response.status);
 
         return Result.fail(
@@ -640,55 +714,7 @@ async function postEmailToResend(
       );
     }
 
-    const body = await readResponseText(response);
-
-    if (Result.isFailure(body)) {
-      return Result.fail(
-        new ResendProviderUnavailableError({
-          operation: "postEmailToResend",
-          reason: "NetworkError",
-          status: response.status,
-          idempotencyKey,
-          message:
-            "Resend accepted the email request, but reading the response body failed. Inspect Resend delivery status before retrying.",
-          cause: body.failure,
-        }),
-      );
-    }
-
-    const parsedJson = parseJson(body.success);
-
-    if (Result.isFailure(parsedJson)) {
-      return Result.fail(
-        new ResendProviderUnavailableError({
-          operation: "postEmailToResend",
-          reason: "InvalidResponse",
-          status: response.status,
-          idempotencyKey,
-          message:
-            "Resend accepted the email request, but returned invalid JSON. Inspect Resend delivery status before retrying.",
-          cause: parsedJson.failure,
-        }),
-      );
-    }
-
-    const parsedResponse = resendSendResponse.safeParse(parsedJson.success);
-
-    if (!parsedResponse.success) {
-      return Result.fail(
-        new ResendProviderUnavailableError({
-          operation: "postEmailToResend",
-          reason: "InvalidResponse",
-          status: response.status,
-          idempotencyKey,
-          message:
-            "Resend accepted the email request, but returned an unexpected response payload. Inspect Resend delivery status before retrying.",
-          cause: parsedResponse.error,
-        }),
-      );
-    }
-
-    return Result.succeed(parsedResponse.data.id);
+    return Result.succeed(await acceptedResendEmailId(response, idempotencyKey));
   }
 }
 

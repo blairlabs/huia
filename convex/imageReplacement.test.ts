@@ -203,12 +203,6 @@ test("a mismatched sponsor logo replacement keeps the existing logo and its stor
   expect(state.originalExists).toBe(true);
 });
 
-const outcome = async (staging: Promise<unknown>) =>
-  await staging.then(
-    () => "staged",
-    () => "rejected",
-  );
-
 test.each(["new upload URL", "cleanup"] as const)(
   "an admin cannot stage another user's avatar as branding and delete it with a %s",
   async (trigger) => {
@@ -230,13 +224,13 @@ test.each(["new upload URL", "cleanup"] as const)(
       field: "logo",
     });
 
-    const registered = await outcome(
+    await expect(
       asAdmin.mutation(api.organizations.registerBrandingStorage, {
         uploadId,
         field: "logo",
         storageId: seeded.avatar,
       }),
-    );
+    ).rejects.toThrow("Branding upload is not valid for this organisation");
 
     await (trigger === "cleanup"
       ? asAdmin.mutation(api.organizations.cleanupBrandingUpload, { storageId: seeded.avatar })
@@ -246,7 +240,7 @@ test.each(["new upload URL", "cleanup"] as const)(
       async (ctx) => (await ctx.storage.get(seeded.avatar)) !== null,
     );
 
-    expect({ registered, avatarExists }).toEqual({ registered: "rejected", avatarExists: true });
+    expect(avatarExists).toBe(true);
   },
 );
 
@@ -285,13 +279,13 @@ test("an admin cannot stage an event banner as a sponsor logo and delete it with
     eventId: seeded.eventId,
   });
 
-  const registered = await outcome(
+  await expect(
     asAdmin.mutation(api.badges.registerSponsorLogoStorage, {
       eventId: seeded.eventId,
       storageId: seeded.banner,
       uploadId,
     }),
-  );
+  ).rejects.toThrow("Sponsor logo upload is not valid for this template");
 
   await asAdmin.mutation(api.badges.cleanupSponsorLogoUpload, {
     eventId: seeded.eventId,
@@ -301,5 +295,5 @@ test("an admin cannot stage an event banner as a sponsor logo and delete it with
 
   const bannerExists = await t.run(async (ctx) => (await ctx.storage.get(seeded.banner)) !== null);
 
-  expect({ registered, bannerExists }).toEqual({ registered: "rejected", bannerExists: true });
+  expect(bannerExists).toBe(true);
 });

@@ -116,7 +116,10 @@ function EventImageUpload({
     if (Result.isFailure(encodedResult)) {
       const { failure } = encodedResult;
 
-      if (failure.reason === "Canvas" || failure.reason === "ReadFailed") throw failure;
+      if (failure.reason === "Canvas") throw failure;
+
+      if (failure.reason === "ReadFailed")
+        return { ok: false, message: EVENT_IMAGE_UPLOAD_FAILED, cause: failure } as const;
 
       return { ok: false, message: failure.message } as const;
     }
@@ -131,6 +134,22 @@ function EventImageUpload({
 
     const { uploadId, uploadUrls } = await generateUploadUrl({ eventId, widths });
 
+    async function cleanUpFailedUpload(uploadMessage: string) {
+      try {
+        await cleanupImageUpload({ eventId, uploadId });
+      } catch (cleanupError) {
+        console.error("Event image upload cleanup failed", { eventId, uploadId, cleanupError });
+        reportUnexpectedError(cleanupError);
+
+        const notice = eventImageCleanupNotice(
+          uploadMessage,
+          getUserErrorMessage(cleanupError, EVENT_IMAGE_CLEANUP_FAILED),
+        );
+
+        if (notice) toast.error(notice);
+      }
+    }
+
     try {
       for (const [index, blob] of files.entries()) {
         const uploadUrl = uploadUrls[index];
@@ -139,26 +158,18 @@ function EventImageUpload({
 
         const stored = await postToUploadUrl(blob, uploadUrl);
 
-        if (Result.isFailure(stored)) throw stored.failure;
+        if (Result.isFailure(stored)) {
+          await cleanUpFailedUpload(EVENT_IMAGE_UPLOAD_FAILED);
+
+          return { ok: false, message: EVENT_IMAGE_UPLOAD_FAILED, cause: stored.failure } as const;
+        }
 
         await registerImageStorage({ eventId, uploadId, storageId: stored.success });
       }
 
       await setImage({ eventId, uploadId });
     } catch (error) {
-      try {
-        await cleanupImageUpload({ eventId, uploadId });
-      } catch (cleanupError) {
-        console.error("Event image upload cleanup failed", { eventId, uploadId, cleanupError });
-        reportUnexpectedError(cleanupError);
-
-        const notice = eventImageCleanupNotice(
-          getUserErrorMessage(error, EVENT_IMAGE_UPLOAD_FAILED),
-          getUserErrorMessage(cleanupError, EVENT_IMAGE_CLEANUP_FAILED),
-        );
-
-        if (notice) toast.error(notice);
-      }
+      await cleanUpFailedUpload(getUserErrorMessage(error, EVENT_IMAGE_UPLOAD_FAILED));
 
       throw error;
     }

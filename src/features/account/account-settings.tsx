@@ -19,6 +19,7 @@ import { PageLoading } from "@/components/page-loading";
 import { useTheme } from "@/components/theme-context";
 import { Input } from "@/components/ui/input";
 import { currentUserQuery } from "@/lib/convex-queries";
+import { getUserErrorMessage } from "@/lib/errors";
 import { RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
 import { uploadFailureCause, uploadFileWithWorkflow, uploadStep } from "@/lib/upload-workflow";
 
@@ -27,6 +28,8 @@ const themeOptions = [
   { value: "dark", label: "Dark" },
   { value: "system", label: "System" },
 ] as const;
+
+const PHOTO_UPLOAD_FAILED = "Could not upload your photo";
 
 function ProfilePhoto({ user }: { user: Doc<"users"> }) {
   const generateUploadUrl = useMutation(api.users.generateAvatarUploadUrl);
@@ -42,7 +45,10 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
     if (Result.isFailure(uploadFileResult)) {
       const { failure } = uploadFileResult;
 
-      if (failure.reason === "Canvas" || failure.reason === "Encode") throw failure;
+      if (failure.reason === "Canvas") throw failure;
+
+      if (failure.reason === "Encode")
+        return { ok: false, message: PHOTO_UPLOAD_FAILED, cause: failure } as const;
 
       return { ok: false, message: failure.message } as const;
     }
@@ -69,7 +75,15 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
       },
     });
 
-    if (Result.isFailure(result)) throw uploadFailureCause(result.failure);
+    if (Result.isFailure(result)) {
+      const cause = uploadFailureCause(result.failure);
+
+      return {
+        ok: false,
+        message: getUserErrorMessage(cause, PHOTO_UPLOAD_FAILED),
+        cause,
+      } as const;
+    }
   }
 
   return (
@@ -90,7 +104,7 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
         maxBytes={RESIZE_IMAGE_MAX_BYTES}
         onUpload={uploadProfilePhoto}
         onRemove={() => removeAvatar()}
-        uploadErrorLabel="Could not upload your photo"
+        uploadErrorLabel={PHOTO_UPLOAD_FAILED}
         removeErrorLabel="Could not remove your photo"
         uploadAriaLabel="Upload profile photo"
       />

@@ -1,10 +1,10 @@
 import { createContext, useContext } from "react";
 import { getUserErrorMessage } from "@/lib/errors";
 import { reportUnexpectedError } from "@/lib/error-tracking";
-import { toast, toastError } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
-/** Expected user-facing failure returned by an auto-save callback without reporting it as unexpected. */
-export type SaveFailure = { ok: false; message: string };
+/** Expected user-facing failure returned by an auto-save callback; auto-save reports its optional `cause` when that cause is unexpected. */
+export type SaveFailure = { ok: false; message: string; cause?: unknown };
 
 /** Async return type accepted from auto-save mutation callbacks. */
 export type SaveCompletion = Promise<null | void | SaveFailure>;
@@ -68,26 +68,37 @@ export function saveReducer(state: SaveState, event: SaveEvent): SaveState {
   }
 }
 
-/** Execute a save callback and return a SaveResult, reporting unexpected errors silently when inlineError is true or showing a toast with errorLabel otherwise. */
+/**
+ * Execute a save callback and return a SaveResult, reporting an unexpected rejection or failure `cause`, and toasting the failure message unless inlineError is true.
+ *
+ * @param run - Save callback that resolves, returns a SaveFailure, or rejects.
+ * @param options - Fallback label for a rejection without a user-facing message, and whether errors stay inline.
+ * @param report - Reporter for a rejection or failure `cause`; defaults to Sentry reporting of unexpected errors.
+ * @returns `{ ok: true }`, the returned SaveFailure, or a SaveFailure built from the rejection.
+ */
 export async function runSave(
   run: () => SaveCompletion,
   { errorLabel, inlineError = false }: SaveOptions,
+  report: (cause: unknown) => void = reportUnexpectedError,
 ): Promise<SaveResult> {
   try {
     const outcome = await run();
 
-    if (outcome) {
-      if (!inlineError) toast.error(outcome.message);
+    if (!outcome) return { ok: true };
 
-      return outcome;
-    }
+    if (outcome.cause !== undefined) report(outcome.cause);
 
-    return { ok: true };
+    if (!inlineError) toast.error(outcome.message);
+
+    return outcome;
   } catch (err) {
-    if (inlineError) reportUnexpectedError(err);
-    else toastError(err, errorLabel);
+    const message = getUserErrorMessage(err, errorLabel);
 
-    return { ok: false, message: getUserErrorMessage(err, errorLabel) };
+    report(err);
+
+    if (!inlineError) toast.error(message);
+
+    return { ok: false, message };
   }
 }
 

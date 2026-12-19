@@ -92,62 +92,29 @@ export function normalizeCsvHeader(value: string) {
 /**
  * Parses a CSV `File` into `ParsedCsv`, skipping empty lines/rows.
  *
- * @returns The parsed CSV, or fails with `CsvUnreadable` when the browser cannot read the file, `CsvMalformed` when PapaParse reports a malformed row or file, or `CsvHeaderMissing` when the header row is empty.
+ * @returns The parsed CSV, or fails with `CsvUnreadable` when the browser cannot read the file, `CsvHeaderMissing` when the file has no header row (including an empty or whitespace-only file), or `CsvMalformed` when PapaParse reports a malformed row or file. A defect thrown while handling the parsed rows or a read failure rejects the promise.
  */
 export function parseCsvFile(file: File): Promise<Result.Result<ParsedCsv, CsvParseError>> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    const settle = (parsed: () => Result.Result<ParsedCsv, CsvParseError>) => {
+      try {
+        resolve(parsed());
+      } catch (defect) {
+        reject(
+          defect instanceof Error
+            ? defect
+            : new Error("CSV parse handling failed", { cause: defect }),
+        );
+      }
+    };
+
     Papa.parse<string[]>(file, {
       skipEmptyLines: "greedy",
       complete: (result) => {
-        const [parseError] = result.errors;
-
-        if (parseError) {
-          const row = parseError.row === undefined ? "" : ` on row ${parseError.row + 1}`;
-
-          resolve(
-            Result.fail(
-              new CsvMalformed({
-                operation: "parseCsvFile",
-                reason: parseError.type,
-                filename: file.name,
-                rowNumber: parseError.row === undefined ? undefined : parseError.row + 1,
-                message: `CSV parse error${row}: ${parseError.message}`,
-                cause: parseError,
-              }),
-            ),
-          );
-
-          return;
-        }
-
-        const [rawHeaders, ...rows] = result.data;
-        const headers = (rawHeaders ?? []).map((header) => (header ?? "").trim());
-
-        if (headers.every((header) => header === "")) {
-          resolve(
-            Result.fail(
-              new CsvHeaderMissing({
-                operation: "parseCsvFile",
-                reason: "MissingHeader",
-                filename: file.name,
-                message: "CSV must include a header row",
-              }),
-            ),
-          );
-
-          return;
-        }
-
-        resolve(
-          Result.succeed({
-            filename: file.name,
-            headers,
-            rows: rows.filter((row) => row.some((cell) => (cell ?? "").trim() !== "")),
-          }),
-        );
+        settle(() => parsedCsvResult(file, result));
       },
       error: (cause) => {
-        resolve(
+        settle(() =>
           Result.fail(
             new CsvUnreadable({
               operation: "parseCsvFile",
@@ -160,6 +127,50 @@ export function parseCsvFile(file: File): Promise<Result.Result<ParsedCsv, CsvPa
         );
       },
     });
+  });
+}
+
+function parsedCsvResult(
+  file: File,
+  result: Papa.ParseResult<string[]>,
+): Result.Result<ParsedCsv, CsvParseError> {
+  const parseError = result.errors.find(
+    (error) => result.data.length > 0 || error.code !== "UndetectableDelimiter",
+  );
+
+  if (parseError) {
+    const row = parseError.row === undefined ? "" : ` on row ${parseError.row + 1}`;
+
+    return Result.fail(
+      new CsvMalformed({
+        operation: "parseCsvFile",
+        reason: parseError.type,
+        filename: file.name,
+        rowNumber: parseError.row === undefined ? undefined : parseError.row + 1,
+        message: `CSV parse error${row}: ${parseError.message}`,
+        cause: parseError,
+      }),
+    );
+  }
+
+  const [rawHeaders, ...rows] = result.data;
+  const headers = (rawHeaders ?? []).map((header) => (header ?? "").trim());
+
+  if (headers.every((header) => header === "")) {
+    return Result.fail(
+      new CsvHeaderMissing({
+        operation: "parseCsvFile",
+        reason: "MissingHeader",
+        filename: file.name,
+        message: "CSV must include a header row",
+      }),
+    );
+  }
+
+  return Result.succeed({
+    filename: file.name,
+    headers,
+    rows: rows.filter((row) => row.some((cell) => (cell ?? "").trim() !== "")),
   });
 }
 

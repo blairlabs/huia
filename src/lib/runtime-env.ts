@@ -34,7 +34,7 @@ export function readPublicEnv(): PublicEnv {
 
 /** Serialises the current public runtime environment into an inline script assignment with `<` escaped for safe HTML embedding. */
 export function publicEnvScript(): string {
-  const json = JSON.stringify(readPublicEnv()).replaceAll("<", "\\u003c");
+  const json = JSON.stringify(readPublicEnv()).replaceAll("<", String.raw`\u003c`);
 
   return `globalThis.__HUIA_ENV__=${json}`;
 }

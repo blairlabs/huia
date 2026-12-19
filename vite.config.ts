@@ -319,7 +319,6 @@ const config = defineConfig({
       "@nkzw/no-instanceof": "off",
       /** import * as React matches the coss UI primitives, and import type * as types a module that loads lazily. */
       "import/no-namespace": "off",
-      "unicorn/prefer-string-raw": "off",
       "unicorn/text-encoding-identifier-case": "off",
     },
     options: {
@@ -383,8 +382,7 @@ const config = defineConfig({
           "@convex-dev/require-access-control": [
             "error",
             {
-              pattern:
-                "^(require|assertLocalDeployment|isLocalDeployment|getMembership|getCurrent(User|Membership)|get\\w*WithMembership)",
+              pattern: String.raw`^(require|assertLocalDeployment|isLocalDeployment|getMembership|getCurrent(User|Membership)|get\w*WithMembership)`,
             },
           ],
           "huia/single-email-path": "error",
@@ -410,7 +408,7 @@ const config = defineConfig({
             {
               patterns: [
                 {
-                  regex: "^\\.\\.?/",
+                  regex: String.raw`^\.\.?/`,
                   message:
                     'Import through a path alias, not a relative path: "@/convex/..." for convex/, "@/shared/..." for shared/.',
                 },
@@ -533,7 +531,7 @@ const config = defineConfig({
                     'src/ bundles only server-free code: values come from "@/shared/..." and "@/convex/_generated/..." only. Move the server-free part of this module into shared/, or use "import type".',
                 },
                 {
-                  regex: "^\\.\\.?/",
+                  regex: String.raw`^\.\.?/`,
                   message:
                     'Import through a path alias, not a relative path: "@/..." for src/, "@/convex/..." for convex/, "@/shared/..." for shared/.',
                 },
@@ -635,7 +633,7 @@ const config = defineConfig({
             {
               patterns: [
                 {
-                  regex: "^\\.\\.?/",
+                  regex: String.raw`^\.\.?/`,
                   message:
                     'Import through a path alias, not a relative path: "@/..." for src/, "@/convex/..." for convex/, "@/shared/..." for shared/.',
                 },
@@ -660,7 +658,7 @@ const config = defineConfig({
             {
               patterns: [
                 {
-                  regex: "^\\.\\.?/",
+                  regex: String.raw`^\.\.?/`,
                   message:
                     'Import through the path alias, not a relative path: "@/shared/..." for shared/.',
                 },

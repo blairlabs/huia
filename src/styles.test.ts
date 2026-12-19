@@ -35,7 +35,7 @@ describe("Huia colour theme", () => {
     expect(css).toContain(".bg-hero");
     expect(css).toContain(".bg-background");
     expect(css).toContain(".text-white");
-    expect(css).toContain(".bg-black\\/32");
+    expect(css).toContain(String.raw`.bg-black\/32`);
 
     for (const name of paletteNames) {
       expect(css).not.toContain(`.bg-${name}-500`);

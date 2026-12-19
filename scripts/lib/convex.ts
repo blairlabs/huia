@@ -401,7 +401,7 @@ function formatDotenvValue(value: string): string | null {
 
   if (!value.includes("'")) return `'${value}'`;
 
-  if (!value.includes('"') && !value.includes("\\n") && !value.includes("\\r")) {
+  if (!value.includes('"') && !value.includes(String.raw`\n`) && !value.includes(String.raw`\r`)) {
     return `"${value}"`;
   }
 

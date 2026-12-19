@@ -1,4 +1,3 @@
-import type { FunctionArgs } from "convex/server";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -21,44 +20,9 @@ import { Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Label } from "@/components/ui/label";
 import { useCsvImport } from "@/components/csv-import/use-csv-import";
-import { normalizeCsvHeader, parseCsvFile } from "@/lib/csv";
+import { parseWaitlistCsv } from "@/features/waitlist/waitlist-csv";
 
 const IMPORT_BATCH_SIZE = 100;
-
-type CsvRow = FunctionArgs<typeof api.waitlist.importBatch>["rows"][number];
-
-type CsvData = {
-  filename: string;
-  rows: CsvRow[];
-};
-
-async function parseWaitlistCsv(file: File): Promise<CsvData> {
-  const parsed = await parseCsvFile(file);
-  const headers = parsed.headers.map(normalizeCsvHeader);
-
-  const nameIndex = headers.findIndex((header) =>
-    ["name", "fullname", "waitlistname"].includes(header),
-  );
-
-  const emailIndex = headers.findIndex((header) =>
-    ["email", "emailaddress", "waitlistemail"].includes(header),
-  );
-
-  if (nameIndex === -1 || emailIndex === -1) {
-    throw new Error("CSV must include Name and Email columns");
-  }
-
-  return {
-    filename: parsed.filename,
-    rows: parsed.rows
-      .map((row, index) => ({
-        rowNumber: index + 2,
-        name: row[nameIndex] ?? "",
-        email: row[emailIndex] ?? "",
-      }))
-      .filter((row) => row.name.trim() || row.email.trim()),
-  };
-}
 
 function describeImportedWaitlist(count: number) {
   return `${count} waitlist entr${count === 1 ? "y" : "ies"}`;

@@ -1,3 +1,4 @@
+import { Data, Result } from "effect";
 import Papa from "papaparse";
 import { downloadBlob } from "@/lib/download";
 import { formatDateTimeMinute } from "@/lib/format";
@@ -8,6 +9,39 @@ export type ParsedCsv = {
   headers: string[];
   rows: string[][];
 };
+
+/** Category of malformed CSV reported by PapaParse. */
+export type CsvMalformedReason = "Quotes" | "Delimiter" | "FieldMismatch";
+
+/** Failure when the browser cannot read a selected CSV file. */
+export class CsvUnreadable extends Data.TaggedError("CsvUnreadable")<{
+  readonly operation: "parseCsvFile";
+  readonly reason: "ReadFailed";
+  readonly filename: string;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** Failure when PapaParse reports a malformed row or file. */
+export class CsvMalformed extends Data.TaggedError("CsvMalformed")<{
+  readonly operation: "parseCsvFile";
+  readonly reason: CsvMalformedReason;
+  readonly filename: string;
+  readonly rowNumber: number | undefined;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** Failure when a CSV file has an empty header row. */
+export class CsvHeaderMissing extends Data.TaggedError("CsvHeaderMissing")<{
+  readonly operation: "parseCsvFile";
+  readonly reason: "MissingHeader";
+  readonly filename: string;
+  readonly message: string;
+}> {}
+
+/** Failure returned by `parseCsvFile`: an unreadable file, malformed rows, or a missing header. */
+export type CsvParseError = CsvUnreadable | CsvMalformed | CsvHeaderMissing;
 
 const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
 
@@ -55,9 +89,13 @@ export function normalizeCsvHeader(value: string) {
   return value.toLowerCase().replaceAll(/[^a-z0-9]+/g, "");
 }
 
-/** Parses a CSV `File` into `ParsedCsv`, skipping empty lines/rows and rejecting on parse errors or an empty header row. */
-export function parseCsvFile(file: File): Promise<ParsedCsv> {
-  return new Promise((resolve, reject) => {
+/**
+ * Parses a CSV `File` into `ParsedCsv`, skipping empty lines/rows.
+ *
+ * @returns The parsed CSV, or fails with `CsvUnreadable` when the browser cannot read the file, `CsvMalformed` when PapaParse reports a malformed row or file, or `CsvHeaderMissing` when the header row is empty.
+ */
+export function parseCsvFile(file: File): Promise<Result.Result<ParsedCsv, CsvParseError>> {
+  return new Promise((resolve) => {
     Papa.parse<string[]>(file, {
       skipEmptyLines: "greedy",
       complete: (result) => {
@@ -65,7 +103,19 @@ export function parseCsvFile(file: File): Promise<ParsedCsv> {
 
         if (parseError) {
           const row = parseError.row === undefined ? "" : ` on row ${parseError.row + 1}`;
-          reject(new Error(`CSV parse error${row}: ${parseError.message}`));
+
+          resolve(
+            Result.fail(
+              new CsvMalformed({
+                operation: "parseCsvFile",
+                reason: parseError.type,
+                filename: file.name,
+                rowNumber: parseError.row === undefined ? undefined : parseError.row + 1,
+                message: `CSV parse error${row}: ${parseError.message}`,
+                cause: parseError,
+              }),
+            ),
+          );
 
           return;
         }
@@ -74,18 +124,41 @@ export function parseCsvFile(file: File): Promise<ParsedCsv> {
         const headers = (rawHeaders ?? []).map((header) => (header ?? "").trim());
 
         if (headers.every((header) => header === "")) {
-          reject(new Error("CSV must include a header row"));
+          resolve(
+            Result.fail(
+              new CsvHeaderMissing({
+                operation: "parseCsvFile",
+                reason: "MissingHeader",
+                filename: file.name,
+                message: "CSV must include a header row",
+              }),
+            ),
+          );
 
           return;
         }
 
-        resolve({
-          filename: file.name,
-          headers,
-          rows: rows.filter((row) => row.some((cell) => (cell ?? "").trim() !== "")),
-        });
+        resolve(
+          Result.succeed({
+            filename: file.name,
+            headers,
+            rows: rows.filter((row) => row.some((cell) => (cell ?? "").trim() !== "")),
+          }),
+        );
       },
-      error: reject,
+      error: (cause) => {
+        resolve(
+          Result.fail(
+            new CsvUnreadable({
+              operation: "parseCsvFile",
+              reason: "ReadFailed",
+              filename: file.name,
+              message: "Could not read CSV",
+              cause,
+            }),
+          ),
+        );
+      },
     });
   });
 }

@@ -25,6 +25,11 @@ const RULES = [
   "ui-library-feedback",
   "icon-alignment",
   "tagged-error-class",
+  "no-convex-error-in-client-or-shared",
+  "no-raw-json-parse",
+  "single-sdk-adapter",
+  "no-mid-stack-process-exit",
+  "no-untyped-error-throw",
 ] as const;
 
 const longRouteSource = [
@@ -96,7 +101,7 @@ import { events } from "../convex/events"; // bad
 import { slugify } from "@/lib/slug"; // bad
 import { serverOnly } from "@/lib/server-only"; // bad
 import { Resend } from "resend"; // bad
-import Stripe from "stripe"; // bad
+import type Stripe from "stripe"; // bad
 import { vEmailId } from "@convex-dev/resend"; // bad
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
@@ -537,6 +542,310 @@ class FixtureError extends Error {}
 const failure = new FixtureError();
 `,
   },
+  "src/features/example/convex-error.ts": {
+    rule: "no-convex-error-in-client-or-shared",
+    source: `
+import { ConvexError } from "convex/values";
+import { ConvexError as RemoteError } from "convex/values";
+import * as values from "convex/values";
+const rejected = new ConvexError("Registration is closed"); // bad
+const aliased = new RemoteError({ code: "closed" }); // bad
+const namespaced = new values.ConvexError("closed"); // bad
+function reject() {
+  throw new ConvexError("closed"); // bad
+}
+function classify(cause: unknown) {
+  return cause instanceof ConvexError || cause instanceof values.ConvexError;
+}
+function shadowed(ConvexError: new (message: string) => object) {
+  return new ConvexError("local");
+}
+`,
+  },
+  "shared/rejections.ts": {
+    rule: "no-convex-error-in-client-or-shared",
+    source: `
+import { ConvexError } from "convex/values";
+export const rejected = new ConvexError("closed"); // bad
+`,
+  },
+  "convex/rejections.ts": {
+    rule: "no-convex-error-in-client-or-shared",
+    source: `
+import { ConvexError } from "convex/values";
+throw new ConvexError("Registration is closed");
+`,
+  },
+  "src/features/example/convex-error.test.ts": {
+    rule: "no-convex-error-in-client-or-shared",
+    source: `
+import { ConvexError } from "convex/values";
+const fixture = new ConvexError("closed");
+`,
+  },
+  "scripts/lib/read-config.ts": {
+    rule: "no-raw-json-parse",
+    source: `
+const config = JSON.parse(text); // bad
+const revived = JSON.parse(text, reviver); // bad
+const global = globalThis.JSON.parse(text); // bad
+const records = lines.map(JSON.parse); // bad
+const { parse } = JSON; // bad
+const { parse: decode, stringify } = JSON; // bad
+const alias = JSON.parse; // bad
+const applied = JSON.parse.call(null, text); // bad
+const computed = JSON["parse"](text); // bad
+const { stringify: serialise } = JSON;
+const schemaParse = configSchema.parse;
+for (const { line } of entries) serialise(line);
+const serialised = JSON.stringify(config);
+const parsed = parseJson(text);
+const validated = configSchema.parse(config);
+function shadowed(JSON: { parse: (text: string) => string }) {
+  return JSON.parse("local");
+}
+`,
+  },
+  "shared/json.ts": {
+    rule: "no-raw-json-parse",
+    source: `
+export function parseJson(text: string) {
+  return JSON.parse(text);
+}
+`,
+  },
+  "scripts/lib/read-config.test.ts": {
+    rule: "no-raw-json-parse",
+    source: `
+const fixture = JSON.parse("{}");
+`,
+  },
+  "src/features/example/sdk-imports.ts": {
+    rule: "single-sdk-adapter",
+    source: `
+import { Stripe } from "stripe"; // bad
+import Papa from "papaparse"; // bad
+import * as fontkit from "fontkit"; // bad
+import { Document } from "@react-pdf/renderer"; // bad
+import { readBarcodes } from "zxing-wasm/reader"; // bad
+import QRCode from "qrcode"; // bad
+import "altcha"; // bad
+import { State } from "altcha/types"; // bad
+import { createChallenge } from "altcha-lib"; // bad
+import { type Font, type Glyph } from "fontkit";
+import type StripeTypes from "stripe";
+import type * as ZxingReader from "zxing-wasm/reader";
+import type { Challenge } from "altcha-lib/types";
+import { toCsv } from "@/lib/csv";
+import { stripeLabel } from "./stripe";
+import terminal from "qrcode-terminal";
+export { parse } from "papaparse"; // bad
+export * from "qrcode"; // bad
+export type { ParseResult } from "papaparse";
+export { type Stripe as StripeClient } from "stripe";
+export { type ParseConfig, unparse } from "papaparse"; // bad
+const fontkitModule = import("fontkit"); // bad
+const widget = import("altcha"); // bad
+`,
+  },
+  "convex/checkouts/stripe.ts": {
+    rule: "single-sdk-adapter",
+    source: `
+import { Stripe } from "stripe";
+`,
+  },
+  "convex/checkouts/stripe.test.ts": {
+    rule: "single-sdk-adapter",
+    source: `
+import { Stripe } from "stripe";
+`,
+  },
+  "src/lib/csv.ts": {
+    rule: "single-sdk-adapter",
+    source: `
+import Papa from "papaparse";
+`,
+  },
+  "src/features/badges/badge-text-metrics.ts": {
+    rule: "single-sdk-adapter",
+    source: `
+const fontkit = import("fontkit");
+`,
+  },
+  "src/lib/pdf-renderer.ts": {
+    rule: "single-sdk-adapter",
+    source: `
+const renderer = import("@react-pdf/renderer");
+`,
+  },
+  "src/features/badges/pdf/badge-document.tsx": {
+    rule: "single-sdk-adapter",
+    source: `
+import { Document, Page } from "@react-pdf/renderer";
+`,
+  },
+  "src/features/door-list/pdf/door-list-document.tsx": {
+    rule: "single-sdk-adapter",
+    source: `
+import { Document, Page } from "@react-pdf/renderer";
+`,
+  },
+  "src/features/check-in/qr-decoder.worker.ts": {
+    rule: "single-sdk-adapter",
+    source: `
+import { readBarcodes } from "zxing-wasm/reader";
+import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
+`,
+  },
+  "scripts/bench-qr-decoder.ts": {
+    rule: "single-sdk-adapter",
+    source: `
+import QRCode from "qrcode";
+import { readBarcodes } from "zxing-wasm/reader";
+import Papa from "papaparse"; // bad
+`,
+  },
+  "src/lib/qr-encoding.ts": {
+    rule: "single-sdk-adapter",
+    source: `
+import QRCodeLib from "qrcode";
+`,
+  },
+  "src/features/verification/altcha-widget.tsx": {
+    rule: "single-sdk-adapter",
+    source: `
+import { State } from "altcha/types";
+const widget = import("altcha");
+const solver = import("altcha-lib"); // bad
+`,
+  },
+  "convex/lib/altcha.ts": {
+    rule: "single-sdk-adapter",
+    source: `
+import { createChallenge } from "altcha-lib";
+import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
+import "altcha"; // bad
+`,
+  },
+  "deploy/cli/steps/example.ts": {
+    rule: "no-mid-stack-process-exit",
+    source: `
+process.exit(1); // bad
+if (failed) process.exit(2); // bad
+globalThis.process.exit(1); // bad
+process.exitCode = 1;
+function shadowed(process: { exit: (code: number) => void }) {
+  process.exit(0);
+}
+`,
+  },
+  "scripts/lib/example.ts": {
+    rule: "no-mid-stack-process-exit",
+    source: `
+process.exit(1); // bad
+`,
+  },
+  "scripts/lib/imported-exit.ts": {
+    rule: "no-mid-stack-process-exit",
+    source: `
+import process from "node:process";
+import * as nodeProcess from "process";
+import { default as defaultProcess, exit, exit as quit, argv } from "node:process";
+import { exit as closeWindow } from "./window";
+process.exit(1); // bad
+nodeProcess.exit(1); // bad
+defaultProcess.exit(1); // bad
+exit(1); // bad
+quit(2); // bad
+process["exit"](1); // bad
+closeWindow(1);
+argv.slice(2);
+function shadowed(exit: (code: number) => void) {
+  exit(0);
+}
+`,
+  },
+  "deploy/cli/main.ts": {
+    rule: "no-mid-stack-process-exit",
+    source: `
+process.exit(1);
+`,
+  },
+  "scripts/lib/cli.ts": {
+    rule: "no-mid-stack-process-exit",
+    source: `
+process.exit(1);
+`,
+  },
+  "scripts/lib/processes.ts": {
+    rule: "no-mid-stack-process-exit",
+    source: `
+process.exit(1);
+`,
+  },
+  "scripts/db.ts": {
+    rule: "no-mid-stack-process-exit",
+    source: `
+process.exit(1);
+`,
+  },
+  "scripts/lib/example.test.ts": {
+    rule: "no-mid-stack-process-exit",
+    source: `
+process.exit(1);
+`,
+  },
+  "convex/lib/example-throws.ts": {
+    rule: "no-untyped-error-throw",
+    source: `
+throw new Error("boom"); // bad
+function fail() {
+  throw Error("boom"); // bad
+}
+const reject = (cause: unknown) => {
+  throw new Error("wrapped", { cause }); // bad
+};
+const notThrown = new Error("not thrown");
+throw shouldNeverHappen("defect");
+throw cause;
+throw new ConvexError("rejected");
+function shadowed(Error: new (message: string) => object) {
+  throw new Error("local");
+}
+`,
+  },
+  "scripts/example.ts": {
+    rule: "no-untyped-error-throw",
+    source: `
+throw new Error("Usage: node scripts/example.ts <command>"); // bad
+`,
+  },
+  "shared/defects.ts": {
+    rule: "no-untyped-error-throw",
+    source: `
+export function shouldNeverHappen(message: string): never {
+  throw new Error(message);
+}
+`,
+  },
+  "convex/test/fixtures.ts": {
+    rule: "no-untyped-error-throw",
+    source: `
+throw new Error("Fixture missing");
+`,
+  },
+  "src/features/mcp/mcp-test-helper.ts": {
+    rule: "no-untyped-error-throw",
+    source: `
+throw new Error("Organisation not found");
+`,
+  },
+  "convex/lib/example-throws.test.ts": {
+    rule: "no-untyped-error-throw",
+    source: `
+throw new Error("Expected a paid Checkout");
+`,
+  },
   "src/components/ui/example-alert.tsx": {
     rule: "ui-library-feedback",
     source: `
@@ -603,6 +912,7 @@ function parseDiagnostics(output: string): Diagnostic[] {
 
 let workDir: string;
 let diagnostics: Diagnostic[];
+let lintOutput: string;
 
 beforeAll(() => {
   workDir = mkdtempSync(path.join(tmpdir(), "huia-oxlint-"));
@@ -634,6 +944,7 @@ beforeAll(() => {
     output = stdoutOf(error);
   }
 
+  lintOutput = output;
   diagnostics = parseDiagnostics(output);
 });
 
@@ -661,6 +972,10 @@ describe("huia oxlint rules", () => {
       expect(reportedLines(file, rule)).toEqual(expected);
     });
   }
+
+  it("runs every rule on every fixture without crashing", () => {
+    expect(lintOutput).not.toContain("Error running JS plugin");
+  });
 
   it("every rule has at least one positive fixture", () => {
     const rulesWithPositives = RULES.filter((rule) =>
@@ -704,6 +1019,33 @@ describe("huia oxlint rules", () => {
 
     expect(messages.length).toBeGreaterThan(0);
     expect(messages.every((message) => message.includes("@/convex/lib/functions"))).toBe(true);
+  });
+
+  it("single-sdk-adapter names the adapter module that owns the SDK", () => {
+    const messages = diagnostics
+      .filter((d) => d.code === "huia(single-sdk-adapter)")
+      .map((d) => d.message);
+
+    expect(messages).toContain(
+      'Call the adapter in convex/checkouts/stripe.ts instead of importing "stripe" here, so one module owns the stripe SDK and translates its failures into typed values. A type-only import is fine.',
+    );
+    expect(
+      messages.some((message) =>
+        message.startsWith(
+          "Call the adapter in src/lib/pdf-renderer.ts or src/features/badges/pdf/** or src/features/door-list/pdf/** instead",
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it("no-untyped-error-throw names the tagged failure and the defect helpers", () => {
+    const messages = new Set(
+      diagnostics.filter((d) => d.code === "huia(no-untyped-error-throw)").map((d) => d.message),
+    );
+
+    expect([...messages]).toEqual([
+      'Return a tagged failure (`class X extends Data.TaggedError("X")`) in a Result or an Effect failure instead of throwing an untyped Error; for a defect, call shouldNeverHappen or casesHandled from @/shared/defects.',
+    ]);
   });
 
   it("reports nothing outside the fixtures it is meant for", () => {

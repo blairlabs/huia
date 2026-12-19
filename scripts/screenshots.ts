@@ -13,6 +13,7 @@ import {
   type Page,
 } from "playwright-core";
 import { seedOrg, seedUsers } from "../convex/dev/seedFixtures.ts";
+import { shouldNeverHappen } from "../shared/defects.ts";
 import { ROOT, readConvexTarget } from "./lib/convex.ts";
 import { errnoCode } from "./lib/errno.ts";
 import { isNetworkFailure } from "./lib/fetchFailure.ts";
@@ -94,18 +95,22 @@ async function normalizeSeedOrgAvatar(
     );
   }
 
-  await avatar.evaluate((canvas) => {
+  const cleared = await avatar.evaluate((canvas) => {
     if (!(canvas instanceof HTMLCanvasElement))
       throw new TypeError("Expected a fallback avatar canvas.");
 
     const context = canvas.getContext("2d");
 
-    if (!context) throw new Error("Could not clear the fallback avatar canvas for capture.");
+    if (!context) return false;
 
     context.clearRect(0, 0, canvas.width, canvas.height);
     canvas.style.background =
       "radial-gradient(circle at 34% 28%, #67e8f9, #0e7490 44%, #082f49 70%, #070d15 96%)";
+
+    return true;
   });
+
+  if (!cleared) shouldNeverHappen("Could not clear the fallback avatar canvas for capture.");
 
   return Result.succeed(undefined);
 }

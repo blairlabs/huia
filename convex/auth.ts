@@ -224,7 +224,7 @@ export function requireAuthSecret(
   const weak = !secret || secret.length < MIN_AUTH_SECRET_LENGTH;
 
   if (handlesRequests && weak && !isLocalDeployment()) {
-    throw new Error(
+    shouldNeverHappen(
       `Set ${name} on this Convex deployment to a random value of at least ${MIN_AUTH_SECRET_LENGTH} characters.`,
     );
   }

@@ -9,6 +9,14 @@ describe("defect helpers", () => {
     );
   });
 
+  it("keeps the underlying failure as the cause without putting it in the message", () => {
+    const cause = new TypeError("Invalid header value: s3cret");
+
+    expect(() => shouldNeverHappen("The request could not be built.", cause)).toThrow(
+      expect.objectContaining({ message: "The request could not be built.", cause }),
+    );
+  });
+
   it("throws for a runtime union mismatch without leaking the unexpected value", () => {
     expect(() => {
       // @ts-expect-error -- Simulate runtime data that violates the static union contract.

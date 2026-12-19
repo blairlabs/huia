@@ -1,7 +1,9 @@
+import { Result } from "effect";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { clientIpHeaderName } from "@/shared/auth";
+import { parseJson } from "@/shared/json";
 
 /** Base application URL used as origin and MCP resource base in OAuth test helpers. */
 export const APP_URL = "http://localhost:3000";
@@ -243,7 +245,9 @@ export async function refreshTokens(
 export function claimsOf(token: string): z.infer<typeof accessTokenClaims> {
   const payload = token.split(".")[1] ?? "";
 
-  return accessTokenClaims.parse(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
+  return accessTokenClaims.parse(
+    Result.getOrThrow(parseJson(Buffer.from(payload, "base64url").toString("utf8"))),
+  );
 }
 
 /** Return a Convex test client authenticated with the identity claims from an MCP access token. */

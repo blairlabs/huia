@@ -1,4 +1,6 @@
+import { Result } from "effect";
 import { z } from "zod";
+import { parseJson } from "@/shared/json";
 import { httpsLinkSchema } from "@/shared/organization-links";
 
 /** Time budget in milliseconds for the Allowlist request, including reading its response body. */
@@ -52,15 +54,11 @@ export function allowlistVerdictFromResponse(status: number, body: string): Allo
 
   if (status !== 200) return { kind: "error", error: `${status}: unexpected status` };
 
-  let parsed: unknown;
+  const parsed = parseJson(body);
 
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    return { kind: "error", error: "200: the response wasn't JSON" };
-  }
+  if (Result.isFailure(parsed)) return { kind: "error", error: "200: the response wasn't JSON" };
 
-  const result = allowlistResponseSchema.safeParse(parsed);
+  const result = allowlistResponseSchema.safeParse(parsed.success);
 
   if (!result.success) {
     return { kind: "error", error: '200: expected { "allowed": true | false }' };

@@ -102,6 +102,11 @@ const config = defineConfig({
       "huia/require-suppression-reason": "error",
       "huia/no-comments": "error",
       "huia/tagged-error-class": "error",
+      "huia/no-convex-error-in-client-or-shared": "error",
+      "huia/no-raw-json-parse": "error",
+      "huia/single-sdk-adapter": "error",
+      "huia/no-mid-stack-process-exit": "error",
+      "huia/no-untyped-error-throw": "error",
       "no-unused-vars": "error",
       "no-underscore-dangle": "off",
       "no-await-in-loop": "off",
@@ -353,6 +358,24 @@ const config = defineConfig({
         files: ["scripts/emulators/stripe/reset.ts"],
         rules: {
           "eslint/no-empty": "off",
+        },
+      },
+      {
+        /** Temporary: wave 13e migrates these. */
+        files: ["scripts/mcp-oauth-check.ts", "scripts/sync-repos.ts"],
+        rules: {
+          "huia/no-raw-json-parse": "off",
+        },
+      },
+      {
+        /** Temporary: wave 13e migrates these. */
+        files: [
+          "scripts/mcp-oauth-check.ts",
+          "scripts/emulators/localAuth/server.ts",
+          "scripts/emulators/stripe/http.ts",
+        ],
+        rules: {
+          "huia/no-untyped-error-throw": "off",
         },
       },
       {

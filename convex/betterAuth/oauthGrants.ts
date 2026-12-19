@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { Result } from "effect";
 import { z } from "zod";
 import { internal } from "@/convex/betterAuth/_generated/api";
 import type { Doc } from "@/convex/betterAuth/_generated/dataModel";
@@ -9,6 +10,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "@/convex/betterAuth/_generated/server";
+import { parseJson } from "@/shared/json";
 
 const GRANT_LIST_LIMIT = 50;
 
@@ -179,15 +181,11 @@ const authorizationCodeValue = z.object({
 });
 
 function authorizationCodeOwner(value: string): CodeOwner | null {
-  let raw: unknown;
+  const raw = parseJson(value);
 
-  try {
-    raw = JSON.parse(value);
-  } catch {
-    return null;
-  }
+  if (Result.isFailure(raw)) return null;
 
-  const parsed = authorizationCodeValue.safeParse(raw);
+  const parsed = authorizationCodeValue.safeParse(raw.success);
 
   return parsed.success
     ? { userId: parsed.data.userId, clientId: parsed.data.query.client_id }

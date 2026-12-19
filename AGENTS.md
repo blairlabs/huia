@@ -12,26 +12,26 @@ Huia is event registration and ticketing for one organisation: each deployment r
 
 - Change existing code rather than bolting on a workaround, and extract duplicated logic.
 - Read data through TanStack Query: `convexQuery` from `@convex-dev/react-query` with `useSuspenseQuery` where the server render needs the data, `useQuery` elsewhere. A loader that server-renders a query uses `context.queryClient.query({ ...convexQuery(...), staleTime: "static" })`. Mutations, actions, `usePaginatedQuery` and imperative `useConvex()` stay on `convex/react`.
-- Bound every Convex query with `.take()`, `.paginate()` or `toCappedList`.
-- Build UI from `src/components/ui`; add a missing primitive with `pnpm dlx shadcn@latest add @coss/<name>`.
+- Disable `no-collect-in-query` only for a child collection that is small by construction, and name the bound in the reason. `toCappedList` only trims the returned array, so cap the read first.
+- Document exported symbols with `/** JSDoc */`.
 - Prefer a lint rule option or a scoped `overrides` entry to an inline disable.
 
 ## Effect
 
-`effect` is the only Result and typed-error library; Zod stays for schemas.
+`effect` is the only Result and typed-error library; Zod stays for schemas. Return expected failures as values. Throw only a defect (`@/shared/defects`), a `ConvexError` that refuses a Convex request, or a rejection an external contract requires, at its adapter.
 
 - Convex queries and mutations: no Effect runtime (its timers throw there). Domain code returns `Result.Result<A, E>`; handlers map it to a `kind` union.
 - Convex actions: Effect programs, one `Context.Service` per third-party SDK.
 - Server routes and the MCP HTTP handler: a `ManagedRuntime` and one edge runner mapping tagged errors to a `Response`.
 - React client, deploy CLI and scripts: `Result`, `Data` and `Match` only.
-- Branch on `_tag` with `Match` or `Effect.catchTags`; branch on Convex `kind` unions with a `switch` ending in `casesHandled`.
-- Effect is v4: read `.repos/effect/LLMS.md` and check APIs against `.repos/effect/packages/effect/src` and its tests, not memory. `.repos/` is read-only; run `pnpm sync:repos` after changing the `effect` dependency.
+- Branch on Convex `kind` unions with a `switch` ending in `casesHandled`.
+- Effect is v4, not the v3 most examples show: read `.repos/effect/LLMS.md` and check APIs against `.repos/effect/packages/effect/src` and its tests. `.repos/` is read-only reference; import from the installed `effect` package, and run `pnpm sync:repos` after changing its version.
 
 ## Workflow
 
-- Run `pnpm check:changed` before a task is complete; CI runs the whole-repo scripts.
+- Run `pnpm check:changed` before a task is complete.
 - Before opening or updating a PR, read [the PR template](.github/pull_request_template.md) and fill every `##` section in order.
-- `origin` may be the GitCafe mirror. If it is git.cafe, push to `origin`, and open, track and merge PRs with `cafe`.
+- The repo is a two-way synced mirror with GitCafe. If `origin` is git.cafe, push to `origin`, and open, track and merge PRs with `cafe`.
 - Issue tracking, triage labels and domain docs: [docs/agents/](docs/agents/).
 
 ## Convex

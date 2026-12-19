@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vite-plus/test";
+import { ConvexError } from "convex/values";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { toastManager } from "@/components/ui/toast";
 import {
   initialUploadWidgetState,
+  settleRemove,
+  settleUpload,
   uploadWidgetReducer,
   uploadWidgetView,
 } from "@/components/ui/upload";
@@ -100,5 +104,83 @@ describe("uploadWidgetReducer", () => {
     });
 
     expect(cleared).toEqual({ kind: "idle" });
+  });
+});
+
+describe("closed unions", () => {
+  it("treats an event outside the union as a defect", () => {
+    expect(() =>
+      uploadWidgetReducer(
+        initialUploadWidgetState(),
+        // @ts-expect-error -- Simulate a runtime event outside the closed union.
+        { type: "unknown" },
+      ),
+    ).toThrow("Unhandled union case");
+  });
+
+  it("treats a state outside the union as a defect", () => {
+    expect(() =>
+      uploadWidgetView(
+        // @ts-expect-error -- Simulate a runtime state outside the closed union.
+        { kind: "unknown" },
+      ),
+    ).toThrow("Unhandled union case");
+  });
+});
+
+function rejectWithConvexError() {
+  return Promise.reject(new ConvexError("Logo is too large"));
+}
+
+function rejectWithPlainError() {
+  return Promise.reject(new Error("socket hang up"));
+}
+
+describe("settleUpload", () => {
+  const files = [file("logo.png")];
+
+  it("reports success", async () => {
+    expect(await settleUpload(async () => {}, files)).toEqual({ type: "upload-succeeded" });
+  });
+
+  it("shows the message of an expected Convex rejection", async () => {
+    expect(await settleUpload(rejectWithConvexError, files)).toEqual({
+      type: "upload-failed",
+      message: "Logo is too large",
+    });
+  });
+
+  it("hides the message of an unexpected rejection behind the fallback", async () => {
+    expect(await settleUpload(rejectWithPlainError, files)).toEqual({
+      type: "upload-failed",
+      message: "Upload failed",
+    });
+  });
+});
+
+describe("settleRemove", () => {
+  it("turns a rejected remove into one error toast instead of an unhandled rejection", async () => {
+    const add = vi.spyOn(toastManager, "add").mockReturnValue("toast-id");
+
+    try {
+      await settleRemove(() => Promise.reject(new Error("socket hang up")));
+
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(add).toHaveBeenCalledWith({ title: "Remove failed", type: "error" });
+    } finally {
+      add.mockRestore();
+    }
+  });
+
+  it("shows the message of an expected Convex rejection", async () => {
+    const add = vi.spyOn(toastManager, "add").mockReturnValue("toast-id");
+
+    try {
+      await settleRemove(() => Promise.reject(new ConvexError("Image is in use")));
+
+      expect(add).toHaveBeenCalledWith({ title: "Image is in use", type: "error" });
+    } finally {
+      add.mockRestore();
+    }
   });
 });

@@ -1,8 +1,10 @@
 import type { RefObject } from "react";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import type { JSONContent } from "@tiptap/react";
+import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
 import {
+  parseRichTextField,
   prepareEditorContent,
   richTextFieldSchema,
 } from "@/components/rich-text/rich-text-content";
@@ -340,4 +342,57 @@ test("syncEditorContent clears lastEmittedRef on external sync so reverting to a
 
   expect(editor.state.doc.textContent).toBe("Start A");
   expect(editor.setContentCalls).toBe(2);
+});
+
+test("parseRichTextField returns editor JSON and empty content as values", () => {
+  const doc = { type: "doc", content: [{ type: "paragraph" }] };
+
+  expect(parseRichTextField(doc)).toEqual(Result.succeed(doc));
+  expect(parseRichTextField(undefined)).toEqual(Result.succeed(undefined));
+});
+
+test("parseRichTextField accepts the real editor serialization of formatted content", () => {
+  const node = richTextSchema.nodeFromJSON({
+    type: "doc",
+    content: [
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Title" }] },
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "bold", marks: [{ type: "bold" }] },
+          {
+            type: "text",
+            text: "link",
+            marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+          },
+        ],
+      },
+    ],
+  });
+
+  const doc = richTextFieldSchema.parse(node.toJSON());
+
+  const result = parseRichTextField(doc);
+
+  if (Result.isFailure(result)) throw result.failure;
+
+  expect(result.success).toEqual(doc);
+});
+
+test("parseRichTextField returns a tagged failure for a malformed child node", () => {
+  const result = parseRichTextField({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "x", attrs: { size: 1n } }] }],
+  });
+
+  if (Result.isSuccess(result)) throw new Error("expected a failure");
+
+  expect(result.failure._tag).toBe("RichTextFieldInvalid");
+  expect(result.failure.operation).toBe("parseRichTextField");
+  expect(result.failure.reason).toBe("SchemaRejected");
+  expect(result.failure.cause).toBeDefined();
+});
+
+test("parseRichTextField rejects a document whose root is not a doc", () => {
+  expect(Result.isFailure(parseRichTextField({ type: "paragraph" }))).toBe(true);
 });

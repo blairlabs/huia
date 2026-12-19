@@ -15,7 +15,7 @@ import { assertTablePageSize, paginateToExactEnd } from "@/convex/lib/tablePages
 import schema from "@/convex/schema";
 import { isPublicEventStatus } from "@/shared/event-status";
 import { listActiveParticipantFields } from "@/convex/lib/participantFields";
-import { richTextContentSchema } from "@/convex/lib/richText";
+import { richTextContentSchema } from "@/shared/rich-text";
 import { validationError } from "@/convex/lib/zodMutations";
 import { LIST_LIMIT } from "@/shared/limits";
 import { campaignBodyError, createCampaignArgs } from "@/shared/campaigns";

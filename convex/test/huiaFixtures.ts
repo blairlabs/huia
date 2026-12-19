@@ -10,7 +10,7 @@ import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import { FALLBACK_COUNTRY } from "@/shared/phone";
 import type { MembershipRole } from "@/shared/permissions";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
-import type { RichTextContent } from "@/convex/lib/richText";
+import type { RichTextContent } from "@/shared/rich-text";
 import { createDefaultCheckInSessions, type CheckInSession } from "@/shared/check-in-sessions";
 import { shouldNeverHappen } from "@/shared/defects";
 

@@ -36,7 +36,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@/components/settings/settings-layout";
-import { richTextFieldSchema } from "@/components/rich-text/rich-text-content";
+import { parseRichTextField } from "@/components/rich-text/rich-text-content";
 import { EventLocationField } from "@/features/events/event-location-field";
 import { DeleteEventDialog } from "@/features/events/delete-event-dialog";
 import { EventPreviewLink } from "@/features/events/event-preview-link";
@@ -60,6 +60,13 @@ import {
 } from "@/shared/event-schedule";
 import { centsToPrice, NZD_INPUT_FORMAT, priceToCents } from "@/shared/money";
 import { toast, toastError } from "@/lib/toast";
+import { reportUnexpectedError } from "@/lib/error-tracking";
+import { getUserErrorMessage } from "@/lib/errors";
+import {
+  EVENT_IMAGE_CLEANUP_FAILED,
+  EVENT_IMAGE_UPLOAD_FAILED,
+  eventImageCleanupNotice,
+} from "@/features/events/event-image-cleanup";
 import { postToUploadUrl } from "@/lib/upload-storage";
 import { resizeEventImage } from "@/lib/resize-image";
 import type { EventDoc } from "@/lib/convex-queries";
@@ -77,6 +84,8 @@ import {
 } from "@/shared/events";
 import { schemaValidator } from "@/lib/schema-validator";
 import { shouldNeverHappen } from "@/shared/defects";
+
+const PUBLIC_CONTENT_SAVE_FAILED = "Could not save the public content";
 
 const MIN_TICKET_PRICE = centsToPrice(MIN_CHARGE_CENTS);
 
@@ -141,6 +150,14 @@ function EventImageUpload({
         await cleanupImageUpload({ eventId, uploadId });
       } catch (cleanupError) {
         console.error("Event image upload cleanup failed", { eventId, uploadId, cleanupError });
+        reportUnexpectedError(cleanupError);
+
+        const notice = eventImageCleanupNotice(
+          getUserErrorMessage(error, EVENT_IMAGE_UPLOAD_FAILED),
+          getUserErrorMessage(cleanupError, EVENT_IMAGE_CLEANUP_FAILED),
+        );
+
+        if (notice) toast.error(notice);
       }
 
       throw error;
@@ -164,7 +181,7 @@ function EventImageUpload({
         maxBytes={EVENT_IMAGE_MAX_BYTES}
         onUpload={uploadEventImage}
         onRemove={() => removeImage({ eventId })}
-        uploadErrorLabel="Could not upload event image"
+        uploadErrorLabel={EVENT_IMAGE_UPLOAD_FAILED}
         removeErrorLabel="Could not remove event image"
         uploadAriaLabel="Upload event image"
       />
@@ -297,10 +314,16 @@ export function EventGeneralSettings({
             <AutoSaveRichText
               value={event.description}
               aria-labelledby="event-public-content-label"
-              errorLabel="Could not save the public content"
-              onSave={(content) =>
-                update({ eventId, description: richTextFieldSchema.parse(content) })
-              }
+              errorLabel={PUBLIC_CONTENT_SAVE_FAILED}
+              onSave={async (content) => {
+                const parsed = parseRichTextField(content);
+
+                if (Result.isFailure(parsed)) {
+                  return { ok: false, message: PUBLIC_CONTENT_SAVE_FAILED };
+                }
+
+                return await update({ eventId, description: parsed.success });
+              }}
             />
           </SettingsRow>
         </SettingsGroup>

@@ -6,7 +6,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "@/convex/_generated/server";
 import { captureMemberAudit } from "@/convex/lib/auditLog";
 import { requireMemberContext } from "@/convex/lib/auth";
-import { richTextContentSchema } from "@/convex/lib/richText";
+import { richTextContentSchema } from "@/shared/rich-text";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 import { brandingField } from "@/convex/tables/uploads";
 import { memberMutation, memberQuery, publicQuery, zMemberMutation } from "@/convex/lib/functions";

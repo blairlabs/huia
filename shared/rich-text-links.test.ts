@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import type { RichTextContent, RichTextNode } from "@/convex/lib/richText";
+import type { RichTextContent, RichTextNode } from "@/shared/rich-text";
 import { campaignBodyError } from "@/shared/campaigns";
 import { CAMPAIGN_BODY_MAX_CHARS } from "@/shared/limits";
 import { safeAbsoluteLinkHref, safePublicLinkHref } from "@/shared/rich-text-links";

@@ -20,6 +20,26 @@ const storedKeys = z.array(
   }),
 );
 
+function serializedJwkField(schema: z.ZodType) {
+  return z.string().refine((value) => {
+    const json = parseJson(value);
+
+    return Result.isSuccess(json) && schema.safeParse(json.success).success;
+  });
+}
+
+const staticStoredKeys = z
+  .array(
+    storedKeys.element.extend({
+      publicKey: serializedJwkField(z.looseObject({})),
+      privateKey: serializedJwkField(z.string()),
+    }),
+  )
+  .min(1);
+
+const STATIC_JWKS_RECOVERY =
+  "Restore a known-good key array, or unset JWKS before running auth:getLatestJwks.";
+
 type StoredKey = z.infer<typeof storedKeys>[number];
 
 /** Failure returned when MCP signing keys from the `JWKS` environment variable or the `jwks` store cannot be read. */
@@ -85,7 +105,12 @@ async function createStoredSigningKey(
   return signingKey;
 }
 
-function parseStaticJwks(staticJwks: string): Result.Result<Jwk[], McpSigningKeysError> {
+/**
+ * Parses the `JWKS` environment variable into its RS256 signing keys.
+ *
+ * @returns The keys, or `McpSigningKeysError` whose message names `JWKS` and leaves out its value when it is not JSON or does not list at least one signing key.
+ */
+export function parseStaticJwks(staticJwks: string): Result.Result<Jwk[], McpSigningKeysError> {
   return Result.flatMap(
     Result.mapError(
       parseJson(staticJwks),
@@ -93,15 +118,15 @@ function parseStaticJwks(staticJwks: string): Result.Result<Jwk[], McpSigningKey
         new McpSigningKeysError({
           operation: "readStaticJwks",
           reason: "InvalidJson",
-          message: "JWKS is not valid JSON. Set it to the key array printed by auth:getLatestJwks.",
+          message: `JWKS is not valid JSON. ${STATIC_JWKS_RECOVERY}`,
           cause,
         }),
     ),
     (json) =>
       signingKeysFrom(
         "readStaticJwks",
-        storedKeys.safeParse(json),
-        "JWKS does not list signing keys with id, publicKey, privateKey and createdAt. Set it to the key array printed by auth:getLatestJwks.",
+        staticStoredKeys.safeParse(json),
+        `JWKS does not list signing keys with id, createdAt, a publicKey JSON object and an encrypted privateKey JSON string. ${STATIC_JWKS_RECOVERY}`,
       ),
   );
 }

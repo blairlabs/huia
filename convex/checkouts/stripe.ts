@@ -15,6 +15,8 @@ type StripeOperation =
   | "retrieveDispute"
   | "findCheckoutSession"
   | "retrieveCheckoutSession"
+  | "expireCheckoutSession"
+  | "paymentIntentStatus"
   | "createRefund"
   | "retrieveRefund";
 
@@ -213,7 +215,7 @@ export function getStripe(): Stripe {
   return createStripeSdk(Redacted.make(key));
 }
 
-/** Stripe operations used by Checkout receipts, the Stripe webhook, and overflow refunds. */
+/** Stripe operations used by Checkout receipts, the Stripe webhook, overflow refunds, session expiry, and payment reconciliation. */
 export interface IStripeClient {
   /**
    * Verifies a webhook delivery's signature against `STRIPE_WEBHOOK_SECRET`.
@@ -271,6 +273,22 @@ export interface IStripeClient {
    * @returns The refund, or `StripeRequestError` when Stripe rejects or cannot serve the lookup.
    */
   readonly retrieveRefund: (refundId: string) => Effect.Effect<StripeRefund, StripeRequestError>;
+  /**
+   * Expires an open Checkout session so it can no longer be paid.
+   *
+   * @returns The expired session, or `StripeRequestError` when Stripe rejects the expiry (for example because the session is no longer open) or cannot serve the request.
+   */
+  readonly expireCheckoutSession: (
+    stripeSessionId: string,
+  ) => Effect.Effect<Stripe.Checkout.Session, StripeRequestError>;
+  /**
+   * Reads a PaymentIntent's status.
+   *
+   * @returns The status, or `StripeRequestError` when Stripe rejects or cannot serve the lookup.
+   */
+  readonly paymentIntentStatus: (
+    paymentIntentId: string,
+  ) => Effect.Effect<Stripe.PaymentIntent.Status, StripeRequestError>;
 }
 
 /** Effect service wrapping the Stripe SDK for Convex actions. */
@@ -406,6 +424,23 @@ export const makeStripeClient = Effect.gen(function* () {
 
       return { id: refund.id, status: refund.status };
     }),
+    expireCheckoutSession: (stripeSessionId) =>
+      stripeRequest(
+        "expireCheckoutSession",
+        stripeSessionId,
+        async () => await stripe.checkout.sessions.expire(stripeSessionId),
+      ),
+    paymentIntentStatus: Effect.fn("StripeClient.paymentIntentStatus")(function* (
+      paymentIntentId: string,
+    ) {
+      const paymentIntent = yield* stripeRequest(
+        "paymentIntentStatus",
+        paymentIntentId,
+        async () => await stripe.paymentIntents.retrieve(paymentIntentId),
+      );
+
+      return paymentIntent.status;
+    }),
   });
 });
 
@@ -447,5 +482,7 @@ export const stripeClientTestLayer = Layer.succeed(
       Effect.fail(missingStripeObject("retrieveCheckoutSession", id)),
     createRefund: (id) => Effect.fail(missingStripeObject("createRefund", id)),
     retrieveRefund: (id) => Effect.fail(missingStripeObject("retrieveRefund", id)),
+    expireCheckoutSession: (id) => Effect.fail(missingStripeObject("expireCheckoutSession", id)),
+    paymentIntentStatus: (id) => Effect.fail(missingStripeObject("paymentIntentStatus", id)),
   }),
 );

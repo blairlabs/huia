@@ -166,4 +166,29 @@ describe("parseCsvFile", () => {
 
     await expect(parseCsvFile(new NamelessFile(["Name\nAda"], "people.csv"))).rejects.toBe(defect);
   });
+
+  it("rejects with a defect thrown while handling a failed read", async () => {
+    const defect = new Error("name unavailable");
+
+    class NamelessUnreadableFile extends UnreadableFile {
+      override get name(): string {
+        throw defect;
+      }
+    }
+
+    await expect(
+      parseCsvFile(new NamelessUnreadableFile(["Name\nAda"], "locked.csv")),
+    ).rejects.toBe(defect);
+  });
+
+  it("returns a CsvMalformed failure when the only row is an unterminated quote", async () => {
+    const failure = failureOf(await parseCsvFile(csvFile('"\n')));
+
+    expect(failure).toBeInstanceOf(CsvMalformed);
+    expect(failure).toMatchObject({
+      reason: "Quotes",
+      rowNumber: 1,
+      message: "CSV parse error on row 1: Quoted field unterminated",
+    });
+  });
 });

@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { Option, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 
@@ -122,6 +123,39 @@ test("Verification codes are unavailable while Convex cannot be reached", async 
   await expect(response.json()).resolves.toStrictEqual({
     message: "Verification codes aren't available right now. Try again later.",
   });
+});
+
+test("a proxy secret that cannot name a header is a defect that keeps the secret out of logs", async () => {
+  const secret = "leaked secret/7f3a";
+  vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+  vi.stubEnv("HUIA_AUTH_PROXY_SECRET", secret);
+  const upstream = unreachableConvex();
+  const logs = ["log", "info", "warn", "error"] as const;
+  const logged = logs.map((method) => vi.spyOn(console, method).mockImplementation(() => {}));
+
+  const failures = await Promise.allSettled([
+    proxyAuthRequest(new Request(`${APP_URL}/api/auth/get-session`), "203.0.113.30"),
+    proxyVerificationCodeRequest(codeRequest("{}"), "203.0.113.30"),
+  ]);
+
+  const printed = inspect(
+    logged.map((spy) => spy.mock.calls),
+    { depth: null },
+  );
+
+  for (const spy of logged) spy.mockRestore();
+
+  expect(upstream).not.toHaveBeenCalled();
+  expect(printed).not.toContain(secret);
+
+  for (const failure of failures) {
+    expect(failure).toMatchObject({
+      status: "rejected",
+      reason: { message: expect.stringContaining("HUIA_AUTH_PROXY_SECRET") },
+    });
+    expect(failure).not.toHaveProperty("reason.cause");
+    expect(failure.status === "rejected" && inspect(failure.reason)).not.toContain(secret);
+  }
 });
 
 test("sign-in is unavailable while Convex cannot be reached", async () => {

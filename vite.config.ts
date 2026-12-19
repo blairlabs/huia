@@ -310,6 +310,7 @@ const config = defineConfig({
       /** Style only: T[] is the codebase majority, and Array<T> adds no type safety. */
       "typescript/array-type": "off",
       "import/consistent-type-specifier-style": "off",
+      /** Digit grouping is deliberate (2_000, 0.003_130_8), and this rule would regroup it. */
       "unicorn/numeric-separators-style": "off",
       "eslint/no-console": "off",
       "unicorn/catch-error-name": "off",

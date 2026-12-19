@@ -12,8 +12,7 @@ import {
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { personAvatarSeed } from "@/lib/avatar-fallback";
-import { replayShellEntrance } from "@/components/shell/shell-entered";
-import { signOut } from "@/lib/auth-client";
+import { signOutFromShell } from "@/components/shell/sign-out-action";
 import { currentUserQuery } from "@/lib/convex-queries";
 
 /** Sidebar account menu showing the signed-in user's avatar and name with Profile and Sign out actions, or `null` when unauthenticated or loading. */
@@ -55,8 +54,7 @@ export function UserButton() {
             <MenuSeparator />
             <MenuItem
               onClick={() => {
-                replayShellEntrance();
-                void signOut();
+                void signOutFromShell();
               }}
             >
               Sign out

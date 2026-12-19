@@ -1,6 +1,8 @@
 import { ScriptOnce } from "@tanstack/react-router";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
+import { Result } from "effect";
+import { persistTheme } from "@/components/theme-storage";
 import { ThemeProviderContext, type ResolvedTheme, type Theme } from "@/components/theme-context";
 
 function getThemeScript(storageKey: string, defaultTheme: Theme) {
@@ -41,7 +43,13 @@ function notifyTheme(): void {
   for (const listener of themeListeners) listener();
 }
 
+const unsavedThemes = new Map<string, Theme>();
+
 function readTheme(storageKey: string, defaultTheme: Theme): Theme {
+  const unsaved = unsavedThemes.get(storageKey);
+
+  if (unsaved) return unsaved;
+
   try {
     const stored = localStorage.getItem(storageKey);
 
@@ -97,7 +105,11 @@ export function ThemeProvider({
       theme,
       resolvedTheme,
       setTheme: (next: Theme) => {
-        localStorage.setItem(storageKey, next);
+        const persisted = persistTheme(() => localStorage, storageKey, next);
+
+        if (Result.isFailure(persisted)) unsavedThemes.set(storageKey, next);
+        else unsavedThemes.delete(storageKey);
+
         notifyTheme();
       },
     }),

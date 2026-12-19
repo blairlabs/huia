@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from "react";
+import { Result } from "effect";
 import { CalendarPlusIcon, ChevronDownIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Menu, MenuItem, MenuLinkItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { resolveAbsoluteUrl } from "@/lib/absolute-url";
 import { downloadBlob } from "@/lib/download";
 import { eventCalendarLinks } from "@/shared/event-calendar-links";
 import {
@@ -50,10 +52,12 @@ function AddToCalendarItems({ uid, event, timeZone, icsPath, linkPath }: AddToCa
   const origin = useSyncExternalStore(subscribeToNothing, browserOrigin, serverOrigin);
 
   function calendarDetails(path: string | null): EventCalendarDetails | null {
+    const link = path === null || origin === null ? undefined : resolveAbsoluteUrl(path, origin);
+
     return eventCalendarDetails({
       event,
       timeZone,
-      description: path === null || origin === null ? undefined : new URL(path, origin).href,
+      description: link !== undefined && Result.isSuccess(link) ? link.success : undefined,
     });
   }
 

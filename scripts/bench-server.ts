@@ -7,7 +7,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseEnv } from "node:util";
 import { exitOnError } from "./lib/cli.ts";
 import { ENV_LOCAL, ROOT } from "./lib/convex.ts";
-import { isNumber, isRecord, parseJson, type JsonValue } from "./lib/json.ts";
+import { Result } from "effect";
+import { parseJson, type JsonValue } from "../shared/json.ts";
+import { isNumber, isRecord } from "./lib/json.ts";
 
 const PORT = Number(process.env.BENCH_PORT ?? 3111);
 const APP_URL = `http://127.0.0.1:${PORT}`;
@@ -363,7 +365,7 @@ async function runK6(scriptPath: string, concurrency: number): Promise<K6Result>
     );
   }
 
-  const metrics = parseJson(readFileSync(summaryPath, "utf8"));
+  const metrics = Result.getOrThrow(parseJson(readFileSync(summaryPath, "utf8")));
   const durations = metricValues(metrics, "http_req_duration");
   const requests = metricValues(metrics, "http_reqs").count ?? 0;
 

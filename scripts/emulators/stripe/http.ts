@@ -2,7 +2,9 @@
 import { randomBytes } from "node:crypto";
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import { text } from "node:stream/consumers";
-import { isString, parseJson, type JsonValue } from "../../lib/json.ts";
+import { Result } from "effect";
+import { parseJson, type JsonValue } from "../../../shared/json.ts";
+import { isString } from "../../lib/json.ts";
 
 /** Object map of parsed Stripe request query or form parameters keyed by field name. */
 export type Params = { [key: string]: Param };
@@ -133,7 +135,7 @@ export async function parseRequest(req: IncomingMessage, origin: string): Promis
   if (raw === "") {
     body = {};
   } else if (isJson) {
-    const parsed = parseJson(raw);
+    const parsed = Result.getOrThrow(parseJson(raw));
 
     if (!isParams(parsed)) throw new Error("Stripe emulator JSON body must be an object");
     body = parsed;

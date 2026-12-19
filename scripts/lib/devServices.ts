@@ -1,8 +1,9 @@
 /// <reference types="node" />
 import path from "node:path";
+import type { Result } from "effect";
 import { ROOT, type ConvexTarget } from "./convex.ts";
 import type { Ports } from "./ports.ts";
-import { localAuthService } from "./localAuth.ts";
+import { localAuthService, type LocalAuthSeedError } from "./localAuth.ts";
 import { stripeEmulatorService } from "./stripeEmulator.ts";
 import { localUrl } from "./urls.ts";
 
@@ -10,7 +11,7 @@ import { localUrl } from "./urls.ts";
 export type DevService = {
   name: string;
   preferredPort: number;
-  prepare?(target: ConvexTarget): Promise<void>;
+  prepare?(target: ConvexTarget): Promise<Result.Result<void, LocalAuthSeedError>>;
   process(ports: Ports): { command: string; args: string[]; env?: Record<string, string> };
   readyUrl(ports: Ports): string;
   afterReady?(ports: Ports): Promise<void>;

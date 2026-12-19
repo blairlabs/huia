@@ -37,20 +37,24 @@ async function main() {
   const isLocal = target.kind === "local";
   const services = isLocal ? [appService, ...emulatorServices] : [appService];
 
-  await ensureLocalDeployment(target);
+  Result.getOrThrow(await ensureLocalDeployment(target));
   const ports: Ports = Result.getOrThrow(await allocatePorts(services));
 
   const viteEnv = isLocal ? mergeEnv(services, (s) => s.viteEnv?.(ports)) : {};
 
   const changed = isLocal
-    ? await syncConvexEnv(
-        target,
-        mergeEnv(services, (s) => s.convexEnv?.(ports)),
+    ? Result.getOrThrow(
+        await syncConvexEnv(
+          target,
+          mergeEnv(services, (s) => s.convexEnv?.(ports)),
+        ),
       )
     : [];
 
   for (const service of services) {
-    await service.prepare?.(target);
+    const prepared = await service.prepare?.(target);
+
+    if (prepared !== undefined) Result.getOrThrow(prepared);
   }
 
   const group = new ProcessGroup();

@@ -13,7 +13,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import path from "node:path";
 import { text } from "node:stream/consumers";
 import { LOCAL_AUTH_CLIENT_ID } from "../../../shared/local-auth.ts";
-import { isRecord, parseJson, type JsonValue } from "../../lib/json.ts";
+import { Result } from "effect";
+import { parseJson, type JsonValue } from "../../../shared/json.ts";
+import { isRecord } from "../../lib/json.ts";
 
 const TOKEN_TTL_SECONDS = 60 * 60;
 const CODE_TTL_MS = 2 * 60 * 1000;
@@ -106,7 +108,7 @@ function isAccount(value: unknown): value is Account {
   );
 }
 
-const parsedSeed = parseJson(readFileSync(seedPath, "utf8"));
+const parsedSeed = Result.getOrThrow(parseJson(readFileSync(seedPath, "utf8")));
 
 if (!isRecord(parsedSeed) || !Array.isArray(parsedSeed.accounts)) {
   throw new Error("Local auth seed is missing its accounts");

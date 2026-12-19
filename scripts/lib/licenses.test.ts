@@ -1,5 +1,11 @@
+import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
-import { licenseProblems, type LicenseGroups } from "./licenses.ts";
+import {
+  LicenseReportError,
+  licenseProblems,
+  parseLicenseReport,
+  type LicenseGroups,
+} from "./licenses.ts";
 
 function groupsOf(...licenses: string[]): LicenseGroups {
   return Object.fromEntries(
@@ -42,4 +48,24 @@ test("an OR expression passes when one alternative is allowed", () => {
 
 test("an AND expression fails when any term is denied", () => {
   expect(licenseProblems(groupsOf("MIT AND GPL-2.0-only"))).toHaveLength(1);
+});
+
+test("a pnpm licenses report is parsed into groups", () => {
+  const report = { MIT: [{ name: "left-pad", versions: ["1.3.0"] }] };
+
+  expect(parseLicenseReport(JSON.stringify(report))).toEqual(Result.succeed(report));
+});
+
+test("a pnpm licenses report that is not JSON is reported", () => {
+  const failure = Result.getOrThrow(Result.flip(parseLicenseReport("ERR_PNPM")));
+
+  expect(failure).toBeInstanceOf(LicenseReportError);
+  expect(failure).toMatchObject({ operation: "parseLicenseReport", reason: "InvalidJson" });
+});
+
+test("a pnpm licenses report with the wrong shape is reported", () => {
+  const failure = Result.getOrThrow(Result.flip(parseLicenseReport(JSON.stringify({ MIT: "x" }))));
+
+  expect(failure).toBeInstanceOf(LicenseReportError);
+  expect(failure).toMatchObject({ reason: "InvalidShape" });
 });

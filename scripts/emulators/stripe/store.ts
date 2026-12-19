@@ -3,7 +3,9 @@ import { z } from "zod";
 import { disputeStatusSchema, type DisputeStatus } from "../../../shared/payment-disputes.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { isRecord, parseJson, type JsonValue } from "../../lib/json.ts";
+import { Result } from "effect";
+import { parseJson, type JsonValue } from "../../../shared/json.ts";
+import { isRecord } from "../../lib/json.ts";
 import { STRIPE_EMULATOR_STATE_FILE as STATE_FILE } from "./config.ts";
 import type { Reply } from "./http.ts";
 
@@ -127,7 +129,7 @@ function load(): State {
   if (!existsSync(STATE_FILE)) return emptyState();
 
   try {
-    const parsed = parseJson(readFileSync(STATE_FILE, "utf8"));
+    const parsed = Result.getOrThrow(parseJson(readFileSync(STATE_FILE, "utf8")));
 
     if (!isRecord(parsed)) return emptyState();
     const state = emptyState();

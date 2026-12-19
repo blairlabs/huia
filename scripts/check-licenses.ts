@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import path from "node:path";
 import { Result } from "effect";
-import { licenseGroupsSchema, licenseProblems } from "./lib/licenses.ts";
+import { licenseProblems, parseLicenseReport } from "./lib/licenses.ts";
 import { runCommand } from "./lib/runCommand.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -21,7 +21,14 @@ if (result.success.code !== 0) {
   process.exit(1);
 }
 
-const problems = licenseProblems(licenseGroupsSchema.parse(JSON.parse(result.success.stdout)));
+const groups = parseLicenseReport(result.success.stdout);
+
+if (Result.isFailure(groups)) {
+  console.error(`pnpm licenses failed in ${project}:\n${groups.failure.message}`);
+  process.exit(1);
+}
+
+const problems = licenseProblems(groups.success);
 
 if (problems.length > 0) {
   console.error(`Production dependencies in ${project} carry denied licences:`);

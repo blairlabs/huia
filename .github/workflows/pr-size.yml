@@ -1,7 +1,7 @@
 name: PR size
 
 on:
-  # zizmor: ignore[dangerous-triggers] Only reads the file list through the API and sets a label; no PR code is checked out or run.
+  # zizmor: ignore[dangerous-triggers] Fetches untrusted PR commits only as passive git data and sets a label; no PR code is checked out or run.
   pull_request_target:
     types: [opened, reopened, synchronize]
 
@@ -14,13 +14,27 @@ concurrency:
 jobs:
   label:
     permissions:
+      contents: read
       pull-requests: write
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     timeout-minutes: 5
     steps:
+      # Adapted from T3 Code (MIT): https://github.com/pingdotgg/t3code/blob/main/.github/workflows/pr-size.yml
+      - name: Checkout base repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: .github/workflows/pr-size.yml
+          sparse-checkout-cone-mode: false
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           script: |
+            const { execFileSync } = require("node:child_process");
+
             const sizes = [
               { name: "size:XS", color: "0e8a16", below: 10, description: "0-9 effective changed lines." },
               { name: "size:S", color: "5ebd3e", below: 30, description: "10-29 effective changed lines." },
@@ -34,12 +48,82 @@ jobs:
 
             const { owner, repo } = context.repo;
             const issue_number = context.payload.pull_request.number;
-            const files = await github.paginate(github.rest.pulls.listFiles, {
-              owner,
-              repo,
-              pull_number: issue_number,
-              per_page: 100,
-            });
+            const baseSha = context.payload.pull_request.base.sha;
+            const headSha = context.payload.pull_request.head.sha;
+            const headTrackingRef = `refs/remotes/pr-size/${issue_number}`;
+
+            const serverUrl = (process.env.GITHUB_SERVER_URL || "https://github.com").replace(/\/$/, "");
+            const token = process.env.GITHUB_TOKEN || "";
+            let gitEnv = process.env;
+            if (token) {
+              const basicAuth = Buffer.from(`x-access-token:${token}`).toString("base64");
+              const authHeader = `AUTHORIZATION: basic ${basicAuth}`;
+              core.setSecret(basicAuth);
+              core.setSecret(authHeader);
+              gitEnv = {
+                ...process.env,
+                GIT_CONFIG_COUNT: "1",
+                GIT_CONFIG_KEY_0: `http.${serverUrl}/.extraheader`,
+                GIT_CONFIG_VALUE_0: authHeader,
+              };
+            }
+
+            try {
+              execFileSync("git", ["cat-file", "-e", `${baseSha}^{commit}`], { stdio: "ignore" });
+            } catch {
+              execFileSync("git", ["fetch", "--no-tags", "--filter=blob:none", "origin", baseSha], {
+                stdio: "inherit",
+                env: gitEnv,
+              });
+            }
+
+            execFileSync(
+              "git",
+              ["fetch", "--no-tags", "--filter=blob:none", "origin", `+refs/pull/${issue_number}/head:${headTrackingRef}`],
+              { stdio: "inherit", env: gitEnv },
+            );
+
+            const resolvedHeadSha = execFileSync("git", ["rev-parse", headTrackingRef], { encoding: "utf8" }).trim();
+            if (resolvedHeadSha !== headSha) {
+              core.info(`Fetched head SHA ${resolvedHeadSha} does not match event head SHA ${headSha}; skipping label update so the newer event owns it.`);
+              return;
+            }
+
+            const raw = execFileSync(
+              "git",
+              [
+                "diff",
+                "--numstat",
+                "-z",
+                "-M",
+                "--no-ext-diff",
+                "--no-textconv",
+                `${baseSha}...${resolvedHeadSha}`,
+                "--",
+                ".",
+                ":(exclude).repos",
+              ],
+              { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: gitEnv },
+            );
+
+            const files = [];
+            const parts = raw.split("\0");
+            for (let index = 0; index < parts.length; ) {
+              const record = parts[index++];
+              if (!record) continue;
+              const tab1 = record.indexOf("\t");
+              const tab2 = record.indexOf("\t", tab1 + 1);
+              const additionsRaw = record.slice(0, tab1);
+              const deletionsRaw = record.slice(tab1 + 1, tab2);
+              let filename = record.slice(tab2 + 1);
+              if (filename === "") {
+                index += 1;
+                filename = parts[index++] ?? "";
+              }
+              const additions = additionsRaw === "-" ? 0 : Number.parseInt(additionsRaw, 10) || 0;
+              const deletions = deletionsRaw === "-" ? 0 : Number.parseInt(deletionsRaw, 10) || 0;
+              files.push({ filename, additions, deletions });
+            }
 
             const counted = files.filter((file) => !ignored.some((pattern) => pattern.test(file.filename)));
             const lines = (list) => list.reduce((total, file) => total + file.additions + file.deletions, 0);
@@ -60,7 +144,11 @@ jobs:
 
             for (const label of current) {
               if (managed.has(label.name) && label.name !== next.name) {
-                await github.rest.issues.removeLabel({ owner, repo, issue_number, name: label.name });
+                try {
+                  await github.rest.issues.removeLabel({ owner, repo, issue_number, name: label.name });
+                } catch (error) {
+                  if (error.status !== 404) throw error;
+                }
               }
             }
 

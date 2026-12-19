@@ -40,7 +40,7 @@ import { Result } from "effect";
 import { Minus, Plus } from "lucide-react";
 import { useTheme } from "@/components/theme-context";
 import { Button } from "@/components/ui/button";
-import { initializeMap } from "@/components/ui/map-boundary";
+import { initializeMap, listenForMapErrors } from "@/components/ui/map-boundary";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { cn } from "@/lib/utils";
 
@@ -59,11 +59,12 @@ type MapProps = {
   className?: string;
 };
 
-/** Interactive MapLibre map synchronised to the active theme, defaulting zoom to 14 with rotation and scroll zoom disabled. */
+/** Interactive MapLibre map synchronised to the active theme, defaulting zoom to 14 with rotation and scroll zoom disabled, showing "Map unavailable" while WebGL or the map style has failed. */
 export function Map({ children, longitude, latitude, zoom = 14, className }: MapProps) {
   const { resolvedTheme } = useTheme();
   const appliedStyle = useRef(mapStyles[resolvedTheme]);
   const [map, setMap] = useState<MapLibreMap | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const initialView = useRef({ longitude, latitude, zoom });
 
   const containerRef = useCallback((container: HTMLDivElement | null) => {
@@ -90,11 +91,17 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
 
     if (Result.isFailure(created)) {
       reportUnexpectedError(created.failure);
+      setUnavailable(true);
 
       return;
     }
 
     const instance = created.success;
+    listenForMapErrors(instance, {
+      onUnavailable: () => setUnavailable(true),
+      onAvailable: () => setUnavailable(false),
+      report: reportUnexpectedError,
+    });
     instance.touchZoomRotate.disableRotation();
     instance.keyboard.disableRotation();
     setMap(instance);
@@ -119,8 +126,15 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
 
   return (
     <MapContext value={map}>
-      <div ref={containerRef} className={cn("relative h-full w-full", className)}>
-        {map && children}
+      <div className={cn("relative h-full w-full", className)}>
+        <div ref={containerRef} inert={unavailable} className="relative h-full w-full">
+          {!unavailable && map && children}
+        </div>
+        {unavailable ? (
+          <p className="absolute inset-0 z-10 grid place-items-center bg-muted text-sm text-muted-foreground">
+            Map unavailable
+          </p>
+        ) : null}
       </div>
     </MapContext>
   );

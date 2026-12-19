@@ -64,7 +64,8 @@ export const grant = memberMutation({
 
     if (Result.isFailure(granted)) {
       throw Match.valueTags(granted.failure, {
-        LastActiveAdminError: () => new ConvexError("The last admin cannot be demoted"),
+        LastActiveAdminError: () =>
+          new ConvexError("The last admin cannot be demoted. Make another person an admin first."),
       });
     }
 
@@ -101,7 +102,8 @@ export const revoke = memberMutation({
 
     if (Result.isFailure(revoked)) {
       throw Match.valueTags(revoked.failure, {
-        LastActiveAdminError: () => new ConvexError("The last admin cannot be revoked"),
+        LastActiveAdminError: () =>
+          new ConvexError("The last admin cannot be revoked. Make another person an admin first."),
       });
     }
 

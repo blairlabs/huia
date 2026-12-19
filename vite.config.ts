@@ -305,6 +305,7 @@ const config = defineConfig({
       "vitest/prefer-to-contain": "error",
       "vitest/prefer-to-have-length": "error",
       "vite-plus/prefer-vite-plus-imports": "error",
+      "no-warning-comments": ["error", { terms: ["todo", "fixme", "xxx", "@nocommit"] }],
       /** Style only: oxfmt keeps one-line guard clauses unambiguous, and the autofix would rewrite about 2,600 of them. */
       "eslint/curly": "off",
       /** Style only: T[] is the codebase majority, and Array<T> adds no type safety. */
@@ -345,7 +346,16 @@ const config = defineConfig({
     ],
     overrides: [
       {
-        files: ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
+        files: [
+          "**/*.ts",
+          "**/*.tsx",
+          "**/*.mts",
+          "**/*.cts",
+          "**/*.js",
+          "**/*.jsx",
+          "**/*.mjs",
+          "**/*.cjs",
+        ],
         rules: {
           "typescript/only-throw-error": [
             "error",
@@ -362,7 +372,27 @@ const config = defineConfig({
           "typescript/no-explicit-any": "error",
           "typescript/no-non-null-assertion": "error",
           "typescript/no-unsafe-argument": "error",
+          "typescript/no-unsafe-assignment": "error",
+          "typescript/no-unsafe-call": "error",
+          "typescript/no-unsafe-member-access": "error",
+          "typescript/no-unsafe-return": "error",
           "typescript/unbound-method": "error",
+          "constructor-super": "error",
+          "getter-return": "error",
+          "no-class-assign": "error",
+          "no-const-assign": "error",
+          "no-dupe-class-members": "error",
+          "no-dupe-keys": "error",
+          "no-func-assign": "error",
+          "no-import-assign": "error",
+          "no-new-native-nonconstructor": "error",
+          "no-obj-calls": "error",
+          "no-redeclare": "error",
+          "no-setter-return": "error",
+          "no-this-before-super": "error",
+          "no-unreachable": "error",
+          "no-unsafe-negation": "error",
+          "no-with": "error",
         },
       },
       {

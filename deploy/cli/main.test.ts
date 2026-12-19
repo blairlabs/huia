@@ -49,6 +49,21 @@ test("input that ends during a prompt prints the message and exits with status 1
   );
 });
 
+test("input that ends at a secret prompt starts the message on the next line, with no blank line", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "huia-main-"));
+
+  const result = spawnSync("sh", ["-c", 'exec "$0" "$1" setup site 2>&1', process.execPath, MAIN], {
+    encoding: "utf8",
+    env: { ...process.env, HUIA_ROOT: root },
+    input: "2\nevents.example.org\n",
+  });
+
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain(
+    "Cloudflare API token: \nInput ended before setup finished. Run the command again to continue.",
+  );
+});
+
 test("version without a recorded release says how to recover and exits with status 1", () => {
   const result = huia("version");
 

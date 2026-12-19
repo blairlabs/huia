@@ -104,7 +104,7 @@ test("allocation reports a saved ports file it cannot write", async () => {
   });
 });
 
-test("allocation reports the range it scanned when every port is taken", async () => {
+test("allocation reports the last port it tried when every port is taken", async () => {
   await Promise.all(Array.from({ length: 101 }, (_, offset) => occupy(45_500 + offset)));
 
   const failure = Result.getOrThrow(
@@ -115,7 +115,8 @@ test("allocation reports the range it scanned when every port is taken", async (
   expect(failure).toMatchObject({
     name: "app",
     firstPort: 45_500,
-    lastPort: 45_601,
+    lastPort: 45_600,
+    message: expect.stringContaining("45500-45600"),
   });
 });
 

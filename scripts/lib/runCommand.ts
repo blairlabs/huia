@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { Data, Result } from "effect";
 
 /** Output of a command that was spawned, with `code` set to `null` when a signal ended it. */
@@ -12,7 +13,7 @@ export type CommandResult = {
 /** Failure returned when a command could not be spawned, as opposed to a spawned command that exited non-zero. */
 export class CommandSpawnError extends Data.TaggedError("CommandSpawnError")<{
   readonly operation: "runCommand";
-  readonly reason: "MissingExecutable" | "SpawnFailed";
+  readonly reason: "MissingExecutable" | "MissingWorkingDirectory" | "SpawnFailed";
   readonly command: string;
   readonly errorCode: string | undefined;
   readonly message: string;
@@ -26,8 +27,23 @@ type RunCommandOptions = {
   onStderr?: (chunk: string) => void;
 };
 
-function spawnError(command: string, cause: NodeJS.ErrnoException): CommandSpawnError {
+function spawnError(
+  command: string,
+  cwd: string | undefined,
+  cause: NodeJS.ErrnoException,
+): CommandSpawnError {
   const missing = cause.code === "ENOENT";
+
+  if (missing && cwd !== undefined && !existsSync(cwd)) {
+    return new CommandSpawnError({
+      operation: "runCommand",
+      reason: "MissingWorkingDirectory",
+      command,
+      errorCode: cause.code,
+      message: `${command} could not be run because the directory ${cwd} does not exist. Create it or fix the path and retry.`,
+      cause,
+    });
+  }
 
   return new CommandSpawnError({
     operation: "runCommand",
@@ -78,7 +94,7 @@ export function runCommand(
       onStderr?.(chunk);
     });
     child.on("error", (err: NodeJS.ErrnoException) =>
-      finish(Result.fail(spawnError(command, err))),
+      finish(Result.fail(spawnError(command, cwd, err))),
     );
     child.on("close", (code) => finish(Result.succeed({ code, stdout, stderr })));
 

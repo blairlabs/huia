@@ -149,10 +149,13 @@ export async function askSecret(
   muted = true;
 
   try {
-    return Result.map(await readLine(""), (answer) => answer.trim());
+    const answer = await readLine("");
+
+    if (Result.isSuccess(answer)) process.stdout.write("\n");
+
+    return Result.map(answer, (text) => text.trim());
   } finally {
     muted = false;
-    process.stdout.write("\n");
   }
 }
 

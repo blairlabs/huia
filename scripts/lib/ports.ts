@@ -213,8 +213,8 @@ export async function allocatePorts(
             reason: "NoFreePort",
             name,
             firstPort: preferredPort,
-            lastPort: port,
-            message: `No free port for ${name} in ${preferredPort}-${port}. Stop other local servers and retry.`,
+            lastPort: port - 1,
+            message: `No free port for ${name} in ${preferredPort}-${port - 1}. Stop other local servers and retry.`,
           }),
         );
       }

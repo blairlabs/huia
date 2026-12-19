@@ -12,6 +12,9 @@ const REPOSITORY = "blairlabs/huia";
 const RELEASE_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
 const LOGIN_HINT = `Run: sudo docker login ${REGISTRY} -u <your GitHub username>`;
 
+const NAMED_RELEASE_HINT =
+  "To update anyway, name the release: sudo huia update vMAJOR.MINOR.PATCH";
+
 const dockerConfigSchema = z.object({
   auths: z.record(z.string(), z.object({ auth: z.string().optional() })).default({}),
 });
@@ -143,7 +146,17 @@ function nextPage(link: string | null): Result.Result<string | null, RegistryErr
   if (!next) return Result.succeed(null);
 
   if (URL.canParse(next, `https://${REGISTRY}`)) {
-    return Result.succeed(new URL(next, `https://${REGISTRY}`).toString());
+    const url = new URL(next, `https://${REGISTRY}`);
+
+    if (url.origin === `https://${REGISTRY}`) return Result.succeed(url.toString());
+
+    return Result.fail(
+      registryFailure(
+        "listTags",
+        "UnexpectedResponse",
+        `${REGISTRY} linked the next page of tags to ${url.origin}, so Huia did not follow it or send the ${REGISTRY} login there. ${NAMED_RELEASE_HINT}`,
+      ),
+    );
   }
 
   return Result.fail(
@@ -158,7 +171,7 @@ function nextPage(link: string | null): Result.Result<string | null, RegistryErr
 /**
  * Fetches all image tags for `blairlabs/huia` from GHCR using local Docker credentials.
  *
- * @returns The tags, `RegistryError` when no usable login is saved or GHCR refuses or garbles a request, `FileAccessError` when the Docker config cannot be read, or `HttpRequestError` when GHCR cannot be reached.
+ * @returns The tags, `RegistryError` when no usable login is saved, GHCR refuses or garbles a request, or a next-page link leaves `https://ghcr.io` or repeats a page, `FileAccessError` when the Docker config cannot be read, or `HttpRequestError` when GHCR cannot be reached.
  */
 export async function listTags(): Promise<Result.Result<string[], RegistryFailure>> {
   const token = await registryToken();
@@ -166,9 +179,22 @@ export async function listTags(): Promise<Result.Result<string[], RegistryFailur
   if (Result.isFailure(token)) return Result.fail(token.failure);
 
   const tags: string[] = [];
+  const visited = new Set<string>();
   let url: string | null = `https://${REGISTRY}/v2/${REPOSITORY}/tags/list?n=1000`;
 
   while (url) {
+    if (visited.has(url)) {
+      return Result.fail(
+        registryFailure(
+          "listTags",
+          "UnexpectedResponse",
+          `${REGISTRY} linked the tag list back to a page Huia had already read, so Huia stopped reading it. ${NAMED_RELEASE_HINT}`,
+        ),
+      );
+    }
+
+    visited.add(url);
+
     const response = await fetchJson(url, {
       headers: { Authorization: `Bearer ${token.success}` },
     });

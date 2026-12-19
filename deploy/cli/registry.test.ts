@@ -139,3 +139,62 @@ test("a tag list answered with an error status reports that status", async () =>
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "BadStatus" });
   expect(Result.isFailure(result) && result.failure.message).toContain("503");
 });
+
+function tagPages(link: (url: string) => string | null): string[] {
+  const requests: string[] = [];
+
+  vi.stubGlobal("fetch", (url: string, request: RequestInit) => {
+    if (url.includes("/token")) return Promise.resolve(Response.json({ token: "t" }));
+
+    requests.push(`${new Headers(request.headers).get("authorization")} ${url}`);
+
+    if (requests.length > 5) throw new Error(`Still paging after ${requests.length} requests`);
+
+    const next = link(url);
+
+    return Promise.resolve(
+      Response.json({ tags: ["v1.0.0"] }, next ? { headers: { link: next } } : {}),
+    );
+  });
+
+  return requests;
+}
+
+test.each([
+  ["another host", "https://registry.example/v2/blairlabs/huia/tags/list?last=v1.0.0"],
+  ["plain HTTP", "http://ghcr.io/v2/blairlabs/huia/tags/list?last=v1.0.0"],
+  ["another port", "https://ghcr.io:8443/v2/blairlabs/huia/tags/list?last=v1.0.0"],
+])("a next link to %s is refused without sending the registry token", async (_, next) => {
+  dockerConfig(login);
+  const requests = tagPages((url) => (url.includes("last=") ? null : `<${next}>; rel="next"`));
+
+  const result = await listTags();
+
+  expect(requests).toEqual(["Bearer t https://ghcr.io/v2/blairlabs/huia/tags/list?n=1000"]);
+  expect(Result.isFailure(result) && result.failure).toMatchObject({
+    reason: "UnexpectedResponse",
+  });
+  expect(Result.isFailure(result) && result.failure.message).toContain(new URL(next).origin);
+  expect(Result.isFailure(result) && result.failure.message).not.toContain("Try again later");
+});
+
+test.each([
+  ["repeats the same page", () => '</v2/blairlabs/huia/tags/list?n=1000>; rel="next"'],
+  [
+    "cycles between pages",
+    (url: string) =>
+      url.includes("last=")
+        ? '</v2/blairlabs/huia/tags/list?n=1000>; rel="next"'
+        : '</v2/blairlabs/huia/tags/list?n=1000&last=v1.0.0>; rel="next"',
+  ],
+])("a next link that %s stops paging with an error", async (_, link) => {
+  dockerConfig(login);
+  tagPages(link);
+
+  const result = await listTags();
+
+  expect(Result.isFailure(result) && result.failure).toMatchObject({
+    reason: "UnexpectedResponse",
+  });
+  expect(Result.isFailure(result) && result.failure.message).not.toContain("Try again later");
+});

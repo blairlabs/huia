@@ -98,7 +98,7 @@ const checkoutUnavailableMessages = {
   SessionClosed: "This checkout is no longer available. Reload the page to try again.",
   SessionSuperseded: "This checkout is no longer available. Reload the page to try again.",
   SessionUrlMissing:
-    "Stripe did not return a Checkout link. Contact the Organisation for help. If you try again, send a new verification code first.",
+    "Stripe did not return a checkout link. Contact the organisation for help. If you try again, send a new verification code first.",
 } satisfies Record<CheckoutSessionUnavailableError["reason"], string>;
 
 function checkoutUnavailable(
@@ -225,7 +225,7 @@ export const createCheckout = verifiedSubmissionAction({
 
             return Effect.fail(
               new ConvexError(
-                "Stripe could not open this Checkout. If you try again, send a new verification code first. Contact the Organisation if the problem continues.",
+                "Stripe could not open this checkout. If you try again, send a new verification code first. Contact the organisation if the problem continues.",
               ),
             );
           },

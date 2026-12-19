@@ -863,7 +863,7 @@ test("after a Stripe outage the Participant is sent for a new verification code,
         t.action(api.checkouts.actions.createCheckout, submission),
       ).rejects.toMatchObject({
         name: "ConvexError",
-        data: "Stripe could not open this Checkout. If you try again, send a new verification code first. Contact the Organisation if the problem continues.",
+        data: "Stripe could not open this checkout. If you try again, send a new verification code first. Contact the organisation if the problem continues.",
       });
       expect(await attachedSessions(t)).toEqual([null]);
 
@@ -891,7 +891,7 @@ test.each([
   {
     failure: "refuses the request",
     message:
-      "Stripe could not open this Checkout. If you try again, send a new verification code first. Contact the Organisation if the problem continues.",
+      "Stripe could not open this checkout. If you try again, send a new verification code first. Contact the organisation if the problem continues.",
     reply: {
       status: 400,
       body: JSON.stringify({
@@ -902,7 +902,7 @@ test.each([
   {
     failure: "opens a session without a URL",
     message:
-      "Stripe did not return a Checkout link. Contact the Organisation for help. If you try again, send a new verification code first.",
+      "Stripe did not return a checkout link. Contact the organisation for help. If you try again, send a new verification code first.",
     reply: {
       status: 200,
       body: JSON.stringify({

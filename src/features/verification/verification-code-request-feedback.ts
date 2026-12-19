@@ -1,0 +1,51 @@
+import { Match } from "effect";
+import type { SpamCheckError } from "@/features/verification/spam-check-error";
+import type {
+  VerificationCodeRequestError,
+  VerificationCodeRequestFailure,
+} from "@/features/verification/use-verification-code-request";
+import { toast, toastError } from "@/lib/toast";
+import { casesHandled } from "@/shared/defects";
+
+function showSpamCheckFailure(error: SpamCheckError, fallback: string): void {
+  switch (error.reason) {
+    case "NotReady":
+    case "Failed":
+      toast.error(error.message);
+      break;
+    case "LoadFailed":
+      toastError(error, fallback);
+      break;
+    default:
+      casesHandled(error.reason);
+  }
+}
+
+function showRequestFailure(error: VerificationCodeRequestError, fallback: string): void {
+  switch (error.reason) {
+    case "Refused":
+      toast.error(error.message);
+      break;
+    case "Unreachable":
+    case "Failed":
+    case "UnexpectedResponse":
+      toastError(error, fallback);
+      break;
+    default:
+      casesHandled(error.reason);
+  }
+}
+
+/**
+ * Shows the failure toast for a Verification code request, using the refusal or spam check message
+ * when the person can act on it and reporting other failures behind `fallback`.
+ */
+export function showVerificationCodeRequestFailure(
+  error: VerificationCodeRequestFailure,
+  fallback: string,
+): void {
+  Match.valueTags(error, {
+    SpamCheckError: (spamCheck) => showSpamCheckFailure(spamCheck, fallback),
+    VerificationCodeRequestError: (request) => showRequestFailure(request, fallback),
+  });
+}

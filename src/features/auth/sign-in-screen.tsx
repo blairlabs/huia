@@ -15,6 +15,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { authClient } from "@/lib/auth-client";
+import { reportUnexpectedError } from "@/lib/error-tracking";
 import { OIDC_PROVIDER_ID } from "@/shared/auth";
 
 const SIGN_IN_ERRORS = new Map([
@@ -75,7 +76,8 @@ export function SignInScreen({
       }
 
       setError(signInErrorMessage(result.error.code, result.error.status));
-    } catch {
+    } catch (cause) {
+      reportUnexpectedError(cause);
       setError(signInErrorMessage(undefined, undefined));
     }
 
@@ -85,13 +87,18 @@ export function SignInScreen({
   async function signInWithOidc() {
     setError(null);
 
-    const result = await authClient.signIn.social({
-      provider: OIDC_PROVIDER_ID,
-      callbackURL: "/dashboard",
-      errorCallbackURL: "/login",
-    });
+    try {
+      const result = await authClient.signIn.social({
+        provider: OIDC_PROVIDER_ID,
+        callbackURL: "/dashboard",
+        errorCallbackURL: "/login",
+      });
 
-    if (result.error) setError(signInErrorMessage(result.error.code, result.error.status));
+      if (result.error) setError(signInErrorMessage(result.error.code, result.error.status));
+    } catch (cause) {
+      reportUnexpectedError(cause);
+      setError(signInErrorMessage(undefined, undefined));
+    }
   }
 
   return (

@@ -20,6 +20,7 @@ import { Separator } from "@/components/ui/separator";
 import type { ConsentRequest } from "@/features/auth/consent-request";
 import { authClient } from "@/lib/auth-client";
 import { currentUserQuery } from "@/lib/convex-queries";
+import { reportUnexpectedError } from "@/lib/error-tracking";
 import type { McpScope } from "@/shared/mcp";
 
 const SCOPE_DESCRIPTIONS: Record<McpScope, { label: string; detail: string }> = {
@@ -309,15 +310,21 @@ function ConsentPrompt({ request }: { request: ConsentRequest }) {
     setPending(accept ? "allow" : "deny");
     setError(null);
 
-    const result = await authClient.$fetch("/oauth2/consent", {
-      method: "POST",
-      body: { accept },
-    });
+    try {
+      const result = await authClient.$fetch("/oauth2/consent", {
+        method: "POST",
+        body: { accept },
+      });
 
-    if (result.error) {
+      if (!result.error) return;
+
       setError(consentErrorMessage(consentError.safeParse(result.error).data));
-      setPending(null);
+    } catch (cause) {
+      reportUnexpectedError(cause);
+      setError(consentErrorMessage(undefined));
     }
+
+    setPending(null);
   }
 
   return (

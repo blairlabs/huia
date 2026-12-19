@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Result } from "effect";
 import { Row, Stack } from "@/components/layout";
 import { BaseSubmitButton } from "@/components/forms/submit-button";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,8 @@ import { OTPField, OTPFieldInput } from "@/components/ui/otp-field";
 import { getUserErrorMessage } from "@/lib/errors";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { toast, toastError } from "@/lib/toast";
+import type { VerificationCodeRequestFailure } from "@/features/verification/use-verification-code-request";
+import { showVerificationCodeRequestFailure } from "@/features/verification/verification-code-request-feedback";
 import { VERIFICATION_CODE_LENGTH } from "@/shared/verification-code";
 
 const CODE_SLOTS = Array.from({ length: VERIFICATION_CODE_LENGTH }, (_, index) => index);
@@ -20,7 +23,7 @@ export function VerificationCodeStep({
 }: {
   email: string;
   onVerify: (code: string) => Promise<string | null>;
-  onResend: () => Promise<void>;
+  onResend: () => Promise<Result.Result<void, VerificationCodeRequestFailure>>;
   onChangeEmail: () => void;
 }) {
   const [code, setCode] = useState("");
@@ -57,7 +60,14 @@ export function VerificationCodeStep({
     setResending(true);
 
     try {
-      await onResend();
+      const sent = await onResend();
+
+      if (Result.isFailure(sent)) {
+        showVerificationCodeRequestFailure(sent.failure, "Could not send a new code");
+
+        return;
+      }
+
       setCode("");
       setError(null);
       toast.success(`We've sent a new code to ${email}`);

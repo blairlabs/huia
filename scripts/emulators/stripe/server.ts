@@ -7,9 +7,9 @@ import { disputeRoutes } from "./disputes.ts";
 import { refundRoutes } from "./refunds.ts";
 import {
   badRequestReply,
-  header,
   html,
   parseRequest,
+  parseRequestUrl,
   randomId,
   stripeError,
   type ApiMode,
@@ -57,14 +57,18 @@ function apiMode(path: string): ApiMode | undefined {
   return undefined;
 }
 
+function unauthorizedReply(path: string, authorization: string | undefined): Reply | undefined {
+  const mode = apiMode(path);
+
+  if (!mode || authorization === `Bearer ${STRIPE_EMULATOR_SECRET_KEY}`) return undefined;
+
+  return stripeError(mode, 401, {
+    message: "Invalid API Key provided. The Stripe emulator only accepts its dev key.",
+  });
+}
+
 async function handle(req: EmulatorRequest): Promise<Reply> {
   const mode = apiMode(req.path);
-
-  if (mode && header(req, "Authorization") !== `Bearer ${STRIPE_EMULATOR_SECRET_KEY}`) {
-    return stripeError(mode, 401, {
-      message: "Invalid API Key provided. The Stripe emulator only accepts its dev key.",
-    });
-  }
 
   for (const route of routes) {
     const match = route.method === req.method ? route.pattern.exec(req.path) : null;
@@ -117,7 +121,24 @@ const origin = httpUrl(HOST, port);
 const server = createServer((req, res) => {
   void (async () => {
     try {
-      const parsed = await parseRequest(req, origin);
+      const url = parseRequestUrl(req, origin);
+
+      if (Result.isFailure(url)) {
+        send(res, badRequestReply(url.failure));
+
+        return;
+      }
+
+      const unauthorized = unauthorizedReply(url.success.pathname, req.headers.authorization);
+
+      if (unauthorized) {
+        console.log(`${req.method} ${url.success.pathname} 401`);
+        send(res, unauthorized);
+
+        return;
+      }
+
+      const parsed = await parseRequest(req, url.success, origin);
 
       if (Result.isFailure(parsed)) {
         send(res, badRequestReply(parsed.failure));

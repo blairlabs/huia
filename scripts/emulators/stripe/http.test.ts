@@ -3,7 +3,13 @@ import { createServer, type Server } from "node:http";
 import { Predicate, Result } from "effect";
 import { shouldNeverHappen } from "../../../shared/defects.ts";
 import { afterEach, expect, test } from "vite-plus/test";
-import { BadRequestError, badRequestReply, parseRequest, type EmulatorRequest } from "./http.ts";
+import {
+  BadRequestError,
+  badRequestReply,
+  parseRequest,
+  parseRequestUrl,
+  type EmulatorRequest,
+} from "./http.ts";
 
 const servers: Server[] = [];
 
@@ -17,7 +23,12 @@ async function parseOverHttp(
   let outcome: Promise<Result.Result<EmulatorRequest, BadRequestError>> | undefined;
 
   const server = createServer((req, res) => {
-    outcome = parseRequest(req, "http://127.0.0.1");
+    const origin = "http://127.0.0.1";
+    const url = parseRequestUrl(req, origin);
+
+    outcome = Result.isFailure(url)
+      ? Promise.resolve(Result.fail(url.failure))
+      : parseRequest(req, url.success, origin);
     void outcome.then(() => res.end("ok"));
   });
 
@@ -77,7 +88,7 @@ test("parseRequest fails with JsonBodyNotObject for a JSON array", async () => {
   expect(Result.getOrThrow(Result.flip(result))).toMatchObject({ reason: "JsonBodyNotObject" });
 });
 
-test("parseRequest fails with InvalidUrl for a request target that is not a URL", async () => {
+test("parseRequestUrl fails with InvalidUrl for a request target that is not a URL", async () => {
   const result = await parseOverHttp(
     (port) =>
       new Promise<void>((resolve) => {
@@ -90,7 +101,10 @@ test("parseRequest fails with InvalidUrl for a request target that is not a URL"
       }),
   );
 
-  expect(Result.getOrThrow(Result.flip(result))).toMatchObject({ reason: "InvalidUrl" });
+  expect(Result.getOrThrow(Result.flip(result))).toMatchObject({
+    operation: "parseRequestUrl",
+    reason: "InvalidUrl",
+  });
 });
 
 test("badRequestReply is a Stripe invalid_request_error with status 400", () => {

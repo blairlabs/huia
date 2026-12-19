@@ -14,8 +14,12 @@ export const STRIPE_EMULATOR_PORT_ENV = "STRIPE_EMULATOR_PORT";
 
 export { STRIPE_API_VERSION };
 
-/** Absolute path to the JSON file persisting the Stripe emulator's sessions, payments, refunds, disputes, and idempotency cache. */
-export const STRIPE_EMULATOR_STATE_FILE = path.join(ROOT, ".convex/stripe-emulator.json");
+/** Environment variable name overriding the Stripe emulator state file path, so tests never touch the developer's state. */
+export const STRIPE_EMULATOR_STATE_FILE_ENV = "STRIPE_EMULATOR_STATE_FILE";
+
+/** Absolute path to the JSON file persisting the Stripe emulator's sessions, payments, refunds, disputes, and idempotency cache, or the `STRIPE_EMULATOR_STATE_FILE_ENV` override. */
+export const STRIPE_EMULATOR_STATE_FILE =
+  process.env[STRIPE_EMULATOR_STATE_FILE_ENV] ?? path.join(ROOT, ".convex/stripe-emulator.json");
 
 /** Service identifier key for the Stripe emulator in the saved dev-port registry. */
 export const STRIPE_EMULATOR_SERVICE = "stripe";

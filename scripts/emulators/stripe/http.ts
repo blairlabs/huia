@@ -127,7 +127,7 @@ function parseBracketed(search: URLSearchParams): Params {
 
 /** Failure returned when an incoming emulator request cannot be parsed, which Stripe reports as `400 invalid_request_error`. */
 export class BadRequestError extends Data.TaggedError("BadRequestError")<{
-  readonly operation: "parseRequest";
+  readonly operation: "parseRequestUrl" | "parseRequest";
   readonly reason: "InvalidUrl" | "UnreadableBody" | "InvalidJsonBody" | "JsonBodyNotObject";
   readonly message: string;
   readonly cause?: unknown;
@@ -170,27 +170,37 @@ function parseBody(raw: string, isJson: boolean): Result.Result<Params, BadReque
 }
 
 /**
- * Parses an incoming Node HTTP request's URL query and JSON or form-encoded body into an `EmulatorRequest`.
+ * Parses an incoming Node HTTP request's target against `origin` without reading its body.
  *
- * @returns The request, or `BadRequestError` when the URL is invalid, the body cannot be read, or a JSON body is not an object.
+ * @returns The request URL, or `BadRequestError` when the target is not a valid URL.
+ */
+export function parseRequestUrl(
+  req: IncomingMessage,
+  origin: string,
+): Result.Result<URL, BadRequestError> {
+  const target = req.url ?? "/";
+
+  if (URL.canParse(target, origin)) return Result.succeed(new URL(target, origin));
+
+  return Result.fail(
+    new BadRequestError({
+      operation: "parseRequestUrl",
+      reason: "InvalidUrl",
+      message: "The request URL is invalid. Send a path such as /v1/customers.",
+    }),
+  );
+}
+
+/**
+ * Reads an incoming Node HTTP request's JSON or form-encoded body and combines it with `url`, from `parseRequestUrl`, into an `EmulatorRequest`.
+ *
+ * @returns The request, or `BadRequestError` when the body cannot be read or a JSON body is not an object.
  */
 export async function parseRequest(
   req: IncomingMessage,
+  url: URL,
   origin: string,
 ): Promise<Result.Result<EmulatorRequest, BadRequestError>> {
-  const target = req.url ?? "/";
-
-  if (!URL.canParse(target, origin)) {
-    return Result.fail(
-      new BadRequestError({
-        operation: "parseRequest",
-        reason: "InvalidUrl",
-        message: "The request URL is invalid. Send a path such as /v1/customers.",
-      }),
-    );
-  }
-
-  const url = new URL(target, origin);
   let raw: string;
 
   try {

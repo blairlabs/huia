@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Predicate } from "effect";
@@ -113,4 +113,26 @@ test("the Stripe emulator loads its state from the state file it is given", asyn
   const response = await fetch(origin);
 
   expect(await response.text()).toContain("1 checkout sessions");
+});
+
+test("the Stripe emulator requires its key for an absolute-form request target to an API path", async () => {
+  const origin = new URL(await startEmulator());
+
+  const response = await new Promise<string>((resolve) => {
+    let received = "";
+
+    const socket = connect(Number(origin.port), origin.hostname, () => {
+      socket.write(
+        `POST ${origin.origin}/v1/customers?limit=3 HTTP/1.1\r\nHost: ${origin.host}\r\nContent-Type: application/json\r\nContent-Length: 5\r\nConnection: close\r\n\r\n{nope`,
+      );
+    });
+
+    socket.on("data", (chunk: Buffer) => {
+      received += chunk.toString();
+    });
+    socket.on("close", () => resolve(received));
+  });
+
+  expect(response).toMatch(/^HTTP\/1\.1 401 /);
+  expect(response).toContain("Invalid API Key provided");
 });

@@ -9,6 +9,7 @@ import {
   badRequestReply,
   html,
   parseRequest,
+  parseRequestUrl,
   randomId,
   stripeError,
   type ApiMode,
@@ -56,8 +57,8 @@ function apiMode(path: string): ApiMode | undefined {
   return undefined;
 }
 
-function unauthorizedReply(target: string, authorization: string | undefined): Reply | undefined {
-  const mode = apiMode(target);
+function unauthorizedReply(path: string, authorization: string | undefined): Reply | undefined {
+  const mode = apiMode(path);
 
   if (!mode || authorization === `Bearer ${STRIPE_EMULATOR_SECRET_KEY}`) return undefined;
 
@@ -120,16 +121,24 @@ const origin = httpUrl(HOST, port);
 const server = createServer((req, res) => {
   void (async () => {
     try {
-      const unauthorized = unauthorizedReply(req.url ?? "/", req.headers.authorization);
+      const url = parseRequestUrl(req, origin);
+
+      if (Result.isFailure(url)) {
+        send(res, badRequestReply(url.failure));
+
+        return;
+      }
+
+      const unauthorized = unauthorizedReply(url.success.pathname, req.headers.authorization);
 
       if (unauthorized) {
-        console.log(`${req.method} ${req.url} 401`);
+        console.log(`${req.method} ${url.success.pathname} 401`);
         send(res, unauthorized);
 
         return;
       }
 
-      const parsed = await parseRequest(req, origin);
+      const parsed = await parseRequest(req, url.success, origin);
 
       if (Result.isFailure(parsed)) {
         send(res, badRequestReply(parsed.failure));

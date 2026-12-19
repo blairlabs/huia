@@ -1,0 +1,122 @@
+import { Result } from "effect";
+import { afterEach, expect, test, vi } from "vite-plus/test";
+import { z } from "zod";
+import { HttpRequestError, ServiceApiError } from "./errors.ts";
+import { callProviderApi } from "./provider-api.ts";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const refusal = z.object({ message: z.string() }).transform((body) => body.message);
+const domains = z.object({ data: z.array(z.string()) });
+
+function call(key = "re_key") {
+  return callProviderApi(
+    { provider: "Resend", key, method: "GET", url: "https://api.resend.com/domains" },
+    domains,
+    refusal,
+  );
+}
+
+function answering(response: Response): void {
+  vi.stubGlobal("fetch", () => Promise.resolve(response));
+}
+
+test("a successful answer is parsed with the schema", async () => {
+  answering(Response.json({ data: ["mail.example.org"] }));
+
+  expect(Result.getOrThrow(await call())).toEqual({ data: ["mail.example.org"] });
+});
+
+test("a refusal of the key carries the provider's message and says to check the key", async () => {
+  answering(Response.json({ message: "API key is invalid." }, { status: 401 }));
+
+  const result = await call();
+
+  expect(Result.isFailure(result) && result.failure).toBeInstanceOf(ServiceApiError);
+  expect(Result.isFailure(result) && result.failure).toMatchObject({
+    provider: "Resend",
+    reason: "Rejected",
+    status: 401,
+    subject: "GET /domains",
+    message:
+      "API key is invalid. Check the Resend API key and its permissions, then enter it again.",
+  });
+});
+
+test("an error page that is not JSON keeps its status and asks to try again", async () => {
+  answering(new Response("<html>bad gateway</html>", { status: 502 }));
+
+  const result = await call();
+
+  expect(Result.isFailure(result) && result.failure).toMatchObject({
+    reason: "Rejected",
+    status: 502,
+    message: "Resend returned 502. Try again in a moment.",
+  });
+});
+
+test("a request the provider rejects as invalid says to fix it and run the step again, not to retry", async () => {
+  answering(Response.json({ message: "The domain is invalid" }, { status: 422 }));
+
+  const result = await call();
+
+  expect(Result.isFailure(result) && result.failure).toMatchObject({
+    status: 422,
+    message: "The domain is invalid. Fix what Resend describes, then run huia setup email again.",
+  });
+});
+
+test("only rate limits and server errors are told to try again", async () => {
+  answering(Response.json({ message: "Too many requests" }, { status: 429 }));
+
+  const limited = await call();
+
+  answering(Response.json({ message: "Internal error" }, { status: 500 }));
+
+  const broken = await call();
+
+  expect(Result.isFailure(limited) && limited.failure.message).toBe(
+    "Too many requests. Try again in a moment.",
+  );
+  expect(Result.isFailure(broken) && broken.failure.message).toBe(
+    "Internal error. Try again in a moment.",
+  );
+});
+
+test("a successful answer in an unknown shape is an unexpected response", async () => {
+  answering(Response.json({ unexpected: true }));
+
+  const result = await call();
+
+  expect(Result.isFailure(result) && result.failure).toMatchObject({
+    reason: "UnexpectedResponse",
+    status: 200,
+  });
+});
+
+test("a key with unsendable characters is refused before any request and never printed", async () => {
+  const sent = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", sent);
+
+  const result = await call("re_secret\0key");
+
+  expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "InvalidKey" });
+  expect(Result.isFailure(result) && result.failure.message).not.toContain("secret");
+  expect(sent).not.toHaveBeenCalled();
+});
+
+test("a provider that cannot be reached is a network failure", async () => {
+  vi.stubGlobal("fetch", () =>
+    Promise.reject(new TypeError("fetch failed", { cause: new Error("ECONNREFUSED") })),
+  );
+
+  const result = await call();
+
+  expect(Result.isFailure(result) && result.failure).toBeInstanceOf(HttpRequestError);
+  expect(Result.isFailure(result) && result.failure).toMatchObject({
+    reason: "Unreachable",
+    host: "api.resend.com",
+  });
+});

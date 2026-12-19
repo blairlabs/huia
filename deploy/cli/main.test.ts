@@ -156,3 +156,63 @@ test("a Convex failure with no user message ends the step instead of asking agai
   expect(result.stderr).toContain("Uncaught TypeError in createAdmin");
   expect(convex.calls()).toBe(1);
 });
+
+function huiaWithSettings(settings: string, input: string, ...args: string[]) {
+  const root = mkdtempSync(path.join(tmpdir(), "huia-main-"));
+  writeFileSync(path.join(root, ".env"), settings);
+  writeFileSync(path.join(root, "release"), "v1.0.0\n");
+
+  return spawnSync(process.execPath, [MAIN, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, HUIA_ROOT: root },
+    input,
+  });
+}
+
+test("a saved address that is not a URL stops setup start before it writes anything", () => {
+  const result = huiaWithSettings(
+    [
+      "HUIA_APP_URL='not a url'",
+      "HUIA_SITE=caddy",
+      "CONVEX_URL=https://x.convex.cloud",
+      "CONVEX_SITE_URL=https://x.convex.site",
+      "AUTH_PROXY_SECRET=secret",
+    ].join("\n"),
+    "",
+    "setup",
+    "start",
+  );
+
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("HUIA_APP_URL not a url is not a URL.");
+  expect(result.stderr).toContain("Run huia setup site");
+});
+
+test("an issuer typed with credentials is asked for again instead of ending setup", () => {
+  const result = huiaWithSettings(
+    "HUIA_APP_URL=https://events.example.org\n",
+    "y\nhttps://user:pw@sso.example.org/\n",
+    "setup",
+    "sign-in",
+  );
+
+  expect(result.stdout).toContain("Enter the full issuer URL, starting with https://");
+  expect(result.stderr).toContain("Input ended before setup finished");
+  expect(result.stderr).not.toContain("could not be built");
+});
+
+test("sign-in keeps asking for the issuer with the same messages until it loads", () => {
+  const result = huiaWithSettings(
+    "HUIA_APP_URL=https://events.example.org\n",
+    "y\nhttp://insecure.example.org\nhttps://127.0.0.1:1/\n",
+    "setup",
+    "sign-in",
+  );
+
+  expect(result.stdout).toContain("Enter the full issuer URL, starting with https://");
+  expect(result.stdout).toContain(
+    "Could not load https://127.0.0.1:1/.well-known/openid-configuration. Check the issuer URL.",
+  );
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Input ended before setup finished");
+});

@@ -28,8 +28,8 @@ export class SettingMissingError extends Data.TaggedError("SettingMissingError")
 
 /** A setting whose saved value is not one the deploy CLI accepts. */
 export class SettingInvalidError extends Data.TaggedError("SettingInvalidError")<{
-  readonly operation: "siteMode";
-  readonly reason: "UnknownValue";
+  readonly operation: "siteMode" | "startStep";
+  readonly reason: "UnknownValue" | "InvalidUrl";
   readonly name: string;
   readonly value: string;
   readonly message: string;
@@ -89,7 +89,7 @@ export class RetryDeclinedError extends Data.TaggedError("RetryDeclinedError")<{
 
 /** An HTTP request that never produced a JSON response. */
 export class HttpRequestError extends Data.TaggedError("HttpRequestError")<{
-  readonly operation: "fetchJson";
+  readonly operation: "fetchJson" | "fetchStatus";
   readonly reason: "Unreachable" | "InvalidJson";
   readonly host: string;
   readonly status: number | null;
@@ -132,6 +132,51 @@ export class ReleaseError extends Data.TaggedError("ReleaseError")<{
   readonly message: string;
 }> {}
 
+/** The Convex CLI ran but did not do what a setup step needs. */
+export class ConvexSetupError extends Data.TaggedError("ConvexSetupError")<{
+  readonly operation: "login" | "createProject" | "createDeployment" | "createDeployKey";
+  readonly reason: "NonZeroExit" | "UnexpectedOutput";
+  readonly exitCode: number;
+  readonly message: string;
+}> {}
+
+/** A third-party API (Resend or Stripe) refused a request or answered with something the deploy CLI cannot use. */
+export class ServiceApiError extends Data.TaggedError("ServiceApiError")<{
+  readonly operation: "request";
+  readonly provider: "Resend" | "Stripe";
+  readonly reason: "InvalidKey" | "Rejected" | "UnexpectedResponse";
+  readonly subject: string;
+  readonly status: number | null;
+  readonly message: string;
+}> {}
+
+/** An OpenID Connect issuer whose discovery document could not be loaded. */
+export class OidcDiscoveryError extends Data.TaggedError("OidcDiscoveryError")<{
+  readonly operation: "checkDiscovery";
+  readonly reason: "InvalidIssuer" | "Unreachable" | "BadStatus";
+  readonly issuer: string;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** A DNS lookup that failed for a reason other than the name having no address. */
+export class DnsLookupError extends Data.TaggedError("DnsLookupError")<{
+  readonly operation: "resolve4";
+  readonly reason: "ResolverFailed";
+  readonly hostname: string;
+  readonly code: string;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** The site did not answer over HTTPS before the deadline. */
+export class StartupTimeoutError extends Data.TaggedError("StartupTimeoutError")<{
+  readonly operation: "waitForHttps";
+  readonly reason: "TimedOut";
+  readonly appUrl: string;
+  readonly message: string;
+}> {}
+
 /** Either way a subprocess can fail to complete successfully. */
 export type CommandError = CommandSpawnError | CommandFailedError;
 
@@ -150,7 +195,10 @@ export type DeployCliError =
   | CloudflareError
   | ConvexActionError
   | RegistryError
-  | ReleaseError;
+  | ReleaseError
+  | ConvexSetupError
+  | ServiceApiError
+  | StartupTimeoutError;
 
 const systemCodeSchema = z.string().regex(/^E[A-Z\d]+$/);
 

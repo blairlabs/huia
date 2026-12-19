@@ -1,0 +1,96 @@
+/// <reference types="node" />
+import { Result } from "effect";
+import type { z } from "zod";
+import { ServiceApiError, type HttpRequestError } from "./errors.ts";
+import { fetchJson, isHeaderSafeCredential } from "./http.ts";
+
+/** Request to a third-party JSON API authenticated with a bearer key. */
+export type ProviderRequest = {
+  readonly provider: ServiceApiError["provider"];
+  readonly key: string;
+  readonly method: string;
+  readonly url: string;
+  readonly headers?: Record<string, string>;
+  readonly body?: string | URLSearchParams;
+};
+
+function failure(
+  { provider, method, url }: ProviderRequest,
+  reason: ServiceApiError["reason"],
+  status: number | null,
+  message: string,
+): Result.Result<never, ServiceApiError> {
+  return Result.fail(
+    new ServiceApiError({
+      operation: "request",
+      provider,
+      reason,
+      subject: `${method} ${new URL(url).pathname}`,
+      status,
+      message,
+    }),
+  );
+}
+
+function wayForward(provider: ServiceApiError["provider"], status: number): string {
+  if (status === 401 || status === 403) {
+    return `Check the ${provider} API key and its permissions, then enter it again.`;
+  }
+
+  if (status === 429 || status >= 500) return "Try again in a moment.";
+
+  return `Fix what ${provider} describes, then run huia setup ${provider === "Resend" ? "email" : "stripe"} again.`;
+}
+
+/**
+ * Sends `request` and parses a 2xx JSON answer with `schema`, reading a refusal's message with `refusal`.
+ *
+ * @returns The parsed answer, `ServiceApiError` when the key cannot be sent, the provider refuses the request or the answer has an unexpected shape, or `HttpRequestError` when the provider cannot be reached or a 2xx answer is not JSON.
+ */
+export async function callProviderApi<T>(
+  request: ProviderRequest,
+  schema: z.ZodType<T>,
+  refusal: z.ZodType<string>,
+): Promise<Result.Result<T, ServiceApiError | HttpRequestError>> {
+  const { provider, key, method, url, headers, body } = request;
+
+  if (!isHeaderSafeCredential(key)) {
+    return failure(
+      request,
+      "InvalidKey",
+      null,
+      `The ${provider} API key is empty or has characters that cannot be sent, such as spaces or symbols outside plain ASCII. Copy the key again from ${provider}, then enter it again.`,
+    );
+  }
+
+  const response = await fetchJson(url, {
+    method,
+    headers: { Authorization: `Bearer ${key}`, ...headers },
+    body,
+  });
+
+  if (Result.isFailure(response)) return Result.fail(response.failure);
+
+  const { status, ok } = response.success;
+
+  if (!ok) {
+    const detail = refusal.safeParse(response.success.body);
+
+    const reason = detail.success
+      ? detail.data.replace(/\.+$/, "")
+      : `${provider} returned ${status}`;
+
+    return failure(request, "Rejected", status, `${reason}. ${wayForward(provider, status)}`);
+  }
+
+  const parsed = schema.safeParse(response.success.body);
+
+  return parsed.success
+    ? Result.succeed(parsed.data)
+    : failure(
+        request,
+        "UnexpectedResponse",
+        status,
+        `${provider} answered with something Huia does not understand. Try again later.`,
+      );
+}

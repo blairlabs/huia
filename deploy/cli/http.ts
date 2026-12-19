@@ -28,6 +28,42 @@ function isNetworkFailure(cause: unknown): boolean {
   return cause instanceof TypeError && cause.cause !== undefined;
 }
 
+function failureOf(
+  operation: HttpRequestError["operation"],
+  cause: unknown,
+  request: RequestInit,
+  host: string,
+  status: number | null,
+): HttpRequestError {
+  if (cause instanceof SyntaxError) {
+    return new HttpRequestError({
+      operation,
+      reason: "InvalidJson",
+      host,
+      status,
+      message: `${host} answered with something that is not JSON (HTTP ${status}). Try again later.`,
+      cause,
+    });
+  }
+
+  if (cause instanceof TypeError && !isNetworkFailure(cause)) {
+    throw new Error(`The ${request.method ?? "GET"} request to ${host} could not be built.`, {
+      cause,
+    });
+  }
+
+  if (!isNetworkFailure(cause)) throw cause;
+
+  return new HttpRequestError({
+    operation,
+    reason: "Unreachable",
+    host,
+    status,
+    message: `Could not reach ${host}. Check this machine's network connection, then try again.`,
+    cause,
+  });
+}
+
 /**
  * Sends `request` to `url` and parses the response body as JSON.
  *
@@ -57,36 +93,29 @@ export async function fetchJson(
 
     return Result.succeed({ status, ok: response.ok, headers: response.headers, body });
   } catch (cause) {
-    if (cause instanceof SyntaxError) {
-      return Result.fail(
-        new HttpRequestError({
-          operation: "fetchJson",
-          reason: "InvalidJson",
-          host,
-          status,
-          message: `${host} answered with something that is not JSON (HTTP ${status}). Try again later.`,
-          cause,
-        }),
-      );
-    }
+    return Result.fail(failureOf("fetchJson", cause, request, host, status));
+  }
+}
 
-    if (cause instanceof TypeError && !isNetworkFailure(cause)) {
-      throw new Error(`The ${request.method ?? "GET"} request to ${host} could not be built.`, {
-        cause,
-      });
-    }
+/**
+ * Sends `request` to `url` and reports only the status, without reading the body.
+ *
+ * @returns The status and whether it is 2xx, or `HttpRequestError` when the host cannot be reached.
+ * @throws {Error} When the request is malformed, such as a header value with forbidden characters. The message names only the method and host, and the original error is its `cause`.
+ */
+export async function fetchStatus(
+  url: URL | string,
+  request: RequestInit,
+): Promise<Result.Result<{ status: number; ok: boolean }, HttpRequestError>> {
+  const host = new URL(url).host;
 
-    if (!isNetworkFailure(cause)) throw cause;
+  try {
+    const response = await fetch(url, request);
 
-    return Result.fail(
-      new HttpRequestError({
-        operation: "fetchJson",
-        reason: "Unreachable",
-        host,
-        status,
-        message: `Could not reach ${host}. Check this machine's network connection, then try again.`,
-        cause,
-      }),
-    );
+    await response.body?.cancel();
+
+    return Result.succeed({ status: response.status, ok: response.ok });
+  } catch (cause) {
+    return Result.fail(failureOf("fetchStatus", cause, request, host, null));
   }
 }

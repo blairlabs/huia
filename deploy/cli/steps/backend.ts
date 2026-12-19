@@ -10,7 +10,7 @@ import {
   readLatestJwks,
   setConvexEnv,
 } from "../convex.ts";
-import type { CommandError, DeployCliError } from "../errors.ts";
+import { ConvexSetupError, type CommandError, type DeployCliError } from "../errors.ts";
 import { ask } from "../prompt.ts";
 import { stripAnsi } from "../run.ts";
 import { readSetting, requireSetting, updateSettings } from "../settings.ts";
@@ -19,6 +19,21 @@ const CONVEX_SIGN_UP_URL = "https://dashboard.convex.dev";
 
 function hostLabel(): string {
   return (process.env.HUIA_HOST_NAME ?? "server").replaceAll(/[^\w-]/g, "-");
+}
+
+function convexFailure(
+  operation: ConvexSetupError["operation"],
+  exitCode: number,
+  summary: string,
+): Result.Result<never, ConvexSetupError> {
+  return Result.fail(
+    new ConvexSetupError({
+      operation,
+      reason: exitCode === 0 ? "UnexpectedOutput" : "NonZeroExit",
+      exitCode,
+      message: `${summary} Read the Convex output above, then run huia setup convex again.`,
+    }),
+  );
 }
 
 async function createProject(): Promise<Result.Result<string, DeployCliError>> {
@@ -38,8 +53,13 @@ async function createProject(): Promise<Result.Result<string, DeployCliError>> {
 
   const created = /Created project (\S+) in team (\S+?),/.exec(stripAnsi(result.success.stderr));
 
-  if (result.success.code !== 0 || !created)
-    throw new Error("Convex could not create the project.");
+  if (result.success.code !== 0 || !created) {
+    return convexFailure(
+      "createProject",
+      result.success.code,
+      "Convex could not create the project.",
+    );
+  }
 
   const project = `${created[2]}:${created[1]}`;
 
@@ -60,7 +80,13 @@ async function createProductionDeployment(
 
   if (Result.isFailure(created)) return Result.fail(created.failure);
 
-  if (created.success.code !== 0) throw new Error(`Convex could not create ${deployment}.`);
+  if (created.success.code !== 0) {
+    return convexFailure(
+      "createDeployment",
+      created.success.code,
+      `Convex could not create ${deployment}.`,
+    );
+  }
 
   return Result.map(updateSettings({ CONVEX_DEPLOYMENT_CREATED: deployment }), () => deployment);
 }
@@ -80,7 +106,9 @@ Sign in, or create an account, when the Convex CLI shows a link: ${CONVEX_SIGN_U
 
   if (Result.isFailure(login)) return Result.fail(login.failure);
 
-  if (login.success.code !== 0) throw new Error("Convex sign-in did not finish.");
+  if (login.success.code !== 0) {
+    return convexFailure("login", login.success.code, "Convex sign-in did not finish.");
+  }
 
   const project = await createProject();
 
@@ -100,7 +128,11 @@ Sign in, or create an account, when the Convex CLI shows a link: ${CONVEX_SIGN_U
   const deployKey = token.success.stdout.trim().split("\n").at(-1) ?? "";
 
   if (token.success.code !== 0 || !deployKey.startsWith("prod:")) {
-    throw new Error("Convex did not return a production deploy key.");
+    return convexFailure(
+      "createDeployKey",
+      token.success.code,
+      "Convex did not return a production deploy key.",
+    );
   }
 
   return updateSettings({ CONVEX_DEPLOY_KEY: deployKey });

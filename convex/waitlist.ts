@@ -13,7 +13,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import { commitTransition } from "@/convex/lib/commitTransition";
+import { commitTransition, type CommittedTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isOpenStatus } from "@/shared/event-status";
 import { WAITLIST_NOTIFICATION_ERROR_MAX_CHARS } from "@/shared/limits";
@@ -50,7 +50,7 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 import { applied, ignored, type TransitionResult } from "@/shared/state-machine";
-import { casesHandled } from "@/shared/defects";
+import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 
 const EXPORT_PAGE_LIMIT = 500;
 const EXPORT_SELECTED_LIMIT = 500;
@@ -179,11 +179,17 @@ async function applyWaitlistNotificationEvent(
   ctx: MutationCtx,
   entry: Doc<"waitlistEntries">,
   event: WaitlistNotificationEvent,
-): Promise<WaitlistNotificationTransition> {
-  return await commitTransition(
+): Promise<CommittedTransition<WaitlistNotificationState, WaitlistNotificationFields>> {
+  const committed = await commitTransition(
     transitionWaitlistNotification(deriveWaitlistNotificationState(entry), event),
     async (fields) => await ctx.db.patch("waitlistEntries", entry._id, fields),
   );
+
+  if (Result.isFailure(committed)) {
+    return shouldNeverHappen("Waitlist notification transitions are never refused");
+  }
+
+  return committed.success;
 }
 
 /** Project a Waitlist Entry document into its serialisable client snapshot with derived notification status and nullable timestamps. */

@@ -8,6 +8,7 @@ import type { DiscountCodeType } from "@/shared/discount-codes";
 import { SESSION_ATTACH_LEASE_MS, TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import schema from "@/convex/schema";
 import type { CompletionOutcome } from "@/convex/checkouts/lifecycle";
+import { applyCheckoutEvent } from "@/convex/checkouts/transitions";
 import {
   insertDiscountCode,
   insertAdmin,
@@ -750,4 +751,43 @@ test("deleting an Event does not retrieve long-expired Stripe Sessions", async (
   expect(
     await t.run(async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId)),
   ).not.toBeNull();
+});
+
+test("a Checkout event that its state refuses is a defect and writes nothing", async () => {
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: organization._id, ticketPriceCents: 2_000 });
+    const now = Date.now();
+
+    return await ctx.db.insert("checkoutSessions", {
+      eventId: event._id,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      searchText: "",
+      fieldValues: {},
+      amountCents: 2_000,
+      status: "pending",
+      detail: { kind: "pending", seatHeld: false, discountReserved: false },
+      submissionKey: nextSubmissionKey(),
+      stripeExpiresAt: Math.floor(now / 1_000) + 3_600,
+      expiresAt: now + 60_000,
+      updatedAt: now,
+    });
+  });
+
+  await expect(
+    t.run(async (ctx) => {
+      const checkout = await ctx.db.get("checkoutSessions", seeded);
+
+      if (!checkout) throw new Error("Expected the seeded Checkout");
+
+      await applyCheckoutEvent(ctx, checkout, { type: "ticket-handoff-closed", now: Date.now() });
+    }),
+  ).rejects.toThrow("A pending checkout cannot handle ticket-handoff-closed");
+
+  const stored = await t.run(async (ctx) => await ctx.db.get("checkoutSessions", seeded));
+
+  expect(stored?.detail).toEqual({ kind: "pending", seatHeld: false, discountReserved: false });
 });

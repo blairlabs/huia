@@ -8,6 +8,14 @@ Vendored copy of [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop).
 - Installed plugin: `tools/oxlint/anti-slop/index.ts` (`anti-slop`). The vendored
   `effect/` plugin is registered as `anti-slop-effect`.
 - Plugin authoring imports use the API bundled at `vite-plus/lint/plugins`.
+- Removed rules: `no-array-filter-map`, `no-chained-type-assertions`,
+  `no-conditional-empty-object-spread`, `no-known-value-widening`,
+  `no-object-parameters`, `no-reduce-accumulator-copy`, `no-reflect-apply`,
+  `no-reflect-get`, `no-unknown-returns`, `no-unknown-type-aliases`,
+  `no-unsafe-dictionary-type` and `no-widen-then-assert`, with the shared
+  helpers only they used. `@cloudflare/oxlint-config` runs the same rules as
+  `quality/*`, ported from this revision by `@nkzw/oxlint-config`. The
+  remaining rules are the ones that preset does not cover.
 - Local deviations: the test-framework import matcher also recognizes
   `vite-plus/test`; the `effect/` plugin's `no-service-constructor-imports` also
   treats `@/` aliases as project-local because Huia imports through path aliases

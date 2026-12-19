@@ -319,7 +319,6 @@ const config = defineConfig({
       "@nkzw/no-instanceof": "off",
       /** import * as React matches the coss UI primitives, and import type * as types a module that loads lazily. */
       "import/no-namespace": "off",
-      "unicorn/text-encoding-identifier-case": "off",
     },
     options: {
       typeAware: true,
@@ -567,6 +566,13 @@ const config = defineConfig({
         ],
         rules: {
           "huia/no-number-coercion": "error",
+        },
+      },
+      {
+        /** HTML requires `<meta charset="utf-8">`; the rule's fix to `utf8` targets Node encodings. */
+        files: ["src/routes/__root.tsx"],
+        rules: {
+          "unicorn/text-encoding-identifier-case": "off",
         },
       },
       {

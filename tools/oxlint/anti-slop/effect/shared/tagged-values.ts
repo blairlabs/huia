@@ -106,16 +106,25 @@ const isMatchPatternCall = (
 	node.callee.property.type === "Identifier" &&
 	matchPatternMethods.has(node.callee.property.name);
 
-/** Return whether `node` is an `ObjectExpression` inside a pattern argument of `Match.when`, `Match.whenOr`, `Match.whenAnd`, or `Match.not`, at any depth of nested object or array sub-patterns. */
+/** Return whether `node` is an `ObjectExpression` inside a pattern argument of `Match.when`, `Match.whenOr`, `Match.whenAnd`, or `Match.not`, at any depth of nested object or array sub-patterns and through `as` or `satisfies` wrappers. */
 export const isMatchPatternObject = (node: ESTree.ObjectExpression): boolean => {
 	let pattern: ESTree.Node = node;
 	let parent = node.parent;
 	while (
 		parent?.type === "Property" ||
 		parent?.type === "ObjectExpression" ||
-		parent?.type === "ArrayExpression"
+		parent?.type === "ArrayExpression" ||
+		parent?.type === "TSAsExpression" ||
+		parent?.type === "TSSatisfiesExpression"
 	) {
 		if (parent.type === "Property" && parent.value !== pattern) return false;
+		if (
+			(parent.type === "TSAsExpression" ||
+				parent.type === "TSSatisfiesExpression") &&
+			parent.expression !== pattern
+		) {
+			return false;
+		}
 		pattern = parent;
 		parent = parent.parent;
 	}

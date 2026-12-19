@@ -1090,6 +1090,10 @@ const matcher = Match.type<Value>().pipe(
   Match.when({ error: { _tag: "E" } }, () => 4),
   Match.not({ _tag: "F" }, () => 5),
   Match.when({ _tag: "H" }, () => ({ _tag: "I" })), // bad
+  Match.when({ error: { _tag: "J" } } satisfies Value, () => 6),
+  Match.whenOr({ _tag: "K" } as const, [{ _tag: "L" }] as const, () => 7),
+  Match.when({ _tag: "M" }, () => ({ _tag: "N" }) satisfies Value), // bad
+  Match.when({ _tag: "O" }, () => ({ _tag: "P" }) as const), // bad
   Match.orElse(() => ({ _tag: "G" })), // bad
 );
 `,

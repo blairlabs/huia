@@ -1,4 +1,5 @@
 import { convexQuery } from "@convex-dev/react-query";
+import { Data, Result } from "effect";
 import type { QueryExecuteOptions, QueryKey } from "@tanstack/react-query";
 import { api } from "@/convex/_generated/api";
 import { dashboardRedirectForAccess } from "@/components/shell/dashboard-route-guard";
@@ -21,6 +22,15 @@ export type DashboardQueryFn = <TData, TKey extends QueryKey>(
   options: QueryExecuteOptions<TData, Error, TData, TData, TKey>,
 ) => Promise<TData>;
 
+/** Expected failure when a dashboard route's data does not finish loading before the load deadline. */
+export class DashboardLoadTimeoutError extends Data.TaggedError("DashboardLoadTimeoutError")<{
+  readonly operation: "loadDashboardRoute";
+  readonly reason: "DeadlineExceeded";
+  readonly pathname: string;
+  readonly timeoutMs: number;
+  readonly message: string;
+}> {}
+
 /** Starts a dashboard load session on `context` and returns a cleanup callback that aborts in-flight loads and removes cached queries loaded during that session. */
 export function startDashboardLoads(context: RouterContext) {
   const session = new AbortController();
@@ -42,15 +52,21 @@ export function startDashboardLoads(context: RouterContext) {
   };
 }
 
-/** Preloads queries for an active Membership's dashboard route, returning early without a `startDashboardLoads` session or if redirected or aborted, and failing after cancelling inactive queries if the 8-second deadline expires. */
-export async function loadDashboardRoute(
+/**
+ * Preloads queries for an active Membership's dashboard route, returning early without a
+ * `startDashboardLoads` session or if redirected or aborted.
+ *
+ * @returns Success when loading finishes or is skipped, or fails with `DashboardLoadTimeoutError`
+ * after cancelling inactive queries when the 8-second deadline expires.
+ */
+export async function attemptDashboardLoad(
   { context, location, abortController }: DashboardLoadArgs,
   run: (tools: {
     query: DashboardQueryFn;
     access: CurrentAccess;
     stop: AbortSignal;
   }) => Promise<void>,
-) {
+): Promise<Result.Result<void, DashboardLoadTimeoutError>> {
   const { queryClient, dashboardLoads } = context;
   const access = queryClient.getQueryData<CurrentAccess>(accessQuery.queryKey);
   const org = queryClient.getQueryData<OrgDoc | null>(organizationQuery().queryKey);
@@ -64,7 +80,7 @@ export async function loadDashboardRoute(
     access?.kind !== "member" ||
     dashboardRedirectForAccess(location.pathname, access, org)
   ) {
-    return;
+    return Result.void;
   }
 
   const cancelled = AbortSignal.any([session, abortController.signal]);
@@ -100,11 +116,36 @@ export async function loadDashboardRoute(
         ),
       );
 
-      throw new Error("Dashboard page load timed out");
+      return Result.fail(
+        new DashboardLoadTimeoutError({
+          operation: "loadDashboardRoute",
+          reason: "DeadlineExceeded",
+          pathname: location.pathname,
+          timeoutMs: LOAD_TIMEOUT_MS,
+          message: "Dashboard page load timed out. Try loading the page again.",
+        }),
+      );
     }
+
+    return Result.void;
   } finally {
     clearTimeout(timer);
 
     if (onAbort) stop.removeEventListener("abort", onAbort);
   }
+}
+
+/**
+ * Route-loader boundary around `attemptDashboardLoad`: TanStack Router reports a loader failure
+ * only when the handler rejects, so a timeout is thrown as its `DashboardLoadTimeoutError`.
+ *
+ * @throws {DashboardLoadTimeoutError} When the load deadline expires before the route's data arrives.
+ */
+export async function loadDashboardRoute(
+  args: DashboardLoadArgs,
+  run: Parameters<typeof attemptDashboardLoad>[1],
+) {
+  const outcome = await attemptDashboardLoad(args, run);
+
+  if (Result.isFailure(outcome)) throw outcome.failure;
 }

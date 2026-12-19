@@ -12,7 +12,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 
 - Change existing code rather than bolting on a workaround, and extract duplicated logic.
 - Read data through TanStack Query: `convexQuery` from `@convex-dev/react-query` with `useSuspenseQuery` where the server render needs the data, `useQuery` elsewhere. A loader that server-renders a query uses `context.queryClient.query({ ...convexQuery(...), staleTime: "static" })`. Mutations, actions, `usePaginatedQuery` and imperative `useConvex()` stay on `convex/react`.
-- Disable `no-collect-in-query` only for a child collection that is small by construction, and name the bound in the reason. `toCappedList` only trims the returned array, so cap the read first.
+- Disable `no-collect-in-query` only for a child collection that is small by construction, and name the bound in the reason.
 - Document exported symbols with `/** JSDoc */`.
 - Prefer a lint rule option or a scoped `overrides` entry to an inline disable.
 

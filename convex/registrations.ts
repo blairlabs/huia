@@ -41,6 +41,7 @@ import {
 import { isOpenStatus } from "@/shared/event-status";
 import { checkInTicket, undoTicketCheckIn } from "@/convex/lib/checkIn";
 import {
+  confirmationFailureMessage,
   reserveConfirmationResend,
   sendConfirmationResend,
   type ConfirmationResendTarget,
@@ -1283,16 +1284,25 @@ export const resendTicketWithCode = verifiedSubmissionAction({
 
     if (reserved.kind === "code-rejected") return reserved;
 
-    const sent: ConfirmationSendResult = await ctx.runAction(
-      internal.communications.emails.sendConfirmation,
-      { accessToken: reserved.accessToken, resend: reserved.resend },
-    );
+    const sent = await ctx.runAction(internal.communications.emails.sendConfirmation, {
+      accessToken: reserved.accessToken,
+      resend: reserved.resend,
+    });
 
-    if (sent.status === "suppressed") throw new ConvexError(emailSuppressionMessage(sent.reason));
-
-    if (sent.status !== "sent") throw new ConvexError("Registration not found");
-
-    return { kind: "sent" };
+    switch (sent.kind) {
+      case "sent":
+        return { kind: "sent" };
+      case "suppressed":
+        throw new ConvexError(emailSuppressionMessage(sent.reason));
+      case "missing":
+        throw new ConvexError("Registration not found");
+      case "not-configured":
+      case "rejected":
+      case "unavailable":
+        throw new ConvexError(confirmationFailureMessage(sent.kind));
+      default:
+        return casesHandled(sent, "Unknown confirmation email outcome");
+    }
   },
 });
 

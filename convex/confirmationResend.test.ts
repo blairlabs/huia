@@ -74,7 +74,7 @@ test("the ticket page reserves a resend and reports when email delivery is unava
 
   await expect(
     t.action(api.tickets.resendConfirmation, { accessToken: first.ticket.accessToken }),
-  ).rejects.toThrow("RESEND_API_KEY is not configured");
+  ).rejects.toThrow("Email delivery is not configured");
   expect(await readResend(t, event._id)).toMatchObject({
     email: "ana@example.com",
     totalCount: 1,

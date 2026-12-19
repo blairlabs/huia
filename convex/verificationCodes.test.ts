@@ -304,6 +304,23 @@ test("a duplicate after a correct code offers Resend my Ticket with the same cod
   ).resolves.toMatchObject({ kind: "code-rejected" });
 });
 
+test("resendTicketWithCode reports a clear ConvexError when email delivery is unconfigured", async () => {
+  const { t, event } = await setUp();
+  await t.run(async (ctx) => await insertRegistration(ctx, { event, email: "ana@example.com" }));
+  const code = await requestCode(t, event.slug, "ana@example.com");
+
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "");
+
+  await expect(
+    t.action(api.registrations.resendTicketWithCode, {
+      eventSlug: event.slug,
+      email: "ana@example.com",
+      ...code,
+    }),
+  ).rejects.toThrow("Email delivery is not configured");
+});
+
 test("an Event that fills while a code is pending shows Full and the code joins the Waitlist", async () => {
   const { t, event } = await setUp({ capacity: 1 });
   const code = await requestCode(t, event.slug, "ana@example.com");

@@ -394,7 +394,7 @@ export async function insertRegistrationWithTicket(
   });
 
   if (args.sendConfirmationEmail) {
-    await ctx.scheduler.runAfter(0, internal.communications.emails.sendConfirmation, {
+    await ctx.scheduler.runAfter(0, internal.communications.emails.sendScheduledConfirmation, {
       accessToken,
     });
   }

@@ -10,7 +10,13 @@ import { shouldNeverHappen } from "@/shared/defects";
 
 type StripeConfig = NonNullable<ConstructorParameters<typeof Stripe>[1]>;
 
-type StripeOperation = "receiptUrl" | "retrieveDispute" | "findCheckoutSession";
+type StripeOperation =
+  | "receiptUrl"
+  | "retrieveDispute"
+  | "findCheckoutSession"
+  | "retrieveCheckoutSession"
+  | "createRefund"
+  | "retrieveRefund";
 
 /** Failure returned when the Stripe secret key or webhook signing secret is not set. */
 export class StripeConfigError extends Data.TaggedError("StripeConfigError")<{
@@ -56,6 +62,9 @@ export type StripeDisputeFacts = {
   readonly amountCents: number;
   readonly paymentIntentId: string | undefined;
 };
+
+/** Refund ID and Stripe refund status, such as `"succeeded"`, `"pending"`, or `"failed"`. */
+export type StripeRefund = { readonly id: string; readonly status: string | null };
 
 /** Extracts the string ID from an unexpanded Stripe ID, an expanded object, or `null`. */
 export function stripeObjectId(value: string | { id: string } | null): string | undefined {
@@ -204,7 +213,7 @@ export function getStripe(): Stripe {
   return createStripeSdk(Redacted.make(key));
 }
 
-/** Stripe operations used by Checkout receipts and the Stripe webhook. */
+/** Stripe operations used by Checkout receipts, the Stripe webhook, and overflow refunds. */
 export interface IStripeClient {
   /**
    * Verifies a webhook delivery's signature against `STRIPE_WEBHOOK_SECRET`.
@@ -239,6 +248,29 @@ export interface IStripeClient {
   readonly findCheckoutSession: (
     paymentIntentId: string,
   ) => Effect.Effect<Stripe.Checkout.Session | undefined, StripeRequestError>;
+  /**
+   * Reads a Checkout session by ID.
+   *
+   * @returns The session, or `StripeRequestError` when Stripe rejects or cannot serve the lookup.
+   */
+  readonly retrieveCheckoutSession: (
+    stripeSessionId: string,
+  ) => Effect.Effect<Stripe.Checkout.Session, StripeRequestError>;
+  /**
+   * Creates a full refund of a PaymentIntent; repeating the same idempotency key returns the same refund.
+   *
+   * @returns The refund, or `StripeRequestError` when Stripe rejects the refund (code `charge_already_refunded` when it was already refunded) or cannot serve the request.
+   */
+  readonly createRefund: (
+    paymentIntentId: string,
+    idempotencyKey: string,
+  ) => Effect.Effect<StripeRefund, StripeRequestError>;
+  /**
+   * Reads a refund's current status.
+   *
+   * @returns The refund, or `StripeRequestError` when Stripe rejects or cannot serve the lookup.
+   */
+  readonly retrieveRefund: (refundId: string) => Effect.Effect<StripeRefund, StripeRequestError>;
 }
 
 /** Effect service wrapping the Stripe SDK for Convex actions. */
@@ -346,6 +378,34 @@ export const makeStripeClient = Effect.gen(function* () {
 
       return sessions.data[0];
     }),
+    retrieveCheckoutSession: (stripeSessionId) =>
+      stripeRequest(
+        "retrieveCheckoutSession",
+        stripeSessionId,
+        async () => await stripe.checkout.sessions.retrieve(stripeSessionId),
+      ),
+    createRefund: Effect.fn("StripeClient.createRefund")(function* (
+      paymentIntentId: string,
+      idempotencyKey: string,
+    ) {
+      const refund = yield* stripeRequest(
+        "createRefund",
+        paymentIntentId,
+        async () =>
+          await stripe.refunds.create({ payment_intent: paymentIntentId }, { idempotencyKey }),
+      );
+
+      return { id: refund.id, status: refund.status };
+    }),
+    retrieveRefund: Effect.fn("StripeClient.retrieveRefund")(function* (refundId: string) {
+      const refund = yield* stripeRequest(
+        "retrieveRefund",
+        refundId,
+        async () => await stripe.refunds.retrieve(refundId),
+      );
+
+      return { id: refund.id, status: refund.status };
+    }),
   });
 });
 
@@ -383,5 +443,9 @@ export const stripeClientTestLayer = Layer.succeed(
     receiptUrl: (id) => Effect.fail(missingStripeObject("receiptUrl", id)),
     retrieveDispute: (id) => Effect.fail(missingStripeObject("retrieveDispute", id)),
     findCheckoutSession: () => Effect.succeed(undefined),
+    retrieveCheckoutSession: (id) =>
+      Effect.fail(missingStripeObject("retrieveCheckoutSession", id)),
+    createRefund: (id) => Effect.fail(missingStripeObject("createRefund", id)),
+    retrieveRefund: (id) => Effect.fail(missingStripeObject("retrieveRefund", id)),
   }),
 );

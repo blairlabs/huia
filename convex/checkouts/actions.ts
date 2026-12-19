@@ -1,16 +1,23 @@
 "use node";
 
 import { v, ConvexError, type ObjectType } from "convex/values";
-import { Result } from "effect";
 import { api, internal } from "@/convex/_generated/api";
 import { Stripe } from "stripe";
+import { Effect, Result } from "effect";
 import { completePaidSession, isPaidSession } from "@/convex/checkouts/stripeCompletion";
 import { internalAction, env } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { Id } from "@/convex/_generated/dataModel";
 import { getAppUrl } from "@/convex/lib/appUrl";
 import { publicAction, verifiedSubmissionAction } from "@/convex/lib/functions";
-import { getStripe, stripeObjectId } from "@/convex/checkouts/stripe";
+import {
+  getStripe,
+  StripeClient,
+  stripeClientLayer,
+  stripeObjectId,
+  type StripeRefund,
+  type StripeRequestError,
+} from "@/convex/checkouts/stripe";
 import { participantAnswers } from "@/convex/tables/events";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { runWithAllowlist } from "@/convex/lib/allowlist";
@@ -174,12 +181,6 @@ function isPermanentStripeError(err: unknown): err is Stripe.errors.StripeInvali
   return err instanceof Stripe.errors.StripeInvalidRequestError;
 }
 
-function isAlreadyRefundedError(err: unknown): err is Stripe.errors.StripeInvalidRequestError {
-  return (
-    err instanceof Stripe.errors.StripeInvalidRequestError && err.code === "charge_already_refunded"
-  );
-}
-
 async function expireOpenSession(
   stripe: Stripe,
   stripeSessionId: string,
@@ -265,35 +266,6 @@ const REFUND_STATUS_CHECK_DELAYS_MS = [
   24 * HOUR_MS,
 ];
 
-function isPaymentIntentId(value: string | Stripe.PaymentIntent | null): value is string {
-  return typeof value === "string";
-}
-
-type RefundOutcome = { id: string; status: string | null };
-
-/**
- * Minimal Stripe client interface for retrieving a Checkout session's PaymentIntent, creating an
- * idempotent refund, and polling refund status.
- */
-export type RefundStripe = {
-  retrievePaymentIntent(stripeSessionId: string): Promise<string | null>;
-  createRefund(paymentIntent: string, idempotencyKey: string): Promise<RefundOutcome>;
-  retrieveRefund(refundId: string): Promise<RefundOutcome>;
-};
-
-function stripeRefundClient(): RefundStripe {
-  return {
-    retrievePaymentIntent: async (stripeSessionId) => {
-      const session = await getStripe().checkout.sessions.retrieve(stripeSessionId);
-
-      return isPaymentIntentId(session.payment_intent) ? session.payment_intent : null;
-    },
-    createRefund: async (paymentIntent, idempotencyKey) =>
-      await getStripe().refunds.create({ payment_intent: paymentIntent }, { idempotencyKey }),
-    retrieveRefund: async (refundId) => await getStripe().refunds.retrieve(refundId),
-  };
-}
-
 const overflowRefundArgs = {
   checkoutId: v.id("checkoutSessions"),
   stripeSessionId: v.string(),
@@ -338,7 +310,7 @@ async function scheduleRefundCheck(
 async function recordRefundStatus(
   ctx: ActionCtx,
   checkoutId: Id<"checkoutSessions">,
-  refund: RefundOutcome,
+  refund: StripeRefund,
   attempt: number,
 ): Promise<void> {
   if (refund.status === "succeeded") {
@@ -361,68 +333,34 @@ async function recordRefundStatus(
   await scheduleRefundCheck(ctx, checkoutId, refund.id, attempt);
 }
 
-/**
- * Issues an idempotent Stripe refund for an unfulfillable paid Checkout, retrying transient
- * failures with backoff and updating the Checkout to refunded or refund-failed.
- */
-export async function runOverflowRefund(
+function markRefundFailed(ctx: ActionCtx, checkoutId: Id<"checkoutSessions">): Effect.Effect<void> {
+  return Effect.promise(
+    async (): Promise<null> =>
+      await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, { checkoutId }),
+  ).pipe(Effect.asVoid);
+}
+
+function stripeFailureFields(error: StripeRequestError) {
+  return {
+    operation: error.operation,
+    reason: error.reason,
+    code: error.code,
+    requestId: error.requestId,
+  };
+}
+
+async function retryOverflowRefund(
   ctx: ActionCtx,
-  stripe: RefundStripe,
   args: OverflowRefundArgs,
+  failure: StripeRequestError,
 ): Promise<void> {
   const attempt = args.attempt ?? 0;
-  let failure: string | Error = "refund still pending";
-
-  try {
-    const paymentIntent = await stripe.retrievePaymentIntent(args.stripeSessionId);
-
-    if (!paymentIntent) {
-      console.error(
-        "Cannot refund an overflow payment without a PaymentIntent",
-        args.stripeSessionId,
-        args.checkoutId,
-      );
-
-      await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
-        checkoutId: args.checkoutId,
-      });
-
-      return;
-    }
-
-    const refund = await stripe.createRefund(paymentIntent, `overflow-refund-${args.checkoutId}`);
-
-    await recordRefundStatus(ctx, args.checkoutId, refund, 0);
-
-    return;
-  } catch (err) {
-    if (isAlreadyRefundedError(err)) {
-      await ctx.runMutation(internal.checkouts.lifecycle.markRefunded, {
-        checkoutId: args.checkoutId,
-      });
-
-      return;
-    }
-
-    if (isPermanentStripeError(err)) {
-      console.error("Giving up refunding an overflow payment", args.checkoutId, err);
-
-      await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
-        checkoutId: args.checkoutId,
-      });
-
-      return;
-    }
-
-    failure = err instanceof Error ? err : String(err);
-  }
-
   const delayMs = REFUND_RETRY_DELAYS_MS[attempt];
 
   if (delayMs === undefined) {
     console.error("Gave up refunding an overflow payment", args.checkoutId, {
       attempts: attempt + 1,
-      failure,
+      ...stripeFailureFields(failure),
     });
 
     await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
@@ -438,49 +376,164 @@ export async function runOverflowRefund(
   });
 }
 
-/** Internal action that runs `runOverflowRefund` against the configured Stripe client. */
+/**
+ * Issues an idempotent Stripe refund for an unfulfillable paid Checkout, retrying while Stripe is
+ * unavailable and updating the Checkout to refunded or refund-failed.
+ */
+export const runOverflowRefund: (
+  ctx: ActionCtx,
+  args: OverflowRefundArgs,
+) => Effect.Effect<void, never, StripeClient> = Effect.fn("runOverflowRefund")(function* (
+  ctx: ActionCtx,
+  args: OverflowRefundArgs,
+) {
+  const stripe = yield* StripeClient;
+
+  const created = yield* Effect.result(
+    Effect.gen(function* () {
+      const session = yield* stripe.retrieveCheckoutSession(args.stripeSessionId);
+      const paymentIntentId = stripeObjectId(session.payment_intent);
+
+      if (!paymentIntentId) return undefined;
+
+      return yield* stripe.createRefund(paymentIntentId, `overflow-refund-${args.checkoutId}`);
+    }),
+  );
+
+  if (Result.isSuccess(created)) {
+    const refund = created.success;
+
+    if (refund) {
+      return yield* Effect.promise(() => recordRefundStatus(ctx, args.checkoutId, refund, 0));
+    }
+
+    console.error(
+      "Cannot refund an overflow payment without a PaymentIntent",
+      args.stripeSessionId,
+      args.checkoutId,
+    );
+
+    return yield* markRefundFailed(ctx, args.checkoutId);
+  }
+
+  const failure = created.failure;
+
+  if (failure.code === "charge_already_refunded") {
+    return yield* Effect.promise(
+      async (): Promise<null> =>
+        await ctx.runMutation(internal.checkouts.lifecycle.markRefunded, {
+          checkoutId: args.checkoutId,
+        }),
+    ).pipe(Effect.asVoid);
+  }
+
+  if (failure.reason === "InvalidRequest") {
+    console.error(
+      "Giving up refunding an overflow payment",
+      args.checkoutId,
+      stripeFailureFields(failure),
+    );
+
+    return yield* markRefundFailed(ctx, args.checkoutId);
+  }
+
+  yield* Effect.promise(() => retryOverflowRefund(ctx, args, failure));
+});
+
+/**
+ * Internal action that runs `runOverflowRefund` against the configured Stripe client, marking the
+ * refund failed without retrying when `STRIPE_SECRET_KEY` is missing, because no Stripe call can be
+ * made until it is set.
+ */
 export const refundOverflowPayment = internalAction({
   args: overflowRefundArgs,
-  handler: async (ctx, args) => await runOverflowRefund(ctx, stripeRefundClient(), args),
+  handler: async (ctx, args) =>
+    await Effect.runPromise(
+      runOverflowRefund(ctx, args).pipe(
+        Effect.provide(stripeClientLayer),
+        Effect.catchTag("StripeConfigError", (error) => {
+          console.error(
+            "Cannot refund an overflow payment because STRIPE_SECRET_KEY is not configured. Set it, check the payment's refunds in Stripe, refund it if none exists, then record it with checkouts/lifecycle:markRefunded.",
+            {
+              checkoutId: args.checkoutId,
+              reason: error.reason,
+            },
+          );
+
+          return markRefundFailed(ctx, args.checkoutId);
+        }),
+      ),
+    ),
 });
 
 /**
  * Polls Stripe for a pending overflow refund's status, recording settlement or failure on the
  * Checkout and rescheduling checks while still pending.
  */
-export async function runRefundStatusCheck(
+export const runRefundStatusCheck: (
   ctx: ActionCtx,
-  stripe: RefundStripe,
   args: RefundStatusArgs,
-): Promise<void> {
-  let refund: RefundOutcome;
+) => Effect.Effect<void, never, StripeClient> = Effect.fn("runRefundStatusCheck")(function* (
+  ctx: ActionCtx,
+  args: RefundStatusArgs,
+) {
+  const stripe = yield* StripeClient;
+  const refund = yield* Effect.result(stripe.retrieveRefund(args.refundId));
 
-  try {
-    refund = await stripe.retrieveRefund(args.refundId);
-  } catch (err) {
-    if (isPermanentStripeError(err)) {
-      console.error("Cannot check an overflow refund", args.refundId, err);
+  if (Result.isSuccess(refund)) {
+    const settled = refund.success;
 
-      await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
-        checkoutId: args.checkoutId,
-      });
-
-      return;
-    }
-
-    console.error("Could not check an overflow refund status", args.refundId, err);
-    await scheduleRefundCheck(ctx, args.checkoutId, args.refundId, args.attempt);
-
-    return;
+    return yield* Effect.promise(() =>
+      recordRefundStatus(ctx, args.checkoutId, settled, args.attempt),
+    );
   }
 
-  await recordRefundStatus(ctx, args.checkoutId, refund, args.attempt);
-}
+  if (refund.failure.reason === "InvalidRequest") {
+    console.error(
+      "Cannot check an overflow refund",
+      args.refundId,
+      stripeFailureFields(refund.failure),
+    );
 
-/** Internal action that runs `runRefundStatusCheck` against the configured Stripe client. */
+    return yield* markRefundFailed(ctx, args.checkoutId);
+  }
+
+  console.error(
+    "Could not check an overflow refund status",
+    args.refundId,
+    stripeFailureFields(refund.failure),
+  );
+  yield* Effect.promise(() =>
+    scheduleRefundCheck(ctx, args.checkoutId, args.refundId, args.attempt),
+  );
+});
+
+/**
+ * Internal action that runs `runRefundStatusCheck` against the configured Stripe client. A missing
+ * `STRIPE_SECRET_KEY` keeps the status check scheduled, because the refund already exists in
+ * Stripe and its outcome is unknown.
+ */
 export const checkRefundStatus = internalAction({
   args: refundStatusArgs,
-  handler: async (ctx, args) => await runRefundStatusCheck(ctx, stripeRefundClient(), args),
+  handler: async (ctx, args) =>
+    await Effect.runPromise(
+      runRefundStatusCheck(ctx, args).pipe(
+        Effect.provide(stripeClientLayer),
+        Effect.catchTag("StripeConfigError", (error) => {
+          console.error(
+            "Cannot check an overflow refund because STRIPE_SECRET_KEY is not configured. Set it so the next scheduled check can read the refund.",
+            {
+              refundId: args.refundId,
+              reason: error.reason,
+            },
+          );
+
+          return Effect.promise(() =>
+            scheduleRefundCheck(ctx, args.checkoutId, args.refundId, args.attempt),
+          );
+        }),
+      ),
+    ),
 });
 
 /**

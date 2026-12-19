@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { Result } from "effect";
 import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
 import { seedOrg, seedUsers } from "../convex/dev/seedFixtures.ts";
 import { exitOnError } from "./lib/cli.ts";
@@ -77,7 +78,7 @@ async function answers(url: string): Promise<boolean> {
 }
 
 async function runningDevServer(): Promise<string | undefined> {
-  const { app, auth } = readSavedPorts();
+  const { app, auth } = Result.getOrThrow(readSavedPorts());
 
   if (app === undefined || auth === undefined) return undefined;
 
@@ -131,11 +132,13 @@ async function startDevServer(): Promise<DevServer> {
 }
 
 async function resetDatabase(): Promise<void> {
-  const { code, stdout } = await runCommand(
-    process.execPath,
-    [path.join(ROOT, "scripts/db.ts"), "reset"],
-    { cwd: ROOT, onStderr: (chunk) => process.stderr.write(chunk) },
-  );
+  const result = await runCommand(process.execPath, [path.join(ROOT, "scripts/db.ts"), "reset"], {
+    cwd: ROOT,
+    onStderr: (chunk) => process.stderr.write(chunk),
+  });
+
+  if (Result.isFailure(result)) throw result.failure;
+  const { code, stdout } = result.success;
 
   process.stdout.write(stdout);
 

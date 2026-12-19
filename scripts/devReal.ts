@@ -2,9 +2,17 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { Data, Result } from "effect";
 import { exitOnError } from "./lib/cli.ts";
-import { ENV_LOCAL, ROOT, convexTargetFor, syncConvexEnv } from "./lib/convex.ts";
+import {
+  ENV_LOCAL,
+  ROOT,
+  convexTargetFor,
+  syncConvexEnv,
+  type ConvexTarget,
+} from "./lib/convex.ts";
 import { emulatorServices } from "./lib/devServices.ts";
+import { errnoCode } from "./lib/errno.ts";
 import {
   CONVEX_FOLDER,
   InfisicalSetupError,
@@ -19,6 +27,17 @@ const ENV_LOCAL_ABSENT = path.join(ROOT, ".env.local.dev-real-absent");
 
 type EnvField = "vite" | "convex";
 
+type CloudTarget = Extract<ConvexTarget, { kind: "cloud" }>;
+
+class EnvLocalError extends Data.TaggedError("EnvLocalError")<{
+  readonly operation: "backUpEnvLocal" | "restoreEnvLocal";
+  readonly reason: "FileSystemFailed";
+  readonly path: string;
+  readonly errorCode: string | undefined;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
 function emulatorValueNames(values: Record<string, string>, field: EnvField): string[] {
   return Object.keys(values).filter((name) =>
     emulatorServices.some((service) => {
@@ -29,57 +48,119 @@ function emulatorValueNames(values: Record<string, string>, field: EnvField): st
   );
 }
 
-function assertNoEmulatorValues(folder: string, values: Record<string, string>, field: EnvField) {
+function assertNoEmulatorValues(
+  folder: string,
+  values: Record<string, string>,
+  field: EnvField,
+): Result.Result<void, InfisicalSetupError> {
   const unsafe = emulatorValueNames(values, field);
 
-  if (unsafe.length === 0) return;
-  throw new InfisicalSetupError(
-    `Infisical ${folder} holds local emulator values for ${unsafe.join(", ")}. ` +
-      "Replace them with real credentials, or delete the emulator-only ones. Nothing was synced.",
+  if (unsafe.length === 0) return Result.succeed(undefined);
+
+  return Result.fail(
+    new InfisicalSetupError({
+      operation: "assertNoEmulatorValues",
+      reason: "EmulatorValues",
+      folder,
+      message:
+        `Infisical ${folder} holds local emulator values for ${unsafe.join(", ")}. ` +
+        "Replace them with real credentials, or delete the emulator-only ones. Nothing was synced.",
+    }),
   );
 }
 
-async function cloudTargetFromWeb() {
+async function cloudTargetFromWeb(): Promise<Result.Result<CloudTarget, InfisicalSetupError>> {
   const web = await readInfisicalFolder(WEB_FOLDER);
-  assertNoEmulatorValues(WEB_FOLDER, web, "vite");
-  const target = convexTargetFor(web.CONVEX_DEPLOYMENT);
+
+  if (Result.isFailure(web)) return Result.fail(web.failure);
+  const clean = assertNoEmulatorValues(WEB_FOLDER, web.success, "vite");
+
+  if (Result.isFailure(clean)) return Result.fail(clean.failure);
+  const target = convexTargetFor(web.success.CONVEX_DEPLOYMENT);
 
   if (target.kind !== "cloud") {
-    throw new InfisicalSetupError(
-      `Set CONVEX_DEPLOYMENT in Infisical ${WEB_FOLDER} to your cloud dev deployment ` +
-        "(for example dev:happy-otter-123). dev:real never runs against a local backend.",
+    return Result.fail(
+      new InfisicalSetupError({
+        operation: "cloudTargetFromWeb",
+        reason: "CloudDeploymentUnset",
+        folder: WEB_FOLDER,
+        message:
+          `Set CONVEX_DEPLOYMENT in Infisical ${WEB_FOLDER} to your cloud dev deployment ` +
+          "(for example dev:happy-otter-123). dev:real never runs against a local backend.",
+      }),
     );
   }
 
-  return target;
+  return Result.succeed(target);
 }
 
-async function syncConvexFolder() {
+async function syncConvexFolder(): Promise<Result.Result<void, InfisicalSetupError>> {
   const target = await cloudTargetFromWeb();
+
+  if (Result.isFailure(target)) return Result.fail(target.failure);
   const values = await readInfisicalFolder(CONVEX_FOLDER);
-  assertNoEmulatorValues(CONVEX_FOLDER, values, "convex");
-  const changed = await syncConvexEnv(target, values);
+
+  if (Result.isFailure(values)) return Result.fail(values.failure);
+  const clean = assertNoEmulatorValues(CONVEX_FOLDER, values.success, "convex");
+
+  if (Result.isFailure(clean)) return Result.fail(clean.failure);
+  const changed = await syncConvexEnv(target.success, values.success);
   console.log(
     changed.length > 0
-      ? `Set Convex env on ${target.deployment}: ${changed.join(", ")}`
-      : `Convex env on ${target.deployment} is up to date.`,
+      ? `Set Convex env on ${target.success.deployment}: ${changed.join(", ")}`
+      : `Convex env on ${target.success.deployment} is up to date.`,
   );
+
+  return Result.succeed(undefined);
 }
 
-function restoreEnvLocal() {
-  if (existsSync(ENV_LOCAL_BACKUP)) {
-    writeFileSync(ENV_LOCAL, readFileSync(ENV_LOCAL_BACKUP));
-    rmSync(ENV_LOCAL_BACKUP);
+function envLocalStep(
+  operation: EnvLocalError["operation"],
+  action: () => void,
+): Result.Result<void, EnvLocalError> {
+  try {
+    action();
 
-    if (existsSync(ENV_LOCAL_ABSENT)) rmSync(ENV_LOCAL_ABSENT);
+    return Result.succeed(undefined);
+  } catch (cause) {
+    const errorCode = errnoCode(cause);
 
-    return;
+    return Result.fail(
+      new EnvLocalError({
+        operation,
+        reason: "FileSystemFailed",
+        path: ENV_LOCAL,
+        errorCode,
+        message: `${ENV_LOCAL} could not be ${operation === "backUpEnvLocal" ? "backed up" : "restored"} (${errorCode ?? "unknown error"}). Fix the file permissions; a leftover .env.local.dev-real-* file is restored on the next run.`,
+        cause,
+      }),
+    );
   }
+}
 
-  if (!existsSync(ENV_LOCAL_ABSENT)) return;
+function restoreEnvLocal(): Result.Result<void, EnvLocalError> {
+  return envLocalStep("restoreEnvLocal", () => {
+    if (existsSync(ENV_LOCAL_BACKUP)) {
+      writeFileSync(ENV_LOCAL, readFileSync(ENV_LOCAL_BACKUP));
+      rmSync(ENV_LOCAL_BACKUP);
 
-  if (existsSync(ENV_LOCAL)) rmSync(ENV_LOCAL);
-  rmSync(ENV_LOCAL_ABSENT);
+      if (existsSync(ENV_LOCAL_ABSENT)) rmSync(ENV_LOCAL_ABSENT);
+
+      return;
+    }
+
+    if (!existsSync(ENV_LOCAL_ABSENT)) return;
+
+    if (existsSync(ENV_LOCAL)) rmSync(ENV_LOCAL);
+    rmSync(ENV_LOCAL_ABSENT);
+  });
+}
+
+function backUpEnvLocal(): Result.Result<void, EnvLocalError> {
+  return envLocalStep("backUpEnvLocal", () => {
+    if (existsSync(ENV_LOCAL)) writeFileSync(ENV_LOCAL_BACKUP, readFileSync(ENV_LOCAL));
+    else writeFileSync(ENV_LOCAL_ABSENT, "");
+  });
 }
 
 function spawnLauncher(): Promise<number> {
@@ -94,10 +175,7 @@ function spawnLauncher(): Promise<number> {
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       process.on(signal, () => {
         if (child.exitCode !== null || child.signalCode !== null) return;
-
-        try {
-          child.kill(signal);
-        } catch {}
+        child.kill(signal);
       });
     }
 
@@ -109,32 +187,47 @@ function spawnLauncher(): Promise<number> {
   });
 }
 
-async function runLauncher(): Promise<number> {
-  restoreEnvLocal();
+async function runLauncher(): Promise<Result.Result<number, EnvLocalError>> {
+  const leftover = restoreEnvLocal();
 
-  if (existsSync(ENV_LOCAL)) writeFileSync(ENV_LOCAL_BACKUP, readFileSync(ENV_LOCAL));
-  else writeFileSync(ENV_LOCAL_ABSENT, "");
+  if (Result.isFailure(leftover)) return Result.fail(leftover.failure);
+  const backedUp = backUpEnvLocal();
 
-  try {
-    return await spawnLauncher();
-  } finally {
-    restoreEnvLocal();
-  }
+  if (Result.isFailure(backedUp)) return Result.fail(backedUp.failure);
+  const code = await spawnLauncher();
+  const restored = restoreEnvLocal();
+
+  if (Result.isFailure(restored)) return Result.fail(restored.failure);
+
+  return Result.succeed(code);
 }
 
-async function main() {
+function reportFailure(error: { readonly message: string }): number {
+  console.error(error.message);
+
+  return 1;
+}
+
+async function main(): Promise<number> {
   const mode = process.argv[2];
 
   if (mode !== undefined && mode !== "sync") {
     console.error("Usage: node scripts/devReal.ts [sync]");
-    process.exit(1);
+
+    return 1;
   }
 
-  await assertInfisicalReady();
-  await syncConvexFolder();
+  const ready = await assertInfisicalReady();
 
-  if (mode === "sync") return;
-  process.exit(await runLauncher());
+  if (Result.isFailure(ready)) return reportFailure(ready.failure);
+  const synced = await syncConvexFolder();
+
+  if (Result.isFailure(synced)) return reportFailure(synced.failure);
+
+  if (mode === "sync") return 0;
+  const launched = await runLauncher();
+
+  return Result.isFailure(launched) ? reportFailure(launched.failure) : launched.success;
 }
 
-main().catch(exitOnError);
+main().then((code) => process.exit(code), exitOnError);

@@ -2471,6 +2471,43 @@ test("sendNotificationEmail propagates unexpected defects instead of swallowing 
   ).rejects.toThrow("resend");
 });
 
+test("testTarget reports a missing, invalid, or ready Notification as a kind", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { orgId, identity } = await seedEvent(t);
+  const notificationId = await createDiscordNotification(t, identity);
+  const otherNotificationId = await insertNotificationForOtherOrg(t);
+
+  const invalidNotificationId = await t.run(
+    async (ctx) =>
+      await ctx.db.insert("notifications", {
+        orgId,
+        enabledEvents: ["registration.created"],
+        connection: { channel: "discord", webhookUrl: "https://example.com/webhook" },
+        verification: { kind: "none" },
+        updatedAt: Date.now(),
+      }),
+  );
+
+  const testTarget = async (id: Id<"notifications">) =>
+    await t.query(internal.notifications.manage.testTarget, { orgId, notificationId: id });
+
+  expect(await testTarget(otherNotificationId)).toEqual({ kind: "not-found" });
+  expect(await testTarget(invalidNotificationId)).toEqual({ kind: "invalid-connection" });
+  expect(await testTarget(notificationId)).toMatchObject({
+    kind: "ready",
+    notificationId,
+    connection: { channel: "discord", webhookUrl: DISCORD_URL },
+    verified: true,
+  });
+
+  await expect(
+    t
+      .withIdentity(identity)
+      .action(api.notifications.manage.sendTest, { notificationId: invalidNotificationId }),
+  ).rejects.toThrow("The saved notification connection is invalid. Save it again.");
+});
+
 test("a timeout is recorded without a retry, and a server error is retried", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);

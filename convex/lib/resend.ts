@@ -11,10 +11,16 @@ import { isLocalDeployment } from "@/convex/lib/localMode";
 import type { EmailHandoff } from "@/shared/confirmation-email";
 import { casesHandled } from "@/shared/defects";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
+import { parseJson } from "@/shared/json";
 
 /** Failure returned when email delivery or Resend webhook configuration is missing or invalid. */
 export class EmailConfigError extends Data.TaggedError("EmailConfigError")<{
-  readonly operation: "prepareEmail" | "sendEmail" | "handleResendEventWebhook";
+  readonly operation:
+    | "prepareEmail"
+    | "sendEmail"
+    | "postEmailToResend"
+    | "sendConfirmationEmail"
+    | "handleResendEventWebhook";
   readonly reason: "TransportNotConfigured" | "WebhookSecretMissing" | "WebhookSecretInvalid";
   readonly message: string;
   readonly cause?: unknown;
@@ -22,10 +28,23 @@ export class EmailConfigError extends Data.TaggedError("EmailConfigError")<{
 
 /** Failure returned when Resend or its Convex component rejects an email send or cancellation. */
 export class ResendProviderRejectedError extends Data.TaggedError("ResendProviderRejectedError")<{
-  readonly operation: "sendEmail" | "cancelEmail";
+  readonly operation: "sendEmail" | "postEmailToResend" | "cancelEmail";
   readonly reason: "Rejected" | "EmailNotFound";
   readonly emailId?: EmailId;
   readonly idempotencyKey?: string;
+  readonly status?: number;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/** Failure returned when Resend is unreachable, rate-limited, returns a server error after retries, or returns an unreadable or invalid response. */
+export class ResendProviderUnavailableError extends Data.TaggedError(
+  "ResendProviderUnavailableError",
+)<{
+  readonly operation: "postEmailToResend";
+  readonly reason: "NetworkError" | "RateLimited" | "Conflict" | "ServerError" | "InvalidResponse";
+  readonly idempotencyKey: string;
+  readonly status?: number;
   readonly message: string;
   readonly cause: unknown;
 }> {}
@@ -51,6 +70,12 @@ export class ResendWebhookVerificationError extends Data.TaggedError(
 
 /** Typed failures returned by `sendEmail`. */
 export type SendEmailError = EmailConfigError | ResendProviderRejectedError;
+
+/** Typed failures returned by `sendEmailWithAttachments`. */
+export type SendEmailWithAttachmentsError =
+  | EmailConfigError
+  | ResendProviderRejectedError
+  | ResendProviderUnavailableError;
 
 /** Typed failures returned by `cancelEmail`. */
 export type CancelEmailError = EmailAlreadySentError | ResendProviderRejectedError;
@@ -387,40 +412,36 @@ export async function sendEmail(
 /**
  * Send an email with attachments, or queue it when attachments are empty, skipping any Suppressed address.
  *
- * @throws {Error} Rejects if no transport is configured, the email contract is invalid, or the lookup or handoff fails.
+ * @returns `SendEmailWithAttachmentsResult` on success, `EmailConfigError` when no email transport is configured, `ResendProviderRejectedError` when Resend rejects the email request, or `ResendProviderUnavailableError` when Resend is unreachable, rate-limited, returns a server error after retries, or returns an invalid response.
  */
 export async function sendEmailWithAttachments(
   ctx: ActionCtx,
   email: OutgoingEmail,
   attachments: EmailAttachment[],
-): Promise<SendEmailWithAttachmentsResult> {
+): Promise<Result.Result<SendEmailWithAttachmentsResult, SendEmailWithAttachmentsError>> {
   if (attachments.length === 0) {
-    const queued = await sendEmail(ctx, email);
-
-    if (Result.isFailure(queued)) throw queued.failure;
-
-    return "suppressed" in queued.success
-      ? queued.success
-      : { ...queued.success, handoff: "queued" };
+    return Result.map(await sendEmail(ctx, email), (outcome) =>
+      "suppressed" in outcome ? outcome : { ...outcome, handoff: "queued" },
+    );
   }
 
   const prepared = await prepareEmail(ctx, email);
 
-  if (Result.isFailure(prepared)) throw prepared.failure;
+  if (Result.isFailure(prepared)) return Result.fail(prepared.failure);
 
-  if ("suppressed" in prepared.success) return prepared.success;
+  if ("suppressed" in prepared.success) return Result.succeed(prepared.success);
 
   switch (prepared.success.transport) {
     case "resend":
-      return {
-        resendEmailId: await sendManualEmail(ctx, prepared.success, email, attachments),
-        handoff: "sent",
-      };
+      return Result.map(
+        await sendManualEmail(ctx, prepared.success, email, attachments),
+        (resendEmailId) => ({ resendEmailId, handoff: "sent" }),
+      );
     case "devOutbox":
-      return {
+      return Result.succeed({
         ...(await captureInDevOutbox(ctx, prepared.success, email, attachments)),
         handoff: "sent",
-      };
+      });
     default:
       return casesHandled(prepared.success.transport, "Unknown email transport");
   }
@@ -431,7 +452,7 @@ async function sendManualEmail(
   prepared: PreparedEmail,
   email: OutgoingEmail,
   attachments: EmailAttachment[],
-): Promise<EmailId> {
+): Promise<Result.Result<EmailId, SendEmailWithAttachmentsError>> {
   const replyTo = email.replyTo ? [email.replyTo] : undefined;
 
   const claim = await ctx.runMutation(internal.lib.manualEmails.claim, {
@@ -442,40 +463,41 @@ async function sendManualEmail(
     subject: email.subject,
   });
 
-  if (!claim.needsSend) return claim.resendEmailId;
+  if (!claim.needsSend) return Result.succeed(claim.resendEmailId);
 
-  try {
-    const resendId = await postEmailToResend(
-      {
-        from: prepared.from,
-        to: [prepared.recipient],
-        reply_to: replyTo,
-        subject: email.subject,
-        html: email.html,
-        attachments: attachments.map((attachment) => ({
-          filename: attachment.filename,
-          content_type: attachment.contentType,
-          content: base64FromText(attachment.text),
-        })),
-      },
-      prepared.idempotencyKey,
-    );
+  const posted = await postEmailToResend(
+    {
+      from: prepared.from,
+      to: [prepared.recipient],
+      reply_to: replyTo,
+      subject: email.subject,
+      html: email.html,
+      attachments: attachments.map((attachment) => ({
+        filename: attachment.filename,
+        content_type: attachment.contentType,
+        content: base64FromText(attachment.text),
+      })),
+    },
+    prepared.idempotencyKey,
+  );
 
-    await ctx.runMutation(components.resend.lib.updateManualEmail, {
-      emailId: claim.resendEmailId,
-      status: "sent",
-      resendId,
-    });
-  } catch (error) {
+  if (Result.isFailure(posted)) {
     await ctx.runMutation(components.resend.lib.updateManualEmail, {
       emailId: claim.resendEmailId,
       status: "failed",
-      errorMessage: error instanceof Error ? error.message : String(error),
+      errorMessage: posted.failure.message,
     });
-    throw error;
+
+    return Result.fail(posted.failure);
   }
 
-  return claim.resendEmailId;
+  await ctx.runMutation(components.resend.lib.updateManualEmail, {
+    emailId: claim.resendEmailId,
+    status: "sent",
+    resendId: posted.success,
+  });
+
+  return Result.succeed(claim.resendEmailId);
 }
 
 const RESEND_EMAILS_URL = "https://api.resend.com/emails";
@@ -486,6 +508,14 @@ const RESEND_RETRY_BASE_MS = 1_000;
 
 function isRetryableResendStatus(status: number): boolean {
   return status === 409 || status === 429 || status >= 500;
+}
+
+function unavailableReasonForStatus(status: number): "Conflict" | "RateLimited" | "ServerError" {
+  if (status === 409) return "Conflict";
+
+  if (status === 429) return "RateLimited";
+
+  return "ServerError";
 }
 
 function resendRetryDelayMs(response: Response, attempt: number): number {
@@ -511,10 +541,35 @@ type ResendEmailPayload = {
 
 const resendSendResponse = z.object({ id: z.string() });
 
+async function readResponseText(response: Response): Promise<Result.Result<string, Error>> {
+  try {
+    return Result.succeed(await response.text());
+  } catch (cause) {
+    return Result.fail(
+      cause instanceof Error ? cause : new Error("Failed to read Resend response body", { cause }),
+    );
+  }
+}
+
 async function postEmailToResend(
   payload: ResendEmailPayload,
   idempotencyKey: string,
-): Promise<string> {
+): Promise<Result.Result<string, SendEmailWithAttachmentsError>> {
+  const apiKey = env.RESEND_API_KEY;
+
+  if (!apiKey) {
+    return Result.fail(
+      new EmailConfigError({
+        operation: "postEmailToResend",
+        reason: "TransportNotConfigured",
+        message:
+          "Email could not be sent because email delivery is not configured. Configure email delivery and retry.",
+      }),
+    );
+  }
+
+  const requestBody = JSON.stringify(payload);
+
   for (let attempt = 1; ; attempt++) {
     const isLastAttempt = attempt >= RESEND_SEND_ATTEMPTS;
     let response: Response;
@@ -523,14 +578,25 @@ async function postEmailToResend(
       response = await fetch(RESEND_EMAILS_URL, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${env.RESEND_API_KEY}`,
+          Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
           "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify(payload),
+        body: requestBody,
       });
-    } catch (error) {
-      if (isLastAttempt) throw error;
+    } catch (cause) {
+      if (isLastAttempt) {
+        return Result.fail(
+          new ResendProviderUnavailableError({
+            operation: "postEmailToResend",
+            reason: "NetworkError",
+            idempotencyKey,
+            message:
+              "Email could not be sent because Resend could not be reached after retrying. Check delivery status or retry shortly.",
+            cause,
+          }),
+        );
+      }
 
       await waitBeforeResendRetry(resendBackoffMs(attempt));
 
@@ -538,16 +604,91 @@ async function postEmailToResend(
     }
 
     if (!response.ok) {
-      if (isLastAttempt || !isRetryableResendStatus(response.status)) {
-        throw new Error(`Resend rejected the email (${response.status}): ${await response.text()}`);
+      if (!isLastAttempt && isRetryableResendStatus(response.status)) {
+        await waitBeforeResendRetry(resendRetryDelayMs(response, attempt));
+
+        continue;
       }
 
-      await waitBeforeResendRetry(resendRetryDelayMs(response, attempt));
+      const body = await readResponseText(response);
+      const cause = Result.isSuccess(body) ? body.success : body.failure;
 
-      continue;
+      if (isRetryableResendStatus(response.status)) {
+        const reason = unavailableReasonForStatus(response.status);
+
+        return Result.fail(
+          new ResendProviderUnavailableError({
+            operation: "postEmailToResend",
+            reason,
+            status: response.status,
+            idempotencyKey,
+            message: `Email could not be sent because Resend returned HTTP ${response.status} (${reason}) after retrying. Check delivery status or retry shortly.`,
+            cause,
+          }),
+        );
+      }
+
+      return Result.fail(
+        new ResendProviderRejectedError({
+          operation: "postEmailToResend",
+          reason: "Rejected",
+          status: response.status,
+          idempotencyKey,
+          message: `Email could not be sent because Resend rejected the request (HTTP ${response.status}). Verify the email payload and Resend configuration before retrying.`,
+          cause,
+        }),
+      );
     }
 
-    return resendSendResponse.parse(await response.json()).id;
+    const body = await readResponseText(response);
+
+    if (Result.isFailure(body)) {
+      return Result.fail(
+        new ResendProviderUnavailableError({
+          operation: "postEmailToResend",
+          reason: "NetworkError",
+          status: response.status,
+          idempotencyKey,
+          message:
+            "Resend accepted the email request, but reading the response body failed. Inspect Resend delivery status before retrying.",
+          cause: body.failure,
+        }),
+      );
+    }
+
+    const parsedJson = parseJson(body.success);
+
+    if (Result.isFailure(parsedJson)) {
+      return Result.fail(
+        new ResendProviderUnavailableError({
+          operation: "postEmailToResend",
+          reason: "InvalidResponse",
+          status: response.status,
+          idempotencyKey,
+          message:
+            "Resend accepted the email request, but returned invalid JSON. Inspect Resend delivery status before retrying.",
+          cause: parsedJson.failure,
+        }),
+      );
+    }
+
+    const parsedResponse = resendSendResponse.safeParse(parsedJson.success);
+
+    if (!parsedResponse.success) {
+      return Result.fail(
+        new ResendProviderUnavailableError({
+          operation: "postEmailToResend",
+          reason: "InvalidResponse",
+          status: response.status,
+          idempotencyKey,
+          message:
+            "Resend accepted the email request, but returned an unexpected response payload. Inspect Resend delivery status before retrying.",
+          cause: parsedResponse.error,
+        }),
+      );
+    }
+
+    return Result.succeed(parsedResponse.data.id);
   }
 }
 

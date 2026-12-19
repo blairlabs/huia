@@ -5,6 +5,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
 import type { ActionCtx, MutationCtx } from "@/convex/_generated/server";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
+import { casesHandled } from "@/shared/defects";
 import {
   CONFIRMATION_RESEND_COOLDOWN_MS,
   CONFIRMATION_RESEND_DAILY_LIMIT,
@@ -117,7 +118,27 @@ export const recordMemberResend = internalMutation({
   },
 });
 
-/** Reserves a rate-limited confirmation resend slot and dispatches the Ticket confirmation email, optionally logging `audit`. */
+/** Translate a failed `sendConfirmation` outcome kind into a safe caller-facing message. */
+export function confirmationFailureMessage(
+  kind: "not-configured" | "rejected" | "unavailable",
+): string {
+  switch (kind) {
+    case "not-configured":
+      return "Email delivery is not configured";
+    case "rejected":
+      return "The confirmation email could not be sent because the email service rejected the request. Check the email address or contact the Organisation.";
+    case "unavailable":
+      return "The confirmation email could not be sent because email delivery is temporarily unavailable. Try again shortly.";
+    default:
+      return casesHandled(kind, "Unknown confirmation failure kind");
+  }
+}
+
+/**
+ * Reserves a rate-limited confirmation resend slot and dispatches the Ticket confirmation email, optionally logging `audit`.
+ *
+ * @throws {ConvexError} When the resend cooldown or daily cap is exceeded, or when confirmation email delivery fails.
+ */
 export async function sendConfirmationResend(
   ctx: ActionCtx,
   target: ConfirmationResendTarget,
@@ -131,9 +152,24 @@ export async function sendConfirmationResend(
     },
   );
 
-  return await ctx.runAction(internal.communications.emails.sendConfirmation, {
+  const outcome = await ctx.runAction(internal.communications.emails.sendConfirmation, {
     accessToken: target.accessToken,
     resend,
     audit,
   });
+
+  switch (outcome.kind) {
+    case "sent":
+      return { status: "sent", handoff: outcome.handoff };
+    case "missing":
+      return { status: "missing" };
+    case "suppressed":
+      return { status: "suppressed", reason: outcome.reason };
+    case "not-configured":
+    case "rejected":
+    case "unavailable":
+      throw new ConvexError(confirmationFailureMessage(outcome.kind));
+    default:
+      return casesHandled(outcome, "Unknown confirmation email outcome");
+  }
 }

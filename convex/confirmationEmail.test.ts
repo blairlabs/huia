@@ -1,10 +1,13 @@
 /// <reference types="vite/client" />
 import { register as registerResend } from "@convex-dev/resend/test";
+import { Result } from "effect";
 import { convexTest } from "convex-test";
 import { z } from "zod";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
+import { sendConfirmationEmail } from "@/convex/communications/emails";
+import { EmailConfigError } from "@/convex/lib/resend";
 import schema from "@/convex/schema";
 import { insertEvent, insertOrganization, insertRegistration } from "@/convex/test/huiaFixtures";
 
@@ -185,8 +188,8 @@ test("Resend gets the .ics once, retries a network error and a rate limit, and t
 
   while (!progress.settled) await vi.advanceTimersByTimeAsync(500);
 
-  await expect(first).resolves.toEqual({ status: "sent", handoff: "sent" });
-  await expect(sendConfirmation()).resolves.toEqual({ status: "sent", handoff: "sent" });
+  await expect(first).resolves.toEqual({ kind: "sent", handoff: "sent" });
+  await expect(sendConfirmation()).resolves.toEqual({ kind: "sent", handoff: "sent" });
 
   expect(fetchMock).toHaveBeenCalledTimes(3);
 
@@ -217,7 +220,7 @@ test("Resend gets the .ics once, retries a network error and a rate limit, and t
 test("a confirmation without a calendar attachment reports it was queued", async () => {
   const { sendConfirmation } = await setUp();
 
-  await expect(sendConfirmation()).resolves.toEqual({ status: "sent", handoff: "queued" });
+  await expect(sendConfirmation()).resolves.toEqual({ kind: "sent", handoff: "queued" });
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
@@ -227,6 +230,134 @@ test("through Resend, a dated Event's confirmation with its .ics reports it was 
 
   const { sendConfirmation } = await setUp({ startDate: NOV_18 });
 
-  await expect(sendConfirmation()).resolves.toEqual({ status: "sent", handoff: "sent" });
+  await expect(sendConfirmation()).resolves.toEqual({ kind: "sent", handoff: "sent" });
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("sendConfirmation returns typed kind outcomes for missing, suppressed, unconfigured, rejected, and unavailable sends", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  const { t, ticket, sendConfirmation } = await setUp({ startDate: NOV_18 });
+
+  await expect(
+    t.action(internal.communications.emails.sendConfirmation, { accessToken: "missing-token" }),
+  ).resolves.toEqual({ kind: "missing" });
+
+  await t.run(async (ctx) => {
+    await ctx.db.insert("emailSuppressions", { address: "ana@example.com", reason: "hard_bounce" });
+  });
+
+  await expect(sendConfirmation()).resolves.toEqual({
+    kind: "suppressed",
+    reason: "hard_bounce",
+  });
+
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "");
+
+  await expect(sendConfirmation()).resolves.toEqual({ kind: "not-configured" });
+
+  await t.action(async (ctx) => {
+    const unconfiguredResult = await sendConfirmationEmail(ctx, {
+      accessToken: ticket.accessToken,
+    });
+
+    const unconfiguredError = Result.isFailure(unconfiguredResult)
+      ? unconfiguredResult.failure
+      : null;
+
+    expect(unconfiguredError).toBeInstanceOf(EmailConfigError);
+    expect(unconfiguredError).toMatchObject({
+      operation: "sendConfirmationEmail",
+      reason: "TransportNotConfigured",
+    });
+  });
+
+  await t.run(async (ctx) => {
+    const existing = await ctx.db
+      .query("emailSuppressions")
+      .withIndex("by_address", (q) => q.eq("address", "ana@example.com"))
+      .unique();
+
+    if (existing) await ctx.db.delete("emailSuppressions", existing._id);
+  });
+
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  fetchMock.mockResolvedValueOnce(new Response("invalid domain", { status: 422 }));
+
+  await expect(sendConfirmation()).resolves.toEqual({ kind: "rejected" });
+
+  fetchMock.mockResolvedValueOnce(new Response("{bad-json", { status: 200 }));
+
+  await expect(sendConfirmation()).resolves.toEqual({ kind: "unavailable" });
+  expect(logged).toHaveBeenCalled();
+});
+
+test("sendConfirmation propagates unexpected defects instead of turning them into kind outcomes", async () => {
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+
+  const t = convexTest(schema, modules);
+
+  const { ticket } = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: organization._id });
+    await ctx.db.patch("events", event._id, { startDate: NOV_18 });
+    const updated = await ctx.db.get("events", event._id);
+
+    if (!updated) throw new Error("Event fixture is missing");
+
+    return await insertRegistration(ctx, { event: updated, email: "ana@example.com" });
+  });
+
+  await expect(
+    t.action(internal.communications.emails.sendConfirmation, {
+      accessToken: ticket.accessToken,
+    }),
+  ).rejects.toThrow("resend");
+});
+
+test("sendScheduledConfirmation succeeds on sent/missing/suppressed and rejects with a safe error on delivery failures", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { t, ticket } = await setUp({ startDate: NOV_18 });
+
+  await expect(
+    t.action(internal.communications.emails.sendScheduledConfirmation, {
+      accessToken: ticket.accessToken,
+    }),
+  ).resolves.toBeNull();
+
+  await expect(
+    t.action(internal.communications.emails.sendScheduledConfirmation, {
+      accessToken: "missing-token",
+    }),
+  ).resolves.toBeNull();
+
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "");
+
+  await expect(
+    t.action(internal.communications.emails.sendScheduledConfirmation, {
+      accessToken: ticket.accessToken,
+    }),
+  ).rejects.toThrow("Email delivery is not configured");
+
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  fetchMock.mockResolvedValueOnce(new Response("invalid domain", { status: 422 }));
+
+  await expect(
+    t.action(internal.communications.emails.sendScheduledConfirmation, {
+      accessToken: ticket.accessToken,
+    }),
+  ).rejects.toThrow("The confirmation email could not be sent because the email service rejected");
+
+  await t.run(async (ctx) => {
+    await ctx.db.insert("emailSuppressions", { address: "ana@example.com", reason: "complaint" });
+  });
+
+  await expect(
+    t.action(internal.communications.emails.sendScheduledConfirmation, {
+      accessToken: ticket.accessToken,
+    }),
+  ).resolves.toBeNull();
+  expect(logged).toHaveBeenCalled();
 });

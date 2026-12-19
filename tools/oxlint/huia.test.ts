@@ -535,6 +535,24 @@ function shadowed(Error: new () => object) {
 }
 `,
   },
+  "src/features/example/qualified-errors.ts": {
+    rule: "tagged-error-class",
+    source: `
+import * as values from "convex/values";
+class BrowserAbort extends window.DOMException {} // bad
+class GlobalAbort extends globalThis.DOMException {} // bad
+class Namespaced extends values.ConvexError<string> {} // bad
+function shadowedNamespace(values: { ConvexError: new () => object }) {
+  return class extends values.ConvexError {};
+}
+function shadowedGlobal(globalThis: { Error: new () => object }) {
+  return class extends globalThis.Error {};
+}
+function shadowedWindow(window: { Error: new () => object }) {
+  return class extends window.Error {};
+}
+`,
+  },
   "convex/lib/errors.test.ts": {
     rule: "tagged-error-class",
     source: `
@@ -559,6 +577,21 @@ function classify(cause: unknown) {
 }
 function shadowed(ConvexError: new (message: string) => object) {
   return new ConvexError("local");
+}
+`,
+  },
+  "src/features/example/convex-error-aliases.ts": {
+    rule: "no-convex-error-in-client-or-shared",
+    source: `
+import { ConvexError } from "convex/values";
+import * as values from "convex/values";
+const Rejection = ConvexError;
+const rejected = new Rejection("closed"); // bad
+const computed = new values["ConvexError"]("closed"); // bad
+const Local = class {};
+const local = new Local();
+function shadowed(values: Record<string, new (message: string) => object>) {
+  return new values["ConvexError"]("local");
 }
 `,
   },
@@ -646,6 +679,20 @@ export { type Stripe as StripeClient } from "stripe";
 export { type ParseConfig, unparse } from "papaparse"; // bad
 const fontkitModule = import("fontkit"); // bad
 const widget = import("altcha"); // bad
+`,
+  },
+  "src/features/example/sdk-requires.ts": {
+    rule: "single-sdk-adapter",
+    source: `
+import Stripe = require("stripe"); // bad
+import type StripeTypes = require("stripe");
+const Papa = require("papaparse"); // bad
+const fontkit = import(\`fontkit\`); // bad
+const dynamic = import(\`\${name}\`);
+const local = require("./stripe");
+function shadowed(require: (source: string) => object) {
+  return require("stripe");
+}
 `,
   },
   "convex/checkouts/stripe.ts": {
@@ -811,6 +858,23 @@ throw cause;
 throw new ConvexError("rejected");
 function shadowed(Error: new (message: string) => object) {
   throw new Error("local");
+}
+`,
+  },
+  "convex/lib/qualified-throws.ts": {
+    rule: "no-untyped-error-throw",
+    source: `
+throw new globalThis.Error("boom"); // bad
+const failure = new Error("boom");
+throw failure; // bad
+function fail() {
+  const error = Error("boom");
+  throw error; // bad
+}
+const defect = shouldNeverHappen("defect");
+throw defect;
+function shadowed(globalThis: { Error: new (message: string) => object }) {
+  throw new globalThis.Error("local");
 }
 `,
   },

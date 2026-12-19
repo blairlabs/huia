@@ -55,6 +55,15 @@ type TicketData = NonNullable<FunctionReturnType<typeof api.tickets.getByAccessT
 
 const QR_SIZE = 208;
 
+function RollingQrPlaceholder({ retrying }: { retrying: boolean }) {
+  return (
+    <Stack gap={2} className="items-center">
+      <Skeleton className="size-[208px] rounded-xl" />
+      {retrying ? <Text variant="muted">Could not refresh QR code. Retrying...</Text> : null}
+    </Stack>
+  );
+}
+
 function RollingTicketQr({ accessToken }: { accessToken: string }) {
   const issueRollingQrPayload = useAction(api.tickets.issueRollingQrPayload);
   const [qr, setQr] = useState<RollingQrState>(initialRollingQrState);
@@ -100,6 +109,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
       <QRCode
         aria-label="Ticket QR code"
         value={qr.payload}
+        fallback={<RollingQrPlaceholder retrying />}
         size={QR_SIZE}
         fgColor="var(--qr-ink)"
         bgColor="var(--qr-paper)"
@@ -107,14 +117,7 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
     );
   }
 
-  return (
-    <Stack gap={2} className="items-center">
-      <Skeleton className="size-[208px] rounded-xl" />
-      {qr.kind === "refresh-error-retrying" ? (
-        <Text variant="muted">Could not refresh QR code. Retrying...</Text>
-      ) : null}
-    </Stack>
-  );
+  return <RollingQrPlaceholder retrying={qr.kind === "refresh-error-retrying"} />;
 }
 
 function useCheckInScan(checkedInAt: number | null): CheckInScan {

@@ -2,6 +2,7 @@ import type { Node as ProseMirrorNode, Schema } from "@tiptap/pm/model";
 import type { JSONContent } from "@tiptap/react";
 import { Data, Result } from "effect";
 import { z } from "zod";
+import { parseEditorDocument } from "@/components/rich-text/editor-document";
 import { richTextContentSchema, type RichTextContent } from "@/shared/rich-text";
 
 export type { RichTextContent };
@@ -198,13 +199,9 @@ export function prepareEditorContent(
 ): JSONContent | undefined {
   if (!content) return undefined;
 
-  try {
-    const parsed = schema.nodeFromJSON(content);
+  const parsed = parseEditorDocument(schema, content);
 
-    if (hasOnlySupportedHeadings(parsed)) return content;
-  } catch {
-    return normalizeRichTextForEditor(content);
-  }
+  if (Result.isSuccess(parsed) && hasOnlySupportedHeadings(parsed.success)) return content;
 
   return normalizeRichTextForEditor(content);
 }

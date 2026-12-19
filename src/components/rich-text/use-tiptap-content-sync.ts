@@ -1,6 +1,8 @@
 import { useEffect, type RefObject } from "react";
+import { Result } from "effect";
 import type { Schema } from "@tiptap/pm/model";
 import type { Editor, JSONContent } from "@tiptap/react";
+import { parseEditorDocument } from "@/components/rich-text/editor-document";
 import { EMPTY_RICH_TEXT_CONTENT } from "@/components/rich-text/rich-text-content";
 
 type SyncableEditor = {
@@ -17,11 +19,9 @@ function isSameEditorDocument(
 ): boolean {
   const target = value ?? EMPTY_RICH_TEXT_CONTENT;
 
-  try {
-    return editor.state.doc.eq(editor.schema.nodeFromJSON(target));
-  } catch {
-    return false;
-  }
+  const parsed = parseEditorDocument(editor.schema, target);
+
+  return Result.isSuccess(parsed) && editor.state.doc.eq(parsed.success);
 }
 
 /** Imperatively push an external `JSONContent` value into `editor` when it differs from `lastEmittedRef` and the current document, invoking `onExternalSync` before `setContent`. */

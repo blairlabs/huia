@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { expect, test } from "vite-plus/test";
-import { api } from "@/convex/_generated/api";
+import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
@@ -12,7 +12,12 @@ import {
   PARTICIPANT_FIELD_LABEL_MAX_CHARS,
   PARTICIPANT_FIELD_OPTION_MAX_CHARS,
 } from "@/shared/limits";
-import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
+import {
+  insertAdmin,
+  insertEvent,
+  insertOrganization,
+  insertRegistration,
+} from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -373,4 +378,83 @@ test("only the Event's Organisation can reorder its Participant Fields", async (
       fieldIds: [second._id, first._id],
     }),
   ).rejects.toThrow("You do not have access to this organisation");
+});
+
+async function insertAnsweredSelectField(t: ReturnType<typeof convexTest>, eventId: Id<"events">) {
+  return await t.run(async (ctx) => {
+    const event = await ctx.db.get("events", eventId);
+
+    if (!event) throw new Error("Expected the seeded Event");
+
+    const fieldId = await ctx.db.insert("participantFields", {
+      eventId,
+      key: "size",
+      label: "Size",
+      type: "select",
+      required: false,
+      options: [{ id: "s", label: "S" }],
+      order: 0,
+      optionAnswerCounts: { s: 105 },
+      optionsRevision: 0,
+      answerCount: 105,
+      updatedAt: Date.now(),
+    });
+
+    for (let index = 0; index < 105; index += 1) {
+      await insertRegistration(ctx, {
+        event,
+        email: `person${index}@example.com`,
+        fieldValues: {
+          [fieldId]: {
+            labelSnapshot: "Size",
+            typeSnapshot: "select",
+            value: { optionId: "s", label: "S" },
+          },
+        },
+      });
+    }
+
+    return fieldId;
+  });
+}
+
+test("renaming an answered option relabels every Registration across pages", async () => {
+  const { t, event, asAdmin } = await setUpEvent();
+  const fieldId = await insertAnsweredSelectField(t, event._id);
+
+  await asAdmin.mutation(api.participantFields.update, {
+    fieldId,
+    options: [{ id: "s", label: "Small" }],
+    optionsRevision: 0,
+  });
+  await t.finishAllScheduledFunctions(() => {});
+
+  const labels = await t.run(async (ctx) =>
+    (
+      await ctx.db
+        .query("registrations")
+        .withIndex("by_event", (q) => q.eq("eventId", event._id))
+        .take(200)
+    ).map((registration) => registration.fieldValues[fieldId]?.value),
+  );
+
+  expect(labels).toEqual(Array.from({ length: 105 }, () => ({ optionId: "s", label: "Small" })));
+});
+
+test("a relabel batch that cannot run fails instead of retrying quietly", async () => {
+  const { t, event } = await setUpEvent();
+  const fieldId = await insertAnsweredSelectField(t, event._id);
+
+  await expect(
+    t.mutation(internal.participantFields.relabelAnswers, {
+      fieldId,
+      paginationOpts: { numItems: 100, cursor: "not-a-cursor" },
+    }),
+  ).rejects.toThrow("not-a-cursor");
+
+  const scheduled = await t.run(
+    async (ctx) => await ctx.db.system.query("_scheduled_functions").take(5),
+  );
+
+  expect(scheduled).toEqual([]);
 });

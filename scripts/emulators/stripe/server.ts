@@ -1,10 +1,12 @@
 /// <reference types="node" />
 import { createServer, type ServerResponse } from "node:http";
+import { Result } from "effect";
 import { checkoutRoutes, expireDueSessions } from "./checkout.ts";
 import { STRIPE_EMULATOR_PORT_ENV, STRIPE_EMULATOR_SECRET_KEY } from "./config.ts";
 import { disputeRoutes } from "./disputes.ts";
 import { refundRoutes } from "./refunds.ts";
 import {
+  badRequestReply,
   header,
   html,
   parseRequest,
@@ -115,7 +117,15 @@ const origin = httpUrl(HOST, port);
 const server = createServer((req, res) => {
   void (async () => {
     try {
-      const request = await parseRequest(req, origin);
+      const parsed = await parseRequest(req, origin);
+
+      if (Result.isFailure(parsed)) {
+        send(res, badRequestReply(parsed.failure));
+
+        return;
+      }
+
+      const request = parsed.success;
       const reply = await handle(request);
 
       if (apiMode(request.path)) {

@@ -355,12 +355,6 @@ const config = defineConfig({
     ],
     overrides: [
       {
-        files: ["scripts/emulators/stripe/reset.ts"],
-        rules: {
-          "eslint/no-empty": "off",
-        },
-      },
-      {
         /** Temporary: wave 13e migrates these. */
         files: ["scripts/mcp-oauth-check.ts", "scripts/sync-repos.ts"],
         rules: {
@@ -369,11 +363,7 @@ const config = defineConfig({
       },
       {
         /** Temporary: wave 13e migrates these. */
-        files: [
-          "scripts/mcp-oauth-check.ts",
-          "scripts/emulators/localAuth/server.ts",
-          "scripts/emulators/stripe/http.ts",
-        ],
+        files: ["scripts/mcp-oauth-check.ts"],
         rules: {
           "huia/no-untyped-error-throw": "off",
         },

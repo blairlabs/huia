@@ -30,7 +30,9 @@ async function main() {
 
   if (command === "reset") {
     await run("dev/seed:reset", !created);
-    await resetStripeEmulator();
+    const emulatorReset = await resetStripeEmulator();
+
+    if (Result.isFailure(emulatorReset)) throw emulatorReset.failure;
     console.log("Local database and Stripe emulator reset.");
   }
 

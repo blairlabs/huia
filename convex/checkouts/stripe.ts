@@ -6,6 +6,7 @@ import { env } from "@/convex/_generated/server";
 import { parseEmulatorUrl } from "@/convex/lib/emulatorUrl";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import { STRIPE_API_VERSION } from "@/convex/lib/stripeApiVersion";
+import { shouldNeverHappen } from "@/shared/defects";
 
 type StripeConfig = NonNullable<ConstructorParameters<typeof Stripe>[1]>;
 
@@ -165,9 +166,13 @@ function stripeRequest<A>(
 }
 
 function emulatorHost(): Pick<StripeConfig, "host" | "port" | "protocol"> {
-  const endpoint = isLocalDeployment() ? parseEmulatorUrl(env.STRIPE_API_BASE_URL) : undefined;
+  const baseUrl = env.STRIPE_API_BASE_URL;
 
-  if (!endpoint) return {};
+  if (!isLocalDeployment() || !baseUrl) return {};
+
+  const endpoint = Result.getOrElse(parseEmulatorUrl("STRIPE_API_BASE_URL", baseUrl), (error) =>
+    shouldNeverHappen(error.message),
+  );
 
   return {
     host: endpoint.host,
@@ -189,6 +194,7 @@ function createStripeSdk(secretKey: Redacted.Redacted): Stripe {
  * `STRIPE_API_BASE_URL` in local deployments.
  *
  * @throws {ConvexError} When `STRIPE_SECRET_KEY` is not set.
+ * @throws {Error} A defect naming `STRIPE_API_BASE_URL` when a local deployment sets it to an invalid URL.
  */
 export function getStripe(): Stripe {
   const key = env.STRIPE_SECRET_KEY;
@@ -250,6 +256,7 @@ function readSecret(value: string | undefined): Redacted.Redacted | undefined {
  * Builds the `StripeClient` from `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
  *
  * @returns The client, or fails with `StripeConfigError` when `STRIPE_SECRET_KEY` is missing or blank.
+ * @throws {Error} Dies with a defect naming `STRIPE_API_BASE_URL` when a local deployment sets it to an invalid URL.
  */
 export const makeStripeClient = Effect.gen(function* () {
   const secretKey = readSecret(env.STRIPE_SECRET_KEY);

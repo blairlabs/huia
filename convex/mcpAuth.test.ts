@@ -260,6 +260,28 @@ test("a DPoP-bound MCP token is refused, because Convex can't check the proof of
   );
 });
 
+test("an MCP token from Huia's issuer with malformed claims is a defect, not a grant check", async () => {
+  const t = setUp();
+  const subject = await adminSubject(t);
+
+  const caller = t.withIdentity({ issuer: `${APP_URL}/api/auth`, subject, scope: 42 });
+
+  await expect(caller.query(api.organizations.get, {})).rejects.toThrow(
+    "An MCP access token from Huia's issuer has malformed claims: scope",
+  );
+});
+
+test("a static JWKS without private keys stops Better Auth with a defect naming the variable", async () => {
+  const t = setUp();
+  const [latestKey] = await t.action(internal.auth.getLatestJwks, {});
+
+  vi.stubEnv("JWKS", JSON.stringify([{ id: latestKey?.id, publicKey: latestKey?.publicKey }]));
+
+  await expect(t.action(internal.auth.getLatestJwks, {})).rejects.toThrow(
+    "JWKS does not list signing keys",
+  );
+});
+
 test("an MCP token granted neither scope can't read the organisation", async () => {
   const t = setUp();
   const subject = await adminSubject(t);

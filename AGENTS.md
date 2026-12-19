@@ -22,7 +22,7 @@ Core priorities, in order: **performance**, **reliability**, **maintainability**
 - Convex actions: Effect programs, one `Context.Service` per third-party SDK.
 - Server routes and the MCP HTTP handler: a `ManagedRuntime` and one edge runner mapping tagged errors to a `Response`.
 - React client, deploy CLI and scripts: `Result`, `Data` and `Match` only.
-- Effect is v4; verify APIs in `node_modules/effect/src/`: `Context.Service` (no `ServiceMap` or `Context.Tag`), `Result` (no `Either`), and `Effect.fromResult` to use a `Result` in `Effect.gen`.
+- Effect is v4; verify APIs in `.repos/effect/packages/effect/src/`: `Context.Service` (no `ServiceMap` or `Context.Tag`), `Result` (no `Either`), and `Effect.fromResult` to use a `Result` in `Effect.gen`.
 - Branch on `_tag` with `Match` (`Match.tags`, `Match.exhaustive`), or `Effect.catchTags` inside Effect programs; branch on Convex `kind` unions with a `switch` ending in `casesHandled`.
 
 ## Task completion
@@ -62,6 +62,12 @@ Convex agent skills for common tasks can be installed by running
 This project uses a two-way synced mirror with GitCafe.
 
 If `origin` is git.cafe, push to `origin`, open, track, and merge PRs with `cafe`.
+
+## Vendored repositories
+
+- `.repos/effect` is read-only Effect source at the installed version; never edit or import from it.
+- Before writing Effect code, read `.repos/effect/LLMS.md` and check APIs against `.repos/effect/packages/effect/src` and its tests.
+- Run `pnpm sync:repos` after changing the `effect` dependency.
 
 ## Agent skills
 

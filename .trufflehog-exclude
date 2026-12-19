@@ -1,2 +1,10 @@
 # TruffleHog path exclusions (regex, one per line).
 # Keep this list narrow and add only paths with confirmed false positives.
+# Vendored Effect (effect@4.2.1) test files with synthetic redaction/URI fixtures.
+^\.repos/effect/packages/effect/test/cli/Primitive\.test\.ts$
+^\.repos/effect/packages/effect/test/http/HttpClient\.test\.ts$
+^\.repos/effect/packages/effect/test/http/HttpServerError\.test\.ts$
+^\.repos/effect/packages/effect/test/http/UrlParams\.test\.ts$
+^\.repos/effect/packages/effect/test/httpapi/HttpApiBuilder\.test\.ts$
+^\.repos/effect/packages/effect/test/httpapi/HttpApiClient\.test\.ts$
+^\.repos/effect/packages/sql/pg/test/PgMigrator\.test\.ts$

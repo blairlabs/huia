@@ -104,6 +104,17 @@ describe(".githooks/pre-commit", () => {
     expect(pnpmCalls()).toEqual([]);
   });
 
+  it("ignores vendored files under .repos", () => {
+    const { writeAndStage, runHook, pnpmCalls } = createRepo();
+    writeAndStage(".repos/effect/packages/effect/src/Result.ts", "export const x = 1;\n");
+
+    const result = runHook();
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(pnpmCalls()).toEqual([]);
+  });
+
   it("checks only supported files in a mixed Astro and TypeScript commit", () => {
     const { writeAndStage, runHook, pnpmCalls } = createRepo();
     writeAndStage("site/src/pages/index.astro", "---\n---\n<h1>Huia</h1>\n");

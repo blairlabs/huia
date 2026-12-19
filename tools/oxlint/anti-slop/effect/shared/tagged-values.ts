@@ -9,8 +9,7 @@ export const isStringLiteral = (
 ): node is ESTree.StringLiteral =>
 	node?.type === "Literal" && typeof node.value === "string";
 
-/** Return whether `node` accesses the `_tag` property via dot or string-literal bracket notation. */
-export const isTagMember = (
+const isDirectTagMember = (
 	node: ESTree.Node | null | undefined,
 ): node is ESTree.MemberExpression =>
 	node?.type === "MemberExpression" &&
@@ -21,13 +20,21 @@ export const isTagMember = (
 			isStringLiteral(node.property) &&
 			node.property.value === "_tag"));
 
+/** Return the `_tag` `MemberExpression` that `node` reads via dot or string-literal bracket notation, including through an optional chain, or `undefined`. */
+export const tagMember = (
+	node: ESTree.Node | null | undefined,
+): ESTree.MemberExpression | undefined => {
+	const member = node?.type === "ChainExpression" ? node.expression : node;
+	return isDirectTagMember(member) ? member : undefined;
+};
+
 /** Return the `_tag` `MemberExpression` from an equality comparison against a string literal, or `undefined`. */
 export const tagMemberFromComparison = (
 	node: ESTree.BinaryExpression,
 ): ESTree.MemberExpression | undefined => {
 	if (!equalityOperators.has(node.operator)) return undefined;
-	if (isTagMember(node.left) && isStringLiteral(node.right)) return node.left;
-	if (isTagMember(node.right) && isStringLiteral(node.left)) return node.right;
+	if (isStringLiteral(node.right)) return tagMember(node.left);
+	if (isStringLiteral(node.left)) return tagMember(node.right);
 	return undefined;
 };
 
@@ -60,15 +67,20 @@ export const isInsideBroadEffectHandler = (node: ESTree.Node): boolean => {
 	return false;
 };
 
-/** Return whether a `_tag` member expression is accessed on a `.reason` or `["reason"]` property. */
-export const isReasonTagMember = (node: ESTree.MemberExpression): boolean =>
-	node.object.type === "MemberExpression" &&
-	((!node.object.computed &&
-		node.object.property.type === "Identifier" &&
-		node.object.property.name === "reason") ||
-		(node.object.computed &&
-			isStringLiteral(node.object.property) &&
-			node.object.property.value === "reason"));
+/** Return whether a `_tag` member expression is accessed on a `.reason` or `["reason"]` property, including a grouped optional receiver such as `(error?.reason)?._tag`. */
+export const isReasonTagMember = (node: ESTree.MemberExpression): boolean => {
+	const receiver =
+		node.object.type === "ChainExpression" ? node.object.expression : node.object;
+	return (
+		receiver.type === "MemberExpression" &&
+		((!receiver.computed &&
+			receiver.property.type === "Identifier" &&
+			receiver.property.name === "reason") ||
+			(receiver.computed &&
+				isStringLiteral(receiver.property) &&
+				receiver.property.value === "reason"))
+	);
+};
 
 /** Return the static property name of an `ObjectProperty` identifier or string literal key, or `undefined`. */
 export const propertyName = (
@@ -86,19 +98,43 @@ export const propertyName = (
 	return undefined;
 };
 
-/** Return whether `node` is an `ObjectExpression` passed directly as an argument to `Match.when` or `Match.not`. */
+const matchPatternMethods = new Set(["when", "whenOr", "whenAnd", "not"]);
+
+const isMatchPatternCall = (
+	node: ESTree.Node | null | undefined,
+): node is ESTree.CallExpression =>
+	node?.type === "CallExpression" &&
+	node.callee.type === "MemberExpression" &&
+	node.callee.object.type === "Identifier" &&
+	node.callee.object.name === "Match" &&
+	!node.callee.computed &&
+	node.callee.property.type === "Identifier" &&
+	matchPatternMethods.has(node.callee.property.name);
+
+/** Return whether `node` is an `ObjectExpression` inside a pattern argument of `Match.when`, `Match.whenOr`, `Match.whenAnd`, or `Match.not`, at any depth of nested object or array sub-patterns and through `as` or `satisfies` wrappers. */
 export const isMatchPatternObject = (node: ESTree.ObjectExpression): boolean => {
-	const call = node.parent;
-	if (call?.type !== "CallExpression" || !call.arguments.includes(node)) {
-		return false;
+	let pattern: ESTree.Node = node;
+	let parent = node.parent;
+	while (
+		parent?.type === "Property" ||
+		parent?.type === "ObjectExpression" ||
+		parent?.type === "ArrayExpression" ||
+		parent?.type === "TSAsExpression" ||
+		parent?.type === "TSSatisfiesExpression"
+	) {
+		if (parent.type === "Property" && parent.value !== pattern) return false;
+		if (
+			(parent.type === "TSAsExpression" ||
+				parent.type === "TSSatisfiesExpression") &&
+			parent.expression !== pattern
+		) {
+			return false;
+		}
+		pattern = parent;
+		parent = parent.parent;
 	}
-	const callee = call.callee;
 	return (
-		callee.type === "MemberExpression" &&
-		callee.object.type === "Identifier" &&
-		callee.object.name === "Match" &&
-		!callee.computed &&
-		callee.property.type === "Identifier" &&
-		(callee.property.name === "when" || callee.property.name === "not")
+		isMatchPatternCall(parent) &&
+		parent.arguments.some((argument) => argument === pattern)
 	);
 };

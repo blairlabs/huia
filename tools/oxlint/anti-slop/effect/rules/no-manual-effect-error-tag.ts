@@ -3,7 +3,7 @@ import { defineRule } from "vite-plus/lint/plugins";
 import {
 	isInsideBroadEffectHandler,
 	isReasonTagMember,
-	isTagMember,
+	tagMember,
 	tagMemberFromComparison,
 } from "../shared/tagged-values.ts";
 
@@ -24,28 +24,29 @@ export const noManualEffectErrorTagRule = defineRule({
 	createOnce(context) {
 		return {
 			BinaryExpression(node) {
-				const tagMember = tagMemberFromComparison(node);
+				const comparedTag = tagMemberFromComparison(node);
 				if (
-					tagMember === undefined ||
+					comparedTag === undefined ||
 					!isInsideBroadEffectHandler(node)
 				) {
 					return;
 				}
 				context.report({
 					node,
-					messageId: isReasonTagMember(tagMember) ? "reason" : "tag",
+					messageId: isReasonTagMember(comparedTag) ? "reason" : "tag",
 				});
 			},
 			SwitchStatement(node) {
+				const discriminant = tagMember(node.discriminant);
 				if (
-					!isTagMember(node.discriminant) ||
+					discriminant === undefined ||
 					!isInsideBroadEffectHandler(node)
 				) {
 					return;
 				}
 				context.report({
 					node,
-					messageId: isReasonTagMember(node.discriminant) ? "reason" : "tag",
+					messageId: isReasonTagMember(discriminant) ? "reason" : "tag",
 				});
 			},
 		};

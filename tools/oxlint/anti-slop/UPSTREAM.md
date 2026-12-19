@@ -22,3 +22,15 @@ Vendored copy of [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop).
   rather than relative paths. The plugin is ignored by Vite+ lint, format and
   fallow so it is maintained as vendored third-party code rather than project
   source.
+- Local deviations in the `effect/` plugin, tested in `tools/oxlint/huia.test.ts`
+  (`anti-slop-effect oxlint rules`):
+  - `no-manual-tagged-construction` also exempts `_tag` objects in
+    `Match.whenOr` and `Match.whenAnd` patterns and in nested object or array
+    sub-patterns of any `Match` pattern argument (`shared/tagged-values.ts`
+    `isMatchPatternObject`).
+  - `no-manual-tag-comparison` and `no-manual-effect-error-tag` also see `_tag`
+    reads through an optional chain (`value?._tag`), in comparisons and `switch`
+    discriminants (`shared/tagged-values.ts` `tagMember`), and still pick the
+    `reason` message for a grouped receiver (`(error?.reason)?._tag`).
+  - `no-service-constructor-imports` skips type-only imports
+    (`import type { makeX }` and `import { type makeX }`).

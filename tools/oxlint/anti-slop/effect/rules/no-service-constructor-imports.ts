@@ -20,7 +20,7 @@ export const noServiceConstructorImportsRule = defineRule({
 		type: "problem",
 		docs: {
 			description:
-				"Disallow project-local make<CapabilityName> imports outside test and spec files.",
+				"Disallow project-local make<CapabilityName> value imports outside test and spec files.",
 		},
 		messages: {
 			serviceConstructorImport:
@@ -32,10 +32,21 @@ export const noServiceConstructorImportsRule = defineRule({
 
 		return {
 			ImportDeclaration(node) {
-				if (isTestFile || !isProjectLocalImport(node.source.value)) return;
+				if (
+					isTestFile ||
+					node.importKind === "type" ||
+					!isProjectLocalImport(node.source.value)
+				) {
+					return;
+				}
 
 				for (const specifier of node.specifiers) {
-					if (specifier.type !== "ImportSpecifier") continue;
+					if (
+						specifier.type !== "ImportSpecifier" ||
+						specifier.importKind === "type"
+					) {
+						continue;
+					}
 
 					const importedName = getImportedName(specifier);
 					if (!SERVICE_CONSTRUCTOR_NAME.test(importedName)) continue;

@@ -1,5 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { Data, Result } from "effect";
 import { PROXY_SECRET_HEADER } from "@/shared/auth";
+import { shouldNeverHappen } from "@/shared/defects";
 
 interface Address {
   bytes: number[];
@@ -92,17 +94,53 @@ export function parseIp(value: string): Address | null {
   return { bytes: ipv6, text };
 }
 
-/** Parses a CIDR network range (`address/prefix`), throwing if the address or prefix length is invalid. */
-export function parseRange(value: string): Range {
+/** Expected failure when a CIDR network range is malformed. */
+export class IpRangeError extends Data.TaggedError("IpRangeError")<{
+  readonly operation: "parseRange";
+  readonly reason: "InvalidAddress" | "InvalidPrefix" | "PrefixOutOfRange";
+  readonly range: string;
+  readonly message: string;
+}> {}
+
+/**
+ * Parses a CIDR network range (`address/prefix`).
+ *
+ * @returns The range, or fails with `IpRangeError` when the address is invalid, the prefix is not a
+ * number, or the prefix is longer than the address family allows.
+ */
+export function parseRange(value: string): Result.Result<Range, IpRangeError> {
   const [network = "", prefixText = ""] = value.split("/");
   const address = parseIp(network);
+
+  if (!address) return rangeFailure(value, "InvalidAddress");
+
+  if (!PREFIX_PATTERN.test(prefixText)) return rangeFailure(value, "InvalidPrefix");
+
   const prefix = Number(prefixText);
 
-  if (!address || !PREFIX_PATTERN.test(prefixText) || prefix > address.bytes.length * 8) {
-    throw new Error(`Invalid IP range ${value}`);
-  }
+  if (prefix > address.bytes.length * 8) return rangeFailure(value, "PrefixOutOfRange");
 
-  return { bytes: address.bytes, prefix };
+  return Result.succeed({ bytes: address.bytes, prefix });
+}
+
+function rangeFailure(
+  range: string,
+  reason: IpRangeError["reason"],
+): Result.Result<never, IpRangeError> {
+  return Result.fail(
+    new IpRangeError({
+      operation: "parseRange",
+      reason,
+      range,
+      message: `Invalid IP range ${range}. Use an address and prefix length such as 10.0.0.0/8.`,
+    }),
+  );
+}
+
+function builtinRange(value: string): Range {
+  const parsed = parseRange(value);
+
+  return Result.isSuccess(parsed) ? parsed.success : shouldNeverHappen("Invalid built-in IP range");
 }
 
 /** Reports whether `address` falls inside the CIDR `range` for matching address families. */
@@ -119,8 +157,8 @@ export function inRange(address: Address, range: Range): boolean {
   return true;
 }
 
-const PRIVATE_RANGES = PRIVATE_NETWORKS.map(parseRange);
-const CLOUD_RUN_FRONT_END = parseRange("169.254.0.0/16");
+const PRIVATE_RANGES = PRIVATE_NETWORKS.map(builtinRange);
+const CLOUD_RUN_FRONT_END = builtinRange("169.254.0.0/16");
 const FORWARDING_PEER_RANGES = [...PRIVATE_RANGES, CLOUD_RUN_FRONT_END];
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);

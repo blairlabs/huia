@@ -1,5 +1,7 @@
+import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
 import { clientIp, inRange, parseIp, parseRange } from "@/lib/client-ip";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const CLOUDFLARE_EDGE = "172.70.12.34";
 const CLOUDFLARE_EDGE_V6 = "2a06:98c1:3120::7";
@@ -188,7 +190,7 @@ test("only well-formed IPv4 and IPv6 addresses parse", () => {
 });
 
 test("an address matches a range only inside its prefix and family", () => {
-  const range = parseRange("162.158.0.0/15");
+  const range = Result.getOrThrow(parseRange("162.158.0.0/15"));
 
   function matches(value: string) {
     const address = parseIp(value);
@@ -202,11 +204,34 @@ test("an address matches a range only inside its prefix and family", () => {
   expect(matches("::ffff:162.158.1.1")).toBe(true);
   expect(matches("2606:4700::1")).toBe(false);
   expect(
-    inRange(parseIp("2a06:98c7:ffff::1") ?? { bytes: [], text: "" }, parseRange("2a06:98c0::/29")),
+    inRange(
+      parseIp("2a06:98c7:ffff::1") ?? { bytes: [], text: "" },
+      Result.getOrThrow(parseRange("2a06:98c0::/29")),
+    ),
   ).toBe(true);
   expect(
-    inRange(parseIp("2a06:98c8::1") ?? { bytes: [], text: "" }, parseRange("2a06:98c0::/29")),
+    inRange(
+      parseIp("2a06:98c8::1") ?? { bytes: [], text: "" },
+      Result.getOrThrow(parseRange("2a06:98c0::/29")),
+    ),
   ).toBe(false);
-  expect(() => parseRange("10.0.0.0/33")).toThrow("Invalid IP range");
-  expect(() => parseRange("10.0.0.0")).toThrow("Invalid IP range");
+});
+
+function rangeFailureOf(value: string) {
+  return Result.match(parseRange(value), {
+    onSuccess: () => shouldNeverHappen("Expected a failure result"),
+    onFailure: (failure) => failure,
+  });
+}
+
+test("a malformed CIDR range comes back as a classified failure naming the range", () => {
+  expect(rangeFailureOf("10.0.0.0/33")._tag).toBe("IpRangeError");
+  expect(rangeFailureOf("10.0.0.0/33")).toMatchObject({
+    operation: "parseRange",
+    reason: "PrefixOutOfRange",
+    range: "10.0.0.0/33",
+  });
+  expect(rangeFailureOf("10.0.0.0").reason).toBe("InvalidPrefix");
+  expect(rangeFailureOf("10.0.0.0/abc").reason).toBe("InvalidPrefix");
+  expect(rangeFailureOf("not-an-ip/8").reason).toBe("InvalidAddress");
 });

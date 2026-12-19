@@ -204,11 +204,11 @@ test("the last admin cannot be revoked or demoted even when a helper is active",
 
   await expect(
     asAdmin.mutation(api.memberships.revoke, { membershipId: membership._id }),
-  ).rejects.toThrow("The last admin cannot be revoked");
+  ).rejects.toThrow("The last admin cannot be revoked. Make another person an admin first.");
 
   await expect(
     asAdmin.mutation(api.memberships.grant, { userId: admin._id, role: "helper" }),
-  ).rejects.toThrow("The last admin cannot be demoted");
+  ).rejects.toThrow("The last admin cannot be demoted. Make another person an admin first.");
 
   await expect(
     asAdmin.mutation(api.memberships.revoke, { membershipId: helper.membership._id }),

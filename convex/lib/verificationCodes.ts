@@ -1,5 +1,5 @@
 import { DAY, HOUR, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
-import { ConvexError } from "convex/values";
+import { Data, Result } from "effect";
 import { components } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
@@ -63,24 +63,52 @@ function rejected(reason: VerificationCodeRejection): VerificationCodeRejected {
   return { kind: "code-rejected", message: VERIFICATION_CODE_REJECTION_MESSAGES[reason] };
 }
 
-function secondsUntil(retryAfterMs: number): string {
-  const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+/** Failure returned when a Verification code email rate limit is exhausted for the requester, the email address, or the deployment. */
+export class VerificationCodeRateLimitedError extends Data.TaggedError(
+  "VerificationCodeRateLimitedError",
+)<{
+  readonly operation: "issueVerificationCode";
+  readonly reason:
+    | "RequesterExhausted"
+    | "EmailCooldown"
+    | "EmailDailyExhausted"
+    | "RecipientDailyExhausted"
+    | "DeploymentExhausted";
+  readonly eventId: Id<"events">;
+  readonly retryAfterMs: number;
+  readonly message: string;
+}> {}
 
-  return seconds === 1 ? "1 second" : `${seconds} seconds`;
+type VerificationCodeIssueTarget = { eventId: Id<"events">; email: string; requester: string };
+
+function rateLimited(
+  target: VerificationCodeIssueTarget,
+  reason: VerificationCodeRateLimitedError["reason"],
+  retryAfterMs: number,
+): Result.Result<never, VerificationCodeRateLimitedError> {
+  return Result.fail(
+    new VerificationCodeRateLimitedError({
+      operation: "issueVerificationCode",
+      reason,
+      eventId: target.eventId,
+      retryAfterMs,
+      message: `The Verification code was not issued because the ${reason} rate limit is exhausted. Retry after ${retryAfterMs} ms.`,
+    }),
+  );
 }
 
 async function limitVerificationCodeEmails(
   ctx: MutationCtx,
-  { email, requester }: { email: string; requester: string },
-): Promise<void> {
+  target: VerificationCodeIssueTarget,
+): Promise<Result.Result<void, VerificationCodeRateLimitedError>> {
+  const { email, requester } = target;
+
   const fromRequester = await verificationCodeEmails.limit(ctx, "verificationCodeRequester", {
     key: requester,
   });
 
   if (!fromRequester.ok) {
-    throw new ConvexError(
-      `Too many codes were requested from your network. Wait ${secondsUntil(fromRequester.retryAfter)} and try again.`,
-    );
+    return rateLimited(target, "RequesterExhausted", fromRequester.retryAfter);
   }
 
   const requesterForEmail = `${requester}|${email}`;
@@ -90,40 +118,55 @@ async function limitVerificationCodeEmails(
   });
 
   if (!cooldown.ok) {
-    throw new ConvexError(
-      `Wait ${secondsUntil(cooldown.retryAfter)} before requesting another code`,
-    );
+    return rateLimited(target, "EmailCooldown", cooldown.retryAfter);
   }
 
   const daily = await verificationCodeEmails.limit(ctx, "verificationCodeEmailDaily", {
     key: requesterForEmail,
   });
 
-  const recipient = daily.ok
-    ? await verificationCodeEmails.limit(ctx, "verificationCodeEmailRecipient", { key: email })
-    : daily;
+  if (!daily.ok) {
+    return rateLimited(target, "EmailDailyExhausted", daily.retryAfter);
+  }
+
+  const recipient = await verificationCodeEmails.limit(ctx, "verificationCodeEmailRecipient", {
+    key: email,
+  });
 
   if (!recipient.ok) {
-    throw new ConvexError("Too many codes were sent to this email today. Try again tomorrow.");
+    return rateLimited(target, "RecipientDailyExhausted", recipient.retryAfter);
   }
 
   const deployment = await verificationCodeEmails.limit(ctx, "verificationCodeEmailDeployment");
 
   if (!deployment.ok) {
-    throw new ConvexError("Too many codes are being sent right now. Try again in a few minutes.");
+    return rateLimited(target, "DeploymentExhausted", deployment.retryAfter);
   }
+
+  return Result.void;
 }
 
-/** Enforce rate limits and insert a new single-use Verification code record, returning the ID, plaintext code, and request token. */
+/**
+ * Enforce rate limits and insert a new single-use Verification code record, returning the ID, plaintext code, and request token.
+ *
+ * @returns `VerificationCodeRateLimitedError` when a requester, email, or deployment limit is exhausted. Tokens consumed by earlier limits stay consumed unless the caller aborts the transaction.
+ */
 export async function issueVerificationCode(
   ctx: MutationCtx,
-  target: { eventId: Id<"events">; email: string; requester: string },
-): Promise<{
-  verificationCodeId: Id<"verificationCodes">;
-  code: string;
-  verificationRequest: string;
-}> {
-  await limitVerificationCodeEmails(ctx, target);
+  target: VerificationCodeIssueTarget,
+): Promise<
+  Result.Result<
+    {
+      verificationCodeId: Id<"verificationCodes">;
+      code: string;
+      verificationRequest: string;
+    },
+    VerificationCodeRateLimitedError
+  >
+> {
+  const limited = await limitVerificationCodeEmails(ctx, target);
+
+  if (Result.isFailure(limited)) return Result.fail(limited.failure);
 
   const code = newVerificationCode();
   const verificationRequest = newVerificationRequest();
@@ -137,7 +180,7 @@ export async function issueVerificationCode(
     expiresAt: Date.now() + VERIFICATION_CODE_TTL_MS,
   });
 
-  return { verificationCodeId, code, verificationRequest };
+  return Result.succeed({ verificationCodeId, code, verificationRequest });
 }
 
 /** Verify a submitted Verification code against its stored request hash, expiry, and attempt limit, incrementing `failedAttempts` on mismatch. */

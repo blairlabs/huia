@@ -46,8 +46,22 @@ async function storeAndCommitImage(
   try {
     await commit(storageId);
   } catch (error) {
-    await ctx.storage.delete(storageId).catch(() => {});
+    await deleteUncommittedImage(ctx, storageId);
     throw error;
+  }
+}
+
+async function deleteUncommittedImage(
+  ctx: Pick<ActionCtx, "storage">,
+  storageId: Id<"_storage">,
+): Promise<void> {
+  try {
+    await ctx.storage.delete(storageId);
+  } catch (cleanupError) {
+    console.error("Could not delete an uncommitted MCP image; the stale upload sweep removes it", {
+      storageId,
+      error: cleanupError,
+    });
   }
 }
 

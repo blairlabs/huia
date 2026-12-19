@@ -46,6 +46,7 @@ import {
   completeAuditBatch,
   type MemberAudit,
 } from "@/convex/lib/auditLog";
+import { shouldNeverHappen } from "@/shared/defects";
 import type { Permission } from "@/shared/permissions";
 import type {
   ResolvedTicket,
@@ -190,6 +191,8 @@ export const memberMutation = customMutation(mutation, auditedMemberMutationCont
 /** Zod-validated Convex mutation builder requiring an active Membership with `extra.permission` and recording an audit entry unless `audit` is `false`. */
 export const zMemberMutation = zCustomMutation(mutation, auditedMemberMutationContext);
 
+const bulkAuditActiveSchema = z.boolean().optional();
+
 /** Audited member mutation builder accepting an optional `auditBatchId` to group bulk edits and complete the batch on success. */
 export const bulkMemberMutation = customMutation(mutation, {
   args: { auditBatchId: v.optional(v.id("auditLogOperations")) },
@@ -206,7 +209,15 @@ export const bulkMemberMutation = customMutation(mutation, {
       ctx: { ...member, db },
       args: {},
       onSuccess: async ({ args }) => {
-        await commit(z.boolean().optional().parse(args.active));
+        const active = bulkAuditActiveSchema.safeParse(args.active);
+
+        if (!active.success) {
+          return shouldNeverHappen(
+            "bulkMemberMutation audit expects `active` to be a boolean or absent",
+          );
+        }
+
+        await commit(active.data);
         await completeAuditBatch(ctx, auditBatchId, auditActor(member));
       },
     };

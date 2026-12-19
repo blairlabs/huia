@@ -90,6 +90,7 @@
     "zxing-wasm": "3.1.9"
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "0.3.0",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@convex-dev/eslint-plugin": "6.0.1",

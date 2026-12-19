@@ -7,6 +7,7 @@ import { nitro } from "nitro/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
+import cloudflare from "@cloudflare/oxlint-config/vite-plus";
 
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 const sentryOrg = process.env.SENTRY_ORG;
@@ -45,6 +46,7 @@ const config = defineConfig({
     ],
   },
   lint: {
+    extends: [cloudflare],
     plugins: ["react", "typescript", "import", "jsx-a11y", "promise", "vitest", "unicorn", "oxc"],
     categories: {
       correctness: "error",
@@ -52,14 +54,11 @@ const config = defineConfig({
       perf: "error",
       pedantic: "error",
     },
-    env: {
-      browser: true,
-      es2024: true,
-      node: true,
-    },
+    env: cloudflare.env,
     ignorePatterns: [
+      ...cloudflare.ignorePatterns,
       "src/routeTree.gen.ts",
-      "convex/_generated",
+      "**/_generated/**",
       "dist",
       ".vercel",
       ".output",
@@ -70,15 +69,9 @@ const config = defineConfig({
     ],
     rules: {
       "oxc/no-accumulating-spread": "error",
-      "anti-slop/no-array-filter-map": "error",
-      "anti-slop/no-reduce-accumulator-copy": "error",
-      "anti-slop/no-chained-type-assertions": "error",
-      "anti-slop/no-conditional-empty-object-spread": "error",
-      "anti-slop/no-known-value-widening": "error",
+      "quality/no-known-value-widening": "error",
       "anti-slop/no-module-mocking": "error",
-      "anti-slop/no-object-parameters": "error",
-      "anti-slop/no-reflect-apply": "error",
-      "anti-slop/no-reflect-get": "error",
+      "quality/no-object-parameters": "error",
       "anti-slop/no-runtime-typeof": [
         "error",
         {
@@ -87,10 +80,6 @@ const config = defineConfig({
       ],
       "anti-slop/no-shape-in-symbol-names": "error",
       "anti-slop/no-unknown-parameters": "error",
-      "anti-slop/no-unknown-returns": "error",
-      "anti-slop/no-unknown-type-aliases": "error",
-      "anti-slop/no-unsafe-dictionary-type": "error",
-      "anti-slop/no-widen-then-assert": "error",
       "anti-slop/require-readable-spacing": "error",
       "anti-slop/require-safety-comment-for-type-assertion": "error",
       "anti-slop-effect/no-manual-effect-error-tag": "error",
@@ -177,7 +166,7 @@ const config = defineConfig({
       "regexp/no-useless-escape": "error",
       "regexp/no-useless-flag": "error",
       "regexp/no-useless-lazy": "error",
-      "regexp/no-useless-non-capturing-group": "error",
+      "regexp/no-useless-non-capturing-group": "off",
       "regexp/no-useless-quantifier": "error",
       "regexp/no-useless-range": "error",
       "regexp/no-useless-set-operand": "error",
@@ -204,18 +193,6 @@ const config = defineConfig({
       "typescript/no-explicit-any": "error",
       "typescript/ban-ts-comment": "error",
       "import/no-cycle": "error",
-      "typescript/only-throw-error": [
-        "error",
-        {
-          allow: [
-            {
-              from: "package",
-              package: "@tanstack/router-core",
-              name: "NotFoundError",
-            },
-          ],
-        },
-      ],
       "typescript/no-deprecated": "error",
       "import/no-duplicates": "error",
       eqeqeq: [
@@ -328,6 +305,18 @@ const config = defineConfig({
       "vitest/prefer-to-contain": "error",
       "vitest/prefer-to-have-length": "error",
       "vite-plus/prefer-vite-plus-imports": "error",
+      "eslint/curly": "off",
+      "typescript/array-type": "off",
+      "import/consistent-type-specifier-style": "off",
+      "unicorn/numeric-separators-style": "off",
+      "eslint/no-console": "off",
+      "unicorn/catch-error-name": "off",
+      "@nkzw/no-instanceof": "off",
+      "import/no-namespace": "off",
+      "unicorn/prefer-string-raw": "off",
+      "unicorn/prefer-number-properties": "off",
+      "unicorn/no-abusive-eslint-disable": "off",
+      "unicorn/text-encoding-identifier-case": "off",
     },
     options: {
       typeAware: true,
@@ -353,6 +342,27 @@ const config = defineConfig({
       },
     ],
     overrides: [
+      {
+        files: ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
+        rules: {
+          "typescript/only-throw-error": [
+            "error",
+            {
+              allow: [
+                {
+                  from: "package",
+                  package: "@tanstack/router-core",
+                  name: "NotFoundError",
+                },
+              ],
+            },
+          ],
+          "typescript/no-explicit-any": "error",
+          "typescript/no-non-null-assertion": "error",
+          "typescript/no-unsafe-argument": "error",
+          "typescript/unbound-method": "error",
+        },
+      },
       {
         files: ["convex/**/*.ts"],
         rules: {
@@ -608,7 +618,7 @@ const config = defineConfig({
       {
         files: ["tools/oxlint/huia.test.ts"],
         rules: {
-          "anti-slop/no-known-value-widening": "off",
+          "quality/no-known-value-widening": "off",
           "anti-slop/no-runtime-typeof": "off",
           "anti-slop/no-unknown-parameters": "off",
         },

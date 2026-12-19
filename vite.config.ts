@@ -351,7 +351,6 @@ const config = defineConfig({
     overrides: [
       {
         files: [
-          "src/features/registration/registration-success-page.tsx",
           "scripts/screenshots.ts",
           "scripts/bench-server.ts",
           "scripts/devReal.ts",

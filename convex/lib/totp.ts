@@ -1,4 +1,4 @@
-import { ConvexError } from "convex/values";
+import { Data, Result } from "effect";
 import { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
 
 export { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
@@ -59,21 +59,44 @@ export async function verifyTotp(secret: string, otp: string, now: number): Prom
   return false;
 }
 
-/** Parse an `events-ticket:v1:<ticketId>:<otp>` Rolling QR code payload, rejecting malformed strings with a `ConvexError`. */
-export function parseRollingTicketPayload(payload: string) {
+/** Ticket ID and 8-digit TOTP code read from a Rolling QR code payload. */
+export type RollingTicketPayload = { ticketId: string; otp: string };
+
+/** Failure returned when a scanned string is not an `events-ticket:v1:<ticketId>:<otp>` Rolling QR code payload. */
+export class RollingTicketPayloadError extends Data.TaggedError("RollingTicketPayloadError")<{
+  readonly operation: "parseRollingTicketPayload";
+  readonly reason: "MalformedPayload";
+  readonly message: string;
+}> {}
+
+/**
+ * Parse an `events-ticket:v1:<ticketId>:<otp>` Rolling QR code payload.
+ *
+ * @returns The Ticket ID and code, or `RollingTicketPayloadError` when the payload has another prefix or version, no Ticket ID, a code that is not 8 digits, or extra parts.
+ */
+export function parseRollingTicketPayload(
+  payload: string,
+): Result.Result<RollingTicketPayload, RollingTicketPayloadError> {
   const [prefix, version, ticketId, otp, extra] = payload.trim().split(":");
 
   if (
     prefix !== "events-ticket" ||
     version !== "v1" ||
     !ticketId ||
-    !/^\d{8}$/.test(otp ?? "") ||
+    otp === undefined ||
+    !/^\d{8}$/.test(otp) ||
     extra !== undefined
   ) {
-    throw new ConvexError("Invalid ticket QR code");
+    return Result.fail(
+      new RollingTicketPayloadError({
+        operation: "parseRollingTicketPayload",
+        reason: "MalformedPayload",
+        message: "The scanned code is not a Rolling QR code. Scan the QR code on the Ticket page.",
+      }),
+    );
   }
 
-  return { ticketId, otp };
+  return Result.succeed({ ticketId, otp });
 }
 
 /** Format a Ticket ID and 8-digit TOTP code into an `events-ticket:v1:` Rolling QR code payload string. */

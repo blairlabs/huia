@@ -1,5 +1,6 @@
 import { hashPassword } from "better-auth/crypto";
 import { ConvexError, v } from "convex/values";
+import { Match, Result } from "effect";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import { env, internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
@@ -44,7 +45,18 @@ export const saveAdmin = internalMutation({
   args: { email: v.string(), name: v.string(), passwordHash: v.string() },
   returns: v.null(),
   handler: async (ctx, { email, name, passwordHash }) => {
-    const authUserId = await upsertAuthUser(ctx, email, name);
+    const authUser = await upsertAuthUser(ctx, email, name);
+
+    if (Result.isFailure(authUser)) {
+      throw Match.valueTags(authUser.failure, {
+        UnverifiedSsoEmailError: () =>
+          new ConvexError(
+            `Someone signed in as ${email} through single sign-on without a verified email. Use another email, or verify it in your identity provider and sign in again first.`,
+          ),
+      });
+    }
+
+    const authUserId = authUser.success;
     await setCredentialPassword(ctx, authUserId, passwordHash);
 
     const userId = await applyIdentity(ctx, {

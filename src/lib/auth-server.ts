@@ -1,5 +1,5 @@
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
-import { Data, Effect, Match, Result } from "effect";
+import { Data, Effect, Match, Option, Redacted, Result } from "effect";
 import { z } from "zod";
 import {
   asNavigationRedirect,
@@ -10,8 +10,14 @@ import {
   type RequestBodyError,
 } from "@/lib/app-origin";
 import { env } from "@/lib/env";
+import {
+  authProxySecret,
+  MISSING_PROXY_SECRET,
+  readServerEnv,
+  servesPublicOrigin,
+} from "@/lib/server-env";
 import { runServerRoute } from "@/lib/server-runtime";
-import { casesHandled, shouldNeverHappen } from "@/shared/defects";
+import { casesHandled } from "@/shared/defects";
 import {
   VERIFICATION_CODE_REQUEST_MAX_BYTES,
   VERIFICATION_CODE_REQUEST_PATH,
@@ -39,15 +45,6 @@ const convexSiteUrlSchema = z.url({
   protocol: /^https?$/u,
   hostname: /^(?!.*\.convex\.cloud$)/u,
 });
-
-function readServerEnv(name: string): string | undefined {
-  const fromVite = z
-    .string()
-    .optional()
-    .safeParse(import.meta.env[name]);
-
-  return process.env[name] || fromVite.data;
-}
 
 /**
  * Reads `VITE_CONVEX_SITE_URL` from server or Vite environment variables.
@@ -87,37 +84,12 @@ export function requireConvexSiteUrl(): Result.Result<string, ServerConfigError>
 type ConvexAuthProxy = ReturnType<typeof convexBetterAuthReactStart>;
 
 let auth: ConvexAuthProxy | undefined;
-let checkedMissingProxySecret = false;
-
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-const MISSING_PROXY_SECRET =
-  "HUIA_AUTH_PROXY_SECRET is not set, so every visitor shares one sign-in rate limit and Convex refuses every verification code request. Set it to AUTH_PROXY_SECRET from Convex.";
-
-const INVALID_PROXY_SECRET =
-  "HUIA_AUTH_PROXY_SECRET has characters an HTTP header name cannot carry, so auth requests cannot be forwarded to Convex. Set it and AUTH_PROXY_SECRET on Convex to the same letters-and-digits value, such as the output of openssl rand -hex 32.";
-
-const HEADER_NAME_TOKEN = /^[\w!#$%&'*+.^`|~-]+$/u;
 
 const VERIFICATION_CODES_UNAVAILABLE =
   "Verification codes aren't available right now. Try again later.";
 
-function servesPublicOrigin(): boolean {
-  return !LOOPBACK_HOSTS.has(new URL(env.VITE_APP_URL).hostname);
-}
-
-function proxySecret(): string | undefined {
-  const secret = readServerEnv("HUIA_AUTH_PROXY_SECRET");
-
-  if (secret && !HEADER_NAME_TOKEN.test(secret)) shouldNeverHappen(INVALID_PROXY_SECRET);
-
-  if (secret || checkedMissingProxySecret) return secret;
-
-  checkedMissingProxySecret = true;
-
-  if (servesPublicOrigin()) console.warn(MISSING_PROXY_SECRET);
-
-  return secret;
+function rawProxySecret(): string | undefined {
+  return Option.getOrUndefined(Option.map(authProxySecret, Redacted.value));
 }
 
 function authProxy(): Result.Result<ConvexAuthProxy, ServerConfigError> {
@@ -155,7 +127,7 @@ function sendUpstream(
  * `peerAddress` and converts navigation redirects.
  *
  * @returns The upstream response, or `503` when `VITE_CONVEX_SITE_URL` is invalid or Convex cannot be reached.
- * @throws Rejects when `HUIA_AUTH_PROXY_SECRET` cannot be part of a header name, or on another defect; TanStack Start answers with 500.
+ * @throws Rejects on a defect; TanStack Start answers with 500.
  */
 export async function proxyAuthRequest(
   request: Request,
@@ -164,7 +136,7 @@ export async function proxyAuthRequest(
   return await runServerRoute(
     Effect.gen(function* () {
       const proxy = yield* Effect.fromResult(authProxy());
-      const upstreamRequest = atAppOrigin(request, env.VITE_APP_URL, proxySecret(), peerAddress);
+      const upstreamRequest = atAppOrigin(request, env.VITE_APP_URL, rawProxySecret(), peerAddress);
 
       const response = yield* sendUpstream(
         "proxyAuthRequest",
@@ -208,7 +180,7 @@ function refuseVerificationCodeBody(error: RequestBodyError): Response {
  * request to Convex with the client IP from `peerAddress`.
  *
  * @returns The upstream response; `403` for another site, `413` for an oversized body, `400` for an unreadable body, or `503` when the proxy secret or `VITE_CONVEX_SITE_URL` is missing or Convex cannot be reached.
- * @throws Rejects when `HUIA_AUTH_PROXY_SECRET` cannot be part of a header name, or on another defect; TanStack Start answers with 500.
+ * @throws Rejects on a defect; TanStack Start answers with 500.
  */
 export async function proxyVerificationCodeRequest(
   request: Request,
@@ -218,7 +190,7 @@ export async function proxyVerificationCodeRequest(
     return Response.json({ message: "Request from another site refused" }, { status: 403 });
   }
 
-  const secret = proxySecret();
+  const secret = rawProxySecret();
 
   if (!secret && servesPublicOrigin()) {
     console.error(MISSING_PROXY_SECRET);

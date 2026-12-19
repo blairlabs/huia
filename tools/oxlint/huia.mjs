@@ -1147,6 +1147,8 @@ const BUILT_IN_ERRORS = new Set([
   "DOMException",
 ]);
 
+const GLOBAL_OBJECTS = new Set(["globalThis", "window"]);
+
 const TEST_FILE = /\.test\.[jt]sx?$/u;
 
 function convexErrorBindings(program) {
@@ -1201,22 +1203,21 @@ const taggedErrorClass = {
           : null;
       }
 
-      if (
-        superClass.type !== "MemberExpression" ||
-        superClass.computed ||
-        superClass.object.type !== "Identifier"
-      ) {
+      if (superClass.type !== "MemberExpression" || superClass.object.type !== "Identifier") {
         return null;
       }
 
-      const { object, property } = superClass;
+      const { object } = superClass;
+      const property = memberPropertyName(superClass);
 
-      if (convexError.namespaces.has(object.name) && property.name === "ConvexError") {
-        return "ConvexError";
+      if (property === "ConvexError" && convexError.namespaces.has(object.name)) {
+        return resolvedDefinition(context, object)?.type === "ImportBinding" ? "ConvexError" : null;
       }
 
-      return object.name === "globalThis" && BUILT_IN_ERRORS.has(property.name)
-        ? property.name
+      return GLOBAL_OBJECTS.has(object.name) &&
+        BUILT_IN_ERRORS.has(property) &&
+        !isLocallyBound(context, object)
+        ? property
         : null;
     };
 
@@ -1270,6 +1271,17 @@ function isGlobalObject(context, node, name) {
   );
 }
 
+function constInitializer(context, node) {
+  if (node?.type !== "Identifier") return null;
+  const definition = resolvedDefinition(context, node);
+
+  return definition?.type === "Variable" &&
+    definition.parent?.kind === "const" &&
+    definition.node.id.type === "Identifier"
+    ? definition.node.init
+    : null;
+}
+
 function importOf(context, identifier) {
   const definition = resolvedDefinition(context, identifier);
 
@@ -1311,17 +1323,18 @@ const noConvexErrorInClientOrShared = {
       }
 
       return (
-        callee.type === "MemberExpression" &&
-        !callee.computed &&
+        memberPropertyName(callee) === "ConvexError" &&
         callee.object.type === "Identifier" &&
         convexError.namespaces.has(callee.object.name) &&
-        callee.property.name === "ConvexError"
+        resolvedDefinition(context, callee.object)?.type === "ImportBinding"
       );
     };
 
     return {
       NewExpression(node) {
-        if (!isConvexError(node.callee)) return;
+        const alias = constInitializer(context, node.callee);
+
+        if (!isConvexError(node.callee) && (alias === null || !isConvexError(alias))) return;
         context.report({
           node,
           message:
@@ -1390,6 +1403,14 @@ const SDK_ADAPTERS = [
   { sdk: "altcha-lib", owners: ["convex/lib/altcha.ts"] },
 ];
 
+function staticModuleSource(node) {
+  if (node?.type === "Literal" && typeof node.value === "string") return node.value;
+
+  return node?.type === "TemplateLiteral" && node.expressions.length === 0
+    ? node.quasis[0].value.cooked
+    : null;
+}
+
 function isOwnedBy(path, owner) {
   const rooted = `/${path}`;
 
@@ -1448,8 +1469,25 @@ const singleSdkAdapter = {
         if (typeof node.source.value === "string") check(node, node.source.value);
       },
       ImportExpression(node) {
-        if (node.source.type !== "Literal" || typeof node.source.value !== "string") return;
-        check(node, node.source.value);
+        const source = staticModuleSource(node.source);
+
+        if (source !== null) check(node, source);
+      },
+      TSImportEqualsDeclaration(node) {
+        if (
+          node.importKind === "type" ||
+          node.moduleReference.type !== "TSExternalModuleReference"
+        ) {
+          return;
+        }
+
+        check(node, node.moduleReference.expression.value);
+      },
+      CallExpression(node) {
+        if (!isGlobalObject(context, node.callee, "require")) return;
+        const source = staticModuleSource(node.arguments[0]);
+
+        if (source !== null) check(node, source);
       },
     };
   },
@@ -1556,16 +1594,21 @@ const noUntypedErrorThrow = {
       return {};
     }
 
+    const isErrorConstruction = (node) =>
+      (node?.type === "NewExpression" || node?.type === "CallExpression") &&
+      isGlobalObject(context, node.callee, "Error");
+
     return {
       ThrowStatement(node) {
         const { argument } = node;
 
-        if (argument.type !== "NewExpression" && argument.type !== "CallExpression") return;
-        const { callee } = argument;
+        if (
+          !isErrorConstruction(argument) &&
+          !isErrorConstruction(constInitializer(context, argument))
+        ) {
+          return;
+        }
 
-        if (callee.type !== "Identifier" || callee.name !== "Error") return;
-
-        if (isLocallyBound(context, callee)) return;
         context.report({
           node,
           message:

@@ -2,8 +2,11 @@
 import { spawn } from "node:child_process";
 import { stripVTControlCharacters } from "node:util";
 import { Result } from "effect";
+import type { z } from "zod";
+import { parseJson } from "../../shared/json.ts";
 import {
   CommandFailedError,
+  CommandOutputError,
   CommandSpawnError,
   systemErrorCode,
   systemFailureReason,
@@ -108,6 +111,47 @@ export async function runChecked(
       exitCode: result.success.code,
       stderr: result.success.stderr,
       message: `${command} ${subcommand} failed (exit ${result.success.code}). Read the output above, fix the cause, then run the command again.`,
+    }),
+  );
+}
+
+/**
+ * Parses the JSON that `command` printed to stdout and checks it against `schema`.
+ *
+ * @returns The parsed value, or `CommandOutputError` when `stdout` is not JSON or does not match `schema`; `wayForward` ends the shape message.
+ */
+export function parseCommandOutput<T>(
+  operation: CommandOutputError["operation"],
+  command: string,
+  stdout: string,
+  schema: z.ZodType<T>,
+  wayForward: string,
+): Result.Result<T, CommandOutputError> {
+  const json = parseJson(stdout);
+
+  if (Result.isFailure(json)) {
+    return Result.fail(
+      new CommandOutputError({
+        operation,
+        reason: "InvalidJson",
+        command,
+        message: `${command} printed output that is not JSON. Run the command again.`,
+        cause: json.failure,
+      }),
+    );
+  }
+
+  const parsed = schema.safeParse(json.success);
+
+  if (parsed.success) return Result.succeed(parsed.data);
+
+  return Result.fail(
+    new CommandOutputError({
+      operation,
+      reason: "UnexpectedShape",
+      command,
+      message: `${command} printed JSON in a shape Huia does not expect. ${wayForward}`,
+      cause: parsed.error,
     }),
   );
 }

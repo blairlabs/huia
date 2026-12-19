@@ -1,9 +1,10 @@
 /// <reference types="node" />
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../../../shared/auth.ts";
-import { Result } from "effect";
+import { Match, Result } from "effect";
 import { runAdminAction } from "../convex.ts";
 import type { DeployCliError, PromptInputEndedError } from "../errors.ts";
 import { askRequired, askSecret } from "../prompt.ts";
+import { retryWhileUnreachable } from "../retry.ts";
 import { requireSetting } from "../settings.ts";
 
 async function askPassword(): Promise<Result.Result<string, PromptInputEndedError>> {
@@ -32,7 +33,7 @@ async function askPassword(): Promise<Result.Result<string, PromptInputEndedErro
 }
 
 /**
- * Prompts for details and creates the deployment's first Admin via `setup:createAdmin`, retrying on error.
+ * Prompts for details and creates the deployment's first Admin via `setup:createAdmin`, asking again when Convex rejects the details and offering a retry when Convex cannot be reached.
  *
  * @returns Nothing on success, or a `DeployCliError` when input ends, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
@@ -61,17 +62,27 @@ export async function adminStep(): Promise<Result.Result<void, DeployCliError>> 
 
     if (Result.isFailure(password)) return Result.fail(password.failure);
 
-    try {
-      await runAdminAction(cloudUrl, deployKey, "setup:createAdmin", {
+    const created = await retryWhileUnreachable(() =>
+      runAdminAction(cloudUrl, deployKey, "setup:createAdmin", {
         name: name.success,
         email: email.success,
         password: password.success,
-      });
+      }),
+    );
+
+    if (Result.isSuccess(created)) {
       console.log(`${email.success} is an Admin.`);
 
       return Result.void;
-    } catch (cause) {
-      console.log(cause instanceof Error ? cause.message : String(cause));
     }
+
+    const reprompt = Match.value(created.failure).pipe(
+      Match.tag("ConvexActionError", (error) => error.reason === "Rejected"),
+      Match.orElse(() => false),
+    );
+
+    if (!reprompt) return Result.fail(created.failure);
+
+    console.log(created.failure.message);
   }
 }

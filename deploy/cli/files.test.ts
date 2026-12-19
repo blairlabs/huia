@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
-import { readTextFile, writeTextFile } from "./files.ts";
+import { copyTextFile, readTextFile, removeDirectory, writeTextFile } from "./files.ts";
 
 const directory = () => mkdtempSync(path.join(tmpdir(), "huia-files-"));
 
@@ -43,4 +43,29 @@ test("writing into a missing directory reports that it does not exist", () => {
 
 test("an invalid path is a defect and still throws", () => {
   expect(() => readTextFile("bad\0path")).toThrow("null bytes");
+});
+
+test("copying a file that does not exist names the source", () => {
+  const from = path.join(directory(), "missing");
+  const result = copyTextFile(from, path.join(directory(), "copy"));
+
+  expect(Result.isFailure(result) && result.failure).toMatchObject({
+    operation: "copyFile",
+    reason: "NotFound",
+    file: from,
+  });
+});
+
+test("a copied file reads back unchanged", () => {
+  const source = path.join(directory(), "source");
+  const target = path.join(directory(), "target");
+  Result.getOrThrow(writeTextFile(source, "template\n", 0o600));
+
+  Result.getOrThrow(copyTextFile(source, target));
+
+  expect(Result.getOrThrow(readTextFile(target))).toBe("template\n");
+});
+
+test("removing a directory that does not exist is not a failure", () => {
+  expect(Result.isSuccess(removeDirectory(path.join(directory(), "missing")))).toBe(true);
 });

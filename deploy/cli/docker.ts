@@ -1,8 +1,9 @@
 /// <reference types="node" />
-import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { Result } from "effect";
-import type { CommandError, CommandSpawnError } from "./errors.ts";
+import type { CommandError, FileAccessError } from "./errors.ts";
+import { copyTextFile, createDirectory, removeDirectory } from "./files.ts";
 import { HUIA_ROOT, IMAGE, SERVICES, TEMPLATE_DIR, serviceDir, type Service } from "./paths.ts";
 import { imageOf, type Release } from "./release.ts";
 import { run, runChecked, type RunResult } from "./run.ts";
@@ -13,14 +14,24 @@ const TEMPLATE_FILES: Record<Service, readonly string[]> = {
   cloudflared: ["compose.yaml"],
 };
 
-/** Creates `serviceDir(service)` (mode `0o700`) and copies its templates from `TEMPLATE_DIR`. */
-export function writeServiceFiles(service: Service): void {
+/**
+ * Creates `serviceDir(service)` (mode `0o700`) and copies its templates from `TEMPLATE_DIR`.
+ *
+ * @returns Nothing on success, or `FileAccessError` when the directory cannot be created or a template cannot be copied.
+ */
+export function writeServiceFiles(service: Service): Result.Result<void, FileAccessError> {
   const dir = serviceDir(service);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const created = createDirectory(dir, 0o700);
+
+  if (Result.isFailure(created)) return created;
 
   for (const file of TEMPLATE_FILES[service]) {
-    copyFileSync(path.join(TEMPLATE_DIR, service, file), path.join(dir, file));
+    const copied = copyTextFile(path.join(TEMPLATE_DIR, service, file), path.join(dir, file));
+
+    if (Result.isFailure(copied)) return copied;
   }
+
+  return Result.void;
 }
 
 /** Lists `SERVICES` whose `compose.yaml` exists under `HUIA_ROOT`, in canonical order. */
@@ -31,9 +42,11 @@ export function installedServices(): Service[] {
 /**
  * Tears down a service's containers and removes its directory, no-oping if not installed.
  *
- * @returns Nothing on success, or `CommandError` when `docker compose down` cannot run or fails.
+ * @returns Nothing on success, `CommandError` when `docker compose down` cannot run or fails, or `FileAccessError` when the directory cannot be removed.
  */
-export async function removeService(service: Service): Promise<Result.Result<void, CommandError>> {
+export async function removeService(
+  service: Service,
+): Promise<Result.Result<void, CommandError | FileAccessError>> {
   const dir = serviceDir(service);
 
   if (!existsSync(path.join(dir, "compose.yaml"))) return Result.void;
@@ -42,9 +55,7 @@ export async function removeService(service: Service): Promise<Result.Result<voi
 
   if (Result.isFailure(down)) return Result.fail(down.failure);
 
-  rmSync(dir, { recursive: true, force: true });
-
-  return Result.void;
+  return removeDirectory(dir);
 }
 
 async function ensureProxyNetwork(): Promise<Result.Result<RunResult, CommandError>> {
@@ -104,13 +115,13 @@ async function reloadCaddy(): Promise<Result.Result<RunResult, CommandError>> {
 /**
  * Runs `docker compose logs` for `service` with any additional `extra` flags.
  *
- * @returns The log run, or `CommandSpawnError` when `docker` cannot start. A non-zero exit from `docker compose logs` is not reported yet.
+ * @returns The log run, or `CommandError` when `docker` cannot start or `docker compose logs` exits non-zero.
  */
 export async function composeLogs(
   service: Service,
   extra: readonly string[],
-): Promise<Result.Result<RunResult, CommandSpawnError>> {
-  return await run("docker", [...composeArgs(service), "logs", ...extra]);
+): Promise<Result.Result<RunResult, CommandError>> {
+  return await runChecked("docker", [...composeArgs(service), "logs", ...extra]);
 }
 
 /**

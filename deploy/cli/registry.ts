@@ -1,7 +1,11 @@
 /// <reference types="node" />
-import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { Result } from "effect";
 import { z } from "zod";
+import { parseJson } from "../../shared/json.ts";
+import { RegistryError, type FileAccessError, type HttpRequestError } from "./errors.ts";
+import { readTextFile } from "./files.ts";
+import { fetchJson, isHeaderSafeCredential } from "./http.ts";
 
 const REGISTRY = "ghcr.io";
 const REPOSITORY = "blairlabs/huia";
@@ -12,15 +16,32 @@ const dockerConfigSchema = z.object({
   auths: z.record(z.string(), z.object({ auth: z.string().optional() })).default({}),
 });
 
-function registryAuth(): string | null {
+type RegistryFailure = RegistryError | FileAccessError | HttpRequestError;
+
+function registryAuth(): Result.Result<string | null, RegistryError | FileAccessError> {
   const home = process.env.HOME ?? "/root";
   const file = path.join(process.env.DOCKER_CONFIG ?? path.join(home, ".docker"), "config.json");
+  const text = readTextFile(file);
 
-  if (!existsSync(file)) return null;
+  if (Result.isFailure(text)) return Result.fail(text.failure);
 
-  const config = dockerConfigSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
+  if (text.success === undefined) return Result.succeed(null);
 
-  return config.success ? (config.data.auths[REGISTRY]?.auth ?? null) : null;
+  const json = parseJson(text.success);
+
+  if (Result.isFailure(json)) {
+    return Result.fail(
+      new RegistryError({
+        operation: "readLogin",
+        reason: "ConfigInvalid",
+        message: `${file} is not valid JSON, so the saved ${REGISTRY} login cannot be read. ${LOGIN_HINT}`,
+      }),
+    );
+  }
+
+  const config = dockerConfigSchema.safeParse(json.success);
+
+  return Result.succeed(config.success ? (config.data.auths[REGISTRY]?.auth ?? null) : null);
 }
 
 function releaseParts(tag: string): number[] | null {
@@ -53,43 +74,137 @@ export function newerRelease(tags: readonly string[], current: string): string |
   return newest && compareReleases(newest, current) > 0 ? newest : null;
 }
 
-async function registryToken(): Promise<string> {
+const tokenSchema = z.object({ token: z.string() });
+
+function registryFailure(
+  operation: RegistryError["operation"],
+  reason: RegistryError["reason"],
+  message: string,
+): RegistryError {
+  return new RegistryError({ operation, reason, message });
+}
+
+async function registryToken(): Promise<Result.Result<string, RegistryFailure>> {
   const auth = registryAuth();
 
-  if (!auth) throw new Error(`No saved login for ${REGISTRY}. ${LOGIN_HINT}`);
+  if (Result.isFailure(auth)) return Result.fail(auth.failure);
 
-  const response = await fetch(
+  if (!auth.success) {
+    return Result.fail(
+      registryFailure("readLogin", "NoSavedLogin", `No saved login for ${REGISTRY}. ${LOGIN_HINT}`),
+    );
+  }
+
+  if (!isHeaderSafeCredential(auth.success)) {
+    return Result.fail(
+      registryFailure(
+        "readLogin",
+        "ConfigInvalid",
+        `The saved ${REGISTRY} login has characters that cannot be sent. ${LOGIN_HINT}`,
+      ),
+    );
+  }
+
+  const response = await fetchJson(
     `https://${REGISTRY}/token?service=${REGISTRY}&scope=repository:${REPOSITORY}:pull`,
-    { headers: { Authorization: `Basic ${auth}` } },
+    { headers: { Authorization: `Basic ${auth.success}` } },
   );
 
-  if (!response.ok) throw new Error(`${REGISTRY} refused the saved login. ${LOGIN_HINT}`);
+  if (Result.isFailure(response)) return Result.fail(response.failure);
 
-  return z.object({ token: z.string() }).parse(await response.json()).token;
+  if (!response.success.ok) {
+    return Result.fail(
+      registryFailure(
+        "requestToken",
+        "LoginRefused",
+        `${REGISTRY} refused the saved login. ${LOGIN_HINT}`,
+      ),
+    );
+  }
+
+  const token = tokenSchema.safeParse(response.success.body);
+
+  return token.success
+    ? Result.succeed(token.data.token)
+    : Result.fail(
+        registryFailure(
+          "requestToken",
+          "UnexpectedResponse",
+          `${REGISTRY} answered the login request with something Huia does not understand. Try again later.`,
+        ),
+      );
 }
 
 const tagPageSchema = z.object({ tags: z.array(z.string()).nullable() });
 
-function nextPage(link: string | null): string | null {
+function nextPage(link: string | null): Result.Result<string | null, RegistryError> {
   const next = link ? /<([^<>]+)>;\s*rel="next"/.exec(link)?.[1] : undefined;
 
-  return next ? new URL(next, `https://${REGISTRY}`).toString() : null;
+  if (!next) return Result.succeed(null);
+
+  if (URL.canParse(next, `https://${REGISTRY}`)) {
+    return Result.succeed(new URL(next, `https://${REGISTRY}`).toString());
+  }
+
+  return Result.fail(
+    registryFailure(
+      "listTags",
+      "UnexpectedResponse",
+      `${REGISTRY} sent a next-page link Huia cannot follow. Try again later.`,
+    ),
+  );
 }
 
-/** Fetches all image tags for `blairlabs/huia` from GHCR using local Docker credentials. */
-export async function listTags(): Promise<string[]> {
+/**
+ * Fetches all image tags for `blairlabs/huia` from GHCR using local Docker credentials.
+ *
+ * @returns The tags, `RegistryError` when no usable login is saved or GHCR refuses or garbles a request, `FileAccessError` when the Docker config cannot be read, or `HttpRequestError` when GHCR cannot be reached.
+ */
+export async function listTags(): Promise<Result.Result<string[], RegistryFailure>> {
   const token = await registryToken();
+
+  if (Result.isFailure(token)) return Result.fail(token.failure);
+
   const tags: string[] = [];
   let url: string | null = `https://${REGISTRY}/v2/${REPOSITORY}/tags/list?n=1000`;
 
   while (url) {
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetchJson(url, {
+      headers: { Authorization: `Bearer ${token.success}` },
+    });
 
-    if (!response.ok) throw new Error(`${REGISTRY} returned ${response.status} for the tag list.`);
+    if (Result.isFailure(response)) return Result.fail(response.failure);
 
-    tags.push(...(tagPageSchema.parse(await response.json()).tags ?? []));
-    url = nextPage(response.headers.get("link"));
+    if (!response.success.ok) {
+      return Result.fail(
+        registryFailure(
+          "listTags",
+          "BadStatus",
+          `${REGISTRY} returned ${response.success.status} for the tag list. Try again later.`,
+        ),
+      );
+    }
+
+    const page = tagPageSchema.safeParse(response.success.body);
+
+    if (!page.success) {
+      return Result.fail(
+        registryFailure(
+          "listTags",
+          "UnexpectedResponse",
+          `${REGISTRY} sent a tag list Huia does not understand. Try again later.`,
+        ),
+      );
+    }
+
+    tags.push(...(page.data.tags ?? []));
+
+    const next = nextPage(response.success.headers.get("link"));
+
+    if (Result.isFailure(next)) return Result.fail(next.failure);
+
+    url = next.success;
   }
 
-  return tags;
+  return Result.succeed(tags);
 }

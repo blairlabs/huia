@@ -1,8 +1,11 @@
-import { spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { createServer, type Server } from "node:http";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vite-plus/test";
+import { z } from "zod";
+import type { JsonValue } from "../../shared/json.ts";
 
 const MAIN = path.join(import.meta.dirname, "main.ts");
 
@@ -44,4 +47,112 @@ test("input that ends during a prompt prints the message and exits with status 1
   expect(result.stderr).toContain(
     "\nInput ended before setup finished. Run the command again to continue.",
   );
+});
+
+test("version without a recorded release says how to recover and exits with status 1", () => {
+  const result = huia("version");
+
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("No release is recorded in");
+  expect(result.stderr).toContain("Run the Huia installer again.");
+});
+
+const servers: Server[] = [];
+
+afterEach(() => {
+  for (const server of servers.splice(0)) server.close();
+});
+
+async function convexAnswering(
+  answers: readonly JsonValue[],
+): Promise<{ url: string; calls: () => number }> {
+  let calls = 0;
+
+  const server = createServer((_request, response) => {
+    const answer = answers[Math.min(calls, answers.length - 1)];
+
+    calls += 1;
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(answer));
+  });
+
+  servers.push(server);
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  return {
+    url: `http://127.0.0.1:${z.object({ port: z.number() }).parse(server.address()).port}`,
+    calls: () => calls,
+  };
+}
+
+async function setupAdmin(url: string, input: string) {
+  const root = mkdtempSync(path.join(tmpdir(), "huia-main-"));
+  mkdirSync(root, { recursive: true });
+  writeFileSync(path.join(root, ".env"), `CONVEX_URL=${url}\nCONVEX_DEPLOY_KEY=prod:key\n`);
+
+  const child = spawn(process.execPath, [MAIN, "setup", "admin"], {
+    env: { ...process.env, HUIA_ROOT: root },
+  });
+
+  let stdout = "";
+  let stderr = "";
+
+  child.stdout.on("data", (chunk: Buffer) => {
+    stdout += chunk.toString();
+  });
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString();
+  });
+  child.stdin.end(input);
+
+  const status = await new Promise<number | null>((resolve) => {
+    child.on("close", resolve);
+  });
+
+  return { status, stdout, stderr };
+}
+
+const ADMIN_ANSWERS = "Ann\nann@example.org\ncorrect-horse-battery\ncorrect-horse-battery\n";
+
+test("an Admin that Convex rejects with a message is asked for again until it is accepted", async () => {
+  const convex = await convexAnswering([
+    { status: "error", errorMessage: "Server Error", errorData: "That email is already an Admin." },
+    { status: "success" },
+  ]);
+
+  const result = await setupAdmin(convex.url, ADMIN_ANSWERS + ADMIN_ANSWERS);
+
+  expect(result.status).toBe(0);
+  expect(result.stdout).toContain("That email is already an Admin.");
+  expect(result.stdout).toContain("ann@example.org is an Admin.");
+  expect(convex.calls()).toBe(2);
+});
+
+test("declining a retry after a network failure ends the step without repeating the message", async () => {
+  const convex = await convexAnswering([{ status: "success" }]);
+  const [server] = servers.splice(0);
+  await new Promise((resolve) => {
+    server?.close(resolve);
+  });
+
+  const result = await setupAdmin(convex.url, `${ADMIN_ANSWERS}n\n`);
+
+  expect(result.status).toBe(1);
+  expect(result.stdout.split("Could not reach 127.0.0.1")).toHaveLength(2);
+  expect(result.stderr).toContain("Stopped without trying");
+  expect(result.stderr).not.toContain("Could not reach");
+});
+
+test("a Convex failure with no user message ends the step instead of asking again", async () => {
+  const convex = await convexAnswering([
+    { status: "error", errorMessage: "Uncaught TypeError in createAdmin", errorData: null },
+  ]);
+
+  const result = await setupAdmin(convex.url, ADMIN_ANSWERS + ADMIN_ANSWERS);
+
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Uncaught TypeError in createAdmin");
+  expect(convex.calls()).toBe(1);
 });

@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Result } from "effect";
 import { FileAccessError, systemErrorCode, systemFailureReason } from "./errors.ts";
 
@@ -7,6 +7,8 @@ const ACTIONS = {
   readFile: "Could not read",
   writeFile: "Could not write",
   createDirectory: "Could not create the directory",
+  copyFile: "Could not copy",
+  removeDirectory: "Could not remove the directory",
 } as const;
 
 const REASONS = {
@@ -87,5 +89,27 @@ export function createDirectory(
 ): Result.Result<void, FileAccessError> {
   return attempt("createDirectory", directory, () => {
     mkdirSync(directory, { recursive: true, mode });
+  });
+}
+
+/**
+ * Copies the file `from` to `to`, replacing `to`.
+ *
+ * @returns Nothing on success, or `FileAccessError` naming `from` when the copy fails.
+ */
+export function copyTextFile(from: string, to: string): Result.Result<void, FileAccessError> {
+  return attempt("copyFile", from, () => {
+    copyFileSync(from, to);
+  });
+}
+
+/**
+ * Removes `directory` and everything in it, ignoring a directory that does not exist.
+ *
+ * @returns Nothing on success, or `FileAccessError` when `directory` cannot be removed.
+ */
+export function removeDirectory(directory: string): Result.Result<void, FileAccessError> {
+  return attempt("removeDirectory", directory, () => {
+    rmSync(directory, { recursive: true, force: true });
   });
 }

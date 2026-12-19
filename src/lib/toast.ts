@@ -28,26 +28,3 @@ export function toastError(cause: unknown, fallback: string) {
   reportUnexpectedError(cause);
   toast.error(getUserErrorMessage(cause, fallback));
 }
-
-/**
- * Bind a promise to loading, success, and error UI toasts while forwarding unexpected rejections to error tracking.
- *
- * @template T - Resolved value type of the tracked promise.
- * @param promise - Async operation to observe.
- * @param messages - Copy for the loading state, a formatter for the resolved value, and a fallback error message.
- * @returns The original promise result or rejection.
- */
-export function toastPromise<T>(
-  promise: Promise<T>,
-  messages: { loading: string; success: (value: T) => string; error: string },
-): Promise<T> {
-  return toastManager.promise(promise, {
-    loading: { title: messages.loading, type: "loading" },
-    success: (value) => ({ title: messages.success(value), type: "success" }),
-    error: (cause: unknown) => {
-      reportUnexpectedError(cause);
-
-      return { title: getUserErrorMessage(cause, messages.error), type: "error" };
-    },
-  });
-}

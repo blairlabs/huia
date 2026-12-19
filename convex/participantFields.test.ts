@@ -32,7 +32,7 @@ async function setUpEvent() {
     return { event: seededEvent, user: seededAdmin };
   });
 
-  return { t, event, asAdmin: t.withIdentity({ subject: user.subject }) };
+  return { t, event, user, asAdmin: t.withIdentity({ subject: user.subject }) };
 }
 
 async function insertField(
@@ -257,7 +257,7 @@ test("Participant Field option text is capped on create and update", async () =>
 });
 
 test("archived Participant Fields are restored only while the active cap has room", async () => {
-  const { t, event, asAdmin } = await setUpEvent();
+  const { t, event, user, asAdmin } = await setUpEvent();
 
   const { firstActive, archived } = await t.run(async (ctx) => {
     const first = await insertField(ctx, event._id, 0);
@@ -278,13 +278,11 @@ test("archived Participant Fields are restored only while the active cap has roo
     `An event can have at most ${MAX_PARTICIPANT_FIELDS} active participant fields`,
   );
 
-  const refusedRestoreAudits = await t.run(async (ctx) =>
-    (await ctx.db.query("auditLog").take(10)).filter(
-      (entry) => entry.action === "Restored participant field",
-    ),
+  const auditsAfterRefusedRestore = await t.run(
+    async (ctx) => await ctx.db.query("auditLog").take(1),
   );
 
-  expect(refusedRestoreAudits).toEqual([]);
+  expect(auditsAfterRefusedRestore).toEqual([]);
 
   await asAdmin.mutation(api.participantFields.archive, { fieldId: firstActive._id });
   await asAdmin.mutation(api.participantFields.restore, { fieldId: archived._id });
@@ -292,6 +290,18 @@ test("archived Participant Fields are restored only while the active cap has roo
   const restored = await t.run(async (ctx) => await ctx.db.get("participantFields", archived._id));
 
   expect(restored?.archivedAt).toBeUndefined();
+
+  const audits = await t.run(async (ctx) => await ctx.db.query("auditLog").order("desc").take(3));
+
+  expect(audits.map(({ action }) => action)).toEqual([
+    "Restored participant field",
+    "Archived participant field",
+  ]);
+  expect(audits[0]).toMatchObject({
+    actorId: user._id,
+    eventId: event._id,
+    targets: [expect.objectContaining({ id: archived._id })],
+  });
 });
 
 test("reordered Participant Fields reach the public registration form in the new order", async () => {

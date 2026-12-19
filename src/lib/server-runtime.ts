@@ -1,12 +1,17 @@
-import { Effect, ManagedRuntime } from "effect";
+import { Effect, Layer, Logger, ManagedRuntime } from "effect";
 import { convexPublicClientLayer } from "@/lib/convex-public-client";
 import type { ConvexPublicClient } from "@/lib/convex-public-client";
 
-const serverRuntime = ManagedRuntime.make(convexPublicClientLayer);
+const serverRuntime = ManagedRuntime.make(
+  Layer.merge(
+    convexPublicClientLayer,
+    Logger.layer([Logger.withLeveledConsole(Logger.formatJson), Logger.tracerLogger]),
+  ),
+);
 
 /**
  * Runs a server route's Effect program on the shared server runtime and answers each typed
- * failure with the `Response` that `respond` builds, logging failures answered with a 5xx status.
+ * failure with the `Response` that `respond` builds, logging failures answered with a 5xx status to stderr.
  *
  * @returns The program's `Response`, or `respond`'s `Response` for a typed failure.
  * @throws Rejects when the program dies with a defect, leaving TanStack Start to answer with 500.

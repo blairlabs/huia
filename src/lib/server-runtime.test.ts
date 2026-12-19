@@ -7,7 +7,10 @@ vi.stubEnv("VITE_CONVEX_URL", "https://happy-animal-123.convex.cloud");
 
 const { runServerRoute } = await import("@/lib/server-runtime");
 
-class RouteFailure extends Data.TaggedError("RouteFailure")<{ readonly status: number }> {}
+class RouteFailure extends Data.TaggedError("RouteFailure")<{
+  readonly status: number;
+  readonly cause?: Error;
+}> {}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -22,29 +25,56 @@ test("a typed failure is answered with the route's response", async () => {
   expect(response.status).toBe(503);
 });
 
-test("a typed failure answered with a server error is logged with its tag", async () => {
-  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+test("a typed failure logged to stderr keeps its tag and diagnostic fields", async () => {
+  const stdout = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const stderr = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const cause = Object.assign(new Error("Feed query failed"), { code: "TEST_FEED_UNAVAILABLE" });
 
   await runServerRoute(
-    Effect.fail(new RouteFailure({ status: 503 })),
+    Effect.fail(new RouteFailure({ status: 503, cause })),
     (error) => new Response(null, { status: error.status }),
   );
 
-  const logged = log.mock.calls.flat().map(String).join(" ");
+  const logged = stderr.mock.calls.flat().map(String).join(" ");
 
   expect(logged).toContain("Server route failed");
   expect(logged).toContain("RouteFailure");
+  expect(logged).toContain('"status":503');
+  expect(logged).toContain('"code":"TEST_FEED_UNAVAILABLE"');
+  expect(stdout).not.toHaveBeenCalled();
+});
+
+test("route programs log errors to stderr and information to stdout", async () => {
+  const stdout = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+  const stderr = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+  await runServerRoute(
+    Effect.gen(function* () {
+      yield* Effect.logError("Feed cache read failed");
+      yield* Effect.logInfo("Feed served");
+
+      return new Response(null);
+    }),
+    () => new Response(null, { status: 503 }),
+  );
+
+  expect(info.mock.calls.flat().map(String).join(" ")).toContain("Feed served");
+  expect(stderr.mock.calls.flat().map(String).join(" ")).toContain("Feed cache read failed");
+  expect(stdout).not.toHaveBeenCalled();
 });
 
 test("a typed failure answered with a client error is not logged", async () => {
-  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const stdout = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  const stderr = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
   await runServerRoute(
     Effect.fail(new RouteFailure({ status: 413 })),
     (error) => new Response(null, { status: error.status }),
   );
 
-  expect(log).not.toHaveBeenCalled();
+  expect(stdout).not.toHaveBeenCalled();
+  expect(stderr).not.toHaveBeenCalled();
 });
 
 test("a defect still rejects instead of becoming a response", async () => {

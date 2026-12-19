@@ -25,7 +25,7 @@ import { useBulkSelection } from "@/components/data-table/use-bulk-selection";
 import { RowActionsCell } from "@/components/data-table/row-actions-cell";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
-import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
+import { BULK_ACTION_BATCH_SIZE, batchedRunProgress, runBatched } from "@/lib/run-batched";
 import { formatDateTime } from "@/lib/format";
 import { centsToPrice, formatPrice, NZD_INPUT_FORMAT } from "@/shared/money";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
@@ -368,11 +368,10 @@ export function DiscountCodesDataTable({
     setBulkPending(true);
 
     try {
-      const result = await runBatched(
-        convex,
-        selectedIds,
-        BULK_ACTION_BATCH_SIZE,
-        (batch, auditBatchId) => setActiveMany({ auditBatchId, discountCodeIds: batch, active }),
+      const result = batchedRunProgress(
+        await runBatched(convex, selectedIds, BULK_ACTION_BATCH_SIZE, (batch, auditBatchId) =>
+          setActiveMany({ auditBatchId, discountCodeIds: batch, active }),
+        ),
       );
 
       if (result.remainingIds.length > 0) {

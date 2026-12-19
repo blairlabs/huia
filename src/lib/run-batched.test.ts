@@ -1,0 +1,101 @@
+import { ConvexReactClient } from "convex/react";
+import { Result } from "effect";
+import { expect, test, vi } from "vite-plus/test";
+import { asId } from "@/lib/ids";
+import { chunk } from "@/lib/chunk";
+import {
+  batchedRunProgress,
+  runBatched,
+  runBatchSequence,
+  type BatchedRunError,
+} from "@/lib/run-batched";
+import { shouldNeverHappen } from "@/shared/defects";
+
+const AUDIT_BATCH_ID = asId<"auditLogOperations">("audit-1");
+const IDS = [1, 2, 3, 4, 5];
+
+function failureOf<A>(result: Result.Result<A, BatchedRunError<number>>) {
+  return Result.match(result, {
+    onSuccess: () => shouldNeverHappen("Expected a failure result"),
+    onFailure: (failure) => failure,
+  });
+}
+
+test("completes every batch in order", async () => {
+  const seen: number[][] = [];
+
+  const result = await runBatchSequence(IDS, chunk(IDS, 2), AUDIT_BATCH_ID, (batch) => {
+    seen.push(batch);
+
+    return Promise.resolve();
+  });
+
+  expect(Result.getOrThrow(result)).toEqual({ completedIds: IDS, remainingIds: [] });
+  expect(seen).toEqual([[1, 2], [3, 4], [5]]);
+});
+
+test("a failure in the first batch returns NoBatchCompleted with the cause and every ID remaining", async () => {
+  const cause = new Error("first batch rejected");
+
+  const failure = failureOf(
+    await runBatchSequence(IDS, chunk(IDS, 2), AUDIT_BATCH_ID, () => Promise.reject(cause)),
+  );
+
+  expect(failure._tag).toBe("BatchedRunError");
+  expect(failure).toMatchObject({
+    operation: "runBatched",
+    reason: "NoBatchCompleted",
+    batchIndex: 0,
+    completedIds: [],
+    remainingIds: IDS,
+    cause,
+  });
+});
+
+test("a failure after earlier batches returns PartiallyCompleted keeping the failing cause and stopping", async () => {
+  const cause = new Error("second batch rejected");
+
+  const runBatch = vi.fn<(batch: number[]) => Promise<void>>((batch) =>
+    batch[0] === 3 ? Promise.reject(cause) : Promise.resolve(),
+  );
+
+  const failure = failureOf(await runBatchSequence(IDS, chunk(IDS, 2), AUDIT_BATCH_ID, runBatch));
+
+  expect(failure).toMatchObject({
+    reason: "PartiallyCompleted",
+    batchIndex: 1,
+    completedIds: [1, 2],
+    remainingIds: [3, 4, 5],
+    cause,
+  });
+  expect(runBatch).toHaveBeenCalledTimes(2);
+});
+
+test("an invalid batch size is a defect that propagates instead of a failure result", async () => {
+  const convex = new ConvexReactClient("https://example.convex.cloud");
+  const runBatch = vi.fn<(batch: number[]) => Promise<void>>(() => Promise.resolve());
+
+  await expect(runBatched(convex, IDS, 0, runBatch)).rejects.toThrow(
+    "Chunk size must be a positive integer",
+  );
+  expect(runBatch).not.toHaveBeenCalled();
+  await convex.close();
+});
+
+test("batchedRunProgress rethrows the first batch's original rejection", async () => {
+  const cause = new Error("first batch rejected");
+
+  const outcome = await runBatchSequence(IDS, chunk(IDS, 2), AUDIT_BATCH_ID, () =>
+    Promise.reject(cause),
+  );
+
+  expect(() => batchedRunProgress(outcome)).toThrow(cause);
+});
+
+test("batchedRunProgress returns partial progress after a later batch fails", async () => {
+  const outcome = await runBatchSequence(IDS, chunk(IDS, 2), AUDIT_BATCH_ID, (batch) =>
+    batch[0] === 3 ? Promise.reject(new Error("later batch rejected")) : Promise.resolve(),
+  );
+
+  expect(batchedRunProgress(outcome)).toEqual({ completedIds: [1, 2], remainingIds: [3, 4, 5] });
+});

@@ -1,5 +1,6 @@
 "use node";
 
+import { Match, Result } from "effect";
 import { v } from "convex/values";
 import { internalAction } from "@/convex/_generated/server";
 import {
@@ -21,7 +22,7 @@ export const deliver = internalAction({
     contactEmail: v.union(v.string(), v.null()),
   },
   handler: async (ctx, args) => {
-    await sendEmail(ctx, {
+    const sent = await sendEmail(ctx, {
       to: args.email,
       replyTo: args.contactEmail,
       subject: verificationCodeEmailSubject(args.code, args.eventName),
@@ -33,5 +34,24 @@ export const deliver = internalAction({
       }),
       seed: { purpose: "verification-code", verificationCodeId: args.verificationCodeId },
     });
+
+    if (Result.isFailure(sent)) {
+      Match.valueTags(sent.failure, {
+        EmailConfigError: (error) => {
+          console.error("Verification code email could not be queued", {
+            verificationCodeId: args.verificationCodeId,
+            operation: error.operation,
+            reason: error.reason,
+          });
+        },
+        ResendProviderRejectedError: (error) => {
+          console.error("Verification code email could not be queued", {
+            verificationCodeId: args.verificationCodeId,
+            operation: error.operation,
+            reason: error.reason,
+          });
+        },
+      });
+    }
   },
 });

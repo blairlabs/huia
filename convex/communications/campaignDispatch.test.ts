@@ -902,3 +902,164 @@ test("an address suppressed after dispatch is left out of the final recipient co
     dispatchedCount: 1,
   });
 });
+
+test("enqueueDelivery records an expected EmailConfigError on the delivery instead of throwing", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "");
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { t, event, user } = await setUpCampaign(1);
+
+  const { deliveryId } = await t.run(async (ctx) => {
+    const registration = await ctx.db.query("registrations").first();
+
+    if (!registration) throw new Error("Expected a registration");
+
+    const campaignId = await ctx.db.insert("emailCampaigns", {
+      eventId: event._id,
+      subject: "Update",
+      fields: [],
+      status: "sending",
+      createdByUserId: user._id,
+      recipientCount: 1,
+      batchesStarted: 1,
+      updatedAt: Date.now(),
+    });
+
+    const id = await ctx.db.insert("emailDeliveries", {
+      campaignId,
+      eventId: event._id,
+      registrationId: registration._id,
+      toAddress: registration.attendeeEmail,
+      status: "pending",
+      updatedAt: Date.now(),
+    });
+
+    return { deliveryId: id };
+  });
+
+  const result = await t.mutation(internal.communications.campaignDispatch.enqueueDelivery, {
+    deliveryId,
+    toAddress: "participant0@example.com",
+    subject: "Update",
+    html: "<p>Update</p>",
+    replyTo: null,
+  });
+
+  expect(result).toEqual({ kind: "done" });
+  expect(logged).toHaveBeenCalledWith(
+    "Campaign email could not be queued",
+    expect.objectContaining({
+      deliveryId,
+      operation: "prepareEmail",
+      reason: "TransportNotConfigured",
+    }),
+  );
+
+  const delivery = await t.run(async (ctx) => await ctx.db.get("emailDeliveries", deliveryId));
+
+  expect(delivery).toMatchObject({
+    status: "failed",
+    error: "Email delivery is not configured",
+  });
+});
+
+test("sendBatch isolates an enqueueDelivery defect to its recipient, finishes the batch, and rethrows", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { t, event, user } = await setUpCampaign(2);
+
+  const { campaignId, failingDeliveryId, healthyDeliveryId } = await t.run(async (ctx) => {
+    const registrations = await ctx.db.query("registrations").take(2);
+    const [first, second] = registrations;
+
+    if (!first || !second) throw new Error("Expected two registrations");
+
+    await ctx.db.insert("emailSuppressions", {
+      address: second.attendeeEmail.toLowerCase(),
+      reason: "hard_bounce",
+    });
+
+    const insertedCampaignId = await ctx.db.insert("emailCampaigns", {
+      eventId: event._id,
+      subject: "Update",
+      fields: [],
+      status: "sending",
+      dispatchStartedAt: Date.now(),
+      createdByUserId: user._id,
+      recipientCount: 2,
+      batchesStarted: 1,
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      campaignId: insertedCampaignId,
+      eventId: event._id,
+      body: richTextDoc("Hello"),
+    });
+
+    const firstDeliveryId = await ctx.db.insert("emailDeliveries", {
+      campaignId: insertedCampaignId,
+      eventId: event._id,
+      registrationId: first._id,
+      toAddress: first.attendeeEmail,
+      status: "pending",
+      updatedAt: Date.now(),
+    });
+
+    const secondDeliveryId = await ctx.db.insert("emailDeliveries", {
+      campaignId: insertedCampaignId,
+      eventId: event._id,
+      registrationId: second._id,
+      toAddress: second.attendeeEmail,
+      status: "pending",
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.patch("emailCampaigns", insertedCampaignId, {
+      activeBatch: {
+        number: 0,
+        deliveryIds: [firstDeliveryId, secondDeliveryId],
+        nextCursor: null,
+      },
+    });
+
+    return {
+      campaignId: insertedCampaignId,
+      failingDeliveryId: firstDeliveryId,
+      healthyDeliveryId: secondDeliveryId,
+    };
+  });
+
+  await expect(
+    t.action(internal.communications.campaignSend.sendBatch, {
+      campaignId,
+      batchNumber: 0,
+      deliveryIds: [failingDeliveryId, healthyDeliveryId],
+    }),
+  ).rejects.toThrow("resend");
+
+  expect((await readCampaign(t, campaignId))?.activeBatch).toBeUndefined();
+
+  const [failedDelivery, healthyDelivery] = await t.run(async (ctx) => [
+    await ctx.db.get("emailDeliveries", failingDeliveryId),
+    await ctx.db.get("emailDeliveries", healthyDeliveryId),
+  ]);
+
+  expect(failedDelivery).toMatchObject({ status: "failed", error: "Send failed" });
+  expect(healthyDelivery).toMatchObject({ status: "suppressed" });
+});
+
+test("sendTest rejects with a clear ConvexError when email delivery is not configured", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "");
+  const { t, event, user } = await setUpCampaign(0);
+
+  await expect(
+    t.withIdentity({ subject: user.subject }).action(api.communications.campaignSend.sendTest, {
+      eventId: event._id,
+      subject: "Hello",
+      body: richTextDoc("Hello"),
+    }),
+  ).rejects.toThrow("Email delivery is not configured");
+});

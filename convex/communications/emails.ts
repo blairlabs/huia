@@ -1,5 +1,6 @@
 "use node";
 
+import { Match, Result } from "effect";
 import { v, type Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalAction } from "@/convex/_generated/server";
@@ -19,7 +20,12 @@ import {
 } from "@/convex/communications/emails/waitlistOpen";
 import { waitlistEmailReason } from "@/convex/lib/waitlistEmails";
 import { confirmationResendAudit } from "@/convex/lib/confirmationResends";
-import { isEmailConfigured, sendEmail, sendEmailWithAttachments } from "@/convex/lib/resend";
+import {
+  isEmailConfigured,
+  sendEmail,
+  sendEmailWithAttachments,
+  type SendEmailError,
+} from "@/convex/lib/resend";
 import {
   buildEventIcs,
   eventCalendarDetails,
@@ -28,6 +34,21 @@ import {
   ticketCalendarUid,
 } from "@/shared/event-ics";
 import { eventCalendarLinks } from "@/shared/event-calendar-links";
+
+function logScheduledEmailFailure(
+  label: string,
+  context: Record<string, string>,
+  error: SendEmailError,
+): void {
+  Match.valueTags(error, {
+    EmailConfigError: (err) => {
+      console.error(label, { ...context, operation: err.operation, reason: err.reason });
+    },
+    ResendProviderRejectedError: (err) => {
+      console.error(label, { ...context, operation: err.operation, reason: err.reason });
+    },
+  });
+}
 
 /** Render and send a Registration confirmation email with an `.ics` calendar attachment when the Event has a start date (or a Ticket-validity notice if restricted), optionally recording a member resend audit entry. */
 export async function sendConfirmationEmail(
@@ -173,13 +194,15 @@ export const sendWaitlistOpen = internalAction({
         subject: waitlistOpenEmailSubject(reason, data.eventName),
         html,
       });
-    } catch (err) {
-      console.error("Waitlist open email could not be queued", { entryId, err });
+    } catch (defect) {
+      console.error("Waitlist open email could not be queued", { entryId, err: defect });
       await ctx.runMutation(internal.waitlist.markNotificationFailed, {
         entryId,
         notificationQueuedAt: data.notificationQueuedAt,
-        error: err instanceof Error ? err.message : "Email could not be queued",
+        error: "Email could not be queued",
       });
+
+      throw defect;
     }
   },
 });
@@ -205,7 +228,7 @@ export const sendTicketValidity = internalAction({
       ticketUrl: `${findAppUrl() ?? ""}/t/${args.accessToken}`,
     });
 
-    await sendEmail(ctx, {
+    const sent = await sendEmail(ctx, {
       to: data.attendeeEmail,
       replyTo: data.contactEmail,
       subject: message.subject,
@@ -216,6 +239,14 @@ export const sendTicketValidity = internalAction({
         transitionId: args.transitionId,
       },
     });
+
+    if (Result.isFailure(sent)) {
+      logScheduledEmailFailure(
+        "Ticket validity email could not be queued",
+        { ticketId: data.ticketId, status: args.status },
+        sent.failure,
+      );
+    }
 
     return null;
   },
@@ -235,12 +266,21 @@ export const sendCheckoutRefund = internalAction({
 
     if (!data) return null;
     const message = await renderCheckoutRefundEmail({ ...data, outcome: args.outcome });
-    await sendEmail(ctx, {
+
+    const sent = await sendEmail(ctx, {
       to: data.attendeeEmail,
       replyTo: data.contactEmail,
       ...message,
       seed: { purpose: "checkout-refund", checkoutId: args.checkoutId, outcome: args.outcome },
     });
+
+    if (Result.isFailure(sent)) {
+      logScheduledEmailFailure(
+        "Checkout refund email could not be queued",
+        { checkoutId: args.checkoutId, outcome: args.outcome },
+        sent.failure,
+      );
+    }
 
     return null;
   },

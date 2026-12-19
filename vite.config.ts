@@ -350,11 +350,7 @@ const config = defineConfig({
     ],
     overrides: [
       {
-        files: [
-          "scripts/screenshots.ts",
-          "scripts/bench-server.ts",
-          "scripts/emulators/stripe/reset.ts",
-        ],
+        files: ["scripts/screenshots.ts", "scripts/emulators/stripe/reset.ts"],
         rules: {
           "eslint/no-empty": "off",
         },

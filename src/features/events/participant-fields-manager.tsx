@@ -416,8 +416,8 @@ function RestoreFieldButton({ fieldId }: { fieldId: Id<"participantFields"> }) {
 
     try {
       await restore({ fieldId });
-    } catch (err) {
-      toastError(err, "Could not restore field");
+    } catch (cause) {
+      toastError(cause, "Could not restore field");
     } finally {
       setPending(false);
     }

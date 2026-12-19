@@ -20,10 +20,10 @@ const jwksRequests = new RateLimiter(components.rateLimiter, {
 export async function limitJwksRequest(ctx: ActionCtx): Promise<RateLimitReturns> {
   try {
     return await jwksRequests.limit(ctx, "deploymentJwks");
-  } catch (error) {
+  } catch (cause) {
     console.error(
       "The shared JWKS rate limit could not be applied, so the key set was served",
-      error,
+      cause,
     );
 
     return { ok: true };

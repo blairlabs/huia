@@ -39,8 +39,8 @@ export function UnsavedChangesGuard({
     try {
       onDiscard();
       blocker.proceed?.();
-    } catch (err) {
-      toastError(err, "Could not discard changes");
+    } catch (cause) {
+      toastError(cause, "Could not discard changes");
     }
   }
 

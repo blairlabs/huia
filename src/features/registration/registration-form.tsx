@@ -104,8 +104,8 @@ function AlreadyRegistered({
       }
 
       setState("sent");
-    } catch (err) {
-      toastError(err, "Could not email your ticket");
+    } catch (cause) {
+      toastError(cause, "Could not email your ticket");
       setState("idle");
     }
   }
@@ -170,8 +170,8 @@ function FullAfterVerification({
         default:
           return casesHandled(result);
       }
-    } catch (err) {
-      toastError(err, "Could not join waitlist");
+    } catch (cause) {
+      toastError(cause, "Could not join waitlist");
     } finally {
       setJoining(false);
     }
@@ -414,8 +414,8 @@ export function RegistrationForm({
         }
 
         setStep({ kind: "code", ...sent.success });
-      } catch (err) {
-        toastError(err, "Could not send a verification code");
+      } catch (cause) {
+        toastError(cause, "Could not send a verification code");
       }
     },
   });

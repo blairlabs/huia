@@ -75,8 +75,8 @@ export function ActionConfirmationDialog<TResult = void>(
       const result = await onConfirm();
       setOpen(false);
       onConfirmed?.(result);
-    } catch (err) {
-      toastError(err, errorLabel);
+    } catch (cause) {
+      toastError(cause, errorLabel);
     } finally {
       setPending(false);
     }

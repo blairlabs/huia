@@ -37,8 +37,8 @@ export function useMeasuredBadgeConfig(
 
         if (Result.isFailure(result)) return toast.error("Could not load badge fonts");
         setMeasured({ config: source, participant: sourceParticipant, measure: result.success });
-      } catch (err) {
-        if (active) toastError(err, "Could not load badge fonts");
+      } catch (cause) {
+        if (active) toastError(cause, "Could not load badge fonts");
       }
     }
 

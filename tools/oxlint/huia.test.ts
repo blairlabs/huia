@@ -1001,8 +1001,8 @@ function lintFixtures(
       cwd: workDir,
       encoding: "utf8",
     });
-  } catch (error) {
-    return stdoutOf(error);
+  } catch (cause) {
+    return stdoutOf(cause);
   }
 }
 

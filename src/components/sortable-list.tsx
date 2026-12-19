@@ -184,9 +184,9 @@ export function SortableList<T, Id extends UniqueIdentifier>({
       setDrop((current) =>
         current?.ids === ids ? { ids, settledItems: renderedItems.current } : current,
       );
-    } catch (err) {
+    } catch (cause) {
       setDrop((current) => (current?.ids === ids ? null : current));
-      toastError(err, errorLabel);
+      toastError(cause, errorLabel);
     }
   }
 

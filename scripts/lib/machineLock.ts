@@ -83,8 +83,8 @@ function isAlive(pid: number): boolean {
     process.kill(pid, 0);
 
     return true;
-  } catch (error) {
-    return errnoCode(error) === "EPERM";
+  } catch (cause) {
+    return errnoCode(cause) === "EPERM";
   }
 }
 

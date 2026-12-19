@@ -60,8 +60,8 @@ export function NotificationVerificationDialog({
     try {
       await resend({ notificationId: notification._id });
       toast.success("Verification email sent");
-    } catch (err) {
-      toastError(err, "Could not send the verification email");
+    } catch (cause) {
+      toastError(cause, "Could not send the verification email");
     } finally {
       setResending(false);
     }

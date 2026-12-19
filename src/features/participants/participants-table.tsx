@@ -108,8 +108,8 @@ function ActionsCell({
     try {
       await decideTicket({ ticketId: reg.ticket._id, decision: "restore" });
       toast.success("Ticket restored");
-    } catch (error) {
-      toastError(error, "Could not restore ticket");
+    } catch (cause) {
+      toastError(cause, "Could not restore ticket");
     }
   }
 
@@ -134,8 +134,8 @@ function ActionsCell({
         default:
           casesHandled(result);
       }
-    } catch (err) {
-      toastError(err, "Could not resend confirmation");
+    } catch (cause) {
+      toastError(cause, "Could not resend confirmation");
     } finally {
       setResending(false);
     }

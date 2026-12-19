@@ -622,8 +622,8 @@ const server = createServer((req, res) => {
 
       if (url.pathname === "/") return sendHtml(res, 200, pickerForm(new URLSearchParams()));
       sendJson(res, 404, { error: "not_found" });
-    } catch (err) {
-      console.error(err);
+    } catch (cause) {
+      console.error(cause);
       sendJson(res, 500, { error: "server_error" });
     }
   })();

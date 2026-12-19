@@ -160,8 +160,8 @@ export function useBadgePrint() {
 
           if (rendered.success) printPdfBlob(rendered.success.blob);
           toast.success(`Printing badge for ${registration.attendeeName}`);
-        } catch (err) {
-          toastError(err, "Could not print badge");
+        } catch (cause) {
+          toastError(cause, "Could not print badge");
         }
       }),
     [org, renderBadges, run],
@@ -202,8 +202,8 @@ export function useBadgePrint() {
 
           printPdfBlob(blobResult.success);
           toast.success(`Printing badge for ${attendeeName}`);
-        } catch (err) {
-          toastError(err, "Could not print badge");
+        } catch (cause) {
+          toastError(cause, "Could not print badge");
         }
       }),
     [convex, eventId, org, run],
@@ -248,8 +248,8 @@ export function useBadgePrint() {
           }
 
           outcome = { ok: true };
-        } catch (err) {
-          toastError(err, fallback);
+        } catch (cause) {
+          toastError(cause, fallback);
         }
       });
 

@@ -61,8 +61,8 @@ function SecretRow({ hasSecret }: { hasSecret: boolean }) {
 
     try {
       setRevealed(await regenerate({}));
-    } catch (err) {
-      toastError(err, "Could not generate the secret");
+    } catch (cause) {
+      toastError(cause, "Could not generate the secret");
     } finally {
       setGenerating(false);
     }
@@ -145,8 +145,8 @@ function TestRow() {
 
     try {
       setResult({ email: parsed.data, verdict: await test({ email: parsed.data }) });
-    } catch (err) {
-      toastError(err, "Could not test the allowlist");
+    } catch (cause) {
+      toastError(cause, "Could not test the allowlist");
     } finally {
       setTesting(false);
     }

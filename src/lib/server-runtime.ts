@@ -16,12 +16,12 @@ export async function runServerRoute<E>(
 ): Promise<Response> {
   return await serverRuntime.runPromise(
     program.pipe(
-      Effect.catch((error) => {
-        const response = respond(error);
+      Effect.catch((cause) => {
+        const response = respond(cause);
 
         if (response.status < 500) return Effect.succeed(response);
 
-        return Effect.as(Effect.logError("Server route failed", error), response);
+        return Effect.as(Effect.logError("Server route failed", cause), response);
       }),
     ),
   );

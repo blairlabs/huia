@@ -248,8 +248,8 @@ export function CheckInPage() {
 
         if (res.alreadyCheckedIn) toast.info(message);
         else toast.success(message);
-      } catch (err) {
-        toastError(err, "Check-in failed");
+      } catch (cause) {
+        toastError(cause, "Check-in failed");
       }
     },
     [activeSessionId, checkInWithRollingQr, eventId],
@@ -263,8 +263,8 @@ export function CheckInPage() {
 
         if (res.alreadyCheckedIn) toast.info(message);
         else toast.success(message);
-      } catch (err) {
-        toastError(err, "Check-in failed");
+      } catch (cause) {
+        toastError(cause, "Check-in failed");
       }
     },
     [checkInByTicketId, eventId],

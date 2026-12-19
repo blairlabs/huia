@@ -453,8 +453,8 @@ async function assertPassesAuth(
     await invokeFunction(caller, fn, args);
 
     return null;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
 
     return isAccessOrPermissionRejection(message) ? `${fn.key}: ${message}` : null;
   }

@@ -277,9 +277,9 @@ export async function isOwnBackend(config: LocalBackendConfig): Promise<boolean>
     );
 
     return response.ok;
-  } catch (error) {
-    if (error instanceof TypeError && error.cause !== undefined) return false;
-    throw error;
+  } catch (cause) {
+    if (cause instanceof TypeError && cause.cause !== undefined) return false;
+    throw cause;
   }
 }
 

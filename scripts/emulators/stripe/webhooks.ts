@@ -44,9 +44,9 @@ async function deliver(path: string, type: string, payload: string, secret: stri
       console.log(`webhook ${type} → ${path} (${response.status})`);
 
       if (response.ok) return;
-    } catch (err) {
+    } catch (cause) {
       console.error(
-        `webhook ${type} → ${path} failed: ${err instanceof Error ? err.message : String(err)}`,
+        `webhook ${type} → ${path} failed: ${cause instanceof Error ? cause.message : String(cause)}`,
       );
     }
 

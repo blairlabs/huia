@@ -94,10 +94,10 @@ export async function runSave(
     if (!inlineError) toast.error(outcome.message);
 
     return outcome;
-  } catch (err) {
-    const message = getUserErrorMessage(err, errorLabel);
+  } catch (cause) {
+    const message = getUserErrorMessage(cause, errorLabel);
 
-    report(err);
+    report(cause);
 
     if (!inlineError) toast.error(message);
 

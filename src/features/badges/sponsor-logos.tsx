@@ -158,16 +158,16 @@ export function SponsorLogos({
       toast.success(
         results.length === 1 ? "Sponsor logo added" : `${sponsorLogoCount(results.length)} added`,
       );
-    } catch (err) {
-      toastError(err, fallback);
+    } catch (cause) {
+      toastError(cause, fallback);
     }
   }
 
   async function handleRemove(storageId: Id<"_storage">) {
     try {
       await removeSponsorLogo({ eventId, storageId });
-    } catch (err) {
-      toastError(err, "Could not remove sponsor logo");
+    } catch (cause) {
+      toastError(cause, "Could not remove sponsor logo");
     }
   }
 
@@ -181,8 +181,8 @@ export function SponsorLogos({
         eventId,
         storageIds: reordered.map((item) => item.storageId),
       });
-    } catch (err) {
-      toastError(err, "Could not reorder sponsor logos");
+    } catch (cause) {
+      toastError(cause, "Could not reorder sponsor logos");
     }
   }
 

@@ -232,8 +232,8 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
       if (Result.isFailure(opened)) {
         showOpenClickTabFailure(opened.failure, "Could not open the payment receipt");
       }
-    } catch (err) {
-      toastError(err, "Could not open the payment receipt");
+    } catch (cause) {
+      toastError(cause, "Could not open the payment receipt");
     } finally {
       setOpeningReceipt(false);
     }

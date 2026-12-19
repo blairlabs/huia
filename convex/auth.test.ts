@@ -93,8 +93,8 @@ test.each([
       createAuthConfig();
 
       return null;
-    } catch (error) {
-      return error;
+    } catch (cause) {
+      return cause;
     }
   })();
 

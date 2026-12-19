@@ -105,10 +105,10 @@ export function useCsvImport<TCsv, TRow>({
         default:
           return casesHandled(outcome);
       }
-    } catch (err) {
+    } catch (cause) {
       if (requestRef.current !== request) return;
 
-      reportUnexpectedError(err);
+      reportUnexpectedError(cause);
       toast.error("Could not read CSV");
       dispatch({ type: "parse-failed", request });
       onClear?.();
@@ -152,10 +152,10 @@ export function useCsvImport<TCsv, TRow>({
         cancelPendingParse();
         onClear?.();
       }
-    } catch (err) {
-      reportUnexpectedError(err);
+    } catch (cause) {
+      reportUnexpectedError(cause);
       toast.error(
-        `${getUserErrorMessage(err, importErrorFallback)} ${partialImportMessage(
+        `${getUserErrorMessage(cause, importErrorFallback)} ${partialImportMessage(
           importedCount,
           failedCount,
           describeImported,

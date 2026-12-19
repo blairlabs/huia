@@ -51,8 +51,8 @@ export function useCsvExport<TRow, TId>({
 
         if (csvChunks.length === 0) csvChunks.push(buildCsv([], { includeHeader: true }));
         downloadCsv(csvChunks.join("\n"), filename);
-      } catch (err) {
-        toastError(err, errorMessages.all);
+      } catch (cause) {
+        toastError(cause, errorMessages.all);
       } finally {
         setExportedAllCount(0);
       }
@@ -66,8 +66,8 @@ export function useCsvExport<TRow, TId>({
       try {
         const rows = await fetchInChunks(ids, EXPORT_PAGE_SIZE, fetchSelected);
         downloadCsv(buildCsv(rows, { includeHeader: true }), filename);
-      } catch (err) {
-        toastError(err, errorMessages.selected);
+      } catch (cause) {
+        toastError(cause, errorMessages.selected);
       }
     });
   }

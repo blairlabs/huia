@@ -108,8 +108,8 @@ export function PublishEventDialog({
       await setStatus({ eventId: event._id, from: event.status, status: target });
       setOpen(false);
       toast.success(PUBLISH_TOASTS[target]);
-    } catch (err) {
-      toastError(err, "Could not publish the event");
+    } catch (cause) {
+      toastError(cause, "Could not publish the event");
     } finally {
       setPending(false);
     }

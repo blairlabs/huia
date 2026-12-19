@@ -448,17 +448,17 @@ async function writeOutcome(
     await client.mutation(updateTimeZone, { timeZone });
 
     return Result.succeed("allowed");
-  } catch (error) {
-    if (!(error instanceof Error)) throw error;
+  } catch (cause) {
+    if (!(cause instanceof Error)) throw cause;
 
-    if (error.message.includes(READ_ONLY_DENIAL)) return Result.succeed("refused");
+    if (cause.message.includes(READ_ONLY_DENIAL)) return Result.succeed("refused");
 
     return Result.fail(
       new McpOauthCheckError({
         operation: "writeOutcome",
         reason: "WriteFailed",
-        message: `The time zone update failed for a reason other than read-only access: ${error.message}`,
-        cause: error,
+        message: `The time zone update failed for a reason other than read-only access: ${cause.message}`,
+        cause,
       }),
     );
   }

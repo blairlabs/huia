@@ -211,8 +211,8 @@ export function CampaignPage({ event, campaignId }: { event: string; campaignId:
     try {
       await cancelScheduled({ campaignId: campaign._id });
       toast.success("Scheduled email cancelled");
-    } catch (err) {
-      toastError(err, "Could not cancel");
+    } catch (cause) {
+      toastError(cause, "Could not cancel");
     }
   }
 

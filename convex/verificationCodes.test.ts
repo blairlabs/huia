@@ -604,10 +604,10 @@ test("a flooding requester holds an Event's codes back for at most two minutes",
       try {
         await sendCode(t, event.slug, `flood${sent}@example.com`, { requester: flooder });
         sent += 1;
-      } catch (error) {
-        if (error instanceof Error && isRateLimitRefusal(error)) return;
+      } catch (cause) {
+        if (cause instanceof Error && isRateLimitRefusal(cause)) return;
 
-        throw error;
+        throw cause;
       }
     }
   }
@@ -619,10 +619,10 @@ test("a flooding requester holds an Event's codes back for at most two minutes",
       });
 
       return true;
-    } catch (error) {
-      if (error instanceof Error && isRateLimitRefusal(error)) return false;
+    } catch (cause) {
+      if (cause instanceof Error && isRateLimitRefusal(cause)) return false;
 
-      throw error;
+      throw cause;
     }
   }
 
@@ -651,10 +651,10 @@ test("after its burst, a requester gets three more codes a minute", async () => 
       try {
         await sendCode(t, slugs[sent % 2], `steady${sent}@example.com`, { requester: steady });
         sent += 1;
-      } catch (error) {
-        if (error instanceof Error && isRateLimitRefusal(error)) return;
+      } catch (cause) {
+        if (cause instanceof Error && isRateLimitRefusal(cause)) return;
 
-        throw error;
+        throw cause;
       }
     }
   }

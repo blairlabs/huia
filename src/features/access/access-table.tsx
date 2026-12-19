@@ -248,8 +248,8 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
       );
 
       downloadCsv(csv, "access.csv");
-    } catch (err) {
-      toastError(err, "Could not export people");
+    } catch (cause) {
+      toastError(cause, "Could not export people");
     } finally {
       setExporting(false);
     }

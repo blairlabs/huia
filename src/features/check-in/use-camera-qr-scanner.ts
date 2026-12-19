@@ -602,12 +602,12 @@ export function useCameraQrScanner({
 
         dispatch({ type: "stream-started" });
         scheduleNextFrame();
-      } catch (err) {
+      } catch (cause) {
         stopStream();
 
         if (cancelled) return;
 
-        const name = err instanceof DOMException ? err.name : "";
+        const name = cause instanceof DOMException ? cause.name : "";
         dispatch({ type: "camera-failed", failure: cameraFailureForName(name) });
       }
     }

@@ -386,8 +386,8 @@ export function DiscountCodesDataTable({
 
       clearSelection();
       toast.success(`${selectedIds.length} discount code(s) ${action}`);
-    } catch (err) {
-      toastError(err, active ? "Could not activate discounts" : "Could not deactivate discounts");
+    } catch (cause) {
+      toastError(cause, active ? "Could not activate discounts" : "Could not deactivate discounts");
     } finally {
       setBulkPending(false);
     }

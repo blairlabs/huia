@@ -86,11 +86,11 @@ export function EventLocationField({
       const results = await searchPlaces({ query });
 
       dispatchSearch({ type: "results-received", request, places: results });
-    } catch (err) {
+    } catch (cause) {
       if (nextRequestRef.current !== request) return;
 
       dispatchSearch({ type: "search-failed", request });
-      toastError(err, "Could not search for places");
+      toastError(cause, "Could not search for places");
     }
   }
 

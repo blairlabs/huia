@@ -186,9 +186,9 @@ export async function protectedHttpsFetch({
       headers: [...response.headers].map(([name, value]) => ({ name, value })),
       body,
     };
-  } catch (error) {
-    const parsedCode = coded.safeParse(error).data?.code ?? null;
-    const errorInstance = error instanceof Error ? error : null;
+  } catch (cause) {
+    const parsedCode = coded.safeParse(cause).data?.code ?? null;
+    const errorInstance = cause instanceof Error ? cause : null;
     const timedOut = isTimeoutError(errorInstance, signal);
 
     return {

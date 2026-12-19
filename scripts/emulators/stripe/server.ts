@@ -156,13 +156,13 @@ const server = createServer((req, res) => {
       }
 
       send(res, reply);
-    } catch (err) {
-      console.error(err);
+    } catch (cause) {
+      console.error(cause);
       send(
         res,
         stripeError("v1", 500, {
           type: "api_error",
-          message: err instanceof Error ? err.message : String(err),
+          message: cause instanceof Error ? cause.message : String(cause),
         }),
       );
     }

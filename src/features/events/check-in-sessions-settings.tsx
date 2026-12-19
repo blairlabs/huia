@@ -238,8 +238,8 @@ function DeleteCheckInSessionButton({
         expectedCheckedInCount: 0,
       });
       toast.success(`Deleted ${session.name}`);
-    } catch (err) {
-      toastError(err, "Could not delete check-in session");
+    } catch (cause) {
+      toastError(cause, "Could not delete check-in session");
     } finally {
       setDeleting(false);
     }
@@ -286,9 +286,9 @@ function DeleteCheckInSessionButton({
               expectedCheckedInCount,
             });
             toast.success(`Deleted ${session.name}`);
-          } catch (err) {
+          } catch (cause) {
             setConfirmCount(null);
-            throw err;
+            throw cause;
           }
         }}
       />

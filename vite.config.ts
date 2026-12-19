@@ -320,7 +320,6 @@ const config = defineConfig({
       /** import * as React matches the coss UI primitives, and import type * as types a module that loads lazily. */
       "import/no-namespace": "off",
       "unicorn/prefer-string-raw": "off",
-      "unicorn/prefer-number-properties": "off",
       "unicorn/text-encoding-identifier-case": "off",
     },
     options: {

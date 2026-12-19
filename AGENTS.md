@@ -31,7 +31,6 @@ Huia is event registration and ticketing for one organisation: each deployment r
 
 - Run `pnpm check:changed` before a task is complete.
 - Before opening or updating a PR, read [the PR template](.github/pull_request_template.md) and fill every `##` section in order.
-- The repo is a two-way synced mirror with GitCafe. If `origin` is git.cafe, push to `origin`, and open, track and merge PRs with `cafe`.
 - Issue tracking, triage labels and domain docs: [docs/agents/](docs/agents/).
 
 ## Convex

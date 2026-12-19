@@ -215,7 +215,11 @@ export const generateSponsorUploadUrl = memberMutation({
   },
 });
 
-/** Attach an uploaded storage file to a pending Sponsor logo upload record, replacing any prior pending file on that upload. */
+/**
+ * Attach an uploaded storage file to a pending Sponsor logo upload record, replacing any prior pending file on that upload.
+ *
+ * @throws {ConvexError} When the upload is not valid for the template, or the file is already in use elsewhere.
+ */
 export const registerSponsorLogoStorage = memberMutation({
   permission: "badges:manage",
   audit: false,
@@ -233,6 +237,15 @@ export const registerSponsorLogoStorage = memberMutation({
       upload.eventId !== eventId ||
       upload.templateId !== template._id ||
       upload.claimedStorageId !== undefined
+    ) {
+      throw new ConvexError("Sponsor logo upload is not valid for this template");
+    }
+
+    if (
+      await isStorageInUse(ctx, storageId, {
+        kind: "pendingUpload",
+        upload: { table: "badgeSponsorLogoUploads", id: uploadId },
+      })
     ) {
       throw new ConvexError("Sponsor logo upload is not valid for this template");
     }

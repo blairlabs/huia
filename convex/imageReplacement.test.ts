@@ -4,7 +4,12 @@ import { convexTest } from "convex-test";
 import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
-import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
+import {
+  insertAdmin,
+  insertEvent,
+  insertMember,
+  insertOrganization,
+} from "@/convex/test/huiaFixtures";
 import { TINY_JPEG, TINY_PNG } from "@/shared/image-test-fixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -196,4 +201,99 @@ test("a mismatched sponsor logo replacement keeps the existing logo and its stor
 
   expect(state.sponsorLogos).toEqual([{ storageId: seeded.original, order: 0 }]);
   expect(state.originalExists).toBe(true);
+});
+
+test.each(["new upload URL", "cleanup"] as const)(
+  "an admin cannot stage another user's avatar as branding and delete it with a %s",
+  async (trigger) => {
+    const t = convexTest(schema, modules);
+
+    const seeded = await t.run(async (ctx) => {
+      const org = await insertOrganization(ctx);
+      const { user: admin } = await insertAdmin(ctx, org._id);
+      const { user: member } = await insertMember(ctx, org._id, "helper");
+      const avatar = await ctx.storage.store(new Blob([TINY_PNG], { type: "image/png" }));
+      await ctx.db.patch("users", member._id, { avatarStorageId: avatar });
+
+      return { subject: admin.subject, avatar };
+    });
+
+    const asAdmin = t.withIdentity({ subject: seeded.subject });
+
+    const { uploadId } = await asAdmin.mutation(api.organizations.generateBrandingUploadUrl, {
+      field: "logo",
+    });
+
+    await expect(
+      asAdmin.mutation(api.organizations.registerBrandingStorage, {
+        uploadId,
+        field: "logo",
+        storageId: seeded.avatar,
+      }),
+    ).rejects.toThrow("Branding upload is not valid for this organisation");
+
+    await (trigger === "cleanup"
+      ? asAdmin.mutation(api.organizations.cleanupBrandingUpload, { storageId: seeded.avatar })
+      : asAdmin.mutation(api.organizations.generateBrandingUploadUrl, { field: "logo" }));
+
+    const avatarExists = await t.run(
+      async (ctx) => (await ctx.storage.get(seeded.avatar)) !== null,
+    );
+
+    expect(avatarExists).toBe(true);
+  },
+);
+
+test("an admin cannot stage an event banner as a sponsor logo and delete it with cleanup", async () => {
+  const t = convexTest(schema, modules);
+
+  const seeded = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, org._id);
+    const banner = await ctx.storage.store(new Blob([TINY_PNG], { type: "image/png" }));
+    const event = await insertEvent(ctx, { orgId: org._id });
+    await ctx.db.patch("events", event._id, { bannerStorageId: banner });
+
+    await ctx.db.insert("badgeTemplates", {
+      eventId: event._id,
+      paperSize: "a4",
+      badge: { widthMm: 80, heightMm: 50 },
+      orgLogoHeightMm: 10,
+      sponsorLogoHeightMm: 8,
+      showLogo: true,
+      showSponsorLogos: true,
+      accentEnabled: true,
+      accentColorSource: "organization",
+      lineGapMm: 2,
+      lines: [],
+      sponsorLogos: [],
+      updatedAt: Date.now(),
+    });
+
+    return { eventId: event._id, subject: user.subject, banner };
+  });
+
+  const asAdmin = t.withIdentity({ subject: seeded.subject });
+
+  const { uploadId } = await asAdmin.mutation(api.badges.generateSponsorUploadUrl, {
+    eventId: seeded.eventId,
+  });
+
+  await expect(
+    asAdmin.mutation(api.badges.registerSponsorLogoStorage, {
+      eventId: seeded.eventId,
+      storageId: seeded.banner,
+      uploadId,
+    }),
+  ).rejects.toThrow("Sponsor logo upload is not valid for this template");
+
+  await asAdmin.mutation(api.badges.cleanupSponsorLogoUpload, {
+    eventId: seeded.eventId,
+    uploadId,
+    storageId: seeded.banner,
+  });
+
+  const bannerExists = await t.run(async (ctx) => (await ctx.storage.get(seeded.banner)) !== null);
+
+  expect(bannerExists).toBe(true);
 });

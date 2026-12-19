@@ -68,6 +68,32 @@ test("when JWKS is unset, auth config falls back to the JWKS route without throw
   expect(provider.jwks).toBe("https://deployment.convex.site/api/auth/convex/jwks");
 });
 
+test.each([
+  ["invalid JSON", '[{"id":"key-1","privateKey":SECRET693}]'],
+  ["an object instead of the key array", '{"privateKey":"SECRET693"}'],
+  ["keys without a public key", '[{"id":"key-1","privateKey":"SECRET693"}]'],
+  ["null", "null"],
+  ["an empty key array", "[]"],
+])("when JWKS is %s, auth config fails naming JWKS without its value", (_case, stored) => {
+  vi.stubEnv("CONVEX_SITE_URL", "https://deployment.convex.site");
+  vi.stubEnv("JWKS", stored);
+
+  const failure = (() => {
+    try {
+      createAuthConfig();
+
+      return null;
+    } catch (error) {
+      return error;
+    }
+  })();
+
+  expect(failure).toBeInstanceOf(Error);
+  expect(String(failure)).toContain("JWKS");
+  expect(String(failure)).toContain("auth:getLatestJwks");
+  expect(String(failure)).not.toContain("SECRET693");
+});
+
 test("when JWKS is set, auth config embeds only the public keys as a data URI", () => {
   vi.stubEnv("CONVEX_SITE_URL", "https://deployment.convex.site");
 

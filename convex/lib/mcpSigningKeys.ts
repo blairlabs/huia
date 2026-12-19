@@ -85,7 +85,12 @@ async function createStoredSigningKey(
   return signingKey;
 }
 
-function parseStaticJwks(staticJwks: string): Result.Result<Jwk[], McpSigningKeysError> {
+/**
+ * Parses the `JWKS` environment variable into its RS256 signing keys.
+ *
+ * @returns The keys, or `McpSigningKeysError` whose message names `JWKS` and leaves out its value when it is not JSON or does not list at least one signing key.
+ */
+export function parseStaticJwks(staticJwks: string): Result.Result<Jwk[], McpSigningKeysError> {
   return Result.flatMap(
     Result.mapError(
       parseJson(staticJwks),
@@ -100,7 +105,7 @@ function parseStaticJwks(staticJwks: string): Result.Result<Jwk[], McpSigningKey
     (json) =>
       signingKeysFrom(
         "readStaticJwks",
-        storedKeys.safeParse(json),
+        storedKeys.min(1).safeParse(json),
         "JWKS does not list signing keys with id, publicKey, privateKey and createdAt. Set it to the key array printed by auth:getLatestJwks.",
       ),
   );

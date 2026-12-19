@@ -34,6 +34,7 @@ import {
 import {
   insertEvent,
   insertOrganization,
+  insertVerificationCode,
   nextSubmissionKey,
   prepareVerified,
 } from "@/convex/test/huiaFixtures";
@@ -708,4 +709,165 @@ test("payment reconciliation reports missing Stripe configuration and Stripe out
       server.close(() => resolve());
     });
   }
+});
+
+type FakeStripeReply = { status: number; body: string };
+
+async function withFakeStripe(
+  reply: (request: {
+    method: string;
+    path: string;
+    idempotencyKey: string | undefined;
+  }) => FakeStripeReply,
+  run: () => Promise<void>,
+) {
+  const server = createServer((request, response) => {
+    const idempotencyKey = request.headers["idempotency-key"];
+
+    const { status, body } = reply({
+      method: request.method ?? "GET",
+      path: new URL(request.url ?? "/", "http://127.0.0.1").pathname,
+      idempotencyKey: Array.isArray(idempotencyKey) ? idempotencyKey[0] : idempotencyKey,
+    });
+
+    request.resume();
+    request.on("end", () => {
+      response.writeHead(status, {
+        "content-type": "application/json",
+        "stripe-should-retry": "false",
+      });
+      response.end(body);
+    });
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = z.object({ port: z.number() }).parse(server.address());
+
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("STRIPE_API_BASE_URL", `http://127.0.0.1:${port}`);
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+
+  try {
+    await run();
+  } finally {
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+    });
+  }
+}
+
+async function startPaidCheckout() {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+
+  const event = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+
+    return await insertEvent(ctx, { orgId: organization._id, ticketPriceCents: 2_500 });
+  });
+
+  const verification = await insertVerificationCode(t, {
+    eventSlug: event.slug,
+    email: "ana@example.com",
+  });
+
+  const checkout = t.action(api.checkouts.actions.createCheckout, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: "ana@example.com",
+    answers: {},
+    submissionKey: nextSubmissionKey(),
+    ...verification,
+  });
+
+  return { t, checkout };
+}
+
+async function attachedSessions(t: TestConvexApp) {
+  return await t.run(async (ctx) =>
+    (await ctx.db.query("checkoutSessions").take(10)).map(
+      (checkout) => checkout.stripeSessionId ?? null,
+    ),
+  );
+}
+
+test("a paid Checkout opens a Stripe session keyed by the Checkout and attaches it", async () => {
+  vi.useRealTimers();
+  const keys: (string | undefined)[] = [];
+
+  await withFakeStripe(
+    ({ method, path, idempotencyKey }) => {
+      if (method === "POST" && path === "/v1/checkout/sessions") keys.push(idempotencyKey);
+
+      return {
+        status: 200,
+        body: JSON.stringify({
+          id: "cs_created",
+          object: "checkout.session",
+          status: "open",
+          url: "https://checkout.stripe.test/cs_created",
+        }),
+      };
+    },
+    async () => {
+      const { t, checkout } = await startPaidCheckout();
+
+      await expect(checkout).resolves.toEqual({
+        kind: "redirect",
+        url: "https://checkout.stripe.test/cs_created",
+      });
+
+      const checkoutIds = await t.run(async (ctx) =>
+        (await ctx.db.query("checkoutSessions").take(10)).map((row) => row._id),
+      );
+
+      expect(keys).toEqual(checkoutIds);
+      expect(await attachedSessions(t)).toEqual(["cs_created"]);
+    },
+  );
+});
+
+test("a Stripe outage while opening a Checkout is a calm message and attaches no session", async () => {
+  vi.useRealTimers();
+
+  await withFakeStripe(
+    () => ({
+      status: 503,
+      body: JSON.stringify({ error: { type: "api_error", message: "Try again later" } }),
+    }),
+    async () => {
+      const { t, checkout } = await startPaidCheckout();
+
+      await expect(checkout).rejects.toMatchObject({
+        name: "ConvexError",
+        data: "Stripe is unavailable right now. Try again shortly.",
+      });
+      expect(await attachedSessions(t)).toEqual([null]);
+    },
+  );
+});
+
+test("a blank Stripe secret key is reported as missing configuration when opening a Checkout", async () => {
+  vi.useRealTimers();
+  vi.stubEnv("STRIPE_SECRET_KEY", " ");
+  const { checkout } = await startPaidCheckout();
+
+  await expect(checkout).rejects.toMatchObject({
+    name: "ConvexError",
+    data: "Stripe is not configured",
+  });
+});
+
+test("an invalid local Stripe emulator URL is a defect, not a checkout message", async () => {
+  vi.useRealTimers();
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("STRIPE_API_BASE_URL", "not a url");
+  const { checkout } = await startPaidCheckout();
+
+  await expect(checkout).rejects.toThrow("STRIPE_API_BASE_URL");
+  await expect(checkout).rejects.not.toMatchObject({ name: "ConvexError" });
 });

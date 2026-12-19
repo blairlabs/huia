@@ -1,5 +1,4 @@
 import { Stripe } from "stripe";
-import { ConvexError } from "convex/values";
 import { Context, Data, Effect, Layer, Match, Redacted, Result } from "effect";
 import { z } from "zod";
 import { env } from "@/convex/_generated/server";
@@ -17,6 +16,7 @@ type StripeOperation =
   | "retrieveCheckoutSession"
   | "expireCheckoutSession"
   | "paymentIntentStatus"
+  | "createCheckoutSession"
   | "createRefund"
   | "retrieveRefund";
 
@@ -200,22 +200,7 @@ function createStripeSdk(secretKey: Redacted.Redacted): Stripe {
   });
 }
 
-/**
- * Instantiates a configured Stripe client using `STRIPE_SECRET_KEY`, routing requests to
- * `STRIPE_API_BASE_URL` in local deployments.
- *
- * @throws {ConvexError} When `STRIPE_SECRET_KEY` is not set.
- * @throws {Error} A defect naming `STRIPE_API_BASE_URL` when a local deployment sets it to an invalid URL.
- */
-export function getStripe(): Stripe {
-  const key = env.STRIPE_SECRET_KEY;
-
-  if (!key) throw new ConvexError("Stripe is not configured");
-
-  return createStripeSdk(Redacted.make(key));
-}
-
-/** Stripe operations used by Checkout receipts, the Stripe webhook, overflow refunds, session expiry, and payment reconciliation. */
+/** Stripe operations used by Checkout creation and receipts, the Stripe webhook, overflow refunds, session expiry, and payment reconciliation. */
 export interface IStripeClient {
   /**
    * Verifies a webhook delivery's signature against `STRIPE_WEBHOOK_SECRET`.
@@ -289,6 +274,15 @@ export interface IStripeClient {
   readonly paymentIntentStatus: (
     paymentIntentId: string,
   ) => Effect.Effect<Stripe.PaymentIntent.Status, StripeRequestError>;
+  /**
+   * Creates a hosted Checkout session; repeating the same idempotency key returns the same session.
+   *
+   * @returns The session, or `StripeRequestError` when Stripe rejects or cannot serve the request.
+   */
+  readonly createCheckoutSession: (
+    params: Stripe.Checkout.SessionCreateParams,
+    idempotencyKey: string,
+  ) => Effect.Effect<Stripe.Checkout.Session, StripeRequestError>;
 }
 
 /** Effect service wrapping the Stripe SDK for Convex actions. */
@@ -441,6 +435,12 @@ export const makeStripeClient = Effect.gen(function* () {
 
       return paymentIntent.status;
     }),
+    createCheckoutSession: (params, idempotencyKey) =>
+      stripeRequest(
+        "createCheckoutSession",
+        idempotencyKey,
+        async () => await stripe.checkout.sessions.create(params, { idempotencyKey }),
+      ),
   });
 });
 
@@ -470,7 +470,7 @@ function missingStripeObject(operation: StripeOperation, resourceId: string): St
   });
 }
 
-/** `StripeClient` Layer for an empty Stripe account with no webhook endpoint: lookups find nothing and webhook verification reports a missing signing secret. */
+/** `StripeClient` Layer for an empty Stripe account with no webhook endpoint: lookups and writes report missing Stripe objects, and webhook verification reports a missing signing secret. */
 export const stripeClientTestLayer = Layer.succeed(
   StripeClient,
   StripeClient.of({
@@ -484,5 +484,7 @@ export const stripeClientTestLayer = Layer.succeed(
     retrieveRefund: (id) => Effect.fail(missingStripeObject("retrieveRefund", id)),
     expireCheckoutSession: (id) => Effect.fail(missingStripeObject("expireCheckoutSession", id)),
     paymentIntentStatus: (id) => Effect.fail(missingStripeObject("paymentIntentStatus", id)),
+    createCheckoutSession: (_params, idempotencyKey) =>
+      Effect.fail(missingStripeObject("createCheckoutSession", idempotencyKey)),
   }),
 );

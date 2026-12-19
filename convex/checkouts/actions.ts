@@ -1,9 +1,10 @@
 "use node";
 
 import { v, ConvexError, type ObjectType } from "convex/values";
+import type { FunctionReturnType } from "convex/server";
 import { api, internal } from "@/convex/_generated/api";
 import type { Stripe } from "stripe";
-import { Effect, Result } from "effect";
+import { Data, Effect, Result } from "effect";
 import { completePaidSession, isPaidSession } from "@/convex/checkouts/stripeCompletion";
 import { internalAction, env } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
@@ -11,7 +12,6 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { getAppUrl } from "@/convex/lib/appUrl";
 import { publicAction, verifiedSubmissionAction } from "@/convex/lib/functions";
 import {
-  getStripe,
   StripeClient,
   stripeClientLayer,
   type IStripeClient,
@@ -80,10 +80,114 @@ type CreateCheckoutResult =
   | { kind: "already-registered" }
   | { kind: "full" };
 
+type PaidCheckout = Extract<
+  FunctionReturnType<typeof internal.checkouts.lifecycle.prepare>,
+  { kind: "paid" }
+>;
+
+/** Failure returned when a paid Checkout's Stripe session can no longer be used. */
+class CheckoutSessionUnavailableError extends Data.TaggedError("CheckoutSessionUnavailableError")<{
+  readonly operation: "createCheckout";
+  readonly reason: "SessionClosed" | "SessionSuperseded" | "SessionUrlMissing";
+  readonly checkoutId: Id<"checkoutSessions">;
+  readonly message: string;
+}> {}
+
+const checkoutUnavailableMessages = {
+  SessionClosed: "This checkout is no longer available. Reload the page to try again.",
+  SessionSuperseded: "This checkout is no longer available. Reload the page to try again.",
+  SessionUrlMissing: "Could not create checkout session",
+} satisfies Record<CheckoutSessionUnavailableError["reason"], string>;
+
+function checkoutUnavailable(
+  prep: PaidCheckout,
+  reason: CheckoutSessionUnavailableError["reason"],
+): CheckoutSessionUnavailableError {
+  return new CheckoutSessionUnavailableError({
+    operation: "createCheckout",
+    reason,
+    checkoutId: prep.checkoutId,
+    message: checkoutUnavailableMessages[reason],
+  });
+}
+
+const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
+  ctx: ActionCtx,
+  prep: PaidCheckout,
+) {
+  const stripe = yield* StripeClient;
+  const appUrl = yield* Effect.fromResult(getAppUrl());
+  const eventUrl = `${appUrl}/events/${prep.eventSlug}`;
+
+  if (prep.stripeSessionId) {
+    const existing = yield* stripe.retrieveCheckoutSession(prep.stripeSessionId);
+
+    if (existing.status === "open" && existing.url)
+      return { kind: "redirect" as const, url: existing.url };
+
+    if (existing.status === "complete") {
+      const completed = yield* Effect.promise(() => completePaidSession(ctx, existing));
+
+      if (completed && "refunded" in completed) {
+        return { kind: "redirect" as const, url: `${eventUrl}/success?cs=${existing.id}` };
+      }
+
+      if (completed?.accessToken) {
+        return { kind: "registered" as const, accessToken: completed.accessToken };
+      }
+
+      return { kind: "redirect" as const, url: `${eventUrl}/success?cs=${existing.id}` };
+    }
+
+    return yield* checkoutUnavailable(prep, "SessionClosed");
+  }
+
+  const session = yield* stripe.createCheckoutSession(
+    {
+      mode: "payment",
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: "nzd",
+            unit_amount: prep.amountCents,
+            product_data: { name: `${prep.eventName} ticket` },
+          },
+        },
+      ],
+      customer_email: prep.attendeeEmail,
+      client_reference_id: prep.checkoutId,
+      metadata: { checkoutId: prep.checkoutId, huiaDeployment: env.CONVEX_CLOUD_URL },
+      payment_intent_data: checkoutPaymentIntentData(prep, env.CONVEX_CLOUD_URL),
+      custom_text: checkoutCustomText(prep.refundPolicyUrl),
+      expires_at: prep.stripeExpiresAt,
+      success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${eventUrl}/register`,
+    },
+    prep.checkoutId,
+  );
+
+  if (!session.url) return yield* checkoutUnavailable(prep, "SessionUrlMissing");
+  const url = session.url;
+
+  const attached = yield* Effect.promise(() =>
+    ctx.runMutation(internal.checkouts.lifecycle.attachSession, {
+      checkoutId: prep.checkoutId,
+      stripeSessionId: session.id,
+    }),
+  );
+
+  if (attached.superseded) return yield* checkoutUnavailable(prep, "SessionSuperseded");
+
+  return { kind: "redirect" as const, url };
+});
+
 /**
  * Prepares a Checkout after checking the Verification code and Allowlist, returning a Ticket
  * access token immediately for free Registrations, a Stripe Checkout URL for paid ones, or a
  * rejection result.
+ *
+ * @throws {ConvexError} When Stripe or `APP_URL` is not configured, Stripe cannot start the checkout, or the Checkout's Stripe session can no longer be used.
  */
 export const createCheckout = verifiedSubmissionAction({
   args: {
@@ -106,73 +210,30 @@ export const createCheckout = verifiedSubmissionAction({
 
     if (prep.kind !== "paid") return prep;
 
-    const stripe = getStripe();
-    const appUrl = getAppUrl();
+    return await Effect.runPromise(
+      startPaidCheckout(ctx, prep).pipe(
+        Effect.provide(stripeClientLayer),
+        Effect.catchTags({
+          StripeConfigError: () => Effect.fail(new ConvexError("Stripe is not configured")),
+          AppUrlConfigError: () => Effect.fail(new ConvexError("APP_URL is not configured")),
+          CheckoutSessionUnavailableError: (error) => Effect.fail(new ConvexError(error.message)),
+          StripeRequestError: (error) => {
+            console.error("Could not start a Stripe Checkout", {
+              checkoutId: prep.checkoutId,
+              ...stripeFailureFields(error),
+            });
 
-    if (Result.isFailure(appUrl)) throw new ConvexError("APP_URL is not configured");
-
-    const eventUrl = `${appUrl.success}/events/${prep.eventSlug}`;
-
-    if (prep.stripeSessionId) {
-      const existing = await stripe.checkout.sessions.retrieve(prep.stripeSessionId);
-
-      if (existing.status === "open" && existing.url)
-        return { kind: "redirect", url: existing.url };
-
-      if (existing.status === "complete") {
-        const completed = await completePaidSession(ctx, existing);
-
-        if (completed && "refunded" in completed) {
-          return { kind: "redirect", url: `${eventUrl}/success?cs=${existing.id}` };
-        }
-
-        if (completed?.accessToken) {
-          return { kind: "registered", accessToken: completed.accessToken };
-        }
-
-        return { kind: "redirect", url: `${eventUrl}/success?cs=${existing.id}` };
-      }
-
-      throw new ConvexError("This checkout is no longer available. Reload the page to try again.");
-    }
-
-    const session = await stripe.checkout.sessions.create(
-      {
-        mode: "payment",
-        line_items: [
-          {
-            quantity: 1,
-            price_data: {
-              currency: "nzd",
-              unit_amount: prep.amountCents,
-              product_data: { name: `${prep.eventName} ticket` },
-            },
+            return Effect.fail(
+              new ConvexError(
+                error.reason === "Unavailable"
+                  ? "Stripe is unavailable right now. Try again shortly."
+                  : "Stripe could not start this checkout. Contact the Organisation if this keeps happening.",
+              ),
+            );
           },
-        ],
-        customer_email: prep.attendeeEmail,
-        client_reference_id: prep.checkoutId,
-        metadata: { checkoutId: prep.checkoutId, huiaDeployment: env.CONVEX_CLOUD_URL },
-        payment_intent_data: checkoutPaymentIntentData(prep, env.CONVEX_CLOUD_URL),
-        custom_text: checkoutCustomText(prep.refundPolicyUrl),
-        expires_at: prep.stripeExpiresAt,
-        success_url: `${eventUrl}/success?cs={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${eventUrl}/register`,
-      },
-      { idempotencyKey: prep.checkoutId },
+        }),
+      ),
     );
-
-    if (!session.url) throw new ConvexError("Could not create checkout session");
-
-    const attached = await ctx.runMutation(internal.checkouts.lifecycle.attachSession, {
-      checkoutId: prep.checkoutId,
-      stripeSessionId: session.id,
-    });
-
-    if (attached.superseded) {
-      throw new ConvexError("This checkout is no longer available. Reload the page to try again.");
-    }
-
-    return { kind: "redirect", url: session.url };
   },
 });
 

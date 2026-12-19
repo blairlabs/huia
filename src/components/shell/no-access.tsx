@@ -8,10 +8,9 @@ import { api } from "@/convex/_generated/api";
 import { ConnectedAppsSection } from "@/features/account/connected-apps-section";
 import { AutoSaveProvider } from "@/components/settings/auto-save";
 import { ProfileSection } from "@/features/account/account-settings";
-import { replayShellEntrance } from "@/components/shell/shell-entered";
+import { signOutFromShell } from "@/components/shell/sign-out-action";
 import { currentUserQuery } from "@/lib/convex-queries";
 import { browserTimeZone } from "@/lib/format";
-import { signOut } from "@/lib/auth-client";
 
 /** Full-page view shown to a signed-in user without an active Membership, allowing profile edits, Connected app management, and sign-out. */
 export function NoAccess() {
@@ -40,8 +39,7 @@ export function NoAccess() {
             <Button
               variant="outline"
               onClick={() => {
-                replayShellEntrance();
-                void signOut();
+                void signOutFromShell();
               }}
             >
               Sign out

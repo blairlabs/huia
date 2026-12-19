@@ -1,6 +1,7 @@
 "use client";
 
 import { Slider as SliderPrimitive } from "@base-ui/react/slider";
+import { Result } from "effect";
 import { PipetteIcon } from "lucide-react";
 import type * as React from "react";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
@@ -28,8 +29,10 @@ import {
   type Hsv,
 } from "@/lib/color";
 import { cssVars } from "@/lib/css-vars";
+import { reportUnexpectedError } from "@/lib/error-tracking";
 import { cn } from "@/lib/utils";
 import { HEX_COLOR, hexToRgb } from "@/shared/color";
+import { pickScreenColor } from "@/components/ui/eye-dropper";
 import { COLOR_PICKER_FALLBACK } from "@/shared/design-colors";
 
 type EyeDropperInstance = {
@@ -572,11 +575,15 @@ export function ColorPicker({
 
     if (!EyeDropperCtor || disabled) return;
 
-    const result = await new EyeDropperCtor().open().catch(() => undefined);
+    const picked = await pickScreenColor(() => new EyeDropperCtor().open());
 
-    if (!result) return;
+    if (Result.isFailure(picked)) {
+      if (picked.failure.reason === "Failed") reportUnexpectedError(picked.failure);
 
-    const parsed = parseHexColor(result.sRGBHex);
+      return;
+    }
+
+    const parsed = parseHexColor(picked.success);
 
     if (parsed) {
       commitHex(parsed);

@@ -36,9 +36,12 @@ import { createPortal } from "react-dom";
 import { Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { Result } from "effect";
 import { Minus, Plus } from "lucide-react";
 import { useTheme } from "@/components/theme-context";
 import { Button } from "@/components/ui/button";
+import { initializeMap } from "@/components/ui/map-boundary";
+import { reportUnexpectedError } from "@/lib/error-tracking";
 import { cn } from "@/lib/utils";
 
 const MapContext = createContext<MapLibreMap | null>(null);
@@ -69,19 +72,29 @@ export function Map({ children, longitude, latitude, zoom = 14, className }: Map
     setWorkerUrl(workerUrl);
     const initial = initialView.current;
 
-    const instance = new MapLibreMap({
-      container,
-      style: appliedStyle.current,
-      center: [initial.longitude, initial.latitude],
-      zoom: initial.zoom,
-      maxZoom: 18,
-      scrollZoom: false,
-      dragRotate: false,
-      touchPitch: false,
-      dragPan: !window.matchMedia("(pointer: coarse)").matches,
-      attributionControl: { compact: false },
-    });
+    const created = initializeMap(
+      () =>
+        new MapLibreMap({
+          container,
+          style: appliedStyle.current,
+          center: [initial.longitude, initial.latitude],
+          zoom: initial.zoom,
+          maxZoom: 18,
+          scrollZoom: false,
+          dragRotate: false,
+          touchPitch: false,
+          dragPan: !window.matchMedia("(pointer: coarse)").matches,
+          attributionControl: { compact: false },
+        }),
+    );
 
+    if (Result.isFailure(created)) {
+      reportUnexpectedError(created.failure);
+
+      return;
+    }
+
+    const instance = created.success;
     instance.touchZoomRotate.disableRotation();
     instance.keyboard.disableRotation();
     setMap(instance);

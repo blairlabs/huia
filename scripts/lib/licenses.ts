@@ -1,4 +1,6 @@
+import { Data, Result } from "effect";
 import { z } from "zod";
+import { parseJson } from "../../shared/json.ts";
 
 /** Zod schema for license audit output grouped by SPDX expression with package names and versions. */
 export const licenseGroupsSchema = z.record(
@@ -8,6 +10,51 @@ export const licenseGroupsSchema = z.record(
 
 /** Parsed license audit map from SPDX expressions to packages and installed versions. */
 export type LicenseGroups = z.infer<typeof licenseGroupsSchema>;
+
+/** Failure returned when `pnpm licenses list --json` output is not valid JSON or does not have the expected shape. */
+export class LicenseReportError extends Data.TaggedError("LicenseReportError")<{
+  readonly operation: "parseLicenseReport";
+  readonly reason: "InvalidJson" | "InvalidShape";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/**
+ * Parse the JSON printed by `pnpm licenses list --json`.
+ *
+ * @returns The license groups, or `LicenseReportError` when the text is not JSON or not a map of SPDX expressions to packages.
+ */
+export function parseLicenseReport(text: string): Result.Result<LicenseGroups, LicenseReportError> {
+  const parsed = parseJson(text);
+
+  if (Result.isFailure(parsed)) {
+    return Result.fail(
+      new LicenseReportError({
+        operation: "parseLicenseReport",
+        reason: "InvalidJson",
+        message:
+          "The pnpm licenses output is not valid JSON. Run `pnpm licenses list --prod --json` and check its output.",
+        cause: parsed.failure,
+      }),
+    );
+  }
+
+  const groups = licenseGroupsSchema.safeParse(parsed.success);
+
+  if (!groups.success) {
+    return Result.fail(
+      new LicenseReportError({
+        operation: "parseLicenseReport",
+        reason: "InvalidShape",
+        message:
+          "The pnpm licenses output is not a map of licenses to packages. Update pnpm or check the output of `pnpm licenses list --prod --json`.",
+        cause: groups.error,
+      }),
+    );
+  }
+
+  return Result.succeed(groups.data);
+}
 
 /** Report entry for a denied license expression and its `name@version` package list. */
 export type LicenseProblem = { license: string; packages: string[] };

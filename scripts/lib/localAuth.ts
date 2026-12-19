@@ -1,10 +1,13 @@
 /// <reference types="node" />
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { Data, Result } from "effect";
 import { seedUsers } from "../../convex/dev/seedFixtures.ts";
+import { parseJson } from "../../shared/json.ts";
 import { ROOT, runConvex, type ConvexTarget } from "./convex.ts";
 import type { DevService } from "./devServices.ts";
-import { isRecord, parseJson } from "./json.ts";
+import { errnoCode } from "./errno.ts";
+import { isRecord } from "./json.ts";
 import { loopbackUrl } from "./urls.ts";
 
 const SEED_FILE = path.join(ROOT, ".dev/local-auth.seed.json");
@@ -15,6 +18,14 @@ const SERVICE = "auth";
 
 const LOCAL_BETTER_AUTH_SECRET = "huia-local-development-only-better-auth-secret";
 
+/** Failure returned when local users cannot be read from Convex or the emulator seed file cannot be written. */
+export class LocalAuthSeedError extends Data.TaggedError("LocalAuthSeedError")<{
+  readonly operation: "readLocalUsers" | "writeSeed";
+  readonly reason: "ConvexRunFailed" | "InvalidOutput" | "WriteFailed";
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
 type LocalUser = {
   subject: string;
   email: string;
@@ -22,7 +33,8 @@ type LocalUser = {
   pictureUrl?: string;
 };
 
-type LocalAuthState = {
+/** Users returned by `dev/seed:authAccounts`, with `seeded` set once fixtures were already seeded. */
+export type LocalAuthState = {
   seeded?: boolean;
   users: LocalUser[];
 };
@@ -68,35 +80,75 @@ function isLocalUser(value: unknown): value is LocalUser {
   );
 }
 
-function parseLocalAuthState(output: string): LocalAuthState | undefined {
-  const parsed = parseJson(output);
-
-  if (!isRecord(parsed) || !Array.isArray(parsed.users)) return undefined;
-
-  const users = parsed.users.filter(isLocalUser);
-
-  if (users.length !== parsed.users.length) return undefined;
-
-  return { seeded: parsed.seeded === true, users };
+function invalidUsersList(): LocalAuthSeedError {
+  return new LocalAuthSeedError({
+    operation: "readLocalUsers",
+    reason: "InvalidOutput",
+    message:
+      "The local users output is missing a valid users list. Check that dev/seed:authAccounts returns { users: [...] }.",
+  });
 }
 
-async function readLocalUsers(target: ConvexTarget): Promise<LocalAuthState | undefined> {
-  if (target.kind !== "local") return undefined;
+/**
+ * Parse the JSON printed by `dev/seed:authAccounts`.
+ *
+ * @returns The seeded flag and users, or `LocalAuthSeedError` when the output is not JSON or lacks a valid users list.
+ */
+export function parseLocalAuthState(
+  output: string,
+): Result.Result<LocalAuthState, LocalAuthSeedError> {
+  const parsed = parseJson(output);
 
-  try {
-    const output = await runConvex(
-      target,
-      ["run", "dev/seed:authAccounts", "--push", "--typecheck", "disable"],
-      { quiet: true },
+  if (Result.isFailure(parsed)) {
+    return Result.fail(
+      new LocalAuthSeedError({
+        operation: "readLocalUsers",
+        reason: "InvalidOutput",
+        message:
+          "The local users output is not valid JSON. Check that dev/seed:authAccounts runs on its own.",
+        cause: parsed.failure,
+      }),
     );
-
-    return parseLocalAuthState(output);
-  } catch (err) {
-    const reason = err instanceof Error ? err.message.split("\n")[0] : String(err);
-    console.warn(`Local auth seed: could not read local users (${reason}); seeding fixtures only.`);
-
-    return undefined;
   }
+
+  const state = parsed.success;
+
+  if (!isRecord(state) || !Array.isArray(state.users)) return Result.fail(invalidUsersList());
+  const users = state.users.filter(isLocalUser);
+
+  if (users.length !== state.users.length) return Result.fail(invalidUsersList());
+
+  return Result.succeed({ seeded: state.seeded === true, users });
+}
+
+/**
+ * Read the local users and seeded flag from the local Convex backend.
+ *
+ * @returns The users, `undefined` for a non-local target, or `LocalAuthSeedError` when the Convex run fails or prints an unexpected shape.
+ */
+async function readLocalUsers(
+  target: ConvexTarget,
+): Promise<Result.Result<LocalAuthState | undefined, LocalAuthSeedError>> {
+  if (target.kind !== "local") return Result.succeed(undefined);
+
+  const output = await runConvex(
+    target,
+    ["run", "dev/seed:authAccounts", "--push", "--typecheck", "disable"],
+    { quiet: true },
+  );
+
+  if (Result.isFailure(output)) {
+    return Result.fail(
+      new LocalAuthSeedError({
+        operation: "readLocalUsers",
+        reason: "ConvexRunFailed",
+        message: `Local users could not be read from the local Convex backend (${output.failure.message.split("\n")[0]}). Restart pnpm dev once the backend is healthy to include them.`,
+        cause: output.failure,
+      }),
+    );
+  }
+
+  return parseLocalAuthState(output.success);
 }
 
 function buildSeed(local: LocalAuthState | undefined) {
@@ -122,9 +174,27 @@ function buildSeed(local: LocalAuthState | undefined) {
   return { accounts: [...accounts.values()] };
 }
 
-function writeSeed(local: LocalAuthState | undefined): void {
-  mkdirSync(path.dirname(SEED_FILE), { recursive: true });
-  writeFileSync(SEED_FILE, `${JSON.stringify(buildSeed(local), null, 2)}\n`);
+/**
+ * Write the emulator seed file for `local` users, or for fixtures only when `local` is `undefined`.
+ *
+ * @returns `undefined` on success, or `LocalAuthSeedError` when the seed file cannot be written.
+ */
+function writeSeed(local: LocalAuthState | undefined): Result.Result<void, LocalAuthSeedError> {
+  try {
+    mkdirSync(path.dirname(SEED_FILE), { recursive: true });
+    writeFileSync(SEED_FILE, `${JSON.stringify(buildSeed(local), null, 2)}\n`);
+
+    return Result.succeed(undefined);
+  } catch (cause) {
+    return Result.fail(
+      new LocalAuthSeedError({
+        operation: "writeSeed",
+        reason: "WriteFailed",
+        message: `The local auth seed at ${SEED_FILE} could not be written (${errnoCode(cause) ?? "unknown error"}). Fix the directory permissions and retry.`,
+        cause,
+      }),
+    );
+  }
 }
 
 function issuerUrl(ports: Readonly<Record<string, number>>): string {
@@ -136,7 +206,15 @@ export const localAuthService: DevService = {
   name: SERVICE,
   preferredPort: 4100,
   async prepare(target) {
-    writeSeed(await readLocalUsers(target));
+    const local = await readLocalUsers(target);
+
+    if (Result.isFailure(local)) {
+      console.warn(`Local auth seed: ${local.failure.message} Seeding fixtures only for now.`);
+
+      return writeSeed(undefined);
+    }
+
+    return writeSeed(local.success);
   },
   process: (ports) => ({
     command: process.execPath,

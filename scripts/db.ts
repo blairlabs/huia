@@ -2,7 +2,9 @@
 import { resetStripeEmulator } from "./emulators/stripe/reset.ts";
 import { exitOnError } from "./lib/cli.ts";
 import { ensureLocalDeployment, readConvexTarget, runConvex } from "./lib/convex.ts";
-import { isRecord, parseJson } from "./lib/json.ts";
+import { Result } from "effect";
+import { parseJson } from "../shared/json.ts";
+import { isRecord } from "./lib/json.ts";
 
 async function main() {
   const command = process.argv[2];
@@ -19,10 +21,12 @@ async function main() {
     );
   }
 
-  const created = await ensureLocalDeployment(target);
+  const created = Result.getOrThrow(await ensureLocalDeployment(target));
 
-  const run = (fn: string, push: boolean) =>
-    runConvex(target, ["run", fn, ...(push ? ["--push", "--typecheck", "disable"] : [])]);
+  const run = async (fn: string, push: boolean) =>
+    Result.getOrThrow(
+      await runConvex(target, ["run", fn, ...(push ? ["--push", "--typecheck", "disable"] : [])]),
+    );
 
   if (command === "reset") {
     await run("dev/seed:reset", !created);
@@ -31,7 +35,7 @@ async function main() {
   }
 
   const result = await run("dev/seed:seed", !created && command === "seed");
-  const parsed = parseJson(result);
+  const parsed = Result.getOrThrow(parseJson(result));
   const seeded = isRecord(parsed) && parsed.seeded === true;
   console.log(seeded ? "Seeded local database." : "Local database already seeded.");
 }

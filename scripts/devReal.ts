@@ -9,6 +9,7 @@ import {
   ROOT,
   convexTargetFor,
   syncConvexEnv,
+  type ConvexCommandError,
   type ConvexTarget,
 } from "./lib/convex.ts";
 import { emulatorServices } from "./lib/devServices.ts";
@@ -94,7 +95,9 @@ async function cloudTargetFromWeb(): Promise<Result.Result<CloudTarget, Infisica
   return Result.succeed(target);
 }
 
-async function syncConvexFolder(): Promise<Result.Result<void, InfisicalSetupError>> {
+async function syncConvexFolder(): Promise<
+  Result.Result<void, InfisicalSetupError | ConvexCommandError>
+> {
   const target = await cloudTargetFromWeb();
 
   if (Result.isFailure(target)) return Result.fail(target.failure);
@@ -105,9 +108,11 @@ async function syncConvexFolder(): Promise<Result.Result<void, InfisicalSetupErr
 
   if (Result.isFailure(clean)) return Result.fail(clean.failure);
   const changed = await syncConvexEnv(target.success, values.success);
+
+  if (Result.isFailure(changed)) return Result.fail(changed.failure);
   console.log(
-    changed.length > 0
-      ? `Set Convex env on ${target.success.deployment}: ${changed.join(", ")}`
+    changed.success.length > 0
+      ? `Set Convex env on ${target.success.deployment}: ${changed.success.join(", ")}`
       : `Convex env on ${target.success.deployment} is up to date.`,
   );
 

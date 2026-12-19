@@ -104,3 +104,22 @@ test("lets an unexpected window.open throw propagate instead of reporting a bloc
   await expect(openUrlInClickTab(loadUrl, "Receipt missing")).rejects.toBe(cause);
   expect(loadUrl).not.toHaveBeenCalled();
 });
+
+test("closes the tab and lets the defect propagate when clearing the opener throws", async () => {
+  const loadUrl = vi.fn<() => Promise<string | null>>();
+  const cause = new DOMException("The operation is insecure.", "SecurityError");
+  const tab = tabDouble();
+
+  Object.defineProperty(tab, "opener", {
+    get: () => "opener",
+    set: () => {
+      throw cause;
+    },
+  });
+
+  vi.stubGlobal("window", { open: () => tab });
+
+  await expect(openUrlInClickTab(loadUrl, "Receipt missing")).rejects.toBe(cause);
+  expect(tab.close).toHaveBeenCalledExactlyOnceWith();
+  expect(loadUrl).not.toHaveBeenCalled();
+});

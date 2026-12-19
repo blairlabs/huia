@@ -30,6 +30,8 @@ function openReceiptTab(): Result.Result<Window, OpenClickTabError> {
  *
  * @returns Success once the tab navigates, or an `OpenClickTabError` when the browser blocks the
  * tab, `loadUrl` returns no URL, or loading the URL rejects.
+ * @throws {DOMException} When the browser throws while opening the tab or clearing its opener,
+ * after closing a tab that opened.
  */
 export async function openUrlInClickTab(
   loadUrl: () => Promise<string | null>,
@@ -41,7 +43,12 @@ export async function openUrlInClickTab(
 
   const tab = openedTab.success;
 
-  tab.opener = null;
+  try {
+    tab.opener = null;
+  } catch (defect) {
+    tab.close();
+    throw defect;
+  }
 
   try {
     const url = await loadUrl();

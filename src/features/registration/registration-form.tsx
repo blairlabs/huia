@@ -4,6 +4,7 @@ import type { AnyFormApi } from "@tanstack/react-form";
 import { useAction } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { ArrowLeftIcon } from "lucide-react";
+import { Result } from "effect";
 import { toast, toastError } from "@/lib/toast";
 import { z } from "zod";
 import { revalidateAfterFailedSubmit, useAppForm, withForm } from "@/components/forms/form";
@@ -35,7 +36,9 @@ import { AltchaWidget } from "@/features/verification/altcha-widget";
 import {
   useVerificationCodeRequest,
   type Verification,
+  type VerificationCodeRequestFailure,
 } from "@/features/verification/use-verification-code-request";
+import { showVerificationCodeRequestFailure } from "@/features/verification/verification-code-request-feedback";
 import { VerificationCodeStep } from "@/features/verification/verification-code-step";
 import {
   AllowlistRefusalNotice,
@@ -202,9 +205,15 @@ function refuseDiscountCode(form: AnyFormApi, message: string) {
   focusDiscountCode();
 }
 
-async function resendCode(form: AnyFormApi, request: () => Promise<void>) {
-  await request();
-  setDiscountCodeRefusal(form, undefined);
+async function resendCode(
+  form: AnyFormApi,
+  request: () => Promise<Result.Result<void, VerificationCodeRequestFailure>>,
+): Promise<Result.Result<void, VerificationCodeRequestFailure>> {
+  const sent = await request();
+
+  if (Result.isSuccess(sent)) setDiscountCodeRefusal(form, undefined);
+
+  return sent;
 }
 
 function focusRefusedDiscountCode(form: AnyFormApi): boolean {
@@ -396,7 +405,15 @@ export function RegistrationForm({
       const parsed = parseValidated(registrationSchema, value);
 
       try {
-        setStep({ kind: "code", ...(await requestCode(parsed.attendeeEmail)) });
+        const sent = await requestCode(parsed.attendeeEmail);
+
+        if (Result.isFailure(sent)) {
+          showVerificationCodeRequestFailure(sent.failure, "Could not send a verification code");
+
+          return;
+        }
+
+        setStep({ kind: "code", ...sent.success });
       } catch (err) {
         toastError(err, "Could not send a verification code");
       }
@@ -588,13 +605,15 @@ export function RegistrationForm({
             waitlistConfirmationText={event.waitlistConfirmationText}
             onVerify={registerWithCode}
             onResend={async () => {
-              if (step.kind !== "code") return;
+              if (step.kind !== "code") return Result.void;
 
-              await resendCode(form, async () => {
-                const sent = await requestCode(step.email);
-
-                setStepState((current) => (current === step ? { kind: "code", ...sent } : current));
-              });
+              return await resendCode(form, async () =>
+                Result.map(await requestCode(step.email), (sent) => {
+                  setStepState((current) =>
+                    current === step ? { kind: "code", ...sent } : current,
+                  );
+                }),
+              );
             }}
             onChangeEmail={() => setStep({ kind: "details" })}
             onJoinedWaitlist={(name) => setStep({ kind: "joined-waitlist", name })}
@@ -620,7 +639,7 @@ function RegistrationStepPanel({
   eventSlug: string;
   waitlistConfirmationText: string | undefined;
   onVerify: (code: string) => Promise<string | null>;
-  onResend: () => Promise<void>;
+  onResend: () => Promise<Result.Result<void, VerificationCodeRequestFailure>>;
   onChangeEmail: () => void;
   onJoinedWaitlist: (name: string) => void;
   onNotAllowlisted: (refusal: NotAllowlisted) => void;

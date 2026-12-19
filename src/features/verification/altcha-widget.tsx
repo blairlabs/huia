@@ -1,13 +1,19 @@
 /// <reference types="altcha/types/react" />
 import { useEffect, useImperativeHandle, useRef, type CSSProperties, type Ref } from "react";
 import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
+import { Result } from "effect";
 import { State, type CSSVariables, type WidgetMethods } from "altcha/types";
 import { api } from "@/convex/_generated/api";
+import { SpamCheckError } from "@/features/verification/spam-check-error";
+import { reportUnexpectedError } from "@/lib/error-tracking";
 
-/** Imperative handle for the ALTCHA widget: solve resolves the verified payload or rejects when the spam check fails, and reset clears it for another request. */
+/**
+ * Imperative handle for the ALTCHA widget; `reset` clears the solved payload for another request.
+ *
+ * `solve` resolves the verified payload, or a `SpamCheckError` with reason `NotReady` before the widget mounts, `LoadFailed` when the ALTCHA script cannot load, or `Failed` when verification ends without a payload.
+ */
 export type AltchaHandle = {
-  solve: () => Promise<string>;
+  solve: () => Promise<Result.Result<string, SpamCheckError>>;
   reset: () => void;
 };
 
@@ -17,7 +23,11 @@ type StateChange = CustomEvent<{ state: State; payload: string | null }>;
 
 const CHALLENGE_URL = "convex:altcha-challenge";
 
-const SPAM_CHECK_FAILED = "The spam check failed. Try again.";
+const SPAM_CHECK_MESSAGES = {
+  NotReady: "The spam check is still loading. Try again.",
+  Failed: "The spam check failed. Try again.",
+  LoadFailed: "The spam check could not load. Reload the page and try again.",
+} satisfies Record<SpamCheckError["reason"], string>;
 
 const themeVariables: CSSProperties & Partial<CSSVariables> = {
   "--altcha-max-width": "100%",
@@ -48,9 +58,27 @@ function isStateChange(event: Event): event is StateChange {
   return typeof detail === "object" && detail !== null && "state" in detail;
 }
 
-async function loadAltcha(): Promise<void> {
-  await import("altcha");
+function spamCheckFailure(reason: SpamCheckError["reason"], cause?: unknown) {
+  return Result.fail(
+    new SpamCheckError({
+      operation: "solveSpamCheck",
+      reason,
+      message: SPAM_CHECK_MESSAGES[reason],
+      cause,
+    }),
+  );
+}
+
+async function loadAltcha(): Promise<Result.Result<void, SpamCheckError>> {
+  try {
+    await import("altcha");
+  } catch (cause) {
+    return spamCheckFailure("LoadFailed", cause);
+  }
+
   await customElements.whenDefined("altcha-widget");
+
+  return Result.void;
 }
 
 /** Render the ALTCHA spam-check widget for a form, fetching its challenge from the Convex backend and exposing solve and reset through its ref. */
@@ -85,7 +113,13 @@ export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: stri
     let cancelled = false;
 
     async function configure() {
-      await loadAltcha();
+      const loaded = await loadAltcha();
+
+      if (Result.isFailure(loaded)) {
+        reportUnexpectedError(loaded.failure);
+
+        return;
+      }
 
       if (cancelled || !widget) return;
 
@@ -108,13 +142,15 @@ export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: stri
     ref,
     () => ({
       solve: async () => {
-        if (payloadRef.current) return payloadRef.current;
+        if (payloadRef.current) return Result.succeed(payloadRef.current);
 
         const widget = widgetRef.current;
 
-        if (!widget) throw new ConvexError(SPAM_CHECK_FAILED);
+        if (!widget) return spamCheckFailure("Failed");
 
-        await loadAltcha();
+        const loaded = await loadAltcha();
+
+        if (Result.isFailure(loaded)) return Result.fail(loaded.failure);
 
         const settled = new Promise<StateChange["detail"]>((resolve) => {
           waitersRef.current.push(resolve);
@@ -124,10 +160,9 @@ export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: stri
 
         const change = await settled;
 
-        if (change.state !== State.VERIFIED || !change.payload)
-          throw new ConvexError(SPAM_CHECK_FAILED);
+        if (change.state !== State.VERIFIED || !change.payload) return spamCheckFailure("Failed");
 
-        return change.payload;
+        return Result.succeed(change.payload);
       },
       reset: () => {
         payloadRef.current = null;

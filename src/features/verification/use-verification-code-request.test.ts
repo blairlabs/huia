@@ -1,0 +1,128 @@
+import { Option, Result } from "effect";
+import { afterEach, expect, test, vi } from "vite-plus/test";
+import type { AltchaHandle } from "@/features/verification/altcha-widget";
+import { SpamCheckError } from "@/features/verification/spam-check-error";
+import {
+  requestVerificationCode,
+  VerificationCodeRequestError,
+} from "@/features/verification/use-verification-code-request";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function solvedAltcha(): AltchaHandle & { reset: ReturnType<typeof vi.fn<() => void>> } {
+  return {
+    solve: () => Promise.resolve(Result.succeed("altcha-payload")),
+    reset: vi.fn<() => void>(),
+  };
+}
+
+async function requestFailure(altcha: AltchaHandle | null) {
+  return Option.getOrThrow(
+    Result.getFailure(await requestVerificationCode(altcha, "launch", "ana@example.com")),
+  );
+}
+
+function appAnswers(response: () => Response | Promise<Response>) {
+  const app = vi.fn<typeof fetch>(async () => await response());
+
+  vi.stubGlobal("fetch", app);
+
+  return app;
+}
+
+test("a sent code returns the receipt and resets the spam check", async () => {
+  const altcha = solvedAltcha();
+
+  const app = appAnswers(() =>
+    Response.json({ email: "ana@example.com", verificationRequest: "token" }),
+  );
+
+  await expect(requestVerificationCode(altcha, "launch", "Ana@example.com")).resolves.toStrictEqual(
+    Result.succeed({ email: "ana@example.com", verificationRequest: "token" }),
+  );
+  expect(app.mock.calls[0]?.[1]?.body).toBe(
+    JSON.stringify({ eventSlug: "launch", email: "Ana@example.com", altcha: "altcha-payload" }),
+  );
+  expect(altcha.reset).toHaveBeenCalledOnce();
+});
+
+test("a spam check that has not loaded fails as not ready", async () => {
+  const failure = await requestFailure(null);
+
+  expect(failure).toBeInstanceOf(SpamCheckError);
+  expect(failure).toMatchObject({ reason: "NotReady" });
+});
+
+test("a failed spam check is returned without asking for a code", async () => {
+  const failure = new SpamCheckError({
+    operation: "solveSpamCheck",
+    reason: "Failed",
+    message: "The spam check failed. Try again.",
+  });
+
+  const altcha = { ...solvedAltcha(), solve: () => Promise.resolve(Result.fail(failure)) };
+  const app = appAnswers(() => Response.json({}));
+
+  await expect(requestVerificationCode(altcha, "launch", "ana@example.com")).resolves.toStrictEqual(
+    Result.fail(failure),
+  );
+  expect(app).not.toHaveBeenCalled();
+  expect(altcha.reset).toHaveBeenCalledOnce();
+});
+
+test("a refusal carries the app's message", async () => {
+  appAnswers(() => Response.json({ message: "Registration has closed" }, { status: 400 }));
+
+  const failure = await requestFailure(solvedAltcha());
+
+  expect(failure).toBeInstanceOf(VerificationCodeRequestError);
+  expect(failure).toMatchObject({
+    reason: "Refused",
+    eventSlug: "launch",
+    status: 400,
+    message: "Registration has closed",
+  });
+});
+
+test("a failure without a readable refusal keeps its status", async () => {
+  appAnswers(() => new Response("upstream exploded", { status: 502 }));
+
+  const failure = await requestFailure(solvedAltcha());
+
+  expect(failure).toBeInstanceOf(VerificationCodeRequestError);
+  expect(failure).toMatchObject({ reason: "Failed", status: 502 });
+});
+
+test("a request that never reaches the app fails as unreachable", async () => {
+  const cause = new TypeError("Failed to fetch");
+
+  appAnswers(async () => await Promise.reject(cause));
+
+  const failure = await requestFailure(solvedAltcha());
+
+  expect(failure).toBeInstanceOf(VerificationCodeRequestError);
+  expect(failure).toMatchObject({ reason: "Unreachable", cause });
+});
+
+test("a success without a readable receipt fails as an unexpected response", async () => {
+  appAnswers(() => new Response("<html>", { status: 200 }));
+
+  const failure = await requestFailure(solvedAltcha());
+
+  expect(failure).toBeInstanceOf(VerificationCodeRequestError);
+  expect(failure).toMatchObject({ reason: "UnexpectedResponse", status: 200 });
+});
+
+test("a spam check defect still rejects and resets the spam check", async () => {
+  const defect = new Error("widget invariant broken");
+
+  const altcha = {
+    ...solvedAltcha(),
+    solve: async () => await Promise.reject(defect),
+  };
+
+  await expect(requestVerificationCode(altcha, "launch", "ana@example.com")).rejects.toBe(defect);
+  expect(altcha.reset).toHaveBeenCalledOnce();
+});

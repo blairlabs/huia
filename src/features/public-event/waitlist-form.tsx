@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { useAction } from "convex/react";
 import { InfoIcon } from "lucide-react";
+import { Result } from "effect";
 import { api } from "@/convex/_generated/api";
 import { useAppForm } from "@/components/forms/form";
 import { Row, Stack } from "@/components/layout";
@@ -20,6 +21,7 @@ import {
   useVerificationCodeRequest,
   type Verification,
 } from "@/features/verification/use-verification-code-request";
+import { showVerificationCodeRequestFailure } from "@/features/verification/verification-code-request-feedback";
 import { VerificationCodeStep } from "@/features/verification/verification-code-step";
 import {
   AllowlistRefusalNotice,
@@ -98,7 +100,15 @@ export function WaitlistForm({
       try {
         const parsed = parseValidated(personSchema, value);
 
-        setFormState({ kind: "code", name: parsed.name, ...(await requestCode(parsed.email)) });
+        const sent = await requestCode(parsed.email);
+
+        if (Result.isFailure(sent)) {
+          showVerificationCodeRequestFailure(sent.failure, "Could not send a verification code");
+
+          return;
+        }
+
+        setFormState({ kind: "code", name: parsed.name, ...sent.success });
       } catch (err) {
         toastError(err, "Could not send a verification code");
       }
@@ -198,13 +208,13 @@ export function WaitlistForm({
                 { verificationCode, verificationRequest: formState.verificationRequest },
               )
             }
-            onResend={async () => {
-              const sent = await requestCode(formState.email);
-
-              setFormState((current) =>
-                current === formState ? { ...current, ...sent } : current,
-              );
-            }}
+            onResend={async () =>
+              Result.map(await requestCode(formState.email), (sent) => {
+                setFormState((current) =>
+                  current === formState ? { ...current, ...sent } : current,
+                );
+              })
+            }
             onChangeEmail={() => setFormState({ kind: "form" })}
           />
         ) : null}

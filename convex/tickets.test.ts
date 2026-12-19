@@ -4,7 +4,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
-import { transitionTicketCheckIn } from "@/convex/lib/checkIn";
+import {
+  checkInTicket,
+  ticketCheckInRefusalMessage,
+  transitionTicketCheckIn,
+  undoTicketCheckIn,
+  type TicketCheckInError,
+} from "@/convex/lib/checkIn";
+import { Match, Result } from "effect";
 import schema from "@/convex/schema";
 import {
   insertEvent,
@@ -308,4 +315,217 @@ test("a ticket links to its event page and organisation links only while the eve
   expect(publishedTicket?.event.slug).toBe("workshop");
   expect(publishedTicket?.org.links).toEqual([instagram]);
   expect(draftTicket?.event.slug).toBeNull();
+});
+
+async function restrictTicket(
+  t: TestConvexApp,
+  ticketId: Id<"tickets">,
+  kind: "suspended" | "void",
+): Promise<void> {
+  await t.run(async (ctx) => {
+    const disputeId = await ctx.db.insert("paymentDisputes", {
+      stripeDisputeId: `dp_${kind}`,
+      status: "needs_response",
+      amountCents: 2500,
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.patch("tickets", ticketId, { restriction: { kind, disputeId } });
+  });
+}
+
+async function checkInState(t: TestConvexApp, eventId: Id<"events">, ticketId: Id<"tickets">) {
+  return await t.run(async (ctx) => ({
+    checkedInCount: (await ctx.db.get("events", eventId))?.checkedInCount,
+    checkIns: (await ctx.db.get("tickets", ticketId))?.checkIns,
+    auditEntries: (await ctx.db.query("auditLog").take(5)).length,
+  }));
+}
+
+test("a suspended or void ticket is refused at the door without a check-in or audit entry", async () => {
+  const { t, event, ticket, asAdmin } = await setUpTicket();
+
+  await restrictTicket(t, ticket._id, "suspended");
+  await expect(
+    asAdmin.mutation(api.tickets.checkInByTicketId, { eventId: event._id, ticketId: ticket._id }),
+  ).rejects.toThrow("Ticket suspended: payment is disputed");
+
+  await restrictTicket(t, ticket._id, "void");
+  await expect(
+    asAdmin.mutation(api.tickets.checkInByTicketId, { eventId: event._id, ticketId: ticket._id }),
+  ).rejects.toThrow("Ticket void: entry is not permitted");
+
+  expect(await checkInState(t, event._id, ticket._id)).toEqual({
+    checkedInCount: 0,
+    checkIns: {},
+    auditEntries: 0,
+  });
+});
+
+test("a checked-in ticket that is later suspended keeps its check-in when undo is refused", async () => {
+  const { t, event, ticket, asAdmin } = await setUpTicket();
+
+  await asAdmin.mutation(api.tickets.checkInByTicketId, {
+    eventId: event._id,
+    ticketId: ticket._id,
+  });
+
+  const before = await checkInState(t, event._id, ticket._id);
+
+  await restrictTicket(t, ticket._id, "suspended");
+  await expect(asAdmin.mutation(api.tickets.undoCheckIn, { ticketId: ticket._id })).rejects.toThrow(
+    "Cannot undo check-in while this ticket is suspended or void",
+  );
+
+  expect(await checkInState(t, event._id, ticket._id)).toEqual(before);
+});
+
+test("a refused check-in rolls back the rest of a participant edit", async () => {
+  const { t, event, ticket, asAdmin } = await setUpTicket();
+
+  await restrictTicket(t, ticket._id, "void");
+  await expect(
+    asAdmin.mutation(api.registrations.update, {
+      registrationId: ticket.registrationId,
+      attendeeName: "Renamed Participant",
+      checkedIn: true,
+    }),
+  ).rejects.toThrow("Ticket void: entry is not permitted");
+
+  const registration = await t.run(
+    async (ctx) => await ctx.db.get("registrations", ticket.registrationId),
+  );
+
+  expect(registration?.attendeeName).not.toBe("Renamed Participant");
+  expect(await checkInState(t, event._id, ticket._id)).toEqual({
+    checkedInCount: 0,
+    checkIns: {},
+    auditEntries: 0,
+  });
+});
+
+function checkInFailure(result: Result.Result<unknown, TicketCheckInError>) {
+  return Result.match(result, {
+    onSuccess: () => null,
+    onFailure: Match.valueTags({
+      CheckInSessionUnavailableError: (error) => ({
+        failure: "session-unavailable",
+        operation: error.operation,
+        reason: error.reason,
+        eventId: error.eventId,
+        sessionId: error.sessionId,
+        message: error.message,
+        refusal: ticketCheckInRefusalMessage(error),
+      }),
+      TicketRestrictedError: (error) => ({
+        failure: "ticket-restricted",
+        operation: error.operation,
+        reason: error.reason,
+        ticketId: error.ticketId,
+        message: error.message,
+        refusal: ticketCheckInRefusalMessage(error),
+      }),
+    }),
+  });
+}
+
+test("refused check-ins and undos come back as typed failures without writing", async () => {
+  const t = convexTest(schema, modules);
+
+  const outcome = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+
+    const event = await insertEvent(ctx, {
+      orgId: organization._id,
+      checkInSessions: [
+        { id: "s_day1", name: "Day 1", checkedInCount: 0 },
+        { id: "s_day2", name: "Day 2", checkedInCount: 0, deletingAt: Date.now() },
+      ],
+      activeCheckInSessionId: "s_day1",
+    });
+
+    const { membership } = await insertAdmin(ctx, organization._id);
+    const { ticket } = await insertRegistration(ctx, { event, email: "ana@example.com" });
+
+    const disputeId = await ctx.db.insert("paymentDisputes", {
+      stripeDisputeId: "dp_void",
+      status: "lost",
+      amountCents: 2500,
+      updatedAt: Date.now(),
+    });
+
+    const voided = {
+      ...ticket,
+      restriction: { kind: "void" as const, disputeId },
+      checkIns: { s_day1: { at: Date.now(), by: membership._id } },
+    };
+
+    return {
+      eventId: event._id,
+      ticketId: ticket._id,
+      unknownSession: checkInFailure(
+        await checkInTicket(ctx, ticket, event, membership._id, { sessionId: "s_gone" }),
+      ),
+      deletingSession: checkInFailure(
+        await undoTicketCheckIn(ctx, ticket, event, { sessionId: "s_day2" }),
+      ),
+      voidCheckIn: checkInFailure(await checkInTicket(ctx, voided, event, membership._id)),
+      voidUndo: checkInFailure(await undoTicketCheckIn(ctx, voided, event)),
+      stored: await ctx.db.get("tickets", ticket._id),
+    };
+  });
+
+  expect(outcome.unknownSession).toEqual({
+    failure: "session-unavailable",
+    operation: "checkInTicket",
+    reason: "SessionNotFound",
+    eventId: outcome.eventId,
+    sessionId: "s_gone",
+    message: expect.stringContaining("s_gone does not exist"),
+    refusal: "Check-in session not found",
+  });
+  expect(outcome.deletingSession).toEqual({
+    failure: "session-unavailable",
+    operation: "undoTicketCheckIn",
+    reason: "SessionDeleting",
+    eventId: outcome.eventId,
+    sessionId: "s_day2",
+    message: expect.stringContaining("s_day2 is being deleted"),
+    refusal: "This check-in session is being deleted",
+  });
+  expect(outcome.voidCheckIn).toEqual({
+    failure: "ticket-restricted",
+    operation: "checkInTicket",
+    reason: "TicketVoid",
+    ticketId: outcome.ticketId,
+    message: expect.stringContaining("is void"),
+    refusal: "Ticket void: entry is not permitted",
+  });
+  expect(outcome.voidUndo).toMatchObject({
+    failure: "ticket-restricted",
+    operation: "undoTicketCheckIn",
+    reason: "TicketVoid",
+    refusal: "Cannot undo check-in while this ticket is suspended or void",
+  });
+  expect(outcome.stored?.checkIns).toEqual({});
+});
+
+test("an Event whose active check-in session is missing is a defect, not a refused check-in", async () => {
+  const t = convexTest(schema, modules);
+
+  await expect(
+    t.run(async (ctx) => {
+      const organization = await insertOrganization(ctx);
+      const event = await insertEvent(ctx, { orgId: organization._id });
+      const { membership } = await insertAdmin(ctx, organization._id);
+      const { ticket } = await insertRegistration(ctx, { event, email: "ana@example.com" });
+
+      await checkInTicket(
+        ctx,
+        ticket,
+        { ...event, activeCheckInSessionId: "s_missing" },
+        membership._id,
+      );
+    }),
+  ).rejects.toThrow("Event active check-in session not found");
 });

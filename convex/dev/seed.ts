@@ -365,7 +365,14 @@ async function insertRegistrations(
     if (!ticket) shouldNeverHappen("Seed ticket missing");
 
     if (!fresh) shouldNeverHappen("Seed event missing after updating registration count");
-    await checkInTicket(ctx, ticket, fresh, organiser._id, { notify: false, now: at, sessionId });
+
+    const checkedIn = await checkInTicket(ctx, ticket, fresh, organiser._id, {
+      notify: false,
+      now: at,
+      sessionId,
+    });
+
+    if (Result.isFailure(checkedIn)) shouldNeverHappen("Seed check-in refused");
   }
 
   return { registrations: seeded, disputes };

@@ -4,6 +4,7 @@ import { isEventFull, spotsRemaining } from "@/shared/seats";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { orgCountry } from "@/shared/phone";
 import { v, ConvexError } from "convex/values";
+import { Result } from "effect";
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
@@ -39,7 +40,12 @@ import {
   requirePublicEventBySlug,
 } from "@/convex/lib/events";
 import { isOpenStatus } from "@/shared/event-status";
-import { checkInTicket, undoTicketCheckIn } from "@/convex/lib/checkIn";
+import {
+  checkInTicket,
+  ticketCheckInRefusalMessage,
+  undoTicketCheckIn,
+  type TicketCheckInError,
+} from "@/convex/lib/checkIn";
 import {
   confirmationFailureMessage,
   reserveConfirmationResend,
@@ -1041,7 +1047,11 @@ export const removeMany = bulkMemberMutation({
   },
 });
 
-/** Updates a Registration's Participant details, Participant Field answers (`answers` replace active fields unless `partialAnswers` is set), and Check-in states (`sessionCheckIns` takes precedence over `checkedIn`). */
+/**
+ * Updates a Registration's Participant details, Participant Field answers (`answers` replace active fields unless `partialAnswers` is set), and Check-in states (`sessionCheckIns` takes precedence over `checkedIn`).
+ *
+ * @throws {ConvexError} When an answer or email is rejected, a Check-in session is missing or being deleted, or a Check-in change is refused for a void or suspended Ticket; the whole edit rolls back.
+ */
 export const update = zMemberMutation({
   permission: "participants:manage",
   audit: { action: "Edited registration", table: ["registrations", "tickets"] },
@@ -1143,16 +1153,18 @@ export const update = zMemberMutation({
         const alreadyCheckedIn = isTicketCheckedInForSession(freshTicket.checkIns, session.id);
 
         if (desired !== alreadyCheckedIn) {
-          if (desired) {
-            await checkInTicket(ctx, freshTicket, freshEvent, membership._id, {
-              sessionId: session.id,
-              now,
-            });
-          } else {
-            await undoTicketCheckIn(ctx, freshTicket, freshEvent, {
-              sessionId: session.id,
-              now,
-            });
+          const changed: Result.Result<unknown, TicketCheckInError> = desired
+            ? await checkInTicket(ctx, freshTicket, freshEvent, membership._id, {
+                sessionId: session.id,
+                now,
+              })
+            : await undoTicketCheckIn(ctx, freshTicket, freshEvent, {
+                sessionId: session.id,
+                now,
+              });
+
+          if (Result.isFailure(changed)) {
+            throw new ConvexError(ticketCheckInRefusalMessage(changed.failure));
           }
         }
       }
@@ -1161,13 +1173,15 @@ export const update = zMemberMutation({
       const alreadyCheckedIn = isTicketCheckedInForSession(ticket.checkIns, targetSessionId);
 
       if (args.checkedIn !== alreadyCheckedIn) {
-        if (args.checkedIn) {
-          await checkInTicket(ctx, ticket, event, membership._id, {
-            sessionId: targetSessionId,
-            now,
-          });
-        } else {
-          await undoTicketCheckIn(ctx, ticket, event, { sessionId: targetSessionId, now });
+        const changed: Result.Result<unknown, TicketCheckInError> = args.checkedIn
+          ? await checkInTicket(ctx, ticket, event, membership._id, {
+              sessionId: targetSessionId,
+              now,
+            })
+          : await undoTicketCheckIn(ctx, ticket, event, { sessionId: targetSessionId, now });
+
+        if (Result.isFailure(changed)) {
+          throw new ConvexError(ticketCheckInRefusalMessage(changed.failure));
         }
       }
     }

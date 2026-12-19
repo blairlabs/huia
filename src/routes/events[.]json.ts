@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Effect, Match } from "effect";
 import { eventFeedJson } from "@/features/organization/event-feed-json";
 import { fetchEventFeed } from "@/features/organization/fetch-event-feed";
+import { convexQueryErrorStatus } from "@/lib/convex-public-client";
 import { env } from "@/lib/env";
 import { PUBLIC_CORS_HEADERS } from "@/lib/seo";
 import { runServerRoute } from "@/lib/server-runtime";
@@ -29,11 +30,19 @@ export const Route = createFileRoute("/events.json")({
           }),
           (error) =>
             Match.valueTags(error, {
-              ConvexQueryError: () =>
-                Response.json(
-                  { error: "Event feed unavailable. Try again later." },
-                  { status: 503, headers: PUBLIC_CORS_HEADERS },
-                ),
+              ConvexQueryError: (queryError) => {
+                const status = convexQueryErrorStatus(queryError);
+
+                return Response.json(
+                  {
+                    error:
+                      status === 503
+                        ? "Event feed unavailable. Try again later."
+                        : "Event feed failed. Contact the organiser.",
+                  },
+                  { status, headers: PUBLIC_CORS_HEADERS },
+                );
+              },
             }),
         ),
     },

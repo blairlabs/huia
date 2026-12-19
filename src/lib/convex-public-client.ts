@@ -4,6 +4,7 @@ import type { FunctionReference, FunctionReturnType, OptionalRestArgs } from "co
 import { ConvexError } from "convex/values";
 import { Context, Data, Effect, Layer } from "effect";
 import { env } from "@/lib/env";
+import { casesHandled } from "@/shared/defects";
 
 type PublicQuery = FunctionReference<"query">;
 
@@ -15,6 +16,22 @@ export class ConvexQueryError extends Data.TaggedError("ConvexQueryError")<{
   readonly message: string;
   readonly cause: unknown;
 }> {}
+
+/**
+ * Chooses the HTTP status a server route answers a `ConvexQueryError` with: 503 when the deployment could not run the query, 500 when it rejected a query whose arguments the route built itself.
+ *
+ * @returns 500 for `Rejected`, 503 for `Unavailable`.
+ */
+export function convexQueryErrorStatus(error: ConvexQueryError): 500 | 503 {
+  switch (error.reason) {
+    case "Rejected":
+      return 500;
+    case "Unavailable":
+      return 503;
+    default:
+      return casesHandled(error.reason);
+  }
+}
 
 /** Unauthenticated Convex queries run by server routes. */
 export interface IConvexPublicClient {

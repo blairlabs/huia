@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect, Match } from "effect";
 import { api } from "@/convex/_generated/api";
-import { ConvexPublicClient } from "@/lib/convex-public-client";
+import { ConvexPublicClient, convexQueryErrorStatus } from "@/lib/convex-public-client";
 import { env } from "@/lib/env";
 import { sitemapXml } from "@/lib/seo";
 import { runServerRoute } from "@/lib/server-runtime";
@@ -37,8 +37,16 @@ export const Route = createFileRoute("/sitemap.xml")({
           ),
           (error) =>
             Match.valueTags(error, {
-              ConvexQueryError: () =>
-                new Response("Sitemap unavailable. Try again later.", { status: 503 }),
+              ConvexQueryError: (queryError) => {
+                const status = convexQueryErrorStatus(queryError);
+
+                return new Response(
+                  status === 503
+                    ? "Sitemap unavailable. Try again later."
+                    : "Sitemap failed. Contact the organiser.",
+                  { status },
+                );
+              },
             }),
         ),
     },

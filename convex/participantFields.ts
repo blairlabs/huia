@@ -1,11 +1,16 @@
 import { ConvexError, v } from "convex/values";
+import { Match, Result } from "effect";
 import { paginationOptsValidator } from "convex/server";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import { commitTransition } from "@/convex/lib/commitTransition";
+import {
+  commitTransition,
+  type CommittedTransition,
+  type TransitionRejectedError,
+} from "@/convex/lib/commitTransition";
 import {
   getEventWithMembership,
   requireEventEditable,
@@ -36,9 +41,10 @@ import {
   isActiveParticipantField,
   transitionParticipantField,
   type ParticipantFieldEvent,
-  type ParticipantFieldTransition,
+  type ParticipantFieldState,
 } from "@/shared/participant-field-state";
 import { isReservedVariableKey } from "@/shared/template-variables";
+import { shouldNeverHappen } from "@/shared/defects";
 
 async function requireEventFields(
   ctx: QueryCtx & Pick<MemberContext, "org" | "can">,
@@ -422,7 +428,15 @@ async function applyParticipantFieldEvent(
   ctx: MutationCtx,
   field: Doc<"participantFields">,
   event: ParticipantFieldEvent,
-): Promise<ParticipantFieldTransition> {
+): Promise<
+  Result.Result<
+    CommittedTransition<
+      ParticipantFieldState,
+      Pick<Doc<"participantFields">, "archivedAt" | "updatedAt">
+    >,
+    TransitionRejectedError
+  >
+> {
   return await commitTransition(
     transitionParticipantField(deriveParticipantFieldState(field), event),
     async (fields) => await ctx.db.patch("participantFields", field._id, fields),
@@ -449,11 +463,21 @@ export const archive = memberMutation({
   handler: async (ctx, { fieldId }) => {
     const field = await requireEditableField(ctx, fieldId);
 
-    await applyParticipantFieldEvent(ctx, field, { type: "archive-requested", now: Date.now() });
+    const archived = await applyParticipantFieldEvent(ctx, field, {
+      type: "archive-requested",
+      now: Date.now(),
+    });
+
+    if (Result.isFailure(archived))
+      shouldNeverHappen("Archiving a Participant Field is never refused");
   },
 });
 
-/** Restores an archived Participant Field on an editable Event while enforcing the active Participant Field limit. */
+/**
+ * Restores an archived Participant Field on an editable Event while enforcing the active Participant Field limit.
+ *
+ * @throws {ConvexError} When the Event already has the most active Participant Fields allowed, so no audit entry is recorded.
+ */
 export const restore = memberMutation({
   permission: "participants:manage",
   audit: { action: "Restored participant field", table: "participantFields" },
@@ -461,11 +485,17 @@ export const restore = memberMutation({
   handler: async (ctx, { fieldId }) => {
     const field = await requireEditableField(ctx, fieldId);
 
-    await applyParticipantFieldEvent(ctx, field, {
+    const restored = await applyParticipantFieldEvent(ctx, field, {
       type: "restore-requested",
       now: Date.now(),
       activeFieldCount: activeFieldCount(await listParticipantFields(ctx, field.eventId)),
     });
+
+    if (Result.isFailure(restored)) {
+      throw Match.valueTags(restored.failure, {
+        TransitionRejectedError: (rejected) => new ConvexError(rejected.reason),
+      });
+    }
   },
 });
 

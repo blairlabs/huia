@@ -1,5 +1,6 @@
 import { countRegistrations } from "@/shared/seats";
 import { ConvexError, v } from "convex/values";
+import { Match, Result } from "effect";
 import { paginationOptsValidator } from "convex/server";
 import { paginator } from "convex-helpers/server/pagination";
 import { zodToConvex } from "convex-helpers/server/zod4";
@@ -28,8 +29,8 @@ import {
 import { deliveryStatus, emailSuppressionReason } from "@/convex/tables/communications";
 import { PROBLEM_DELIVERY_STATUSES } from "@/shared/delivery-status";
 import {
-  applyCampaignEvent,
   countCampaignAudience,
+  requestCampaignChange,
 } from "@/convex/communications/campaignDispatch";
 import { initialCampaignState } from "@/convex/communications/campaignState";
 
@@ -392,7 +393,11 @@ export const prepareTestSend = internalMutation({
   },
 });
 
-/** Immediately start dispatching a scheduled Campaign and cancel its pending scheduled job. */
+/**
+ * Immediately start dispatching a scheduled Campaign and cancel its pending scheduled job.
+ *
+ * @throws {ConvexError} When the Campaign is missing or no longer scheduled, so no audit entry is recorded.
+ */
 export const sendScheduledNow = memberMutation({
   permission: "campaigns:manage",
   audit: { action: "Requested campaign send", table: "emailCampaigns" },
@@ -403,11 +408,24 @@ export const sendScheduledNow = memberMutation({
     if (!campaign) throw new ConvexError("Email not found");
     await requireEventWithMembership(ctx, campaign.eventId);
 
-    await applyCampaignEvent(ctx, campaign, { type: "send-requested", now: Date.now() });
+    const requested = await requestCampaignChange(ctx, campaign, {
+      type: "send-requested",
+      now: Date.now(),
+    });
+
+    if (Result.isFailure(requested)) {
+      throw Match.valueTags(requested.failure, {
+        TransitionRejectedError: (rejected) => new ConvexError(rejected.reason),
+      });
+    }
   },
 });
 
-/** Cancel a scheduled Campaign and its pending scheduled dispatch job. */
+/**
+ * Cancel a scheduled Campaign and its pending scheduled dispatch job.
+ *
+ * @throws {ConvexError} When the Campaign is missing or no longer scheduled, so no audit entry is recorded.
+ */
 export const cancelScheduled = memberMutation({
   permission: "campaigns:manage",
   audit: { action: "Cancelled campaign", table: "emailCampaigns" },
@@ -418,6 +436,15 @@ export const cancelScheduled = memberMutation({
     if (!campaign) throw new ConvexError("Email not found");
     await requireEventWithMembership(ctx, campaign.eventId);
 
-    await applyCampaignEvent(ctx, campaign, { type: "cancellation-requested", now: Date.now() });
+    const requested = await requestCampaignChange(ctx, campaign, {
+      type: "cancellation-requested",
+      now: Date.now(),
+    });
+
+    if (Result.isFailure(requested)) {
+      throw Match.valueTags(requested.failure, {
+        TransitionRejectedError: (rejected) => new ConvexError(rejected.reason),
+      });
+    }
   },
 });

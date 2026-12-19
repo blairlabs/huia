@@ -278,6 +278,14 @@ test("archived Participant Fields are restored only while the active cap has roo
     `An event can have at most ${MAX_PARTICIPANT_FIELDS} active participant fields`,
   );
 
+  const refusedRestoreAudits = await t.run(async (ctx) =>
+    (await ctx.db.query("auditLog").take(10)).filter(
+      (entry) => entry.action === "Restored participant field",
+    ),
+  );
+
+  expect(refusedRestoreAudits).toEqual([]);
+
   await asAdmin.mutation(api.participantFields.archive, { fieldId: firstActive._id });
   await asAdmin.mutation(api.participantFields.restore, { fieldId: archived._id });
 

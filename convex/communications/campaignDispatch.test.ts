@@ -228,6 +228,14 @@ test("send-now rejects a campaign that is already sending", async () => {
       .withIdentity({ subject: user.subject })
       .mutation(api.communications.campaigns.sendScheduledNow, { campaignId }),
   ).rejects.toThrow("Only a scheduled campaign can be sent now");
+
+  const sendAudits = await t.run(async (ctx) =>
+    (await ctx.db.query("auditLog").take(10)).filter(
+      (entry) => entry.action === "Requested campaign send",
+    ),
+  );
+
+  expect(sendAudits).toEqual([]);
 });
 
 test("send-now moves a scheduled campaign to sending", async () => {

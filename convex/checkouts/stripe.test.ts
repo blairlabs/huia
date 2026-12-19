@@ -240,3 +240,9 @@ test("a dispute keeps its own PaymentIntent, and a missing charge leaves no Paym
     paymentIntentId: undefined,
   });
 });
+
+test("an invalid emulator URL in a local deployment stops the Stripe client with a defect naming the variable", async () => {
+  vi.stubEnv("STRIPE_API_BASE_URL", "127.0.0.1:12111");
+
+  await expect(receiptUrl("pi_paid")).rejects.toThrow("STRIPE_API_BASE_URL is not a valid URL");
+});

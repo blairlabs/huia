@@ -1,5 +1,6 @@
+import { Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { findOidcProvider, oidcDiscoveryUrl } from "@/convex/lib/oidc";
+import { OidcIssuerUrlError, findOidcProvider, oidcDiscoveryUrl } from "@/convex/lib/oidc";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -17,6 +18,7 @@ test("the Authentik names still configure single sign-on", () => {
 
   expect(findOidcProvider()).toEqual({
     issuer: "https://sso.example.com/application/o/huia/",
+    issuerEnvName: "AUTHENTIK_ISSUER",
     clientId: "huia",
     clientSecret: undefined,
     name: "SSO",
@@ -33,6 +35,7 @@ test("the OIDC names win over the Authentik names", () => {
 
   expect(findOidcProvider()).toEqual({
     issuer: "https://sso.example.com/",
+    issuerEnvName: "OIDC_ISSUER",
     clientId: "huia",
     clientSecret: "secret",
     name: "Example SSO",
@@ -40,10 +43,30 @@ test("the OIDC names win over the Authentik names", () => {
 });
 
 test("the discovery document sits under the issuer path, with or without a trailing slash", () => {
-  expect(oidcDiscoveryUrl("https://sso.example.com/application/o/huia/")).toBe(
-    "https://sso.example.com/application/o/huia/.well-known/openid-configuration",
-  );
-  expect(oidcDiscoveryUrl("https://sso.example.com/application/o/huia")).toBe(
-    "https://sso.example.com/application/o/huia/.well-known/openid-configuration",
-  );
+  for (const issuer of [
+    "https://sso.example.com/application/o/huia/",
+    "https://sso.example.com/application/o/huia",
+  ]) {
+    expect(oidcDiscoveryUrl({ issuer, issuerEnvName: "OIDC_ISSUER" })).toEqual(
+      Result.succeed("https://sso.example.com/application/o/huia/.well-known/openid-configuration"),
+    );
+  }
+});
+
+test("an issuer that is not an absolute URL is a typed error naming its environment variable", () => {
+  const discovery = oidcDiscoveryUrl({
+    issuer: "sso.example.com",
+    issuerEnvName: "AUTHENTIK_ISSUER",
+  });
+
+  const failure = Result.isFailure(discovery) ? discovery.failure : null;
+
+  expect(failure).toBeInstanceOf(OidcIssuerUrlError);
+  expect(failure).toMatchObject({
+    operation: "oidcDiscoveryUrl",
+    reason: "InvalidUrl",
+    envName: "AUTHENTIK_ISSUER",
+    message: expect.stringContaining("AUTHENTIK_ISSUER is not a valid URL"),
+  });
+  expect(failure?.cause).toBeInstanceOf(TypeError);
 });

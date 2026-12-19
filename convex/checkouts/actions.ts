@@ -1,6 +1,7 @@
 "use node";
 
 import { v, ConvexError, type ObjectType } from "convex/values";
+import { Result } from "effect";
 import { api, internal } from "@/convex/_generated/api";
 import { Stripe } from "stripe";
 import { completePaidSession, isPaidSession } from "@/convex/checkouts/stripeCompletion";
@@ -99,7 +100,10 @@ export const createCheckout = verifiedSubmissionAction({
 
     const stripe = getStripe();
     const appUrl = getAppUrl();
-    const eventUrl = `${appUrl}/events/${prep.eventSlug}`;
+
+    if (Result.isFailure(appUrl)) throw new ConvexError("APP_URL is not configured");
+
+    const eventUrl = `${appUrl.success}/events/${prep.eventSlug}`;
 
     if (prep.stripeSessionId) {
       const existing = await stripe.checkout.sessions.retrieve(prep.stripeSessionId);

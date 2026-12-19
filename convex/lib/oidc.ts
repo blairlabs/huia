@@ -1,10 +1,16 @@
+import { Data, Result } from "effect";
 import { env } from "@/convex/_generated/server";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import { LOCAL_AUTH_CLIENT_ID } from "@/shared/local-auth";
 
+/** Environment variables that can hold the OIDC issuer URL. */
+export type OidcIssuerEnvName = "LOCAL_AUTH_ISSUER" | "OIDC_ISSUER" | "AUTHENTIK_ISSUER";
+
 /** Resolved OpenID Connect provider configuration used for user sign-in. */
 export type OidcProvider = {
   issuer: string;
+  /** The environment variable `issuer` was read from. */
+  issuerEnvName: OidcIssuerEnvName;
   clientId: string;
   clientSecret: string | undefined;
   name: string;
@@ -17,28 +23,61 @@ export function findOidcProvider(): OidcProvider | null {
   if (isLocalDeployment() && env.LOCAL_AUTH_ISSUER) {
     return {
       issuer: env.LOCAL_AUTH_ISSUER,
+      issuerEnvName: "LOCAL_AUTH_ISSUER",
       clientId: LOCAL_AUTH_CLIENT_ID,
       clientSecret: undefined,
       name: DEFAULT_OIDC_NAME,
     };
   }
 
-  const issuer = env.OIDC_ISSUER || env.AUTHENTIK_ISSUER;
+  const issuerEnvName = env.OIDC_ISSUER ? "OIDC_ISSUER" : "AUTHENTIK_ISSUER";
+  const issuer = env[issuerEnvName];
   const clientId = env.OIDC_CLIENT_ID || env.AUTHENTIK_CLIENT_ID;
 
   if (!issuer || !clientId) return null;
 
   return {
     issuer,
+    issuerEnvName,
     clientId,
     clientSecret: env.OIDC_CLIENT_SECRET || undefined,
     name: env.OIDC_NAME || DEFAULT_OIDC_NAME,
   };
 }
 
-/** Build the `.well-known/openid-configuration` discovery URL for an OIDC issuer URL, normalising a missing trailing slash. */
-export function oidcDiscoveryUrl(issuer: string): string {
+/** Failure returned when the configured OIDC issuer is not an absolute URL. */
+export class OidcIssuerUrlError extends Data.TaggedError("OidcIssuerUrlError")<{
+  readonly operation: "oidcDiscoveryUrl";
+  readonly reason: "InvalidUrl";
+  readonly envName: OidcIssuerEnvName;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/**
+ * Build the `.well-known/openid-configuration` discovery URL under the provider's issuer URL, normalising a missing trailing slash.
+ *
+ * @returns The discovery URL, or `OidcIssuerUrlError` naming the issuer's environment variable when the issuer is not an absolute URL.
+ * @throws {unknown} Rethrows a non-`TypeError` failure from `new URL` as a defect.
+ */
+export function oidcDiscoveryUrl({
+  issuer,
+  issuerEnvName,
+}: Pick<OidcProvider, "issuer" | "issuerEnvName">): Result.Result<string, OidcIssuerUrlError> {
   const base = issuer.endsWith("/") ? issuer : `${issuer}/`;
 
-  return new URL(".well-known/openid-configuration", base).toString();
+  return Result.try({
+    try: () => new URL(".well-known/openid-configuration", base).toString(),
+    catch: (cause) => {
+      if (!(cause instanceof TypeError)) throw cause;
+
+      return new OidcIssuerUrlError({
+        operation: "oidcDiscoveryUrl",
+        reason: "InvalidUrl",
+        envName: issuerEnvName,
+        message: `${issuerEnvName} is not a valid URL. Set it to the identity provider's absolute issuer URL.`,
+        cause,
+      });
+    },
+  });
 }

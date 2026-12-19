@@ -910,13 +910,11 @@ function parseDiagnostics(output: string): Diagnostic[] {
   return parsed.diagnostics.filter(isDiagnostic);
 }
 
-type RuleSetting = "error" | ["error", { ignoredProperties: string[] }];
-
 function lintFixtures(
   workDir: string,
   sources: Record<string, string>,
   jsPlugins: string[],
-  rules: Record<string, RuleSetting>,
+  rules: Record<string, "error">,
 ): string {
   for (const [file, source] of Object.entries(sources)) {
     mkdirSync(path.dirname(path.join(workDir, file)), { recursive: true });
@@ -1129,15 +1127,6 @@ import { type makeQueue } from "./queue";
 import { type Thing, makeClock } from "./clock"; // bad
 `,
   },
-  "src/effect/effect-match.ts": {
-    rule: "prefer-effect-match",
-    source: `
-const label = status === "a" ? 1 : status === "b" ? 2 : 3; // bad
-const nested = value.status === "a" ? 1 : value.status === "b" ? 2 : 3; // bad
-const kindLabel = result.kind === "ok" ? 1 : result.kind === "notFound" ? 2 : 3;
-const optionalKind = result?.kind === "ok" ? 1 : result?.kind === "notFound" ? 2 : 3;
-`,
-  },
 };
 
 const EFFECT_RULES = [...new Set(Object.values(EFFECT_FIXTURES).map(({ rule }) => rule))];
@@ -1159,10 +1148,7 @@ describe("anti-slop-effect oxlint rules", () => {
         Object.entries(EFFECT_FIXTURES).map(([file, { source }]) => [file, source]),
       ),
       [effectPluginPath],
-      {
-        ...Object.fromEntries(EFFECT_RULES.map((rule) => [`anti-slop-effect/${rule}`, "error"])),
-        "anti-slop-effect/prefer-effect-match": ["error", { ignoredProperties: ["kind"] }],
-      },
+      Object.fromEntries(EFFECT_RULES.map((rule) => [`anti-slop-effect/${rule}`, "error"])),
     );
     effectDiagnostics = parseDiagnostics(effectLintOutput);
   });

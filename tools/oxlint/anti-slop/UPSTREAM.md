@@ -25,7 +25,3 @@ Vendored copy of [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop).
     discriminants (`shared/tagged-values.ts` `tagMember`).
   - `no-service-constructor-imports` skips type-only imports
     (`import type { makeX }` and `import { type makeX }`).
-  - `prefer-effect-match` takes an `ignoredProperties` option. A chained
-    ternary comparing a member with one of those property names is not
-    reported. Huia sets `["kind"]` because Convex `kind` unions branch with
-    `switch` and `casesHandled`.

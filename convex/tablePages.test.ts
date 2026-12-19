@@ -510,3 +510,33 @@ async function insertWaitlistEntry(
     updatedAt: Date.now(),
   });
 }
+
+test("a Registration list cursor that is unreadable or from another view starts at the first page", async () => {
+  const t = convexTest(schema, modules);
+  const { event, admin } = await setUp(t);
+
+  await t.run(async (ctx) => {
+    for (let index = 0; index < TABLE_PAGE_SIZE + 5; index += 1) {
+      await insertRegistration(ctx, { event });
+    }
+  });
+
+  const client = t.withIdentity({ subject: admin.user.subject });
+
+  const page = async (sort: "registered" | "name", cursor: string | null) =>
+    await client.query(api.registrations.listPage, {
+      eventId: event._id,
+      sort,
+      order: "asc",
+      paginationOpts: pageOf(cursor),
+    });
+
+  const first = await page("registered", null);
+  const byName = await page("name", null);
+
+  for (const cursor of ["huia-reg-v1:{not json", 'huia-reg-v1:["a"]', byName.continueCursor]) {
+    expect((await page("registered", cursor)).page.map((row) => row._id)).toEqual(
+      first.page.map((row) => row._id),
+    );
+  }
+});

@@ -36,7 +36,7 @@ import { paginator } from "convex-helpers/server/pagination";
 import schema from "@/convex/schema";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { updateWaitlistEntryArgs } from "@/shared/waitlist";
-import { parseOrThrow, userFacingErrorMessage, zInternalMutation } from "@/convex/lib/zodMutations";
+import { firstZodIssueMessage, zInternalMutation } from "@/convex/lib/zodMutations";
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
@@ -504,19 +504,26 @@ export const importBatch = bulkMemberMutation({
     const candidates: typeof rows = [];
 
     for (const row of rows) {
-      try {
-        const person = parseOrThrow(personSchema, { name: row.name, email: row.email });
+      const rejectRow = (reason: string) => {
+        failed.push({ rowNumber: row.rowNumber, email: row.email.trim().toLowerCase(), reason });
+      };
 
-        if (seenEmails.has(person.email)) throw new ConvexError("Duplicate email in CSV");
-        seenEmails.add(person.email);
-        candidates.push({ rowNumber: row.rowNumber, ...person });
-      } catch (err) {
-        failed.push({
-          rowNumber: row.rowNumber,
-          email: row.email.trim().toLowerCase(),
-          reason: userFacingErrorMessage(err, "Could not import waitlist entry"),
-        });
+      const parsedPerson = personSchema.safeParse({ name: row.name, email: row.email });
+
+      if (!parsedPerson.success) {
+        rejectRow(firstZodIssueMessage(parsedPerson.error, "Could not import waitlist entry"));
+        continue;
       }
+
+      const person = parsedPerson.data;
+
+      if (seenEmails.has(person.email)) {
+        rejectRow("Duplicate email in CSV");
+        continue;
+      }
+
+      seenEmails.add(person.email);
+      candidates.push({ rowNumber: row.rowNumber, ...person });
     }
 
     const now = Date.now();

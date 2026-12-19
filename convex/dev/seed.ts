@@ -303,7 +303,11 @@ async function insertRegistrations(
       }),
     );
 
-    const fieldValues = buildFieldValuesFromFields(fields, answers, {}, country);
+    const built = buildFieldValuesFromFields(fields, answers, {}, country);
+
+    if (Result.isFailure(built)) shouldNeverHappen("Seed answers must be valid");
+
+    const fieldValues = built.success;
 
     const { registrationId } = await insertRegistrationWithTicket(ctx, {
       event,

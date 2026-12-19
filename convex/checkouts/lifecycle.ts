@@ -1,4 +1,5 @@
 import { v, ConvexError } from "convex/values";
+import { Result } from "effect";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env, internalMutation, internalQuery } from "@/convex/_generated/server";
@@ -34,6 +35,7 @@ import {
   findConflictingRegistration,
   confirmRegistration,
   type FieldValues,
+  registrationRejection,
   validateAndBuildFieldValues,
 } from "@/convex/lib/registrations";
 import { personSchema } from "@/shared/person";
@@ -210,7 +212,16 @@ async function loadCheckoutDraft(
     attempts[0]?.fieldValues ?? {},
   );
 
-  return { event, name, email, fieldValues, submissionKey, attempts };
+  if (Result.isFailure(fieldValues)) throw registrationRejection(fieldValues.failure);
+
+  return {
+    event,
+    name,
+    email,
+    fieldValues: fieldValues.success,
+    submissionKey,
+    attempts,
+  };
 }
 
 async function loadAttemptsForSubmission(

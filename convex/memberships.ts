@@ -1,6 +1,7 @@
 import { memberMutation, memberQuery, publicQuery } from "@/convex/lib/functions";
 import schema from "@/convex/schema";
 import { v, ConvexError } from "convex/values";
+import { Match, Result } from "effect";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { getCurrentMembership } from "@/convex/lib/auth";
@@ -45,7 +46,11 @@ export const listPeople = memberQuery({
   },
 });
 
-/** Grant or update a user's active Membership role and schedule a Notification when Access is newly granted or changed. */
+/**
+ * Grant or update a user's active Membership role and schedule a Notification when Access is newly granted or changed.
+ *
+ * @throws {ConvexError} When the user does not exist or the change would demote the last active Admin, so no audit entry is recorded.
+ */
 export const grant = memberMutation({
   permission: "access:manage",
   audit: { action: "Changed access", table: "memberships" },
@@ -55,7 +60,15 @@ export const grant = memberMutation({
 
     if (!user) throw new ConvexError("User not found");
 
-    const { transition } = await grantMembership(ctx, ctx.org._id, userId, role);
+    const granted = await grantMembership(ctx, ctx.org._id, userId, role);
+
+    if (Result.isFailure(granted)) {
+      throw Match.valueTags(granted.failure, {
+        LastActiveAdminError: () => new ConvexError("The last admin cannot be demoted"),
+      });
+    }
+
+    const { transition } = granted.success;
 
     if (transition.kind !== "granted" && transition.kind !== "role-changed") return;
 
@@ -69,7 +82,11 @@ export const grant = memberMutation({
   },
 });
 
-/** Revoke an active Membership and the user's Connected apps, preventing removal of the last Admin, and schedule a Notification if the revocation changed state. */
+/**
+ * Revoke an active Membership and the user's Connected apps, and schedule a Notification if the revocation changed state.
+ *
+ * @throws {ConvexError} When the Membership does not exist, belongs to another Organisation, or is the last active Admin, so no audit entry is recorded.
+ */
 export const revoke = memberMutation({
   permission: "access:manage",
   audit: { action: "Revoked access", table: "memberships" },
@@ -80,7 +97,15 @@ export const revoke = memberMutation({
     if (!target) throw new ConvexError("Membership not found");
     assertOrgOwnership(ctx, target.orgId);
 
-    const transition = await revokeMembership(ctx, target);
+    const revoked = await revokeMembership(ctx, target);
+
+    if (Result.isFailure(revoked)) {
+      throw Match.valueTags(revoked.failure, {
+        LastActiveAdminError: () => new ConvexError("The last admin cannot be revoked"),
+      });
+    }
+
+    const transition = revoked.success;
 
     if (transition.kind !== "revoked") return;
 

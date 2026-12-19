@@ -8,9 +8,13 @@ import { registerBetterAuth } from "@/convex/test/betterAuth";
 import { insertAdmin, insertHelper, insertOrganization } from "@/convex/test/huiaFixtures";
 import {
   deriveMembershipState,
+  grantMembership,
+  LastActiveAdminError,
+  revokeMembership,
   transitionMembership,
   type MembershipState,
 } from "@/convex/lib/memberships";
+import { Result } from "effect";
 import type { MembershipRole } from "@/shared/permissions";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -209,6 +213,55 @@ test("the last admin cannot be revoked or demoted even when a helper is active",
   await expect(
     asAdmin.mutation(api.memberships.revoke, { membershipId: helper.membership._id }),
   ).resolves.toBeNull();
+});
+
+function lastActiveAdminFailure(result: Result.Result<unknown, LastActiveAdminError>) {
+  return Result.match(result, {
+    onSuccess: () => null,
+    onFailure: (error) =>
+      error instanceof LastActiveAdminError
+        ? {
+            operation: error.operation,
+            reason: error.reason,
+            orgId: error.orgId,
+            userId: error.userId,
+            message: error.message,
+          }
+        : null,
+  });
+}
+
+test("demoting or revoking the last admin returns LastActiveAdminError without writing", async () => {
+  const { t, org, admin, membership } = await setUpMemberships();
+
+  const outcomes = await t.run(async (ctx) => ({
+    demoted: lastActiveAdminFailure(await grantMembership(ctx, org._id, admin._id, "helper")),
+    revoked: lastActiveAdminFailure(await revokeMembership(ctx, membership)),
+  }));
+
+  expect(outcomes).toEqual({
+    demoted: {
+      operation: "grantMembership",
+      reason: "WouldDemoteLastAdmin",
+      orgId: org._id,
+      userId: admin._id,
+      message:
+        "The Membership was not changed because it would demote the last active Admin. Make another person an Admin first.",
+    },
+    revoked: {
+      operation: "revokeMembership",
+      reason: "WouldRevokeLastAdmin",
+      orgId: org._id,
+      userId: admin._id,
+      message:
+        "The Membership was not revoked because it is the last active Admin. Make another person an Admin first.",
+    },
+  });
+
+  expect(await membershipFor(t, org._id, admin._id)).toMatchObject({
+    status: "active",
+    role: "admin",
+  });
 });
 
 test("revoking an inactive membership is a no-op", async () => {

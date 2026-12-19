@@ -1,5 +1,5 @@
 import { RateLimiter, MINUTE } from "@convex-dev/rate-limiter";
-import { ConvexError } from "convex/values";
+import { Data, Result } from "effect";
 import { components } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
@@ -8,11 +8,37 @@ const publicSubmissions = new RateLimiter(components.rateLimiter, {
   eventSubmissions: { kind: "token bucket", rate: 20, period: MINUTE, capacity: 40 },
 });
 
-/** Enforce the per-Event public submission token-bucket rate limit, failing with `ConvexError` when exhausted. */
-export async function limitPublicSubmission(ctx: MutationCtx, eventId: Id<"events">) {
+/** Failure returned when an Event's public submission rate limit is exhausted. */
+export class PublicSubmissionRateLimitedError extends Data.TaggedError(
+  "PublicSubmissionRateLimitedError",
+)<{
+  readonly operation: "limitPublicSubmission";
+  readonly reason: "EventSubmissionsExhausted";
+  readonly eventId: Id<"events">;
+  readonly retryAfterMs: number;
+  readonly message: string;
+}> {}
+
+/**
+ * Consume one token from the per-Event public submission rate limit.
+ *
+ * @returns `PublicSubmissionRateLimitedError` when the Event's token bucket is empty; no token is consumed.
+ */
+export async function limitPublicSubmission(
+  ctx: MutationCtx,
+  eventId: Id<"events">,
+): Promise<Result.Result<void, PublicSubmissionRateLimitedError>> {
   const result = await publicSubmissions.limit(ctx, "eventSubmissions", { key: eventId });
 
-  if (!result.ok) {
-    throw new ConvexError("Too many submissions for this event. Please try again in a minute.");
-  }
+  if (result.ok) return Result.void;
+
+  return Result.fail(
+    new PublicSubmissionRateLimitedError({
+      operation: "limitPublicSubmission",
+      reason: "EventSubmissionsExhausted",
+      eventId,
+      retryAfterMs: result.retryAfter,
+      message: `The public submission was refused because the Event submission rate limit is exhausted. Retry after ${result.retryAfter} ms.`,
+    }),
+  );
 }

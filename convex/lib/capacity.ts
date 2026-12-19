@@ -1,4 +1,3 @@
-import { ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { freeSeats } from "@/shared/seats";
@@ -54,18 +53,4 @@ export async function reserveSeats(
   if (!fresh) return null;
 
   return freeSeats(fresh) + releasedHolds >= seats ? fresh : null;
-}
-
-/** Ensures `seats` (default `1`) are available after reclaiming lapsed holds, rejecting if they do not fit or the Event is missing. */
-export async function assertSeatsAvailable(
-  ctx: MutationCtx,
-  event: Doc<"events">,
-  seats = 1,
-  options: { releasedHolds?: number } = {},
-): Promise<Doc<"events">> {
-  const reserved = await reserveSeats(ctx, event, seats, options);
-
-  if (!reserved) throw new ConvexError("This event is full");
-
-  return reserved;
 }

@@ -1,4 +1,5 @@
 import { ConvexReactClient } from "convex/react";
+import { ConvexError } from "convex/values";
 import { Result } from "effect";
 import { expect, test, vi } from "vite-plus/test";
 import { asId } from "@/lib/ids";
@@ -92,10 +93,28 @@ test("batchedRunProgress rethrows the first batch's original rejection", async (
   expect(() => batchedRunProgress(outcome)).toThrow(cause);
 });
 
-test("batchedRunProgress returns partial progress after a later batch fails", async () => {
+test("batchedRunProgress returns partial progress with a generic reason, not the message of an unexpected error", async () => {
   const outcome = await runBatchSequence(IDS, chunk(IDS, 2), AUDIT_BATCH_ID, (batch) =>
-    batch[0] === 3 ? Promise.reject(new Error("later batch rejected")) : Promise.resolve(),
+    batch[0] === 3 ? Promise.reject(new Error("internal detail")) : Promise.resolve(),
   );
 
-  expect(batchedRunProgress(outcome)).toEqual({ completedIds: [1, 2], remainingIds: [3, 4, 5] });
+  expect(batchedRunProgress(outcome)).toEqual({
+    completedIds: [1, 2],
+    remainingIds: [3, 4, 5],
+    failureReason: "An unexpected error stopped the rest. Try again.",
+  });
+});
+
+test("batchedRunProgress keeps a later batch's user-facing reason with the partial progress", async () => {
+  const outcome = await runBatchSequence(IDS, chunk(IDS, 2), AUDIT_BATCH_ID, (batch) =>
+    batch[0] === 3
+      ? Promise.reject(new ConvexError("Registrations must belong to the same event"))
+      : Promise.resolve(),
+  );
+
+  expect(batchedRunProgress(outcome)).toMatchObject({
+    completedIds: [1, 2],
+    remainingIds: [3, 4, 5],
+    failureReason: "Registrations must belong to the same event",
+  });
 });

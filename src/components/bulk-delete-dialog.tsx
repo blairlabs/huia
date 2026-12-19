@@ -1,7 +1,12 @@
 import { toast } from "@/lib/toast";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import type { Result } from "effect";
-import { batchedRunProgress, type BatchedRunError, type BatchedRunResult } from "@/lib/run-batched";
+import {
+  batchedRunProgress,
+  type BatchedRunError,
+  type BatchedRunProgress,
+  type BatchedRunResult,
+} from "@/lib/run-batched";
 
 function deleteSuccessMessage(count: number, noun: string, plural: string) {
   if (count === 1) return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} deleted`;
@@ -11,7 +16,7 @@ function deleteSuccessMessage(count: number, noun: string, plural: string) {
 
 /**
  * Confirmation dialog for batched bulk deletion that shows a success toast and calls `onDeleted` when all items succeed,
- * or warns and calls `onPartial` with remaining IDs when a batch stops early.
+ * or warns with the failing batch's reason and calls `onPartial` with remaining IDs when a batch stops early.
  */
 export function BulkDeleteDialog<TId>({
   count,
@@ -41,7 +46,7 @@ export function BulkDeleteDialog<TId>({
   const plural = count === 1 ? noun : (pluralNoun ?? `${noun}s`);
 
   return (
-    <ActionConfirmationDialog<BatchedRunResult<TId>>
+    <ActionConfirmationDialog<BatchedRunProgress<TId>>
       title={
         <>
           Delete {count} {plural}?
@@ -67,6 +72,7 @@ export function BulkDeleteDialog<TId>({
         const totalCount = result.completedIds.length + result.remainingIds.length;
         toast.warning(
           `${result.completedIds.length} of ${totalCount} ${plural} deleted. ${result.remainingIds.length} still selected.`,
+          result.failureReason,
         );
       }}
     />

@@ -1,4 +1,5 @@
 import { appendAuditEntry, auditActor } from "@/convex/lib/auditLog";
+import { Result } from "effect";
 import { ConvexError, v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -27,6 +28,7 @@ import {
 import { newVerificationCode } from "@/shared/verification-code";
 import { sendNotification } from "@/convex/notifications/delivery";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
+import { notificationFailureText } from "@/convex/notifications/notificationHttp";
 import { storedFingerprint, type NotificationTarget } from "@/convex/notifications/targets";
 import {
   EMAIL_VERIFICATION_REJECTION_MESSAGES,
@@ -292,7 +294,11 @@ export const testTarget = internalQuery({
   },
 });
 
-/** Send a test message to a verified Notification, recording delivery health and failing if the send fails. */
+/**
+ * Send a test message to a verified Notification, recording delivery health and failing if the send fails.
+ *
+ * @throws {ConvexError} When the Notification is missing, its saved connection is invalid, its email address is unverified, or the send fails.
+ */
 export const sendTest = memberAction({
   permission: "notifications:manage",
   args: { notificationId: v.id("notifications") },
@@ -308,7 +314,9 @@ export const sendTest = memberAction({
       throw new ConvexError("Verify the email address before sending a test message");
     }
 
-    const outcome = await sendNotification(
+    const emailErrorLabel = "Test email failed";
+
+    const sent = await sendNotification(
       ctx,
       target,
       { kind: "test" },
@@ -318,18 +326,20 @@ export const sendTest = memberAction({
           notificationId: target.notificationId,
           testId: crypto.randomUUID(),
         },
-        emailErrorLabel: "Test email failed",
+        emailErrorLabel,
       },
     );
 
-    if (!outcome.ok) {
+    if (Result.isFailure(sent)) {
+      const error = notificationFailureText(sent.failure, emailErrorLabel);
+
       await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
         notificationId: target.notificationId,
         fingerprint: target.fingerprint,
         success: false,
-        error: outcome.error,
+        error,
       });
-      throw new ConvexError(outcome.error);
+      throw new ConvexError(error);
     }
 
     await ctx.runMutation(internal.notifications.delivery.recordDelivery, {

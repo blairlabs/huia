@@ -1,3 +1,4 @@
+import { Result } from "effect";
 import { v } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
@@ -8,12 +9,19 @@ import {
 } from "@/shared/notification-discord";
 import { notificationEventType, type NotificationEventType } from "@/shared/notification-events";
 import {
-  isRetryableNotificationOutcome,
-  notificationRetryDelayMs,
   NOTIFICATION_DELIVERY_ATTEMPTS,
+  notificationEmailError,
+  notificationEmailSuppressedError,
+  notificationFailureText,
+  notificationRetryDelayMs,
   postNotificationJson,
-  type NotificationDeliveryOutcome,
+  type NotificationDeliveryError,
+  type NotificationEmailError,
+  type NotificationEmailSuppressedError,
 } from "@/convex/notifications/notificationHttp";
+import type { NotificationEmailOutcome } from "@/convex/notifications/emailSend";
+import type { Id } from "@/convex/_generated/dataModel";
+import { casesHandled } from "@/shared/defects";
 import {
   buildPushoverNotification,
   buildPushoverTestNotification,
@@ -42,13 +50,36 @@ type NotificationDeliveryContext = NotificationTarget & {
   enabledEvents: NotificationEventType[];
 };
 
-/** Dispatch a Notification message or test payload over the target's Notification channel and return the delivery outcome. */
+function notificationEmailResult(
+  outcome: NotificationEmailOutcome,
+  notificationId: Id<"notifications">,
+): Result.Result<void, NotificationEmailError | NotificationEmailSuppressedError> {
+  switch (outcome.kind) {
+    case "sent":
+      return Result.void;
+    case "not-configured":
+      return Result.fail(notificationEmailError(notificationId, "NotConfigured"));
+    case "rejected":
+      return Result.fail(notificationEmailError(notificationId, "Rejected"));
+    case "suppressed":
+      return Result.fail(notificationEmailSuppressedError(notificationId, outcome.reason));
+    default:
+      return casesHandled(outcome, "Unknown notification email outcome");
+  }
+}
+
+/**
+ * Dispatch a Notification message or test payload over the target's Notification channel.
+ *
+ * @returns Success when the channel accepted the message, or the `NotificationDeliveryError` describing why the attempt failed.
+ * @throws {Error} When the HTTP adapter or the `sendNotificationEmail` action hits a defect such as a rendering or database failure.
+ */
 export async function sendNotification(
   ctx: ActionCtx,
   target: NotificationTarget,
   content: NotificationContent,
   request: NotificationDeliveryRequest,
-): Promise<NotificationDeliveryOutcome> {
+): Promise<Result.Result<void, NotificationDeliveryError>> {
   switch (target.connection.channel) {
     case "discord":
       return await postNotificationJson(
@@ -67,14 +98,17 @@ export async function sendNotification(
         "Pushover",
       );
     case "email":
-      return await ctx.runAction(internal.notifications.emailSend.sendNotificationEmail, {
-        notificationId: target.notificationId,
-        fingerprint: target.fingerprint,
-        address: target.connection.address,
-        brand: target.brand,
-        content,
-        ...request,
-      });
+      return notificationEmailResult(
+        await ctx.runAction(internal.notifications.emailSend.sendNotificationEmail, {
+          notificationId: target.notificationId,
+          fingerprint: target.fingerprint,
+          address: target.connection.address,
+          brand: target.brand,
+          content,
+          seed: request.seed,
+        }),
+        target.notificationId,
+      );
   }
 }
 
@@ -123,7 +157,9 @@ export const deliver = internalAction({
 
     if (!context || !context.enabledEvents.includes(args.kind)) return;
 
-    const outcome = await sendNotification(
+    const emailErrorLabel = "Email delivery failed";
+
+    const sent = await sendNotification(
       ctx,
       context,
       { kind: "message", message: args.message },
@@ -133,11 +169,11 @@ export const deliver = internalAction({
           notificationId: args.notificationId,
           deliveryId: args.deliveryId,
         },
-        emailErrorLabel: "Email delivery failed",
+        emailErrorLabel,
       },
     );
 
-    if (outcome.ok) {
+    if (Result.isSuccess(sent)) {
       await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
         notificationId: context.notificationId,
         fingerprint: context.fingerprint,
@@ -147,25 +183,21 @@ export const deliver = internalAction({
       return;
     }
 
-    if (
-      isRetryableNotificationOutcome(outcome) &&
-      args.attempt + 1 < NOTIFICATION_DELIVERY_ATTEMPTS
-    ) {
+    const error = notificationFailureText(sent.failure, emailErrorLabel);
+    const retryDelayMs = notificationRetryDelayMs(sent.failure, args.attempt);
+
+    if (retryDelayMs !== null && args.attempt + 1 < NOTIFICATION_DELIVERY_ATTEMPTS) {
       await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
         notificationId: context.notificationId,
         fingerprint: context.fingerprint,
         success: false,
-        error: outcome.error,
+        error,
       });
 
-      await ctx.scheduler.runAfter(
-        notificationRetryDelayMs(outcome, args.attempt),
-        internal.notifications.delivery.deliver,
-        {
-          ...args,
-          attempt: args.attempt + 1,
-        },
-      );
+      await ctx.scheduler.runAfter(retryDelayMs, internal.notifications.delivery.deliver, {
+        ...args,
+        attempt: args.attempt + 1,
+      });
 
       return;
     }
@@ -174,7 +206,7 @@ export const deliver = internalAction({
       notificationId: context.notificationId,
       fingerprint: context.fingerprint,
       success: false,
-      error: outcome.error,
+      error,
     });
   },
 });

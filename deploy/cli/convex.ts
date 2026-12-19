@@ -137,7 +137,18 @@ export async function readLatestJwks(
     withKey(deployKey, { capture: true }),
   );
 
-  return Result.map(result, ({ stdout }) => JSON.stringify(jwksSchema.parse(JSON.parse(stdout))));
+  return Result.flatMap(result, ({ stdout }) =>
+    Result.map(
+      parseCommandOutput(
+        "readLatestJwks",
+        "convex run auth:getLatestJwks",
+        stdout,
+        jwksSchema,
+        BACKEND_HINT,
+      ),
+      (jwks) => JSON.stringify(jwks),
+    ),
+  );
 }
 
 const actionResponseSchema = z.union([

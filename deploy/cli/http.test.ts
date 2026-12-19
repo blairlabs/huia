@@ -3,7 +3,7 @@ import { Result } from "effect";
 import { afterEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { HttpRequestError } from "./errors.ts";
-import { fetchJson } from "./http.ts";
+import { fetchJson, fetchStatus } from "./http.ts";
 
 const servers: Server[] = [];
 
@@ -102,4 +102,30 @@ test("a malformed request is a defect that names the host and method but never t
     "The POST request to 127.0.0.1:9 could not be built.",
   );
   expect(failure instanceof Error && failure.cause).toBeInstanceOf(TypeError);
+});
+
+test("a status probe reports the status without needing a body", async () => {
+  const url = await serve((reply) => {
+    reply.code = 503;
+    reply.body = "not json at all";
+  });
+
+  const result = await fetchStatus(url, {});
+
+  expect(Result.getOrThrow(result)).toEqual({ status: 503, ok: false });
+});
+
+test("a status probe of a host that refuses the connection is unreachable", async () => {
+  const url = await serve(() => undefined);
+  const [server] = servers.splice(0);
+  await new Promise((resolve) => {
+    server?.close(resolve);
+  });
+
+  const result = await fetchStatus(url, {});
+
+  expect(Result.isFailure(result) && result.failure).toMatchObject({
+    operation: "fetchStatus",
+    reason: "Unreachable",
+  });
 });

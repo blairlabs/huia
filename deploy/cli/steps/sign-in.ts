@@ -1,7 +1,8 @@
 /// <reference types="node" />
 import { Result } from "effect";
 import { setConvexEnv } from "../convex.ts";
-import type { DeployCliError } from "../errors.ts";
+import { OidcDiscoveryError, type DeployCliError } from "../errors.ts";
+import { fetchStatus } from "../http.ts";
 import { ask, askRequired, askSecret, confirm } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
@@ -10,25 +11,39 @@ const AUTHENTIK_GUIDE_URL = "https://docs.goauthentik.io/add-secure-apps/provide
 const AUTHENTIK_VERIFY_URL =
   "https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address";
 
-async function checkDiscovery(issuer: string): Promise<boolean> {
+function hasCredentials(url: URL): boolean {
+  return url.username !== "" || url.password !== "";
+}
+
+async function checkDiscovery(issuer: string): Promise<Result.Result<void, OidcDiscoveryError>> {
   const base = issuer.endsWith("/") ? issuer : `${issuer}/`;
 
-  if (!URL.canParse(base) || !base.startsWith("https://")) {
-    console.log("Enter the full issuer URL, starting with https://");
-
-    return false;
+  if (!URL.canParse(base) || !base.startsWith("https://") || hasCredentials(new URL(base))) {
+    return Result.fail(
+      new OidcDiscoveryError({
+        operation: "checkDiscovery",
+        reason: "InvalidIssuer",
+        issuer,
+        message: "Enter the full issuer URL, starting with https://",
+        cause: null,
+      }),
+    );
   }
 
   const url = new URL(".well-known/openid-configuration", base);
+  const answer = await fetchStatus(url, { signal: AbortSignal.timeout(10_000) });
 
-  const ok = await fetch(url, { signal: AbortSignal.timeout(10_000) }).then(
-    (response) => response.ok,
-    () => false,
+  if (Result.isSuccess(answer) && answer.success.ok) return Result.void;
+
+  return Result.fail(
+    new OidcDiscoveryError({
+      operation: "checkDiscovery",
+      reason: Result.isFailure(answer) ? "Unreachable" : "BadStatus",
+      issuer,
+      message: `Could not load ${url}. Check the issuer URL.`,
+      cause: Result.isFailure(answer) ? answer.failure : answer.success,
+    }),
   );
-
-  if (!ok) console.log(`Could not load ${url}. Check the issuer URL.`);
-
-  return ok;
 }
 
 /**
@@ -71,15 +86,18 @@ signs in waits on a holding screen until an Admin grants access.
 
   let issuer = "";
 
-  do {
+  while (!issuer) {
     const entered = await askRequired(
       "Issuer URL, for example https://sso.example.org/application/o/huia/",
     );
 
     if (Result.isFailure(entered)) return Result.fail(entered.failure);
 
-    issuer = entered.success;
-  } while (!(await checkDiscovery(issuer)));
+    const discovery = await checkDiscovery(entered.success);
+
+    if (Result.isSuccess(discovery)) issuer = entered.success;
+    else console.log(discovery.failure.message);
+  }
 
   const clientId = await askRequired("Client ID");
 

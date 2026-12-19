@@ -3,7 +3,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Result } from "effect";
 import { z } from "zod";
 import { setConvexEnv } from "../convex.ts";
-import type { DeployCliError, PromptInputEndedError } from "../errors.ts";
+import type {
+  DeployCliError,
+  HttpRequestError,
+  PromptInputEndedError,
+  ServiceApiError,
+} from "../errors.ts";
+import { callProviderApi } from "../provider-api.ts";
 import { askRequired, askSecret, waitForEnter } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
@@ -27,30 +33,35 @@ const domainSchema = z.object({
   records: z.array(recordSchema).default([]),
 });
 
-async function resend<T>(
+const resendRefusal = z.object({ message: z.string() }).transform((error) => error.message);
+
+type ResendFailure = ServiceApiError | HttpRequestError;
+
+function resend<T>(
   key: string,
   method: string,
   route: string,
   schema: z.ZodType<T>,
   body?: string,
-): Promise<T> {
-  const response = await fetch(`${RESEND_API}${route}`, {
-    method,
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body,
-  });
-
-  const json: unknown = await response.json();
-
-  if (!response.ok) {
-    const error = z.object({ message: z.string() }).safeParse(json);
-    throw new Error(error.success ? error.data.message : `Resend returned ${response.status}`);
-  }
-
-  return schema.parse(json);
+): Promise<Result.Result<T, ResendFailure>> {
+  return callProviderApi(
+    {
+      provider: "Resend",
+      key,
+      method,
+      url: `${RESEND_API}${route}`,
+      headers: { "Content-Type": "application/json" },
+      body,
+    },
+    schema,
+    resendRefusal,
+  );
 }
 
-async function findOrAddDomain(key: string, name: string) {
+async function findOrAddDomain(
+  key: string,
+  name: string,
+): Promise<Result.Result<z.infer<typeof domainSchema>, ResendFailure>> {
   const listed = await resend(
     key,
     "GET",
@@ -58,7 +69,9 @@ async function findOrAddDomain(key: string, name: string) {
     z.object({ data: z.array(domainSchema.pick({ id: true, name: true })) }),
   );
 
-  const existing = listed.data.find((domain) => domain.name === name);
+  if (Result.isFailure(listed)) return Result.fail(listed.failure);
+
+  const existing = listed.success.data.find((domain) => domain.name === name);
 
   if (existing) return await resend(key, "GET", `/domains/${existing.id}`, domainSchema);
 
@@ -89,16 +102,27 @@ function printRecords(domain: z.infer<typeof domainSchema>): void {
 async function waitUntilVerified(
   key: string,
   domainId: string,
-): Promise<Result.Result<void, PromptInputEndedError>> {
+): Promise<Result.Result<void, PromptInputEndedError | ResendFailure>> {
   for (;;) {
     const entered = await waitForEnter("When the records are in place,");
 
     if (Result.isFailure(entered)) return entered;
 
-    await resend(key, "POST", `/domains/${domainId}/verify`, z.object({}).loose());
+    const verifying = await resend(
+      key,
+      "POST",
+      `/domains/${domainId}/verify`,
+      z.object({}).loose(),
+    );
+
+    if (Result.isFailure(verifying)) return Result.fail(verifying.failure);
 
     for (;;) {
-      const domain = await resend(key, "GET", `/domains/${domainId}`, domainSchema);
+      const checked = await resend(key, "GET", `/domains/${domainId}`, domainSchema);
+
+      if (Result.isFailure(checked)) return Result.fail(checked.failure);
+
+      const domain = checked.success;
 
       if (domain.status === "verified") return Result.void;
 
@@ -117,7 +141,7 @@ async function waitUntilVerified(
 /**
  * Configures Resend delivery for all outgoing email, including confirmations, Tickets, Campaigns, and Verification codes (skipped if the API key is blank).
  *
- * @returns Nothing on success, or a `DeployCliError` when input ends, a command fails, or a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when input ends, Resend refuses a request or cannot be reached, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
 export async function emailStep(): Promise<Result.Result<void, DeployCliError>> {
   console.log(`
@@ -147,7 +171,11 @@ full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email 
     domainName = senderDomain(from);
   }
 
-  const domain = await findOrAddDomain(key, domainName);
+  const found = await findOrAddDomain(key, domainName);
+
+  if (Result.isFailure(found)) return Result.fail(found.failure);
+
+  const domain = found.success;
 
   if (domain.status !== "verified") {
     printRecords(domain);

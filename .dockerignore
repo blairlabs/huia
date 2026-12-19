@@ -13,7 +13,6 @@ dist-ssr
 docs
 site
 .agents
-.claude
 .plans
 .repos
 .env*
@@ -23,7 +22,5 @@ site
 .DS_Store
 README.md
 AGENTS.md
-CLAUDE.md
 GLOSSARY.md
-t3.json
 skills-lock.json

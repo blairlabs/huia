@@ -24,7 +24,6 @@ todos.json
 .fallow/cache/
 
 # agents
-.claude/worktrees
 .plans
 
 # static landing page build output

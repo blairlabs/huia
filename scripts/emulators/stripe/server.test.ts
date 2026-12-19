@@ -1,9 +1,15 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { Predicate } from "effect";
 import { afterEach, expect, test } from "vite-plus/test";
-import { STRIPE_EMULATOR_PORT_ENV, STRIPE_EMULATOR_SECRET_KEY } from "./config.ts";
+import {
+  STRIPE_EMULATOR_PORT_ENV,
+  STRIPE_EMULATOR_SECRET_KEY,
+  STRIPE_EMULATOR_STATE_FILE_ENV,
+} from "./config.ts";
 
 const STARTUP_TIMEOUT_MS = 15_000;
 const children: ChildProcess[] = [];
@@ -25,11 +31,23 @@ async function freePort(): Promise<number> {
   return Predicate.isObject(address) && Predicate.isNumber(address.port) ? address.port : 0;
 }
 
-async function startEmulator(): Promise<string> {
+function stateFile(content?: string): string {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "stripe-emulator-")), "state.json");
+
+  if (content !== undefined) writeFileSync(file, content);
+
+  return file;
+}
+
+async function startEmulator(state = stateFile()): Promise<string> {
   const port = await freePort();
 
   const child = spawn(process.execPath, [path.join(import.meta.dirname, "server.ts")], {
-    env: { ...process.env, [STRIPE_EMULATOR_PORT_ENV]: String(port) },
+    env: {
+      ...process.env,
+      [STRIPE_EMULATOR_PORT_ENV]: String(port),
+      [STRIPE_EMULATOR_STATE_FILE_ENV]: state,
+    },
     stdio: ["ignore", "pipe", "inherit"],
   });
 
@@ -73,4 +91,26 @@ test("the Stripe emulator still serves its index page", async () => {
 
   expect(response.status).toBe(200);
   expect(await response.text()).toContain("Stripe emulator");
+});
+
+test("the Stripe emulator rejects a malformed request without a valid key with 401 before parsing it", async () => {
+  const origin = await startEmulator();
+
+  const response = await fetch(`${origin}/v1/customers`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{nope",
+  });
+
+  expect(response.status).toBe(401);
+});
+
+test("the Stripe emulator loads its state from the state file it is given", async () => {
+  const origin = await startEmulator(
+    stateFile(JSON.stringify({ checkoutSessions: { cs_1: { lineItems: [], session: {} } } })),
+  );
+
+  const response = await fetch(origin);
+
+  expect(await response.text()).toContain("1 checkout sessions");
 });

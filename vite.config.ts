@@ -1,4 +1,5 @@
 // vp migrate: merged .oxlintrc.json (20633c3a75cb3c7e5c22b440adba5f75).
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { configDefaults, defineConfig, lazyPlugins } from "vite-plus";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -676,6 +677,9 @@ const config = defineConfig({
   ]),
   test: {
     environment: "edge-runtime",
+    env: {
+      STRIPE_EMULATOR_STATE_FILE: path.join(tmpdir(), `huia-stripe-emulator-${process.pid}.json`),
+    },
     exclude: [...configDefaults.exclude, ".agents/skills/**", ".repos/**"],
   },
 });

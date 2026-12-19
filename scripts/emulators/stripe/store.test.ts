@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
+import { ROOT } from "../../lib/convex.ts";
+import { STRIPE_EMULATOR_STATE_FILE } from "./config.ts";
 import { StripeEmulatorStateError, loadStoredState } from "./store.ts";
 
 function stateFile(content?: string): string {
@@ -66,4 +68,8 @@ test("loadStoredState fails with ReadFailed when the state file cannot be read",
 
   expect(failure).toMatchObject({ reason: "ReadFailed", path: file });
   expect(failure.cause).toBeDefined();
+});
+
+test("emulator tests keep their state away from the developer's state file", () => {
+  expect(STRIPE_EMULATOR_STATE_FILE).not.toBe(path.join(ROOT, ".convex/stripe-emulator.json"));
 });

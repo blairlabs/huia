@@ -1,60 +1,90 @@
 "use node";
 
 import { ConvexError, v } from "convex/values";
-import { z } from "zod";
+import { Effect, Match } from "effect";
 import { internal } from "@/convex/_generated/api";
 import { memberAction, ticketAction } from "@/convex/lib/functions";
-import { getStripe } from "@/convex/checkouts/stripe";
-
-type PaymentIntentReceipt = {
-  latest_charge: string | { receipt_url: string | null } | null;
-};
-
-/** Minimal Stripe client interface for fetching a PaymentIntent with its latest charge expanded. */
-export type ReceiptStripe = {
-  retrievePaymentIntent(paymentIntentId: string): Promise<PaymentIntentReceipt>;
-};
+import {
+  StripeClient,
+  stripeClientLayer,
+  type StripeRequestError,
+  type StripeResponseError,
+} from "@/convex/checkouts/stripe";
 
 /** Checkout amount in cents and optional PaymentIntent ID needed to fetch a Stripe receipt URL. */
-export type CheckoutReceiptFacts = {
+type CheckoutReceiptFacts = {
   amountCents: number;
   stripePaymentIntentId: string | null;
 };
 
-/** Creates a `ReceiptStripe` client backed by the configured Stripe SDK. */
-export function stripeReceiptClient(): ReceiptStripe {
-  return {
-    retrievePaymentIntent: async (paymentIntentId) =>
-      await getStripe().paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] }),
-  };
+function receiptPaymentIntentId(checkout: CheckoutReceiptFacts): string | null {
+  return checkout.amountCents > 0 ? checkout.stripePaymentIntentId : null;
 }
 
-const paymentIntentReceiptSchema = z.object({
-  latest_charge: z.union([
-    z.object({ receipt_url: z.string().nullable() }).transform((charge) => charge.receipt_url),
-    z.string().transform(() => null),
-    z.null().transform(() => null),
-  ]),
-});
+const TICKET_RECEIPT_UNAVAILABLE_MESSAGE =
+  "Stripe could not provide this payment's receipt. Check your email for a Stripe receipt if you received one, or contact the Organisation.";
 
-/**
- * Returns the Stripe receipt URL from the Checkout's latest charge, or `null` when the Checkout
- * was free, has no PaymentIntent ID, or has no receipt URL on its latest charge.
- */
-export async function checkoutReceiptUrl(
-  stripe: ReceiptStripe,
+const PAYMENT_RECEIPT_UNAVAILABLE_MESSAGE =
+  "Stripe could not provide this payment's receipt. Use Open in Stripe to view the payment in Stripe.";
+
+function receiptRejection(
+  reason: StripeRequestError["reason"] | StripeResponseError["reason"],
+  receiptUnavailableMessage: string,
+): ConvexError<string> {
+  return new ConvexError(
+    Match.value(reason).pipe(
+      Match.when("Unavailable", () => "Stripe is unavailable right now. Try again shortly."),
+      Match.orElse(() => receiptUnavailableMessage),
+    ),
+  );
+}
+
+async function publicReceiptUrl(
   checkout: CheckoutReceiptFacts,
+  receiptUnavailableMessage: string,
 ): Promise<string | null> {
-  if (checkout.amountCents <= 0 || !checkout.stripePaymentIntentId) return null;
+  const paymentIntentId = receiptPaymentIntentId(checkout);
 
-  const paymentIntent = await stripe.retrievePaymentIntent(checkout.stripePaymentIntentId);
+  if (!paymentIntentId) return null;
 
-  return paymentIntentReceiptSchema.parse(paymentIntent).latest_charge;
+  return await Effect.runPromise(
+    StripeClient.pipe(
+      Effect.flatMap((stripe) => stripe.receiptUrl(paymentIntentId)),
+      Effect.provide(stripeClientLayer),
+      Effect.catchTags({
+        StripeConfigError: () => Effect.fail(new ConvexError("Stripe is not configured")),
+        StripeRequestError: (error) => {
+          console.error("Could not load a Stripe receipt", {
+            errorTag: error._tag,
+            operation: error.operation,
+            reason: error.reason,
+            resourceId: error.resourceId,
+            code: error.code,
+            requestId: error.requestId,
+          });
+
+          return Effect.fail(receiptRejection(error.reason, receiptUnavailableMessage));
+        },
+        StripeResponseError: (error) => {
+          console.error("Could not load a Stripe receipt", {
+            errorTag: error._tag,
+            operation: error.operation,
+            reason: error.reason,
+            resourceId: error.resourceId,
+          });
+
+          return Effect.fail(receiptRejection(error.reason, receiptUnavailableMessage));
+        },
+      }),
+    ),
+  );
 }
 
 /**
  * Ticket-authenticated action returning the Stripe receipt URL for the Ticket's completed
- * Checkout, or `null` if unavailable.
+ * Checkout, or `null` if the Checkout was free or has no receipt.
+ *
+ * @throws {ConvexError} When Stripe is not configured, unavailable, or cannot provide the receipt.
  */
 export const receiptUrlForTicket = ticketAction({
   args: {},
@@ -66,13 +96,15 @@ export const receiptUrlForTicket = ticketAction({
 
     if (!checkout) return null;
 
-    return await checkoutReceiptUrl(stripeReceiptClient(), checkout);
+    return await publicReceiptUrl(checkout, TICKET_RECEIPT_UNAVAILABLE_MESSAGE);
   },
 });
 
 /**
  * Organisation-scoped action (requiring `payments:read`) returning the Stripe receipt URL for a
  * Checkout, or `null` when the Checkout was free or has no receipt.
+ *
+ * @throws {ConvexError} When the Payment is not found, or Stripe is not configured, unavailable, or cannot provide the receipt.
  */
 export const receiptUrlForPayment = memberAction({
   permission: "payments:read",
@@ -85,6 +117,6 @@ export const receiptUrlForPayment = memberAction({
 
     if (!checkout) throw new ConvexError("Payment not found");
 
-    return await checkoutReceiptUrl(stripeReceiptClient(), checkout);
+    return await publicReceiptUrl(checkout, PAYMENT_RECEIPT_UNAVAILABLE_MESSAGE);
   },
 });

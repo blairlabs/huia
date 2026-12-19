@@ -40,7 +40,10 @@ export function LogoUpload({
     if (Result.isFailure(uploadFileResult)) {
       const { failure } = uploadFileResult;
 
-      if (failure.reason === "Canvas" || failure.reason === "Encode") throw failure;
+      if (failure.reason === "Canvas") throw failure;
+
+      if (failure.reason === "Encode")
+        return { ok: false, message: uploadErrorLabel, cause: failure } as const;
 
       return { ok: false, message: failure.message } as const;
     }

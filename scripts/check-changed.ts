@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import path from "node:path";
+import { Result as EffectResult } from "effect";
 import { acquireMachineLock } from "./lib/machineLock.ts";
 import { defaultConcurrency, positiveIntegerFromEnv, runLimited } from "./lib/stepBudget.ts";
 
@@ -243,7 +244,10 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  const timeoutSeconds = positiveIntegerFromEnv("CHECK_CHANGED_TIMEOUT", 900);
+  const timeoutSeconds = EffectResult.getOrThrow(
+    positiveIntegerFromEnv("CHECK_CHANGED_TIMEOUT", 900),
+  );
+
   console.log(`check:changed: ${files.length} files since ${shortBase}`);
 
   const present = files.filter((file) => existsSync(path.join(ROOT, file)));
@@ -364,17 +368,21 @@ async function main(): Promise<void> {
     });
   }
 
-  await acquireMachineLock(LOCK, ROOT, (holder) => {
-    console.log(
-      `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
-    );
-  });
+  EffectResult.getOrThrow(
+    await acquireMachineLock(LOCK, ROOT, (holder) => {
+      console.log(
+        `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
+      );
+    }),
+  );
 
-  const concurrency = positiveIntegerFromEnv(
-    "CHECK_CHANGED_CONCURRENCY",
-    defaultConcurrency(
-      availableParallelism(),
-      process.platform === "darwin" ? totalmem() : process.availableMemory(),
+  const concurrency = EffectResult.getOrThrow(
+    positiveIntegerFromEnv(
+      "CHECK_CHANGED_CONCURRENCY",
+      defaultConcurrency(
+        availableParallelism(),
+        process.platform === "darwin" ? totalmem() : process.availableMemory(),
+      ),
     ),
   );
 

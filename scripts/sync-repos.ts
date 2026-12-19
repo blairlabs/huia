@@ -115,20 +115,34 @@ async function runGit(
 ): Promise<Result.Result<string, SyncRepoGitError>> {
   const result = await runCommand("git", args, { cwd });
 
-  if (result.missing || result.code !== 0) {
+  if (Result.isFailure(result)) {
     return Result.fail(
       new SyncRepoGitError({
         operation: "runGit",
-        reason: result.missing ? "MissingExecutable" : "CommandFailed",
+        reason:
+          result.failure.reason === "MissingExecutable" ? "MissingExecutable" : "CommandFailed",
         command: args[0] ?? "",
         ref,
-        exitCode: result.code,
-        detail: result.stderr.trim(),
+        exitCode: null,
+        detail: result.failure.message,
       }),
     );
   }
 
-  return Result.succeed(result.stdout);
+  if (result.success.code !== 0) {
+    return Result.fail(
+      new SyncRepoGitError({
+        operation: "runGit",
+        reason: "CommandFailed",
+        command: args[0] ?? "",
+        ref,
+        exitCode: result.success.code,
+        detail: result.success.stderr.trim(),
+      }),
+    );
+  }
+
+  return Result.succeed(result.success.stdout);
 }
 
 /**

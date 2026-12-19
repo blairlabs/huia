@@ -3,9 +3,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseEnv } from "node:util";
+import { Result } from "effect";
 import { isNumber, isRecord, isString, parseJson } from "./json.ts";
 import { isPortFree } from "./ports.ts";
-import { runCommand, type CommandResult } from "./runCommand.ts";
+import { runCommand, type CommandResult, type CommandSpawnError } from "./runCommand.ts";
 import { loopbackUrl } from "./urls.ts";
 
 /** Absolute path to the repository root directory. */
@@ -83,7 +84,7 @@ export async function runConvex(
     ),
   );
 
-  let result: CommandResult;
+  let result: Result.Result<CommandResult, CommandSpawnError>;
 
   try {
     result = await runCommand(CONVEX_BIN, args, {
@@ -96,13 +97,19 @@ export async function runConvex(
     await stopConvexLeftovers(tempDir);
   }
 
-  if (result.missing) throw new Error(`Convex CLI not found at ${CONVEX_BIN}`);
+  if (Result.isFailure(result)) {
+    if (result.failure.reason === "MissingExecutable") {
+      throw new Error(`Convex CLI not found at ${CONVEX_BIN}`);
+    }
 
-  if (result.code !== 0) {
-    throw new Error(`convex ${args.join(" ")} exited with ${result.code}\n${result.stderr}`.trim());
+    throw result.failure;
   }
 
-  return result.stdout;
+  const { code, stderr, stdout } = result.success;
+
+  if (code !== 0) throw new Error(`convex ${args.join(" ")} exited with ${code}\n${stderr}`.trim());
+
+  return stdout;
 }
 
 type LocalBackendConfig = { ports: { cloud: number; site: number }; adminKey: string };
@@ -141,19 +148,27 @@ async function isOwnBackend(config: LocalBackendConfig): Promise<boolean> {
   }
 }
 
+async function arePortsFree(...ports: number[]): Promise<boolean> {
+  for (const port of ports) {
+    if (!Result.getOrThrow(await isPortFree(port))) return false;
+  }
+
+  return true;
+}
+
 async function moveLocalBackendOffTakenPorts(): Promise<void> {
   const config = readLocalBackendConfig();
 
   if (!config) return;
   const { cloud, site } = config.ports;
 
-  if ((await isPortFree(cloud)) && (await isPortFree(site))) return;
+  if (await arePortsFree(cloud, site)) return;
 
   if (await isOwnBackend(config)) return;
 
   let port = cloud + 2;
 
-  while (!((await isPortFree(port)) && (await isPortFree(port + 1)))) port += 2;
+  while (!(await arePortsFree(port, port + 1))) port += 2;
   const fields = parseJson(readFileSync(LOCAL_BACKEND_CONFIG, "utf8"));
 
   if (!isRecord(fields)) return;

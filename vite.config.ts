@@ -353,7 +353,6 @@ const config = defineConfig({
         files: [
           "scripts/screenshots.ts",
           "scripts/bench-server.ts",
-          "scripts/devReal.ts",
           "scripts/emulators/stripe/reset.ts",
           "src/features/check-in/use-camera-qr-scanner.ts",
         ],
@@ -647,7 +646,7 @@ const config = defineConfig({
       },
       {
         /** Temporary: later huia#618 PRs migrate these errors to Data.TaggedError. Delete each file from this list as it moves. */
-        files: ["convex/lib/protectedFetchNode.ts", "scripts/lib/infisical.ts"],
+        files: ["convex/lib/protectedFetchNode.ts"],
         rules: {
           "huia/tagged-error-class": "off",
         },

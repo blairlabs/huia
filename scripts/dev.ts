@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { setTimeout as sleep } from "node:timers/promises";
+import { Result } from "effect";
 import { exitOnError } from "./lib/cli.ts";
 import {
   CONVEX_BIN,
@@ -37,7 +38,7 @@ async function main() {
   const services = isLocal ? [appService, ...emulatorServices] : [appService];
 
   await ensureLocalDeployment(target);
-  const ports: Ports = await allocatePorts(services);
+  const ports: Ports = Result.getOrThrow(await allocatePorts(services));
 
   const viteEnv = isLocal ? mergeEnv(services, (s) => s.viteEnv?.(ports)) : {};
 

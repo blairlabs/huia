@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { rmSync } from "node:fs";
+import { Result } from "effect";
 import { ROOT } from "../../lib/convex.ts";
 import { readSavedPorts } from "../../lib/ports.ts";
 import { loopbackUrl } from "../../lib/urls.ts";
@@ -29,7 +30,7 @@ export function resetRoute(clearAndReseed: () => void): Route {
 
 /** Resets the running Stripe emulator over HTTP when reachable for this checkout, falling back to deleting the persisted state file. */
 export async function resetStripeEmulator(): Promise<void> {
-  const port = readSavedPorts()[STRIPE_EMULATOR_SERVICE];
+  const port = Result.getOrThrow(readSavedPorts())[STRIPE_EMULATOR_SERVICE];
 
   if (port !== undefined) {
     try {

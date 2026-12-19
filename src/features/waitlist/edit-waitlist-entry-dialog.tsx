@@ -6,6 +6,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
 import { personSchema } from "@/shared/person";
+import { parseValidated } from "@/lib/schema-validator";
 
 type WaitlistEntry = Doc<"waitlistEntries">;
 
@@ -56,7 +57,7 @@ export function EditWaitlistEntryDialog({
       getDefaultValues={() => defaultValues(entry)}
       validators={{ onSubmit: personSchema }}
       onSubmit={async ({ value }) => {
-        const parsed = personSchema.parse(value);
+        const parsed = parseValidated(personSchema, value);
         await update({ entryId: entry._id, name: parsed.name, email: parsed.email });
         toast.success("Waitlist entry updated");
       }}

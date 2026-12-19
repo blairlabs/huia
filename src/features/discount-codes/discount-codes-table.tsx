@@ -44,6 +44,7 @@ import {
   compareDiscountOffers,
   formatDiscountOffer,
 } from "@/features/discount-codes/discount-code-display";
+import { parseValidated } from "@/lib/schema-validator";
 
 function formatUses(code: DiscountCode): string {
   if (code.maxUses === undefined) return `${code.usedCount} used`;
@@ -203,7 +204,7 @@ function DiscountCodeDialog({
       getDefaultValues={() => formStateForCode(code)}
       validators={{ onSubmit: schema }}
       onSubmit={async ({ value }) => {
-        const parsed = schema.parse(value);
+        const parsed = parseValidated(schema, value);
 
         if (code) {
           await update({

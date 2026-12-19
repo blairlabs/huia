@@ -43,6 +43,7 @@ import {
 } from "@/features/verification/allowlist-refusal";
 import { submissionRefusalMessage } from "@/features/verification/submission-refusal";
 import type { AllowlistRefusal } from "@/shared/allowlist";
+import { parseValidated } from "@/lib/schema-validator";
 
 type RegisterArgs = FunctionArgs<typeof api.registrations.register>;
 
@@ -392,7 +393,7 @@ export function RegistrationForm({
     validators: { onSubmit: registrationSchema },
     listeners: revalidateAfterFailedSubmit,
     onSubmit: async ({ value }) => {
-      const parsed = registrationSchema.parse(value);
+      const parsed = parseValidated(registrationSchema, value);
 
       try {
         setStep({ kind: "code", ...(await requestCode(parsed.attendeeEmail)) });

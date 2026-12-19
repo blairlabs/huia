@@ -26,6 +26,7 @@ import {
   type NotAllowlisted,
 } from "@/features/verification/allowlist-refusal";
 import { submissionRefusalMessage } from "@/features/verification/submission-refusal";
+import { parseValidated } from "@/lib/schema-validator";
 
 type WaitlistFormState =
   | { kind: "form" }
@@ -95,7 +96,7 @@ export function WaitlistForm({
     validators: { onSubmit: personSchema },
     onSubmit: async ({ value }) => {
       try {
-        const parsed = personSchema.parse(value);
+        const parsed = parseValidated(personSchema, value);
 
         setFormState({ kind: "code", name: parsed.name, ...(await requestCode(parsed.email)) });
       } catch (err) {

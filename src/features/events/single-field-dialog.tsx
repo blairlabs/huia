@@ -3,6 +3,7 @@ import { z } from "zod";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
 import type { Input } from "@/components/ui/input";
+import { parseValidated } from "@/lib/schema-validator";
 
 type SingleFieldInputProps = Omit<
   React.ComponentProps<typeof Input>,
@@ -63,6 +64,7 @@ export function SingleFieldDialog(props: SingleFieldDialogProps) {
   } = props;
 
   const [localOpen, setLocalOpen] = useState(false);
+  const formSchema = z.object({ value: schema });
 
   return (
     <FormDialog
@@ -76,8 +78,8 @@ export function SingleFieldDialog(props: SingleFieldDialogProps) {
       errorLabel={errorMessage}
       requireNonEmpty={["value"]}
       defaultValues={{ value: initialValue }}
-      validators={{ onSubmit: z.object({ value: schema }) }}
-      onSubmit={({ value }) => onSubmit(schema.parse(value.value))}
+      validators={{ onSubmit: formSchema }}
+      onSubmit={({ value }) => onSubmit(parseValidated(formSchema, value).value)}
     >
       <SingleFieldDialogInput fieldId={fieldId} fieldLabel={fieldLabel} inputProps={inputProps} />
     </FormDialog>

@@ -23,6 +23,7 @@ import {
   organizationLinkInputSchema,
   type OrganizationLink,
 } from "@/shared/organization-links";
+import { parseValidated } from "@/lib/schema-validator";
 
 type LinkFormValues = z.input<typeof organizationLinkInputSchema>;
 
@@ -106,7 +107,7 @@ function LinkFormDialog({
       defaultValues={link ?? emptyLink}
       validators={{ onSubmit: organizationLinkInputSchema }}
       onSubmit={async ({ value }) => {
-        await saveOrganizationLink({ link: organizationLinkInputSchema.parse(value) });
+        await saveOrganizationLink({ link: parseValidated(organizationLinkInputSchema, value) });
       }}
     >
       <LinkFormFields />

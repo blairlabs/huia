@@ -16,7 +16,10 @@ import {
 } from "@/components/ui/dialog";
 import { useResetFormOnOpen } from "@/hooks/use-reset-form-on-open";
 import { meetsDirtyRequirement } from "@/hooks/use-synced-form";
-import { toastError } from "@/lib/toast";
+import { toast, toastError } from "@/lib/toast";
+
+/** Expected rejection a `FormDialog` submit handler returns to show `error` in a toast and keep the dialog open. */
+export type FormDialogRejection = { ok: false; error: string };
 
 type FormDialogProps<TFormData> = {
   open: boolean;
@@ -34,13 +37,13 @@ type FormDialogProps<TFormData> = {
   getDefaultValues?: () => TFormData;
   validators?: { onSubmit?: FormValidateOrFn<TFormData> };
   revalidateOnChange?: boolean;
-  onSubmit: (args: { value: TFormData }) => Promise<void>;
+  onSubmit: (args: { value: TFormData }) => Promise<FormDialogRejection | void>;
   children: ReactNode;
 };
 
 /**
  * Modal dialog wrapping a TanStack Form that resets to `defaultValues` (or `getDefaultValues`) when opened,
- * enforces optional `requireDirty`/`requireNonEmpty` submit guards, closes on successful `onSubmit`, and shows `toastError` on failure.
+ * enforces optional `requireDirty`/`requireNonEmpty` submit guards, closes on successful `onSubmit`, shows `toastError` when it throws, and shows a returned `FormDialogRejection` as an error toast without closing.
  */
 export function FormDialog<TFormData>({
   open,
@@ -67,7 +70,14 @@ export function FormDialog<TFormData>({
     listeners: revalidateOnChange ? revalidateAfterFailedSubmit : undefined,
     onSubmit: async ({ value }) => {
       try {
-        await onSubmit({ value });
+        const rejection = await onSubmit({ value });
+
+        if (rejection) {
+          toast.error(rejection.error);
+
+          return;
+        }
+
         onOpenChange(false);
       } catch (err) {
         toastError(err, errorLabel);

@@ -25,6 +25,16 @@ test("a missing executable is reported as such", async () => {
   });
 });
 
+test("a missing working directory is reported as such, not as a missing executable", async () => {
+  const cwd = path.join(mkdtempSync(path.join(tmpdir(), "run-command-")), "missing");
+
+  const failure = Result.getOrThrow(Result.flip(await runCommand(process.execPath, [], { cwd })));
+
+  expect(failure).toBeInstanceOf(CommandSpawnError);
+  expect(failure).toMatchObject({ reason: "MissingWorkingDirectory", errorCode: "ENOENT" });
+  expect(failure.message).toContain(cwd);
+});
+
 test("an executable that cannot be started keeps its error code and cause", async () => {
   const notExecutable = path.join(mkdtempSync(path.join(tmpdir(), "run-command-")), "tool");
   writeFileSync(notExecutable, "#!/bin/sh\n");

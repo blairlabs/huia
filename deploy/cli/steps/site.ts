@@ -2,7 +2,7 @@
 import { Result } from "effect";
 import { createTunnel } from "../cloudflare.ts";
 import { removeService, writeServiceFiles } from "../docker.ts";
-import type { DeployCliError } from "../errors.ts";
+import type { DeployCliError, PromptInputEndedError } from "../errors.ts";
 import { ask, askRequired, askSecret } from "../prompt.ts";
 import { readSetting, updateServiceEnv, updateSettings, type SiteMode } from "../settings.ts";
 
@@ -11,20 +11,24 @@ const HOSTNAME =
 
 const CLOUDFLARE_TOKEN_URL = "https://dash.cloudflare.com/profile/api-tokens";
 
-async function askHostname(): Promise<string> {
+async function askHostname(): Promise<Result.Result<string, PromptInputEndedError>> {
   for (;;) {
-    const answer = (await askRequired("Hostname for Huia, for example events.example.org"))
+    const entered = await askRequired("Hostname for Huia, for example events.example.org");
+
+    if (Result.isFailure(entered)) return entered;
+
+    const answer = entered.success
       .toLowerCase()
       .replace(/^https?:\/\//, "")
       .replace(/\/.*$/, "");
 
-    if (HOSTNAME.test(answer)) return answer;
+    if (HOSTNAME.test(answer)) return Result.succeed(answer);
 
     console.log(`${answer} is not a hostname. Enter just the name, without a path.`);
   }
 }
 
-async function askSiteMode(): Promise<SiteMode> {
+async function askSiteMode(): Promise<Result.Result<SiteMode, PromptInputEndedError>> {
   console.log(`
 How will people reach this server?
 
@@ -34,7 +38,9 @@ How will people reach this server?
      on a zone in your Cloudflare account.
 `);
 
-  return (await ask("Choose 1 or 2", "1")) === "2" ? "cloudflared" : "caddy";
+  return Result.map(await ask("Choose 1 or 2", "1"), (choice) =>
+    choice === "2" ? "cloudflared" : "caddy",
+  );
 }
 
 async function setUpTunnel(hostname: string): Promise<Result.Result<void, DeployCliError>> {
@@ -52,8 +58,10 @@ Huia uses the token once to create the tunnel and its DNS record, and does not s
   for (;;) {
     const apiToken = await askSecret("Cloudflare API token");
 
+    if (Result.isFailure(apiToken)) return Result.fail(apiToken.failure);
+
     try {
-      const tunnelToken = await createTunnel(apiToken, hostname);
+      const tunnelToken = await createTunnel(apiToken.success, hostname);
       const saved = updateServiceEnv("cloudflared", { TUNNEL_TOKEN: tunnelToken });
 
       if (Result.isFailure(saved)) return saved;
@@ -71,11 +79,19 @@ Huia uses the token once to create the tunnel and its DNS record, and does not s
 /**
  * Prompts for the site exposure mode and hostname, writes the active proxy service files, and saves `HUIA_SITE` and `HUIA_APP_URL`.
  *
- * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when input ends, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
 export async function siteStep(): Promise<Result.Result<void, DeployCliError>> {
-  const mode = await askSiteMode();
-  const hostname = await askHostname();
+  const modeAnswer = await askSiteMode();
+
+  if (Result.isFailure(modeAnswer)) return Result.fail(modeAnswer.failure);
+
+  const hostnameAnswer = await askHostname();
+
+  if (Result.isFailure(hostnameAnswer)) return Result.fail(hostnameAnswer.failure);
+
+  const mode = modeAnswer.success;
+  const hostname = hostnameAnswer.success;
   const appUrl = `https://${hostname}`;
 
   const previous = Result.all({
@@ -89,16 +105,17 @@ export async function siteStep(): Promise<Result.Result<void, DeployCliError>> {
     const tunnel = await setUpTunnel(hostname);
 
     if (Result.isFailure(tunnel)) return tunnel;
-
-    await removeService("caddy");
   } else {
     const caddySaved = updateServiceEnv("caddy", { HUIA_DOMAIN: hostname });
 
     if (Result.isFailure(caddySaved)) return caddySaved;
 
     writeServiceFiles("caddy");
-    await removeService("cloudflared");
   }
+
+  const removed = await removeService(mode === "cloudflared" ? "caddy" : "cloudflared");
+
+  if (Result.isFailure(removed)) return removed;
 
   const settingsSaved = updateSettings({ HUIA_SITE: mode, HUIA_APP_URL: appUrl });
 

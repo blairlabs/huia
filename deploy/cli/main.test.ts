@@ -36,3 +36,12 @@ test("an unknown command prints the usage and exits with status 1", () => {
   expect(result.status).toBe(1);
   expect(result.stdout).toContain("Usage: huia <command>");
 });
+
+test("input that ends during a prompt prints the message and exits with status 1", () => {
+  const result = huia("setup", "site");
+
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(
+    "\nInput ended before setup finished. Run the command again to continue.",
+  );
+});

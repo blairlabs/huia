@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { Result } from "effect";
+import { Match, Result } from "effect";
 import { deployBackend } from "./convex.ts";
 import {
   composeLogs,
@@ -8,7 +8,7 @@ import {
   runInImage,
   writeServiceFiles,
 } from "./docker.ts";
-import { UnknownSetupStepError, type DeployCliError } from "./errors.ts";
+import { UnknownSetupStepError, type CommandError, type DeployCliError } from "./errors.ts";
 import { isFinished, markFinished } from "./progress.ts";
 import { closePrompts } from "./prompt.ts";
 import { listTags, newerRelease } from "./registry.ts";
@@ -104,7 +104,11 @@ async function update(requested: string | undefined): Promise<Result.Result<void
   if (Result.isFailure(deployKey)) return Result.fail(deployKey.failure);
 
   console.log(`Updating ${current.tag} to ${tag}.`);
-  const target = await pullRelease(tag);
+  const pulled = await pullRelease(tag);
+
+  if (Result.isFailure(pulled)) return Result.fail(pulled.failure);
+
+  const target = pulled.success;
 
   if (target.ref === current.ref) {
     console.log(`Already on ${tag}.`);
@@ -112,14 +116,25 @@ async function update(requested: string | undefined): Promise<Result.Result<void
     return Result.void;
   }
 
-  await runInImage(target, ["deploy-backend"], { CONVEX_DEPLOY_KEY: deployKey.success });
-  await runInImage(target, ["write-files"], {});
+  const deployed = await runInImage(target, ["deploy-backend"], {
+    CONVEX_DEPLOY_KEY: deployKey.success,
+  });
+
+  if (Result.isFailure(deployed)) return Result.fail(deployed.failure);
+
+  const written = await runInImage(target, ["write-files"], {});
+
+  if (Result.isFailure(written)) return Result.fail(written.failure);
 
   const saved = updateServiceEnv("huia", { HUIA_IMAGE: IMAGE, HUIA_TAG: target.ref });
 
   if (Result.isFailure(saved)) return saved;
 
-  for (const service of installedServices()) await composeUp(service);
+  for (const service of installedServices()) {
+    const started = await composeUp(service);
+
+    if (Result.isFailure(started)) return Result.fail(started.failure);
+  }
 
   writeRelease(target);
   console.log(`Huia is on ${tag}.`);
@@ -146,10 +161,14 @@ async function version(): Promise<void> {
   else if (latest === null) console.log("This is the newest release.");
 }
 
-async function logs(args: readonly string[]): Promise<void> {
+async function logs(args: readonly string[]): Promise<Result.Result<void, CommandError>> {
   const options = args.length > 0 ? args : ["--follow", "--tail", "100"];
 
-  await Promise.all(installedServices().map((service) => composeLogs(service, options)));
+  const outcomes = await Promise.all(
+    installedServices().map((service) => composeLogs(service, options)),
+  );
+
+  return Result.map(Result.all(outcomes), () => undefined);
 }
 
 async function main(): Promise<Result.Result<void, DeployCliError>> {
@@ -161,17 +180,13 @@ async function main(): Promise<Result.Result<void, DeployCliError>> {
     case "update":
       return await update(args[0]);
     case "logs":
-      await logs(args);
-
-      return Result.void;
+      return await logs(args);
     case "version":
       await version();
 
       return Result.void;
     case "deploy-backend":
-      await deployBackend(process.env.CONVEX_DEPLOY_KEY ?? "");
-
-      return Result.void;
+      return await deployBackend(process.env.CONVEX_DEPLOY_KEY ?? "");
     case "write-files":
       for (const service of installedServices()) writeServiceFiles(service);
 
@@ -184,12 +199,19 @@ async function main(): Promise<Result.Result<void, DeployCliError>> {
   }
 }
 
+function describe(failure: DeployCliError): string {
+  return Match.value(failure).pipe(
+    Match.tag("PromptInputEndedError", (ended) => `\n${ended.message}`),
+    Match.orElse((other) => other.message),
+  );
+}
+
 main()
   .then((outcome) => {
     closePrompts();
 
     if (Result.isFailure(outcome)) {
-      console.error(outcome.failure.message);
+      console.error(describe(outcome.failure));
       process.exit(1);
     }
 

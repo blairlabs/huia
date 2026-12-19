@@ -1,6 +1,10 @@
 /// <reference types="node" />
 import { createInterface, type Interface } from "node:readline/promises";
 import { Writable } from "node:stream";
+import { Result } from "effect";
+import { PromptInputEndedError } from "./errors.ts";
+
+type Line = Result.Result<string, PromptInputEndedError>;
 
 let muted = false;
 
@@ -13,12 +17,17 @@ const output = new Writable({
 
 let reader: Interface | undefined;
 const pendingLines: string[] = [];
-let waiting: ((line: string) => void) | undefined;
+let waiting: ((line: Line) => void) | undefined;
 let ended = false;
 
-function inputEnded(): never {
-  console.error("\nInput ended before setup finished. Run the command again to continue.");
-  process.exit(1);
+function inputEnded(): Line {
+  return Result.fail(
+    new PromptInputEndedError({
+      operation: "readLine",
+      reason: "InputClosed",
+      message: "Input ended before setup finished. Run the command again to continue.",
+    }),
+  );
 }
 
 function lineReader(): Interface {
@@ -35,7 +44,7 @@ function lineReader(): Interface {
     const resolve = waiting;
     waiting = undefined;
 
-    if (resolve) resolve(line);
+    if (resolve) resolve(Result.succeed(line));
     else pendingLines.push(line);
   });
 
@@ -43,7 +52,9 @@ function lineReader(): Interface {
     if (reader !== created) return;
     ended = true;
 
-    if (waiting) inputEnded();
+    const resolve = waiting;
+    waiting = undefined;
+    resolve?.(inputEnded());
   });
 
   reader = created;
@@ -58,7 +69,7 @@ export function closePrompts(): void {
   current?.close();
 }
 
-function readLine(prompt: string): Promise<string> {
+function readLine(prompt: string): Promise<Line> {
   lineReader();
   output.write(prompt);
 
@@ -67,58 +78,91 @@ function readLine(prompt: string): Promise<string> {
   if (buffered !== undefined) {
     output.write(`${muted ? "" : buffered}\n`);
 
-    return Promise.resolve(buffered);
+    return Promise.resolve(Result.succeed(buffered));
   }
 
-  if (ended) inputEnded();
+  if (ended) return Promise.resolve(inputEnded());
 
   return new Promise((resolve) => {
     waiting = resolve;
   });
 }
 
-/** Prompts with `question`, returning the trimmed answer or `fallback` (default `""`) on empty input. */
-export async function ask(question: string, fallback = ""): Promise<string> {
+/**
+ * Prompts with `question`, returning the trimmed answer or `fallback` (default `""`) on empty input, or a failure when input ends.
+ *
+ * @returns The answer or `fallback`, or `PromptInputEndedError` when standard input closes before an answer.
+ */
+export async function ask(
+  question: string,
+  fallback = "",
+): Promise<Result.Result<string, PromptInputEndedError>> {
   const suffix = fallback ? ` [${fallback}]` : "";
-  const answer = (await readLine(`${question}${suffix}: `)).trim();
 
-  return answer || fallback;
+  return Result.map(
+    await readLine(`${question}${suffix}: `),
+    (answer) => answer.trim() || fallback,
+  );
 }
 
-/** Prompts with `question` until a non-empty trimmed value or `fallback` is provided. */
-export async function askRequired(question: string, fallback = ""): Promise<string> {
+/**
+ * Prompts with `question` until a non-empty trimmed value or `fallback` is provided, or a failure when input ends.
+ *
+ * @returns The first non-empty answer or `fallback`, or `PromptInputEndedError` when standard input closes before an answer.
+ */
+export async function askRequired(
+  question: string,
+  fallback = "",
+): Promise<Result.Result<string, PromptInputEndedError>> {
   for (;;) {
     const answer = await ask(question, fallback);
 
-    if (answer) return answer;
+    if (Result.isFailure(answer) || answer.success) return answer;
 
     console.log("This one is required.");
   }
 }
 
-/** Prompts for yes/no confirmation, returning `fallback` on empty input or `true` for `"y..."`. */
-export async function confirm(question: string, fallback: boolean): Promise<boolean> {
-  const answer = (await ask(`${question} (${fallback ? "Y/n" : "y/N"})`)).toLowerCase();
+/**
+ * Prompts for yes/no confirmation, returning `fallback` on empty input or `true` for `"y..."`, or a failure when input ends.
+ *
+ * @returns The confirmation, or `PromptInputEndedError` when standard input closes before an answer.
+ */
+export async function confirm(
+  question: string,
+  fallback: boolean,
+): Promise<Result.Result<boolean, PromptInputEndedError>> {
+  const answer = await ask(`${question} (${fallback ? "Y/n" : "y/N"})`);
 
-  if (!answer) return fallback;
-
-  return answer.startsWith("y");
+  return Result.map(answer, (text) => (text ? text.toLowerCase().startsWith("y") : fallback));
 }
 
-/** Prompts for sensitive input with stdout echo suppressed and returns the trimmed value. */
-export async function askSecret(question: string): Promise<string> {
+/**
+ * Prompts for sensitive input with stdout echo suppressed and returns the trimmed value, or a failure when input ends.
+ *
+ * @returns The trimmed secret, or `PromptInputEndedError` when standard input closes before an answer.
+ */
+export async function askSecret(
+  question: string,
+): Promise<Result.Result<string, PromptInputEndedError>> {
   process.stdout.write(`${question}: `);
   muted = true;
 
   try {
-    return (await readLine("")).trim();
+    return Result.map(await readLine(""), (answer) => answer.trim());
   } finally {
     muted = false;
     process.stdout.write("\n");
   }
 }
 
-/** Pauses setup until the user presses Enter after displaying `message`. */
-export async function waitForEnter(message: string): Promise<void> {
-  await ask(`${message} Press Enter to continue`);
+/**
+ * Pauses setup until the user presses Enter after displaying `message`, or fails when input ends.
+ *
+ * @returns Nothing on success, or `PromptInputEndedError` when standard input closes before Enter.
+ */
+export async function waitForEnter(
+  message: string,
+): Promise<Result.Result<void, PromptInputEndedError>> {
+  return Result.map(await ask(`${message} Press Enter to continue`), () => undefined);
 }

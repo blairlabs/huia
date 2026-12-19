@@ -4,7 +4,7 @@ import { z } from "zod";
 import { STRIPE_API_VERSION } from "../../../convex/lib/stripeApiVersion.ts";
 import { STRIPE_WEBHOOK_EVENTS, STRIPE_WEBHOOK_PATH } from "../../../shared/stripe-webhook.ts";
 import { readConvexEnv, setConvexEnv } from "../convex.ts";
-import type { DeployCliError, DotenvValueError } from "../errors.ts";
+import type { CommandError, DeployCliError, DotenvValueError } from "../errors.ts";
 import { askSecret } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
@@ -72,7 +72,7 @@ async function replaceWebhook(
   key: string,
   deployKey: string,
   url: string,
-): Promise<Result.Result<string, DotenvValueError>> {
+): Promise<Result.Result<string, CommandError | DotenvValueError>> {
   const created = await createWebhook(key, url);
 
   const saved = await setConvexEnv(deployKey, {
@@ -106,7 +106,7 @@ export function supersededWebhooks<T extends { id: string }>(
 /**
  * Prompts for a Stripe restricted key (skipping when blank), syncs the Convex Stripe secrets and webhook endpoint, and deletes superseded endpoints.
  *
- * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when input ends, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
 export async function stripeStep(): Promise<Result.Result<void, DeployCliError>> {
   console.log(`
@@ -123,7 +123,11 @@ with these permissions, and leave everything else as None:
 Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup stripe later.
 `);
 
-  const key = await askSecret("Stripe restricted key");
+  const entered = await askSecret("Stripe restricted key");
+
+  if (Result.isFailure(entered)) return Result.fail(entered.failure);
+
+  const key = entered.success;
 
   if (!key) return Result.void;
 
@@ -143,10 +147,14 @@ Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup st
     readConvexEnv(deployKey, "STRIPE_WEBHOOK_SECRET"),
   ]);
 
-  const keep = canKeepWebhook(existing, savedId, savedSecret);
+  if (Result.isFailure(savedId)) return Result.fail(savedId.failure);
+
+  if (Result.isFailure(savedSecret)) return Result.fail(savedSecret.failure);
+
+  const keep = canKeepWebhook(existing, savedId.success, savedSecret.success);
 
   const activeId = keep
-    ? Result.map(await setConvexEnv(deployKey, { STRIPE_SECRET_KEY: key }), () => savedId)
+    ? Result.map(await setConvexEnv(deployKey, { STRIPE_SECRET_KEY: key }), () => savedId.success)
     : await replaceWebhook(key, deployKey, webhookUrl);
 
   if (Result.isFailure(activeId)) return Result.fail(activeId.failure);

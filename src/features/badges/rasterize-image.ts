@@ -9,7 +9,9 @@ export class ImageRasterizationError extends Data.TaggedError("ImageRasterizatio
   readonly cause?: unknown;
 }> {}
 
-const cache = new Map<string, Promise<Result.Result<BadgeImage, ImageRasterizationError>>>();
+type LogoRasterizationResult = Result.Result<BadgeImage, ImageRasterizationError>;
+
+const cache = new Map<string, Promise<LogoRasterizationResult>>();
 
 function fail(
   reason: ImageRasterizationError["reason"],
@@ -24,23 +26,32 @@ function fail(
  *
  * @returns The rasterized image, or fails with `ImageRasterizationError` when the image cannot load or the canvas cannot encode it.
  */
-export function rasterizeToPng(
-  url: string,
-): Promise<Result.Result<BadgeImage, ImageRasterizationError>> {
+export function rasterizeToPng(url: string): Promise<LogoRasterizationResult> {
   const cached = cache.get(url);
 
   if (cached) return cached;
 
-  const promise = new Promise<Result.Result<BadgeImage, ImageRasterizationError>>((resolve) => {
+  const promise = new Promise<LogoRasterizationResult>((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.addEventListener(
       "load",
       () => {
-        const canvas = document.createElement("canvas");
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
-        const ctx = canvas.getContext("2d");
+        let canvas: HTMLCanvasElement;
+        let ctx: CanvasRenderingContext2D | null;
+
+        try {
+          canvas = document.createElement("canvas");
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          ctx = canvas.getContext("2d");
+        } catch (defect) {
+          return reject(
+            defect instanceof Error
+              ? defect
+              : new Error("Badge logo canvas setup failed", { cause: defect }),
+          );
+        }
 
         if (!ctx) return resolve(Result.fail(fail("CanvasUnavailable", url)));
 

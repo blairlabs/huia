@@ -1,5 +1,6 @@
 import type { Doc } from "@/convex/_generated/dataModel";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
+import { casesHandled } from "@/shared/defects";
 
 /** Code lifetime in milliseconds from issuance, not from delivery of the verification email. */
 export const EMAIL_VERIFICATION_TTL_MS = 30 * 60 * 1_000;
@@ -102,6 +103,9 @@ export function deriveEmailVerificationState(
 
       return now > code.expiresAt ? { kind: "expired", code } : { kind: "code-sent", code };
     }
+
+    default:
+      return casesHandled(verification);
   }
 }
 
@@ -116,6 +120,8 @@ export function outstandingVerificationCode(state: EmailVerificationState): stri
     case "locked-out":
     case "verified":
       return null;
+    default:
+      return casesHandled(state);
   }
 }
 
@@ -138,6 +144,8 @@ export function transitionEmailVerification(
       return transitionWithCode(state, event);
     case "verified":
       return ignored(state);
+    default:
+      return casesHandled(state);
   }
 }
 
@@ -156,6 +164,8 @@ export function emailVerificationValue(state: EmailVerificationState): StoredVer
       return { ...codeSentValue(state.code), kind: "send-failed", error: state.error };
     case "verified":
       return { kind: "verified", verifiedAt: state.verifiedAt };
+    default:
+      return casesHandled(state);
   }
 }
 
@@ -181,6 +191,8 @@ export function redactedEmailVerification(verification: StoredVerification): Ema
     case "locked-out":
     case "verified":
       return verification;
+    default:
+      return casesHandled(verification);
   }
 }
 
@@ -224,6 +236,8 @@ function transitionWithoutCode(
       return ignored(state);
     case "code-entered":
       return rejected(state, "no-code");
+    default:
+      return casesHandled(event);
   }
 }
 
@@ -250,6 +264,8 @@ function transitionWithCode(
       return applied({ kind: "send-failed", code: state.code, error: event.error });
     case "code-entered":
       return enterCode(state, event.code, event.now);
+    default:
+      return casesHandled(event);
   }
 }
 

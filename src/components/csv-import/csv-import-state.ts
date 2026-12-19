@@ -1,3 +1,5 @@
+import { casesHandled } from "@/shared/defects";
+
 /** Row-level failure record from a CSV import batch, containing `rowNumber`, `email`, and failure `reason`. */
 export type CsvImportFailure = {
   rowNumber: number;
@@ -200,6 +202,8 @@ export function csvImportReducer<TCsv>(
         failedRows: state.failedRows,
         mapped: event.imported === 0,
       };
+    default:
+      return casesHandled(event);
   }
 }
 

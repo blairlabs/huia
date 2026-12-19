@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { appliedWithEffects, type AppliedTransition } from "@/shared/state-machine";
+import { casesHandled } from "@/shared/defects";
 
 /** The shortest delay in milliseconds before a Ticket requests another Rolling QR payload. */
 export const QR_MINIMUM_REFRESH_DELAY_MS = 1_000;
@@ -58,6 +59,8 @@ export function transitionRollingQr(event: RollingQrEvent): RollingQrTransition 
       return appliedWithEffects({ kind: "refresh-error-retrying" }, [
         { type: "refreshAfter", delayMs: QR_RETRY_DELAY_MS },
       ]);
+    default:
+      return casesHandled(event);
   }
 }
 

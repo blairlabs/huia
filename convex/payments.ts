@@ -23,6 +23,7 @@ import {
   type RefundOutcome,
 } from "@/shared/payments";
 import { sortOrderSchema } from "@/shared/table-page";
+import { casesHandled } from "@/shared/defects";
 
 const PAYMENT_EXPORT_LIMIT = 500;
 
@@ -151,6 +152,8 @@ function checkoutsForFilter(
       return checkouts
         .withIndex("by_event_and_status", (q) => q.eq("eventId", eventId).eq("status", filter))
         .order(order);
+    default:
+      return casesHandled(filter);
   }
 }
 

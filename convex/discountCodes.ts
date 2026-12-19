@@ -29,6 +29,7 @@ import {
   validityWindowError,
 } from "@/shared/discount-codes";
 import { validationError } from "@/convex/lib/zodMutations";
+import { casesHandled } from "@/shared/defects";
 
 function normalizeCode(code: string): string {
   return code.trim().toUpperCase();
@@ -46,6 +47,8 @@ function computeFinalAmountCents(
       return Math.max(0, ticketPriceCents - value);
     case "free":
       return 0;
+    default:
+      return casesHandled(type);
   }
 }
 

@@ -1,6 +1,7 @@
 import type { Doc } from "@/convex/_generated/dataModel";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import { applied, ignored, rejected, type TransitionResult } from "@/shared/state-machine";
+import { casesHandled } from "@/shared/defects";
 
 /** The stored archive marker; an absent timestamp means the Participant Field is active. */
 export type ParticipantFieldSource = Pick<Doc<"participantFields">, "archivedAt">;
@@ -62,5 +63,7 @@ export function transitionParticipantField(
       }
 
       return applied({ kind: "active" }, { archivedAt: undefined, updatedAt: event.now });
+    default:
+      return casesHandled(event);
   }
 }

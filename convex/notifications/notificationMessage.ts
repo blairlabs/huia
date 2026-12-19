@@ -160,8 +160,8 @@ export function buildNotificationMessage(facts: NotificationFacts): Notification
   const person = personName(facts);
   const count = facts.count ?? 1;
   const amount = facts.amountCents === undefined ? "" : formatPrice(facts.amountCents);
-  let title = "Notification";
-  let summary = "";
+  let title: string;
+  let summary: string;
   let fields = event ? eventFields(event) : [];
 
   if (!event && facts.eventName) fields.push(field("Event", facts.eventName, false));

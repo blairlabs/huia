@@ -12,6 +12,7 @@ import {
   type SaveOptions,
   type SaveState,
 } from "@/components/settings/auto-save-state";
+import { casesHandled } from "@/shared/defects";
 
 /** Provide shared auto-save tracking state and a save runner to descendant settings controls. */
 export function AutoSaveProvider({ children }: { children: ReactNode }) {
@@ -54,6 +55,8 @@ function SaveStatusIcon({ status }: { status: SaveStatusKind }) {
       return <Spinner className="size-3.5" aria-hidden="true" />;
     case "saved":
       return <CheckIcon className="size-3.5" />;
+    default:
+      return casesHandled(status);
   }
 }
 

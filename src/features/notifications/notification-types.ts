@@ -1,5 +1,6 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
+import { casesHandled } from "@/shared/defects";
 
 /**
  * A Notification as returned by the notifications management query, including its connection,
@@ -18,5 +19,7 @@ export function notificationChannelLabel(channel: NotificationRecord["connection
       return "Pushover";
     case "email":
       return "Email";
+    default:
+      return casesHandled(channel);
   }
 }

@@ -1,5 +1,6 @@
 import { isCheckoutAttemptKey } from "@/shared/checkout-attempt";
 import { appliedWithEffects, type AppliedTransition } from "@/shared/state-machine";
+import { casesHandled } from "@/shared/defects";
 
 /** Per-Event checkout submission key state: absent, saved, consumed from session storage, or restored after back-forward navigation. */
 export type CheckoutAttempt =
@@ -75,6 +76,8 @@ export function transitionCheckoutAttempts(
       return saveKeyedAttempts(attempts);
     case "page-restored":
       return takeKeyedAttempts(attempts);
+    default:
+      return casesHandled(event);
   }
 }
 

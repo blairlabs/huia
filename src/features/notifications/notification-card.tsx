@@ -20,6 +20,7 @@ import {
   type NotificationRecord,
 } from "@/features/notifications/notification-types";
 import { NotificationVerificationDialog } from "@/features/notifications/notification-verification-dialog";
+import { casesHandled } from "@/shared/defects";
 
 type UnverifiedEmail = { address: string; error: string | null };
 
@@ -86,6 +87,8 @@ function DeliveryStatus({
           Last delivered {formatDateTime(delivery.deliveredAt, timeZone)}.
         </Text>
       );
+    default:
+      return casesHandled(delivery);
   }
 }
 

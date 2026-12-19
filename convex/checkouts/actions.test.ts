@@ -836,26 +836,6 @@ test("a paid Checkout opens a Stripe session keyed by the Checkout and attaches 
   );
 });
 
-test("a Stripe outage while opening a Checkout is a calm message and attaches no session", async () => {
-  vi.useRealTimers();
-
-  await withFakeStripe(
-    () => ({
-      status: 503,
-      body: JSON.stringify({ error: { type: "api_error", message: "Try again later" } }),
-    }),
-    async () => {
-      const { t, checkout } = await startPaidCheckout();
-
-      await expect(checkout).rejects.toMatchObject({
-        name: "ConvexError",
-        data: "Stripe is unavailable right now. Wait a moment, then send a new verification code to try again.",
-      });
-      expect(await attachedSessions(t)).toEqual([null]);
-    },
-  );
-});
-
 test("after a Stripe outage the Participant is sent for a new verification code, because the first one is spent", async () => {
   vi.useRealTimers();
   let stripeUp = false;
@@ -883,8 +863,9 @@ test("after a Stripe outage the Participant is sent for a new verification code,
         t.action(api.checkouts.actions.createCheckout, submission),
       ).rejects.toMatchObject({
         name: "ConvexError",
-        data: "Stripe is unavailable right now. Wait a moment, then send a new verification code to try again.",
+        data: "Stripe could not open this Checkout. If you try again, send a new verification code first. Contact the Organisation if the problem continues.",
       });
+      expect(await attachedSessions(t)).toEqual([null]);
 
       stripeUp = true;
 
@@ -909,6 +890,8 @@ test("after a Stripe outage the Participant is sent for a new verification code,
 test.each([
   {
     failure: "refuses the request",
+    message:
+      "Stripe could not open this Checkout. If you try again, send a new verification code first. Contact the Organisation if the problem continues.",
     reply: {
       status: 400,
       body: JSON.stringify({
@@ -918,6 +901,8 @@ test.each([
   },
   {
     failure: "opens a session without a URL",
+    message:
+      "Stripe did not return a Checkout link. Contact the Organisation for help. If you try again, send a new verification code first.",
     reply: {
       status: 200,
       body: JSON.stringify({
@@ -929,8 +914,8 @@ test.each([
     },
   },
 ])(
-  "when Stripe $failure, the Participant is sent for a new verification code",
-  async ({ reply }) => {
+  "when Stripe $failure, the Participant is told how to get help and what a retry requires",
+  async ({ reply, message }) => {
     vi.useRealTimers();
 
     await withFakeStripe(
@@ -940,7 +925,7 @@ test.each([
 
         await expect(checkout).rejects.toMatchObject({
           name: "ConvexError",
-          data: "Stripe could not start this checkout. Send a new verification code to try again, or contact the Organisation if this keeps happening.",
+          data: message,
         });
       },
     );

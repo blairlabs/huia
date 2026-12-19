@@ -94,13 +94,11 @@ class CheckoutSessionUnavailableError extends Data.TaggedError("CheckoutSessionU
   readonly message: string;
 }> {}
 
-const STRIPE_CHECKOUT_NOT_STARTED_MESSAGE =
-  "Stripe could not start this checkout. Send a new verification code to try again, or contact the Organisation if this keeps happening.";
-
 const checkoutUnavailableMessages = {
   SessionClosed: "This checkout is no longer available. Reload the page to try again.",
   SessionSuperseded: "This checkout is no longer available. Reload the page to try again.",
-  SessionUrlMissing: STRIPE_CHECKOUT_NOT_STARTED_MESSAGE,
+  SessionUrlMissing:
+    "Stripe did not return a Checkout link. Contact the Organisation for help. If you try again, send a new verification code first.",
 } satisfies Record<CheckoutSessionUnavailableError["reason"], string>;
 
 function checkoutUnavailable(
@@ -227,9 +225,7 @@ export const createCheckout = verifiedSubmissionAction({
 
             return Effect.fail(
               new ConvexError(
-                error.reason === "Unavailable"
-                  ? "Stripe is unavailable right now. Wait a moment, then send a new verification code to try again."
-                  : STRIPE_CHECKOUT_NOT_STARTED_MESSAGE,
+                "Stripe could not open this Checkout. If you try again, send a new verification code first. Contact the Organisation if the problem continues.",
               ),
             );
           },

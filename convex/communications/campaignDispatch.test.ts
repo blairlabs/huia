@@ -229,17 +229,13 @@ test("send-now rejects a campaign that is already sending", async () => {
       .mutation(api.communications.campaigns.sendScheduledNow, { campaignId }),
   ).rejects.toThrow("Only a scheduled campaign can be sent now");
 
-  const sendAudits = await t.run(async (ctx) =>
-    (await ctx.db.query("auditLog").take(10)).filter(
-      (entry) => entry.action === "Requested campaign send",
-    ),
-  );
+  const auditsAfterRefusedSend = await t.run(async (ctx) => await ctx.db.query("auditLog").take(1));
 
-  expect(sendAudits).toEqual([]);
+  expect(auditsAfterRefusedSend).toEqual([]);
 });
 
 test("send-now moves a scheduled campaign to sending", async () => {
-  const { t, campaignId, user } = await setUpCampaign(1);
+  const { t, event, campaignId, user } = await setUpCampaign(1);
 
   await t
     .withIdentity({ subject: user.subject })
@@ -248,6 +244,17 @@ test("send-now moves a scheduled campaign to sending", async () => {
   const campaign = await t.run(async (ctx) => await ctx.db.get("emailCampaigns", campaignId));
   expect(campaign?.status).toBe("sending");
   expect(campaign?.scheduledFor).toBeUndefined();
+
+  const audits = await t.run(async (ctx) => await ctx.db.query("auditLog").take(2));
+
+  expect(audits).toEqual([
+    expect.objectContaining({
+      action: "Requested campaign send",
+      actorId: user._id,
+      eventId: event._id,
+      targets: [expect.objectContaining({ id: campaignId })],
+    }),
+  ]);
 });
 
 test("cancel rejects a campaign that is already sending", async () => {

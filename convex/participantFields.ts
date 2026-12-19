@@ -469,7 +469,10 @@ export const archive = memberMutation({
     });
 
     if (Result.isFailure(archived))
-      shouldNeverHappen("Archiving a Participant Field is never refused");
+      shouldNeverHappen(
+        `Archiving a Participant Field is never refused (participant field ${field._id}): ${archived.failure.reason}`,
+        archived.failure,
+      );
   },
 });
 

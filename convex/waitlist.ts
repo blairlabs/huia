@@ -186,7 +186,10 @@ async function applyWaitlistNotificationEvent(
   );
 
   if (Result.isFailure(committed)) {
-    return shouldNeverHappen("Waitlist notification transitions are never refused");
+    return shouldNeverHappen(
+      `Waitlist notification transitions are never refused (waitlist entry ${entry._id}, event ${event.type}): ${committed.failure.reason}`,
+      committed.failure,
+    );
   }
 
   return committed.success;

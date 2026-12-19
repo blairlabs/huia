@@ -1,8 +1,10 @@
 /// <reference types="node" />
+import { Result } from "effect";
 import { z } from "zod";
 import { STRIPE_API_VERSION } from "../../../convex/lib/stripeApiVersion.ts";
 import { STRIPE_WEBHOOK_EVENTS, STRIPE_WEBHOOK_PATH } from "../../../shared/stripe-webhook.ts";
 import { readConvexEnv, setConvexEnv } from "../convex.ts";
+import type { DeployCliError, DotenvValueError } from "../errors.ts";
 import { askSecret } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
@@ -66,16 +68,20 @@ async function createWebhook(key: string, url: string) {
   );
 }
 
-async function replaceWebhook(key: string, deployKey: string, url: string): Promise<string> {
+async function replaceWebhook(
+  key: string,
+  deployKey: string,
+  url: string,
+): Promise<Result.Result<string, DotenvValueError>> {
   const created = await createWebhook(key, url);
 
-  await setConvexEnv(deployKey, {
+  const saved = await setConvexEnv(deployKey, {
     STRIPE_SECRET_KEY: key,
     STRIPE_WEBHOOK_SECRET: created.secret,
     STRIPE_WEBHOOK_ID: created.id,
   });
 
-  return created.id;
+  return Result.map(saved, () => created.id);
 }
 
 /** Returns whether the saved webhook ID and secret are non-empty and the saved ID matches an enabled endpoint in `existing`. */
@@ -97,8 +103,12 @@ export function supersededWebhooks<T extends { id: string }>(
   return existing.filter((endpoint) => endpoint.id !== activeId);
 }
 
-/** Prompts for a Stripe restricted key (skipping when blank), syncs the Convex Stripe secrets and webhook endpoint, and deletes superseded endpoints. */
-export async function stripeStep(): Promise<void> {
+/**
+ * Prompts for a Stripe restricted key (skipping when blank), syncs the Convex Stripe secrets and webhook endpoint, and deletes superseded endpoints.
+ *
+ * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ */
+export async function stripeStep(): Promise<Result.Result<void, DeployCliError>> {
   console.log(`
 Paid Events take payment through Stripe. Create a restricted key at ${RESTRICTED_KEYS_URL}
 with these permissions, and leave everything else as None:
@@ -115,10 +125,17 @@ Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup st
 
   const key = await askSecret("Stripe restricted key");
 
-  if (!key) return;
+  if (!key) return Result.void;
 
-  const webhookUrl = `${requireSetting("CONVEX_SITE_URL")}${STRIPE_WEBHOOK_PATH}`;
-  const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
+  const settings = Result.all({
+    siteUrl: requireSetting("CONVEX_SITE_URL"),
+    deployKey: requireSetting("CONVEX_DEPLOY_KEY"),
+  });
+
+  if (Result.isFailure(settings)) return Result.fail(settings.failure);
+
+  const { siteUrl, deployKey } = settings.success;
+  const webhookUrl = `${siteUrl}${STRIPE_WEBHOOK_PATH}`;
 
   const [existing, savedId, savedSecret] = await Promise.all([
     webhooksAt(key, webhookUrl),
@@ -128,11 +145,13 @@ Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup st
 
   const keep = canKeepWebhook(existing, savedId, savedSecret);
 
-  if (keep) await setConvexEnv(deployKey, { STRIPE_SECRET_KEY: key });
+  const activeId = keep
+    ? Result.map(await setConvexEnv(deployKey, { STRIPE_SECRET_KEY: key }), () => savedId)
+    : await replaceWebhook(key, deployKey, webhookUrl);
 
-  const activeId = keep ? savedId : await replaceWebhook(key, deployKey, webhookUrl);
+  if (Result.isFailure(activeId)) return Result.fail(activeId.failure);
 
-  for (const endpoint of supersededWebhooks(existing, activeId)) {
+  for (const endpoint of supersededWebhooks(existing, activeId.success)) {
     await stripe(key, "DELETE", `/webhook_endpoints/${endpoint.id}`, z.object({}).loose());
   }
 
@@ -141,4 +160,6 @@ Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup st
       ? `Kept the webhook at ${webhookUrl} and saved the new key.`
       : `Stripe sends payment events to ${webhookUrl}.`,
   );
+
+  return Result.void;
 }

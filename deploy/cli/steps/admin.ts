@@ -1,6 +1,8 @@
 /// <reference types="node" />
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../../../shared/auth.ts";
+import { Result } from "effect";
 import { runAdminAction } from "../convex.ts";
+import type { DeployCliError } from "../errors.ts";
 import { askRequired, askSecret } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
@@ -21,12 +23,22 @@ async function askPassword(): Promise<string> {
   }
 }
 
-/** Prompts for details and creates the deployment's first Admin via `setup:createAdmin`, retrying on error. */
-export async function adminStep(): Promise<void> {
+/**
+ * Prompts for details and creates the deployment's first Admin via `setup:createAdmin`, retrying on error.
+ *
+ * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ */
+export async function adminStep(): Promise<Result.Result<void, DeployCliError>> {
   console.log("\nCreate the first Admin. They sign in with this email and password.\n");
 
-  const cloudUrl = requireSetting("CONVEX_URL");
-  const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
+  const settings = Result.all({
+    cloudUrl: requireSetting("CONVEX_URL"),
+    deployKey: requireSetting("CONVEX_DEPLOY_KEY"),
+  });
+
+  if (Result.isFailure(settings)) return Result.fail(settings.failure);
+
+  const { cloudUrl, deployKey } = settings.success;
 
   for (;;) {
     const name = await askRequired("Your name");
@@ -37,7 +49,7 @@ export async function adminStep(): Promise<void> {
       await runAdminAction(cloudUrl, deployKey, "setup:createAdmin", { name, email, password });
       console.log(`${email} is an Admin.`);
 
-      return;
+      return Result.void;
     } catch (cause) {
       console.log(cause instanceof Error ? cause.message : String(cause));
     }

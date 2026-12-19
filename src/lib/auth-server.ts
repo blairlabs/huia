@@ -1,5 +1,6 @@
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
 import { getRequestIP } from "@tanstack/react-start/server";
+import { Data, Result } from "effect";
 import { z } from "zod";
 import {
   asNavigationRedirect,
@@ -14,10 +15,27 @@ import {
   VERIFICATION_CODE_REQUEST_PATH,
 } from "@/shared/verification-code";
 
-function readServerEnv(name: string): string | undefined {
-  const fromVite: unknown = import.meta.env[name];
+/** Failure returned when `VITE_CONVEX_SITE_URL` is unset or is not a Convex site URL. */
+export class ServerConfigError extends Data.TaggedError("ServerConfigError")<{
+  readonly operation: "requireConvexSiteUrl";
+  readonly reason: "Missing" | "InvalidUrl";
+  readonly variable: "VITE_CONVEX_SITE_URL";
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
 
-  return process.env[name] || z.string().optional().parse(fromVite);
+const convexSiteUrlSchema = z.url({
+  protocol: /^https?$/u,
+  hostname: /^(?!.*\.convex\.cloud$)/u,
+});
+
+function readServerEnv(name: string): string | undefined {
+  const fromVite = z
+    .string()
+    .optional()
+    .safeParse(import.meta.env[name]);
+
+  return process.env[name] || fromVite.data;
 }
 
 function requireServerEnv(name: string): string {
@@ -28,9 +46,39 @@ function requireServerEnv(name: string): string {
   return value;
 }
 
-/** Returns `VITE_CONVEX_SITE_URL` from server or Vite environment variables, throwing if unset. */
-export function requireConvexSiteUrl(): string {
-  return requireServerEnv("VITE_CONVEX_SITE_URL");
+/**
+ * Reads `VITE_CONVEX_SITE_URL` from server or Vite environment variables.
+ *
+ * @returns The http or https site URL, or `ServerConfigError` when it is unset, not an http or https URL, or a `.convex.cloud` URL.
+ */
+export function requireConvexSiteUrl(): Result.Result<string, ServerConfigError> {
+  const value = readServerEnv("VITE_CONVEX_SITE_URL");
+
+  if (!value) {
+    return Result.fail(
+      new ServerConfigError({
+        operation: "requireConvexSiteUrl",
+        reason: "Missing",
+        variable: "VITE_CONVEX_SITE_URL",
+        message: "VITE_CONVEX_SITE_URL is not set. Set it to the Convex deployment's site URL.",
+      }),
+    );
+  }
+
+  const parsed = convexSiteUrlSchema.safeParse(value);
+
+  if (parsed.success) return Result.succeed(parsed.data);
+
+  return Result.fail(
+    new ServerConfigError({
+      operation: "requireConvexSiteUrl",
+      reason: "InvalidUrl",
+      variable: "VITE_CONVEX_SITE_URL",
+      message:
+        "VITE_CONVEX_SITE_URL is not an http or https Convex site URL. Set it to the deployment's site URL, not its .convex.cloud URL.",
+      cause: parsed.error,
+    }),
+  );
 }
 
 let auth: ReturnType<typeof convexBetterAuthReactStart> | undefined;

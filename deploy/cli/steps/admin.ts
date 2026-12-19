@@ -2,22 +2,30 @@
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../../../shared/auth.ts";
 import { Result } from "effect";
 import { runAdminAction } from "../convex.ts";
-import type { DeployCliError } from "../errors.ts";
+import type { DeployCliError, PromptInputEndedError } from "../errors.ts";
 import { askRequired, askSecret } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
-async function askPassword(): Promise<string> {
+async function askPassword(): Promise<Result.Result<string, PromptInputEndedError>> {
   for (;;) {
-    const password = await askSecret(
+    const entered = await askSecret(
       `Password (${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters, not saved on this server)`,
     );
+
+    if (Result.isFailure(entered)) return entered;
+
+    const password = entered.success;
 
     if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
       console.log(`Use ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters.`);
       continue;
     }
 
-    if ((await askSecret("Type the password again")) === password) return password;
+    const again = await askSecret("Type the password again");
+
+    if (Result.isFailure(again)) return again;
+
+    if (again.success === password) return Result.succeed(password);
 
     console.log("The passwords did not match.");
   }
@@ -26,7 +34,7 @@ async function askPassword(): Promise<string> {
 /**
  * Prompts for details and creates the deployment's first Admin via `setup:createAdmin`, retrying on error.
  *
- * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when input ends, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
 export async function adminStep(): Promise<Result.Result<void, DeployCliError>> {
   console.log("\nCreate the first Admin. They sign in with this email and password.\n");
@@ -42,12 +50,24 @@ export async function adminStep(): Promise<Result.Result<void, DeployCliError>> 
 
   for (;;) {
     const name = await askRequired("Your name");
+
+    if (Result.isFailure(name)) return Result.fail(name.failure);
+
     const email = await askRequired("Your email");
+
+    if (Result.isFailure(email)) return Result.fail(email.failure);
+
     const password = await askPassword();
 
+    if (Result.isFailure(password)) return Result.fail(password.failure);
+
     try {
-      await runAdminAction(cloudUrl, deployKey, "setup:createAdmin", { name, email, password });
-      console.log(`${email} is an Admin.`);
+      await runAdminAction(cloudUrl, deployKey, "setup:createAdmin", {
+        name: name.success,
+        email: email.success,
+        password: password.success,
+      });
+      console.log(`${email.success} is an Admin.`);
 
       return Result.void;
     } catch (cause) {

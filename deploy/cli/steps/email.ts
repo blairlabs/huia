@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Result } from "effect";
 import { z } from "zod";
 import { setConvexEnv } from "../convex.ts";
-import type { DeployCliError } from "../errors.ts";
+import type { DeployCliError, PromptInputEndedError } from "../errors.ts";
 import { askRequired, askSecret, waitForEnter } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
@@ -86,15 +86,21 @@ function printRecords(domain: z.infer<typeof domainSchema>): void {
   console.log("");
 }
 
-async function waitUntilVerified(key: string, domainId: string): Promise<void> {
+async function waitUntilVerified(
+  key: string,
+  domainId: string,
+): Promise<Result.Result<void, PromptInputEndedError>> {
   for (;;) {
-    await waitForEnter("When the records are in place,");
+    const entered = await waitForEnter("When the records are in place,");
+
+    if (Result.isFailure(entered)) return entered;
+
     await resend(key, "POST", `/domains/${domainId}/verify`, z.object({}).loose());
 
     for (;;) {
       const domain = await resend(key, "GET", `/domains/${domainId}`, domainSchema);
 
-      if (domain.status === "verified") return;
+      if (domain.status === "verified") return Result.void;
 
       if (domain.status !== "pending" && domain.status !== "not_started") {
         console.log(`Resend reports ${domain.status}. Check the records below, then try again.`);
@@ -111,7 +117,7 @@ async function waitUntilVerified(key: string, domainId: string): Promise<void> {
 /**
  * Configures Resend delivery for all outgoing email, including confirmations, Tickets, Campaigns, and Verification codes (skipped if the API key is blank).
  *
- * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when input ends, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
 export async function emailStep(): Promise<Result.Result<void, DeployCliError>> {
   console.log(`
@@ -119,7 +125,11 @@ Huia sends confirmations, Tickets and campaigns through Resend. Create a key wit
 full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email later.
 `);
 
-  const key = await askSecret("Resend API key");
+  const entered = await askSecret("Resend API key");
+
+  if (Result.isFailure(entered)) return Result.fail(entered.failure);
+
+  const key = entered.success;
 
   if (!key) return Result.void;
 
@@ -127,7 +137,13 @@ full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email 
   let domainName: string | null = null;
 
   while (!domainName) {
-    from = await askRequired("Send email from, for example Example Club <events@mail.example.org>");
+    const sender = await askRequired(
+      "Send email from, for example Example Club <events@mail.example.org>",
+    );
+
+    if (Result.isFailure(sender)) return Result.fail(sender.failure);
+
+    from = sender.success;
     domainName = senderDomain(from);
   }
 
@@ -135,7 +151,10 @@ full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email 
 
   if (domain.status !== "verified") {
     printRecords(domain);
-    await waitUntilVerified(key, domain.id);
+
+    const verified = await waitUntilVerified(key, domain.id);
+
+    if (Result.isFailure(verified)) return verified;
   }
 
   const deployKey = requireSetting("CONVEX_DEPLOY_KEY");

@@ -1,30 +1,7 @@
 /// <reference types="node" />
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Result } from "effect";
-import { z } from "zod";
-import { FileAccessError } from "./errors.ts";
-
-const systemCodeSchema = z.string().regex(/^E[A-Z\d]+$/);
-
-function systemErrorCode(cause: unknown): string | undefined {
-  if (!(cause instanceof Error) || !("code" in cause)) return undefined;
-
-  const parsed = systemCodeSchema.safeParse(cause.code);
-
-  return parsed.success ? parsed.data : undefined;
-}
-
-function reasonOf(code: string): FileAccessError["reason"] {
-  switch (code) {
-    case "ENOENT":
-      return "NotFound";
-    case "EACCES":
-    case "EPERM":
-      return "PermissionDenied";
-    default:
-      return "Failed";
-  }
-}
+import { FileAccessError, systemErrorCode, systemFailureReason } from "./errors.ts";
 
 const ACTIONS = {
   readFile: "Could not read",
@@ -44,7 +21,7 @@ function failure(
   cause: unknown,
   code: string,
 ): FileAccessError {
-  const reason = reasonOf(code);
+  const reason = systemFailureReason(code);
 
   return new FileAccessError({
     operation,

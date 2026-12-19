@@ -10,7 +10,7 @@ import {
   readLatestJwks,
   setConvexEnv,
 } from "../convex.ts";
-import type { DeployCliError } from "../errors.ts";
+import type { CommandError, DeployCliError } from "../errors.ts";
 import { ask } from "../prompt.ts";
 import { stripAnsi } from "../run.ts";
 import { readSetting, requireSetting, updateSettings } from "../settings.ts";
@@ -29,10 +29,17 @@ async function createProject(): Promise<Result.Result<string, DeployCliError>> {
   if (saved.success) return Result.succeed(saved.success);
 
   const name = await ask("Name for the Convex project", "huia");
-  const result = await convex(["project", "create", name]);
-  const created = /Created project (\S+) in team (\S+?),/.exec(stripAnsi(result.stderr));
 
-  if (result.code !== 0 || !created) throw new Error("Convex could not create the project.");
+  if (Result.isFailure(name)) return Result.fail(name.failure);
+
+  const result = await convex(["project", "create", name.success]);
+
+  if (Result.isFailure(result)) return Result.fail(result.failure);
+
+  const created = /Created project (\S+) in team (\S+?),/.exec(stripAnsi(result.success.stderr));
+
+  if (result.success.code !== 0 || !created)
+    throw new Error("Convex could not create the project.");
 
   const project = `${created[2]}:${created[1]}`;
 
@@ -51,7 +58,9 @@ async function createProductionDeployment(
 
   const created = await convex(["deployment", "create", deployment, "--type", "prod", "--default"]);
 
-  if (created.code !== 0) throw new Error(`Convex could not create ${deployment}.`);
+  if (Result.isFailure(created)) return Result.fail(created.failure);
+
+  if (created.success.code !== 0) throw new Error(`Convex could not create ${deployment}.`);
 
   return Result.map(updateSettings({ CONVEX_DEPLOYMENT_CREATED: deployment }), () => deployment);
 }
@@ -59,7 +68,7 @@ async function createProductionDeployment(
 /**
  * Authenticates with Convex Cloud, ensures the project and production deployment exist, and saves `CONVEX_DEPLOY_KEY`.
  *
- * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when input ends, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
 export async function convexStep(): Promise<Result.Result<void, DeployCliError>> {
   console.log(`
@@ -69,7 +78,9 @@ Sign in, or create an account, when the Convex CLI shows a link: ${CONVEX_SIGN_U
 
   const login = await convex(["login", "--device-name", `huia-${hostLabel()}`, "--no-open"]);
 
-  if (login.code !== 0) throw new Error("Convex sign-in did not finish.");
+  if (Result.isFailure(login)) return Result.fail(login.failure);
+
+  if (login.success.code !== 0) throw new Error("Convex sign-in did not finish.");
 
   const project = await createProject();
 
@@ -84,25 +95,30 @@ Sign in, or create an account, when the Convex CLI shows a link: ${CONVEX_SIGN_U
     { capture: true },
   );
 
-  const deployKey = token.stdout.trim().split("\n").at(-1) ?? "";
+  if (Result.isFailure(token)) return Result.fail(token.failure);
 
-  if (token.code !== 0 || !deployKey.startsWith("prod:")) {
+  const deployKey = token.success.stdout.trim().split("\n").at(-1) ?? "";
+
+  if (token.success.code !== 0 || !deployKey.startsWith("prod:")) {
     throw new Error("Convex did not return a production deploy key.");
   }
 
   return updateSettings({ CONVEX_DEPLOY_KEY: deployKey });
 }
 
-async function strongSecret(deployKey: string, name: string): Promise<string> {
-  const existing = await readConvexEnv(deployKey, name);
-
-  return existing.length >= MIN_AUTH_SECRET_LENGTH ? existing : randomBytes(32).toString("hex");
+async function strongSecret(
+  deployKey: string,
+  name: string,
+): Promise<Result.Result<string, CommandError>> {
+  return Result.map(await readConvexEnv(deployKey, name), (existing) =>
+    existing.length >= MIN_AUTH_SECRET_LENGTH ? existing : randomBytes(32).toString("hex"),
+  );
 }
 
 /**
  * Configures backend auth secrets, deploys Convex functions, backfills `JWKS` if unset, and saves deployment URLs.
  *
- * @returns Nothing on success, or a `DeployCliError` when a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when input ends, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
 export async function backendStep(): Promise<Result.Result<void, DeployCliError>> {
   const settings = Result.all({
@@ -115,29 +131,49 @@ export async function backendStep(): Promise<Result.Result<void, DeployCliError>
   const { deployKey, appUrl } = settings.success;
 
   const authSecret = await strongSecret(deployKey, "BETTER_AUTH_SECRET");
+
+  if (Result.isFailure(authSecret)) return Result.fail(authSecret.failure);
+
   const proxySecret = await strongSecret(deployKey, "AUTH_PROXY_SECRET");
+
+  if (Result.isFailure(proxySecret)) return Result.fail(proxySecret.failure);
 
   const envSet = await setConvexEnv(deployKey, {
     APP_URL: appUrl,
-    BETTER_AUTH_SECRET: authSecret,
-    AUTH_PROXY_SECRET: proxySecret,
+    BETTER_AUTH_SECRET: authSecret.success,
+    AUTH_PROXY_SECRET: proxySecret.success,
   });
 
   if (Result.isFailure(envSet)) return Result.fail(envSet.failure);
 
-  const saved = updateSettings({ AUTH_PROXY_SECRET: proxySecret });
+  const saved = updateSettings({ AUTH_PROXY_SECRET: proxySecret.success });
 
   if (Result.isFailure(saved)) return saved;
 
-  await deployBackend(deployKey);
+  const deployed = await deployBackend(deployKey);
 
-  if (!(await readConvexEnv(deployKey, "JWKS"))) {
-    const backfilled = await setConvexEnv(deployKey, { JWKS: await readLatestJwks(deployKey) });
+  if (Result.isFailure(deployed)) return deployed;
+
+  const jwks = await readConvexEnv(deployKey, "JWKS");
+
+  if (Result.isFailure(jwks)) return Result.fail(jwks.failure);
+
+  if (!jwks.success) {
+    const latest = await readLatestJwks(deployKey);
+
+    if (Result.isFailure(latest)) return Result.fail(latest.failure);
+
+    const backfilled = await setConvexEnv(deployKey, { JWKS: latest.success });
 
     if (Result.isFailure(backfilled)) return Result.fail(backfilled.failure);
   }
 
   const urls = await readDeploymentUrls(deployKey);
 
-  return updateSettings({ CONVEX_URL: urls.cloudUrl, CONVEX_SITE_URL: urls.siteUrl });
+  if (Result.isFailure(urls)) return Result.fail(urls.failure);
+
+  return updateSettings({
+    CONVEX_URL: urls.success.cloudUrl,
+    CONVEX_SITE_URL: urls.success.siteUrl,
+  });
 }

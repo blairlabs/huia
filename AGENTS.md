@@ -10,7 +10,7 @@ Core priorities, in order: **performance**, **reliability**, **maintainability**
 - A field the live deployment's documents won't have must be optional with a defaulting read, or the documents updated before tagging.
 - Extract duplicated logic. Change existing code rather than bolting on workarounds.
 - Prefer a rule option or a scoped `overrides` entry to an inline disable.
-- Domain terms in UI copy and errors come from [GLOSSARY.md](GLOSSARY.md).
+- Use sentence case in user-facing copy, including headings, labels, and errors. Capitalise the first word and proper nouns; glossary terms are common nouns ("Contact the organisation"). Use [GLOSSARY.md](GLOSSARY.md) for vocabulary: British "organisation" in copy, US `organization` or `org` in code.
 - Build UI from `src/components/ui`; add a missing primitive with `pnpm dlx shadcn@latest add @coss/<name>`.
 
 ## Effect

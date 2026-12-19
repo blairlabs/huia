@@ -259,7 +259,7 @@ export function confirmationFailureMessage(
     case "not-configured":
       return "Email delivery is not configured";
     case "rejected":
-      return "The confirmation email could not be sent because the email service rejected the request. Check the email address or contact the Organisation.";
+      return "The confirmation email could not be sent because the email service rejected the request. Check the email address or contact the organisation.";
     case "unavailable":
       return "The confirmation email could not be sent because email delivery is temporarily unavailable. Try again shortly.";
     default:

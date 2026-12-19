@@ -490,7 +490,7 @@ describe("MCP write tools", () => {
         assertIsErrorText(
           await admin.client.callTool({ name: "update_event", arguments: { eventId: created.id } }),
         ),
-      ).toContain("Provide at least one Event field");
+      ).toContain("Provide at least one event field");
 
       expect(
         assertIsErrorText(
@@ -801,7 +801,7 @@ describe("MCP write tools", () => {
             arguments: { eventId: created.id, location: "" },
           }),
         ),
-      ).toContain("Use clear: true to remove the Location");
+      ).toContain("Use clear: true to remove the location");
 
       expect(
         assertIsErrorText(
@@ -1014,7 +1014,7 @@ describe("MCP write tools", () => {
             arguments: { eventId: second.id, slug: "launch-night" },
           }),
         ),
-      ).toBe("launch-night is taken by another Event; launch-night-2 is free");
+      ).toBe("launch-night is taken by another event; launch-night-2 is free");
     } finally {
       await admin.close();
     }
@@ -1655,7 +1655,7 @@ describe("MCP write tools", () => {
             },
           }),
         ),
-      ).toContain('Unknown Participant Field "nonexistent-field". Valid keys: ');
+      ).toContain('Unknown participant field "nonexistent-field". Valid keys: ');
 
       expect(
         assertIsErrorText(
@@ -2031,7 +2031,7 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toBe(
-        'Row 1: Unknown Participant Field "shirt_size". Valid keys: shirt-size, dietary, mobile, photo-consent, notes',
+        'Row 1: Unknown participant field "shirt_size". Valid keys: shirt-size, dietary, mobile, photo-consent, notes',
       );
 
       const shirtFieldId = seeded.fieldIds["shirt-size"];
@@ -2049,7 +2049,7 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toBe(
-        `Participant Field "shirt-size" is answered twice, as "shirt-size" and "${shirtFieldId}"`,
+        `Participant field "shirt-size" is answered twice, as "shirt-size" and "${shirtFieldId}"`,
       );
 
       const checkoutId = await helper.t.run(
@@ -2437,7 +2437,7 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toBe(
-        `The active Check-in session is now "Session 1" (id ${seeded.activeSessionId}). Try again.`,
+        `The active check-in session is now "Session 1" (id ${seeded.activeSessionId}). Try again.`,
       );
 
       const undone = z.object({ ticketId: z.string(), undone: z.boolean() }).parse(

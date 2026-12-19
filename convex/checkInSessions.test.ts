@@ -445,7 +445,7 @@ test("helpers cannot manage or switch sessions, but can scan and undo in the act
       expectedSessionId: session1Id,
     }),
   ).rejects.toThrow(
-    `The active Check-in session is now "Session 2" (id ${session2Id}). Try again.`,
+    `The active check-in session is now "Session 2" (id ${session2Id}). Try again.`,
   );
 
   const publicAfterSwitch = await t.query(api.tickets.getByAccessToken, {
@@ -467,7 +467,7 @@ test("helpers cannot manage or switch sessions, but can scan and undo in the act
       expectedSessionId: session1Id,
     }),
   ).rejects.toThrow(
-    `The active Check-in session is now "Session 2" (id ${session2Id}). Try again.`,
+    `The active check-in session is now "Session 2" (id ${session2Id}). Try again.`,
   );
 
   const secondScan = await asHelper.mutation(api.tickets.checkInWithRollingQr, {

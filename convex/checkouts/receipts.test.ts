@@ -139,7 +139,7 @@ test("Stripe failures reach Ticket holders and Admins as receipt messages with t
       t.action(api.checkouts.receipts.receiptUrlForTicket, { accessToken: missing.accessToken }),
     ).rejects.toMatchObject(
       receiptRejection(
-        "Stripe could not provide this payment's receipt. Check your email for a Stripe receipt if you received one, or contact the Organisation.",
+        "Stripe could not provide this payment's receipt. Check your email for a Stripe receipt if you received one, or contact the organisation.",
       ),
     );
     await expect(

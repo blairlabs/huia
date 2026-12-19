@@ -175,7 +175,7 @@ const updateEventTool = defineMcpTool({
       waitlistConfirmationText !== undefined;
 
     if (!hasChanges) {
-      return mcpToolError("Provide at least one Event field to update.");
+      return mcpToolError("Provide at least one event field to update.");
     }
 
     await convex.mutation(api.events.edit.update, {
@@ -300,7 +300,7 @@ const setEventLocationTool = defineMcpTool({
     location: updateEventArgs.shape.location
       .unwrap()
       .unwrap()
-      .min(1, "Use clear: true to remove the Location")
+      .min(1, "Use clear: true to remove the location")
       .optional()
       .describe("Display name. With query, replaces the match's label but keeps its coordinates."),
     latitude: updateEventArgs.shape.latitude

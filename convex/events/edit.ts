@@ -389,7 +389,7 @@ export const update = zMemberMutation({
         throw new ConvexError(
           isReservedSlug(candidate)
             ? `${candidate} is reserved; ${available} is free`
-            : `${candidate} is taken by another Event; ${available} is free`,
+            : `${candidate} is taken by another event; ${available} is free`,
         );
       }
 

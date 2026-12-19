@@ -384,7 +384,7 @@ function unknownOrganizationLinkIdError(
   currentLinks: readonly Doc<"organizations">["links"][number][],
 ) {
   if (currentLinks.length === 0) {
-    return new ConvexError(`Unknown link id "${id}"; this Organisation has no links yet`);
+    return new ConvexError(`Unknown link id "${id}"; this organisation has no links yet`);
   }
 
   const currentIds = currentLinks.map((link) => link.id).join(", ");
@@ -695,7 +695,7 @@ export const reorderOrganizationLinks = zMemberMutation({
 
     const mismatch = reorderMismatchMessage(
       "ids",
-      "Organisation link",
+      "organisation link",
       ids,
       org.links.map((link) => link.id),
     );

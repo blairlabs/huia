@@ -97,7 +97,7 @@ const updateDiscountCodeTool = defineMcpTool({
       active !== undefined;
 
     if (!hasChanges) {
-      return mcpToolError("Provide at least one Discount Code field to update.");
+      return mcpToolError("Provide at least one discount code field to update.");
     }
 
     await convex.mutation(api.discountCodes.update, {

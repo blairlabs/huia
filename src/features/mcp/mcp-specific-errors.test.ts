@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
 import { createMcpTestHelper, type ConnectedMcpClient } from "@/features/mcp/mcp-test-helper";
+import { McpConvexCallFailed } from "@/features/mcp/mcp-convex-client";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import { READ_TOOL_ANNOTATIONS, defineMcpTool, mcpId } from "@/features/mcp/mcp-tool-helpers";
 
@@ -23,7 +24,7 @@ async function errorText(
 const failingTool = defineMcpTool({
   name: "fail_unexpectedly",
   title: "Fail unexpectedly",
-  description: "Throws an error that is not a ConvexError.",
+  description: "Fails a Convex call without a ConvexError.",
   scope: "read",
   permission: "org:read",
   annotations: READ_TOOL_ANNOTATIONS,
@@ -32,12 +33,35 @@ const failingTool = defineMcpTool({
   fallbackError: "Could not fail gracefully.",
   ids: { eventId: "events" },
   handler: () =>
-    Promise.reject(new Error("[CONVEX M(events:update)] [Request ID: 1a2b] Server Error")),
+    Promise.reject(
+      new McpConvexCallFailed({
+        operation: "mutation",
+        functionName: "events:update",
+        reason: "RequestFailed",
+        message:
+          "MCP Convex call failed without a message for the caller (mutation events:update). Inspect the cause in the server log, then retry the tool call.",
+        cause: new Error("[CONVEX M(events:update)] [Request ID: 1a2b] Server Error"),
+      }),
+    ),
+});
+
+const defectTool = defineMcpTool({
+  name: "hit_defect",
+  title: "Hit defect",
+  description: "Throws an error that did not come from a Convex call.",
+  scope: "read",
+  permission: "org:read",
+  annotations: READ_TOOL_ANNOTATIONS,
+  inputSchema: z.object({ eventId: mcpId() }),
+  outputSchema: z.object({}),
+  fallbackError: "Could not survive the defect.",
+  ids: { eventId: "events" },
+  handler: () => Promise.reject(new Error("Internal invariant violated")),
 });
 
 async function setUp() {
   const helper = await createMcpTestHelper();
-  const admin = await helper.connect({ extraTools: [failingTool] });
+  const admin = await helper.connect({ extraTools: [failingTool, defectTool] });
 
   const seeded = await helper.t.run(async (ctx) => {
     const org = await ctx.db.query("organizations").first();
@@ -153,6 +177,24 @@ describe("MCP specific errors", () => {
         "Event not found (eventId)",
       );
     } finally {
+      await admin.close();
+    }
+  });
+
+  it("logs a defect and shows the fallback without looking up ids", async () => {
+    const { admin } = await setUp();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      expect(await errorText(admin, "hit_defect", { eventId: MALFORMED_ID })).toBe(
+        "Could not survive the defect.",
+      );
+      expect(logged).toHaveBeenCalledWith("MCP tool failed unexpectedly", {
+        tool: "hit_defect",
+        cause: new Error("Internal invariant violated"),
+      });
+    } finally {
+      logged.mockRestore();
       await admin.close();
     }
   });

@@ -8,12 +8,16 @@ import {
   type JSONValue,
   type McpRequestContext,
 } from "@modelcontextprotocol/server";
+import { Match, Result } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import {
   createHttpMcpConvexCaller,
+  isMcpConvexFailure,
   type McpCallerContext,
   type McpConvexCaller,
+  type McpConvexFailure,
+  type McpConvexRejected,
 } from "@/features/mcp/mcp-convex-client";
 import {
   createMcpTokenBucketRateLimiter,
@@ -26,7 +30,6 @@ import {
   findMissingScopeForToolCalls,
 } from "@/features/mcp/mcp-server";
 import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
-import { userFacingErrorMessage } from "@/shared/convex-error";
 import {
   MCP_ASSISTANTS_OFF_MESSAGE,
   MCP_GRANT_REVOKED_MESSAGE,
@@ -39,6 +42,7 @@ import {
   type McpScope,
 } from "@/shared/mcp";
 import { shouldNeverHappen } from "@/shared/defects";
+import { parseJson } from "@/shared/json";
 
 const MAX_MCP_REQUEST_BODY_BYTES = 6 * 1024 * 1024;
 
@@ -69,17 +73,6 @@ type RequestDispatchContext = {
 };
 
 const tokenSubjectSchema = z.object({ sub: z.string().min(1) });
-
-const jsonValueSchema: z.ZodType<JSONValue> = z.lazy(() =>
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-    z.array(jsonValueSchema),
-    z.record(z.string(), jsonValueSchema),
-  ]),
-);
 
 function jsonRpcError(
   status: number,
@@ -146,26 +139,67 @@ function extractBearerToken(request: Request): string {
   return match?.[1] ?? "";
 }
 
-function isOriginAllowed(request: Request, appUrl: string): boolean {
+function isOriginAllowed(request: Request, appOrigin: string): boolean {
   const origin = request.headers.get("origin");
 
   if (origin === null) return true;
 
-  return origin === new URL(appUrl).origin;
+  return origin === appOrigin;
 }
 
-function parseJsonBody(
-  text: string,
-): { readonly ok: true; readonly value: JSONValue } | { readonly ok: false } {
-  if (!text) return { ok: false };
-
+async function loadCallerContext(
+  convex: McpConvexCaller,
+): Promise<Result.Result<McpCallerContext, McpConvexFailure>> {
   try {
-    const parsed = jsonValueSchema.safeParse(JSON.parse(text));
+    return Result.succeed(await convex.query(api.mcp.callerContext, {}));
+  } catch (cause) {
+    if (!isMcpConvexFailure(cause)) throw cause;
 
-    return parsed.success ? { ok: true, value: parsed.data } : { ok: false };
-  } catch {
-    return { ok: false };
+    return Result.fail(cause);
   }
+}
+
+function callerContextUnavailableResponse(failure: McpConvexFailure): Response {
+  console.error("MCP caller context could not be loaded", {
+    errorTag: failure._tag,
+    operation: failure.operation,
+    functionName: failure.functionName,
+    reason: failure.reason,
+    cause: failure.cause,
+  });
+
+  return jsonRpcError(503, -32000, "Huia is temporarily unavailable. Try again.");
+}
+
+function callerContextRejectedResponse(appUrl: string, rejected: McpConvexRejected): Response {
+  const { message } = rejected;
+
+  if (message === MCP_ASSISTANTS_OFF_MESSAGE) return new Response(null, { status: 404 });
+
+  if (
+    message === MCP_GRANT_REVOKED_MESSAGE ||
+    message === MCP_SENDER_CONSTRAINED_MESSAGE ||
+    message === "Not authenticated"
+  ) {
+    return invalidTokenResponse(appUrl, message);
+  }
+
+  if (message === MCP_SCOPE_DENIED_MESSAGES.read) {
+    return insufficientScopeResponse(appUrl, "read", message);
+  }
+
+  if (message === "You do not have access to this organisation") {
+    return membershipDeniedResponse(appUrl, message);
+  }
+
+  return callerContextUnavailableResponse(rejected);
+}
+
+function callerContextFailureResponse(appUrl: string, failure: McpConvexFailure): Response {
+  return Match.valueTags(failure, {
+    McpConvexRejected: (rejected) => callerContextRejectedResponse(appUrl, rejected),
+    McpConvexCallFailed: callerContextUnavailableResponse,
+  });
 }
 
 /**
@@ -210,6 +244,7 @@ export function createMcpRouteHandler(
   const rateLimiter = deps.rateLimiter ?? createMcpTokenBucketRateLimiter();
   const extraTools = deps.extraTools ?? [];
   const dispatchContexts = new WeakMap<Request, RequestDispatchContext>();
+  const appOrigin = new URL(deps.appUrl).origin;
 
   const serverFactory = ({ requestInfo }: McpRequestContext) => {
     const context = requestInfo ? dispatchContexts.get(requestInfo) : undefined;
@@ -265,35 +300,11 @@ export function createMcpRouteHandler(
     }
 
     const convex = deps.createCaller(token);
-    let caller: McpCallerContext;
+    const loaded = await loadCallerContext(convex);
 
-    try {
-      caller = await convex.query(api.mcp.callerContext, {});
-    } catch (cause) {
-      const message = userFacingErrorMessage(cause, "");
+    if (Result.isFailure(loaded)) return callerContextFailureResponse(deps.appUrl, loaded.failure);
 
-      if (message === MCP_ASSISTANTS_OFF_MESSAGE) {
-        return new Response(null, { status: 404 });
-      }
-
-      if (
-        message === MCP_GRANT_REVOKED_MESSAGE ||
-        message === MCP_SENDER_CONSTRAINED_MESSAGE ||
-        message === "Not authenticated"
-      ) {
-        return invalidTokenResponse(deps.appUrl, message);
-      }
-
-      if (message === MCP_SCOPE_DENIED_MESSAGES.read) {
-        return insufficientScopeResponse(deps.appUrl, "read", message);
-      }
-
-      if (message === "You do not have access to this organisation") {
-        return membershipDeniedResponse(deps.appUrl, message);
-      }
-
-      return jsonRpcError(503, -32000, "Huia is temporarily unavailable. Try again.");
-    }
+    const caller = loaded.success;
 
     if (!isJsonContentType(request.headers.get("content-type"))) {
       return jsonRpcError(
@@ -315,13 +326,13 @@ export function createMcpRouteHandler(
       return jsonRpcError(413, -32000, "Request body too large");
     }
 
-    const parsed = parseJsonBody(rawBody.text);
+    const parsed = parseJson(rawBody.text);
 
-    if (!parsed.ok) {
+    if (Result.isFailure(parsed)) {
       return jsonRpcError(400, -32700, "Parse error: the request body is not valid JSON");
     }
 
-    const requestedTools = extractRequestedToolNames(parsed.value);
+    const requestedTools = extractRequestedToolNames(parsed.success);
 
     const missingScope = findMissingScopeForToolCalls(
       requestedTools,
@@ -340,24 +351,24 @@ export function createMcpRouteHandler(
     const context: RequestDispatchContext = { caller, convex };
 
     if (
-      await isLegacyRequest(request, parsed.value, {
+      await isLegacyRequest(request, parsed.success, {
         maxRequestBodySize: MAX_MCP_REQUEST_BODY_BYTES,
       })
     ) {
-      return await serveLegacyJson(request, context, parsed.value);
+      return await serveLegacyJson(request, context, parsed.success);
     }
 
     dispatchContexts.set(request, context);
 
     try {
-      return await modernHandler.fetch(request, { parsedBody: parsed.value });
+      return await modernHandler.fetch(request, { parsedBody: parsed.success });
     } finally {
       dispatchContexts.delete(request);
     }
   });
 
   return async (request: Request): Promise<Response> => {
-    if (!isOriginAllowed(request, deps.appUrl)) {
+    if (!isOriginAllowed(request, appOrigin)) {
       return jsonRpcError(403, -32000, "Origin not allowed");
     }
 

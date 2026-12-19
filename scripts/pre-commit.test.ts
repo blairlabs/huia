@@ -23,7 +23,15 @@ afterEach(() => {
   }
 });
 
-function createRepo() {
+const recordPnpmCall = 'printf \'%s\\n\' "$*" >> "$PNPM_LOG"\n';
+
+const vpRejectingIgnoredOnlyTargets = `${recordPnpmCall}case " $* " in
+  *" --no-error-on-unmatched-pattern "*) exit 0 ;;
+  *) echo "Expected at least one target file. All matched files may have been excluded by ignore rules." >&2; exit 2 ;;
+esac
+`;
+
+function createRepo(fakePnpm = recordPnpmCall) {
   const root = mkdtempSync(path.join(tmpdir(), "pre-commit-hook-"));
   tempDirs.push(root);
 
@@ -49,10 +57,7 @@ function createRepo() {
   git("config", "user.name", "Test");
   git("config", "commit.gpgsign", "false");
 
-  writeFileSync(
-    path.join(bin, "pnpm"),
-    '#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >> "$PNPM_LOG"\n',
-  );
+  writeFileSync(path.join(bin, "pnpm"), `#!/usr/bin/env bash\n${fakePnpm}`);
   chmodSync(path.join(bin, "pnpm"), 0o755);
 
   const writeAndStage = (relativePath: string, content: string) => {
@@ -124,9 +129,19 @@ describe(".githooks/pre-commit", () => {
 
     expect(result.status).toBe(0);
     expect(pnpmCalls()).toEqual([
-      "exec vp fmt --check src/example.ts",
-      "exec vp lint --deny-warnings src/example.ts",
+      "exec vp fmt --check --no-error-on-unmatched-pattern src/example.ts",
+      "exec vp lint --deny-warnings --no-error-on-unmatched-pattern src/example.ts",
     ]);
+  });
+
+  it("lets vp skip staged files its config ignores", () => {
+    const { writeAndStage, runHook } = createRepo(vpRejectingIgnoredOnlyTargets);
+    writeAndStage("tools/oxlint/anti-slop/index.ts", "export const rules = {};\n");
+
+    const result = runHook();
+
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
   });
 
   it("formats non-code supported files without running lint", () => {
@@ -136,7 +151,7 @@ describe(".githooks/pre-commit", () => {
     const result = runHook();
 
     expect(result.status).toBe(0);
-    expect(pnpmCalls()).toEqual(["exec vp fmt --check README.md"]);
+    expect(pnpmCalls()).toEqual(["exec vp fmt --check --no-error-on-unmatched-pattern README.md"]);
   });
 
   it("rejects supported files with unstaged changes", () => {

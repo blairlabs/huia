@@ -1,16 +1,16 @@
-import { z } from "zod";
 import type Stripe from "stripe";
+import { Data, Result } from "effect";
 import { internal } from "@/convex/_generated/api";
 import type { ActionCtx } from "@/convex/_generated/server";
+import { stripeObjectId } from "@/convex/checkouts/stripe";
 
-const stripeObjectIdSchema = z
-  .union([z.string(), z.object({ id: z.string() }).transform((value) => value.id)])
-  .nullable();
-
-/** Extracts the string ID from an unexpanded Stripe ID, an expanded object, or `null`. */
-export function stripeObjectId(value: string | { id: string } | null): string | undefined {
-  return stripeObjectIdSchema.parse(value) ?? undefined;
-}
+/** Failure returned when a paid Stripe Checkout session belongs to this deployment but its Checkout or Event is missing, so Stripe should redeliver the webhook. */
+export class StripePaymentNotAppliedError extends Data.TaggedError("StripePaymentNotAppliedError")<{
+  readonly operation: "completeWebhookPayment";
+  readonly reason: "CheckoutOrEventMissing";
+  readonly stripeSessionId: string;
+  readonly message: string;
+}> {}
 
 /**
  * Returns `true` when a Stripe Checkout session has status `"complete"` and payment status
@@ -37,17 +37,18 @@ export async function completePaidSession(ctx: ActionCtx, session: Stripe.Checko
 }
 
 /**
- * Applies a paid Stripe webhook session to its Checkout, throwing an `Error` for webhook retry if
- * the session belongs to this deployment but could not be completed, or ignoring sessions from
- * other deployments.
+ * Applies a paid Stripe webhook session to its Checkout, ignoring sessions from other
+ * deployments.
+ *
+ * @returns `StripePaymentNotAppliedError` when the session belongs to this deployment but could not be completed.
  */
 export async function completeWebhookPayment(
   ctx: ActionCtx,
   session: Stripe.Checkout.Session,
-): Promise<void> {
+): Promise<Result.Result<void, StripePaymentNotAppliedError>> {
   const completed = await completePaidSession(ctx, session);
 
-  if (completed) return;
+  if (completed) return Result.succeed(undefined);
 
   const owned = await ctx.runQuery(internal.checkouts.lifecycle.ownsStripeSession, {
     stripeSessionId: session.id,
@@ -56,10 +57,18 @@ export async function completeWebhookPayment(
   });
 
   if (owned) {
-    throw new Error(
-      "Stripe payment could not be applied: checkout or event not found. Retry delivery.",
+    return Result.fail(
+      new StripePaymentNotAppliedError({
+        operation: "completeWebhookPayment",
+        reason: "CheckoutOrEventMissing",
+        stripeSessionId: session.id,
+        message:
+          "Stripe payment could not be applied: checkout or event not found. Retry delivery.",
+      }),
     );
   }
 
   console.info("Ignoring Stripe Checkout from another application or deployment", session.id);
+
+  return Result.succeed(undefined);
 }

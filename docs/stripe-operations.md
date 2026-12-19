@@ -55,7 +55,7 @@ The success page checks Stripe after 60 seconds, then every 15 seconds while vis
 
 1. Find the payment and Checkout Session in the correct Stripe environment.
 2. Read `client_reference_id` or `metadata.checkoutId` on the Session to identify the Huia Checkout.
-3. Inspect the webhook delivery and Convex logs. HTTP 200 acknowledges a processed event, successful duplicate, or a Session belonging to another application or deployment. New Sessions carry a deployment marker; older Sessions are matched against local Checkout records. HTTP 500 requests another delivery because processing failed. HTTP 400 rejects an invalid signature or unavailable signing configuration.
+3. Inspect the webhook delivery and Convex logs. HTTP 200 acknowledges a processed event, successful duplicate, a Session belonging to another application or deployment, or a correctly signed body that is not JSON (logged as `InvalidPayload`; redelivery cannot help). New Sessions carry a deployment marker; older Sessions are matched against local Checkout records. HTTP 400 rejects an invalid signature. HTTP 500 reports a missing `STRIPE_SECRET_KEY` or `STRIPE_WEBHOOK_SECRET`, or a Stripe lookup that Stripe rejected. HTTP 503 means Stripe was temporarily unavailable, or a payment for this deployment could not be applied yet. Stripe redelivers every non-2xx response.
 4. Restore missing configuration or fix the reported processing error, then resend the event from Stripe. Completion is idempotent.
 5. If the Event was deleted, inspect the retained Checkout payment record and refund. Open Sessions are expired during deletion; payments that still succeed enter the refund path instead of creating a Registration.
 

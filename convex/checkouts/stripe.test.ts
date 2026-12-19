@@ -25,10 +25,22 @@ const resourceMissing: StripeReply = {
 
 const paidPaymentIntent = { id: "pi_paid", object: "payment_intent" };
 
-const stripeResponses = new Map<string, { unexpanded: StripeReply; expanded: StripeReply }>([
+const chargeOnlyDispute = {
+  id: "dp_charge_only",
+  object: "dispute",
+  status: "needs_response",
+  amount: 2_500,
+  payment_intent: null,
+};
+
+const stripeResponses = new Map<
+  string,
+  { expand: string; unexpanded: StripeReply; expanded: StripeReply }
+>([
   [
     "pi_paid",
     {
+      expand: "latest_charge",
       unexpanded: {
         status: 200,
         body: JSON.stringify({ ...paidPaymentIntent, latest_charge: "ch_paid" }),
@@ -49,6 +61,7 @@ const stripeResponses = new Map<string, { unexpanded: StripeReply; expanded: Str
   [
     "pi_odd",
     {
+      expand: "latest_charge",
       unexpanded: {
         status: 200,
         body: JSON.stringify({ id: "pi_odd", object: "payment_intent", latest_charge: 42 }),
@@ -59,6 +72,34 @@ const stripeResponses = new Map<string, { unexpanded: StripeReply; expanded: Str
       },
     },
   ],
+  [
+    "dp_charge_only",
+    {
+      expand: "charge",
+      unexpanded: {
+        status: 200,
+        body: JSON.stringify({ ...chargeOnlyDispute, charge: "ch_disputed" }),
+      },
+      expanded: {
+        status: 200,
+        body: JSON.stringify({
+          ...chargeOnlyDispute,
+          charge: { id: "ch_disputed", object: "charge", payment_intent: "pi_from_charge" },
+        }),
+      },
+    },
+  ],
+  ...[
+    { id: "dp_null_charge", payment_intent: null },
+    { id: "dp_own_payment_intent", payment_intent: "pi_own" },
+  ].map(({ id, payment_intent }) => {
+    const reply = {
+      status: 200,
+      body: JSON.stringify({ ...chargeOnlyDispute, id, payment_intent, charge: null }),
+    };
+
+    return [id, { expand: "charge", unexpanded: reply, expanded: reply }] as const;
+  }),
 ]);
 
 const unavailable: StripeReply = {
@@ -68,12 +109,12 @@ const unavailable: StripeReply = {
 
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
-  const paymentIntentId = /^\/v1\/payment_intents\/(\w+)$/.exec(url.pathname)?.[1] ?? "";
-  const fixture = stripeResponses.get(paymentIntentId);
-  const expanded = url.searchParams.get("expand[0]") === "latest_charge";
+  const objectId = /^\/v1\/(?:payment_intents|disputes)\/(\w+)$/.exec(url.pathname)?.[1] ?? "";
+  const fixture = stripeResponses.get(objectId);
+  const expanded = url.searchParams.get("expand[0]") === fixture?.expand;
 
   const fixtureReply = expanded ? fixture?.expanded : fixture?.unexpanded;
-  const reply = paymentIntentId === "pi_down" ? unavailable : (fixtureReply ?? resourceMissing);
+  const reply = objectId === "pi_down" ? unavailable : (fixtureReply ?? resourceMissing);
 
   response.writeHead(reply.status, {
     "content-type": "application/json",
@@ -162,5 +203,40 @@ test("a missing secret key fails the Stripe client with a typed config error", a
   expect(unconfigured).toMatchObject({
     operation: "createStripeClient",
     reason: "SecretKeyMissing",
+  });
+});
+
+test("a dispute without its own PaymentIntent takes the PaymentIntent of its expanded charge", async () => {
+  const dispute = await Effect.runPromise(
+    StripeClient.pipe(
+      Effect.flatMap((stripe) => stripe.retrieveDispute("dp_charge_only")),
+      Effect.provide(stripeClientLayer),
+    ),
+  );
+
+  expect(dispute).toEqual({
+    id: "dp_charge_only",
+    status: "needs_response",
+    amountCents: 2_500,
+    paymentIntentId: "pi_from_charge",
+  });
+});
+
+async function retrieveDispute(disputeId: string) {
+  return await Effect.runPromise(
+    StripeClient.pipe(
+      Effect.flatMap((stripe) => stripe.retrieveDispute(disputeId)),
+      Effect.provide(stripeClientLayer),
+    ),
+  );
+}
+
+test("a dispute keeps its own PaymentIntent, and a missing charge leaves no PaymentIntent", async () => {
+  expect(await retrieveDispute("dp_own_payment_intent")).toMatchObject({
+    paymentIntentId: "pi_own",
+  });
+  expect(await retrieveDispute("dp_null_charge")).toMatchObject({
+    id: "dp_null_charge",
+    paymentIntentId: undefined,
   });
 });

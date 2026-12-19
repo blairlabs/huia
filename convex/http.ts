@@ -13,7 +13,17 @@ import {
 import { handleVerificationCodeRequest } from "@/convex/lib/verificationCodeRequests";
 import { MCP_DISCOVERY_PATHS } from "@/shared/mcp";
 import { STRIPE_WEBHOOK_PATH } from "@/shared/stripe-webhook";
+import type { StripeWebhookOutcome } from "@/convex/checkouts/stripeWebhook";
 import { VERIFICATION_CODE_REQUEST_PATH } from "@/shared/verification-code";
+
+const stripeWebhookStatus = {
+  processed: 200,
+  "invalid-signature": 400,
+  "invalid-payload": 200,
+  "not-configured": 500,
+  failed: 500,
+  "retry-later": 503,
+} satisfies Record<StripeWebhookOutcome["kind"], number>;
 
 /** HTTP router registering Better Auth routes, rate-limited JWKS, MCP discovery, Stripe and Resend webhooks, and Verification code requests. */
 const http = httpRouter();
@@ -64,12 +74,12 @@ http.route({
     const payload = await request.text();
     const signature = request.headers.get("stripe-signature") ?? "";
 
-    const ok = await ctx.runAction(internal.checkouts.stripeWebhook.handleWebhook, {
+    const outcome = await ctx.runAction(internal.checkouts.stripeWebhook.handleWebhook, {
       payload,
       signature,
     });
 
-    return new Response(null, { status: ok ? 200 : 400 });
+    return new Response(null, { status: stripeWebhookStatus[outcome.kind] });
   }),
 });
 

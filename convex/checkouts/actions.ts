@@ -3,17 +3,13 @@
 import { v, ConvexError, type ObjectType } from "convex/values";
 import { api, internal } from "@/convex/_generated/api";
 import { Stripe } from "stripe";
-import {
-  completePaidSession,
-  isPaidSession,
-  stripeObjectId,
-} from "@/convex/checkouts/stripeCompletion";
+import { completePaidSession, isPaidSession } from "@/convex/checkouts/stripeCompletion";
 import { internalAction, env } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { Id } from "@/convex/_generated/dataModel";
 import { getAppUrl } from "@/convex/lib/appUrl";
 import { publicAction, verifiedSubmissionAction } from "@/convex/lib/functions";
-import { getStripe } from "@/convex/checkouts/stripe";
+import { getStripe, stripeObjectId } from "@/convex/checkouts/stripe";
 import { participantAnswers } from "@/convex/tables/events";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { runWithAllowlist } from "@/convex/lib/allowlist";

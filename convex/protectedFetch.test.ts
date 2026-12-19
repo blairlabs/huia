@@ -380,3 +380,25 @@ test("fetchProtectedImage aborts stalled streams on timeout", async () => {
 
   expect(cancelled).toBe(true);
 });
+
+test("protectedHttpsFetch reports an oversized response with the too-large code and the caller's message", async () => {
+  const tooLargeMessage = "The client metadata response is larger than 4 bytes";
+
+  for (const headers of [new Headers({ "content-length": "5" }), new Headers()]) {
+    const result = await protectedHttpsFetch({
+      url: "https://client.example/metadata.json",
+      method: "GET",
+      headers: [],
+      maxBytes: 4,
+      timeoutMs: 5000,
+      tooLargeMessage,
+      fetcher: () => Promise.resolve(new Response("12345", { status: 200, headers })),
+    });
+
+    expect(result).toEqual({
+      kind: "error",
+      message: tooLargeMessage,
+      code: RESPONSE_TOO_LARGE_ERROR_CODE,
+    });
+  }
+});

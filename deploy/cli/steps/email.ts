@@ -169,6 +169,12 @@ full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email 
 
     from = sender.success;
     domainName = senderDomain(from);
+
+    if (!domainName) {
+      console.log(
+        `${from} has no domain Huia can send from. Enter an address such as events@mail.example.org.`,
+      );
+    }
   }
 
   const found = await findOrAddDomain(key, domainName);

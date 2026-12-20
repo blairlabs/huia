@@ -1,8 +1,7 @@
 /// <reference types="node" />
 import { Result } from "effect";
 import type { z } from "zod";
-import { ServiceApiError } from "./errors.ts";
-import type { HttpRequestError } from "./errors.ts";
+import { HttpRequestError, ServiceApiError } from "./errors.ts";
 import { fetchJson, isHeaderSafeCredential } from "./http.ts";
 
 /** Request to a third-party JSON API authenticated with a bearer key. */
@@ -33,14 +32,30 @@ function failure(
   );
 }
 
-function wayForward(provider: ServiceApiError["provider"], status: number): string {
+function rerunStep(provider: ServiceApiError["provider"]): string {
+  return `run sudo huia setup ${provider === "Resend" ? "email" : "stripe"} again`;
+}
+
+function uncertainStripeCreate({ provider, method }: ProviderRequest): string {
+  return provider === "Stripe" && method === "POST"
+    ? "Stripe may have created the webhook endpoint anyway. Check the webhook endpoints in Stripe for this deployment's URL, then "
+    : "";
+}
+
+function wayForward(request: ProviderRequest, status: number): string {
+  const { provider } = request;
+
   if (status === 401 || status === 403) {
-    return `Check the ${provider} API key and its permissions, then enter it again.`;
+    return `Check the ${provider} API key and its permissions, then ${rerunStep(provider)}.`;
   }
 
-  if (status === 429 || status >= 500) return "Try again in a moment.";
+  if (status === 429) return `Wait a moment, then ${rerunStep(provider)}.`;
 
-  return `Fix what ${provider} describes, then run huia setup ${provider === "Resend" ? "email" : "stripe"} again.`;
+  if (status >= 500) {
+    return `${uncertainStripeCreate(request) || "Wait a moment, then "}${rerunStep(provider)}.`;
+  }
+
+  return `Fix what ${provider} describes, then ${rerunStep(provider)}.`;
 }
 
 /**
@@ -60,7 +75,7 @@ export async function callProviderApi<T>(
       request,
       "InvalidKey",
       null,
-      `The ${provider} API key is empty or has characters that cannot be sent, such as spaces or symbols outside plain ASCII. Copy the key again from ${provider}, then enter it again.`,
+      `The ${provider} API key is empty or has characters that cannot be sent, such as spaces or symbols outside plain ASCII. Copy the key again from ${provider}, then ${rerunStep(provider)}.`,
     );
   }
 
@@ -70,7 +85,29 @@ export async function callProviderApi<T>(
     body,
   });
 
-  if (Result.isFailure(response)) return Result.fail(response.failure);
+  if (Result.isFailure(response)) {
+    const uncertain = uncertainStripeCreate(request);
+
+    if (!uncertain) return Result.fail(response.failure);
+
+    const { operation, reason, host, status, cause } = response.failure;
+
+    const outcome =
+      reason === "InvalidJson"
+        ? `${host} answered with something that is not JSON (HTTP ${status}).`
+        : `The connection to ${host} failed before its answer arrived.`;
+
+    return Result.fail(
+      new HttpRequestError({
+        operation,
+        reason,
+        host,
+        status,
+        message: `${outcome} ${uncertain}${rerunStep(provider)}.`,
+        cause,
+      }),
+    );
+  }
 
   const { status, ok } = response.success;
 
@@ -81,7 +118,7 @@ export async function callProviderApi<T>(
       ? detail.data.replace(/\.+$/, "")
       : `${provider} returned ${status}`;
 
-    return failure(request, "Rejected", status, `${reason}. ${wayForward(provider, status)}`);
+    return failure(request, "Rejected", status, `${reason}. ${wayForward(request, status)}`);
   }
 
   const parsed = schema.safeParse(response.success.body);
@@ -92,6 +129,6 @@ export async function callProviderApi<T>(
         request,
         "UnexpectedResponse",
         status,
-        `${provider} answered with something Huia does not understand. Try again later.`,
+        `${provider} answered with something Huia does not understand. ${uncertainStripeCreate(request) || "Wait a while, then "}${rerunStep(provider)}.`,
       );
 }

@@ -88,7 +88,7 @@ test("does not start loading when the browser blocks the tab", async () => {
   expect(failure).toMatchObject({
     operation: "openUrlInClickTab",
     reason: "PopupBlocked",
-    message: "Your browser blocked the receipt tab.",
+    message: "Your browser blocked the receipt tab. Allow pop-ups for this site, then try again.",
   });
   expect(loadUrl).not.toHaveBeenCalled();
 });

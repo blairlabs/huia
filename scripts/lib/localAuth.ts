@@ -210,7 +210,7 @@ export const localAuthService: DevService = {
     const local = await readLocalUsers(target);
 
     if (Result.isFailure(local)) {
-      console.warn(`Local auth seed: ${local.failure.message} Seeding fixtures only for now.`);
+      console.warn(`Local auth seed: seeding fixtures only for now. ${local.failure.message}`);
 
       return writeSeed(undefined);
     }

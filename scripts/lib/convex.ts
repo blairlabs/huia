@@ -152,7 +152,13 @@ export async function runConvex(
         reason: "NonZeroExit",
         args,
         exitCode: code,
-        message: `convex ${args.join(" ")} exited with ${code}\n${stderr}`.trim(),
+        message: [
+          `convex ${args.join(" ")} exited with ${code}`,
+          stderr.trim(),
+          "Fix what the Convex CLI reported, then run the command again.",
+        ]
+          .filter(Boolean)
+          .join("\n"),
       }),
     );
   }

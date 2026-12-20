@@ -54,7 +54,7 @@ test("a rejected upload fetch returns UploadStorageFailed with its cause", async
   expect(failure.operation).toBe("postToUploadUrl");
   expect(failure.reason).toBe("NetworkFailed");
   expect(failure.cause).toBe(cause);
-  expect(failure.message).toBe("Upload failed");
+  expect(failure.message).toBe("Upload failed. Try again.");
 });
 
 test("a rejected upload status returns UploadStorageFailed with the rejected reason", async () => {
@@ -69,7 +69,7 @@ test("a rejected upload status returns UploadStorageFailed with the rejected rea
   expect(failure._tag).toBe("UploadStorageFailed");
   expect(failure.operation).toBe("postToUploadUrl");
   expect(failure.reason).toBe("Rejected");
-  expect(failure.message).toBe("Upload failed");
+  expect(failure.message).toBe("Upload failed. Try again.");
 });
 
 test("an unreadable upload response returns UploadStorageFailed with the parse cause", async () => {
@@ -137,7 +137,7 @@ test("an upload response without a storage id returns UploadStorageFailed", asyn
     throw new TypeError("Expected UploadStorageFailed");
   expect(failure._tag).toBe("UploadStorageFailed");
   expect(failure.reason).toBe("MissingStorageId");
-  expect(failure.message).toBe("Upload response did not include a storage id");
+  expect(failure.message).toBe("Upload response did not include a storage id. Try again.");
 });
 
 test("isUploadUnreachable marks an upload that never reached storage, not one storage rejected", async () => {

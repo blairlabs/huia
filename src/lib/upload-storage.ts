@@ -3,8 +3,8 @@ import { z } from "zod";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asStorageId } from "@/lib/ids";
 
-const UPLOAD_FAILED = "Upload failed";
-const MISSING_STORAGE_ID = "Upload response did not include a storage id";
+const UPLOAD_FAILED = "Upload failed. Try again.";
+const MISSING_STORAGE_ID = "Upload response did not include a storage id. Try again.";
 
 /** Failure returned when uploading bytes to Convex storage fails. */
 export class UploadStorageFailed extends Data.TaggedError("UploadStorageFailed")<{

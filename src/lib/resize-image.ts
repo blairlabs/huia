@@ -4,8 +4,8 @@ import { EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
 
 const UNREADABLE_IMAGE = "This image could not be read. Choose another image.";
 const WEBP_UNAVAILABLE = "This image could not be saved as WebP. Choose another image.";
-const RESIZE_TOO_LARGE = "Image must be under 5 MB";
-const EVENT_IMAGE_TOO_LARGE = "Image must be under 4 MB";
+const RESIZE_TOO_LARGE = "Image must be under 5 MB. Choose a smaller image.";
+const EVENT_IMAGE_TOO_LARGE = "Image must be under 4 MB. Choose a smaller image.";
 
 /** Maximum accepted input file size in bytes before client-side image resizing. */
 export const RESIZE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;

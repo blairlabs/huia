@@ -37,7 +37,7 @@ export function positiveIntegerFromEnv(
         operation: "positiveIntegerFromEnv",
         reason: "NotPositiveInteger",
         name,
-        message: `${name} must be a whole number of 1 or more, not "${raw}".`,
+        message: `${name} must be a whole number of 1 or more, not "${raw}". Set it to such a number, or unset it to use the default.`,
       }),
     );
   }

@@ -41,7 +41,9 @@ function parseLineItems(body: Params): LineItem[] | Reply {
     const item = obj(raw);
 
     if (str(item, "price")) {
-      return invalid("Stripe emulator: only inline price_data line items are implemented.");
+      return invalid(
+        "Stripe emulator: only inline price_data line items are implemented. Replace price with inline price_data.",
+      );
     }
 
     const currency = str(item, "price_data", "currency");
@@ -66,7 +68,10 @@ function createSession(req: EmulatorRequest): Reply {
   const { body } = req;
 
   if (str(body, "mode") !== "payment") {
-    return invalid("Stripe emulator: only mode=payment is implemented.", "mode");
+    return invalid(
+      "Stripe emulator: only mode=payment is implemented. Send mode=payment, or add that mode in scripts/emulators/stripe/checkout.ts.",
+      "mode",
+    );
   }
 
   const successUrl = str(body, "success_url");
@@ -299,7 +304,14 @@ function receiptPage(chargeId: string): Reply {
     (intent) => intent.latest_charge.id === chargeId,
   );
 
-  if (!paymentIntent) return html(page("Receipt not found", "<h1>Receipt not found</h1>"), 404);
+  if (!paymentIntent)
+    return html(
+      page(
+        "Receipt not found",
+        "<h1>Receipt not found</h1><p>The Stripe emulator has no charge with this ID. Check the receipt link.</p>",
+      ),
+      404,
+    );
 
   return html(
     page(
@@ -317,7 +329,14 @@ function hostedAction(
   return async (req, [id]) => {
     const stored = state.checkoutSessions[id];
 
-    if (!stored) return html(page("Not found", "<h1>No such checkout session</h1>"), 404);
+    if (!stored)
+      return html(
+        page(
+          "Not found",
+          "<h1>No such checkout session</h1><p>Check this checkout in the local Convex deployment that created it.</p>",
+        ),
+        404,
+      );
 
     if (stored.session.status === "open" && stored.session.expires_at <= nowSeconds()) {
       await expire(stored);

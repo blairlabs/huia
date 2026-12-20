@@ -62,7 +62,10 @@ export class ProcessGroup {
     this.#pipe(name, child.stdout);
     this.#pipe(name, child.stderr);
     child.on("error", (err) => {
-      this.log(name, `failed to start: ${err.message}`);
+      this.log(
+        name,
+        `failed to start: ${err.message}. Check that the executable at that path exists and can run, then run pnpm dev again.`,
+      );
       this.stop(1);
     });
     child.on("exit", (code, signal) => {

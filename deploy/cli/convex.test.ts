@@ -58,7 +58,8 @@ test("an error with no user message is a failure, not a rejection", async () => 
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     reason: "Failed",
-    message: "Uncaught TypeError",
+    message:
+      "Uncaught TypeError. Check the Convex logs for setup:createAdmin, then run the command again.",
   });
 });
 

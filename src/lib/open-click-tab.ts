@@ -16,7 +16,8 @@ function openReceiptTab(): Result.Result<Window, OpenClickTabError> {
       new OpenClickTabError({
         operation: "openUrlInClickTab",
         reason: "PopupBlocked",
-        message: "Your browser blocked the receipt tab.",
+        message:
+          "Your browser blocked the receipt tab. Allow pop-ups for this site, then try again.",
       }),
     );
   }

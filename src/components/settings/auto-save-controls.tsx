@@ -379,7 +379,10 @@ export function AutoSaveColor({
 
 const IMAGE_ACCEPT = "image/webp,image/png,image/jpeg";
 
-/** Image upload and removal control bound to the auto-save context that prevents concurrent upload or remove operations. */
+/**
+ * Image upload and removal control bound to the auto-save context that prevents concurrent upload or remove operations.
+ * An upload error wraps on its own line under both buttons and never widens the settings row.
+ */
 export function AutoSaveImage({
   hasImage,
   maxBytes,
@@ -421,7 +424,7 @@ export function AutoSaveImage({
   }
 
   return (
-    <div className="flex shrink-0 items-start gap-2">
+    <div className="flex min-w-0 flex-wrap items-start justify-end gap-2 has-[[role=alert]]:min-w-40 sm:has-[[role=alert]]:min-w-64 [&_[role=alert]]:basis-full [&_[role=alert]]:text-right [&_[role=alert]]:contain-inline-size">
       {hasImage ? (
         <Button
           variant="ghost"
@@ -439,7 +442,7 @@ export function AutoSaveImage({
         disabled={disabled || removing}
         onUpload={handleFiles}
         aria-label={uploadAriaLabel}
-        className="items-end"
+        className="contents"
       >
         {hasImage ? "Replace" : "Upload"}
       </UploadButton>

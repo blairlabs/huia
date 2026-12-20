@@ -212,7 +212,7 @@ function UploadErrors({ errors }: { errors: string[] }) {
   return (
     <Stack gap={1} role="alert">
       {errors.map((error) => (
-        <p key={error} className="text-sm text-destructive-foreground">
+        <p key={error} className="text-sm text-pretty wrap-anywhere text-destructive-foreground">
           {error}
         </p>
       ))}
@@ -311,7 +311,7 @@ function CurrentImagePreview({ preview }: { preview: CurrentPreview }) {
 }
 
 const UPLOAD_FAILED_MESSAGE =
-  "Could not confirm the upload. Check which files were added, then choose only the ones that weren't.";
+  "Could not confirm the upload. Check what was added, then add anything missing.";
 
 const REMOVE_FAILED_MESSAGE = "Remove failed";
 

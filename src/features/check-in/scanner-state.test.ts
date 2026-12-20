@@ -10,7 +10,7 @@ describe("cameraFailureForName", () => {
   it("maps a denied permission", () => {
     expect(cameraFailureForName("NotAllowedError")).toEqual({
       kind: "denied",
-      message: "Camera access was denied. Allow camera access for this site, then reload the page.",
+      message: "Camera access was denied. Use the manual lookup below.",
     });
   });
 
@@ -98,8 +98,7 @@ describe("scannerReducer", () => {
         type: "camera-failed",
         failure: {
           kind: "denied",
-          message:
-            "Camera access was denied. Allow camera access for this site, then reload the page.",
+          message: "Camera access was denied. Use the manual lookup below.",
         },
       }),
     ).toEqual({ kind: "unsupported" });

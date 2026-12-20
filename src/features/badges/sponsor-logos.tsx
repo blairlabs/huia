@@ -151,7 +151,7 @@ export function SponsorLogos({
           toast.error(
             `${sponsorLogoCount(failure.partialResults.length)} added; ${sponsorLogoCount(notAddedCount)} not added`,
             isUploadUnreachable(failure.cause)
-              ? CONNECTION_FAILED_MESSAGE
+              ? "Couldn't reach Huia. Check your connection, then add only the logos that were not added."
               : getUserErrorMessage(
                   uploadFailureCause(failure.cause),
                   "Add the sponsor logos that were not added again.",

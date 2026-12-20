@@ -31,12 +31,6 @@ export function initialScannerState(): ScannerState {
 export function cameraFailureForName(name: string): ScannerFailure {
   switch (name) {
     case "NotAllowedError":
-      return {
-        kind: "denied",
-        message:
-          "Camera access was denied. Allow camera access for this site, then reload the page.",
-      };
-
     case "SecurityError":
       return { kind: "denied", message: "Camera access was denied. Use the manual lookup below." };
 

@@ -19,9 +19,8 @@ import { PageLoading } from "@/components/page-loading";
 import { useTheme } from "@/components/theme-context";
 import { Input } from "@/components/ui/input";
 import { currentUserQuery } from "@/lib/convex-queries";
-import { getUserErrorMessage } from "@/lib/errors";
+import { getUserErrorMessage, isUserFacingConvexError } from "@/lib/errors";
 import { RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
-import { uploadFailureCause, uploadFileWithWorkflow, uploadStep } from "@/lib/upload-workflow";
 
 const themeOptions = [
   { value: "light", label: "Light" },
@@ -32,11 +31,8 @@ const themeOptions = [
 const PHOTO_UPLOAD_FAILED = "Could not upload your photo";
 
 function ProfilePhoto({ user }: { user: Doc<"users"> }) {
-  const generateUploadUrl = useMutation(api.users.generateAvatarUploadUrl);
-  const registerAvatarStorage = useMutation(api.users.registerAvatarStorage);
-  const setAvatar = useMutation(api.users.setAvatar);
+  const uploadAvatar = useMutation(api.users.uploadAvatar);
   const removeAvatar = useMutation(api.users.removeAvatar);
-  const cleanupUpload = useMutation(api.users.cleanupAvatarUpload);
   const displayName = user.name ?? user.email;
 
   async function uploadProfilePhoto(file: File) {
@@ -53,30 +49,10 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
       return { ok: false, message: failure.message } as const;
     }
 
-    const result = await uploadFileWithWorkflow(uploadFileResult.success, {
-      prepare: async () => {
-        const upload = await uploadStep("prepare", () => generateUploadUrl());
-
-        return Result.map(upload, (values) => ({ uploadUrl: values.uploadUrl, context: values }));
-      },
-      commit: async ({ storageId, context }) => {
-        const registered = await uploadStep("commit", () =>
-          registerAvatarStorage({ uploadId: context.uploadId, storageId }),
-        );
-
-        if (Result.isFailure(registered)) return registered;
-
-        return await uploadStep("commit", () =>
-          setAvatar({ uploadId: context.uploadId, storageId }),
-        );
-      },
-      cleanup: async ({ storageId }) => {
-        await cleanupUpload({ storageId });
-      },
-    });
-
-    if (Result.isFailure(result)) {
-      const cause = uploadFailureCause(result.failure);
+    try {
+      await uploadAvatar({ bytes: await uploadFileResult.success.arrayBuffer() });
+    } catch (cause) {
+      if (!isUserFacingConvexError(cause)) throw cause;
 
       return {
         ok: false,

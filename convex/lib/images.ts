@@ -60,10 +60,7 @@ export async function imageStoragePreview(
 
 /** Failure returned when an uploaded image is missing, declares a type that is not allowed, or its bytes do not match its declared type. */
 export class ImageStorageRejectedError extends Data.TaggedError("ImageStorageRejectedError")<{
-  readonly operation:
-    | "validateImageStorage"
-    | "validateImageStorageMetadata"
-    | "validateImageStorageSignature";
+  readonly operation: "validateImageStorage";
   readonly reason: "FileNotFound" | "TypeNotAllowed" | "SignatureMismatch";
   readonly storageId: Id<"_storage">;
   readonly message: string;
@@ -71,7 +68,7 @@ export class ImageStorageRejectedError extends Data.TaggedError("ImageStorageRej
 
 /** Failure returned when an uploaded image is larger than the limit for its use. */
 export class ImageTooLargeError extends Data.TaggedError("ImageTooLargeError")<{
-  readonly operation: "validateImageStorage" | "validateImageStorageMetadata";
+  readonly operation: "validateImageStorage";
   readonly reason: "SizeLimitExceeded";
   readonly storageId: Id<"_storage">;
   readonly sizeBytes: number;
@@ -150,52 +147,6 @@ async function checkedImageStorageMetadata(
   }
 
   return Result.succeed({ contentType: metadata.contentType });
-}
-
-/**
- * Verifies that a stored file exists, fits within `maxBytes`, and declares an allowed MIME type.
- *
- * @returns `ImageStorageRejectedError` when the file is missing or its type is not allowed, or `ImageTooLargeError` when it exceeds `maxBytes`. A rejected file is left for the stale upload sweep to delete.
- */
-export async function validateImageStorageMetadata(
-  ctx: MutationCtx,
-  storageId: Id<"_storage">,
-  maxBytes: number,
-  allowedTypes: ReadonlySet<string> = IMAGE_ALLOWED_TYPES,
-): Promise<Result.Result<void, ImageStorageError>> {
-  const metadata = await checkedImageStorageMetadata(
-    ctx,
-    "validateImageStorageMetadata",
-    storageId,
-    maxBytes,
-    allowedTypes,
-  );
-
-  return Result.isFailure(metadata) ? Result.fail(metadata.failure) : Result.void;
-}
-
-/**
- * Verifies that a stored image's leading magic bytes match its recorded `contentType`.
- *
- * @returns `ImageStorageRejectedError` when the file is missing, has no type, or its bytes do not match its type.
- */
-export async function validateImageStorageSignature(
-  ctx: MutationCtx,
-  storageId: Id<"_storage">,
-): Promise<Result.Result<void, ImageStorageRejectedError>> {
-  const operation = "validateImageStorageSignature";
-  const metadata = await ctx.db.system.get("_storage", storageId);
-
-  if (!metadata) return rejectedImage(operation, "FileNotFound", storageId);
-
-  if (
-    !metadata.contentType ||
-    (await storedImageMimeType(ctx, storageId)) !== metadata.contentType
-  ) {
-    return rejectedImage(operation, "SignatureMismatch", storageId);
-  }
-
-  return Result.void;
 }
 
 /**

@@ -184,32 +184,6 @@ async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
   return uploads.length === SWEEP_BATCH;
 }
 
-async function sweepUserAvatarUploads(ctx: MutationCtx, now: number) {
-  const uploads = await ctx.db
-    .query("userAvatarUploads")
-    .withIndex("by_pending_expires_at", (q) =>
-      q.gt("pendingExpiresAt", 0).lt("pendingExpiresAt", now),
-    )
-    .take(SWEEP_BATCH);
-
-  for (const upload of uploads) {
-    await applyUploadSweep(ctx, deriveUploadStagingState(upload), {
-      retention: "clear-pending",
-      isStorageCommitted: async (storageId) =>
-        await isStorageInUse(ctx, storageId, {
-          kind: "pendingUpload",
-          upload: { table: "userAvatarUploads", id: upload._id },
-        }),
-      retainRow: async () => {
-        await ctx.db.patch("userAvatarUploads", upload._id, clearedPendingUpload(now));
-      },
-      removeRow: async () => {},
-    });
-  }
-
-  return uploads.length === SWEEP_BATCH;
-}
-
 async function sweepOrphanedStorage(ctx: MutationCtx) {
   const now = Date.now();
   const sweep = await ctx.db.query("orphanedStorageSweeps").first();
@@ -239,7 +213,7 @@ async function sweepOrphanedStorage(ctx: MutationCtx) {
   return !page.isDone;
 }
 
-/** Internal mutation that sweeps expired pending uploads across Event images, Organisation branding, user avatars, and Sponsor logos, plus orphaned `_storage` files, rescheduling itself until caught up. */
+/** Internal mutation that sweeps expired pending uploads across Event images, Organisation branding, and Sponsor logos, plus orphaned `_storage` files, rescheduling itself until caught up. */
 export const sweepStaleUploads = internalMutation({
   args: { now: v.optional(v.number()) },
   handler: async (ctx, { now: requestedNow }) => {
@@ -248,7 +222,6 @@ export const sweepStaleUploads = internalMutation({
     const needsMore = [
       await sweepEventImageUploads(ctx, now),
       await sweepOrgBrandingUploads(ctx, now),
-      await sweepUserAvatarUploads(ctx, now),
       await sweepSponsorLogoUploads(ctx, now),
       await sweepOrphanedStorage(ctx),
     ].some(Boolean);

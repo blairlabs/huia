@@ -228,14 +228,11 @@ const PUBLIC_FUNCTION_MANIFEST = {
   "tickets:issueRollingQrPayload": { kind: "ticket" },
   "tickets:resendConfirmation": { kind: "ticket" },
   "tickets:undoCheckIn": { kind: "member", permission: "check-in:undo" },
-  "users:cleanupAvatarUpload": { kind: "user" },
   "users:current": { kind: "public" },
   "users:ensureCurrent": { kind: "authenticated" },
-  "users:generateAvatarUploadUrl": { kind: "user" },
-  "users:registerAvatarStorage": { kind: "user" },
   "users:removeAvatar": { kind: "user" },
-  "users:setAvatar": { kind: "user" },
   "users:updateProfile": { kind: "user" },
+  "users:uploadAvatar": { kind: "user" },
   "verificationCodes:altchaChallenge": { kind: "public" },
   "waitlist:exportByIds": { kind: "member", permission: "waitlist:manage" },
   "waitlist:exportPage": { kind: "member", permission: "waitlist:manage" },
@@ -616,11 +613,6 @@ async function setUpManifestFixture() {
       updatedAt: Date.now(),
     });
 
-    const userAvatarUploadId = await ctx.db.insert("userAvatarUploads", {
-      userId: admin.user._id,
-      updatedAt: Date.now(),
-    });
-
     const auditEntryId = await ctx.db.insert("auditLog", {
       orgId: org._id,
       actorId: admin.user._id,
@@ -658,7 +650,6 @@ async function setUpManifestFixture() {
       ["eventImageUploads", eventImageUploadId],
       ["badgeTemplates", templateId],
       ["badgeSponsorLogoUploads", sponsorUploadId],
-      ["userAvatarUploads", userAvatarUploadId],
     ];
 
     return {
@@ -822,12 +813,9 @@ test("every session-only public Convex function refuses an MCP caller", async ()
       "organizations:setAllowAiAssistants",
       "registrations:badgePage",
       "registrations:badgesByRegistrationIds",
-      "users:cleanupAvatarUpload",
-      "users:generateAvatarUploadUrl",
-      "users:registerAvatarStorage",
       "users:removeAvatar",
-      "users:setAvatar",
       "users:updateProfile",
+      "users:uploadAvatar",
     ]),
   );
 

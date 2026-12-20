@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { toast, toastError } from "@/lib/toast";
@@ -31,18 +31,60 @@ type NotificationChannel = NotificationRecord["connection"]["channel"];
 
 type UnverifiedEmail =
   | { kind: "awaiting-code"; address: string }
+  | { kind: "expired"; address: string }
+  | { kind: "locked-out"; address: string }
   | { kind: "send-failed"; failure: NotificationFailure | null };
 
-function unverifiedEmail(notification: NotificationRecord): UnverifiedEmail | null {
+function codeExpiresAt(notification: NotificationRecord): number | null {
+  return notification.verification.kind === "code-sent"
+    ? notification.verification.expiresAt
+    : null;
+}
+
+/** Returns whether the epoch-millisecond `deadline` has passed, flipping to true when it passes while mounted; a hook can't be skipped, so `null` means no deadline. */
+function useDeadlinePassed(deadline: number | null): boolean {
+  const [passedDeadline, setPassedDeadline] = useState(() =>
+    deadline !== null && Date.now() > deadline ? deadline : null,
+  );
+
+  useEffect(() => {
+    if (deadline === null) return;
+
+    const timer = setTimeout(
+      () => setPassedDeadline(deadline),
+      Math.max(0, deadline - Date.now() + 1),
+    );
+
+    return () => clearTimeout(timer);
+  }, [deadline]);
+
+  return deadline !== null && passedDeadline === deadline;
+}
+
+function unverifiedEmail(
+  notification: NotificationRecord,
+  codeExpired: boolean,
+): UnverifiedEmail | null {
   if (notification.connection.channel !== "email") return null;
 
-  if (notification.verification.kind === "verified") return null;
+  const verification = notification.verification;
 
-  if (notification.verification.kind === "send-failed") {
-    return { kind: "send-failed", failure: notification.verification.failure ?? null };
+  switch (verification.kind) {
+    case "verified":
+      return null;
+    case "send-failed":
+      return { kind: "send-failed", failure: verification.failure ?? null };
+    case "locked-out":
+      return { kind: "locked-out", address: notification.connection.address };
+    case "code-sent":
+      if (codeExpired) return { kind: "expired", address: notification.connection.address };
+
+      return { kind: "awaiting-code", address: notification.connection.address };
+    case "none":
+      return { kind: "awaiting-code", address: notification.connection.address };
+    default:
+      return casesHandled(verification);
   }
-
-  return { kind: "awaiting-code", address: notification.connection.address };
 }
 
 function eventSummary(notification: NotificationRecord): string {
@@ -105,6 +147,18 @@ function VerificationStatus({ unverified }: { unverified: UnverifiedEmail }) {
           Verify {unverified.address} before notifications are delivered.
         </Text>
       );
+    case "expired":
+      return (
+        <Text variant="caption">
+          The verification code sent to {unverified.address} has expired. Send a new one.
+        </Text>
+      );
+    case "locked-out":
+      return (
+        <Text variant="caption">
+          Too many incorrect codes were entered for {unverified.address}. Send a new code.
+        </Text>
+      );
     case "send-failed":
       return (
         <NotificationFailureAlert
@@ -117,6 +171,18 @@ function VerificationStatus({ unverified }: { unverified: UnverifiedEmail }) {
     default:
       return casesHandled(unverified);
   }
+}
+
+/** Shows why an email Notification is unverified (awaiting, expired or locked-out code, or failed send) with its next step; renders nothing once verified or for other channels. */
+export function NotificationVerificationStatus({
+  notification,
+}: {
+  notification: NotificationRecord;
+}) {
+  const codeExpired = useDeadlinePassed(codeExpiresAt(notification));
+  const unverified = unverifiedEmail(notification, codeExpired);
+
+  return unverified === null ? null : <VerificationStatus unverified={unverified} />;
 }
 
 function DeliveryStatus({
@@ -170,8 +236,9 @@ export function NotificationCard({
   const [sendingTest, setSendingTest] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
 
-  const unverified = unverifiedEmail(notification);
-  const emailUnverified = unverified !== null;
+  const emailUnverified =
+    notification.connection.channel === "email" && notification.verification.kind !== "verified";
+
   const delivery = deriveNotificationDeliveryState(notification);
 
   async function handleSendTest() {
@@ -209,9 +276,9 @@ export function NotificationCard({
           {eventSummary(notification)}
         </Text>
       </div>
-      {unverified === null && delivery.kind === "never-attempted" ? null : (
+      {!emailUnverified && delivery.kind === "never-attempted" ? null : (
         <Stack gap={2} className="sm:col-span-2">
-          {unverified === null ? null : <VerificationStatus unverified={unverified} />}
+          {emailUnverified ? <NotificationVerificationStatus notification={notification} /> : null}
           <DeliveryStatus
             delivery={delivery}
             channel={notification.connection.channel}

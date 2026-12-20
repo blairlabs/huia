@@ -352,6 +352,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       orgId: fixture.org._id,
       userId: fixture.user._id,
       toAddress: fixture.user.email,
+      testId: crypto.randomUUID(),
     }),
   ).resolves.toEqual({ kind: "event-not-public" });
 
@@ -363,6 +364,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       orgId: otherOrgId,
       userId: fixture.user._id,
       toAddress: fixture.user.email,
+      testId: crypto.randomUUID(),
     }),
   ).resolves.toEqual({ kind: "event-not-found" });
 
@@ -385,6 +387,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       orgId: fixture.org._id,
       userId: fixture.user._id,
       toAddress: fixture.user.email,
+      testId: crypto.randomUUID(),
     });
 
     expect(prepared).toEqual(expectedReady);
@@ -398,6 +401,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       orgId: fixture.org._id,
       userId: fixture.user._id,
       toAddress: fixture.user.email,
+      testId: crypto.randomUUID(),
     });
 
     expect(prepared).toEqual(expectedReady);
@@ -409,6 +413,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       orgId: fixture.org._id,
       userId: fixture.user._id,
       toAddress: fixture.user.email,
+      testId: crypto.randomUUID(),
     }),
   ).resolves.toEqual({ kind: "rate-limited" });
 
@@ -420,6 +425,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       orgId: fixture.org._id,
       userId: fixture.user._id,
       toAddress: fixture.user.email,
+      testId: crypto.randomUUID(),
     }),
   ).resolves.toEqual({ kind: "rate-limited" });
 
@@ -431,6 +437,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       orgId: fixture.org._id,
       userId: fixture.user._id,
       toAddress: fixture.user.email,
+      testId: crypto.randomUUID(),
     });
 
     expect(prepared.kind).toBe("ready");
@@ -442,6 +449,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       orgId: fixture.org._id,
       userId: fixture.user._id,
       toAddress: fixture.user.email,
+      testId: crypto.randomUUID(),
     }),
   ).resolves.toEqual({ kind: "rate-limited" });
 
@@ -454,6 +462,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
       orgId: fixture.org._id,
       userId: fixture.user._id,
       toAddress: fixture.user.email,
+      testId: crypto.randomUUID(),
     },
   );
 
@@ -474,6 +483,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
     orgId: fixture.org._id,
     userId: fixture.user._id,
     toAddress: fixture.user.email,
+    testId: crypto.randomUUID(),
   });
 
   expect(suppressed).toEqual({ kind: "suppressed", reason: "hard_bounce" });
@@ -498,6 +508,7 @@ test("prepareTestSend returns org-missing without recording a test send when the
       orgId: fixture.org._id,
       userId: fixture.user._id,
       toAddress: fixture.user.email,
+      testId: crypto.randomUUID(),
     }),
   ).resolves.toEqual({ kind: "org-missing" });
 
@@ -531,6 +542,7 @@ test("sendTest translates prepareTestSend failure variants into ConvexError mess
       eventId: fixture.draftEvent._id,
       subject: "Draft check",
       body,
+      testId: crypto.randomUUID(),
     }),
   ).rejects.toThrow("Publish the event before emailing participants");
 
@@ -539,6 +551,7 @@ test("sendTest translates prepareTestSend failure variants into ConvexError mess
       eventId: fixture.foreignEvent._id,
       subject: "Foreign event check",
       body,
+      testId: crypto.randomUUID(),
     }),
   ).rejects.toThrow("Event not found");
 
@@ -555,6 +568,7 @@ test("sendTest translates prepareTestSend failure variants into ConvexError mess
       eventId: fixture.openEvent._id,
       subject: "Over limit",
       body,
+      testId: crypto.randomUUID(),
     }),
   ).rejects.toThrow("You've sent too many test emails. Try again in a few minutes.");
 });
@@ -620,6 +634,7 @@ test("sendTest delivers a branded test email to the admin without writing campai
         eventId: fixture.event._id,
         subject: "   ",
         body,
+        testId: crypto.randomUUID(),
       }),
   ).rejects.toThrow("A subject is required");
 
@@ -630,6 +645,7 @@ test("sendTest delivers a branded test email to the admin without writing campai
         eventId: fixture.event._id,
         subject: "Hello {{ name }}",
         body: { type: "doc", content: [{ type: "paragraph" }] },
+        testId: crypto.randomUUID(),
       }),
   ).rejects.toThrow("A message is required");
 
@@ -640,6 +656,7 @@ test("sendTest delivers a branded test email to the admin without writing campai
         eventId: fixture.event._id,
         subject: "Hello {{ name }}",
         body: { type: "doc", content: [{ type: "paragraph", text: "Hidden text" }] },
+        testId: crypto.randomUUID(),
       }),
   ).rejects.toThrow("Message contains unsupported formatting");
 
@@ -666,6 +683,7 @@ test("sendTest delivers a branded test email to the admin without writing campai
       eventId: fixture.event._id,
       subject: "Nested",
       body: { type: "doc", content: [deepList] },
+      testId: crypto.randomUUID(),
     });
 
   expect(deepSent).toEqual({ status: "sent", to: fixture.user.email });
@@ -676,6 +694,7 @@ test("sendTest delivers a branded test email to the admin without writing campai
       eventId: fixture.event._id,
       subject: "Hello {{ name }}",
       body,
+      testId: crypto.randomUUID(),
     });
 
   expect(sent).toEqual({ status: "sent", to: fixture.user.email });
@@ -716,6 +735,7 @@ test("sendTest delivers a branded test email to the admin without writing campai
       eventId: fixture.event._id,
       subject: "Hello {{ name }}",
       body,
+      testId: crypto.randomUUID(),
     });
 
   expect(suppressed).toEqual({
@@ -1076,6 +1096,90 @@ test("sendTest rejects with a clear ConvexError when email delivery is not confi
       eventId: event._id,
       subject: "Hello",
       body: richTextDoc("Hello"),
+      testId: crypto.randomUUID(),
     }),
   ).rejects.toThrow("Email delivery is not configured");
+});
+
+test("sendTest retried with the same testId sends one email and spends one rate-limit slot", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+
+  const t = convexTest(schema, modules);
+
+  const fixture = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, org._id);
+    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
+
+    return { user, event };
+  });
+
+  const asAdmin = t.withIdentity({ subject: fixture.user.subject });
+  const testId = crypto.randomUUID();
+
+  const send = {
+    eventId: fixture.event._id,
+    subject: "Retry check",
+    body: richTextDoc("Hello {{ name }}"),
+    testId,
+  };
+
+  await asAdmin.action(api.communications.campaignSend.sendTest, send);
+  await asAdmin.action(api.communications.campaignSend.sendTest, send);
+
+  const { outbox, slots } = await t.run(async (ctx) => ({
+    outbox: await ctx.db.query("devOutbox").collect(),
+    slots: await ctx.db.query("campaignTestSends").collect(),
+  }));
+
+  expect(outbox).toHaveLength(1);
+  expect(slots).toHaveLength(1);
+
+  await t.run(async (ctx) => {
+    for (let count = 0; count < 4; count += 1) {
+      await ctx.db.insert("campaignTestSends", {
+        userId: fixture.user._id,
+        testId: crypto.randomUUID(),
+        sentAt: Date.now(),
+      });
+    }
+  });
+
+  await expect(asAdmin.action(api.communications.campaignSend.sendTest, send)).resolves.toEqual({
+    status: "sent",
+    to: fixture.user.email,
+  });
+  await expect(
+    asAdmin.action(api.communications.campaignSend.sendTest, {
+      ...send,
+      testId: crypto.randomUUID(),
+    }),
+  ).rejects.toThrow("You've sent too many test emails. Try again in a few minutes.");
+});
+
+test("sendTest refuses a malformed testId", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+
+  const t = convexTest(schema, modules);
+
+  const fixture = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, org._id);
+    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
+
+    return { user, event };
+  });
+
+  await expect(
+    t
+      .withIdentity({ subject: fixture.user.subject })
+      .action(api.communications.campaignSend.sendTest, {
+        eventId: fixture.event._id,
+        subject: "Retry check",
+        body: richTextDoc("Hello"),
+        testId: "retry",
+      }),
+  ).rejects.toThrow("Reload the page and send the test again");
 });

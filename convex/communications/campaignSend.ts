@@ -14,6 +14,7 @@ import { richTextContent } from "@/shared/rich-text";
 import { parseOrThrow, validationError } from "@/convex/lib/zodMutations";
 import { campaignBodyError, campaignSubjectSchema } from "@/shared/campaigns";
 import { casesHandled } from "@/shared/defects";
+import { testSendIdSchema } from "@/shared/test-send";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
 import { buildTestVariableMap, buildVariableMap, interpolate } from "@/shared/template-variables";
 
@@ -153,15 +154,17 @@ type SendTestResult =
   | { status: "sent"; to: string }
   | { status: "suppressed"; reason: EmailSuppressionReason; to: string };
 
-/** Render and send a `[Test]` Campaign email to the requesting member's address after validating permissions, rate limits, and address suppression. */
+/** Render and send a `[Test]` Campaign email to the requesting member's address after validating permissions, rate limits, and address suppression. A retry with the same `testId` neither sends a second email nor spends a second rate-limit slot. */
 export const sendTest = memberAction({
   permission: "campaigns:manage",
   args: {
     eventId: v.id("events"),
     subject: v.string(),
     body: richTextContent,
+    testId: v.string(),
   },
   handler: async (ctx, args): Promise<SendTestResult> => {
+    const testId = parseOrThrow(testSendIdSchema, args.testId);
     const parsedSubject = parseOrThrow(campaignSubjectSchema, args.subject);
     const bodyError = campaignBodyError(args.body);
 
@@ -180,6 +183,7 @@ export const sendTest = memberAction({
         orgId: ctx.org._id,
         userId: ctx.user._id,
         toAddress: ctx.user.email,
+        testId,
       },
     );
 
@@ -225,7 +229,7 @@ export const sendTest = memberAction({
         purpose: "campaign-test",
         eventId: args.eventId,
         userId: ctx.user._id,
-        testId: crypto.randomUUID(),
+        testId,
       },
     });
 

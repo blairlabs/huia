@@ -4,7 +4,7 @@ import { ConvexError, v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { internalQuery } from "@/convex/_generated/server";
+import { internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { memberAction, memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import {
@@ -19,7 +19,8 @@ import {
   verifyNotificationEmailArgs,
 } from "@/shared/notification-settings";
 import type { NotificationConnectionInput } from "@/shared/notification-settings";
-import { validationError } from "@/convex/lib/zodMutations";
+import { parseOrThrow, validationError } from "@/convex/lib/zodMutations";
+import { testSendIdSchema } from "@/shared/test-send";
 import { MAX_NOTIFICATIONS_PER_ORG } from "@/convex/notifications/notificationLimits";
 import { notificationsForOrg } from "@/convex/notifications/notificationDelivery";
 import {
@@ -32,7 +33,10 @@ import { emailBrandFor, emailBrandValidator } from "@/convex/lib/emailBrand";
 import { notificationFailure } from "@/convex/notifications/notificationHttp";
 import { notificationFailureMessage } from "@/shared/notification-failure";
 import { storedFingerprint } from "@/convex/notifications/targets";
-import { notificationTables } from "@/convex/tables/notifications";
+import {
+  notificationTables,
+  notificationTestSendOutcomeValidator,
+} from "@/convex/tables/notifications";
 import { casesHandled } from "@/shared/defects";
 import {
   EMAIL_VERIFICATION_REJECTION_MESSAGES,
@@ -323,15 +327,61 @@ export const testTarget = internalQuery({
   },
 });
 
+const TEST_SEND_TTL_MS = 60 * 60 * 1000;
+const TEST_SEND_PRUNE_BATCH = 10;
+
 /**
- * Send a test message to a verified Notification, recording delivery health and failing if the send fails.
+ * Claim a clicked test send by `testId`, pruning test sends older than an hour.
  *
- * @throws {ConvexError} When the Notification is missing, its saved connection is invalid, its email address is unverified, or the send fails.
+ * @returns `claimed` with the new row when this `testId` is new for the Notification, otherwise its recorded outcome: `sending`, `delivered` or `failed`.
+ */
+export const claimTestSend = internalMutation({
+  args: { notificationId: v.id("notifications"), testId: v.string() },
+  returns: v.union(
+    v.object({ kind: v.literal("claimed"), testSendId: v.id("notificationTestSends") }),
+    ...notificationTestSendOutcomeValidator.members,
+  ),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+
+    const expired = await ctx.db
+      .query("notificationTestSends")
+      .withIndex("by_created_at", (q) => q.lt("createdAt", now - TEST_SEND_TTL_MS))
+      .take(TEST_SEND_PRUNE_BATCH);
+
+    await Promise.all(expired.map((row) => ctx.db.delete("notificationTestSends", row._id)));
+
+    const existing = await ctx.db
+      .query("notificationTestSends")
+      .withIndex("by_notification_and_test_id", (q) =>
+        q.eq("notificationId", args.notificationId).eq("testId", args.testId),
+      )
+      .first();
+
+    if (existing) return existing.outcome;
+
+    const testSendId = await ctx.db.insert("notificationTestSends", {
+      notificationId: args.notificationId,
+      testId: args.testId,
+      outcome: { kind: "sending" },
+      createdAt: now,
+    });
+
+    return { kind: "claimed" as const, testSendId };
+  },
+});
+
+/**
+ * Send a test message to a verified Notification, recording delivery health and failing if the send fails. A retry with the same `testId` replays the first outcome instead of messaging the destination again.
+ *
+ * @throws {ConvexError} When the Notification is missing, its saved connection is invalid, its email address is unverified, the send fails, or the same test is still sending.
  */
 export const sendTest = memberAction({
   permission: "notifications:manage",
-  args: { notificationId: v.id("notifications") },
+  args: { notificationId: v.id("notifications"), testId: v.string() },
   handler: async (ctx, args): Promise<void> => {
+    const testId = parseOrThrow(testSendIdSchema, args.testId);
+
     const target: Infer<typeof testTargetResultValidator> = await ctx.runQuery(
       internal.notifications.manage.testTarget,
       { orgId: ctx.org._id, notificationId: args.notificationId },
@@ -352,6 +402,28 @@ export const sendTest = memberAction({
       throw new ConvexError("Verify the email address before sending a test message");
     }
 
+    const claim = await ctx.runMutation(internal.notifications.manage.claimTestSend, {
+      notificationId: target.notificationId,
+      testId,
+    });
+
+    switch (claim.kind) {
+      case "claimed":
+        break;
+      case "sending":
+        throw new ConvexError(
+          "The test message is still sending. Check the destination in a moment.",
+        );
+      case "delivered":
+        return;
+      case "failed":
+        throw new ConvexError(
+          notificationFailureMessage(claim.failure, target.connection.channel, "delivery"),
+        );
+      default:
+        return casesHandled(claim, "Unknown notification test send claim");
+    }
+
     const sent = await sendNotification(
       ctx,
       target,
@@ -360,7 +432,7 @@ export const sendTest = memberAction({
         seed: {
           purpose: "notification-test",
           notificationId: target.notificationId,
-          testId: crypto.randomUUID(),
+          testId,
         },
       },
     );
@@ -372,6 +444,7 @@ export const sendTest = memberAction({
         notificationId: target.notificationId,
         fingerprint: target.fingerprint,
         outcome: { kind: "failed", failure },
+        testSendId: claim.testSendId,
       });
       throw new ConvexError(
         notificationFailureMessage(failure, target.connection.channel, "delivery"),
@@ -382,6 +455,7 @@ export const sendTest = memberAction({
       notificationId: target.notificationId,
       fingerprint: target.fingerprint,
       outcome: { kind: "delivered" },
+      testSendId: claim.testSendId,
     });
   },
 });

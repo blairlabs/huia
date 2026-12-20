@@ -69,8 +69,12 @@ export const communicationTables = {
 
   campaignTestSends: defineTable({
     userId: v.id("users"),
+    /** Client-minted id of the click that spent this slot; optional because rows written before it had none, and they expire within the rate-limit window. */
+    testId: v.optional(v.string()),
     sentAt: v.number(),
-  }).index("by_user_and_sent_at", ["userId", "sentAt"]),
+  })
+    .index("by_user_and_sent_at", ["userId", "sentAt"])
+    .index("by_user_and_test_id", ["userId", "testId"]),
 
   emailDeliveries: defineTable({
     campaignId: v.id("emailCampaigns"),

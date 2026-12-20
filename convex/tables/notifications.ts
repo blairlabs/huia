@@ -26,6 +26,18 @@ export const notificationFailureValidator = v.union(
   }),
 );
 
+/** Convex validator for the outcome of one Notification delivery attempt. */
+export const notificationDeliveryOutcomeValidator = v.union(
+  v.object({ kind: v.literal("delivered") }),
+  v.object({ kind: v.literal("failed"), failure: notificationFailureValidator }),
+);
+
+/** Convex validator for a clicked Notification test send: still `sending`, or its delivery outcome. */
+export const notificationTestSendOutcomeValidator = v.union(
+  v.object({ kind: v.literal("sending") }),
+  ...notificationDeliveryOutcomeValidator.members,
+);
+
 const notificationVerification = v.union(
   v.object({ kind: v.literal("none") }),
   v.object({
@@ -96,4 +108,14 @@ export const notificationTables = {
   })
     .index("by_resend_email_id", ["resendEmailId"])
     .index("by_dev_outbox_id", ["devOutboxId"]),
+
+  /** One row per clicked test send, so a retry with the same `testId` replays its outcome instead of messaging the destination again. */
+  notificationTestSends: defineTable({
+    notificationId: v.id("notifications"),
+    testId: v.string(),
+    outcome: notificationTestSendOutcomeValidator,
+    createdAt: v.number(),
+  })
+    .index("by_notification_and_test_id", ["notificationId", "testId"])
+    .index("by_created_at", ["createdAt"]),
 };

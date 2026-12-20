@@ -44,7 +44,7 @@ import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { storedFingerprint } from "@/convex/notifications/targets";
 import type { NotificationTarget } from "@/convex/notifications/targets";
 import { redactNotificationFailure } from "@/convex/notifications/notificationError";
-import { notificationFailureValidator } from "@/convex/tables/notifications";
+import { notificationDeliveryOutcomeValidator } from "@/convex/tables/notifications";
 import {
   notificationDeliveryFields,
   deriveNotificationDeliveryState,
@@ -213,32 +213,40 @@ export const deliver = internalAction({
   },
 });
 
-/** Persist a Notification delivery success or redacted failure when the stored connection fingerprint still matches the attempted target. */
+/** Persist a Notification delivery success or redacted failure when the stored connection fingerprint still matches the attempted target, and settle the claimed test send when one is given. */
 export const recordDelivery = internalMutation({
   args: {
     notificationId: v.id("notifications"),
     fingerprint: v.string(),
-    outcome: v.union(
-      v.object({ kind: v.literal("delivered") }),
-      v.object({ kind: v.literal("failed"), failure: notificationFailureValidator }),
-    ),
+    outcome: notificationDeliveryOutcomeValidator,
+    testSendId: v.optional(v.id("notificationTestSends")),
   },
   handler: async (ctx, args) => {
     const notification = await ctx.db.get("notifications", args.notificationId);
 
-    if (!notification || storedFingerprint(notification) !== args.fingerprint) return;
+    if (!notification) return;
+
+    const outcome =
+      args.outcome.kind === "delivered"
+        ? args.outcome
+        : {
+            kind: "failed" as const,
+            failure: redactNotificationFailure(notification, args.outcome.failure),
+          };
+
+    if (args.testSendId !== undefined) {
+      await ctx.db.patch("notificationTestSends", args.testSendId, { outcome });
+    }
+
+    if (storedFingerprint(notification) !== args.fingerprint) return;
 
     const now = Date.now();
 
     const health = transitionNotificationDelivery(
       deriveNotificationDeliveryState(notification),
-      args.outcome.kind === "delivered"
+      outcome.kind === "delivered"
         ? { type: "delivered", at: now }
-        : {
-            type: "failed",
-            at: now,
-            failure: redactNotificationFailure(notification, args.outcome.failure),
-          },
+        : { type: "failed", at: now, failure: outcome.failure },
     );
 
     await ctx.db.patch("notifications", args.notificationId, notificationDeliveryFields(health));

@@ -51,6 +51,19 @@ test("a query Convex answers with a 5xx fails as unavailable", async () => {
   expect(convexQueryErrorStatus(failure)).toBe(503);
 });
 
+test("a 5xx whose body cannot be read still fails as unavailable", async () => {
+  const droppedBody = new ReadableStream({
+    start: (controller) => {
+      controller.error(new TypeError("terminated"));
+    },
+  });
+
+  const failure = await sitemapFailure(answering(() => new Response(droppedBody, { status: 502 })));
+
+  expect(failure).toMatchObject({ reason: "Unavailable" });
+  expect(convexQueryErrorStatus(failure)).toBe(503);
+});
+
 test("a query Convex refuses with a 4xx fails as rejected", async () => {
   const failure = await sitemapFailure(
     answering(() => new Response("No such deployment", { status: 404 })),
@@ -70,6 +83,16 @@ test("a query that throws a plain error fails as rejected", async () => {
 
   expect(failure).toMatchObject({ reason: "Rejected" });
   expect(failure.message).not.toContain("VITE_CONVEX_URL");
+  expect(convexQueryErrorStatus(failure)).toBe(500);
+});
+
+test("an unreadable reply from Convex fails as rejected without claiming the query threw", async () => {
+  const failure = await sitemapFailure(
+    answering(() => new Response("<html>not json</html>", { status: 200 })),
+  );
+
+  expect(failure).toMatchObject({ reason: "Rejected" });
+  expect(failure.message).not.toContain("threw");
   expect(convexQueryErrorStatus(failure)).toBe(500);
 });
 

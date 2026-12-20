@@ -62,11 +62,12 @@ class ConvexUnreachable extends Data.TaggedError("ConvexUnreachable")<{
 /** The Convex deployment answered with a non-OK HTTP status other than the function-failed one. */
 class ConvexHttpStatus extends Data.TaggedError("ConvexHttpStatus")<{
   readonly status: number;
-  readonly body: string;
 }> {}
 
 /**
  * Wraps `fetch` so `ConvexHttpClient` rethrows a tagged failure instead of replacing an unreachable deployment or an HTTP status with a plain `Error`.
+ *
+ * The status alone classifies a non-OK response, so its body is cancelled unread and a connection dropped mid-body cannot change the classification.
  *
  * @throws `ConvexUnreachable` when `fetch` rejects, `ConvexHttpStatus` for a non-OK response other than the function-failed status.
  */
@@ -77,7 +78,8 @@ function fetchTaggingConvexFailures(fetchConvex: typeof globalThis.fetch): typeo
     });
 
     if (!response.ok && response.status !== convexFunctionFailedStatus) {
-      throw new ConvexHttpStatus({ status: response.status, body: await response.text() });
+      void response.body?.cancel().catch(() => undefined);
+      throw new ConvexHttpStatus({ status: response.status });
     }
 
     return response;
@@ -122,7 +124,7 @@ function convexQueryError(functionName: string, cause: unknown): ConvexQueryErro
     operation: "query",
     reason: "Rejected",
     functionName,
-    message: `The ${functionName} query failed in Convex. Check the deployment logs for the error it threw.`,
+    message: `The ${functionName} query did not return a usable result from Convex. Check the deployment logs for the function.`,
     cause,
   });
 }

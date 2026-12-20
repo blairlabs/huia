@@ -27,6 +27,8 @@ function showRequestFailure(error: VerificationCodeRequestError, fallback: strin
       toast.error(error.message);
       break;
     case "Unreachable":
+      toast.error("Couldn't reach Huia. Check your connection and try again.");
+      break;
     case "Failed":
     case "UnexpectedResponse":
       toastError(error, fallback);
@@ -37,8 +39,8 @@ function showRequestFailure(error: VerificationCodeRequestError, fallback: strin
 }
 
 /**
- * Shows the failure toast for a Verification code request, using the refusal or spam check message
- * when the person can act on it and reporting other failures behind `fallback`.
+ * Shows the failure toast for a Verification code request, using the refusal, spam check or
+ * connection message when the person can act on it and reporting other failures behind `fallback`.
  */
 export function showVerificationCodeRequestFailure(
   error: VerificationCodeRequestFailure,

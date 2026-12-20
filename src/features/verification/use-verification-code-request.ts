@@ -53,7 +53,7 @@ async function postCodeRequest(body: {
         reason: "Unreachable",
         eventSlug: body.eventSlug,
         message:
-          "The Verification code request failed before Huia answered, so a code may have been sent. Check the connection and the inbox before requesting another code.",
+          "The Verification code request failed before Huia answered because the browser could not reach the app. Request another code once the connection is back.",
         cause,
       }),
     );
@@ -105,7 +105,7 @@ function readCodeRequestReply(
       eventSlug,
       status: reply.status,
       message:
-        "The Verification code request succeeded without a readable receipt, so the code may have been sent. Check the inbox or request another code.",
+        "The Verification code request succeeded without a readable receipt, so any code sent cannot be used without its verificationRequest token. Request another code after the cooldown.",
       cause: unreadText ?? sent.error,
     }),
   );

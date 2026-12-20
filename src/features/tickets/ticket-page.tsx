@@ -226,7 +226,7 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
 
       if (Result.isFailure(opened)) {
         showOpenClickTabFailure(opened.failure, {
-          unavailable: "Stripe has not created a receipt for this payment yet.",
+          unavailable: "Stripe has no receipt for this payment. Contact the organisation.",
           fallback: "Could not open the payment receipt",
         });
       }
@@ -295,8 +295,8 @@ function TicketView({ token, data }: { token: string; data: TicketData }) {
                         </Text>
                         <Text variant="muted">
                           {data.restriction === "void"
-                            ? "This ticket no longer permits entry. Contact the organiser with any questions."
-                            : "Entry is suspended because your payment is disputed. Contact the organiser with any questions."}
+                            ? "This ticket no longer permits entry. Contact the organisation with any questions."
+                            : "Entry is suspended because your payment is disputed. Contact the organisation with any questions."}
                         </Text>
                         {checkedInAt === null ? null : (
                           <Text variant="muted">

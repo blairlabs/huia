@@ -9,6 +9,7 @@ import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
 import { fetchProtectedHttpsResource } from "@/convex/lib/protectedHttpsTransport";
 import {
   EMPTY_IMAGE_MESSAGE,
+  HTTPS_IMAGE_URL_MESSAGE,
   IMAGE_ACCEPT_HEADER,
   INVALID_IMAGE_TYPE_MESSAGE,
   imageParseFailureMessage,
@@ -221,10 +222,10 @@ function mapProtectedImageFetchError(
   }
 
   if (error.message.includes("public-routable")) {
-    return "Image URL must resolve to a public address";
+    return "Image URL must resolve to a public address. Use an image URL on a public website.";
   }
 
-  if (error.message.includes("HTTPS")) return "Image URL must use https";
+  if (error.message.includes("HTTPS")) return HTTPS_IMAGE_URL_MESSAGE;
 
   if (
     error.message.includes("no DNS addresses") ||

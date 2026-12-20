@@ -16,7 +16,7 @@ export async function renderTicketValidityEmail(args: {
     suspended: {
       heading: "Ticket suspended",
       explanation:
-        "Your payment is disputed, so your ticket does not permit entry while the organiser reviews it.",
+        "Your payment is disputed, so your ticket does not permit entry while the organisation reviews it.",
     },
     void: { heading: "Ticket void", explanation: "Your ticket no longer permits entry." },
   };

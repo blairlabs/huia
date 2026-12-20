@@ -76,7 +76,7 @@ test("resizeImage returns ImageResizeFailed when a file exceeds RESIZE_IMAGE_MAX
 
   expect(failure.reason).toBe("TooLarge");
   expect(failure.operation).toBe("resizeImage");
-  expect(uploaderMessage(failure)).toBe("Image must be under 5 MB. Choose a smaller image.");
+  expect(uploaderMessage(failure)).toBe("Image must be under 5 MB. Use a smaller image.");
   expect(failure.message).not.toBe(uploaderMessage(failure));
 });
 
@@ -93,7 +93,7 @@ test("resizeEventImage returns ImageResizeFailed when a file exceeds EVENT_IMAGE
 
   expect(failure.reason).toBe("TooLarge");
   expect(failure.operation).toBe("resizeEventImage");
-  expect(uploaderMessage(failure)).toBe("Image must be under 4 MB. Choose a smaller image.");
+  expect(uploaderMessage(failure)).toBe("Image must be under 4 MB. Use a smaller image.");
   expect(failure.message).not.toBe(uploaderMessage(failure));
 });
 

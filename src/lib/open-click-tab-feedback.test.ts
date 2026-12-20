@@ -8,7 +8,7 @@ afterEach(() => {
 });
 
 const copy = {
-  unavailable: "Stripe has not created a receipt for this payment yet.",
+  unavailable: "Stripe has no receipt for this payment. Contact the organisation.",
   fallback: "Could not open the payment receipt",
 };
 

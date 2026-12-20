@@ -19,7 +19,7 @@ export const disputeStatusLabels = {
   under_review: "Under review",
   appeal_needs_response: "Appeal response needed",
   appeal_under_review: "Appeal under review",
-  won: "Organiser won",
+  won: "Organisation won",
   lost: "Buyer won",
 } satisfies Record<z.infer<typeof disputeStatusSchema>, string>;
 

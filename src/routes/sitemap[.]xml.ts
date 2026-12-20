@@ -43,7 +43,7 @@ export const Route = createFileRoute("/sitemap.xml")({
                 return new Response(
                   status === 503
                     ? "Sitemap unavailable. Try again later."
-                    : "Sitemap failed. Contact the organiser.",
+                    : "Sitemap failed. Contact the organisation.",
                   { status },
                 );
               },

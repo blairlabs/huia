@@ -310,7 +310,8 @@ function CurrentImagePreview({ preview }: { preview: CurrentPreview }) {
   );
 }
 
-const UPLOAD_FAILED_MESSAGE = "Upload failed";
+const UPLOAD_FAILED_MESSAGE =
+  "Upload failed. Check whether the file was added, then choose it again.";
 
 const REMOVE_FAILED_MESSAGE = "Remove failed";
 

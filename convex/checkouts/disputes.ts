@@ -284,7 +284,7 @@ export const decideDisputedTicket = memberMutation({
 
     if (!(await canDecideDispute(ctx, dispute)))
       throw new ConvexError(
-        "The dispute must close in the organiser's favour before restoring this ticket. Check the dispute in the Stripe dashboard.",
+        "The dispute must close in the organisation's favour before restoring this ticket. Check the dispute in the Stripe dashboard.",
       );
     await changeTicketValidity(
       ctx,

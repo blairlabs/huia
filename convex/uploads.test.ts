@@ -729,7 +729,7 @@ test("rejected image uploads come back as typed failures and are left for the sw
     maxBytes: 2048,
     operation: "validateImageStorage",
     storageId: outcome.ids.png,
-    refusal: "Image must be under 2 KB",
+    refusal: "Image must be under 2 KB. Use a smaller image.",
     diagnostic: `The uploaded image ${outcome.ids.png} is ${PNG_BYTES.byteLength} bytes, over the 2048 byte limit.`,
   });
   expect(outcome.wrongType).toEqual({

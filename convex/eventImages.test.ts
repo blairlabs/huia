@@ -132,7 +132,7 @@ test("the compatibility upload replaces responsive storage with one original and
 
 test.each([
   { type: "image/png", bytes: 1, error: "must be a WebP" },
-  { type: "image/webp", bytes: 0, error: "must be non-empty" },
+  { type: "image/webp", bytes: 0, error: "The image is empty" },
   { type: "image/webp", bytes: EVENT_IMAGE_MAX_BYTES, error: "under 4 MB" },
 ])(
   "a rejected image bundle can be cleaned up without replacing the banner ($bytes bytes, $type)",

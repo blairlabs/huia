@@ -32,7 +32,7 @@ export const Route = createFileRoute("/events.rss")({
                 return new Response(
                   status === 503
                     ? "Event feed unavailable. Try again later."
-                    : "Event feed failed. Contact the organiser.",
+                    : "Event feed failed. Contact the organisation.",
                   { status },
                 );
               },

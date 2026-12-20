@@ -110,7 +110,7 @@ export const activeGrant = query({
   },
 });
 
-/** Whether a user still holds an OAuth consent for a client, whether or not the client is enabled. */
+/** Reports whether a user still holds an OAuth consent for a client, whether or not the client is enabled. */
 export const consentExists = query({
   args: { userId: v.string(), clientId: v.string() },
   returns: v.boolean(),

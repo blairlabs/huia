@@ -3,7 +3,12 @@ import { z } from "zod";
 import { parseJson } from "@/shared/json";
 
 /** The person and Connected app an OAuth grant record belongs to. */
-export type OAuthGrantOwner = { userId: string; clientId: string };
+export type OAuthGrantOwner = {
+  /** Better Auth user ID, which is the person's identity `subject`, not a Huia `users` ID. */
+  userId: string;
+  /** OAuth client ID of the Connected app. */
+  clientId: string;
+};
 
 const authorizationCodeValue = z.object({
   type: z.literal("authorization_code"),
@@ -11,7 +16,11 @@ const authorizationCodeValue = z.object({
   query: z.object({ client_id: z.string() }),
 });
 
-/** Read the owner of a pending authorization code from a Better Auth `verification` row value, or `null` when the row holds anything else. */
+/**
+ * Reads the owner of a pending authorization code from a Better Auth `verification` row value.
+ *
+ * @returns The code's owner, or `null` when the row holds another kind of verification value, which is not a failure.
+ */
 export function authorizationCodeOwner(value: string): OAuthGrantOwner | null {
   const raw = parseJson(value);
 

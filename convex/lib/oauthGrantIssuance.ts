@@ -6,11 +6,12 @@ import { components } from "@/convex/_generated/api";
 import type { MutationCtx } from "@/convex/_generated/server";
 import type { OAuthGrantOwner } from "@/convex/lib/oauthAuthorizationCodes";
 
-/** `ConvexError` data refusing an OAuth code or refresh token whose consent was revoked while it was being issued. */
-export const GRANT_REVOKED_DURING_ISSUE = "This connected app's access was revoked.";
+/** Error message refusing an OAuth code or refresh token whose consent was revoked while it was being issued, carried as `ConvexError` data. */
+export const GRANT_REVOKED_DURING_ISSUE =
+  "This connected app's access was revoked. Ask the person to connect the app again.";
 
 /**
- * Refuse to store an OAuth code or refresh token unless its owner still holds a consent for the client.
+ * Refuses to store an OAuth code or refresh token unless its owner still holds a consent for the client.
  *
  * Runs as a Better Auth create trigger, inside the insert's transaction, so it can't interleave with a revocation.
  *
@@ -25,7 +26,7 @@ export async function requireConsentForGrantRecord(
   throw new ConvexError(GRANT_REVOKED_DURING_ISSUE);
 }
 
-/** Wrap a Better Auth adapter so a write refused by `requireConsentForGrantRecord` answers the OAuth request with `invalid_grant` rather than a server error. */
+/** Wraps a Better Auth adapter so a write refused by `requireConsentForGrantRecord` answers the OAuth request with `invalid_grant` rather than a server error. */
 export function refuseGrantsRevokedDuringIssue<Options extends BetterAuthOptions>(
   factory: AdapterFactory<Options>,
 ): AdapterFactory<Options> {

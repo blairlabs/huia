@@ -113,11 +113,15 @@ export const notificationTables = {
   notificationTestSends: defineTable({
     notificationId: v.id("notifications"),
     testId: v.string(),
-    /** Connection the test was sent to; a retry after the connection changed is a new test. */
-    fingerprint: v.string(),
+    /** SHA-256 hex digest of the connection fingerprint the test was sent to, so the row holds no webhook URL or credentials; a retry after the connection changed is a new test. */
+    connectionDigest: v.string(),
     outcome: notificationTestSendOutcomeValidator,
     createdAt: v.number(),
   })
-    .index("by_notification_test_id_and_fingerprint", ["notificationId", "testId", "fingerprint"])
+    .index("by_notification_test_id_and_connection", [
+      "notificationId",
+      "testId",
+      "connectionDigest",
+    ])
     .index("by_created_at", ["createdAt"]),
 };

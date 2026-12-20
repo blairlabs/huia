@@ -21,6 +21,7 @@ import {
 import type { NotificationConnectionInput } from "@/shared/notification-settings";
 import { parseOrThrow, validationError } from "@/convex/lib/zodMutations";
 import { testSendIdSchema } from "@/shared/test-send";
+import { sha256Hex } from "@/convex/lib/sha256";
 import { MAX_NOTIFICATIONS_PER_ORG } from "@/convex/notifications/notificationLimits";
 import { notificationsForOrg } from "@/convex/notifications/notificationDelivery";
 import {
@@ -331,12 +332,16 @@ const TEST_SEND_TTL_MS = 60 * 60 * 1000;
 const TEST_SEND_PRUNE_BATCH = 10;
 
 /**
- * Claim a clicked test send by `testId` and connection fingerprint, pruning test sends older than an hour.
+ * Claim a clicked test send by `testId` and connection digest, pruning test sends older than an hour.
  *
  * @returns `claimed` with the new row when this `testId` is new for the Notification's connection, otherwise its recorded outcome: `sending`, `delivered` or `failed`.
  */
 export const claimTestSend = internalMutation({
-  args: { notificationId: v.id("notifications"), testId: v.string(), fingerprint: v.string() },
+  args: {
+    notificationId: v.id("notifications"),
+    testId: v.string(),
+    connectionDigest: v.string(),
+  },
   returns: v.union(
     v.object({ kind: v.literal("claimed"), testSendId: v.id("notificationTestSends") }),
     ...notificationTestSendOutcomeValidator.members,
@@ -353,11 +358,11 @@ export const claimTestSend = internalMutation({
 
     const existing = await ctx.db
       .query("notificationTestSends")
-      .withIndex("by_notification_test_id_and_fingerprint", (q) =>
+      .withIndex("by_notification_test_id_and_connection", (q) =>
         q
           .eq("notificationId", args.notificationId)
           .eq("testId", args.testId)
-          .eq("fingerprint", args.fingerprint),
+          .eq("connectionDigest", args.connectionDigest),
       )
       .first();
 
@@ -366,7 +371,7 @@ export const claimTestSend = internalMutation({
     const testSendId = await ctx.db.insert("notificationTestSends", {
       notificationId: args.notificationId,
       testId: args.testId,
-      fingerprint: args.fingerprint,
+      connectionDigest: args.connectionDigest,
       outcome: { kind: "sending" },
       createdAt: now,
     });
@@ -409,7 +414,7 @@ export const sendTest = memberAction({
     const claim = await ctx.runMutation(internal.notifications.manage.claimTestSend, {
       notificationId: target.notificationId,
       testId,
-      fingerprint: target.fingerprint,
+      connectionDigest: await sha256Hex(target.fingerprint),
     });
 
     switch (claim.kind) {

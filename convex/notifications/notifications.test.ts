@@ -49,6 +49,7 @@ import type { PushoverMessage } from "@/shared/notification-pushover";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
 import schema from "@/convex/schema";
+import { sha256Hex } from "@/convex/lib/sha256";
 import {
   insertAdmin,
   insertDiscountCode,
@@ -2765,6 +2766,11 @@ test("sendTest retried with the same testId after the connection changed posts t
   await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
 
   expect(requests.map((request) => request.url)).toEqual([DISCORD_URL, REPLACEMENT_DISCORD_URL]);
+
+  const rows = await t.run(async (ctx) => await ctx.db.query("notificationTestSends").collect());
+
+  expect(rows).toHaveLength(2);
+  expect(JSON.stringify(rows)).not.toContain("discord.com");
 });
 
 test("a failed test send is recorded for replay without the provider's text", async () => {
@@ -2807,7 +2813,9 @@ test("sendTest retried while the same test is still sending does not post again"
   await t.mutation(internal.notifications.manage.claimTestSend, {
     notificationId,
     testId,
-    fingerprint: notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
+    connectionDigest: await sha256Hex(
+      notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
+    ),
   });
 
   await expect(
@@ -2834,7 +2842,9 @@ test("sendTest refuses a malformed testId and prunes test sends older than an ho
     await ctx.db.insert("notificationTestSends", {
       notificationId,
       testId: crypto.randomUUID(),
-      fingerprint: notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
+      connectionDigest: await sha256Hex(
+        notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
+      ),
       outcome: { kind: "delivered" },
       createdAt: Date.now() - 61 * 60 * 1000,
     });

@@ -48,7 +48,7 @@ export function ActiveSessionSelect({
       await setActive({ eventId, sessionId: next.id });
       toast.success(successMessage(next.name));
     } catch (cause) {
-      toastError(cause, "Could not switch active session");
+      toastError(cause, "Could not switch active session. Try again.");
     } finally {
       setSwitching(false);
     }

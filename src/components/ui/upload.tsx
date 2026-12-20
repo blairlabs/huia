@@ -163,11 +163,13 @@ function validateFiles(files: File[], { accept, maxBytes, multiple }: UploadVali
 
   for (const file of selected) {
     if (!acceptsFile(file, accept)) {
-      errors.push(`${file.name} must be ${acceptedLabel}.`);
+      errors.push(`${file.name} must be ${acceptedLabel}. Choose another file.`);
     }
 
     if (file.size > maxBytes) {
-      errors.push(`${file.name} must be ${formatBytes(maxBytes)} or smaller.`);
+      errors.push(
+        `${file.name} must be ${formatBytes(maxBytes)} or smaller. Choose a smaller file.`,
+      );
     }
   }
 
@@ -308,9 +310,9 @@ function CurrentImagePreview({ preview }: { preview: CurrentPreview }) {
   );
 }
 
-const UPLOAD_FAILED_MESSAGE = "Upload failed";
+const UPLOAD_FAILED_MESSAGE = "Upload failed. Try again.";
 
-const REMOVE_FAILED_MESSAGE = "Remove failed";
+const REMOVE_FAILED_MESSAGE = "Remove failed. Try again.";
 
 /** Runs `onUpload` and returns the widget event for its outcome, reporting unexpected rejections and showing only user-facing messages. */
 export async function settleUpload(

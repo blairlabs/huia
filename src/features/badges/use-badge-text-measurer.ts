@@ -33,10 +33,11 @@ export function useMeasuredBadgeConfig(
 
         if (!active) return;
 
-        if (Result.isFailure(result)) return toast.error("Could not load badge fonts");
+        if (Result.isFailure(result))
+          return toast.error("Could not load badge fonts. Reload the page to try again.");
         setMeasured({ config: source, participant: sourceParticipant, measure: result.success });
       } catch (cause) {
-        if (active) toastError(cause, "Could not load badge fonts");
+        if (active) toastError(cause, "Could not load badge fonts. Reload the page to try again.");
       }
     }
 

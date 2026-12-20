@@ -115,7 +115,7 @@ export function ComposeForm({
           params: { event: eventId },
         });
       } catch (cause) {
-        toastError(cause, "Could not send email");
+        toastError(cause, "Could not send email. Try again.");
       }
     },
   });
@@ -167,7 +167,7 @@ export function ComposeForm({
 
       toast.success(`Test email sent to ${result.to}`);
     } catch (cause) {
-      toastError(cause, "Could not send test email");
+      toastError(cause, "Could not send test email. Try again.");
     } finally {
       setSendingTest(false);
     }

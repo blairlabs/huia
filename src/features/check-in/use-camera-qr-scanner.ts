@@ -123,7 +123,8 @@ function createScanCanvas() {
             operation: "captureFrame",
             decoder,
             reason: "FrameCaptureFailed",
-            message: "The camera frame could not be read. Scanning continues with the next frame.",
+            message:
+              "The camera frame could not be read. Scanning continues with the next frame; inspect the cause for the browser's error.",
             cause,
           }),
         );
@@ -137,7 +138,7 @@ function decodeFailure(decoder: QrDecoderName, cause: unknown) {
     operation: "decodeFrame",
     decoder,
     reason: "DecodeFailed",
-    message: "A camera frame could not be decoded. Scanning continues with the next frame.",
+    message: "A camera frame could not be decoded. Inspect the cause for the decoder's error.",
     cause,
   });
 }
@@ -155,7 +156,8 @@ function constructBarcodeDetector(
         operation: "createDetector",
         decoder: "native",
         reason: "DetectorUnsupported",
-        message: "This browser's barcode detector does not support QR codes.",
+        message:
+          "This browser's barcode detector does not support QR codes. Check the browser named in this report.",
         cause,
       }),
     );
@@ -228,7 +230,7 @@ function createMainThreadQrDetector(
         operation: "initializeDecoder",
         decoder: "main-thread",
         reason: "InitializationFailed",
-        message: "The QR decoder could not be loaded. Reopen the scanner to try again.",
+        message: "The QR decoder could not be loaded. Inspect the cause for the module load error.",
         cause,
       });
 
@@ -291,7 +293,8 @@ function startQrWorker(): Result.Result<Worker, QrDecoderError> {
         operation: "createDetector",
         decoder: "worker",
         reason: "WorkerStartFailed",
-        message: "The QR decoder worker could not start. Scanning falls back to the main thread.",
+        message:
+          "The QR decoder worker could not start, so scanning fell back to the main thread. Inspect the cause for the browser's error.",
         cause,
       }),
     );
@@ -356,7 +359,8 @@ function createWorkerQrDetector(
         operation: "decodeFrame",
         decoder: "worker",
         reason: "WorkerCrashed",
-        message: "The QR decoder worker crashed. Scanning falls back to the main thread.",
+        message:
+          "The QR decoder worker crashed, so scanning fell back to the main thread. Inspect the cause for the worker error.",
         cause: event,
       }),
     );

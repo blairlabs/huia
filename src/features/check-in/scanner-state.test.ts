@@ -10,46 +10,46 @@ describe("cameraFailureForName", () => {
   it("maps a denied permission", () => {
     expect(cameraFailureForName("NotAllowedError")).toEqual({
       kind: "denied",
-      message: "Camera access was denied.",
+      message: "Camera access was denied. Allow camera access for this site, then reload the page.",
     });
   });
 
   it("maps a blocked camera", () => {
     expect(cameraFailureForName("SecurityError")).toEqual({
       kind: "denied",
-      message: "Camera access was denied.",
+      message: "Camera access was denied. Allow camera access for this site, then reload the page.",
     });
   });
 
   it("maps a missing camera", () => {
     expect(cameraFailureForName("NotFoundError")).toEqual({
       kind: "no-camera",
-      message: "No usable camera was found.",
+      message: "No usable camera was found. Use the manual lookup below.",
     });
   });
 
   it("maps an unsatisfiable camera request", () => {
     expect(cameraFailureForName("OverconstrainedError")).toEqual({
       kind: "no-camera",
-      message: "No usable camera was found.",
+      message: "No usable camera was found. Use the manual lookup below.",
     });
   });
 
   it("maps a camera held by another app", () => {
     expect(cameraFailureForName("NotReadableError")).toEqual({
       kind: "in-use",
-      message: "The camera is already in use.",
+      message: "The camera is already in use. Close the other app using it, then reload the page.",
     });
   });
 
   it("falls back for other failures", () => {
     expect(cameraFailureForName("AbortError")).toEqual({
       kind: "failed",
-      message: "The camera could not be started.",
+      message: "The camera could not be started. Reload the page to try again.",
     });
     expect(cameraFailureForName("")).toEqual({
       kind: "failed",
-      message: "The camera could not be started.",
+      message: "The camera could not be started. Reload the page to try again.",
     });
   });
 });
@@ -72,7 +72,7 @@ describe("scannerReducer", () => {
 
     const failure: ScannerFailure = {
       kind: "in-use",
-      message: "The camera is already in use.",
+      message: "The camera is already in use. Close the other app using it, then reload the page.",
     };
 
     const failed = scannerReducer(scanning, { type: "camera-failed", failure });
@@ -86,7 +86,7 @@ describe("scannerReducer", () => {
 
     expect(scannerReducer(scanning, { type: "decoder-failed" })).toEqual({
       kind: "decoder",
-      message: "QR code decoding couldn't start.",
+      message: "QR code decoding couldn't start. Use the manual lookup below.",
     });
   });
 
@@ -96,7 +96,11 @@ describe("scannerReducer", () => {
     expect(
       scannerReducer(state, {
         type: "camera-failed",
-        failure: { kind: "denied", message: "Camera access was denied." },
+        failure: {
+          kind: "denied",
+          message:
+            "Camera access was denied. Allow camera access for this site, then reload the page.",
+        },
       }),
     ).toEqual({ kind: "unsupported" });
   });

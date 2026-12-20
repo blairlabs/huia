@@ -48,7 +48,7 @@ function sessionFormSchema(sessions: readonly CheckInSession[], excludeSessionId
         ctx.addIssue({
           code: "custom",
           path: ["name"],
-          message: "A check-in session with this name already exists",
+          message: "A check-in session with this name already exists. Choose another name.",
         });
       }
     });
@@ -165,7 +165,7 @@ function AddCheckInSessionDialog({
       }
       submitLabel="Add session"
       pendingLabel="Adding…"
-      errorLabel="Could not add check-in session"
+      errorLabel="Could not add check-in session. Try again."
       sessions={event.checkInSessions}
       defaultName={() => nextDefaultCheckInSessionName(event.checkInSessions)}
       placeholder="Day 2"
@@ -195,7 +195,7 @@ function RenameCheckInSessionDialog({
       title="Rename check-in session"
       submitLabel="Save changes"
       pendingLabel="Saving…"
-      errorLabel="Could not rename check-in session"
+      errorLabel="Could not rename check-in session. Try again."
       requireDirty
       sessions={event.checkInSessions}
       excludeSessionId={session.id}
@@ -240,7 +240,7 @@ function DeleteCheckInSessionButton({
       });
       toast.success(`Deleted ${session.name}`);
     } catch (cause) {
-      toastError(cause, "Could not delete check-in session");
+      toastError(cause, "Could not delete check-in session. Try again.");
     } finally {
       setDeleting(false);
     }
@@ -276,7 +276,7 @@ function DeleteCheckInSessionButton({
         confirmLabel="Delete session"
         pendingLabel="Deleting…"
         confirmVariant="destructive"
-        errorLabel="Could not delete check-in session"
+        errorLabel="Could not delete check-in session. Try again."
         onConfirm={async () => {
           const expectedCheckedInCount = confirmCount ?? session.checkedInCount;
 
@@ -375,7 +375,7 @@ export function EventCheckInSettings({ event }: { event: EventDoc }) {
               if (anyDeleting) return;
               await reorder({ eventId: event._id, sessionIds });
             }}
-            errorLabel="Could not reorder check-in sessions"
+            errorLabel="Could not reorder check-in sessions. Try again."
             renderItem={(session, handle) => (
               <SessionRow
                 session={session}

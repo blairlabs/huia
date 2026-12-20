@@ -86,7 +86,7 @@ import {
 import { schemaValidator } from "@/lib/schema-validator";
 import { shouldNeverHappen } from "@/shared/defects";
 
-const PUBLIC_CONTENT_SAVE_FAILED = "Could not save the public content";
+const PUBLIC_CONTENT_SAVE_FAILED = "Could not save the public content. Try again.";
 
 const MIN_TICKET_PRICE = centsToPrice(MIN_CHARGE_CENTS);
 
@@ -204,7 +204,7 @@ function EventImageUpload({
         onUpload={uploadEventImage}
         onRemove={() => removeImage({ eventId })}
         uploadErrorLabel={EVENT_IMAGE_UPLOAD_FAILED}
-        removeErrorLabel="Could not remove event image"
+        removeErrorLabel="Could not remove event image. Try again."
         uploadAriaLabel="Upload event image"
       />
     </SettingsRow>
@@ -239,7 +239,7 @@ export function EventGeneralSettings({
               id="event-name"
               value={event.name}
               validate={validateEventName}
-              errorLabel="Could not save the name"
+              errorLabel="Could not save the name. Try again."
               onSave={(name) => update({ eventId, name })}
             />
           </SettingsRow>
@@ -249,7 +249,7 @@ export function EventGeneralSettings({
               prefix="/events/"
               value={event.slug}
               validate={validateEventSlug}
-              errorLabel="Could not save the URL slug"
+              errorLabel="Could not save the URL slug. Try again."
               onSave={(slug) => update({ eventId, slug })}
             />
           </SettingsRow>
@@ -260,7 +260,7 @@ export function EventGeneralSettings({
               placeholder="hello@example.com"
               value={event.contactEmail ?? ""}
               validate={validateContactEmail}
-              errorLabel="Could not save the contact email"
+              errorLabel="Could not save the contact email. Try again."
               onSave={(contactEmail) => update({ eventId, contactEmail: contactEmail || null })}
             />
           </SettingsRow>
@@ -273,7 +273,7 @@ export function EventGeneralSettings({
             <AutoSaveDate
               id="event-start"
               value={startDate}
-              errorLabel="Could not save the start date"
+              errorLabel="Could not save the start date. Try again."
               validate={(value) => scheduleError("startDate", eventDateFromInput(value))}
               onSave={(value) => update({ eventId, startDate: eventDateFromInput(value) ?? null })}
             />
@@ -283,7 +283,7 @@ export function EventGeneralSettings({
               aria-label="Start time"
               value={eventTimeToInput(event.startTime)}
               disabled={event.startDate === undefined}
-              errorLabel="Could not save the start time"
+              errorLabel="Could not save the start time. Try again."
               validate={(value) => scheduleError("startTime", eventTimeFromInput(value))}
               onSave={(value) => update({ eventId, startTime: eventTimeFromInput(value) ?? null })}
             />
@@ -293,7 +293,7 @@ export function EventGeneralSettings({
               id="event-end"
               value={endDate}
               min={startDate || undefined}
-              errorLabel="Could not save the end date"
+              errorLabel="Could not save the end date. Try again."
               validate={(value) => scheduleError("endDate", eventDateFromInput(value))}
               onSave={(value) => update({ eventId, endDate: eventDateFromInput(value) ?? null })}
             />
@@ -303,7 +303,7 @@ export function EventGeneralSettings({
               aria-label="End time"
               value={eventTimeToInput(event.endTime)}
               disabled={event.startTime === undefined}
-              errorLabel="Could not save the end time"
+              errorLabel="Could not save the end time. Try again."
               validate={(value) => scheduleError("endTime", eventTimeFromInput(value))}
               onSave={(value) => update({ eventId, endTime: eventTimeFromInput(value) ?? null })}
             />
@@ -341,7 +341,11 @@ export function EventGeneralSettings({
                 const parsed = parseRichTextField(content);
 
                 if (Result.isFailure(parsed)) {
-                  return { ok: false, message: PUBLIC_CONTENT_SAVE_FAILED };
+                  return {
+                    ok: false,
+                    message:
+                      "Could not save the public content because its formatting is nested too deeply. Reduce the nesting and try again.",
+                  };
                 }
 
                 return await update({ eventId, description: parsed.success });
@@ -405,7 +409,7 @@ function EventStatusControl({
       await setStatus({ eventId: event._id, from: event.status, status: state.selectedStatus });
       toast.success("Event status updated");
     } catch (cause) {
-      toastError(cause, "Could not update event status");
+      toastError(cause, "Could not update event status. Try again.");
     } finally {
       dispatch({ type: "save-finished" });
     }
@@ -492,7 +496,7 @@ function TicketPricingSection({ event }: { event: EventDoc }) {
 
     if (!next && isPaid) {
       await save(() => update({ eventId: event._id, ticketPriceCents: 0 }), {
-        errorLabel: "Could not make tickets free",
+        errorLabel: "Could not make tickets free. Try again.",
       });
     }
   }
@@ -525,7 +529,7 @@ function TicketPricingSection({ event }: { event: EventDoc }) {
               step={0.01}
               format={NZD_INPUT_FORMAT}
               placeholder="$25.00"
-              errorLabel="Could not save the ticket price"
+              errorLabel="Could not save the ticket price. Try again."
               validate={(value) =>
                 value === null
                   ? "Enter a ticket price, or turn paid tickets off."
@@ -568,7 +572,7 @@ export function EventWaitlistSettings({ event }: { event: EventDoc }) {
               rows={4}
               value={event.waitlistConfirmationText ?? ""}
               placeholder={DEFAULT_WAITLIST_CONFIRMATION_TEXT}
-              errorLabel="Could not save the confirmation text"
+              errorLabel="Could not save the confirmation text. Try again."
               validate={validateWaitlistConfirmationText}
               onSave={(value) =>
                 update({ eventId: event._id, waitlistConfirmationText: value || null })
@@ -593,7 +597,7 @@ function RegistrationLimitsSection({ event }: { event: EventDoc }) {
 
     if (!next && hasLimit) {
       await save(() => update({ eventId: event._id, capacity: 0 }), {
-        errorLabel: "Could not remove the capacity limit",
+        errorLabel: "Could not remove the capacity limit. Try again.",
       });
     }
   }
@@ -610,7 +614,7 @@ function RegistrationLimitsSection({ event }: { event: EventDoc }) {
           <AutoSaveSwitch
             id="allow-multiple-registrations-per-email"
             checked={event.allowMultipleRegistrationsPerEmail}
-            errorLabel="Could not save the setting"
+            errorLabel="Could not save the setting. Try again."
             onSave={(allowMultipleRegistrationsPerEmail) =>
               update({ eventId: event._id, allowMultipleRegistrationsPerEmail })
             }
@@ -650,7 +654,7 @@ function RegistrationLimitsSection({ event }: { event: EventDoc }) {
               min={1}
               max={MAX_EVENT_CAPACITY}
               step={1}
-              errorLabel="Could not save the capacity"
+              errorLabel="Could not save the capacity. Try again."
               validate={(value) => validateCapacityLimit(value ?? Number.NaN)}
               onSave={(capacity) => update({ eventId: event._id, capacity: capacity ?? 0 })}
             />
@@ -704,7 +708,7 @@ function AllowlistSection({ event }: { event: EventDoc }) {
             id="allowlist-only"
             checked={event.allowlistOnly}
             disabled={!ready && !event.allowlistOnly}
-            errorLabel="Could not save the setting"
+            errorLabel="Could not save the setting. Try again."
             onSave={(allowlistOnly) => update({ eventId: event._id, allowlistOnly })}
           />
         </SettingsRow>

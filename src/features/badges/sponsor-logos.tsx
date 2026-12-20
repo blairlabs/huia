@@ -115,7 +115,9 @@ export function SponsorLogos({
 
   async function handleFiles(files: File[]) {
     const fallback =
-      files.length === 1 ? "Could not add sponsor logo" : "Could not add sponsor logos";
+      files.length === 1
+        ? "Could not add sponsor logo. Try again."
+        : "Could not add sponsor logos. Check which were added, then add the rest again.";
 
     try {
       const result = await uploadFilesSequentially(files, {
@@ -147,7 +149,9 @@ export function SponsorLogos({
           const failedCount = files.length - failure.partialResults.length;
           toast.error(
             `${sponsorLogoCount(failure.partialResults.length)} added; ${sponsorLogoCount(failedCount)} failed`,
-            isUploadUnreachable(failure.cause) ? CONNECTION_FAILED_MESSAGE : undefined,
+            isUploadUnreachable(failure.cause)
+              ? CONNECTION_FAILED_MESSAGE
+              : "Add the sponsor logos that failed again.",
           );
 
           return;
@@ -172,7 +176,7 @@ export function SponsorLogos({
     try {
       await removeSponsorLogo({ eventId, storageId });
     } catch (cause) {
-      toastError(cause, "Could not remove sponsor logo");
+      toastError(cause, "Could not remove sponsor logo. Try again.");
     }
   }
 
@@ -187,7 +191,7 @@ export function SponsorLogos({
         storageIds: reordered.map((item) => item.storageId),
       });
     } catch (cause) {
-      toastError(cause, "Could not reorder sponsor logos");
+      toastError(cause, "Could not reorder sponsor logos. Try again.");
     }
   }
 

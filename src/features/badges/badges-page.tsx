@@ -114,7 +114,7 @@ function BadgesEditor({
       try {
         if (await saveAndGetConfig()) toast.success("Template saved");
       } catch (cause) {
-        toastError(cause, "Could not save template");
+        toastError(cause, "Could not save template. Try again.");
       }
     },
   });
@@ -198,11 +198,12 @@ function BadgesEditor({
           config,
         });
 
-        if (Result.isFailure(blobResult)) return toast.error("Could not print test sheet");
+        if (Result.isFailure(blobResult))
+          return toast.error("Could not print test sheet. Try again.");
 
         printPdfBlob(blobResult.success);
       } catch (cause) {
-        toastError(cause, "Could not print test sheet");
+        toastError(cause, "Could not print test sheet. Try again.");
       }
     });
   }

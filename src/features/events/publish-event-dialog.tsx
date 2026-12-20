@@ -110,7 +110,7 @@ export function PublishEventDialog({
       setOpen(false);
       toast.success(PUBLISH_TOASTS[target]);
     } catch (cause) {
-      toastError(cause, "Could not publish the event");
+      toastError(cause, "Could not publish the event. Try again.");
     } finally {
       setPending(false);
     }

@@ -23,7 +23,7 @@ export function DeleteDiscountCodeDialog({
       confirmLabel="Delete code"
       pendingLabel="Deleting…"
       confirmVariant="destructive"
-      errorLabel="Could not delete discount"
+      errorLabel="Could not delete discount. Try again."
       open={open}
       onOpenChange={onOpenChange}
       onConfirm={async () => {

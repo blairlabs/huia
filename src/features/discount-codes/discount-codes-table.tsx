@@ -200,7 +200,7 @@ function DiscountCodeDialog({
       title={code ? "Edit discount code" : "New discount code"}
       size="sm"
       submitLabel={code ? "Save changes" : "Create code"}
-      errorLabel="Could not save discount"
+      errorLabel="Could not save discount. Try again."
       requireDirty={Boolean(code)}
       defaultValues={formStateForCode(code)}
       getDefaultValues={() => formStateForCode(code)}
@@ -341,7 +341,7 @@ export function DiscountCodesDataTable({
   const onToggleActive = useCallback(
     (discountCodeId: Id<"discountCodes">, active: boolean) => {
       void toggleActive({ discountCodeId, active }).catch((cause: unknown) => {
-        toastError(cause, "Could not update discount");
+        toastError(cause, "Could not update discount. Try again.");
       });
     },
     [toggleActive],
@@ -389,7 +389,12 @@ export function DiscountCodesDataTable({
       clearSelection();
       toast.success(`${selectedIds.length} discount code(s) ${action}`);
     } catch (cause) {
-      toastError(cause, active ? "Could not activate discounts" : "Could not deactivate discounts");
+      toastError(
+        cause,
+        active
+          ? "Could not activate discounts. Try again."
+          : "Could not deactivate discounts. Try again.",
+      );
     } finally {
       setBulkPending(false);
     }

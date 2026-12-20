@@ -34,9 +34,10 @@ function partialImportMessage(
   failed: number,
   describeImported: (count: number) => string,
 ) {
-  if (imported === 0 && failed === 0) return "No rows were imported before the error.";
+  if (imported === 0 && failed === 0)
+    return "No rows were imported before the error. Import the file again.";
 
-  return `Before the error, imported ${describeImported(imported)} and failed ${failed} row(s).`;
+  return `Before the error, imported ${describeImported(imported)} and failed ${failed} row(s). Check which rows were imported before you import the file again.`;
 }
 
 /**
@@ -110,7 +111,7 @@ export function useCsvImport<TCsv, TRow>({
       if (requestRef.current !== request) return;
 
       reportUnexpectedError(cause);
-      toast.error("Could not read CSV");
+      toast.error("Could not read CSV. Choose the file again.");
       dispatch({ type: "parse-failed", request });
       onClear?.();
     }
@@ -142,10 +143,12 @@ export function useCsvImport<TCsv, TRow>({
         );
 
       if (importedCount === 0) {
-        toast.warning("No rows were imported");
+        toast.warning("No rows were imported. Review the failed rows in the dialog.");
         dispatch({ type: "import-partial" });
       } else if (failedCount > 0) {
-        toast.warning(`Imported ${describeImported(importedCount)}; ${failedCount} row(s) failed`);
+        toast.warning(
+          `Imported ${describeImported(importedCount)}; ${failedCount} row(s) failed. Review the failed rows in the dialog.`,
+        );
         dispatch({ type: "import-partial" });
       } else {
         toast.success(`Imported ${describeImported(importedCount)}`);

@@ -26,7 +26,8 @@ export function initializeMap<TMap>(create: () => TMap): Result.Result<TMap, Map
       new MapBoundaryError({
         operation: "initializeMap",
         reason: "WebGlUnavailable",
-        message: "The browser could not start WebGL, so the map is not shown.",
+        message:
+          "The browser could not start WebGL, so the map is not shown. Check the browser and device in this report to see whether WebGL is turned off.",
         cause,
       }),
     );

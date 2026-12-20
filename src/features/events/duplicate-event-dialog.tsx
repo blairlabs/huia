@@ -33,7 +33,7 @@ export function DuplicateEventDialog({
       initialValue={`Copy of ${eventName}`}
       submitLabel="Duplicate"
       pendingLabel="Duplicating…"
-      errorMessage="Could not duplicate event"
+      errorMessage="Could not duplicate event. Try again."
       schema={eventNameSchema}
       onSubmit={async (name) => {
         const duplicatedEventId = await duplicate({ eventId, name });

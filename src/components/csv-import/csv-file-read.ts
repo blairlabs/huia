@@ -19,7 +19,7 @@ function malformedCsvMessage(error: CsvMalformed): string {
     case "MissingQuotes":
       return `CSV has an unclosed quote on ${row}. ${FIX_THE_FILE}`;
     case "InvalidQuotes":
-      return `CSV has a stray quote inside a field on ${row}. Remove it or double it (""), then choose the file again.`;
+      return `CSV has a misplaced quote on ${row}. Check that the field has a closing quote and double any quotes that are part of its value, then choose the file again.`;
     case "Delimiter":
       return `The CSV column separator could not be detected. ${FIX_THE_FILE}`;
     case "FieldMismatch":

@@ -71,7 +71,7 @@ describe("readCsvFile", () => {
     {
       reason: "InvalidQuotes",
       message:
-        'CSV has a stray quote inside a field on row 2. Remove it or double it (""), then choose the file again.',
+        "CSV has a misplaced quote on row 2. Check that the field has a closing quote and double any quotes that are part of its value, then choose the file again.",
     },
     {
       reason: "Delimiter",
@@ -111,7 +111,7 @@ describe("readCsvFile", () => {
       case: "followed by a MissingQuotes error on the same row",
       text: 'Name,Email\n"Ada" Lovelace,ada@example.com\nBob,bob@example.com',
     },
-  ])("tells the person to remove or double a stray quote ($case)", async ({ text }) => {
+  ])("tells the person to close the field and double its quotes ($case)", async ({ text }) => {
     vi.stubGlobal("FileReader", TestFileReader);
     onTestFinished(() => {
       vi.unstubAllGlobals();
@@ -126,7 +126,7 @@ describe("readCsvFile", () => {
     expect(outcome).toEqual({
       kind: "failed",
       message:
-        'CSV has a stray quote inside a field on row 2. Remove it or double it (""), then choose the file again.',
+        "CSV has a misplaced quote on row 2. Check that the field has a closing quote and double any quotes that are part of its value, then choose the file again.",
     });
   });
 

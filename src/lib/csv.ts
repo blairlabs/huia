@@ -149,7 +149,7 @@ function malformedReason(code: Papa.ParseError["code"]): CsvMalformedReason {
 /**
  * Builds the parse result from PapaParse's output, failing with its first reported error. PapaParse
  * lists errors in the order it finds them, so a stray quote that leaves its field open reports
- * `InvalidQuotes` before `MissingQuotes` on the same row, and the stray quote is the one reported.
+ * `InvalidQuotes` before `MissingQuotes` on the same row, and the copy for `InvalidQuotes` covers both fixes.
  */
 function parsedCsvResult(
   file: File,

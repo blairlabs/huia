@@ -1,7 +1,7 @@
 import { cimd } from "@better-auth/cimd";
 import { mcp } from "@better-auth/mcp";
 import { createClient } from "@convex-dev/better-auth";
-import type { GenericCtx } from "@convex-dev/better-auth";
+import type { AuthFunctions, GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
 import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -19,6 +19,11 @@ import authSchema from "@/convex/betterAuth/schema";
 import { findAppUrl } from "@/convex/lib/appUrl";
 import { publicQuery } from "@/convex/lib/functions";
 import { mcpSigningKeys } from "@/convex/lib/mcpSigningKeys";
+import { authorizationCodeOwner } from "@/convex/lib/oauthAuthorizationCodes";
+import {
+  refuseGrantsRevokedDuringIssue,
+  requireConsentForGrantRecord,
+} from "@/convex/lib/oauthGrantIssuance";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import {
   actionClientMetadataTransport,
@@ -43,10 +48,37 @@ import {
 } from "@/shared/mcp";
 import { shouldNeverHappen } from "@/shared/defects";
 
-/** Better Auth Convex component client configured with Huia's local auth schema. */
+const authFunctions: AuthFunctions = { onCreate: internal.auth.onCreate };
+
+/**
+ * Better Auth Convex component client configured with Huia's local auth schema.
+ *
+ * Its create triggers refuse a pending authorization code or refresh token once the person's consent for that
+ * Connected app is gone, so a revocation committing mid-request can't leave a credential behind.
+ */
 export const authComponent = createClient<DataModel, typeof authSchema>(components.betterAuth, {
   local: { schema: authSchema },
+  authFunctions,
+  triggers: {
+    oauthRefreshToken: {
+      onCreate: async (ctx, doc) => {
+        await requireConsentForGrantRecord(ctx, { userId: doc.userId, clientId: doc.clientId });
+      },
+    },
+    verification: {
+      onCreate: async (ctx, doc) => {
+        const owner = authorizationCodeOwner(doc.value);
+
+        if (owner) await requireConsentForGrantRecord(ctx, owner);
+      },
+    },
+  },
 });
+
+export const {
+  /** Internal mutation the Better Auth component calls after an insert to run `authComponent`'s create triggers. */
+  onCreate,
+} = authComponent.triggersApi();
 
 const MCP_ACCESS_TOKEN_SECONDS = 15 * 60;
 
@@ -247,7 +279,7 @@ function createAuthOptions(ctx: GenericCtx<DataModel>, mcpServer: McpServerOptio
     baseURL: appUrl,
     secret: requireAuthSecret("BETTER_AUTH_SECRET", handlesRequests),
     trustedOrigins: appUrl ? [appUrl] : [],
-    database: authComponent.adapter(ctx),
+    database: refuseGrantsRevokedDuringIssue(authComponent.adapter(ctx)),
     disabledPaths: [
       "/token",
       "/oauth2/create-client",

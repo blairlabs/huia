@@ -1,12 +1,11 @@
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
-import { Result } from "effect";
-import { z } from "zod";
 import { internal } from "@/convex/betterAuth/_generated/api";
 import type { Doc } from "@/convex/betterAuth/_generated/dataModel";
 import { internalMutation, mutation, query } from "@/convex/betterAuth/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/betterAuth/_generated/server";
-import { parseJson } from "@/shared/json";
+import { authorizationCodeOwner } from "@/convex/lib/oauthAuthorizationCodes";
+import type { OAuthGrantOwner } from "@/convex/lib/oauthAuthorizationCodes";
 
 const GRANT_LIST_LIMIT = 50;
 
@@ -111,6 +110,20 @@ export const activeGrant = query({
   },
 });
 
+/** Whether a user still holds an OAuth consent for a client, whether or not the client is enabled. */
+export const consentExists = query({
+  args: { userId: v.string(), clientId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { userId, clientId }) => {
+    const consent = await ctx.db
+      .query("oauthConsent")
+      .withIndex("clientId_userId", (q) => q.eq("clientId", clientId).eq("userId", userId))
+      .first();
+
+    return consent !== null;
+  },
+});
+
 /** List up to 50 active Connected app OAuth grants for a user, newest first, omitting disabled or missing clients. */
 export const listForUser = query({
   args: { userId: v.string() },
@@ -168,26 +181,6 @@ type GrantSweepScope = Infer<typeof grantSweepScope>;
 
 type SweepStepResult = { isDone: boolean; continueCursor: string | null };
 
-type CodeOwner = { userId: string; clientId: string };
-
-const authorizationCodeValue = z.object({
-  type: z.literal("authorization_code"),
-  userId: z.string(),
-  query: z.object({ client_id: z.string() }),
-});
-
-function authorizationCodeOwner(value: string): CodeOwner | null {
-  const raw = parseJson(value);
-
-  if (Result.isFailure(raw)) return null;
-
-  const parsed = authorizationCodeValue.safeParse(raw.success);
-
-  return parsed.success
-    ? { userId: parsed.data.userId, clientId: parsed.data.query.client_id }
-    : null;
-}
-
 const SWEPT_TABLES = [
   "oauthConsent",
   "oauthRefreshToken",
@@ -205,7 +198,7 @@ async function revocationCutoff(ctx: MutationCtx): Promise<number> {
   return Math.max(Date.now(), ...newest);
 }
 
-function matchesScope(scope: GrantSweepScope, owner: CodeOwner): boolean {
+function matchesScope(scope: GrantSweepScope, owner: OAuthGrantOwner): boolean {
   if (scope.kind === "all") return true;
 
   if (scope.kind === "user") return owner.userId === scope.userId;
@@ -215,7 +208,7 @@ function matchesScope(scope: GrantSweepScope, owner: CodeOwner): boolean {
 
 async function issuedAfterReconnect(
   ctx: MutationCtx,
-  owner: CodeOwner,
+  owner: OAuthGrantOwner,
   record: { _creationTime: number },
   startedAt: number,
 ): Promise<boolean> {

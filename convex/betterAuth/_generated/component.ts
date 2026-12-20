@@ -3838,6 +3838,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         } | null,
         Name
       >;
+      consentExists: FunctionReference<
+        "query",
+        "internal",
+        { clientId: string; userId: string },
+        boolean,
+        Name
+      >;
       listForUser: FunctionReference<
         "query",
         "internal",

@@ -1,12 +1,14 @@
 /// <reference types="vite/client" />
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
+import { createFunctionHandle } from "convex/server";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api, components, internal } from "@/convex/_generated/api";
 import { api as betterAuthApi } from "@/convex/betterAuth/_generated/api";
 import authSchema from "@/convex/betterAuth/schema";
 import schema from "@/convex/schema";
+import { GRANT_REVOKED_DURING_ISSUE } from "@/convex/lib/oauthGrantIssuance";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
 import { insertOrganization } from "@/convex/test/huiaFixtures";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
@@ -149,6 +151,76 @@ test("an authorization code from a revoked grant can't be exchanged, even after 
   });
 
   expect(exchange.status).toBe(400);
+});
+
+async function revokeConsentMidRequest(t: TestConvexApp, clientId: string) {
+  await t.run(async (ctx) => {
+    await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
+      input: { model: "oauthConsent", where: [{ field: "clientId", value: clientId }] },
+      paginationOpts: { numItems: 10, cursor: null },
+    });
+  });
+}
+
+const oauthError = z.object({ error: z.string() });
+
+test("a code exchange that a revocation interrupts issues no tokens", async () => {
+  const t = setUp();
+  const { cookie, clientId } = await connectAssistant(t);
+  const pendingCode = await reauthorizationCode(t, cookie, clientId);
+
+  await revokeConsentMidRequest(t, clientId);
+
+  const exchange = await t.fetch("/api/auth/oauth2/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: codeExchangeBody(clientId, pendingCode),
+  });
+
+  expect(exchange.status).toBe(400);
+  expect(oauthError.parse(await exchange.json()).error).toBe("invalid_grant");
+});
+
+test("a refresh that a revocation interrupts issues no tokens", async () => {
+  const t = setUp();
+  const { clientId, tokens } = await connectAssistant(t);
+
+  await revokeConsentMidRequest(t, clientId);
+
+  const refresh = await refreshTokens(t, clientId, tokens.refresh_token);
+
+  expect(refresh.status).toBe(400);
+  expect(oauthError.parse(await refresh.json()).error).toBe("invalid_grant");
+});
+
+test("an authorization code written after its consent is revoked is never stored", async () => {
+  const t = setUp();
+  const { clientId, tokens } = await connectAssistant(t);
+  const userId = claimsOf(tokens.access_token).sub;
+
+  await revokeConsentMidRequest(t, clientId);
+
+  const code = authorizationCodeVerification(userId, clientId, Date.now());
+
+  await expect(
+    t.run(async (ctx) => {
+      await ctx.runMutation(components.betterAuth.adapter.create, {
+        input: { model: "verification", data: code },
+        onCreateHandle: await createFunctionHandle(internal.auth.onCreate),
+      });
+    }),
+  ).rejects.toThrow(GRANT_REVOKED_DURING_ISSUE);
+
+  const stored = await t.run(async (ctx) => {
+    const row: unknown = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "verification",
+      where: [{ field: "identifier", value: code.identifier }],
+    });
+
+    return row;
+  });
+
+  expect(stored).toBeNull();
 });
 
 test("turning off AI assistants also voids authorization codes not yet exchanged", async () => {

@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import type { SponsorLogo } from "@/features/badges/badges-form-props";
+import { CONNECTION_FAILED_MESSAGE } from "@/lib/connection";
+import { isUploadUnreachable } from "@/lib/upload-storage";
 import { uploadFailureCause, uploadFilesSequentially, uploadStep } from "@/lib/upload-workflow";
 
 function sponsorLogoCount(count: number) {
@@ -150,7 +152,8 @@ export function SponsorLogos({
           return;
         }
 
-        toastError(uploadFailureCause(failure.cause), fallback);
+        if (isUploadUnreachable(failure.cause)) toast.error(CONNECTION_FAILED_MESSAGE);
+        else toastError(uploadFailureCause(failure.cause), fallback);
 
         return;
       }

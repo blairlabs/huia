@@ -3,11 +3,13 @@ import { Result } from "effect";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { LOGO_MAX_BYTES } from "@/shared/limits";
+import { CONNECTION_FAILED_MESSAGE } from "@/lib/connection";
 import { getUserErrorMessage } from "@/lib/errors";
 import type { CurrentPreview } from "@/components/ui/upload";
 import { ImageThumbnail } from "@/components/image-thumbnail";
 import { AutoSaveImage } from "@/components/settings/auto-save-controls";
 import { SettingsRow } from "@/components/settings/settings-layout";
+import { isUploadUnreachable } from "@/lib/upload-storage";
 import { uploadFailureCause, uploadFileWithWorkflow, uploadStep } from "@/lib/upload-workflow";
 import { RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
 
@@ -73,6 +75,9 @@ export function LogoUpload({
     });
 
     if (Result.isFailure(result)) {
+      if (isUploadUnreachable(result.failure))
+        return { ok: false, message: CONNECTION_FAILED_MESSAGE } as const;
+
       const cause = uploadFailureCause(result.failure);
 
       return { ok: false, message: getUserErrorMessage(cause, uploadErrorLabel), cause } as const;

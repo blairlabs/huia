@@ -1,6 +1,6 @@
 import { Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { UploadStorageFailed, postToUploadUrl } from "@/lib/upload-storage";
+import { UploadStorageFailed, isUploadUnreachable, postToUploadUrl } from "@/lib/upload-storage";
 
 function failureValue<A, E>(result: Result.Result<A, E>): E {
   if (Result.isSuccess(result)) throw new TypeError("Expected a failed Result");
@@ -138,4 +138,17 @@ test("an upload response without a storage id returns UploadStorageFailed", asyn
   expect(failure._tag).toBe("UploadStorageFailed");
   expect(failure.reason).toBe("MissingStorageId");
   expect(failure.message).toBe("Upload response did not include a storage id");
+});
+
+test("isUploadUnreachable marks an upload that never reached storage, not one storage rejected", async () => {
+  const blob = new Blob(["image"], { type: "image/png" });
+
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+  const unreachable = failureValue(await postToUploadUrl(blob, "https://upload.example/1"));
+
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 500 })));
+  const rejected = failureValue(await postToUploadUrl(blob, "https://upload.example/1"));
+
+  expect(isUploadUnreachable(unreachable)).toBe(true);
+  expect(isUploadUnreachable(rejected)).toBe(false);
 });

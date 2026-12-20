@@ -67,7 +67,8 @@ import {
   EVENT_IMAGE_UPLOAD_FAILED,
   eventImageCleanupNotice,
 } from "@/features/events/event-image-cleanup";
-import { postToUploadUrl } from "@/lib/upload-storage";
+import { CONNECTION_FAILED_MESSAGE } from "@/lib/connection";
+import { isUploadUnreachable, postToUploadUrl } from "@/lib/upload-storage";
 import { resizeEventImage } from "@/lib/resize-image";
 import type { EventDoc } from "@/lib/convex-queries";
 import { deriveEventLifecycle } from "@/shared/event-status";
@@ -163,6 +164,12 @@ function EventImageUpload({
         const stored = await postToUploadUrl(blob, uploadUrl);
 
         if (Result.isFailure(stored)) {
+          if (isUploadUnreachable(stored.failure)) {
+            await cleanUpFailedUpload(CONNECTION_FAILED_MESSAGE);
+
+            return { ok: false, message: CONNECTION_FAILED_MESSAGE } as const;
+          }
+
           await cleanUpFailedUpload(EVENT_IMAGE_UPLOAD_FAILED);
 
           return { ok: false, message: EVENT_IMAGE_UPLOAD_FAILED, cause: stored.failure } as const;

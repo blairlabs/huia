@@ -4,6 +4,7 @@ import type {
   VerificationCodeRequestError,
   VerificationCodeRequestFailure,
 } from "@/features/verification/use-verification-code-request";
+import { CONNECTION_FAILED_MESSAGE } from "@/lib/connection";
 import { toast, toastError } from "@/lib/toast";
 import { casesHandled } from "@/shared/defects";
 
@@ -27,7 +28,7 @@ function showRequestFailure(error: VerificationCodeRequestError, fallback: strin
       toast.error(error.message);
       break;
     case "Unreachable":
-      toast.error("Couldn't reach Huia. Check your connection and try again.");
+      toast.error(CONNECTION_FAILED_MESSAGE);
       break;
     case "Failed":
     case "UnexpectedResponse":

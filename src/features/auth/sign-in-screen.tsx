@@ -14,23 +14,9 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { signInErrorMessage, signInRejectedMessage } from "@/features/auth/sign-in-errors";
 import { authClient } from "@/lib/auth-client";
-import { reportUnexpectedError } from "@/lib/error-tracking";
 import { OIDC_PROVIDER_ID } from "@/shared/auth";
-
-const SIGN_IN_ERRORS = new Map([
-  ["INVALID_EMAIL_OR_PASSWORD", "That email and password don't match an account."],
-  [
-    "account_not_linked",
-    "Your single sign-on account has no verified email, so it can't sign in to an existing account.",
-  ],
-]);
-
-function signInErrorMessage(code: string | undefined, status: number | undefined): string {
-  if (status === 429) return "Too many attempts. Wait a minute, then try again.";
-
-  return (code ? SIGN_IN_ERRORS.get(code) : undefined) ?? "Could not sign you in. Try again.";
-}
 
 /**
  * Sign-in screen offering configured OIDC alongside email and password; when continuing an AI
@@ -77,8 +63,7 @@ export function SignInScreen({
 
       setError(signInErrorMessage(result.error.code, result.error.status));
     } catch (cause) {
-      reportUnexpectedError(cause);
-      setError(signInErrorMessage(undefined, undefined));
+      setError(signInRejectedMessage(cause));
     }
 
     setPending(false);
@@ -96,8 +81,7 @@ export function SignInScreen({
 
       if (result.error) setError(signInErrorMessage(result.error.code, result.error.status));
     } catch (cause) {
-      reportUnexpectedError(cause);
-      setError(signInErrorMessage(undefined, undefined));
+      setError(signInRejectedMessage(cause));
     }
   }
 

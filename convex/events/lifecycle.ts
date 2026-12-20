@@ -44,7 +44,9 @@ export const setStatus = memberMutation({
     }
 
     if (transition.kind === "unchanged") {
-      throw new ConvexError(`Event is already ${transition.status}. Choose a different status.`);
+      throw new ConvexError(
+        `Event is already ${transition.status}. Check its current status and leave it unchanged if that is the status you intended.`,
+      );
     }
 
     const now = Date.now();
@@ -126,7 +128,7 @@ async function cancelQueuedDelivery(ctx: MutationCtx, delivery: Doc<"emailDelive
       EmailAlreadySentError: () => {},
       ResendProviderRejectedError: (error) => {
         console.error(
-          "Could not cancel a queued email while deleting an event. Cancel it in the Resend dashboard if it has not been sent.",
+          "Could not cancel a queued email while deleting an event because its email record was not found. Check the logged component email ID against the Convex Resend component's email queue.",
           {
             deliveryId: delivery._id,
             err: error,

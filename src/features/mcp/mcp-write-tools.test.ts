@@ -1072,7 +1072,9 @@ describe("MCP write tools", () => {
             arguments: { eventId: created.id, from: "open", status: "open" },
           }),
         ),
-      ).toBe("Event is already open. Choose a different status.");
+      ).toBe(
+        "Event is already open. Check its current status and leave it unchanged if that is the status you intended.",
+      );
     } finally {
       await admin.close();
     }

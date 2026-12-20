@@ -22,6 +22,9 @@ const HTTP_TIMEOUT_MS = 10_000;
 
 const FAILURE_BODY_MAX_BYTES = 16_384;
 
+/** Leaves room for the provider name and next step within the 300-character stored error. */
+const FAILURE_DETAIL_MAX_CHARS = 200;
+
 /** Failure returned when a Notification provider times out or the connection fails, leaving delivery unconfirmed. */
 export class NotificationUnreachableError extends Data.TaggedError("NotificationUnreachableError")<{
   readonly operation: "postNotificationJson";
@@ -273,7 +276,9 @@ export function notificationFailureText(
         return `${provider} rate limited the request. Wait a few minutes, then send a test message.`;
       }
 
-      const failure = detail ? `${provider}: ${detail}` : `${provider} responded with ${status}`;
+      const failure = detail
+        ? `${provider}: ${detail.slice(0, FAILURE_DETAIL_MAX_CHARS)}`
+        : `${provider} responded with ${status}`;
 
       return `${failure}. Check the ${provider} connection, then send a test message.`;
     },

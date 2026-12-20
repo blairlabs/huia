@@ -216,7 +216,7 @@ export const createCheckout = verifiedSubmissionAction({
           CheckoutSessionUnavailableError: (error) => Effect.fail(new ConvexError(error.message)),
           StripeRequestError: (error) => {
             console.error(
-              "Could not start a Stripe Checkout. Look up the Stripe request ID in the Stripe dashboard.",
+              "Could not start a Stripe Checkout. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
               {
                 checkoutId: prep.checkoutId,
                 ...stripeFailureFields(error),
@@ -404,7 +404,7 @@ async function scheduleRefundCheck(
 
   if (delayMs === undefined) {
     console.error(
-      "Gave up waiting for an overflow refund to settle. Check the refund in the Stripe dashboard; once it succeeds, record it with checkouts/lifecycle:markRefunded.",
+      'Gave up waiting for an overflow refund to settle. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
       checkoutId,
       refundId,
     );
@@ -435,7 +435,7 @@ async function recordRefundStatus(
 
   if (refund.status === "failed" || refund.status === "canceled") {
     console.error(
-      "Stripe could not refund an overflow payment. Refund it in the Stripe dashboard, then record it with checkouts/lifecycle:markRefunded.",
+      'Stripe could not refund an overflow payment. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
       checkoutId,
       {
         refundId: refund.id,
@@ -477,7 +477,7 @@ async function retryOverflowRefund(
 
   if (delayMs === undefined) {
     console.error(
-      "Gave up refunding an overflow payment. Check the payment's refunds in Stripe, refund it if none exists, then record it with checkouts/lifecycle:markRefunded.",
+      'Gave up refunding an overflow payment. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
       args.checkoutId,
       {
         attempts: attempt + 1,
@@ -551,7 +551,7 @@ export const runOverflowRefund: (
 
   if (failure.reason === "InvalidRequest") {
     console.error(
-      "Giving up refunding an overflow payment. Check the payment's refunds in Stripe, refund it if none exists, then record it with checkouts/lifecycle:markRefunded.",
+      'Giving up refunding an overflow payment. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
       args.checkoutId,
       stripeFailureFields(failure),
     );
@@ -612,7 +612,7 @@ export const runRefundStatusCheck: (
 
   if (refund.failure.reason === "InvalidRequest") {
     console.error(
-      "Cannot check an overflow refund. Check the refund in the Stripe dashboard; if it succeeded, record it with checkouts/lifecycle:markRefunded.",
+      'Cannot check an overflow refund. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
       args.refundId,
       stripeFailureFields(refund.failure),
     );
@@ -746,7 +746,7 @@ export const reconcilePayment = publicAction({
             Effect.fail(new ConvexError("Stripe is not configured. Contact the organisation.")),
           StripeRequestError: (error) => {
             console.error(
-              "Could not reconcile a Stripe payment. Look up the Stripe request ID in the Stripe dashboard.",
+              "Could not reconcile a Stripe payment. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
               {
                 stripeSessionId,
                 ...stripeFailureFields(error),

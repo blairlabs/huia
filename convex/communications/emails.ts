@@ -212,7 +212,7 @@ async function runSendConfirmation(
       },
       ResendProviderUnavailableError: (err) => {
         console.error(
-          "Confirmation email could not be sent. Check the logged reason, then resend it from the participant's registration.",
+          "Confirmation email delivery is unconfirmed because the email provider could not be reached. Check the original send in Resend before resending it from the participant's registration.",
           {
             operation: err.operation,
             reason: err.reason,

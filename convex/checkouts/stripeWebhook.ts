@@ -167,7 +167,7 @@ export const handleWebhook = internalAction({
           },
           StripeConfigError: (error) => {
             console.error(
-              "Stripe webhook is not configured. Run `huia setup stripe`; Stripe redelivers the event.",
+              "Stripe webhook is not configured. Restore the missing Stripe secret for the existing webhook endpoint, then check the failed delivery in the Stripe dashboard and resend it if it has not since succeeded.",
               {
                 operation: error.operation,
                 reason: error.reason,
@@ -183,7 +183,7 @@ export const handleWebhook = internalAction({
           },
           StripeRequestError: ({ operation, reason, resourceId, code, requestId }) => {
             console.error(
-              "Stripe webhook could not read from Stripe. Look up the Stripe request ID in the Stripe dashboard.",
+              "Stripe webhook could not read from Stripe. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
               {
                 operation,
                 reason,

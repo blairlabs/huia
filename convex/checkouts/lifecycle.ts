@@ -840,7 +840,7 @@ export const complete = internalMutation({
 
     if (!event) {
       console.error(
-        "Checkout completed for a missing event. Check the payment in the Stripe dashboard and refund it.",
+        "Checkout completed for a missing event, so the payment was not applied. Reconcile the Checkout and its missing Event in Convex before refunding anything in Stripe.",
         checkout._id,
       );
 

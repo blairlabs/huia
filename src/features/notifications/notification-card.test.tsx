@@ -1,6 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vite-plus/test";
-import { NotificationFailureAlert } from "@/features/notifications/notification-card";
+import { asId } from "@/lib/ids";
+import {
+  NotificationFailureAlert,
+  NotificationVerificationStatus,
+} from "@/features/notifications/notification-card";
+import type { NotificationRecord } from "@/features/notifications/notification-types";
 
 test("a failure shows its next step and the provider's own text on a second line", () => {
   const markup = renderToStaticMarkup(
@@ -31,4 +36,72 @@ test("a legacy failure without a recorded reason shows the title and a generic n
   expect(markup).toContain("Could not send the verification email.");
   expect(markup).toContain("Resend the code.");
   expect(markup).not.toContain("said:");
+});
+
+const ADDRESS = "alerts@example.org";
+
+function emailNotification(verification: NotificationRecord["verification"]): NotificationRecord {
+  return {
+    _id: asId<"notifications">("notification-1"),
+    _creationTime: 0,
+    orgId: asId<"organizations">("org-1"),
+    enabledEvents: ["registration.created"],
+    connection: { channel: "email", address: ADDRESS },
+    verification,
+    updatedAt: 0,
+  };
+}
+
+function verificationStatusMarkup(verification: NotificationRecord["verification"]): string {
+  return renderToStaticMarkup(
+    <NotificationVerificationStatus notification={emailNotification(verification)} />,
+  );
+}
+
+test("an email awaiting its code asks the admin to verify the address", () => {
+  expect(verificationStatusMarkup({ kind: "none" })).toContain(
+    `Verify ${ADDRESS} before notifications are delivered.`,
+  );
+  expect(
+    verificationStatusMarkup({
+      kind: "code-sent",
+      expiresAt: Date.now() + 60_000,
+      sentAt: Date.now(),
+      attempts: 0,
+    }),
+  ).toContain(`Verify ${ADDRESS} before notifications are delivered.`);
+});
+
+test("an email whose code has expired says so and asks for a new code", () => {
+  const markup = verificationStatusMarkup({
+    kind: "code-sent",
+    expiresAt: Date.now() - 1,
+    sentAt: Date.now() - 60_000,
+    attempts: 0,
+  });
+
+  expect(markup).toContain("That verification code has expired. Send a new one.");
+  expect(markup).not.toContain("before notifications are delivered");
+});
+
+test("an email locked out by wrong codes says so and asks for a new code", () => {
+  const markup = verificationStatusMarkup({ kind: "locked-out" });
+
+  expect(markup).toContain("Too many incorrect attempts. Send a new code.");
+  expect(markup).not.toContain("before notifications are delivered");
+});
+
+test("an email whose verification email failed shows the failure and its next step", () => {
+  expect(
+    verificationStatusMarkup({
+      kind: "send-failed",
+      expiresAt: Date.now() + 60_000,
+      attempts: 0,
+      failure: { reason: "email-not-configured" },
+    }),
+  ).toContain("Could not send the verification email.");
+});
+
+test("a verified email shows no verification status", () => {
+  expect(verificationStatusMarkup({ kind: "verified", verifiedAt: 0 })).toBe("");
 });

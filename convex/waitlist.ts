@@ -44,7 +44,11 @@ import type { AllowlistRefusal } from "@/shared/allowlist";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { Match, Result } from "effect";
 import { sendEmail } from "@/convex/lib/resend";
-import { checkVerificationCode, consumeVerificationCode } from "@/convex/lib/verificationCodes";
+import {
+  checkVerificationCodeFor,
+  consumeVerificationCode,
+  usedVerificationCodeRejected,
+} from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import {
@@ -301,14 +305,26 @@ export const completeJoin = zInternalMutation({
     const { name, email } = args;
     const now = Date.now();
 
-    const check = await checkVerificationCode(ctx, {
-      eventId: event._id,
-      email,
-      code: args.verificationCode,
-      request: args.verificationRequest,
-    });
+    const check = await checkVerificationCodeFor(
+      ctx,
+      {
+        eventId: event._id,
+        email,
+        code: args.verificationCode,
+        request: args.verificationRequest,
+      },
+      "waitlist-join",
+    );
 
     if (check.kind === "code-rejected") return check;
+
+    if (check.kind === "replayed") {
+      const { entryId, alreadyJoined } = check.outcome;
+
+      if (!(await ctx.db.get("waitlistEntries", entryId))) return usedVerificationCodeRejected();
+
+      return { kind: "joined" as const, entryId, alreadyJoined };
+    }
 
     const existing = await ctx.db
       .query("waitlistEntries")
@@ -321,10 +337,13 @@ export const completeJoin = zInternalMutation({
 
     if (gate) return gate;
 
-    await consumeVerificationCode(ctx, check.verificationCodeId);
-
     if (existing) {
       await applyWaitlistNotificationEvent(ctx, existing, { type: "rejoined", at: now });
+      await consumeVerificationCode(ctx, check.verificationCodeId, {
+        flow: "waitlist-join",
+        entryId: existing._id,
+        alreadyJoined: true,
+      });
 
       return { kind: "joined" as const, entryId: existing._id, alreadyJoined: true };
     }
@@ -338,6 +357,11 @@ export const completeJoin = zInternalMutation({
     });
 
     await ctx.db.patch("events", event._id, { waitlistCount: event.waitlistCount + 1 });
+    await consumeVerificationCode(ctx, check.verificationCodeId, {
+      flow: "waitlist-join",
+      entryId,
+      alreadyJoined: false,
+    });
 
     const updated = await ctx.db.get("events", event._id);
 

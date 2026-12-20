@@ -191,7 +191,7 @@ test("a code request answers the same for a new, a registered and a waitlisted e
   for (const stored of codes) expect(stored.codeHash).toMatch(/^[0-9a-f]{64}$/u);
 });
 
-test("register needs the correct code for that email and Event, and each code works once", async () => {
+test("register needs the correct code for that email and Event, and a replay returns the same registration", async () => {
   const { t, event } = await setUp();
 
   const otherEvent = await t.run(
@@ -210,13 +210,9 @@ test("register needs the correct code for that email and Event, and each code wo
   });
   expect(await registrationCount(t)).toBe(0);
 
-  await expect(register(t, event.slug, "ana@example.com", code)).resolves.toMatchObject({
-    kind: "registered",
-  });
-  await expect(register(t, event.slug, "ana@example.com", code)).resolves.toEqual({
-    kind: "code-rejected",
-    message: VERIFICATION_CODE_REJECTION_MESSAGES["no-code"],
-  });
+  const registered = await register(t, event.slug, "ana@example.com", code);
+  expect(registered).toMatchObject({ kind: "registered" });
+  await expect(register(t, event.slug, "ana@example.com", code)).resolves.toEqual(registered);
   expect(await registrationCount(t)).toBe(1);
 });
 
@@ -304,13 +300,10 @@ test("a duplicate after a correct code offers Resend my Ticket with the same cod
   const sent = await outbox(t);
   expect(sent.map((message) => message.subject)).toContain("You're registered for Test Event");
 
-  await expect(
-    t.action(api.registrations.resendTicketWithCode, {
-      eventSlug: event.slug,
-      email: "ana@example.com",
-      ...code,
-    }),
-  ).resolves.toMatchObject({ kind: "code-rejected" });
+  await expect(register(t, event.slug, "ana@example.com", code)).resolves.toEqual({
+    kind: "code-rejected",
+    message: VERIFICATION_CODE_REJECTION_MESSAGES["no-code"],
+  });
 });
 
 test("resendTicketWithCode reports a clear ConvexError when email delivery is unconfigured", async () => {

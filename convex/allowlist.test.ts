@@ -247,7 +247,9 @@ test("a verified email the endpoint accepts registers and joins the Waitlist", a
   allowedResponse(true);
 
   await expect(register(t, event)).resolves.toMatchObject({ kind: "registered" });
-  expect((await rows(t)).verificationCodes).toEqual([]);
+  expect((await rows(t)).verificationCodes.map((code) => code.consumed?.outcome.flow)).toEqual([
+    "registration",
+  ]);
 
   await t.run(async (ctx) => await ctx.db.patch("events", event._id, { status: "waitlist" }));
   await expect(joinWaitlist(t, event, "bea@example.com")).resolves.toMatchObject({

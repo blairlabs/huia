@@ -24,7 +24,11 @@ import schema from "@/convex/schema";
 import { participantAnswers } from "@/convex/tables/events";
 import { paginator } from "convex-helpers/server/pagination";
 import { stream } from "convex-helpers/server/stream";
-import { checkVerificationCode, consumeVerificationCode } from "@/convex/lib/verificationCodes";
+import {
+  checkVerificationCodeFor,
+  consumeVerificationCode,
+  usedVerificationCodeRejected,
+} from "@/convex/lib/verificationCodes";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
 import type { MemberContext } from "@/convex/lib/auth";
@@ -153,14 +157,27 @@ export const completeRegistration = zInternalMutation({
       throw new ConvexError("This event requires payment; use checkout");
     }
 
-    const check = await checkVerificationCode(ctx, {
-      eventId: event._id,
-      email: args.attendeeEmail,
-      code: args.verificationCode,
-      request: args.verificationRequest,
-    });
+    const check = await checkVerificationCodeFor(
+      ctx,
+      {
+        eventId: event._id,
+        email: args.attendeeEmail,
+        code: args.verificationCode,
+        request: args.verificationRequest,
+      },
+      "registration",
+    );
 
     if (check.kind === "code-rejected") return check;
+
+    if (check.kind === "replayed") {
+      const { registrationId } = check.outcome;
+      const ticket = await ticketForRegistration(ctx, registrationId);
+
+      if (!ticket) return usedVerificationCodeRejected();
+
+      return { kind: "registered" as const, accessToken: ticket.accessToken, registrationId };
+    }
 
     if (await findConflictingRegistration(ctx, event, args.attendeeEmail)) {
       return { kind: "already-registered" as const };
@@ -187,13 +204,16 @@ export const completeRegistration = zInternalMutation({
 
     if (!(await reserveSeats(ctx, event))) return { kind: "full" as const };
 
-    await consumeVerificationCode(ctx, check.verificationCodeId);
-
     const registered = await confirmRegistration(ctx, {
       event,
       name: args.attendeeName,
       email: args.attendeeEmail,
       fieldValues: fieldValues.success,
+    });
+
+    await consumeVerificationCode(ctx, check.verificationCodeId, {
+      flow: "registration",
+      registrationId: registered.registrationId,
     });
 
     return { kind: "registered" as const, ...registered };
@@ -1297,7 +1317,7 @@ export const resendConfirmation = memberAction({
   },
 });
 
-/** Internal mutation that verifies a public resend request's Verification code, looks up the Event Registration by email, consumes the code, and reserves a rate-limited confirmation resend. */
+/** Internal mutation that verifies a public resend request's Verification code, looks up the Event Registration by email, consumes the code, and reserves a rate-limited confirmation resend; a replay of the same code returns the first reservation. */
 export const reserveVerifiedTicketResend = internalMutation({
   args: {
     eventSlug: v.string(),
@@ -1309,23 +1329,40 @@ export const reserveVerifiedTicketResend = internalMutation({
     const { event } = await requirePublicEventBySlug(ctx, args.eventSlug);
     const email = parseOrThrow(personEmailSchema, args.email);
 
-    const check = await checkVerificationCode(ctx, {
-      eventId: event._id,
-      email,
-      code: parseOrThrow(verificationCodeSchema, args.verificationCode),
-      request: args.verificationRequest,
-    });
+    const check = await checkVerificationCodeFor(
+      ctx,
+      {
+        eventId: event._id,
+        email,
+        code: parseOrThrow(verificationCodeSchema, args.verificationCode),
+        request: args.verificationRequest,
+      },
+      "ticket-resend",
+    );
 
     if (check.kind === "code-rejected") return check;
 
-    const reg = await ctx.db
-      .query("registrations")
-      .withIndex("by_event_and_email", (q) => q.eq("eventId", event._id).eq("attendeeEmail", email))
-      .first();
+    const reg =
+      check.kind === "replayed"
+        ? await ctx.db.get("registrations", check.outcome.registrationId)
+        : await ctx.db
+            .query("registrations")
+            .withIndex("by_event_and_email", (q) =>
+              q.eq("eventId", event._id).eq("attendeeEmail", email),
+            )
+            .first();
 
     const ticket = reg ? await ticketForRegistration(ctx, reg._id) : null;
 
-    if (!ticket) throw new ConvexError("Registration not found");
+    if (!reg || !ticket) throw new ConvexError("Registration not found");
+
+    if (check.kind === "replayed") {
+      return {
+        kind: "reserved" as const,
+        accessToken: ticket.accessToken,
+        resend: check.outcome.resend,
+      };
+    }
 
     const resend = await reserveConfirmationResend(ctx, event._id, email, Date.now());
 
@@ -1333,7 +1370,11 @@ export const reserveVerifiedTicketResend = internalMutation({
       throw new ConvexError(confirmationResendFailureMessage(resend.failure));
     }
 
-    await consumeVerificationCode(ctx, check.verificationCodeId);
+    await consumeVerificationCode(ctx, check.verificationCodeId, {
+      flow: "ticket-resend",
+      registrationId: reg._id,
+      resend: resend.success,
+    });
 
     return { kind: "reserved" as const, accessToken: ticket.accessToken, resend: resend.success };
   },

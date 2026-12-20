@@ -32,25 +32,25 @@ export function cameraFailureForName(name: string): ScannerFailure {
   switch (name) {
     case "NotAllowedError":
     case "SecurityError":
-      return { kind: "denied", message: "Camera access was denied. Use the manual lookup below." };
+      return { kind: "denied", message: "Camera access was denied. Use manual lookup instead." };
 
     case "NotFoundError":
     case "OverconstrainedError":
       return {
         kind: "no-camera",
-        message: "No usable camera was found. Use the manual lookup below.",
+        message: "No usable camera was found. Use manual lookup instead.",
       };
 
     case "NotReadableError":
       return {
         kind: "in-use",
-        message: "The camera is in use elsewhere or not responding. Use the manual lookup below.",
+        message: "The camera is in use elsewhere or not responding. Use manual lookup instead.",
       };
 
     default:
       return {
         kind: "failed",
-        message: "The camera could not be started. Use the manual lookup below.",
+        message: "The camera could not be started. Use manual lookup instead.",
       };
   }
 }
@@ -71,7 +71,7 @@ export function scannerReducer(state: ScannerState, event: ScannerEvent): Scanne
       return state.kind === "starting" || state.kind === "scanning"
         ? {
             kind: "decoder",
-            message: "QR code decoding couldn't start. Use the manual lookup below.",
+            message: "QR code decoding couldn't start. Use manual lookup instead.",
           }
         : state;
 

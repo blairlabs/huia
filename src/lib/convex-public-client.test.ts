@@ -1,5 +1,5 @@
-import { Effect } from "effect";
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { Effect, Layer } from "effect";
+import { expect, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 
 vi.stubEnv("VITE_APP_URL", "http://localhost:3000");
@@ -9,57 +9,106 @@ vi.stubEnv("VITE_CONVEX_URL", "https://happy-animal-123.convex.cloud");
 const {
   ConvexPublicClient,
   ConvexQueryError,
-  convexPublicClientLayer,
   convexPublicClientTestLayer,
+  convexQueryErrorStatus,
+  makeConvexPublicClient,
 } = await import("@/lib/convex-public-client");
 
 const { fetchEventFeed } = await import("@/features/organization/fetch-event-feed");
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-async function sitemapFailure() {
+async function sitemapFailure(fetchConvex: typeof globalThis.fetch) {
   return await Effect.runPromise(
     Effect.flatMap(ConvexPublicClient, (convex) => convex.query(api.organizations.getSitemap)).pipe(
       Effect.flip,
-      Effect.provide(convexPublicClientLayer),
+      Effect.provide(Layer.effect(ConvexPublicClient, makeConvexPublicClient(fetchConvex))),
     ),
   );
 }
 
+function answering(response: () => Response): typeof globalThis.fetch {
+  return async () => await Promise.resolve(response());
+}
+
 test("a query Convex cannot be reached for fails as unavailable", async () => {
-  const cause = new TypeError("fetch failed");
-
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(async () => await Promise.reject(cause)),
+  const failure = await sitemapFailure(
+    async () => await Promise.reject(new TypeError("fetch failed")),
   );
-
-  const failure = await sitemapFailure();
 
   expect(failure).toBeInstanceOf(ConvexQueryError);
   expect(failure).toMatchObject({
     reason: "Unavailable",
     functionName: "organizations:getSitemap",
-    cause,
   });
+  expect(convexQueryErrorStatus(failure)).toBe(503);
+});
+
+test("a query Convex answers with a 5xx fails as unavailable", async () => {
+  const failure = await sitemapFailure(
+    answering(() => new Response("Bad gateway", { status: 502 })),
+  );
+
+  expect(failure).toMatchObject({ reason: "Unavailable" });
+  expect(convexQueryErrorStatus(failure)).toBe(503);
+});
+
+test("a 5xx whose body cannot be read still fails as unavailable", async () => {
+  const droppedBody = new ReadableStream({
+    start: (controller) => {
+      controller.error(new TypeError("terminated"));
+    },
+  });
+
+  const failure = await sitemapFailure(answering(() => new Response(droppedBody, { status: 502 })));
+
+  expect(failure).toMatchObject({ reason: "Unavailable" });
+  expect(convexQueryErrorStatus(failure)).toBe(503);
+});
+
+test("a query Convex refuses with a 4xx fails as rejected", async () => {
+  const failure = await sitemapFailure(
+    answering(() => new Response("No such deployment", { status: 404 })),
+  );
+
+  expect(failure).toMatchObject({ reason: "Rejected" });
+  expect(failure.message).not.toContain("retry");
+  expect(convexQueryErrorStatus(failure)).toBe(500);
+});
+
+test("a query that throws a plain error fails as rejected", async () => {
+  const failure = await sitemapFailure(
+    answering(() =>
+      Response.json({ status: "error", errorMessage: "Server Error" }, { status: 560 }),
+    ),
+  );
+
+  expect(failure).toMatchObject({ reason: "Rejected" });
+  expect(failure.message).not.toContain("VITE_CONVEX_URL");
+  expect(convexQueryErrorStatus(failure)).toBe(500);
+});
+
+test("an unreadable reply from Convex fails as rejected without claiming the query threw", async () => {
+  const failure = await sitemapFailure(
+    answering(() => new Response("<html>not json</html>", { status: 200 })),
+  );
+
+  expect(failure).toMatchObject({ reason: "Rejected" });
+  expect(failure.message).not.toContain("threw");
+  expect(convexQueryErrorStatus(failure)).toBe(500);
 });
 
 test("a query that throws a ConvexError fails as rejected", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(() =>
-      Promise.resolve(
-        Response.json({ status: "error", errorMessage: "Not allowed", errorData: "Not allowed" }),
+  const failure = await sitemapFailure(
+    answering(() =>
+      Response.json(
+        { status: "error", errorMessage: "Not allowed", errorData: "Not allowed" },
+        { status: 560 },
       ),
     ),
   );
 
-  const failure = await sitemapFailure();
-
   expect(failure).toBeInstanceOf(ConvexQueryError);
   expect(failure).toMatchObject({ reason: "Rejected", functionName: "organizations:getSitemap" });
+  expect(convexQueryErrorStatus(failure)).toBe(500);
 });
 
 test("the Event feed fails with the query failure when Convex is unreachable", async () => {

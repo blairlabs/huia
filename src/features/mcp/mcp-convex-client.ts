@@ -128,7 +128,7 @@ function mcpConvexFailure(
     reason: "RequestFailed",
     message:
       cause instanceof ConvexHttpStatus
-        ? `${call} was refused by Convex with HTTP ${cause.status}. Check that the Convex URL names an existing deployment.`
+        ? `${call} was refused by Convex with HTTP ${cause.status}. Check the Convex deployment logs for the request.`
         : `${call} did not return a usable result from Convex. Check the Convex deployment logs for the function's error.`,
     cause,
   });

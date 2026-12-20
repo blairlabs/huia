@@ -1,6 +1,6 @@
 import { Data } from "effect";
 
-/** Convex answers a function that ran and failed with this status (`STATUS_CODE_UDF_FAILED`, which `convex/browser` does not export); every other non-OK status means the request did not reach the function. */
+/** Convex answers a function that ran and failed with this status (`STATUS_CODE_UDF_FAILED`, which `convex/browser` does not export); every other non-OK status comes from the deployment or a gateway in front of it, and does not say whether the function ran. */
 const convexFunctionFailedStatus = 560;
 
 /** Failure thrown when `fetch` to the Convex deployment rejects, so the request may or may not have reached it. */
@@ -14,7 +14,7 @@ export class ConvexHttpStatus extends Data.TaggedError("ConvexHttpStatus")<{
 }> {}
 
 /**
- * Reports whether a `ConvexHttpClient` rejection means the deployment could not run the function: `fetch` rejected or the deployment answered with a 5xx.
+ * Reports whether a `ConvexHttpClient` rejection is one a retry may get past: `fetch` rejected or the deployment answered with a 5xx. Neither says whether the function ran.
  *
  * @returns `true` for `ConvexUnreachable` or a `ConvexHttpStatus` of 500 or more.
  */

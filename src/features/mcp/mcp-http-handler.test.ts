@@ -413,6 +413,7 @@ describe("MCP HTTP handler", () => {
         operation: "query",
         functionName: "mcp:callerContext",
         reason: "Unavailable",
+        message: expect.stringContaining("unreachable or answered with a 5xx"),
         cause: unreachable,
       });
     } finally {
@@ -437,6 +438,7 @@ describe("MCP HTTP handler", () => {
         operation: "query",
         functionName: "mcp:callerContext",
         reason: "RequestFailed",
+        message: expect.stringContaining("did not return a usable result"),
         cause: serverError,
       });
     } finally {

@@ -162,6 +162,7 @@ function logCallerContextFailure(failure: McpConvexFailure): void {
     operation: failure.operation,
     functionName: failure.functionName,
     reason: failure.reason,
+    message: failure.message,
     cause: failure.cause,
   });
 }

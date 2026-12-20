@@ -4,6 +4,11 @@ import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex
 import { ConvexError } from "convex/values";
 import { Data } from "effect";
 import type { Id } from "@/convex/_generated/dataModel";
+import {
+  ConvexHttpStatus,
+  fetchTaggingConvexFailures,
+  isConvexUnavailable,
+} from "@/lib/convex-fetch-failures";
 import { convexErrorMessage } from "@/shared/convex-error";
 import type { McpScope } from "@/shared/mcp";
 import type { MembershipRole } from "@/shared/permissions";
@@ -54,11 +59,15 @@ export class McpConvexRejected extends Data.TaggedError("McpConvexRejected")<{
   readonly cause: unknown;
 }> {}
 
-/** An MCP call to Convex failed without a message for the caller: the request failed, the function threw an unexpected error, or its `ConvexError` data had no readable message. */
+/**
+ * An MCP call to Convex failed without a message for the caller. Its `message` is for the operator reading the server log.
+ *
+ * `Unavailable`: the deployment was unreachable or answered with a 5xx, so a retry may succeed but a mutation or action may already have run. `RequestFailed`: the deployment refused the request with a 4xx, the function threw an error without `ConvexError` data, or the reply was unreadable; a retry will not help. `UnreadableConvexError`: the function's `ConvexError` data had no readable message.
+ */
 export class McpConvexCallFailed extends Data.TaggedError("McpConvexCallFailed")<{
   readonly operation: McpConvexOperation;
   readonly functionName: string;
-  readonly reason: "RequestFailed" | "UnreadableConvexError";
+  readonly reason: "Unavailable" | "RequestFailed" | "UnreadableConvexError";
   readonly message: string;
   readonly cause: unknown;
 }> {}
@@ -88,11 +97,39 @@ function mcpConvexFailure(
     });
   }
 
+  const call = `MCP Convex ${operation} ${functionName}`;
+
+  if (cause instanceof ConvexError) {
+    return new McpConvexCallFailed({
+      operation,
+      functionName,
+      reason: "UnreadableConvexError",
+      message: `${call} rejected with ConvexError data that has no readable message. Throw a ConvexError with a message string from the function.`,
+      cause,
+    });
+  }
+
+  if (isConvexUnavailable(cause)) {
+    return new McpConvexCallFailed({
+      operation,
+      functionName,
+      reason: "Unavailable",
+      message:
+        operation === "query"
+          ? `${call} failed because the Convex deployment was unreachable or answered with a 5xx. Check that the deployment is running and reachable.`
+          : `${call} failed because the Convex deployment was unreachable or answered with a 5xx, so the ${operation} may or may not have run. Check that the deployment is running and reachable.`,
+      cause,
+    });
+  }
+
   return new McpConvexCallFailed({
     operation,
     functionName,
-    reason: cause instanceof ConvexError ? "UnreadableConvexError" : "RequestFailed",
-    message: `MCP Convex call failed without a message for the caller (${operation} ${functionName}). Inspect the cause in the server log, then retry the tool call.`,
+    reason: "RequestFailed",
+    message:
+      cause instanceof ConvexHttpStatus
+        ? `${call} was refused by Convex with HTTP ${cause.status}. Check the Convex deployment logs for the request.`
+        : `${call} did not return a usable result from Convex. Check the Convex deployment logs for the function's error.`,
     cause,
   });
 }
@@ -127,16 +164,19 @@ export function classifyMcpConvexCaller(client: McpConvexCaller): McpConvexCalle
 }
 
 /**
- * Creates an MCP Convex caller from a deployment URL; an access token authenticates every call, while omission leaves calls unauthenticated.
+ * Creates an MCP Convex caller from a deployment URL that sends its requests through `fetchConvex` (the global `fetch`, looked up per request, by default); an access token authenticates every call, while omission leaves calls unauthenticated.
  *
  * @throws {McpConvexRejected} From a returned method when the function rejects with a readable `ConvexError`.
- * @throws {McpConvexCallFailed} From a returned method when the request fails, the function throws another error, or its `ConvexError` has no readable message.
+ * @throws {McpConvexCallFailed} From a returned method when the deployment is unreachable or answers with a 5xx (`Unavailable`), refuses the request with a 4xx, the function throws another error or the reply is unreadable (`RequestFailed`), or its `ConvexError` has no readable message.
  */
 export function createHttpMcpConvexCaller(
   convexUrl: string,
   accessToken?: string,
+  fetchConvex: typeof globalThis.fetch = async (input, init) => await globalThis.fetch(input, init),
 ): McpConvexCaller {
-  const client = new ConvexHttpClient(convexUrl);
+  const client = new ConvexHttpClient(convexUrl, {
+    fetch: fetchTaggingConvexFailures(fetchConvex),
+  });
 
   if (accessToken) client.setAuth(accessToken);
 

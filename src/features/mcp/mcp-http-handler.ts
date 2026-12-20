@@ -14,6 +14,7 @@ import { createHttpMcpConvexCaller, isMcpConvexFailure } from "@/features/mcp/mc
 import type {
   McpCallerContext,
   McpConvexCaller,
+  McpConvexCallFailed,
   McpConvexFailure,
   McpConvexRejected,
 } from "@/features/mcp/mcp-convex-client";
@@ -37,7 +38,7 @@ import {
   mcpResourceUrl,
 } from "@/shared/mcp";
 import type { McpScope } from "@/shared/mcp";
-import { shouldNeverHappen } from "@/shared/defects";
+import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 import { parseJson } from "@/shared/json";
 
 const MAX_MCP_REQUEST_BODY_BYTES = 6 * 1024 * 1024;
@@ -155,16 +156,39 @@ async function loadCallerContext(
   }
 }
 
-function callerContextUnavailableResponse(failure: McpConvexFailure): Response {
+function logCallerContextFailure(failure: McpConvexFailure): void {
   console.error("MCP caller context could not be loaded", {
     errorTag: failure._tag,
     operation: failure.operation,
     functionName: failure.functionName,
     reason: failure.reason,
+    message: failure.message,
     cause: failure.cause,
   });
+}
+
+function callerContextUnavailableResponse(failure: McpConvexFailure): Response {
+  logCallerContextFailure(failure);
 
   return jsonRpcError(503, -32000, "Huia is temporarily unavailable. Try again.");
+}
+
+function callerContextCallFailedResponse(failed: McpConvexCallFailed): Response {
+  switch (failed.reason) {
+    case "Unavailable":
+      return callerContextUnavailableResponse(failed);
+    case "RequestFailed":
+    case "UnreadableConvexError":
+      logCallerContextFailure(failed);
+
+      return jsonRpcError(
+        500,
+        -32603,
+        "Huia hit a problem on its server and couldn't handle this request. Report it to whoever runs this Huia site.",
+      );
+    default:
+      return casesHandled(failed.reason);
+  }
 }
 
 function callerContextRejectedResponse(appUrl: string, rejected: McpConvexRejected): Response {
@@ -194,7 +218,7 @@ function callerContextRejectedResponse(appUrl: string, rejected: McpConvexReject
 function callerContextFailureResponse(appUrl: string, failure: McpConvexFailure): Response {
   return Match.valueTags(failure, {
     McpConvexRejected: (rejected) => callerContextRejectedResponse(appUrl, rejected),
-    McpConvexCallFailed: callerContextUnavailableResponse,
+    McpConvexCallFailed: callerContextCallFailedResponse,
   });
 }
 

@@ -963,7 +963,7 @@ test("enqueueDelivery records an expected EmailConfigError on the delivery inste
 
   expect(result).toEqual({ kind: "done" });
   expect(logged).toHaveBeenCalledWith(
-    "Campaign email could not be queued",
+    "Campaign email could not be queued. Check the logged reason and the Resend dashboard.",
     expect.objectContaining({
       deliveryId,
       operation: "prepareEmail",

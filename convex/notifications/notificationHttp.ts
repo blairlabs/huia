@@ -81,8 +81,8 @@ export function notificationEmailError(
     notificationId,
     message:
       reason === "NotConfigured"
-        ? "Notification email was not sent because email delivery is not configured. Configure email delivery, then send a test message."
-        : "Notification email was not sent because the email provider rejected it. Check the address, then send a test message.",
+        ? "Notification email was not sent because email delivery is not configured."
+        : "Notification email was not sent because the email provider rejected it.",
     cause,
   });
 }
@@ -98,7 +98,7 @@ export function notificationEmailSuppressedError(
     notificationId,
     suppression,
     message:
-      "Notification email was not sent because the address is suppressed after a bounce or complaint. Use another address.",
+      "Notification email was not sent because the address is suppressed after a bounce or complaint.",
   });
 }
 
@@ -166,7 +166,7 @@ async function attemptTransport<A>(
         operation: "postNotificationJson",
         reason,
         provider,
-        message: `Notification request to ${provider} failed with ${reason} after up to ${HTTP_TIMEOUT_MS / 1_000} seconds, so delivery is unconfirmed. Check ${provider} before sending a test message.`,
+        message: `Notification request to ${provider} failed with ${reason} after up to ${HTTP_TIMEOUT_MS / 1_000} seconds, so delivery is unconfirmed.`,
         cause,
       }),
     );
@@ -266,14 +266,21 @@ export function notificationFailureText(
   emailErrorLabel: string,
 ): string {
   return Match.valueTags(error, {
-    NotificationUnreachableError: ({ provider }) => `Could not reach ${provider}`,
+    NotificationUnreachableError: ({ provider }) =>
+      `Could not reach ${provider}. Check ${provider}, then send a test message.`,
     NotificationHttpStatusError: ({ provider, reason, status, detail }) => {
-      if (reason === "RateLimited") return `${provider} rate limited the request`;
+      if (reason === "RateLimited") {
+        return `${provider} rate limited the request. Wait a few minutes, then send a test message.`;
+      }
 
-      return detail ? `${provider}: ${detail}` : `${provider} responded with ${status}`;
+      const failure = detail ? `${provider}: ${detail}` : `${provider} responded with ${status}`;
+
+      return `${failure}. Check the ${provider} connection, then send a test message.`;
     },
     NotificationEmailError: ({ reason }) =>
-      reason === "NotConfigured" ? "Email delivery is not configured" : emailErrorLabel,
+      reason === "NotConfigured"
+        ? "Email delivery is not configured. Ask the person who runs Huia to set it up."
+        : emailErrorLabel,
     NotificationEmailSuppressedError: ({ suppression }) => emailSuppressionMessage(suppression),
   });
 }
@@ -324,7 +331,7 @@ export async function postNotificationJson(
       status: response.status,
       retryAfterMs: headerRetryAfterMs(response) ?? failure.retryAfterMs ?? RETRY_DELAYS_MS[0],
       detail: failure.detail ?? null,
-      message: `Notification request to ${provider} failed with HTTP ${response.status}. Check ${provider} and its retry-after delay before sending a test message.`,
+      message: `Notification request to ${provider} failed with HTTP ${response.status}.`,
     }),
   );
 }

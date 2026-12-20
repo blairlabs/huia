@@ -88,7 +88,7 @@ function webhookSecretMissing(): StripeConfigError {
   return new StripeConfigError({
     operation: "verifyWebhookEvent",
     reason: "WebhookSecretMissing",
-    message: "STRIPE_WEBHOOK_SECRET is not configured. Set it on the Convex deployment.",
+    message: "STRIPE_WEBHOOK_SECRET is not configured.",
   });
 }
 
@@ -114,20 +114,17 @@ function receiptUrlFromPaymentIntent(
       reason: "UnexpectedShape",
       resourceId: paymentIntentId,
       message:
-        "Stripe returned a PaymentIntent without a readable latest charge, so its receipt URL is unknown. Inspect the PaymentIntent in the Stripe dashboard.",
+        "Stripe returned a PaymentIntent without a readable latest charge, so its receipt URL is unknown.",
       cause: parsed.error,
     }),
   );
 }
 
 const stripeRequestMessages = {
-  InvalidRequest:
-    "Stripe rejected the request as invalid. Check that the Stripe object exists in this Stripe account before retrying.",
-  AccessDenied:
-    "Stripe refused the request for this secret key. Check STRIPE_SECRET_KEY and its permissions, then retry.",
-  Unavailable: "Stripe is unavailable or rate limiting requests. Retry the request shortly.",
-  Rejected:
-    "Stripe rejected the request. Look up the Stripe request ID in the Stripe dashboard before retrying.",
+  InvalidRequest: "Stripe rejected the request as invalid.",
+  AccessDenied: "Stripe refused the request for this secret key.",
+  Unavailable: "Stripe is unavailable or rate limiting requests.",
+  Rejected: "Stripe rejected the request.",
 } satisfies Record<StripeRequestError["reason"], string>;
 
 function stripeRequestReason(cause: Stripe.errors.StripeError): StripeRequestError["reason"] {
@@ -310,7 +307,7 @@ export const makeStripeClient = Effect.gen(function* () {
     return yield* new StripeConfigError({
       operation: "createStripeClient",
       reason: "SecretKeyMissing",
-      message: "STRIPE_SECRET_KEY is not configured. Set it on the Convex deployment.",
+      message: "STRIPE_SECRET_KEY is not configured.",
     });
   }
 
@@ -335,8 +332,7 @@ export const makeStripeClient = Effect.gen(function* () {
             return new StripeWebhookVerificationError({
               operation: "verifyWebhookEvent",
               reason: "InvalidPayload",
-              message:
-                "Stripe webhook body passed signature verification but is not JSON. Inspect the delivery in the Stripe dashboard; redelivering it cannot help.",
+              message: "Stripe webhook body passed signature verification but is not JSON.",
               cause,
             });
           }
@@ -346,8 +342,7 @@ export const makeStripeClient = Effect.gen(function* () {
           return new StripeWebhookVerificationError({
             operation: "verifyWebhookEvent",
             reason: "InvalidSignature",
-            message:
-              "Stripe webhook signature did not verify against STRIPE_WEBHOOK_SECRET. Check the endpoint's signing secret if genuine deliveries fail.",
+            message: "Stripe webhook signature did not verify against STRIPE_WEBHOOK_SECRET.",
             cause,
           });
         },

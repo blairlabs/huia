@@ -688,7 +688,10 @@ test("payment reconciliation reports missing Stripe configuration and Stripe out
     vi.stubEnv("STRIPE_SECRET_KEY", "");
     await expect(
       unconfigured.action(api.checkouts.actions.reconcilePayment, args),
-    ).rejects.toMatchObject({ name: "ConvexError", data: "Stripe is not configured" });
+    ).rejects.toMatchObject({
+      name: "ConvexError",
+      data: "Stripe is not configured. Contact the organisation.",
+    });
 
     const unavailable = (await setUpRefundedCheckout()).t;
     registerRateLimiter(unavailable);
@@ -937,7 +940,7 @@ test("a blank Stripe secret key is reported as missing configuration when openin
 
   await expect(checkout).rejects.toMatchObject({
     name: "ConvexError",
-    data: "Stripe is not configured",
+    data: "Stripe is not configured. Contact the organisation.",
   });
 });
 
@@ -956,7 +959,7 @@ test("a refused Checkout comes back from prepare as a value and keeps its public
   vi.useRealTimers();
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   const { t, submission } = await paidCheckoutSubmission("closed");
-  const refusal = "Registration is closed for this event";
+  const refusal = "Registration is closed for this event. Contact the organisation for help.";
 
   await expect(
     t.mutation(internal.checkouts.lifecycle.prepare, { ...submission, allowlistRevision: null }),

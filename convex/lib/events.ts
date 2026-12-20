@@ -32,7 +32,7 @@ export async function requirePublicEventBySlug(
 ): Promise<{ org: Doc<"organizations">; event: Doc<"events"> }> {
   const found = await getPublicEventBySlug(ctx, eventSlug);
 
-  if (!found) throw new ConvexError("Event not found");
+  if (!found) throw new ConvexError("Event not found. Check the event link.");
 
   return found;
 }
@@ -84,7 +84,7 @@ export async function requireEventWithMembership(
 ): Promise<Doc<"events">> {
   const event = await getEventWithMembership(ctx, eventId);
 
-  if (!event) throw new ConvexError("Event not found");
+  if (!event) throw new ConvexError("Event not found. Choose an event from the events list.");
 
   return event;
 }

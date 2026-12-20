@@ -17,6 +17,9 @@ const SIMULATED_SENT_AFTER_MS = 1_000;
 const SIMULATED_DELIVERED_AFTER_MS = 3_000;
 const MAILBOX_LIMIT = 200;
 
+const DEV_OUTBOX_ONLY_MESSAGE =
+  "The dev outbox only exists on a local Convex backend. Start one with `pnpm dev` and use it there.";
+
 type OutboxStatus = Doc<"devOutbox">["status"];
 
 type OutboxEvent = Exclude<OutboxStatus, "queued">;
@@ -114,7 +117,7 @@ export const capture = internalMutation({
     idempotencyKey: v.string(),
   },
   handler: async (ctx, args) => {
-    assertLocalDeployment("The dev outbox only exists on a local Convex backend");
+    assertLocalDeployment(DEV_OUTBOX_ONLY_MESSAGE);
 
     const existing = await ctx.db
       .query("devOutbox")
@@ -144,8 +147,6 @@ export const simulateEvent = internalMutation({
     await simulateOutboxEvent(ctx, outboxId, type);
   },
 });
-
-const DEV_OUTBOX_ONLY_MESSAGE = "The dev outbox only exists on a local Convex backend";
 
 /** Simulates a permanent bounce or spam complaint for a dev outbox email on a local deployment. */
 export const simulateProblem = localDevMutation({
@@ -205,7 +206,7 @@ export const clear = localDevMutation({
 export const clearRemaining = internalMutation({
   args: {},
   handler: async (ctx) => {
-    assertLocalDeployment("The dev outbox only exists on a local Convex backend");
+    assertLocalDeployment(DEV_OUTBOX_ONLY_MESSAGE);
     await clearOutbox(ctx);
   },
 });

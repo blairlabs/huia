@@ -163,7 +163,7 @@ export const deliver = internalAction({
 
     if (!context || !context.enabledEvents.includes(args.kind)) return;
 
-    const emailErrorLabel = "Email delivery failed";
+    const emailErrorLabel = "Email delivery failed. Check the address, then send a test message.";
 
     const sent = await sendNotification(
       ctx,
@@ -241,7 +241,8 @@ export const recordDelivery = internalMutation({
             at: now,
             error: redactNotificationError(
               notification,
-              args.error ?? "Notification delivery failed",
+              args.error ??
+                "Notification delivery failed. Send a test message to check the connection.",
             ),
           },
     );

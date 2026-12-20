@@ -39,12 +39,12 @@ export const setStatus = memberMutation({
 
     if (transition.kind === "illegal") {
       throw new ConvexError(
-        `Cannot change event status from ${transition.from} to ${transition.to}`,
+        `Cannot change event status from ${transition.from} to ${transition.to}. Choose a status this event can move to.`,
       );
     }
 
     if (transition.kind === "unchanged") {
-      throw new ConvexError(`Event is already ${transition.status}`);
+      throw new ConvexError(`Event is already ${transition.status}. Choose a different status.`);
     }
 
     const now = Date.now();
@@ -125,10 +125,13 @@ async function cancelQueuedDelivery(ctx: MutationCtx, delivery: Doc<"emailDelive
     Match.valueTags(cancelled.failure, {
       EmailAlreadySentError: () => {},
       ResendProviderRejectedError: (error) => {
-        console.error("Could not cancel a queued email while deleting an event", {
-          deliveryId: delivery._id,
-          err: error,
-        });
+        console.error(
+          "Could not cancel a queued email while deleting an event. Cancel it in the Resend dashboard if it has not been sent.",
+          {
+            deliveryId: delivery._id,
+            err: error,
+          },
+        );
       },
     });
   }

@@ -153,7 +153,10 @@ export const handleWebhook = internalAction({
         Effect.as({ kind: "processed" as const }),
         Effect.catchTags({
           StripeWebhookVerificationError: ({ reason }) => {
-            console.warn("Rejected a Stripe webhook delivery", { reason });
+            console.warn(
+              "Rejected a Stripe webhook delivery. If Stripe's own deliveries are rejected, inspect them in the Stripe dashboard and check STRIPE_WEBHOOK_SECRET against the endpoint's signing secret.",
+              { reason },
+            );
 
             return Effect.succeed({
               kind:
@@ -163,10 +166,13 @@ export const handleWebhook = internalAction({
             });
           },
           StripeConfigError: (error) => {
-            console.error("Stripe webhook is not configured", {
-              operation: error.operation,
-              reason: error.reason,
-            });
+            console.error(
+              "Stripe webhook is not configured. Run `huia setup stripe`; Stripe redelivers the event.",
+              {
+                operation: error.operation,
+                reason: error.reason,
+              },
+            );
 
             return Effect.succeed({ kind: "not-configured" as const });
           },
@@ -176,13 +182,16 @@ export const handleWebhook = internalAction({
             return Effect.succeed({ kind: "retry-later" as const });
           },
           StripeRequestError: ({ operation, reason, resourceId, code, requestId }) => {
-            console.error("Stripe webhook could not read from Stripe", {
-              operation,
-              reason,
-              resourceId,
-              code,
-              requestId,
-            });
+            console.error(
+              "Stripe webhook could not read from Stripe. Look up the Stripe request ID in the Stripe dashboard.",
+              {
+                operation,
+                reason,
+                resourceId,
+                code,
+                requestId,
+              },
+            );
 
             return Effect.succeed({
               kind: reason === "Unavailable" ? ("retry-later" as const) : ("failed" as const),

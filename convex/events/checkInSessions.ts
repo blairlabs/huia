@@ -26,6 +26,12 @@ import { MAX_CHECK_IN_SESSIONS } from "@/shared/limits";
 
 const SESSION_PURGE_BATCH = 200;
 
+const SESSION_NOT_FOUND_MESSAGE =
+  "Check-in session not found. Reload the page to see the current sessions.";
+
+const DUPLICATE_SESSION_NAME_MESSAGE =
+  "A check-in session with this name already exists. Choose a different name.";
+
 async function requireEventSessionsEditable(
   ctx: MutationCtx & Pick<MemberContext, "can" | "org">,
   eventId: Id<"events">,
@@ -33,7 +39,7 @@ async function requireEventSessionsEditable(
   const event = await requireEventEditable(ctx, eventId);
 
   if (event.deletingAt !== undefined) {
-    throw new ConvexError("An event being deleted can't be edited");
+    throw new ConvexError("An event being deleted can't be edited. Choose another event.");
   }
 
   return event;
@@ -123,7 +129,7 @@ export const create = zMemberMutation({
     const sessionName = name ?? nextDefaultCheckInSessionName(event.checkInSessions);
 
     if (hasDuplicateCheckInSessionName(event.checkInSessions, sessionName)) {
-      throw validationError(["name"], "A check-in session with this name already exists");
+      throw validationError(["name"], DUPLICATE_SESSION_NAME_MESSAGE);
     }
 
     const session = {
@@ -150,14 +156,14 @@ export const rename = zMemberMutation({
     const event = await requireEventSessionsEditable(ctx, eventId);
     const session = findCheckInSession(event.checkInSessions, sessionId);
 
-    if (!session) throw new ConvexError("Check-in session not found");
+    if (!session) throw new ConvexError(SESSION_NOT_FOUND_MESSAGE);
 
     if (isCheckInSessionDeleting(session)) {
-      throw new ConvexError("This check-in session is being deleted");
+      throw new ConvexError("This check-in session is being deleted. Choose another session.");
     }
 
     if (hasDuplicateCheckInSessionName(event.checkInSessions, name, sessionId)) {
-      throw validationError(["name"], "A check-in session with this name already exists");
+      throw validationError(["name"], DUPLICATE_SESSION_NAME_MESSAGE);
     }
 
     if (session.name === name) return;
@@ -220,10 +226,10 @@ export const setActive = memberMutation({
     const event = await requireEventSessionsEditable(ctx, eventId);
     const session = findCheckInSession(event.checkInSessions, sessionId);
 
-    if (!session) throw new ConvexError("Check-in session not found");
+    if (!session) throw new ConvexError(SESSION_NOT_FOUND_MESSAGE);
 
     if (isCheckInSessionDeleting(session)) {
-      throw new ConvexError("This check-in session is being deleted");
+      throw new ConvexError("This check-in session is being deleted. Choose another session.");
     }
 
     if (event.activeCheckInSessionId === sessionId) return;
@@ -248,16 +254,18 @@ export const remove = memberMutation({
     const event = await requireEventSessionsEditable(ctx, eventId);
     const target = findCheckInSession(event.checkInSessions, sessionId);
 
-    if (!target) throw new ConvexError("Check-in session not found");
+    if (!target) throw new ConvexError(SESSION_NOT_FOUND_MESSAGE);
 
     if (isCheckInSessionDeleting(target)) {
-      throw new ConvexError("This check-in session is already being deleted");
+      throw new ConvexError(
+        "This check-in session is already being deleted. Reload the page to see the current sessions.",
+      );
     }
 
     const liveSessions = liveCheckInSessions(event.checkInSessions);
 
     if (liveSessions.length <= 1) {
-      throw new ConvexError("Cannot delete the only check-in session");
+      throw new ConvexError("Cannot delete the only check-in session. Add another session first.");
     }
 
     if (target.checkedInCount !== expectedCheckedInCount) {
@@ -268,7 +276,8 @@ export const remove = memberMutation({
 
     const firstRemaining = liveSessions.find((session) => session.id !== sessionId);
 
-    if (!firstRemaining) throw new ConvexError("Cannot delete the only check-in session");
+    if (!firstRemaining)
+      throw new ConvexError("Cannot delete the only check-in session. Add another session first.");
 
     const activeCheckInSessionId =
       event.activeCheckInSessionId === sessionId ? firstRemaining.id : event.activeCheckInSessionId;

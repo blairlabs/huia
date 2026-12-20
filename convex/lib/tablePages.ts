@@ -17,7 +17,9 @@ export function personIndexFields(name: string, email: string, extra?: string) {
 /** Reject pagination requests whose `numItems` exceeds `TABLE_PAGE_SIZE` with a `ConvexError`. */
 export function assertTablePageSize(paginationOpts: PaginationOptions): void {
   if (paginationOpts.numItems > TABLE_PAGE_SIZE) {
-    throw new ConvexError(`Cannot load more than ${TABLE_PAGE_SIZE} rows at once`);
+    throw new ConvexError(
+      `Cannot load more than ${TABLE_PAGE_SIZE} rows at once. Request ${TABLE_PAGE_SIZE} rows or fewer.`,
+    );
   }
 }
 

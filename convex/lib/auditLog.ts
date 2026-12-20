@@ -433,7 +433,7 @@ export async function requireOpenAuditOperation(
     operation.actorRole !== actor.actorRole ||
     operation._creationTime < Date.now() - AUDIT_OPERATION_LIFETIME_MS
   ) {
-    throw new ConvexError("Audit operation is unavailable");
+    throw new ConvexError("Audit operation is unavailable. Start the action again.");
   }
 
   return operation;
@@ -478,7 +478,7 @@ export async function appendAuditEntry(
     operation?.entryId &&
     (!earlier || earlier.action !== action || earlier.eventId !== eventId)
   ) {
-    throw new ConvexError("Audit operation does not match this action");
+    throw new ConvexError("Audit operation does not match this action. Start the action again.");
   }
 
   const paginatedTargets = targets.length > 20 || Boolean(operation);

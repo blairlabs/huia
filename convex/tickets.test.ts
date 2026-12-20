@@ -490,7 +490,7 @@ test("refused check-ins and undos come back as typed failures without writing", 
     eventId: outcome.eventId,
     sessionId: "s_gone",
     message: expect.stringContaining("s_gone does not exist"),
-    refusal: "Check-in session not found",
+    refusal: "Check-in session not found. Choose another session.",
   });
   expect(outcome.deletingSession).toEqual({
     failure: "session-unavailable",
@@ -499,7 +499,7 @@ test("refused check-ins and undos come back as typed failures without writing", 
     eventId: outcome.eventId,
     sessionId: "s_day2",
     message: expect.stringContaining("s_day2 is being deleted"),
-    refusal: "This check-in session is being deleted",
+    refusal: "This check-in session is being deleted. Choose another session.",
   });
   expect(outcome.voidCheckIn).toEqual({
     failure: "ticket-restricted",
@@ -519,8 +519,9 @@ test("refused check-ins and undos come back as typed failures without writing", 
   expect(outcome.voidUndo?.message).not.toContain("dispute");
   expect(outcome.suspendedCheckIn).toMatchObject({
     reason: "TicketSuspended",
-    message: expect.stringContaining("Resolve the payment dispute first"),
-    refusal: "Ticket suspended: payment is disputed",
+    message: expect.stringContaining("is suspended"),
+    refusal:
+      "Ticket suspended: payment is disputed. Entry is not permitted until an admin restores the ticket.",
   });
   expect(outcome.stored?.checkIns).toEqual({});
 });

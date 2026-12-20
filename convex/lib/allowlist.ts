@@ -130,7 +130,11 @@ export async function allowlistGate(
   const endpoint = allowlistEndpoint(allowlist);
 
   if (!allowlist || !endpoint) {
-    await recordAllowlistCheckFailure(ctx, event.orgId, "The allowlist URL or secret isn't saved");
+    await recordAllowlistCheckFailure(
+      ctx,
+      event.orgId,
+      "The allowlist URL or secret isn't saved. Save both so registrations can be checked.",
+    );
 
     return { kind: "allowlist-unavailable" };
   }

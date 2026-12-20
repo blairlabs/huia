@@ -51,7 +51,7 @@ export const PUBLIC_STRING_ARG_MAX_CHARS = 10_000;
 /** Maximum combined UTF-16 code units across all string values and keys in a public function's arguments. */
 export const PUBLIC_ARGS_TOTAL_CHARS = 32_768;
 
-const INPUT_TOO_LONG_MESSAGE = "Input is too long";
+const INPUT_TOO_LONG_MESSAGE = "Input is too long. Shorten what you entered and try again.";
 
 function isStringValue(value: Value | undefined): value is string {
   return typeof value === "string";
@@ -124,7 +124,8 @@ function readArg(args: Record<string, Value | undefined>, field: string): Value 
 function readBoundedIdentifier(args: Record<string, Value | undefined>, field: string): string {
   const value = readArg(args, field);
 
-  if (!isStringValue(value)) throw new ConvexError(`Invalid ${field}`);
+  if (!isStringValue(value))
+    throw new ConvexError(`Invalid ${field}. Reload the page and try again.`);
 
   assertIdentifierBounded(value);
 
@@ -269,7 +270,10 @@ type LocalDevMutationExtra = {
 export const localDevMutation = customMutation(
   mutation,
   customCtx((_ctx, extra: LocalDevMutationExtra) => {
-    assertLocalDeployment(extra.message ?? "This function only runs on a local Convex backend");
+    assertLocalDeployment(
+      extra.message ??
+        "This function only runs on a local Convex backend. Start one with `pnpm dev` and call it there.",
+    );
 
     return {};
   }),
@@ -489,7 +493,8 @@ export const ticketAction = customAction(action, {
       { accessToken },
     );
 
-    if (!resolved) throw new ConvexError("Ticket not found");
+    if (!resolved)
+      throw new ConvexError("Ticket not found. Check the ticket link in your confirmation email.");
 
     return { ctx: resolved, args: {} };
   },
@@ -527,7 +532,7 @@ export function verifiedSubmissionAction<
       const rawEmail = readArg(args, config.emailArg);
 
       if (!isStringValue(rawEmail)) {
-        throw validationError([config.emailArg], "A valid email is required");
+        throw validationError([config.emailArg], "Enter a valid email address.");
       }
 
       const parsedEmail = personEmailSchema.safeParse(rawEmail);
@@ -535,7 +540,7 @@ export function verifiedSubmissionAction<
       if (!parsedEmail.success) {
         throw validationError(
           [config.emailArg],
-          parsedEmail.error.issues[0]?.message ?? "A valid email is required",
+          parsedEmail.error.issues[0]?.message ?? "Enter a valid email address.",
         );
       }
 
@@ -544,7 +549,8 @@ export function verifiedSubmissionAction<
       if (!parsedCode.success) {
         throw validationError(
           ["verificationCode"],
-          parsedCode.error.issues[0]?.message ?? "Invalid verification code",
+          parsedCode.error.issues[0]?.message ??
+            "Invalid verification code. Enter the code from your email.",
         );
       }
 

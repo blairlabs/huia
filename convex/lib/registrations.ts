@@ -88,7 +88,7 @@ export function registrationRejection(error: RegistrationValidationError) {
     ParticipantAnswersRejectedError: (rejected) =>
       new ConvexError(convexValidationErrorData([...rejected.issues])),
     EmailAlreadyRegisteredError: () =>
-      new ConvexError("This email is already registered for this event"),
+      new ConvexError("This email is already registered for this event. Use a different email."),
   });
 }
 
@@ -108,7 +108,7 @@ function rejectedAnswers(
       operation,
       reason,
       issues: [{ path, message: detail }],
-      message: `The Participant Field answers were rejected (${reason} at ${path.join(".")}): ${detail}. Correct the answers and submit again.`,
+      message: `The Participant Field answers were rejected (${reason} at ${path.join(".")}): ${detail}.`,
     }),
   );
 }
@@ -133,7 +133,7 @@ export async function validateAndBuildFieldValues(
         "validateAndBuildFieldValues",
         "AdminOnlyField",
         ["answers", field._id],
-        "Only an admin can fill this field",
+        "Only an admin can fill this field. Leave it blank.",
       );
     }
   }
@@ -359,7 +359,7 @@ export async function checkEmailAvailableForEvent(
       reason: "EmailTaken",
       eventId: event._id,
       registrationId: conflict._id,
-      message: `The email is already used by Registration ${conflict._id} on this Event. Use another email or edit that Registration.`,
+      message: `The email is already used by Registration ${conflict._id} on this Event.`,
     }),
   );
 }

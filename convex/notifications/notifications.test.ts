@@ -793,7 +793,9 @@ test("a rejected fetch does not fail registration and records a failure", async 
   );
 
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(saved?.lastError).toBe("Could not reach Discord");
+  expect(saved?.lastError).toBe(
+    "Could not reach Discord. Check Discord, then send a test message.",
+  );
   expect(saved?.lastAttemptAt).toBeTruthy();
   expect(saved?.lastSuccessAt).toBeUndefined();
 });
@@ -933,7 +935,9 @@ test("a Pushover API error is recorded without exposing credentials", async () =
 
   const [notification] = await notificationRows(t, orgId);
 
-  expect(notification?.lastError).toBe("Pushover: user key is invalid");
+  expect(notification?.lastError).toBe(
+    "Pushover: user key is invalid. Check the Pushover connection, then send a test message.",
+  );
   expect(notification?.lastError).not.toContain(PUSHOVER_APP_TOKEN);
   expect(notification?.lastError).not.toContain(PUSHOVER_USER_KEY);
 });
@@ -1833,7 +1837,7 @@ test("a failed email delivery is recorded on the Notification", async () => {
 
   expect(created?.verification).toMatchObject({
     kind: "send-failed",
-    error: "Email delivery is not configured",
+    error: "Email delivery is not configured. Ask the person who runs Huia to set it up.",
   });
 
   await verifyEmailNotification(t, identity, notificationId);
@@ -1846,7 +1850,9 @@ test("a failed email delivery is recorded on the Notification", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   const saved = await emailNotification(t, notificationId);
-  expect(saved?.lastError).toBe("Email delivery is not configured");
+  expect(saved?.lastError).toBe(
+    "Email delivery is not configured. Ask the person who runs Huia to set it up.",
+  );
   expect(saved?.lastAttemptAt).toBeTruthy();
   expect(saved?.lastSuccessAt).toBeUndefined();
 });
@@ -2530,7 +2536,9 @@ test("a timeout is recorded without a retry, and a server error is retried", asy
       ),
     );
 
-  expect((await notificationRows(t, orgId))[0]?.lastError).toBe("Could not reach Discord");
+  expect((await notificationRows(t, orgId))[0]?.lastError).toBe(
+    "Could not reach Discord. Check Discord, then send a test message.",
+  );
   expect(await pendingRetries()).toHaveLength(0);
 
   vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 503 })));
@@ -2543,7 +2551,9 @@ test("a timeout is recorded without a retry, and a server error is retried", asy
   });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect((await notificationRows(t, orgId))[0]?.lastError).toBe("Discord responded with 503");
+  expect((await notificationRows(t, orgId))[0]?.lastError).toBe(
+    "Discord responded with 503. Check the Discord connection, then send a test message.",
+  );
   expect(await pendingRetries()).toHaveLength(1);
 });
 

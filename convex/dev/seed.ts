@@ -604,11 +604,14 @@ async function insertNotifications(ctx: MutationCtx, orgId: Id<"organizations">)
   }
 }
 
+const DEV_SEED_ONLY_MESSAGE =
+  "Dev seed functions only run on a local Convex backend. Start one with `pnpm dev` and run them there.";
+
 /** Returns whether the local dev seed dataset marker is present; local deployments only. */
 export const isSeeded = internalQuery({
   args: {},
   handler: async (ctx): Promise<boolean> => {
-    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+    assertLocalDeployment(DEV_SEED_ONLY_MESSAGE);
 
     return await hasSeedMarker(ctx);
   },
@@ -618,7 +621,9 @@ export const isSeeded = internalQuery({
 export const authAccounts = internalQuery({
   args: {},
   handler: async (ctx) => {
-    assertLocalDeployment("Local state is only available on a local Convex backend");
+    assertLocalDeployment(
+      "Local state is only available on a local Convex backend. Start one with `pnpm dev` and read it there.",
+    );
     const users = await ctx.db.query("users").take(STATE_LIMIT);
 
     return {
@@ -637,7 +642,7 @@ export const authAccounts = internalQuery({
 export const writeDataset = internalMutation({
   args: { images: v.record(v.string(), v.id("_storage")) },
   handler: async (ctx, { images }): Promise<{ seeded: boolean; disputes: SeededDispute[] }> => {
-    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+    assertLocalDeployment(DEV_SEED_ONLY_MESSAGE);
 
     if (await hasSeedMarker(ctx)) {
       await Promise.all(Object.values(images).map((id) => ctx.storage.delete(id)));
@@ -664,7 +669,7 @@ export const writeDataset = internalMutation({
 export const seed = internalAction({
   args: {},
   handler: async (ctx): Promise<{ seeded: boolean }> => {
-    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+    assertLocalDeployment(DEV_SEED_ONLY_MESSAGE);
 
     if (await ctx.runQuery(internal.dev.seed.isSeeded, {})) return { seeded: false };
     const images: ImageIds = {};
@@ -691,10 +696,11 @@ export const seed = internalAction({
 export const clearTableBatch = internalMutation({
   args: { table: v.string() },
   handler: async (ctx, { table }): Promise<boolean> => {
-    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+    assertLocalDeployment(DEV_SEED_ONLY_MESSAGE);
     const tableName = APP_TABLES.find((name) => name === table);
 
-    if (!tableName) throw new ConvexError(`Unknown table ${table}`);
+    if (!tableName)
+      throw new ConvexError(`Unknown table ${table}. Pass one of the tables in APP_TABLES.`);
 
     return await deleteTableBatch(ctx, tableName);
   },
@@ -706,7 +712,7 @@ const AUTH_MODELS = ["session", "account", "verification", "user", "rateLimit"] 
 export const clearAuthBatch = internalMutation({
   args: { model: v.union(...AUTH_MODELS.map((model) => v.literal(model))) },
   handler: async (ctx, { model }): Promise<boolean> => {
-    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+    assertLocalDeployment(DEV_SEED_ONLY_MESSAGE);
 
     const result: unknown = await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
       input: { model },
@@ -721,7 +727,7 @@ export const clearAuthBatch = internalMutation({
 export const clearStorageBatch = internalMutation({
   args: {},
   handler: async (ctx): Promise<boolean> => {
-    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+    assertLocalDeployment(DEV_SEED_ONLY_MESSAGE);
     const files = await ctx.db.system.query("_storage").take(DELETE_BATCH_SIZE);
     await Promise.all(files.map((file) => ctx.storage.delete(file._id)));
 
@@ -733,7 +739,7 @@ export const clearStorageBatch = internalMutation({
 export const reset = internalAction({
   args: {},
   handler: async (ctx): Promise<null> => {
-    assertLocalDeployment("Dev seed functions only run on a local Convex backend");
+    assertLocalDeployment(DEV_SEED_ONLY_MESSAGE);
 
     for (const table of APP_TABLES) {
       let empty = false;

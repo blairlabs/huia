@@ -32,11 +32,13 @@ export async function handleVerificationCodeRequest(
 
   const body = verificationCodeRequestSchema.safeParse(await request.json().catch(() => null));
 
-  if (!body.success) return refused("Invalid verification code request");
+  if (!body.success)
+    return refused("Invalid verification code request. Reload the page and request a code again.");
 
   const requester = requesterOf(forwardedIp.trim());
 
-  if (!isEmailConfigured()) return refused("Email delivery is not configured");
+  if (!isEmailConfigured())
+    return refused("Email delivery is not configured. Contact the organisation.");
 
   try {
     return Response.json(

@@ -92,7 +92,7 @@ test("a paid receipt without Stripe configured reports that Stripe is not config
 
   await expect(
     t.action(api.checkouts.receipts.receiptUrlForTicket, { accessToken: paid.accessToken }),
-  ).rejects.toMatchObject(receiptRejection("Stripe is not configured"));
+  ).rejects.toMatchObject(receiptRejection("Stripe is not configured. Contact the organisation."));
 });
 
 test("Stripe failures reach Ticket holders and Admins as receipt messages with their own way forward", async () => {

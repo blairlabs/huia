@@ -101,13 +101,15 @@ test("a new profile picture replaces the existing image and deletes its file", a
     return {
       avatarStorageId: user?.avatarStorageId,
       profilePictureUrl: user?.profilePictureUrl,
+      storedUrl: user?.avatarStorageId ? await ctx.storage.getUrl(user.avatarStorageId) : null,
       storedType: stored?.type,
       originalExists: Boolean(await ctx.storage.get(seeded.original)),
     };
   });
 
   expect(state.avatarStorageId).not.toBe(seeded.original);
-  expect(state.profilePictureUrl).not.toBe("https://example.test/avatar.png");
+  expect(state.storedUrl).toEqual(expect.any(String));
+  expect(state.profilePictureUrl).toBe(state.storedUrl);
   expect(state.storedType).toBe("image/jpeg");
   expect(state.originalExists).toBe(false);
 });

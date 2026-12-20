@@ -4,7 +4,7 @@ import { v } from "convex/values";
 /** Convex validator identifying an Organisation Branding image slot (`icon` or `logo`). */
 export const brandingField = v.union(v.literal("icon"), v.literal("logo"));
 
-/** Table definitions for pending and claimed storage uploads across Sponsor logos, Organisation Branding, user avatars, Event banners, and orphaned storage sweeps. */
+/** Table definitions for pending and claimed storage uploads across Sponsor logos, Organisation Branding, Event banners, and orphaned storage sweeps. */
 export const uploadTables = {
   badgeSponsorLogoUploads: defineTable({
     orgId: v.id("organizations"),
@@ -36,16 +36,6 @@ export const uploadTables = {
     sweptThrough: v.number(),
     pass: v.optional(v.object({ cutoff: v.number(), cursor: v.string() })),
   }),
-
-  userAvatarUploads: defineTable({
-    userId: v.id("users"),
-    pendingStorageId: v.optional(v.id("_storage")),
-    pendingExpiresAt: v.optional(v.number()),
-    updatedAt: v.number(),
-  })
-    .index("by_user", ["userId"])
-    .index("by_pending_storage", ["pendingStorageId"])
-    .index("by_pending_expires_at", ["pendingExpiresAt"]),
 
   eventImageUploads: defineTable({
     orgId: v.id("organizations"),

@@ -5,14 +5,13 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
-import {
-  imageStorageRejectionMessage,
-  validateImageStorage,
-  validateImageStorageSignature,
-} from "@/convex/lib/images";
+import { imageStorageRejectionMessage, validateImageStorage } from "@/convex/lib/images";
 import type { ImageStorageError } from "@/convex/lib/images";
 import { Match, Result } from "effect";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
+import { EMPTY_IMAGE_MESSAGE, INVALID_IMAGE_TYPE_MESSAGE } from "@/shared/image-bytes";
+import { createPngOfSize, TINY_PNG } from "@/shared/image-test-fixtures";
+import { ICON_MAX_BYTES } from "@/shared/limits";
 import {
   deriveUploadStagingState,
   ORPHANED_STORAGE_GRACE_MS,
@@ -194,68 +193,6 @@ test("an expired branding upload keeps storage that the organisation already use
 
   const state = await t.run(async (ctx) => ({
     upload: await ctx.db.get("orgBrandingUploads", seeded.uploadId),
-    storageExists: (await ctx.storage.get(seeded.pendingStorageId)) !== null,
-  }));
-
-  expect(state.upload?.pendingStorageId).toBeUndefined();
-  expect(state.storageExists).toBe(true);
-});
-
-test("an expired avatar upload keeps its row and clears the pending fields", async () => {
-  const t = convexTest(schema, modules);
-
-  const seeded = await t.run(async (ctx) => {
-    const org = await insertOrganization(ctx);
-    const { user } = await insertAdmin(ctx, org._id);
-    const pendingStorageId = await ctx.storage.store(new Blob(["avatar"]));
-
-    const uploadId = await ctx.db.insert("userAvatarUploads", {
-      userId: user._id,
-      pendingStorageId,
-      pendingExpiresAt: EXPIRED,
-      updatedAt: EXPIRED,
-    });
-
-    return { uploadId, pendingStorageId };
-  });
-
-  await t.mutation(internal.uploads.sweepStaleUploads, { now: NOW });
-
-  const state = await t.run(async (ctx) => ({
-    upload: await ctx.db.get("userAvatarUploads", seeded.uploadId),
-    storageExists: (await ctx.storage.get(seeded.pendingStorageId)) !== null,
-  }));
-
-  expect(state.upload?.pendingStorageId).toBeUndefined();
-  expect(state.upload?.pendingExpiresAt).toBeUndefined();
-  expect(state.upload?.updatedAt).toBe(NOW);
-  expect(state.storageExists).toBe(false);
-});
-
-test("an expired avatar upload keeps storage that is the user's current avatar", async () => {
-  const t = convexTest(schema, modules);
-
-  const seeded = await t.run(async (ctx) => {
-    const org = await insertOrganization(ctx);
-    const { user } = await insertAdmin(ctx, org._id);
-    const pendingStorageId = await ctx.storage.store(new Blob(["avatar"]));
-
-    await ctx.db.patch("users", user._id, { avatarStorageId: pendingStorageId });
-
-    const uploadId = await ctx.db.insert("userAvatarUploads", {
-      userId: user._id,
-      pendingStorageId,
-      pendingExpiresAt: EXPIRED,
-      updatedAt: EXPIRED,
-    });
-
-    return { uploadId, pendingStorageId };
-  });
-
-  await t.mutation(internal.uploads.sweepStaleUploads, { now: NOW });
-
-  const state = await t.run(async (ctx) => ({
-    upload: await ctx.db.get("userAvatarUploads", seeded.uploadId),
     storageExists: (await ctx.storage.get(seeded.pendingStorageId)) !== null,
   }));
 
@@ -475,7 +412,6 @@ test("the upload sweep deletes files no record claimed once the grace period pas
 
     const logo = await ctx.storage.store(new Blob(["committed logo"]));
     const icon = await ctx.storage.store(new Blob(["committed icon"]));
-    const pending = await ctx.storage.store(new Blob(["avatar upload still pending"]));
 
     await ctx.db.patch("users", user._id, { avatarStorageId: avatar });
     await ctx.db.patch("events", event._id, {
@@ -497,16 +433,10 @@ test("the upload sweep deletes files no record claimed once the grace period pas
       updatedAt: NOW,
     });
     await ctx.db.patch("organizations", org._id, { logoStorageId: logo, iconStorageId: icon });
-    await ctx.db.insert("userAvatarUploads", {
-      userId: user._id,
-      pendingStorageId: pending,
-      pendingExpiresAt: NOW + 2 * ORPHANED_STORAGE_GRACE_MS,
-      updatedAt: NOW,
-    });
 
     return {
       orphan,
-      kept: [avatar, banner, smallBanner, mediumBanner, logo, icon, pending, ...pendingBanners],
+      kept: [avatar, banner, smallBanner, mediumBanner, logo, icon, ...pendingBanners],
     };
   });
 
@@ -568,54 +498,52 @@ test("the orphaned file sweep reaches files past a full batch of live ones", asy
   expect(remaining.live.every((file) => file !== null)).toBe(true);
 });
 
-test("a signed-in user can mint 10 avatar upload URLs at once, then one every six minutes", async () => {
+async function storedFileCount(t: ReturnType<typeof convexTest>) {
+  return await t.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length);
+}
+
+test("a signed-in user can upload 10 avatars at once, then one every six minutes", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const nonMember = t.withIdentity({ subject: "non-member" });
 
+  const upload = async () =>
+    await nonMember.mutation(api.users.uploadAvatar, { bytes: TINY_PNG.slice().buffer });
+
   await nonMember.mutation(api.users.ensureCurrent, {});
 
-  for (let minted = 0; minted < 10; minted += 1) {
-    await nonMember.mutation(api.users.generateAvatarUploadUrl, {});
-  }
+  for (let uploaded = 0; uploaded < 10; uploaded += 1) await upload();
 
-  await expect(nonMember.mutation(api.users.generateAvatarUploadUrl, {})).rejects.toThrow(
-    "Too many avatar uploads",
-  );
+  await expect(upload()).rejects.toThrow("Too many avatar uploads");
 
   vi.advanceTimersByTime(6 * 60 * 1000);
-  await nonMember.mutation(api.users.generateAvatarUploadUrl, {});
-  await expect(nonMember.mutation(api.users.generateAvatarUploadUrl, {})).rejects.toThrow(
-    "Too many avatar uploads",
-  );
+  await upload();
+  await expect(upload()).rejects.toThrow("Too many avatar uploads");
 });
 
-test("an avatar upload that isn't a small image can't be registered to keep it alive", async () => {
+test.each([
+  [
+    "larger than the avatar limit",
+    createPngOfSize(ICON_MAX_BYTES + 1),
+    "Image must be under 512 KB",
+  ],
+  ["not an image", new TextEncoder().encode("x".repeat(1024)), INVALID_IMAGE_TYPE_MESSAGE],
+  ["empty", new Uint8Array(), EMPTY_IMAGE_MESSAGE],
+])("an avatar upload that is %s is rejected and stores nothing", async (_case, bytes, message) => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const nonMember = t.withIdentity({ subject: "non-member" });
 
   await nonMember.mutation(api.users.ensureCurrent, {});
-
-  const { uploadId } = await nonMember.mutation(api.users.generateAvatarUploadUrl, {});
-
-  const notAnImage = await t.run(
-    async (ctx) => await ctx.storage.store(new Blob(["x".repeat(589_824)], { type: "text/plain" })),
-  );
+  const before = await storedFileCount(t);
 
   await expect(
-    nonMember.mutation(api.users.registerAvatarStorage, { uploadId, storageId: notAnImage }),
-  ).rejects.toThrow("Image must be under");
+    nonMember.mutation(api.users.uploadAvatar, { bytes: bytes.slice().buffer }),
+  ).rejects.toThrow(message);
 
-  const upload = await t.run(async (ctx) => await ctx.db.get("userAvatarUploads", uploadId));
-
-  expect(upload?.pendingStorageId).toBeUndefined();
-
-  expect(
-    await t.run(async (ctx) => (await ctx.db.system.get("_storage", notAnImage)) !== null),
-  ).toBe(true);
+  expect(await storedFileCount(t)).toBe(before);
 });
 
 const PNG_BYTES = new Uint8Array(3000);
@@ -656,7 +584,7 @@ test("rejected image uploads come back as typed failures and are left for the sw
       valid: imageRejection(await validateImageStorage(ctx, png, 4096)),
       tooLarge: imageRejection(await validateImageStorage(ctx, png, 2048)),
       wrongType: imageRejection(await validateImageStorage(ctx, text, 1024)),
-      wrongBytes: imageRejection(await validateImageStorageSignature(ctx, fakePng)),
+      wrongBytes: imageRejection(await validateImageStorage(ctx, fakePng, 1024)),
       missing: imageRejection(await validateImageStorage(ctx, gone, 1024)),
       kept: await Promise.all(
         [png, text, fakePng].map(async (id) => (await ctx.db.system.get("_storage", id)) !== null),
@@ -682,7 +610,7 @@ test("rejected image uploads come back as typed failures and are left for the sw
   expect(outcome.wrongBytes).toEqual({
     reason: "SignatureMismatch",
     maxBytes: null,
-    operation: "validateImageStorageSignature",
+    operation: "validateImageStorage",
     storageId: outcome.ids.fakePng,
     refusal: "File must be a WebP, PNG, or JPEG image",
   });

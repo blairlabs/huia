@@ -6,7 +6,6 @@ import { casesHandled } from "@/shared/defects";
 /** Reference to a pending-upload tracking row that can be excluded when checking storage usage. */
 export type PendingUploadRow =
   | { table: "orgBrandingUploads"; id: Id<"orgBrandingUploads"> }
-  | { table: "userAvatarUploads"; id: Id<"userAvatarUploads"> }
   | { table: "badgeSponsorLogoUploads"; id: Id<"badgeSponsorLogoUploads"> };
 
 type PendingUploadTable = PendingUploadRow["table"] | "eventImageUploads";
@@ -105,17 +104,6 @@ async function pendingUploadUses(
       );
     }
 
-    case "userAvatarUploads": {
-      const rows = await ctx.db
-        .query("userAvatarUploads")
-        .withIndex("by_pending_storage", (q) => q.eq("pendingStorageId", storageId))
-        .take(2);
-
-      return rows.some(
-        (row) => !(ignored?.table === "userAvatarUploads" && ignored.id === row._id),
-      );
-    }
-
     case "badgeSponsorLogoUploads": {
       const rows = await ctx.db
         .query("badgeSponsorLogoUploads")
@@ -135,7 +123,6 @@ async function pendingUploadUses(
 const PENDING_UPLOAD_TABLES: readonly PendingUploadTable[] = [
   "eventImageUploads",
   "orgBrandingUploads",
-  "userAvatarUploads",
   "badgeSponsorLogoUploads",
 ];
 

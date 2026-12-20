@@ -71,11 +71,8 @@ test.each(["icon", "logo"] as const)(
   },
 );
 
-test("a mismatched profile picture cannot replace the existing image, and cleanup removes the staged file", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-
-  const seeded = await t.run(async (ctx) => {
+async function seedUserWithAvatar(t: ReturnType<typeof convexTest>) {
+  return await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
     const { user } = await insertAdmin(ctx, org._id);
     const original = await ctx.storage.store(new Blob([TINY_PNG], { type: "image/png" }));
@@ -86,56 +83,55 @@ test("a mismatched profile picture cannot replace the existing image, and cleanu
 
     return { userId: user._id, subject: user.subject, original };
   });
+}
 
-  const asUser = t.withIdentity({ subject: seeded.subject });
+test("a new profile picture replaces the existing image and deletes its file", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const seeded = await seedUserWithAvatar(t);
 
-  const { uploadId } = await asUser.mutation(api.users.generateAvatarUploadUrl, {});
+  await t
+    .withIdentity({ subject: seeded.subject })
+    .mutation(api.users.uploadAvatar, { bytes: TINY_JPEG.slice().buffer });
 
-  const replacement = await t.run(
-    async (ctx) => await ctx.storage.store(new Blob([TINY_JPEG], { type: "image/png" })),
-  );
+  const state = await t.run(async (ctx) => {
+    const user = await ctx.db.get("users", seeded.userId);
+    const stored = user?.avatarStorageId ? await ctx.storage.get(user.avatarStorageId) : null;
 
-  await asUser.mutation(api.users.registerAvatarStorage, { uploadId, storageId: replacement });
+    return {
+      avatarStorageId: user?.avatarStorageId,
+      profilePictureUrl: user?.profilePictureUrl,
+      storedUrl: user?.avatarStorageId ? await ctx.storage.getUrl(user.avatarStorageId) : null,
+      storedType: stored?.type,
+      originalExists: Boolean(await ctx.storage.get(seeded.original)),
+    };
+  });
+
+  expect(state.avatarStorageId).not.toBe(seeded.original);
+  expect(state.storedUrl).toEqual(expect.any(String));
+  expect(state.profilePictureUrl).toBe(state.storedUrl);
+  expect(state.storedType).toBe("image/jpeg");
+  expect(state.originalExists).toBe(false);
+});
+
+test("bytes that are not an image cannot replace the profile picture, and nothing is stored", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const seeded = await seedUserWithAvatar(t);
 
   await expect(
-    asUser.mutation(api.users.setAvatar, { uploadId, storageId: replacement }),
+    t.withIdentity({ subject: seeded.subject }).mutation(api.users.uploadAvatar, {
+      bytes: new TextEncoder().encode("<svg></svg>").buffer,
+    }),
   ).rejects.toThrow(INVALID_IMAGE_ERROR);
 
-  const staged = await t.run(async (ctx) => {
-    const user = await ctx.db.get("users", seeded.userId);
-    const upload = await ctx.db.get("userAvatarUploads", uploadId);
+  const state = await t.run(async (ctx) => ({
+    avatarStorageId: (await ctx.db.get("users", seeded.userId))?.avatarStorageId,
+    files: (await ctx.db.system.query("_storage").collect()).map((file) => file._id),
+  }));
 
-    return {
-      avatarStorageId: user?.avatarStorageId,
-      pendingStorageId: upload?.pendingStorageId,
-      originalExists: Boolean(await ctx.storage.get(seeded.original)),
-      replacementExists: Boolean(await ctx.storage.get(replacement)),
-    };
-  });
-
-  expect(staged.avatarStorageId).toBe(seeded.original);
-  expect(staged.pendingStorageId).toBe(replacement);
-  expect(staged.originalExists).toBe(true);
-  expect(staged.replacementExists).toBe(true);
-
-  await asUser.mutation(api.users.cleanupAvatarUpload, { storageId: replacement });
-
-  const cleaned = await t.run(async (ctx) => {
-    const user = await ctx.db.get("users", seeded.userId);
-    const upload = await ctx.db.get("userAvatarUploads", uploadId);
-
-    return {
-      avatarStorageId: user?.avatarStorageId,
-      pendingStorageId: upload?.pendingStorageId,
-      originalExists: Boolean(await ctx.storage.get(seeded.original)),
-      replacementExists: Boolean(await ctx.storage.get(replacement)),
-    };
-  });
-
-  expect(cleaned.avatarStorageId).toBe(seeded.original);
-  expect(cleaned.pendingStorageId).toBeUndefined();
-  expect(cleaned.originalExists).toBe(true);
-  expect(cleaned.replacementExists).toBe(false);
+  expect(state.avatarStorageId).toBe(seeded.original);
+  expect(state.files).toEqual([seeded.original]);
 });
 
 test("a mismatched sponsor logo replacement keeps the existing logo and its storage", async () => {

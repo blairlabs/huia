@@ -1,0 +1,3 @@
+.repos/** linguist-vendored
+.agents/** linguist-vendored
+convex/_generated/** linguist-generated

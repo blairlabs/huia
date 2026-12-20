@@ -26,7 +26,12 @@ export async function requireConsentForGrantRecord(
   throw new ConvexError(GRANT_REVOKED_DURING_ISSUE);
 }
 
-/** Wraps a Better Auth adapter so a write refused by `requireConsentForGrantRecord` answers the OAuth request with `invalid_grant` rather than a server error. */
+/**
+ * Wraps a Better Auth adapter so a write refused by `requireConsentForGrantRecord` answers the OAuth request rather than failing with a server error.
+ *
+ * A refused authorization code resolves to no row, which Better Auth's authorize endpoint turns into a `server_error` redirect to the app's callback with its `state`.
+ * A refused refresh token fails the token request with `invalid_grant`.
+ */
 export function refuseGrantsRevokedDuringIssue<Options extends BetterAuthOptions>(
   factory: AdapterFactory<Options>,
 ): AdapterFactory<Options> {
@@ -41,6 +46,12 @@ export function refuseGrantsRevokedDuringIssue<Options extends BetterAuthOptions
         } catch (cause) {
           if (!(cause instanceof ConvexError) || cause.data !== GRANT_REVOKED_DURING_ISSUE) {
             throw cause;
+          }
+
+          if (data.model === "verification") {
+            // SAFETY: Better Auth's `createVerificationValue` returns this value, and its authorize endpoint redirects to the app's callback with `server_error` when it is missing.
+            // eslint-disable-next-line typescript/no-unsafe-type-assertion -- `create` is generic over the row type, so no row has no type of its own.
+            return null as never;
           }
 
           throw new APIError("BAD_REQUEST", {

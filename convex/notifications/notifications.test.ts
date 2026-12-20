@@ -49,6 +49,7 @@ import type { PushoverMessage } from "@/shared/notification-pushover";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
 import schema from "@/convex/schema";
+import { sha256Hex } from "@/convex/lib/sha256";
 import {
   insertAdmin,
   insertDiscountCode,
@@ -1007,7 +1008,9 @@ test("sendTest sends the selected Notification's test message", async () => {
 
   const notificationId = await createPushoverNotification(t, identity);
 
-  await t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId });
+  await t
+    .withIdentity(identity)
+    .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
 
   expect(requests).toHaveLength(1);
   const payload: PushoverMessage = JSON.parse(requests[0].body);
@@ -1026,7 +1029,7 @@ test("sendTest rejects a caller who is not an admin", async () => {
   await expect(
     t
       .withIdentity({ subject: "someone-else" })
-      .action(api.notifications.manage.sendTest, { notificationId }),
+      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() }),
   ).rejects.toThrow("You do not have access to this organisation");
 });
 
@@ -1053,9 +1056,10 @@ test("sendTest rejects a Notification from another Organisation", async () => {
   const otherNotificationId = await insertNotificationForOtherOrg(t);
 
   await expect(
-    t
-      .withIdentity(identity)
-      .action(api.notifications.manage.sendTest, { notificationId: otherNotificationId }),
+    t.withIdentity(identity).action(api.notifications.manage.sendTest, {
+      notificationId: otherNotificationId,
+      testId: crypto.randomUUID(),
+    }),
   ).rejects.toThrow("Notification not found");
 });
 
@@ -1974,8 +1978,12 @@ test("each email Notification delivery and test send gets its own email", async 
   }
 
   await t.finishAllScheduledFunctions(() => {});
-  await t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId });
-  await t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId });
+  await t
+    .withIdentity(identity)
+    .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+  await t
+    .withIdentity(identity)
+    .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
 
   const subjects = (await outboxEmailsTo(t, EMAIL_ADDRESS)).map((email) => email.subject);
 
@@ -2029,11 +2037,15 @@ test("sendTest waits for the email address to be verified", async () => {
   const notificationId = await createEmailNotification(t, identity);
 
   await expect(
-    t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId }),
+    t
+      .withIdentity(identity)
+      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() }),
   ).rejects.toThrow("Verify the email address before sending a test message");
 
   await verifyEmailNotification(t, identity, notificationId);
-  await t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId });
+  await t
+    .withIdentity(identity)
+    .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
 
   const emails = await outboxEmailsTo(t, EMAIL_ADDRESS);
   const testEmail = emails.at(-1);
@@ -2548,9 +2560,10 @@ test("testTarget reports a missing, invalid, or ready Notification as a kind", a
   });
 
   await expect(
-    t
-      .withIdentity(identity)
-      .action(api.notifications.manage.sendTest, { notificationId: invalidNotificationId }),
+    t.withIdentity(identity).action(api.notifications.manage.sendTest, {
+      notificationId: invalidNotificationId,
+      testId: crypto.randomUUID(),
+    }),
   ).rejects.toThrow("The saved notification connection is invalid. Save it again.");
 });
 
@@ -2613,7 +2626,9 @@ test("sendTest records and reports a suppressed email address with its reason", 
   });
 
   await expect(
-    t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId }),
+    t
+      .withIdentity(identity)
+      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() }),
   ).rejects.toThrow(
     "This address bounced before, so Huia no longer emails it. Edit the notification to use a different address.",
   );
@@ -2641,7 +2656,7 @@ test("a long Pushover rejection records its detail redacted before it is capped"
 
   const sent = t
     .withIdentity(identity)
-    .action(api.notifications.manage.sendTest, { notificationId });
+    .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
 
   await expect(sent).rejects.toThrow(
     "Pushover refused the message (HTTP 400). Edit the notification to check its user key and application token.",
@@ -2681,4 +2696,191 @@ test("a bounced verification email is recorded as a structured failure", async (
     kind: "send-failed",
     failure: { reason: "email-bounced", detail: "No mailbox [email address]" },
   });
+});
+
+test.each([
+  { channel: "Discord", create: createDiscordNotification },
+  { channel: "Pushover", create: createPushoverNotification },
+])(
+  "sendTest retried with the same testId posts the $channel test message once",
+  async ({ create }) => {
+    const t = convexTest(schema, modules);
+    registerRateLimiter(t);
+    const { identity } = await seedEvent(t);
+    const requests = captureRequests();
+    const notificationId = await create(t, identity);
+    const testId = crypto.randomUUID();
+
+    await t
+      .withIdentity(identity)
+      .action(api.notifications.manage.sendTest, { notificationId, testId });
+    await t
+      .withIdentity(identity)
+      .action(api.notifications.manage.sendTest, { notificationId, testId });
+
+    expect(requests).toHaveLength(1);
+
+    await t
+      .withIdentity(identity)
+      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+
+    expect(requests).toHaveLength(2);
+  },
+);
+
+test("sendTest retried after a failed test replays the failure without posting again", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createDiscordNotification(t, identity);
+  const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 503 })));
+  vi.stubGlobal("fetch", fetchMock);
+  const send = { notificationId, testId: crypto.randomUUID() };
+  const message = "Discord had a problem (HTTP 503). Wait a few minutes, then send a test message.";
+
+  await expect(
+    t.withIdentity(identity).action(api.notifications.manage.sendTest, send),
+  ).rejects.toThrow(message);
+  await expect(
+    t.withIdentity(identity).action(api.notifications.manage.sendTest, send),
+  ).rejects.toThrow(message);
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("sendTest retried with the same testId after the connection changed posts to the new destination", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+  const requests = captureRequests();
+  const notificationId = await createDiscordNotification(t, identity);
+  const send = { notificationId, testId: crypto.randomUUID() };
+
+  await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
+  await t.withIdentity(identity).mutation(api.notifications.manage.update, {
+    notificationId,
+    channel: "discord",
+    webhookUrl: REPLACEMENT_DISCORD_URL,
+    enabledEvents: ["registration.created"],
+  });
+  await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
+
+  expect(requests.map((request) => request.url)).toEqual([DISCORD_URL, REPLACEMENT_DISCORD_URL]);
+
+  const rows = await t.run(async (ctx) => await ctx.db.query("notificationTestSends").collect());
+
+  expect(rows).toHaveLength(2);
+  expect(JSON.stringify(rows)).not.toContain("discord.com");
+});
+
+test("a failed test send is recorded for replay without the provider's text", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ status: 0, errors: [`${PUSHOVER_USER_KEY} is invalid`] }), {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      }),
+    ),
+  );
+
+  const notificationId = await createPushoverNotification(t, identity);
+
+  await expect(
+    t
+      .withIdentity(identity)
+      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() }),
+  ).rejects.toThrow("Pushover refused the message (HTTP 400).");
+
+  const rows = await t.run(async (ctx) => await ctx.db.query("notificationTestSends").collect());
+
+  expect(rows.map((row) => row.outcome)).toEqual([
+    { kind: "failed", failure: { reason: "rejected", status: 400 } },
+  ]);
+});
+
+test("sendTest retried with the same testId after the email address changed emails the new address", async () => {
+  useLocalEmailTransport();
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+  const send = { notificationId, testId: crypto.randomUUID() };
+
+  await verifyEmailNotification(t, identity, notificationId);
+  await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
+  await t.withIdentity(identity).mutation(api.notifications.manage.update, {
+    notificationId,
+    channel: "email",
+    address: REPLACEMENT_EMAIL_ADDRESS,
+    enabledEvents: ["registration.created"],
+  });
+  await t.finishAllScheduledFunctions(() => {});
+  await verifyEmailNotification(t, identity, notificationId);
+  await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
+
+  for (const address of [EMAIL_ADDRESS, REPLACEMENT_EMAIL_ADDRESS]) {
+    const subjects = (await outboxEmailsTo(t, address)).map((email) => email.subject);
+
+    expect(subjects.filter((subject) => subject.includes("test notification"))).toHaveLength(1);
+  }
+});
+
+test("sendTest retried while the same test is still sending does not post again", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+  const requests = captureRequests();
+  const notificationId = await createDiscordNotification(t, identity);
+  const testId = crypto.randomUUID();
+
+  await t.mutation(internal.notifications.manage.claimTestSend, {
+    notificationId,
+    testId,
+    connectionDigest: await sha256Hex(
+      notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
+    ),
+  });
+
+  await expect(
+    t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId, testId }),
+  ).rejects.toThrow("The test message is still sending. Check the destination in a moment.");
+  expect(requests).toHaveLength(0);
+});
+
+test("sendTest refuses a malformed testId and prunes test sends older than an hour", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+  const requests = captureRequests();
+  const notificationId = await createDiscordNotification(t, identity);
+
+  await expect(
+    t
+      .withIdentity(identity)
+      .action(api.notifications.manage.sendTest, { notificationId, testId: "retry" }),
+  ).rejects.toThrow("Reload the page and send the test again");
+  expect(requests).toHaveLength(0);
+
+  await t.run(async (ctx) => {
+    await ctx.db.insert("notificationTestSends", {
+      notificationId,
+      testId: crypto.randomUUID(),
+      connectionDigest: await sha256Hex(
+        notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
+      ),
+      outcome: { kind: "delivered" },
+      createdAt: Date.now() - 61 * 60 * 1000,
+    });
+  });
+  await t
+    .withIdentity(identity)
+    .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+
+  const rows = await t.run(async (ctx) => await ctx.db.query("notificationTestSends").collect());
+
+  expect(rows.map((row) => row.outcome)).toEqual([{ kind: "delivered" }]);
 });

@@ -28,6 +28,7 @@ import {
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import { formatDateTimeInputValue } from "@/lib/format";
 import { toast, toastError } from "@/lib/toast";
+import { useTestSendId } from "@/lib/use-test-send-id";
 import type { TemplateVariable } from "@/shared/template-variables";
 
 const composeSchema = z
@@ -71,6 +72,7 @@ export function ComposeForm({
 }) {
   const createAndSend = useMutation(api.communications.campaigns.createAndSend);
   const sendTestEmail = useAction(api.communications.campaignSend.sendTest);
+  const testSendId = useTestSendId();
   const navigate = useNavigate();
   const subjectRef = useRef<HTMLInputElement>(null);
   const bodyEditorRef = useRef<RichTextEditorHandle>(null);
@@ -157,7 +159,10 @@ export function ComposeForm({
         eventId,
         subject: parsedSubject.data,
         body,
+        testId: testSendId.begin(JSON.stringify({ subject: parsedSubject.data, body })),
       });
+
+      testSendId.succeeded();
 
       if (result.status === "suppressed") {
         toast.error(emailSuppressionMessage(result.reason));
@@ -167,10 +172,8 @@ export function ComposeForm({
 
       toast.success(`Test email sent to ${result.to}`);
     } catch (cause) {
-      toastError(
-        cause,
-        "Could not confirm the test email was sent. Check your inbox before sending another test.",
-      );
+      testSendId.failed(cause);
+      toastError(cause, "Could not send the test email. Try again.");
     } finally {
       setSendingTest(false);
     }

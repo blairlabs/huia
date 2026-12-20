@@ -2,6 +2,7 @@ import { DAY, HOUR, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
 import type { Infer } from "convex/values";
 import { Data, Result } from "effect";
 import { components } from "@/convex/_generated/api";
+import { sha256Hex } from "@/convex/lib/sha256";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import {
@@ -64,12 +65,6 @@ export type VerificationCodeFlowCheck<Flow extends VerificationCodeFlow> =
 /** Compute the SHA-256 hex digest binding an Event ID, email address, and Verification code. */
 export async function hashVerificationCode({ eventId, email, code }: VerificationCodeTarget) {
   return await sha256Hex(`${eventId}:${email}:${code}`);
-}
-
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /** Compute the SHA-256 hex digest of an opaque verification request token for indexed lookup. */

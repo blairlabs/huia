@@ -332,16 +332,17 @@ const prepareTestSendResultValidator = v.union(
   }),
 );
 
-/** Check the Event's public status and Organisation, address suppression, and per-user rate limits, then record the test send and return branding and Participant Field metadata. */
+/** Check the Event's public status and Organisation, address suppression, and per-user rate limits, then record the test send and return branding and Participant Field metadata. A retry with a `testId` already recorded for this Event spends no further rate-limit slot. */
 export const prepareTestSend = internalMutation({
   args: {
     eventId: v.id("events"),
     orgId: v.id("organizations"),
     userId: v.id("users"),
     toAddress: v.string(),
+    testId: v.string(),
   },
   returns: prepareTestSendResultValidator,
-  handler: async (ctx, { eventId, orgId, userId, toAddress }) => {
+  handler: async (ctx, { eventId, orgId, userId, toAddress, testId }) => {
     const event = await ctx.db.get("events", eventId);
 
     if (!event || event.orgId !== orgId) {
@@ -361,26 +362,37 @@ export const prepareTestSend = internalMutation({
     const now = Date.now();
     const windowStart = now - TEST_SEND_WINDOW_MS;
 
-    const recentSends = await ctx.db
+    const retried = await ctx.db
       .query("campaignTestSends")
-      .withIndex("by_user_and_sent_at", (q) => q.eq("userId", userId).gt("sentAt", windowStart))
-      .take(TEST_SEND_LIMIT);
+      .withIndex("by_user_event_and_test_id", (q) =>
+        q.eq("userId", userId).eq("eventId", eventId).eq("testId", testId),
+      )
+      .first();
 
-    if (recentSends.length >= TEST_SEND_LIMIT) {
-      return { kind: "rate-limited" as const };
+    if (!retried) {
+      const recentSends = await ctx.db
+        .query("campaignTestSends")
+        .withIndex("by_user_and_sent_at", (q) => q.eq("userId", userId).gt("sentAt", windowStart))
+        .take(TEST_SEND_LIMIT);
+
+      if (recentSends.length >= TEST_SEND_LIMIT) {
+        return { kind: "rate-limited" as const };
+      }
     }
 
     const org = await ctx.db.get("organizations", orgId);
 
     if (!org) return { kind: "org-missing" as const };
 
-    const expiredSends = await ctx.db
-      .query("campaignTestSends")
-      .withIndex("by_user_and_sent_at", (q) => q.eq("userId", userId).lte("sentAt", windowStart))
-      .take(TEST_SEND_PRUNE_BATCH);
+    if (!retried) {
+      const expiredSends = await ctx.db
+        .query("campaignTestSends")
+        .withIndex("by_user_and_sent_at", (q) => q.eq("userId", userId).lte("sentAt", windowStart))
+        .take(TEST_SEND_PRUNE_BATCH);
 
-    await Promise.all(expiredSends.map((entry) => ctx.db.delete("campaignTestSends", entry._id)));
-    await ctx.db.insert("campaignTestSends", { userId, sentAt: now });
+      await Promise.all(expiredSends.map((entry) => ctx.db.delete("campaignTestSends", entry._id)));
+      await ctx.db.insert("campaignTestSends", { userId, eventId, testId, sentAt: now });
+    }
 
     const fields = await listActiveParticipantFields(ctx, eventId);
 

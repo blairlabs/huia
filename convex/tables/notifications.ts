@@ -26,6 +26,18 @@ export const notificationFailureValidator = v.union(
   }),
 );
 
+/** Convex validator for the outcome of one Notification delivery attempt. */
+export const notificationDeliveryOutcomeValidator = v.union(
+  v.object({ kind: v.literal("delivered") }),
+  v.object({ kind: v.literal("failed"), failure: notificationFailureValidator }),
+);
+
+/** Convex validator for a clicked Notification test send: still `sending`, or its delivery outcome. */
+export const notificationTestSendOutcomeValidator = v.union(
+  v.object({ kind: v.literal("sending") }),
+  ...notificationDeliveryOutcomeValidator.members,
+);
+
 const notificationVerification = v.union(
   v.object({ kind: v.literal("none") }),
   v.object({
@@ -96,4 +108,20 @@ export const notificationTables = {
   })
     .index("by_resend_email_id", ["resendEmailId"])
     .index("by_dev_outbox_id", ["devOutboxId"]),
+
+  /** One row per clicked test send to one connection, so a retry with the same `testId` replays its outcome instead of messaging the destination again; a failure is stored without provider `detail`. */
+  notificationTestSends: defineTable({
+    notificationId: v.id("notifications"),
+    testId: v.string(),
+    /** SHA-256 hex digest of the connection fingerprint the test was sent to, so the row holds no webhook URL or credentials; a retry after the connection changed is a new test. */
+    connectionDigest: v.string(),
+    outcome: notificationTestSendOutcomeValidator,
+    createdAt: v.number(),
+  })
+    .index("by_notification_test_id_and_connection", [
+      "notificationId",
+      "testId",
+      "connectionDigest",
+    ])
+    .index("by_created_at", ["createdAt"]),
 };

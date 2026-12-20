@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { toast, toastError } from "@/lib/toast";
+import { useTestSendId } from "@/lib/use-test-send-id";
 import { api } from "@/convex/_generated/api";
 import { notificationEventLabel } from "@/shared/notification-events";
 import { deriveNotificationDeliveryState } from "@/shared/notification-delivery";
@@ -164,6 +165,7 @@ export function NotificationCard({
   timeZone: string;
 }) {
   const sendTest = useAction(api.notifications.manage.sendTest);
+  const testSendId = useTestSendId();
   const remove = useMutation(api.notifications.manage.remove);
   const [sendingTest, setSendingTest] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
@@ -176,13 +178,15 @@ export function NotificationCard({
     setSendingTest(true);
 
     try {
-      await sendTest({ notificationId: notification._id });
+      await sendTest({
+        notificationId: notification._id,
+        testId: testSendId.begin(notification._id),
+      });
+      testSendId.succeeded();
       toast.success("Test message sent");
     } catch (cause) {
-      toastError(
-        cause,
-        "Could not send the test message. It may have been sent; check the destination before sending another.",
-      );
+      testSendId.failed(cause);
+      toastError(cause, "Could not send the test message. Try again.");
     } finally {
       setSendingTest(false);
     }

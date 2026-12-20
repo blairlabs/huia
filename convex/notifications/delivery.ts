@@ -44,7 +44,8 @@ import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { storedFingerprint } from "@/convex/notifications/targets";
 import type { NotificationTarget } from "@/convex/notifications/targets";
 import { redactNotificationFailure } from "@/convex/notifications/notificationError";
-import { notificationFailureValidator } from "@/convex/tables/notifications";
+import type { NotificationFailure } from "@/shared/notification-failure";
+import { notificationDeliveryOutcomeValidator } from "@/convex/tables/notifications";
 import {
   notificationDeliveryFields,
   deriveNotificationDeliveryState,
@@ -213,17 +214,32 @@ export const deliver = internalAction({
   },
 });
 
-/** Persist a Notification delivery success or redacted failure when the stored connection fingerprint still matches the attempted target. */
+function withoutProviderDetail(failure: NotificationFailure): NotificationFailure {
+  if (!("detail" in failure)) return failure;
+
+  const { detail: _providerText, ...rest } = failure;
+
+  return rest;
+}
+
+/** Persist a Notification delivery success or redacted failure when the stored connection fingerprint still matches the attempted target, and settle the claimed test send, without provider text, when one is given. */
 export const recordDelivery = internalMutation({
   args: {
     notificationId: v.id("notifications"),
     fingerprint: v.string(),
-    outcome: v.union(
-      v.object({ kind: v.literal("delivered") }),
-      v.object({ kind: v.literal("failed"), failure: notificationFailureValidator }),
-    ),
+    outcome: notificationDeliveryOutcomeValidator,
+    testSendId: v.optional(v.id("notificationTestSends")),
   },
   handler: async (ctx, args) => {
+    if (args.testSendId !== undefined) {
+      await ctx.db.patch("notificationTestSends", args.testSendId, {
+        outcome:
+          args.outcome.kind === "delivered"
+            ? args.outcome
+            : { kind: "failed", failure: withoutProviderDetail(args.outcome.failure) },
+      });
+    }
+
     const notification = await ctx.db.get("notifications", args.notificationId);
 
     if (!notification || storedFingerprint(notification) !== args.fingerprint) return;

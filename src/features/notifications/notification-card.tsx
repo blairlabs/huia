@@ -189,8 +189,8 @@ export function NotificationCard({
   }
 
   return (
-    <div className="grid items-start gap-y-1.5 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-y-1.5 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6">
+      <div className="flex min-w-0 flex-col gap-0.5">
         <Row gap={2} className="items-center">
           <span className="truncate text-sm font-medium">
             {notification.label ?? notificationChannelLabel(notification.connection.channel)}

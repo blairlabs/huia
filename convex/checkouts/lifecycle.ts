@@ -55,17 +55,20 @@ import { verificationCodeSchema } from "@/shared/verification-code";
 import { orgCountry } from "@/shared/phone";
 import { allowlistGate } from "@/convex/lib/allowlist";
 
+/** Compares Checkout details with answers sorted by field ID, because Convex stores object keys sorted while a submission lists them in display order. */
 function checkoutFingerprint(input: {
   name: string;
   email: string;
   fieldValues: FieldValues;
   discountCodeId?: Id<"discountCodes"> | null;
 }): string {
-  const answers = Object.entries(input.fieldValues).map(([fieldId, answer]) => {
-    const value = answer?.value;
+  const answers = Object.entries(input.fieldValues)
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([fieldId, answer]) => {
+      const value = answer?.value;
 
-    return [fieldId, isSelectAnswer(value) ? value.optionId : value];
-  });
+      return [fieldId, isSelectAnswer(value) ? value.optionId : value];
+    });
 
   return JSON.stringify({
     name: input.name,

@@ -116,6 +116,50 @@ function paidCheckoutArgs(
   };
 }
 
+test("a replayed checkout with fields shown out of ID order returns the same checkout", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  const { t, event, code } = await setUp({ ticketPriceCents: 2_500 });
+
+  const [shownSecond, shownFirst] = await t.run(
+    async (ctx) =>
+      await Promise.all(
+        [1, 0].map(
+          async (order) =>
+            await ctx.db.insert("participantFields", {
+              eventId: event._id,
+              key: `field-${order}`,
+              label: `Field ${order}`,
+              type: "text",
+              required: false,
+              order,
+              answerCount: 0,
+              optionAnswerCounts: {},
+              optionsRevision: 0,
+              updatedAt: Date.now(),
+            }),
+        ),
+      ),
+  );
+
+  if (!shownSecond || !shownFirst) throw new Error("Participant Field fixtures are missing");
+
+  const args = {
+    ...paidCheckoutArgs(event.slug, code),
+    answers: { [shownFirst]: "Shown first", [shownSecond]: "Shown second" },
+  };
+
+  const first = await t.mutation(internal.checkouts.lifecycle.prepare, args);
+  expect(first).toMatchObject({ kind: "paid" });
+
+  await expect(t.mutation(internal.checkouts.lifecycle.prepare, args)).resolves.toMatchObject({
+    kind: "paid",
+    checkoutId: "checkoutId" in first ? first.checkoutId : null,
+  });
+  expect(await t.run(async (ctx) => (await ctx.db.query("checkoutSessions").take(5)).length)).toBe(
+    1,
+  );
+});
+
 test("a replayed free checkout returns the same ticket without a second registration", async () => {
   const { t, event, code } = await setUp({ ticketPriceCents: 2_500 });
   await t.run(async (ctx) => await insertDiscountCode(ctx, { event, code: "FREE", value: 100 }));

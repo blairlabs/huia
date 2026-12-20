@@ -753,7 +753,7 @@ test("rejected image uploads come back as typed failures and are left for the sw
     maxBytes: null,
     operation: "validateImageStorage",
     storageId: outcome.ids.gone,
-    refusal: "Uploaded file not found",
+    refusal: "Uploaded file not found. Upload the image again.",
     diagnostic: `The uploaded image ${outcome.ids.gone} was rejected because it is no longer in storage.`,
   });
   expect(outcome.kept).toEqual([true, true, true]);

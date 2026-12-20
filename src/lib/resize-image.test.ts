@@ -111,7 +111,7 @@ test("a decode failure preserves the DOMException cause", async () => {
   expect(failure.operation).toBe("resizeImage");
   expect(failure.reason).toBe("Unreadable");
   expect(failure.cause).toBe(cause);
-  expect(uploaderMessage(failure)).toBe("This image could not be read. Choose another image.");
+  expect(uploaderMessage(failure)).toBe("This image could not be read. Use another image.");
   expect(failure.message).not.toBe(uploaderMessage(failure));
 });
 
@@ -197,7 +197,7 @@ test("a canvas conversion failure returns ImageResizeFailed and closes the bitma
   expect(failure.reason).toBe("Encode");
   expect(failure.cause).toBe(cause);
   expect(uploaderMessage(failure)).toBe(
-    "This image could not be saved as WebP. Choose another image.",
+    "This image could not be saved as WebP. Use another image.",
   );
   expect(failure.message).not.toBe(uploaderMessage(failure));
 });

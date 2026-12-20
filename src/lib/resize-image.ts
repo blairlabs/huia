@@ -32,10 +32,10 @@ export function imageResizeFailureMessage(
         : imageTooLargeMessage("Image", RESIZE_IMAGE_MAX_BYTES);
     case "Unreadable":
     case "ReadFailed":
-      return "This image could not be read. Choose another image.";
+      return "This image could not be read. Use another image.";
     case "Encode":
     case "WebP":
-      return "This image could not be saved as WebP. Choose another image.";
+      return "This image could not be saved as WebP. Use another image.";
     default:
       return casesHandled(reason, "Unknown image resize failure reason");
   }

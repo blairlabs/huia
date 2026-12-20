@@ -83,7 +83,7 @@ export type ImageStorageError = ImageStorageRejectedError | ImageTooLargeError;
 function rejectedImageMessage(error: ImageStorageRejectedError): string {
   switch (error.reason) {
     case "FileNotFound":
-      return "Uploaded file not found";
+      return "Uploaded file not found. Upload the image again.";
     case "TypeNotAllowed":
     case "SignatureMismatch":
       return INVALID_IMAGE_TYPE_MESSAGE;

@@ -167,7 +167,10 @@ export function ComposeForm({
 
       toast.success(`Test email sent to ${result.to}`);
     } catch (cause) {
-      toastError(cause, "Could not send test email. Try again.");
+      toastError(
+        cause,
+        "Could not confirm the test email was sent. Check your inbox before sending another test.",
+      );
     } finally {
       setSendingTest(false);
     }

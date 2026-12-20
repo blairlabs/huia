@@ -54,7 +54,7 @@ export function FormDialog<TFormData>({
   size,
   submitLabel,
   pendingLabel = "Saving…",
-  errorLabel = "Could not save. Try again.",
+  errorLabel = "Could not save",
   requireDirty = false,
   requireNonEmpty,
   defaultValues,

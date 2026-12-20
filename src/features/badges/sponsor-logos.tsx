@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { reorderByDragEvent } from "@/lib/dnd-reorder";
 import type { SponsorLogo } from "@/features/badges/badges-form-props";
 import { CONNECTION_FAILED_MESSAGE } from "@/lib/connection";
+import { getUserErrorMessage } from "@/lib/errors";
 import { isUploadUnreachable } from "@/lib/upload-storage";
 import { uploadFailureCause, uploadFilesSequentially, uploadStep } from "@/lib/upload-workflow";
 
@@ -146,12 +147,15 @@ export function SponsorLogos({
         const { failure } = result;
 
         if (failure.partialResults.length > 0) {
-          const failedCount = files.length - failure.partialResults.length;
+          const notAddedCount = files.length - failure.partialResults.length;
           toast.error(
-            `${sponsorLogoCount(failure.partialResults.length)} added; ${sponsorLogoCount(failedCount)} failed`,
+            `${sponsorLogoCount(failure.partialResults.length)} added; ${sponsorLogoCount(notAddedCount)} not added`,
             isUploadUnreachable(failure.cause)
               ? CONNECTION_FAILED_MESSAGE
-              : "Add the sponsor logos that failed again.",
+              : getUserErrorMessage(
+                  uploadFailureCause(failure.cause),
+                  "Add the sponsor logos that were not added again.",
+                ),
           );
 
           return;

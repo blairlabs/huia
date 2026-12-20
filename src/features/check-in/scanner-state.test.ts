@@ -17,7 +17,7 @@ describe("cameraFailureForName", () => {
   it("maps a blocked camera", () => {
     expect(cameraFailureForName("SecurityError")).toEqual({
       kind: "denied",
-      message: "Camera access was denied. Allow camera access for this site, then reload the page.",
+      message: "Camera access was denied. Use the manual lookup below.",
     });
   });
 
@@ -38,18 +38,18 @@ describe("cameraFailureForName", () => {
   it("maps a camera held by another app", () => {
     expect(cameraFailureForName("NotReadableError")).toEqual({
       kind: "in-use",
-      message: "The camera is already in use. Close the other app using it, then reload the page.",
+      message: "The camera is in use elsewhere or not responding. Use the manual lookup below.",
     });
   });
 
   it("falls back for other failures", () => {
     expect(cameraFailureForName("AbortError")).toEqual({
       kind: "failed",
-      message: "The camera could not be started. Reload the page to try again.",
+      message: "The camera could not be started. Use the manual lookup below.",
     });
     expect(cameraFailureForName("")).toEqual({
       kind: "failed",
-      message: "The camera could not be started. Reload the page to try again.",
+      message: "The camera could not be started. Use the manual lookup below.",
     });
   });
 });
@@ -72,7 +72,7 @@ describe("scannerReducer", () => {
 
     const failure: ScannerFailure = {
       kind: "in-use",
-      message: "The camera is already in use. Close the other app using it, then reload the page.",
+      message: "The camera is in use elsewhere or not responding. Use the manual lookup below.",
     };
 
     const failed = scannerReducer(scanning, { type: "camera-failed", failure });

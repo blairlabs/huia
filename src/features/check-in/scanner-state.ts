@@ -31,12 +31,14 @@ export function initialScannerState(): ScannerState {
 export function cameraFailureForName(name: string): ScannerFailure {
   switch (name) {
     case "NotAllowedError":
-    case "SecurityError":
       return {
         kind: "denied",
         message:
           "Camera access was denied. Allow camera access for this site, then reload the page.",
       };
+
+    case "SecurityError":
+      return { kind: "denied", message: "Camera access was denied. Use the manual lookup below." };
 
     case "NotFoundError":
     case "OverconstrainedError":
@@ -48,14 +50,13 @@ export function cameraFailureForName(name: string): ScannerFailure {
     case "NotReadableError":
       return {
         kind: "in-use",
-        message:
-          "The camera is already in use. Close the other app using it, then reload the page.",
+        message: "The camera is in use elsewhere or not responding. Use the manual lookup below.",
       };
 
     default:
       return {
         kind: "failed",
-        message: "The camera could not be started. Reload the page to try again.",
+        message: "The camera could not be started. Use the manual lookup below.",
       };
   }
 }

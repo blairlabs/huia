@@ -294,7 +294,7 @@ function startQrWorker(): Result.Result<Worker, QrDecoderError> {
         decoder: "worker",
         reason: "WorkerStartFailed",
         message:
-          "The QR decoder worker could not start, so scanning fell back to the main thread. Inspect the cause for the browser's error.",
+          "The QR decoder worker could not start. Inspect the cause for the browser's error.",
         cause,
       }),
     );
@@ -360,7 +360,7 @@ function createWorkerQrDetector(
         decoder: "worker",
         reason: "WorkerCrashed",
         message:
-          "The QR decoder worker crashed, so scanning fell back to the main thread. Inspect the cause for the worker error.",
+          "The QR decoder worker crashed. Check the browser and release in this report for a pattern across crashes.",
         cause: event,
       }),
     );

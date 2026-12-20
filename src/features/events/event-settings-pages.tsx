@@ -344,7 +344,7 @@ export function EventGeneralSettings({
                   return {
                     ok: false,
                     message:
-                      "Could not save the public content because its formatting is nested too deeply. Reduce the nesting and try again.",
+                      "Could not save the public content in its current format. Try it as plain text.",
                   };
                 }
 

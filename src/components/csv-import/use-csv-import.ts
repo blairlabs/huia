@@ -143,7 +143,11 @@ export function useCsvImport<TCsv, TRow>({
         );
 
       if (importedCount === 0) {
-        toast.warning("No rows were imported. Review the failed rows in the dialog.");
+        toast.warning(
+          failedCount > 0
+            ? "No rows were imported. Review the failed rows in the dialog."
+            : "The file has no rows to import. Choose a CSV with at least one row.",
+        );
         dispatch({ type: "import-partial" });
       } else if (failedCount > 0) {
         toast.warning(

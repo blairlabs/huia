@@ -151,7 +151,7 @@ export function SettingsRow({
           {leading}
           {labelColumn}
         </Row>
-        <div className="contents">{children}</div>
+        {children}
       </div>
     );
   }

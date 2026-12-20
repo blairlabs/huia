@@ -153,7 +153,7 @@ describe("settleUpload", () => {
   it("hides the message of an unexpected rejection behind the fallback", async () => {
     expect(await settleUpload(rejectWithPlainError, files)).toEqual({
       type: "upload-failed",
-      message: "Upload failed. Try again.",
+      message: "Upload failed",
     });
   });
 });
@@ -166,7 +166,7 @@ describe("settleRemove", () => {
       await settleRemove(() => Promise.reject(new Error("socket hang up")));
 
       expect(add).toHaveBeenCalledTimes(1);
-      expect(add).toHaveBeenCalledWith({ title: "Remove failed. Try again.", type: "error" });
+      expect(add).toHaveBeenCalledWith({ title: "Remove failed", type: "error" });
     } finally {
       add.mockRestore();
     }

@@ -310,9 +310,9 @@ function CurrentImagePreview({ preview }: { preview: CurrentPreview }) {
   );
 }
 
-const UPLOAD_FAILED_MESSAGE = "Upload failed. Try again.";
+const UPLOAD_FAILED_MESSAGE = "Upload failed";
 
-const REMOVE_FAILED_MESSAGE = "Remove failed. Try again.";
+const REMOVE_FAILED_MESSAGE = "Remove failed";
 
 /** Runs `onUpload` and returns the widget event for its outcome, reporting unexpected rejections and showing only user-facing messages. */
 export async function settleUpload(

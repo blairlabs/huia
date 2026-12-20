@@ -425,12 +425,12 @@ export function AutoSaveImage({
   }
 
   return (
-    <div className="contents [&_[role=alert]]:col-span-full [&_[role=alert]]:row-start-3 sm:[&_[role=alert]]:row-start-2">
+    <div className="contents [&_[role=alert]]:col-span-full [&_[role=alert]]:row-start-2">
       {hasImage ? (
         <Button
           variant="ghost"
           size="sm"
-          className="col-start-2 row-start-2 mr-2 sm:row-start-1"
+          className="col-start-2 row-start-1 mr-2"
           disabled={disabled || removing || uploading}
           onClick={() => void handleRemove()}
         >
@@ -445,7 +445,7 @@ export function AutoSaveImage({
         onUpload={handleFiles}
         aria-label={uploadAriaLabel}
         className="contents"
-        buttonClassName="col-start-3 row-start-2 sm:row-start-1"
+        buttonClassName="col-start-3 row-start-1"
       >
         {hasImage ? "Replace" : "Upload"}
       </UploadButton>

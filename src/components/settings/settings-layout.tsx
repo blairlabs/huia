@@ -99,9 +99,21 @@ export function SettingsGroup({
   );
 }
 
+/** Control column class names for the rows that stack the control under the label below the `sm` breakpoint. */
+const STACKED_CONTROL_CLASS_NAMES = {
+  field: "w-full sm:w-64 sm:shrink-0",
+  narrow: "w-full sm:w-48 sm:shrink-0",
+  pair: "grid w-full items-start gap-2 sm:w-96 sm:shrink-0 sm:grid-cols-2",
+  block: "w-full",
+} as const;
+
 /**
  * Label-and-control row inside a SettingsGroup with responsive layout presets (`field` by default) and accessible label association.
- * `image` is a grid for `AutoSaveImage`: the leading preview and label in column 1, the actions in columns 2 and 3 on the same line at every width, and an upload error across the full row underneath.
+ *
+ * **Details**
+ *
+ * `compact` and `image` rows wrap only when needed: the label (with its leading preview) never shrinks below its longest word, and controls that don't fit beside it move to their own line.
+ * `image` places `AutoSaveImage`'s actions and upload error directly in the row, so the error spans the full row underneath.
  */
 export function SettingsRow({
   label,
@@ -130,8 +142,11 @@ export function SettingsRow({
     </span>
   );
 
+  const wraps = control === "compact" || control === "image";
+  const labelMinWidth = wraps ? "min-w-min" : "min-w-0";
+
   const labelColumn = (
-    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div className={cn("flex flex-1 flex-col gap-0.5", leading ? "min-w-0" : labelMinWidth)}>
       {hint ? (
         <Row gap={1} className="min-w-0">
           {labelNode}
@@ -144,14 +159,25 @@ export function SettingsRow({
     </div>
   );
 
-  if (control === "image") {
+  const labelItem = leading ? (
+    <Row className={cn("flex-1 gap-3.5", labelMinWidth)}>
+      {leading}
+      {labelColumn}
+    </Row>
+  ) : (
+    labelColumn
+  );
+
+  if (wraps) {
     return (
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-y-2 px-4 py-3.5">
-        <Row className="col-start-1 row-start-1 min-w-0 gap-3.5 pr-3.5">
-          {leading}
-          {labelColumn}
-        </Row>
-        {children}
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-x-3.5 px-4 py-3.5",
+          control === "image" ? "gap-y-2" : "gap-y-3 sm:gap-x-6",
+        )}
+      >
+        {labelItem}
+        {control === "image" ? children : <Row className="ml-auto shrink-0">{children}</Row>}
       </div>
     );
   }
@@ -161,28 +187,10 @@ export function SettingsRow({
       className={cn(
         "flex flex-col gap-3 px-4 py-3.5",
         control !== "block" && "sm:flex-row sm:items-center sm:justify-between sm:gap-6",
-        control === "compact" && "flex-row items-center justify-between gap-3.5",
       )}
     >
-      {leading ? (
-        <Row className="min-w-0 flex-1 gap-3.5">
-          {leading}
-          {labelColumn}
-        </Row>
-      ) : (
-        labelColumn
-      )}
-      <div
-        className={cn(
-          control === "compact" && "flex shrink-0 items-center justify-end gap-2",
-          control === "field" && "w-full sm:w-64 sm:shrink-0",
-          control === "narrow" && "w-full sm:w-48 sm:shrink-0",
-          control === "pair" && "grid w-full items-start gap-2 sm:w-96 sm:shrink-0 sm:grid-cols-2",
-          control === "block" && "w-full",
-        )}
-      >
-        {children}
-      </div>
+      {labelItem}
+      <div className={STACKED_CONTROL_CLASS_NAMES[control]}>{children}</div>
     </div>
   );
 }

@@ -468,7 +468,13 @@ function useUploadState({
   return { ...view, handleFiles, resetSelection };
 }
 
-/** Compact file-picker button that validates selections against `accept`, `maxBytes`, and `multiple` before calling `onUpload`. */
+/**
+ * Compact file-picker button that validates selections against `accept`, `maxBytes`, and `multiple` before calling `onUpload`.
+ *
+ * **Details**
+ *
+ * `renderButton` wraps the picker button, for example to keep other actions beside it, while the upload errors stay outside the wrapper.
+ */
 export function UploadButton({
   accept,
   maxBytes,
@@ -481,6 +487,7 @@ export function UploadButton({
   className,
   buttonClassName,
   showPreviews,
+  renderButton,
   ...sizeAndName
 }: UploadCommonProps &
   ButtonSizeProps & {
@@ -489,6 +496,7 @@ export function UploadButton({
     className?: string;
     buttonClassName?: string;
     showPreviews?: boolean;
+    renderButton?: (button: ReactNode) => ReactNode;
     "aria-label"?: string;
     "aria-labelledby"?: string;
   }) {
@@ -508,19 +516,23 @@ export function UploadButton({
   const isBusy = busy || uploading;
   const isDisabled = disabled || isBusy;
 
+  const button = (
+    <Button
+      type="button"
+      variant={variant}
+      size="sm"
+      {...sizeAndName}
+      className={buttonClassName}
+      disabled={isDisabled}
+      onClick={() => inputRef.current?.click()}
+    >
+      {isBusy ? <Spinner /> : (children ?? "Choose files")}
+    </Button>
+  );
+
   return (
     <Stack gap={2} className={className}>
-      <Button
-        type="button"
-        variant={variant}
-        size="sm"
-        {...sizeAndName}
-        className={buttonClassName}
-        disabled={isDisabled}
-        onClick={() => inputRef.current?.click()}
-      >
-        {isBusy ? <Spinner /> : (children ?? "Choose files")}
-      </Button>
+      {renderButton ? renderButton(button) : button}
       {showPreviews ? <FilePreviewList files={selectedFiles} /> : null}
       <UploadErrors errors={errors} />
       <input

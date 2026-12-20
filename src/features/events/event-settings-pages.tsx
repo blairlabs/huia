@@ -192,7 +192,7 @@ function EventImageUpload({
   return (
     <SettingsRow
       label="Event image"
-      control="compact"
+      control="image"
       leading={
         <ImageThumbnail
           src={currentPreview?.url}

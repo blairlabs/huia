@@ -99,7 +99,10 @@ export function SettingsGroup({
   );
 }
 
-/** Label-and-control row inside a SettingsGroup with responsive layout presets (`field` by default) and accessible label association. */
+/**
+ * Label-and-control row inside a SettingsGroup with responsive layout presets (`field` by default) and accessible label association.
+ * `image` is a grid for `AutoSaveImage`: the leading preview and label in column 1, the actions in columns 2 and 3 (below them under `sm`), and an upload error across the full row underneath.
+ */
 export function SettingsRow({
   label,
   labelId,
@@ -116,7 +119,7 @@ export function SettingsRow({
   hint?: ReactNode;
   htmlFor?: string;
   leading?: ReactNode;
-  control?: "compact" | "field" | "narrow" | "pair" | "block";
+  control?: "compact" | "image" | "field" | "narrow" | "pair" | "block";
   children: ReactNode;
 }) {
   const labelNode = htmlFor ? (
@@ -141,13 +144,24 @@ export function SettingsRow({
     </div>
   );
 
+  if (control === "image") {
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-y-3 px-4 py-3.5 sm:gap-y-2">
+        <Row className="col-span-full row-start-1 min-w-0 gap-3.5 sm:col-span-1 sm:pr-3.5">
+          {leading}
+          {labelColumn}
+        </Row>
+        <div className="contents">{children}</div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(
         "flex flex-col gap-3 px-4 py-3.5",
         control !== "block" && "sm:flex-row sm:items-center sm:justify-between sm:gap-6",
-        control === "compact" &&
-          "flex-row items-center justify-between gap-3.5 max-sm:has-[[role=alert]]:flex-col max-sm:has-[[role=alert]]:items-stretch",
+        control === "compact" && "flex-row items-center justify-between gap-3.5",
       )}
     >
       {leading ? (

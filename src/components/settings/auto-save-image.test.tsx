@@ -10,7 +10,7 @@ test("an empty image setting renders Upload without Remove alongside its leading
   const markup = renderToStaticMarkup(
     <SettingsRow
       label="Event image"
-      control="compact"
+      control="image"
       leading={<ImageThumbnail alt="Event image" aspect="wide" />}
     >
       <AutoSaveImage
@@ -36,7 +36,7 @@ test("a populated image setting renders Replace and Remove", () => {
   const markup = renderToStaticMarkup(
     <SettingsRow
       label="Icon"
-      control="compact"
+      control="image"
       leading={<ImageThumbnail src="https://example.org/icon.webp" alt="Icon" aspect="square" />}
     >
       <AutoSaveImage

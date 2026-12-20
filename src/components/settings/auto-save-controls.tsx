@@ -381,7 +381,8 @@ const IMAGE_ACCEPT = "image/webp,image/png,image/jpeg";
 
 /**
  * Image upload and removal control bound to the auto-save context that prevents concurrent upload or remove operations.
- * An upload error wraps on its own line under both buttons and never widens the settings row.
+ * Render it as the child of a `SettingsRow` with `control="image"`: its buttons and the upload widget's error
+ * list (`role="alert"`) are placed directly in that row's grid, so the error spans the full row under the label.
  */
 export function AutoSaveImage({
   hasImage,
@@ -424,11 +425,12 @@ export function AutoSaveImage({
   }
 
   return (
-    <div className="flex min-w-0 flex-wrap items-start justify-end gap-2 max-sm:has-[[role=alert]]:w-full sm:has-[[role=alert]]:min-w-64 [&_[role=alert]]:basis-full [&_[role=alert]]:text-right [&_[role=alert]]:contain-inline-size">
+    <div className="contents [&_[role=alert]]:col-span-full [&_[role=alert]]:row-start-3 sm:[&_[role=alert]]:row-start-2">
       {hasImage ? (
         <Button
           variant="ghost"
           size="sm"
+          className="col-start-2 row-start-2 mr-2 sm:row-start-1"
           disabled={disabled || removing || uploading}
           onClick={() => void handleRemove()}
         >
@@ -443,6 +445,7 @@ export function AutoSaveImage({
         onUpload={handleFiles}
         aria-label={uploadAriaLabel}
         className="contents"
+        buttonClassName="col-start-3 row-start-2 sm:row-start-1"
       >
         {hasImage ? "Replace" : "Upload"}
       </UploadButton>

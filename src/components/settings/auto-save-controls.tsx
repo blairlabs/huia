@@ -11,6 +11,7 @@ import { useAutoSave } from "@/components/settings/auto-save-state";
 import type { SaveCompletion } from "@/components/settings/auto-save-state";
 import { InlineFieldError } from "@/components/forms/field-errors";
 import { DatePicker } from "@/components/date-picker";
+import { Row } from "@/components/layout";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
@@ -381,8 +382,12 @@ const IMAGE_ACCEPT = "image/webp,image/png,image/jpeg";
 
 /**
  * Image upload and removal control bound to the auto-save context that prevents concurrent upload or remove operations.
+ *
+ * **Details**
+ *
  * Render it as the child of a `SettingsRow` with `control="image"`: its buttons and the upload widget's error
- * list (`role="alert"`) are placed directly in that row's grid, so the error spans the full row under the label.
+ * list (`role="alert"`) are placed directly in that row's wrapping flex line, so the buttons stay together beside
+ * the label (or on their own line when they don't fit) and the error spans the full row under them.
  */
 export function AutoSaveImage({
   hasImage,
@@ -425,30 +430,31 @@ export function AutoSaveImage({
   }
 
   return (
-    <div className="contents [&_[role=alert]]:col-span-full [&_[role=alert]]:row-start-2">
-      {hasImage ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="col-start-2 row-start-1 mr-2"
-          disabled={disabled || removing || uploading}
-          onClick={() => void handleRemove()}
-        >
-          {removing ? "Removing…" : "Remove"}
-        </Button>
-      ) : null}
-      <UploadButton
-        accept={IMAGE_ACCEPT}
-        maxBytes={maxBytes}
-        busy={uploading}
-        disabled={disabled || removing}
-        onUpload={handleFiles}
-        aria-label={uploadAriaLabel}
-        className="contents"
-        buttonClassName="col-start-3 row-start-1"
-      >
-        {hasImage ? "Replace" : "Upload"}
-      </UploadButton>
-    </div>
+    <UploadButton
+      accept={IMAGE_ACCEPT}
+      maxBytes={maxBytes}
+      busy={uploading}
+      disabled={disabled || removing}
+      onUpload={handleFiles}
+      aria-label={uploadAriaLabel}
+      className="contents [&>[role=alert]]:basis-full"
+      renderButton={(button) => (
+        <Row className="ml-auto shrink-0">
+          {hasImage ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={disabled || removing || uploading}
+              onClick={() => void handleRemove()}
+            >
+              {removing ? "Removing…" : "Remove"}
+            </Button>
+          ) : null}
+          {button}
+        </Row>
+      )}
+    >
+      {hasImage ? "Replace" : "Upload"}
+    </UploadButton>
   );
 }

@@ -55,7 +55,7 @@ function unknownFieldKeysMessage(
   const keys = fields.flatMap((field) => (field.archived ? [] : [field.key]));
 
   if (keys.length === 0) {
-    return `Unknown participant field ${unknown}: this event has no active participant fields, so leave answers out`;
+    return `Unknown participant field ${unknown}: this event has no active participant fields. Remove the unknown keys and keep any valid answer edits`;
   }
 
   const shown = keys.slice(0, MAX_FIELD_KEYS_IN_ERROR).join(", ");

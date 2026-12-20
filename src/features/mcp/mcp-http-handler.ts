@@ -383,7 +383,7 @@ export function createMcpRouteHandler(
       return jsonRpcError(
         403,
         -32000,
-        "Origin not allowed. Send the request from the Huia app origin or without an Origin header.",
+        "Origin not allowed. Connect through a supported MCP client instead.",
       );
     }
 

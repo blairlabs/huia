@@ -203,7 +203,8 @@ const updateParticipantFieldTool = defineMcpTool({
     ),
   }),
   outputSchema: participantFieldOutputSchema,
-  fallbackError: "Could not update the participant field. Try again.",
+  fallbackError:
+    "Could not update the participant field. It may have changed; check its options and optionsRevision with list_participant_fields before trying again.",
   ids: { fieldId: "participantFields" },
   handler: async (
     { fieldId, label, type, required, filledBy, options, optionsRevision },

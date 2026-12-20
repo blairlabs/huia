@@ -104,7 +104,10 @@ function AlreadyRegistered({
 
       setState("sent");
     } catch (cause) {
-      toastError(cause, "Could not email your ticket. Try again.");
+      toastError(
+        cause,
+        "Could not email your ticket. It may have been sent; if it doesn't arrive, reload this page and request a new code.",
+      );
       setState("idle");
     }
   }
@@ -170,7 +173,10 @@ function FullAfterVerification({
           return casesHandled(result);
       }
     } catch (cause) {
-      toastError(cause, "Could not join waitlist. Try again.");
+      toastError(
+        cause,
+        "Could not join waitlist. You may be on it already; reload this page and join again with a new code to check.",
+      );
     } finally {
       setJoining(false);
     }
@@ -409,7 +415,7 @@ export function RegistrationForm({
         if (Result.isFailure(sent)) {
           showVerificationCodeRequestFailure(
             sent.failure,
-            "Could not send a verification code. Try again.",
+            "Could not send a verification code. Wait a minute, then try again.",
           );
 
           return;
@@ -417,7 +423,7 @@ export function RegistrationForm({
 
         setStep({ kind: "code", ...sent.success });
       } catch (cause) {
-        toastError(cause, "Could not send a verification code. Try again.");
+        toastError(cause, "Could not send a verification code. Wait a minute, then try again.");
       }
     },
   });

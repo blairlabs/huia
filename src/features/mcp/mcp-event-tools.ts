@@ -289,7 +289,7 @@ const deleteEventTool = defineMcpTool({
     deleting: z.literal(true),
   }),
   fallbackError:
-    "Could not delete the event. It may be deleting; check list_events before trying again.",
+    "Could not delete the event. It may be deleting; wait a moment, then check list_events to see whether it has gone before trying again.",
   ids: { eventId: "events" },
   handler: async ({ eventId }, { convex }) => {
     await convex.mutation(api.events.lifecycle.remove, {

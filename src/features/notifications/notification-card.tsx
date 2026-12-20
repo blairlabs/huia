@@ -115,7 +115,10 @@ export function NotificationCard({
       await sendTest({ notificationId: notification._id });
       toast.success("Test message sent");
     } catch (cause) {
-      toastError(cause, "Could not send the test message. Try again.");
+      toastError(
+        cause,
+        "Could not send the test message. It may have been sent; check the destination before sending another.",
+      );
     } finally {
       setSendingTest(false);
     }

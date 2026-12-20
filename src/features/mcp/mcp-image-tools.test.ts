@@ -53,6 +53,14 @@ function toBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64");
 }
 
+function urlWithCredentials(baseUrl: string): string {
+  const url = new URL(baseUrl);
+  url.username = "reader";
+  url.password = "demo";
+
+  return url.href;
+}
+
 function assertStructuredAndJsonText(result: {
   readonly isError?: boolean;
   readonly content: unknown;
@@ -204,7 +212,7 @@ describe("MCP image tools", () => {
             },
           }),
         ),
-      ).toContain("WebP, PNG, or JPEG");
+      ).toBe("Use a WebP, PNG or JPEG image.");
 
       const intactAfterInvalid = await helper.t.run(async (ctx) => {
         const event = await ctx.db.get("events", eventId);
@@ -494,7 +502,27 @@ describe("MCP image tools", () => {
             arguments: { eventId, base64: "%%%not-base64%%%" },
           }),
         ),
-      ).toContain("not valid base64");
+      ).toBe("The image data is not valid base64. Check it and try again.");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_image",
+            arguments: { eventId, base64: `data:image/png,${toBase64(TINY_PNG)}` },
+          }),
+        ),
+      ).toBe(
+        "The image data URI is not base64-encoded. Send raw base64 or a data URI with ;base64.",
+      );
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_image",
+            arguments: { eventId, base64: "   " },
+          }),
+        ),
+      ).toBe("The image is empty. Use another image.");
 
       expect(
         assertIsErrorText(
@@ -508,7 +536,7 @@ describe("MCP image tools", () => {
             },
           }),
         ),
-      ).toContain("WebP, PNG, or JPEG");
+      ).toBe("Use a WebP, PNG or JPEG image.");
 
       expect(
         assertIsErrorText(
@@ -517,7 +545,7 @@ describe("MCP image tools", () => {
             arguments: { base64: toBase64(createPngOfSize(ICON_MAX_BYTES + 1)) },
           }),
         ),
-      ).toContain("under 512 KB");
+      ).toBe("Organisation icon must be under 512 KB. Use a smaller image.");
 
       expect(
         assertIsErrorText(
@@ -526,7 +554,7 @@ describe("MCP image tools", () => {
             arguments: { base64: toBase64(createPngOfSize(LOGO_MAX_BYTES + 1)) },
           }),
         ),
-      ).toContain("under 4 MB");
+      ).toBe("Organisation logo must be under 4 MB. Use a smaller image.");
 
       expect(
         assertIsErrorText(
@@ -538,7 +566,7 @@ describe("MCP image tools", () => {
             },
           }),
         ),
-      ).toContain("under 4 MB");
+      ).toBe("Event image must be under 4 MB. Use a smaller image.");
 
       expect(
         assertIsErrorText(
@@ -547,7 +575,25 @@ describe("MCP image tools", () => {
             arguments: { eventId, url: "http://cdn.example.com/banner.png" },
           }),
         ),
-      ).toContain("must use https");
+      ).toBe("Use an https image URL.");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_image",
+            arguments: { eventId, url: "not a url" },
+          }),
+        ),
+      ).toBe("The image URL is not a valid URL. Check it and try again.");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_image",
+            arguments: { eventId, url: urlWithCredentials("https://cdn.example.com/banner.png") },
+          }),
+        ),
+      ).toBe("Remove the username and password from the image URL.");
 
       expect(
         assertIsErrorText(

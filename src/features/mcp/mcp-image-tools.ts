@@ -17,7 +17,12 @@ import type {
   RequiredToolAnnotations,
 } from "@/features/mcp/mcp-tool-helpers";
 import { asId } from "@/lib/ids";
-import { parseBase64Image, parseHttpsImageUrl, toExactArrayBuffer } from "@/shared/image-bytes";
+import {
+  imageParseFailureMessage,
+  parseBase64Image,
+  parseHttpsImageUrl,
+  toExactArrayBuffer,
+} from "@/shared/image-bytes";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES, LOGO_MAX_BYTES } from "@/shared/limits";
 
 const IMAGE_SET_ANNOTATIONS: RequiredToolAnnotations = {
@@ -64,7 +69,7 @@ function parseImageToolSource(input: {
       label: input.label,
     });
 
-    if (!parsed.ok) return parsed;
+    if (!parsed.ok) return { ok: false, message: imageParseFailureMessage(parsed) };
 
     return {
       ok: true,
@@ -74,7 +79,7 @@ function parseImageToolSource(input: {
 
   const parsedUrl = parseHttpsImageUrl(input.url ?? "");
 
-  if (!parsedUrl.ok) return parsedUrl;
+  if (!parsedUrl.ok) return { ok: false, message: imageParseFailureMessage(parsedUrl) };
 
   return { ok: true, source: { kind: "url", url: parsedUrl.url } };
 }

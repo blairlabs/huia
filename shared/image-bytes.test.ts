@@ -2,9 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { createPngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
 import {
   detectAllowedImageMimeType,
-  EMPTY_IMAGE_MESSAGE,
   formatImageByteLimit,
-  INVALID_IMAGE_TYPE_MESSAGE,
   isAllowedImageResponseContentType,
   parseBase64Image,
   parseHttpsImageUrl,
@@ -70,47 +68,35 @@ describe("image-bytes", () => {
   });
 
   it("rejects empty, malformed, disallowed, spoofed, and oversized base64 images", () => {
-    expect(parseBase64Image("   ", { maxBytes: ICON_MAX_BYTES, label: "Icon" })).toEqual({
+    expect(parseBase64Image("   ", { maxBytes: ICON_MAX_BYTES, label: "Icon" })).toMatchObject({
       ok: false,
-      message: EMPTY_IMAGE_MESSAGE,
+      reason: "Empty",
     });
 
     expect(
       parseBase64Image("not!valid!base64", { maxBytes: ICON_MAX_BYTES, label: "Icon" }),
-    ).toEqual({
-      ok: false,
-      message: "Image base64 data is not valid base64",
-    });
+    ).toMatchObject({ ok: false, reason: "InvalidBase64" });
 
     expect(
       parseBase64Image(`data:image/png,${toBase64(TINY_PNG)}`, {
         maxBytes: ICON_MAX_BYTES,
         label: "Icon",
       }),
-    ).toEqual({
-      ok: false,
-      message: "Image data URI must be base64-encoded",
-    });
+    ).toMatchObject({ ok: false, reason: "DataUriNotBase64" });
 
     expect(
       parseBase64Image(`data:image/gif;base64,${toBase64(TINY_PNG)}`, {
         maxBytes: ICON_MAX_BYTES,
         label: "Icon",
       }),
-    ).toEqual({
-      ok: false,
-      message: INVALID_IMAGE_TYPE_MESSAGE,
-    });
+    ).toMatchObject({ ok: false, reason: "TypeNotAllowed" });
 
     expect(
       parseBase64Image(`data:image/png;base64,${toBase64(new TextEncoder().encode("<svg/>"))}`, {
         maxBytes: ICON_MAX_BYTES,
         label: "Icon",
       }),
-    ).toEqual({
-      ok: false,
-      message: INVALID_IMAGE_TYPE_MESSAGE,
-    });
+    ).toMatchObject({ ok: false, reason: "TypeNotAllowed" });
 
     const atIconLimit = parseImageBytes(createPngOfSize(ICON_MAX_BYTES), {
       maxBytes: ICON_MAX_BYTES,
@@ -124,9 +110,11 @@ describe("image-bytes", () => {
       label: "Organisation icon",
     });
 
-    expect(overIconLimit).toEqual({
+    expect(overIconLimit).toMatchObject({
       ok: false,
-      message: "Organisation icon must be under 512 KB",
+      reason: "TooLarge",
+      maxBytes: ICON_MAX_BYTES,
+      label: "Organisation icon",
     });
 
     const atEventLimit = parseImageBytes(createPngOfSize(EVENT_IMAGE_MAX_BYTES), {
@@ -141,9 +129,11 @@ describe("image-bytes", () => {
       label: "Event image",
     });
 
-    expect(overEventLimit).toEqual({
+    expect(overEventLimit).toMatchObject({
       ok: false,
-      message: "Event image must be under 4 MB",
+      reason: "TooLarge",
+      maxBytes: EVENT_IMAGE_MAX_BYTES,
+      label: "Event image",
     });
   });
 
@@ -152,23 +142,20 @@ describe("image-bytes", () => {
       ok: true,
       url: "https://cdn.example.com/banner.webp",
     });
-    expect(parseHttpsImageUrl("http://cdn.example.com/banner.webp")).toEqual({
+    expect(parseHttpsImageUrl("http://cdn.example.com/banner.webp")).toMatchObject({
       ok: false,
-      message: "Image URL must use https",
+      reason: "UrlNotHttps",
     });
 
     const withCredentials = new URL("https://cdn.example.com/banner.webp");
     withCredentials.username = "reader";
     withCredentials.password = "demo";
 
-    expect(parseHttpsImageUrl(withCredentials.href)).toEqual({
+    expect(parseHttpsImageUrl(withCredentials.href)).toMatchObject({
       ok: false,
-      message: "Image URL must not include credentials",
+      reason: "UrlHasCredentials",
     });
-    expect(parseHttpsImageUrl("not a url")).toEqual({
-      ok: false,
-      message: "Image URL must be a valid https URL",
-    });
+    expect(parseHttpsImageUrl("not a url")).toMatchObject({ ok: false, reason: "UrlInvalid" });
 
     expect(isAllowedImageResponseContentType("image/webp")).toBe(true);
     expect(isAllowedImageResponseContentType("image/png; charset=binary")).toBe(true);

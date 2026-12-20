@@ -4,7 +4,11 @@ import { internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ActionCtx } from "@/convex/_generated/server";
 import { memberAction } from "@/convex/lib/functions";
-import { parseImageBytes, toExactArrayBuffer } from "@/shared/image-bytes";
+import {
+  imageParseFailureMessage,
+  parseImageBytes,
+  toExactArrayBuffer,
+} from "@/shared/image-bytes";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES, LOGO_MAX_BYTES } from "@/shared/limits";
 
 const imageSourceValidator = v.union(
@@ -29,7 +33,7 @@ async function storeSourceImage(
 
   const parsed = parseImageBytes(new Uint8Array(source.data), options);
 
-  if (!parsed.ok) throw new ConvexError(parsed.message);
+  if (!parsed.ok) throw new ConvexError(imageParseFailureMessage(parsed));
 
   return await ctx.storage.store(
     new Blob([toExactArrayBuffer(parsed.image.bytes)], { type: parsed.image.contentType }),

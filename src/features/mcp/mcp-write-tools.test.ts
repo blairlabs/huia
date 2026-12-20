@@ -1014,7 +1014,9 @@ describe("MCP write tools", () => {
             arguments: { eventId: second.id, slug: "launch-night" },
           }),
         ),
-      ).toBe("launch-night is taken by another event; launch-night-2 is free");
+      ).toBe(
+        "launch-night is taken by another event; launch-night-2 is free. Use launch-night-2 or choose another URL slug.",
+      );
     } finally {
       await admin.close();
     }
@@ -1070,7 +1072,9 @@ describe("MCP write tools", () => {
             arguments: { eventId: created.id, from: "open", status: "open" },
           }),
         ),
-      ).toBe("Event is already open");
+      ).toBe(
+        "Event is already open. Check its current status and leave it unchanged if that is the status you intended.",
+      );
     } finally {
       await admin.close();
     }

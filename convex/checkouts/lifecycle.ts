@@ -192,12 +192,12 @@ class CheckoutRefusedError extends Data.TaggedError("CheckoutRefusedError")<{
 }> {}
 
 const checkoutRefusalMessages = {
-  RegistrationClosed: "Registration is closed for this event",
-  PaymentNotRequired: "This event does not require payment",
+  RegistrationClosed: "Registration is closed for this event. Contact the organisation for help.",
+  PaymentNotRequired: "This event does not require payment. Reload the page to register.",
   CheckoutInProgress:
     "A checkout for this email is already in progress. Complete it or try again shortly.",
   TooManyCheckouts: `This email already has ${MAX_PENDING_CHECKOUTS_PER_EMAIL} checkouts in progress. Complete one or try again shortly.`,
-  StripeNotConfigured: "Stripe is not configured",
+  StripeNotConfigured: "Stripe is not configured. Contact the organisation.",
 } satisfies Record<CheckoutRefusedError["reason"], string>;
 
 function checkoutRefused(
@@ -632,7 +632,8 @@ export const prepare = internalMutation({
   handler: async (ctx, args) => {
     const submissionKey = args.submissionKey.trim();
 
-    if (!isCheckoutAttemptKey(submissionKey)) throw new ConvexError("Invalid submission");
+    if (!isCheckoutAttemptKey(submissionKey))
+      throw new ConvexError("Invalid submission. Reload the page and try again.");
 
     const loaded = await loadCheckoutDraft(ctx, args, submissionKey);
 
@@ -838,7 +839,10 @@ export const complete = internalMutation({
     }
 
     if (!event) {
-      console.error("Checkout completed for a missing event", checkout._id);
+      console.error(
+        "Checkout completed for a missing event, so the payment was not applied. Reconcile the Checkout and its missing Event in Convex before refunding anything in Stripe.",
+        checkout._id,
+      );
 
       return { kind: "event-missing" };
     }

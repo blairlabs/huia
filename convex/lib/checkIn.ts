@@ -112,7 +112,7 @@ function restrictedCheckInMessage(error: TicketRestrictedError): string {
     case "TicketVoid":
       return "Ticket void: entry is not permitted";
     case "TicketSuspended":
-      return "Ticket suspended: payment is disputed";
+      return "Ticket suspended: payment is disputed. Entry is not permitted until an admin restores the ticket.";
     default:
       return casesHandled(error.reason, "Unknown restricted ticket reason");
   }
@@ -121,9 +121,9 @@ function restrictedCheckInMessage(error: TicketRestrictedError): string {
 function unavailableSessionMessage(error: CheckInSessionUnavailableError): string {
   switch (error.reason) {
     case "SessionNotFound":
-      return "Check-in session not found";
+      return "Check-in session not found. Choose another session.";
     case "SessionDeleting":
-      return "This check-in session is being deleted";
+      return "This check-in session is being deleted. Choose another session.";
     default:
       return casesHandled(error.reason, "Unknown unavailable check-in session reason");
   }
@@ -214,7 +214,7 @@ function resolveSession(
         reason: "SessionNotFound",
         eventId: event._id,
         sessionId,
-        message: `The Check-in session ${sessionId} does not exist on this Event. Choose another session and try again.`,
+        message: `The Check-in session ${sessionId} does not exist on this Event.`,
       }),
     );
   }
@@ -235,7 +235,7 @@ function usableSession(
       reason: "SessionDeleting",
       eventId: event._id,
       sessionId: session.id,
-      message: `The Check-in session ${session.id} is being deleted. Choose another session and try again.`,
+      message: `The Check-in session ${session.id} is being deleted.`,
     }),
   );
 }
@@ -343,7 +343,7 @@ function restrictedTicket(
       ticketId: ticket._id,
       message: voided
         ? `The Ticket ${ticket._id} is void, so its Check-in cannot change. A void Ticket cannot be checked in or restored.`
-        : `The Ticket ${ticket._id} is suspended, so its Check-in cannot change. Resolve the payment dispute first.`,
+        : `The Ticket ${ticket._id} is suspended, so its Check-in cannot change.`,
     }),
   );
 }

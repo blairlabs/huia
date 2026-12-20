@@ -152,7 +152,7 @@ export const duplicate = zMemberMutation({
     const source = await requireEventWithMembership(ctx, eventId);
 
     if (source.deletingAt !== undefined) {
-      throw new ConvexError("An event being deleted can't be duplicated");
+      throw new ConvexError("An event being deleted can't be duplicated. Choose another event.");
     }
 
     const discountCodes = await ctx.db
@@ -162,7 +162,7 @@ export const duplicate = zMemberMutation({
 
     if (discountCodes.length > LIST_LIMIT) {
       throw new ConvexError(
-        `This event has more than ${LIST_LIMIT} discount codes and can't be duplicated`,
+        `This event has more than ${LIST_LIMIT} discount codes and can't be duplicated. Create a new event instead.`,
       );
     }
 
@@ -176,7 +176,10 @@ export const duplicate = zMemberMutation({
 
     const firstSession = duplicatedSessions[0];
 
-    if (!firstSession) throw new ConvexError("Event must have at least one check-in session");
+    if (!firstSession)
+      throw new ConvexError(
+        "Event must have at least one check-in session. Add a session, then duplicate the event again.",
+      );
 
     const checkInSessionFields = {
       checkInSessions: duplicatedSessions,
@@ -353,7 +356,9 @@ export const update = zMemberMutation({
 
       if (!clearsLocation) {
         if ((nextLatitude === undefined) !== (nextLongitude === undefined)) {
-          throw new ConvexError("A map pin needs both a latitude and a longitude");
+          throw new ConvexError(
+            "A map pin needs both a latitude and a longitude. Enter both, or clear the pin.",
+          );
         }
 
         if (nextLatitude !== undefined && nextLongitude !== undefined) {
@@ -389,8 +394,8 @@ export const update = zMemberMutation({
       if (available !== candidate) {
         throw new ConvexError(
           isReservedSlug(candidate)
-            ? `${candidate} is reserved; ${available} is free`
-            : `${candidate} is taken by another event; ${available} is free`,
+            ? `${candidate} is reserved; ${available} is free. Use ${available} or choose another URL slug.`
+            : `${candidate} is taken by another event; ${available} is free. Use ${available} or choose another URL slug.`,
         );
       }
 
@@ -409,7 +414,7 @@ export const update = zMemberMutation({
 
       if (next > 0 && next < committed) {
         throw new ConvexError(
-          `Capacity can't be lower than the ${committed} people already registered or checking out`,
+          `Capacity can't be lower than the ${committed} people already registered or checking out. Set it to at least ${committed}.`,
         );
       }
 
@@ -448,7 +453,9 @@ export const regeneratePreviewToken = memberMutation({
     const event = await requireEventEditable(ctx, eventId);
 
     if (!deriveEventLifecycle(event.status).previewLinkAvailable) {
-      throw new ConvexError("Preview links are only available for draft events");
+      throw new ConvexError(
+        "Preview links are only available for draft events. Share the event's public link instead.",
+      );
     }
 
     const previewToken = randomToken();

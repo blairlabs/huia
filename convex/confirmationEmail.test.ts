@@ -304,7 +304,10 @@ test("sendConfirmation returns typed kind outcomes for missing, suppressed, unco
   while (!progress.settled) await vi.advanceTimersByTimeAsync(500);
 
   await expect(unavailable).resolves.toEqual({ kind: "unavailable" });
-  expect(logged).toHaveBeenCalled();
+  expect(logged).toHaveBeenCalledWith(
+    expect.stringContaining("delivery is unconfirmed"),
+    expect.objectContaining({ idempotencyKey: `confirmation:${ticket._id}` }),
+  );
 });
 
 test("sendConfirmation propagates unexpected defects instead of turning them into kind outcomes", async () => {

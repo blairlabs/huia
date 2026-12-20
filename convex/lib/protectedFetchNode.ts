@@ -212,7 +212,7 @@ function mapProtectedImageFetchError(
     error.code === "ERR_CIMD_REQUEST_ABORTED" ||
     error.code === "ERR_CIMD_DNS_LOOKUP_ABORTED"
   ) {
-    return "Image download timed out";
+    return "Image download timed out. Try again.";
   }
 
   if (error.code === "ERR_CIMD_DNS_LOOKUP_LIMIT") {
@@ -230,10 +230,10 @@ function mapProtectedImageFetchError(
     error.code === "ENOTFOUND" ||
     error.code === "EAI_AGAIN"
   ) {
-    return "Could not resolve image URL host";
+    return "Could not resolve image URL host. Check the URL and try again.";
   }
 
-  return "Could not download image from URL";
+  return "Could not download image from URL. Check the URL and try again.";
 }
 
 function isIdentityContentEncoding(headerValue: string | null): boolean {
@@ -282,7 +282,7 @@ export async function fetchProtectedImage(options: {
   }
 
   if (result.status !== 200) {
-    throw new ConvexError(`Image URL returned HTTP ${result.status}`);
+    throw new ConvexError(`Image URL returned HTTP ${result.status}. Check the URL and try again.`);
   }
 
   const contentTypeHeader =
@@ -296,7 +296,7 @@ export async function fetchProtectedImage(options: {
     result.headers.find(({ name }) => name.toLowerCase() === "content-encoding")?.value ?? null;
 
   if (!isIdentityContentEncoding(contentEncodingHeader)) {
-    throw new ConvexError("Image URL used an unsupported Content-Encoding");
+    throw new ConvexError("Image URL used an unsupported Content-Encoding. Use another image URL.");
   }
 
   if (result.body === null) throw new ConvexError(EMPTY_IMAGE_MESSAGE);

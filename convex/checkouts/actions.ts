@@ -209,14 +209,19 @@ export const createCheckout = verifiedSubmissionAction({
       startPaidCheckout(ctx, prep).pipe(
         Effect.provide(stripeClientLayer),
         Effect.catchTags({
-          StripeConfigError: () => Effect.fail(new ConvexError("Stripe is not configured")),
-          AppUrlConfigError: () => Effect.fail(new ConvexError("APP_URL is not configured")),
+          StripeConfigError: () =>
+            Effect.fail(new ConvexError("Stripe is not configured. Contact the organisation.")),
+          AppUrlConfigError: () =>
+            Effect.fail(new ConvexError("APP_URL is not configured. Contact the organisation.")),
           CheckoutSessionUnavailableError: (error) => Effect.fail(new ConvexError(error.message)),
           StripeRequestError: (error) => {
-            console.error("Could not start a Stripe Checkout", {
-              checkoutId: prep.checkoutId,
-              ...stripeFailureFields(error),
-            });
+            console.error(
+              "Could not start a Stripe Checkout. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
+              {
+                checkoutId: prep.checkoutId,
+                ...stripeFailureFields(error),
+              },
+            );
 
             return Effect.fail(
               new ConvexError(
@@ -307,7 +312,7 @@ export const runSupersededSessionExpiry: (
   if (Result.isFailure(expired)) {
     if (expired.failure.reason === "InvalidRequest") {
       console.warn(
-        "Not retrying superseded Stripe session expiry",
+        "Not retrying superseded Stripe session expiry. Check the session in the Stripe dashboard and expire it there if it is still open.",
         args.stripeSessionId,
         stripeFailureFields(expired.failure),
       );
@@ -398,7 +403,11 @@ async function scheduleRefundCheck(
   const delayMs = REFUND_STATUS_CHECK_DELAYS_MS[attempt];
 
   if (delayMs === undefined) {
-    console.error("Gave up waiting for an overflow refund to settle", checkoutId, refundId);
+    console.error(
+      'Gave up waiting for an overflow refund to settle. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
+      checkoutId,
+      refundId,
+    );
 
     await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, { checkoutId });
 
@@ -425,10 +434,14 @@ async function recordRefundStatus(
   }
 
   if (refund.status === "failed" || refund.status === "canceled") {
-    console.error("Stripe could not refund an overflow payment", checkoutId, {
-      refundId: refund.id,
-      status: refund.status,
-    });
+    console.error(
+      'Stripe could not refund an overflow payment. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
+      checkoutId,
+      {
+        refundId: refund.id,
+        status: refund.status,
+      },
+    );
 
     await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, { checkoutId });
 
@@ -463,10 +476,14 @@ async function retryOverflowRefund(
   const delayMs = REFUND_RETRY_DELAYS_MS[attempt];
 
   if (delayMs === undefined) {
-    console.error("Gave up refunding an overflow payment", args.checkoutId, {
-      attempts: attempt + 1,
-      ...stripeFailureFields(failure),
-    });
+    console.error(
+      'Gave up refunding an overflow payment. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
+      args.checkoutId,
+      {
+        attempts: attempt + 1,
+        ...stripeFailureFields(failure),
+      },
+    );
 
     await ctx.runMutation(internal.checkouts.lifecycle.markRefundFailed, {
       checkoutId: args.checkoutId,
@@ -513,7 +530,7 @@ export const runOverflowRefund: (
     }
 
     console.error(
-      "Cannot refund an overflow payment without a PaymentIntent",
+      "Cannot refund an overflow payment without a PaymentIntent. Find the payment for this Checkout session in the Stripe dashboard and refund it there.",
       args.stripeSessionId,
       args.checkoutId,
     );
@@ -534,7 +551,7 @@ export const runOverflowRefund: (
 
   if (failure.reason === "InvalidRequest") {
     console.error(
-      "Giving up refunding an overflow payment",
+      'Giving up refunding an overflow payment. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
       args.checkoutId,
       stripeFailureFields(failure),
     );
@@ -558,7 +575,7 @@ export const refundOverflowPayment = internalAction({
         Effect.provide(stripeClientLayer),
         Effect.catchTag("StripeConfigError", (error) => {
           console.error(
-            "Cannot refund an overflow payment because STRIPE_SECRET_KEY is not configured. Set it, check the payment's refunds in Stripe, refund it if none exists, then record it with checkouts/lifecycle:markRefunded.",
+            'Cannot refund an overflow payment because STRIPE_SECRET_KEY is not configured. Set it, then follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
             {
               checkoutId: args.checkoutId,
               reason: error.reason,
@@ -595,7 +612,7 @@ export const runRefundStatusCheck: (
 
   if (refund.failure.reason === "InvalidRequest") {
     console.error(
-      "Cannot check an overflow refund",
+      'Cannot check an overflow refund. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
       args.refundId,
       stripeFailureFields(refund.failure),
     );
@@ -725,12 +742,16 @@ export const reconcilePayment = publicAction({
       reconcileStripeSession(ctx, stripeSessionId).pipe(
         Effect.provide(stripeClientLayer),
         Effect.catchTags({
-          StripeConfigError: () => Effect.fail(new ConvexError("Stripe is not configured")),
+          StripeConfigError: () =>
+            Effect.fail(new ConvexError("Stripe is not configured. Contact the organisation.")),
           StripeRequestError: (error) => {
-            console.error("Could not reconcile a Stripe payment", {
-              stripeSessionId,
-              ...stripeFailureFields(error),
-            });
+            console.error(
+              "Could not reconcile a Stripe payment. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
+              {
+                stripeSessionId,
+                ...stripeFailureFields(error),
+              },
+            );
 
             return Effect.fail(
               new ConvexError(

@@ -75,8 +75,7 @@ export async function sendConfirmationEmail(
       new EmailConfigError({
         operation: "sendConfirmationEmail",
         reason: "TransportNotConfigured",
-        message:
-          "Confirmation email could not be sent because email delivery is not configured. Configure email delivery and retry.",
+        message: "Confirmation email could not be sent because email delivery is not configured.",
       }),
     );
   }
@@ -189,28 +188,38 @@ async function runSendConfirmation(
     },
     onFailure: Match.valueTags({
       EmailConfigError: (err) => {
-        console.error("Confirmation email could not be sent", {
-          operation: err.operation,
-          reason: err.reason,
-        });
+        console.error(
+          "Confirmation email could not be sent. Check the logged reason, then resend it from the participant's registration.",
+          {
+            operation: err.operation,
+            reason: err.reason,
+          },
+        );
 
         return { kind: "not-configured" as const };
       },
       ResendProviderRejectedError: (err) => {
-        console.error("Confirmation email could not be sent", {
-          operation: err.operation,
-          reason: err.reason,
-          status: err.status,
-        });
+        console.error(
+          "Confirmation email could not be sent. Check the logged reason, then resend it from the participant's registration.",
+          {
+            operation: err.operation,
+            reason: err.reason,
+            status: err.status,
+          },
+        );
 
         return { kind: "rejected" as const };
       },
       ResendProviderUnavailableError: (err) => {
-        console.error("Confirmation email could not be sent", {
-          operation: err.operation,
-          reason: err.reason,
-          status: err.status,
-        });
+        console.error(
+          "Confirmation email delivery is unconfirmed because Resend was unavailable. The idempotencyKey names the ticket or resend reservation: check Resend for an email to that participant before resending from their registration.",
+          {
+            operation: err.operation,
+            reason: err.reason,
+            status: err.status,
+            idempotencyKey: err.idempotencyKey,
+          },
+        );
 
         return { kind: "unavailable" as const };
       },
@@ -352,7 +361,7 @@ export const sendTicketValidity = internalAction({
 
     if (Result.isFailure(sent)) {
       logScheduledEmailFailure(
-        "Ticket validity email could not be queued",
+        "Ticket validity email could not be queued. Tell the participant about their ticket's status directly.",
         { ticketId: data.ticketId, status: args.status },
         sent.failure,
       );
@@ -386,7 +395,7 @@ export const sendCheckoutRefund = internalAction({
 
     if (Result.isFailure(sent)) {
       logScheduledEmailFailure(
-        "Checkout refund email could not be queued",
+        "Checkout refund email could not be queued. Tell the participant about their refund directly.",
         { checkoutId: args.checkoutId, outcome: args.outcome },
         sent.failure,
       );

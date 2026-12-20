@@ -1939,7 +1939,12 @@ test("rejected answers and a taken email come back as typed failures", async () 
       failure: "answers-rejected",
       operation: "validateAndBuildFieldValues",
       reason: "AdminOnlyField",
-      issues: [{ path: ["answers", textId], message: "Only an admin can fill this field" }],
+      issues: [
+        {
+          path: ["answers", textId],
+          message: "Only an admin can fill this field. Leave it blank.",
+        },
+      ],
     },
     invalid: {
       failure: "answers-rejected",

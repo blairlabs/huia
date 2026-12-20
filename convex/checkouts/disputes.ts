@@ -184,7 +184,10 @@ export const recordDispute = internalMutation({
     if (existing) await ctx.db.patch("paymentDisputes", disputeId, fields);
 
     if (!checkoutId) {
-      console.error("Stripe dispute has no matching checkout", args.stripeDisputeId);
+      console.error(
+        "Stripe dispute has no matching checkout. Check in the Stripe dashboard whether the disputed payment belongs to Huia.",
+        args.stripeDisputeId,
+      );
 
       return null;
     }
@@ -269,16 +272,19 @@ export const decideDisputedTicket = memberMutation({
   handler: async (ctx, { ticketId, decision }) => {
     const ticket = await ctx.db.get("tickets", ticketId);
 
-    if (!ticket) throw new ConvexError("Ticket not found");
+    if (!ticket)
+      throw new ConvexError("Ticket not found. Reload the page and check it still exists.");
     const event = await requireEventWithMembership(ctx, ticket.eventId);
 
     if (ticket.restriction?.kind !== "suspended")
-      throw new ConvexError("Only a suspended ticket can be restored or voided");
+      throw new ConvexError(
+        "Only a suspended ticket can be restored or voided. Reload the page to see the ticket's current status.",
+      );
     const dispute = await ctx.db.get("paymentDisputes", ticket.restriction.disputeId);
 
     if (!(await canDecideDispute(ctx, dispute)))
       throw new ConvexError(
-        "The dispute must close in the organiser's favour before restoring this ticket",
+        "The dispute must close in the organiser's favour before restoring this ticket. Check the dispute in the Stripe dashboard.",
       );
     await changeTicketValidity(
       ctx,

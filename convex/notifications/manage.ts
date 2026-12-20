@@ -46,6 +46,9 @@ import {
   transitionNotificationDelivery,
 } from "@/shared/notification-delivery";
 
+const NOTIFICATION_NOT_FOUND_MESSAGE =
+  "Notification not found. Reload the page and check it still exists.";
+
 function connectionOrThrow(input: NotificationConnectionInput) {
   const validation = validateNotificationConnection(input);
 
@@ -82,7 +85,9 @@ export const create = zMemberMutation({
     const existing = await notificationsForOrg(ctx, org._id);
 
     if (existing.length >= MAX_NOTIFICATIONS_PER_ORG) {
-      throw new ConvexError(`You can add up to ${MAX_NOTIFICATIONS_PER_ORG} notifications`);
+      throw new ConvexError(
+        `You can add up to ${MAX_NOTIFICATIONS_PER_ORG} notifications. Delete one before adding another.`,
+      );
     }
 
     const connection = connectionOrThrow(args);
@@ -142,7 +147,8 @@ export const update = zMemberMutation({
     const { org } = ctx;
     const existing = await ctx.db.get("notifications", args.notificationId);
 
-    if (!existing || existing.orgId !== org._id) throw new ConvexError("Notification not found");
+    if (!existing || existing.orgId !== org._id)
+      throw new ConvexError(NOTIFICATION_NOT_FOUND_MESSAGE);
 
     const connection = connectionOrThrow(args);
     const { enabledEvents } = args;
@@ -190,11 +196,13 @@ async function emailNotificationForAdmin(
   const notification = await ctx.db.get("notifications", notificationId);
 
   if (!notification || notification.orgId !== orgId) {
-    throw new ConvexError("Notification not found");
+    throw new ConvexError(NOTIFICATION_NOT_FOUND_MESSAGE);
   }
 
   if (notification.connection.channel !== "email") {
-    throw new ConvexError("This notification does not use email");
+    throw new ConvexError(
+      "This notification does not use email. Reload the page to see its current settings.",
+    );
   }
 
   return notification;
@@ -264,7 +272,7 @@ export const remove = memberMutation({
     const existing = await ctx.db.get("notifications", args.notificationId);
 
     if (!existing || existing.orgId !== ctx.org._id)
-      throw new ConvexError("Notification not found");
+      throw new ConvexError(NOTIFICATION_NOT_FOUND_MESSAGE);
 
     await ctx.db.delete("notifications", existing._id);
   },
@@ -330,7 +338,7 @@ export const sendTest = memberAction({
 
     switch (target.kind) {
       case "not-found":
-        throw new ConvexError("Notification not found");
+        throw new ConvexError(NOTIFICATION_NOT_FOUND_MESSAGE);
       case "invalid-connection":
         throw new ConvexError("The saved notification connection is invalid. Save it again.");
       case "ready":
@@ -343,7 +351,7 @@ export const sendTest = memberAction({
       throw new ConvexError("Verify the email address before sending a test message");
     }
 
-    const emailErrorLabel = "Test email failed";
+    const emailErrorLabel = "Test email failed. Check the address, then send a test message.";
 
     const sent = await sendNotification(
       ctx,

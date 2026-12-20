@@ -523,11 +523,14 @@ export const enqueueDelivery = internalMutation({
     });
 
     if (Result.isFailure(sent)) {
-      console.error("Campaign email could not be queued", {
-        deliveryId: delivery._id,
-        operation: sent.failure.operation,
-        reason: sent.failure.reason,
-      });
+      console.error(
+        "Campaign email could not be queued. Check the logged reason and the Resend dashboard.",
+        {
+          deliveryId: delivery._id,
+          operation: sent.failure.operation,
+          reason: sent.failure.reason,
+        },
+      );
 
       const failedStatus = nextDeliveryStatus(delivery.status, "failed");
 

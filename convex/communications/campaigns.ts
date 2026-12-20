@@ -406,7 +406,8 @@ export const sendScheduledNow = memberMutation({
   handler: async (ctx, { campaignId }) => {
     const campaign = await ctx.db.get("emailCampaigns", campaignId);
 
-    if (!campaign) throw new ConvexError("Email not found");
+    if (!campaign)
+      throw new ConvexError("Email not found. Reload the page and check it still exists.");
     await requireEventWithMembership(ctx, campaign.eventId);
 
     const requested = await requestCampaignChange(ctx, campaign, {
@@ -434,7 +435,8 @@ export const cancelScheduled = memberMutation({
   handler: async (ctx, { campaignId }) => {
     const campaign = await ctx.db.get("emailCampaigns", campaignId);
 
-    if (!campaign) throw new ConvexError("Email not found");
+    if (!campaign)
+      throw new ConvexError("Email not found. Reload the page and check it still exists.");
     await requireEventWithMembership(ctx, campaign.eventId);
 
     const requested = await requestCampaignChange(ctx, campaign, {

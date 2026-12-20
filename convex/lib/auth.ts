@@ -183,7 +183,8 @@ export async function requireOrganization(
 ): Promise<Doc<"organizations">> {
   const org = await getOrganization(ctx);
 
-  if (!org) throw new ConvexError("Organisation is not set up");
+  if (!org)
+    throw new ConvexError("Organisation is not set up. Run `huia setup admin` to create it.");
 
   return org;
 }
@@ -276,7 +277,9 @@ export async function requireMemberActionContextData(
   if (!membership) throw new ConvexError("You do not have access to this organisation");
 
   if (!hasPermission(membership.role, permission)) {
-    throw new ConvexError("You do not have permission to perform this action");
+    throw new ConvexError(
+      "You do not have permission to perform this action. Ask an admin for a role that allows it.",
+    );
   }
 
   return {

@@ -168,7 +168,9 @@ export const sendTest = memberAction({
     if (bodyError) throw validationError(["body"], bodyError);
 
     if (!isEmailConfigured()) {
-      throw new ConvexError("Email delivery is not configured");
+      throw new ConvexError(
+        "Email delivery is not configured. Ask the person who runs Huia to set it up.",
+      );
     }
 
     const prepared: PreparedTestSend = await ctx.runMutation(
@@ -183,13 +185,13 @@ export const sendTest = memberAction({
 
     switch (prepared.kind) {
       case "event-not-found":
-        throw new ConvexError("Event not found");
+        throw new ConvexError("Event not found. Reload the page and check it still exists.");
       case "event-not-public":
         throw new ConvexError("Publish the event before emailing participants");
       case "rate-limited":
         throw new ConvexError("You've sent too many test emails. Try again in a few minutes.");
       case "org-missing":
-        throw new ConvexError("Organisation not found");
+        throw new ConvexError("Organisation not found. Reload the page and try again.");
       case "suppressed":
         return { status: "suppressed" as const, reason: prepared.reason, to: ctx.user.email };
       case "ready":
@@ -234,14 +236,19 @@ export const sendTest = memberAction({
           : { status: "sent" as const, to: ctx.user.email },
       onFailure: Match.valueTags({
         EmailConfigError: () => {
-          throw new ConvexError("Email delivery is not configured");
+          throw new ConvexError(
+            "Email delivery is not configured. Ask the person who runs Huia to set it up.",
+          );
         },
         ResendProviderRejectedError: (error) => {
-          console.error("Test campaign email could not be queued", {
-            eventId: args.eventId,
-            operation: error.operation,
-            reason: error.reason,
-          });
+          console.error(
+            "Test campaign email could not be queued. Check the logged reason and the Resend dashboard.",
+            {
+              eventId: args.eventId,
+              operation: error.operation,
+              reason: error.reason,
+            },
+          );
 
           throw new ConvexError("Could not send the test email. Try again shortly.");
         },

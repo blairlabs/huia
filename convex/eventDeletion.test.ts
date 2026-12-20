@@ -135,7 +135,7 @@ test("deleting an event logs a queued email it could not cancel and keeps deleti
   await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
 
   expect(logged).toHaveBeenCalledWith(
-    "Could not cancel a queued email while deleting an event",
+    "Could not cancel a queued email while deleting an event because its email record was not found. Check the logged component email ID against the Convex Resend component's email queue.",
     expect.objectContaining({ deliveryId }),
   );
   expect(await eventById(t, event._id)).toBeNull();

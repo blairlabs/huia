@@ -2862,7 +2862,7 @@ test("sendTest refuses a malformed testId and prunes test sends older than an ho
     t
       .withIdentity(identity)
       .action(api.notifications.manage.sendTest, { notificationId, testId: "retry" }),
-  ).rejects.toThrow("Reload the page and send the test again");
+  ).rejects.toThrow("Reload the page and try again.");
   expect(requests).toHaveLength(0);
 
   await t.run(async (ctx) => {

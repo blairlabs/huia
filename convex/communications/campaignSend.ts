@@ -14,7 +14,7 @@ import { richTextContent } from "@/shared/rich-text";
 import { parseOrThrow, validationError } from "@/convex/lib/zodMutations";
 import { campaignBodyError, campaignSubjectSchema } from "@/shared/campaigns";
 import { casesHandled } from "@/shared/defects";
-import { testSendIdSchema } from "@/shared/test-send";
+import { sendAttemptIdSchema } from "@/shared/send-attempt-id";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
 import { buildTestVariableMap, buildVariableMap, interpolate } from "@/shared/template-variables";
 
@@ -164,7 +164,7 @@ export const sendTest = memberAction({
     testId: v.string(),
   },
   handler: async (ctx, args): Promise<SendTestResult> => {
-    const testId = parseOrThrow(testSendIdSchema, args.testId);
+    const testId = parseOrThrow(sendAttemptIdSchema, args.testId);
     const parsedSubject = parseOrThrow(campaignSubjectSchema, args.subject);
     const bodyError = campaignBodyError(args.body);
 

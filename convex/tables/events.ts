@@ -207,6 +207,7 @@ export const eventTables = {
     lastRequestedAt: v.number(),
     recentRequestTimes: v.array(v.number()),
     totalCount: v.number(),
+    lastRequestId: v.optional(v.string()),
   })
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes -- by_event finds every record for event deletion; by_event_and_email enforces the per-email limit.
     .index("by_event", ["eventId"])

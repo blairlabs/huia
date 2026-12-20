@@ -1218,5 +1218,5 @@ test("sendTest refuses a malformed testId", async () => {
         body: richTextDoc("Hello"),
         testId: "retry",
       }),
-  ).rejects.toThrow("Reload the page and send the test again");
+  ).rejects.toThrow("Reload the page and try again.");
 });

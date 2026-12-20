@@ -17,6 +17,8 @@ import {
   sendConfirmationResend,
 } from "@/convex/lib/confirmationResends";
 import { completedCheckoutForRegistration } from "@/convex/lib/receiptLookup";
+import { parseOrThrow } from "@/convex/lib/zodMutations";
+import { sendAttemptIdSchema } from "@/shared/send-attempt-id";
 import {
   getActiveCheckInSession,
   isTicketCheckedInForSession,
@@ -90,17 +92,18 @@ export const getByAccessToken = ticketQuery({
 });
 
 /**
- * Re-send the confirmation email for the Ticket addressed by `accessToken`, enforcing resend cooldown and daily limits.
+ * Re-send the confirmation email for the Ticket addressed by `accessToken`, enforcing resend cooldown and daily limits. A retry with the same `requestId` reuses the first reservation, so it spends no further slot and Resend dedupes the email.
  *
- * @throws {ConvexError} When the resend is refused by its cooldown or 24-hour cap, the Event is gone, or the email could not be handed off.
+ * @throws {ConvexError} When `requestId` is not a UUID, the resend is refused by its cooldown or 24-hour cap, the Event is gone, or the email could not be handed off.
  */
 export const resendConfirmation = ticketAction({
-  args: {},
-  handler: async (ctx): Promise<ConfirmationSendResult> => {
+  args: { requestId: v.string() },
+  handler: async (ctx, args): Promise<ConfirmationSendResult> => {
     const sent = await sendConfirmationResend(ctx, {
       eventId: ctx.ticket.eventId,
       email: ctx.registration.attendeeEmail,
       accessToken: ctx.ticket.accessToken,
+      requestId: parseOrThrow(sendAttemptIdSchema, args.requestId),
     });
 
     if (Result.isFailure(sent)) {

@@ -575,7 +575,7 @@ export const refundOverflowPayment = internalAction({
         Effect.provide(stripeClientLayer),
         Effect.catchTag("StripeConfigError", (error) => {
           console.error(
-            "Cannot refund an overflow payment because STRIPE_SECRET_KEY is not configured. Set it, check the payment's refunds in Stripe, refund it if none exists, then record it with checkouts/lifecycle:markRefunded.",
+            'Cannot refund an overflow payment because STRIPE_SECRET_KEY is not configured. Set it, then follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
             {
               checkoutId: args.checkoutId,
               reason: error.reason,

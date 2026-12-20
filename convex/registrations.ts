@@ -172,7 +172,12 @@ export const completeRegistration = zInternalMutation({
 
     if (check.kind === "replayed") {
       const { registrationId } = check.outcome;
-      const ticket = await ticketForRegistration(ctx, registrationId);
+      const reg = await ctx.db.get("registrations", registrationId);
+
+      const ticket =
+        reg?.attendeeEmail === args.attendeeEmail
+          ? await ticketForRegistration(ctx, registrationId)
+          : null;
 
       if (!ticket) return usedVerificationCodeRejected();
 
@@ -1357,6 +1362,8 @@ export const reserveVerifiedTicketResend = internalMutation({
     if (!reg || !ticket) throw new ConvexError("Registration not found");
 
     if (check.kind === "replayed") {
+      if (reg.attendeeEmail !== email) return usedVerificationCodeRejected();
+
       return {
         kind: "reserved" as const,
         accessToken: ticket.accessToken,

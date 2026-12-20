@@ -201,7 +201,77 @@ test("a replayed Email my ticket sends with the same idempotency key", async () 
       .filter((key) => key.startsWith("confirmation-resend:")),
   );
 
-  expect(new Set(keys).size).toBe(1);
+  expect(keys).toHaveLength(1);
+});
+
+test("a replay is refused once the registration's email has been changed", async () => {
+  const { t, event, code } = await setUp();
+
+  const args = {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: EMAIL,
+    answers: {},
+    ...code,
+  };
+
+  const first = await t.action(api.registrations.register, args);
+
+  if (first.kind !== "registered") throw new Error(`Expected a registration, got ${first.kind}`);
+
+  await t.run(
+    async (ctx) =>
+      await ctx.db.patch("registrations", first.registrationId, {
+        attendeeEmail: "bea@example.com",
+      }),
+  );
+
+  await expect(t.action(api.registrations.register, args)).resolves.toEqual({
+    kind: "code-rejected",
+    message: VERIFICATION_CODE_REJECTION_MESSAGES["no-code"],
+  });
+});
+
+test("an Email my ticket replay is refused once the registration's email has been changed", async () => {
+  const { t, event, code } = await setUp();
+
+  const { registration } = await t.run(
+    async (ctx) => await insertRegistration(ctx, { event, email: EMAIL }),
+  );
+
+  const args = { eventSlug: event.slug, email: EMAIL, ...code };
+
+  await expect(
+    t.mutation(internal.registrations.reserveVerifiedTicketResend, args),
+  ).resolves.toMatchObject({ kind: "reserved" });
+  await t.run(
+    async (ctx) =>
+      await ctx.db.patch("registrations", registration._id, { attendeeEmail: "bea@example.com" }),
+  );
+
+  await expect(
+    t.mutation(internal.registrations.reserveVerifiedTicketResend, args),
+  ).resolves.toEqual({
+    kind: "code-rejected",
+    message: VERIFICATION_CODE_REJECTION_MESSAGES["no-code"],
+  });
+});
+
+test("a late allowlist refusal spends no attempt on a used code", async () => {
+  const { t, event, code } = await setUp({ status: "waitlist" });
+  const join = { eventSlug: event.slug, name: "Ana", email: EMAIL, ...code };
+  const first = await t.action(api.waitlist.join, join);
+
+  const [stored] = await t.run(async (ctx) => await ctx.db.query("verificationCodes").take(1));
+
+  if (!stored) throw new Error("The verification code row is missing");
+
+  await t.mutation(internal.verificationCodes.spendAttempt, { verificationCodeId: stored._id });
+
+  await expect(
+    t.run(async (ctx) => (await ctx.db.get("verificationCodes", stored._id))?.failedAttempts),
+  ).resolves.toBe(0);
+  await expect(t.action(api.waitlist.join, join)).resolves.toEqual(first);
 });
 
 test("a used code is refused for another flow, with a wrong code, or after it expires", async () => {

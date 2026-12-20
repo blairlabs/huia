@@ -267,14 +267,14 @@ async function recordFailedAttempt(
   return failedAttempts >= VERIFICATION_CODE_MAX_FAILED_ATTEMPTS;
 }
 
-/** Consume one attempt against an active Verification code (for example after an Allowlist or Discount Code rejection), returning a rejection if missing or now locked out. */
+/** Consume one attempt against an active Verification code (for example after an Allowlist or Discount Code rejection), returning a rejection if missing, already used, or now locked out. */
 export async function spendVerificationAttempt(
   ctx: MutationCtx,
   verificationCodeId: Id<"verificationCodes">,
 ): Promise<VerificationCodeRejected | null> {
   const stored = await ctx.db.get("verificationCodes", verificationCodeId);
 
-  if (!stored) return rejected("no-code");
+  if (!stored || stored.consumed) return rejected("no-code");
 
   return (await recordFailedAttempt(ctx, stored)) ? rejected("locked-out") : null;
 }

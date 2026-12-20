@@ -48,12 +48,7 @@ export function VerificationCodeStep({
       }
     } catch (cause) {
       reportUnexpectedError(cause);
-      setError(
-        getUserErrorMessage(
-          cause,
-          "Could not check the code, and your sign-up may have gone through. If you registered, check your email for a ticket; if you joined the waitlist, contact the organisation to confirm.",
-        ),
-      );
+      setError(getUserErrorMessage(cause, "Could not check the code"));
     } finally {
       setVerifying(false);
     }

@@ -14,7 +14,7 @@ import { TINY_JPEG, TINY_PNG } from "@/shared/image-test-fixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
-const INVALID_IMAGE_ERROR = "WebP, PNG, or JPEG";
+const INVALID_IMAGE_ERROR = "Use a WebP, PNG or JPEG image.";
 
 test.each(["icon", "logo"] as const)(
   "a mismatched organisation %s replacement keeps the existing image and its storage",

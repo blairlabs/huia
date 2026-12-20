@@ -10,7 +10,6 @@ import type { ImageStorageError } from "@/convex/lib/images";
 import { Match, Result } from "effect";
 import { casesHandled } from "@/shared/defects";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
-import { EMPTY_IMAGE_MESSAGE, INVALID_IMAGE_TYPE_MESSAGE } from "@/shared/image-bytes";
 import { createPngOfSize, TINY_PNG } from "@/shared/image-test-fixtures";
 import { ICON_MAX_BYTES } from "@/shared/limits";
 import {
@@ -655,24 +654,27 @@ test.each([
   [
     "larger than the avatar limit",
     createPngOfSize(ICON_MAX_BYTES + 1),
-    "Image must be under 512 KB",
+    "Image must be under 512 KB. Use a smaller image.",
   ],
-  ["not an image", new TextEncoder().encode("x".repeat(1024)), INVALID_IMAGE_TYPE_MESSAGE],
-  ["empty", new Uint8Array(), EMPTY_IMAGE_MESSAGE],
-])("an avatar upload that is %s is rejected and stores nothing", async (_case, bytes, message) => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const nonMember = t.withIdentity({ subject: "non-member" });
+  ["not an image", new TextEncoder().encode("x".repeat(1024)), "Use a WebP, PNG or JPEG image."],
+  ["empty", new Uint8Array(), "The image is empty. Use another image."],
+])(
+  "an avatar upload that is %s is rejected with copy and stores nothing",
+  async (_case, bytes, message) => {
+    const t = convexTest(schema, modules);
+    registerRateLimiter(t);
+    const nonMember = t.withIdentity({ subject: "non-member" });
 
-  await nonMember.mutation(api.users.ensureCurrent, {});
-  const before = await storedFileCount(t);
+    await nonMember.mutation(api.users.ensureCurrent, {});
+    const before = await storedFileCount(t);
 
-  await expect(
-    nonMember.mutation(api.users.uploadAvatar, { bytes: bytes.slice().buffer }),
-  ).rejects.toThrow(message);
+    await expect(
+      nonMember.mutation(api.users.uploadAvatar, { bytes: bytes.slice().buffer }),
+    ).rejects.toMatchObject({ name: "ConvexError", data: message });
 
-  expect(await storedFileCount(t)).toBe(before);
-});
+    expect(await storedFileCount(t)).toBe(before);
+  },
+);
 
 const PNG_BYTES = new Uint8Array(3000);
 
@@ -735,7 +737,7 @@ test("rejected image uploads come back as typed failures and are left for the sw
     maxBytes: null,
     operation: "validateImageStorage",
     storageId: outcome.ids.text,
-    refusal: "File must be a WebP, PNG, or JPEG image",
+    refusal: "Use a WebP, PNG or JPEG image.",
     diagnostic: `The uploaded image ${outcome.ids.text} was rejected (TypeNotAllowed).`,
   });
   expect(outcome.wrongBytes).toEqual({
@@ -743,7 +745,7 @@ test("rejected image uploads come back as typed failures and are left for the sw
     maxBytes: null,
     operation: "validateImageStorage",
     storageId: outcome.ids.fakePng,
-    refusal: "File must be a WebP, PNG, or JPEG image",
+    refusal: "Use a WebP, PNG or JPEG image.",
     diagnostic: `The uploaded image ${outcome.ids.fakePng} was rejected (SignatureMismatch).`,
   });
   expect(outcome.missing).toEqual({

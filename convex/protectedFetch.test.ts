@@ -53,8 +53,12 @@ test.each([
   ["https://169.254.169.254/latest/meta-data/", "public address"],
   ["https://[::1]/image.png", "public address"],
   ["https://localhost/image.png", "public address"],
-  ["http://cdn.example.com/image.png", "must use https"],
-  [urlWithCredentials("https://cdn.example.com/image.png"), "must not include credentials"],
+  ["not a url", "The image URL is not a valid URL. Check it and try again."],
+  ["http://cdn.example.com/image.png", "Use an https image URL."],
+  [
+    urlWithCredentials("https://cdn.example.com/image.png"),
+    "Remove the username and password from the image URL.",
+  ],
 ])("the real protected Node fetcher refuses %s", async (url, expectedError) => {
   await expect(
     fetchProtectedImage({
@@ -189,7 +193,7 @@ test("fetchProtectedImage rejects non-200 responses and disallowed Content-Type 
           }),
         ),
     }),
-  ).rejects.toThrow("WebP, PNG, or JPEG");
+  ).rejects.toThrow("Use a WebP, PNG or JPEG image.");
 
   expect(svg.state.pullCount).toBe(0);
   expect(svg.state.cancelled).toBe(true);
@@ -209,7 +213,24 @@ test("fetchProtectedImage rejects spoofed Content-Type headers when magic bytes 
           }),
         ),
     }),
-  ).rejects.toThrow("WebP, PNG, or JPEG");
+  ).rejects.toThrow(/^Use a WebP, PNG or JPEG image\.$/);
+});
+
+test("fetchProtectedImage tells the agent to use another image when the body is empty", async () => {
+  await expect(
+    fetchProtectedImage({
+      url: "https://cdn.example.com/empty.png",
+      maxBytes: EVENT_IMAGE_MAX_BYTES,
+      label: "Event image",
+      fetcher: () =>
+        Promise.resolve(
+          new Response(new Uint8Array(), {
+            status: 200,
+            headers: { "content-type": "image/png" },
+          }),
+        ),
+    }),
+  ).rejects.toThrow(/^The image is empty\. Use another image\.$/);
 });
 
 test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte caps at ICON_MAX_BYTES and EVENT_IMAGE_MAX_BYTES", async () => {
@@ -246,7 +267,7 @@ test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte
           }),
         ),
     }),
-  ).rejects.toThrow("Organisation icon must be under 512 KB");
+  ).rejects.toThrow("Organisation icon must be under 512 KB. Use a smaller image.");
 
   expect(fastRejected.state.pullCount).toBe(0);
   expect(fastRejected.state.cancelled).toBe(true);
@@ -275,7 +296,7 @@ test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte
           }),
         ),
     }),
-  ).rejects.toThrow("Organisation icon must be under 512 KB");
+  ).rejects.toThrow("Organisation icon must be under 512 KB. Use a smaller image.");
 
   expect(overflowing.state.cancelled).toBe(true);
 

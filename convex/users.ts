@@ -14,7 +14,7 @@ import { ICON_MAX_BYTES } from "@/convex/lib/images";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 import type { StorageReferenceExclusion } from "@/convex/lib/storageReferences";
 import { applyIdentity } from "@/convex/lib/users";
-import { parseImageBytes } from "@/shared/image-bytes";
+import { imageParseFailureMessage, parseImageBytes } from "@/shared/image-bytes";
 import { updateProfileArgs } from "@/shared/users";
 
 const avatarUploads = new RateLimiter(components.rateLimiter, {
@@ -87,7 +87,7 @@ export const uploadAvatar = userMutation({
       label: "Image",
     });
 
-    if (!parsed.ok) throw new ConvexError(parsed.message);
+    if (!parsed.ok) throw new ConvexError(imageParseFailureMessage(parsed));
 
     const storageId = await ctx.storage.store(
       new Blob([bytes], { type: parsed.image.contentType }),

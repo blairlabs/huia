@@ -11,6 +11,7 @@ import {
   EMPTY_IMAGE_MESSAGE,
   IMAGE_ACCEPT_HEADER,
   INVALID_IMAGE_TYPE_MESSAGE,
+  imageParseFailureMessage,
   imageTooLargeMessage,
   isAllowedImageResponseContentType,
   parseHttpsImageUrl,
@@ -254,7 +255,7 @@ export async function fetchProtectedImage(options: {
 }): Promise<ParsedImage> {
   const parsedUrl = parseHttpsImageUrl(options.url);
 
-  if (!parsedUrl.ok) throw new ConvexError(parsedUrl.message);
+  if (!parsedUrl.ok) throw new ConvexError(imageParseFailureMessage(parsedUrl));
 
   const result = await protectedHttpsFetch({
     url: parsedUrl.url,
@@ -306,7 +307,7 @@ export async function fetchProtectedImage(options: {
     label: options.label,
   });
 
-  if (!parsedImage.ok) throw new ConvexError(parsedImage.message);
+  if (!parsedImage.ok) throw new ConvexError(imageParseFailureMessage(parsedImage));
 
   return parsedImage.image;
 }

@@ -184,7 +184,7 @@ function callerContextCallFailedResponse(failed: McpConvexCallFailed): Response 
       return jsonRpcError(
         500,
         -32603,
-        "Huia could not load your access because of a server fault that trying again will not fix. Report it to whoever runs this Huia site.",
+        "Huia hit a problem on its server and couldn't handle this request. Report it to whoever runs this Huia site.",
       );
     default:
       return casesHandled(failed.reason);

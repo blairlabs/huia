@@ -424,7 +424,7 @@ export function AutoSaveImage({
   }
 
   return (
-    <div className="flex min-w-0 flex-wrap items-start justify-end gap-2 has-[[role=alert]]:min-w-40 sm:has-[[role=alert]]:min-w-64 [&_[role=alert]]:basis-full [&_[role=alert]]:text-right [&_[role=alert]]:contain-inline-size">
+    <div className="flex min-w-0 flex-wrap items-start justify-end gap-2 max-sm:has-[[role=alert]]:w-full sm:has-[[role=alert]]:min-w-64 [&_[role=alert]]:basis-full [&_[role=alert]]:text-right [&_[role=alert]]:contain-inline-size">
       {hasImage ? (
         <Button
           variant="ghost"

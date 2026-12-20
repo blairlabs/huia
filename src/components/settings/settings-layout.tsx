@@ -146,7 +146,8 @@ export function SettingsRow({
       className={cn(
         "flex flex-col gap-3 px-4 py-3.5",
         control !== "block" && "sm:flex-row sm:items-center sm:justify-between sm:gap-6",
-        control === "compact" && "flex-row items-center justify-between gap-3.5",
+        control === "compact" &&
+          "flex-row items-center justify-between gap-3.5 max-sm:has-[[role=alert]]:flex-col max-sm:has-[[role=alert]]:items-stretch",
       )}
     >
       {leading ? (

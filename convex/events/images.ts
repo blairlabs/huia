@@ -19,9 +19,15 @@ import {
 } from "@/shared/event-image-widths";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
-import { IMAGE_ALLOWED_TYPES } from "@/convex/lib/images";
+import { IMAGE_ALLOWED_TYPES, UPLOADED_IMAGE_NOT_FOUND_MESSAGE } from "@/convex/lib/images";
+import {
+  EMPTY_IMAGE_MESSAGE,
+  imageTooLargeMessage,
+  INVALID_IMAGE_TYPE_MESSAGE,
+} from "@/shared/image-bytes";
 
 const INVALID_UPLOAD = "Event image upload is not valid for this event. Upload the image again.";
+const EVENT_IMAGE_TOO_LARGE_MESSAGE = imageTooLargeMessage("Event image", EVENT_IMAGE_MAX_BYTES);
 const uploadArgs = { eventId: v.id("events"), uploadId: v.id("eventImageUploads") };
 
 function validEventImageWidths(widths: number[]) {
@@ -146,8 +152,9 @@ async function registeredEventImageFile(ctx: MutationCtx, storageId: Id<"_storag
 
   const metadata = await ctx.db.system.get("_storage", storageId);
 
-  if (!metadata || metadata.size === 0)
-    throw new ConvexError("Uploaded file must be non-empty. Choose another file.");
+  if (!metadata) throw new ConvexError(UPLOADED_IMAGE_NOT_FOUND_MESSAGE);
+
+  if (metadata.size === 0) throw new ConvexError(EMPTY_IMAGE_MESSAGE);
 
   return { storageId, size: metadata.size, contentType: metadata.contentType };
 }
@@ -157,11 +164,10 @@ async function registeredEventImage(ctx: MutationCtx, upload: Doc<"eventImageUpl
     const file = await registeredEventImageFile(ctx, upload.pendingStorageId);
 
     if (!file.contentType || !IMAGE_ALLOWED_TYPES.has(file.contentType)) {
-      throw new ConvexError("File must be a WebP, PNG, or JPEG image. Choose another file.");
+      throw new ConvexError(INVALID_IMAGE_TYPE_MESSAGE);
     }
 
-    if (file.size > EVENT_IMAGE_MAX_BYTES)
-      throw new ConvexError("Event image must be under 4 MB. Choose a smaller image.");
+    if (file.size > EVENT_IMAGE_MAX_BYTES) throw new ConvexError(EVENT_IMAGE_TOO_LARGE_MESSAGE);
 
     return { bannerStorageId: file.storageId, bannerVariants: undefined };
   }
@@ -184,8 +190,7 @@ async function registeredEventImage(ctx: MutationCtx, upload: Doc<"eventImageUpl
     candidates.push({ width, storageId });
   }
 
-  if (totalBytes > EVENT_IMAGE_MAX_BYTES)
-    throw new ConvexError("Event image must be under 4 MB. Choose a smaller image.");
+  if (totalBytes > EVENT_IMAGE_MAX_BYTES) throw new ConvexError(EVENT_IMAGE_TOO_LARGE_MESSAGE);
 
   const primary = candidates.pop();
 
@@ -268,11 +273,10 @@ export const commitImageStorage = internalMutation({
     const file = await registeredEventImageFile(auditedCtx, storageId);
 
     if (!file.contentType || !IMAGE_ALLOWED_TYPES.has(file.contentType)) {
-      throw new ConvexError("File must be a WebP, PNG, or JPEG image. Choose another file.");
+      throw new ConvexError(INVALID_IMAGE_TYPE_MESSAGE);
     }
 
-    if (file.size > EVENT_IMAGE_MAX_BYTES)
-      throw new ConvexError("Event image must be under 4 MB. Choose a smaller image.");
+    if (file.size > EVENT_IMAGE_MAX_BYTES) throw new ConvexError(EVENT_IMAGE_TOO_LARGE_MESSAGE);
 
     await discardCurrentUpload(auditedCtx, event);
     await db.patch("events", eventId, {

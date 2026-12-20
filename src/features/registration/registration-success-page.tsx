@@ -96,7 +96,7 @@ function PaymentStatusContent({
     case "unavailable":
       return (
         <StatusHeading title="Payment received, but your ticket could not be issued">
-          Contact the organiser with your payment details.
+          Contact the organisation with your payment details.
         </StatusHeading>
       );
     case "failed":
@@ -115,7 +115,7 @@ function PaymentStatusContent({
     case "refund-failed":
       return (
         <StatusHeading title="Your refund needs attention">
-          We couldn't complete your refund. Contact the organiser with your payment details.
+          We couldn't complete your refund. Contact the organisation with your payment details.
         </StatusHeading>
       );
     case "pending":
@@ -355,7 +355,7 @@ function PaymentResultView({
                   ) : null}
                   {(outcome.kind === "unavailable" || outcome.kind === "refund-failed") &&
                   contactEmail ? (
-                    <a href={`mailto:${contactEmail}`}>Contact the organiser</a>
+                    <a href={`mailto:${contactEmail}`}>Contact the organisation</a>
                   ) : null}
                 </Stack>
               </CardPanel>

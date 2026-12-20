@@ -379,7 +379,11 @@ export function AutoSaveColor({
 
 const IMAGE_ACCEPT = "image/webp,image/png,image/jpeg";
 
-/** Image upload and removal control bound to the auto-save context that prevents concurrent upload or remove operations. */
+/**
+ * Image upload and removal control bound to the auto-save context that prevents concurrent upload or remove operations.
+ * Render it as the child of a `SettingsRow` with `control="image"`: its buttons and the upload widget's error
+ * list (`role="alert"`) are placed directly in that row's grid, so the error spans the full row under the label.
+ */
 export function AutoSaveImage({
   hasImage,
   maxBytes,
@@ -421,11 +425,12 @@ export function AutoSaveImage({
   }
 
   return (
-    <div className="flex shrink-0 items-start gap-2">
+    <div className="contents [&_[role=alert]]:col-span-full [&_[role=alert]]:row-start-2">
       {hasImage ? (
         <Button
           variant="ghost"
           size="sm"
+          className="col-start-2 row-start-1 mr-2"
           disabled={disabled || removing || uploading}
           onClick={() => void handleRemove()}
         >
@@ -439,7 +444,8 @@ export function AutoSaveImage({
         disabled={disabled || removing}
         onUpload={handleFiles}
         aria-label={uploadAriaLabel}
-        className="items-end"
+        className="contents"
+        buttonClassName="col-start-3 row-start-1"
       >
         {hasImage ? "Replace" : "Upload"}
       </UploadButton>

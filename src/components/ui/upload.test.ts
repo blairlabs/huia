@@ -70,13 +70,13 @@ describe("uploadWidgetReducer", () => {
 
     const failed = uploadWidgetReducer(uploading, {
       type: "upload-failed",
-      message: "Upload failed",
+      message: "Could not confirm the upload. Check what was added, then add anything missing.",
     });
 
     expect(uploadWidgetView(failed)).toEqual({
       selectedFiles: [],
       uploading: false,
-      errors: ["Upload failed"],
+      errors: ["Could not confirm the upload. Check what was added, then add anything missing."],
     });
   });
 
@@ -153,7 +153,7 @@ describe("settleUpload", () => {
   it("hides the message of an unexpected rejection behind the fallback", async () => {
     expect(await settleUpload(rejectWithPlainError, files)).toEqual({
       type: "upload-failed",
-      message: "Upload failed",
+      message: "Could not confirm the upload. Check what was added, then add anything missing.",
     });
   });
 });

@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
   ALLOWED_IMAGE_MIME_TYPES,
   detectAllowedImageMimeType,
+  imageTooLargeMessage,
   INVALID_IMAGE_TYPE_MESSAGE,
 } from "@/shared/image-bytes";
 import type { AllowedImageMimeType } from "@/shared/image-bytes";
@@ -79,10 +80,13 @@ export class ImageTooLargeError extends Data.TaggedError("ImageTooLargeError")<{
 /** Typed failures returned by the stored image validators. */
 export type ImageStorageError = ImageStorageRejectedError | ImageTooLargeError;
 
+/** Copy for an uploaded image whose stored file no longer exists. */
+export const UPLOADED_IMAGE_NOT_FOUND_MESSAGE = "Uploaded file not found. Upload the image again.";
+
 function rejectedImageMessage(error: ImageStorageRejectedError): string {
   switch (error.reason) {
     case "FileNotFound":
-      return "Uploaded file not found";
+      return UPLOADED_IMAGE_NOT_FOUND_MESSAGE;
     case "TypeNotAllowed":
     case "SignatureMismatch":
       return INVALID_IMAGE_TYPE_MESSAGE;
@@ -95,8 +99,7 @@ function rejectedImageMessage(error: ImageStorageRejectedError): string {
 export function imageStorageRejectionMessage(error: ImageStorageError): string {
   return Match.valueTags(error, {
     ImageStorageRejectedError: rejectedImageMessage,
-    ImageTooLargeError: (tooLarge) =>
-      `Image must be under ${Math.round(tooLarge.maxBytes / 1024)} KB`,
+    ImageTooLargeError: (tooLarge) => imageTooLargeMessage("Image", tooLarge.maxBytes),
   });
 }
 

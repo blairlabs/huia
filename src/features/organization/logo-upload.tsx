@@ -94,7 +94,7 @@ export function LogoUpload({
   return (
     <SettingsRow
       label={label}
-      control="compact"
+      control="image"
       leading={
         <ImageThumbnail
           src={currentPreview?.url}

@@ -132,7 +132,7 @@ test("the compatibility upload replaces responsive storage with one original and
 
 test.each([
   { type: "image/png", bytes: 1, error: "must be a WebP" },
-  { type: "image/webp", bytes: 0, error: "must be non-empty" },
+  { type: "image/webp", bytes: 0, error: "The image is empty" },
   { type: "image/webp", bytes: EVENT_IMAGE_MAX_BYTES, error: "under 4 MB" },
 ])(
   "a rejected image bundle can be cleaned up without replacing the banner ($bytes bytes, $type)",
@@ -151,6 +151,18 @@ test.each([
     expect((await seeded.eventPage())?.event.imageSrcSet).toBeNull();
   },
 );
+
+test("an image whose stored file is gone asks for a new upload, not a different image", async () => {
+  const seeded = await seedEventImage();
+  const upload = await seeded.prepare(null);
+  const stored = await seeded.register(upload);
+
+  await seeded.t.run(async (ctx) => await ctx.storage.delete(stored));
+
+  await expect(seeded.asAdmin.mutation(image.setImage, upload)).rejects.toThrow(
+    "Uploaded file not found. Upload the image again.",
+  );
+});
 
 test("a superseded attempt cannot register or publish, and expiry clears all staged files", async () => {
   const seeded = await seedEventImage();

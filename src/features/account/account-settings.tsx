@@ -68,7 +68,7 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
   return (
     <SettingsRow
       label="Photo"
-      control="compact"
+      control="image"
       leading={
         <EntityAvatar
           seed={personAvatarSeed(user)}

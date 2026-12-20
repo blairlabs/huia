@@ -152,7 +152,7 @@ describe("Stripe reconciliation outcomes", () => {
   });
 });
 
-test("directs the buyer to the organiser when a completed Checkout has lost its Ticket", () => {
+test("directs the buyer to the organisation when a completed Checkout has lost its Ticket", () => {
   expect(run([{ type: "status-received", status: { status: "unavailable" } }]).outcome).toEqual({
     kind: "unavailable",
   });

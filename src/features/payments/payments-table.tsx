@@ -207,7 +207,8 @@ export function PaymentsDataTable({
 
         if (Result.isFailure(opened)) {
           showOpenClickTabFailure(opened.failure, {
-            unavailable: "Stripe has not created a receipt for this payment yet.",
+            unavailable:
+              "The receipt link is unavailable. Use Open in Stripe to view the payment in Stripe.",
             fallback: "Could not open the payment receipt",
           });
         }

@@ -1838,7 +1838,7 @@ describe("MCP write tools", () => {
             arguments: { ticketId: seeded.openDisputeTicketId, decision: "restore" },
           }),
         ),
-      ).toContain("close in the organiser's favour");
+      ).toContain("close in the organisation's favour");
 
       const decided = z
         .object({

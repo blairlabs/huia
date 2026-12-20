@@ -16,6 +16,9 @@ export const INVALID_IMAGE_TYPE_MESSAGE = "Use a WebP, PNG or JPEG image.";
 /** Copy for an empty upload or an empty base64 payload. */
 export const EMPTY_IMAGE_MESSAGE = "The image is empty. Use another image.";
 
+/** Copy for an image URL that does not use https. */
+export const HTTPS_IMAGE_URL_MESSAGE = "Use an https image URL.";
+
 /** Image bytes paired with a MIME type inferred from their signature rather than client metadata. */
 export type ParsedImage = {
   readonly bytes: Uint8Array;
@@ -101,7 +104,7 @@ export function imageParseFailureMessage(
     case "UrlInvalid":
       return "The image URL is not a valid URL. Check it and try again.";
     case "UrlNotHttps":
-      return "Use an https image URL.";
+      return HTTPS_IMAGE_URL_MESSAGE;
     case "UrlHasCredentials":
       return "Remove the username and password from the image URL.";
     default:

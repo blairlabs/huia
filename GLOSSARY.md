@@ -150,7 +150,7 @@ Proof of attendance for a registered participant, accessed via a private link at
 _Avoid_: Pass, Badge
 
 **Suspended Ticket**:
-A Ticket blocked from entry that reserves its place. After an organiser win, an Admin can restore or void it.
+A Ticket blocked from entry that keeps its place. After an Organisation win, an Admin can restore or void it.
 
 **Void Ticket**:
 A permanently invalid Ticket retaining its Registration and Check-in history. Voiding before the Event starts frees the place without a refund.

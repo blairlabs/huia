@@ -2,6 +2,7 @@ import { Data, Result } from "effect";
 import { eventImageSizes } from "@/shared/event-image-widths";
 import { EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
 import { casesHandled } from "@/shared/defects";
+import { imageTooLargeMessage } from "@/shared/image-bytes";
 
 /** Maximum accepted input file size in bytes before client-side image resizing. */
 export const RESIZE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -27,14 +28,14 @@ export function imageResizeFailureMessage(
   switch (reason) {
     case "TooLarge":
       return operation === "resizeEventImage"
-        ? "Image must be under 4 MB. Choose a smaller image."
-        : "Image must be under 5 MB. Choose a smaller image.";
+        ? imageTooLargeMessage("Image", EVENT_IMAGE_MAX_BYTES)
+        : imageTooLargeMessage("Image", RESIZE_IMAGE_MAX_BYTES);
     case "Unreadable":
     case "ReadFailed":
-      return "This image could not be read. Choose another image.";
+      return "This image could not be read. Use another image.";
     case "Encode":
     case "WebP":
-      return "This image could not be saved as WebP. Choose another image.";
+      return "This image could not be saved as WebP. Use another image.";
     default:
       return casesHandled(reason, "Unknown image resize failure reason");
   }

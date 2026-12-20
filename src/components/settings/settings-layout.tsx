@@ -99,7 +99,10 @@ export function SettingsGroup({
   );
 }
 
-/** Label-and-control row inside a SettingsGroup with responsive layout presets (`field` by default) and accessible label association. */
+/**
+ * Label-and-control row inside a SettingsGroup with responsive layout presets (`field` by default) and accessible label association.
+ * `image` is a grid for `AutoSaveImage`: the leading preview and label in column 1, the actions in columns 2 and 3 on the same line at every width, and an upload error across the full row underneath.
+ */
 export function SettingsRow({
   label,
   labelId,
@@ -116,7 +119,7 @@ export function SettingsRow({
   hint?: ReactNode;
   htmlFor?: string;
   leading?: ReactNode;
-  control?: "compact" | "field" | "narrow" | "pair" | "block";
+  control?: "compact" | "image" | "field" | "narrow" | "pair" | "block";
   children: ReactNode;
 }) {
   const labelNode = htmlFor ? (
@@ -140,6 +143,18 @@ export function SettingsRow({
       {description ? <Text variant="caption">{description}</Text> : null}
     </div>
   );
+
+  if (control === "image") {
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-y-2 px-4 py-3.5">
+        <Row className="col-start-1 row-start-1 min-w-0 gap-3.5 pr-3.5">
+          {leading}
+          {labelColumn}
+        </Row>
+        {children}
+      </div>
+    );
+  }
 
   return (
     <div

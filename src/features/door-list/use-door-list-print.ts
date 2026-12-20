@@ -44,7 +44,9 @@ export function useDoorListPrint(event: Doc<"events">) {
       let outcome: { ok: true } | { ok: false } = { ok: false };
 
       const fallback =
-        output === "download" ? "Could not generate door list" : "Could not print door list";
+        output === "download"
+          ? "Could not generate door list. Try again."
+          : "Could not print door list. Try again.";
 
       await run({ kind: output }, async () => {
         try {

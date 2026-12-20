@@ -34,7 +34,7 @@ export function SendScheduledEmailDialog({
       }
       confirmLabel="Send now"
       pendingLabel="Sending…"
-      errorLabel="Could not send email"
+      errorLabel="Could not send email. Try again."
       onConfirm={async () => {
         await sendScheduledNow({ campaignId });
       }}

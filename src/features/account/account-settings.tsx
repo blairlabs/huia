@@ -28,7 +28,7 @@ const themeOptions = [
   { value: "system", label: "System" },
 ] as const;
 
-const PHOTO_UPLOAD_FAILED = "Could not upload your photo";
+const PHOTO_UPLOAD_FAILED = "Could not upload your photo. Try again.";
 
 function ProfilePhoto({ user }: { user: Doc<"users"> }) {
   const uploadAvatar = useMutation(api.users.uploadAvatar);
@@ -81,7 +81,7 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
         onUpload={uploadProfilePhoto}
         onRemove={() => removeAvatar()}
         uploadErrorLabel={PHOTO_UPLOAD_FAILED}
-        removeErrorLabel="Could not remove your photo"
+        removeErrorLabel="Could not remove your photo. Try again."
         uploadAriaLabel="Upload profile photo"
       />
     </SettingsRow>
@@ -116,7 +116,7 @@ export function ProfileSection({ user }: { user: Doc<"users"> }) {
             id="profile-name"
             value={user.name ?? ""}
             validate={validateUserName}
-            errorLabel="Could not save your name"
+            errorLabel="Could not save your name. Try again."
             onSave={(name) => updateProfile({ name })}
           />
         </SettingsRow>

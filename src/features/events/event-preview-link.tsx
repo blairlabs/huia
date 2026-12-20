@@ -30,7 +30,7 @@ export function EventPreviewLink({
       await regeneratePreviewToken({ eventId });
       toast.success(previewToken ? "Preview link regenerated" : "Preview link created");
     } catch (cause) {
-      toastError(cause, "Could not generate preview link");
+      toastError(cause, "Could not generate preview link. Try again.");
     } finally {
       setRegenerating(false);
     }

@@ -49,7 +49,7 @@ function ConnectedAppRow({ app, timeZone }: { app: ConnectedApp; timeZone: strin
           confirmLabel="Revoke"
           pendingLabel="Revoking…"
           confirmVariant="destructive"
-          errorLabel={`Could not revoke ${client.name}`}
+          errorLabel={`Could not revoke ${client.name}. Try again.`}
           onConfirm={() => revoke({ clientId: client.clientId })}
           onConfirmed={() => toast.success(`Revoked ${client.name}`)}
         >

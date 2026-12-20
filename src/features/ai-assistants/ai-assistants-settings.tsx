@@ -19,7 +19,7 @@ type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
 async function copyMcpUrl(url: string) {
   if (await copyText(url)) toast.success("URL copied");
-  else toast.error("Could not copy the URL");
+  else toast.error("Could not copy the URL. Select the URL and copy it yourself.");
 }
 
 function ConnectAssistantSection({ mcpUrl }: { mcpUrl: string }) {

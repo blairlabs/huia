@@ -6,6 +6,9 @@ import { loadBadgeTextMeasurer } from "@/features/badges/badge-text-metrics";
 import type { BadgeTextMeasurer } from "@/features/badges/badge-text-metrics";
 import type { BadgeConfig, BadgeParticipant } from "@/features/badges/badge-types";
 
+const BADGE_FONTS_FAILED =
+  "Could not load badge fonts. Save the template edits you want to keep, then reload the page.";
+
 /** Config and participant paired with the measurer loaded for them. */
 export type MeasuredBadgeConfig = {
   config: BadgeConfig;
@@ -33,10 +36,10 @@ export function useMeasuredBadgeConfig(
 
         if (!active) return;
 
-        if (Result.isFailure(result)) return toast.error("Could not load badge fonts");
+        if (Result.isFailure(result)) return toast.error(BADGE_FONTS_FAILED);
         setMeasured({ config: source, participant: sourceParticipant, measure: result.success });
       } catch (cause) {
-        if (active) toastError(cause, "Could not load badge fonts");
+        if (active) toastError(cause, BADGE_FONTS_FAILED);
       }
     }
 

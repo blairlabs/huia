@@ -35,7 +35,7 @@ export function RevokeAccessDialog({
       confirmLabel="Revoke access"
       confirmVariant="destructive"
       pendingLabel="Revoking…"
-      errorLabel="Could not revoke access"
+      errorLabel="Could not revoke access. Try again."
       open={open}
       onOpenChange={onOpenChange}
       onConfirm={async () => {

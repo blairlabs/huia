@@ -144,7 +144,7 @@ export function createCascadeQrDetector<Source>({
               operation: "detect",
               decoder: "cascade",
               reason: "Unavailable",
-              message: "No QR decoder is available. Reopen the scanner to try again.",
+              message: "No QR decoder is available because every decoder has failed.",
             }),
           ),
         );

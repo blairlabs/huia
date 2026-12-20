@@ -139,7 +139,7 @@ export function useBadgePrint() {
   const printBadge = useCallback(
     (registration: BadgeRegistration) =>
       run({ kind: "printing-one", registrationId: registration._id }, async () => {
-        if (!org) return toast.error("The organisation is still loading");
+        if (!org) return toast.error("The organisation is still loading. Try again in a moment.");
 
         try {
           const rendered = await renderBadges(org, {
@@ -149,12 +149,12 @@ export function useBadgePrint() {
           });
 
           if (Result.isFailure(rendered))
-            return showPrintFailure(rendered.failure, "Could not print badge");
+            return showPrintFailure(rendered.failure, "Could not print badge. Try again.");
 
           if (rendered.success) printPdfBlob(rendered.success.blob);
           toast.success(`Printing badge for ${registration.attendeeName}`);
         } catch (cause) {
-          toastError(cause, "Could not print badge");
+          toastError(cause, "Could not print badge. Try again.");
         }
       }),
     [org, renderBadges, run],
@@ -163,7 +163,7 @@ export function useBadgePrint() {
   const printCheckInBadge = useCallback(
     (registrationId: Id<"registrations">, attendeeName: string) =>
       run({ kind: "printing-one", registrationId }, async () => {
-        if (!org) return toast.error("The organisation is still loading");
+        if (!org) return toast.error("The organisation is still loading. Try again in a moment.");
 
         try {
           const data = await convex.query(api.badges.getBadgeForCheckIn, {
@@ -191,12 +191,12 @@ export function useBadgePrint() {
           });
 
           if (Result.isFailure(blobResult))
-            return showPrintFailure(blobResult.failure, "Could not print badge");
+            return showPrintFailure(blobResult.failure, "Could not print badge. Try again.");
 
           printPdfBlob(blobResult.success);
           toast.success(`Printing badge for ${attendeeName}`);
         } catch (cause) {
-          toastError(cause, "Could not print badge");
+          toastError(cause, "Could not print badge. Try again.");
         }
       }),
     [convex, eventId, org, run],
@@ -208,9 +208,11 @@ export function useBadgePrint() {
 
       await run({ kind: "printing-batch", output }, async () => {
         const fallback =
-          output === "download" ? "Could not generate badges" : "Could not print badges";
+          output === "download"
+            ? "Could not generate badges. Try again."
+            : "Could not print badges. Try again.";
 
-        if (!org) return toast.error("The organisation is still loading");
+        if (!org) return toast.error("The organisation is still loading. Try again in a moment.");
 
         try {
           const rendered = await renderBadges(org, {
@@ -229,7 +231,9 @@ export function useBadgePrint() {
           if (Result.isFailure(rendered)) return showPrintFailure(rendered.failure, fallback);
 
           if (!rendered.success)
-            return toast.error("There are no participants to print badges for");
+            return toast.error(
+              "There are no participants to print badges for. Check the participant list and try again.",
+            );
 
           const { blob, count } = rendered.success;
 

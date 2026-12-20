@@ -163,11 +163,13 @@ function validateFiles(files: File[], { accept, maxBytes, multiple }: UploadVali
 
   for (const file of selected) {
     if (!acceptsFile(file, accept)) {
-      errors.push(`${file.name} must be ${acceptedLabel}.`);
+      errors.push(`${file.name} must be ${acceptedLabel}. Choose another file.`);
     }
 
     if (file.size > maxBytes) {
-      errors.push(`${file.name} must be ${formatBytes(maxBytes)} or smaller.`);
+      errors.push(
+        `${file.name} must be ${formatBytes(maxBytes)} or smaller. Choose a smaller file.`,
+      );
     }
   }
 

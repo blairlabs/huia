@@ -107,7 +107,7 @@ export function EditAccessDialog({
       size="sm"
       submitLabel="Save changes"
       pendingLabel="Saving…"
-      errorLabel="Could not update access"
+      errorLabel="Could not update access. Try again."
       requireDirty
       defaultValues={defaultValues(person)}
       getDefaultValues={() => defaultValues(person)}

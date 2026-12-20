@@ -10,46 +10,46 @@ describe("cameraFailureForName", () => {
   it("maps a denied permission", () => {
     expect(cameraFailureForName("NotAllowedError")).toEqual({
       kind: "denied",
-      message: "Camera access was denied.",
+      message: "Camera access was denied. Use manual lookup instead.",
     });
   });
 
   it("maps a blocked camera", () => {
     expect(cameraFailureForName("SecurityError")).toEqual({
       kind: "denied",
-      message: "Camera access was denied.",
+      message: "Camera access was denied. Use manual lookup instead.",
     });
   });
 
   it("maps a missing camera", () => {
     expect(cameraFailureForName("NotFoundError")).toEqual({
       kind: "no-camera",
-      message: "No usable camera was found.",
+      message: "No usable camera was found. Use manual lookup instead.",
     });
   });
 
   it("maps an unsatisfiable camera request", () => {
     expect(cameraFailureForName("OverconstrainedError")).toEqual({
       kind: "no-camera",
-      message: "No usable camera was found.",
+      message: "No usable camera was found. Use manual lookup instead.",
     });
   });
 
   it("maps a camera held by another app", () => {
     expect(cameraFailureForName("NotReadableError")).toEqual({
       kind: "in-use",
-      message: "The camera is already in use.",
+      message: "The camera is in use elsewhere or not responding. Use manual lookup instead.",
     });
   });
 
   it("falls back for other failures", () => {
     expect(cameraFailureForName("AbortError")).toEqual({
       kind: "failed",
-      message: "The camera could not be started.",
+      message: "The camera could not be started. Use manual lookup instead.",
     });
     expect(cameraFailureForName("")).toEqual({
       kind: "failed",
-      message: "The camera could not be started.",
+      message: "The camera could not be started. Use manual lookup instead.",
     });
   });
 });
@@ -72,7 +72,7 @@ describe("scannerReducer", () => {
 
     const failure: ScannerFailure = {
       kind: "in-use",
-      message: "The camera is already in use.",
+      message: "The camera is in use elsewhere or not responding. Use manual lookup instead.",
     };
 
     const failed = scannerReducer(scanning, { type: "camera-failed", failure });
@@ -86,7 +86,7 @@ describe("scannerReducer", () => {
 
     expect(scannerReducer(scanning, { type: "decoder-failed" })).toEqual({
       kind: "decoder",
-      message: "QR code decoding couldn't start.",
+      message: "QR code decoding couldn't start. Use manual lookup instead.",
     });
   });
 
@@ -96,7 +96,10 @@ describe("scannerReducer", () => {
     expect(
       scannerReducer(state, {
         type: "camera-failed",
-        failure: { kind: "denied", message: "Camera access was denied." },
+        failure: {
+          kind: "denied",
+          message: "Camera access was denied. Use manual lookup instead.",
+        },
       }),
     ).toEqual({ kind: "unsupported" });
   });

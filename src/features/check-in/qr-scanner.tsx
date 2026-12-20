@@ -9,7 +9,7 @@ export function QrScanner({ onScan }: { onScan: (value: string) => void }) {
   if (!supported)
     return (
       <Text variant="muted">
-        QR scanning isn't supported in this browser. Use the manual lookup below.
+        QR scanning isn't supported in this browser. Use manual lookup instead.
       </Text>
     );
 

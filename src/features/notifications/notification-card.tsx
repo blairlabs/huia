@@ -189,8 +189,8 @@ export function NotificationCard({
   }
 
   return (
-    <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-y-1.5 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6">
+      <div className="flex min-w-0 flex-col gap-0.5">
         <Row gap={2} className="items-center">
           <span className="truncate text-sm font-medium">
             {notification.label ?? notificationChannelLabel(notification.connection.channel)}
@@ -204,18 +204,18 @@ export function NotificationCard({
         <Text variant="caption" title={eventTitle(notification)}>
           {eventSummary(notification)}
         </Text>
-        {unverified === null && delivery.kind === "never-attempted" ? null : (
-          <Stack gap={2} className="pt-1">
-            {unverified === null ? null : <VerificationStatus unverified={unverified} />}
-            <DeliveryStatus
-              delivery={delivery}
-              channel={notification.connection.channel}
-              timeZone={timeZone}
-            />
-          </Stack>
-        )}
       </div>
-      <Row gap={2} className="shrink-0 flex-wrap sm:justify-end">
+      {unverified === null && delivery.kind === "never-attempted" ? null : (
+        <Stack gap={2} className="sm:col-span-2">
+          {unverified === null ? null : <VerificationStatus unverified={unverified} />}
+          <DeliveryStatus
+            delivery={delivery}
+            channel={notification.connection.channel}
+            timeZone={timeZone}
+          />
+        </Stack>
+      )}
+      <Row gap={2} className="flex-wrap max-sm:pt-1.5 sm:col-start-2 sm:row-start-1 sm:justify-end">
         <Button
           type="button"
           variant="outline"

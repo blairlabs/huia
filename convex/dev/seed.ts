@@ -605,7 +605,7 @@ async function insertNotifications(ctx: MutationCtx, orgId: Id<"organizations">)
 }
 
 const DEV_SEED_ONLY_MESSAGE =
-  "Dev seed functions only run on a local Convex backend. Unset CONVEX_DEPLOYMENT or point it at a local: deployment, run `pnpm dev`, then call it again.";
+  "Dev seed functions only run on a local Convex backend. Set CONVEX_DEPLOYMENT to a local: deployment, or remove it from both the environment and .env.local, then run `pnpm dev` and call it again against that backend.";
 
 /** Returns whether the local dev seed dataset marker is present; local deployments only. */
 export const isSeeded = internalQuery({
@@ -622,7 +622,7 @@ export const authAccounts = internalQuery({
   args: {},
   handler: async (ctx) => {
     assertLocalDeployment(
-      "Local state is only available on a local Convex backend. Unset CONVEX_DEPLOYMENT or point it at a local: deployment, run `pnpm dev`, then call it again.",
+      "Local state is only available on a local Convex backend. Set CONVEX_DEPLOYMENT to a local: deployment, or remove it from both the environment and .env.local, then run `pnpm dev` and call it again against that backend.",
     );
     const users = await ctx.db.query("users").take(STATE_LIMIT);
 

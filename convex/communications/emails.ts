@@ -212,11 +212,12 @@ async function runSendConfirmation(
       },
       ResendProviderUnavailableError: (err) => {
         console.error(
-          "Confirmation email delivery is unconfirmed because the email provider could not be reached. Check the original send in Resend before resending it from the participant's registration.",
+          "Confirmation email delivery is unconfirmed. Use idempotencyKey, which names the ticket or confirmation resend, to find the participant, check Resend for an email to them, and resend it from their registration only if none was delivered.",
           {
             operation: err.operation,
             reason: err.reason,
             status: err.status,
+            idempotencyKey: err.idempotencyKey,
           },
         );
 

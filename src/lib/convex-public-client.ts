@@ -3,6 +3,12 @@ import { getFunctionName } from "convex/server";
 import type { FunctionReference, FunctionReturnType, OptionalRestArgs } from "convex/server";
 import { ConvexError } from "convex/values";
 import { Context, Data, Effect, Layer } from "effect";
+import {
+  ConvexHttpStatus,
+  ConvexUnreachable,
+  fetchTaggingConvexFailures,
+  isConvexUnavailable,
+} from "@/lib/convex-fetch-failures";
 import { env } from "@/lib/env";
 import { casesHandled } from "@/shared/defects";
 
@@ -51,41 +57,6 @@ export class ConvexPublicClient extends Context.Service<ConvexPublicClient, ICon
   "huia/ConvexPublicClient",
 ) {}
 
-/** Convex answers a query that ran and failed with this status (`STATUS_CODE_UDF_FAILED`, which `convex/browser` does not export); every other non-OK status means the request did not reach the function. */
-const convexFunctionFailedStatus = 560;
-
-/** `fetch` to the Convex deployment rejected, so the query never reached it. */
-class ConvexUnreachable extends Data.TaggedError("ConvexUnreachable")<{
-  readonly cause: unknown;
-}> {}
-
-/** The Convex deployment answered with a non-OK HTTP status other than the function-failed one. */
-class ConvexHttpStatus extends Data.TaggedError("ConvexHttpStatus")<{
-  readonly status: number;
-}> {}
-
-/**
- * Wraps `fetch` so `ConvexHttpClient` rethrows a tagged failure instead of replacing an unreachable deployment or an HTTP status with a plain `Error`.
- *
- * The status alone classifies a non-OK response, so its body is cancelled unread and a connection dropped mid-body cannot change the classification.
- *
- * @throws `ConvexUnreachable` when `fetch` rejects, `ConvexHttpStatus` for a non-OK response other than the function-failed status.
- */
-function fetchTaggingConvexFailures(fetchConvex: typeof globalThis.fetch): typeof globalThis.fetch {
-  return async (input, init) => {
-    const response = await fetchConvex(input, init).catch((cause: unknown) => {
-      throw new ConvexUnreachable({ cause });
-    });
-
-    if (!response.ok && response.status !== convexFunctionFailedStatus) {
-      void response.body?.cancel().catch(() => undefined);
-      throw new ConvexHttpStatus({ status: response.status });
-    }
-
-    return response;
-  };
-}
-
 function convexQueryError(functionName: string, cause: unknown): ConvexQueryError {
   if (cause instanceof ConvexError) {
     return new ConvexQueryError({
@@ -97,10 +68,7 @@ function convexQueryError(functionName: string, cause: unknown): ConvexQueryErro
     });
   }
 
-  if (
-    cause instanceof ConvexUnreachable ||
-    (cause instanceof ConvexHttpStatus && cause.status >= 500)
-  ) {
+  if (isConvexUnavailable(cause)) {
     return new ConvexQueryError({
       operation: "query",
       reason: "Unavailable",

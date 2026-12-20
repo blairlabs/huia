@@ -11,7 +11,8 @@ import {
   transitionNotificationDelivery,
 } from "@/shared/notification-delivery";
 import { applyEmailVerificationEvent } from "@/convex/notifications/emailVerification";
-import { redactNotificationError } from "@/convex/notifications/notificationError";
+import { redactNotificationFailure } from "@/convex/notifications/notificationError";
+import type { NotificationFailure } from "@/shared/notification-failure";
 import { notificationEmailPurpose } from "@/convex/tables/notifications";
 import { storedFingerprint } from "@/convex/notifications/targets";
 import { casesHandled } from "@/shared/defects";
@@ -21,7 +22,7 @@ export type NotificationEmailDeliveryState =
   | { kind: "untracked" }
   | { kind: "tracking" }
   | { kind: "delivered" }
-  | { kind: "failed"; error: string };
+  | { kind: "failed"; failure: NotificationFailure };
 
 /** Inputs that advance email delivery tracking from initial send through Resend webhook events. */
 export type NotificationEmailDeliveryEvent =
@@ -48,19 +49,19 @@ export function transitionNotificationEmailDelivery(
 
   if (event.event.type === "email.delivered") return { kind: "delivered" };
 
-  const error = emailFailure(event.event);
+  const failure = emailFailure(event.event);
 
-  return error === null ? state : { kind: "failed", error };
+  return failure === null ? state : { kind: "failed", failure };
 }
 
-function emailFailure(event: EmailEvent): string | null {
+function emailFailure(event: EmailEvent): NotificationFailure | null {
   switch (event.type) {
     case "email.bounced":
-      return `Email bounced: ${event.data.bounce.message}`;
+      return { reason: "email-bounced", detail: event.data.bounce.message };
     case "email.failed":
-      return event.data.failed.reason;
+      return { reason: "email-failed", detail: event.data.failed.reason };
     case "email.complained":
-      return "Recipient marked the email as spam";
+      return { reason: "email-complained" };
     case "email.sent":
     case "email.delivered":
     case "email.delivery_delayed":
@@ -128,17 +129,17 @@ export const recordSent = internalMutation({
 async function recordEmailFailure(
   ctx: MutationCtx,
   delivery: Doc<"notificationEmailDeliveries">,
-  failure: string,
+  unredacted: NotificationFailure,
 ): Promise<void> {
   const notification = await ctx.db.get("notifications", delivery.notificationId);
 
   if (!notification || storedFingerprint(notification) !== delivery.fingerprint) return;
 
-  const error = redactNotificationError(notification, failure);
+  const failure = redactNotificationFailure(notification, unredacted);
   const now = Date.now();
 
   if (delivery.purpose === "verification") {
-    await applyEmailVerificationEvent(ctx, notification, { type: "send-failed", error }, now);
+    await applyEmailVerificationEvent(ctx, notification, { type: "send-failed", failure }, now);
 
     return;
   }
@@ -146,7 +147,7 @@ async function recordEmailFailure(
   const health = transitionNotificationDelivery(deriveNotificationDeliveryState(notification), {
     type: "failed",
     at: now,
-    error,
+    failure,
   });
 
   await ctx.db.patch("notifications", notification._id, notificationDeliveryFields(health));
@@ -179,7 +180,7 @@ export async function applyNotificationEmailDeliveryEvent(
 
       return;
     case "failed":
-      await recordEmailFailure(ctx, delivery, state.error);
+      await recordEmailFailure(ctx, delivery, state.failure);
       await ctx.db.delete("notificationEmailDeliveries", delivery._id);
 
       return;

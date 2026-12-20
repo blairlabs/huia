@@ -1,8 +1,8 @@
 import { Data, Match, Option, Result } from "effect";
 import type { Id } from "@/convex/_generated/dataModel";
-import { shouldNeverHappen } from "@/shared/defects";
-import { emailSuppressionMessage } from "@/shared/email-suppression";
+import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
+import type { NotificationFailure } from "@/shared/notification-failure";
 import { parseJson } from "@/shared/json";
 import type { DiscordWebhookPayload } from "@/shared/notification-discord";
 import type { PushoverMessage } from "@/shared/notification-pushover";
@@ -214,7 +214,7 @@ async function readFailureBody(response: Response): Promise<NotificationFailureB
   const failure: NotificationFailureBody = {};
   const detail = errorDetail(body.success);
 
-  if (detail) failure.detail = detail.slice(0, 300);
+  if (detail) failure.detail = detail;
 
   if (isPositiveNumber(body.success.retry_after)) {
     failure.retryAfterMs = body.success.retry_after * 1_000;
@@ -257,29 +257,36 @@ export function notificationRetryDelayMs(
 }
 
 /**
- * Return the redaction-ready text recorded on the Notification and shown to admins for a failed delivery attempt, using `emailErrorLabel` when the email provider rejected the send.
+ * Return the failure recorded on the Notification for a failed delivery attempt, before redaction.
  *
- * @throws {Error} When a suppression reason is outside the stored union, via `emailSuppressionMessage`.
+ * @throws {Error} When a suppression reason is outside the stored union.
  */
-export function notificationFailureText(
-  error: NotificationDeliveryError,
-  emailErrorLabel: string,
-): string {
+export function notificationFailure(error: NotificationDeliveryError): NotificationFailure {
   return Match.valueTags(error, {
-    NotificationUnreachableError: ({ provider }) =>
-      `Could not reach ${provider}. Check ${provider}, then send a test message.`,
-    NotificationHttpStatusError: ({ provider, reason, status, detail }) => {
-      if (reason === "RateLimited") {
-        return `${provider} rate limited the request. Wait a few minutes, then send a test message.`;
+    NotificationUnreachableError: (): NotificationFailure => ({ reason: "unreachable" }),
+    NotificationHttpStatusError: ({ reason, status, detail }): NotificationFailure => ({
+      reason: Match.value(reason).pipe(
+        Match.when("RateLimited", () => "rate-limited" as const),
+        Match.when("ServerError", () => "provider-error" as const),
+        Match.when("Rejected", () => "rejected" as const),
+        Match.exhaustive,
+      ),
+      status,
+      ...(detail === null ? null : { detail }),
+    }),
+    NotificationEmailError: ({ reason }): NotificationFailure => ({
+      reason: reason === "NotConfigured" ? "email-not-configured" : "email-rejected",
+    }),
+    NotificationEmailSuppressedError: ({ suppression }): NotificationFailure => {
+      switch (suppression) {
+        case "hard_bounce":
+          return { reason: "email-suppressed-bounce" };
+        case "complaint":
+          return { reason: "email-suppressed-complaint" };
+        default:
+          return casesHandled(suppression, "Unknown email suppression reason");
       }
-
-      return detail ? `${provider}: ${detail}` : `${provider} responded with ${status}`;
     },
-    NotificationEmailError: ({ reason }) =>
-      reason === "NotConfigured"
-        ? "Email delivery is not configured. Ask the person who runs Huia to set it up."
-        : emailErrorLabel,
-    NotificationEmailSuppressedError: ({ suppression }) => emailSuppressionMessage(suppression),
   });
 }
 

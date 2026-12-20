@@ -47,10 +47,9 @@ export type NotificationContent = Infer<typeof notificationContentValidator>;
 /** Convex validator fields for scheduling an internal Notification delivery request. */
 export const notificationDeliveryRequestValidator = {
   seed: notificationDeliverySeedValidator,
-  emailErrorLabel: v.string(),
 };
 
-/** Arguments passed to internal Notification delivery actions, pairing a delivery seed with an error label. */
+/** Arguments passed to internal Notification delivery actions, carrying the delivery seed. */
 export type NotificationDeliveryRequest = ObjectType<typeof notificationDeliveryRequestValidator>;
 
 /** Safe Notification message payload containing a title, optional person name, summary, structured fields, optional URL, and timestamp. */

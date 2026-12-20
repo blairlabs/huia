@@ -29,7 +29,8 @@ import {
 import { newVerificationCode } from "@/shared/verification-code";
 import { sendNotification } from "@/convex/notifications/delivery";
 import { emailBrandFor, emailBrandValidator } from "@/convex/lib/emailBrand";
-import { notificationFailureText } from "@/convex/notifications/notificationHttp";
+import { notificationFailure } from "@/convex/notifications/notificationHttp";
+import { notificationFailureMessage } from "@/shared/notification-failure";
 import { storedFingerprint } from "@/convex/notifications/targets";
 import { notificationTables } from "@/convex/tables/notifications";
 import { casesHandled } from "@/shared/defects";
@@ -351,8 +352,6 @@ export const sendTest = memberAction({
       throw new ConvexError("Verify the email address before sending a test message");
     }
 
-    const emailErrorLabel = "Test email failed. Check the address, then send a test message.";
-
     const sent = await sendNotification(
       ctx,
       target,
@@ -363,26 +362,26 @@ export const sendTest = memberAction({
           notificationId: target.notificationId,
           testId: crypto.randomUUID(),
         },
-        emailErrorLabel,
       },
     );
 
     if (Result.isFailure(sent)) {
-      const error = notificationFailureText(sent.failure, emailErrorLabel);
+      const failure = notificationFailure(sent.failure);
 
       await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
         notificationId: target.notificationId,
         fingerprint: target.fingerprint,
-        success: false,
-        error,
+        outcome: { kind: "failed", failure },
       });
-      throw new ConvexError(error);
+      throw new ConvexError(
+        notificationFailureMessage(failure, target.connection.channel, "delivery"),
+      );
     }
 
     await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
       notificationId: target.notificationId,
       fingerprint: target.fingerprint,
-      success: true,
+      outcome: { kind: "delivered" },
     });
   },
 });

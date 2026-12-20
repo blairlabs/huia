@@ -793,9 +793,7 @@ test("a rejected fetch does not fail registration and records a failure", async 
   );
 
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(saved?.lastError).toBe(
-    "Could not reach Discord. Check Discord, then send a test message.",
-  );
+  expect(saved?.lastFailure).toEqual({ reason: "unreachable" });
   expect(saved?.lastAttemptAt).toBeTruthy();
   expect(saved?.lastSuccessAt).toBeUndefined();
 });
@@ -856,7 +854,7 @@ test("a result from a replaced URL does not overwrite the new status", async () 
   await t.mutation(internal.notifications.delivery.recordDelivery, {
     notificationId: saved._id,
     fingerprint: notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
-    success: true,
+    outcome: { kind: "delivered" },
   });
 
   const afterStale = await t.run(async (ctx) => await ctx.db.get("notifications", saved._id));
@@ -869,7 +867,7 @@ test("a result from a replaced URL does not overwrite the new status", async () 
       channel: "discord",
       webhookUrl: REPLACEMENT_DISCORD_URL,
     }),
-    success: true,
+    outcome: { kind: "delivered" },
   });
 
   const afterCurrent = await t.run(async (ctx) => await ctx.db.get("notifications", saved._id));
@@ -935,9 +933,11 @@ test("a Pushover API error is recorded without exposing credentials", async () =
 
   const [notification] = await notificationRows(t, orgId);
 
-  expect(notification?.lastError).toBe("Pushover: user key is invalid");
-  expect(notification?.lastError).not.toContain(PUSHOVER_APP_TOKEN);
-  expect(notification?.lastError).not.toContain(PUSHOVER_USER_KEY);
+  expect(notification?.lastFailure).toEqual({
+    reason: "rejected",
+    status: 400,
+    detail: "user key is invalid",
+  });
 });
 
 test("multiple Notifications receive only their enabled kinds", async () => {
@@ -1743,7 +1743,7 @@ test("an email Notification verifies its address and delivers only safe facts", 
   expect(saved?._id).toBe(notificationId);
   expect(saved?.lastAttemptAt).toBeTruthy();
   expect(saved?.lastSuccessAt).toBeTruthy();
-  expect(saved?.lastError).toBeUndefined();
+  expect(saved?.lastFailure).toBeUndefined();
 
   const deliveries = await t.run(
     async (ctx) => await ctx.db.query("notificationEmailDeliveries").collect(),
@@ -1793,7 +1793,10 @@ test("a Resend failure event is recorded on the email Notification", async () =>
   });
 
   const saved = await emailNotification(t, notificationId);
-  expect(saved?.lastError).toBe("Mailbox does not exist");
+  expect(saved?.lastFailure).toEqual({
+    reason: "email-failed",
+    detail: "Mailbox does not exist",
+  });
   expect(saved?.lastAttemptAt).toBeTruthy();
 });
 
@@ -1819,7 +1822,7 @@ test("a failed verification email event is recorded on the Notification", async 
   const saved = await emailNotification(t, notificationId);
   expect(saved?.verification).toMatchObject({
     kind: "send-failed",
-    error: "Email bounced: No such mailbox",
+    failure: { reason: "email-bounced", detail: "No such mailbox" },
   });
 });
 
@@ -1835,7 +1838,7 @@ test("a failed email delivery is recorded on the Notification", async () => {
 
   expect(created?.verification).toMatchObject({
     kind: "send-failed",
-    error: "Email delivery is not configured. Ask the person who runs Huia to set it up.",
+    failure: { reason: "email-not-configured" },
   });
 
   await verifyEmailNotification(t, identity, notificationId);
@@ -1848,9 +1851,7 @@ test("a failed email delivery is recorded on the Notification", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   const saved = await emailNotification(t, notificationId);
-  expect(saved?.lastError).toBe(
-    "Email delivery is not configured. Ask the person who runs Huia to set it up.",
-  );
+  expect(saved?.lastFailure).toEqual({ reason: "email-not-configured" });
   expect(saved?.lastAttemptAt).toBeTruthy();
   expect(saved?.lastSuccessAt).toBeUndefined();
 });
@@ -2229,7 +2230,7 @@ test("a verified email ignores every event except an address change", () => {
     { type: "code-resent", code: "654321", now: VERIFICATION_NOW },
     { type: "code-entered", code: "654321", now: VERIFICATION_NOW },
     { type: "email-sent", at: VERIFICATION_NOW },
-    { type: "send-failed", error: "Email delivery is not configured" },
+    { type: "send-failed", failure: { reason: "email-not-configured" } },
   ] as const) {
     expect(transitionEmailVerification(verified, event).outcome).toBe("ignored");
   }
@@ -2256,10 +2257,10 @@ test("a new connection address discards an earlier verification", () => {
   });
 });
 
-test("a verification email that cannot be sent keeps the code and records the error", () => {
+test("a verification email that cannot be sent keeps the code and records the failure", () => {
   const failed = transitionEmailVerification(issuedVerificationState(), {
     type: "send-failed",
-    error: "Email delivery is not configured",
+    failure: { reason: "email-not-configured" },
   });
 
   const verification = emailVerificationValue(failed.state);
@@ -2272,7 +2273,7 @@ test("a verification email that cannot be sent keeps the code and records the er
       sentAt: null,
       attempts: 0,
     },
-    error: "Email delivery is not configured",
+    failure: { reason: "email-not-configured" },
   });
 
   const sent = transitionEmailVerification(failed.state, {
@@ -2295,7 +2296,7 @@ test("a verification email that cannot be sent keeps the code and records the er
   expect(
     transitionEmailVerification(
       { kind: "verified", verifiedAt: 1 },
-      { type: "send-failed", error: "Late bounce" },
+      { type: "send-failed", failure: { reason: "email-bounced", detail: "Late bounce" } },
     ).state,
   ).toEqual({ kind: "verified", verifiedAt: 1 });
 });
@@ -2310,15 +2311,28 @@ test("delivery health is derived from the last attempt and success", () => {
     deriveNotificationDeliveryState({
       lastAttemptAt: 20,
       lastSuccessAt: 10,
-      lastError: "Could not reach",
+      lastFailure: { reason: "unreachable" },
     }),
-  ).toEqual({ kind: "failing", error: "Could not reach", attemptedAt: 20, deliveredAt: 10 });
+  ).toEqual({
+    kind: "failing",
+    failure: { reason: "unreachable" },
+    attemptedAt: 20,
+    deliveredAt: 10,
+  });
   expect(deriveNotificationDeliveryState({ lastError: "Could not reach" })).toEqual({
     kind: "failing",
-    error: "Could not reach",
+    failure: { legacyError: "Could not reach" },
     attemptedAt: null,
     deliveredAt: null,
   });
+});
+
+test("a legacy failure recorded only as text survives being written back unchanged", () => {
+  const legacy = { lastAttemptAt: 20, lastSuccessAt: 10, lastError: "Could not reach" };
+  const written = notificationDeliveryFields(deriveNotificationDeliveryState(legacy));
+
+  expect(written).toEqual({ ...legacy, lastFailure: undefined });
+  expect(deriveNotificationDeliveryState(written)).toEqual(deriveNotificationDeliveryState(legacy));
 });
 
 test("a delivered attempt clears the failure and a connection change forgets the history", () => {
@@ -2327,11 +2341,27 @@ test("a delivered attempt clears the failure and a connection change forgets the
     lastError: "Could not reach",
   });
 
+  expect(
+    notificationDeliveryFields(
+      transitionNotificationDelivery(failing, {
+        type: "failed",
+        at: 25,
+        failure: { reason: "unreachable" },
+      }),
+    ),
+  ).toEqual({
+    lastAttemptAt: 25,
+    lastSuccessAt: undefined,
+    lastFailure: { reason: "unreachable" },
+    lastError: undefined,
+  });
+
   const delivered = transitionNotificationDelivery(failing, { type: "delivered", at: 30 });
 
   expect(notificationDeliveryFields(delivered)).toEqual({
     lastAttemptAt: 30,
     lastSuccessAt: 30,
+    lastFailure: undefined,
     lastError: undefined,
   });
 
@@ -2342,12 +2372,22 @@ test("a delivered attempt clears the failure and a connection change forgets the
   ).toEqual({
     lastAttemptAt: undefined,
     lastSuccessAt: undefined,
+    lastFailure: undefined,
     lastError: undefined,
   });
 
   expect(
-    transitionNotificationDelivery(delivered, { type: "failed", at: 40, error: "Could not reach" }),
-  ).toEqual({ kind: "failing", error: "Could not reach", attemptedAt: 40, deliveredAt: 30 });
+    transitionNotificationDelivery(delivered, {
+      type: "failed",
+      at: 40,
+      failure: { reason: "unreachable" },
+    }),
+  ).toEqual({
+    kind: "failing",
+    failure: { reason: "unreachable" },
+    attemptedAt: 40,
+    deliveredAt: 30,
+  });
 });
 
 test("a provider event settles a tracked notification email exactly once", () => {
@@ -2373,7 +2413,10 @@ test("a provider event settles a tracked notification email exactly once", () =>
       type: "provider-event",
       event: resendEvent("email.bounced", id),
     }),
-  ).toEqual({ kind: "failed", error: "Email bounced: Mailbox does not exist" });
+  ).toEqual({
+    kind: "failed",
+    failure: { reason: "email-bounced", detail: "Mailbox does not exist" },
+  });
   expect(
     transitionNotificationEmailDelivery(
       { kind: "untracked" },
@@ -2388,10 +2431,13 @@ test("a provider event settles a tracked notification email exactly once", () =>
   });
   expect(
     transitionNotificationEmailDelivery(
-      { kind: "failed", error: "Mailbox does not exist" },
+      { kind: "failed", failure: { reason: "email-failed", detail: "Mailbox does not exist" } },
       { type: "provider-event", event: deliveredEvent(id) },
     ),
-  ).toEqual({ kind: "failed", error: "Mailbox does not exist" });
+  ).toEqual({
+    kind: "failed",
+    failure: { reason: "email-failed", detail: "Mailbox does not exist" },
+  });
 });
 
 test("a delivered notification email stops being tracked", async () => {
@@ -2534,9 +2580,7 @@ test("a timeout is recorded without a retry, and a server error is retried", asy
       ),
     );
 
-  expect((await notificationRows(t, orgId))[0]?.lastError).toBe(
-    "Could not reach Discord. Check Discord, then send a test message.",
-  );
+  expect((await notificationRows(t, orgId))[0]?.lastFailure).toEqual({ reason: "unreachable" });
   expect(await pendingRetries()).toHaveLength(0);
 
   vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 503 })));
@@ -2549,7 +2593,10 @@ test("a timeout is recorded without a retry, and a server error is retried", asy
   });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect((await notificationRows(t, orgId))[0]?.lastError).toBe("Discord responded with 503");
+  expect((await notificationRows(t, orgId))[0]?.lastFailure).toEqual({
+    reason: "provider-error",
+    status: 503,
+  });
   expect(await pendingRetries()).toHaveLength(1);
 });
 
@@ -2567,8 +2614,71 @@ test("sendTest records and reports a suppressed email address with its reason", 
 
   await expect(
     t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId }),
-  ).rejects.toThrow("Email not sent: this address bounced permanently");
-  expect((await emailNotification(t, notificationId))?.lastError).toBe(
-    "Email not sent: this address bounced permanently",
+  ).rejects.toThrow(
+    "This address bounced before, so Huia no longer emails it. Edit the notification to use a different address.",
   );
+  expect((await emailNotification(t, notificationId))?.lastFailure).toEqual({
+    reason: "email-suppressed-bounce",
+  });
+});
+
+test("a long Pushover rejection records its detail redacted before it is capped", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { orgId, identity } = await seedEvent(t);
+  const providerText = `${"x".repeat(270)} ${PUSHOVER_USER_KEY} is invalid`;
+
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ status: 0, errors: [providerText] }), {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      }),
+    ),
+  );
+
+  const notificationId = await createPushoverNotification(t, identity, ["registration.created"]);
+
+  const sent = t
+    .withIdentity(identity)
+    .action(api.notifications.manage.sendTest, { notificationId });
+
+  await expect(sent).rejects.toThrow(
+    "Pushover refused the message (HTTP 400). Edit the notification to check its user key and application token.",
+  );
+  await expect(sent).rejects.not.toThrow(PUSHOVER_USER_KEY);
+
+  const [notification] = await notificationRows(t, orgId);
+
+  expect(notification?.lastFailure).toEqual({
+    reason: "rejected",
+    status: 400,
+    detail: `${"x".repeat(270)} [Pushover user key] is invalid`.slice(0, 300),
+  });
+  expect(notification?.lastError).toBeUndefined();
+});
+
+test("a bounced verification email is recorded as a structured failure", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+  const resendEmailId = emailId("email_verification_structured_failure");
+
+  await t.mutation(internal.notifications.emailDelivery.recordSent, {
+    notificationId,
+    fingerprint: notificationFingerprint({ channel: "email", address: EMAIL_ADDRESS }),
+    purpose: "verification",
+    resendEmailId,
+  });
+  await t.mutation(internal.communications.campaignDispatch.handleEmailEvent, {
+    id: resendEmailId,
+    event: resendEvent("email.bounced", resendEmailId, `No mailbox ${EMAIL_ADDRESS}`),
+  });
+
+  const saved = await emailNotification(t, notificationId);
+  expect(saved?.verification).toMatchObject({
+    kind: "send-failed",
+    failure: { reason: "email-bounced", detail: "No mailbox [email address]" },
+  });
 });

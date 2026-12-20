@@ -6,6 +6,14 @@ import { api } from "@/convex/_generated/api";
 import { notificationEventLabel } from "@/shared/notification-events";
 import { deriveNotificationDeliveryState } from "@/shared/notification-delivery";
 import type { NotificationDeliveryState } from "@/shared/notification-delivery";
+import {
+  notificationFailureDetail,
+  notificationFailureMessage,
+} from "@/shared/notification-failure";
+import type {
+  NotificationFailure,
+  NotificationFailureContext,
+} from "@/shared/notification-failure";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -18,18 +26,22 @@ import type { NotificationRecord } from "@/features/notifications/notification-t
 import { NotificationVerificationDialog } from "@/features/notifications/notification-verification-dialog";
 import { casesHandled } from "@/shared/defects";
 
-type UnverifiedEmail = { address: string; error: string | null };
+type NotificationChannel = NotificationRecord["connection"]["channel"];
+
+type UnverifiedEmail =
+  | { kind: "awaiting-code"; address: string }
+  | { kind: "send-failed"; failure: NotificationFailure | null };
 
 function unverifiedEmail(notification: NotificationRecord): UnverifiedEmail | null {
   if (notification.connection.channel !== "email") return null;
 
   if (notification.verification.kind === "verified") return null;
 
-  return {
-    address: notification.connection.address,
-    error:
-      notification.verification.kind === "send-failed" ? notification.verification.error : null,
-  };
+  if (notification.verification.kind === "send-failed") {
+    return { kind: "send-failed", failure: notification.verification.failure ?? null };
+  }
+
+  return { kind: "awaiting-code", address: notification.connection.address };
 }
 
 function eventSummary(notification: NotificationRecord): string {
@@ -44,30 +56,75 @@ function eventTitle(notification: NotificationRecord): string {
   return notification.enabledEvents.map((kind) => notificationEventLabel(kind)).join(", ");
 }
 
-function deliveryFailureText(
-  state: { error: string; attemptedAt: number | null },
-  timeZone: string,
-): string {
-  if (state.attemptedAt === null) return `Last delivery failed: ${state.error}`;
+function deliveryFailureTitle(attemptedAt: number | null, timeZone: string): string {
+  if (attemptedAt === null) return "Last delivery failed.";
 
-  return `Last delivery attempt ${formatDateTime(state.attemptedAt, timeZone)} failed: ${state.error}`;
+  return `Last delivery attempt ${formatDateTime(attemptedAt, timeZone)} failed.`;
+}
+
+const LEGACY_FAILURE_STEPS = {
+  delivery: "Send a test message to check the connection.",
+  verification: "Resend the code.",
+} satisfies Record<NotificationFailureContext, string>;
+
+/** Alert for a failed Notification delivery or verification email: the reason with its next step, and the provider's redacted text on a second line, or `title` and a generic next step for a legacy failure without a recorded reason. */
+export function NotificationFailureAlert({
+  title,
+  failure,
+  channel,
+  context,
+}: {
+  title: string;
+  failure: NotificationFailure | null;
+  channel: NotificationChannel;
+  context: NotificationFailureContext;
+}) {
+  const detail = failure === null ? null : notificationFailureDetail(failure, channel);
+
+  return (
+    <Alert variant="error">
+      <Stack gap={1}>
+        <span>
+          {title}{" "}
+          {failure === null
+            ? LEGACY_FAILURE_STEPS[context]
+            : notificationFailureMessage(failure, channel, context)}
+        </span>
+        {detail === null ? null : <Text variant="caption">{detail}</Text>}
+      </Stack>
+    </Alert>
+  );
 }
 
 function VerificationStatus({ unverified }: { unverified: UnverifiedEmail }) {
-  if (unverified.error === null) {
-    return (
-      <Text variant="caption">Verify {unverified.address} before notifications are delivered.</Text>
-    );
+  switch (unverified.kind) {
+    case "awaiting-code":
+      return (
+        <Text variant="caption">
+          Verify {unverified.address} before notifications are delivered.
+        </Text>
+      );
+    case "send-failed":
+      return (
+        <NotificationFailureAlert
+          title="Could not send the verification email."
+          failure={unverified.failure}
+          channel="email"
+          context="verification"
+        />
+      );
+    default:
+      return casesHandled(unverified);
   }
-
-  return <Alert variant="error">Could not send the verification email: {unverified.error}</Alert>;
 }
 
 function DeliveryStatus({
   delivery,
+  channel,
   timeZone,
 }: {
   delivery: NotificationDeliveryState;
+  channel: NotificationChannel;
   timeZone: string;
 }) {
   switch (delivery.kind) {
@@ -75,7 +132,14 @@ function DeliveryStatus({
       return null;
 
     case "failing":
-      return <Alert variant="error">{deliveryFailureText(delivery, timeZone)}</Alert>;
+      return (
+        <NotificationFailureAlert
+          title={deliveryFailureTitle(delivery.attemptedAt, timeZone)}
+          failure={"legacyError" in delivery.failure ? null : delivery.failure}
+          channel={channel}
+          context="delivery"
+        />
+      );
 
     case "delivered":
       return (
@@ -143,7 +207,11 @@ export function NotificationCard({
         {unverified === null && delivery.kind === "never-attempted" ? null : (
           <Stack gap={2} className="pt-1">
             {unverified === null ? null : <VerificationStatus unverified={unverified} />}
-            <DeliveryStatus delivery={delivery} timeZone={timeZone} />
+            <DeliveryStatus
+              delivery={delivery}
+              channel={notification.connection.channel}
+              timeZone={timeZone}
+            />
           </Stack>
         )}
       </div>

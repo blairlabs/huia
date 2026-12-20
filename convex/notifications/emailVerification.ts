@@ -15,12 +15,8 @@ import type {
 } from "@/shared/notification-verification";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { notificationFingerprint } from "@/convex/notifications/notificationConnection";
-
-const ERROR_MAX_CHARS = 300;
-
-function redactAddress(address: string, value: string): string {
-  return value.replaceAll(address, "[email address]").slice(0, ERROR_MAX_CHARS);
-}
+import { redactNotificationFailure } from "@/convex/notifications/notificationError";
+import { notificationFailureValidator } from "@/convex/tables/notifications";
 
 /** Transition an email Notification's verification state at `now` and patch the stored record unless the event is ignored. */
 export async function applyEmailVerificationEvent(
@@ -79,12 +75,12 @@ export const verificationEmailData = internalQuery({
   },
 });
 
-/** Record whether a verification email send succeeded or failed when its code still matches the Notification's outstanding code, redacting the address from errors. */
+/** Record whether a verification email send succeeded or failed when its code still matches the Notification's outstanding code, redacting the failure's provider detail. */
 export const recordVerificationEmail = internalMutation({
   args: {
     notificationId: v.id("notifications"),
     code: v.string(),
-    error: v.union(v.string(), v.null()),
+    failure: v.union(notificationFailureValidator, v.null()),
   },
   handler: async (ctx, args) => {
     const notification = await ctx.db.get("notifications", args.notificationId);
@@ -99,12 +95,9 @@ export const recordVerificationEmail = internalMutation({
     await applyEmailVerificationEvent(
       ctx,
       notification,
-      args.error === null
+      args.failure === null
         ? { type: "email-sent", at: now }
-        : {
-            type: "send-failed",
-            error: redactAddress(notification.connection.address, args.error),
-          },
+        : { type: "send-failed", failure: redactNotificationFailure(notification, args.failure) },
       now,
     );
   },

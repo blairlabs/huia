@@ -6,7 +6,7 @@ import {
   NotificationUnreachableError,
   notificationEmailError,
   notificationEmailSuppressedError,
-  notificationFailureText,
+  notificationFailure,
   notificationRetryDelayMs,
   postNotificationJson,
 } from "@/convex/notifications/notificationHttp";
@@ -203,7 +203,7 @@ test("postNotificationJson parses a failure body that fits only after reading it
   expect(await postFailure()).toMatchObject({
     reason: "RateLimited",
     retryAfterMs: 30_000,
-    detail: "y".repeat(300),
+    detail: "y".repeat(16_000),
   });
 });
 
@@ -272,24 +272,28 @@ test("only rate limits and server errors are retried, rate limits after the prov
   }
 });
 
-test("failure text keeps the recorded Notification copy for each failure", () => {
+test("each delivery error is recorded as its failure reason", () => {
   const failures: NotificationDeliveryError[] = [
     unreachableError("Timeout"),
     unreachableError("NetworkError"),
     httpStatusError("RateLimited", 429),
+    httpStatusError("ServerError", 503),
     httpStatusError("Rejected", 404),
     notificationEmailError(NOTIFICATION_ID, "NotConfigured"),
     notificationEmailError(NOTIFICATION_ID, "Rejected"),
+    notificationEmailSuppressedError(NOTIFICATION_ID, "hard_bounce"),
     notificationEmailSuppressedError(NOTIFICATION_ID, "complaint"),
   ];
 
-  expect(failures.map((failure) => notificationFailureText(failure, "Test email failed"))).toEqual([
-    "Could not reach Discord. Check Discord, then send a test message.",
-    "Could not reach Discord. Check Discord, then send a test message.",
-    "Discord rate limited the request. Wait a few minutes, then send a test message.",
-    "Discord responded with 404",
-    "Email delivery is not configured. Ask the person who runs Huia to set it up.",
-    "Test email failed",
-    "Email not sent: this address marked an earlier email as spam",
+  expect(failures.map(notificationFailure)).toEqual([
+    { reason: "unreachable" },
+    { reason: "unreachable" },
+    { reason: "rate-limited", status: 429 },
+    { reason: "provider-error", status: 503 },
+    { reason: "rejected", status: 404 },
+    { reason: "email-not-configured" },
+    { reason: "email-rejected" },
+    { reason: "email-suppressed-bounce" },
+    { reason: "email-suppressed-complaint" },
   ]);
 });

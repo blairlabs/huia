@@ -22,7 +22,7 @@ import { emailSuppressionReason } from "@/convex/tables/communications";
 import {
   notificationEmailError,
   notificationEmailSuppressedError,
-  notificationFailureText,
+  notificationFailure,
 } from "@/convex/notifications/notificationHttp";
 import type {
   NotificationEmailError,
@@ -191,9 +191,7 @@ export const sendVerificationEmail = internalAction({
     await ctx.runMutation(internal.notifications.emailVerification.recordVerificationEmail, {
       notificationId,
       code: data.code,
-      error: Result.isFailure(outcome)
-        ? notificationFailureText(outcome.failure, "Verification email could not be sent")
-        : null,
+      failure: Result.isFailure(outcome) ? notificationFailure(outcome.failure) : null,
     });
   },
 });

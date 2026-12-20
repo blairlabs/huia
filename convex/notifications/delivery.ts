@@ -13,7 +13,7 @@ import {
   NOTIFICATION_DELIVERY_ATTEMPTS,
   notificationEmailError,
   notificationEmailSuppressedError,
-  notificationFailureText,
+  notificationFailure,
   notificationRetryDelayMs,
   postNotificationJson,
 } from "@/convex/notifications/notificationHttp";
@@ -43,7 +43,8 @@ import {
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { storedFingerprint } from "@/convex/notifications/targets";
 import type { NotificationTarget } from "@/convex/notifications/targets";
-import { redactNotificationError } from "@/convex/notifications/notificationError";
+import { redactNotificationFailure } from "@/convex/notifications/notificationError";
+import { notificationFailureValidator } from "@/convex/tables/notifications";
 import {
   notificationDeliveryFields,
   deriveNotificationDeliveryState,
@@ -163,8 +164,6 @@ export const deliver = internalAction({
 
     if (!context || !context.enabledEvents.includes(args.kind)) return;
 
-    const emailErrorLabel = "Email delivery failed. Check the address, then send a test message.";
-
     const sent = await sendNotification(
       ctx,
       context,
@@ -175,7 +174,6 @@ export const deliver = internalAction({
           notificationId: args.notificationId,
           deliveryId: args.deliveryId,
         },
-        emailErrorLabel,
       },
     );
 
@@ -183,21 +181,20 @@ export const deliver = internalAction({
       await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
         notificationId: context.notificationId,
         fingerprint: context.fingerprint,
-        success: true,
+        outcome: { kind: "delivered" },
       });
 
       return;
     }
 
-    const error = notificationFailureText(sent.failure, emailErrorLabel);
+    const failure = notificationFailure(sent.failure);
     const retryDelayMs = notificationRetryDelayMs(sent.failure, args.attempt);
 
     if (retryDelayMs !== null && args.attempt + 1 < NOTIFICATION_DELIVERY_ATTEMPTS) {
       await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
         notificationId: context.notificationId,
         fingerprint: context.fingerprint,
-        success: false,
-        error,
+        outcome: { kind: "failed", failure },
       });
 
       await ctx.scheduler.runAfter(retryDelayMs, internal.notifications.delivery.deliver, {
@@ -211,8 +208,7 @@ export const deliver = internalAction({
     await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
       notificationId: context.notificationId,
       fingerprint: context.fingerprint,
-      success: false,
-      error,
+      outcome: { kind: "failed", failure },
     });
   },
 });
@@ -222,8 +218,10 @@ export const recordDelivery = internalMutation({
   args: {
     notificationId: v.id("notifications"),
     fingerprint: v.string(),
-    success: v.boolean(),
-    error: v.optional(v.string()),
+    outcome: v.union(
+      v.object({ kind: v.literal("delivered") }),
+      v.object({ kind: v.literal("failed"), failure: notificationFailureValidator }),
+    ),
   },
   handler: async (ctx, args) => {
     const notification = await ctx.db.get("notifications", args.notificationId);
@@ -234,16 +232,12 @@ export const recordDelivery = internalMutation({
 
     const health = transitionNotificationDelivery(
       deriveNotificationDeliveryState(notification),
-      args.success
+      args.outcome.kind === "delivered"
         ? { type: "delivered", at: now }
         : {
             type: "failed",
             at: now,
-            error: redactNotificationError(
-              notification,
-              args.error ??
-                "Notification delivery failed. Send a test message to check the connection.",
-            ),
+            failure: redactNotificationFailure(notification, args.outcome.failure),
           },
     );
 

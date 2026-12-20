@@ -112,8 +112,8 @@ function rejectedImage(
       storageId,
       message:
         reason === "FileNotFound"
-          ? `The uploaded image ${storageId} was rejected (FileNotFound): it is no longer in storage. Upload the image again.`
-          : `The uploaded image ${storageId} was rejected (${reason}). Upload a WebP, PNG or JPEG image and try again.`,
+          ? `The uploaded image ${storageId} was rejected (FileNotFound): it is no longer in storage.`
+          : `The uploaded image ${storageId} was rejected (${reason}).`,
     }),
   );
 }
@@ -137,7 +137,7 @@ async function checkedImageStorageMetadata(
         storageId,
         sizeBytes: metadata.size,
         maxBytes,
-        message: `The uploaded image ${storageId} is ${metadata.size} bytes, over the ${maxBytes} byte limit. Upload a smaller image and try again.`,
+        message: `The uploaded image ${storageId} is ${metadata.size} bytes, over the ${maxBytes} byte limit.`,
       }),
     );
   }

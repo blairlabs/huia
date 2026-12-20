@@ -564,6 +564,7 @@ function imageRejection(result: Result.Result<void, ImageStorageError>) {
       operation: error.operation,
       storageId: error.storageId,
       refusal: imageStorageRejectionMessage(error),
+      diagnostic: error.message,
     }),
   });
 }
@@ -599,6 +600,7 @@ test("rejected image uploads come back as typed failures and are left for the sw
     operation: "validateImageStorage",
     storageId: outcome.ids.png,
     refusal: "Image must be under 2 KB",
+    diagnostic: `The uploaded image ${outcome.ids.png} is ${PNG_BYTES.byteLength} bytes, over the 2048 byte limit.`,
   });
   expect(outcome.wrongType).toEqual({
     reason: "TypeNotAllowed",
@@ -606,6 +608,7 @@ test("rejected image uploads come back as typed failures and are left for the sw
     operation: "validateImageStorage",
     storageId: outcome.ids.text,
     refusal: "File must be a WebP, PNG, or JPEG image",
+    diagnostic: `The uploaded image ${outcome.ids.text} was rejected (TypeNotAllowed).`,
   });
   expect(outcome.wrongBytes).toEqual({
     reason: "SignatureMismatch",
@@ -613,6 +616,7 @@ test("rejected image uploads come back as typed failures and are left for the sw
     operation: "validateImageStorage",
     storageId: outcome.ids.fakePng,
     refusal: "File must be a WebP, PNG, or JPEG image",
+    diagnostic: `The uploaded image ${outcome.ids.fakePng} was rejected (SignatureMismatch).`,
   });
   expect(outcome.missing).toEqual({
     reason: "FileNotFound",
@@ -620,24 +624,7 @@ test("rejected image uploads come back as typed failures and are left for the sw
     operation: "validateImageStorage",
     storageId: outcome.ids.gone,
     refusal: "Uploaded file not found",
+    diagnostic: `The uploaded image ${outcome.ids.gone} was rejected (FileNotFound): it is no longer in storage.`,
   });
   expect(outcome.kept).toEqual([true, true, true]);
-});
-
-test("a missing image upload tells the operator to upload the file again, not to change its type", async () => {
-  const t = convexTest(schema, modules);
-
-  const diagnostic = await t.run(async (ctx) => {
-    const gone = await ctx.storage.store(new Blob([PNG_BYTES], { type: "image/png" }));
-
-    await ctx.storage.delete(gone);
-
-    const missing = await validateImageStorage(ctx, gone, 1024);
-
-    return Result.isFailure(missing) ? { gone, message: missing.failure.message } : null;
-  });
-
-  expect(diagnostic?.message).toBe(
-    `The uploaded image ${diagnostic?.gone} was rejected (FileNotFound): it is no longer in storage. Upload the image again.`,
-  );
 });

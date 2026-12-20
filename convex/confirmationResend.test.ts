@@ -278,6 +278,7 @@ function resendRefusal(result: Result.Result<unknown, ConfirmationResendRefusal>
       }),
       eventId: error.eventId,
       refusal: confirmationResendFailureMessage(error),
+      diagnostic: error.message,
     }),
   });
 }
@@ -329,6 +330,7 @@ test("refused resend reservations come back as typed failures without writing", 
     retryAfterMs: CONFIRMATION_RESEND_COOLDOWN_MS - 60_000,
     eventId: event._id,
     refusal: "Please wait 9 minutes before emailing this ticket again",
+    diagnostic: `The confirmation resend was refused by its Cooldown limit (retry after ${CONFIRMATION_RESEND_COOLDOWN_MS - 60_000} ms).`,
   });
   expect(outcome.daily).toEqual({
     failure: "rate-limited",
@@ -336,6 +338,7 @@ test("refused resend reservations come back as typed failures without writing", 
     retryAfterMs: start + CONFIRMATION_RESEND_WINDOW_MS - outcome.dailyAt + 1,
     eventId: event._id,
     refusal: "This ticket has been emailed too many times in the last 24 hours. Try again later.",
+    diagnostic: `The confirmation resend was refused by its DailyLimit limit (retry after ${start + CONFIRMATION_RESEND_WINDOW_MS - outcome.dailyAt + 1} ms).`,
   });
   expect(outcome.missing).toEqual({
     failure: "event-not-found",
@@ -343,6 +346,7 @@ test("refused resend reservations come back as typed failures without writing", 
     retryAfterMs: null,
     eventId: event._id,
     refusal: "Event not found",
+    diagnostic: `The confirmation resend was refused because Event ${event._id} no longer exists (EventNotFound).`,
   });
   expect(outcome.totalCount).toBe(5);
 });
@@ -408,7 +412,7 @@ test("a daily-capped resend succeeds exactly when its retry time arrives", async
   });
 });
 
-test("a failed confirmation handoff names a way forward that fits its reason", async () => {
+test("a failed confirmation handoff names its reason without addressing a reader", async () => {
   const { t, event, first } = await setUpConfirmationResends();
 
   const messages = await t.action(async (ctx) => {
@@ -433,8 +437,8 @@ test("a failed confirmation handoff names a way forward that fits its reason", a
   });
 
   expect(messages).toEqual([
-    "The confirmation resend used a resend slot but email is not configured (NotConfigured). Configure the email transport; resending will fail until then.",
-    "The confirmation resend used a resend slot but Resend rejected the email (Rejected). Check the rejection in the Resend logs and reconcile any earlier send before requesting another resend.",
-    "The confirmation resend used a resend slot but Resend was unavailable (Unavailable), so delivery is uncertain. Check the Resend logs for this address before resending after the cooldown.",
+    "The confirmation resend used a resend slot but email is not configured (NotConfigured).",
+    "The confirmation resend used a resend slot but Resend rejected the email (Rejected).",
+    "The confirmation resend used a resend slot but Resend was unavailable (Unavailable), so delivery is uncertain.",
   ]);
 });

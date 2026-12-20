@@ -112,7 +112,7 @@ function rejectedImage(
       storageId,
       message:
         reason === "FileNotFound"
-          ? `The uploaded image ${storageId} was rejected (FileNotFound): it is no longer in storage.`
+          ? `The uploaded image ${storageId} was rejected because it is no longer in storage.`
           : `The uploaded image ${storageId} was rejected (${reason}).`,
     }),
   );

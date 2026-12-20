@@ -346,7 +346,7 @@ test("refused resend reservations come back as typed failures without writing", 
     retryAfterMs: null,
     eventId: event._id,
     refusal: "Event not found",
-    diagnostic: `The confirmation resend was refused because Event ${event._id} no longer exists (EventNotFound).`,
+    diagnostic: `The confirmation resend was refused because Event ${event._id} no longer exists.`,
   });
   expect(outcome.totalCount).toBe(5);
 });
@@ -437,8 +437,8 @@ test("a failed confirmation handoff names its reason without addressing a reader
   });
 
   expect(messages).toEqual([
-    "The confirmation resend used a resend slot but email is not configured (NotConfigured).",
-    "The confirmation resend used a resend slot but Resend rejected the email (Rejected).",
-    "The confirmation resend used a resend slot but Resend was unavailable (Unavailable), so delivery is uncertain.",
+    "The confirmation resend used a resend slot but email is not configured.",
+    "The confirmation resend used a resend slot but Resend rejected the email.",
+    "The confirmation resend used a resend slot but Resend was unavailable, so delivery is uncertain.",
   ]);
 });

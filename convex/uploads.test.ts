@@ -624,7 +624,7 @@ test("rejected image uploads come back as typed failures and are left for the sw
     operation: "validateImageStorage",
     storageId: outcome.ids.gone,
     refusal: "Uploaded file not found",
-    diagnostic: `The uploaded image ${outcome.ids.gone} was rejected (FileNotFound): it is no longer in storage.`,
+    diagnostic: `The uploaded image ${outcome.ids.gone} was rejected because it is no longer in storage.`,
   });
   expect(outcome.kept).toEqual([true, true, true]);
 });

@@ -86,7 +86,7 @@ function missingResendEvent(
       operation: "reserveConfirmationResend",
       reason: "EventNotFound",
       eventId,
-      message: `The confirmation resend was refused because Event ${eventId} no longer exists (EventNotFound).`,
+      message: `The confirmation resend was refused because Event ${eventId} no longer exists.`,
     }),
   );
 }
@@ -269,11 +269,11 @@ export function confirmationFailureMessage(
 function deliveryFailedMessage(reason: ConfirmationDeliveryFailedError["reason"]): string {
   switch (reason) {
     case "NotConfigured":
-      return "The confirmation resend used a resend slot but email is not configured (NotConfigured).";
+      return "The confirmation resend used a resend slot but email is not configured.";
     case "Rejected":
-      return "The confirmation resend used a resend slot but Resend rejected the email (Rejected).";
+      return "The confirmation resend used a resend slot but Resend rejected the email.";
     case "Unavailable":
-      return "The confirmation resend used a resend slot but Resend was unavailable (Unavailable), so delivery is uncertain.";
+      return "The confirmation resend used a resend slot but Resend was unavailable, so delivery is uncertain.";
     default:
       return casesHandled(reason, "Unknown confirmation delivery failure");
   }

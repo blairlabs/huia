@@ -38,7 +38,7 @@ export async function limitPublicSubmission(
       reason: "EventSubmissionsExhausted",
       eventId,
       retryAfterMs: result.retryAfter,
-      message: `The public submission was refused because the Event submission rate limit is exhausted. Retry after ${result.retryAfter} ms.`,
+      message: `The public submission was refused because the Event submission rate limit is exhausted (retry after ${result.retryAfter} ms).`,
     }),
   );
 }

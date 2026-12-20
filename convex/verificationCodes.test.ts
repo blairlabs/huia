@@ -851,7 +851,7 @@ test("an exhausted Event submission limit returns PublicSubmissionRateLimitedErr
     eventId: event._id,
     retryAfterMs: expect.any(Number),
     message: expect.stringMatching(
-      /^The public submission was refused because the Event submission rate limit is exhausted\. Retry after \d+ ms\.$/u,
+      /^The public submission was refused because the Event submission rate limit is exhausted \(retry after \d+ ms\)\.$/u,
     ),
   });
   expect(outcomes[40]?.retryAfterMs).toBeGreaterThan(0);
@@ -881,7 +881,7 @@ test("a second code within the cooldown returns VerificationCodeRateLimitedError
       eventId: event._id,
       retryAfterMs: expect.any(Number),
       message: expect.stringMatching(
-        /^The Verification code was not issued because the EmailCooldown rate limit is exhausted\. Retry after \d+ ms\.$/u,
+        /^The Verification code was not issued because the EmailCooldown rate limit is exhausted \(retry after \d+ ms\)\.$/u,
       ),
     },
     codes: 1,

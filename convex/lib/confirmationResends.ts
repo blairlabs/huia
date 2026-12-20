@@ -73,7 +73,7 @@ function rateLimitedResend(
       reason,
       eventId,
       retryAfterMs,
-      message: `The confirmation resend was refused by its ${reason} limit. Retry after ${retryAfterMs} ms.`,
+      message: `The confirmation resend was refused by its ${reason} limit (retry after ${retryAfterMs} ms).`,
     }),
   );
 }
@@ -86,7 +86,7 @@ function missingResendEvent(
       operation: "reserveConfirmationResend",
       reason: "EventNotFound",
       eventId,
-      message: `The confirmation resend was refused because Event ${eventId} no longer exists. Reload the Ticket to check the Event.`,
+      message: `The confirmation resend was refused because Event ${eventId} no longer exists.`,
     }),
   );
 }
@@ -269,11 +269,11 @@ export function confirmationFailureMessage(
 function deliveryFailedMessage(reason: ConfirmationDeliveryFailedError["reason"]): string {
   switch (reason) {
     case "NotConfigured":
-      return "The confirmation resend used a resend slot but email is not configured (NotConfigured). Configure the email transport; resending will fail until then.";
+      return "The confirmation resend used a resend slot but email is not configured.";
     case "Rejected":
-      return "The confirmation resend used a resend slot but Resend rejected the email (Rejected). Check the rejection in the Resend logs and reconcile any earlier send before requesting another resend.";
+      return "The confirmation resend used a resend slot but Resend rejected the email.";
     case "Unavailable":
-      return "The confirmation resend used a resend slot but Resend was unavailable (Unavailable), so delivery is uncertain. Check the Resend logs for this address before resending after the cooldown.";
+      return "The confirmation resend used a resend slot but Resend was unavailable, so delivery is uncertain.";
     default:
       return casesHandled(reason, "Unknown confirmation delivery failure");
   }

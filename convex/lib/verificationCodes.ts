@@ -92,7 +92,7 @@ function rateLimited(
       reason,
       eventId: target.eventId,
       retryAfterMs,
-      message: `The Verification code was not issued because the ${reason} rate limit is exhausted. Retry after ${retryAfterMs} ms.`,
+      message: `The Verification code was not issued because the ${reason} rate limit is exhausted (retry after ${retryAfterMs} ms).`,
     }),
   );
 }

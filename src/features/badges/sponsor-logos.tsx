@@ -147,6 +147,7 @@ export function SponsorLogos({
           const failedCount = files.length - failure.partialResults.length;
           toast.error(
             `${sponsorLogoCount(failure.partialResults.length)} added; ${sponsorLogoCount(failedCount)} failed`,
+            isUploadUnreachable(failure.cause) ? CONNECTION_FAILED_MESSAGE : undefined,
           );
 
           return;

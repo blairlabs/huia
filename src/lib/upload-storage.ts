@@ -15,7 +15,7 @@ export class UploadStorageFailed extends Data.TaggedError("UploadStorageFailed")
 }> {}
 
 /** Returns `true` when `cause` is an upload whose POST never reached Convex storage, so the person should check their connection. */
-export function isUploadUnreachable(cause: unknown): cause is UploadStorageFailed {
+export function isUploadUnreachable(cause: unknown): boolean {
   return cause instanceof UploadStorageFailed && cause.reason === "NetworkFailed";
 }
 

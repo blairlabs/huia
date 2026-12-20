@@ -165,7 +165,7 @@ function EventImageUpload({
 
         if (Result.isFailure(stored)) {
           if (isUploadUnreachable(stored.failure)) {
-            await cleanUpFailedUpload(CONNECTION_FAILED_MESSAGE);
+            void cleanUpFailedUpload(CONNECTION_FAILED_MESSAGE);
 
             return { ok: false, message: CONNECTION_FAILED_MESSAGE } as const;
           }

@@ -53,7 +53,7 @@ async function postCodeRequest(body: {
         reason: "Unreachable",
         eventSlug: body.eventSlug,
         message:
-          "The Verification code request failed before Huia answered because the browser could not reach the app. Request another code once the connection is back.",
+          "The Verification code request failed because the browser did not receive a response. Request another code once the connection is back.",
         cause,
       }),
     );

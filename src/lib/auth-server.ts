@@ -164,7 +164,13 @@ function signInUnavailable(): Response {
 function refuseVerificationCodeBody(error: RequestBodyError): Response {
   switch (error.reason) {
     case "TooLarge":
-      return Response.json({ message: "Verification code request is too large" }, { status: 413 });
+      return Response.json(
+        {
+          message:
+            "Verification code request is too large. Check the email address, then request a code again.",
+        },
+        { status: 413 },
+      );
     case "ReadFailed":
       return Response.json(
         { message: "Verification code request could not be read. Try again." },
@@ -187,7 +193,10 @@ export async function proxyVerificationCodeRequest(
   peerAddress: string | undefined,
 ): Promise<Response> {
   if (!isFromOrigin(request, env.VITE_APP_URL)) {
-    return Response.json({ message: "Request from another site refused" }, { status: 403 });
+    return Response.json(
+      { message: "Request from another site refused. Request a code from the event page instead." },
+      { status: 403 },
+    );
   }
 
   const secret = rawProxySecret();

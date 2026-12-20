@@ -41,7 +41,7 @@ test("a refusal of the key carries the provider's message and says to check the 
     status: 401,
     subject: "GET /domains",
     message:
-      "API key is invalid. Check the Resend API key and its permissions, then enter it again.",
+      "API key is invalid. Check the Resend API key and its permissions, then run huia setup email again.",
   });
 });
 
@@ -53,7 +53,7 @@ test("an error page that is not JSON keeps its status and asks to try again", as
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     reason: "Rejected",
     status: 502,
-    message: "Resend returned 502. Try again in a moment.",
+    message: "Resend returned 502. Wait a moment, then run huia setup email again.",
   });
 });
 
@@ -78,10 +78,10 @@ test("only rate limits and server errors are told to try again", async () => {
   const broken = await call();
 
   expect(Result.isFailure(limited) && limited.failure.message).toBe(
-    "Too many requests. Try again in a moment.",
+    "Too many requests. Wait a moment, then run huia setup email again.",
   );
   expect(Result.isFailure(broken) && broken.failure.message).toBe(
-    "Internal error. Try again in a moment.",
+    "Internal error. Wait a moment, then run huia setup email again.",
   );
 });
 

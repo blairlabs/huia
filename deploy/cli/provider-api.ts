@@ -33,14 +33,18 @@ function failure(
   );
 }
 
+function rerunStep(provider: ServiceApiError["provider"]): string {
+  return `run huia setup ${provider === "Resend" ? "email" : "stripe"} again`;
+}
+
 function wayForward(provider: ServiceApiError["provider"], status: number): string {
   if (status === 401 || status === 403) {
-    return `Check the ${provider} API key and its permissions, then enter it again.`;
+    return `Check the ${provider} API key and its permissions, then ${rerunStep(provider)}.`;
   }
 
-  if (status === 429 || status >= 500) return "Try again in a moment.";
+  if (status === 429 || status >= 500) return `Wait a moment, then ${rerunStep(provider)}.`;
 
-  return `Fix what ${provider} describes, then run huia setup ${provider === "Resend" ? "email" : "stripe"} again.`;
+  return `Fix what ${provider} describes, then ${rerunStep(provider)}.`;
 }
 
 /**
@@ -60,7 +64,7 @@ export async function callProviderApi<T>(
       request,
       "InvalidKey",
       null,
-      `The ${provider} API key is empty or has characters that cannot be sent, such as spaces or symbols outside plain ASCII. Copy the key again from ${provider}, then enter it again.`,
+      `The ${provider} API key is empty or has characters that cannot be sent, such as spaces or symbols outside plain ASCII. Copy the key again from ${provider}, then ${rerunStep(provider)}.`,
     );
   }
 
@@ -92,6 +96,6 @@ export async function callProviderApi<T>(
         request,
         "UnexpectedResponse",
         status,
-        `${provider} answered with something Huia does not understand. Try again later.`,
+        `${provider} answered with something Huia does not understand. Wait a while, then ${rerunStep(provider)}.`,
       );
 }

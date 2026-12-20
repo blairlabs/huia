@@ -142,7 +142,8 @@ describe("parseCsvFile", () => {
       filename: "people.csv",
       rowNumber: 2,
       reason: "Quotes",
-      message: "CSV parse error on row 2: Quoted field unterminated",
+      message:
+        "CSV parse error on row 2: Quoted field unterminated. Fix the file, then choose it again.",
       cause: { code: "MissingQuotes" },
     });
   });
@@ -156,7 +157,7 @@ describe("parseCsvFile", () => {
       operation: "parseCsvFile",
       reason: "ReadFailed",
       filename: "locked.csv",
-      message: "Could not read CSV",
+      message: "Could not read CSV. Choose the file again.",
       cause: expect.any(Error),
     });
   });
@@ -171,7 +172,7 @@ describe("parseCsvFile", () => {
         operation: "parseCsvFile",
         reason: "MissingHeader",
         filename: "empty.csv",
-        message: "CSV must include a header row",
+        message: "CSV must include a header row. Add one, then choose the file again.",
       });
     },
   );
@@ -209,7 +210,8 @@ describe("parseCsvFile", () => {
     expect(failure).toMatchObject({
       reason: "Quotes",
       rowNumber: 1,
-      message: "CSV parse error on row 1: Quoted field unterminated",
+      message:
+        "CSV parse error on row 1: Quoted field unterminated. Fix the file, then choose it again.",
     });
   });
 });

@@ -16,7 +16,10 @@ export const Route = createFileRoute("/events.json")({
           Effect.map(fetchEventFeed(Date.now()), (feed) => {
             if (!feed) {
               return Response.json(
-                { error: "Not found" },
+                {
+                  error:
+                    "Not found: this site has no organisation yet. Try again once it is set up.",
+                },
                 { status: 404, headers: PUBLIC_CORS_HEADERS },
               );
             }
@@ -38,7 +41,7 @@ export const Route = createFileRoute("/events.json")({
                     error:
                       status === 503
                         ? "Event feed unavailable. Try again later."
-                        : "Event feed failed. Contact the organiser.",
+                        : "Event feed failed. Contact the organisation.",
                   },
                   { status, headers: PUBLIC_CORS_HEADERS },
                 );

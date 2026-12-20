@@ -426,19 +426,39 @@ async function handleAuthorize(req: IncomingMessage, res: ServerResponse, url: U
     const params = url.searchParams;
 
     if (params.get("client_id") !== LOCAL_AUTH_CLIENT_ID) {
-      return sendError(res, 400, "invalid_client", `client_id must be ${LOCAL_AUTH_CLIENT_ID}`);
+      return sendError(
+        res,
+        400,
+        "invalid_client",
+        `client_id must be ${LOCAL_AUTH_CLIENT_ID}. Send that client_id and retry.`,
+      );
     }
 
     if (params.get("response_type") !== "code") {
-      return sendError(res, 400, "unsupported_response_type", "Only response_type=code");
+      return sendError(
+        res,
+        400,
+        "unsupported_response_type",
+        "Only response_type=code is supported. Send response_type=code and retry.",
+      );
     }
 
     if (params.get("code_challenge_method") !== "S256" || !params.get("code_challenge")) {
-      return sendError(res, 400, "invalid_request", "PKCE with S256 is required");
+      return sendError(
+        res,
+        400,
+        "invalid_request",
+        "PKCE with S256 is required. Send a code_challenge with code_challenge_method=S256 and retry.",
+      );
     }
 
     if (!isAllowedRedirect(params.get("redirect_uri") ?? "")) {
-      return sendError(res, 400, "invalid_request", "redirect_uri must be a local URL");
+      return sendError(
+        res,
+        400,
+        "invalid_request",
+        "redirect_uri must be a localhost or 127.0.0.1 URL. Send a local redirect_uri and retry.",
+      );
     }
 
     return sendHtml(res, 200, pickerForm(params));
@@ -454,13 +474,24 @@ async function handleAuthorize(req: IncomingMessage, res: ServerResponse, url: U
   const subject = params.get("subject") ?? "";
   const account = accounts.get(subject);
 
-  if (!account) return sendError(res, 400, "access_denied", "Unknown account");
+  if (!account)
+    return sendError(
+      res,
+      400,
+      "access_denied",
+      "Unknown account. Go back to the sign-in page and pick an account from the list.",
+    );
 
   const redirectUri = params.get("redirect_uri") ?? "";
   const codeChallenge = params.get("code_challenge") ?? "";
 
   if (!isAllowedRedirect(redirectUri) || !codeChallenge) {
-    return sendError(res, 400, "invalid_request", "redirect_uri and PKCE are required");
+    return sendError(
+      res,
+      400,
+      "invalid_request",
+      "redirect_uri and PKCE are required. Start sign-in from Huia instead of opening this page directly.",
+    );
   }
 
   const code = randomUUID();
@@ -495,7 +526,12 @@ async function handleToken(req: IncomingMessage, res: ServerResponse) {
   const params = await readBody(req);
 
   if (params.get("client_id") !== LOCAL_AUTH_CLIENT_ID) {
-    return sendError(res, 401, "invalid_client", `client_id must be ${LOCAL_AUTH_CLIENT_ID}`);
+    return sendError(
+      res,
+      401,
+      "invalid_client",
+      `client_id must be ${LOCAL_AUTH_CLIENT_ID}. Send that client_id and retry.`,
+    );
   }
 
   const grantType = params.get("grant_type");
@@ -504,7 +540,13 @@ async function handleToken(req: IncomingMessage, res: ServerResponse) {
     const subject = refreshTokens.get(params.get("refresh_token") ?? "");
     const account = subject ? accounts.get(subject) : undefined;
 
-    if (!account) return sendError(res, 400, "invalid_grant", "Unknown refresh token");
+    if (!account)
+      return sendError(
+        res,
+        400,
+        "invalid_grant",
+        "Unknown refresh token. Sign in again to get a new one.",
+      );
 
     return issueTokens(res, account);
   }
@@ -518,15 +560,30 @@ async function handleToken(req: IncomingMessage, res: ServerResponse) {
   codes.delete(code);
 
   if (!stored || stored.expiresAt < Date.now()) {
-    return sendError(res, 400, "invalid_grant", "Unknown or expired code");
+    return sendError(
+      res,
+      400,
+      "invalid_grant",
+      "Unknown or expired code. Sign in again to get a new code.",
+    );
   }
 
   if (stored.redirectUri !== params.get("redirect_uri")) {
-    return sendError(res, 400, "invalid_grant", "redirect_uri does not match");
+    return sendError(
+      res,
+      400,
+      "invalid_grant",
+      "redirect_uri does not match the one sent to /authorize. Sign in again and send the same redirect_uri to both.",
+    );
   }
 
   if (!verifyPkce(params.get("code_verifier") ?? "", stored.codeChallenge)) {
-    return sendError(res, 400, "invalid_grant", "PKCE verification failed");
+    return sendError(
+      res,
+      400,
+      "invalid_grant",
+      "PKCE verification failed because code_verifier does not match code_challenge. Sign in again.",
+    );
   }
 
   const account = accounts.get(stored.subject);

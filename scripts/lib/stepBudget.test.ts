@@ -58,6 +58,6 @@ test.each(["0", "-2", "1.5", "many"])("%s is reported as an invalid variable", (
   expect(failure).toMatchObject({
     reason: "NotPositiveInteger",
     name: "BUDGET",
-    message: `BUDGET must be a whole number of 1 or more, not "${raw}".`,
+    message: `BUDGET must be a whole number of 1 or more, not "${raw}". Set it to such a number, or unset it to use the default.`,
   });
 });

@@ -210,7 +210,9 @@ export async function runAdminAction(
       operation: "runAdminAction",
       reason: userMessage.success ? "Rejected" : "Failed",
       functionPath,
-      message: userMessage.success ? userMessage.data : parsed.data.errorMessage,
+      message: userMessage.success
+        ? userMessage.data
+        : `${parsed.data.errorMessage.replace(/\.+$/, "")}. Check the Convex logs for ${functionPath}, then run the command again.`,
     }),
   );
 }

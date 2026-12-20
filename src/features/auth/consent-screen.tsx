@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { useConvexAuth } from "convex/react";
 import { ArrowLeftRightIcon, CheckIcon, ShieldCheckIcon } from "lucide-react";
-import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { Brand } from "@/components/brand";
 import { EntityAvatar } from "@/components/entity-avatar";
@@ -17,10 +16,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import {
+  consentErrorMessage,
+  consentErrorSchema,
+  consentRejectedMessage,
+} from "@/features/auth/consent-errors";
 import type { ConsentRequest } from "@/features/auth/consent-request";
 import { authClient } from "@/lib/auth-client";
 import { currentUserQuery } from "@/lib/convex-queries";
-import { reportUnexpectedError } from "@/lib/error-tracking";
 import type { McpScope } from "@/shared/mcp";
 
 const SCOPE_DESCRIPTIONS: Record<McpScope, { label: string; detail: string }> = {
@@ -34,17 +37,8 @@ const SCOPE_DESCRIPTIONS: Record<McpScope, { label: string; detail: string }> = 
   },
 };
 
-const consentError = z.object({
-  error_description: z.string().optional(),
-  message: z.string().optional(),
-});
-
 const NO_ACCESS =
   "You don't have access to this organisation, so you can't connect an AI assistant.";
-
-function consentErrorMessage(error: z.infer<typeof consentError> | undefined): string {
-  return error?.error_description ?? error?.message ?? "Could not record your answer. Try again.";
-}
 
 function effectiveScopes(scopes: readonly McpScope[]): readonly McpScope[] {
   if (scopes.includes("manage")) return ["read", "manage"];
@@ -318,10 +312,9 @@ function ConsentPrompt({ request }: { request: ConsentRequest }) {
 
       if (!result.error) return;
 
-      setError(consentErrorMessage(consentError.safeParse(result.error).data));
+      setError(consentErrorMessage(consentErrorSchema.safeParse(result.error).data));
     } catch (cause) {
-      reportUnexpectedError(cause);
-      setError(consentErrorMessage(undefined));
+      setError(consentRejectedMessage(cause));
     }
 
     setPending(null);

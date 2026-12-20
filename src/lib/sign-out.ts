@@ -1,9 +1,13 @@
 import { Data, Result } from "effect";
+import { ConnectionFailed, CONNECTION_FAILED_MESSAGE } from "@/lib/connection";
+import { reportUnexpectedError } from "@/lib/error-tracking";
+import { toast } from "@/lib/toast";
+import { casesHandled } from "@/shared/defects";
 
-/** Expected failure when signing out does not end the session: `Rejected` when the request itself fails, `ServerRefused` when the server answers with an error. */
+/** Expected failure when signing out does not end the session: `Unreachable` when the request cannot reach Huia, `Rejected` when it fails otherwise, `ServerRefused` when the server answers with an error. */
 export class SignOutError extends Data.TaggedError("SignOutError")<{
   readonly operation: "signOut";
-  readonly reason: "Rejected" | "ServerRefused";
+  readonly reason: "Unreachable" | "Rejected" | "ServerRefused";
   readonly status: number | undefined;
   readonly message: string;
   readonly cause: unknown;
@@ -37,14 +41,34 @@ export async function requestSignOut(
       }),
     );
   } catch (cause) {
+    const unreachable = cause instanceof ConnectionFailed;
+
     return Result.fail(
       new SignOutError({
         operation: "signOut",
-        reason: "Rejected",
+        reason: unreachable ? "Unreachable" : "Rejected",
         status: undefined,
-        message: "The sign out request failed. Check your connection and try again.",
+        message: unreachable
+          ? "The sign out request could not reach Huia. Check your connection and try again."
+          : "The sign out request failed before the session ended. Try signing out again.",
         cause,
       }),
     );
+  }
+}
+
+/** Tells the person that signing out did not happen, reporting the failure unless the request could not reach Huia. */
+export function showSignOutFailure(error: SignOutError): void {
+  switch (error.reason) {
+    case "Unreachable":
+      toast.error(CONNECTION_FAILED_MESSAGE);
+      break;
+    case "Rejected":
+    case "ServerRefused":
+      reportUnexpectedError(error);
+      toast.error("Could not sign out. Try again.");
+      break;
+    default:
+      casesHandled(error.reason);
   }
 }

@@ -28,7 +28,7 @@ import {
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import { formatDateTimeInputValue } from "@/lib/format";
 import { toast, toastError } from "@/lib/toast";
-import { useTestSendId } from "@/lib/use-test-send-id";
+import { useSendAttemptId } from "@/lib/use-send-attempt-id";
 import type { TemplateVariable } from "@/shared/template-variables";
 
 const composeSchema = z
@@ -72,7 +72,7 @@ export function ComposeForm({
 }) {
   const createAndSend = useMutation(api.communications.campaigns.createAndSend);
   const sendTestEmail = useAction(api.communications.campaignSend.sendTest);
-  const testSendId = useTestSendId();
+  const testSendId = useSendAttemptId();
   const navigate = useNavigate();
   const subjectRef = useRef<HTMLInputElement>(null);
   const bodyEditorRef = useRef<RichTextEditorHandle>(null);

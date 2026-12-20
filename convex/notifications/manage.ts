@@ -20,7 +20,7 @@ import {
 } from "@/shared/notification-settings";
 import type { NotificationConnectionInput } from "@/shared/notification-settings";
 import { parseOrThrow, validationError } from "@/convex/lib/zodMutations";
-import { testSendIdSchema } from "@/shared/test-send";
+import { sendAttemptIdSchema } from "@/shared/send-attempt-id";
 import { sha256Hex } from "@/convex/lib/sha256";
 import { MAX_NOTIFICATIONS_PER_ORG } from "@/convex/notifications/notificationLimits";
 import { notificationsForOrg } from "@/convex/notifications/notificationDelivery";
@@ -389,7 +389,7 @@ export const sendTest = memberAction({
   permission: "notifications:manage",
   args: { notificationId: v.id("notifications"), testId: v.string() },
   handler: async (ctx, args): Promise<void> => {
-    const testId = parseOrThrow(testSendIdSchema, args.testId);
+    const testId = parseOrThrow(sendAttemptIdSchema, args.testId);
 
     const target: Infer<typeof testTargetResultValidator> = await ctx.runQuery(
       internal.notifications.manage.testTarget,

@@ -10,6 +10,7 @@ import { openUrlInClickTab } from "@/lib/open-click-tab";
 import { showOpenClickTabFailure } from "@/lib/open-click-tab-feedback";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { toastError } from "@/lib/toast";
+import { useSendAttemptId } from "@/lib/use-send-attempt-id";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
@@ -189,6 +190,7 @@ function TicketCode({
 
 function TicketMenu({ token, data }: { token: string; data: TicketData }) {
   const resendConfirmation = useAction(api.tickets.resendConfirmation);
+  const resendAttempt = useSendAttemptId();
   const receiptUrlForTicket = useAction(api.checkouts.receipts.receiptUrlForTicket);
   const [resending, setResending] = useState(false);
   const [openingReceipt, setOpeningReceipt] = useState(false);
@@ -204,13 +206,18 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
     });
 
     try {
-      const result = await resendConfirmation({ accessToken: token });
+      const result = await resendConfirmation({
+        accessToken: token,
+        requestId: resendAttempt.begin(token),
+      });
+
+      resendAttempt.succeeded();
       const notice = confirmationResendNotice(result, data.registration.attendeeEmail);
 
       toastManager.update(toastId, { title: notice.message, type: notice.kind, timeout: 5_000 });
     } catch (cause) {
       toastManager.close(toastId);
-      toastError(cause, "Could not email your ticket");
+      toastError(cause, "Could not email your ticket. Try again.");
     } finally {
       setResending(false);
     }

@@ -21,6 +21,8 @@ export type ConfirmationResendTarget = {
   eventId: Id<"events">;
   email: string;
   accessToken: string;
+  /** Client-minted id of one ticket page click; a retry with it reuses that click's reservation. */
+  requestId?: string;
 };
 
 /** Failure returned when a confirmation resend is refused by its cooldown or rolling 24-hour cap. */
@@ -136,6 +138,9 @@ export function confirmationResendFailureMessage(error: ConfirmationResendError)
 /**
  * Reserves a confirmation resend slot for `(eventId, email)` at `now` (Unix milliseconds),
  * enforcing that pair's cooldown and 24-hour cap before incrementing the reservation count.
+ * When `requestId` names the pair's latest reservation from the last 24 hours (Resend's
+ * idempotency key retention), returns that reservation again without spending a slot.
+ * A reservation without `requestId` clears the stored one.
  *
  * @returns `ConfirmationResendEventNotFoundError` when the Event is gone, or `ConfirmationResendRateLimitedError` when the cooldown or 24-hour cap applies. Nothing is written on failure.
  */
@@ -144,6 +149,7 @@ export async function reserveConfirmationResend(
   eventId: Id<"events">,
   email: string,
   now: number,
+  requestId?: string,
 ): Promise<Result.Result<ConfirmationResendReservation, ConfirmationResendRefusal>> {
   const event = await ctx.db.get("events", eventId);
 
@@ -161,9 +167,18 @@ export async function reserveConfirmationResend(
       lastRequestedAt: now,
       recentRequestTimes: [now],
       totalCount: 1,
+      lastRequestId: requestId,
     });
 
     return Result.succeed({ resendId, resendNumber: 1 });
+  }
+
+  if (
+    requestId !== undefined &&
+    existing.lastRequestId === requestId &&
+    now - existing.lastRequestedAt < CONFIRMATION_RESEND_WINDOW_MS
+  ) {
+    return Result.succeed({ resendId: existing._id, resendNumber: existing.totalCount });
   }
 
   const cooldownEndsAt = existing.lastRequestedAt + CONFIRMATION_RESEND_COOLDOWN_MS;
@@ -186,6 +201,7 @@ export async function reserveConfirmationResend(
     lastRequestedAt: now,
     recentRequestTimes: [...recentRequestTimes, now],
     totalCount,
+    lastRequestId: requestId,
   });
 
   return Result.succeed({ resendId: existing._id, resendNumber: totalCount });
@@ -201,16 +217,22 @@ const confirmationResendReserveOutcome = v.union(
   v.object({ kind: v.literal("event-not-found") }),
 );
 
-/** Internal mutation reserving a confirmation resend slot for `(eventId, email)` after normalising `email` at the current time, returning the reservation or why it was refused. */
+/** Internal mutation reserving a confirmation resend slot for `(eventId, email)` after normalising `email` at the current time, returning the reservation or why it was refused. A repeated `requestId` returns its first reservation. */
 export const reserve = internalMutation({
-  args: { eventId: v.id("events"), email: v.string() },
+  args: { eventId: v.id("events"), email: v.string(), requestId: v.optional(v.string()) },
   returns: confirmationResendReserveOutcome,
   handler: async (
     ctx,
-    { eventId, email },
+    { eventId, email, requestId },
   ): Promise<Infer<typeof confirmationResendReserveOutcome>> =>
     Result.match(
-      await reserveConfirmationResend(ctx, eventId, email.trim().toLowerCase(), Date.now()),
+      await reserveConfirmationResend(
+        ctx,
+        eventId,
+        email.trim().toLowerCase(),
+        Date.now(),
+        requestId,
+      ),
       {
         onSuccess: (reservation) => ({ kind: "reserved" as const, reservation }),
         onFailure: Match.valueTags({
@@ -308,6 +330,7 @@ export async function sendConfirmationResend(
     {
       eventId: target.eventId,
       email: target.email,
+      requestId: target.requestId,
     },
   );
 

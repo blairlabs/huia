@@ -100,7 +100,11 @@ export const generateImageUploadUrl = memberMutation({
   },
 });
 
-/** Binds an uploaded storage file to the next open slot of an active, unexpired Event image upload and refreshes its expiry. */
+/**
+ * Binds an uploaded storage file to the next open slot of an active, unexpired Event image upload and refreshes its expiry.
+ *
+ * @throws {ConvexError} When the upload is not current or has expired, has no open slot, or the file no longer exists or is already in use elsewhere.
+ */
 export const registerImageStorage = memberMutation({
   permission: "events:manage",
   audit: false,
@@ -120,7 +124,12 @@ export const registerImageStorage = memberMutation({
       .slice(0, upload.widths?.length ?? 1)
       .find((field) => !upload[field]);
 
-    if (!slot || (await isStorageInUse(ctx, storageId))) throw new ConvexError(INVALID_UPLOAD);
+    if (
+      !slot ||
+      (await ctx.db.system.get("_storage", storageId)) === null ||
+      (await isStorageInUse(ctx, storageId))
+    )
+      throw new ConvexError(INVALID_UPLOAD);
 
     const now = Date.now();
     await ctx.db.patch("eventImageUploads", uploadId, {

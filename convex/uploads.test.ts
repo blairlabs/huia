@@ -8,6 +8,7 @@ import schema from "@/convex/schema";
 import { imageStorageRejectionMessage, validateImageStorage } from "@/convex/lib/images";
 import type { ImageStorageError } from "@/convex/lib/images";
 import { Match, Result } from "effect";
+import { casesHandled } from "@/shared/defects";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
 import { EMPTY_IMAGE_MESSAGE, INVALID_IMAGE_TYPE_MESSAGE } from "@/shared/image-bytes";
 import { createPngOfSize, TINY_PNG } from "@/shared/image-test-fixtures";
@@ -429,7 +430,7 @@ test("the upload sweep deletes files no record claimed once the grace period pas
       pendingStorageId: pendingBanners[0],
       pendingSecondStorageId: pendingBanners[1],
       pendingThirdStorageId: pendingBanners[2],
-      pendingExpiresAt: NOW + 2 * ORPHANED_STORAGE_GRACE_MS,
+      pendingExpiresAt: NOW + 10 * ORPHANED_STORAGE_GRACE_MS,
       updatedAt: NOW,
     });
     await ctx.db.patch("organizations", org._id, { logoStorageId: logo, iconStorageId: icon });
@@ -448,7 +449,7 @@ test("the upload sweep deletes files no record claimed once the grace period pas
         ),
     );
 
-  vi.setSystemTime(NOW + 2 * HOUR_MS);
+  vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS - HOUR_MS);
   await t.mutation(internal.uploads.sweepStaleUploads, {});
   expect(await stored([seeded.orphan])).toEqual([true]);
 
@@ -497,6 +498,133 @@ test("the orphaned file sweep reaches files past a full batch of live ones", asy
   expect(remaining.orphan).toBeNull();
   expect(remaining.live.every((file) => file !== null)).toBe(true);
 });
+
+type LateUploadFlow = {
+  generateUploadUrl: () => Promise<{ uploadId: string }>;
+  register: (storageId: Id<"_storage">) => Promise<void>;
+  invalid: string;
+};
+
+async function seedLateUploadFlow(
+  t: ReturnType<typeof convexTest>,
+  flow: "event image" | "branding" | "sponsor logo",
+): Promise<LateUploadFlow> {
+  const seeded = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: org._id });
+    const { user } = await insertAdmin(ctx, org._id);
+
+    await ctx.db.insert("badgeTemplates", {
+      eventId: event._id,
+      paperSize: "a4",
+      badge: { widthMm: 80, heightMm: 50 },
+      orgLogoHeightMm: 10,
+      sponsorLogoHeightMm: 8,
+      showLogo: true,
+      showSponsorLogos: true,
+      accentEnabled: true,
+      accentColorSource: "organization",
+      lineGapMm: 2,
+      lines: [],
+      sponsorLogos: [],
+      updatedAt: Date.now(),
+    });
+
+    return { eventId: event._id, subject: user.subject };
+  });
+
+  const asAdmin = t.withIdentity({ subject: seeded.subject });
+  const { eventId } = seeded;
+
+  switch (flow) {
+    case "event image": {
+      const generateUploadUrl = async () =>
+        await asAdmin.mutation(api.events.images.generateImageUploadUrl, {
+          eventId,
+          widths: null,
+        });
+
+      return {
+        generateUploadUrl,
+        register: async (storageId) => {
+          const { uploadId } = await generateUploadUrl();
+
+          await asAdmin.mutation(api.events.images.registerImageStorage, {
+            eventId,
+            uploadId,
+            storageId,
+          });
+        },
+        invalid: "Event image upload is not valid for this event",
+      };
+    }
+
+    case "branding": {
+      const generateUploadUrl = async () =>
+        await asAdmin.mutation(api.organizations.generateBrandingUploadUrl, { field: "logo" });
+
+      return {
+        generateUploadUrl,
+        register: async (storageId) => {
+          const { uploadId } = await generateUploadUrl();
+
+          await asAdmin.mutation(api.organizations.registerBrandingStorage, {
+            uploadId,
+            field: "logo",
+            storageId,
+          });
+        },
+        invalid: "Branding upload is not valid for this organisation",
+      };
+    }
+
+    case "sponsor logo": {
+      const generateUploadUrl = async () =>
+        await asAdmin.mutation(api.badges.generateSponsorUploadUrl, { eventId });
+
+      return {
+        generateUploadUrl,
+        register: async (storageId) => {
+          const { uploadId } = await generateUploadUrl();
+
+          await asAdmin.mutation(api.badges.registerSponsorLogoStorage, {
+            eventId,
+            uploadId,
+            storageId,
+          });
+        },
+        invalid: "Sponsor logo upload is not valid for this template",
+      };
+    }
+
+    default:
+      return casesHandled(flow);
+  }
+}
+
+test.each(["event image", "branding", "sponsor logo"] as const)(
+  "a late %s registration of a file the orphaned file sweep deleted is refused, and later uploads and sweeps still work",
+  async (flow) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const t = convexTest(schema, modules);
+    const uploads = await seedLateUploadFlow(t, flow);
+
+    const storageId = await t.run(
+      async (ctx) => await ctx.storage.store(new Blob([TINY_PNG], { type: "image/png" })),
+    );
+
+    vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS + HOUR_MS);
+    await t.mutation(internal.uploads.sweepStaleUploads, {});
+    expect(await t.run(async (ctx) => await ctx.db.system.get("_storage", storageId))).toBeNull();
+
+    await expect(uploads.register(storageId)).rejects.toThrow(uploads.invalid);
+
+    await uploads.generateUploadUrl();
+    vi.setSystemTime(NOW + 2 * ORPHANED_STORAGE_GRACE_MS + 3 * HOUR_MS);
+    await t.mutation(internal.uploads.sweepStaleUploads, {});
+  },
+);
 
 async function storedFileCount(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length);

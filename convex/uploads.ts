@@ -9,8 +9,12 @@ import { deleteEventImageUpload } from "@/convex/lib/eventImages";
 /** Lifetime in milliseconds before a staged pending upload expires and becomes eligible for sweep cleanup. */
 export const PENDING_UPLOAD_TTL_MS = 60 * 60 * 1000;
 
-/** Minimum age in milliseconds before unreferenced `_storage` files are eligible for orphaned storage sweep deletion. */
-export const ORPHANED_STORAGE_GRACE_MS = 24 * 60 * 60 * 1000;
+/**
+ * Minimum age in milliseconds before unreferenced `_storage` files are eligible for orphaned storage sweep deletion.
+ *
+ * Two hours: twice the 1-hour upload URL and pending upload lifetime, and longer than any action that stores a file before committing it. Register mutations refuse a file the sweep already deleted.
+ */
+export const ORPHANED_STORAGE_GRACE_MS = 2 * 60 * 60 * 1000;
 const SWEEP_BATCH = 50;
 
 /** Compute the pending upload expiration timestamp in epoch milliseconds starting from `now` (defaults to `Date.now()`). */

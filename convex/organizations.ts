@@ -494,7 +494,7 @@ export const generateBrandingUploadUrl = memberMutation({
 /**
  * Binds an uploaded storage file to a pending Branding upload slot and deletes any previously staged file for that slot.
  *
- * @throws {ConvexError} When the upload is not valid for this organisation, or the file is already in use elsewhere.
+ * @throws {ConvexError} When the upload is not valid for this organisation, or the file no longer exists or is already in use elsewhere.
  */
 export const registerBrandingStorage = memberMutation({
   permission: "org:manage",
@@ -513,10 +513,11 @@ export const registerBrandingStorage = memberMutation({
     }
 
     if (
-      await isStorageInUse(ctx, storageId, {
+      (await ctx.db.system.get("_storage", storageId)) === null ||
+      (await isStorageInUse(ctx, storageId, {
         kind: "pendingUpload",
         upload: { table: "orgBrandingUploads", id: uploadId },
-      })
+      }))
     ) {
       throw new ConvexError("Branding upload is not valid for this organisation");
     }

@@ -27,6 +27,7 @@ export const confirmationData = internalQuery({
 
     return {
       ticketId: ticket._id,
+      ticketIssuedAt: ticket._creationTime,
       restriction: ticket.restriction?.kind ?? null,
       attendeeName: registration.attendeeName,
       attendeeEmail: registration.attendeeEmail,

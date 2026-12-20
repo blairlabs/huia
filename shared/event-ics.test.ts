@@ -5,9 +5,13 @@ const NOV_18 = Date.UTC(2026, 10, 18);
 const NOV_19 = Date.UTC(2026, 10, 19);
 
 function icsLines(schedule: Parameters<typeof buildEventIcs>[0]["schedule"]) {
-  return buildEventIcs({ uid: "u", title: "Gala", schedule, timeZone: "Pacific/Auckland" }).split(
-    "\r\n",
-  );
+  return buildEventIcs({
+    uid: "u",
+    stampedAt: NOV_18,
+    title: "Gala",
+    schedule,
+    timeZone: "Pacific/Auckland",
+  }).split("\r\n");
 }
 
 test("an all-day Event exports date-only entries", () => {

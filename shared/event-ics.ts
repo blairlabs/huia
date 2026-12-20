@@ -28,8 +28,8 @@ function escapeIcsText(value: string): string {
     .replaceAll(/\r?\n/g, String.raw`\n`);
 }
 
-/** Formats epoch milliseconds as a UTC iCalendar timestamp, defaulting to now and leaving the year unpadded. */
-export function icsUtcStamp(ts: number = Date.now()): string {
+/** Formats epoch milliseconds as a UTC iCalendar timestamp, leaving the year unpadded. */
+export function icsUtcStamp(ts: number): string {
   const d = new Date(ts);
 
   return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
@@ -47,8 +47,8 @@ export type EventCalendarDetails = {
   description?: string;
 };
 
-/** Calendar details with a caller-supplied UID to reuse across exports of the same entry. */
-export type EventIcsInput = EventCalendarDetails & { uid: string };
+/** Calendar details with a caller-supplied UID to reuse across exports of the same entry, and the epoch milliseconds to stamp as `DTSTAMP` (stable across retries of one email send). */
+export type EventIcsInput = EventCalendarDetails & { uid: string; stampedAt: number };
 
 /** All-day boundaries use UTC-midnight milliseconds with an exclusive end; timed boundaries use epoch milliseconds. */
 export type EventCalendarSpan =
@@ -104,7 +104,7 @@ export function buildEventIcs(input: EventIcsInput): string {
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
     `UID:${escapeIcsText(input.uid)}`,
-    `DTSTAMP:${icsUtcStamp()}`,
+    `DTSTAMP:${icsUtcStamp(input.stampedAt)}`,
     ...icsWhen(input),
     `SUMMARY:${escapeIcsText(input.title)}`,
   ];

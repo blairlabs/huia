@@ -217,6 +217,64 @@ test("Resend gets the .ics once, retries a network error and a rate limit, and t
   ).resolves.toMatchObject({ status: "sent", resendId: "re_123" });
 });
 
+test("a retried resend posts the same .ics bytes under its idempotency key", async () => {
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.useFakeTimers();
+  let resendUp = false;
+
+  fetchMock.mockImplementation(async () =>
+    resendUp
+      ? Response.json({ id: "re_789" })
+      : await Promise.reject(new TypeError("fetch failed")),
+  );
+
+  const { t, ticket } = await setUp({ startDate: NOV_18 });
+
+  const resendId = await t.run(
+    async (ctx) =>
+      await ctx.db.insert("confirmationResends", {
+        eventId: ticket.eventId,
+        email: "ana@example.com",
+        lastRequestedAt: Date.now(),
+        recentRequestTimes: [Date.now()],
+        totalCount: 1,
+      }),
+  );
+
+  const send = () =>
+    t.action(internal.communications.emails.sendConfirmation, {
+      accessToken: ticket.accessToken,
+      resend: { resendId, resendNumber: 1 },
+    });
+
+  const first = send();
+  const progress = { settled: false };
+
+  const markSettled = () => {
+    progress.settled = true;
+  };
+
+  void first.then(markSettled, markSettled);
+
+  while (!progress.settled) await vi.advanceTimersByTimeAsync(500);
+
+  await expect(first).resolves.toEqual({ kind: "unavailable" });
+
+  vi.advanceTimersByTime(60_000);
+  resendUp = true;
+  await expect(send()).resolves.toEqual({ kind: "sent", handoff: "sent" });
+
+  const bodies = await Promise.all(
+    fetchMock.mock.calls.map(
+      async ([, init]) =>
+        resendRequestBody.parse(await new Response(init?.body).json()).attachments,
+    ),
+  );
+
+  expect(bodies.length).toBeGreaterThan(1);
+  expect(new Set(bodies.map((attachments) => JSON.stringify(attachments))).size).toBe(1);
+});
+
 test("a confirmation without a calendar attachment reports it was queued", async () => {
   const { sendConfirmation } = await setUp();
 

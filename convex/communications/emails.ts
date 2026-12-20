@@ -136,7 +136,11 @@ export async function sendConfirmationEmail(
           {
             filename: icsFilename(data.eventName),
             contentType: ICS_CONTENT_TYPE,
-            text: buildEventIcs({ uid: ticketCalendarUid(accessToken), ...calendar }),
+            text: buildEventIcs({
+              uid: ticketCalendarUid(accessToken),
+              stampedAt: data.ticketIssuedAt,
+              ...calendar,
+            }),
           },
         ],
   );

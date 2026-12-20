@@ -135,7 +135,7 @@ function DeliveryStatus({
       return (
         <NotificationFailureAlert
           title={deliveryFailureTitle(delivery.attemptedAt, timeZone)}
-          failure={delivery.failure}
+          failure={"legacyError" in delivery.failure ? null : delivery.failure}
           channel={channel}
           context="delivery"
         />

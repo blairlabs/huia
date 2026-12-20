@@ -8,14 +8,16 @@ export type NotificationDeliverySource = Pick<
   "lastAttemptAt" | "lastSuccessAt" | "lastFailure" | "lastError"
 >;
 
+/** Failure recorded before failures were stored as data, kept as its text so it round-trips to `lastError`. */
+export type LegacyNotificationFailure = { legacyError: string };
+
 /** Health of one Notification connection, retaining the last success even while failing. */
 export type NotificationDeliveryState =
   | { kind: "never-attempted" }
   | { kind: "delivered"; deliveredAt: number }
   | {
       kind: "failing";
-      /** `null` for a legacy failure recorded only as `lastError` text. */
-      failure: NotificationFailure | null;
+      failure: NotificationFailure | LegacyNotificationFailure;
       attemptedAt: number | null;
       deliveredAt: number | null;
     };
@@ -35,10 +37,14 @@ export type NotificationDeliveryFields = {
 export function deriveNotificationDeliveryState(
   source: NotificationDeliverySource,
 ): NotificationDeliveryState {
-  if (source.lastFailure !== undefined || source.lastError !== undefined) {
+  const failure =
+    source.lastFailure ??
+    (source.lastError === undefined ? undefined : { legacyError: source.lastError });
+
+  if (failure !== undefined) {
     return {
       kind: "failing",
-      failure: source.lastFailure ?? null,
+      failure,
       attemptedAt: source.lastAttemptAt ?? null,
       deliveredAt: source.lastSuccessAt ?? null,
     };
@@ -73,7 +79,7 @@ export function transitionNotificationDelivery(
   }
 }
 
-/** Sets both timestamps to the success time on delivery and clears stale fields, including the legacy `lastError`, with `undefined`. */
+/** Sets both timestamps to the success time on delivery, writes a legacy failure back to `lastError`, and clears stale fields with `undefined`. */
 export function notificationDeliveryFields(
   health: NotificationDeliveryState,
 ): NotificationDeliveryFields {
@@ -96,8 +102,9 @@ export function notificationDeliveryFields(
       return {
         lastAttemptAt: health.attemptedAt ?? undefined,
         lastSuccessAt: health.deliveredAt ?? undefined,
-        lastFailure: health.failure ?? undefined,
-        lastError: undefined,
+        ...("legacyError" in health.failure
+          ? { lastFailure: undefined, lastError: health.failure.legacyError }
+          : { lastFailure: health.failure, lastError: undefined }),
       };
     default:
       return casesHandled(health);

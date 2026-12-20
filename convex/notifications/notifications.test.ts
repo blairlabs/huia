@@ -2321,10 +2321,18 @@ test("delivery health is derived from the last attempt and success", () => {
   });
   expect(deriveNotificationDeliveryState({ lastError: "Could not reach" })).toEqual({
     kind: "failing",
-    failure: null,
+    failure: { legacyError: "Could not reach" },
     attemptedAt: null,
     deliveredAt: null,
   });
+});
+
+test("a legacy failure recorded only as text survives being written back unchanged", () => {
+  const legacy = { lastAttemptAt: 20, lastSuccessAt: 10, lastError: "Could not reach" };
+  const written = notificationDeliveryFields(deriveNotificationDeliveryState(legacy));
+
+  expect(written).toEqual({ ...legacy, lastFailure: undefined });
+  expect(deriveNotificationDeliveryState(written)).toEqual(deriveNotificationDeliveryState(legacy));
 });
 
 test("a delivered attempt clears the failure and a connection change forgets the history", () => {

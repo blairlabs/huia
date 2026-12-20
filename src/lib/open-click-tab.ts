@@ -16,8 +16,7 @@ function openReceiptTab(): Result.Result<Window, OpenClickTabError> {
       new OpenClickTabError({
         operation: "openUrlInClickTab",
         reason: "PopupBlocked",
-        message:
-          "Your browser blocked the receipt tab. Allow pop-ups for this site, then try again.",
+        message: "window.open returned no tab",
       }),
     );
   }
@@ -30,13 +29,12 @@ function openReceiptTab(): Result.Result<Window, OpenClickTabError> {
  * `loadUrl`, closing the tab on failure.
  *
  * @returns Success once the tab navigates, or an `OpenClickTabError` when the browser blocks the
- * tab, `loadUrl` returns no URL, or loading the URL rejects.
+ * tab, `loadUrl` returns no URL, or loading the URL rejects; `showOpenClickTabFailure` shows it.
  * @throws {DOMException} When the browser throws while opening the tab or clearing its opener,
  * after closing a tab that opened.
  */
 export async function openUrlInClickTab(
   loadUrl: () => Promise<string | null>,
-  unavailableMessage: string,
 ): Promise<Result.Result<void, OpenClickTabError>> {
   const openedTab = openReceiptTab();
 
@@ -61,7 +59,7 @@ export async function openUrlInClickTab(
         new OpenClickTabError({
           operation: "openUrlInClickTab",
           reason: "UrlUnavailable",
-          message: unavailableMessage,
+          message: "loadUrl returned no URL",
         }),
       );
     }

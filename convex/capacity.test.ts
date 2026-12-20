@@ -432,7 +432,7 @@ test("one email may keep at most MAX_PENDING_CHECKOUTS_PER_EMAIL live checkouts"
   }
 
   await expect(prepare(t, event.slug, "parent@example.com")).rejects.toThrow(
-    `This email already has ${MAX_PENDING_CHECKOUTS_PER_EMAIL} checkouts in progress`,
+    "Checkout refused: TooManyCheckouts",
   );
 });
 

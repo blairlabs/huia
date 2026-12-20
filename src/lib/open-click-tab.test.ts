@@ -30,7 +30,7 @@ test("opens the tab during the click and navigates it after loading", async () =
     finishLoading = resolve;
   });
 
-  const opening = openUrlInClickTab(() => loading, "Missing");
+  const opening = openUrlInClickTab(() => loading);
 
   expect(open).toHaveBeenCalledExactlyOnceWith("", "_blank");
   finishLoading("https://pay.stripe.com/receipt");
@@ -46,15 +46,13 @@ test("closes the tab and returns a UrlUnavailable failure when no receipt URL is
   const tab = tabDouble();
   vi.stubGlobal("window", { open: () => tab });
 
-  const failure = failureOf(
-    await openUrlInClickTab(() => Promise.resolve(null), "Receipt missing"),
-  );
+  const failure = failureOf(await openUrlInClickTab(() => Promise.resolve(null)));
 
   expect(failure._tag).toBe("OpenClickTabError");
   expect(failure).toMatchObject({
     operation: "openUrlInClickTab",
     reason: "UrlUnavailable",
-    message: "Receipt missing",
+    message: "loadUrl returned no URL",
   });
   expect(tab.close).toHaveBeenCalledExactlyOnceWith();
 });
@@ -64,9 +62,7 @@ test("closes the tab and carries the cause when loading the receipt URL rejects"
   vi.stubGlobal("window", { open: () => tab });
   const cause = new Error("network unavailable");
 
-  const failure = failureOf(
-    await openUrlInClickTab(() => Promise.reject(cause), "Receipt missing"),
-  );
+  const failure = failureOf(await openUrlInClickTab(() => Promise.reject(cause)));
 
   expect(failure._tag).toBe("OpenClickTabError");
   expect(failure).toMatchObject({
@@ -82,13 +78,13 @@ test("does not start loading when the browser blocks the tab", async () => {
   const loadUrl = vi.fn<() => Promise<string | null>>();
   vi.stubGlobal("window", { open: () => null });
 
-  const failure = failureOf(await openUrlInClickTab(loadUrl, "Receipt missing"));
+  const failure = failureOf(await openUrlInClickTab(loadUrl));
 
   expect(failure._tag).toBe("OpenClickTabError");
   expect(failure).toMatchObject({
     operation: "openUrlInClickTab",
     reason: "PopupBlocked",
-    message: "Your browser blocked the receipt tab. Allow pop-ups for this site, then try again.",
+    message: "window.open returned no tab",
   });
   expect(loadUrl).not.toHaveBeenCalled();
 });
@@ -102,7 +98,7 @@ test("lets an unexpected window.open throw propagate instead of reporting a bloc
     },
   });
 
-  await expect(openUrlInClickTab(loadUrl, "Receipt missing")).rejects.toBe(cause);
+  await expect(openUrlInClickTab(loadUrl)).rejects.toBe(cause);
   expect(loadUrl).not.toHaveBeenCalled();
 });
 
@@ -120,7 +116,7 @@ test("closes the tab and lets the defect propagate when clearing the opener thro
 
   vi.stubGlobal("window", { open: () => tab });
 
-  await expect(openUrlInClickTab(loadUrl, "Receipt missing")).rejects.toBe(cause);
+  await expect(openUrlInClickTab(loadUrl)).rejects.toBe(cause);
   expect(tab.close).toHaveBeenCalledExactlyOnceWith();
   expect(loadUrl).not.toHaveBeenCalled();
 });

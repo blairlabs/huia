@@ -222,11 +222,13 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
     try {
       const opened = await openUrlInClickTab(
         async () => await receiptUrlForTicket({ accessToken: token }),
-        "Stripe has not created a receipt for this payment yet.",
       );
 
       if (Result.isFailure(opened)) {
-        showOpenClickTabFailure(opened.failure, "Could not open the payment receipt");
+        showOpenClickTabFailure(opened.failure, {
+          unavailable: "Stripe has not created a receipt for this payment yet.",
+          fallback: "Could not open the payment receipt",
+        });
       }
     } catch (cause) {
       toastError(cause, "Could not open the payment receipt");

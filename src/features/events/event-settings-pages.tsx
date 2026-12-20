@@ -69,7 +69,7 @@ import {
 } from "@/features/events/event-image-cleanup";
 import { CONNECTION_FAILED_MESSAGE } from "@/lib/connection";
 import { isUploadUnreachable, postToUploadUrl } from "@/lib/upload-storage";
-import { resizeEventImage } from "@/lib/resize-image";
+import { imageResizeFailureMessage, resizeEventImage } from "@/lib/resize-image";
 import type { EventDoc } from "@/lib/convex-queries";
 import { deriveEventLifecycle } from "@/shared/event-status";
 import { EVENT_IMAGE_MAX_BYTES, MAX_EVENT_CAPACITY, MIN_CHARGE_CENTS } from "@/shared/limits";
@@ -122,7 +122,10 @@ function EventImageUpload({
       if (failure.reason === "ReadFailed")
         return { ok: false, message: EVENT_IMAGE_UPLOAD_FAILED, cause: failure } as const;
 
-      return { ok: false, message: failure.message } as const;
+      return {
+        ok: false,
+        message: imageResizeFailureMessage(failure.operation, failure.reason),
+      } as const;
     }
 
     const encoded = encodedResult.success;

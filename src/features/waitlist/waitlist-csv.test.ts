@@ -95,7 +95,7 @@ describe("parseWaitlistCsv", () => {
       reason: "MissingColumns",
       filename: "waitlist.csv",
       missingColumns: ["Name", "Email"],
-      message: "CSV must include Name and Email columns. Add them and choose the file again.",
+      message: "Waitlist CSV is missing columns: Name, Email",
     });
   });
 });

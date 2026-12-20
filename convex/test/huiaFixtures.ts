@@ -313,12 +313,13 @@ export async function insertVerificationCode(
   return { verificationCode: TEST_VERIFICATION_CODE, verificationRequest };
 }
 
-function outcomeError(outcome: { kind: string; message?: string }): Error {
+function outcomeError(outcome: { kind: string; message?: string; reason?: string }): Error {
   switch (outcome.kind) {
     case "code-rejected":
     case "discount-code-rejected":
-    case "checkout-refused":
       return new Error(outcome.message);
+    case "checkout-refused":
+      return new Error(`Checkout refused: ${outcome.reason}`);
     case "already-registered":
       return new Error("This email is already registered for this event");
     case "full":

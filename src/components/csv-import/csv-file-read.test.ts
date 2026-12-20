@@ -3,6 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { readCsvFile } from "@/components/csv-import/csv-file-read";
 import type { CsvImportError } from "@/components/csv-import/csv-file-read";
 import { CsvMalformed } from "@/lib/csv";
+import type { CsvMalformedReason } from "@/lib/csv";
+import { WaitlistCsvColumnsMissing } from "@/features/waitlist/waitlist-csv";
 import { ParticipantImportLimitExceeded } from "@/features/participants/participant-import";
 
 const PARSED = { headers: ["Name"], rows: [["Ada"]] };
@@ -60,14 +62,50 @@ describe("readCsvFile", () => {
     expect(appliedHeaders).toEqual(["Email,Name"]);
   });
 
-  it("returns the user-facing message from a parse failure", async () => {
-    const failure = new CsvMalformed({
-      operation: "parseCsvFile",
+  it.each<{ reason: CsvMalformedReason; message: string }>([
+    {
       reason: "Quotes",
-      filename: "people.csv",
-      rowNumber: 2,
-      message: "CSV parse error on row 2: Quoted field unterminated",
-      cause: null,
+      message: "CSV has an unclosed quote on row 2. Fix the file, then choose it again.",
+    },
+    {
+      reason: "Delimiter",
+      message:
+        "The CSV column separator could not be detected. Fix the file, then choose it again.",
+    },
+    {
+      reason: "FieldMismatch",
+      message:
+        "CSV row 2 has a different number of columns from the header. Fix the file, then choose it again.",
+    },
+  ])(
+    "shows copy for a $reason parse failure, not PapaParse's text",
+    async ({ reason, message }) => {
+      const failure = new CsvMalformed({
+        operation: "parseCsvFile",
+        reason,
+        filename: "people.csv",
+        rowNumber: 2,
+        message: "PapaParse diagnostic on row 2: Quoted field unterminated",
+        cause: null,
+      });
+
+      const outcome = await readCsvFile<typeof PARSED, string[]>(file(), {
+        parse: () => Promise.resolve(Result.fail(failure)),
+        buildRows: (csv) => csv.rows,
+        isCurrent: () => true,
+      });
+
+      expect(outcome).toEqual({ kind: "failed", message });
+    },
+  );
+
+  it("names only the Waitlist column that is missing", async () => {
+    const failure = new WaitlistCsvColumnsMissing({
+      operation: "parseWaitlistCsv",
+      reason: "MissingColumns",
+      filename: "waitlist.csv",
+      missingColumns: ["Email"],
+      message: "Waitlist CSV is missing columns: Email",
     });
 
     const outcome = await readCsvFile<typeof PARSED, string[]>(file(), {
@@ -78,17 +116,17 @@ describe("readCsvFile", () => {
 
     expect(outcome).toEqual({
       kind: "failed",
-      message: "CSV parse error on row 2: Quoted field unterminated",
+      message: "CSV must include an Email column. Add it and choose the file again.",
     });
   });
 
-  it("returns the user-facing message from a mapping failure", async () => {
+  it("shows copy for a mapping failure, not its diagnostic", async () => {
     const failure = new ParticipantImportLimitExceeded({
       operation: "checkParticipantImportLimit",
       reason: "RowLimitExceeded",
       limit: 500,
       rowCount: 501,
-      message: "Cannot update more than 500 registrations at once",
+      message: "Update by Registration ID has 501 rows, over the 500-row limit",
     });
 
     const outcome = await readCsvFile(file(), {
@@ -100,7 +138,8 @@ describe("readCsvFile", () => {
 
     expect(outcome).toEqual({
       kind: "failed",
-      message: "Cannot update more than 500 registrations at once",
+      message:
+        "Cannot update more than 500 registrations at once. Split the file into files of 500 rows or fewer.",
     });
   });
 

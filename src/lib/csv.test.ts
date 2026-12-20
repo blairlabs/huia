@@ -142,8 +142,7 @@ describe("parseCsvFile", () => {
       filename: "people.csv",
       rowNumber: 2,
       reason: "Quotes",
-      message:
-        "CSV parse error on row 2: Quoted field unterminated. Fix the file, then choose it again.",
+      message: "CSV is malformed: PapaParse MissingQuotes on row 2: Quoted field unterminated",
       cause: { code: "MissingQuotes" },
     });
   });
@@ -157,7 +156,7 @@ describe("parseCsvFile", () => {
       operation: "parseCsvFile",
       reason: "ReadFailed",
       filename: "locked.csv",
-      message: "Could not read CSV. Choose the file again.",
+      message: "PapaParse could not read the CSV file",
       cause: expect.any(Error),
     });
   });
@@ -172,7 +171,7 @@ describe("parseCsvFile", () => {
         operation: "parseCsvFile",
         reason: "MissingHeader",
         filename: "empty.csv",
-        message: "CSV must include a header row. Add one, then choose the file again.",
+        message: "CSV has no header names in its first row",
       });
     },
   );
@@ -210,8 +209,7 @@ describe("parseCsvFile", () => {
     expect(failure).toMatchObject({
       reason: "Quotes",
       rowNumber: 1,
-      message:
-        "CSV parse error on row 1: Quoted field unterminated. Fix the file, then choose it again.",
+      message: "CSV is malformed: PapaParse MissingQuotes on row 1: Quoted field unterminated",
     });
   });
 });

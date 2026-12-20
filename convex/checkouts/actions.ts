@@ -21,6 +21,8 @@ import type { AllowlistRefusal } from "@/shared/allowlist";
 
 import { casesHandled } from "@/shared/defects";
 import { REFUND_POLICY_CUSTOM_TEXT_PREFIX } from "@/shared/limits";
+import { MAX_PENDING_CHECKOUTS_PER_EMAIL } from "@/convex/lib/capacity";
+import type { CheckoutRefusalReason } from "@/convex/checkouts/lifecycle";
 
 /**
  * Builds Stripe Checkout `custom_text` showing the Organisation's refund policy link on submit.
@@ -89,21 +91,45 @@ class CheckoutSessionUnavailableError extends Data.TaggedError("CheckoutSessionU
   readonly message: string;
 }> {}
 
-const checkoutUnavailableMessages = {
-  SessionClosed: "This checkout is no longer available. Reload the page to try again.",
-  SessionSuperseded: "This checkout is no longer available. Reload the page to try again.",
-  SessionUrlMissing: "Stripe did not return a checkout link. Contact the organisation for help.",
-} satisfies Record<CheckoutSessionUnavailableError["reason"], string>;
+function checkoutUnavailableMessage(reason: CheckoutSessionUnavailableError["reason"]): string {
+  switch (reason) {
+    case "SessionClosed":
+    case "SessionSuperseded":
+      return "This checkout is no longer available. Reload the page to try again.";
+    case "SessionUrlMissing":
+      return "Stripe did not return a checkout link. Contact the organisation for help.";
+    default:
+      return casesHandled(reason, "Unknown unavailable checkout reason");
+  }
+}
+
+function checkoutRefusalMessage(reason: CheckoutRefusalReason): string {
+  switch (reason) {
+    case "RegistrationClosed":
+      return "Registration is closed for this event. Contact the organisation for help.";
+    case "PaymentNotRequired":
+      return "This event does not require payment. Reload the page to register.";
+    case "CheckoutInProgress":
+      return "A checkout for this email is already in progress. Complete it or try again shortly.";
+    case "TooManyCheckouts":
+      return `This email already has ${MAX_PENDING_CHECKOUTS_PER_EMAIL} checkouts in progress. Complete one or try again shortly.`;
+    case "StripeNotConfigured":
+      return "Stripe is not configured. Contact the organisation.";
+    default:
+      return casesHandled(reason, "Unknown checkout refusal reason");
+  }
+}
 
 function checkoutUnavailable(
   prep: PaidCheckout,
   reason: CheckoutSessionUnavailableError["reason"],
+  stripeSessionId: string | undefined,
 ): CheckoutSessionUnavailableError {
   return new CheckoutSessionUnavailableError({
     operation: "createCheckout",
     reason,
     checkoutId: prep.checkoutId,
-    message: checkoutUnavailableMessages[reason],
+    message: `Checkout cannot use its Stripe session ${stripeSessionId ?? "(none)"}: ${reason}`,
   });
 }
 
@@ -131,7 +157,7 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
       return { kind: "redirect" as const, url: `${eventUrl}/success?cs=${existing.id}` };
     }
 
-    return yield* checkoutUnavailable(prep, "SessionClosed");
+    return yield* checkoutUnavailable(prep, "SessionClosed", existing.id);
   }
 
   const session = yield* stripe.createCheckoutSession(
@@ -159,7 +185,7 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
     prep.checkoutId,
   );
 
-  if (!session.url) return yield* checkoutUnavailable(prep, "SessionUrlMissing");
+  if (!session.url) return yield* checkoutUnavailable(prep, "SessionUrlMissing", session.id);
   const url = session.url;
 
   const attached = yield* Effect.promise(() =>
@@ -169,7 +195,9 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
     }),
   );
 
-  if (attached.superseded) return yield* checkoutUnavailable(prep, "SessionSuperseded");
+  if (attached.superseded) {
+    return yield* checkoutUnavailable(prep, "SessionSuperseded", session.id);
+  }
 
   return { kind: "redirect" as const, url };
 });
@@ -200,7 +228,8 @@ export const createCheckout = verifiedSubmissionAction({
         await ctx.runMutation(internal.checkouts.lifecycle.prepare, { ...args, allowlistRevision }),
     );
 
-    if (prep.kind === "checkout-refused") throw new ConvexError(prep.message);
+    if (prep.kind === "checkout-refused")
+      throw new ConvexError(checkoutRefusalMessage(prep.reason));
 
     if (prep.kind !== "paid") return prep;
 
@@ -212,7 +241,8 @@ export const createCheckout = verifiedSubmissionAction({
             Effect.fail(new ConvexError("Stripe is not configured. Contact the organisation.")),
           AppUrlConfigError: () =>
             Effect.fail(new ConvexError("APP_URL is not configured. Contact the organisation.")),
-          CheckoutSessionUnavailableError: (error) => Effect.fail(new ConvexError(error.message)),
+          CheckoutSessionUnavailableError: (error) =>
+            Effect.fail(new ConvexError(checkoutUnavailableMessage(error.reason))),
           StripeRequestError: (error) => {
             console.error(
               "Could not start a Stripe Checkout. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",

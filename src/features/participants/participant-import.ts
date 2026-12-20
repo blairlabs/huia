@@ -30,7 +30,7 @@ export function checkParticipantImportLimit(
         reason: "RowLimitExceeded",
         limit: ID_IMPORT_LIMIT,
         rowCount,
-        message: `Cannot update more than ${ID_IMPORT_LIMIT} registrations at once. Split the file into files of ${ID_IMPORT_LIMIT} rows or fewer.`,
+        message: `Update by Registration ID has ${rowCount} rows, over the ${ID_IMPORT_LIMIT}-row limit`,
       }),
     );
   }

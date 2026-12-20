@@ -120,7 +120,7 @@ export function parseCsvFile(file: File): Promise<Result.Result<ParsedCsv, CsvPa
               operation: "parseCsvFile",
               reason: "ReadFailed",
               filename: file.name,
-              message: "Could not read CSV. Choose the file again.",
+              message: "PapaParse could not read the CSV file",
               cause,
             }),
           ),
@@ -149,7 +149,7 @@ function parsedCsvResult(
         reason: parseError.type,
         filename: file.name,
         rowNumber: parseError.row === undefined ? undefined : parseError.row + 1,
-        message: `CSV parse error${row}: ${parseError.message}. Fix the file, then choose it again.`,
+        message: `CSV is malformed: PapaParse ${parseError.code}${row}: ${parseError.message}`,
         cause: parseError,
       }),
     );
@@ -164,7 +164,7 @@ function parsedCsvResult(
         operation: "parseCsvFile",
         reason: "MissingHeader",
         filename: file.name,
-        message: "CSV must include a header row. Add one, then choose the file again.",
+        message: "CSV has no header names in its first row",
       }),
     );
   }

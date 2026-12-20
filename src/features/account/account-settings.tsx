@@ -20,7 +20,7 @@ import { useTheme } from "@/components/theme-context";
 import { Input } from "@/components/ui/input";
 import { currentUserQuery } from "@/lib/convex-queries";
 import { getUserErrorMessage, isUserFacingConvexError } from "@/lib/errors";
-import { RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
+import { imageResizeFailureMessage, RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
 
 const themeOptions = [
   { value: "light", label: "Light" },
@@ -46,7 +46,10 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
       if (failure.reason === "Encode")
         return { ok: false, message: PHOTO_UPLOAD_FAILED, cause: failure } as const;
 
-      return { ok: false, message: failure.message } as const;
+      return {
+        ok: false,
+        message: imageResizeFailureMessage(failure.operation, failure.reason),
+      } as const;
     }
 
     try {

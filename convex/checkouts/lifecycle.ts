@@ -182,41 +182,35 @@ type CheckoutAttempts = {
   competing: Doc<"checkoutSessions">[];
 };
 
+/** Reason a Checkout submission is refused before anything is written. */
+export type CheckoutRefusalReason =
+  | "RegistrationClosed"
+  | "PaymentNotRequired"
+  | "CheckoutInProgress"
+  | "TooManyCheckouts"
+  | "StripeNotConfigured";
+
 /** Failure returned when a Checkout submission is refused before anything is written. */
 class CheckoutRefusedError extends Data.TaggedError("CheckoutRefusedError")<{
   readonly operation: "prepare";
-  readonly reason:
-    | "RegistrationClosed"
-    | "PaymentNotRequired"
-    | "CheckoutInProgress"
-    | "TooManyCheckouts"
-    | "StripeNotConfigured";
+  readonly reason: CheckoutRefusalReason;
   readonly message: string;
 }> {}
 
-const checkoutRefusalMessages = {
-  RegistrationClosed: "Registration is closed for this event. Contact the organisation for help.",
-  PaymentNotRequired: "This event does not require payment. Reload the page to register.",
-  CheckoutInProgress:
-    "A checkout for this email is already in progress. Complete it or try again shortly.",
-  TooManyCheckouts: `This email already has ${MAX_PENDING_CHECKOUTS_PER_EMAIL} checkouts in progress. Complete one or try again shortly.`,
-  StripeNotConfigured: "Stripe is not configured. Contact the organisation.",
-} satisfies Record<CheckoutRefusedError["reason"], string>;
-
 function checkoutRefused(
-  reason: CheckoutRefusedError["reason"],
+  reason: CheckoutRefusalReason,
 ): Result.Result<never, CheckoutRefusedError> {
   return Result.fail(
     new CheckoutRefusedError({
       operation: "prepare",
       reason,
-      message: checkoutRefusalMessages[reason],
+      message: `Checkout preparation refused with reason ${reason}`,
     }),
   );
 }
 
 function refusedCheckout(error: CheckoutRefusedError) {
-  return { kind: "checkout-refused" as const, reason: error.reason, message: error.message };
+  return { kind: "checkout-refused" as const, reason: error.reason };
 }
 
 async function loadCheckoutDraft(
@@ -612,7 +606,7 @@ async function findCheckout(
  * limited. A replay of a used Verification code continues only for the same submission key and
  * details, skipping the Allowlist and never spending an attempt on the used code.
  *
- * @returns `checkout-refused` with a reason and public message when the Event is closed or free, another Checkout for the email is in progress or over the cap, or Stripe is not configured; nothing is written in that case.
+ * @returns `checkout-refused` with a reason when the Event is closed or free, another Checkout for the email is in progress or over the cap, or Stripe is not configured; nothing is written in that case.
  * @throws {ConvexError} When the submission key or Participant details are invalid, or when an exhausted Discount Code must roll back writes already made.
  */
 export const prepare = internalMutation({

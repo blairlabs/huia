@@ -38,21 +38,25 @@ const MAX_FIELD_KEYS_IN_ERROR = 10;
 
 type ParticipantAnswersByFieldId = Record<string, ParticipantAnswerInput>;
 
+/** A Participant Field answered twice: under `firstKey` and again under `secondKey`. */
+type DuplicateFieldAnswer = {
+  readonly fieldKey: string;
+  readonly firstKey: string;
+  readonly secondKey: string;
+};
+
 /** Answers named a Participant Field the Event does not have, or answered one field more than once. */
 export class ParticipantFieldKeysInvalid extends Data.TaggedError("ParticipantFieldKeysInvalid")<{
   readonly operation: "resolveParticipantAnswers";
   readonly reason: "UnknownOrDuplicateFieldKeys";
   readonly unknownKeys: readonly string[];
-  readonly duplicateKeys: readonly string[];
+  readonly duplicates: readonly DuplicateFieldAnswer[];
+  readonly activeFieldKeys: readonly string[];
   readonly message: string;
 }> {}
 
-function unknownFieldKeysMessage(
-  unknownKeys: readonly string[],
-  fields: readonly ParticipantFieldKeyRef[],
-): string {
+function unknownFieldKeysMessage(unknownKeys: readonly string[], keys: readonly string[]): string {
   const unknown = unknownKeys.map((key) => `"${key}"`).join(", ");
-  const keys = fields.flatMap((field) => (field.archived ? [] : [field.key]));
 
   if (keys.length === 0) {
     return `Unknown participant field ${unknown}: this event has no active participant fields. Remove the unknown keys and keep any valid answer edits`;
@@ -62,6 +66,27 @@ function unknownFieldKeysMessage(
   const more = keys.length > MAX_FIELD_KEYS_IN_ERROR ? ", …" : "";
 
   return `Unknown participant field ${unknown}. Valid keys: ${shown}${more}`;
+}
+
+/** Translates rejected answer keys into the MCP tool error the agent reads. */
+export function participantFieldKeysMessage(error: ParticipantFieldKeysInvalid): string {
+  switch (error.reason) {
+    case "UnknownOrDuplicateFieldKeys": {
+      const errors = error.duplicates.map(
+        ({ fieldKey, firstKey, secondKey }) =>
+          `Participant field "${fieldKey}" is answered twice, as "${firstKey}" and "${secondKey}"; answer it once`,
+      );
+
+      if (error.unknownKeys.length > 0) {
+        errors.push(unknownFieldKeysMessage(error.unknownKeys, error.activeFieldKeys));
+      }
+
+      return errors.join("; ");
+    }
+
+    default:
+      return casesHandled(error.reason, "Unknown participant field key failure reason");
+  }
 }
 
 /**
@@ -80,8 +105,7 @@ export function answersByParticipantFieldId(
   const namesByFieldId = new Map<string, string>();
   const resolved: ParticipantAnswersByFieldId = {};
   const unknownKeys: string[] = [];
-  const duplicateKeys: string[] = [];
-  const errors: string[] = [];
+  const duplicates: DuplicateFieldAnswer[] = [];
 
   for (const [keyOrId, answer] of Object.entries(answers)) {
     const field = fieldsByKey.get(keyOrId) ?? fieldsById.get(keyOrId);
@@ -94,10 +118,7 @@ export function answersByParticipantFieldId(
     const earlierName = namesByFieldId.get(field.id);
 
     if (earlierName !== undefined) {
-      duplicateKeys.push(keyOrId);
-      errors.push(
-        `Participant field "${field.key}" is answered twice, as "${earlierName}" and "${keyOrId}"; answer it once`,
-      );
+      duplicates.push({ fieldKey: field.key, firstKey: earlierName, secondKey: keyOrId });
       continue;
     }
 
@@ -105,17 +126,16 @@ export function answersByParticipantFieldId(
     resolved[field.id] = answer;
   }
 
-  if (unknownKeys.length > 0) errors.push(unknownFieldKeysMessage(unknownKeys, fields));
-
-  if (errors.length === 0) return Result.succeed(resolved);
+  if (unknownKeys.length === 0 && duplicates.length === 0) return Result.succeed(resolved);
 
   return Result.fail(
     new ParticipantFieldKeysInvalid({
       operation: "resolveParticipantAnswers",
       reason: "UnknownOrDuplicateFieldKeys",
       unknownKeys,
-      duplicateKeys,
-      message: errors.join("; "),
+      duplicates,
+      activeFieldKeys: fields.flatMap((field) => (field.archived ? [] : [field.key])),
+      message: `Unknown answer keys [${unknownKeys.join(", ")}]; keys answering a field twice [${duplicates.map(({ secondKey }) => secondKey).join(", ")}]`,
     }),
   );
 }
@@ -372,7 +392,7 @@ const importRegistrationsTool = defineMcpTool({
       const answers = answersByParticipantFieldId(row.answers ?? {}, fields);
 
       if (Result.isFailure(answers)) {
-        return mcpToolError(`Row ${index + 1}: ${answers.failure.message}`);
+        return mcpToolError(`Row ${index + 1}: ${participantFieldKeysMessage(answers.failure)}`);
       }
 
       importRows.push({
@@ -448,7 +468,7 @@ const updateRegistrationTool = defineMcpTool({
           );
 
     if (answersById !== undefined && Result.isFailure(answersById)) {
-      return mcpToolError(answersById.failure.message);
+      return mcpToolError(participantFieldKeysMessage(answersById.failure));
     }
 
     await convex.mutation(api.registrations.update, {

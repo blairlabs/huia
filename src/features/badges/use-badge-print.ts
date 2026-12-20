@@ -19,7 +19,7 @@ import type { BadgePdfGenerationError } from "@/features/badges/pdf/generate-pdf
 import { printPdfBlob } from "@/lib/print-pdf";
 import { downloadBlob } from "@/lib/download";
 import { fetchInChunks } from "@/lib/chunk";
-import { reprintBadgeConfig } from "@/features/badges/reprint-config";
+import { badgeReprintFailureMessage, reprintBadgeConfig } from "@/features/badges/reprint-config";
 import type { BadgeReprintConfigError } from "@/features/badges/reprint-config";
 import { rasterizeLogoSet } from "@/features/badges/use-rasterized-logos";
 import type { BadgeConfig } from "@/features/badges/badge-types";
@@ -48,7 +48,7 @@ function plural(count: number, noun: string): string {
 
 function showPrintFailure(error: BadgePrintError, fallback: string) {
   const message = Match.value(error).pipe(
-    Match.tags({ BadgeReprintConfigError: (failure) => failure.message }),
+    Match.tags({ BadgeReprintConfigError: badgeReprintFailureMessage }),
     Match.orElse(() => fallback),
   );
 
@@ -175,7 +175,8 @@ export function useBadgePrint() {
             data.template ? templateToConfig(data.template) : undefined,
           );
 
-          if (Result.isFailure(configResult)) return toast.error(configResult.failure.message);
+          if (Result.isFailure(configResult))
+            return toast.error(badgeReprintFailureMessage(configResult.failure));
 
           const config = configResult.success;
 

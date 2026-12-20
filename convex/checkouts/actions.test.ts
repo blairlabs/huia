@@ -950,7 +950,7 @@ test("an invalid local Stripe emulator URL is a defect, not a checkout message",
   await expect(checkout).rejects.not.toMatchObject({ name: "ConvexError" });
 });
 
-test("a refused Checkout comes back from prepare as a value and keeps its public message", async () => {
+test("a refused Checkout comes back from prepare as a reason and createCheckout writes its copy", async () => {
   vi.useRealTimers();
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   const { t, submission } = await paidCheckoutSubmission("closed");
@@ -958,7 +958,7 @@ test("a refused Checkout comes back from prepare as a value and keeps its public
 
   await expect(
     t.mutation(internal.checkouts.lifecycle.prepare, { ...submission, allowlistRevision: null }),
-  ).resolves.toEqual({ kind: "checkout-refused", reason: "RegistrationClosed", message: refusal });
+  ).resolves.toEqual({ kind: "checkout-refused", reason: "RegistrationClosed" });
   await expect(t.action(api.checkouts.actions.createCheckout, submission)).rejects.toMatchObject({
     name: "ConvexError",
     data: refusal,

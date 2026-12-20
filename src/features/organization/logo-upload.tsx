@@ -11,7 +11,7 @@ import { AutoSaveImage } from "@/components/settings/auto-save-controls";
 import { SettingsRow } from "@/components/settings/settings-layout";
 import { isUploadUnreachable } from "@/lib/upload-storage";
 import { uploadFailureCause, uploadFileWithWorkflow, uploadStep } from "@/lib/upload-workflow";
-import { RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
+import { imageResizeFailureMessage, RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
 
 type OrgImageKind = Doc<"orgBrandingUploads">["field"];
 
@@ -47,7 +47,10 @@ export function LogoUpload({
       if (failure.reason === "Encode")
         return { ok: false, message: uploadErrorLabel, cause: failure } as const;
 
-      return { ok: false, message: failure.message } as const;
+      return {
+        ok: false,
+        message: imageResizeFailureMessage(failure.operation, failure.reason),
+      } as const;
     }
 
     const result = await uploadFileWithWorkflow(uploadFileResult.success, {

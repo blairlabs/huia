@@ -1,6 +1,6 @@
 import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
-import { reprintBadgeConfig } from "@/features/badges/reprint-config";
+import { badgeReprintFailureMessage, reprintBadgeConfig } from "@/features/badges/reprint-config";
 import { DEFAULT_BADGE_CONFIG } from "@/features/badges/badge-types";
 
 function failureOf<A, E>(result: Result.Result<A, E>): E {
@@ -59,7 +59,9 @@ test("a badge that cannot fit A4 either way is rejected before printing", () => 
   expect(failure).toMatchObject({
     operation: "reprintBadgeConfig",
     reason: "TooLargeForA4",
-    message:
-      "This badge is too large for an A4 page. Reduce its width and height in the badge template before reprinting.",
+    message: "Badge does not fit an A4 page at 250 × 250 mm",
   });
+  expect(badgeReprintFailureMessage(failure)).toBe(
+    "This badge is too large for an A4 page. Reduce its width and height in the badge template before reprinting.",
+  );
 });

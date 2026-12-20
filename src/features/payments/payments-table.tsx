@@ -203,11 +203,13 @@ export function PaymentsDataTable({
         const opened = await openUrlInClickTab(
           async () =>
             await convex.action(api.checkouts.receipts.receiptUrlForPayment, { checkoutId }),
-          "Stripe has not created a receipt for this payment yet.",
         );
 
         if (Result.isFailure(opened)) {
-          showOpenClickTabFailure(opened.failure, "Could not open the payment receipt");
+          showOpenClickTabFailure(opened.failure, {
+            unavailable: "Stripe has not created a receipt for this payment yet.",
+            fallback: "Could not open the payment receipt",
+          });
         }
       } catch (cause) {
         toastError(cause, "Could not open the payment receipt");

@@ -2,8 +2,19 @@ import { Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import {
   answersByParticipantFieldId,
-  ParticipantFieldKeysInvalid,
+  participantFieldKeysMessage,
 } from "@/features/mcp/mcp-registration-tools";
+import type { ParticipantFieldKeysInvalid } from "@/features/mcp/mcp-registration-tools";
+import { shouldNeverHappen } from "@/shared/defects";
+
+function failureOf<A>(
+  result: Result.Result<A, ParticipantFieldKeysInvalid>,
+): ParticipantFieldKeysInvalid {
+  return Result.match(result, {
+    onSuccess: () => shouldNeverHappen("Expected a failure result"),
+    onFailure: (failure) => failure,
+  });
+}
 
 const fields = Array.from({ length: 12 }, (_, i) => ({
   id: `id${i + 1}`,
@@ -20,32 +31,23 @@ describe("answersByParticipantFieldId", () => {
   });
 
   it("lists the first ten valid keys for an unknown key", () => {
-    expect(answersByParticipantFieldId({ x: "y" }, fields)).toEqual(
-      Result.fail(
-        new ParticipantFieldKeysInvalid({
-          operation: "resolveParticipantAnswers",
-          reason: "UnknownOrDuplicateFieldKeys",
-          unknownKeys: ["x"],
-          duplicateKeys: [],
-          message:
-            'Unknown participant field "x". Valid keys: question-1, question-2, question-3, question-4, question-5, question-6, question-7, question-8, question-9, question-10, …',
-        }),
-      ),
+    const failure = failureOf(answersByParticipantFieldId({ x: "y" }, fields));
+
+    expect(failure).toMatchObject({ unknownKeys: ["x"], duplicates: [] });
+    expect(participantFieldKeysMessage(failure)).toBe(
+      'Unknown participant field "x". Valid keys: question-1, question-2, question-3, question-4, question-5, question-6, question-7, question-8, question-9, question-10, …',
     );
   });
 
   it("names a field answered by both its key and its id", () => {
-    expect(answersByParticipantFieldId({ "question-1": "a", id1: "b" }, fields)).toEqual(
-      Result.fail(
-        new ParticipantFieldKeysInvalid({
-          operation: "resolveParticipantAnswers",
-          reason: "UnknownOrDuplicateFieldKeys",
-          unknownKeys: [],
-          duplicateKeys: ["id1"],
-          message:
-            'Participant field "question-1" is answered twice, as "question-1" and "id1"; answer it once',
-        }),
-      ),
+    const failure = failureOf(answersByParticipantFieldId({ "question-1": "a", id1: "b" }, fields));
+
+    expect(failure).toMatchObject({
+      unknownKeys: [],
+      duplicates: [{ fieldKey: "question-1", firstKey: "question-1", secondKey: "id1" }],
+    });
+    expect(participantFieldKeysMessage(failure)).toBe(
+      'Participant field "question-1" is answered twice, as "question-1" and "id1"; answer it once',
     );
   });
 });

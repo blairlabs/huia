@@ -233,7 +233,7 @@ test("a competing attempt inside the attach lease is refused", async () => {
   vi.advanceTimersByTime(SESSION_ATTACH_LEASE_MS - 1);
 
   await expect(prepareForEvent(t, event.slug, "ana@example.com")).rejects.toThrow(
-    "A checkout for this email is already in progress. Complete it or try again shortly.",
+    "Checkout refused: CheckoutInProgress",
   );
 
   const checkouts = await checkoutsForEmail(t, "ana@example.com");
@@ -359,7 +359,9 @@ test("a paid Checkout is refused without a Stripe key, while a free one still re
 
   const { t, event } = await eventWithDiscount("percent", 50);
 
-  await expect(prepareDiscounted(t, event.slug)).rejects.toThrow("Stripe is not configured");
+  await expect(prepareDiscounted(t, event.slug)).rejects.toThrow(
+    "Checkout refused: StripeNotConfigured",
+  );
 
   const afterRefusal = await t.run(async (ctx) => await ctx.db.query("checkoutSessions").collect());
   expect(afterRefusal).toHaveLength(0);

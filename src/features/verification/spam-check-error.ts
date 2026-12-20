@@ -9,13 +9,13 @@ export class SpamCheckError extends Data.TaggedError("SpamCheckError")<{
 }> {}
 
 const SPAM_CHECK_MESSAGES = {
-  NotReady: "The spam check is still loading. Try again.",
-  Failed: "The spam check failed. Try again.",
+  NotReady: "The ALTCHA widget was not ready to solve the spam check.",
+  Failed: "The ALTCHA widget did not return a verified spam check payload.",
   LoadFailed: "The spam check could not load because the ALTCHA script failed to import.",
 } satisfies Record<SpamCheckError["reason"], string>;
 
 /**
- * Builds the failed spam check result for `reason`, so each reason has one message.
+ * Builds the failed spam check result for `reason`, so each reason has one diagnostic message.
  *
  * @returns A failure with a `SpamCheckError` carrying `reason`, its message and the optional `cause`.
  */

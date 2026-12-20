@@ -11,8 +11,10 @@ import { casesHandled } from "@/shared/defects";
 function showSpamCheckFailure(error: SpamCheckError, fallback: string): void {
   switch (error.reason) {
     case "NotReady":
+      toast.error("The spam check is still loading. Try again.");
+      break;
     case "Failed":
-      toast.error(error.message);
+      toast.error("The spam check failed. Try again.");
       break;
     case "LoadFailed":
       toastError(error, fallback);

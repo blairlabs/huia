@@ -1,11 +1,7 @@
 import { Data, Result } from "effect";
 import { eventImageSizes } from "@/shared/event-image-widths";
 import { EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
-
-const UNREADABLE_IMAGE = "This image could not be read. Choose another image.";
-const WEBP_UNAVAILABLE = "This image could not be saved as WebP. Choose another image.";
-const RESIZE_TOO_LARGE = "Image must be under 5 MB. Choose a smaller image.";
-const EVENT_IMAGE_TOO_LARGE = "Image must be under 4 MB. Choose a smaller image.";
+import { casesHandled } from "@/shared/defects";
 
 /** Maximum accepted input file size in bytes before client-side image resizing. */
 export const RESIZE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -19,6 +15,30 @@ export class ImageResizeFailed extends Data.TaggedError("ImageResizeFailed")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
+
+/**
+ * Translates an image resize failure into the message shown to the uploader. A `Canvas` failure is a
+ * defect the caller throws, so it has no message.
+ */
+export function imageResizeFailureMessage(
+  operation: ImageResizeOperation,
+  reason: Exclude<ImageResizeFailed["reason"], "Canvas">,
+): string {
+  switch (reason) {
+    case "TooLarge":
+      return operation === "resizeEventImage"
+        ? "Image must be under 4 MB. Choose a smaller image."
+        : "Image must be under 5 MB. Choose a smaller image.";
+    case "Unreadable":
+    case "ReadFailed":
+      return "This image could not be read. Choose another image.";
+    case "Encode":
+    case "WebP":
+      return "This image could not be saved as WebP. Choose another image.";
+    default:
+      return casesHandled(reason, "Unknown image resize failure reason");
+  }
+}
 
 function failure(
   operation: ImageResizeOperation,
@@ -39,7 +59,8 @@ async function attempt<A, E>(
 const decodeImage = (file: File, operation: ImageResizeOperation) =>
   attempt(
     () => createImageBitmap(file),
-    (cause) => failure(operation, "Unreadable", UNREADABLE_IMAGE, cause),
+    (cause) =>
+      failure(operation, "Unreadable", "createImageBitmap could not decode the image", cause),
   );
 
 function drawResizedImage(
@@ -62,11 +83,16 @@ const convertCanvasToBlob = (
   canvas: OffscreenCanvas,
   options: ImageEncodeOptions,
   operation: ImageResizeOperation,
-  failureMessage: string,
 ) =>
   attempt(
     () => canvas.convertToBlob(options),
-    (cause) => failure(operation, "Encode", failureMessage, cause),
+    (cause) =>
+      failure(
+        operation,
+        "Encode",
+        `convertToBlob rejected encoding ${String(options.type)}`,
+        cause,
+      ),
   );
 
 /** Detects whether a WebP or PNG `File` contains animation flags/chunks (`WEBPVP8X` animation bit or PNG `acTL` before `IDAT`). */
@@ -76,7 +102,8 @@ export async function isAnimatedEventImage(
   if (file.type === "image/webp") {
     const bytes = await attempt(
       () => file.slice(0, 21).arrayBuffer(),
-      (cause) => failure("isAnimatedEventImage", "ReadFailed", UNREADABLE_IMAGE, cause),
+      (cause) =>
+        failure("isAnimatedEventImage", "ReadFailed", "Could not read the image file", cause),
     );
 
     if (Result.isFailure(bytes)) return Result.fail(bytes.failure);
@@ -95,7 +122,8 @@ export async function isAnimatedEventImage(
 
   const bytesResult = await attempt(
     () => file.arrayBuffer(),
-    (cause) => failure("isAnimatedEventImage", "ReadFailed", UNREADABLE_IMAGE, cause),
+    (cause) =>
+      failure("isAnimatedEventImage", "ReadFailed", "Could not read the image file", cause),
   );
 
   if (Result.isFailure(bytesResult)) return Result.fail(bytesResult.failure);
@@ -134,7 +162,7 @@ export async function resizeEventImage(
   file: File,
 ): Promise<Result.Result<EncodedEventImage, ImageResizeFailed>> {
   if (file.size > EVENT_IMAGE_MAX_BYTES)
-    return Result.fail(failure("resizeEventImage", "TooLarge", EVENT_IMAGE_TOO_LARGE));
+    return Result.fail(failure("resizeEventImage", "TooLarge", `Image file is ${file.size} bytes`));
 
   if (
     !("createImageBitmap" in globalThis) ||
@@ -157,7 +185,7 @@ export async function resizeEventImage(
 
   try {
     if (bitmap.width === 0 || bitmap.height === 0)
-      return Result.fail(failure("resizeEventImage", "Unreadable", UNREADABLE_IMAGE));
+      return Result.fail(failure("resizeEventImage", "Unreadable", "Decoded image has no pixels"));
 
     const variants: { width: number; blob: Blob }[] = [];
     let totalBytes = 0;
@@ -171,7 +199,6 @@ export async function resizeEventImage(
         canvas.success,
         { type: "image/webp", quality: 0.8 },
         "resizeEventImage",
-        WEBP_UNAVAILABLE,
       );
 
       if (Result.isFailure(converted)) return Result.fail(converted.failure);
@@ -182,12 +209,20 @@ export async function resizeEventImage(
         return Result.succeed({ kind: "original", file });
 
       if (blob.type !== "image/webp" || blob.size === 0)
-        return Result.fail(failure("resizeEventImage", "WebP", WEBP_UNAVAILABLE));
+        return Result.fail(
+          failure(
+            "resizeEventImage",
+            "WebP",
+            `convertToBlob returned ${blob.size} bytes of "${blob.type}"`,
+          ),
+        );
 
       totalBytes += blob.size;
 
       if (totalBytes > EVENT_IMAGE_MAX_BYTES)
-        return Result.fail(failure("resizeEventImage", "TooLarge", EVENT_IMAGE_TOO_LARGE));
+        return Result.fail(
+          failure("resizeEventImage", "TooLarge", `Encoded variants total ${totalBytes} bytes`),
+        );
 
       variants.push({ width, blob });
     }
@@ -208,7 +243,7 @@ export async function resizeImage(
   }: { maxSize?: number; quality?: number; fileNameStem?: string } = {},
 ): Promise<Result.Result<File, ImageResizeFailed>> {
   if (file.size > RESIZE_IMAGE_MAX_BYTES)
-    return Result.fail(failure("resizeImage", "TooLarge", RESIZE_TOO_LARGE));
+    return Result.fail(failure("resizeImage", "TooLarge", `Image file is ${file.size} bytes`));
 
   const decoded = await decodeImage(file, "resizeImage");
 
@@ -220,7 +255,7 @@ export async function resizeImage(
   if (longest === 0) {
     bitmap.close();
 
-    return Result.fail(failure("resizeImage", "Unreadable", UNREADABLE_IMAGE));
+    return Result.fail(failure("resizeImage", "Unreadable", "Decoded image has no pixels"));
   }
 
   const scale = Math.min(1, maxSize / longest);
@@ -240,7 +275,6 @@ export async function resizeImage(
     drawn.success,
     { type: "image/webp", quality },
     "resizeImage",
-    WEBP_UNAVAILABLE,
   );
 
   if (Result.isFailure(webp)) return Result.fail(webp.failure);
@@ -248,12 +282,7 @@ export async function resizeImage(
   const png =
     webp.success.size > 0
       ? webp
-      : await convertCanvasToBlob(
-          drawn.success,
-          { type: "image/png" },
-          "resizeImage",
-          WEBP_UNAVAILABLE,
-        );
+      : await convertCanvasToBlob(drawn.success, { type: "image/png" }, "resizeImage");
 
   if (Result.isFailure(png)) return Result.fail(png.failure);
 

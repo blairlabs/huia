@@ -1,8 +1,7 @@
 /// <reference types="node" />
 import { Result } from "effect";
 import type { z } from "zod";
-import { ServiceApiError } from "./errors.ts";
-import type { HttpRequestError } from "./errors.ts";
+import { HttpRequestError, ServiceApiError } from "./errors.ts";
 import { fetchJson, isHeaderSafeCredential } from "./http.ts";
 
 /** Request to a third-party JSON API authenticated with a bearer key. */
@@ -86,7 +85,29 @@ export async function callProviderApi<T>(
     body,
   });
 
-  if (Result.isFailure(response)) return Result.fail(response.failure);
+  if (Result.isFailure(response)) {
+    const uncertain = uncertainStripeCreate(request);
+
+    if (!uncertain) return Result.fail(response.failure);
+
+    const { operation, reason, host, status, cause } = response.failure;
+
+    const outcome =
+      reason === "InvalidJson"
+        ? `${host} answered with something that is not JSON (HTTP ${status}).`
+        : `The connection to ${host} failed before its answer arrived.`;
+
+    return Result.fail(
+      new HttpRequestError({
+        operation,
+        reason,
+        host,
+        status,
+        message: `${outcome} ${uncertain}${rerunStep(provider)}.`,
+        cause,
+      }),
+    );
+  }
 
   const { status, ok } = response.success;
 

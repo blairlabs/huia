@@ -150,3 +150,29 @@ test("an uncertain Stripe webhook creation says to check Stripe before running s
     `Stripe answered with something Huia does not understand. ${check}`,
   );
 });
+
+test("a Stripe webhook creation whose answer is lost says to check Stripe, keeping the network failure", async () => {
+  const check =
+    "Stripe may have created the webhook endpoint anyway. Check the webhook endpoints in Stripe for this deployment's URL, then run sudo huia setup stripe again.";
+
+  answering(new Response("<html>ok</html>", { status: 200 }));
+  const notJson = await createWebhook();
+
+  vi.stubGlobal("fetch", () =>
+    Promise.reject(new TypeError("fetch failed", { cause: new Error("ECONNRESET") })),
+  );
+  const dropped = await createWebhook();
+
+  expect(Result.isFailure(notJson) && notJson.failure).toBeInstanceOf(HttpRequestError);
+  expect(Result.isFailure(notJson) && notJson.failure).toMatchObject({
+    reason: "InvalidJson",
+    status: 200,
+    message: `api.stripe.com answered with something that is not JSON (HTTP 200). ${check}`,
+  });
+  expect(Result.isFailure(dropped) && dropped.failure).toBeInstanceOf(HttpRequestError);
+  expect(Result.isFailure(dropped) && dropped.failure).toMatchObject({
+    reason: "Unreachable",
+    status: null,
+    message: `The connection to api.stripe.com failed before its answer arrived. ${check}`,
+  });
+});

@@ -26,14 +26,13 @@ import { notificationChannelLabel } from "@/features/notifications/notification-
 import type { NotificationRecord } from "@/features/notifications/notification-types";
 import { NotificationVerificationDialog } from "@/features/notifications/notification-verification-dialog";
 import { casesHandled } from "@/shared/defects";
-import { EMAIL_VERIFICATION_REJECTION_MESSAGES } from "@/shared/notification-verification";
 
 type NotificationChannel = NotificationRecord["connection"]["channel"];
 
 type UnverifiedEmail =
   | { kind: "awaiting-code"; address: string }
-  | { kind: "expired" }
-  | { kind: "locked-out" }
+  | { kind: "expired"; address: string }
+  | { kind: "locked-out"; address: string }
   | { kind: "send-failed"; failure: NotificationFailure | null };
 
 function codeExpiresAt(notification: NotificationRecord): number | null {
@@ -76,9 +75,9 @@ function unverifiedEmail(
     case "send-failed":
       return { kind: "send-failed", failure: verification.failure ?? null };
     case "locked-out":
-      return { kind: "locked-out" };
+      return { kind: "locked-out", address: notification.connection.address };
     case "code-sent":
-      if (codeExpired) return { kind: "expired" };
+      if (codeExpired) return { kind: "expired", address: notification.connection.address };
 
       return { kind: "awaiting-code", address: notification.connection.address };
     case "none":
@@ -149,9 +148,17 @@ function VerificationStatus({ unverified }: { unverified: UnverifiedEmail }) {
         </Text>
       );
     case "expired":
-      return <Text variant="caption">{EMAIL_VERIFICATION_REJECTION_MESSAGES.expired}</Text>;
+      return (
+        <Text variant="caption">
+          The verification code sent to {unverified.address} has expired. Send a new one.
+        </Text>
+      );
     case "locked-out":
-      return <Text variant="caption">{EMAIL_VERIFICATION_REJECTION_MESSAGES["locked-out"]}</Text>;
+      return (
+        <Text variant="caption">
+          Too many incorrect codes were entered for {unverified.address}. Send a new code.
+        </Text>
+      );
     case "send-failed":
       return (
         <NotificationFailureAlert

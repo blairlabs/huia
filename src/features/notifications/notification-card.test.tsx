@@ -80,14 +80,16 @@ test("an email whose code has expired says so and asks for a new code", () => {
     attempts: 0,
   });
 
-  expect(markup).toContain("That verification code has expired. Send a new one.");
+  expect(markup).toContain(`The verification code sent to ${ADDRESS} has expired. Send a new one.`);
   expect(markup).not.toContain("before notifications are delivered");
 });
 
 test("an email locked out by wrong codes says so and asks for a new code", () => {
   const markup = verificationStatusMarkup({ kind: "locked-out" });
 
-  expect(markup).toContain("Too many incorrect attempts. Send a new code.");
+  expect(markup).toContain(
+    `Too many incorrect codes were entered for ${ADDRESS}. Send a new code.`,
+  );
   expect(markup).not.toContain("before notifications are delivered");
 });
 

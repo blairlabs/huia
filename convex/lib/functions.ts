@@ -270,10 +270,7 @@ type LocalDevMutationExtra = {
 export const localDevMutation = customMutation(
   mutation,
   customCtx((_ctx, extra: LocalDevMutationExtra) => {
-    assertLocalDeployment(
-      extra.message ??
-        "This function only runs on a local Convex backend. Set CONVEX_DEPLOYMENT to a local: deployment, or remove it from both the environment and .env.local, then run `pnpm dev` and call it again against that backend.",
-    );
+    assertLocalDeployment(extra.message ?? "This function only runs on a local Convex backend");
 
     return {};
   }),

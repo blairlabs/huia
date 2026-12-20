@@ -287,7 +287,7 @@ test("failure text keeps the recorded Notification copy for each failure", () =>
     "Could not reach Discord. Check Discord, then send a test message.",
     "Could not reach Discord. Check Discord, then send a test message.",
     "Discord rate limited the request. Wait a few minutes, then send a test message.",
-    "Discord responded with 404. Check the Discord connection, then send a test message.",
+    "Discord responded with 404",
     "Email delivery is not configured. Ask the person who runs Huia to set it up.",
     "Test email failed",
     "Email not sent: this address marked an earlier email as spam",

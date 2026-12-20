@@ -17,8 +17,7 @@ const SIMULATED_SENT_AFTER_MS = 1_000;
 const SIMULATED_DELIVERED_AFTER_MS = 3_000;
 const MAILBOX_LIMIT = 200;
 
-const DEV_OUTBOX_ONLY_MESSAGE =
-  "The dev outbox only exists on a local Convex backend. Set CONVEX_DEPLOYMENT to a local: deployment, or remove it from both the environment and .env.local, then run `pnpm dev` and call it again against that backend.";
+const DEV_OUTBOX_ONLY_MESSAGE = "The dev outbox only exists on a local Convex backend";
 
 type OutboxStatus = Doc<"devOutbox">["status"];
 

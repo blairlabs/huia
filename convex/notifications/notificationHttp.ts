@@ -273,9 +273,7 @@ export function notificationFailureText(
         return `${provider} rate limited the request. Wait a few minutes, then send a test message.`;
       }
 
-      const failure = detail ? `${provider}: ${detail}` : `${provider} responded with ${status}`;
-
-      return `${failure}. Check the ${provider} connection, then send a test message.`;
+      return detail ? `${provider}: ${detail}` : `${provider} responded with ${status}`;
     },
     NotificationEmailError: ({ reason }) =>
       reason === "NotConfigured"

@@ -935,9 +935,7 @@ test("a Pushover API error is recorded without exposing credentials", async () =
 
   const [notification] = await notificationRows(t, orgId);
 
-  expect(notification?.lastError).toBe(
-    "Pushover: user key is invalid. Check the Pushover connection, then send a test message.",
-  );
+  expect(notification?.lastError).toBe("Pushover: user key is invalid");
   expect(notification?.lastError).not.toContain(PUSHOVER_APP_TOKEN);
   expect(notification?.lastError).not.toContain(PUSHOVER_USER_KEY);
 });
@@ -2551,9 +2549,7 @@ test("a timeout is recorded without a retry, and a server error is retried", asy
   });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect((await notificationRows(t, orgId))[0]?.lastError).toBe(
-    "Discord responded with 503. Check the Discord connection, then send a test message.",
-  );
+  expect((await notificationRows(t, orgId))[0]?.lastError).toBe("Discord responded with 503");
   expect(await pendingRetries()).toHaveLength(1);
 });
 

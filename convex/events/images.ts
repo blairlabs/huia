@@ -19,7 +19,7 @@ import {
 } from "@/shared/event-image-widths";
 import { pendingUploadExpiresAt } from "@/convex/uploads";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
-import { IMAGE_ALLOWED_TYPES } from "@/convex/lib/images";
+import { IMAGE_ALLOWED_TYPES, UPLOADED_IMAGE_NOT_FOUND_MESSAGE } from "@/convex/lib/images";
 import {
   EMPTY_IMAGE_MESSAGE,
   imageTooLargeMessage,
@@ -152,7 +152,9 @@ async function registeredEventImageFile(ctx: MutationCtx, storageId: Id<"_storag
 
   const metadata = await ctx.db.system.get("_storage", storageId);
 
-  if (!metadata || metadata.size === 0) throw new ConvexError(EMPTY_IMAGE_MESSAGE);
+  if (!metadata) throw new ConvexError(UPLOADED_IMAGE_NOT_FOUND_MESSAGE);
+
+  if (metadata.size === 0) throw new ConvexError(EMPTY_IMAGE_MESSAGE);
 
   return { storageId, size: metadata.size, contentType: metadata.contentType };
 }

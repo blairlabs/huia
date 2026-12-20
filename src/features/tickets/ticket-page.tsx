@@ -226,7 +226,7 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
 
       if (Result.isFailure(opened)) {
         showOpenClickTabFailure(opened.failure, {
-          unavailable: "Stripe has no receipt for this payment. Contact the organisation.",
+          unavailable: "The receipt link is unavailable. Contact the organisation.",
           fallback: "Could not open the payment receipt",
         });
       }

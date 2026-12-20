@@ -70,13 +70,16 @@ describe("uploadWidgetReducer", () => {
 
     const failed = uploadWidgetReducer(uploading, {
       type: "upload-failed",
-      message: "Upload failed. Check whether the file was added, then choose it again.",
+      message:
+        "Could not confirm the upload. Check which files were added, then choose only the ones that weren't.",
     });
 
     expect(uploadWidgetView(failed)).toEqual({
       selectedFiles: [],
       uploading: false,
-      errors: ["Upload failed. Check whether the file was added, then choose it again."],
+      errors: [
+        "Could not confirm the upload. Check which files were added, then choose only the ones that weren't.",
+      ],
     });
   });
 
@@ -153,7 +156,8 @@ describe("settleUpload", () => {
   it("hides the message of an unexpected rejection behind the fallback", async () => {
     expect(await settleUpload(rejectWithPlainError, files)).toEqual({
       type: "upload-failed",
-      message: "Upload failed. Check whether the file was added, then choose it again.",
+      message:
+        "Could not confirm the upload. Check which files were added, then choose only the ones that weren't.",
     });
   });
 });

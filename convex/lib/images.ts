@@ -80,10 +80,13 @@ export class ImageTooLargeError extends Data.TaggedError("ImageTooLargeError")<{
 /** Typed failures returned by the stored image validators. */
 export type ImageStorageError = ImageStorageRejectedError | ImageTooLargeError;
 
+/** Copy for an uploaded image whose stored file no longer exists. */
+export const UPLOADED_IMAGE_NOT_FOUND_MESSAGE = "Uploaded file not found. Upload the image again.";
+
 function rejectedImageMessage(error: ImageStorageRejectedError): string {
   switch (error.reason) {
     case "FileNotFound":
-      return "Uploaded file not found. Upload the image again.";
+      return UPLOADED_IMAGE_NOT_FOUND_MESSAGE;
     case "TypeNotAllowed":
     case "SignatureMismatch":
       return INVALID_IMAGE_TYPE_MESSAGE;

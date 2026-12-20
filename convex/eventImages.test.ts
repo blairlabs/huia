@@ -152,6 +152,18 @@ test.each([
   },
 );
 
+test("an image whose stored file is gone asks for a new upload, not a different image", async () => {
+  const seeded = await seedEventImage();
+  const upload = await seeded.prepare(null);
+  const stored = await seeded.register(upload);
+
+  await seeded.t.run(async (ctx) => await ctx.storage.delete(stored));
+
+  await expect(seeded.asAdmin.mutation(image.setImage, upload)).rejects.toThrow(
+    "Uploaded file not found. Upload the image again.",
+  );
+});
+
 test("a superseded attempt cannot register or publish, and expiry clears all staged files", async () => {
   const seeded = await seedEventImage();
   const first = await seeded.prepare();

@@ -311,7 +311,7 @@ function CurrentImagePreview({ preview }: { preview: CurrentPreview }) {
 }
 
 const UPLOAD_FAILED_MESSAGE =
-  "Upload failed. Check whether the file was added, then choose it again.";
+  "Could not confirm the upload. Check which files were added, then choose only the ones that weren't.";
 
 const REMOVE_FAILED_MESSAGE = "Remove failed";
 

@@ -44,7 +44,8 @@ const sendCampaignTool = defineMcpTool({
       "Registrations minus suppressed addresses; an estimate when many are suppressed.",
     ).shape,
   ),
-  fallbackError: "Could not send the campaign.",
+  fallbackError:
+    "Could not send the campaign. It may have been sent or scheduled; check list_campaigns before trying again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, subject, body, scheduledFor }, { convex }) => {
     const { campaignId, emailsQueued } = await convex.mutation(
@@ -61,7 +62,7 @@ const sendCampaignTool = defineMcpTool({
 
     return campaign
       ? mcpToolSuccess({ ...campaign, emailsQueued })
-      : mcpToolError("Campaign not found");
+      : mcpToolError("Campaign not found. Check the id with list_campaigns.");
   },
 });
 
@@ -76,7 +77,8 @@ const cancelScheduledCampaignTool = defineMcpTool({
     campaignId: mcpId(),
   }),
   outputSchema: campaignDetailOutputSchema,
-  fallbackError: "Could not cancel the scheduled campaign.",
+  fallbackError:
+    "Could not cancel the scheduled campaign. It may have been cancelled; check list_campaigns before trying again.",
   ids: { campaignId: "emailCampaigns" },
   handler: async ({ campaignId }, { convex }) => {
     await convex.mutation(api.communications.campaigns.cancelScheduled, {
@@ -85,7 +87,9 @@ const cancelScheduledCampaignTool = defineMcpTool({
 
     const campaign = await convex.query(api.mcp.getCampaign, { id: campaignId });
 
-    return campaign ? mcpToolSuccess(campaign) : mcpToolError("Campaign not found");
+    return campaign
+      ? mcpToolSuccess(campaign)
+      : mcpToolError("Campaign not found. Check the id with list_campaigns.");
   },
 });
 

@@ -484,7 +484,7 @@ describe("MCP read tools", () => {
         }),
       );
 
-      expect(wrongOrgErr).toBe("Organisation not found");
+      expect(wrongOrgErr).toBe("Organisation not found. Omit id to fetch the organisation.");
 
       const fetchedEvent = z
         .object({
@@ -509,7 +509,7 @@ describe("MCP read tools", () => {
         }),
       );
 
-      expect(helperDraftErr).toBe("Event not found");
+      expect(helperDraftErr).toBe("Event not found. Check the id with list_events.");
 
       const fetchedRegRaw = assertStructuredAndJsonText(
         await adminConn.client.callTool({
@@ -679,7 +679,9 @@ describe("MCP read tools", () => {
         }),
       );
 
-      expect(badSortErr).toBe("checkIn requires sort=registered (the default)");
+      expect(badSortErr).toBe(
+        "checkIn requires sort=registered (the default); omit sort or set it to registered.",
+      );
 
       const searchedRegs = z.object({ items: z.array(z.object({ id: z.string() })) }).parse(
         assertStructuredAndJsonText(
@@ -943,7 +945,7 @@ describe("MCP read tools", () => {
         }),
       );
 
-      expect(invalidEventErr).toBe("Event not found (eventId)");
+      expect(invalidEventErr).toBe("Event not found (eventId). Check the id and try again.");
     } finally {
       await adminConn.close();
       await helperConn.close();

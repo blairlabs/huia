@@ -42,7 +42,8 @@ describe("answersByParticipantFieldId", () => {
           reason: "UnknownOrDuplicateFieldKeys",
           unknownKeys: [],
           duplicateKeys: ["id1"],
-          message: 'Participant field "question-1" is answered twice, as "question-1" and "id1"',
+          message:
+            'Participant field "question-1" is answered twice, as "question-1" and "id1"; answer it once',
         }),
       ),
     );

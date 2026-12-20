@@ -89,43 +89,59 @@ describe("MCP specific errors", () => {
 
     try {
       const cases = [
-        ["update_event", { eventId: MALFORMED_ID, name: "Renamed" }, "Event not found (eventId)"],
+        [
+          "update_event",
+          { eventId: MALFORMED_ID, name: "Renamed" },
+          "Event not found (eventId). Check the id and try again.",
+        ],
         [
           "update_participant_field",
           { fieldId: MALFORMED_ID, label: "Size" },
-          "Participant field not found (fieldId)",
+          "Participant field not found (fieldId). Check the id and try again.",
         ],
-        ["duplicate_event", { eventId: MALFORMED_ID, name: "Copy" }, "Event not found (eventId)"],
+        [
+          "duplicate_event",
+          { eventId: MALFORMED_ID, name: "Copy" },
+          "Event not found (eventId). Check the id and try again.",
+        ],
         [
           "import_registrations",
           {
             eventId: MALFORMED_ID,
             rows: [{ attendeeName: "Ada", attendeeEmail: "a@example.com" }],
           },
-          "Event not found (eventId)",
+          "Event not found (eventId). Check the id and try again.",
         ],
         [
           "resend_confirmation",
           { registrationId: MALFORMED_ID },
-          "Registration not found (registrationId)",
+          "Registration not found (registrationId). Check the id and try again.",
         ],
         [
           "delete_registration",
           { registrationId: MALFORMED_ID },
-          "Registration not found (registrationId)",
+          "Registration not found (registrationId). Check the id and try again.",
         ],
         [
           "decide_disputed_ticket",
           { ticketId: MALFORMED_ID, decision: "void" },
-          "Ticket not found (ticketId)",
+          "Ticket not found (ticketId). Check the id and try again.",
         ],
         [
           "set_discount_code_active",
           { discountCodeId: MALFORMED_ID, active: false },
-          "Discount code not found (discountCodeId)",
+          "Discount code not found (discountCodeId). Check the id and try again.",
         ],
-        ["update_event", { eventId: registrationId, name: "Renamed" }, "Event not found (eventId)"],
-        ["update_event", { eventId: "", name: "Renamed" }, "Event not found (eventId)"],
+        [
+          "update_event",
+          { eventId: registrationId, name: "Renamed" },
+          "Event not found (eventId). Check the id and try again.",
+        ],
+        [
+          "update_event",
+          { eventId: "", name: "Renamed" },
+          "Event not found (eventId). Check the id and try again.",
+        ],
       ] as const;
 
       for (const [name, args, message] of cases) {
@@ -154,7 +170,7 @@ describe("MCP specific errors", () => {
           eventId,
           fieldIds: [field.id, MALFORMED_ID],
         }),
-      ).toBe("Participant field not found (fieldIds[1])");
+      ).toBe("Participant field not found (fieldIds[1]). Check the id and try again.");
 
       expect(
         await errorText(admin, "reorder_participant_fields", {
@@ -175,7 +191,7 @@ describe("MCP specific errors", () => {
         "Could not fail gracefully.",
       );
       expect(await errorText(admin, "fail_unexpectedly", { eventId: MALFORMED_ID })).toBe(
-        "Event not found (eventId)",
+        "Event not found (eventId). Check the id and try again.",
       );
     } finally {
       await admin.close();

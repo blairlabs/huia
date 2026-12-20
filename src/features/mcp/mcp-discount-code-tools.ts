@@ -38,7 +38,8 @@ const createDiscountCodeTool = defineMcpTool({
     active: createDiscountCodeArgs.shape.active.default(true),
   }),
   outputSchema: discountCodeOutputSchema,
-  fallbackError: "Could not create the discount code.",
+  fallbackError:
+    "Could not create the discount code. It may have been created; check list_discount_codes before trying again.",
   ids: { eventId: "events" },
   handler: async (
     { eventId, code, type, value, maxUses, validFrom, validUntil, active },
@@ -57,7 +58,9 @@ const createDiscountCodeTool = defineMcpTool({
 
     const created = await convex.query(api.mcp.getDiscountCode, { id: discountCodeId });
 
-    return created ? mcpToolSuccess(created) : mcpToolError("Discount code not found");
+    return created
+      ? mcpToolSuccess(created)
+      : mcpToolError("Discount code not found. Check the id with list_discount_codes.");
   },
 });
 
@@ -81,7 +84,8 @@ const updateDiscountCodeTool = defineMcpTool({
     active: updateDiscountCodeArgs.shape.active,
   }),
   outputSchema: discountCodeOutputSchema,
-  fallbackError: "Could not update the discount code.",
+  fallbackError:
+    "Could not update the discount code. It may have changed; check list_discount_codes before trying again.",
   ids: { discountCodeId: "discountCodes" },
   handler: async (
     { discountCodeId, code, type, value, maxUses, validFrom, validUntil, active },
@@ -113,7 +117,9 @@ const updateDiscountCodeTool = defineMcpTool({
 
     const updated = await convex.query(api.mcp.getDiscountCode, { id: discountCodeId });
 
-    return updated ? mcpToolSuccess(updated) : mcpToolError("Discount code not found");
+    return updated
+      ? mcpToolSuccess(updated)
+      : mcpToolError("Discount code not found. Check the id with list_discount_codes.");
   },
 });
 
@@ -129,7 +135,8 @@ const setDiscountCodeActiveTool = defineMcpTool({
     active: z.boolean(),
   }),
   outputSchema: discountCodeOutputSchema,
-  fallbackError: "Could not update discount code availability.",
+  fallbackError:
+    "Could not update discount code availability. It may have changed; check list_discount_codes before trying again.",
   ids: { discountCodeId: "discountCodes" },
   handler: async ({ discountCodeId, active }, { convex }) => {
     await convex.mutation(api.discountCodes.toggleActive, {
@@ -139,7 +146,9 @@ const setDiscountCodeActiveTool = defineMcpTool({
 
     const updated = await convex.query(api.mcp.getDiscountCode, { id: discountCodeId });
 
-    return updated ? mcpToolSuccess(updated) : mcpToolError("Discount code not found");
+    return updated
+      ? mcpToolSuccess(updated)
+      : mcpToolError("Discount code not found. Check the id with list_discount_codes.");
   },
 });
 
@@ -157,7 +166,8 @@ const deleteDiscountCodeTool = defineMcpTool({
     discountCodeId: z.string(),
     deleted: z.literal(true),
   }),
-  fallbackError: "Could not delete the discount code.",
+  fallbackError:
+    "Could not delete the discount code. It may have been deleted; check list_discount_codes before trying again.",
   ids: { discountCodeId: "discountCodes" },
   handler: async ({ discountCodeId }, { convex }) => {
     await convex.mutation(api.discountCodes.remove, {

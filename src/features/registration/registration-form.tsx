@@ -407,14 +407,17 @@ export function RegistrationForm({
         const sent = await requestCode(parsed.attendeeEmail);
 
         if (Result.isFailure(sent)) {
-          showVerificationCodeRequestFailure(sent.failure, "Could not send a verification code");
+          showVerificationCodeRequestFailure(
+            sent.failure,
+            "Could not send a verification code. Wait a minute, then try again.",
+          );
 
           return;
         }
 
         setStep({ kind: "code", ...sent.success });
       } catch (cause) {
-        toastError(cause, "Could not send a verification code");
+        toastError(cause, "Could not send a verification code. Wait a minute, then try again.");
       }
     },
   });

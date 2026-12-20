@@ -984,7 +984,7 @@ describe("MCP write tools", () => {
             arguments: { eventId: "invalid-id" },
           }),
         ),
-      ).toBe("Event not found (eventId)");
+      ).toBe("Event not found (eventId). Check the id and try again.");
     } finally {
       await admin.close();
     }
@@ -2053,7 +2053,7 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toBe(
-        `Participant field "shirt-size" is answered twice, as "shirt-size" and "${shirtFieldId}"`,
+        `Participant field "shirt-size" is answered twice, as "shirt-size" and "${shirtFieldId}"; answer it once`,
       );
 
       const checkoutId = await helper.t.run(

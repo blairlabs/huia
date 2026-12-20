@@ -51,7 +51,8 @@ const updateOrganizationTool = defineMcpTool({
     ),
   }),
   outputSchema: organizationOutputSchema,
-  fallbackError: "Could not update the organisation.",
+  fallbackError:
+    "Could not update the organisation. It may have changed; fetch the organisation before trying again.",
   handler: async (
     {
       name,

@@ -80,12 +80,15 @@ const createEventTool = defineMcpTool({
     name: createEventArgs.shape.name,
   }),
   outputSchema: eventDetailOutputSchema,
-  fallbackError: "Could not create the event.",
+  fallbackError:
+    "Could not create the event. It may have been created; check list_events before trying again.",
   handler: async ({ name }, { convex }) => {
     const eventId = await convex.mutation(api.events.edit.create, { name });
     const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    return event ? mcpToolSuccess(event) : mcpToolError("Event not found");
+    return event
+      ? mcpToolSuccess(event)
+      : mcpToolError("Event not found. Check the id with list_events.");
   },
 });
 
@@ -138,7 +141,8 @@ const updateEventTool = defineMcpTool({
       .describe("Shown after someone joins the Waitlist. null restores the default."),
   }),
   outputSchema: eventDetailOutputSchema,
-  fallbackError: "Could not update the event.",
+  fallbackError:
+    "Could not update the event. It may have changed; fetch the event before trying again.",
   ids: { eventId: "events" },
   handler: async (
     {
@@ -197,7 +201,9 @@ const updateEventTool = defineMcpTool({
 
     const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    return event ? mcpToolSuccess(event) : mcpToolError("Event not found");
+    return event
+      ? mcpToolSuccess(event)
+      : mcpToolError("Event not found. Check the id with list_events.");
   },
 });
 
@@ -214,7 +220,8 @@ const duplicateEventTool = defineMcpTool({
     name: duplicateEventArgs.shape.name.describe("Name of the new Event."),
   }),
   outputSchema: eventDetailOutputSchema,
-  fallbackError: "Could not duplicate the event.",
+  fallbackError:
+    "Could not duplicate the event. The copy may have been created; check list_events before trying again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, name }, { convex }) => {
     const duplicatedId = await convex.mutation(api.events.edit.duplicate, {
@@ -224,7 +231,9 @@ const duplicateEventTool = defineMcpTool({
 
     const event = await convex.query(api.mcp.getEvent, { id: duplicatedId });
 
-    return event ? mcpToolSuccess(event) : mcpToolError("Event not found");
+    return event
+      ? mcpToolSuccess(event)
+      : mcpToolError("Event not found. Check the id with list_events.");
   },
 });
 
@@ -246,7 +255,8 @@ const setEventStatusTool = defineMcpTool({
       "Un-emailed Waitlist Entries; an estimate for very large Waitlists.",
     ).shape,
   ),
-  fallbackError: "Could not change the event status.",
+  fallbackError:
+    "Could not change the event status. It may have changed; fetch the event before trying again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, from, status }, { convex }) => {
     const { emailsQueued } = await convex.mutation(api.events.lifecycle.setStatus, {
@@ -257,7 +267,9 @@ const setEventStatusTool = defineMcpTool({
 
     const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    return event ? mcpToolSuccess({ ...event, emailsQueued }) : mcpToolError("Event not found");
+    return event
+      ? mcpToolSuccess({ ...event, emailsQueued })
+      : mcpToolError("Event not found. Check the id with list_events.");
   },
 });
 
@@ -276,7 +288,8 @@ const deleteEventTool = defineMcpTool({
     eventId: z.string(),
     deleting: z.literal(true),
   }),
-  fallbackError: "Could not delete the event.",
+  fallbackError:
+    "Could not delete the event. It may be deleting; wait a moment, then check list_events to see whether it has gone before trying again.",
   ids: { eventId: "events" },
   handler: async ({ eventId }, { convex }) => {
     await convex.mutation(api.events.lifecycle.remove, {
@@ -327,7 +340,8 @@ const setEventLocationTool = defineMcpTool({
     matchedPlace: placeResultOutputSchema.nullable(),
     alternatives: z.array(placeResultOutputSchema),
   }),
-  fallbackError: "Could not update the event location.",
+  fallbackError:
+    "Could not update the event location. It may have changed; fetch the event before trying again.",
   ids: { eventId: "events" },
   handler: async (
     { eventId, query, location, latitude, longitude, resultIndex, clear },
@@ -353,7 +367,7 @@ const setEventLocationTool = defineMcpTool({
 
       return event
         ? mcpToolSuccess({ event, matchedPlace: null, alternatives: [] })
-        : mcpToolError("Event not found");
+        : mcpToolError("Event not found. Check the id with list_events.");
     }
 
     if (query !== undefined) {
@@ -377,7 +391,7 @@ const setEventLocationTool = defineMcpTool({
 
       if (!chosen) {
         return mcpToolError(
-          `resultIndex ${index} is out of range for ${alternatives.length} location match(es).`,
+          `resultIndex ${index} is out of range for ${alternatives.length} location match(es). Use 0 to ${alternatives.length - 1}.`,
         );
       }
 
@@ -392,7 +406,7 @@ const setEventLocationTool = defineMcpTool({
 
       return event
         ? mcpToolSuccess({ event, matchedPlace: chosen, alternatives })
-        : mcpToolError("Event not found");
+        : mcpToolError("Event not found. Check the id with list_events.");
     }
 
     if (location !== undefined) {
@@ -411,7 +425,7 @@ const setEventLocationTool = defineMcpTool({
 
       return event
         ? mcpToolSuccess({ event, matchedPlace: null, alternatives: [] })
-        : mcpToolError("Event not found");
+        : mcpToolError("Event not found. Check the id with list_events.");
     }
 
     return mcpToolError(

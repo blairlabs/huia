@@ -115,7 +115,10 @@ export function NotificationCard({
       await sendTest({ notificationId: notification._id });
       toast.success("Test message sent");
     } catch (cause) {
-      toastError(cause, "Could not send the test message");
+      toastError(
+        cause,
+        "Could not send the test message. It may have been sent; check the destination before sending another.",
+      );
     } finally {
       setSendingTest(false);
     }
@@ -176,7 +179,7 @@ export function NotificationCard({
           description="This stops all messages to this destination. This cannot be undone."
           confirmLabel="Delete notification"
           pendingLabel="Deleting…"
-          errorLabel="Could not delete the notification"
+          errorLabel="Could not delete the notification. Try again."
           confirmVariant="destructive"
           onConfirm={async () => {
             await remove({ notificationId: notification._id });

@@ -104,7 +104,7 @@ function ActionsCell({
       await decideTicket({ ticketId: reg.ticket._id, decision: "restore" });
       toast.success("Ticket restored");
     } catch (cause) {
-      toastError(cause, "Could not restore ticket");
+      toastError(cause, "Could not restore ticket. Try again.");
     }
   }
 
@@ -124,13 +124,18 @@ function ActionsCell({
           toast.error(emailSuppressionMessage(result.reason));
           break;
         case "missing":
-          toast.error("We could not find the details for this ticket.");
+          toast.error(
+            "We could not find the details for this ticket. Check that the registration still exists.",
+          );
           break;
         default:
           casesHandled(result);
       }
     } catch (cause) {
-      toastError(cause, "Could not resend confirmation");
+      toastError(
+        cause,
+        "Could not resend confirmation. The email may have been sent, so check with the participant before trying again.",
+      );
     } finally {
       setResending(false);
     }
@@ -241,7 +246,7 @@ function ParticipantRowDialogs({
         confirmLabel="Void ticket"
         pendingLabel="Voiding…"
         confirmVariant="destructive"
-        errorLabel="Could not void ticket"
+        errorLabel="Could not void ticket. Try again."
         open={voidOpen}
         onOpenChange={(open) => {
           if (!open) onCloseVoid();
@@ -653,8 +658,8 @@ export function ParticipantsDataTable({
         }),
       filename: participantsCsvFilename(eventId),
       errorMessages: {
-        all: "Could not export participants",
-        selected: "Could not export selected participants",
+        all: "Could not export participants. Try again.",
+        selected: "Could not export selected participants. Try again.",
       },
     });
 

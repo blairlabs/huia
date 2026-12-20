@@ -2,7 +2,8 @@ import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { casesHandled } from "@/shared/defects";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 
-const MISSING_TICKET_MESSAGE = "We could not find the details for this ticket.";
+const MISSING_TICKET_MESSAGE =
+  "We could not find the details for this ticket. Contact the organisation.";
 
 /** Toast notice produced from a Ticket confirmation resend outcome. */
 export type ConfirmationResendNotice = {

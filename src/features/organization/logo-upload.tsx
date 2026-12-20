@@ -34,7 +34,7 @@ export function LogoUpload({
   const hasImage = Boolean(currentPreview);
   const label = kind === "icon" ? "Icon" : "Logo";
   const maxBytes = kind === "icon" ? RESIZE_IMAGE_MAX_BYTES : LOGO_MAX_BYTES;
-  const uploadErrorLabel = `Could not upload ${label.toLowerCase()}`;
+  const uploadErrorLabel = `Could not upload ${label.toLowerCase()}. Try again.`;
 
   async function uploadBrandingImage(file: File) {
     const uploadFileResult = kind === "icon" ? await resizeImage(file) : Result.succeed(file);
@@ -107,7 +107,7 @@ export function LogoUpload({
         onUpload={uploadBrandingImage}
         onRemove={removeBrandingImage}
         uploadErrorLabel={uploadErrorLabel}
-        removeErrorLabel={`Could not remove ${label.toLowerCase()}`}
+        removeErrorLabel={`Could not remove ${label.toLowerCase()}. Try again.`}
         uploadAriaLabel={`Upload organisation ${label.toLowerCase()}`}
       />
     </SettingsRow>

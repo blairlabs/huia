@@ -359,7 +359,7 @@ export function NotificationForm({ notification }: { notification?: Notification
         form.reset(value);
         await navigate({ to: "/dashboard/settings/notifications", ignoreBlocker: true });
       } catch (cause) {
-        toastError(cause, "Could not save the notification");
+        toastError(cause, "Could not save the notification. Try again.");
       }
     },
   });

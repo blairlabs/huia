@@ -8,6 +8,7 @@ import { components, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { sendConfirmationEmail } from "@/convex/communications/emails";
 import { EmailConfigError } from "@/convex/lib/resend";
+import { icsUtcStamp } from "@/shared/event-ics";
 import schema from "@/convex/schema";
 import { insertEvent, insertOrganization, insertRegistration } from "@/convex/test/huiaFixtures";
 
@@ -215,6 +216,83 @@ test("Resend gets the .ics once, retries a network error and a rate limit, and t
   await expect(
     t.query(components.resend.lib.get, { emailId: claims[0]?.resendEmailId ?? "" }),
   ).resolves.toMatchObject({ status: "sent", resendId: "re_123" });
+});
+
+function icsStamp(attachments: { content: string }[]): string | undefined {
+  return /DTSTAMP:(\S+)/u.exec(atob(attachments[0]?.content ?? ""))?.[1];
+}
+
+test("a retried resend posts the same .ics bytes, stamped later than the first confirmation", async () => {
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.useFakeTimers();
+  let resendUp = false;
+
+  fetchMock.mockImplementation(async () =>
+    resendUp
+      ? Response.json({ id: "re_789" })
+      : await Promise.reject(new TypeError("fetch failed")),
+  );
+
+  const { t, ticket, sendConfirmation } = await setUp({ startDate: NOV_18 });
+  vi.advanceTimersByTime(60_000);
+  const requestedAt = Date.now();
+
+  const resendId = await t.run(
+    async (ctx) =>
+      await ctx.db.insert("confirmationResends", {
+        eventId: ticket.eventId,
+        email: "ana@example.com",
+        lastRequestedAt: requestedAt,
+        recentRequestTimes: [requestedAt],
+        totalCount: 1,
+      }),
+  );
+
+  const send = () =>
+    t.action(internal.communications.emails.sendConfirmation, {
+      accessToken: ticket.accessToken,
+      resend: { resendId, resendNumber: 1 },
+    });
+
+  const first = send();
+  const progress = { settled: false };
+
+  const markSettled = () => {
+    progress.settled = true;
+  };
+
+  void first.then(markSettled, markSettled);
+
+  while (!progress.settled) await vi.advanceTimersByTimeAsync(500);
+
+  await expect(first).resolves.toEqual({ kind: "unavailable" });
+
+  vi.advanceTimersByTime(60_000);
+  resendUp = true;
+  await expect(send()).resolves.toEqual({ kind: "sent", handoff: "sent" });
+
+  const bodies = await Promise.all(
+    fetchMock.mock.calls.map(
+      async ([, init]) =>
+        resendRequestBody.parse(await new Response(init?.body).json()).attachments,
+    ),
+  );
+
+  expect(bodies.length).toBeGreaterThan(1);
+  expect(new Set(bodies.map((attachments) => JSON.stringify(attachments))).size).toBe(1);
+
+  fetchMock.mockClear();
+  await expect(sendConfirmation()).resolves.toEqual({ kind: "sent", handoff: "sent" });
+
+  const [, confirmationInit] = fetchMock.mock.calls[0] ?? [];
+
+  const confirmation = resendRequestBody.parse(
+    await new Response(confirmationInit?.body).json(),
+  ).attachments;
+
+  expect(requestedAt).toBeGreaterThan(ticket._creationTime);
+  expect(icsStamp(confirmation)).toBe(icsUtcStamp(ticket._creationTime));
+  expect(icsStamp(bodies[0] ?? [])).toBe(icsUtcStamp(requestedAt));
 });
 
 test("a confirmation without a calendar attachment reports it was queued", async () => {

@@ -72,7 +72,9 @@ function AddToCalendarItems({ uid, event, timeZone, icsPath, linkPath }: AddToCa
     if (details === null) return;
 
     downloadBlob(
-      new Blob([buildEventIcs({ uid, ...details })], { type: ICS_CONTENT_TYPE }),
+      new Blob([buildEventIcs({ uid, stampedAt: Date.now(), ...details })], {
+        type: ICS_CONTENT_TYPE,
+      }),
       icsFilename(event.name),
     );
   }

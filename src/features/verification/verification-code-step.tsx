@@ -48,7 +48,7 @@ export function VerificationCodeStep({
       }
     } catch (cause) {
       reportUnexpectedError(cause);
-      setError(getUserErrorMessage(cause, "Could not check the code"));
+      setError(getUserErrorMessage(cause, "Could not check the code. Try again."));
     } finally {
       setVerifying(false);
     }

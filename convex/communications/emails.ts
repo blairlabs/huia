@@ -82,6 +82,7 @@ export async function sendConfirmationEmail(
 
   const data = await ctx.runQuery(internal.communications.emailData.confirmationData, {
     accessToken,
+    resendId: resend?.resendId,
   });
 
   if (!data) return Result.succeed({ status: "missing" });
@@ -136,7 +137,11 @@ export async function sendConfirmationEmail(
           {
             filename: icsFilename(data.eventName),
             contentType: ICS_CONTENT_TYPE,
-            text: buildEventIcs({ uid: ticketCalendarUid(accessToken), ...calendar }),
+            text: buildEventIcs({
+              uid: ticketCalendarUid(accessToken),
+              stampedAt: data.calendarStampedAt,
+              ...calendar,
+            }),
           },
         ],
   );

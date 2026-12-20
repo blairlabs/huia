@@ -837,13 +837,16 @@ test("a paid Checkout opens a Stripe session keyed by the Checkout and attaches 
   );
 });
 
-test("after a Stripe outage the Participant is sent for a new verification code, because the first one is spent", async () => {
+test("after a Stripe outage the Participant retries with the same code and gets the same Checkout", async () => {
   vi.useRealTimers();
   let stripeUp = false;
+  const keys: (string | undefined)[] = [];
 
   await withFakeStripe(
-    () =>
-      stripeUp
+    ({ method, path, idempotencyKey }) => {
+      if (method === "POST" && path === "/v1/checkout/sessions") keys.push(idempotencyKey);
+
+      return stripeUp
         ? {
             status: 200,
             body: JSON.stringify({
@@ -856,7 +859,8 @@ test("after a Stripe outage the Participant is sent for a new verification code,
         : {
             status: 503,
             body: JSON.stringify({ error: { type: "api_error", message: "Try again later" } }),
-          },
+          };
+    },
     async () => {
       const { t, submission } = await paidCheckoutSubmission();
 
@@ -864,26 +868,18 @@ test("after a Stripe outage the Participant is sent for a new verification code,
         t.action(api.checkouts.actions.createCheckout, submission),
       ).rejects.toMatchObject({
         name: "ConvexError",
-        data: "Stripe could not open this checkout. If you try again, send a new verification code first. Contact the organisation if the problem continues.",
+        data: "Stripe could not open this checkout. Try again, or contact the organisation if the problem continues.",
       });
       expect(await attachedSessions(t)).toEqual([null]);
 
       stripeUp = true;
 
       await expect(t.action(api.checkouts.actions.createCheckout, submission)).resolves.toEqual({
-        kind: "code-rejected",
-        message: "That verification code has expired or was already used. Send a new code.",
+        kind: "redirect",
+        url: "https://checkout.stripe.test/cs_after_outage",
       });
-
-      const newCode = await insertVerificationCode(t, {
-        eventSlug: submission.eventSlug,
-        email: submission.attendeeEmail,
-      });
-
-      await expect(
-        t.action(api.checkouts.actions.createCheckout, { ...submission, ...newCode }),
-      ).resolves.toEqual({ kind: "redirect", url: "https://checkout.stripe.test/cs_after_outage" });
       expect(await attachedSessions(t)).toEqual(["cs_after_outage"]);
+      expect(new Set(keys).size).toBe(1);
     },
   );
 });
@@ -892,7 +888,7 @@ test.each([
   {
     failure: "refuses the request",
     message:
-      "Stripe could not open this checkout. If you try again, send a new verification code first. Contact the organisation if the problem continues.",
+      "Stripe could not open this checkout. Try again, or contact the organisation if the problem continues.",
     reply: {
       status: 400,
       body: JSON.stringify({
@@ -902,8 +898,7 @@ test.each([
   },
   {
     failure: "opens a session without a URL",
-    message:
-      "Stripe did not return a checkout link. Contact the organisation for help. If you try again, send a new verification code first.",
+    message: "Stripe did not return a checkout link. Contact the organisation for help.",
     reply: {
       status: 200,
       body: JSON.stringify({

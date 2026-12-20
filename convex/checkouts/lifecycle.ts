@@ -45,26 +45,30 @@ import type { ParticipantAnswerInput } from "@/shared/participant-answers";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import { personSearchText } from "@/convex/lib/tablePages";
 import {
-  checkVerificationCode,
+  checkVerificationCodeFor,
   consumeVerificationCode,
   spendVerificationAttempt,
+  usedVerificationCodeRejected,
 } from "@/convex/lib/verificationCodes";
 import { DISCOUNT_CODE_REJECTED_MESSAGE } from "@/shared/discount-codes";
 import { verificationCodeSchema } from "@/shared/verification-code";
 import { orgCountry } from "@/shared/phone";
 import { allowlistGate } from "@/convex/lib/allowlist";
 
+/** Compares Checkout details with answers sorted by field ID, because Convex stores object keys sorted while a submission lists them in display order. */
 function checkoutFingerprint(input: {
   name: string;
   email: string;
   fieldValues: FieldValues;
   discountCodeId?: Id<"discountCodes"> | null;
 }): string {
-  const answers = Object.entries(input.fieldValues).map(([fieldId, answer]) => {
-    const value = answer?.value;
+  const answers = Object.entries(input.fieldValues)
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([fieldId, answer]) => {
+      const value = answer?.value;
 
-    return [fieldId, isSelectAnswer(value) ? value.optionId : value];
-  });
+      return [fieldId, isSelectAnswer(value) ? value.optionId : value];
+    });
 
   return JSON.stringify({
     name: input.name,
@@ -83,12 +87,23 @@ function fingerprintOfCheckout(checkout: Doc<"checkoutSessions">): string {
   });
 }
 
-// fallow-ignore-next-line complexity -- the branch sequence mirrors the Checkout states that can still reuse a completed Registration.
+/** Fingerprint of a submitted Checkout's details, or `null` when its Discount Code does not exist. */
+async function submissionFingerprint(
+  ctx: MutationCtx,
+  eventId: Id<"events">,
+  details: { name: string; email: string; fieldValues: FieldValues; discountCode?: string },
+): Promise<string | null> {
+  if (!details.discountCode?.trim()) return checkoutFingerprint(details);
+
+  const codeDoc = await findDiscountCode(ctx, eventId, details.discountCode);
+
+  return codeDoc ? checkoutFingerprint({ ...details, discountCodeId: codeDoc._id }) : null;
+}
+
 async function completedAttemptAccessToken(
   ctx: MutationCtx,
   forSubmission: Doc<"checkoutSessions">[],
-  eventId: Id<"events">,
-  details: { name: string; email: string; fieldValues: FieldValues; discountCode?: string },
+  fingerprint: string,
   now: number,
 ): Promise<string | null> {
   const completed = forSubmission.flatMap((checkout) => {
@@ -96,18 +111,6 @@ async function completedAttemptAccessToken(
 
     return state.kind === "completed" ? [{ checkout, registrationId: state.registrationId }] : [];
   });
-
-  if (completed.length === 0) return null;
-  let discountCodeId: Id<"discountCodes"> | undefined;
-
-  if (details.discountCode?.trim()) {
-    const codeDoc = await findDiscountCode(ctx, eventId, details.discountCode);
-
-    if (!codeDoc) return null;
-    discountCodeId = codeDoc._id;
-  }
-
-  const fingerprint = checkoutFingerprint({ ...details, discountCodeId });
 
   const registrationId = completed.find(
     ({ checkout }) => fingerprintOfCheckout(checkout) === fingerprint,
@@ -444,16 +447,10 @@ async function chooseCheckoutAttempt(
   ctx: MutationCtx,
   draft: CheckoutDraft,
   price: CheckoutPrice,
+  fingerprint: string,
   attempts: CheckoutAttempts,
   now: number,
 ): Promise<{ kind: "full" } | { kind: "chosen"; reusable?: Doc<"checkoutSessions"> }> {
-  const fingerprint = checkoutFingerprint({
-    name: draft.name,
-    email: draft.email,
-    fieldValues: draft.fieldValues,
-    discountCodeId: price.discount?.codeId,
-  });
-
   const reusable = findReusableCheckout(
     attempts.pendingForSubmission,
     draft.event._id,
@@ -612,7 +609,8 @@ async function findCheckout(
  * Validates a public Checkout submission (Verification code, Allowlist, Discount Code, and
  * Capacity), reuses an eligible completed or pending Checkout attempt when possible, and either
  * creates a free Registration or a pending paid Checkout, with a Seat hold when Capacity is
- * limited.
+ * limited. A replay of a used Verification code continues only for the same submission key and
+ * details, skipping the Allowlist and never spending an attempt on the used code.
  *
  * @returns `checkout-refused` with a reason and public message when the Event is closed or free, another Checkout for the email is in progress or over the cap, or Stripe is not configured; nothing is written in that case.
  * @throws {ConvexError} When the submission key or Participant details are invalid, or when an exhausted Discount Code must roll back writes already made.
@@ -640,51 +638,74 @@ export const prepare = internalMutation({
     if (Result.isFailure(loaded)) return refusedCheckout(loaded.failure);
     const draft = loaded.success;
 
-    const check = await checkVerificationCode(ctx, {
-      eventId: draft.event._id,
-      email: draft.email,
-      code: parseOrThrow(verificationCodeSchema, args.verificationCode),
-      request: args.verificationRequest,
-    });
+    const check = await checkVerificationCodeFor(
+      ctx,
+      {
+        eventId: draft.event._id,
+        email: draft.email,
+        code: parseOrThrow(verificationCodeSchema, args.verificationCode),
+        request: args.verificationRequest,
+      },
+      "checkout",
+    );
 
     if (check.kind === "code-rejected") return check;
 
+    const submitted = await submissionFingerprint(ctx, draft.event._id, {
+      name: draft.name,
+      email: draft.email,
+      fieldValues: draft.fieldValues,
+      discountCode: args.discountCode,
+    });
+
+    if (
+      check.kind === "replayed" &&
+      (check.outcome.submissionKey !== submissionKey || check.outcome.fingerprint !== submitted)
+    ) {
+      return usedVerificationCodeRejected();
+    }
+
+    const unusedCodeId = check.kind === "verified" ? check.verificationCodeId : null;
     const now = Date.now();
     const org = await ctx.db.get("organizations", draft.event.orgId);
     const refundPolicyUrl = org?.refundPolicyUrl ?? null;
 
-    const completedAccessToken = await completedAttemptAccessToken(
-      ctx,
-      draft.attempts,
-      draft.event._id,
-      {
-        name: draft.name,
-        email: draft.email,
-        fieldValues: draft.fieldValues,
-        discountCode: args.discountCode,
-      },
-      now,
-    );
+    if (submitted !== null) {
+      const completedAccessToken = await completedAttemptAccessToken(
+        ctx,
+        draft.attempts,
+        submitted,
+        now,
+      );
 
-    if (completedAccessToken) {
-      await consumeVerificationCode(ctx, check.verificationCodeId);
+      if (completedAccessToken) {
+        if (unusedCodeId) {
+          await consumeVerificationCode(ctx, unusedCodeId, {
+            flow: "checkout",
+            submissionKey,
+            fingerprint: submitted,
+          });
+        }
 
-      return { kind: "registered" as const, accessToken: completedAccessToken };
+        return { kind: "registered" as const, accessToken: completedAccessToken };
+      }
     }
 
     if (await findConflictingRegistration(ctx, draft.event, draft.email)) {
       return { kind: "already-registered" as const };
     }
 
-    const gate = await allowlistGate(
-      ctx,
-      draft.event,
-      draft.email,
-      check.verificationCodeId,
-      args.allowlistRevision,
-    );
+    if (unusedCodeId) {
+      const gate = await allowlistGate(
+        ctx,
+        draft.event,
+        draft.email,
+        unusedCodeId,
+        args.allowlistRevision,
+      );
 
-    if (gate) return gate;
+      if (gate) return gate;
+    }
 
     const allowed = await loadAllowedAttempts(ctx, draft, draft.attempts, now);
 
@@ -701,8 +722,10 @@ export const prepare = internalMutation({
     if (!price) {
       if (!(await hasSeatForAttempt(ctx, draft.event, attempts))) return { kind: "full" as const };
 
+      if (!unusedCodeId) return usedVerificationCodeRejected();
+
       return (
-        (await spendVerificationAttempt(ctx, check.verificationCodeId)) ?? {
+        (await spendVerificationAttempt(ctx, unusedCodeId)) ?? {
           kind: "discount-code-rejected" as const,
           message: DISCOUNT_CODE_REJECTED_MESSAGE,
         }
@@ -713,11 +736,24 @@ export const prepare = internalMutation({
 
     if (Result.isFailure(configured)) return refusedCheckout(configured.failure);
 
-    const chosen = await chooseCheckoutAttempt(ctx, draft, price, attempts, now);
+    const fingerprint = checkoutFingerprint({
+      name: draft.name,
+      email: draft.email,
+      fieldValues: draft.fieldValues,
+      discountCodeId: price.discount?.codeId,
+    });
+
+    const chosen = await chooseCheckoutAttempt(ctx, draft, price, fingerprint, attempts, now);
 
     if (chosen.kind === "full") return chosen;
 
-    await consumeVerificationCode(ctx, check.verificationCodeId);
+    if (unusedCodeId) {
+      await consumeVerificationCode(ctx, unusedCodeId, {
+        flow: "checkout",
+        submissionKey,
+        fingerprint,
+      });
+    }
 
     if (price.amountCents === 0) {
       const accessToken = await completeFreeCheckout(ctx, draft, price, now);

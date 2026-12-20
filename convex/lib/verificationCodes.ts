@@ -1,4 +1,5 @@
 import { DAY, HOUR, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
+import type { Infer } from "convex/values";
 import { Data, Result } from "effect";
 import { components } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -11,6 +12,7 @@ import {
   newVerificationRequest,
 } from "@/shared/verification-code";
 import type { VerificationCodeRejection } from "@/shared/verification-code";
+import type { verificationCodeOutcomeValidator } from "@/convex/tables/verification";
 
 const verificationCodeEmails = new RateLimiter(components.rateLimiter, {
   verificationCodeRequester: { kind: "token bucket", rate: 180, period: HOUR, capacity: 60 },
@@ -38,9 +40,25 @@ export type VerificationCodeAttempt = VerificationCodeTarget & { request: string
 /** Rejection result returned when a Verification code check or attempt spend fails. */
 export type VerificationCodeRejected = { kind: "code-rejected"; message: string };
 
-/** Result of checking a Verification code: either the verified record ID or a `VerificationCodeRejected` message. */
+/** What a consumed Verification code was used for, by flow. */
+export type VerificationCodeOutcome = Infer<typeof verificationCodeOutcomeValidator>;
+
+type VerificationCodeFlow = VerificationCodeOutcome["flow"];
+
+/** Result of checking a Verification code: the unused record ID, the outcome of its earlier use, or a `VerificationCodeRejected` message. */
 export type VerificationCodeCheck =
   | { kind: "verified"; verificationCodeId: Id<"verificationCodes"> }
+  | {
+      kind: "replayed";
+      verificationCodeId: Id<"verificationCodes">;
+      outcome: VerificationCodeOutcome;
+    }
+  | VerificationCodeRejected;
+
+/** Result of checking a Verification code for one flow, replaying only an outcome that flow recorded. */
+export type VerificationCodeFlowCheck<Flow extends VerificationCodeFlow> =
+  | { kind: "verified"; verificationCodeId: Id<"verificationCodes"> }
+  | { kind: "replayed"; outcome: Extract<VerificationCodeOutcome, { flow: Flow }> }
   | VerificationCodeRejected;
 
 /** Compute the SHA-256 hex digest binding an Event ID, email address, and Verification code. */
@@ -61,6 +79,11 @@ export async function hashVerificationRequest(request: string): Promise<string> 
 
 function rejected(reason: VerificationCodeRejection): VerificationCodeRejected {
   return { kind: "code-rejected", message: VERIFICATION_CODE_REJECTION_MESSAGES[reason] };
+}
+
+/** Refusal for a used Verification code whose replay no longer matches its first use, prompting a new code. */
+export function usedVerificationCodeRejected(): VerificationCodeRejected {
+  return rejected("no-code");
 }
 
 /** Failure returned when a Verification code email rate limit is exhausted for the requester, the email address, or the deployment. */
@@ -183,7 +206,7 @@ export async function issueVerificationCode(
   return Result.succeed({ verificationCodeId, code, verificationRequest });
 }
 
-/** Verify a submitted Verification code against its stored request hash, expiry, and attempt limit, incrementing `failedAttempts` on mismatch. */
+/** Verify a submitted Verification code against its stored request hash, expiry, and attempt limit, incrementing `failedAttempts` on mismatch; a correct used code returns the outcome of its first use. */
 export async function checkVerificationCode(
   ctx: MutationCtx,
   attempt: VerificationCodeAttempt,
@@ -203,11 +226,35 @@ export async function checkVerificationCode(
 
   if (stored.failedAttempts >= VERIFICATION_CODE_MAX_FAILED_ATTEMPTS) return rejected("locked-out");
 
-  if ((await hashVerificationCode(attempt)) === stored.codeHash) {
-    return { kind: "verified", verificationCodeId: stored._id };
+  if ((await hashVerificationCode(attempt)) !== stored.codeHash) {
+    return rejected((await recordFailedAttempt(ctx, stored)) ? "locked-out" : "wrong-code");
   }
 
-  return rejected((await recordFailedAttempt(ctx, stored)) ? "locked-out" : "wrong-code");
+  return stored.consumed
+    ? { kind: "replayed", verificationCodeId: stored._id, outcome: stored.consumed.outcome }
+    : { kind: "verified", verificationCodeId: stored._id };
+}
+
+function isOutcomeFor<Flow extends VerificationCodeFlow>(
+  outcome: VerificationCodeOutcome,
+  flow: Flow,
+): outcome is Extract<VerificationCodeOutcome, { flow: Flow }> {
+  return outcome.flow === flow;
+}
+
+/** Check a Verification code for `flow`, refusing a code already used by another flow. */
+export async function checkVerificationCodeFor<Flow extends VerificationCodeFlow>(
+  ctx: MutationCtx,
+  attempt: VerificationCodeAttempt,
+  flow: Flow,
+): Promise<VerificationCodeFlowCheck<Flow>> {
+  const check = await checkVerificationCode(ctx, attempt);
+
+  if (check.kind !== "replayed") return check;
+
+  return isOutcomeFor(check.outcome, flow)
+    ? { kind: "replayed", outcome: check.outcome }
+    : usedVerificationCodeRejected();
 }
 
 async function recordFailedAttempt(
@@ -220,22 +267,25 @@ async function recordFailedAttempt(
   return failedAttempts >= VERIFICATION_CODE_MAX_FAILED_ATTEMPTS;
 }
 
-/** Consume one attempt against an active Verification code (for example after an Allowlist or Discount Code rejection), returning a rejection if missing or now locked out. */
+/** Consume one attempt against an active Verification code (for example after an Allowlist or Discount Code rejection), returning a rejection if missing, already used, or now locked out. */
 export async function spendVerificationAttempt(
   ctx: MutationCtx,
   verificationCodeId: Id<"verificationCodes">,
 ): Promise<VerificationCodeRejected | null> {
   const stored = await ctx.db.get("verificationCodes", verificationCodeId);
 
-  if (!stored) return rejected("no-code");
+  if (!stored || stored.consumed) return rejected("no-code");
 
   return (await recordFailedAttempt(ctx, stored)) ? rejected("locked-out") : null;
 }
 
-/** Delete a Verification code record so a single-use code cannot be verified again. */
+/** Record what a Verification code was used for, so it cannot start another submission and a replay returns `outcome`. */
 export async function consumeVerificationCode(
   ctx: MutationCtx,
   verificationCodeId: Id<"verificationCodes">,
+  outcome: VerificationCodeOutcome,
 ): Promise<void> {
-  await ctx.db.delete("verificationCodes", verificationCodeId);
+  await ctx.db.patch("verificationCodes", verificationCodeId, {
+    consumed: { at: Date.now(), outcome },
+  });
 }

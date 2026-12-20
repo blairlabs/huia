@@ -111,7 +111,7 @@ The record that a Participant signed up for an Event, holding their name, email,
 _Avoid_: Signup, booking, order
 
 **Verification code**:
-A 6-digit code emailed to the address on a Public page form. A public Registration, Waitlist Entry or Checkout needs a correct one for that email and Event. Single-use; expires after 10 minutes or 5 wrong tries.
+A 6-digit code emailed from a Public page form. A public Registration, Waitlist Entry or Checkout needs a correct one for that email and Event. Used once; a retry gets the first result. Expires after 10 minutes or 5 wrong tries.
 _Avoid_: OTP, PIN, magic code
 
 **Allowlist**:

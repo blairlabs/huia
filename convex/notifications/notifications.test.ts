@@ -2802,6 +2802,33 @@ test("a failed test send is recorded for replay without the provider's text", as
   ]);
 });
 
+test("sendTest retried with the same testId after the email address changed emails the new address", async () => {
+  useLocalEmailTransport();
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createEmailNotification(t, identity);
+  const send = { notificationId, testId: crypto.randomUUID() };
+
+  await verifyEmailNotification(t, identity, notificationId);
+  await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
+  await t.withIdentity(identity).mutation(api.notifications.manage.update, {
+    notificationId,
+    channel: "email",
+    address: REPLACEMENT_EMAIL_ADDRESS,
+    enabledEvents: ["registration.created"],
+  });
+  await t.finishAllScheduledFunctions(() => {});
+  await verifyEmailNotification(t, identity, notificationId);
+  await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
+
+  for (const address of [EMAIL_ADDRESS, REPLACEMENT_EMAIL_ADDRESS]) {
+    const subjects = (await outboxEmailsTo(t, address)).map((email) => email.subject);
+
+    expect(subjects.filter((subject) => subject.includes("test notification"))).toHaveLength(1);
+  }
+});
+
 test("sendTest retried while the same test is still sending does not post again", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);

@@ -381,7 +381,7 @@ export const claimTestSend = internalMutation({
 });
 
 /**
- * Send a test message to a verified Notification, recording delivery health and failing if the send fails. A retry with the same `testId` replays the first outcome instead of messaging the destination again.
+ * Send a test message to a verified Notification, recording delivery health and failing if the send fails. A retry with the same `testId` replays the first outcome instead of messaging the destination again. The email seed uses the claim's id, so a retry to a changed address is a new email rather than a dedupe of the old one.
  *
  * @throws {ConvexError} When the Notification is missing, its saved connection is invalid, its email address is unverified, the send fails, or the same test is still sending.
  */
@@ -442,7 +442,7 @@ export const sendTest = memberAction({
         seed: {
           purpose: "notification-test",
           notificationId: target.notificationId,
-          testId,
+          testId: claim.testSendId,
         },
       },
     );

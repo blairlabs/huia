@@ -141,7 +141,7 @@ describe("parseCsvFile", () => {
       operation: "parseCsvFile",
       filename: "people.csv",
       rowNumber: 2,
-      reason: "Quotes",
+      reason: "MissingQuotes",
       message: "CSV is malformed: PapaParse MissingQuotes on row 2: Quoted field unterminated",
       cause: { code: "MissingQuotes" },
     });
@@ -207,7 +207,7 @@ describe("parseCsvFile", () => {
 
     expect(failure).toBeInstanceOf(CsvMalformed);
     expect(failure).toMatchObject({
-      reason: "Quotes",
+      reason: "MissingQuotes",
       rowNumber: 1,
       message: "CSV is malformed: PapaParse MissingQuotes on row 1: Quoted field unterminated",
     });

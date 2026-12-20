@@ -16,8 +16,10 @@ function malformedCsvMessage(error: CsvMalformed): string {
   const row = error.rowNumber === undefined ? "a row" : `row ${error.rowNumber}`;
 
   switch (error.reason) {
-    case "Quotes":
+    case "MissingQuotes":
       return `CSV has an unclosed quote on ${row}. ${FIX_THE_FILE}`;
+    case "InvalidQuotes":
+      return `CSV has a stray quote inside a field on ${row}. Remove it or double it (""), then choose the file again.`;
     case "Delimiter":
       return `The CSV column separator could not be detected. ${FIX_THE_FILE}`;
     case "FieldMismatch":

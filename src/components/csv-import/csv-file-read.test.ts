@@ -1,9 +1,10 @@
 import { Result } from "effect";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { readCsvFile } from "@/components/csv-import/csv-file-read";
 import type { CsvImportError } from "@/components/csv-import/csv-file-read";
-import { CsvMalformed } from "@/lib/csv";
+import { CsvMalformed, parseCsvFile } from "@/lib/csv";
 import type { CsvMalformedReason } from "@/lib/csv";
+import { TestFileReader } from "@/lib/csv-test-helper";
 import { WaitlistCsvColumnsMissing } from "@/features/waitlist/waitlist-csv";
 import { ParticipantImportLimitExceeded } from "@/features/participants/participant-import";
 
@@ -64,8 +65,13 @@ describe("readCsvFile", () => {
 
   it.each<{ reason: CsvMalformedReason; message: string }>([
     {
-      reason: "Quotes",
+      reason: "MissingQuotes",
       message: "CSV has an unclosed quote on row 2. Fix the file, then choose it again.",
+    },
+    {
+      reason: "InvalidQuotes",
+      message:
+        'CSV has a stray quote inside a field on row 2. Remove it or double it (""), then choose the file again.',
     },
     {
       reason: "Delimiter",
@@ -98,6 +104,31 @@ describe("readCsvFile", () => {
       expect(outcome).toEqual({ kind: "failed", message });
     },
   );
+
+  it.each([
+    { case: "alone", text: 'Name,Email\n"Ada" Lovelace",ada@example.com' },
+    {
+      case: "followed by a MissingQuotes error on the same row",
+      text: 'Name,Email\n"Ada" Lovelace,ada@example.com\nBob,bob@example.com',
+    },
+  ])("tells the person to remove or double a stray quote ($case)", async ({ text }) => {
+    vi.stubGlobal("FileReader", TestFileReader);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const outcome = await readCsvFile(new File([text], "people.csv", { type: "text/csv" }), {
+      parse: parseCsvFile,
+      buildRows: (csv) => csv.rows,
+      isCurrent: () => true,
+    });
+
+    expect(outcome).toEqual({
+      kind: "failed",
+      message:
+        'CSV has a stray quote inside a field on row 2. Remove it or double it (""), then choose the file again.',
+    });
+  });
 
   it("names only the Waitlist column that is missing", async () => {
     const failure = new WaitlistCsvColumnsMissing({

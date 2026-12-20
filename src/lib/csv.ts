@@ -2,6 +2,7 @@ import { Data, Result } from "effect";
 import Papa from "papaparse";
 import { downloadBlob } from "@/lib/download";
 import { formatDateTimeMinute } from "@/lib/format";
+import { casesHandled } from "@/shared/defects";
 
 /** Result of parsing a CSV file: its filename, trimmed header row, and non-empty data rows. */
 export type ParsedCsv = {
@@ -10,8 +11,8 @@ export type ParsedCsv = {
   rows: string[][];
 };
 
-/** Category of malformed CSV reported by PapaParse. */
-export type CsvMalformedReason = "Quotes" | "Delimiter" | "FieldMismatch";
+/** Category of malformed CSV reported by PapaParse, with its two quote problems kept apart. */
+export type CsvMalformedReason = "MissingQuotes" | "InvalidQuotes" | "Delimiter" | "FieldMismatch";
 
 /** Failure when the browser cannot read a selected CSV file. */
 export class CsvUnreadable extends Data.TaggedError("CsvUnreadable")<{
@@ -130,6 +131,26 @@ export function parseCsvFile(file: File): Promise<Result.Result<ParsedCsv, CsvPa
   });
 }
 
+function malformedReason(code: Papa.ParseError["code"]): CsvMalformedReason {
+  switch (code) {
+    case "MissingQuotes":
+    case "InvalidQuotes":
+      return code;
+    case "UndetectableDelimiter":
+      return "Delimiter";
+    case "TooFewFields":
+    case "TooManyFields":
+      return "FieldMismatch";
+    default:
+      return casesHandled(code, "Unknown PapaParse error code");
+  }
+}
+
+/**
+ * Builds the parse result from PapaParse's output, failing with its first reported error. PapaParse
+ * lists errors in the order it finds them, so a stray quote that leaves its field open reports
+ * `InvalidQuotes` before `MissingQuotes` on the same row, and the stray quote is the one reported.
+ */
 function parsedCsvResult(
   file: File,
   result: Papa.ParseResult<string[]>,
@@ -146,7 +167,7 @@ function parsedCsvResult(
     return Result.fail(
       new CsvMalformed({
         operation: "parseCsvFile",
-        reason: parseError.type,
+        reason: malformedReason(parseError.code),
         filename: file.name,
         rowNumber: parseError.row === undefined ? undefined : parseError.row + 1,
         message: `CSV is malformed: PapaParse ${parseError.code}${row}: ${parseError.message}`,

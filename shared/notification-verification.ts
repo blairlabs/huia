@@ -2,6 +2,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { applied, ignored, rejected } from "@/shared/state-machine";
 import type { TransitionResult } from "@/shared/state-machine";
 import { casesHandled } from "@/shared/defects";
+import type { NotificationFailure } from "@/shared/notification-failure";
 
 /** Code lifetime in milliseconds from issuance, not from delivery of the verification email. */
 export const EMAIL_VERIFICATION_TTL_MS = 30 * 60 * 1_000;
@@ -21,7 +22,7 @@ type StoredVerificationOf<TKind extends StoredVerification["kind"]> = Extract<
 export type EmailVerificationView =
   | StoredVerificationOf<"none">
   | Omit<StoredVerificationOf<"code-sent">, "code">
-  | Omit<StoredVerificationOf<"send-failed">, "code">
+  | Omit<StoredVerificationOf<"send-failed">, "code" | "error">
   | StoredVerificationOf<"locked-out">
   | StoredVerificationOf<"verified">;
 
@@ -43,7 +44,7 @@ export type EmailVerificationState =
   | { kind: "awaiting-code" }
   | { kind: "code-sent"; code: EmailVerificationCode }
   | { kind: "expired"; code: EmailVerificationCode }
-  | { kind: "send-failed"; code: EmailVerificationCode; error: string }
+  | { kind: "send-failed"; code: EmailVerificationCode; failure: NotificationFailure | null }
   | { kind: "locked-out" }
   | { kind: "verified"; verifiedAt: number };
 
@@ -52,7 +53,7 @@ export type EmailVerificationEvent =
   | { type: "address-changed"; code: string; now: number }
   | { type: "code-resent"; code: string; now: number }
   | { type: "email-sent"; at: number }
-  | { type: "send-failed"; error: string }
+  | { type: "send-failed"; failure: NotificationFailure }
   | { type: "code-entered"; code: string; now: number };
 
 /** Reasons for refusing a submitted code; `locked-out` marks the guess that exhausts the attempt limit. */
@@ -97,7 +98,7 @@ export function deriveEmailVerificationState(
       return {
         kind: "send-failed",
         code: verificationCode(verification),
-        error: verification.error,
+        failure: verification.failure ?? null,
       };
     case "code-sent": {
       const code = verificationCode(verification);
@@ -162,7 +163,11 @@ export function emailVerificationValue(state: EmailVerificationState): StoredVer
     case "expired":
       return codeSentValue(state.code);
     case "send-failed":
-      return { ...codeSentValue(state.code), kind: "send-failed", error: state.error };
+      return {
+        ...codeSentValue(state.code),
+        kind: "send-failed",
+        failure: state.failure ?? undefined,
+      };
     case "verified":
       return { kind: "verified", verifiedAt: state.verifiedAt };
     default:
@@ -186,7 +191,7 @@ export function redactedEmailVerification(verification: StoredVerification): Ema
         expiresAt: verification.expiresAt,
         sentAt: verification.sentAt,
         attempts: verification.attempts,
-        error: verification.error,
+        failure: verification.failure,
       };
     case "none":
     case "locked-out":
@@ -246,7 +251,7 @@ function transitionWithCode(
   state:
     | { kind: "code-sent"; code: EmailVerificationCode }
     | { kind: "expired"; code: EmailVerificationCode }
-    | { kind: "send-failed"; code: EmailVerificationCode; error: string },
+    | { kind: "send-failed"; code: EmailVerificationCode; failure: NotificationFailure | null },
   event: Exclude<EmailVerificationEvent, { type: "address-changed" }>,
 ): EmailVerificationTransition {
   switch (event.type) {
@@ -262,7 +267,7 @@ function transitionWithCode(
     }
 
     case "send-failed":
-      return applied({ kind: "send-failed", code: state.code, error: event.error });
+      return applied({ kind: "send-failed", code: state.code, failure: event.failure });
     case "code-entered":
       return enterCode(state, event.code, event.now);
     default:
@@ -274,7 +279,7 @@ function enterCode(
   state:
     | { kind: "code-sent"; code: EmailVerificationCode }
     | { kind: "expired"; code: EmailVerificationCode }
-    | { kind: "send-failed"; code: EmailVerificationCode; error: string },
+    | { kind: "send-failed"; code: EmailVerificationCode; failure: NotificationFailure | null },
   entered: string,
   now: number,
 ): EmailVerificationTransition {
@@ -293,7 +298,7 @@ function enterCode(
   }
 
   if (state.kind === "send-failed") {
-    return rejected({ kind: "send-failed", code, error: state.error }, "wrong-code");
+    return rejected({ kind: "send-failed", code, failure: state.failure }, "wrong-code");
   }
 
   return rejected({ kind: "code-sent", code }, "wrong-code");

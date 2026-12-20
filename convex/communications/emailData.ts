@@ -5,10 +5,10 @@ import { canEmailWaitlist } from "@/convex/lib/waitlistEmails";
 import { eventSchedule } from "@/shared/event-schedule";
 import { isPublicEventStatus } from "@/shared/event-status";
 
-/** Load Ticket, Registration, Event, and Organisation branding data needed to render a confirmation or Ticket-validity email by `accessToken`, returning `null` if any record is missing. */
+/** Load Ticket, Registration, Event, and Organisation branding data needed to render a confirmation or Ticket-validity email by `accessToken`, returning `null` if any record is missing. `calendarStampedAt` is the resend reservation's request time when `resendId` is given, otherwise the Ticket's creation time, so retries of one send share it. */
 export const confirmationData = internalQuery({
-  args: { accessToken: v.string() },
-  handler: async (ctx, { accessToken }) => {
+  args: { accessToken: v.string(), resendId: v.optional(v.id("confirmationResends")) },
+  handler: async (ctx, { accessToken, resendId }) => {
     const ticket = await ctx.db
       .query("tickets")
       .withIndex("by_access_token", (q) => q.eq("accessToken", accessToken))
@@ -24,10 +24,11 @@ export const confirmationData = internalQuery({
     const org = await ctx.db.get("organizations", event.orgId);
 
     if (!org) return null;
+    const resend = resendId ? await ctx.db.get("confirmationResends", resendId) : null;
 
     return {
       ticketId: ticket._id,
-      ticketIssuedAt: ticket._creationTime,
+      calendarStampedAt: resend?.lastRequestedAt ?? ticket._creationTime,
       restriction: ticket.restriction?.kind ?? null,
       attendeeName: registration.attendeeName,
       attendeeEmail: registration.attendeeEmail,

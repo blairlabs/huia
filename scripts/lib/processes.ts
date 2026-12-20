@@ -64,7 +64,7 @@ export class ProcessGroup {
     child.on("error", (err) => {
       this.log(
         name,
-        `failed to start: ${err.message}. Check that it is installed and on PATH, then run the command again.`,
+        `failed to start: ${err.message}. Check that the executable at that path exists and can run, then run pnpm dev again.`,
       );
       this.stop(1);
     });

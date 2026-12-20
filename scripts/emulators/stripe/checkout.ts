@@ -42,7 +42,7 @@ function parseLineItems(body: Params): LineItem[] | Reply {
 
     if (str(item, "price")) {
       return invalid(
-        "Stripe emulator: only inline price_data line items are implemented. Send price_data, or add price support in scripts/emulators/stripe/checkout.ts.",
+        "Stripe emulator: only inline price_data line items are implemented. Replace price with inline price_data.",
       );
     }
 
@@ -333,7 +333,7 @@ function hostedAction(
       return html(
         page(
           "Not found",
-          "<h1>No such checkout session</h1><p>Start the checkout again from Huia.</p>",
+          "<h1>No such checkout session</h1><p>Check this checkout in the local Convex deployment that created it.</p>",
         ),
         404,
       );

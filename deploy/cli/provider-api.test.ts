@@ -41,7 +41,7 @@ test("a refusal of the key carries the provider's message and says to check the 
     status: 401,
     subject: "GET /domains",
     message:
-      "API key is invalid. Check the Resend API key and its permissions, then run huia setup email again.",
+      "API key is invalid. Check the Resend API key and its permissions, then run sudo huia setup email again.",
   });
 });
 
@@ -53,7 +53,7 @@ test("an error page that is not JSON keeps its status and asks to try again", as
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     reason: "Rejected",
     status: 502,
-    message: "Resend returned 502. Wait a moment, then run huia setup email again.",
+    message: "Resend returned 502. Wait a moment, then run sudo huia setup email again.",
   });
 });
 
@@ -64,7 +64,8 @@ test("a request the provider rejects as invalid says to fix it and run the step 
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     status: 422,
-    message: "The domain is invalid. Fix what Resend describes, then run huia setup email again.",
+    message:
+      "The domain is invalid. Fix what Resend describes, then run sudo huia setup email again.",
   });
 });
 
@@ -78,10 +79,10 @@ test("only rate limits and server errors are told to try again", async () => {
   const broken = await call();
 
   expect(Result.isFailure(limited) && limited.failure.message).toBe(
-    "Too many requests. Wait a moment, then run huia setup email again.",
+    "Too many requests. Wait a moment, then run sudo huia setup email again.",
   );
   expect(Result.isFailure(broken) && broken.failure.message).toBe(
-    "Internal error. Wait a moment, then run huia setup email again.",
+    "Internal error. Wait a moment, then run sudo huia setup email again.",
   );
 });
 
@@ -119,4 +120,33 @@ test("a provider that cannot be reached is a network failure", async () => {
     reason: "Unreachable",
     host: "api.resend.com",
   });
+});
+
+function createWebhook() {
+  return callProviderApi(
+    {
+      provider: "Stripe",
+      key: "rk_key",
+      method: "POST",
+      url: "https://api.stripe.com/v1/webhook_endpoints",
+    },
+    z.object({ id: z.string(), secret: z.string() }),
+    refusal,
+  );
+}
+
+test("an uncertain Stripe webhook creation says to check Stripe before running setup again", async () => {
+  answering(Response.json({ message: "Internal error" }, { status: 500 }));
+  const broken = await createWebhook();
+
+  answering(Response.json({ id: "we_1" }));
+  const unreadable = await createWebhook();
+
+  const check =
+    "Stripe may have created the webhook endpoint anyway. Check the webhook endpoints in Stripe for this deployment's URL, then run sudo huia setup stripe again.";
+
+  expect(Result.isFailure(broken) && broken.failure.message).toBe(`Internal error. ${check}`);
+  expect(Result.isFailure(unreadable) && unreadable.failure.message).toBe(
+    `Stripe answered with something Huia does not understand. ${check}`,
+  );
 });

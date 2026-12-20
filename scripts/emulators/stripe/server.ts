@@ -62,7 +62,7 @@ function unauthorizedReply(path: string, authorization: string | undefined): Rep
 
   return stripeError(mode, 401, {
     message:
-      "Invalid API Key provided. The Stripe emulator only accepts its dev key. Restart pnpm dev to set STRIPE_SECRET_KEY on Convex to that key.",
+      "Invalid API Key provided. The Stripe emulator only accepts its dev key. Configure your Stripe client with STRIPE_EMULATOR_SECRET_KEY from scripts/emulators/stripe/config.ts.",
   });
 }
 

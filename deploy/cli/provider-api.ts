@@ -34,15 +34,27 @@ function failure(
 }
 
 function rerunStep(provider: ServiceApiError["provider"]): string {
-  return `run huia setup ${provider === "Resend" ? "email" : "stripe"} again`;
+  return `run sudo huia setup ${provider === "Resend" ? "email" : "stripe"} again`;
 }
 
-function wayForward(provider: ServiceApiError["provider"], status: number): string {
+function uncertainStripeCreate({ provider, method }: ProviderRequest): string {
+  return provider === "Stripe" && method === "POST"
+    ? "Stripe may have created the webhook endpoint anyway. Check the webhook endpoints in Stripe for this deployment's URL, then "
+    : "";
+}
+
+function wayForward(request: ProviderRequest, status: number): string {
+  const { provider } = request;
+
   if (status === 401 || status === 403) {
     return `Check the ${provider} API key and its permissions, then ${rerunStep(provider)}.`;
   }
 
-  if (status === 429 || status >= 500) return `Wait a moment, then ${rerunStep(provider)}.`;
+  if (status === 429) return `Wait a moment, then ${rerunStep(provider)}.`;
+
+  if (status >= 500) {
+    return `${uncertainStripeCreate(request) || "Wait a moment, then "}${rerunStep(provider)}.`;
+  }
 
   return `Fix what ${provider} describes, then ${rerunStep(provider)}.`;
 }
@@ -85,7 +97,7 @@ export async function callProviderApi<T>(
       ? detail.data.replace(/\.+$/, "")
       : `${provider} returned ${status}`;
 
-    return failure(request, "Rejected", status, `${reason}. ${wayForward(provider, status)}`);
+    return failure(request, "Rejected", status, `${reason}. ${wayForward(request, status)}`);
   }
 
   const parsed = schema.safeParse(response.success.body);
@@ -96,6 +108,6 @@ export async function callProviderApi<T>(
         request,
         "UnexpectedResponse",
         status,
-        `${provider} answered with something Huia does not understand. Wait a while, then ${rerunStep(provider)}.`,
+        `${provider} answered with something Huia does not understand. ${uncertainStripeCreate(request) || "Wait a while, then "}${rerunStep(provider)}.`,
       );
 }

@@ -20,7 +20,7 @@ function unexpected(subject: string, status: number | null): CloudflareError {
     operation: "request",
     reason: "UnexpectedResponse",
     subject,
-    message: `Cloudflare answered ${subject} with HTTP ${status} and something Huia does not understand. Run huia setup site again later.`,
+    message: `Cloudflare answered ${subject} with HTTP ${status} and something Huia does not understand. Run sudo huia setup site again later.`,
   });
 }
 

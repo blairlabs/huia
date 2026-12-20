@@ -51,7 +51,7 @@ export function VerificationCodeStep({
       setError(
         getUserErrorMessage(
           cause,
-          "Could not check the code, and your sign-up may have gone through. Check your email for a ticket before signing up again.",
+          "Could not check the code, and your sign-up may have gone through. If you registered, check your email for a ticket; if you joined the waitlist, contact the organisation to confirm.",
         ),
       );
     } finally {

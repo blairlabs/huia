@@ -276,7 +276,7 @@ const checkInTool = defineMcpTool({
     isMultiSession: z.boolean(),
   }),
   fallbackError:
-    "Could not check in the ticket. It may have been checked in; check the active session with fetch(event) and the ticket with search_door_list before trying again.",
+    "Could not check in the ticket. It may have been checked in; check ticket.checkIns from fetch(registration) for the intended session, then retry only if needed with expectedSessionId set to that session's id.",
   ids: { eventId: "events", ticketId: "tickets" },
   handler: async ({ eventId, ticketId, expectedSessionId }, { convex }) => {
     const result = await convex.mutation(api.tickets.checkInByTicketId, {
@@ -308,7 +308,7 @@ const undoCheckInTool = defineMcpTool({
     undone: z.boolean(),
   }),
   fallbackError:
-    "Could not undo check-in. It may have been undone; check the active session with fetch(event) and the ticket with search_door_list before trying again.",
+    "Could not undo check-in. It may have been undone; check ticket.checkIns from fetch(registration) for the intended session, then retry only if needed with expectedSessionId set to that session's id.",
   ids: { ticketId: "tickets" },
   handler: async ({ ticketId, expectedSessionId }, { convex }) => {
     const { undone } = await convex.mutation(api.tickets.undoCheckIn, {

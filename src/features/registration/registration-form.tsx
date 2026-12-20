@@ -106,7 +106,7 @@ function AlreadyRegistered({
     } catch (cause) {
       toastError(
         cause,
-        "Could not email your ticket. It may have been sent; if it doesn't arrive, reload this page and request a new code.",
+        "Could not email your ticket. It may have been sent; if it doesn't arrive, contact the organisation.",
       );
       setState("idle");
     }
@@ -175,7 +175,7 @@ function FullAfterVerification({
     } catch (cause) {
       toastError(
         cause,
-        "Could not join waitlist. You may be on it already; reload this page and join again with a new code to check.",
+        "Could not join waitlist. You may be on it already; contact the organisation to confirm.",
       );
     } finally {
       setJoining(false);

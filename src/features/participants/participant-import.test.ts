@@ -25,7 +25,8 @@ describe("checkParticipantImportLimit", () => {
       reason: "RowLimitExceeded",
       limit: ID_IMPORT_LIMIT,
       rowCount: ID_IMPORT_LIMIT + 1,
-      message: "Cannot update more than 500 registrations at once",
+      message:
+        "Cannot update more than 500 registrations at once. Split the file into files of 500 rows or fewer.",
     });
   });
 

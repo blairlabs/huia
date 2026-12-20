@@ -42,7 +42,7 @@ const VERDICT_LABELS = {
 
 async function copySecret(secret: string) {
   if (await copyText(secret)) toast.success("Secret copied");
-  else toast.error("Could not copy the secret");
+  else toast.error("Could not copy the secret. Select it and copy it yourself.");
 }
 
 function testResultDescription(result: { email: string; verdict: AllowlistVerdict }): string {
@@ -62,7 +62,7 @@ function SecretRow({ hasSecret }: { hasSecret: boolean }) {
     try {
       setRevealed(await regenerate({}));
     } catch (cause) {
-      toastError(cause, "Could not generate the secret");
+      toastError(cause, "Could not generate the secret. Try again.");
     } finally {
       setGenerating(false);
     }
@@ -86,7 +86,7 @@ function SecretRow({ hasSecret }: { hasSecret: boolean }) {
             confirmLabel="Regenerate"
             pendingLabel="Regenerating…"
             confirmVariant="destructive"
-            errorLabel="Could not regenerate the secret"
+            errorLabel="Could not regenerate the secret. Try again."
             onConfirm={() => regenerate({})}
             onConfirmed={setRevealed}
           >
@@ -146,7 +146,7 @@ function TestRow() {
     try {
       setResult({ email: parsed.data, verdict: await test({ email: parsed.data }) });
     } catch (cause) {
-      toastError(cause, "Could not test the allowlist");
+      toastError(cause, "Could not test the allowlist. Try again.");
     } finally {
       setTesting(false);
     }
@@ -213,7 +213,7 @@ export function AllowlistSettings({
               placeholder="https://example.com/api/allowlist"
               value={settings.url ?? ""}
               validate={validateUrl}
-              errorLabel="Could not save the allowlist URL"
+              errorLabel="Could not save the allowlist URL. Try again."
               onSave={(url) => update({ url })}
             />
           </SettingsRow>
@@ -229,7 +229,7 @@ export function AllowlistSettings({
               placeholder={DEFAULT_ALLOWLIST_REFUSAL_MESSAGE}
               value={settings.refusalMessage ?? ""}
               validate={validateMessage}
-              errorLabel="Could not save the message"
+              errorLabel="Could not save the message. Try again."
               onSave={(refusalMessage) => update({ refusalMessage })}
             />
           </SettingsRow>
@@ -240,7 +240,7 @@ export function AllowlistSettings({
               placeholder="https://example.com/join"
               value={settings.refusalLinkUrl ?? ""}
               validate={validateLinkUrl}
-              errorLabel="Could not save the link"
+              errorLabel="Could not save the link. Try again."
               onSave={(refusalLinkUrl) => update({ refusalLinkUrl })}
             />
           </SettingsRow>

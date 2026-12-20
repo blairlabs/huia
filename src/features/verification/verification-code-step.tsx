@@ -48,7 +48,7 @@ export function VerificationCodeStep({
       }
     } catch (cause) {
       reportUnexpectedError(cause);
-      setError(getUserErrorMessage(cause, "Could not check the code"));
+      setError(getUserErrorMessage(cause, "Could not check the code. Try again."));
     } finally {
       setVerifying(false);
     }
@@ -63,7 +63,7 @@ export function VerificationCodeStep({
       const sent = await onResend();
 
       if (Result.isFailure(sent)) {
-        showVerificationCodeRequestFailure(sent.failure, "Could not send a new code");
+        showVerificationCodeRequestFailure(sent.failure, "Could not send a new code. Try again.");
 
         return;
       }
@@ -72,7 +72,7 @@ export function VerificationCodeStep({
       setError(null);
       toast.success(`We've sent a new code to ${email}`);
     } catch (cause) {
-      toastError(cause, "Could not send a new code");
+      toastError(cause, "Could not send a new code. Try again.");
     } finally {
       setResending(false);
     }

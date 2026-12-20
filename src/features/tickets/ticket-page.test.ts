@@ -11,7 +11,7 @@ test("a sent ticket resend confirms the address the ticket went to", () => {
 test("a missing ticket resend explains the ticket details could not be found", () => {
   expect(confirmationResendNotice({ status: "missing" }, "ada@example.com")).toEqual({
     kind: "error",
-    message: "We could not find the details for this ticket.",
+    message: "We could not find the details for this ticket. Contact the organisation.",
   });
 });
 

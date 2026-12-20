@@ -52,7 +52,7 @@ export function EditWaitlistEntryDialog({
       title="Edit waitlist entry"
       submitLabel="Save changes"
       pendingLabel="Saving…"
-      errorLabel="Could not update waitlist entry"
+      errorLabel="Could not update waitlist entry. Try again."
       defaultValues={defaultValues(entry)}
       getDefaultValues={() => defaultValues(entry)}
       validators={{ onSubmit: personSchema }}

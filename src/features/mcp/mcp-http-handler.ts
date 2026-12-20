@@ -220,7 +220,10 @@ export function createBetterAuthMcpVerifier(options: {
         const parsed = tokenSubjectSchema.safeParse(claims);
 
         if (!parsed.success) {
-          return invalidTokenResponse(options.appUrl, "Access token is missing subject.");
+          return invalidTokenResponse(
+            options.appUrl,
+            "Access token is missing subject. Sign in again to get a new access token.",
+          );
         }
 
         return await onVerified(verifiedRequest, {
@@ -306,7 +309,7 @@ export function createMcpRouteHandler(
       return jsonRpcError(
         415,
         -32000,
-        "Unsupported Media Type: Content-Type must be application/json",
+        "Unsupported Media Type: Content-Type must be application/json. Set it and send the request again.",
       );
     }
 
@@ -315,17 +318,29 @@ export function createMcpRouteHandler(
     try {
       rawBody = await readRequestBody(request, MAX_MCP_REQUEST_BODY_BYTES);
     } catch {
-      return jsonRpcError(400, -32700, "Parse error: the request body could not be read");
+      return jsonRpcError(
+        400,
+        -32700,
+        "Parse error: the request body could not be read. Send the request again.",
+      );
     }
 
     if (rawBody.tooLarge) {
-      return jsonRpcError(413, -32000, "Request body too large");
+      return jsonRpcError(
+        413,
+        -32000,
+        `Request body too large. Send at most ${MAX_MCP_REQUEST_BODY_BYTES / 1024 / 1024} MB.`,
+      );
     }
 
     const parsed = parseJson(rawBody.text);
 
     if (Result.isFailure(parsed)) {
-      return jsonRpcError(400, -32700, "Parse error: the request body is not valid JSON");
+      return jsonRpcError(
+        400,
+        -32700,
+        "Parse error: the request body is not valid JSON. Fix the body and send it again.",
+      );
     }
 
     const requestedTools = extractRequestedToolNames(parsed.success);
@@ -365,13 +380,19 @@ export function createMcpRouteHandler(
 
   return async (request: Request): Promise<Response> => {
     if (!isOriginAllowed(request, appOrigin)) {
-      return jsonRpcError(403, -32000, "Origin not allowed");
+      return jsonRpcError(
+        403,
+        -32000,
+        "Origin not allowed. Send the request from the Huia app origin or without an Origin header.",
+      );
     }
 
     if (request.method !== "POST") {
       if (!(await deps.isAvailable())) return new Response(null, { status: 404 });
 
-      return jsonRpcError(405, -32000, "Method not allowed.", { allow: "POST" });
+      return jsonRpcError(405, -32000, "Method not allowed. Send a POST request.", {
+        allow: "POST",
+      });
     }
 
     const response = await verifiedHandler(request);

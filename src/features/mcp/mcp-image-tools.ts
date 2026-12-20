@@ -92,7 +92,8 @@ const setEventImageTool = defineMcpTool({
     ...imageSourceInputFields,
   }),
   outputSchema: eventDetailOutputSchema,
-  fallbackError: "Could not set the event image.",
+  fallbackError:
+    "Could not set the event image. It may have changed; fetch the event before trying again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, base64, url }, { convex }) => {
     const parsed = parseImageToolSource({
@@ -111,7 +112,9 @@ const setEventImageTool = defineMcpTool({
 
     const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    return event ? mcpToolSuccess(event) : mcpToolError("Event not found");
+    return event
+      ? mcpToolSuccess(event)
+      : mcpToolError("Event not found. Check the id with list_events.");
   },
 });
 
@@ -126,7 +129,7 @@ const removeEventImageTool = defineMcpTool({
     eventId: mcpId(),
   }),
   outputSchema: eventDetailOutputSchema,
-  fallbackError: "Could not remove the event image.",
+  fallbackError: "Could not remove the event image. Try again.",
   ids: { eventId: "events" },
   handler: async ({ eventId }, { convex }) => {
     await convex.mutation(api.events.images.removeImage, {
@@ -135,7 +138,9 @@ const removeEventImageTool = defineMcpTool({
 
     const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    return event ? mcpToolSuccess(event) : mcpToolError("Event not found");
+    return event
+      ? mcpToolSuccess(event)
+      : mcpToolError("Event not found. Check the id with list_events.");
   },
 });
 
@@ -149,7 +154,8 @@ const setOrganizationIconTool = defineMcpTool({
   annotations: IMAGE_SET_ANNOTATIONS,
   inputSchema: z.object(imageSourceInputFields),
   outputSchema: organizationOutputSchema,
-  fallbackError: "Could not set the organisation icon.",
+  fallbackError:
+    "Could not set the organisation icon. It may have changed; fetch the organisation before trying again.",
   handler: async ({ base64, url }, { convex }) => {
     const parsed = parseImageToolSource({
       base64,
@@ -177,7 +183,7 @@ const removeOrganizationIconTool = defineMcpTool({
   annotations: IMAGE_REMOVE_ANNOTATIONS,
   inputSchema: z.object({}),
   outputSchema: organizationOutputSchema,
-  fallbackError: "Could not remove the organisation icon.",
+  fallbackError: "Could not remove the organisation icon. Try again.",
   handler: async (_args, { convex }) => {
     await convex.mutation(api.organizations.removeIcon, {});
 
@@ -197,7 +203,8 @@ const setOrganizationLogoTool = defineMcpTool({
   annotations: IMAGE_SET_ANNOTATIONS,
   inputSchema: z.object(imageSourceInputFields),
   outputSchema: organizationOutputSchema,
-  fallbackError: "Could not set the organisation logo.",
+  fallbackError:
+    "Could not set the organisation logo. It may have changed; fetch the organisation before trying again.",
   handler: async ({ base64, url }, { convex }) => {
     const parsed = parseImageToolSource({
       base64,
@@ -225,7 +232,7 @@ const removeOrganizationLogoTool = defineMcpTool({
   annotations: IMAGE_REMOVE_ANNOTATIONS,
   inputSchema: z.object({}),
   outputSchema: organizationOutputSchema,
-  fallbackError: "Could not remove the organisation logo.",
+  fallbackError: "Could not remove the organisation logo. Try again.",
   handler: async (_args, { convex }) => {
     await convex.mutation(api.organizations.removeLogo, {});
 

@@ -36,7 +36,8 @@ import { schemaValidator } from "@/lib/schema-validator";
 
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
-const PUBLIC_DESCRIPTION_SAVE_FAILED = "Could not save the public description";
+const PUBLIC_DESCRIPTION_SAVE_FAILED =
+  "Could not save the public description. Edit it and try again.";
 
 const validateOrganizationName = schemaValidator(organizationNameSchema);
 
@@ -99,7 +100,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
               value={org.name}
               disabled={!isAdmin}
               validate={validateOrganizationName}
-              errorLabel="Could not save the organisation name"
+              errorLabel="Could not save the organisation name. Try again."
               onSave={(name) => update({ name })}
             />
           </SettingsRow>
@@ -142,7 +143,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
               value={org.timeZone}
               options={timeZoneOptions}
               disabled={!isAdmin}
-              errorLabel="Could not save the time zone"
+              errorLabel="Could not save the time zone. Try again."
               onSave={(timeZone) => updateTimeZone({ timeZone })}
             />
           </SettingsRow>
@@ -157,7 +158,7 @@ export function OrgGeneralSettings({ org, isAdmin }: { org: Org; isAdmin: boolea
               value={orgCountry(org)}
               options={countryOptions}
               disabled={!isAdmin}
-              errorLabel="Could not save the country"
+              errorLabel="Could not save the country. Try again."
               onSave={(country) => updateCountry({ country })}
             />
           </SettingsRow>
@@ -194,7 +195,7 @@ export function OrgBrandingSettings({ org, isAdmin }: { org: Org; isAdmin: boole
               fallbackColor={DEFAULT_ACCENT_COLOR}
               swatchAriaLabel="Accent colour"
               hexAriaLabel="Accent colour hex code"
-              errorLabel="Could not save the accent colour"
+              errorLabel="Could not save the accent colour. Try again."
               onSave={(accentColor) => update({ accentColor })}
               renderPreview={(accent) => <AccentPreview accent={accent} />}
             />
@@ -249,7 +250,7 @@ function OrgLinkRows({
             value={org[link.key] ?? ""}
             disabled={!isAdmin}
             validate={link.validate}
-            errorLabel={`Could not save the ${link.errorName} link`}
+            errorLabel={`Could not save the ${link.errorName} link. Try again.`}
             onSave={(url) => update({ [link.key]: url || null })}
           />
         </SettingsRow>

@@ -42,7 +42,8 @@ const importWaitlistTool = defineMcpTool({
       .max(WAITLIST_IMPORT_LIMIT),
   }),
   outputSchema: importWaitlistResultOutputSchema,
-  fallbackError: "Could not import waitlist entries.",
+  fallbackError:
+    "Could not import waitlist entries. Some may have been imported; check list_waitlist before trying again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, rows }, { convex }) => {
     const result = await convex.mutation(api.waitlist.importBatch, {
@@ -72,7 +73,7 @@ const updateWaitlistEntryTool = defineMcpTool({
     email: updateWaitlistEntryArgs.shape.email,
   }),
   outputSchema: waitlistEntryOutputSchema.extend(emailsQueuedOutputSchema.shape),
-  fallbackError: "Could not update the waitlist entry.",
+  fallbackError: "Could not update the waitlist entry. Try again.",
   ids: { entryId: "waitlistEntries" },
   handler: async ({ entryId, name, email }, { convex }) => {
     if (name === undefined && email === undefined) {
@@ -87,7 +88,7 @@ const updateWaitlistEntryTool = defineMcpTool({
 
     return entry
       ? mcpToolSuccess({ ...entry, emailsQueued })
-      : mcpToolError("Waitlist entry not found");
+      : mcpToolError("Waitlist entry not found. Check the id with list_waitlist.");
   },
 });
 
@@ -105,7 +106,8 @@ const deleteWaitlistEntryTool = defineMcpTool({
     entryId: z.string(),
     deleted: z.literal(true),
   }),
-  fallbackError: "Could not delete the waitlist entry.",
+  fallbackError:
+    "Could not delete the waitlist entry. It may have been deleted; check list_waitlist before trying again.",
   ids: { entryId: "waitlistEntries" },
   handler: async ({ entryId }, { convex }) => {
     await convex.mutation(api.waitlist.remove, {

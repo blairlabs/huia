@@ -103,7 +103,7 @@ export async function parseWaitlistCsv(
         reason: "MissingColumns",
         filename: parsed.success.filename,
         missingColumns,
-        message: "CSV must include Name and Email columns",
+        message: "CSV must include Name and Email columns. Add them and choose the file again.",
       }),
     );
   }

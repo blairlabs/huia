@@ -55,7 +55,7 @@ function unknownFieldKeysMessage(
   const keys = fields.flatMap((field) => (field.archived ? [] : [field.key]));
 
   if (keys.length === 0) {
-    return `Unknown participant field ${unknown}: this event has no active participant fields`;
+    return `Unknown participant field ${unknown}: this event has no active participant fields, so leave answers out`;
   }
 
   const shown = keys.slice(0, MAX_FIELD_KEYS_IN_ERROR).join(", ");
@@ -96,7 +96,7 @@ export function answersByParticipantFieldId(
     if (earlierName !== undefined) {
       duplicateKeys.push(keyOrId);
       errors.push(
-        `Participant field "${field.key}" is answered twice, as "${earlierName}" and "${keyOrId}"`,
+        `Participant field "${field.key}" is answered twice, as "${earlierName}" and "${keyOrId}"; answer it once`,
       );
       continue;
     }
@@ -159,7 +159,8 @@ const createParticipantFieldTool = defineMcpTool({
     options: z.array(participantFieldOptionToolInput).optional().describe("Required for select."),
   }),
   outputSchema: participantFieldOutputSchema,
-  fallbackError: "Could not create the participant field.",
+  fallbackError:
+    "Could not create the participant field. It may have been created; check list_participant_fields before trying again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, label, type, required, filledBy, options }, { convex }) => {
     const fieldId = await convex.mutation(api.participantFields.create, {
@@ -173,7 +174,9 @@ const createParticipantFieldTool = defineMcpTool({
 
     const field = await convex.query(api.mcp.getParticipantField, { id: fieldId });
 
-    return field ? mcpToolSuccess(field) : mcpToolError("Field not found");
+    return field
+      ? mcpToolSuccess(field)
+      : mcpToolError("Participant field not found. Check the id with list_participant_fields.");
   },
 });
 
@@ -200,7 +203,7 @@ const updateParticipantFieldTool = defineMcpTool({
     ),
   }),
   outputSchema: participantFieldOutputSchema,
-  fallbackError: "Could not update the participant field.",
+  fallbackError: "Could not update the participant field. Try again.",
   ids: { fieldId: "participantFields" },
   handler: async (
     { fieldId, label, type, required, filledBy, options, optionsRevision },
@@ -229,7 +232,9 @@ const updateParticipantFieldTool = defineMcpTool({
 
     const field = await convex.query(api.mcp.getParticipantField, { id: fieldId });
 
-    return field ? mcpToolSuccess(field) : mcpToolError("Field not found");
+    return field
+      ? mcpToolSuccess(field)
+      : mcpToolError("Participant field not found. Check the id with list_participant_fields.");
   },
 });
 
@@ -245,7 +250,7 @@ const archiveParticipantFieldTool = defineMcpTool({
     fieldId: mcpId(),
   }),
   outputSchema: participantFieldOutputSchema,
-  fallbackError: "Could not archive the participant field.",
+  fallbackError: "Could not archive the participant field. Try again.",
   ids: { fieldId: "participantFields" },
   handler: async ({ fieldId }, { convex }) => {
     await convex.mutation(api.participantFields.archive, {
@@ -254,7 +259,9 @@ const archiveParticipantFieldTool = defineMcpTool({
 
     const field = await convex.query(api.mcp.getParticipantField, { id: fieldId });
 
-    return field ? mcpToolSuccess(field) : mcpToolError("Field not found");
+    return field
+      ? mcpToolSuccess(field)
+      : mcpToolError("Participant field not found. Check the id with list_participant_fields.");
   },
 });
 
@@ -269,7 +276,7 @@ const restoreParticipantFieldTool = defineMcpTool({
     fieldId: mcpId(),
   }),
   outputSchema: participantFieldOutputSchema,
-  fallbackError: "Could not restore the participant field.",
+  fallbackError: "Could not restore the participant field. Try again.",
   ids: { fieldId: "participantFields" },
   handler: async ({ fieldId }, { convex }) => {
     await convex.mutation(api.participantFields.restore, {
@@ -278,7 +285,9 @@ const restoreParticipantFieldTool = defineMcpTool({
 
     const field = await convex.query(api.mcp.getParticipantField, { id: fieldId });
 
-    return field ? mcpToolSuccess(field) : mcpToolError("Field not found");
+    return field
+      ? mcpToolSuccess(field)
+      : mcpToolError("Participant field not found. Check the id with list_participant_fields.");
   },
 });
 
@@ -301,7 +310,7 @@ const reorderParticipantFieldsTool = defineMcpTool({
     eventId: z.string(),
     fieldIds: z.array(z.string()),
   }),
-  fallbackError: "Could not reorder participant fields.",
+  fallbackError: "Could not reorder participant fields. Try again.",
   ids: { eventId: "events", fieldIds: "participantFields" },
   handler: async ({ eventId, fieldIds }, { convex }) => {
     await convex.mutation(api.participantFields.reorder, {
@@ -348,7 +357,8 @@ const importRegistrationsTool = defineMcpTool({
       .describe("Email Tickets to new Registrations."),
   }),
   outputSchema: importRegistrationsResultOutputSchema,
-  fallbackError: "Could not import registrations.",
+  fallbackError:
+    "Could not import registrations. Some may have been imported; check list_registrations before trying again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, rows, sendConfirmationEmails }, { convex }) => {
     const fields = rows.some((row) => row.answers !== undefined)
@@ -406,7 +416,8 @@ const updateRegistrationTool = defineMcpTool({
     ),
   }),
   outputSchema: registrationOutputSchema,
-  fallbackError: "Could not update the registration.",
+  fallbackError:
+    "Could not update the registration. It may have changed; fetch the registration before trying again.",
   ids: { registrationId: "registrations" },
   handler: async (
     { registrationId, attendeeName, attendeeEmail, answers, checkedIn, sessionCheckIns },
@@ -451,7 +462,9 @@ const updateRegistrationTool = defineMcpTool({
 
     const updated = await convex.query(api.mcp.getRegistration, { id: registrationId });
 
-    return updated ? mcpToolSuccess(updated) : mcpToolError("Registration not found");
+    return updated
+      ? mcpToolSuccess(updated)
+      : mcpToolError("Registration not found. Check the id with list_registrations.");
   },
 });
 
@@ -470,7 +483,8 @@ const deleteRegistrationTool = defineMcpTool({
     registrationId: z.string(),
     deleted: z.literal(true),
   }),
-  fallbackError: "Could not delete the registration.",
+  fallbackError:
+    "Could not delete the registration. It may have been deleted; check list_registrations before trying again.",
   ids: { registrationId: "registrations" },
   handler: async ({ registrationId }, { convex }) => {
     await convex.mutation(api.registrations.remove, {
@@ -495,7 +509,8 @@ const resendConfirmationTool = defineMcpTool({
     registrationId: z.string(),
     status: z.enum(["queued", "sent"]),
   }),
-  fallbackError: "Could not resend confirmation email.",
+  fallbackError:
+    "Could not resend confirmation email. It may have been sent; ask whether the participant received it before trying again.",
   ids: { registrationId: "registrations" },
   handler: async ({ registrationId }, { convex }) => {
     const result = await convex.action(api.registrations.resendConfirmation, {
@@ -508,7 +523,7 @@ const resendConfirmationTool = defineMcpTool({
       case "suppressed":
         return mcpToolError(emailSuppressionMessage(result.reason));
       case "missing":
-        return mcpToolError("Registration not found");
+        return mcpToolError("Registration not found. Check the id with list_registrations.");
       default:
         return casesHandled(result);
     }
@@ -532,7 +547,8 @@ const decideDisputedTicketTool = defineMcpTool({
     decision: z.enum(["restore", "void"]),
     ticketStatus: z.enum(["active", "void"]),
   }),
-  fallbackError: "Could not resolve the disputed ticket.",
+  fallbackError:
+    "Could not resolve the disputed ticket. It may have been resolved; check list_disputed_tickets before trying again.",
   ids: { ticketId: "tickets" },
   handler: async ({ ticketId, decision }, { convex }) => {
     await convex.mutation(api.checkouts.disputes.decideDisputedTicket, {

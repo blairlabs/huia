@@ -61,7 +61,7 @@ export function NotificationVerificationDialog({
       await resend({ notificationId: notification._id });
       toast.success("Verification email sent");
     } catch (cause) {
-      toastError(cause, "Could not send the verification email");
+      toastError(cause, "Could not send the verification email. Try again.");
     } finally {
       setResending(false);
     }
@@ -74,7 +74,7 @@ export function NotificationVerificationDialog({
       title="Verify email"
       submitLabel="Verify email"
       pendingLabel="Verifying…"
-      errorLabel="Could not verify the email address"
+      errorLabel="Could not verify the email address. Try again."
       defaultValues={{ code: "" }}
       getDefaultValues={() => ({ code: "" })}
       validators={{ onSubmit: verificationSchema }}

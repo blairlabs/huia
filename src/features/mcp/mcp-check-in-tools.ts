@@ -52,7 +52,8 @@ const createCheckInSessionTool = defineMcpTool({
     name: createCheckInSessionArgs.shape.name.describe("Defaults to the next numbered name."),
   }),
   outputSchema: checkInSessionsStateOutputSchema.extend({ sessionId: z.string() }),
-  fallbackError: "Could not create the check-in session.",
+  fallbackError:
+    "Could not create the check-in session. It may have been created; fetch the event before trying again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, name }, { convex }) => {
     const sessionId = await convex.mutation(api.events.checkInSessions.create, {
@@ -62,7 +63,7 @@ const createCheckInSessionTool = defineMcpTool({
 
     const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    if (!event) return mcpToolError("Event not found");
+    if (!event) return mcpToolError("Event not found. Check the id with list_events.");
 
     return mcpToolSuccess({
       eventId,
@@ -86,7 +87,7 @@ const renameCheckInSessionTool = defineMcpTool({
     name: renameCheckInSessionArgs.shape.name,
   }),
   outputSchema: checkInSessionsStateOutputSchema.extend({ sessionId: z.string() }),
-  fallbackError: "Could not rename the check-in session.",
+  fallbackError: "Could not rename the check-in session. Try again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, sessionId, name }, { convex }) => {
     await convex.mutation(api.events.checkInSessions.rename, {
@@ -97,7 +98,7 @@ const renameCheckInSessionTool = defineMcpTool({
 
     const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    if (!event) return mcpToolError("Event not found");
+    if (!event) return mcpToolError("Event not found. Check the id with list_events.");
 
     return mcpToolSuccess({
       eventId,
@@ -120,7 +121,7 @@ const reorderCheckInSessionsTool = defineMcpTool({
     sessionIds: z.array(mcpId()).min(1).describe("Every Check-in session id, in order."),
   }),
   outputSchema: checkInSessionsStateOutputSchema,
-  fallbackError: "Could not reorder check-in sessions.",
+  fallbackError: "Could not reorder check-in sessions. Try again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, sessionIds }, { convex }) => {
     await convex.mutation(api.events.checkInSessions.reorder, {
@@ -130,7 +131,7 @@ const reorderCheckInSessionsTool = defineMcpTool({
 
     const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    if (!event) return mcpToolError("Event not found");
+    if (!event) return mcpToolError("Event not found. Check the id with list_events.");
 
     return mcpToolSuccess({
       eventId,
@@ -152,7 +153,7 @@ const activateCheckInSessionTool = defineMcpTool({
     sessionId: mcpId(),
   }),
   outputSchema: checkInSessionsStateOutputSchema,
-  fallbackError: "Could not activate the check-in session.",
+  fallbackError: "Could not activate the check-in session. Try again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, sessionId }, { convex }) => {
     await convex.mutation(api.events.checkInSessions.setActive, {
@@ -162,7 +163,7 @@ const activateCheckInSessionTool = defineMcpTool({
 
     const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    if (!event) return mcpToolError("Event not found");
+    if (!event) return mcpToolError("Event not found. Check the id with list_events.");
 
     return mcpToolSuccess({
       eventId,
@@ -191,7 +192,8 @@ const deleteCheckInSessionTool = defineMcpTool({
       ),
   }),
   outputSchema: checkInSessionsStateOutputSchema.extend({ sessionId: z.string() }),
-  fallbackError: "Could not delete the check-in session.",
+  fallbackError:
+    "Could not delete the check-in session. It may have been deleted; fetch the event before trying again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, sessionId, expectedCheckedInCount }, { convex }) => {
     await convex.mutation(api.events.checkInSessions.remove, {
@@ -202,7 +204,7 @@ const deleteCheckInSessionTool = defineMcpTool({
 
     const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    if (!event) return mcpToolError("Event not found");
+    if (!event) return mcpToolError("Event not found. Check the id with list_events.");
 
     return mcpToolSuccess({
       eventId,
@@ -228,7 +230,7 @@ const searchDoorListTool = defineMcpTool({
   outputSchema: z.object({
     items: z.array(doorListMatchOutputSchema),
   }),
-  fallbackError: "Could not search the door list.",
+  fallbackError: "Could not search the door list. Try again.",
   ids: { eventId: "events" },
   handler: async ({ eventId, query }, { convex }) => {
     const matches = await convex.query(api.registrations.searchForCheckIn, {
@@ -273,7 +275,7 @@ const checkInTool = defineMcpTool({
     sessionName: z.string(),
     isMultiSession: z.boolean(),
   }),
-  fallbackError: "Could not check in the ticket.",
+  fallbackError: "Could not check in the ticket. Try again.",
   ids: { eventId: "events", ticketId: "tickets" },
   handler: async ({ eventId, ticketId, expectedSessionId }, { convex }) => {
     const result = await convex.mutation(api.tickets.checkInByTicketId, {
@@ -304,7 +306,7 @@ const undoCheckInTool = defineMcpTool({
     ticketId: z.string(),
     undone: z.boolean(),
   }),
-  fallbackError: "Could not undo check-in.",
+  fallbackError: "Could not undo check-in. Try again.",
   ids: { ticketId: "tickets" },
   handler: async ({ ticketId, expectedSessionId }, { convex }) => {
     const { undone } = await convex.mutation(api.tickets.undoCheckIn, {

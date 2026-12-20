@@ -317,7 +317,9 @@ async function missingMcpIdMessage(
   try {
     const missing = await convex.query(api.mcp.findMissingId, { ids: lookups });
 
-    return missing ? `${MCP_ID_ENTITIES[missing.table]} not found (${missing.arg})` : null;
+    return missing
+      ? `${MCP_ID_ENTITIES[missing.table]} not found (${missing.arg}). Check the id and try again.`
+      : null;
   } catch (cause) {
     if (!isMcpConvexFailure(cause)) throw cause;
 

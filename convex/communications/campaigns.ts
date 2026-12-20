@@ -332,7 +332,7 @@ const prepareTestSendResultValidator = v.union(
   }),
 );
 
-/** Check the Event's public status and Organisation, address suppression, and per-user rate limits, then record the test send and return branding and Participant Field metadata. A retry with an already recorded `testId` spends no further rate-limit slot. */
+/** Check the Event's public status and Organisation, address suppression, and per-user rate limits, then record the test send and return branding and Participant Field metadata. A retry with a `testId` already recorded for this Event spends no further rate-limit slot. */
 export const prepareTestSend = internalMutation({
   args: {
     eventId: v.id("events"),
@@ -364,7 +364,9 @@ export const prepareTestSend = internalMutation({
 
     const retried = await ctx.db
       .query("campaignTestSends")
-      .withIndex("by_user_and_test_id", (q) => q.eq("userId", userId).eq("testId", testId))
+      .withIndex("by_user_event_and_test_id", (q) =>
+        q.eq("userId", userId).eq("eventId", eventId).eq("testId", testId),
+      )
       .first();
 
     if (!retried) {
@@ -389,7 +391,7 @@ export const prepareTestSend = internalMutation({
         .take(TEST_SEND_PRUNE_BATCH);
 
       await Promise.all(expiredSends.map((entry) => ctx.db.delete("campaignTestSends", entry._id)));
-      await ctx.db.insert("campaignTestSends", { userId, testId, sentAt: now });
+      await ctx.db.insert("campaignTestSends", { userId, eventId, testId, sentAt: now });
     }
 
     const fields = await listActiveParticipantFields(ctx, eventId);

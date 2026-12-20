@@ -71,10 +71,12 @@ export const communicationTables = {
     userId: v.id("users"),
     /** Client-minted id of the click that spent this slot; optional because rows written before it had none, and they expire within the rate-limit window. */
     testId: v.optional(v.string()),
+    /** Event the test was sent for; optional for the same reason as `testId`. */
+    eventId: v.optional(v.id("events")),
     sentAt: v.number(),
   })
     .index("by_user_and_sent_at", ["userId", "sentAt"])
-    .index("by_user_and_test_id", ["userId", "testId"]),
+    .index("by_user_event_and_test_id", ["userId", "eventId", "testId"]),
 
   emailDeliveries: defineTable({
     campaignId: v.id("emailCampaigns"),

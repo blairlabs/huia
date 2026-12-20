@@ -2747,6 +2747,55 @@ test("sendTest retried after a failed test replays the failure without posting a
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+test("sendTest retried with the same testId after the connection changed posts to the new destination", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+  const requests = captureRequests();
+  const notificationId = await createDiscordNotification(t, identity);
+  const send = { notificationId, testId: crypto.randomUUID() };
+
+  await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
+  await t.withIdentity(identity).mutation(api.notifications.manage.update, {
+    notificationId,
+    channel: "discord",
+    webhookUrl: REPLACEMENT_DISCORD_URL,
+    enabledEvents: ["registration.created"],
+  });
+  await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
+
+  expect(requests.map((request) => request.url)).toEqual([DISCORD_URL, REPLACEMENT_DISCORD_URL]);
+});
+
+test("a failed test send is recorded for replay without the provider's text", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ status: 0, errors: [`${PUSHOVER_USER_KEY} is invalid`] }), {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      }),
+    ),
+  );
+
+  const notificationId = await createPushoverNotification(t, identity);
+
+  await expect(
+    t
+      .withIdentity(identity)
+      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() }),
+  ).rejects.toThrow("Pushover refused the message (HTTP 400).");
+
+  const rows = await t.run(async (ctx) => await ctx.db.query("notificationTestSends").collect());
+
+  expect(rows.map((row) => row.outcome)).toEqual([
+    { kind: "failed", failure: { reason: "rejected", status: 400 } },
+  ]);
+});
+
 test("sendTest retried while the same test is still sending does not post again", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
@@ -2755,7 +2804,11 @@ test("sendTest retried while the same test is still sending does not post again"
   const notificationId = await createDiscordNotification(t, identity);
   const testId = crypto.randomUUID();
 
-  await t.mutation(internal.notifications.manage.claimTestSend, { notificationId, testId });
+  await t.mutation(internal.notifications.manage.claimTestSend, {
+    notificationId,
+    testId,
+    fingerprint: notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
+  });
 
   await expect(
     t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId, testId }),
@@ -2781,6 +2834,7 @@ test("sendTest refuses a malformed testId and prunes test sends older than an ho
     await ctx.db.insert("notificationTestSends", {
       notificationId,
       testId: crypto.randomUUID(),
+      fingerprint: notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
       outcome: { kind: "delivered" },
       createdAt: Date.now() - 61 * 60 * 1000,
     });

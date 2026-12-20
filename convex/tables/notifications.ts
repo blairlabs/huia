@@ -109,13 +109,15 @@ export const notificationTables = {
     .index("by_resend_email_id", ["resendEmailId"])
     .index("by_dev_outbox_id", ["devOutboxId"]),
 
-  /** One row per clicked test send, so a retry with the same `testId` replays its outcome instead of messaging the destination again. */
+  /** One row per clicked test send to one connection, so a retry with the same `testId` replays its outcome instead of messaging the destination again; a failure is stored without provider `detail`. */
   notificationTestSends: defineTable({
     notificationId: v.id("notifications"),
     testId: v.string(),
+    /** Connection the test was sent to; a retry after the connection changed is a new test. */
+    fingerprint: v.string(),
     outcome: notificationTestSendOutcomeValidator,
     createdAt: v.number(),
   })
-    .index("by_notification_and_test_id", ["notificationId", "testId"])
+    .index("by_notification_test_id_and_fingerprint", ["notificationId", "testId", "fingerprint"])
     .index("by_created_at", ["createdAt"]),
 };

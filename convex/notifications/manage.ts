@@ -331,12 +331,12 @@ const TEST_SEND_TTL_MS = 60 * 60 * 1000;
 const TEST_SEND_PRUNE_BATCH = 10;
 
 /**
- * Claim a clicked test send by `testId`, pruning test sends older than an hour.
+ * Claim a clicked test send by `testId` and connection fingerprint, pruning test sends older than an hour.
  *
- * @returns `claimed` with the new row when this `testId` is new for the Notification, otherwise its recorded outcome: `sending`, `delivered` or `failed`.
+ * @returns `claimed` with the new row when this `testId` is new for the Notification's connection, otherwise its recorded outcome: `sending`, `delivered` or `failed`.
  */
 export const claimTestSend = internalMutation({
-  args: { notificationId: v.id("notifications"), testId: v.string() },
+  args: { notificationId: v.id("notifications"), testId: v.string(), fingerprint: v.string() },
   returns: v.union(
     v.object({ kind: v.literal("claimed"), testSendId: v.id("notificationTestSends") }),
     ...notificationTestSendOutcomeValidator.members,
@@ -353,8 +353,11 @@ export const claimTestSend = internalMutation({
 
     const existing = await ctx.db
       .query("notificationTestSends")
-      .withIndex("by_notification_and_test_id", (q) =>
-        q.eq("notificationId", args.notificationId).eq("testId", args.testId),
+      .withIndex("by_notification_test_id_and_fingerprint", (q) =>
+        q
+          .eq("notificationId", args.notificationId)
+          .eq("testId", args.testId)
+          .eq("fingerprint", args.fingerprint),
       )
       .first();
 
@@ -363,6 +366,7 @@ export const claimTestSend = internalMutation({
     const testSendId = await ctx.db.insert("notificationTestSends", {
       notificationId: args.notificationId,
       testId: args.testId,
+      fingerprint: args.fingerprint,
       outcome: { kind: "sending" },
       createdAt: now,
     });
@@ -405,6 +409,7 @@ export const sendTest = memberAction({
     const claim = await ctx.runMutation(internal.notifications.manage.claimTestSend, {
       notificationId: target.notificationId,
       testId,
+      fingerprint: target.fingerprint,
     });
 
     switch (claim.kind) {

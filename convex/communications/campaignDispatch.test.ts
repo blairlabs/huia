@@ -1158,6 +1158,43 @@ test("sendTest retried with the same testId sends one email and spends one rate-
   ).rejects.toThrow("You've sent too many test emails. Try again in a few minutes.");
 });
 
+test("sendTest with a testId already used for another event sends and spends a slot", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
+  vi.stubEnv("RESEND_API_KEY", "");
+
+  const t = convexTest(schema, modules);
+
+  const fixture = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, org._id);
+    const first = await insertEvent(ctx, { orgId: org._id, status: "open" });
+    const second = await insertEvent(ctx, { orgId: org._id, status: "open" });
+
+    return { user, first, second };
+  });
+
+  const asAdmin = t.withIdentity({ subject: fixture.user.subject });
+  const testId = crypto.randomUUID();
+  const send = { subject: "Retry check", body: richTextDoc("Hello"), testId };
+
+  await asAdmin.action(api.communications.campaignSend.sendTest, {
+    ...send,
+    eventId: fixture.first._id,
+  });
+  await asAdmin.action(api.communications.campaignSend.sendTest, {
+    ...send,
+    eventId: fixture.second._id,
+  });
+
+  const { outbox, slots } = await t.run(async (ctx) => ({
+    outbox: await ctx.db.query("devOutbox").collect(),
+    slots: await ctx.db.query("campaignTestSends").collect(),
+  }));
+
+  expect(outbox).toHaveLength(2);
+  expect(slots.map((slot) => slot.eventId)).toEqual([fixture.first._id, fixture.second._id]);
+});
+
 test("sendTest refuses a malformed testId", async () => {
   vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
   vi.stubEnv("RESEND_API_KEY", "");

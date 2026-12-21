@@ -1,10 +1,11 @@
 import { appendAuditEntry, auditActor } from "@/convex/lib/auditLog";
 import { ConvexError, v } from "convex/values";
+import { Data, Effect } from "effect";
 import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation, internalQuery } from "@/convex/_generated/server";
-import type { MutationCtx } from "@/convex/_generated/server";
+import type { ActionCtx, MutationCtx } from "@/convex/_generated/server";
 import { memberAction, memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import {
   connectionFromNotification,
@@ -331,6 +332,11 @@ export const testTarget = internalQuery({
 const TEST_SEND_TTL_MS = 60 * 60 * 1000;
 const TEST_SEND_PRUNE_BATCH = 10;
 
+const testSendClaimValidator = v.union(
+  v.object({ kind: v.literal("claimed"), testSendId: v.id("notificationTestSends") }),
+  ...notificationTestSendOutcomeValidator.members,
+);
+
 /**
  * Claim a clicked test send by `testId` and connection digest, pruning test sends older than an hour.
  *
@@ -342,10 +348,7 @@ export const claimTestSend = internalMutation({
     testId: v.string(),
     connectionDigest: v.string(),
   },
-  returns: v.union(
-    v.object({ kind: v.literal("claimed"), testSendId: v.id("notificationTestSends") }),
-    ...notificationTestSendOutcomeValidator.members,
-  ),
+  returns: testSendClaimValidator,
   handler: async (ctx, args) => {
     const now = Date.now();
 
@@ -380,6 +383,97 @@ export const claimTestSend = internalMutation({
   },
 });
 
+/** Failure returned when a test send is refused before it reaches the channel; `message` is shown to the member. */
+class NotificationTestRefusedError extends Data.TaggedError("NotificationTestRefusedError")<{
+  readonly operation: "startNotificationTest";
+  readonly reason:
+    | "NotFound"
+    | "InvalidConnection"
+    | "AddressUnverified"
+    | "StillSending"
+    | "AlreadyFailed";
+  readonly notificationId: Id<"notifications">;
+  readonly message: string;
+}> {}
+
+/**
+ * Loads a test send's target and claims its `testId`.
+ *
+ * @returns The target and claimed test send, `null` when this test was already delivered, or `NotificationTestRefusedError` when the Notification cannot be tested, or this test is still sending or already failed.
+ * @throws Dies with the rejection when a Convex query or mutation it runs rejects.
+ */
+const startNotificationTest = Effect.fn("startNotificationTest")(function* (
+  ctx: ActionCtx,
+  args: { orgId: Id<"organizations">; notificationId: Id<"notifications">; testId: string },
+) {
+  const refused = (reason: NotificationTestRefusedError["reason"], message: string) =>
+    Effect.fail(
+      new NotificationTestRefusedError({
+        operation: "startNotificationTest",
+        reason,
+        notificationId: args.notificationId,
+        message,
+      }),
+    );
+
+  const target: Infer<typeof testTargetResultValidator> = yield* Effect.promise(() =>
+    ctx.runQuery(internal.notifications.manage.testTarget, {
+      orgId: args.orgId,
+      notificationId: args.notificationId,
+    }),
+  );
+
+  switch (target.kind) {
+    case "not-found":
+      return yield* refused("NotFound", NOTIFICATION_NOT_FOUND_MESSAGE);
+    case "invalid-connection":
+      return yield* refused(
+        "InvalidConnection",
+        "The saved notification connection is invalid. Save it again.",
+      );
+    case "ready":
+      break;
+    default:
+      return casesHandled(target, "Unknown notification test target");
+  }
+
+  if (!target.verified) {
+    return yield* refused(
+      "AddressUnverified",
+      "Verify the email address before sending a test message",
+    );
+  }
+
+  const connectionDigest = yield* Effect.promise(() => sha256Hex(target.fingerprint));
+
+  const claim: Infer<typeof testSendClaimValidator> = yield* Effect.promise(() =>
+    ctx.runMutation(internal.notifications.manage.claimTestSend, {
+      notificationId: target.notificationId,
+      testId: args.testId,
+      connectionDigest,
+    }),
+  );
+
+  switch (claim.kind) {
+    case "claimed":
+      return { target, testSendId: claim.testSendId };
+    case "sending":
+      return yield* refused(
+        "StillSending",
+        "The test message is still sending. Check the destination in a moment.",
+      );
+    case "delivered":
+      return null;
+    case "failed":
+      return yield* refused(
+        "AlreadyFailed",
+        notificationFailureMessage(claim.failure, target.connection.channel, "delivery"),
+      );
+    default:
+      return casesHandled(claim, "Unknown notification test send claim");
+  }
+});
+
 /**
  * Send a test message to a verified Notification, recording delivery health and failing if the send fails. A retry with the same `testId` replays the first outcome instead of messaging the destination again. The email seed uses the claim's id, so a retry to a changed address is a new email rather than a dedupe of the old one.
  *
@@ -391,48 +485,18 @@ export const sendTest = memberAction({
   handler: async (ctx, args): Promise<void> => {
     const testId = parseOrThrow(sendAttemptIdSchema, args.testId);
 
-    const target: Infer<typeof testTargetResultValidator> = await ctx.runQuery(
-      internal.notifications.manage.testTarget,
-      { orgId: ctx.org._id, notificationId: args.notificationId },
+    const started = await runConvexAction(
+      startNotificationTest(ctx, {
+        orgId: ctx.org._id,
+        notificationId: args.notificationId,
+        testId,
+      }),
+      (error) => new ConvexError(error.message),
     );
 
-    switch (target.kind) {
-      case "not-found":
-        throw new ConvexError(NOTIFICATION_NOT_FOUND_MESSAGE);
-      case "invalid-connection":
-        throw new ConvexError("The saved notification connection is invalid. Save it again.");
-      case "ready":
-        break;
-      default:
-        return casesHandled(target, "Unknown notification test target");
-    }
+    if (!started) return;
 
-    if (!target.verified) {
-      throw new ConvexError("Verify the email address before sending a test message");
-    }
-
-    const claim = await ctx.runMutation(internal.notifications.manage.claimTestSend, {
-      notificationId: target.notificationId,
-      testId,
-      connectionDigest: await sha256Hex(target.fingerprint),
-    });
-
-    switch (claim.kind) {
-      case "claimed":
-        break;
-      case "sending":
-        throw new ConvexError(
-          "The test message is still sending. Check the destination in a moment.",
-        );
-      case "delivered":
-        return;
-      case "failed":
-        throw new ConvexError(
-          notificationFailureMessage(claim.failure, target.connection.channel, "delivery"),
-        );
-      default:
-        return casesHandled(claim, "Unknown notification test send claim");
-    }
+    const { target } = started;
 
     await runConvexAction(
       sendNotification(
@@ -443,7 +507,7 @@ export const sendTest = memberAction({
           seed: {
             purpose: "notification-test",
             notificationId: target.notificationId,
-            testId: claim.testSendId,
+            testId: started.testSendId,
           },
         },
         { kind: "once" },
@@ -451,7 +515,7 @@ export const sendTest = memberAction({
         recordNotificationOutcome(ctx, {
           notificationId: target.notificationId,
           fingerprint: target.fingerprint,
-          testSendId: claim.testSendId,
+          testSendId: started.testSendId,
         }),
       ),
       (error) =>

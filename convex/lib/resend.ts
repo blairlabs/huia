@@ -377,6 +377,19 @@ export async function sendEmail(
 }
 
 /**
+ * `sendEmail` as an Effect, for action programs.
+ *
+ * @returns `SendEmailResult` on success, `EmailConfigError` when no email transport is configured, or `ResendProviderRejectedError` when the Resend component rejects the email contract.
+ * @throws Dies with the rejection when a Convex query or mutation it runs rejects.
+ */
+export function queueEmail(
+  ctx: ActionCtx,
+  email: OutgoingEmail,
+): Effect.Effect<SendEmailResult, SendEmailError> {
+  return Effect.promise(() => sendEmail(ctx, email)).pipe(Effect.flatMap(Effect.fromResult));
+}
+
+/**
  * Send an email with attachments from a Node action, or queue it when attachments are empty, skipping any Suppressed address.
  *
  * @returns `SendEmailWithAttachmentsResult` on success, `EmailConfigError` when no email transport is configured, `ResendProviderRejectedError` when Resend rejects the email request, or `ResendProviderUnavailableError` when Resend is unreachable, rate-limited, or returns a conflict or server error after retries.
@@ -389,9 +402,7 @@ export function sendEmailWithAttachments(
 ): Effect.Effect<SendEmailWithAttachmentsResult, SendEmailWithAttachmentsError, ResendApi> {
   return Effect.gen(function* () {
     if (attachments.length === 0) {
-      const queued = yield* Effect.promise(() => sendEmail(ctx, email)).pipe(
-        Effect.flatMap(Effect.fromResult),
-      );
+      const queued = yield* queueEmail(ctx, email);
 
       return "suppressed" in queued ? queued : { ...queued, handoff: "queued" as const };
     }

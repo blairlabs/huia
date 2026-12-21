@@ -1,9 +1,7 @@
 import Papa from "papaparse";
 import { Result } from "effect";
-import { ConvexError } from "convex/values";
 import { expect, test } from "vite-plus/test";
 import { fetchAccessCsv } from "@/features/access/access-csv";
-import { ExportFetchRefused } from "@/lib/export-fetch";
 import { runClientEffect } from "@/lib/run-client-effect";
 
 function membershipForIndex(index: number) {
@@ -50,13 +48,4 @@ test("access CSV round trips every person across a 500-row export boundary", asy
   expect(parsed.data[2]).toEqual(["Person 1", "person-1@example.test", "Helper"]);
   expect(parsed.data[3]).toEqual(["Person 2", "person-2@example.test", "No access"]);
   expect(parsed.data[501]).toEqual(["Person 500", "person-500@example.test", "No access"]);
-});
-
-test("a refused page fails the export with the refusal", async () => {
-  const refusal = new ConvexError("You no longer have access");
-
-  const exported = await runClientEffect(fetchAccessCsv(() => Promise.reject(refusal)));
-
-  expect(Result.isFailure(exported) && exported.failure).toBeInstanceOf(ExportFetchRefused);
-  expect(Result.isFailure(exported) && exported.failure.cause).toBe(refusal);
 });

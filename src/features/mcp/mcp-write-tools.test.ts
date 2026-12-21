@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
 import { APP_URL } from "@/convex/test/mcpOAuth";
-import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
+import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import { DISCOUNT_CODE_PATTERN, DISCOUNT_VALUE_MESSAGE } from "@/shared/discount-codes";
 import { googleCalendarUrl } from "@/shared/event-calendar-links";
 import { eventSchedule, TIME_OF_DAY_MESSAGE } from "@/shared/event-schedule";
@@ -308,6 +308,8 @@ function usClockTower(city: string, longitude: number) {
 }
 
 describe("MCP write tools", () => {
+  beforeAll(preloadMcpTestModules, 30_000);
+
   it("gates write tools by role and scope, declares all annotations and output schemas, and enforces HTTP insufficient_scope", async () => {
     const helper = await createMcpTestHelper();
     const adminRead = await helper.connect({ role: "admin", scope: "read offline_access" });

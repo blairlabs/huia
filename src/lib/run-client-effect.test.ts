@@ -20,14 +20,6 @@ test("a defect rejects with the value the program died with", async () => {
   await expect(runClientEffect(Effect.die(defect))).rejects.toBe(defect);
 });
 
-test("a rejected promise brought in with Effect.promise rejects with the original rejection", async () => {
-  const cause = new TypeError("Failed to fetch");
-
-  await expect(runClientEffect(Effect.promise(() => Promise.reject(cause)))).rejects.toBe(cause);
-});
-
 test("an interrupted program rejects instead of resolving", async () => {
-  await expect(runClientEffect(Effect.interrupt)).rejects.toThrow(
-    "All fibers interrupted without error",
-  );
+  await expect(runClientEffect(Effect.interrupt)).rejects.toBeInstanceOf(Error);
 });

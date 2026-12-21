@@ -215,3 +215,11 @@ test("a canvas conversion failure returns ImageResizeFailed and closes the bitma
   );
   expect(failure.message).not.toBe(uploaderMessage(failure));
 });
+
+test("a browser without createImageBitmap rejects resizeImage instead of calling the image unreadable", async () => {
+  vi.stubGlobal("createImageBitmap", undefined);
+
+  await expect(
+    runClientEffect(resizeImage(imageFile(STILL_PNG, "image/png"))),
+  ).rejects.toBeInstanceOf(TypeError);
+});

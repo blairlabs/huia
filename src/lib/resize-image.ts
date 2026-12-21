@@ -50,13 +50,19 @@ function failure(
   return new ImageResizeFailed({ operation, reason, message, cause });
 }
 
+/** Starts a browser API call; a synchronous throw, such as a missing API, is a defect, and only the returned promise's rejection becomes `onFailure`. */
+const attempt = <A, E>(start: () => Promise<A>, onFailure: (cause: unknown) => E) =>
+  Effect.flatMap(Effect.sync(start), (pending) =>
+    Effect.tryPromise({ try: () => pending, catch: onFailure }),
+  );
+
 const decodeImage = (file: File, operation: ImageResizeOperation) =>
   Effect.acquireRelease(
-    Effect.tryPromise({
-      try: () => createImageBitmap(file),
-      catch: (cause) =>
+    attempt(
+      () => createImageBitmap(file),
+      (cause) =>
         failure(operation, "Unreadable", "createImageBitmap could not decode the image", cause),
-    }),
+    ),
     (bitmap) => Effect.sync(() => bitmap.close()),
   );
 
@@ -81,23 +87,21 @@ const convertCanvasToBlob = (
   options: ImageEncodeOptions,
   operation: ImageResizeOperation,
 ) =>
-  Effect.tryPromise({
-    try: () => canvas.convertToBlob(options),
-    catch: (cause) =>
+  attempt(
+    () => canvas.convertToBlob(options),
+    (cause) =>
       failure(
         operation,
         "Encode",
         `convertToBlob rejected encoding ${String(options.type)}`,
         cause,
       ),
-  });
+  );
 
 const readImageBytes = (read: () => Promise<ArrayBuffer>) =>
-  Effect.tryPromise({
-    try: read,
-    catch: (cause) =>
-      failure("isAnimatedEventImage", "ReadFailed", "Could not read the image file", cause),
-  });
+  attempt(read, (cause) =>
+    failure("isAnimatedEventImage", "ReadFailed", "Could not read the image file", cause),
+  );
 
 /**
  * Detects whether a WebP or PNG `File` contains animation flags/chunks (`WEBPVP8X` animation bit or PNG `acTL` before `IDAT`).

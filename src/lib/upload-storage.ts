@@ -25,7 +25,7 @@ function storageFailed(reason: UploadStorageFailed["reason"], message: string, c
 
 /**
  * Upload a binary blob to a Convex-generated upload URL and validate the returned storage ID.
- * Interrupting the program aborts the request.
+ * Interrupting the program while it waits for the response headers aborts the request.
  *
  * @param blob - File or blob payload whose `type` is sent as `Content-Type`.
  * @param uploadUrl - Presigned upload URL returned by Convex storage.

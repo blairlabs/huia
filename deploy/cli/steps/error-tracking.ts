@@ -49,7 +49,7 @@ build your own image with your own Sentry settings, as docs/error-tracking.md de
 
   yield* updateServiceEnv("huia", { VITE_SENTRY_DSN: dsn || undefined });
 
-  if (installedServices().includes("huia")) yield* composeUp("huia");
+  if ((yield* installedServices()).includes("huia")) yield* composeUp("huia");
 
   yield* Console.log(dsn ? "Error reporting is on." : "Error reporting is off.");
 });

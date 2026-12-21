@@ -1,11 +1,9 @@
 /// <reference types="node" />
-import path from "node:path";
-import { Result } from "effect";
+import { Effect, FileSystem, Path, Result } from "effect";
 import { z } from "zod";
 import { parseJson } from "../../shared/json.ts";
-import { RegistryError } from "./errors.ts";
-import type { FileAccessError, HttpRequestError } from "./errors.ts";
-import { readTextFile } from "./files.ts";
+import { RegistryError, failFileAccess } from "./errors.ts";
+import type { HttpRequestError } from "./errors.ts";
 import { fetchJson, isHeaderSafeCredential } from "./http.ts";
 import { liftAsyncResult } from "./lift.ts";
 
@@ -21,33 +19,35 @@ const dockerConfigSchema = z.object({
   auths: z.record(z.string(), z.object({ auth: z.string().optional() })).default({}),
 });
 
-type RegistryFailure = RegistryError | FileAccessError | HttpRequestError;
+type RegistryFailure = RegistryError | HttpRequestError;
 
-function registryAuth(): Result.Result<string | null, RegistryError | FileAccessError> {
+const readRegistryAuth = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const home = process.env.HOME ?? "/root";
   const file = path.join(process.env.DOCKER_CONFIG ?? path.join(home, ".docker"), "config.json");
-  const text = readTextFile(file);
 
-  if (Result.isFailure(text)) return Result.fail(text.failure);
+  const text = yield* fs.readFileString(file).pipe(
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)),
+    Effect.catchTag("PlatformError", failFileAccess("readFile", file)),
+  );
 
-  if (text.success === undefined) return Result.succeed(null);
+  if (text === null) return null;
 
-  const json = parseJson(text.success);
+  const json = parseJson(text);
 
   if (Result.isFailure(json)) {
-    return Result.fail(
-      new RegistryError({
-        operation: "readLogin",
-        reason: "ConfigInvalid",
-        message: `${file} is not valid JSON, so the saved ${REGISTRY} login cannot be read. ${LOGIN_HINT}`,
-      }),
-    );
+    return yield* new RegistryError({
+      operation: "readLogin",
+      reason: "ConfigInvalid",
+      message: `${file} is not valid JSON, so the saved ${REGISTRY} login cannot be read. ${LOGIN_HINT}`,
+    });
   }
 
   const config = dockerConfigSchema.safeParse(json.success);
 
-  return Result.succeed(config.success ? (config.data.auths[REGISTRY]?.auth ?? null) : null);
-}
+  return config.success ? (config.data.auths[REGISTRY]?.auth ?? null) : null;
+});
 
 function releaseParts(tag: string): number[] | null {
   const match = RELEASE_TAG.exec(tag);
@@ -89,18 +89,14 @@ function registryFailure(
   return new RegistryError({ operation, reason, message });
 }
 
-async function registryToken(): Promise<Result.Result<string, RegistryFailure>> {
-  const auth = registryAuth();
-
-  if (Result.isFailure(auth)) return Result.fail(auth.failure);
-
-  if (!auth.success) {
+async function registryToken(auth: string | null): Promise<Result.Result<string, RegistryFailure>> {
+  if (!auth) {
     return Result.fail(
       registryFailure("readLogin", "NoSavedLogin", `No saved login for ${REGISTRY}. ${LOGIN_HINT}`),
     );
   }
 
-  if (!isHeaderSafeCredential(auth.success)) {
+  if (!isHeaderSafeCredential(auth)) {
     return Result.fail(
       registryFailure(
         "readLogin",
@@ -112,7 +108,7 @@ async function registryToken(): Promise<Result.Result<string, RegistryFailure>> 
 
   const response = await fetchJson(
     `https://${REGISTRY}/token?service=${REGISTRY}&scope=repository:${REPOSITORY}:pull`,
-    { headers: { Authorization: `Basic ${auth.success}` } },
+    { headers: { Authorization: `Basic ${auth}` } },
   );
 
   if (Result.isFailure(response)) return Result.fail(response.failure);
@@ -170,8 +166,10 @@ function nextPage(link: string | null): Result.Result<string | null, RegistryErr
   );
 }
 
-async function listTagsResult(): Promise<Result.Result<string[], RegistryFailure>> {
-  const token = await registryToken();
+async function listTagsResult(
+  auth: string | null,
+): Promise<Result.Result<string[], RegistryFailure>> {
+  const token = await registryToken(auth);
 
   if (Result.isFailure(token)) return Result.fail(token.failure);
 
@@ -232,9 +230,13 @@ async function listTagsResult(): Promise<Result.Result<string[], RegistryFailure
   return Result.succeed(tags);
 }
 
+const listTagsWith = liftAsyncResult(listTagsResult);
+
 /**
  * Fetches all image tags for `blairlabs/huia` from GHCR using local Docker credentials.
  *
  * @returns The tags, `RegistryError` when no usable login is saved, GHCR refuses or garbles a request, or a next-page link leaves `https://ghcr.io` or repeats a page, `FileAccessError` when the Docker config cannot be read, or `HttpRequestError` when GHCR cannot be reached.
  */
-export const listTags = liftAsyncResult(listTagsResult);
+export const listTags = Effect.fn(function* () {
+  return yield* listTagsWith(yield* readRegistryAuth);
+});

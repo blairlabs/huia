@@ -1,9 +1,8 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { Result } from "effect";
+import { Deferred, Effect, Fiber, FileSystem, Result } from "effect";
+import type { Path } from "effect";
 import { expect, test } from "vite-plus/test";
 import { formatDotenvValue, parseDotenv, readDotenv, updateDotenv } from "./dotenv.ts";
+import { runFiles } from "./files-test-helper.ts";
 
 test("a value written to .env reads back unchanged", () => {
   const values = ["prod:happy-otter-123|eyJ2MiI6ImFiYyJ9", "Example Club <events@example.org>", ""];
@@ -33,35 +32,127 @@ test("a secret that cannot be saved is never printed in the error", () => {
   expect(Result.isFailure(result) && result.failure.message).not.toContain(secret);
 });
 
-test("a missing .env file reads as empty", () => {
-  const directory = mkdtempSync(path.join(tmpdir(), "huia-dotenv-"));
+function withTempDirectory<A, E>(
+  use: (directory: string) => Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
+) {
+  return runFiles(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
 
-  expect(Result.getOrThrow(readDotenv(path.join(directory, ".env"))).size).toBe(0);
+      return yield* use(yield* fs.makeTempDirectoryScoped({ prefix: "huia-dotenv-" }));
+    }).pipe(Effect.scoped),
+  );
+}
+
+test("a missing .env file reads as empty", async () => {
+  const values = await withTempDirectory((directory) => readDotenv(`${directory}/.env`));
+
+  expect(values.size).toBe(0);
 });
 
-test("a .env file under something that is not a directory reports the file and why", () => {
-  const directory = mkdtempSync(path.join(tmpdir(), "huia-dotenv-"));
-  const blocker = path.join(directory, "blocker");
-  writeFileSync(blocker, "");
+test("values written to a new .env file read back, in a private file and directory", async () => {
+  await withTempDirectory((directory) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const file = `${directory}/huia/.env`;
 
-  const result = updateDotenv(path.join(blocker, "nested", ".env"), { NAME: "value" });
+      yield* updateDotenv(file, { KEPT: "yes", REMOVED: "soon" });
+      yield* updateDotenv(file, { REMOVED: undefined });
 
-  expect(Result.isFailure(result) && result.failure).toMatchObject({
-    operation: "readFile",
-    reason: "Failed",
-    file: path.join(blocker, "nested", ".env"),
-  });
+      expect(yield* fs.readFileString(file)).toBe("KEPT=yes\n");
+      expect((yield* fs.stat(file)).mode & 0o777).toBe(0o600);
+      expect((yield* fs.stat(`${directory}/huia`)).mode & 0o777).toBe(0o700);
+    }),
+  );
 });
 
-test("a value that cannot be saved leaves the existing .env file untouched", () => {
-  const directory = mkdtempSync(path.join(tmpdir(), "huia-dotenv-"));
-  const file = path.join(directory, ".env");
+test("reading a directory as a .env file reports the path and a classified reason", async () => {
+  await withTempDirectory((directory) =>
+    Effect.gen(function* () {
+      const failure = yield* Effect.flip(readDotenv(directory));
 
-  Result.getOrThrow(updateDotenv(file, { KEPT: "yes" }));
+      expect(failure).toMatchObject({
+        operation: "readFile",
+        reason: "Failed",
+        file: directory,
+      });
+    }),
+  );
+});
 
-  const result = updateDotenv(file, { BROKEN: "a\nb" });
+test("a .env file under something that is not a directory reports the file and why", async () => {
+  await withTempDirectory((directory) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const file = `${directory}/blocker/nested/.env`;
 
-  expect(Result.isFailure(result) && result.failure._tag).toBe("DotenvValueError");
-  expect(Result.getOrThrow(readDotenv(file)).get("KEPT")).toBe("yes");
-  expect(Result.getOrThrow(readDotenv(file)).has("BROKEN")).toBe(false);
+      yield* fs.writeFileString(`${directory}/blocker`, "");
+
+      const failure = yield* Effect.flip(updateDotenv(file, { NAME: "value" }));
+
+      expect(failure).toMatchObject({
+        operation: "readFile",
+        reason: "Failed",
+        file,
+        message: `Could not read ${file} because the system refused the request (ENOTDIR). Check that the path exists and is writable, then run the command again.`,
+      });
+    }),
+  );
+});
+
+test("a path no file can have is a defect, not an expected failure", async () => {
+  await expect(
+    withTempDirectory((directory) => Effect.result(readDotenv(`${directory}/bad\0path`))),
+  ).rejects.toThrow("null bytes");
+});
+
+test("a value that cannot be saved leaves the existing .env file untouched", async () => {
+  await withTempDirectory((directory) =>
+    Effect.gen(function* () {
+      const file = `${directory}/.env`;
+
+      yield* updateDotenv(file, { KEPT: "yes" });
+
+      const failure = yield* Effect.flip(updateDotenv(file, { BROKEN: "a\nb" }));
+      const values = yield* readDotenv(file);
+
+      expect(failure._tag).toBe("DotenvValueError");
+      expect(values.get("KEPT")).toBe("yes");
+      expect(values.has("BROKEN")).toBe(false);
+    }),
+  );
+});
+
+test("an interruption while the .env file is being written waits for the whole file", async () => {
+  await withTempDirectory((directory) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const file = `${directory}/.env`;
+      const writing = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+
+      const slow = FileSystem.make({
+        ...fs,
+        writeFile: (target, data, options) =>
+          Deferred.succeed(writing, undefined).pipe(
+            Effect.andThen(Deferred.await(release)),
+            Effect.andThen(fs.writeFile(target, data, options)),
+          ),
+      });
+
+      const update = yield* Effect.forkChild(
+        Effect.provideService(updateDotenv(file, { KEPT: "yes" }), FileSystem.FileSystem, slow),
+      );
+
+      yield* Deferred.await(writing);
+
+      const interruption = yield* Effect.forkChild(Fiber.interrupt(update));
+
+      yield* Effect.yieldNow;
+      yield* Deferred.succeed(release, undefined);
+      yield* Fiber.join(interruption);
+
+      expect(yield* fs.readFileString(file)).toBe("KEPT=yes\n");
+    }),
+  );
 });

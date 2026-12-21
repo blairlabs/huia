@@ -1,12 +1,10 @@
-/// <reference types="node" />
-import { Result } from "effect";
+import { Effect, FileSystem, Result } from "effect";
 import { z } from "zod";
-import { ReleaseError } from "./errors.ts";
-import type { CommandError, CommandOutputError, FileAccessError } from "./errors.ts";
-import { readTextFile, writeTextFile } from "./files.ts";
+import { ReleaseError, failFileAccess } from "./errors.ts";
+import type { CommandError, CommandOutputError } from "./errors.ts";
 import { IMAGE, RELEASE_FILE } from "./paths.ts";
 import { parseCommandOutput, runChecked } from "./run.ts";
-import { liftAsyncResult, liftResult } from "./lift.ts";
+import { liftAsyncResult } from "./lift.ts";
 
 /** Pinned release identifier pairing the tag name with its full `tag@digest` or `tag` reference. */
 export type Release = { tag: string; ref: string };
@@ -16,24 +14,6 @@ export function parseRelease(text: string): Release {
   const ref = text.trim();
 
   return { tag: ref.split("@")[0], ref };
-}
-
-function readReleaseResult(): Result.Result<Release, ReleaseError | FileAccessError> {
-  return Result.flatMap(readTextFile(RELEASE_FILE), (text) =>
-    text === undefined
-      ? Result.fail(
-          new ReleaseError({
-            operation: "readRelease",
-            reason: "NotRecorded",
-            message: `No release is recorded in ${RELEASE_FILE}. Run the Huia installer again.`,
-          }),
-        )
-      : Result.succeed(parseRelease(text)),
-  );
-}
-
-function writeReleaseResult(release: Release): Result.Result<void, FileAccessError> {
-  return writeTextFile(RELEASE_FILE, `${release.ref}\n`, 0o600);
 }
 
 /** Formats the full container image reference for `release` under `IMAGE`. */
@@ -86,14 +66,39 @@ async function pullReleaseResult(
  *
  * @returns The active release, `ReleaseError` when no release is recorded, or `FileAccessError` when the file cannot be read.
  */
-export const readRelease = liftResult(readReleaseResult);
+export const readRelease = Effect.fn(function* () {
+  const fs = yield* FileSystem.FileSystem;
+
+  const text = yield* fs.readFileString(RELEASE_FILE).pipe(
+    Effect.catchReason("PlatformError", "NotFound", () =>
+      Effect.fail(
+        new ReleaseError({
+          operation: "readRelease",
+          reason: "NotRecorded",
+          message: `No release is recorded in ${RELEASE_FILE}. Run the Huia installer again.`,
+        }),
+      ),
+    ),
+    Effect.catchTag("PlatformError", failFileAccess("readFile", RELEASE_FILE)),
+  );
+
+  return parseRelease(text);
+});
 
 /**
  * Persists `release.ref` to `RELEASE_FILE` with mode `0o600`.
  *
+ * Uninterruptible, because an interrupted write would leave the file truncated.
+ *
  * @returns Nothing on success, or `FileAccessError` when `RELEASE_FILE` cannot be written.
  */
-export const writeRelease = liftResult(writeReleaseResult);
+export const writeRelease = Effect.fn(function* (release: Release) {
+  const fs = yield* FileSystem.FileSystem;
+
+  yield* fs
+    .writeFileString(RELEASE_FILE, `${release.ref}\n`, { mode: 0o600 })
+    .pipe(Effect.catchTag("PlatformError", failFileAccess("writeFile", RELEASE_FILE)));
+}, Effect.uninterruptible);
 
 /**
  * Pulls `IMAGE:tag` with Docker and returns a `Release` pinned to its `RepoDigests` digest.

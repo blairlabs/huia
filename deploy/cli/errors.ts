@@ -1,4 +1,5 @@
-import { Data } from "effect";
+import { Data, Effect, Predicate } from "effect";
+import type { PlatformError } from "effect";
 import { z } from "zod";
 
 /** Failure to read, write or create a file or directory that the deploy CLI manages. */
@@ -9,6 +10,48 @@ export class FileAccessError extends Data.TaggedError("FileAccessError")<{
   readonly message: string;
   readonly cause: unknown;
 }> {}
+
+const FILE_ACTIONS = {
+  readFile: "Could not read",
+  writeFile: "Could not write",
+  createDirectory: "Could not create the directory",
+  copyFile: "Could not copy",
+  removeDirectory: "Could not remove the directory",
+} as const satisfies Record<FileAccessError["operation"], string>;
+
+const FILE_REASONS = {
+  NotFound: "it does not exist",
+  PermissionDenied: "permission was denied",
+  Failed: "the system refused the request",
+} as const satisfies Record<FileAccessError["reason"], string>;
+
+function fileAccessReason(tag: PlatformError.SystemErrorTag): FileAccessError["reason"] {
+  return tag === "NotFound" || tag === "PermissionDenied" ? tag : "Failed";
+}
+
+/**
+ * Translates a `FileSystem` failure while doing `operation` on `file`, for use with `Effect.catchTag("PlatformError", …)`.
+ *
+ * @returns A handler that fails with `FileAccessError` naming `file`, or dies when the platform rejected the argument itself, such as a path with a null byte.
+ */
+export function failFileAccess(operation: FileAccessError["operation"], file: string) {
+  return (error: PlatformError.PlatformError): Effect.Effect<never, FileAccessError> => {
+    if (Predicate.isTagged(error.reason, "BadArgument")) return Effect.die(error);
+
+    const reason = fileAccessReason(error.reason._tag);
+    const code = systemErrorCode(error.reason.cause) ?? error.reason._tag;
+
+    return Effect.fail(
+      new FileAccessError({
+        operation,
+        reason,
+        file,
+        message: `${FILE_ACTIONS[operation]} ${file} because ${FILE_REASONS[reason]} (${code}). Check that the path exists and is writable, then run the command again.`,
+        cause: error,
+      }),
+    );
+  };
+}
 
 /** A value that cannot be written to a `.env` file without corrupting it. */
 export class DotenvValueError extends Data.TaggedError("DotenvValueError")<{

@@ -1,10 +1,25 @@
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { Effect, Result } from "effect";
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { Effect, FileSystem, Result } from "effect";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { CommandOutputError, ReleaseError } from "./errors.ts";
-import { parseRelease, pullRelease } from "./release.ts";
+import {
+  emptyDirectory,
+  fileMode,
+  readFile,
+  runFiles,
+  tempDirectory,
+  writeFile,
+} from "./files-test-helper.ts";
+
+const root = await tempDirectory("huia-release-");
+
+vi.stubEnv("HUIA_ROOT", root);
+
+const { parseRelease, pullRelease, readRelease, writeRelease } = await import("./release.ts");
+
+beforeEach(async () => {
+  await emptyDirectory(root);
+});
 
 test("a release pinned by digest keeps its tag for display", () => {
   expect(parseRelease("v1.2.3@sha256:abc\n")).toEqual({
@@ -14,10 +29,39 @@ test("a release pinned by digest keeps its tag for display", () => {
   expect(parseRelease("v1.2.3")).toEqual({ tag: "v1.2.3", ref: "v1.2.3" });
 });
 
-function fakeDocker(inspectOutput: string): void {
-  const directory = mkdtempSync(path.join(tmpdir(), "huia-docker-bin-"));
+test("a server with no recorded release is told to run the installer", async () => {
+  expect(await runFiles(Effect.flip(readRelease()))).toMatchObject({
+    operation: "readRelease",
+    reason: "NotRecorded",
+  });
+});
+
+test("a recorded release reads back from a private file", async () => {
+  const file = path.join(root, "release");
+
+  await runFiles(writeRelease({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" }));
+
+  expect(await runFiles(readRelease())).toEqual({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" });
+  expect(await readFile(file)).toBe("v1.2.3@sha256:abc\n");
+  expect(await fileMode(file)).toBe(0o600);
+});
+
+test("recording a release in a missing directory reports the file and that it does not exist", async () => {
+  await runFiles(FileSystem.FileSystem.use((fs) => fs.remove(root, { recursive: true })));
+
+  expect(await runFiles(Effect.flip(writeRelease({ tag: "v1.2.3", ref: "v1.2.3" })))).toMatchObject(
+    {
+      operation: "writeFile",
+      reason: "NotFound",
+      file: path.join(root, "release"),
+    },
+  );
+});
+
+async function fakeDocker(inspectOutput: string): Promise<void> {
+  const directory = await tempDirectory("huia-docker-bin-");
   const script = path.join(directory, "docker");
-  writeFileSync(
+  await writeFile(
     script,
     `#!/bin/sh
 case "$1 $2" in
@@ -26,8 +70,8 @@ case "$1 $2" in
   *) echo broken >&2; exit 3 ;;
 esac
 `,
+    0o755,
   );
-  chmodSync(script, 0o755);
   vi.stubEnv("PATH", `${directory}:${process.env.PATH ?? ""}`);
   vi.stubEnv("FAKE_INSPECT_OUTPUT", inspectOutput);
 }
@@ -37,7 +81,7 @@ afterEach(() => {
 });
 
 test("a pulled image is pinned by the digest Docker reports", async () => {
-  fakeDocker('["ghcr.io/blairlabs/huia@sha256:abc"]');
+  await fakeDocker('["ghcr.io/blairlabs/huia@sha256:abc"]');
 
   const result = await Effect.runPromise(Effect.result(pullRelease("v1.2.3")));
 
@@ -45,7 +89,7 @@ test("a pulled image is pinned by the digest Docker reports", async () => {
 });
 
 test("an image with no digest reports which image and how to proceed", async () => {
-  fakeDocker("[]");
+  await fakeDocker("[]");
 
   const result = await Effect.runPromise(Effect.result(pullRelease("v1.2.3")));
 
@@ -58,7 +102,7 @@ test("an image with no digest reports which image and how to proceed", async () 
 });
 
 test("inspect output that is not JSON is reported as unusable command output", async () => {
-  fakeDocker("<html>");
+  await fakeDocker("<html>");
 
   const result = await Effect.runPromise(Effect.result(pullRelease("v1.2.3")));
 
@@ -70,7 +114,7 @@ test("inspect output that is not JSON is reported as unusable command output", a
 });
 
 test("inspect output of the wrong shape is reported as unusable command output", async () => {
-  fakeDocker('{"RepoDigests": []}');
+  await fakeDocker('{"RepoDigests": []}');
 
   const result = await Effect.runPromise(Effect.result(pullRelease("v1.2.3")));
 

@@ -1,16 +1,15 @@
 /// <reference types="node" />
-import { existsSync } from "node:fs";
 import path from "node:path";
-import { Result } from "effect";
-import type { CommandError, FileAccessError } from "./errors.ts";
-import { copyTextFile, createDirectory, removeDirectory } from "./files.ts";
+import { Effect, FileSystem, Path, Result } from "effect";
+import { failFileAccess } from "./errors.ts";
+import type { CommandError } from "./errors.ts";
 import { HUIA_ROOT, IMAGE, SERVICES, TEMPLATE_DIR, serviceDir } from "./paths.ts";
 import type { Service } from "./paths.ts";
 import { imageOf } from "./release.ts";
 import type { Release } from "./release.ts";
 import { run, runChecked } from "./run.ts";
 import type { RunResult } from "./run.ts";
-import { liftAsyncResult, liftResult } from "./lift.ts";
+import { liftAsyncResult } from "./lift.ts";
 
 const TEMPLATE_FILES: Record<Service, readonly string[]> = {
   huia: ["compose.yaml"],
@@ -18,38 +17,17 @@ const TEMPLATE_FILES: Record<Service, readonly string[]> = {
   cloudflared: ["compose.yaml"],
 };
 
-function writeServiceFilesResult(service: Service): Result.Result<void, FileAccessError> {
-  const dir = serviceDir(service);
-  const created = createDirectory(dir, 0o700);
+const isInstalled = Effect.fn(function* (service: Service) {
+  const fs = yield* FileSystem.FileSystem;
+  const paths = yield* Path.Path;
+  const composeFile = paths.join(serviceDir(service), "compose.yaml");
 
-  if (Result.isFailure(created)) return created;
+  return yield* Effect.orElseSucceed(fs.exists(composeFile), () => false);
+});
 
-  for (const file of TEMPLATE_FILES[service]) {
-    const copied = copyTextFile(path.join(TEMPLATE_DIR, service, file), path.join(dir, file));
-
-    if (Result.isFailure(copied)) return copied;
-  }
-
-  return Result.void;
-}
-
-/** Lists `SERVICES` whose `compose.yaml` exists under `HUIA_ROOT`, in canonical order. */
-export function installedServices(): Service[] {
-  return SERVICES.filter((service) => existsSync(path.join(serviceDir(service), "compose.yaml")));
-}
-
-async function removeServiceResult(
-  service: Service,
-): Promise<Result.Result<void, CommandError | FileAccessError>> {
-  const dir = serviceDir(service);
-
-  if (!existsSync(path.join(dir, "compose.yaml"))) return Result.void;
-
-  const down = await runChecked("docker", [...composeArgs(service), "down", "--remove-orphans"]);
-
-  if (Result.isFailure(down)) return Result.fail(down.failure);
-
-  return removeDirectory(dir);
+/** Lists `SERVICES` whose `compose.yaml` exists under `HUIA_ROOT`, in canonical order; one that cannot be checked counts as not installed. */
+export function installedServices() {
+  return Effect.filter(SERVICES, isInstalled);
 }
 
 async function ensureProxyNetwork(): Promise<Result.Result<RunResult, CommandError>> {
@@ -65,6 +43,10 @@ function composeArgs(service: Service): string[] {
 
   return ["compose", "--project-directory", dir, "-f", path.join(dir, "compose.yaml")];
 }
+
+const composeDown = liftAsyncResult((service: Service) =>
+  runChecked("docker", [...composeArgs(service), "down", "--remove-orphans"]),
+);
 
 async function composeUpResult(service: Service): Promise<Result.Result<RunResult, CommandError>> {
   const network = await ensureProxyNetwork();
@@ -150,16 +132,48 @@ async function runInImageResult(
 /**
  * Creates `serviceDir(service)` (mode `0o700`) and copies its templates from `TEMPLATE_DIR`.
  *
+ * Uninterruptible, because an interrupted copy would leave a service with some of its files.
+ *
  * @returns Nothing on success, or `FileAccessError` when the directory cannot be created or a template cannot be copied.
  */
-export const writeServiceFiles = liftResult(writeServiceFilesResult);
+export const writeServiceFiles = Effect.fn(function* (service: Service) {
+  const fs = yield* FileSystem.FileSystem;
+  const paths = yield* Path.Path;
+  const dir = serviceDir(service);
+
+  yield* fs
+    .makeDirectory(dir, { recursive: true, mode: 0o700 })
+    .pipe(Effect.catchTag("PlatformError", failFileAccess("createDirectory", dir)));
+
+  for (const file of TEMPLATE_FILES[service]) {
+    const template = paths.join(TEMPLATE_DIR, service, file);
+
+    yield* fs
+      .copyFile(template, paths.join(dir, file))
+      .pipe(Effect.catchTag("PlatformError", failFileAccess("copyFile", template)));
+  }
+}, Effect.uninterruptible);
 
 /**
  * Tears down a service's containers and removes its directory, no-oping if not installed.
  *
  * @returns Nothing on success, `CommandError` when `docker compose down` cannot run or fails, or `FileAccessError` when the directory cannot be removed.
  */
-export const removeService = liftAsyncResult(removeServiceResult);
+export const removeService = Effect.fn(function* (service: Service) {
+  if (!(yield* isInstalled(service))) return;
+
+  yield* composeDown(service);
+
+  const fs = yield* FileSystem.FileSystem;
+  const dir = serviceDir(service);
+
+  yield* fs
+    .remove(dir, { recursive: true, force: true })
+    .pipe(
+      Effect.catchTag("PlatformError", failFileAccess("removeDirectory", dir)),
+      Effect.uninterruptible,
+    );
+});
 
 /**
  * Ensures the `proxy` network, starts `service` detached (300s wait), and reloads Caddy for `caddy`.

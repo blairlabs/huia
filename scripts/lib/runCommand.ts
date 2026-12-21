@@ -1,7 +1,8 @@
 /// <reference types="node" />
-import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { Data, Result } from "effect";
+import { Data, Effect, Match, Predicate, Stream } from "effect";
+import type { PlatformError } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { errnoCode } from "./errno.ts";
 
 /** Output of a command that was spawned, with `code` set to `null` when a signal ended it. */
 export type CommandResult = {
@@ -27,77 +28,94 @@ type RunCommandOptions = {
   onStderr?: (chunk: string) => void;
 };
 
-function spawnError(
+/**
+ * Translates the spawner's failure to start `command`. The spawner checks `cwd` through `FileSystem` before it starts the process, so a `NotFound` from there is the directory.
+ *
+ * @returns `CommandSpawnError`, or a defect when Node cannot pass the arguments to a process.
+ */
+function spawnFailure(
   command: string,
   cwd: string | undefined,
-  cause: NodeJS.ErrnoException,
-): CommandSpawnError {
-  const missing = cause.code === "ENOENT";
+  { reason }: PlatformError.PlatformError,
+): Effect.Effect<never, CommandSpawnError> {
+  if (Predicate.isTagged(reason, "BadArgument")) return Effect.die(reason);
 
-  if (missing && cwd !== undefined && !existsSync(cwd)) {
-    return new CommandSpawnError({
-      operation: "runCommand",
-      reason: "MissingWorkingDirectory",
-      command,
-      errorCode: cause.code,
-      message: `${command} could not be run because the directory ${cwd} does not exist. Create it or fix the path and retry.`,
-      cause,
-    });
+  const { cause } = reason;
+  const errorCode = errnoCode(cause);
+  const failure = { operation: "runCommand", command, errorCode, cause } as const;
+
+  if (!Predicate.isTagged(reason, "NotFound")) {
+    return Effect.fail(
+      new CommandSpawnError({
+        ...failure,
+        reason: "SpawnFailed",
+        message: `${command} could not be started (${errorCode ?? reason.message}). Check that it is executable and retry.`,
+      }),
+    );
   }
 
-  return new CommandSpawnError({
-    operation: "runCommand",
-    reason: missing ? "MissingExecutable" : "SpawnFailed",
-    command,
-    errorCode: cause.code,
-    message: missing
-      ? `${command} could not be run because it is not installed or not on PATH. Install it and retry.`
-      : `${command} could not be started (${cause.code ?? cause.message}). Check that it is executable and retry.`,
-    cause,
-  });
+  if (reason.module === "FileSystem") {
+    return Effect.fail(
+      new CommandSpawnError({
+        ...failure,
+        reason: "MissingWorkingDirectory",
+        message: `${command} could not be run because the directory ${cwd} does not exist. Create it or fix the path and retry.`,
+      }),
+    );
+  }
+
+  return Effect.fail(
+    new CommandSpawnError({
+      ...failure,
+      reason: "MissingExecutable",
+      message: `${command} could not be run because it is not installed or not on PATH. Install it and retry.`,
+    }),
+  );
 }
 
 /**
  * Spawn `command` with `args`, optionally feeding `input` and streaming stderr chunks.
  *
- * @returns The command's exit code and output, including a non-zero exit, or `CommandSpawnError` when the process could not be started.
+ * The child stays in this process's group, so Ctrl-C in the terminal reaches it. Interrupting the effect stops it.
+ *
+ * @returns The command's exit code and output, including a non-zero exit, or `CommandSpawnError` when the process could not be started. Arguments that cannot be passed to a process are a defect.
  */
-export function runCommand(
+export const runCommand = Effect.fn("runCommand")(function* (
   command: string,
   args: readonly string[],
   { cwd, env, input, onStderr }: RunCommandOptions = {},
-): Promise<Result.Result<CommandResult, CommandSpawnError>> {
-  return new Promise((resolve) => {
-    let stdout = "";
-    let stderr = "";
-    let settled = false;
+) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-    const finish = (result: Result.Result<CommandResult, CommandSpawnError>) => {
-      if (settled) return;
-      settled = true;
-      resolve(result);
-    };
+  const child = yield* spawner
+    .spawn(
+      ChildProcess.make(command, args, {
+        cwd,
+        env,
+        detached: false,
+        stdin: input === undefined ? "ignore" : Stream.encodeText(Stream.make(input)),
+      }),
+    )
+    .pipe(Effect.catchTag("PlatformError", (error) => spawnFailure(command, cwd, error)));
 
-    const child = spawn(command, args, {
-      cwd,
-      env,
-      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
-    });
+  const [stdout, stderr, status] = yield* Effect.all(
+    [
+      Stream.mkString(Stream.decodeText(child.stdout)),
+      child.stderr.pipe(
+        Stream.decodeText,
+        Stream.tap((chunk) => Effect.sync(() => onStderr?.(chunk))),
+        Stream.mkString,
+      ),
+      child.exitStatus,
+    ],
+    { concurrency: "unbounded" },
+  ).pipe(Effect.orDie);
 
-    child.stdout?.setEncoding("utf8");
-    child.stderr?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => {
-      stdout += chunk;
-    });
-    child.stderr?.on("data", (chunk: string) => {
-      stderr += chunk;
-      onStderr?.(chunk);
-    });
-    child.on("error", (err: NodeJS.ErrnoException) =>
-      finish(Result.fail(spawnError(command, cwd, err))),
-    );
-    child.on("close", (code) => finish(Result.succeed({ code, stdout, stderr })));
+  const result: CommandResult = {
+    code: Match.valueTags(status, { Exited: ({ code }) => code, Signaled: () => null }),
+    stdout,
+    stderr,
+  };
 
-    if (input !== undefined) child.stdin?.end(input);
-  });
-}
+  return result;
+}, Effect.scoped);

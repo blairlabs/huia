@@ -6,6 +6,7 @@ import { parseJson } from "../../shared/json.ts";
 import { ROOT } from "./convex.ts";
 import { runCommand } from "./runCommand.ts";
 import type { CommandResult, CommandSpawnError } from "./runCommand.ts";
+import { runScriptEffect } from "./runScriptEffect.ts";
 
 const INFISICAL_ENV = "dev";
 
@@ -40,7 +41,7 @@ export class InfisicalSetupError extends Data.TaggedError("InfisicalSetupError")
 function runInfisical(
   args: readonly string[],
 ): Promise<Result.Result<CommandResult, CommandSpawnError>> {
-  return runCommand(INFISICAL_BIN, args, { cwd: ROOT });
+  return runScriptEffect(runCommand(INFISICAL_BIN, args, { cwd: ROOT }));
 }
 
 /**

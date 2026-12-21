@@ -25,7 +25,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 - Server routes and the MCP HTTP handler: a `ManagedRuntime` and one edge runner mapping tagged errors to a `Response`.
 - React client: workflows may be Effect programs run through `runClientEffect`, which hands React a `Result`; never during render.
 - Deploy CLI: an Effect program on `@effect/platform-bun` with `effect/cli`; `deploy/cli/exit.ts` maps tags to exit codes.
-- Scripts: `Result`, `Data` and `Match` only.
+- Scripts: Effect programs on `@effect/platform-node`, with `effect/cli` where they take arguments. `scripts/lib/cli.ts` runs them; each script maps its failure tags to exit codes with `exitWith`. Scripts not converted yet call `scripts/lib` programs through `runScriptEffect`.
 - Branch on Convex `kind` unions with a `switch` ending in `casesHandled`.
 - Effect is v4, not the v3 most examples show: read `.repos/effect/LLMS.md` and check APIs against `.repos/effect/packages/effect/src` and its tests. `.repos/` is read-only reference; import from the installed `effect` package, and run `pnpm sync:repos` after changing its version.
 

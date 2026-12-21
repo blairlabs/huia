@@ -16,6 +16,7 @@ import { isNetworkFailure } from "./lib/fetchFailure.ts";
 import { readSavedPorts } from "./lib/ports.ts";
 import type { PortStateError } from "./lib/ports.ts";
 import { runCommand } from "./lib/runCommand.ts";
+import { runScriptEffect } from "./lib/runScriptEffect.ts";
 import { localUrl, loopbackUrl } from "./lib/urls.ts";
 
 type Screenshot = {
@@ -209,10 +210,12 @@ async function startDevServer(): Promise<Result.Result<DevServer, ScreenshotErro
 }
 
 async function resetDatabase(): Promise<Result.Result<void, ScreenshotSetupError>> {
-  const result = await runCommand(process.execPath, [path.join(ROOT, "scripts/db.ts"), "reset"], {
-    cwd: ROOT,
-    onStderr: (chunk) => process.stderr.write(chunk),
-  });
+  const result = await runScriptEffect(
+    runCommand(process.execPath, [path.join(ROOT, "scripts/db.ts"), "reset"], {
+      cwd: ROOT,
+      onStderr: (chunk) => process.stderr.write(chunk),
+    }),
+  );
 
   if (Result.isFailure(result)) {
     return Result.fail(

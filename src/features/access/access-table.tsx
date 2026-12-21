@@ -1,4 +1,6 @@
+import { Result } from "effect";
 import { fetchAccessCsv } from "@/features/access/access-csv";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { Text } from "@/components/text";
 import { PencilIcon, UserMinusIcon, UsersIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -236,11 +238,14 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
     setExporting(true);
 
     try {
-      const csv = await fetchAccessCsv((paginationOpts) =>
-        convex.query(api.memberships.exportPage, { paginationOpts }),
+      const exported = await runClientEffect(
+        fetchAccessCsv((paginationOpts) =>
+          convex.query(api.memberships.exportPage, { paginationOpts }),
+        ),
       );
 
-      downloadCsv(csv, "access.csv");
+      if (Result.isFailure(exported)) toastError(exported.failure.cause, "Could not export people");
+      else downloadCsv(exported.success, "access.csv");
     } catch (cause) {
       toastError(cause, "Could not export people");
     } finally {

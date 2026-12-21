@@ -1,7 +1,7 @@
 import { userNameSchema } from "@/shared/users";
 import { schemaValidator } from "@/lib/schema-validator";
 import { useMutation } from "convex/react";
-import { Result } from "effect";
+import { Data, Effect, Match, Result } from "effect";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -19,7 +19,9 @@ import { PageLoading } from "@/components/page-loading";
 import { useTheme } from "@/components/theme-context";
 import { Input } from "@/components/ui/input";
 import { currentUserQuery } from "@/lib/convex-queries";
-import { getUserErrorMessage, isUserFacingConvexError } from "@/lib/errors";
+import type { SaveFailure } from "@/components/settings/auto-save-state";
+import { tryConvexCall } from "@/lib/convex-refusal";
+import { getUserErrorMessage } from "@/lib/errors";
 import { imageResizeFailureMessage, RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
 import { runClientEffect } from "@/lib/run-client-effect";
 
@@ -31,39 +33,56 @@ const themeOptions = [
 
 const PHOTO_UPLOAD_FAILED = "Could not upload your photo. Try again.";
 
+/** Expected failure when Convex refuses a profile photo with a user-facing error. */
+class AvatarUploadRefused extends Data.TaggedError("AvatarUploadRefused")<{
+  readonly operation: "uploadAvatar";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
 function ProfilePhoto({ user }: { user: Doc<"users"> }) {
   const uploadAvatar = useMutation(api.users.uploadAvatar);
   const removeAvatar = useMutation(api.users.removeAvatar);
   const displayName = user.name ?? user.email;
 
   async function uploadProfilePhoto(file: File) {
-    const uploadFileResult = await runClientEffect(resizeImage(file, { fileNameStem: "avatar" }));
+    const uploaded = await runClientEffect(
+      Effect.gen(function* () {
+        const photo = yield* resizeImage(file, { fileNameStem: "avatar" });
+        const bytes = yield* Effect.promise(() => photo.arrayBuffer());
 
-    if (Result.isFailure(uploadFileResult)) {
-      const { failure } = uploadFileResult;
+        yield* tryConvexCall(
+          () => uploadAvatar({ bytes }),
+          (cause) =>
+            new AvatarUploadRefused({
+              operation: "uploadAvatar",
+              message: "Convex refused the profile photo upload",
+              cause,
+            }),
+        );
+      }),
+    );
 
-      if (failure.reason === "Canvas") throw failure;
+    if (Result.isSuccess(uploaded)) return;
 
-      if (failure.reason === "Encode")
-        return { ok: false, message: PHOTO_UPLOAD_FAILED, cause: failure } as const;
+    return Match.valueTags(uploaded.failure, {
+      ImageResizeFailed: (failure): SaveFailure => {
+        if (failure.reason === "Canvas") throw failure;
 
-      return {
+        if (failure.reason === "Encode")
+          return { ok: false, message: PHOTO_UPLOAD_FAILED, cause: failure };
+
+        return {
+          ok: false,
+          message: imageResizeFailureMessage(failure.operation, failure.reason),
+        };
+      },
+      AvatarUploadRefused: (refused): SaveFailure => ({
         ok: false,
-        message: imageResizeFailureMessage(failure.operation, failure.reason),
-      } as const;
-    }
-
-    try {
-      await uploadAvatar({ bytes: await uploadFileResult.success.arrayBuffer() });
-    } catch (cause) {
-      if (!isUserFacingConvexError(cause)) throw cause;
-
-      return {
-        ok: false,
-        message: getUserErrorMessage(cause, PHOTO_UPLOAD_FAILED),
-        cause,
-      } as const;
-    }
+        message: getUserErrorMessage(refused.cause, PHOTO_UPLOAD_FAILED),
+        cause: refused.cause,
+      }),
+    });
   }
 
   return (

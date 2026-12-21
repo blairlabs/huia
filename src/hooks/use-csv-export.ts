@@ -1,6 +1,8 @@
-import type { PaginationOptions, PaginationResult } from "convex/server";
+import { Result } from "effect";
 import { useState } from "react";
-import { fetchInChunks } from "@/lib/chunk";
+import { fetchExportBatches, fetchExportPages } from "@/lib/export-fetch";
+import type { ExportPageFetcher } from "@/lib/export-fetch";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { downloadCsv } from "@/lib/csv";
 import { toastError } from "@/lib/toast";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
@@ -8,9 +10,7 @@ import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 const EXPORT_PAGE_SIZE = 500;
 
 type CsvExportOptions<TRow, TId> = {
-  fetchPage: (
-    paginationOpts: Pick<PaginationOptions, "numItems" | "cursor">,
-  ) => Promise<PaginationResult<TRow>>;
+  fetchPage: ExportPageFetcher<TRow>;
   fetchSelected?: (ids: TId[]) => Promise<TRow[]>;
   buildCsv: (rows: TRow[], options: { includeHeader: boolean }) => string;
   filename: string;
@@ -33,20 +33,22 @@ export function useCsvExport<TRow, TId>({
   async function exportAll() {
     await run({ kind: "exporting-all" }, async () => {
       setExportedAllCount(0);
+      const csvChunks: string[] = [];
 
       try {
-        const csvChunks: string[] = [];
-        let cursor: string | null = null;
-        let isDone = false;
+        const exported = await runClientEffect(
+          fetchExportPages(fetchPage, EXPORT_PAGE_SIZE, (page) => {
+            const csvChunk = buildCsv(page, { includeHeader: csvChunks.length === 0 });
 
-        while (!isDone) {
-          const result = await fetchPage({ numItems: EXPORT_PAGE_SIZE, cursor });
-          const csvChunk = buildCsv(result.page, { includeHeader: csvChunks.length === 0 });
+            if (csvChunk) csvChunks.push(csvChunk);
+            setExportedAllCount((count) => count + page.length);
+          }),
+        );
 
-          if (csvChunk) csvChunks.push(csvChunk);
-          setExportedAllCount((count) => count + result.page.length);
-          cursor = result.continueCursor;
-          isDone = result.isDone;
+        if (Result.isFailure(exported)) {
+          toastError(exported.failure.cause, errorMessages.all);
+
+          return;
         }
 
         if (csvChunks.length === 0) csvChunks.push(buildCsv([], { includeHeader: true }));
@@ -64,8 +66,12 @@ export function useCsvExport<TRow, TId>({
 
     await run({ kind: "exporting-selected" }, async () => {
       try {
-        const rows = await fetchInChunks(ids, EXPORT_PAGE_SIZE, fetchSelected);
-        downloadCsv(buildCsv(rows, { includeHeader: true }), filename);
+        const rows = await runClientEffect(
+          fetchExportBatches(ids, EXPORT_PAGE_SIZE, fetchSelected),
+        );
+
+        if (Result.isFailure(rows)) toastError(rows.failure.cause, errorMessages.selected);
+        else downloadCsv(buildCsv(rows.success, { includeHeader: true }), filename);
       } catch (cause) {
         toastError(cause, errorMessages.selected);
       }

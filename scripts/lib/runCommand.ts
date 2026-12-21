@@ -4,6 +4,8 @@ import type { PlatformError } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { errnoCode } from "./errno.ts";
 
+const FORCE_KILL_AFTER = "5 seconds";
+
 /** Output of a command that was spawned, with `code` set to `null` when a signal ended it. */
 export type CommandResult = {
   code: number | null;
@@ -76,7 +78,7 @@ function spawnFailure(
 /**
  * Spawn `command` with `args`, optionally feeding `input` and streaming stderr chunks.
  *
- * The child stays in this process's group, so Ctrl-C in the terminal reaches it. Interrupting the effect stops it.
+ * The child stays in this process's group, so Ctrl-C in the terminal reaches it. Interrupting the effect stops it with `SIGTERM`, then `SIGKILL` if it is still running after 5 seconds.
  *
  * @returns The command's exit code and output, including a non-zero exit, or `CommandSpawnError` when the process could not be started. Arguments that cannot be passed to a process are a defect.
  */
@@ -93,6 +95,7 @@ export const runCommand = Effect.fn("runCommand")(function* (
         cwd,
         env,
         detached: false,
+        forceKillAfter: FORCE_KILL_AFTER,
         stdin: input === undefined ? "ignore" : Stream.encodeText(Stream.make(input)),
       }),
     )

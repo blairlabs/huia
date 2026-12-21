@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { JsonValue } from "../../shared/json.ts";
 import {
   emptyDirectory,
+  fileExists,
   filesLayer,
   readFile,
   runFiles,
@@ -26,7 +27,7 @@ const { runHuia } = await import("./cli.ts");
 
 const { convexCliTestLayer } = await import("./convex-cli.ts");
 
-const { dockerTestLayer } = await import("./docker.ts");
+const { Docker, dockerTestLayer, writeServiceFiles } = await import("./docker.ts");
 
 beforeEach(async () => {
   await emptyDirectory(root);
@@ -36,7 +37,11 @@ type Run = { exitCode: number; stdout: string; stderr: string; terminal: string 
 
 async function huia(
   args: readonly string[],
-  { input = "", terminal = true }: { input?: string; terminal?: boolean } = {},
+  {
+    input = "",
+    terminal = true,
+    docker = dockerTestLayer,
+  }: { input?: string; terminal?: boolean; docker?: typeof dockerTestLayer } = {},
 ): Promise<Run> {
   const layer = Layer.mergeAll(
     TestTerminal.layer(),
@@ -53,7 +58,7 @@ async function huia(
         Effect.die("The deploy CLI spawns only through Docker and ConvexCli."),
       ),
     ),
-    dockerTestLayer,
+    docker,
     convexCliTestLayer,
   );
 
@@ -274,6 +279,15 @@ test("logs with no installed service shows nothing and succeeds without a termin
   expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
 });
 
+test("logs names a service it cannot check and exits with status 1", async () => {
+  await writeFile(path.join(root, "caddy"), "not a directory");
+
+  const result = await huia(["logs"]);
+
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(path.join(root, "caddy", "compose.yaml"));
+});
+
 test("a yes answered with Enter asks for the DSN instead of submitting a blank one", async () => {
   const answered = await huia(["setup", "error-tracking"], { input: "y\n" });
 
@@ -290,6 +304,15 @@ test("a yes answered with Enter asks for the DSN instead of submitting a blank o
   expect(await readFile(path.join(root, "huia", ".env"))).toContain(
     "VITE_SENTRY_DSN=https://key@errors.example.org/1",
   );
+});
+
+test("error tracking can be turned off when another service cannot be checked", async () => {
+  await runFiles(writeServiceFiles("huia"));
+  await writeFile(path.join(root, "caddy"), "not a directory");
+
+  const result = await huia(["setup", "error-tracking"], { input: "n\n" });
+
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
 });
 
 test("help prints the usage and exits with status 0", async () => {
@@ -321,6 +344,33 @@ test("update to a named release pins it for the service and records it", async (
 
   expect(pinned).toMatch(/^v1\.1\.0@sha256:/);
   expect(await readFile(path.join(root, "huia", ".env"))).toContain(pinned);
+});
+
+test("update stops before it deploys the backend when it cannot check a service", async () => {
+  await settings(["CONVEX_DEPLOY_KEY=prod:key"]);
+  await writeFile(path.join(root, "release"), "v1.0.0\n");
+  await writeFile(path.join(root, "caddy"), "not a directory");
+
+  const result = await huia(["update", "v1.1.0"], {
+    docker: Layer.mock(Docker, {
+      pullImage: (image) =>
+        Effect.succeed([`${image.slice(0, image.lastIndexOf(":"))}@sha256:${"1".repeat(64)}`]),
+    }),
+  });
+
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(path.join(root, "caddy", "compose.yaml"));
+  expect(await readFile(path.join(root, "release"))).toBe("v1.0.0\n");
+});
+
+test("setup site stops before it changes anything when it cannot check the old proxy", async () => {
+  await writeFile(path.join(root, "cloudflared"), "not a directory");
+
+  const result = await huia(["setup", "site"], { input: "\nevents.example.org\n" });
+
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(path.join(root, "cloudflared", "compose.yaml"));
+  expect(await fileExists(path.join(root, "caddy"))).toBe(false);
 });
 
 test("the backend step saves the deployment's URLs and the proxy secret", async () => {

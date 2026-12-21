@@ -1,7 +1,7 @@
 import { Console, Effect, Match, Redacted, Result } from "effect";
 import { Prompt } from "effect/cli";
 import { createTunnel } from "../cloudflare.ts";
-import { removeService, writeServiceFiles } from "../docker.ts";
+import { isInstalled, removeService, writeServiceFiles } from "../docker.ts";
 import { retryWhileUnreachable } from "../retry.ts";
 import { readSetting, updateServiceEnv, updateSettings } from "../settings.ts";
 import type { SiteMode } from "../settings.ts";
@@ -84,6 +84,8 @@ Huia uses the token once to create the tunnel and its DNS record, and does not s
 /**
  * Prompts for the site exposure mode and hostname, writes the active proxy service files, and saves `HUIA_SITE` and `HUIA_APP_URL`.
  *
+ * Checks the old proxy first, so one that cannot be checked stops the step before a tunnel changes DNS.
+ *
  * @returns Nothing on success, or a `DeployCliError` when a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
 export const siteStep = Effect.gen(function* () {
@@ -101,6 +103,10 @@ export const siteStep = Effect.gen(function* () {
     mode: readSetting("HUIA_SITE"),
   });
 
+  const oldProxy = mode === "cloudflared" ? "caddy" : "cloudflared";
+
+  yield* isInstalled(oldProxy);
+
   if (mode === "cloudflared") {
     yield* setUpTunnel(hostname);
   } else {
@@ -108,7 +114,7 @@ export const siteStep = Effect.gen(function* () {
     yield* writeServiceFiles("caddy");
   }
 
-  yield* removeService(mode === "cloudflared" ? "caddy" : "cloudflared");
+  yield* removeService(oldProxy);
   yield* updateSettings({ HUIA_SITE: mode, HUIA_APP_URL: appUrl });
 
   if (previous.url && previous.url !== appUrl) {

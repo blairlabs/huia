@@ -122,12 +122,13 @@ const update = Command.make(
 
     const docker = yield* Docker;
     const image = imageOf(target);
+    const services = yield* installedServices();
 
     yield* docker.runInImage(image, ["deploy-backend"], { CONVEX_DEPLOY_KEY: deployKey });
     yield* docker.runInImage(image, ["write-files"], {});
     yield* updateServiceEnv("huia", { HUIA_IMAGE: IMAGE, HUIA_TAG: target.ref });
 
-    for (const service of yield* installedServices()) yield* docker.composeUp(service);
+    for (const service of services) yield* docker.composeUp(service);
 
     yield* writeRelease(target);
     yield* Console.log(`Huia is on ${tag}.`);

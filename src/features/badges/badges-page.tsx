@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { notFound } from "@tanstack/react-router";
 import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "convex/react";
@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { toast, toastError } from "@/lib/toast";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { FileCheckIcon, PrinterIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -192,18 +193,22 @@ function BadgesEditor({
 
     await testSheetTask.run({ kind: "printing-test-sheet" }, async () => {
       try {
-        const blobResult = await generateBadgePdfBlob({
-          participants: testSheetParticipants(config, participants),
-          branding: brandingFor(config),
-          config,
-        });
+        const blobResult = await runClientEffect(
+          Effect.suspend(() =>
+            generateBadgePdfBlob({
+              participants: testSheetParticipants(config, participants),
+              branding: brandingFor(config),
+              config,
+            }),
+          ),
+        );
 
         if (Result.isFailure(blobResult))
           return toast.error("Could not print test sheet. Try again.");
 
         printPdfBlob(blobResult.success);
-      } catch (cause) {
-        toastError(cause, "Could not print test sheet. Try again.");
+      } catch {
+        toast.error("Could not print test sheet. Try again.");
       }
     });
   }

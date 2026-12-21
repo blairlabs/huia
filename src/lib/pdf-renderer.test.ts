@@ -1,6 +1,10 @@
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { expect, test } from "vite-plus/test";
 import { runPdf } from "@/lib/pdf-renderer";
+
+function run<A, E>(program: Effect.Effect<A, E>) {
+  return Effect.runPromise(Effect.result(program));
+}
 
 function failureOf<A, E>(result: Result.Result<A, E>): E {
   return Result.match(result, {
@@ -14,7 +18,9 @@ function failureOf<A, E>(result: Result.Result<A, E>): E {
 test("a renderer import rejection returns a typed renderer-unavailable error", async () => {
   const cause = new Error("chunk load failed");
 
-  const result = await runPdf("loadRenderer", "RendererUnavailable", () => Promise.reject(cause));
+  const result = await run(
+    runPdf("loadRenderer", "RendererUnavailable", () => Promise.reject(cause)),
+  );
 
   const failure = failureOf(result);
 
@@ -29,7 +35,9 @@ test("a renderer import rejection returns a typed renderer-unavailable error", a
 test("a document import rejection returns a typed document-unavailable error", async () => {
   const cause = new Error("document chunk failed");
 
-  const result = await runPdf("loadBadgeDoc", "DocumentUnavailable", () => Promise.reject(cause));
+  const result = await run(
+    runPdf("loadBadgeDoc", "DocumentUnavailable", () => Promise.reject(cause)),
+  );
 
   const failure = failureOf(result);
 
@@ -47,7 +55,7 @@ test("a PDF render rejection returns a typed render-failed error keeping the cau
     pdf: () => ({ toBlob: () => Promise.reject(cause) }),
   };
 
-  const result = await runPdf("renderPdf", "RenderFailed", () => renderer.pdf().toBlob());
+  const result = await run(runPdf("renderPdf", "RenderFailed", () => renderer.pdf().toBlob()));
   const failure = failureOf(result);
 
   expect(failure).toMatchObject({
@@ -64,7 +72,7 @@ test("a successful PDF render returns the rendered blob", async () => {
     pdf: () => ({ toBlob: () => Promise.resolve(blob) }),
   };
 
-  expect(await runPdf("renderPdf", "RenderFailed", () => renderer.pdf().toBlob())).toEqual(
+  expect(await run(runPdf("renderPdf", "RenderFailed", () => renderer.pdf().toBlob()))).toEqual(
     Result.succeed(blob),
   );
 });

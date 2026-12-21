@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { Result } from "effect";
+import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { badgeTextRequests, computeBadgeLayout } from "@/features/badges/badge-layout";
 import type { BadgeLayout } from "@/features/badges/badge-layout";
@@ -19,9 +19,17 @@ import { badgeAccentHeightMm, badgeSpacingMm, mmToPt } from "@/shared/badge-geom
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
-const loadMeasurer = createBadgeFontLoader(async (src) =>
-  Result.succeed(new Uint8Array(await readFile(`${PROJECT_ROOT}${src.replace(/^\//u, "")}`))),
-);
+function readFontBytes(src: string) {
+  return Effect.promise(
+    async () => new Uint8Array(await readFile(`${PROJECT_ROOT}${src.replace(/^\//u, "")}`)),
+  );
+}
+
+const loadMeasurerEffect = createBadgeFontLoader(readFontBytes);
+
+function loadMeasurer(requests: Parameters<typeof loadMeasurerEffect>[0]) {
+  return Effect.runPromise(loadMeasurerEffect(requests));
+}
 
 const WIDE_LOGO: BadgeImage = { src: "logo", widthPx: 400, heightPx: 100 };
 const NO_BRANDING: BadgeBranding = { logo: null, sponsorLogos: [] };
@@ -49,7 +57,7 @@ async function layoutFor(
   branding: BadgeBranding,
   participant?: BadgeParticipant,
 ): Promise<{ layout: BadgeLayout; measure: BadgeTextMeasurer["measure"] }> {
-  const measurer = Result.getOrThrow(await loadMeasurer(badgeTextRequests(config, [participant])));
+  const measurer = await loadMeasurer(badgeTextRequests(config, [participant]));
 
   return {
     layout: computeBadgeLayout({ config, branding, participant, measure: measurer }),
@@ -86,9 +94,9 @@ describe("badge layout", () => {
   });
 
   it("measures with the font's kerning, like react-pdf", async () => {
-    const { measure } = Result.getOrThrow(
-      await loadMeasurer([{ fontFamily: "Geist", fontWeight: 400, texts: ["AV", "A", "V"] }]),
-    );
+    const { measure } = await loadMeasurer([
+      { fontFamily: "Geist", fontWeight: 400, texts: ["AV", "A", "V"] },
+    ]);
 
     const style = { fontFamily: "Geist", fontWeight: 400, fontSizePt: 100 } as const;
     const pair = measure("AV", style).widthPt;
@@ -124,13 +132,14 @@ describe("badge layout", () => {
   it("only downloads the CJK fonts for CJK text", async () => {
     const loaded: string[] = [];
 
-    const load = createBadgeFontLoader(async (src) => {
+    const loadEffect = createBadgeFontLoader((src) => {
       loaded.push(src);
 
-      return Result.succeed(
-        new Uint8Array(await readFile(`${PROJECT_ROOT}${src.replace(/^\//u, "")}`)),
-      );
+      return readFontBytes(src);
     });
+
+    const load = (requests: Parameters<typeof loadEffect>[0]) =>
+      Effect.runPromise(loadEffect(requests));
 
     await load([{ fontFamily: "Geist", fontWeight: 400, texts: ["Zoë 🎉 Smith"] }]);
     expect(loaded.some((src) => src.includes("noto-sans"))).toBe(false);
@@ -142,13 +151,14 @@ describe("badge layout", () => {
   it("loads the Arabic font only for Arabic text", async () => {
     const loaded: string[] = [];
 
-    const load = createBadgeFontLoader(async (src) => {
+    const loadEffect = createBadgeFontLoader((src) => {
       loaded.push(src);
 
-      return Result.succeed(
-        new Uint8Array(await readFile(`${PROJECT_ROOT}${src.replace(/^\//u, "")}`)),
-      );
+      return readFontBytes(src);
     });
+
+    const load = (requests: Parameters<typeof loadEffect>[0]) =>
+      Effect.runPromise(loadEffect(requests));
 
     await load([{ fontFamily: "Geist", fontWeight: 400, texts: ["محمد"] }]);
 

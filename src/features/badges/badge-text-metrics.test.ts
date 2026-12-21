@@ -1,4 +1,4 @@
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { BadgeFontError, createBadgeFontLoader } from "@/features/badges/badge-text-metrics";
 import type { BadgeTextRequest } from "@/features/badges/badge-text-metrics";
@@ -22,6 +22,10 @@ function failureOf<A, E>(result: Result.Result<A, E>): E {
   });
 }
 
+function run<A, E>(program: Effect.Effect<A, E>) {
+  return Effect.runPromise(Effect.result(program));
+}
+
 function defaultFetchLoader() {
   return createBadgeFontLoader(undefined, () =>
     Promise.resolve({
@@ -36,7 +40,7 @@ test("fetch network failures return a typed network error with the cause", async
   const cause = new Error("offline");
   vi.stubGlobal("fetch", () => Promise.reject(cause));
   const loadMeasurer = defaultFetchLoader();
-  const result = await loadMeasurer(requests());
+  const result = await run(loadMeasurer(requests()));
   const failure = failureOf(result);
 
   expect(failure).toBeInstanceOf(BadgeFontError);
@@ -58,7 +62,7 @@ test("non-OK font responses return a typed http-status error", async () => {
     }),
   );
   const loadMeasurer = defaultFetchLoader();
-  const result = await loadMeasurer(requests());
+  const result = await run(loadMeasurer(requests()));
   const failure = failureOf(result);
 
   expect(failure).toBeInstanceOf(BadgeFontError);
@@ -79,7 +83,7 @@ test("font body read failures return a typed read-body error with the cause", as
     }),
   );
   const loadMeasurer = defaultFetchLoader();
-  const result = await loadMeasurer(requests());
+  const result = await run(loadMeasurer(requests()));
   const failure = failureOf(result);
 
   expect(failure).toBeInstanceOf(BadgeFontError);
@@ -95,11 +99,11 @@ test("fontkit import failures return a typed load-fontkit error", async () => {
   const cause = new Error("chunk load failed");
 
   const loadMeasurer = createBadgeFontLoader(
-    () => Promise.resolve(Result.succeed(new Uint8Array([1]))),
+    () => Effect.succeed(new Uint8Array([1])),
     () => Promise.reject(cause),
   );
 
-  const result = await loadMeasurer(requests());
+  const result = await run(loadMeasurer(requests()));
   const failure = failureOf(result);
 
   expect(failure).toBeInstanceOf(BadgeFontError);
@@ -115,7 +119,7 @@ test("fontkit parse failures return a typed invalid-font error with the cause", 
   const cause = new Error("bad sfnt header");
 
   const loadMeasurer = createBadgeFontLoader(
-    () => Promise.resolve(Result.succeed(new Uint8Array([1, 2, 3]))),
+    () => Effect.succeed(new Uint8Array([1, 2, 3])),
     () =>
       Promise.resolve({
         create: () => {
@@ -124,7 +128,7 @@ test("fontkit parse failures return a typed invalid-font error with the cause", 
       }),
   );
 
-  const result = await loadMeasurer(requests());
+  const result = await run(loadMeasurer(requests()));
   const failure = failureOf(result);
 
   expect(failure).toBeInstanceOf(BadgeFontError);
@@ -144,7 +148,7 @@ test("typed font byte failures propagate unchanged from the loader", async () =>
   });
 
   const loadMeasurer = createBadgeFontLoader(
-    () => Promise.resolve(Result.fail(failure)),
+    () => Effect.fail(failure),
     () =>
       Promise.resolve({
         create: () => {
@@ -153,16 +157,16 @@ test("typed font byte failures propagate unchanged from the loader", async () =>
       }),
   );
 
-  const result = await loadMeasurer(requests());
+  const result = await run(loadMeasurer(requests()));
 
   expect(failureOf(result)).toBe(failure);
 });
 
 test("unexpected defects from a font byte loader reject instead of becoming typed failures", async () => {
   const defect = new Error("byte loader bug");
-  const loadMeasurer = createBadgeFontLoader(() => Promise.reject(defect));
+  const loadMeasurer = createBadgeFontLoader(() => Effect.die(defect));
 
-  await expect(loadMeasurer(requests())).rejects.toBe(defect);
+  await expect(Effect.runPromise(loadMeasurer(requests()))).rejects.toBe(defect);
 });
 
 test("a typed font failure settles the loader without waiting for sibling font loads", async () => {
@@ -177,13 +181,13 @@ test("a typed font failure settles the loader without waiting for sibling font l
   const loadMeasurer = createBadgeFontLoader(() => {
     call += 1;
 
-    return call === 1 ? Promise.resolve(Result.fail(failure)) : new Promise(() => {});
+    return call === 1 ? Effect.fail(failure) : Effect.never;
   });
 
   const pending = Symbol("pending");
 
   const settled = await Promise.race([
-    loadMeasurer(requests()),
+    run(loadMeasurer(requests())),
     new Promise<typeof pending>((resolve) => {
       setTimeout(() => resolve(pending), 50);
     }),

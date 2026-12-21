@@ -1,8 +1,9 @@
 import { useCallback } from "react";
 import { useConvex } from "convex/react";
+import type { ConvexReactClient } from "convex/react";
 import type { PaginationResult } from "convex/server";
-import { Match, Result } from "effect";
-import { toast, toastError } from "@/lib/toast";
+import { Data, Effect, Match, Result } from "effect";
+import { toast } from "@/lib/toast";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useEvent } from "@/lib/use-event";
@@ -19,6 +20,9 @@ import type { BadgePdfGenerationError } from "@/features/badges/pdf/generate-pdf
 import { printPdfBlob } from "@/lib/print-pdf";
 import { downloadBlob } from "@/lib/download";
 import { fetchInChunks } from "@/lib/chunk";
+import { tryConvexCall } from "@/lib/convex-refusal";
+import { getUserErrorMessage } from "@/lib/errors";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { badgeReprintFailureMessage, reprintBadgeConfig } from "@/features/badges/reprint-config";
 import type { BadgeReprintConfigError } from "@/features/badges/reprint-config";
 import { rasterizeLogoSet } from "@/features/badges/use-rasterized-logos";
@@ -40,19 +44,203 @@ type BadgePrintTask =
   | { kind: "printing-one"; registrationId: Id<"registrations"> }
   | { kind: "printing-batch"; output: BadgePrintOutput };
 
-type BadgePrintError = BadgeReprintConfigError | BadgePdfGenerationError;
+/** Convex refused a badge query with a user-facing error. */
+class BadgeQueryRefused extends Data.TaggedError("BadgeQueryRefused")<{
+  readonly operation: "loadBadgeData";
+  readonly reason: "ConvexRefused";
+  readonly eventId: Id<"events">;
+  readonly cause: unknown;
+}> {}
+
+/** A badge batch matched no registrations. */
+class NoBadgeParticipants extends Data.TaggedError("NoBadgeParticipants")<{
+  readonly operation: "renderBadges";
+  readonly reason: "NoRegistrations";
+  readonly eventId: Id<"events">;
+}> {}
+
+type BadgePrintError =
+  | BadgeReprintConfigError
+  | BadgePdfGenerationError
+  | BadgeQueryRefused
+  | NoBadgeParticipants;
+
+function queryBadgeData<A>(
+  eventId: Id<"events">,
+  call: () => Promise<A>,
+): Effect.Effect<A, BadgeQueryRefused> {
+  return tryConvexCall(
+    call,
+    (cause) =>
+      new BadgeQueryRefused({
+        operation: "loadBadgeData",
+        reason: "ConvexRefused",
+        eventId,
+        cause,
+      }),
+  );
+}
 
 function plural(count: number, noun: string): string {
   return `${count} ${count === 1 ? noun : `${noun}s`}`;
 }
 
-function showPrintFailure(error: BadgePrintError, fallback: string) {
-  const message = Match.value(error).pipe(
-    Match.tags({ BadgeReprintConfigError: badgeReprintFailureMessage }),
-    Match.orElse(() => fallback),
-  );
+function printFailureMessage(error: BadgePrintError, fallback: string): string {
+  return Match.valueTags(error, {
+    BadgeReprintConfigError: badgeReprintFailureMessage,
+    BadgeQueryRefused: (refused) => getUserErrorMessage(refused.cause, fallback),
+    NoBadgeParticipants: () =>
+      "There are no participants to print badges for. Check the participant list and try again.",
+    BadgeFontError: () => fallback,
+    PdfRendererError: () => fallback,
+  });
+}
 
-  toast.error(message);
+/**
+ * Runs a badge print program and hands its PDF to the browser, showing `fallback` or a more specific
+ * message when it fails. A defect rejected by `runClientEffect` is already reported, so it only
+ * shows `fallback`.
+ *
+ * @returns `{ ok: true }` only after `handOff` ran.
+ */
+async function runBadgePrint<A>(
+  program: Effect.Effect<A, BadgePrintError>,
+  fallback: string,
+  handOff: (value: A) => void,
+): Promise<BadgePrintOutcome> {
+  try {
+    const result = await runClientEffect(program);
+
+    if (Result.isFailure(result)) {
+      toast.error(printFailureMessage(result.failure, fallback));
+
+      return { ok: false };
+    }
+
+    handOff(result.success);
+
+    return { ok: true };
+  } catch {
+    toast.error(fallback);
+
+    return { ok: false };
+  }
+}
+
+function queryBadgePage(
+  convex: ConvexReactClient,
+  eventId: Id<"events">,
+  cursor: string | null,
+): Effect.Effect<PaginationResult<BadgeRegistration>, BadgeQueryRefused> {
+  return queryBadgeData(eventId, () =>
+    convex.query(api.registrations.badgePage, {
+      eventId,
+      paginationOpts: { numItems: ALL_REGISTRATIONS_PAGE_SIZE, cursor },
+    }),
+  );
+}
+
+function loadAllRegistrations(
+  convex: ConvexReactClient,
+  eventId: Id<"events">,
+): Effect.Effect<BadgeRegistration[], BadgeQueryRefused> {
+  return Effect.gen(function* () {
+    const registrations: BadgeRegistration[] = [];
+    let cursor: string | null = null;
+    let isDone = false;
+
+    while (!isDone) {
+      const result: PaginationResult<BadgeRegistration> = yield* queryBadgePage(
+        convex,
+        eventId,
+        cursor,
+      );
+
+      registrations.push(...result.page);
+      cursor = result.continueCursor;
+      isDone = result.isDone;
+    }
+
+    return registrations;
+  });
+}
+
+function renderBadges(
+  convex: ConvexReactClient,
+  eventId: Id<"events">,
+  orgDocument: OrgDoc,
+  {
+    loadRegistrations,
+    configFor,
+  }: {
+    loadRegistrations: Effect.Effect<BadgeRegistration[], BadgeQueryRefused>;
+    configFor: (
+      template: Parameters<typeof batchBadgeConfig>[0],
+    ) => Result.Result<BadgeConfig, BadgeReprintConfigError>;
+  },
+): Effect.Effect<{ blob: Blob; count: number }, BadgePrintError> {
+  return Effect.gen(function* () {
+    const [template, fields, loaded] = yield* Effect.all(
+      [
+        queryBadgeData(eventId, () => convex.query(api.badges.getTemplate, { eventId })),
+        queryBadgeData(eventId, () =>
+          convex.query(api.participantFields.listForParticipantTable, { eventId }),
+        ),
+        loadRegistrations,
+      ],
+      { concurrency: "unbounded" },
+    );
+
+    if (loaded.length === 0)
+      return yield* new NoBadgeParticipants({
+        operation: "renderBadges",
+        reason: "NoRegistrations",
+        eventId,
+      });
+
+    const config = yield* Effect.fromResult(configFor(template));
+
+    const logos = yield* rasterizeLogoSet(
+      orgDocument.logoUrl,
+      template?.sponsorLogos.map((logo) => logo.url) ?? [],
+    );
+
+    const blob = yield* generateBadgePdfBlob({
+      participants: loaded.map((registration) => resolveParticipant(registration, fields)),
+      branding: badgeBrandingFor(config, orgDocument.accentColor, logos),
+      config,
+    });
+
+    return { blob, count: loaded.length };
+  });
+}
+
+function renderCheckInBadge(
+  convex: ConvexReactClient,
+  eventId: Id<"events">,
+  orgDocument: OrgDoc,
+  registrationId: Id<"registrations">,
+): Effect.Effect<Blob, BadgePrintError> {
+  return Effect.gen(function* () {
+    const data = yield* queryBadgeData(eventId, () =>
+      convex.query(api.badges.getBadgeForCheckIn, { eventId, registrationId }),
+    );
+
+    const config = yield* Effect.fromResult(
+      reprintBadgeConfig(data.template ? templateToConfig(data.template) : undefined),
+    );
+
+    const logos = yield* rasterizeLogoSet(
+      orgDocument.logoUrl,
+      data.template?.sponsorLogos.map((logo) => logo.url) ?? [],
+    );
+
+    return yield* generateBadgePdfBlob({
+      participants: [data.participant],
+      branding: badgeBrandingFor(config, orgDocument.accentColor, logos),
+      config,
+    });
+  });
 }
 
 /**
@@ -69,95 +257,25 @@ export function useBadgePrint() {
   const printingRegistrationId = state.kind === "printing-one" ? state.registrationId : null;
   const batchOutput = state.kind === "printing-batch" ? state.output : null;
 
-  const loadAllRegistrations = useCallback(async (): Promise<BadgeRegistration[]> => {
-    const registrations: BadgeRegistration[] = [];
-    let cursor: string | null = null;
-    let isDone = false;
-
-    while (!isDone) {
-      const result: PaginationResult<BadgeRegistration> = await convex.query(
-        api.registrations.badgePage,
-        {
-          eventId,
-          paginationOpts: { numItems: ALL_REGISTRATIONS_PAGE_SIZE, cursor },
-        },
-      );
-
-      registrations.push(...result.page);
-      cursor = result.continueCursor;
-      isDone = result.isDone;
-    }
-
-    return registrations;
-  }, [convex, eventId]);
-
-  const renderBadges = useCallback(
-    async (
-      orgDocument: OrgDoc,
-      {
-        loadRegistrations,
-        configFor,
-      }: {
-        loadRegistrations: () => Promise<BadgeRegistration[]>;
-        configFor: (
-          template: Parameters<typeof batchBadgeConfig>[0],
-        ) => Result.Result<BadgeConfig, BadgeReprintConfigError>;
-      },
-    ): Promise<Result.Result<{ blob: Blob; count: number } | null, BadgePrintError>> => {
-      const [template, fields, loaded] = await Promise.all([
-        convex.query(api.badges.getTemplate, { eventId }),
-        convex.query(api.participantFields.listForParticipantTable, { eventId }),
-        loadRegistrations(),
-      ]);
-
-      if (loaded.length === 0) return Result.succeed(null);
-
-      const configResult = configFor(template);
-
-      if (Result.isFailure(configResult)) return Result.fail(configResult.failure);
-
-      const config = configResult.success;
-
-      const logos = await rasterizeLogoSet(
-        orgDocument.logoUrl,
-        template?.sponsorLogos.map((logo) => logo.url) ?? [],
-      );
-
-      const blobResult = await generateBadgePdfBlob({
-        participants: loaded.map((registration) => resolveParticipant(registration, fields)),
-        branding: badgeBrandingFor(config, orgDocument.accentColor, logos),
-        config,
-      });
-
-      if (Result.isFailure(blobResult)) return Result.fail(blobResult.failure);
-
-      return Result.succeed({ blob: blobResult.success, count: loaded.length });
-    },
-    [convex, eventId],
-  );
-
   const printBadge = useCallback(
     (registration: BadgeRegistration) =>
       run({ kind: "printing-one", registrationId: registration._id }, async () => {
         if (!org) return toast.error("The organisation is still loading. Try again in a moment.");
 
-        try {
-          const rendered = await renderBadges(org, {
-            loadRegistrations: () => Promise.resolve([registration]),
+        await runBadgePrint(
+          renderBadges(convex, eventId, org, {
+            loadRegistrations: Effect.succeed([registration]),
             configFor: (template) =>
               reprintBadgeConfig(template ? templateToConfig(template) : undefined),
-          });
-
-          if (Result.isFailure(rendered))
-            return showPrintFailure(rendered.failure, "Could not print badge. Try again.");
-
-          if (rendered.success) printPdfBlob(rendered.success.blob);
-          toast.success(`Printing badge for ${registration.attendeeName}`);
-        } catch (cause) {
-          toastError(cause, "Could not print badge. Try again.");
-        }
+          }),
+          "Could not print badge. Try again.",
+          ({ blob }) => {
+            printPdfBlob(blob);
+            toast.success(`Printing badge for ${registration.attendeeName}`);
+          },
+        );
       }),
-    [org, renderBadges, run],
+    [convex, eventId, org, run],
   );
 
   const printCheckInBadge = useCallback(
@@ -165,40 +283,14 @@ export function useBadgePrint() {
       run({ kind: "printing-one", registrationId }, async () => {
         if (!org) return toast.error("The organisation is still loading. Try again in a moment.");
 
-        try {
-          const data = await convex.query(api.badges.getBadgeForCheckIn, {
-            eventId,
-            registrationId,
-          });
-
-          const configResult = reprintBadgeConfig(
-            data.template ? templateToConfig(data.template) : undefined,
-          );
-
-          if (Result.isFailure(configResult))
-            return toast.error(badgeReprintFailureMessage(configResult.failure));
-
-          const config = configResult.success;
-
-          const logos = await rasterizeLogoSet(
-            org.logoUrl,
-            data.template?.sponsorLogos.map((logo) => logo.url) ?? [],
-          );
-
-          const blobResult = await generateBadgePdfBlob({
-            participants: [data.participant],
-            branding: badgeBrandingFor(config, org.accentColor, logos),
-            config,
-          });
-
-          if (Result.isFailure(blobResult))
-            return showPrintFailure(blobResult.failure, "Could not print badge. Try again.");
-
-          printPdfBlob(blobResult.success);
-          toast.success(`Printing badge for ${attendeeName}`);
-        } catch (cause) {
-          toastError(cause, "Could not print badge. Try again.");
-        }
+        await runBadgePrint(
+          renderCheckInBadge(convex, eventId, org, registrationId),
+          "Could not print badge. Try again.",
+          (blob) => {
+            printPdfBlob(blob);
+            toast.success(`Printing badge for ${attendeeName}`);
+          },
+        );
       }),
     [convex, eventId, org, run],
   );
@@ -215,45 +307,36 @@ export function useBadgePrint() {
 
         if (!org) return toast.error("The organisation is still loading. Try again in a moment.");
 
-        try {
-          const rendered = await renderBadges(org, {
-            loadRegistrations: async () =>
+        outcome = await runBadgePrint(
+          renderBadges(convex, eventId, org, {
+            loadRegistrations:
               batch.kind === "all"
-                ? await loadAllRegistrations()
-                : await fetchInChunks(batch.registrationIds, ALL_REGISTRATIONS_PAGE_SIZE, (ids) =>
-                    convex.query(api.registrations.badgesByRegistrationIds, {
-                      eventId,
-                      registrationIds: ids,
-                    }),
+                ? loadAllRegistrations(convex, eventId)
+                : queryBadgeData(eventId, () =>
+                    fetchInChunks(batch.registrationIds, ALL_REGISTRATIONS_PAGE_SIZE, (ids) =>
+                      convex.query(api.registrations.badgesByRegistrationIds, {
+                        eventId,
+                        registrationIds: ids,
+                      }),
+                    ),
                   ),
             configFor: (template) => Result.succeed(batchBadgeConfig(template)),
-          });
-
-          if (Result.isFailure(rendered)) return showPrintFailure(rendered.failure, fallback);
-
-          if (!rendered.success)
-            return toast.error(
-              "There are no participants to print badges for. Check the participant list and try again.",
-            );
-
-          const { blob, count } = rendered.success;
-
-          if (output === "download") {
-            downloadBlob(blob, badgesPdfFilename(eventName));
-          } else {
-            printPdfBlob(blob);
-            toast.success(`Printing ${plural(count, "badge")}`);
-          }
-
-          outcome = { ok: true };
-        } catch (cause) {
-          toastError(cause, fallback);
-        }
+          }),
+          fallback,
+          ({ blob, count }) => {
+            if (output === "download") {
+              downloadBlob(blob, badgesPdfFilename(eventName));
+            } else {
+              printPdfBlob(blob);
+              toast.success(`Printing ${plural(count, "badge")}`);
+            }
+          },
+        );
       });
 
       return outcome;
     },
-    [convex, eventId, eventName, loadAllRegistrations, org, renderBadges, run],
+    [convex, eventId, eventName, org, run],
   );
 
   return { printBadge, printCheckInBadge, printBadges, printingRegistrationId, batchOutput };

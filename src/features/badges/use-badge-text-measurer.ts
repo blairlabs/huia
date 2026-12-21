@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Result } from "effect";
-import { toast, toastError } from "@/lib/toast";
+import { Effect, Result } from "effect";
+import { toast } from "@/lib/toast";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { badgeTextRequests } from "@/features/badges/badge-layout";
 import { loadBadgeTextMeasurer } from "@/features/badges/badge-text-metrics";
 import type { BadgeTextMeasurer } from "@/features/badges/badge-text-metrics";
@@ -32,14 +33,18 @@ export function useMeasuredBadgeConfig(
 
     async function measure(source: BadgeConfig, sourceParticipant: BadgeParticipant | undefined) {
       try {
-        const result = await loadBadgeTextMeasurer(badgeTextRequests(source, [sourceParticipant]));
+        const result = await runClientEffect(
+          Effect.suspend(() =>
+            loadBadgeTextMeasurer(badgeTextRequests(source, [sourceParticipant])),
+          ),
+        );
 
         if (!active) return;
 
         if (Result.isFailure(result)) return toast.error(BADGE_FONTS_FAILED);
         setMeasured({ config: source, participant: sourceParticipant, measure: result.success });
-      } catch (cause) {
-        if (active) toastError(cause, BADGE_FONTS_FAILED);
+      } catch {
+        if (active) toast.error(BADGE_FONTS_FAILED);
       }
     }
 

@@ -177,7 +177,7 @@ test("Resend gets the .ics once, retries a network error and a rate limit, and t
     .mockResolvedValueOnce(new Response("rate limited", { status: 429 }))
     .mockResolvedValueOnce(Response.json({ id: "re_123" }));
 
-  const { t, sendConfirmation } = await setUp({ startDate: NOV_18 });
+  const { t, ticket, sendConfirmation } = await setUp({ startDate: NOV_18 });
 
   const first = sendConfirmation();
   const progress = { settled: false };
@@ -196,13 +196,12 @@ test("Resend gets the .ics once, retries a network error and a rate limit, and t
   expect(fetchMock).toHaveBeenCalledTimes(3);
 
   const [url, init] = fetchMock.mock.calls[2] ?? [];
-  const headers = new Headers(init?.headers);
   const body = resendRequestBody.parse(await new Response(init?.body).json());
 
   expect(url).toEqual(new URL("https://api.resend.com/emails"));
-  expect(headers.get("Idempotency-Key")).toBe(
-    new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("Idempotency-Key"),
-  );
+  expect(
+    fetchMock.mock.calls.map(([, sent]) => new Headers(sent?.headers).get("Idempotency-Key")),
+  ).toEqual(Array.from({ length: 3 }, () => `confirmation:${ticket._id}`));
   expect(body.attachments).toEqual([
     expect.objectContaining({
       filename: "spring-gala.ics",

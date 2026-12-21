@@ -3,7 +3,7 @@ import { HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
 import type { HttpClientResponse } from "effect/http";
 import { z } from "zod";
 import { env } from "@/convex/_generated/server";
-import type { OutboundHttpError } from "@/convex/lib/outboundHttp";
+import type { OutboundHttpFailure } from "@/convex/lib/outboundHttp";
 import {
   outboundHttpClientLayer,
   outboundHttpFailure,
@@ -44,8 +44,11 @@ export type ResendApiError =
   | ResendProviderRejectedError
   | ResendProviderUnavailableError;
 
-/** A Resend response body as read: its text, or why it could not be read within the cap and timeout. */
-type ResendResponseBody = Result.Result<string, OutboundHttpError>;
+/**
+ * A Resend response body as read: its text, or why it could not be read within the cap and timeout.
+ * The failure is classified, because a raw `HttpClientError` holds the request, with its API key and email body.
+ */
+type ResendResponseBody = Result.Result<string, OutboundHttpFailure>;
 
 const resendSendResponse = z.object({ id: z.string() });
 
@@ -56,12 +59,13 @@ function readResendResponseBody(
 ): Effect.Effect<ResendResponseBody> {
   return readCappedText(response, RESEND_RESPONSE_MAX_BYTES).pipe(
     Effect.timeout(RESEND_RESPONSE_BODY_TIMEOUT),
+    Effect.catch((cause) => Effect.flip(outboundHttpFailure(cause))),
     Effect.result,
   );
 }
 
-/** A response body's text, or its read error, kept as a failure's `cause`. */
-function bodyCause(body: ResendResponseBody): string | OutboundHttpError {
+/** A response body's text, or why it could not be read, kept as a failure's `cause`. */
+function bodyCause(body: ResendResponseBody): string | OutboundHttpFailure {
   return Result.merge(body);
 }
 

@@ -244,6 +244,41 @@ test("sendEmailWithAttachments returns ResendProviderRejectedError without retry
   ).resolves.toMatchObject({ status: "failed" });
 });
 
+test("a rejection whose body cannot be read keeps only the read failure as its cause", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+
+  const cause = new TypeError("connection reset");
+
+  const unreadableBody = new ReadableStream({
+    start(controller) {
+      controller.error(cause);
+    },
+  });
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(unreadableBody, { status: 422 })),
+  );
+
+  const t = convexTest(schema, modules);
+  registerResend(t);
+  const notificationId = await t.run(seedNotificationId);
+
+  await t.action(async (ctx) => {
+    const result = await sendWithAttachments(
+      ctx,
+      sampleOutgoingEmail(notificationId, "att_422_unreadable"),
+      [SAMPLE_ATTACHMENT],
+    );
+
+    const failure = Result.isFailure(result) ? result.failure : null;
+
+    expect(failure).toBeInstanceOf(ResendProviderRejectedError);
+    expect(failure?.cause).toEqual({ reason: "ReadBody", cause });
+  });
+});
+
 test("sendEmailWithAttachments returns ResendProviderUnavailableError after exhausting network and retryable HTTP errors", async () => {
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   vi.stubEnv("RESEND_API_KEY", "re_test");
@@ -332,7 +367,6 @@ test("sendEmailWithAttachments returns ResendProviderUnavailableError after exha
       const serverError = Result.isFailure(serverResult) ? serverResult.failure : null;
 
       expect(fetchMock).toHaveBeenCalledTimes(4);
-      expect(new Set(idempotencyKeys(fetchMock)).size).toBe(1);
       expect(serverError).toBeInstanceOf(ResendProviderUnavailableError);
       expect(serverError).toMatchObject({
         operation: "postEmailToResend",

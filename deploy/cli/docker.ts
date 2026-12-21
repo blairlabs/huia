@@ -1,15 +1,188 @@
-/// <reference types="node" />
-import path from "node:path";
-import { Effect, FileSystem, Path, Result } from "effect";
+import { BunServices } from "@effect/platform-bun";
+import { Context, Effect, FileSystem, Layer, Path } from "effect";
+import { ChildProcessSpawner } from "effect/process";
+import { z } from "zod";
 import { failFileAccess } from "./errors.ts";
-import type { CommandError } from "./errors.ts";
+import type { CommandError, CommandOutputError } from "./errors.ts";
 import { HUIA_ROOT, IMAGE, SERVICES, TEMPLATE_DIR, serviceDir } from "./paths.ts";
 import type { Service } from "./paths.ts";
-import { imageOf } from "./release.ts";
-import type { Release } from "./release.ts";
-import { run, runChecked } from "./run.ts";
-import type { RunResult } from "./run.ts";
-import { liftAsyncResult } from "./lift.ts";
+import { parseCommandOutput, run, runChecked } from "./run.ts";
+import type { RunOptions } from "./run.ts";
+
+/** How much of a service's log `composeLogs` shows: the last `tail` lines, then new lines as they arrive when `follow` is set. */
+export type LogsOptions = { readonly tail: number; readonly follow: boolean };
+
+/** The Docker CLI on this machine, for the managed Compose services and Huia's images. */
+export interface IDocker {
+  /**
+   * Ensures the `proxy` network, starts `service` detached (300s wait), and reloads Caddy for `caddy`.
+   *
+   * @returns Nothing on success, or `CommandError` when the network, `docker compose up` or the Caddy reload cannot run or fails.
+   */
+  readonly composeUp: (service: Service) => Effect.Effect<void, CommandError>;
+
+  /**
+   * Stops and removes the containers of `service`.
+   *
+   * @returns Nothing on success, or `CommandError` when `docker compose down` cannot run or fails.
+   */
+  readonly composeDown: (service: Service) => Effect.Effect<void, CommandError>;
+
+  /**
+   * Shows the log of `service` on the terminal, following new lines when `follow` is set.
+   *
+   * @returns Nothing once the log ends, or `CommandError` when `docker compose logs` cannot run or fails.
+   */
+  readonly composeLogs: (
+    service: Service,
+    options: LogsOptions,
+  ) => Effect.Effect<void, CommandError>;
+
+  /**
+   * Pulls `image` and reads the `repository@digest` references Docker holds for it.
+   *
+   * @returns The references, `CommandError` when `docker pull` or `docker image inspect` cannot run or fails, or `CommandOutputError` when the inspected digests are not a string array.
+   */
+  readonly pullImage: (
+    image: string,
+  ) => Effect.Effect<readonly string[], CommandError | CommandOutputError>;
+
+  /**
+   * Runs the `huia` CLI inside an ephemeral container of `image` with `HUIA_ROOT` mounted.
+   *
+   * @returns Nothing on success, or `CommandError` when `docker run` cannot start or exits non-zero.
+   */
+  readonly runInImage: (
+    image: string,
+    args: readonly string[],
+    env: Partial<Record<string, string>>,
+  ) => Effect.Effect<void, CommandError>;
+}
+
+/** Effect service wrapping the Docker CLI for the deploy CLI. */
+export class Docker extends Context.Service<Docker, IDocker>()("huia/Docker") {}
+
+/** Builds the `Docker` service that runs `docker` as a child process. */
+export const makeDocker = Effect.gen(function* () {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const paths = yield* Path.Path;
+
+  const docker = (args: readonly string[], options?: RunOptions) =>
+    runChecked("docker", args, options).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    );
+
+  const compose = (service: Service, args: readonly string[]) => {
+    const dir = serviceDir(service);
+
+    return docker([
+      "compose",
+      "--project-directory",
+      dir,
+      "-f",
+      paths.join(dir, "compose.yaml"),
+      ...args,
+    ]);
+  };
+
+  const ensureProxyNetwork = Effect.gen(function* () {
+    const inspect = yield* run("docker", ["network", "inspect", "proxy"], { capture: true }).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    );
+
+    if (inspect.code !== 0) yield* docker(["network", "create", "proxy"]);
+  });
+
+  const reloadCaddy = compose("caddy", [
+    "exec",
+    "-T",
+    "caddy",
+    "caddy",
+    "reload",
+    "--config",
+    "/etc/caddy/Caddyfile",
+    "--adapter",
+    "caddyfile",
+  ]);
+
+  return Docker.of({
+    composeUp: Effect.fn("Docker.composeUp")(function* (service) {
+      yield* ensureProxyNetwork;
+      yield* compose(service, [
+        "up",
+        "--detach",
+        "--remove-orphans",
+        "--wait",
+        "--wait-timeout",
+        "300",
+      ]);
+
+      if (service === "caddy") yield* reloadCaddy;
+    }),
+    composeDown: Effect.fn("Docker.composeDown")(function* (service) {
+      yield* compose(service, ["down", "--remove-orphans"]);
+    }),
+    composeLogs: Effect.fn("Docker.composeLogs")(function* (service, { tail, follow }) {
+      yield* compose(service, ["logs", "--tail", String(tail), ...(follow ? ["--follow"] : [])]);
+    }),
+    pullImage: Effect.fn("Docker.pullImage")(function* (image) {
+      yield* docker(["pull", image]);
+
+      const { stdout } = yield* docker(
+        ["image", "inspect", "--format", "{{json .RepoDigests}}", image],
+        { capture: true },
+      );
+
+      return yield* Effect.fromResult(
+        parseCommandOutput(
+          "pullImage",
+          "docker image inspect",
+          stdout,
+          z.array(z.string()),
+          "Check that Docker is working, then run the command again.",
+        ),
+      );
+    }),
+    runInImage: Effect.fn("Docker.runInImage")(function* (image, args, env) {
+      yield* docker(
+        [
+          "run",
+          "--rm",
+          "--user",
+          "root",
+          "--volume",
+          `${HUIA_ROOT}:${HUIA_ROOT}`,
+          "--env",
+          `HUIA_ROOT=${HUIA_ROOT}`,
+          "--env",
+          `HUIA_IMAGE=${IMAGE}`,
+          ...Object.keys(env).flatMap((name) => ["--env", name]),
+          "--entrypoint",
+          "huia",
+          image,
+          ...args,
+        ],
+        { env },
+      );
+    }),
+  });
+});
+
+/** `Docker` Layer built by `makeDocker`; it needs a `ChildProcessSpawner` and `Path`. */
+export const dockerLayerWithoutDependencies = Layer.effect(Docker, makeDocker);
+
+/** Production `Docker` Layer that spawns processes with Bun. */
+export const dockerLayer = dockerLayerWithoutDependencies.pipe(Layer.provide(BunServices.layer));
+
+/** `Docker` Layer where every command succeeds without running, logs are empty, and each pulled image has one digest. */
+export const dockerTestLayer = Layer.succeed(Docker, {
+  composeUp: () => Effect.void,
+  composeDown: () => Effect.void,
+  composeLogs: () => Effect.void,
+  pullImage: (image) =>
+    Effect.succeed([`${image.slice(0, image.lastIndexOf(":"))}@sha256:${"0".repeat(64)}`]),
+  runInImage: () => Effect.void,
+});
 
 const TEMPLATE_FILES: Record<Service, readonly string[]> = {
   huia: ["compose.yaml"],
@@ -28,105 +201,6 @@ const isInstalled = Effect.fn(function* (service: Service) {
 /** Lists `SERVICES` whose `compose.yaml` exists under `HUIA_ROOT`, in canonical order; one that cannot be checked counts as not installed. */
 export function installedServices() {
   return Effect.filter(SERVICES, isInstalled);
-}
-
-async function ensureProxyNetwork(): Promise<Result.Result<RunResult, CommandError>> {
-  const inspect = await run("docker", ["network", "inspect", "proxy"], { capture: true });
-
-  if (Result.isFailure(inspect) || inspect.success.code === 0) return inspect;
-
-  return await runChecked("docker", ["network", "create", "proxy"]);
-}
-
-function composeArgs(service: Service): string[] {
-  const dir = serviceDir(service);
-
-  return ["compose", "--project-directory", dir, "-f", path.join(dir, "compose.yaml")];
-}
-
-const composeDown = liftAsyncResult((service: Service) =>
-  runChecked("docker", [...composeArgs(service), "down", "--remove-orphans"]),
-);
-
-async function composeUpResult(service: Service): Promise<Result.Result<RunResult, CommandError>> {
-  const network = await ensureProxyNetwork();
-
-  if (Result.isFailure(network)) return network;
-
-  const up = await runChecked("docker", [
-    ...composeArgs(service),
-    "up",
-    "--detach",
-    "--remove-orphans",
-    "--wait",
-    "--wait-timeout",
-    "300",
-  ]);
-
-  if (Result.isFailure(up) || service !== "caddy") return up;
-
-  return await reloadCaddy();
-}
-
-async function reloadCaddy(): Promise<Result.Result<RunResult, CommandError>> {
-  return await runChecked("docker", [
-    ...composeArgs("caddy"),
-    "exec",
-    "-T",
-    "caddy",
-    "caddy",
-    "reload",
-    "--config",
-    "/etc/caddy/Caddyfile",
-    "--adapter",
-    "caddyfile",
-  ]);
-}
-
-/** How much of a service's log `composeLogs` shows: the last `tail` lines, then new lines as they arrive when `follow` is set. */
-export type LogsOptions = { readonly tail: number; readonly follow: boolean };
-
-async function composeLogsResult(
-  service: Service,
-  { tail, follow }: LogsOptions,
-): Promise<Result.Result<RunResult, CommandError>> {
-  return await runChecked("docker", [
-    ...composeArgs(service),
-    "logs",
-    "--tail",
-    String(tail),
-    ...(follow ? ["--follow"] : []),
-  ]);
-}
-
-async function runInImageResult(
-  release: Release,
-  args: readonly string[],
-  env: Partial<Record<string, string>>,
-): Promise<Result.Result<RunResult, CommandError>> {
-  const envArgs = Object.keys(env).flatMap((name) => ["--env", name]);
-
-  return await runChecked(
-    "docker",
-    [
-      "run",
-      "--rm",
-      "--user",
-      "root",
-      "--volume",
-      `${HUIA_ROOT}:${HUIA_ROOT}`,
-      "--env",
-      `HUIA_ROOT=${HUIA_ROOT}`,
-      "--env",
-      `HUIA_IMAGE=${IMAGE}`,
-      ...envArgs,
-      "--entrypoint",
-      "huia",
-      imageOf(release),
-      ...args,
-    ],
-    { env },
-  );
 }
 
 /**
@@ -162,7 +236,7 @@ export const writeServiceFiles = Effect.fn(function* (service: Service) {
 export const removeService = Effect.fn(function* (service: Service) {
   if (!(yield* isInstalled(service))) return;
 
-  yield* composeDown(service);
+  yield* (yield* Docker).composeDown(service);
 
   const fs = yield* FileSystem.FileSystem;
   const dir = serviceDir(service);
@@ -174,24 +248,3 @@ export const removeService = Effect.fn(function* (service: Service) {
       Effect.uninterruptible,
     );
 });
-
-/**
- * Ensures the `proxy` network, starts `service` detached (300s wait), and reloads Caddy for `caddy`.
- *
- * @returns The compose output, or `CommandError` when the network, `docker compose up` or the Caddy reload cannot run or fails.
- */
-export const composeUp = liftAsyncResult(composeUpResult);
-
-/**
- * Runs `docker compose logs` for `service`, showing the last `tail` lines and following new ones when `follow` is set.
- *
- * @returns The log run, or `CommandError` when `docker` cannot start or `docker compose logs` exits non-zero.
- */
-export const composeLogs = liftAsyncResult(composeLogsResult);
-
-/**
- * Runs the `huia` CLI inside an ephemeral container of `release` with `HUIA_ROOT` mounted.
- *
- * @returns The container run, or `CommandError` when `docker run` cannot start or exits non-zero.
- */
-export const runInImage = liftAsyncResult(runInImageResult);

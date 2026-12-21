@@ -2,21 +2,15 @@ import { Console, Effect, Option, Result, Stdio } from "effect";
 import type { Terminal } from "effect";
 import { Argument, CliConfig, CliError, Command, Flag, GlobalFlag } from "effect/cli";
 import type { Prompt } from "effect/cli";
-import { deployBackend } from "./convex.ts";
-import {
-  composeLogs,
-  composeUp,
-  installedServices,
-  runInImage,
-  writeServiceFiles,
-} from "./docker.ts";
+import { ConvexCli } from "./convex-cli.ts";
+import { Docker, installedServices, writeServiceFiles } from "./docker.ts";
 import { TerminalRequiredError } from "./errors.ts";
 import type { DeployCliError } from "./errors.ts";
 import { exitOnFailure } from "./exit.ts";
 import { IMAGE, SERVICES } from "./paths.ts";
 import { isFinished, markFinished } from "./progress.ts";
 import { listTags, newerRelease } from "./registry.ts";
-import { pullRelease, readRelease, writeRelease } from "./release.ts";
+import { imageOf, pullRelease, readRelease, writeRelease } from "./release.ts";
 import { requireSetting, updateServiceEnv } from "./settings.ts";
 import { adminStep } from "./steps/admin.ts";
 import { backendStep, convexStep } from "./steps/backend.ts";
@@ -30,7 +24,11 @@ import { stripeStep } from "./steps/stripe.ts";
 type SetupStep = {
   name: string;
   title: string;
-  run: Effect.Effect<void, DeployCliError | Terminal.QuitError, Prompt.Environment>;
+  run: Effect.Effect<
+    void,
+    DeployCliError | Terminal.QuitError,
+    Prompt.Environment | Docker | ConvexCli
+  >;
 };
 
 const SETUP_STEPS: readonly SetupStep[] = [
@@ -122,11 +120,14 @@ const update = Command.make(
       return;
     }
 
-    yield* runInImage(target, ["deploy-backend"], { CONVEX_DEPLOY_KEY: deployKey });
-    yield* runInImage(target, ["write-files"], {});
+    const docker = yield* Docker;
+    const image = imageOf(target);
+
+    yield* docker.runInImage(image, ["deploy-backend"], { CONVEX_DEPLOY_KEY: deployKey });
+    yield* docker.runInImage(image, ["write-files"], {});
     yield* updateServiceEnv("huia", { HUIA_IMAGE: IMAGE, HUIA_TAG: target.ref });
 
-    for (const service of yield* installedServices()) yield* composeUp(service);
+    for (const service of yield* installedServices()) yield* docker.composeUp(service);
 
     yield* writeRelease(target);
     yield* Console.log(`Huia is on ${tag}.`);
@@ -150,11 +151,12 @@ const logs = Command.make(
     ),
   },
   Effect.fn(function* ({ service, tail, follow }) {
+    const docker = yield* Docker;
     const services = Option.isSome(service) ? [service.value] : yield* installedServices();
 
     const outcomes = yield* Effect.forEach(
       services,
-      (name) => Effect.result(composeLogs(name, { tail, follow })),
+      (name) => Effect.result(docker.composeLogs(name, { tail, follow })),
       { concurrency: "unbounded" },
     );
 
@@ -187,7 +189,7 @@ const version = Command.make(
 ).pipe(Command.withDescription("Show the installed release and whether a newer one exists."));
 
 const deployBackendCommand = Command.make("deploy-backend", {}, () =>
-  deployBackend(process.env.CONVEX_DEPLOY_KEY ?? ""),
+  ConvexCli.use((convex) => convex.deployBackend(process.env.CONVEX_DEPLOY_KEY ?? "")),
 ).pipe(Command.unlisted);
 
 const writeFiles = Command.make("write-files", {}, () =>

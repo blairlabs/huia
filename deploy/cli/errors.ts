@@ -25,10 +25,6 @@ const FILE_REASONS = {
   Failed: "the system refused the request",
 } as const satisfies Record<FileAccessError["reason"], string>;
 
-function fileAccessReason(tag: PlatformError.SystemErrorTag): FileAccessError["reason"] {
-  return tag === "NotFound" || tag === "PermissionDenied" ? tag : "Failed";
-}
-
 /**
  * Translates a `FileSystem` failure while doing `operation` on `file`, for use with `Effect.catchTag("PlatformError", …)`.
  *
@@ -38,7 +34,7 @@ export function failFileAccess(operation: FileAccessError["operation"], file: st
   return (error: PlatformError.PlatformError): Effect.Effect<never, FileAccessError> => {
     if (Predicate.isTagged(error.reason, "BadArgument")) return Effect.die(error);
 
-    const reason = fileAccessReason(error.reason._tag);
+    const reason = systemFailureReason(error.reason._tag);
     const code = systemErrorCode(error.reason.cause) ?? error.reason._tag;
 
     return Effect.fail(
@@ -108,7 +104,7 @@ export class CommandFailedError extends Data.TaggedError("CommandFailedError")<{
 
 /** A subprocess that exited successfully but printed output the deploy CLI cannot use. */
 export class CommandOutputError extends Data.TaggedError("CommandOutputError")<{
-  readonly operation: "readDeploymentUrls" | "readLatestJwks" | "pullRelease";
+  readonly operation: "readDeploymentUrls" | "readLatestJwks" | "pullImage";
   readonly reason: "InvalidJson" | "UnexpectedShape";
   readonly command: string;
   readonly message: string;
@@ -246,15 +242,9 @@ export function systemErrorCode(cause: unknown): string | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-/** Maps a system error code to the reason a file or subprocess operation failed. */
-export function systemFailureReason(code: string): "NotFound" | "PermissionDenied" | "Failed" {
-  switch (code) {
-    case "ENOENT":
-      return "NotFound";
-    case "EACCES":
-    case "EPERM":
-      return "PermissionDenied";
-    default:
-      return "Failed";
-  }
+/** Maps the tag of a platform's system error to the reason a file or subprocess operation failed. */
+export function systemFailureReason(
+  tag: PlatformError.SystemErrorTag,
+): "NotFound" | "PermissionDenied" | "Failed" {
+  return tag === "NotFound" || tag === "PermissionDenied" ? tag : "Failed";
 }

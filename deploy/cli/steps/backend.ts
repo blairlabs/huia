@@ -3,14 +3,7 @@ import { randomBytes } from "node:crypto";
 import { Console, Effect } from "effect";
 import { Prompt } from "effect/cli";
 import { MIN_AUTH_SECRET_LENGTH } from "../../../shared/auth.ts";
-import {
-  convex,
-  deployBackend,
-  readConvexEnv,
-  readDeploymentUrls,
-  readLatestJwks,
-  setConvexEnv,
-} from "../convex.ts";
+import { ConvexCli } from "../convex-cli.ts";
 import { ConvexSetupError } from "../errors.ts";
 import { stripAnsi } from "../run.ts";
 import { readSetting, requireSetting, updateSettings } from "../settings.ts";
@@ -44,7 +37,8 @@ const createProject = Effect.gen(function* () {
   const name =
     (yield* Prompt.String({ message: "Name for the Convex project [huia]" })).trim() || "huia";
 
-  const result = yield* convex(["project", "create", name]);
+  const convex = yield* ConvexCli;
+  const result = yield* convex.run(["project", "create", name]);
   const created = /Created project (\S+) in team (\S+?),/.exec(stripAnsi(result.stderr));
 
   if (result.code !== 0 || !created) {
@@ -67,7 +61,9 @@ const createProductionDeployment = Effect.fn(function* (project: string) {
 
   if ((yield* readSetting("CONVEX_DEPLOYMENT_CREATED")) === deployment) return deployment;
 
-  const created = yield* convex([
+  const convex = yield* ConvexCli;
+
+  const created = yield* convex.run([
     "deployment",
     "create",
     deployment,
@@ -100,7 +96,8 @@ Huia keeps its data in Convex Cloud. The free plan is enough for one organisatio
 Sign in, or create an account, when the Convex CLI shows a link: ${CONVEX_SIGN_UP_URL}
 `);
 
-  const login = yield* convex(["login", "--device-name", `huia-${hostLabel()}`, "--no-open"]);
+  const convex = yield* ConvexCli;
+  const login = yield* convex.run(["login", "--device-name", `huia-${hostLabel()}`, "--no-open"]);
 
   if (login.code !== 0) {
     return yield* convexFailure("login", login.code, "Convex sign-in did not finish.");
@@ -109,7 +106,7 @@ Sign in, or create an account, when the Convex CLI shows a link: ${CONVEX_SIGN_U
   const project = yield* createProject;
   const deployment = yield* createProductionDeployment(project);
 
-  const token = yield* convex(
+  const token = yield* convex.run(
     ["deployment", "token", "create", `huia-${hostLabel()}`, "--deployment", deployment],
     { capture: true },
   );
@@ -128,7 +125,7 @@ Sign in, or create an account, when the Convex CLI shows a link: ${CONVEX_SIGN_U
 });
 
 const strongSecret = Effect.fn(function* (deployKey: string, name: string) {
-  const existing = yield* readConvexEnv(deployKey, name);
+  const existing = yield* (yield* ConvexCli).readEnv(deployKey, name);
 
   return existing.length >= MIN_AUTH_SECRET_LENGTH ? existing : randomBytes(32).toString("hex");
 });
@@ -147,19 +144,21 @@ export const backendStep = Effect.gen(function* () {
   const authSecret = yield* strongSecret(deployKey, "BETTER_AUTH_SECRET");
   const proxySecret = yield* strongSecret(deployKey, "AUTH_PROXY_SECRET");
 
-  yield* setConvexEnv(deployKey, {
+  const convex = yield* ConvexCli;
+
+  yield* convex.setEnv(deployKey, {
     APP_URL: appUrl,
     BETTER_AUTH_SECRET: authSecret,
     AUTH_PROXY_SECRET: proxySecret,
   });
   yield* updateSettings({ AUTH_PROXY_SECRET: proxySecret });
-  yield* deployBackend(deployKey);
+  yield* convex.deployBackend(deployKey);
 
-  if (!(yield* readConvexEnv(deployKey, "JWKS"))) {
-    yield* setConvexEnv(deployKey, { JWKS: yield* readLatestJwks(deployKey) });
+  if (!(yield* convex.readEnv(deployKey, "JWKS"))) {
+    yield* convex.setEnv(deployKey, { JWKS: yield* convex.readLatestJwks(deployKey) });
   }
 
-  const urls = yield* readDeploymentUrls(deployKey);
+  const urls = yield* convex.readDeploymentUrls(deployKey);
 
   yield* updateSettings({ CONVEX_URL: urls.cloudUrl, CONVEX_SITE_URL: urls.siteUrl });
 });

@@ -3,7 +3,7 @@ import { resolve4 } from "node:dns/promises";
 import { Console, Effect, Result } from "effect";
 import { Prompt } from "effect/cli";
 import { z } from "zod";
-import { composeUp, writeServiceFiles } from "../docker.ts";
+import { Docker, writeServiceFiles } from "../docker.ts";
 import {
   DnsLookupError,
   SettingInvalidError,
@@ -145,8 +145,10 @@ export const startStep = Effect.gen(function* () {
 
   if (mode === "caddy") yield* waitForARecord(site.hostname);
 
-  yield* composeUp("huia");
-  yield* composeUp(mode);
+  const docker = yield* Docker;
+
+  yield* docker.composeUp("huia");
+  yield* docker.composeUp(mode);
   yield* Console.log(`Waiting for ${appUrl} to answer over HTTPS…`);
   yield* waitForHttps(appUrl);
   yield* Console.log(`Huia is live at ${appUrl}. Sign in at ${appUrl}/login`);

@@ -1,10 +1,7 @@
-import { Effect, FileSystem, Result } from "effect";
-import { z } from "zod";
+import { Effect, FileSystem } from "effect";
+import { Docker } from "./docker.ts";
 import { ReleaseError, failFileAccess } from "./errors.ts";
-import type { CommandError, CommandOutputError } from "./errors.ts";
 import { IMAGE, RELEASE_FILE } from "./paths.ts";
-import { parseCommandOutput, runChecked } from "./run.ts";
-import { liftAsyncResult } from "./lift.ts";
 
 /** Pinned release identifier pairing the tag name with its full `tag@digest` or `tag` reference. */
 export type Release = { tag: string; ref: string };
@@ -19,46 +16,6 @@ export function parseRelease(text: string): Release {
 /** Formats the full container image reference for `release` under `IMAGE`. */
 export function imageOf(release: Release): string {
   return `${IMAGE}:${release.ref}`;
-}
-
-async function pullReleaseResult(
-  tag: string,
-): Promise<Result.Result<Release, CommandError | CommandOutputError | ReleaseError>> {
-  const pulled = await runChecked("docker", ["pull", `${IMAGE}:${tag}`]);
-
-  if (Result.isFailure(pulled)) return Result.fail(pulled.failure);
-
-  const inspected = await runChecked(
-    "docker",
-    ["image", "inspect", "--format", "{{json .RepoDigests}}", `${IMAGE}:${tag}`],
-    { capture: true },
-  );
-
-  if (Result.isFailure(inspected)) return Result.fail(inspected.failure);
-
-  const digests = parseCommandOutput(
-    "pullRelease",
-    "docker image inspect",
-    inspected.success.stdout,
-    z.array(z.string()),
-    "Check that Docker is working, then run the command again.",
-  );
-
-  if (Result.isFailure(digests)) return Result.fail(digests.failure);
-
-  const pinned = digests.success.find((digest) => digest.startsWith(`${IMAGE}@`));
-
-  if (!pinned) {
-    return Result.fail(
-      new ReleaseError({
-        operation: "pullRelease",
-        reason: "DigestMissing",
-        message: `Could not find the digest of ${IMAGE}:${tag}. Remove the local image with docker image rm ${IMAGE}:${tag}, then run the command again.`,
-      }),
-    );
-  }
-
-  return Result.succeed({ tag, ref: `${tag}@${pinned.slice(IMAGE.length + 1)}` });
 }
 
 /**
@@ -105,4 +62,19 @@ export const writeRelease = Effect.fn(function* (release: Release) {
  *
  * @returns The release pinned by digest, `CommandError` when `docker pull` or `docker image inspect` cannot run or fails, `CommandOutputError` when the inspected digests are not a string array, or `ReleaseError` when the pulled image has no digest.
  */
-export const pullRelease = liftAsyncResult(pullReleaseResult);
+export const pullRelease = Effect.fn(function* (tag: string) {
+  const digests = yield* (yield* Docker).pullImage(`${IMAGE}:${tag}`);
+  const pinned = digests.find((digest) => digest.startsWith(`${IMAGE}@`));
+
+  if (!pinned) {
+    return yield* new ReleaseError({
+      operation: "pullRelease",
+      reason: "DigestMissing",
+      message: `Could not find the digest of ${IMAGE}:${tag}. Remove the local image with docker image rm ${IMAGE}:${tag}, then run the command again.`,
+    });
+  }
+
+  const release: Release = { tag, ref: `${tag}@${pinned.slice(IMAGE.length + 1)}` };
+
+  return release;
+});

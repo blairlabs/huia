@@ -2,7 +2,7 @@ import { Console, Effect, Redacted } from "effect";
 import { Prompt } from "effect/cli";
 import { z } from "zod";
 import { requiredAnswer } from "../answers.ts";
-import { setConvexEnv } from "../convex.ts";
+import { ConvexCli } from "../convex-cli.ts";
 import { callProviderApi } from "../provider-api.ts";
 import { requireSetting } from "../settings.ts";
 
@@ -150,6 +150,6 @@ full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email 
 
   const deployKey = yield* requireSetting("CONVEX_DEPLOY_KEY");
 
-  yield* setConvexEnv(deployKey, { RESEND_API_KEY: key, EMAIL_FROM: from });
+  yield* (yield* ConvexCli).setEnv(deployKey, { RESEND_API_KEY: key, EMAIL_FROM: from });
   yield* Console.log(`Huia sends email as ${from}.`);
 });

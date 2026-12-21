@@ -17,17 +17,11 @@ function isMcpScope(scope: string): scope is McpScope {
 }
 
 function hostOf(url: string | null): string | null {
-  if (!url) return null;
+  if (!url || !URL.canParse(url)) return null;
 
-  try {
-    const parsed = new URL(url);
+  const parsed = new URL(url);
 
-    return parsed.host || parsed.protocol.replace(/:$/, "") || null;
-  } catch (cause) {
-    if (!(cause instanceof TypeError)) throw cause;
-
-    return null;
-  }
+  return parsed.host || parsed.protocol.replace(/:$/, "") || null;
 }
 
 /**

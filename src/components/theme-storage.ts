@@ -45,7 +45,7 @@ export function readStoredTheme(
     accessStorage(
       "readStoredTheme",
       storageKey,
-      "The saved theme could not be read, so the default theme applies.",
+      "The saved theme could not be read because the browser blocked storage, so the default theme applies.",
       () => resolveStorage().getItem(storageKey),
     ),
     (stored) => (stored === "light" || stored === "dark" || stored === "system" ? stored : null),

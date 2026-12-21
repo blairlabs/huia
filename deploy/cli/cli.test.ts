@@ -301,7 +301,7 @@ test("a yes answered with Enter asks for the DSN instead of submitting a blank o
   );
 });
 
-test("error tracking restarts Huia even when another service cannot be checked", async () => {
+test("error tracking can be turned off when another service cannot be checked", async () => {
   await runFiles(writeServiceFiles("huia"));
   await writeFile(path.join(root, "caddy"), "not a directory");
 

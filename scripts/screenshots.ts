@@ -131,7 +131,7 @@ export async function answers(url: string): Promise<boolean> {
 }
 
 async function runningDevServer(): Promise<Result.Result<string | undefined, PortStateError>> {
-  const saved = readSavedPorts();
+  const saved = await runScriptEffect(readSavedPorts());
 
   if (Result.isFailure(saved)) return Result.fail(saved.failure);
   const { app, auth } = saved.success;

@@ -22,6 +22,7 @@ import type {
   Ports,
 } from "./lib/ports.ts";
 import { ProcessGroup } from "./lib/processes.ts";
+import { runScriptEffect } from "./lib/runScriptEffect.ts";
 
 const READY_TIMEOUT_MS = 120_000;
 
@@ -64,7 +65,7 @@ async function prepareDev(
   const ensured = await ensureLocalDeployment(target);
 
   if (Result.isFailure(ensured)) return Result.fail(ensured.failure);
-  const ports = await allocatePorts(services);
+  const ports = await runScriptEffect(allocatePorts(services));
 
   if (Result.isFailure(ports)) return Result.fail(ports.failure);
   let changed: string[] = [];

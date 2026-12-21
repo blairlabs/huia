@@ -21,7 +21,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 `effect` is the only Result and typed-error library; Zod stays for schemas. Return expected failures as values. Throw only a defect (`@/shared/defects`), a `ConvexError` that refuses a Convex request, or a rejection an external contract requires, at its adapter.
 
 - Convex queries and mutations: no Effect runtime (its timers throw there). Domain code returns `Result.Result<A, E>`; handlers map it to a `kind` union.
-- Convex actions: Effect programs run through `runConvexAction` (`convex/lib/actionRuntime.ts`), one `Context.Service` per third-party API, outbound HTTP on `effect/http` (`convex/lib/outboundHttp.ts`).
+- Convex actions: Effect programs run through `runConvexAction`, one `Context.Service` per third-party API, outbound HTTP on `effect/http`.
 - Server routes and the MCP HTTP handler: a `ManagedRuntime` and one edge runner mapping tagged errors to a `Response`.
 - React client: workflows may be Effect programs run through `runClientEffect`, which hands React a `Result`; never during render.
 - Deploy CLI: `Result`, `Data` and `Match` only.

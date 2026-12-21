@@ -6,7 +6,6 @@ import type { FunctionReturnType } from "convex/server";
 import { api, internal } from "@/convex/_generated/api";
 import type { Stripe } from "stripe";
 import { Data, Effect, Match, Result } from "effect";
-import { absurd } from "effect/Function";
 import { completePaidSession, isPaidSession } from "@/convex/checkouts/stripeCompletion";
 import { internalAction, env } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
@@ -380,7 +379,7 @@ export const expireSupersededSession = internalAction({
           return Effect.void;
         }),
       ),
-      absurd,
+      (failure) => casesHandled(failure, "Unhandled Stripe action failure"),
     ),
 });
 
@@ -612,7 +611,7 @@ export const refundOverflowPayment = internalAction({
           return markRefundFailed(ctx, args.checkoutId);
         }),
       ),
-      absurd,
+      (failure) => casesHandled(failure, "Unhandled Stripe action failure"),
     ),
 });
 
@@ -683,7 +682,7 @@ export const checkRefundStatus = internalAction({
           );
         }),
       ),
-      absurd,
+      (failure) => casesHandled(failure, "Unhandled Stripe action failure"),
     ),
 });
 

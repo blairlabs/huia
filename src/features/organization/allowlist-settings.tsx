@@ -1,3 +1,4 @@
+import { Result } from "effect";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
@@ -41,7 +42,7 @@ const VERDICT_LABELS = {
 } as const;
 
 async function copySecret(secret: string) {
-  if (await copyText(secret)) toast.success("Secret copied");
+  if (Result.isSuccess(await copyText(secret))) toast.success("Secret copied");
   else toast.error("Could not copy the secret. Select it and copy it yourself.");
 }
 

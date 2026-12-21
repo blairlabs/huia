@@ -1,9 +1,9 @@
 import { Data, Result } from "effect";
 import type { Theme } from "@/components/theme-context";
 
-/** Expected failure when the browser refuses to persist the theme (storage blocked or full). */
+/** Expected failure when the browser refuses to read or persist the theme (storage blocked or full). */
 export class ThemeStorageError extends Data.TaggedError("ThemeStorageError")<{
-  readonly operation: "persistTheme";
+  readonly operation: "persistTheme" | "readStoredTheme";
   readonly reason: "StorageUnavailable" | "QuotaExceeded";
   readonly storageKey: string;
   readonly message: string;
@@ -22,24 +22,50 @@ export function persistTheme(
   storageKey: string,
   theme: Theme,
 ): Result.Result<void, ThemeStorageError> {
-  try {
-    resolveStorage().setItem(storageKey, theme);
+  return accessStorage(
+    "persistTheme",
+    storageKey,
+    "The theme could not be saved, so it applies until the page is closed.",
+    () => resolveStorage().setItem(storageKey, theme),
+  );
+}
 
-    return Result.void;
+/**
+ * Reads the theme stored under `storageKey` in the storage returned by `resolveStorage`,
+ * translating the `SecurityError` the browser raises when storage is blocked and leaving any other
+ * error to propagate.
+ *
+ * @returns The stored theme, `null` when none or an unknown value is stored, or fails with `ThemeStorageError`.
+ */
+export function readStoredTheme(
+  resolveStorage: () => Pick<Storage, "getItem">,
+  storageKey: string,
+): Result.Result<Theme | null, ThemeStorageError> {
+  return Result.map(
+    accessStorage(
+      "readStoredTheme",
+      storageKey,
+      "The saved theme could not be read, so the default theme applies.",
+      () => resolveStorage().getItem(storageKey),
+    ),
+    (stored) => (stored === "light" || stored === "dark" || stored === "system" ? stored : null),
+  );
+}
+
+function accessStorage<A>(
+  operation: ThemeStorageError["operation"],
+  storageKey: string,
+  message: string,
+  access: () => A,
+): Result.Result<A, ThemeStorageError> {
+  try {
+    return Result.succeed(access());
   } catch (cause) {
     const reason = storageFailureReason(cause);
 
     if (reason === null) throw cause;
 
-    return Result.fail(
-      new ThemeStorageError({
-        operation: "persistTheme",
-        reason,
-        storageKey,
-        message: "The theme could not be saved, so it applies until the page is closed.",
-        cause,
-      }),
-    );
+    return Result.fail(new ThemeStorageError({ operation, reason, storageKey, message, cause }));
   }
 }
 

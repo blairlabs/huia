@@ -23,7 +23,9 @@ function hostOf(url: string | null): string | null {
     const parsed = new URL(url);
 
     return parsed.host || parsed.protocol.replace(/:$/, "") || null;
-  } catch {
+  } catch (cause) {
+    if (!(cause instanceof TypeError)) throw cause;
+
     return null;
   }
 }

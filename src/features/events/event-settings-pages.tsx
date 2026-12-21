@@ -60,16 +60,8 @@ import {
 import type { EventScheduleField } from "@/shared/event-schedule";
 import { centsToPrice, NZD_INPUT_FORMAT, priceToCents } from "@/shared/money";
 import { toast, toastError } from "@/lib/toast";
-import { reportUnexpectedError } from "@/lib/error-tracking";
-import { getUserErrorMessage } from "@/lib/errors";
-import {
-  EVENT_IMAGE_CLEANUP_FAILED,
-  EVENT_IMAGE_UPLOAD_FAILED,
-  eventImageCleanupNotice,
-} from "@/features/events/event-image-cleanup";
-import { CONNECTION_FAILED_MESSAGE } from "@/lib/connection";
-import { isUploadUnreachable, postToUploadUrl } from "@/lib/upload-storage";
-import { imageResizeFailureMessage, resizeEventImage } from "@/lib/resize-image";
+import { EVENT_IMAGE_UPLOAD_FAILED } from "@/features/events/event-image-cleanup";
+import { eventImageUploadFailure, uploadEventImage } from "@/features/events/event-image-upload";
 import { runClientEffect } from "@/lib/run-client-effect";
 import type { EventDoc } from "@/lib/convex-queries";
 import { deriveEventLifecycle } from "@/shared/event-status";
@@ -85,7 +77,6 @@ import {
   waitlistConfirmationTextSchema,
 } from "@/shared/events";
 import { schemaValidator } from "@/lib/schema-validator";
-import { shouldNeverHappen } from "@/shared/defects";
 
 const PUBLIC_CONTENT_SAVE_FAILED = "Could not save the public content. Try again.";
 
@@ -112,82 +103,16 @@ function EventImageUpload({
   const removeImage = useMutation(api.events.images.removeImage);
   const hasImage = Boolean(currentPreview);
 
-  async function uploadEventImage(file: File) {
-    const encodedResult = await runClientEffect(resizeEventImage(file));
+  async function uploadImage(file: File) {
+    const uploaded = await runClientEffect(
+      uploadEventImage(
+        { generateUploadUrl, registerImageStorage, setImage, cleanupImageUpload },
+        eventId,
+        file,
+      ),
+    );
 
-    if (Result.isFailure(encodedResult)) {
-      const { failure } = encodedResult;
-
-      if (failure.reason === "Canvas") throw failure;
-
-      if (failure.reason === "ReadFailed")
-        return { ok: false, message: EVENT_IMAGE_UPLOAD_FAILED, cause: failure } as const;
-
-      return {
-        ok: false,
-        message: imageResizeFailureMessage(failure.operation, failure.reason),
-      } as const;
-    }
-
-    const encoded = encodedResult.success;
-
-    const widths =
-      encoded.kind === "responsive" ? encoded.variants.map(({ width }) => width) : null;
-
-    const files =
-      encoded.kind === "responsive" ? encoded.variants.map(({ blob }) => blob) : [encoded.file];
-
-    const { uploadId, uploadUrls } = await generateUploadUrl({ eventId, widths });
-
-    async function cleanUpFailedUpload(uploadMessage: string) {
-      try {
-        await cleanupImageUpload({ eventId, uploadId });
-      } catch (cause) {
-        console.error("Event image upload cleanup failed", {
-          eventId,
-          uploadId,
-          cleanupError: cause,
-        });
-        reportUnexpectedError(cause);
-
-        const notice = eventImageCleanupNotice(
-          uploadMessage,
-          getUserErrorMessage(cause, EVENT_IMAGE_CLEANUP_FAILED),
-        );
-
-        if (notice) toast.error(notice);
-      }
-    }
-
-    try {
-      for (const [index, blob] of files.entries()) {
-        const uploadUrl = uploadUrls[index];
-
-        if (!uploadUrl) shouldNeverHappen("Missing Event image upload URL");
-
-        const stored = await runClientEffect(postToUploadUrl(blob, uploadUrl));
-
-        if (Result.isFailure(stored)) {
-          if (isUploadUnreachable(stored.failure)) {
-            void cleanUpFailedUpload(CONNECTION_FAILED_MESSAGE);
-
-            return { ok: false, message: CONNECTION_FAILED_MESSAGE } as const;
-          }
-
-          await cleanUpFailedUpload(EVENT_IMAGE_UPLOAD_FAILED);
-
-          return { ok: false, message: EVENT_IMAGE_UPLOAD_FAILED, cause: stored.failure } as const;
-        }
-
-        await registerImageStorage({ eventId, uploadId, storageId: stored.success });
-      }
-
-      await setImage({ eventId, uploadId });
-    } catch (cause) {
-      await cleanUpFailedUpload(getUserErrorMessage(cause, EVENT_IMAGE_UPLOAD_FAILED));
-
-      throw cause;
-    }
+    if (Result.isFailure(uploaded)) return eventImageUploadFailure(uploaded.failure);
   }
 
   return (
@@ -205,7 +130,7 @@ function EventImageUpload({
       <AutoSaveImage
         hasImage={hasImage}
         maxBytes={EVENT_IMAGE_MAX_BYTES}
-        onUpload={uploadEventImage}
+        onUpload={uploadImage}
         onRemove={() => removeImage({ eventId })}
         uploadErrorLabel={EVENT_IMAGE_UPLOAD_FAILED}
         removeErrorLabel="Could not remove event image. Try again."

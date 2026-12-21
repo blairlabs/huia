@@ -1,6 +1,9 @@
-import { Result } from "effect";
+import { Effect, Option, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { UploadStorageFailed, isUploadUnreachable, postToUploadUrl } from "@/lib/upload-storage";
+
+const post = (blob: Blob, uploadUrl: string) => runClientEffect(postToUploadUrl(blob, uploadUrl));
 
 function failureValue<A, E>(result: Result.Result<A, E>): E {
   if (Result.isSuccess(result)) throw new TypeError("Expected a failed Result");
@@ -26,7 +29,7 @@ test("postToUploadUrl posts the blob and returns its storage id", async () => {
 
   vi.stubGlobal("fetch", fetchMock);
 
-  const result = await postToUploadUrl(blob, "https://upload.example/1");
+  const result = await post(blob, "https://upload.example/1");
 
   expect(Result.isSuccess(result)).toBe(true);
 
@@ -36,6 +39,7 @@ test("postToUploadUrl posts the blob and returns its storage id", async () => {
     method: "POST",
     headers: { "Content-Type": "image/png" },
     body: blob,
+    signal: expect.any(AbortSignal),
   });
 });
 
@@ -44,7 +48,7 @@ test("a rejected upload fetch returns UploadStorageFailed with its cause", async
 
   vi.stubGlobal("fetch", () => Promise.reject(cause));
 
-  const failure = failureValue(await postToUploadUrl(new Blob(["x"]), "https://upload.example/1"));
+  const failure = failureValue(await post(new Blob(["x"]), "https://upload.example/1"));
 
   expect(failure).toBeInstanceOf(UploadStorageFailed);
 
@@ -60,7 +64,7 @@ test("a rejected upload fetch returns UploadStorageFailed with its cause", async
 test("a rejected upload status returns UploadStorageFailed with the rejected reason", async () => {
   vi.stubGlobal("fetch", () => Promise.resolve(new Response("too large", { status: 413 })));
 
-  const failure = failureValue(await postToUploadUrl(new Blob(["x"]), "https://upload.example/1"));
+  const failure = failureValue(await post(new Blob(["x"]), "https://upload.example/1"));
 
   expect(failure).toBeInstanceOf(UploadStorageFailed);
 
@@ -82,7 +86,7 @@ test("an unreadable upload response returns UploadStorageFailed with the parse c
     ),
   );
 
-  const failure = failureValue(await postToUploadUrl(new Blob(["x"]), "https://upload.example/1"));
+  const failure = failureValue(await post(new Blob(["x"]), "https://upload.example/1"));
 
   expect(failure).toBeInstanceOf(UploadStorageFailed);
 
@@ -109,7 +113,7 @@ test("an upload response whose body stream fails returns ResponseReadFailed", as
     ),
   );
 
-  const failure = failureValue(await postToUploadUrl(new Blob(["x"]), "https://upload.example/1"));
+  const failure = failureValue(await post(new Blob(["x"]), "https://upload.example/1"));
 
   expect(failure).toBeInstanceOf(UploadStorageFailed);
 
@@ -129,7 +133,7 @@ test("an upload response without a storage id returns UploadStorageFailed", asyn
     ),
   );
 
-  const failure = failureValue(await postToUploadUrl(new Blob(["x"]), "https://upload.example/1"));
+  const failure = failureValue(await post(new Blob(["x"]), "https://upload.example/1"));
 
   expect(failure).toBeInstanceOf(UploadStorageFailed);
 
@@ -144,11 +148,28 @@ test("isUploadUnreachable marks an upload that never reached storage, not one st
   const blob = new Blob(["image"], { type: "image/png" });
 
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
-  const unreachable = failureValue(await postToUploadUrl(blob, "https://upload.example/1"));
+  const unreachable = failureValue(await post(blob, "https://upload.example/1"));
 
   vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 500 })));
-  const rejected = failureValue(await postToUploadUrl(blob, "https://upload.example/1"));
+  const rejected = failureValue(await post(blob, "https://upload.example/1"));
 
   expect(isUploadUnreachable(unreachable)).toBe(true);
   expect(isUploadUnreachable(rejected)).toBe(false);
+});
+
+test("interrupting postToUploadUrl aborts the upload request", async () => {
+  let uploadSignal: AbortSignal | undefined;
+
+  vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+    uploadSignal = init.signal ?? undefined;
+
+    return new Promise<Response>(() => {});
+  });
+
+  const outcome = await runClientEffect(
+    Effect.timeoutOption(postToUploadUrl(new Blob(["x"]), "https://upload.example/1"), "1 millis"),
+  );
+
+  expect(outcome).toEqual(Result.succeed(Option.none()));
+  expect(uploadSignal?.aborted).toBe(true);
 });

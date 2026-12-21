@@ -1,5 +1,5 @@
 import { useMutation } from "convex/react";
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { toast, toastError } from "@/lib/toast";
 import { closestCenter } from "@dnd-kit/core";
 import type { DragEndEvent } from "@dnd-kit/core";
@@ -21,6 +21,7 @@ import { CONNECTION_FAILED_MESSAGE } from "@/lib/connection";
 import { getUserErrorMessage } from "@/lib/errors";
 import { isUploadUnreachable } from "@/lib/upload-storage";
 import { uploadFailureCause, uploadFilesSequentially, uploadStep } from "@/lib/upload-workflow";
+import { runClientEffect } from "@/lib/run-client-effect";
 
 function sponsorLogoCount(count: number) {
   return `${count} sponsor ${count === 1 ? "logo" : "logos"}`;
@@ -121,27 +122,27 @@ export function SponsorLogos({
         : "Could not add sponsor logos. Check which were added, then add the rest again.";
 
     try {
-      const result = await uploadFilesSequentially(files, {
-        prepare: async () => {
-          const upload = await uploadStep("prepare", () => generateUploadUrl({ eventId }));
-
-          return Result.map(upload, (values) => ({ uploadUrl: values.uploadUrl, context: values }));
-        },
-        commit: async ({ storageId, context }) => {
-          const registered = await uploadStep("commit", () =>
-            registerSponsorLogoStorage({ eventId, storageId, uploadId: context.uploadId }),
-          );
-
-          if (Result.isFailure(registered)) return registered;
-
-          return await uploadStep("commit", () =>
-            addSponsorLogo({ eventId, storageId, uploadId: context.uploadId }),
-          );
-        },
-        cleanup: async ({ storageId, context }) => {
-          await cleanupSponsorLogoUpload({ eventId, storageId, uploadId: context.uploadId });
-        },
-      });
+      const result = await runClientEffect(
+        uploadFilesSequentially(files, {
+          prepare: () =>
+            uploadStep("prepare", () => generateUploadUrl({ eventId })).pipe(
+              Effect.map((values) => ({ uploadUrl: values.uploadUrl, context: values })),
+            ),
+          commit: ({ storageId, context }) =>
+            uploadStep("commit", () =>
+              registerSponsorLogoStorage({ eventId, storageId, uploadId: context.uploadId }),
+            ).pipe(
+              Effect.andThen(
+                uploadStep("commit", () =>
+                  addSponsorLogo({ eventId, storageId, uploadId: context.uploadId }),
+                ),
+              ),
+            ),
+          cleanup: async ({ storageId, context }) => {
+            await cleanupSponsorLogoUpload({ eventId, storageId, uploadId: context.uploadId });
+          },
+        }),
+      );
 
       if (Result.isFailure(result)) {
         const { failure } = result;

@@ -70,6 +70,7 @@ import {
 import { CONNECTION_FAILED_MESSAGE } from "@/lib/connection";
 import { isUploadUnreachable, postToUploadUrl } from "@/lib/upload-storage";
 import { imageResizeFailureMessage, resizeEventImage } from "@/lib/resize-image";
+import { runClientEffect } from "@/lib/run-client-effect";
 import type { EventDoc } from "@/lib/convex-queries";
 import { deriveEventLifecycle } from "@/shared/event-status";
 import { EVENT_IMAGE_MAX_BYTES, MAX_EVENT_CAPACITY, MIN_CHARGE_CENTS } from "@/shared/limits";
@@ -112,7 +113,7 @@ function EventImageUpload({
   const hasImage = Boolean(currentPreview);
 
   async function uploadEventImage(file: File) {
-    const encodedResult = await resizeEventImage(file);
+    const encodedResult = await runClientEffect(resizeEventImage(file));
 
     if (Result.isFailure(encodedResult)) {
       const { failure } = encodedResult;
@@ -164,7 +165,7 @@ function EventImageUpload({
 
         if (!uploadUrl) shouldNeverHappen("Missing Event image upload URL");
 
-        const stored = await postToUploadUrl(blob, uploadUrl);
+        const stored = await runClientEffect(postToUploadUrl(blob, uploadUrl));
 
         if (Result.isFailure(stored)) {
           if (isUploadUnreachable(stored.failure)) {

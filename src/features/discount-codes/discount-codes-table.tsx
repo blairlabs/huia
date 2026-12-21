@@ -28,6 +28,7 @@ import { RowActionsCell } from "@/components/data-table/row-actions-cell";
 import { FormDialog } from "@/components/form-dialog";
 import { useAppFormContext } from "@/components/forms/form";
 import { BULK_ACTION_BATCH_SIZE, batchedRunProgress, runBatched } from "@/lib/run-batched";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { formatDateTime } from "@/lib/format";
 import { centsToPrice, formatPrice, NZD_INPUT_FORMAT } from "@/shared/money";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
@@ -371,8 +372,10 @@ export function DiscountCodesDataTable({
 
     try {
       const result = batchedRunProgress(
-        await runBatched(convex, selectedIds, BULK_ACTION_BATCH_SIZE, (batch, auditBatchId) =>
-          setActiveMany({ auditBatchId, discountCodeIds: batch, active }),
+        await runClientEffect(
+          runBatched(convex, selectedIds, BULK_ACTION_BATCH_SIZE, (batch, auditBatchId) =>
+            setActiveMany({ auditBatchId, discountCodeIds: batch, active }),
+          ),
         ),
       );
 

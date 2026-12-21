@@ -1,5 +1,5 @@
 import { useMutation } from "convex/react";
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { LOGO_MAX_BYTES } from "@/shared/limits";
@@ -12,6 +12,7 @@ import { SettingsRow } from "@/components/settings/settings-layout";
 import { isUploadUnreachable } from "@/lib/upload-storage";
 import { uploadFailureCause, uploadFileWithWorkflow, uploadStep } from "@/lib/upload-workflow";
 import { imageResizeFailureMessage, RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
+import { runClientEffect } from "@/lib/run-client-effect";
 
 type OrgImageKind = Doc<"orgBrandingUploads">["field"];
 
@@ -37,7 +38,8 @@ export function LogoUpload({
   const uploadErrorLabel = `Could not upload ${label.toLowerCase()}. Try again.`;
 
   async function uploadBrandingImage(file: File) {
-    const uploadFileResult = kind === "icon" ? await resizeImage(file) : Result.succeed(file);
+    const uploadFileResult =
+      kind === "icon" ? await runClientEffect(resizeImage(file)) : Result.succeed(file);
 
     if (Result.isFailure(uploadFileResult)) {
       const { failure } = uploadFileResult;
@@ -53,29 +55,29 @@ export function LogoUpload({
       } as const;
     }
 
-    const result = await uploadFileWithWorkflow(uploadFileResult.success, {
-      prepare: async () => {
-        const upload = await uploadStep("prepare", () => generateUploadUrl({ field: kind }));
-
-        return Result.map(upload, (values) => ({ uploadUrl: values.uploadUrl, context: values }));
-      },
-      commit: async ({ storageId, context }) => {
-        const registered = await uploadStep("commit", () =>
-          registerBrandingStorage({ uploadId: context.uploadId, field: kind, storageId }),
-        );
-
-        if (Result.isFailure(registered)) return registered;
-
-        return await uploadStep("commit", () =>
-          updateBranding(
-            kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId },
+    const result = await runClientEffect(
+      uploadFileWithWorkflow(uploadFileResult.success, {
+        prepare: () =>
+          uploadStep("prepare", () => generateUploadUrl({ field: kind })).pipe(
+            Effect.map((values) => ({ uploadUrl: values.uploadUrl, context: values })),
           ),
-        );
-      },
-      cleanup: async ({ storageId }) => {
-        await cleanupUpload({ storageId });
-      },
-    });
+        commit: ({ storageId, context }) =>
+          uploadStep("commit", () =>
+            registerBrandingStorage({ uploadId: context.uploadId, field: kind, storageId }),
+          ).pipe(
+            Effect.andThen(
+              uploadStep("commit", () =>
+                updateBranding(
+                  kind === "icon" ? { iconStorageId: storageId } : { logoStorageId: storageId },
+                ),
+              ),
+            ),
+          ),
+        cleanup: async ({ storageId }) => {
+          await cleanupUpload({ storageId });
+        },
+      }),
+    );
 
     if (Result.isFailure(result)) {
       if (isUploadUnreachable(result.failure))

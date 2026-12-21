@@ -1,4 +1,4 @@
-import { Data, Result } from "effect";
+import { Data, Effect } from "effect";
 import { z } from "zod";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asStorageId } from "@/lib/ids";
@@ -25,41 +25,38 @@ function storageFailed(reason: UploadStorageFailed["reason"], message: string, c
 
 /**
  * Upload a binary blob to a Convex-generated upload URL and validate the returned storage ID.
+ * Interrupting the program while it waits for the response headers aborts the request.
  *
  * @param blob - File or blob payload whose `type` is sent as `Content-Type`.
  * @param uploadUrl - Presigned upload URL returned by Convex storage.
- * @returns The persisted Convex `_storage` document ID.
+ * @returns The persisted Convex `_storage` document ID, or fails with `UploadStorageFailed`.
  */
-export async function postToUploadUrl(
+export const postToUploadUrl = Effect.fnUntraced(function* (
   blob: Blob,
   uploadUrl: string,
-): Promise<Result.Result<Id<"_storage">, UploadStorageFailed>> {
-  let response: Response;
+): Effect.fn.Return<Id<"_storage">, UploadStorageFailed> {
+  const response = yield* Effect.tryPromise({
+    try: (signal) =>
+      fetch(uploadUrl, {
+        method: "POST",
+        headers: { "Content-Type": blob.type },
+        body: blob,
+        signal,
+      }),
+    catch: (cause) => storageFailed("NetworkFailed", UPLOAD_FAILED, cause),
+  });
 
-  try {
-    response = await fetch(uploadUrl, {
-      method: "POST",
-      headers: { "Content-Type": blob.type },
-      body: blob,
-    });
-  } catch (cause) {
-    return Result.fail(storageFailed("NetworkFailed", UPLOAD_FAILED, cause));
-  }
+  if (!response.ok) return yield* storageFailed("Rejected", UPLOAD_FAILED);
 
-  if (!response.ok) return Result.fail(storageFailed("Rejected", UPLOAD_FAILED));
-
-  let body: unknown;
-
-  try {
-    body = await response.json();
-  } catch (cause) {
-    return Result.fail(storageFailed("ResponseReadFailed", MISSING_STORAGE_ID, cause));
-  }
+  const body: unknown = yield* Effect.tryPromise({
+    try: () => response.json(),
+    catch: (cause) => storageFailed("ResponseReadFailed", MISSING_STORAGE_ID, cause),
+  });
 
   const parsed = z.object({ storageId: z.string() }).safeParse(body);
 
   if (!parsed.success)
-    return Result.fail(storageFailed("MissingStorageId", MISSING_STORAGE_ID, parsed.error));
+    return yield* storageFailed("MissingStorageId", MISSING_STORAGE_ID, parsed.error);
 
-  return Result.succeed(asStorageId(parsed.data.storageId));
-}
+  return asStorageId(parsed.data.storageId);
+});

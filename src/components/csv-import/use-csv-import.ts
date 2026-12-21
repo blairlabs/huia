@@ -1,7 +1,8 @@
 import { useConvex } from "convex/react";
 import type { Id } from "@/convex/_generated/dataModel";
-import type { Result } from "effect";
+import { Effect, Result } from "effect";
 import { withAuditOperation } from "@/lib/audit-operation";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { useReducer, useRef } from "react";
 import { toast } from "@/lib/toast";
 import { chunk } from "@/lib/chunk";
@@ -125,22 +126,49 @@ export function useCsvImport<TCsv, TRow>({
     let failedCount = 0;
     dispatch({ type: "import-started" });
 
+    function abortImport(cause: unknown) {
+      reportUnexpectedError(cause);
+      toast.error(
+        `${getUserErrorMessage(cause, importErrorFallback)} ${partialImportMessage(
+          importedCount,
+          failedCount,
+          describeImported,
+        )}`,
+      );
+      dispatch({ type: "import-aborted", imported: importedCount });
+
+      if (importedCount > 0) {
+        cancelPendingParse();
+        onClear?.();
+      }
+    }
+
     try {
       const batches = chunk(rows, batchSize);
 
-      if (batches.length > 0)
-        await withAuditOperation(
-          convex,
-          async (auditBatchId) => {
-            for (const batch of batches) {
-              const result = await runBatch(batch, auditBatchId);
-              importedCount += result.imported;
-              failedCount += result.failed.length;
-              dispatch({ type: "batch-imported", batchSize: batch.length, result });
-            }
-          },
-          batches.length,
+      if (batches.length > 0) {
+        const imported = await runClientEffect(
+          withAuditOperation(
+            convex,
+            (auditBatchId) =>
+              Effect.gen(function* () {
+                for (const batch of batches) {
+                  const result = yield* Effect.promise(() => runBatch(batch, auditBatchId));
+                  importedCount += result.imported;
+                  failedCount += result.failed.length;
+                  dispatch({ type: "batch-imported", batchSize: batch.length, result });
+                }
+              }),
+            batches.length,
+          ),
         );
+
+        if (Result.isFailure(imported)) {
+          abortImport(imported.failure.cause);
+
+          return;
+        }
+      }
 
       if (importedCount === 0) {
         toast.warning(
@@ -161,20 +189,7 @@ export function useCsvImport<TCsv, TRow>({
         onClear?.();
       }
     } catch (cause) {
-      reportUnexpectedError(cause);
-      toast.error(
-        `${getUserErrorMessage(cause, importErrorFallback)} ${partialImportMessage(
-          importedCount,
-          failedCount,
-          describeImported,
-        )}`,
-      );
-      dispatch({ type: "import-aborted", imported: importedCount });
-
-      if (importedCount > 0) {
-        cancelPendingParse();
-        onClear?.();
-      }
+      abortImport(cause);
     }
   }
 

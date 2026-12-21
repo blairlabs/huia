@@ -1,4 +1,4 @@
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { ConvexError } from "convex/values";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
@@ -10,6 +10,7 @@ import {
   uploadFailureCause,
   uploadStep,
 } from "@/lib/upload-workflow";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { UploadStorageFailed } from "@/lib/upload-storage";
 
 function file(name: string) {
@@ -23,9 +24,7 @@ function failureValue<A, E>(result: Result.Result<A, E>): E {
 }
 
 function prepared<TContext>(context: TContext) {
-  return Promise.resolve(
-    Result.succeed({ uploadUrl: "https://upload.example/1", context } as const),
-  );
+  return Effect.succeed({ uploadUrl: "https://upload.example/1", context } as const);
 }
 
 function stubUploadSuccess(storageId: string) {
@@ -56,16 +55,18 @@ test("uploadFileWithWorkflow returns the committed result on success", async () 
       file: File;
       storageId: string;
       context: { uploadId: string };
-    }) => Promise<Result.Result<string, UploadStepFailed>>
-  >(() => Promise.resolve(Result.succeed("committed")));
+    }) => Effect.Effect<string, UploadStepFailed>
+  >(() => Effect.succeed("committed"));
 
   const cleanup = vi.fn<() => Promise<void>>();
 
-  const result = await uploadFileWithWorkflow(upload, {
-    prepare: () => prepared({ uploadId: "u1" }),
-    commit,
-    cleanup,
-  });
+  const result = await runClientEffect(
+    uploadFileWithWorkflow(upload, {
+      prepare: () => prepared({ uploadId: "u1" }),
+      commit,
+      cleanup,
+    }),
+  );
 
   expect(Result.isSuccess(result)).toBe(true);
 
@@ -82,14 +83,15 @@ test("uploadFileWithWorkflow returns the committed result on success", async () 
 
 test("a failed prepare returns UploadFileFailed with its cause", async () => {
   const cause = new Error("prepare failed");
-  const commit = vi.fn<() => Promise<Result.Result<string, UploadStepFailed>>>();
+  const commit = vi.fn<() => Effect.Effect<string, UploadStepFailed>>();
 
   const failure = failureValue(
-    await uploadFileWithWorkflow(file("one.png"), {
-      prepare: () =>
-        Promise.resolve(Result.fail(new UploadStepFailed({ operation: "prepare", cause }))),
-      commit,
-    }),
+    await runClientEffect(
+      uploadFileWithWorkflow(file("one.png"), {
+        prepare: () => Effect.fail(new UploadStepFailed({ operation: "prepare", cause })),
+        commit,
+      }),
+    ),
   );
 
   expect(failure).toBeInstanceOf(UploadFileFailed);
@@ -106,17 +108,19 @@ test("a failed prepare returns UploadFileFailed with its cause", async () => {
 });
 
 test("a rejected upload returns UploadStorageFailed without committing or cleaning up", async () => {
-  const commit = vi.fn<() => Promise<Result.Result<string, UploadStepFailed>>>();
+  const commit = vi.fn<() => Effect.Effect<string, UploadStepFailed>>();
   const cleanup = vi.fn<() => Promise<void>>();
 
   vi.stubGlobal("fetch", () => Promise.resolve(new Response("nope", { status: 503 })));
 
   const failure = failureValue(
-    await uploadFileWithWorkflow(file("one.png"), {
-      prepare: () => prepared({}),
-      commit,
-      cleanup,
-    }),
+    await runClientEffect(
+      uploadFileWithWorkflow(file("one.png"), {
+        prepare: () => prepared({}),
+        commit,
+        cleanup,
+      }),
+    ),
   );
 
   expect(failure).toBeInstanceOf(UploadStorageFailed);
@@ -137,14 +141,14 @@ test("a failed commit returns UploadFileFailed and captures cleanup failure", as
   stubUploadSuccess("storage_one");
 
   const failure = failureValue(
-    await uploadFileWithWorkflow(upload, {
-      prepare: () => prepared({ uploadId: "u1" }),
-      commit: () =>
-        Promise.resolve(
-          Result.fail(new UploadStepFailed({ operation: "commit", cause: commitCause })),
-        ),
-      cleanup,
-    }),
+    await runClientEffect(
+      uploadFileWithWorkflow(upload, {
+        prepare: () => prepared({ uploadId: "u1" }),
+        commit: () =>
+          Effect.fail(new UploadStepFailed({ operation: "commit", cause: commitCause })),
+        cleanup,
+      }),
+    ),
   );
 
   expect(failure).toBeInstanceOf(UploadFileFailed);
@@ -170,26 +174,26 @@ test("uploadFilesSequentially returns partial results and failure context on the
   const prepare = vi.fn<
     (
       upload: File,
-    ) => Promise<Result.Result<{ uploadUrl: string; context: { name: string } }, UploadStepFailed>>
+    ) => Effect.Effect<{ uploadUrl: string; context: { name: string } }, UploadStepFailed>
   >((upload) => {
     if (upload === second)
-      return Promise.resolve(Result.fail(new UploadStepFailed({ operation: "prepare", cause })));
+      return Effect.fail(new UploadStepFailed({ operation: "prepare", cause }));
 
-    return Promise.resolve(
-      Result.succeed({
-        uploadUrl: `https://upload.example/${upload.name}`,
-        context: { name: upload.name },
-      }),
-    );
+    return Effect.succeed({
+      uploadUrl: `https://upload.example/${upload.name}`,
+      context: { name: upload.name },
+    });
   });
 
   stubUploadSuccess("storage_one");
 
   const failure = failureValue(
-    await uploadFilesSequentially([first, second], {
-      prepare,
-      commit: () => Promise.resolve(Result.succeed("committed one")),
-    }),
+    await runClientEffect(
+      uploadFilesSequentially([first, second], {
+        prepare,
+        commit: () => Effect.succeed("committed one"),
+      }),
+    ),
   );
 
   expect(failure).toBeInstanceOf(UploadFilesSequentiallyError);
@@ -202,7 +206,7 @@ test("uploadFilesSequentially returns partial results and failure context on the
   expect(uploadFailureCause(failure.cause)).toBe(cause);
 });
 
-test("a synchronous typed commit throw cleans up and preserves earlier batch results", async () => {
+test("a failed commit after earlier files cleans up and preserves their results", async () => {
   const first = file("one.png");
   const second = file("two.png");
   const third = file("three.png");
@@ -212,17 +216,16 @@ test("a synchronous typed commit throw cleans up and preserves earlier batch res
   stubUploadSuccess("storage_one");
 
   const failure = failureValue(
-    await uploadFilesSequentially([first, second, third], {
-      prepare: () => prepared({}),
-      commit: ({ file: upload }) => {
-        if (upload === second) {
-          throw new UploadStepFailed({ operation: "commit", cause });
-        }
-
-        return Promise.resolve(Result.succeed(upload.name));
-      },
-      cleanup,
-    }),
+    await runClientEffect(
+      uploadFilesSequentially([first, second, third], {
+        prepare: () => prepared({}),
+        commit: ({ file: upload }) =>
+          upload === second
+            ? Effect.fail(new UploadStepFailed({ operation: "commit", cause }))
+            : Effect.succeed(upload.name),
+        cleanup,
+      }),
+    ),
   );
 
   expect(failure).toBeInstanceOf(UploadFilesSequentiallyError);
@@ -235,7 +238,10 @@ test("a synchronous typed commit throw cleans up and preserves earlier batch res
 
 test("uploadStep translates a user-facing Convex mutation rejection", async () => {
   const cause = new ConvexError("Upload URL expired");
-  const failure = failureValue(await uploadStep("prepare", () => Promise.reject(cause)));
+
+  const failure = failureValue(
+    await runClientEffect(uploadStep("prepare", () => Promise.reject(cause))),
+  );
 
   expect(failure).toBeInstanceOf(UploadStepFailed);
 
@@ -255,17 +261,19 @@ test("an unexpected mutation rejection in commit cleans up and rejects the batch
   stubUploadSuccess("storage_one");
 
   await expect(
-    uploadFilesSequentially([first, second, third], {
-      prepare: () => prepared({}),
-      commit: ({ file: upload }) => {
-        attempted.push(upload.name);
+    runClientEffect(
+      uploadFilesSequentially([first, second, third], {
+        prepare: () => prepared({}),
+        commit: ({ file: upload }) => {
+          attempted.push(upload.name);
 
-        return uploadStep("commit", () =>
-          upload === second ? Promise.reject(cause) : Promise.resolve(upload.name),
-        );
-      },
-      cleanup,
-    }),
+          return uploadStep("commit", () =>
+            upload === second ? Promise.reject(cause) : Promise.resolve(upload.name),
+          );
+        },
+        cleanup,
+      }),
+    ),
   ).rejects.toBe(cause);
 
   expect(attempted).toEqual(["one.png", "two.png"]);
@@ -284,13 +292,15 @@ test("a synchronous commit defect rejects after cleanup", async () => {
   stubUploadSuccess("storage_one");
 
   await expect(
-    uploadFileWithWorkflow(upload, {
-      prepare: () => prepared({}),
-      commit: () => {
-        throw new Error("commit defect");
-      },
-      cleanup,
-    }),
+    runClientEffect(
+      uploadFileWithWorkflow(upload, {
+        prepare: () => prepared({}),
+        commit: () => {
+          throw new Error("commit defect");
+        },
+        cleanup,
+      }),
+    ),
   ).rejects.toThrow("commit defect");
 
   expect(cleanup).toHaveBeenCalledTimes(1);

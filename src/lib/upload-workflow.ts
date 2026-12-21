@@ -33,7 +33,11 @@ export type UploadWorkflow<TContext, TResult> = {
   cleanup?: (args: UploadCleanupArgs<TContext>) => Promise<void>;
 };
 
-/** Runs a Convex call as a workflow step: a user-facing Convex rejection fails with `UploadStepFailed`, and any other rejection is a defect. */
+/**
+ * Runs a Convex call as a workflow step.
+ *
+ * @returns The call's value, or fails with `UploadStepFailed` when it rejects with a user-facing Convex error. Any other rejection is a defect.
+ */
 export function uploadStep<A>(
   operation: UploadStepFailed["operation"],
   call: () => Promise<A>,
@@ -100,7 +104,7 @@ function fileFailed(
  * @template TResult - Committed result returned to the caller.
  * @param file - Browser `File` to upload.
  * @param workflow - Lifecycle callbacks orchestrating preparation, commit, and rollback cleanup.
- * @returns The committed result from `workflow.commit`; cleanup failures are logged and do not mask the commit error.
+ * @returns The committed result from `workflow.commit`, or fails with `UploadFileFailed` when `prepare` or `commit` fails, or `UploadStorageFailed` when the storage `POST` fails. Cleanup failures are logged and do not mask the commit error.
  */
 export function uploadFileWithWorkflow<TContext, TResult>(
   file: File,
@@ -144,7 +148,7 @@ export function uploadFileWithWorkflow<TContext, TResult>(
  * @template TResult - Committed result type per file.
  * @param files - Ordered list of files to upload sequentially.
  * @param workflow - Lifecycle callbacks invoked once per file.
- * @returns Committed results in the same order as `files`.
+ * @returns Committed results in the same order as `files`, or fails with `UploadFilesSequentiallyError` carrying the results committed before the first failed file.
  */
 export function uploadFilesSequentially<TContext, TResult>(
   files: File[],

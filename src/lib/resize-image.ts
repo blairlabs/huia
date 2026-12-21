@@ -99,7 +99,11 @@ const readImageBytes = (read: () => Promise<ArrayBuffer>) =>
       failure("isAnimatedEventImage", "ReadFailed", "Could not read the image file", cause),
   });
 
-/** Detects whether a WebP or PNG `File` contains animation flags/chunks (`WEBPVP8X` animation bit or PNG `acTL` before `IDAT`). */
+/**
+ * Detects whether a WebP or PNG `File` contains animation flags/chunks (`WEBPVP8X` animation bit or PNG `acTL` before `IDAT`).
+ *
+ * @returns Whether the image is animated, or fails with `ImageResizeFailed` (`ReadFailed`) when the file's bytes cannot be read.
+ */
 export const isAnimatedEventImage = Effect.fnUntraced(function* (
   file: File,
 ): Effect.fn.Return<boolean, ImageResizeFailed> {
@@ -188,7 +192,11 @@ const encodeEventImageVariants = Effect.fnUntraced(function* (
   return { kind: "responsive", variants };
 });
 
-/** Validates an Event image against `EVENT_IMAGE_MAX_BYTES` and encodes responsive WebP variants, returning the original file unchanged when animated or when OffscreenCanvas WebP encoding is unavailable. */
+/**
+ * Validates an Event image against `EVENT_IMAGE_MAX_BYTES` and encodes responsive WebP variants, returning the original file unchanged when animated or when OffscreenCanvas WebP encoding is unavailable. The decoded bitmap is closed however encoding ends.
+ *
+ * @returns The responsive variants or the original file, or fails with `ImageResizeFailed`: `TooLarge` for an oversized file or variant total, `ReadFailed` or `Unreadable` when the image cannot be read or decoded, `Canvas` without a 2D context, and `Encode` or `WebP` when encoding fails.
+ */
 export const resizeEventImage = Effect.fnUntraced(function* (
   file: File,
 ): Effect.fn.Return<EncodedEventImage, ImageResizeFailed> {
@@ -211,7 +219,11 @@ export const resizeEventImage = Effect.fnUntraced(function* (
   );
 });
 
-/** Scales an image down to fit within `maxSize` pixels on its longest edge without upscaling and re-encodes it as WebP (falling back to PNG). */
+/**
+ * Scales an image down to fit within `maxSize` pixels on its longest edge without upscaling and re-encodes it as WebP (falling back to PNG). The decoded bitmap is closed once it is drawn.
+ *
+ * @returns The resized file, or fails with `ImageResizeFailed`: `TooLarge` above `RESIZE_IMAGE_MAX_BYTES`, `Unreadable` when the image cannot be decoded, `Canvas` without a 2D context, and `Encode` when encoding fails.
+ */
 export const resizeImage = Effect.fnUntraced(function* (
   file: File,
   {

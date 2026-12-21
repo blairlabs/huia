@@ -390,7 +390,9 @@ function reportFailure(message: string): number {
 }
 
 async function main(): Promise<number> {
-  if (readConvexTarget().kind !== "local") {
+  const target = Result.getOrThrow(await runScriptEffect(readConvexTarget()));
+
+  if (target.kind !== "local") {
     return reportFailure("pnpm screenshots only runs against a local Convex backend.");
   }
 

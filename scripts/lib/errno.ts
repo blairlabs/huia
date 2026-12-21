@@ -21,3 +21,8 @@ export function failWithErrno<E>(
       ? Effect.die(reason)
       : Effect.fail(toError({ errorCode: errnoCode(reason.cause), cause: reason.cause }));
 }
+
+/** Dies with the Node error behind a `FileSystem` failure, for use with `Effect.catchTag("PlatformError", …)` where the failure is a defect. */
+export function dieWithErrno({ reason }: PlatformError.PlatformError): Effect.Effect<never> {
+  return Effect.die(reason.cause ?? reason);
+}

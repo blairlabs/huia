@@ -1,16 +1,11 @@
 /// <reference types="node" />
 import { setTimeout as sleep } from "node:timers/promises";
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { exitOnError } from "./lib/cli.ts";
-import {
-  CONVEX_BIN,
-  ROOT,
-  convexProcessEnv,
-  ensureLocalDeployment,
-  readConvexTarget,
-  syncConvexEnv,
-} from "./lib/convex.ts";
-import type { ConvexCommandError, ConvexLocalConfigError, ConvexTarget } from "./lib/convex.ts";
+import { CONVEX_BIN, ROOT, convexProcessEnv, readConvexTarget } from "./lib/convex.ts";
+import type { ConvexLocalConfigError, ConvexTarget } from "./lib/convex.ts";
+import { ConvexCli, convexCliLayer, ensureLocalDeployment } from "./lib/convexCli.ts";
+import type { ConvexCommandError } from "./lib/convexCli.ts";
 import { appService, emulatorServices, mergeEnv } from "./lib/devServices.ts";
 import type { DevService } from "./lib/devServices.ts";
 import type { LocalAuthSeedError } from "./lib/localAuth.ts";
@@ -62,7 +57,10 @@ async function prepareDev(
   services: readonly DevService[],
 ): Promise<Result.Result<DevSetup, DevSetupError>> {
   const isLocal = target.kind === "local";
-  const ensured = await ensureLocalDeployment(target);
+
+  const ensured = await runScriptEffect(
+    ensureLocalDeployment(target).pipe(Effect.provide(convexCliLayer)),
+  );
 
   if (Result.isFailure(ensured)) return Result.fail(ensured.failure);
   const ports = await runScriptEffect(allocatePorts(services));
@@ -71,9 +69,12 @@ async function prepareDev(
   let changed: string[] = [];
 
   if (isLocal) {
-    const synced = await syncConvexEnv(
-      target,
-      mergeEnv(services, (s) => s.convexEnv?.(ports.success)),
+    const convexEnv = mergeEnv(services, (s) => s.convexEnv?.(ports.success));
+
+    const synced = await runScriptEffect(
+      Effect.flatMap(ConvexCli, (convex) => convex.syncEnv(target, convexEnv)).pipe(
+        Effect.provide(convexCliLayer),
+      ),
     );
 
     if (Result.isFailure(synced)) return Result.fail(synced.failure);
@@ -81,9 +82,13 @@ async function prepareDev(
   }
 
   for (const service of services) {
-    const prepared = await service.prepare?.(target);
+    if (!service.prepare) continue;
 
-    if (prepared !== undefined && Result.isFailure(prepared)) return Result.fail(prepared.failure);
+    const prepared = await runScriptEffect(
+      service.prepare(target).pipe(Effect.provide(convexCliLayer)),
+    );
+
+    if (Result.isFailure(prepared)) return Result.fail(prepared.failure);
   }
 
   const viteEnv = isLocal ? mergeEnv(services, (s) => s.viteEnv?.(ports.success)) : {};
@@ -92,7 +97,7 @@ async function prepareDev(
 }
 
 async function main() {
-  const target = readConvexTarget();
+  const target = Result.getOrThrow(await runScriptEffect(readConvexTarget()));
   const isLocal = target.kind === "local";
   const services = isLocal ? [appService, ...emulatorServices] : [appService];
   const setup = await prepareDev(target, services);

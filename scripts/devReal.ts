@@ -2,20 +2,23 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { Data, Result } from "effect";
+import { Data, Effect, Result } from "effect";
 import { exitOnError } from "./lib/cli.ts";
-import { ENV_LOCAL, ROOT, convexTargetFor, syncConvexEnv } from "./lib/convex.ts";
-import type { ConvexCommandError, ConvexTarget } from "./lib/convex.ts";
+import { ENV_LOCAL, ROOT, convexTargetFor } from "./lib/convex.ts";
+import type { ConvexTarget } from "./lib/convex.ts";
+import { ConvexCli, convexCliLayer } from "./lib/convexCli.ts";
+import type { ConvexCommandError } from "./lib/convexCli.ts";
 import { emulatorServices } from "./lib/devServices.ts";
 import { errnoCode } from "./lib/errno.ts";
 import {
   CONVEX_FOLDER,
+  Infisical,
   InfisicalSetupError,
   WEB_FOLDER,
-  assertInfisicalReady,
+  infisicalLayer,
   infisicalRunCommand,
-  readInfisicalFolder,
 } from "./lib/infisical.ts";
+import { runScriptEffect } from "./lib/runScriptEffect.ts";
 
 const ENV_LOCAL_BACKUP = path.join(ROOT, ".env.local.dev-real-backup");
 const ENV_LOCAL_ABSENT = path.join(ROOT, ".env.local.dev-real-absent");
@@ -64,8 +67,16 @@ function assertNoEmulatorValues(
   );
 }
 
+function readFolder(folder: string) {
+  return runScriptEffect(
+    Effect.flatMap(Infisical, (infisical) => infisical.readFolder(folder)).pipe(
+      Effect.provide(infisicalLayer),
+    ),
+  );
+}
+
 async function cloudTargetFromWeb(): Promise<Result.Result<CloudTarget, InfisicalSetupError>> {
-  const web = await readInfisicalFolder(WEB_FOLDER);
+  const web = await readFolder(WEB_FOLDER);
 
   if (Result.isFailure(web)) return Result.fail(web.failure);
   const clean = assertNoEmulatorValues(WEB_FOLDER, web.success, "vite");
@@ -95,13 +106,18 @@ async function syncConvexFolder(): Promise<
   const target = await cloudTargetFromWeb();
 
   if (Result.isFailure(target)) return Result.fail(target.failure);
-  const values = await readInfisicalFolder(CONVEX_FOLDER);
+  const values = await readFolder(CONVEX_FOLDER);
 
   if (Result.isFailure(values)) return Result.fail(values.failure);
   const clean = assertNoEmulatorValues(CONVEX_FOLDER, values.success, "convex");
 
   if (Result.isFailure(clean)) return Result.fail(clean.failure);
-  const changed = await syncConvexEnv(target.success, values.success);
+
+  const changed = await runScriptEffect(
+    Effect.flatMap(ConvexCli, (convex) => convex.syncEnv(target.success, values.success)).pipe(
+      Effect.provide(convexCliLayer),
+    ),
+  );
 
   if (Result.isFailure(changed)) return Result.fail(changed.failure);
   console.log(
@@ -216,7 +232,11 @@ async function main(): Promise<number> {
     return 1;
   }
 
-  const ready = await assertInfisicalReady();
+  const ready = await runScriptEffect(
+    Effect.flatMap(Infisical, (infisical) => infisical.assertReady).pipe(
+      Effect.provide(infisicalLayer),
+    ),
+  );
 
   if (Result.isFailure(ready)) return reportFailure(ready.failure);
   const synced = await syncConvexFolder();

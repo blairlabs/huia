@@ -123,15 +123,14 @@ export const readSavedPorts = Effect.fn("readSavedPorts")(function* (
   );
 
   const parsed = parseJson(text);
-  const saved: Record<string, number> = {};
 
-  if (Result.isFailure(parsed) || !Predicate.isObject(parsed.success)) return saved;
+  if (Result.isFailure(parsed) || !Predicate.isObject(parsed.success)) return {};
 
-  for (const [name, port] of Object.entries(parsed.success)) {
-    if (Predicate.isNumber(port)) saved[name] = port;
-  }
-
-  return saved;
+  return Object.fromEntries(
+    Object.entries(parsed.success).filter((entry): entry is [string, number] =>
+      Predicate.isNumber(entry[1]),
+    ),
+  );
 });
 
 const saveState = Effect.fnUntraced(function* (stateFile: string, ports: Ports) {

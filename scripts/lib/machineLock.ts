@@ -8,6 +8,9 @@ import { errnoCode, failWithErrno } from "./errno.ts";
 const POLL_MS = 500;
 const STALE_GUARD_MS = 10_000;
 
+/** Temporary files `tryLink` has not removed yet, for the process `exit` hook. */
+const pendingTempFiles = new Set<string>();
+
 /** Metadata stored in a machine lockfile identifying the owning process and label. */
 export type LockHolder = { pid: number; label: string };
 
@@ -101,6 +104,8 @@ const tryLink = Effect.fnUntraced(function* (lockPath: string, holder: LockHolde
   const fs = yield* FileSystem.FileSystem;
   const temp = `${lockPath}.${holder.pid}.${randomUUID()}`;
 
+  pendingTempFiles.add(temp);
+
   return yield* fs.writeFileString(temp, JSON.stringify(holder)).pipe(
     Effect.andThen(fs.link(temp, lockPath)),
     Effect.as(true),
@@ -119,9 +124,18 @@ const tryLink = Effect.fnUntraced(function* (lockPath: string, holder: LockHolde
           }),
       ),
     ),
-    Effect.ensuring(removeFile(temp)),
+    Effect.ensuring(
+      Effect.andThen(
+        removeFile(temp),
+        Effect.sync(() => pendingTempFiles.delete(temp)),
+      ),
+    ),
   );
 });
+
+function reclaimGuardPath(lockPath: string): string {
+  return `${lockPath}.reclaim`;
+}
 
 function isStale(current: HolderState): boolean {
   if (current === "missing") return false;
@@ -152,7 +166,7 @@ export const reclaimStaleLock = Effect.fn("reclaimStaleLock")(function* (
   lockPath: string,
   holder: LockHolder,
 ) {
-  const guard = `${lockPath}.reclaim`;
+  const guard = reclaimGuardPath(lockPath);
 
   if (!(yield* tryLink(guard, holder))) {
     yield* removeStaleGuard(guard);
@@ -206,10 +220,17 @@ function releaseOwnLock(lockPath: string): void {
   if (current !== "invalid" && current.pid === process.pid) rmSync(lockPath, { force: true });
 }
 
+/** Remove everything this process leaves around `lockPath` when it exits partway through an attempt. Temporary files go first, so a link still in flight fails instead of leaving a lock behind. */
+function cleanUpAtExit(lockPath: string): void {
+  for (const temp of pendingTempFiles) rmSync(temp, { force: true });
+  releaseOwnLock(reclaimGuardPath(lockPath));
+  releaseOwnLock(lockPath);
+}
+
 /**
  * Atomically acquire `lockPath` for `label` until the scope closes, calling `onWait` once if blocked by a live holder.
  *
- * `process.exit` closes no scope, so the lock is also released on the process `exit` event. Only the wait between attempts can be interrupted.
+ * `process.exit` closes no scope, so the lock and any unfinished attempt are also cleaned up on the process `exit` event. Only the wait between attempts can be interrupted.
  *
  * @returns Nothing once the lock is held, `LockReadError` when the existing lock cannot be read, or `LockWriteError` when the lock cannot be created.
  */
@@ -218,13 +239,13 @@ export const acquireMachineLock = Effect.fn("acquireMachineLock")(function* (
   label: string,
   onWait: (holder: LockHolder) => void,
 ) {
-  const release = () => releaseOwnLock(lockPath);
+  const onExit = () => cleanUpAtExit(lockPath);
 
   yield* Effect.acquireRelease(
-    Effect.sync(() => process.on("exit", release)),
-    () => Effect.sync(() => process.off("exit", release)),
+    Effect.sync(() => process.on("exit", onExit)),
+    () => Effect.sync(() => process.off("exit", onExit)),
   );
   yield* Effect.acquireRelease(waitForLock(lockPath, { pid: process.pid, label }, onWait), () =>
-    Effect.sync(release),
+    Effect.sync(() => releaseOwnLock(lockPath)),
   );
 });

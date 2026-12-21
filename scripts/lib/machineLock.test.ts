@@ -52,17 +52,19 @@ test("a second holder waits until the first releases", async () => {
   const lock = lockPath();
   const releaseFirst = await acquireMachineLock(lock, "first", () => {});
   const waits: LockHolder[] = [];
+  const waiting = Promise.withResolvers<void>();
   let acquiredSecond = false;
 
-  const second = acquireMachineLock(lock, "second", (holder) => waits.push(holder)).then(
-    (release) => {
-      acquiredSecond = true;
+  const second = acquireMachineLock(lock, "second", (holder) => {
+    waits.push(holder);
+    waiting.resolve();
+  }).then((release) => {
+    acquiredSecond = true;
 
-      return release;
-    },
-  );
+    return release;
+  });
 
-  await sleep(50);
+  await waiting.promise;
   expect(acquiredSecond).toBe(false);
   expect(waits).toEqual([{ pid: process.pid, label: "first" }]);
 
@@ -228,29 +230,57 @@ test("interrupting a run that waits for the lock leaves the holder's lock in pla
   await release();
 });
 
-test("a process that calls process.exit while holding the lock releases it", () => {
-  const lock = lockPath();
-
+/** Runs `program`, an Effect expression using `lock`, `fs` and `acquireMachineLock`, in its own Node process. */
+function runInChild(lock: string, program: string) {
   const script = `
-    import { existsSync } from "node:fs";
     import { NodeServices } from "@effect/platform-node";
-    import { Effect } from "effect";
+    import { Effect, FileSystem } from "effect";
     import { acquireMachineLock } from "./machineLock.ts";
     const lock = ${JSON.stringify(lock)};
     await Effect.runPromise(
-      acquireMachineLock(lock, "exiting", () => {}).pipe(
-        Effect.andThen(Effect.sync(() => process.exit(existsSync(lock) ? 130 : 1))),
+      FileSystem.FileSystem.use((fs) => ${program}).pipe(
         Effect.scoped,
         Effect.provide(NodeServices.layer),
       ),
     );
   `;
 
-  const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+  return spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     cwd: import.meta.dirname,
     encoding: "utf8",
   });
+}
+
+test("a process that calls process.exit while holding the lock releases it", () => {
+  const lock = lockPath();
+
+  const child = runInChild(
+    lock,
+    `acquireMachineLock(lock, "exiting", () => {}).pipe(
+      Effect.andThen(fs.exists(lock)),
+      Effect.andThen((held) => Effect.sync(() => process.exit(held ? 130 : 1))),
+    )`,
+  );
 
   expect(child).toMatchObject({ status: 130, stderr: "" });
-  expect(existsSync(lock)).toBe(false);
+  expect(readdirSync(path.dirname(lock))).toEqual([]);
+});
+
+test("a process that exits while reclaiming a stale lock leaves no guard to wait for", () => {
+  const lock = lockPath();
+  writeFileSync(lock, JSON.stringify({ pid: deadPid(), label: "crashed" }));
+
+  const child = runInChild(
+    lock,
+    `acquireMachineLock(lock, "exiting", () => {}).pipe(
+      Effect.provideService(FileSystem.FileSystem, {
+        ...fs,
+        link: (from, to) =>
+          Effect.andThen(fs.link(from, to), Effect.sync(() => process.exit(130))),
+      }),
+    )`,
+  );
+
+  expect(child).toMatchObject({ status: 130, stderr: "" });
+  expect(readdirSync(path.dirname(lock))).toEqual(["test.lock"]);
 });

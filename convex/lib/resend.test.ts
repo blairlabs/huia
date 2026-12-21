@@ -1,21 +1,23 @@
 /// <reference types="vite/client" />
 import { createServer } from "node:http";
 import { register as registerResend } from "@convex-dev/resend/test";
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { convexTest } from "convex-test";
 import { z } from "zod";
 import { afterEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { components } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "@/convex/_generated/server";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
+import type { EmailAttachment } from "@/convex/lib/emailAttachment";
+import { sendEmail, sendEmailWithAttachments } from "@/convex/lib/resend";
+import type { OutgoingEmail } from "@/convex/lib/resend";
+import { resendApiTestLayer } from "@/convex/lib/resendApi";
 import {
   EmailConfigError,
   ResendProviderRejectedError,
   ResendProviderUnavailableError,
-  sendEmail,
-  sendEmailWithAttachments,
-} from "@/convex/lib/resend";
-import type { OutgoingEmail } from "@/convex/lib/resend";
+} from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
 import { insertOrganization } from "@/convex/test/huiaFixtures";
 
@@ -34,6 +36,14 @@ const SAMPLE_ATTACHMENT = {
   text: "BEGIN:VCALENDAR\r\nEND:VCALENDAR",
 };
 
+const loggedWarning = z.object({
+  level: z.string(),
+  message: z.tuple([
+    z.string(),
+    z.object({ operation: z.string(), reason: z.string(), status: z.number() }),
+  ]),
+});
+
 const manualEmailUpdateArgs = z.object({ emailId: z.string(), status: z.string() });
 
 function sampleOutgoingEmail(notificationId: Id<"notifications">, testId: string): OutgoingEmail {
@@ -44,6 +54,22 @@ function sampleOutgoingEmail(notificationId: Id<"notifications">, testId: string
     html: "<p>Hello</p>",
     seed: { purpose: "notification-test", notificationId, testId },
   };
+}
+
+/** Runs `sendEmailWithAttachments` the way an action does, through `runConvexAction` and its `ResendApi`. */
+async function sendWithAttachments(
+  ctx: ActionCtx,
+  email: OutgoingEmail,
+  attachments: EmailAttachment[],
+) {
+  return await runConvexAction(
+    sendEmailWithAttachments(ctx, email, attachments).pipe(Effect.result),
+    (error: never) => error,
+  );
+}
+
+function idempotencyKeys(fetchMock: { mock: { calls: Parameters<typeof fetch>[] } }) {
+  return fetchMock.mock.calls.map(([, init]) => new Headers(init?.headers).get("Idempotency-Key"));
 }
 
 async function runWithRetryTimers<T>(task: Promise<T>): Promise<T> {
@@ -147,7 +173,7 @@ test("sendEmailWithAttachments returns EmailConfigError when no email transport 
   const notificationId = await t.run(async (ctx) => await seedNotificationId(ctx));
 
   await t.action(async (ctx) => {
-    const withoutAttachments = await sendEmailWithAttachments(
+    const withoutAttachments = await sendWithAttachments(
       ctx,
       sampleOutgoingEmail(notificationId, "att_unconfigured_1"),
       [],
@@ -163,7 +189,7 @@ test("sendEmailWithAttachments returns EmailConfigError when no email transport 
       reason: "TransportNotConfigured",
     });
 
-    const withAttachments = await sendEmailWithAttachments(
+    const withAttachments = await sendWithAttachments(
       ctx,
       sampleOutgoingEmail(notificationId, "att_unconfigured_2"),
       [SAMPLE_ATTACHMENT],
@@ -194,11 +220,9 @@ test("sendEmailWithAttachments returns ResendProviderRejectedError without retry
   const notificationId = await t.run(async (ctx) => await seedNotificationId(ctx));
 
   await t.action(async (ctx) => {
-    const result = await sendEmailWithAttachments(
-      ctx,
-      sampleOutgoingEmail(notificationId, "att_422"),
-      [SAMPLE_ATTACHMENT],
-    );
+    const result = await sendWithAttachments(ctx, sampleOutgoingEmail(notificationId, "att_422"), [
+      SAMPLE_ATTACHMENT,
+    ]);
 
     const failure = Result.isFailure(result) ? result.failure : null;
 
@@ -220,6 +244,41 @@ test("sendEmailWithAttachments returns ResendProviderRejectedError without retry
   ).resolves.toMatchObject({ status: "failed" });
 });
 
+test("a rejection whose body cannot be read keeps only the read failure as its cause", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+
+  const cause = new TypeError("connection reset");
+
+  const unreadableBody = new ReadableStream({
+    start(controller) {
+      controller.error(cause);
+    },
+  });
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(unreadableBody, { status: 422 })),
+  );
+
+  const t = convexTest(schema, modules);
+  registerResend(t);
+  const notificationId = await t.run(seedNotificationId);
+
+  await t.action(async (ctx) => {
+    const result = await sendWithAttachments(
+      ctx,
+      sampleOutgoingEmail(notificationId, "att_422_unreadable"),
+      [SAMPLE_ATTACHMENT],
+    );
+
+    const failure = Result.isFailure(result) ? result.failure : null;
+
+    expect(failure).toBeInstanceOf(ResendProviderRejectedError);
+    expect(failure?.cause).toEqual({ reason: "ReadBody", cause });
+  });
+});
+
 test("sendEmailWithAttachments returns ResendProviderUnavailableError after exhausting network and retryable HTTP errors", async () => {
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   vi.stubEnv("RESEND_API_KEY", "re_test");
@@ -232,11 +291,17 @@ test("sendEmailWithAttachments returns ResendProviderUnavailableError after exha
   registerResend(t);
   const notificationId = await t.run(async (ctx) => await seedNotificationId(ctx));
 
-  fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+  const attemptedAt: number[] = [];
+
+  fetchMock.mockImplementation(async () => {
+    attemptedAt.push(Date.now());
+
+    return await Promise.reject(new TypeError("fetch failed"));
+  });
 
   await runWithRetryTimers(
     t.action(async (ctx) => {
-      const networkResult = await sendEmailWithAttachments(
+      const networkResult = await sendWithAttachments(
         ctx,
         sampleOutgoingEmail(notificationId, "att_net"),
         [SAMPLE_ATTACHMENT],
@@ -245,6 +310,12 @@ test("sendEmailWithAttachments returns ResendProviderUnavailableError after exha
       const networkError = Result.isFailure(networkResult) ? networkResult.failure : null;
 
       expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(new Set(idempotencyKeys(fetchMock))).toEqual(
+        new Set([`notification-test:${notificationId}:att_net`]),
+      );
+      expect(attemptedAt.slice(1).map((at, index) => at - (attemptedAt[index] ?? at))).toEqual([
+        1000, 2000, 4000,
+      ]);
       expect(networkError).toBeInstanceOf(ResendProviderUnavailableError);
       expect(networkError).toMatchObject({
         operation: "postEmailToResend",
@@ -260,7 +331,7 @@ test("sendEmailWithAttachments returns ResendProviderUnavailableError after exha
 
   await runWithRetryTimers(
     t.action(async (ctx) => {
-      const rateLimitedResult = await sendEmailWithAttachments(
+      const rateLimitedResult = await sendWithAttachments(
         ctx,
         sampleOutgoingEmail(notificationId, "att_429"),
         [SAMPLE_ATTACHMENT],
@@ -287,7 +358,7 @@ test("sendEmailWithAttachments returns ResendProviderUnavailableError after exha
 
   await runWithRetryTimers(
     t.action(async (ctx) => {
-      const serverResult = await sendEmailWithAttachments(
+      const serverResult = await sendWithAttachments(
         ctx,
         sampleOutgoingEmail(notificationId, "att_503"),
         [SAMPLE_ATTACHMENT],
@@ -337,7 +408,7 @@ test("sendEmailWithAttachments propagates updateManualEmail defects without mark
     const actionCtx: ActionCtx = { ...ctx, runMutation };
 
     await expect(
-      sendEmailWithAttachments(actionCtx, sampleOutgoingEmail(notificationId, "att_defect"), [
+      sendWithAttachments(actionCtx, sampleOutgoingEmail(notificationId, "att_defect"), [
         SAMPLE_ATTACHMENT,
       ]),
     ).rejects.toThrow("updateManualEmail exploded");
@@ -371,11 +442,9 @@ test("sendEmailWithAttachments treats a 2xx with an unreadable or unparseable bo
 
   await t.action(async (ctx) => {
     for (const testId of ["att_accepted_bad_json", "att_accepted_payload", "att_accepted_read"]) {
-      const result = await sendEmailWithAttachments(
-        ctx,
-        sampleOutgoingEmail(notificationId, testId),
-        [SAMPLE_ATTACHMENT],
-      );
+      const result = await sendWithAttachments(ctx, sampleOutgoingEmail(notificationId, testId), [
+        SAMPLE_ATTACHMENT,
+      ]);
 
       expect(Result.isSuccess(result) ? result.success : result.failure).toMatchObject({
         handoff: "sent",
@@ -386,12 +455,17 @@ test("sendEmailWithAttachments treats a 2xx with an unreadable or unparseable bo
   expect(fetchMock).toHaveBeenCalledTimes(3);
   expect(warned).toHaveBeenCalledTimes(3);
 
-  for (const reason of ["InvalidJson", "UnexpectedPayload", "UnreadableBody"]) {
-    expect(warned).toHaveBeenCalledWith(
-      "Resend accepted the email but its response could not be read",
-      expect.objectContaining({ operation: "postEmailToResend", reason, status: 200 }),
-    );
-  }
+  const warnings = warned.mock.calls.map(([line]) => loggedWarning.parse(JSON.parse(String(line))));
+
+  expect(warnings).toEqual(
+    ["InvalidJson", "UnexpectedPayload", "UnreadableBody"].map((reason) => ({
+      level: "WARN",
+      message: [
+        "Resend accepted the email but its response could not be read",
+        { operation: "postEmailToResend", reason, status: 200 },
+      ],
+    })),
+  );
 
   const claims = await t.run(async (ctx) => await ctx.db.query("manualEmails").take(5));
 
@@ -429,8 +503,8 @@ test("sendEmailWithAttachments retries a stalled 409 body and records a stalled 
 
   const { port } = z.object({ port: z.number() }).parse(server.address());
   const fetchFromFixture = fetch;
-  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
-    if (url === "https://api.resend.com/emails/batch") {
+  vi.stubGlobal("fetch", (url: string | URL, init: RequestInit) => {
+    if (String(url) === "https://api.resend.com/emails/batch") {
       return Promise.resolve(Response.json({ data: [{ id: "re_queued_fixture" }] }));
     }
 
@@ -442,7 +516,7 @@ test("sendEmailWithAttachments retries a stalled 409 body and records a stalled 
   const notificationId = await t.run(seedNotificationId);
 
   const result = await t.action((ctx) =>
-    sendEmailWithAttachments(ctx, sampleOutgoingEmail(notificationId, "att_stalled"), [
+    sendWithAttachments(ctx, sampleOutgoingEmail(notificationId, "att_stalled"), [
       SAMPLE_ATTACHMENT,
     ]),
   );
@@ -487,7 +561,7 @@ test("sendEmailWithAttachments rejects a 409 invalid_idempotent_request without 
 
   await runWithRetryTimers(
     t.action(async (ctx) => {
-      const result = await sendEmailWithAttachments(
+      const result = await sendWithAttachments(
         ctx,
         sampleOutgoingEmail(notificationId, "att_409_invalid"),
         [SAMPLE_ATTACHMENT],
@@ -532,7 +606,7 @@ test("sendEmailWithAttachments retries a 409 concurrent_idempotent_requests as u
 
   await runWithRetryTimers(
     t.action(async (ctx) => {
-      const result = await sendEmailWithAttachments(
+      const result = await sendWithAttachments(
         ctx,
         sampleOutgoingEmail(notificationId, "att_409_concurrent"),
         [SAMPLE_ATTACHMENT],
@@ -549,4 +623,33 @@ test("sendEmailWithAttachments retries a 409 concurrent_idempotent_requests as u
       });
     }),
   );
+});
+
+test("sendEmailWithAttachments records the email ID ResendApi answers as sent", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+
+  const t = convexTest(schema, modules);
+  registerResend(t);
+  const notificationId = await t.run(seedNotificationId);
+
+  const result = await t.action(
+    async (ctx) =>
+      await Effect.runPromise(
+        sendEmailWithAttachments(ctx, sampleOutgoingEmail(notificationId, "att_layer"), [
+          SAMPLE_ATTACHMENT,
+        ]).pipe(Effect.provide(resendApiTestLayer)),
+      ),
+  );
+
+  expect(result).toMatchObject({ handoff: "sent", resendEmailId: expect.any(String) });
+
+  const claims = await t.run(async (ctx) => await ctx.db.query("manualEmails").take(5));
+
+  await expect(
+    t.query(components.resend.lib.get, { emailId: claims[0]?.resendEmailId ?? "" }),
+  ).resolves.toMatchObject({
+    status: "sent",
+    resendId: `test-email-notification-test:${notificationId}:att_layer`,
+  });
 });

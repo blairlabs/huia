@@ -6,6 +6,8 @@ import { allowlistClientLayerWithoutDependencies } from "@/convex/lib/allowlistC
 import { outboundHttpClientLayer } from "@/convex/lib/outboundHttp";
 import type { PlaceSearch } from "@/convex/lib/placeSearch";
 import { placeSearchLayerWithoutDependencies } from "@/convex/lib/placeSearch";
+import type { ResendApi } from "@/convex/lib/resendApi";
+import { resendApiLayerWithoutDependencies } from "@/convex/lib/resendApi";
 import type { NotificationHttp } from "@/convex/notifications/notificationHttp";
 import { notificationHttpLayerWithoutDependencies } from "@/convex/notifications/notificationHttp";
 
@@ -18,13 +20,15 @@ export type ActionServices =
   | HttpClient.HttpClient
   | PlaceSearch
   | AllowlistClient
-  | NotificationHttp;
+  | NotificationHttp
+  | ResendApi;
 
 /** Layer of `ActionServices` and the JSON logger; `Effect.provide` builds it afresh on each run. */
 const actionLayer: Layer.Layer<ActionServices> = Layer.mergeAll(
   placeSearchLayerWithoutDependencies,
   allowlistClientLayerWithoutDependencies,
   notificationHttpLayerWithoutDependencies,
+  resendApiLayerWithoutDependencies,
   Logger.layer([Logger.withLeveledConsole(Logger.formatJson)]),
 ).pipe(Layer.provideMerge(outboundHttpClientLayer));
 

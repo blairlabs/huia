@@ -6,11 +6,8 @@ import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
-import {
-  cancelEmail,
-  EmailAlreadySentError,
-  ResendProviderRejectedError,
-} from "@/convex/lib/resend";
+import { cancelEmail } from "@/convex/lib/resend";
+import { EmailAlreadySentError, ResendProviderRejectedError } from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
 import {
   insertAdmin,

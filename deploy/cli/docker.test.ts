@@ -141,10 +141,15 @@ test("a template that does not exist is named in the failure", async () => {
   });
 });
 
-test("a service that cannot be checked counts as not installed", async () => {
-  await writeFile(path.join(root, "huia"), "not a directory");
+test("a service that cannot be checked is named in the failure instead of counting as not installed", async () => {
+  const { commands, use } = dockerAnswering();
+  await writeFile(path.join(root, "caddy"), "not a directory");
 
-  expect(await runFiles(installedServices())).toEqual([]);
+  const unchecked = { operation: "readFile", file: path.join(root, "caddy", "compose.yaml") };
+
+  expect(await use(Effect.flip(installedServices()))).toMatchObject(unchecked);
+  expect(await use(Effect.flip(removeService("caddy")))).toMatchObject(unchecked);
+  expect(commands()).toEqual([]);
 });
 
 test("removing a service stops its containers and deletes its directory", async () => {

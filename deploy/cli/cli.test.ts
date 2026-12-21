@@ -274,6 +274,15 @@ test("logs with no installed service shows nothing and succeeds without a termin
   expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
 });
 
+test("logs names a service it cannot check and exits with status 1", async () => {
+  await writeFile(path.join(root, "caddy"), "not a directory");
+
+  const result = await huia(["logs"]);
+
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(path.join(root, "caddy", "compose.yaml"));
+});
+
 test("a yes answered with Enter asks for the DSN instead of submitting a blank one", async () => {
   const answered = await huia(["setup", "error-tracking"], { input: "y\n" });
 
@@ -321,6 +330,18 @@ test("update to a named release pins it for the service and records it", async (
 
   expect(pinned).toMatch(/^v1\.1\.0@sha256:/);
   expect(await readFile(path.join(root, "huia", ".env"))).toContain(pinned);
+});
+
+test("update keeps the recorded release when it cannot check a service", async () => {
+  await settings(["CONVEX_DEPLOY_KEY=prod:key"]);
+  await writeFile(path.join(root, "release"), "v1.0.0\n");
+  await writeFile(path.join(root, "caddy"), "not a directory");
+
+  const result = await huia(["update", "v1.1.0"]);
+
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(path.join(root, "caddy", "compose.yaml"));
+  expect(await readFile(path.join(root, "release"))).toBe("v1.0.0\n");
 });
 
 test("the backend step saves the deployment's URLs and the proxy secret", async () => {

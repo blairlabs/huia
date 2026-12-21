@@ -195,10 +195,16 @@ const isInstalled = Effect.fn(function* (service: Service) {
   const paths = yield* Path.Path;
   const composeFile = paths.join(serviceDir(service), "compose.yaml");
 
-  return yield* Effect.orElseSucceed(fs.exists(composeFile), () => false);
+  return yield* fs
+    .exists(composeFile)
+    .pipe(Effect.catchTag("PlatformError", failFileAccess("readFile", composeFile)));
 });
 
-/** Lists `SERVICES` whose `compose.yaml` exists under `HUIA_ROOT`, in canonical order; one that cannot be checked counts as not installed. */
+/**
+ * Lists `SERVICES` whose `compose.yaml` exists under `HUIA_ROOT`, in canonical order.
+ *
+ * @returns The installed services, or `FileAccessError` when a `compose.yaml` cannot be checked.
+ */
 export function installedServices() {
   return Effect.filter(SERVICES, isInstalled);
 }
@@ -231,7 +237,7 @@ export const writeServiceFiles = Effect.fn(function* (service: Service) {
 /**
  * Tears down a service's containers and removes its directory, no-oping if not installed.
  *
- * @returns Nothing on success, `CommandError` when `docker compose down` cannot run or fails, or `FileAccessError` when the directory cannot be removed.
+ * @returns Nothing on success, `CommandError` when `docker compose down` cannot run or fails, or `FileAccessError` when its `compose.yaml` cannot be checked or the directory cannot be removed.
  */
 export const removeService = Effect.fn(function* (service: Service) {
   if (!(yield* isInstalled(service))) return;

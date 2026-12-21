@@ -353,7 +353,8 @@ test("update stops before it deploys the backend when it cannot check a service"
 
   const result = await huia(["update", "v1.1.0"], {
     docker: Layer.mock(Docker, {
-      pullImage: () => Effect.succeed([`ghcr.io/blairlabs/huia@sha256:${"1".repeat(64)}`]),
+      pullImage: (image) =>
+        Effect.succeed([`${image.slice(0, image.lastIndexOf(":"))}@sha256:${"1".repeat(64)}`]),
     }),
   });
 

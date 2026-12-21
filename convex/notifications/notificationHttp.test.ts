@@ -1,4 +1,4 @@
-import { Effect, Fiber, Layer, Result, Tracer } from "effect";
+import { Effect, Fiber, Layer, Predicate, Result, Tracer } from "effect";
 import { TestClock } from "effect/testing";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -82,7 +82,7 @@ function postOnce(provider: NotificationHttpProvider = "Pushover") {
 }
 
 function postWithRetry(http: NotificationHttp["Service"]) {
-  return http.postWithRetry(PUSHOVER_ENDPOINT, PAYLOAD, "Pushover");
+  return http.postWithRetry(PUSHOVER_ENDPOINT, PAYLOAD, "Pushover", Effect.succeed(true));
 }
 
 function failureOf({ result }: Sent): NotificationHttpError {
@@ -116,7 +116,7 @@ test("a connection failure is an unreachable network error, and is not retried",
   expect(sent.calls).toEqual([0]);
 });
 
-test("a redirect is refused rather than followed", async () => {
+test("an accepted post refuses redirects rather than following them", async () => {
   const inits: Array<RequestInit | undefined> = [];
 
   vi.stubGlobal("fetch", (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -125,10 +125,11 @@ test("a redirect is refused rather than followed", async () => {
     return Promise.resolve(new Response(null, { status: 204 }));
   });
 
-  await Effect.runPromise(
-    NotificationHttp.use(postOnce()).pipe(Effect.provide(notificationHttpLayer)),
+  const sent = await Effect.runPromise(
+    NotificationHttp.use(postOnce()).pipe(Effect.result, Effect.provide(notificationHttpLayer)),
   );
 
+  expect(Result.isSuccess(sent)).toBe(true);
   expect(inits).toMatchObject([{ method: "POST", redirect: "error" }]);
   expect(new Headers(inits[0]?.headers).get("content-type")).toBe("application/json");
 });
@@ -232,12 +233,6 @@ test("a failure body that fits only after reading it to the end is parsed", asyn
   ).toMatchObject({ reason: "Rejected", detail: "y".repeat(16_000) });
 });
 
-test("a post succeeds when the provider accepts the payload", async () => {
-  const sent = await send(() => Promise.resolve(new Response(null, { status: 204 })), postOnce());
-
-  expect(Result.isSuccess(sent.result)).toBe(true);
-});
-
 test("a single post is not retried, even on a server error", async () => {
   const sent = await send(() => Promise.resolve(new Response(null, { status: 503 })), postOnce());
 
@@ -263,6 +258,67 @@ test("a retried post succeeds after a server error", async () => {
 
   expect(Result.isSuccess(sent.result)).toBe(true);
   expect(sent.calls).toEqual([0, 2_000]);
+});
+
+test("a retried post asks stillWanted before each retry and stops when it answers false", async () => {
+  const asked: number[] = [];
+  let wanted = true;
+
+  const sent = await send(
+    (call) => {
+      wanted = call < 2;
+
+      return Promise.resolve(new Response(null, { status: 503 }));
+    },
+    (http) =>
+      http.postWithRetry(
+        PUSHOVER_ENDPOINT,
+        PAYLOAD,
+        "Pushover",
+        Effect.sync(() => {
+          asked.push(asked.length);
+
+          return wanted;
+        }),
+      ),
+  );
+
+  expect(sent.calls).toEqual([0, 2_000]);
+  expect(asked).toHaveLength(2);
+  expect(failureOf(sent)).toMatchObject({ reason: "ServerError", status: 503 });
+});
+
+test("an attempt's 10 seconds cover its failure body, which is released before the backoff", async () => {
+  let firstBodyCancelled = false;
+  const cancelledBeforeRetry: boolean[] = [];
+
+  const stalled = new ReadableStream<Uint8Array>({
+    cancel() {
+      firstBodyCancelled = true;
+    },
+  });
+
+  const sent = await send((call) => {
+    if (call === 1) return Promise.resolve(new Response(stalled, { status: 503 }));
+
+    cancelledBeforeRetry.push(firstBodyCancelled);
+
+    return Promise.resolve(new Response(null, { status: 204 }));
+  }, postWithRetry);
+
+  expect(Result.isSuccess(sent.result)).toBe(true);
+  expect(sent.calls).toEqual([0, 12_000]);
+  expect(cancelledBeforeRetry).toEqual([true]);
+});
+
+test("a failure body that outlasts the attempt keeps its HTTP status", async () => {
+  const stalled = new ReadableStream<Uint8Array>();
+
+  expect(await postFailure(() => new Response(stalled, { status: 400 }))).toMatchObject({
+    reason: "Rejected",
+    status: 400,
+    detail: null,
+  });
 });
 
 test("a retried post honours a Retry-After of up to 60 seconds", async () => {
@@ -300,7 +356,7 @@ test("a rejected status is not retried", async () => {
   }
 });
 
-test("a Discord webhook token reaches no span", async () => {
+test("a Discord webhook token reaches no span, error or span exit", async () => {
   const spans: Tracer.NativeSpan[] = [];
 
   const tracer = Tracer.make({
@@ -312,24 +368,42 @@ test("a Discord webhook token reaches no span", async () => {
     },
   });
 
+  const postToDiscord = async () =>
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const http = yield* NotificationHttp;
+
+        return yield* http.post(DISCORD_URL, PAYLOAD, "Discord");
+      }).pipe(
+        Effect.result,
+        Effect.provide(notificationHttpLayer),
+        Effect.provideService(Tracer.Tracer, tracer),
+      ),
+    );
+
   vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 404 })));
+  const rejected = await postToDiscord();
 
-  await Effect.runPromise(
-    NotificationHttp.use((http) => http.post(DISCORD_URL, PAYLOAD, "Discord")).pipe(
-      Effect.result,
-      Effect.provide(notificationHttpLayer),
-      Effect.provideService(Tracer.Tracer, tracer),
-    ),
-  );
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError(`fetch failed for ${DISCORD_URL}`)));
+  const unreachable = await postToDiscord();
 
-  const client = spans.find((span) => span.kind === "client");
+  const clientSpans = spans.filter((span) => span.kind === "client");
 
-  expect(client?.attributes.get("url.full")).toBe(
+  expect(clientSpans.map((span) => span.attributes.get("url.full"))).toEqual([
     "https://discord.com/api/webhooks/123456789012345678/REDACTED",
-  );
-  expect(JSON.stringify(spans.map((span) => [span.name, [...span.attributes]]))).not.toContain(
-    WEBHOOK_TOKEN,
-  );
+    "https://discord.com/api/webhooks/123456789012345678/REDACTED",
+  ]);
+  expect(clientSpans[0]?.attributes.get("http.response.status_code")).toBe(404);
+  expect(clientSpans[1]?.attributes.get("error.type")).toBe("TransportError");
+
+  const recorded = spans.map((span) => [
+    span.name,
+    [...span.attributes],
+    Predicate.isTagged(span.status, "Ended") ? String(span.status.exit) : null,
+  ]);
+
+  expect(JSON.stringify([recorded, rejected, unreachable])).not.toContain(WEBHOOK_TOKEN);
+  expect(String(unreachable)).toContain("NotificationUnreachableError");
 });
 
 test("an unparsed endpoint is a defect that leaves out the URL", async () => {
@@ -354,7 +428,10 @@ test("notificationHttpTestLayer accepts every payload without calling fetch", as
 
   await Effect.runPromise(
     NotificationHttp.use((http) =>
-      Effect.andThen(postOnce()(http), http.postWithRetry(DISCORD_URL, PAYLOAD, "Discord")),
+      Effect.andThen(
+        postOnce()(http),
+        http.postWithRetry(DISCORD_URL, PAYLOAD, "Discord", Effect.succeed(true)),
+      ),
     ).pipe(Effect.provide(notificationHttpTestLayer)),
   );
 
@@ -381,7 +458,6 @@ function unreachableError(reason: NotificationUnreachableError["reason"]) {
     reason,
     provider: "Discord",
     message: "unreachable",
-    cause: null,
   });
 }
 

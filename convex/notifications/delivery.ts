@@ -20,6 +20,9 @@ import type {
   NotificationDeliveryError,
   NotificationEmailError,
   NotificationEmailSuppressedError,
+  NotificationHttpError,
+  NotificationHttpProvider,
+  NotificationPayload,
 } from "@/convex/notifications/notificationHttp";
 import type { NotificationEmailOutcome } from "@/convex/notifications/emailSend";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -75,9 +78,16 @@ function notificationEmailResult(
 }
 
 /**
- * Dispatch a Notification message or test payload over the target's Notification channel. A
- * message to Discord or Pushover retries HTTP 429 and 5xx; a test payload is sent once, because an
- * organiser is waiting on its answer.
+ * How a send to Discord or Pushover handles HTTP 429 and 5xx: a test send reports its first answer
+ * to the organiser waiting on it, and a delivery retries while `stillWanted` answers `true`.
+ */
+export type NotificationSendRetry =
+  | { readonly kind: "once" }
+  | { readonly kind: "while"; readonly stillWanted: Effect.Effect<boolean> };
+
+/**
+ * Dispatch a Notification message or test payload over the target's Notification channel,
+ * retrying as `retry` says.
  *
  * @returns Success when the channel accepted the message, or the `NotificationDeliveryError` describing why the last attempt failed.
  * @throws Dies when the `sendNotificationEmail` action hits a defect such as a rendering or database failure.
@@ -87,10 +97,25 @@ export function sendNotification(
   target: NotificationTarget,
   content: NotificationContent,
   request: NotificationDeliveryRequest,
+  retry: NotificationSendRetry,
 ): Effect.Effect<void, NotificationDeliveryError, NotificationHttp> {
   return Effect.gen(function* () {
     const http = yield* NotificationHttp;
-    const post = content.kind === "test" ? http.post : http.postWithRetry;
+
+    const post = (
+      url: string,
+      payload: NotificationPayload,
+      provider: NotificationHttpProvider,
+    ): Effect.Effect<void, NotificationHttpError> => {
+      switch (retry.kind) {
+        case "once":
+          return http.post(url, payload, provider);
+        case "while":
+          return http.postWithRetry(url, payload, provider, retry.stillWanted);
+        default:
+          return casesHandled(retry);
+      }
+    };
 
     switch (target.connection.channel) {
       case "discord":
@@ -187,7 +212,7 @@ export const deliveryContext = internalQuery({
   },
 });
 
-/** Deliver a queued Notification event, retrying transient failures within the action and recording only the final outcome in delivery health; a failure is logged and ends the delivery. */
+/** Deliver a queued Notification event, retrying transient failures within the action while the Notification still wants the event at the same destination, and recording only the final outcome in delivery health; a failure is logged and ends the delivery. */
 export const deliver = internalAction({
   args: {
     notificationId: v.id("notifications"),
@@ -218,6 +243,21 @@ export const deliver = internalAction({
             notificationId: args.notificationId,
             deliveryId: args.deliveryId,
           },
+        },
+        {
+          kind: "while",
+          stillWanted: Effect.promise(() =>
+            ctx.runQuery(internal.notifications.delivery.deliveryContext, {
+              notificationId: args.notificationId,
+            }),
+          ).pipe(
+            Effect.map(
+              (current) =>
+                current !== null &&
+                current.enabledEvents.includes(args.kind) &&
+                current.fingerprint === context.fingerprint,
+            ),
+          ),
         },
       ).pipe(
         recordNotificationOutcome(ctx, {

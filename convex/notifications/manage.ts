@@ -446,6 +446,7 @@ export const sendTest = memberAction({
             testId: claim.testSendId,
           },
         },
+        { kind: "once" },
       ).pipe(
         recordNotificationOutcome(ctx, {
           notificationId: target.notificationId,

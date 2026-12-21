@@ -1,4 +1,16 @@
-import { Context, Data, Effect, Layer, Match, Option, Predicate, Schedule, Schema } from "effect";
+import {
+  Clock,
+  Context,
+  Data,
+  Duration,
+  Effect,
+  Layer,
+  Match,
+  Option,
+  Predicate,
+  Schedule,
+  Schema,
+} from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import type { HttpClientError, HttpClientResponse } from "effect/http";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -21,12 +33,14 @@ export type NotificationPayload = DiscordWebhookPayload | PushoverMessage;
 /** External HTTP service that receives a Notification payload. */
 export type NotificationHttpProvider = "Discord" | "Pushover";
 
-/** Budget for each attempt to get response headers, and again for reading a failure body. */
 const HTTP_TIMEOUT_SECONDS = 10;
+
+/** Budget for each attempt to get response headers and read a failure body. */
+const HTTP_TIMEOUT = Duration.seconds(HTTP_TIMEOUT_SECONDS);
 
 const FAILURE_BODY_MAX_BYTES = 16_384;
 
-/** Waits 2 seconds before the second attempt and 10 seconds before the third: `2 s × 5^n`, capped by `RETRIES`. */
+/** Waits 2 seconds before the second attempt and 10 seconds before the third: `2 s × 5^n`, up to `RETRIES`. */
 const RETRY_BACKOFF = Schedule.exponential("2 seconds", 5);
 
 /** Retries after the first attempt, so a delivery makes three attempts in all. */
@@ -35,13 +49,12 @@ const RETRIES = 2;
 /** Longest provider `Retry-After` honoured; a longer wait is not retried and the delivery is recorded as rate-limited. */
 const RETRY_AFTER_MAX = "60 seconds";
 
-/** Failure returned when a Notification provider times out or the connection fails, leaving delivery unconfirmed. */
+/** Failure returned when a Notification provider times out or the connection fails, leaving delivery unconfirmed. It keeps no transport cause, because a cause's message can carry the Discord webhook URL. */
 export class NotificationUnreachableError extends Data.TaggedError("NotificationUnreachableError")<{
   readonly operation: "postNotificationJson";
   readonly reason: "Timeout" | "NetworkError";
   readonly provider: NotificationHttpProvider;
   readonly message: string;
-  readonly cause: unknown;
 }> {}
 
 /** Failure returned when a Notification provider answers with an unsuccessful HTTP status: 429 (`RateLimited`), 5xx (`ServerError`) or any other (`Rejected`). */
@@ -177,12 +190,13 @@ function failureDetail(text: string): string | null {
   return detail === "" ? null : detail;
 }
 
-/** Reads the provider's failure detail from a capped body; a body that cannot be read in time, is too large or names no detail gives `null`. */
+/** Reads the provider's failure detail from a capped body; a body that cannot be read within `budget`, is too large or names no detail gives `null`. */
 function readFailureDetail(
   response: HttpClientResponse.HttpClientResponse,
+  budget: Duration.Duration,
 ): Effect.Effect<string | null> {
   return readCappedText(response, FAILURE_BODY_MAX_BYTES).pipe(
-    Effect.timeout(`${HTTP_TIMEOUT_SECONDS} seconds`),
+    Effect.timeout(budget),
     Effect.map(failureDetail),
     Effect.catchTags({
       HttpClientError: () => Effect.succeed(null),
@@ -232,7 +246,6 @@ function notificationUnreachableError(
         reason,
         provider,
         message: `Notification request to ${provider} failed with ${reason} after up to ${HTTP_TIMEOUT_SECONDS} seconds, so delivery is unconfirmed.`,
-        cause: failure.cause,
       });
     }
 
@@ -245,7 +258,14 @@ function notificationUnreachableError(
   }
 }
 
-function failNotificationRequest(provider: NotificationHttpProvider) {
+/**
+ * Translates a request's last failure. A status failure carries the detail its attempt read into
+ * `failureDetails`.
+ */
+function failNotificationRequest(
+  provider: NotificationHttpProvider,
+  failureDetails: WeakMap<HttpClientResponse.HttpClientResponse, string | null>,
+) {
   return <A, R>(
     request: Effect.Effect<A, HttpClientError.HttpClientError, R>,
   ): Effect.Effect<A, NotificationHttpError, R> =>
@@ -254,9 +274,11 @@ function failNotificationRequest(provider: NotificationHttpProvider) {
         "HttpClientError",
         "StatusCodeError",
         ({ response }) =>
-          readFailureDetail(response).pipe(
-            Effect.flatMap((detail) =>
-              Effect.fail(notificationHttpStatusError(provider, response.status, detail)),
+          Effect.fail(
+            notificationHttpStatusError(
+              provider,
+              response.status,
+              failureDetails.get(response) ?? null,
             ),
           ),
         (_reason, error) =>
@@ -280,6 +302,12 @@ function isRetriedFailure(error: HttpClientError.HttpClientError): boolean {
   return status === 429 || status >= 500;
 }
 
+function notificationRequest(url: string, payload: NotificationPayload) {
+  return HttpClientRequest.post(url).pipe(
+    HttpClientRequest.bodyText(JSON.stringify(payload), "application/json"),
+  );
+}
+
 /** Replaces a Discord webhook token, the last segment of a webhook URL's path, with `REDACTED`. */
 function redactDiscordWebhookToken(url: string): string {
   return url.replace(/(\/webhooks\/\d+\/)[^/?#]+/, "$1REDACTED");
@@ -300,11 +328,17 @@ export interface INotificationHttp {
   ) => Effect.Effect<void, NotificationHttpError>;
   /**
    * POSTs a JSON payload like `post`, retrying HTTP 429 and 5xx after 2 seconds and then 10 seconds,
-   * or after the provider's `Retry-After` when it is longer and at most 60 seconds.
+   * or after the provider's `Retry-After` when it is longer and at most 60 seconds. Before each
+   * retry it runs `stillWanted`, and stops when that answers `false`.
    *
    * @returns Success when an attempt is accepted, or the last attempt's failure.
    */
-  readonly postWithRetry: INotificationHttp["post"];
+  readonly postWithRetry: (
+    url: string,
+    payload: NotificationPayload,
+    provider: NotificationHttpProvider,
+    stillWanted: Effect.Effect<boolean>,
+  ) => Effect.Effect<void, NotificationHttpError>;
 }
 
 /** Effect service posting Notification payloads for Convex actions. */
@@ -313,11 +347,13 @@ export class NotificationHttp extends Context.Service<NotificationHttp, INotific
 ) {}
 
 /**
- * Builds `NotificationHttp` on `HttpClient`: redirects are errors, each attempt has 10 seconds to
- * answer, a Discord webhook token never reaches a span, and every response is released when its
- * request ends.
+ * Builds `NotificationHttp` on `HttpClient`. Redirects are errors, and a Discord webhook token
+ * never reaches a span. Each attempt has 10 seconds to answer and read a failure body, and its
+ * response is released when the attempt ends, before any backoff.
  */
 export const makeNotificationHttp = Effect.gen(function* () {
+  const failureDetails = new WeakMap<HttpClientResponse.HttpClientResponse, string | null>();
+
   const client = (yield* HttpClient.HttpClient).pipe(
     HttpClient.withScope,
     HttpClient.transform((response) =>
@@ -325,42 +361,63 @@ export const makeNotificationHttp = Effect.gen(function* () {
     ),
     withRedactedUrlSpans(redactDiscordWebhookToken),
     HttpClient.filterStatusOk,
-    HttpClient.timeout(`${HTTP_TIMEOUT_SECONDS} seconds`),
-  );
+    HttpClient.timeout(HTTP_TIMEOUT),
+    HttpClient.transformResponse((attempt) =>
+      Effect.gen(function* () {
+        const startedAt = yield* Clock.currentTimeMillis;
 
-  const retryingClient = client.pipe(
-    HttpClient.retryTransient({
-      retryOn: "errors-only",
-      while: isRetriedFailure,
-      schedule: RETRY_BACKOFF.pipe(
-        Schedule.while(({ input }: Schedule.InputMetadata<HttpClientError.HttpClientError>) =>
-          isRetriedFailure(input),
-        ),
-        Schedule.while(HttpClient.retryAfterAtMost(RETRY_AFTER_MAX)),
-      ),
-      times: RETRIES,
-    }),
-  );
+        return yield* attempt.pipe(
+          Effect.tapError((error) =>
+            Effect.gen(function* () {
+              if (!Predicate.isTagged(error.reason, "StatusCodeError")) return;
 
-  const postWith =
-    (sender: typeof client) =>
-    (url: string, payload: NotificationPayload, provider: NotificationHttpProvider) =>
-      sender
-        .execute(
-          HttpClientRequest.post(url).pipe(
-            HttpClientRequest.bodyText(JSON.stringify(payload), "application/json"),
+              const { response } = error.reason;
+              const elapsed = (yield* Clock.currentTimeMillis) - startedAt;
+
+              const budget = Duration.millis(
+                Math.max(0, Duration.toMillis(HTTP_TIMEOUT) - elapsed),
+              );
+
+              failureDetails.set(response, yield* readFailureDetail(response, budget));
+            }),
           ),
-        )
-        .pipe(
-          Effect.asVoid,
-          failNotificationRequest(provider),
-          Effect.scoped,
-          Effect.withSpan("NotificationHttp.post", { attributes: { provider } }),
         );
+      }).pipe(Effect.scoped),
+    ),
+  );
+
+  const settle =
+    (provider: NotificationHttpProvider) =>
+    (
+      sent: Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError>,
+    ): Effect.Effect<void, NotificationHttpError> =>
+      sent.pipe(
+        Effect.asVoid,
+        failNotificationRequest(provider, failureDetails),
+        Effect.withSpan("NotificationHttp.post", { attributes: { provider } }),
+      );
 
   return NotificationHttp.of({
-    post: postWith(client),
-    postWithRetry: postWith(retryingClient),
+    post: (url, payload, provider) =>
+      client.execute(notificationRequest(url, payload)).pipe(settle(provider)),
+    postWithRetry: (url, payload, provider, stillWanted) =>
+      client
+        .pipe(
+          HttpClient.retryTransient({
+            retryOn: "errors-only",
+            while: isRetriedFailure,
+            schedule: RETRY_BACKOFF.pipe(
+              Schedule.upTo({ times: RETRIES }),
+              Schedule.while(({ input }: Schedule.InputMetadata<HttpClientError.HttpClientError>) =>
+                isRetriedFailure(input),
+              ),
+              Schedule.while(HttpClient.retryAfterAtMost(RETRY_AFTER_MAX)),
+              Schedule.while(() => stillWanted),
+            ),
+          }),
+        )
+        .execute(notificationRequest(url, payload))
+        .pipe(settle(provider)),
   });
 });
 

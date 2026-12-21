@@ -1,7 +1,7 @@
-import { Cause, Data, Effect, Layer, Match, Stream } from "effect";
+import { Cause, Clock, Data, Effect, Exit, Layer, Match, Option, Stream } from "effect";
 import { constTrue } from "effect/Function";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
-import type { HttpClientError, HttpClientResponse } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientError } from "effect/http";
+import type { HttpClientResponse } from "effect/http";
 import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
 import { shouldNeverHappen } from "@/shared/defects";
 
@@ -48,21 +48,47 @@ export const outboundHttpClientLayer: Layer.Layer<HttpClient.HttpClient> = Layer
 
 /**
  * Keeps a secret URL path segment, such as a Discord webhook token, out of spans. The client's own
- * span, which records the raw `url.full` and `url.path`, is turned off, and each request runs in a
- * client span whose `url.full` is `redactUrl(request.url)`.
+ * span, which records the raw `url.full` and `url.path`, is turned off. Each request runs in a
+ * client span whose `url.full` is `redactUrl(request.url)`. The span ends with the response status,
+ * or fails with only the failure's `error.type`, because the failure's message holds the URL.
  */
 export function withRedactedUrlSpans(
   redactUrl: (url: string) => string,
 ): <E, R>(client: HttpClient.HttpClient.With<E, R>) => HttpClient.HttpClient.With<E, R> {
   return HttpClient.transform((response, request) =>
-    response.pipe(
-      Effect.provideService(HttpClient.TracerDisabledWhen, constTrue),
-      Effect.withSpan(`http.client ${request.method}`, {
+    Effect.acquireUseRelease(
+      Effect.makeSpan(`http.client ${request.method}`, {
         kind: "client",
         attributes: { "http.request.method": request.method, "url.full": redactUrl(request.url) },
       }),
+      () => Effect.provideService(response, HttpClient.TracerDisabledWhen, constTrue),
+      (span, exit) =>
+        Effect.map(Clock.currentTimeNanos, (endedAt) => {
+          if (Exit.isSuccess(exit)) {
+            span.attribute("http.response.status_code", exit.value.status);
+            span.end(endedAt, Exit.void);
+
+            return;
+          }
+
+          const errorType = failureType(exit.cause);
+
+          span.attribute("error.type", errorType);
+          span.end(endedAt, Exit.fail(errorType));
+        }),
     ),
   );
+}
+
+/** Names a failed request's cause without its message: the `HttpClientError` reason, or `Interrupted` or `Defect`. */
+function failureType(cause: Cause.Cause<unknown>): string {
+  const error = Cause.findErrorOption(cause);
+
+  if (Option.isSome(error)) {
+    return HttpClientError.isHttpClientError(error.value) ? error.value.reason._tag : "Failure";
+  }
+
+  return Cause.hasInterrupts(cause) ? "Interrupted" : "Defect";
 }
 
 /**

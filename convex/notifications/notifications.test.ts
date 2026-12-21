@@ -2630,6 +2630,45 @@ test("a timeout is recorded without a retry, and a server error is retried in th
   }
 });
 
+test("a delivery stops retrying when its webhook is replaced during the backoff", async () => {
+  vi.useFakeTimers();
+
+  try {
+    const t = convexTest(schema, modules);
+    registerRateLimiter(t);
+    const { identity, event } = await seedEvent(t);
+    const notificationId = await createDiscordNotification(t, identity, ["registration.created"]);
+
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      await t.withIdentity(identity).mutation(api.notifications.manage.update, {
+        notificationId,
+        channel: "discord",
+        webhookUrl: REPLACEMENT_DISCORD_URL,
+        enabledEvents: ["registration.created"],
+      });
+
+      return new Response(null, { status: 503 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    await registerVerified(t, {
+      eventSlug: event.slug,
+      attendeeName: "Ada Lovelace",
+      attendeeEmail: "ada@example.com",
+      answers: {},
+    });
+    await t.finishAllScheduledFunctions(advanceFakeTime);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [input] = fetchMock.mock.calls[0] ?? [];
+
+    expect(input instanceof URL ? input.href : input).toBe(DISCORD_URL);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("a failed attempt followed by a successful one records only the delivery", async () => {
   vi.useFakeTimers();
 

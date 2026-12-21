@@ -24,7 +24,7 @@ function photonRequestFailed(
   return new PhotonRequestError({
     operation: "searchPlaces",
     reason,
-    message: `Photon Location search failed (${reason}). Retry the search shortly.`,
+    message: `Photon Location search failed (${reason}).`,
     cause,
   });
 }
@@ -46,7 +46,7 @@ const fetchPhoton = Effect.fn("PlaceSearch.fetchPhoton")(function* (url: string)
       operation: "searchPlaces",
       reason: "HttpStatus",
       status: response.status,
-      message: `Photon Location search returned HTTP ${response.status}. Retry the search shortly.`,
+      message: `Photon Location search returned HTTP ${response.status}.`,
     });
   }
 

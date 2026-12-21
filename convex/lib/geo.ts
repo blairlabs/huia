@@ -44,7 +44,7 @@ export function normalisePlaceQuery(value: string): Result.Result<string, PlaceQ
         operation: "normalisePlaceQuery",
         reason: "TooShort",
         length: query.length,
-        message: `The Location search has fewer than ${PLACE_QUERY_MIN_CHARS} characters. Type more of the place name.`,
+        message: `The Location search has fewer than ${PLACE_QUERY_MIN_CHARS} characters.`,
       }),
     );
   }
@@ -55,7 +55,7 @@ export function normalisePlaceQuery(value: string): Result.Result<string, PlaceQ
         operation: "normalisePlaceQuery",
         reason: "TooLong",
         length: query.length,
-        message: `The Location search has more than ${PLACE_QUERY_MAX_CHARS} characters. Shorten it and search again.`,
+        message: `The Location search has more than ${PLACE_QUERY_MAX_CHARS} characters.`,
       }),
     );
   }
@@ -195,7 +195,7 @@ function photonFeatures(body: string): Result.Result<PhotonFeature[], PhotonResp
       new PhotonResponseError({
         operation: "parsePlaceResults",
         reason: "InvalidJson",
-        message: "Photon returned a body that is not JSON. Retry the Location search shortly.",
+        message: "Photon returned a body that is not JSON.",
         cause,
       }),
   );
@@ -209,8 +209,7 @@ function photonFeatures(body: string): Result.Result<PhotonFeature[], PhotonResp
       new PhotonResponseError({
         operation: "parsePlaceResults",
         reason: "InvalidShape",
-        message:
-          "Photon returned JSON that is not a feature collection. Retry the Location search shortly.",
+        message: "Photon returned JSON that is not a feature collection.",
         cause: parsed.error,
       }),
     );

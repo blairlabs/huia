@@ -91,7 +91,7 @@ export function parseRollingTicketPayload(
       new RollingTicketPayloadError({
         operation: "parseRollingTicketPayload",
         reason: "MalformedPayload",
-        message: "The scanned code is not a Rolling QR code. Scan the QR code on the Ticket page.",
+        message: "The scanned code is not a Rolling QR code.",
       }),
     );
   }

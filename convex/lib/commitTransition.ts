@@ -37,7 +37,7 @@ export async function commitTransition<
       new TransitionRejectedError({
         operation: "commitTransition",
         reason: transition.reason,
-        message: `The state machine refused the event and nothing was written: ${transition.reason}. Check the current state before sending this event again.`,
+        message: `The state machine refused the event and nothing was written: ${transition.reason}.`,
       }),
     );
   }

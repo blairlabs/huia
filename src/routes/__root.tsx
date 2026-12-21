@@ -14,12 +14,13 @@ import { AppAuthProvider } from "@/lib/auth";
 import type { RouterContext } from "@/lib/router-context";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ToastProvider } from "@/components/ui/toast";
+import { ConvexReconnectingBanner } from "@/components/convex-reconnecting-banner";
 import { NotFound } from "@/components/not-found";
 import { RouteErrorScreen } from "@/components/route-error";
 import { startErrorTrackingWhenIdle } from "@/lib/error-tracking";
 import { publicEnvScript } from "@/lib/runtime-env";
 
-/** Root route configuring document metadata, fonts, theme, toast, and auth providers plus global error and not-found boundaries. */
+/** Root route configuring document metadata, fonts, theme, toast and auth providers, the Convex reconnecting banner, and global error and not-found boundaries. */
 export const Route = createRootRouteWithContext<RouterContext>()({
   head: () => ({
     meta: [
@@ -65,6 +66,7 @@ function RootDocument({ children }: { children: ReactNode }) {
             <div className="isolate">
               <AppAuthProvider>{children}</AppAuthProvider>
             </div>
+            <ConvexReconnectingBanner />
           </ToastProvider>
         </ThemeProvider>
         <Scripts />

@@ -1,5 +1,10 @@
+import { Effect } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { rasterizeLogoSet } from "@/features/badges/use-rasterized-logos";
+import { rasterizeLogoSet as rasterizeLogoSetEffect } from "@/features/badges/use-rasterized-logos";
+
+function rasterizeLogoSet(orgLogoUrl: string | null, sponsorLogoUrls: string[]) {
+  return Effect.runPromise(rasterizeLogoSetEffect(orgLogoUrl, sponsorLogoUrls));
+}
 
 const PNG = { src: "data:image/png;base64,abc", widthPx: 120, heightPx: 80 };
 

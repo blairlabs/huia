@@ -1,4 +1,4 @@
-import { Data, Result } from "effect";
+import { Data, Effect } from "effect";
 
 /** Expected failure at the PDF renderer boundary. */
 export class PdfRendererError extends Data.TaggedError("PdfRendererError")<{
@@ -11,14 +11,13 @@ export class PdfRendererError extends Data.TaggedError("PdfRendererError")<{
  * Runs a lazy PDF load or render step, translating rejections into `PdfRendererError`.
  * @returns The loaded or rendered value, or fails with `PdfRendererError` when the step rejects.
  */
-export async function runPdf<A>(
+export function runPdf<A>(
   operation: PdfRendererError["operation"],
   reason: PdfRendererError["reason"],
   work: () => Promise<A>,
-): Promise<Result.Result<A, PdfRendererError>> {
-  try {
-    return Result.succeed(await work());
-  } catch (cause) {
-    return Result.fail(new PdfRendererError({ operation, reason, cause }));
-  }
+): Effect.Effect<A, PdfRendererError> {
+  return Effect.tryPromise({
+    try: work,
+    catch: (cause) => new PdfRendererError({ operation, reason, cause }),
+  });
 }

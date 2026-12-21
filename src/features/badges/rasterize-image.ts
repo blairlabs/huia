@@ -1,5 +1,6 @@
-import { Data, Result } from "effect";
+import { Data, Effect } from "effect";
 import type { BadgeImage } from "@/features/badges/badge-types";
+import { memoizeSuccesses } from "@/features/badges/memoize-successes";
 
 /** Expected failure while loading or rasterizing a badge logo. */
 export class ImageRasterizationError extends Data.TaggedError("ImageRasterizationError")<{
@@ -9,10 +10,6 @@ export class ImageRasterizationError extends Data.TaggedError("ImageRasterizatio
   readonly cause?: unknown;
 }> {}
 
-type LogoRasterizationResult = Result.Result<BadgeImage, ImageRasterizationError>;
-
-const cache = new Map<string, Promise<LogoRasterizationResult>>();
-
 function fail(
   reason: ImageRasterizationError["reason"],
   url: string,
@@ -21,68 +18,51 @@ function fail(
   return new ImageRasterizationError({ operation: "rasterizeToPng", reason, url, cause });
 }
 
-/**
- * Loads an image cross-origin and rasterizes it to a PNG data URL with its natural pixel dimensions, caching results per URL and evicting failed loads.
- *
- * @returns The rasterized image, or fails with `ImageRasterizationError` when the image cannot load or the canvas cannot encode it.
- */
-export function rasterizeToPng(url: string): Promise<LogoRasterizationResult> {
-  const cached = cache.get(url);
-
-  if (cached) return cached;
-
-  const promise = new Promise<LogoRasterizationResult>((resolve, reject) => {
+function loadImage(url: string): Effect.Effect<HTMLImageElement, ImageRasterizationError> {
+  return Effect.callback((resume) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.addEventListener(
-      "load",
-      () => {
-        let canvas: HTMLCanvasElement;
-        let ctx: CanvasRenderingContext2D | null;
-
-        try {
-          canvas = document.createElement("canvas");
-          canvas.width = img.naturalWidth;
-          canvas.height = img.naturalHeight;
-          ctx = canvas.getContext("2d");
-        } catch (defect) {
-          return reject(
-            defect instanceof Error
-              ? defect
-              : new Error("Badge logo canvas setup failed", { cause: defect }),
-          );
-        }
-
-        if (!ctx) return resolve(Result.fail(fail("CanvasUnavailable", url)));
-
-        try {
-          ctx.drawImage(img, 0, 0);
-          resolve(
-            Result.succeed({
-              src: canvas.toDataURL("image/png"),
-              widthPx: img.naturalWidth,
-              heightPx: img.naturalHeight,
-            }),
-          );
-        } catch (cause) {
-          resolve(Result.fail(fail("CanvasFailed", url, cause)));
-        }
-      },
-      { once: true },
-    );
+    img.addEventListener("load", () => resume(Effect.succeed(img)), { once: true });
     img.addEventListener(
       "error",
-      (event) => resolve(Result.fail(fail("ImageUnreachable", url, event))),
+      (event) => resume(Effect.fail(fail("ImageUnreachable", url, event))),
       { once: true },
     );
     img.src = url;
   });
-
-  void promise.then(
-    (result) => (Result.isFailure(result) ? cache.delete(url) : undefined),
-    () => cache.delete(url),
-  );
-  cache.set(url, promise);
-
-  return promise;
 }
+
+function encodePng(
+  img: HTMLImageElement,
+  url: string,
+): Effect.Effect<BadgeImage, ImageRasterizationError> {
+  return Effect.gen(function* () {
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d");
+
+    if (!ctx) return yield* fail("CanvasUnavailable", url);
+
+    return yield* Effect.try({
+      try: () => {
+        ctx.drawImage(img, 0, 0);
+
+        return {
+          src: canvas.toDataURL("image/png"),
+          widthPx: img.naturalWidth,
+          heightPx: img.naturalHeight,
+        };
+      },
+      catch: (cause) => fail("CanvasFailed", url, cause),
+    });
+  });
+}
+
+/**
+ * Loads an image cross-origin and rasterizes it to a PNG data URL with its natural pixel dimensions, caching results per URL and evicting failed loads.
+ *
+ * @returns The rasterized image, or fails with `ImageRasterizationError` when the image cannot load or the canvas cannot encode it. A canvas that cannot be created is a defect.
+ */
+export const rasterizeToPng: (url: string) => Effect.Effect<BadgeImage, ImageRasterizationError> =
+  memoizeSuccesses((url) => loadImage(url).pipe(Effect.flatMap((img) => encodePng(img, url))));

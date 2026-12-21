@@ -172,8 +172,8 @@ export function SponsorLogos({
       toast.success(
         results.length === 1 ? "Sponsor logo added" : `${sponsorLogoCount(results.length)} added`,
       );
-    } catch (cause) {
-      toastError(cause, fallback);
+    } catch {
+      toast.error(fallback);
     }
   }
 

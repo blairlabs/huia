@@ -1,6 +1,10 @@
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { rasterizeToPng } from "@/features/badges/rasterize-image";
+import { rasterizeToPng as rasterizeToPngEffect } from "@/features/badges/rasterize-image";
+
+function rasterizeToPng(url: string) {
+  return Effect.runPromise(Effect.result(rasterizeToPngEffect(url)));
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -79,7 +83,7 @@ test("rasterizes a logo once and caches the successful result", async () => {
   const second = await rasterizeToPng("https://example.org/success.png");
 
   expect(Result.isSuccess(first)).toBe(true);
-  expect(first).toBe(second);
+  expect(first).toEqual(second);
   expect(created).toBe(1);
   expect(Result.getOrThrow(first)).toEqual({
     src: "data:image/png;base64,abc",

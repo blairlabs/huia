@@ -1,6 +1,6 @@
 "use node";
 
-import { Match, Result } from "effect";
+import { Effect, Match, Result } from "effect";
 import { ConvexError, v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
@@ -9,6 +9,7 @@ import type { ActionCtx } from "@/convex/_generated/server";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { confirmationResendReservationValidator } from "@/convex/lib/emailSendSeed";
 import type { ConfirmationResendReservation } from "@/convex/lib/emailSendSeed";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { findAppUrl } from "@/convex/lib/appUrl";
 import { renderCheckoutRefundEmail } from "@/convex/communications/emails/checkoutRefund";
 import { renderTicketValidityEmail } from "@/convex/communications/emails/ticketValidity";
@@ -22,13 +23,10 @@ import {
   confirmationFailureMessage,
   confirmationResendAudit,
 } from "@/convex/lib/confirmationResends";
-import {
-  EmailConfigError,
-  isEmailConfigured,
-  sendEmail,
-  sendEmailWithAttachments,
-} from "@/convex/lib/resend";
+import { isEmailConfigured, sendEmail, sendEmailWithAttachments } from "@/convex/lib/resend";
 import type { SendEmailError, SendEmailWithAttachmentsError } from "@/convex/lib/resend";
+import type { ResendApi } from "@/convex/lib/resendApi";
+import { EmailConfigError } from "@/convex/lib/resendErrors";
 import { emailSuppressionReason } from "@/convex/tables/communications";
 import { casesHandled } from "@/shared/defects";
 import {
@@ -60,18 +58,18 @@ function logScheduledEmailFailure(
  *
  * @returns `ConfirmationSendResult` on success, `EmailConfigError` when no email transport is configured, `ResendProviderRejectedError` when Resend rejects the email request, or `ResendProviderUnavailableError` when Resend is unreachable, rate-limited, or returns a conflict or server error after retries.
  */
-export async function sendConfirmationEmail(
+export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function* (
   ctx: ActionCtx,
   args: {
     accessToken: string;
     resend?: ConfirmationResendReservation;
     audit?: Infer<typeof confirmationResendAudit>;
   },
-): Promise<Result.Result<ConfirmationSendResult, SendEmailWithAttachmentsError>> {
+): Effect.fn.Return<ConfirmationSendResult, SendEmailWithAttachmentsError, ResendApi> {
   const { accessToken, resend, audit } = args;
 
   if (!isEmailConfigured()) {
-    return Result.fail(
+    return yield* Effect.fail(
       new EmailConfigError({
         operation: "sendConfirmationEmail",
         reason: "TransportNotConfigured",
@@ -80,12 +78,14 @@ export async function sendConfirmationEmail(
     );
   }
 
-  const data = await ctx.runQuery(internal.communications.emailData.confirmationData, {
-    accessToken,
-    resendId: resend?.resendId,
-  });
+  const data = yield* Effect.promise(() =>
+    ctx.runQuery(internal.communications.emailData.confirmationData, {
+      accessToken,
+      resendId: resend?.resendId,
+    }),
+  );
 
-  if (!data) return Result.succeed({ status: "missing" });
+  if (!data) return { status: "missing" };
 
   const appUrl = findAppUrl() ?? "";
   const ticketUrl = `${appUrl}/t/${accessToken}`;
@@ -98,29 +98,31 @@ export async function sendConfirmationEmail(
         description: ticketUrl,
       });
 
-  const message = data.restriction
-    ? await renderTicketValidityEmail({ ...data, status: data.restriction, ticketUrl })
-    : {
-        subject: `You're registered for ${data.eventName}`,
-        html: await renderConfirmationEmail({
-          attendeeName: data.attendeeName,
-          eventName: data.eventName,
-          brand: data.brand,
-          refundPolicyUrl: data.refundPolicyUrl,
-          ticketUrl,
-          calendarLinks:
-            calendar &&
-            eventCalendarLinks({
-              ...calendar,
-              description:
-                data.publicEventSlug === null
-                  ? undefined
-                  : `${appUrl}/events/${data.publicEventSlug}`,
-            }),
-        }),
-      };
+  const message = yield* Effect.promise(async () =>
+    data.restriction
+      ? await renderTicketValidityEmail({ ...data, status: data.restriction, ticketUrl })
+      : {
+          subject: `You're registered for ${data.eventName}`,
+          html: await renderConfirmationEmail({
+            attendeeName: data.attendeeName,
+            eventName: data.eventName,
+            brand: data.brand,
+            refundPolicyUrl: data.refundPolicyUrl,
+            ticketUrl,
+            calendarLinks:
+              calendar &&
+              eventCalendarLinks({
+                ...calendar,
+                description:
+                  data.publicEventSlug === null
+                    ? undefined
+                    : `${appUrl}/events/${data.publicEventSlug}`,
+              }),
+          }),
+        },
+  );
 
-  const sent = await sendEmailWithAttachments(
+  const sent = yield* sendEmailWithAttachments(
     ctx,
     {
       to: data.attendeeEmail,
@@ -146,16 +148,16 @@ export async function sendConfirmationEmail(
         ],
   );
 
-  if (Result.isFailure(sent)) return Result.fail(sent.failure);
+  if ("suppressed" in sent) return { status: "suppressed", reason: sent.suppressed };
 
-  if ("suppressed" in sent.success) {
-    return Result.succeed({ status: "suppressed", reason: sent.success.suppressed });
+  if (audit) {
+    yield* Effect.promise(() =>
+      ctx.runMutation(internal.lib.confirmationResends.recordMemberResend, { audit }),
+    );
   }
 
-  if (audit) await ctx.runMutation(internal.lib.confirmationResends.recordMemberResend, { audit });
-
-  return Result.succeed({ status: "sent", handoff: sent.success.handoff });
-}
+  return { status: "sent", handoff: sent.handoff };
+});
 
 const emailHandoffValidator = v.union(v.literal("queued"), v.literal("sent"));
 
@@ -176,22 +178,23 @@ async function runSendConfirmation(
     audit?: Infer<typeof confirmationResendAudit>;
   },
 ): Promise<Infer<typeof sendConfirmationResultValidator>> {
-  const result = await sendConfirmationEmail(ctx, args);
-
-  return Result.match(result, {
-    onSuccess: (outcome) => {
-      switch (outcome.status) {
-        case "sent":
-          return { kind: "sent" as const, handoff: outcome.handoff };
-        case "missing":
-          return { kind: "missing" as const };
-        case "suppressed":
-          return { kind: "suppressed" as const, reason: outcome.reason };
-        default:
-          return casesHandled(outcome, "Unknown confirmation send status");
-      }
-    },
-    onFailure: Match.valueTags({
+  return await runConvexAction(
+    Effect.map(
+      sendConfirmationEmail(ctx, args),
+      (outcome): Infer<typeof sendConfirmationResultValidator> => {
+        switch (outcome.status) {
+          case "sent":
+            return { kind: "sent" as const, handoff: outcome.handoff };
+          case "missing":
+            return { kind: "missing" as const };
+          case "suppressed":
+            return { kind: "suppressed" as const, reason: outcome.reason };
+          default:
+            return casesHandled(outcome, "Unknown confirmation send status");
+        }
+      },
+    ),
+    Match.valueTags({
       EmailConfigError: (err) => {
         console.error(
           "Confirmation email could not be sent. Check the logged reason, then resend it from the participant's registration.",
@@ -229,7 +232,7 @@ async function runSendConfirmation(
         return { kind: "unavailable" as const };
       },
     }),
-  });
+  );
 }
 
 /** Internal action wrapper that sends a Registration confirmation email via `sendConfirmationEmail`. */

@@ -9,11 +9,8 @@ import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import { createAuthConfig } from "@/convex/auth.config";
 import { JWKS_CACHE_CONTROL, JWKS_PATH, JWKS_RATE_LIMITED_MESSAGE } from "@/convex/lib/jwks";
-import {
-  EmailConfigError,
-  handleResendEventWebhook,
-  ResendWebhookVerificationError,
-} from "@/convex/lib/resend";
+import { handleResendEventWebhook } from "@/convex/lib/resend";
+import { EmailConfigError, ResendWebhookVerificationError } from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
 import { clientIpHeaderName } from "@/shared/auth";

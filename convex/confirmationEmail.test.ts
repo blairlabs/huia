@@ -1,13 +1,14 @@
 /// <reference types="vite/client" />
 import { register as registerResend } from "@convex-dev/resend/test";
-import { Result } from "effect";
+import { Effect } from "effect";
 import { convexTest } from "convex-test";
 import { z } from "zod";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { sendConfirmationEmail } from "@/convex/communications/emails";
-import { EmailConfigError } from "@/convex/lib/resend";
+import { resendApiTestLayer } from "@/convex/lib/resendApi";
+import { EmailConfigError } from "@/convex/lib/resendErrors";
 import { icsUtcStamp } from "@/shared/event-ics";
 import schema from "@/convex/schema";
 import { insertEvent, insertOrganization, insertRegistration } from "@/convex/test/huiaFixtures";
@@ -198,7 +199,7 @@ test("Resend gets the .ics once, retries a network error and a rate limit, and t
   const headers = new Headers(init?.headers);
   const body = resendRequestBody.parse(await new Response(init?.body).json());
 
-  expect(url).toBe("https://api.resend.com/emails");
+  expect(url).toEqual(new URL("https://api.resend.com/emails"));
   expect(headers.get("Idempotency-Key")).toBe(
     new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("Idempotency-Key"),
   );
@@ -336,13 +337,12 @@ test("sendConfirmation returns typed kind outcomes for missing, suppressed, unco
   await expect(sendConfirmation()).resolves.toEqual({ kind: "not-configured" });
 
   await t.action(async (ctx) => {
-    const unconfiguredResult = await sendConfirmationEmail(ctx, {
-      accessToken: ticket.accessToken,
-    });
-
-    const unconfiguredError = Result.isFailure(unconfiguredResult)
-      ? unconfiguredResult.failure
-      : null;
+    const unconfiguredError = await Effect.runPromise(
+      sendConfirmationEmail(ctx, { accessToken: ticket.accessToken }).pipe(
+        Effect.flip,
+        Effect.provide(resendApiTestLayer),
+      ),
+    );
 
     expect(unconfiguredError).toBeInstanceOf(EmailConfigError);
     expect(unconfiguredError).toMatchObject({

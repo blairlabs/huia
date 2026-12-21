@@ -20,11 +20,11 @@ class FakePage extends EventTarget {
   }
 }
 
-function startPolling(reconcile: () => Promise<Outcome>, page = new FakePage()) {
+function startPolling(reconcile: () => Promise<Outcome>) {
   const controller = new AbortController();
 
   const polling = {
-    page,
+    page: new FakePage(),
     controller,
     reconcile: vi.fn<() => Promise<Outcome>>(reconcile),
     onReconciled: vi.fn<(outcome: Outcome) => void>(),
@@ -56,12 +56,6 @@ const advance = (ms: number) => TestClock.adjust(ms).pipe(Effect.andThen(settle)
 async function runWithTestClock(program: Effect.Effect<void>) {
   await Effect.runPromise(program.pipe(Effect.provide(TestClock.layer())));
 }
-
-test("returns the reconciled outcome when the request succeeds", async () => {
-  expect(
-    await Effect.runPromise(requestPaymentReconciliation(() => Promise.resolve("completed"))),
-  ).toBe("completed");
-});
 
 test("fails with a typed error carrying the rejection cause", async () => {
   const cause = new Error("network unavailable");

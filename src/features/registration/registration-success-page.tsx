@@ -241,7 +241,7 @@ function usePaymentResult(event: string, stripeSessionId: string | undefined) {
     setChecking(true);
 
     const reconciled = await runClientEffect(
-      requestPaymentReconciliation(async () => await reconcilePayment({ stripeSessionId })),
+      requestPaymentReconciliation(() => reconcilePayment({ stripeSessionId })),
     );
 
     if (Result.isFailure(reconciled)) {
@@ -260,7 +260,7 @@ function usePaymentResult(event: string, stripeSessionId: string | undefined) {
 
     void runClientEffect(
       pollPaymentReconciliation({
-        reconcile: async () => await reconcilePayment({ stripeSessionId }),
+        reconcile: () => reconcilePayment({ stripeSessionId }),
         onReconciled: (outcome) => dispatch({ type: "reconciled", outcome }),
         onFirstFailure: (failure) => reportUnexpectedError(failure.cause),
         onFinished: () => setAutomaticChecksFinished(true),

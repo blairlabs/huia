@@ -70,16 +70,7 @@ test("an unreachable Photon is a typed network error that keeps its cause", asyn
   expect(failure).toMatchObject({ operation: "searchPlaces", reason: "Network", cause });
 });
 
-test("a non-2xx Photon answer is a typed HTTP status error", async () => {
-  respondWith(() => new Response("busy", { status: 503 }));
-
-  const failure = await searchFailure("Auckland");
-
-  expect(failure).toBeInstanceOf(PhotonRequestError);
-  expect(failure).toMatchObject({ reason: "HttpStatus", status: 503 });
-});
-
-test("a non-2xx Photon answer aborts its request instead of leaving the body unread", async () => {
+test("a non-2xx Photon answer is a typed HTTP status error that aborts its unread request", async () => {
   const signals: AbortSignal[] = [];
 
   vi.stubGlobal(
@@ -91,7 +82,10 @@ test("a non-2xx Photon answer aborts its request instead of leaving the body unr
     }),
   );
 
-  expect(await searchFailure("Auckland")).toMatchObject({ reason: "HttpStatus", status: 502 });
+  const failure = await searchFailure("Auckland");
+
+  expect(failure).toBeInstanceOf(PhotonRequestError);
+  expect(failure).toMatchObject({ reason: "HttpStatus", status: 502 });
   expect(signals.map((signal) => signal.aborted)).toEqual([true]);
 });
 

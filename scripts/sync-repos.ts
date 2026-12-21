@@ -5,6 +5,7 @@ import { Data, Match, Result } from "effect";
 import { z } from "zod";
 import { parseJson } from "../shared/json.ts";
 import { runCommand } from "./lib/runCommand.ts";
+import { runScriptEffect } from "./lib/runScriptEffect.ts";
 
 // Adapted from T3 Code (MIT): https://github.com/pingdotgg/t3code/blob/main/scripts/sync-reference-repos.ts
 
@@ -114,7 +115,7 @@ async function runGit(
   cwd: string,
   args: readonly string[],
 ): Promise<Result.Result<string, SyncRepoGitError>> {
-  const result = await runCommand("git", args, { cwd });
+  const result = await runScriptEffect(runCommand("git", args, { cwd }));
 
   if (Result.isFailure(result)) {
     return Result.fail(

@@ -12,6 +12,7 @@ import { isPortFree } from "./ports.ts";
 import type { PortProbeError } from "./ports.ts";
 import { runCommand } from "./runCommand.ts";
 import type { CommandResult, CommandSpawnError } from "./runCommand.ts";
+import { runScriptEffect } from "./runScriptEffect.ts";
 import { loopbackUrl } from "./urls.ts";
 
 /** Absolute path to the repository root directory. */
@@ -92,7 +93,7 @@ export function convexProcessEnv(target: ConvexTarget): NodeJS.ProcessEnv {
 type RunOptions = { input?: string; quiet?: boolean };
 
 async function stopConvexLeftovers(tempDir: string): Promise<void> {
-  await runCommand("pkill", ["-TERM", "-f", tempDir]);
+  await runScriptEffect(runCommand("pkill", ["-TERM", "-f", tempDir]));
   rmSync(tempDir, { recursive: true, force: true });
 }
 
@@ -116,12 +117,14 @@ export async function runConvex(
   let result: Result.Result<CommandResult, CommandSpawnError>;
 
   try {
-    result = await runCommand(CONVEX_BIN, args, {
-      cwd: ROOT,
-      env: { ...convexProcessEnv(target), TMPDIR: tempDir },
-      input,
-      onStderr: quiet ? undefined : (chunk) => process.stderr.write(chunk),
-    });
+    result = await runScriptEffect(
+      runCommand(CONVEX_BIN, args, {
+        cwd: ROOT,
+        env: { ...convexProcessEnv(target), TMPDIR: tempDir },
+        input,
+        onStderr: quiet ? undefined : (chunk) => process.stderr.write(chunk),
+      }),
+    );
   } finally {
     await stopConvexLeftovers(tempDir);
   }

@@ -223,10 +223,16 @@ export const createCheckout = verifiedSubmissionAction({
   },
   emailArg: "attendeeEmail",
   handler: async (ctx, args): Promise<CreateCheckoutResult> => {
-    const prep = await runWithAllowlist(
-      ctx,
-      async (allowlistRevision) =>
-        await ctx.runMutation(internal.checkouts.lifecycle.prepare, { ...args, allowlistRevision }),
+    const prep = await runConvexAction(
+      runWithAllowlist(
+        ctx,
+        async (allowlistRevision) =>
+          await ctx.runMutation(internal.checkouts.lifecycle.prepare, {
+            ...args,
+            allowlistRevision,
+          }),
+      ),
+      casesHandled,
     );
 
     if (prep.kind === "checkout-refused")

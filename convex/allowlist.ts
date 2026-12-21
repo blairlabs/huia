@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { Effect, Match } from "effect";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation, internalQuery } from "@/convex/_generated/server";
 import { memberAction, memberMutation, memberQuery } from "@/convex/lib/functions";
@@ -7,9 +8,10 @@ import {
   findAllowlist,
   recordAllowlistCheckFailure,
   recordAllowlistTestResult,
-  requestAllowlist,
 } from "@/convex/lib/allowlist";
 import type { AllowlistEndpoint } from "@/convex/lib/allowlist";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
+import { AllowlistClient, allowlistRequestErrorVerdict } from "@/convex/lib/allowlistClient";
 import { deliverableNotifications } from "@/convex/notifications/notificationDelivery";
 import { parseOrThrow } from "@/convex/lib/zodMutations";
 import {
@@ -144,7 +146,10 @@ export const test = memberAction({
 
     if (!endpoint) return { kind: "error", error: "Save the URL and generate a secret first" };
 
-    const verdict = await requestAllowlist(endpoint, email);
+    const verdict = await runConvexAction(
+      Effect.flatMap(AllowlistClient, (allowlist) => allowlist.check(endpoint, email)),
+      Match.valueTags({ AllowlistRequestError: allowlistRequestErrorVerdict }),
+    );
 
     await ctx.runMutation(internal.allowlist.recordTestResult, {
       orgId,

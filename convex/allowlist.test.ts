@@ -17,6 +17,7 @@ import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { VERIFICATION_CODE_MAX_FAILED_ATTEMPTS } from "@/shared/verification-code";
 import { ALLOWLIST_TIMEOUT_MS, DEFAULT_ALLOWLIST_REFUSAL_MESSAGE } from "@/shared/allowlist";
 import { personIndexFields } from "@/convex/lib/tablePages";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -31,6 +32,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   fetchMock.mockReset();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -161,10 +163,14 @@ test("a verified email the endpoint rejects gets the Organisation's message and 
 
   expect(fetchMock).toHaveBeenCalledOnce();
   const [url, init] = fetchMock.mock.calls[0] ?? [];
-  expect(url).toBe(ENDPOINT);
+  expect(url && requestUrl(url)).toBe(ENDPOINT);
   expect(init?.method).toBe("POST");
+  expect(init?.redirect).toBe("manual");
   expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${secret}`);
-  expect(init?.body).toBe(JSON.stringify({ email: "ana@example.com" }));
+  expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+  await expect(new Response(init?.body).text()).resolves.toBe(
+    JSON.stringify({ email: "ana@example.com" }),
+  );
   expect((await rows(t)).registrations).toEqual([]);
 });
 
@@ -292,6 +298,11 @@ test.each([
   { name: "a 401", respond: () => respondWith(401, ""), error: "401: unauthorised" },
   { name: "a 500", respond: () => respondWith(500, "boom"), error: "500: unexpected status" },
   {
+    name: "a 401 with an error page over 64 KiB",
+    respond: () => respondWith(401, " ".repeat(64 * 1024 + 1)),
+    error: "401: unauthorised",
+  },
+  {
     name: "a non-boolean body",
     respond: () => respondWith(200, JSON.stringify({ allowed: "yes" })),
     error: '200: expected { "allowed": true | false }',
@@ -300,6 +311,11 @@ test.each([
     name: "a non-JSON body",
     respond: () => respondWith(200, "<html>"),
     error: "200: the response wasn't JSON",
+  },
+  {
+    name: "a body over 64 KiB",
+    respond: () => respondWith(200, " ".repeat(64 * 1024 + 1)),
+    error: "the response was too large",
   },
   {
     name: "a refused connection",
@@ -323,18 +339,52 @@ test("a request still running after 5 seconds refuses as timed out", async () =>
   const { t, asAdmin, event } = await setUp();
   await configure(asAdmin);
 
-  const timeout = vi
-    .spyOn(AbortSignal, "timeout")
-    .mockReturnValue(AbortSignal.abort(new DOMException("Timed out", "TimeoutError")));
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
-  fetchMock.mockRejectedValue(new DOMException("Timed out", "TimeoutError"));
+  const sent = Promise.withResolvers<AbortSignal>();
 
-  await expect(register(t, event)).resolves.toEqual({ kind: "allowlist-unavailable" });
+  fetchMock.mockImplementation(async (_input, init) => {
+    const signal = init?.signal ?? shouldNeverHappen("The Allowlist request has no signal");
+    sent.resolve(signal);
 
-  expect(timeout).toHaveBeenCalledWith(ALLOWLIST_TIMEOUT_MS);
+    return await new Promise<Response>((_resolve, reject) => {
+      signal.addEventListener("abort", () =>
+        reject(new DOMException("The operation was aborted.", "AbortError")),
+      );
+    });
+  });
+
+  const registered = register(t, event);
+  const signal = await sent.promise;
+  vi.advanceTimersByTime(ALLOWLIST_TIMEOUT_MS - 1);
+  expect(signal.aborted).toBe(false);
+  vi.advanceTimersByTime(1);
+  vi.useRealTimers();
+
+  await expect(registered).resolves.toEqual({ kind: "allowlist-unavailable" });
+
+  expect(signal.aborted).toBe(true);
   expect(ALLOWLIST_TIMEOUT_MS).toBe(5000);
   await expect(asAdmin.query(api.allowlist.getSettings, {})).resolves.toMatchObject({
     lastError: "timed out",
+  });
+});
+
+test("a defect while reading the endpoint's answer fails the action instead of reporting couldn't connect", async () => {
+  const { t, asAdmin, event } = await setUp();
+  await configure(asAdmin);
+
+  const response = new Response(JSON.stringify({ allowed: true }));
+  Object.defineProperty(response, "status", {
+    get: () => {
+      throw new Error("status getter broke");
+    },
+  });
+  fetchMock.mockResolvedValue(response);
+
+  await expect(register(t, event)).rejects.toThrow("status getter broke");
+  await expect(asAdmin.query(api.allowlist.getSettings, {})).resolves.toMatchObject({
+    lastError: null,
   });
 });
 

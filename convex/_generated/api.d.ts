@@ -58,6 +58,7 @@ import type * as geocoding from "../geocoding.js";
 import type * as http from "../http.js";
 import type * as lib_actionRuntime from "../lib/actionRuntime.js";
 import type * as lib_allowlist from "../lib/allowlist.js";
+import type * as lib_allowlistClient from "../lib/allowlistClient.js";
 import type * as lib_altcha from "../lib/altcha.js";
 import type * as lib_appUrl from "../lib/appUrl.js";
 import type * as lib_auditLog from "../lib/auditLog.js";
@@ -216,6 +217,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   "lib/actionRuntime": typeof lib_actionRuntime;
   "lib/allowlist": typeof lib_allowlist;
+  "lib/allowlistClient": typeof lib_allowlistClient;
   "lib/altcha": typeof lib_altcha;
   "lib/appUrl": typeof lib_appUrl;
   "lib/auditLog": typeof lib_auditLog;

@@ -39,6 +39,7 @@ import schema from "@/convex/schema";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { updateWaitlistEntryArgs } from "@/shared/waitlist";
 import { firstZodIssueMessage, zInternalMutation } from "@/convex/lib/zodMutations";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
@@ -395,10 +396,13 @@ export const join = verifiedSubmissionAction({
   },
   emailArg: "email",
   handler: async (ctx, args): Promise<JoinResult> =>
-    await runWithAllowlist(
-      ctx,
-      async (allowlistRevision) =>
-        await ctx.runMutation(internal.waitlist.completeJoin, { ...args, allowlistRevision }),
+    await runConvexAction(
+      runWithAllowlist(
+        ctx,
+        async (allowlistRevision) =>
+          await ctx.runMutation(internal.waitlist.completeJoin, { ...args, allowlistRevision }),
+      ),
+      casesHandled,
     ),
 });
 

@@ -57,6 +57,7 @@ function logScheduledEmailFailure(
  * Render and send a Registration confirmation email with an `.ics` calendar attachment when the Event has a start date (or a Ticket-validity notice if restricted), optionally recording a member resend audit entry.
  *
  * @returns `ConfirmationSendResult` on success, `EmailConfigError` when no email transport is configured, `ResendProviderRejectedError` when Resend rejects the email request, or `ResendProviderUnavailableError` when Resend is unreachable, rate-limited, or returns a conflict or server error after retries.
+ * @throws Dies with the rejection when a Convex query or mutation it runs rejects.
  */
 export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function* (
   ctx: ActionCtx,

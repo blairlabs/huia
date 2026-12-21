@@ -380,6 +380,7 @@ export async function sendEmail(
  * Send an email with attachments from a Node action, or queue it when attachments are empty, skipping any Suppressed address.
  *
  * @returns `SendEmailWithAttachmentsResult` on success, `EmailConfigError` when no email transport is configured, `ResendProviderRejectedError` when Resend rejects the email request, or `ResendProviderUnavailableError` when Resend is unreachable, rate-limited, or returns a conflict or server error after retries.
+ * @throws Dies with the rejection when a Convex query or mutation it runs rejects.
  */
 export function sendEmailWithAttachments(
   ctx: ActionCtx,

@@ -266,6 +266,7 @@ export interface IResendApi {
    * with the same `Idempotency-Key`, waiting 1 s, 2 s and 4 s, or longer when `Retry-After` asks.
    *
    * @returns Resend's email ID, or `undefined` when Resend accepted the email but its response could not be read; `EmailConfigError` when no API key is configured, `ResendProviderRejectedError` when Resend rejects the request or the idempotency key was used for a different email, or `ResendProviderUnavailableError` when Resend is unreachable, rate-limited, or returns a conflict or server error after retries.
+   * @throws Dies when the request cannot be built (an invalid URL or body), which the fixed URL and JSON payload rule out.
    */
   readonly sendEmail: (
     payload: ResendEmailPayload,
@@ -277,21 +278,23 @@ export interface IResendApi {
 export class ResendApi extends Context.Service<ResendApi, IResendApi>()("huia/ResendApi") {}
 
 /**
- * Builds the `ResendApi` service on `HttpClient`. It reads `RESEND_API_KEY` on each send, so the
- * layer cannot fail to build and a missing key is that send's `EmailConfigError`. Each send is
- * scoped, so every attempt's response is released when the send ends.
+ * Builds the `ResendApi` service on `HttpClient`. A missing `RESEND_API_KEY` does not fail the
+ * build: it is each send's `EmailConfigError`, so the layer can join every action's layer. Each send
+ * is scoped, so every attempt's response is released when the send ends.
  */
 export const makeResendApi = Effect.gen(function* () {
   const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
+
+  const apiKey = yield* Effect.sync(() =>
+    env.RESEND_API_KEY ? Redacted.make(env.RESEND_API_KEY) : undefined,
+  );
 
   return ResendApi.of({
     sendEmail: Effect.fn("ResendApi.sendEmail")(function* (
       payload: ResendEmailPayload,
       idempotencyKey: string,
     ) {
-      const apiKey = env.RESEND_API_KEY;
-
-      if (!apiKey) {
+      if (apiKey === undefined) {
         return yield* Effect.fail(
           new EmailConfigError({
             operation: "postEmailToResend",
@@ -303,7 +306,7 @@ export const makeResendApi = Effect.gen(function* () {
       }
 
       const request = HttpClientRequest.post(RESEND_EMAILS_URL).pipe(
-        HttpClientRequest.bearerToken(Redacted.make(apiKey)),
+        HttpClientRequest.bearerToken(apiKey),
         HttpClientRequest.setHeader("Idempotency-Key", idempotencyKey),
         HttpClientRequest.bodyJsonUnsafe(payload),
       );

@@ -1,21 +1,26 @@
 import type { ConvexReactClient } from "convex/react";
+import { Effect } from "effect";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 
-/** Opens a multi-batch audit operation for `batches` mutations so their changes share one audit log entry, finishing the operation in `finally`. */
-export async function withAuditOperation<Result>(
+/**
+ * Opens a multi-batch audit operation for `batches` mutations so their changes share one audit log
+ * entry, and finishes it however `run` ends. Opening the operation is not translated: its rejection
+ * is a defect. A failure to finish it is reported and does not change `run`'s outcome.
+ */
+export function withAuditOperation<A, E>(
   convex: ConvexReactClient,
-  run: (operationId: Id<"auditLogOperations">) => Promise<Result>,
+  run: (operationId: Id<"auditLogOperations">) => Effect.Effect<A, E>,
   batches: number,
-): Promise<Result> {
-  const operationId = await convex.mutation(api.auditLog.beginOperation, { batches });
-
-  try {
-    return await run(operationId);
-  } finally {
-    await convex
-      .mutation(api.auditLog.finishOperation, { operationId })
-      .catch(reportUnexpectedError);
-  }
+): Effect.Effect<A, E> {
+  return Effect.acquireUseRelease(
+    Effect.promise(() => convex.mutation(api.auditLog.beginOperation, { batches })),
+    run,
+    (operationId) =>
+      Effect.tryPromise({
+        try: () => convex.mutation(api.auditLog.finishOperation, { operationId }),
+        catch: (cause) => cause,
+      }).pipe(Effect.catch((cause) => Effect.sync(() => reportUnexpectedError(cause)))),
+  );
 }

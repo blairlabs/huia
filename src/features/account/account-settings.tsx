@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { currentUserQuery } from "@/lib/convex-queries";
 import { getUserErrorMessage, isUserFacingConvexError } from "@/lib/errors";
 import { imageResizeFailureMessage, RESIZE_IMAGE_MAX_BYTES, resizeImage } from "@/lib/resize-image";
+import { runClientEffect } from "@/lib/run-client-effect";
 
 const themeOptions = [
   { value: "light", label: "Light" },
@@ -36,7 +37,7 @@ function ProfilePhoto({ user }: { user: Doc<"users"> }) {
   const displayName = user.name ?? user.email;
 
   async function uploadProfilePhoto(file: File) {
-    const uploadFileResult = await resizeImage(file, { fileNameStem: "avatar" });
+    const uploadFileResult = await runClientEffect(resizeImage(file, { fileNameStem: "avatar" }));
 
     if (Result.isFailure(uploadFileResult)) {
       const { failure } = uploadFileResult;

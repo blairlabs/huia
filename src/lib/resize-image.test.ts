@@ -8,6 +8,7 @@ import {
   resizeEventImage,
   resizeImage,
 } from "@/lib/resize-image";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
 
 const ANIMATED_WEBP =
@@ -54,12 +55,17 @@ test.each([
 ])("an animated $type is uploaded unchanged rather than flattened", async ({ bytes, type }) => {
   const file = imageFile(bytes, type);
 
-  expect(successValue(await isAnimatedEventImage(file))).toBe(true);
-  expect(successValue(await resizeEventImage(file))).toEqual({ kind: "original", file });
+  expect(successValue(await runClientEffect(isAnimatedEventImage(file)))).toBe(true);
+  expect(successValue(await runClientEffect(resizeEventImage(file)))).toEqual({
+    kind: "original",
+    file,
+  });
 });
 
 test("a still PNG is eligible for responsive encoding", async () => {
-  expect(successValue(await isAnimatedEventImage(imageFile(STILL_PNG, "image/png")))).toBe(false);
+  expect(
+    successValue(await runClientEffect(isAnimatedEventImage(imageFile(STILL_PNG, "image/png")))),
+  ).toBe(false);
 });
 
 test("resizeImage returns ImageResizeFailed when a file exceeds RESIZE_IMAGE_MAX_BYTES", async () => {
@@ -67,7 +73,7 @@ test("resizeImage returns ImageResizeFailed when a file exceeds RESIZE_IMAGE_MAX
     type: "image/png",
   });
 
-  const failure = failureValue(await resizeImage(oversized));
+  const failure = failureValue(await runClientEffect(resizeImage(oversized)));
 
   expect(failure).toBeInstanceOf(ImageResizeFailed);
   expect(failure._tag).toBe("ImageResizeFailed");
@@ -85,7 +91,7 @@ test("resizeEventImage returns ImageResizeFailed when a file exceeds EVENT_IMAGE
     type: "image/png",
   });
 
-  const failure = failureValue(await resizeEventImage(oversized));
+  const failure = failureValue(await runClientEffect(resizeEventImage(oversized)));
 
   expect(failure).toBeInstanceOf(ImageResizeFailed);
 
@@ -102,7 +108,9 @@ test("a decode failure preserves the DOMException cause", async () => {
 
   vi.stubGlobal("createImageBitmap", () => Promise.reject(cause));
 
-  const failure = failureValue(await resizeImage(imageFile(STILL_PNG, "image/png")));
+  const failure = failureValue(
+    await runClientEffect(resizeImage(imageFile(STILL_PNG, "image/png"))),
+  );
 
   expect(failure).toBeInstanceOf(ImageResizeFailed);
 
@@ -120,7 +128,9 @@ test("a file read failure while detecting animation returns ImageResizeFailed", 
 
   vi.spyOn(Blob.prototype, "arrayBuffer").mockRejectedValueOnce(cause);
 
-  const failure = failureValue(await isAnimatedEventImage(imageFile(STILL_PNG, "image/png")));
+  const failure = failureValue(
+    await runClientEffect(isAnimatedEventImage(imageFile(STILL_PNG, "image/png"))),
+  );
 
   expect(failure).toBeInstanceOf(ImageResizeFailed);
 
@@ -156,7 +166,9 @@ test("a canvas draw defect rejects resizeImage and closes the bitmap", async () 
   vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas);
   vi.stubGlobal("createImageBitmap", () => Promise.resolve(bitmap));
 
-  await expect(resizeImage(imageFile(STILL_PNG, "image/png"))).rejects.toThrow("draw failed");
+  await expect(runClientEffect(resizeImage(imageFile(STILL_PNG, "image/png")))).rejects.toThrow(
+    "draw failed",
+  );
   expect(close).toHaveBeenCalledTimes(1);
 });
 
@@ -186,7 +198,9 @@ test("a canvas conversion failure returns ImageResizeFailed and closes the bitma
   vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas);
   vi.stubGlobal("createImageBitmap", () => Promise.resolve(bitmap));
 
-  const failure = failureValue(await resizeEventImage(imageFile(STILL_PNG, "image/png")));
+  const failure = failureValue(
+    await runClientEffect(resizeEventImage(imageFile(STILL_PNG, "image/png"))),
+  );
 
   expect(failure).toBeInstanceOf(ImageResizeFailed);
   expect(close).toHaveBeenCalledTimes(1);

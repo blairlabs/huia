@@ -1,4 +1,4 @@
-import { Data, Result } from "effect";
+import { Data, Effect, Result } from "effect";
 import type { ConvexReactClient } from "convex/react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { withAuditOperation } from "@/lib/audit-operation";
@@ -36,35 +36,35 @@ export class BatchedRunError<TId> extends Data.TaggedError("BatchedRunError")<{
  * @returns Every ID completed, or fails with `BatchedRunError` carrying the failing batch's cause,
  * its index, and the completed and remaining IDs.
  */
-export async function runBatchSequence<TId, TResult>(
+export function runBatchSequence<TId, TResult>(
   ids: readonly TId[],
   batches: readonly TId[][],
   auditBatchId: Id<"auditLogOperations">,
   runBatch: (batch: TId[], auditBatchId: Id<"auditLogOperations">) => Promise<TResult>,
-): Promise<Result.Result<BatchedRunResult<TId>, BatchedRunError<TId>>> {
-  const completedIds: TId[] = [];
+): Effect.Effect<BatchedRunResult<TId>, BatchedRunError<TId>> {
+  return Effect.gen(function* () {
+    const completedIds: TId[] = [];
 
-  for (const [batchIndex, batch] of batches.entries()) {
-    try {
-      await runBatch(batch, auditBatchId);
-    } catch (cause) {
-      return Result.fail(
-        new BatchedRunError({
-          operation: "runBatched",
-          reason: completedIds.length === 0 ? "NoBatchCompleted" : "PartiallyCompleted",
-          batchIndex,
-          completedIds,
-          remainingIds: ids.slice(completedIds.length),
-          message: `Batch ${batchIndex + 1} of ${batches.length} failed. Retry the remaining items.`,
-          cause,
-        }),
-      );
+    for (const [batchIndex, batch] of batches.entries()) {
+      yield* Effect.tryPromise({
+        try: () => runBatch(batch, auditBatchId),
+        catch: (cause) =>
+          new BatchedRunError({
+            operation: "runBatched",
+            reason: completedIds.length === 0 ? "NoBatchCompleted" : "PartiallyCompleted",
+            batchIndex,
+            completedIds,
+            remainingIds: ids.slice(completedIds.length),
+            message: `Batch ${batchIndex + 1} of ${batches.length} failed. Retry the remaining items.`,
+            cause,
+          }),
+      });
+
+      completedIds.push(...batch);
     }
 
-    completedIds.push(...batch);
-  }
-
-  return Result.succeed({ completedIds, remainingIds: [] });
+    return { completedIds, remainingIds: [] };
+  });
 }
 
 /**
@@ -73,21 +73,23 @@ export async function runBatchSequence<TId, TResult>(
  *
  * @returns Every ID completed, or fails with `BatchedRunError` as `runBatchSequence` does.
  */
-export async function runBatched<TId, TResult>(
+export function runBatched<TId, TResult>(
   convex: ConvexReactClient,
   ids: readonly TId[],
   batchSize: number,
   runBatch: (batch: TId[], auditBatchId: Id<"auditLogOperations">) => Promise<TResult>,
-): Promise<Result.Result<BatchedRunResult<TId>, BatchedRunError<TId>>> {
-  const batches = chunk(ids, batchSize);
+): Effect.Effect<BatchedRunResult<TId>, BatchedRunError<TId>> {
+  return Effect.suspend(() => {
+    const batches = chunk(ids, batchSize);
 
-  if (batches.length === 0) return Result.succeed({ completedIds: [], remainingIds: [] });
+    if (batches.length === 0) return Effect.succeed({ completedIds: [], remainingIds: [] });
 
-  return await withAuditOperation(
-    convex,
-    (auditBatchId) => runBatchSequence(ids, batches, auditBatchId, runBatch),
-    batches.length,
-  );
+    return withAuditOperation(
+      convex,
+      (auditBatchId) => runBatchSequence(ids, batches, auditBatchId, runBatch),
+      batches.length,
+    );
+  });
 }
 
 /**

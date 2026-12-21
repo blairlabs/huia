@@ -2,6 +2,7 @@ import { useConvex, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { BulkDeleteDialog } from "@/components/bulk-delete-dialog";
 
 /** Confirms deletion of the selected Discount Codes in batches and reports any IDs left undeleted after a partial failure. */
@@ -31,8 +32,10 @@ export function BulkDeleteDiscountCodesDialog({
       open={open}
       onOpenChange={onOpenChange}
       onDelete={() =>
-        runBatched(convex, discountCodeIds, BULK_ACTION_BATCH_SIZE, (batch, auditBatchId) =>
-          removeMany({ auditBatchId, discountCodeIds: batch }),
+        runClientEffect(
+          runBatched(convex, discountCodeIds, BULK_ACTION_BATCH_SIZE, (batch, auditBatchId) =>
+            removeMany({ auditBatchId, discountCodeIds: batch }),
+          ),
         )
       }
       onDeleted={onDeleted}

@@ -1,7 +1,9 @@
 import { useConvex } from "convex/react";
 import type { Id } from "@/convex/_generated/dataModel";
+import { Effect } from "effect";
 import type { Result } from "effect";
 import { withAuditOperation } from "@/lib/audit-operation";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { useReducer, useRef } from "react";
 import { toast } from "@/lib/toast";
 import { chunk } from "@/lib/chunk";
@@ -129,17 +131,20 @@ export function useCsvImport<TCsv, TRow>({
       const batches = chunk(rows, batchSize);
 
       if (batches.length > 0)
-        await withAuditOperation(
-          convex,
-          async (auditBatchId) => {
-            for (const batch of batches) {
-              const result = await runBatch(batch, auditBatchId);
-              importedCount += result.imported;
-              failedCount += result.failed.length;
-              dispatch({ type: "batch-imported", batchSize: batch.length, result });
-            }
-          },
-          batches.length,
+        await runClientEffect(
+          withAuditOperation(
+            convex,
+            (auditBatchId) =>
+              Effect.gen(function* () {
+                for (const batch of batches) {
+                  const result = yield* Effect.promise(() => runBatch(batch, auditBatchId));
+                  importedCount += result.imported;
+                  failedCount += result.failed.length;
+                  dispatch({ type: "batch-imported", batchSize: batch.length, result });
+                }
+              }),
+            batches.length,
+          ),
         );
 
       if (importedCount === 0) {

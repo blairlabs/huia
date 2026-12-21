@@ -139,3 +139,14 @@ test("a payload that breaks the transition dies with the defect", async () => {
 
   expect(Exit.hasDies(exit)).toBe(true);
 });
+
+test("an already aborted signal starts no load", async () => {
+  const controller = new AbortController();
+  const loads = vi.fn<() => Promise<Payload>>();
+
+  controller.abort();
+
+  await Effect.runPromise(refreshRollingQr(loads, () => {}, controller.signal));
+
+  expect(loads).not.toHaveBeenCalled();
+});

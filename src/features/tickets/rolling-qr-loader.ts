@@ -10,7 +10,6 @@ type RollingQrPayload = FunctionReturnType<typeof api.tickets.issueRollingQrPayl
 /** Expected failure when the Rolling QR payload request rejects. */
 class RollingQrLoadError extends Data.TaggedError("RollingQrLoadError")<{
   readonly operation: "loadRollingQrTransition";
-  readonly message: string;
   readonly cause: unknown;
 }> {}
 
@@ -19,12 +18,7 @@ function loadRollingQrTransition(
 ): Effect.Effect<RollingQrTransition, RollingQrLoadError> {
   return Effect.tryPromise({
     try: loadPayload,
-    catch: (cause) =>
-      new RollingQrLoadError({
-        operation: "loadRollingQrTransition",
-        message: "Could not load the Rolling QR code payload; retrying automatically.",
-        cause,
-      }),
+    catch: (cause) => new RollingQrLoadError({ operation: "loadRollingQrTransition", cause }),
   }).pipe(Effect.map((payload) => transitionRollingQr({ type: "payload-received", ...payload })));
 }
 
@@ -43,8 +37,8 @@ function untilAborted(signal: AbortSignal): Effect.Effect<void> {
 /**
  * Keeps a Ticket's Rolling QR code fresh until `signal` aborts: loads a payload, shows the state
  * it leads to, waits the transition's refresh delay and loads again. A rejected load is reported
- * and shown as retrying, then retried after the transition's retry delay. No state is shown after
- * `signal` aborts.
+ * and shown as retrying, then retried after the transition's retry delay. Aborting `signal`
+ * interrupts the loop, so no load starts and no state is shown afterwards.
  *
  * @returns A program that completes when `signal` aborts, and dies when applying a payload
  * transition throws.
@@ -54,7 +48,7 @@ export function refreshRollingQr(
   showState: (state: RollingQrState) => void,
   signal: AbortSignal,
 ): Effect.Effect<void> {
-  return Effect.gen(function* () {
+  const refreshLoop = Effect.gen(function* () {
     for (;;) {
       const transition = yield* loadRollingQrTransition(loadPayload).pipe(
         Effect.catchTag("RollingQrLoadError", (failure) =>
@@ -66,7 +60,6 @@ export function refreshRollingQr(
         ),
       );
 
-      if (signal.aborted) return;
       showState(transition.state);
 
       const [refresh] = transition.effects ?? [];
@@ -75,5 +68,7 @@ export function refreshRollingQr(
 
       yield* Effect.sleep(refresh.delayMs);
     }
-  }).pipe(Effect.raceFirst(untilAborted(signal)));
+  });
+
+  return Effect.raceFirst(untilAborted(signal), refreshLoop);
 }

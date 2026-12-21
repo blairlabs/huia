@@ -1,16 +1,9 @@
-/// <reference types="node" />
-import { setTimeout as sleep } from "node:timers/promises";
-import { Result } from "effect";
+import { Console, Effect, Redacted } from "effect";
+import { Prompt } from "effect/cli";
 import { z } from "zod";
+import { requiredAnswer } from "../answers.ts";
 import { setConvexEnv } from "../convex.ts";
-import type {
-  DeployCliError,
-  HttpRequestError,
-  PromptInputEndedError,
-  ServiceApiError,
-} from "../errors.ts";
 import { callProviderApi } from "../provider-api.ts";
-import { askRequired, askSecret, waitForEnter } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
 const RESEND_KEYS_URL = "https://resend.com/api-keys";
@@ -35,15 +28,13 @@ const domainSchema = z.object({
 
 const resendRefusal = z.object({ message: z.string() }).transform((error) => error.message);
 
-type ResendFailure = ServiceApiError | HttpRequestError;
-
 function resend<T>(
   key: string,
   method: string,
   route: string,
   schema: z.ZodType<T>,
   body?: string,
-): Promise<Result.Result<T, ResendFailure>> {
+) {
   return callProviderApi(
     {
       provider: "Resend",
@@ -58,25 +49,20 @@ function resend<T>(
   );
 }
 
-async function findOrAddDomain(
-  key: string,
-  name: string,
-): Promise<Result.Result<z.infer<typeof domainSchema>, ResendFailure>> {
-  const listed = await resend(
+const findOrAddDomain = Effect.fn(function* (key: string, name: string) {
+  const listed = yield* resend(
     key,
     "GET",
     "/domains",
     z.object({ data: z.array(domainSchema.pick({ id: true, name: true })) }),
   );
 
-  if (Result.isFailure(listed)) return Result.fail(listed.failure);
+  const existing = listed.data.find((domain) => domain.name === name);
 
-  const existing = listed.success.data.find((domain) => domain.name === name);
+  if (existing) return yield* resend(key, "GET", `/domains/${existing.id}`, domainSchema);
 
-  if (existing) return await resend(key, "GET", `/domains/${existing.id}`, domainSchema);
-
-  return await resend(key, "POST", "/domains", domainSchema, JSON.stringify({ name }));
-}
+  return yield* resend(key, "POST", "/domains", domainSchema, JSON.stringify({ name }));
+});
 
 const DOMAIN = /^[a-z\d-]+(?:\.[a-z\d-]+)+$/;
 
@@ -88,118 +74,82 @@ function senderDomain(from: string): string | null {
   return at > 0 && DOMAIN.test(domain) ? domain : null;
 }
 
-function printRecords(domain: z.infer<typeof domainSchema>): void {
-  console.log(`\nAdd these DNS records for ${domain.name} at your DNS provider:\n`);
+const printRecords = Effect.fn(function* (domain: z.infer<typeof domainSchema>) {
+  yield* Console.log(`\nAdd these DNS records for ${domain.name} at your DNS provider:\n`);
 
   for (const record of domain.records) {
     const priority = record.priority === undefined ? "" : `  priority ${record.priority}`;
-    console.log(`  ${record.type.padEnd(5)}  ${record.name}  ${record.value}${priority}`);
+    yield* Console.log(`  ${record.type.padEnd(5)}  ${record.name}  ${record.value}${priority}`);
   }
 
-  console.log("");
-}
+  yield* Console.log("");
+});
 
-async function waitUntilVerified(
-  key: string,
-  domainId: string,
-): Promise<Result.Result<void, PromptInputEndedError | ResendFailure>> {
+const waitUntilVerified = Effect.fn(function* (key: string, domainId: string) {
   for (;;) {
-    const entered = await waitForEnter("When the records are in place,");
-
-    if (Result.isFailure(entered)) return entered;
-
-    const verifying = await resend(
-      key,
-      "POST",
-      `/domains/${domainId}/verify`,
-      z.object({}).loose(),
-    );
-
-    if (Result.isFailure(verifying)) return Result.fail(verifying.failure);
+    yield* Prompt.String({ message: "When the records are in place, press Enter to continue" });
+    yield* resend(key, "POST", `/domains/${domainId}/verify`, z.object({}).loose());
 
     for (;;) {
-      const checked = await resend(key, "GET", `/domains/${domainId}`, domainSchema);
+      const domain = yield* resend(key, "GET", `/domains/${domainId}`, domainSchema);
 
-      if (Result.isFailure(checked)) return Result.fail(checked.failure);
-
-      const domain = checked.success;
-
-      if (domain.status === "verified") return Result.void;
+      if (domain.status === "verified") return;
 
       if (domain.status !== "pending" && domain.status !== "not_started") {
-        console.log(`Resend reports ${domain.status}. Check the records below, then try again.`);
-        printRecords(domain);
+        yield* Console.log(
+          `Resend reports ${domain.status}. Check the records below, then try again.`,
+        );
+        yield* printRecords(domain);
         break;
       }
 
-      console.log(`Domain status: ${domain.status}. Checking again in 15 seconds…`);
-      await sleep(POLL_MS);
+      yield* Console.log(`Domain status: ${domain.status}. Checking again in 15 seconds…`);
+      yield* Effect.sleep(POLL_MS);
     }
   }
-}
+});
 
 /**
  * Configures Resend delivery for all outgoing email, including confirmations, Tickets, Campaigns, and Verification codes (skipped if the API key is blank).
  *
- * @returns Nothing on success, or a `DeployCliError` when input ends, Resend refuses a request or cannot be reached, a command fails, or a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when Resend refuses a request or cannot be reached, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
-export async function emailStep(): Promise<Result.Result<void, DeployCliError>> {
-  console.log(`
+export const emailStep = Effect.gen(function* () {
+  yield* Console.log(`
 Huia sends confirmations, tickets and campaigns through Resend. Create a key with
 full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email later.
 `);
 
-  const entered = await askSecret("Resend API key");
+  const key = Redacted.value(yield* Prompt.Password({ message: "Resend API key" })).trim();
 
-  if (Result.isFailure(entered)) return Result.fail(entered.failure);
-
-  const key = entered.success;
-
-  if (!key) return Result.void;
+  if (!key) return;
 
   let from = "";
   let domainName: string | null = null;
 
   while (!domainName) {
-    const sender = await askRequired(
-      "Send email from, for example Example Club <events@mail.example.org>",
-    );
-
-    if (Result.isFailure(sender)) return Result.fail(sender.failure);
-
-    from = sender.success;
+    from = yield* Prompt.String({
+      message: "Send email from, for example Example Club <events@mail.example.org>",
+      validate: requiredAnswer,
+    });
     domainName = senderDomain(from);
 
     if (!domainName) {
-      console.log(
+      yield* Console.log(
         `${from} has no domain Huia can send from. Enter an address such as events@mail.example.org.`,
       );
     }
   }
 
-  const found = await findOrAddDomain(key, domainName);
-
-  if (Result.isFailure(found)) return Result.fail(found.failure);
-
-  const domain = found.success;
+  const domain = yield* findOrAddDomain(key, domainName);
 
   if (domain.status !== "verified") {
-    printRecords(domain);
-
-    const verified = await waitUntilVerified(key, domain.id);
-
-    if (Result.isFailure(verified)) return verified;
+    yield* printRecords(domain);
+    yield* waitUntilVerified(key, domain.id);
   }
 
-  const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
+  const deployKey = yield* requireSetting("CONVEX_DEPLOY_KEY");
 
-  if (Result.isFailure(deployKey)) return Result.fail(deployKey.failure);
-
-  const saved = await setConvexEnv(deployKey.success, { RESEND_API_KEY: key, EMAIL_FROM: from });
-
-  if (Result.isFailure(saved)) return Result.fail(saved.failure);
-
-  console.log(`Huia sends email as ${from}.`);
-
-  return Result.void;
-}
+  yield* setConvexEnv(deployKey, { RESEND_API_KEY: key, EMAIL_FROM: from });
+  yield* Console.log(`Huia sends email as ${from}.`);
+});

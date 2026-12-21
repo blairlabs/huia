@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { RegistryError } from "./errors.ts";
 import { listTags, newerRelease } from "./registry.ts";
@@ -35,7 +35,7 @@ afterEach(() => {
 test("a machine with no saved login is told how to log in", async () => {
   dockerConfig(undefined);
 
-  const result = await listTags();
+  const result = await Effect.runPromise(Effect.result(listTags()));
 
   expect(Result.isFailure(result) && result.failure).toBeInstanceOf(RegistryError);
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "NoSavedLogin" });
@@ -45,7 +45,7 @@ test("a machine with no saved login is told how to log in", async () => {
 test("a Docker config that is not JSON names the file instead of crashing", async () => {
   dockerConfig("{ not json");
 
-  const result = await listTags();
+  const result = await Effect.runPromise(Effect.result(listTags()));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     reason: "ConfigInvalid",
@@ -56,7 +56,7 @@ test("a login the registry refuses is reported as refused", async () => {
   dockerConfig(login);
   vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ errors: [] }, { status: 401 })));
 
-  const result = await listTags();
+  const result = await Effect.runPromise(Effect.result(listTags()));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "LoginRefused" });
 });
@@ -65,7 +65,7 @@ test("a refused login with a plain-text body is still reported as refused", asyn
   dockerConfig(login);
   vi.stubGlobal("fetch", () => Promise.resolve(new Response("denied", { status: 401 })));
 
-  const result = await listTags();
+  const result = await Effect.runPromise(Effect.result(listTags()));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "LoginRefused" });
   expect(Result.isFailure(result) && result.failure.message).toContain("sudo docker login ghcr.io");
@@ -81,7 +81,7 @@ test("a tag list error page that is not JSON is reported with its status", async
     ),
   );
 
-  const result = await listTags();
+  const result = await Effect.runPromise(Effect.result(listTags()));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "BadStatus" });
   expect(Result.isFailure(result) && result.failure.message).toContain("502");
@@ -90,7 +90,7 @@ test("a tag list error page that is not JSON is reported with its status", async
 test("a saved login with unsendable characters is reported without being printed", async () => {
   dockerConfig(JSON.stringify({ auths: { "ghcr.io": { auth: "bad\u0000auth" } } }));
 
-  const result = await listTags();
+  const result = await Effect.runPromise(Effect.result(listTags()));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "ConfigInvalid" });
   expect(Result.isFailure(result) && result.failure.message).not.toContain("bad");
@@ -123,7 +123,11 @@ test("tags from every page are collected by following the next link", async () =
     return Promise.resolve(page);
   });
 
-  expect(Result.getOrThrow(await listTags())).toEqual(["v1.0.0", "v1.1.0", "latest"]);
+  expect(Result.getOrThrow(await Effect.runPromise(Effect.result(listTags())))).toEqual([
+    "v1.0.0",
+    "v1.1.0",
+    "latest",
+  ]);
 });
 
 test("a tag list answered with an error status reports that status", async () => {
@@ -134,7 +138,7 @@ test("a tag list answered with an error status reports that status", async () =>
     ),
   );
 
-  const result = await listTags();
+  const result = await Effect.runPromise(Effect.result(listTags()));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "BadStatus" });
   expect(Result.isFailure(result) && result.failure.message).toContain("503");
@@ -168,7 +172,7 @@ test.each([
   dockerConfig(login);
   const requests = tagPages((url) => (url.includes("last=") ? null : `<${next}>; rel="next"`));
 
-  const result = await listTags();
+  const result = await Effect.runPromise(Effect.result(listTags()));
 
   expect(requests).toEqual(["Bearer t https://ghcr.io/v2/blairlabs/huia/tags/list?n=1000"]);
   expect(Result.isFailure(result) && result.failure).toMatchObject({
@@ -191,7 +195,7 @@ test.each([
   dockerConfig(login);
   tagPages(link);
 
-  const result = await listTags();
+  const result = await Effect.runPromise(Effect.result(listTags()));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     reason: "UnexpectedResponse",

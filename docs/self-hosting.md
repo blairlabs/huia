@@ -26,7 +26,7 @@ The script pulls the image, records its digest as the installed release, writes 
 
 ## Setup
 
-`sudo huia setup` asks one question at a time. Stop it at any point and run it again; it continues from the last finished step. Name a step to run it again, for example `huia setup stripe`.
+`sudo huia setup` asks one question at a time, so run it, and `huia update`, in a terminal. Stop it at any point and run it again; it continues from the last finished step. Name a step to run it again, for example `huia setup stripe`.
 
 | Step             | What it does                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -72,7 +72,7 @@ Sign-in also needs two random values of at least 32 characters on the Convex dep
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `huia version`      | Shows the installed release and whether a newer one exists.                                                                                                 |
 | `huia update [tag]` | Pulls the release, deploys its backend, and only then moves the container to it. If the backend deploy fails, the site keeps running the release it was on. |
-| `huia logs`         | Follows the container logs. Options pass through to `docker compose logs`.                                                                                  |
+| `huia logs`         | Shows the last 100 lines of each container's log and follows it. Name a service (`huia`, `caddy` or `cloudflared`), and use `--tail <n>` or `--no-follow`.  |
 | `huia setup <step>` | Runs one setup step again, for example to change the Stripe key.                                                                                            |
 
 ## What is on the server

@@ -10,6 +10,7 @@ import { imageOf } from "./release.ts";
 import type { Release } from "./release.ts";
 import { run, runChecked } from "./run.ts";
 import type { RunResult } from "./run.ts";
+import { liftAsyncResult, liftResult } from "./lift.ts";
 
 const TEMPLATE_FILES: Record<Service, readonly string[]> = {
   huia: ["compose.yaml"],
@@ -17,12 +18,7 @@ const TEMPLATE_FILES: Record<Service, readonly string[]> = {
   cloudflared: ["compose.yaml"],
 };
 
-/**
- * Creates `serviceDir(service)` (mode `0o700`) and copies its templates from `TEMPLATE_DIR`.
- *
- * @returns Nothing on success, or `FileAccessError` when the directory cannot be created or a template cannot be copied.
- */
-export function writeServiceFiles(service: Service): Result.Result<void, FileAccessError> {
+function writeServiceFilesResult(service: Service): Result.Result<void, FileAccessError> {
   const dir = serviceDir(service);
   const created = createDirectory(dir, 0o700);
 
@@ -42,12 +38,7 @@ export function installedServices(): Service[] {
   return SERVICES.filter((service) => existsSync(path.join(serviceDir(service), "compose.yaml")));
 }
 
-/**
- * Tears down a service's containers and removes its directory, no-oping if not installed.
- *
- * @returns Nothing on success, `CommandError` when `docker compose down` cannot run or fails, or `FileAccessError` when the directory cannot be removed.
- */
-export async function removeService(
+async function removeServiceResult(
   service: Service,
 ): Promise<Result.Result<void, CommandError | FileAccessError>> {
   const dir = serviceDir(service);
@@ -75,12 +66,7 @@ function composeArgs(service: Service): string[] {
   return ["compose", "--project-directory", dir, "-f", path.join(dir, "compose.yaml")];
 }
 
-/**
- * Ensures the `proxy` network, starts `service` detached (300s wait), and reloads Caddy for `caddy`.
- *
- * @returns The compose output, or `CommandError` when the network, `docker compose up` or the Caddy reload cannot run or fails.
- */
-export async function composeUp(service: Service): Promise<Result.Result<RunResult, CommandError>> {
+async function composeUpResult(service: Service): Promise<Result.Result<RunResult, CommandError>> {
   const network = await ensureProxyNetwork();
 
   if (Result.isFailure(network)) return network;
@@ -115,24 +101,23 @@ async function reloadCaddy(): Promise<Result.Result<RunResult, CommandError>> {
   ]);
 }
 
-/**
- * Runs `docker compose logs` for `service` with any additional `extra` flags.
- *
- * @returns The log run, or `CommandError` when `docker` cannot start or `docker compose logs` exits non-zero.
- */
-export async function composeLogs(
+/** How much of a service's log `composeLogs` shows: the last `tail` lines, then new lines as they arrive when `follow` is set. */
+export type LogsOptions = { readonly tail: number; readonly follow: boolean };
+
+async function composeLogsResult(
   service: Service,
-  extra: readonly string[],
+  { tail, follow }: LogsOptions,
 ): Promise<Result.Result<RunResult, CommandError>> {
-  return await runChecked("docker", [...composeArgs(service), "logs", ...extra]);
+  return await runChecked("docker", [
+    ...composeArgs(service),
+    "logs",
+    "--tail",
+    String(tail),
+    ...(follow ? ["--follow"] : []),
+  ]);
 }
 
-/**
- * Runs the `huia` CLI inside an ephemeral container of `release` with `HUIA_ROOT` mounted.
- *
- * @returns The container run, or `CommandError` when `docker run` cannot start or exits non-zero.
- */
-export async function runInImage(
+async function runInImageResult(
   release: Release,
   args: readonly string[],
   env: Partial<Record<string, string>>,
@@ -161,3 +146,38 @@ export async function runInImage(
     { env },
   );
 }
+
+/**
+ * Creates `serviceDir(service)` (mode `0o700`) and copies its templates from `TEMPLATE_DIR`.
+ *
+ * @returns Nothing on success, or `FileAccessError` when the directory cannot be created or a template cannot be copied.
+ */
+export const writeServiceFiles = liftResult(writeServiceFilesResult);
+
+/**
+ * Tears down a service's containers and removes its directory, no-oping if not installed.
+ *
+ * @returns Nothing on success, `CommandError` when `docker compose down` cannot run or fails, or `FileAccessError` when the directory cannot be removed.
+ */
+export const removeService = liftAsyncResult(removeServiceResult);
+
+/**
+ * Ensures the `proxy` network, starts `service` detached (300s wait), and reloads Caddy for `caddy`.
+ *
+ * @returns The compose output, or `CommandError` when the network, `docker compose up` or the Caddy reload cannot run or fails.
+ */
+export const composeUp = liftAsyncResult(composeUpResult);
+
+/**
+ * Runs `docker compose logs` for `service`, showing the last `tail` lines and following new ones when `follow` is set.
+ *
+ * @returns The log run, or `CommandError` when `docker` cannot start or `docker compose logs` exits non-zero.
+ */
+export const composeLogs = liftAsyncResult(composeLogsResult);
+
+/**
+ * Runs the `huia` CLI inside an ephemeral container of `release` with `HUIA_ROOT` mounted.
+ *
+ * @returns The container run, or `CommandError` when `docker run` cannot start or exits non-zero.
+ */
+export const runInImage = liftAsyncResult(runInImageResult);

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { resolve4 } from "node:dns/promises";
-import { setTimeout as sleep } from "node:timers/promises";
-import { Result } from "effect";
+import { Console, Effect, Result } from "effect";
+import { Prompt } from "effect/cli";
 import { z } from "zod";
 import { composeUp, writeServiceFiles } from "../docker.ts";
 import {
@@ -10,11 +10,9 @@ import {
   StartupTimeoutError,
   systemErrorCode,
 } from "../errors.ts";
-import type { DeployCliError, PromptInputEndedError } from "../errors.ts";
 import { fetchStatus } from "../http.ts";
 import { IMAGE } from "../paths.ts";
 import { readRelease } from "../release.ts";
-import { ask } from "../prompt.ts";
 import { requireSetting, siteMode, updateServiceEnv } from "../settings.ts";
 
 const HTTPS_TIMEOUT_MS = 5 * 60 * 1000;
@@ -59,48 +57,44 @@ export async function addressesOf(
   }
 }
 
-async function waitForARecord(
-  hostname: string,
-): Promise<Result.Result<void, PromptInputEndedError>> {
+const waitForARecord = Effect.fn(function* (hostname: string) {
   for (;;) {
-    const ip = await publicIpv4();
-    const lookup = await addressesOf(hostname);
+    const ip = yield* Effect.promise(publicIpv4);
+    const lookup = yield* Effect.promise(async () => await addressesOf(hostname));
 
-    if (Result.isSuccess(lookup) && ip && lookup.success.includes(ip)) return Result.void;
+    if (Result.isSuccess(lookup) && ip && lookup.success.includes(ip)) return;
 
     if (Result.isFailure(lookup)) {
-      console.log(`\n${lookup.failure.message}`);
+      yield* Console.log(`\n${lookup.failure.message}`);
     } else {
-      console.log(`
+      yield* Console.log(`
 ${hostname} resolves to ${lookup.success.join(", ") || "nothing"}, and this machine's public IPv4
 address is ${ip ?? "unknown"}. Add an A record for ${hostname} pointing at this machine at your
 DNS provider. Caddy needs it to get the HTTPS certificate. DNS changes can take a few minutes.`);
     }
 
-    const answer = await ask(
-      'Press Enter to check again, or type "continue" if the record is right',
-    );
+    const answer = yield* Prompt.String({
+      message: 'Press Enter to check again, or type "continue" if the record is right',
+    });
 
-    if (Result.isFailure(answer)) return Result.fail(answer.failure);
-
-    if (answer.success.toLowerCase() === "continue") return Result.void;
+    if (answer.trim().toLowerCase() === "continue") return;
   }
-}
+});
 
-async function waitForHttps(appUrl: string): Promise<Result.Result<void, StartupTimeoutError>> {
+const waitForHttps = Effect.fn(function* (appUrl: string) {
   const deadline = Date.now() + HTTPS_TIMEOUT_MS;
 
   while (Date.now() < deadline) {
-    const health = await fetchStatus(new URL("/health", appUrl), {
-      signal: AbortSignal.timeout(10_000),
-    });
+    const health = yield* Effect.result(
+      fetchStatus(new URL("/health", appUrl), { signal: AbortSignal.timeout(10_000) }),
+    );
 
-    if (Result.isSuccess(health) && health.success.ok) return Result.void;
+    if (Result.isSuccess(health) && health.success.ok) return;
 
-    await sleep(5000);
+    yield* Effect.sleep(5000);
   }
 
-  return Result.fail(
+  return yield* Effect.fail(
     new StartupTimeoutError({
       operation: "waitForHttps",
       reason: "TimedOut",
@@ -108,15 +102,15 @@ async function waitForHttps(appUrl: string): Promise<Result.Result<void, Startup
       message: `${appUrl} did not answer over HTTPS within five minutes. See: huia logs`,
     }),
   );
-}
+});
 
 /**
  * Configures and starts the `huia` and site-proxy containers, then waits up to five minutes for `/health` to respond over HTTPS.
  *
- * @returns Nothing on success, or a `DeployCliError` when input ends, a command fails, or a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
-export async function startStep(): Promise<Result.Result<void, DeployCliError>> {
-  const settings = Result.all({
+export const startStep = Effect.gen(function* () {
+  const { appUrl, mode, convexUrl, convexSiteUrl, authProxySecret, release } = yield* Effect.all({
     appUrl: requireSetting("HUIA_APP_URL"),
     mode: siteMode(),
     convexUrl: requireSetting("CONVEX_URL"),
@@ -125,12 +119,8 @@ export async function startStep(): Promise<Result.Result<void, DeployCliError>> 
     release: readRelease(),
   });
 
-  if (Result.isFailure(settings)) return Result.fail(settings.failure);
-
-  const { appUrl, mode, convexUrl, convexSiteUrl, authProxySecret, release } = settings.success;
-
   if (!URL.canParse(appUrl)) {
-    return Result.fail(
+    return yield* Effect.fail(
       new SettingInvalidError({
         operation: "startStep",
         reason: "InvalidUrl",
@@ -143,11 +133,8 @@ export async function startStep(): Promise<Result.Result<void, DeployCliError>> 
 
   const site = new URL(appUrl);
 
-  const written = writeServiceFiles("huia");
-
-  if (Result.isFailure(written)) return written;
-
-  const saved = updateServiceEnv("huia", {
+  yield* writeServiceFiles("huia");
+  yield* updateServiceEnv("huia", {
     HUIA_IMAGE: IMAGE,
     HUIA_TAG: release.ref,
     VITE_APP_URL: appUrl,
@@ -156,29 +143,11 @@ export async function startStep(): Promise<Result.Result<void, DeployCliError>> 
     HUIA_AUTH_PROXY_SECRET: authProxySecret,
   });
 
-  if (Result.isFailure(saved)) return saved;
+  if (mode === "caddy") yield* waitForARecord(site.hostname);
 
-  if (mode === "caddy") {
-    const recorded = await waitForARecord(site.hostname);
-
-    if (Result.isFailure(recorded)) return recorded;
-  }
-
-  const huiaUp = await composeUp("huia");
-
-  if (Result.isFailure(huiaUp)) return Result.fail(huiaUp.failure);
-
-  const proxyUp = await composeUp(mode);
-
-  if (Result.isFailure(proxyUp)) return Result.fail(proxyUp.failure);
-
-  console.log(`Waiting for ${appUrl} to answer over HTTPS…`);
-
-  const healthy = await waitForHttps(appUrl);
-
-  if (Result.isFailure(healthy)) return healthy;
-
-  console.log(`Huia is live at ${appUrl}. Sign in at ${appUrl}/login`);
-
-  return Result.void;
-}
+  yield* composeUp("huia");
+  yield* composeUp(mode);
+  yield* Console.log(`Waiting for ${appUrl} to answer over HTTPS…`);
+  yield* waitForHttps(appUrl);
+  yield* Console.log(`Huia is live at ${appUrl}. Sign in at ${appUrl}/login`);
+});

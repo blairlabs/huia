@@ -6,6 +6,7 @@ import type { CommandError, CommandOutputError, FileAccessError } from "./errors
 import { readTextFile, writeTextFile } from "./files.ts";
 import { IMAGE, RELEASE_FILE } from "./paths.ts";
 import { parseCommandOutput, runChecked } from "./run.ts";
+import { liftAsyncResult, liftResult } from "./lift.ts";
 
 /** Pinned release identifier pairing the tag name with its full `tag@digest` or `tag` reference. */
 export type Release = { tag: string; ref: string };
@@ -17,12 +18,7 @@ export function parseRelease(text: string): Release {
   return { tag: ref.split("@")[0], ref };
 }
 
-/**
- * Reads and parses the active release from `RELEASE_FILE`.
- *
- * @returns The active release, `ReleaseError` when no release is recorded, or `FileAccessError` when the file cannot be read.
- */
-export function readRelease(): Result.Result<Release, ReleaseError | FileAccessError> {
+function readReleaseResult(): Result.Result<Release, ReleaseError | FileAccessError> {
   return Result.flatMap(readTextFile(RELEASE_FILE), (text) =>
     text === undefined
       ? Result.fail(
@@ -36,12 +32,7 @@ export function readRelease(): Result.Result<Release, ReleaseError | FileAccessE
   );
 }
 
-/**
- * Persists `release.ref` to `RELEASE_FILE` with mode `0o600`.
- *
- * @returns Nothing on success, or `FileAccessError` when `RELEASE_FILE` cannot be written.
- */
-export function writeRelease(release: Release): Result.Result<void, FileAccessError> {
+function writeReleaseResult(release: Release): Result.Result<void, FileAccessError> {
   return writeTextFile(RELEASE_FILE, `${release.ref}\n`, 0o600);
 }
 
@@ -50,12 +41,7 @@ export function imageOf(release: Release): string {
   return `${IMAGE}:${release.ref}`;
 }
 
-/**
- * Pulls `IMAGE:tag` with Docker and returns a `Release` pinned to its `RepoDigests` digest.
- *
- * @returns The release pinned by digest, `CommandError` when `docker pull` or `docker image inspect` cannot run or fails, `CommandOutputError` when the inspected digests are not a string array, or `ReleaseError` when the pulled image has no digest.
- */
-export async function pullRelease(
+async function pullReleaseResult(
   tag: string,
 ): Promise<Result.Result<Release, CommandError | CommandOutputError | ReleaseError>> {
   const pulled = await runChecked("docker", ["pull", `${IMAGE}:${tag}`]);
@@ -94,3 +80,24 @@ export async function pullRelease(
 
   return Result.succeed({ tag, ref: `${tag}@${pinned.slice(IMAGE.length + 1)}` });
 }
+
+/**
+ * Reads and parses the active release from `RELEASE_FILE`.
+ *
+ * @returns The active release, `ReleaseError` when no release is recorded, or `FileAccessError` when the file cannot be read.
+ */
+export const readRelease = liftResult(readReleaseResult);
+
+/**
+ * Persists `release.ref` to `RELEASE_FILE` with mode `0o600`.
+ *
+ * @returns Nothing on success, or `FileAccessError` when `RELEASE_FILE` cannot be written.
+ */
+export const writeRelease = liftResult(writeReleaseResult);
+
+/**
+ * Pulls `IMAGE:tag` with Docker and returns a `Release` pinned to its `RepoDigests` digest.
+ *
+ * @returns The release pinned by digest, `CommandError` when `docker pull` or `docker image inspect` cannot run or fails, `CommandOutputError` when the inspected digests are not a string array, or `ReleaseError` when the pulled image has no digest.
+ */
+export const pullRelease = liftAsyncResult(pullReleaseResult);

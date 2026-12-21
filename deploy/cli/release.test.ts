@@ -1,7 +1,7 @@
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { CommandOutputError, ReleaseError } from "./errors.ts";
 import { parseRelease, pullRelease } from "./release.ts";
@@ -39,7 +39,7 @@ afterEach(() => {
 test("a pulled image is pinned by the digest Docker reports", async () => {
   fakeDocker('["ghcr.io/blairlabs/huia@sha256:abc"]');
 
-  const result = await pullRelease("v1.2.3");
+  const result = await Effect.runPromise(Effect.result(pullRelease("v1.2.3")));
 
   expect(Result.getOrThrow(result)).toEqual({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" });
 });
@@ -47,7 +47,7 @@ test("a pulled image is pinned by the digest Docker reports", async () => {
 test("an image with no digest reports which image and how to proceed", async () => {
   fakeDocker("[]");
 
-  const result = await pullRelease("v1.2.3");
+  const result = await Effect.runPromise(Effect.result(pullRelease("v1.2.3")));
 
   expect(Result.isFailure(result) && result.failure).toBeInstanceOf(ReleaseError);
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "DigestMissing" });
@@ -60,7 +60,7 @@ test("an image with no digest reports which image and how to proceed", async () 
 test("inspect output that is not JSON is reported as unusable command output", async () => {
   fakeDocker("<html>");
 
-  const result = await pullRelease("v1.2.3");
+  const result = await Effect.runPromise(Effect.result(pullRelease("v1.2.3")));
 
   expect(Result.isFailure(result) && result.failure).toBeInstanceOf(CommandOutputError);
   expect(Result.isFailure(result) && result.failure).toMatchObject({
@@ -72,7 +72,7 @@ test("inspect output that is not JSON is reported as unusable command output", a
 test("inspect output of the wrong shape is reported as unusable command output", async () => {
   fakeDocker('{"RepoDigests": []}');
 
-  const result = await pullRelease("v1.2.3");
+  const result = await Effect.runPromise(Effect.result(pullRelease("v1.2.3")));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     reason: "UnexpectedShape",

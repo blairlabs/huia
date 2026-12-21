@@ -148,4 +148,4 @@ WRAPPER
 chmod 755 /usr/local/bin/huia
 
 echo "Installed huia $tag. Starting setup."
-exec /usr/local/bin/huia setup
+exec /usr/local/bin/huia setup </dev/tty

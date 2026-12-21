@@ -35,11 +35,11 @@ export class SettingInvalidError extends Data.TaggedError("SettingInvalidError")
   readonly message: string;
 }> {}
 
-/** A `huia setup <step>` request naming a step that does not exist. */
-export class UnknownSetupStepError extends Data.TaggedError("UnknownSetupStepError")<{
-  readonly operation: "setup";
-  readonly reason: "UnknownStep";
-  readonly step: string;
+/** A command that asks questions was run without a terminal to ask them in. */
+export class TerminalRequiredError extends Data.TaggedError("TerminalRequiredError")<{
+  readonly operation: "requireTerminal";
+  readonly reason: "NotATerminal";
+  readonly command: "setup" | "update";
   readonly message: string;
 }> {}
 
@@ -60,13 +60,6 @@ export class CommandFailedError extends Data.TaggedError("CommandFailedError")<{
   readonly subcommand: string;
   readonly exitCode: number;
   readonly stderr: string;
-  readonly message: string;
-}> {}
-
-/** Standard input closed while a prompt was waiting for an answer. */
-export class PromptInputEndedError extends Data.TaggedError("PromptInputEndedError")<{
-  readonly operation: "readLine";
-  readonly reason: "InputClosed";
   readonly message: string;
 }> {}
 
@@ -180,15 +173,14 @@ export class StartupTimeoutError extends Data.TaggedError("StartupTimeoutError")
 /** Either way a subprocess can fail to complete successfully. */
 export type CommandError = CommandSpawnError | CommandFailedError;
 
-/** Every expected failure a setup step or command can return to `main.ts`. */
+/** Every expected failure a setup step or command can return to `cli.ts`, which `exit.ts` turns into a message and an exit code. */
 export type DeployCliError =
   | FileAccessError
   | DotenvValueError
   | SettingMissingError
   | SettingInvalidError
-  | UnknownSetupStepError
+  | TerminalRequiredError
   | CommandError
-  | PromptInputEndedError
   | CommandOutputError
   | HttpRequestError
   | RetryDeclinedError

@@ -1,0 +1,260 @@
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Effect, FileSystem, Layer, Path, Runtime, Stdio } from "effect";
+import { ChildProcessSpawner } from "effect/process";
+import { TestConsole, TestTerminal } from "effect/testing";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { z } from "zod";
+import type { JsonValue } from "../../shared/json.ts";
+
+const root = mkdtempSync(path.join(tmpdir(), "huia-cli-"));
+
+vi.stubEnv("HUIA_ROOT", root);
+
+const { runHuia } = await import("./cli.ts");
+
+beforeEach(() => {
+  for (const entry of readdirSync(root)) rmSync(path.join(root, entry), { recursive: true });
+});
+
+type Run = { exitCode: number; stdout: string; stderr: string; terminal: string };
+
+async function huia(
+  args: readonly string[],
+  { input = "", terminal = true }: { input?: string; terminal?: boolean } = {},
+): Promise<Run> {
+  const layer = Layer.mergeAll(
+    TestTerminal.layer(),
+    TestConsole.layer,
+    FileSystem.layerNoop({}),
+    Path.layer,
+    Stdio.layerTest({
+      args: Effect.succeed(args),
+      stdinIsTerminal: Effect.succeed(terminal),
+      stdoutIsTerminal: Effect.succeed(terminal),
+    }),
+    Layer.succeed(
+      ChildProcessSpawner.ChildProcessSpawner,
+      ChildProcessSpawner.make(() =>
+        Effect.die("The deploy CLI does not spawn through Effect yet."),
+      ),
+    ),
+  );
+
+  return await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* TestTerminal.inputText(input);
+
+      const exit = yield* Effect.exit(runHuia);
+      let exitCode = -1;
+
+      Runtime.defaultTeardown(exit, (code) => {
+        exitCode = code;
+      });
+
+      return {
+        exitCode,
+        stdout: (yield* TestConsole.logLines).join("\n"),
+        stderr: (yield* TestConsole.errorLines).join("\n"),
+        terminal: (yield* TestTerminal.output).join(""),
+      };
+    }).pipe(Effect.provide(layer)),
+  );
+}
+
+function settings(lines: readonly string[]): void {
+  writeFileSync(path.join(root, ".env"), `${lines.join("\n")}\n`);
+}
+
+test("an unknown setup step prints the usage and exits with status 1", async () => {
+  const result = await huia(["setup", "bogus"]);
+
+  expect(result.exitCode).toBe(1);
+  expect(result.stdout).toContain("huia setup [flags] [<step>]");
+  expect(result.stderr).toContain('Invalid value for argument <step>: "bogus"');
+});
+
+test("an unknown command prints the usage and exits with status 1", async () => {
+  const result = await huia(["bogus"]);
+
+  expect(result.exitCode).toBe(1);
+  expect(result.stdout).toContain("USAGE");
+});
+
+test("a step that needs a missing setting names it and exits with status 1", async () => {
+  const result = await huia(["setup", "admin"]);
+
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("CONVEX_URL is missing from");
+  expect(result.stderr).toContain("Run huia setup.");
+});
+
+test.each([["setup"], ["update"]])(
+  "%s without a terminal says to run it in one and exits with status 1 before doing anything",
+  async (command) => {
+    const result = await huia([command], { terminal: false });
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("Run this in a terminal.");
+    expect(result.stdout).toBe("");
+  },
+);
+
+test("version runs without a terminal", async () => {
+  const result = await huia(["version"], { terminal: false });
+
+  expect(result.stderr).not.toContain("Run this in a terminal.");
+  expect(result.stderr).toContain("No release is recorded in");
+  expect(result.stderr).toContain("Run the Huia installer again.");
+  expect(result.exitCode).toBe(1);
+});
+
+test("quitting at a prompt stops setup without an error message", async () => {
+  const result = await huia(["setup", "site"], { input: "" });
+
+  expect(result.exitCode).toBe(130);
+  expect(result.stderr).toBe("");
+});
+
+test("a saved address that is not a URL stops setup start before it writes anything", async () => {
+  settings([
+    "HUIA_APP_URL='not a url'",
+    "HUIA_SITE=caddy",
+    "CONVEX_URL=https://x.convex.cloud",
+    "CONVEX_SITE_URL=https://x.convex.site",
+    "AUTH_PROXY_SECRET=secret",
+  ]);
+  writeFileSync(path.join(root, "release"), "v1.0.0\n");
+
+  const result = await huia(["setup", "start"]);
+
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("HUIA_APP_URL not a url is not a URL.");
+  expect(result.stderr).toContain("Run huia setup site");
+  expect(readdirSync(root).toSorted()).toEqual([".env", "release"]);
+});
+
+test("an issuer typed with credentials is asked for again instead of ending setup", async () => {
+  settings(["HUIA_APP_URL=https://events.example.org"]);
+
+  const result = await huia(["setup", "sign-in"], {
+    input: "yhttps://user:pw@sso.example.org/\n",
+  });
+
+  expect(result.stdout).toContain("Enter the full issuer URL, starting with https://");
+  expect(result.stderr).not.toContain("could not be built");
+  expect(result.exitCode).toBe(130);
+});
+
+test("sign-in keeps asking for the issuer with the same messages until it loads", async () => {
+  settings(["HUIA_APP_URL=https://events.example.org"]);
+
+  const result = await huia(["setup", "sign-in"], {
+    input: "yhttp://insecure.example.org\nhttps://127.0.0.1:1/\n",
+  });
+
+  expect(result.stdout).toContain("Enter the full issuer URL, starting with https://");
+  expect(result.stdout).toContain(
+    "Could not load https://127.0.0.1:1/.well-known/openid-configuration. Check the issuer URL.",
+  );
+  expect(result.exitCode).toBe(130);
+});
+
+const servers: Server[] = [];
+
+afterEach(() => {
+  for (const server of servers.splice(0)) server.close();
+});
+
+async function convexAnswering(
+  answers: readonly JsonValue[],
+): Promise<{ url: string; calls: () => number }> {
+  let calls = 0;
+
+  const server = createServer((_request, response) => {
+    const answer = answers[Math.min(calls, answers.length - 1)];
+
+    calls += 1;
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(answer));
+  });
+
+  servers.push(server);
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  return {
+    url: `http://127.0.0.1:${z.object({ port: z.number() }).parse(server.address()).port}`,
+    calls: () => calls,
+  };
+}
+
+async function setupAdmin(url: string, input: string) {
+  settings([`CONVEX_URL=${url}`, "CONVEX_DEPLOY_KEY=prod:key"]);
+
+  return await huia(["setup", "admin"], { input });
+}
+
+const ADMIN_ANSWERS = "Ann\nann@example.org\ncorrect-horse-battery\ncorrect-horse-battery\n";
+
+test("an Admin that Convex rejects with a message is asked for again until it is accepted", async () => {
+  const convex = await convexAnswering([
+    { status: "error", errorMessage: "Server Error", errorData: "That email is already an Admin." },
+    { status: "success" },
+  ]);
+
+  const result = await setupAdmin(convex.url, ADMIN_ANSWERS + ADMIN_ANSWERS);
+
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toContain("That email is already an Admin.");
+  expect(result.stdout).toContain("ann@example.org is an admin.");
+  expect(result.stdout).toContain("Finished admin.");
+  expect(convex.calls()).toBe(2);
+});
+
+test("declining a retry after a network failure ends the step without repeating the message", async () => {
+  const convex = await convexAnswering([{ status: "success" }]);
+  const [server] = servers.splice(0);
+  await new Promise((resolve) => {
+    server?.close(resolve);
+  });
+
+  const result = await setupAdmin(convex.url, `${ADMIN_ANSWERS}n`);
+
+  expect(result.exitCode).toBe(1);
+  expect(result.terminal).toContain("Could not reach 127.0.0.1");
+  expect(result.stderr).toContain("Stopped without trying");
+  expect(result.stderr).not.toContain("Could not reach");
+});
+
+test("a Convex failure with no user message ends the step instead of asking again", async () => {
+  const convex = await convexAnswering([
+    { status: "error", errorMessage: "Uncaught TypeError in createAdmin", errorData: null },
+  ]);
+
+  const result = await setupAdmin(convex.url, ADMIN_ANSWERS + ADMIN_ANSWERS);
+
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("Uncaught TypeError in createAdmin");
+  expect(convex.calls()).toBe(1);
+});
+
+test("setup records each finished step and continues from the first unfinished one", async () => {
+  writeFileSync(path.join(root, "progress"), ["site", "convex", "backend"].join("\n"));
+
+  const result = await huia(["setup"]);
+
+  expect(result.stdout).toContain("== 4/9 Create the first admin ==");
+  expect(result.stdout).not.toContain("Choose how people reach Huia");
+  expect(result.stderr).toContain("CONVEX_URL is missing from");
+});
+
+test("logs with no installed service shows nothing and succeeds without a terminal", async () => {
+  const result = await huia(["logs", "--tail", "5", "--no-follow"], { terminal: false });
+
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+});

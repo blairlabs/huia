@@ -12,7 +12,6 @@ import {
   systemFailureReason,
 } from "./errors.ts";
 import type { CommandError } from "./errors.ts";
-import { closePrompts } from "./prompt.ts";
 
 /** Subprocess options for working directory, extra environment variables, stdin input, and stdout capture. */
 export type RunOptions = {
@@ -45,7 +44,7 @@ function spawnFailure(command: string, cause: unknown): CommandSpawnError {
 }
 
 /**
- * Spawns a subprocess, closing prompts and inheriting stdin when `input` is omitted, and optionally capturing stdout; fails only when the process cannot start.
+ * Spawns a subprocess, inheriting stdin when `input` is omitted, and optionally capturing stdout; fails only when the process cannot start.
  *
  * @returns The captured output and exit code, or `CommandSpawnError` when the process cannot start.
  */
@@ -54,8 +53,6 @@ export function run(
   args: readonly string[],
   { cwd, env, input, capture = false }: RunOptions = {},
 ): Promise<Result.Result<RunResult, CommandSpawnError>> {
-  if (input === undefined) closePrompts();
-
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       cwd,

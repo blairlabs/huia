@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { Server } from "node:http";
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { afterEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { ConvexActionError, HttpRequestError } from "./errors.ts";
@@ -27,7 +27,8 @@ afterEach(() => {
   for (const server of servers.splice(0)) server.close();
 });
 
-const call = (cloudUrl: string) => runAdminAction(cloudUrl, "prod:key", "setup:createAdmin", {});
+const call = (cloudUrl: string) =>
+  Effect.runPromise(Effect.result(runAdminAction(cloudUrl, "prod:key", "setup:createAdmin", {})));
 
 test("a successful action returns nothing", async () => {
   const result = await call(await convexReturning({ status: "success" }));

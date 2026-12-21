@@ -1,4 +1,4 @@
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { HttpRequestError, ServiceApiError } from "./errors.ts";
@@ -12,10 +12,14 @@ const refusal = z.object({ message: z.string() }).transform((body) => body.messa
 const domains = z.object({ data: z.array(z.string()) });
 
 function call(key = "re_key") {
-  return callProviderApi(
-    { provider: "Resend", key, method: "GET", url: "https://api.resend.com/domains" },
-    domains,
-    refusal,
+  return Effect.runPromise(
+    Effect.result(
+      callProviderApi(
+        { provider: "Resend", key, method: "GET", url: "https://api.resend.com/domains" },
+        domains,
+        refusal,
+      ),
+    ),
   );
 }
 
@@ -123,15 +127,19 @@ test("a provider that cannot be reached is a network failure", async () => {
 });
 
 function createWebhook() {
-  return callProviderApi(
-    {
-      provider: "Stripe",
-      key: "rk_key",
-      method: "POST",
-      url: "https://api.stripe.com/v1/webhook_endpoints",
-    },
-    z.object({ id: z.string(), secret: z.string() }),
-    refusal,
+  return Effect.runPromise(
+    Effect.result(
+      callProviderApi(
+        {
+          provider: "Stripe",
+          key: "rk_key",
+          method: "POST",
+          url: "https://api.stripe.com/v1/webhook_endpoints",
+        },
+        z.object({ id: z.string(), secret: z.string() }),
+        refusal,
+      ),
+    ),
   );
 }
 

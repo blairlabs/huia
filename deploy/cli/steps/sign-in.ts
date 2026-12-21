@@ -1,10 +1,9 @@
-/// <reference types="node" />
-import { Result } from "effect";
+import { Console, Effect, Redacted, Result } from "effect";
+import { Prompt } from "effect/cli";
+import { requiredAnswer } from "../answers.ts";
 import { setConvexEnv } from "../convex.ts";
 import { OidcDiscoveryError } from "../errors.ts";
-import type { DeployCliError } from "../errors.ts";
 import { fetchStatus } from "../http.ts";
-import { ask, askRequired, askSecret, confirm } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
 const AUTHENTIK_GUIDE_URL = "https://docs.goauthentik.io/add-secure-apps/providers/oauth2/";
@@ -16,11 +15,11 @@ function hasCredentials(url: URL): boolean {
   return url.username !== "" || url.password !== "";
 }
 
-async function checkDiscovery(issuer: string): Promise<Result.Result<void, OidcDiscoveryError>> {
+const checkDiscovery = Effect.fn(function* (issuer: string) {
   const base = issuer.endsWith("/") ? issuer : `${issuer}/`;
 
   if (!URL.canParse(base) || !base.startsWith("https://") || hasCredentials(new URL(base))) {
-    return Result.fail(
+    return yield* Effect.fail(
       new OidcDiscoveryError({
         operation: "checkDiscovery",
         reason: "InvalidIssuer",
@@ -32,11 +31,11 @@ async function checkDiscovery(issuer: string): Promise<Result.Result<void, OidcD
   }
 
   const url = new URL(".well-known/openid-configuration", base);
-  const answer = await fetchStatus(url, { signal: AbortSignal.timeout(10_000) });
+  const answer = yield* Effect.result(fetchStatus(url, { signal: AbortSignal.timeout(10_000) }));
 
-  if (Result.isSuccess(answer) && answer.success.ok) return Result.void;
+  if (Result.isSuccess(answer) && answer.success.ok) return;
 
-  return Result.fail(
+  return yield* Effect.fail(
     new OidcDiscoveryError({
       operation: "checkDiscovery",
       reason: Result.isFailure(answer) ? "Unreachable" : "BadStatus",
@@ -45,34 +44,33 @@ async function checkDiscovery(issuer: string): Promise<Result.Result<void, OidcD
       cause: Result.isFailure(answer) ? answer.failure : answer.success,
     }),
   );
-}
+});
 
 /**
  * Optionally configures an HTTPS OIDC identity provider for Admin and Access sign-in via Convex environment variables.
  *
- * @returns Nothing on success, or a `DeployCliError` when input ends, a command fails, or a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
-export async function signInStep(): Promise<Result.Result<void, DeployCliError>> {
-  const appUrl = requireSetting("HUIA_APP_URL");
+export const signInStep = Effect.gen(function* () {
+  const appUrl = yield* requireSetting("HUIA_APP_URL");
 
-  if (Result.isFailure(appUrl)) return Result.fail(appUrl.failure);
-
-  console.log(`
+  yield* Console.log(`
 Admins can also sign in through your organisation's identity provider, such as Authentik,
 Keycloak or Google Workspace, over OpenID Connect. Skip this to use passwords only.
 You can add it later with: huia setup sign-in
 `);
 
-  const connect = await confirm("Connect an identity provider now?", false);
+  const connect = yield* Prompt.Confirm({
+    message: "Connect an identity provider now?",
+    initial: false,
+  });
 
-  if (Result.isFailure(connect)) return Result.fail(connect.failure);
+  if (!connect) return;
 
-  if (!connect.success) return Result.void;
-
-  console.log(`
+  yield* Console.log(`
 In your provider, create an OAuth2/OpenID application for Huia:
 
-  Redirect URI   ${appUrl.success}/api/auth/callback/oidc
+  Redirect URI   ${appUrl}/api/auth/callback/oidc
   Scopes         openid, profile, email
   Client type    Confidential (recommended) or public
 
@@ -88,44 +86,36 @@ signs in waits on a holding screen until an admin grants access.
   let issuer = "";
 
   while (!issuer) {
-    const entered = await askRequired(
-      "Issuer URL, for example https://sso.example.org/application/o/huia/",
-    );
+    const entered = yield* Prompt.String({
+      message: "Issuer URL, for example https://sso.example.org/application/o/huia/",
+      validate: requiredAnswer,
+    });
 
-    if (Result.isFailure(entered)) return Result.fail(entered.failure);
+    const discovery = yield* Effect.result(checkDiscovery(entered));
 
-    const discovery = await checkDiscovery(entered.success);
-
-    if (Result.isSuccess(discovery)) issuer = entered.success;
-    else console.log(discovery.failure.message);
+    if (Result.isSuccess(discovery)) issuer = entered;
+    else yield* Console.log(discovery.failure.message);
   }
 
-  const clientId = await askRequired("Client ID");
+  const clientId = yield* Prompt.String({ message: "Client ID", validate: requiredAnswer });
 
-  if (Result.isFailure(clientId)) return Result.fail(clientId.failure);
+  const clientSecret = Redacted.value(
+    yield* Prompt.Password({ message: "Client secret (leave blank for a public client)" }),
+  ).trim();
 
-  const clientSecret = await askSecret("Client secret (leave blank for a public client)");
+  const name =
+    (yield* Prompt.String({
+      message: 'Name on the sign-in button, as in "Continue with <name>"',
+      default: "SSO",
+    })).trim() || "SSO";
 
-  if (Result.isFailure(clientSecret)) return Result.fail(clientSecret.failure);
+  const deployKey = yield* requireSetting("CONVEX_DEPLOY_KEY");
 
-  const name = await ask('Name on the sign-in button, as in "Continue with <name>"', "SSO");
-
-  if (Result.isFailure(name)) return Result.fail(name.failure);
-
-  const deployKey = requireSetting("CONVEX_DEPLOY_KEY");
-
-  if (Result.isFailure(deployKey)) return Result.fail(deployKey.failure);
-
-  const saved = await setConvexEnv(deployKey.success, {
+  yield* setConvexEnv(deployKey, {
     OIDC_ISSUER: issuer,
-    OIDC_CLIENT_ID: clientId.success,
-    OIDC_CLIENT_SECRET: clientSecret.success,
-    OIDC_NAME: name.success,
+    OIDC_CLIENT_ID: clientId,
+    OIDC_CLIENT_SECRET: clientSecret,
+    OIDC_NAME: name,
   });
-
-  if (Result.isFailure(saved)) return Result.fail(saved.failure);
-
-  console.log(`The sign-in page now shows "Continue with ${name.success}".`);
-
-  return Result.void;
-}
+  yield* Console.log(`The sign-in page now shows "Continue with ${name}".`);
+});

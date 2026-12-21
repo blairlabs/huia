@@ -1,7 +1,10 @@
 import { useMutation } from "convex/react";
+import { Result } from "effect";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
+import { checkInMutation } from "@/features/check-in/check-in-mutation";
+import { runClientEffect } from "@/lib/run-client-effect";
 
 /** Context for undoing a Check-in in the active Check-in session; `expectedSessionId`, if supplied, must still be active, and `sessionName` is display-only. */
 export type UndoCheckInTarget = {
@@ -44,12 +47,16 @@ export function UndoCheckInDialog({
       pendingLabel="Undoing…"
       errorLabel="Could not undo check-in"
       onConfirm={async () => {
-        try {
-          await undoCheckIn({ ticketId, expectedSessionId: target.expectedSessionId });
-        } catch (cause) {
-          onOpenChange(false);
-          throw cause;
-        }
+        const outcome = await runClientEffect(
+          checkInMutation("undoCheckIn", () =>
+            undoCheckIn({ ticketId, expectedSessionId: target.expectedSessionId }),
+          ),
+        );
+
+        if (Result.isSuccess(outcome)) return;
+
+        onOpenChange(false);
+        throw outcome.failure.cause;
       }}
     />
   );

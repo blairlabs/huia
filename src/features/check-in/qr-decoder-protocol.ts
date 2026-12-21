@@ -21,9 +21,7 @@ export class QrDecoderError extends Data.TaggedError("QrDecoderError")<{
     | "WorkerCrashed"
     | "WorkerRejectedFrame"
     | "DetectorUnsupported"
-    | "DecoderCrashed"
-    | "Stopped"
-    | "Unavailable";
+    | "DecoderCrashed";
   readonly message: string;
   readonly cause?: unknown;
 }> {}

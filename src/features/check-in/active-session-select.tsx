@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
+import { Effect, Result } from "effect";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
@@ -14,6 +15,8 @@ import { Label } from "@/components/ui/label";
 import { Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { toast, toastError } from "@/lib/toast";
+import { runClientEffect } from "@/lib/run-client-effect";
+import { checkInMutation } from "@/features/check-in/check-in-mutation";
 import { liveCheckInSessions } from "@/shared/check-in-sessions";
 import type { CheckInSession } from "@/shared/check-in-sessions";
 
@@ -44,14 +47,17 @@ export function ActiveSessionSelect({
 
     setSwitching(true);
 
-    try {
-      await setActive({ eventId, sessionId: next.id });
-      toast.success(successMessage(next.name));
-    } catch (cause) {
-      toastError(cause, "Could not switch active session. Try again.");
-    } finally {
-      setSwitching(false);
-    }
+    const outcome = await runClientEffect(
+      checkInMutation("setActiveSession", () => setActive({ eventId, sessionId: next.id })).pipe(
+        Effect.ensuring(Effect.sync(() => setSwitching(false))),
+      ),
+    );
+
+    Result.match(outcome, {
+      onSuccess: () => toast.success(successMessage(next.name)),
+      onFailure: (failure) =>
+        toastError(failure.cause, "Could not switch active session. Try again."),
+    });
   }
 
   return (

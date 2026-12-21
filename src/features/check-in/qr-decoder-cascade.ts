@@ -1,161 +1,179 @@
-import { Result } from "effect";
+import { Data, Deferred, Effect, Exit, Scope } from "effect";
 import { QrDecoderError } from "@/features/check-in/qr-decoder-protocol";
-import type { QrDetectOutcome } from "@/features/check-in/qr-decoder-protocol";
 
-/** One QR decoder: `detect` decodes a frame of `Source`, and `dispose` releases the decoder's resources. */
+/** One QR decoder: `detect` decodes a frame of `Source`. The decoder's resources belong to the scope it was created in. */
 export type QrDetector<Source> = {
-  detect: (source: Source) => Promise<QrDetectOutcome>;
-  dispose: () => void;
+  detect: (source: Source) => Effect.Effect<string | null, QrDecoderError>;
 };
 
 /** Called once a decoder can no longer decode, with the failure that stopped it. */
 export type DecoderFailureHandler = (failure: QrDecoderError) => void;
 
-/** Creates a decoder that calls `onFailure` once it fails, or returns `null` when this browser cannot run it. */
+/** Creates a decoder in the current scope that calls `onFailure` once it fails, or `null` when this browser cannot run it. */
 export type QrDetectorFactory<Source> = (
   onFailure: DecoderFailureHandler,
-) => QrDetector<Source> | null;
+) => Effect.Effect<QrDetector<Source> | null, never, Scope.Scope>;
 
-/** Decoder factories in fallback order, with the sinks for unexpected failures and for running out of decoders. */
+/** Decoder factories in fallback order, with the sink for unexpected failures. */
 export type QrDecoderCascadeOptions<Source> = {
   worker: QrDetectorFactory<Source>;
   mainThread: QrDetectorFactory<Source>;
   native: QrDetectorFactory<Source>;
   /** Sink for each decoder failure and each defect a factory or `detect` throws. */
   report: (cause: unknown) => void;
-  /** Callback run once, when the last decoder fails and no fallback remains. */
-  onFatalFailure: () => void;
 };
 
-/**
- * Decodes with the worker decoder, falling back to the main-thread and then the native decoder
- * when one fails. A decoder whose factory or `detect` throws is reported as a defect and skipped.
- * After `dispose`, failures are neither reported nor followed by a fallback.
- *
- * @returns The cascade, or `null` when no decoder can be created. Its `detect` fails with
- * `DecoderCrashed` for a frame whose decoder threw, and with `Unavailable` once every decoder
- * has failed.
- */
-export function createCascadeQrDetector<Source>({
-  worker,
-  mainThread,
-  native,
-  report,
-  onFatalFailure,
-}: QrDecoderCascadeOptions<Source>): QrDetector<Source> | null {
-  let inner: QrDetector<Source> | null = null;
-  let fatallyFailed = false;
-  let disposed = false;
+/** Expected failure when no decoder can run: none is supported in this browser, or every decoder has failed. */
+export class QrDecodersUnavailable extends Data.TaggedError("QrDecodersUnavailable")<{
+  readonly operation: "openQrDecoderCascade" | "runQrDecoderCascade";
+  readonly reason: "NoneSupported" | "AllFailed";
+  readonly message: string;
+}> {}
 
-  function fatal() {
-    if (fatallyFailed) return;
+/** Decoders opened by `openQrDecoderCascade`, ready to scan with. */
+export type QrDecoderCascade<Source> = {
+  /**
+   * Runs `scan` with the current decoder; call it once. When that decoder fails, its scope closes, the failure is
+   * reported, and `scan` restarts with the next decoder.
+   *
+   * @returns Never succeeds. Fails with `QrDecodersUnavailable` (`AllFailed`) once every decoder has
+   * failed, or with `scan`'s own failure.
+   */
+  run: <E>(
+    scan: (detector: QrDetector<Source>) => Effect.Effect<never, E>,
+  ) => Effect.Effect<never, E | QrDecodersUnavailable>;
+};
 
-    fatallyFailed = true;
-    inner?.dispose();
-    inner = null;
-    onFatalFailure();
-  }
+type OpenLevel<Source> = {
+  detector: QrDetector<Source>;
+  failed: Deferred.Deferred<unknown>;
+  scope: Scope.Closeable;
+};
 
-  function replaceInner(next: QrDetector<Source> | null) {
-    inner?.dispose();
-    inner = next;
-  }
+function openLevel<Source>(
+  parent: Scope.Scope,
+  create: QrDetectorFactory<Source>,
+  report: (cause: unknown) => void,
+): Effect.Effect<OpenLevel<Source> | null> {
+  return Effect.gen(function* () {
+    const scope = yield* Scope.fork(parent);
+    const failed = Deferred.makeUnsafe<unknown>();
 
-  function createLevel(
-    create: QrDetectorFactory<Source>,
-    fallback: () => void,
-  ): QrDetector<Source> | null {
-    let failed = false;
+    const fail = (cause: unknown) => {
+      Deferred.doneUnsafe(failed, Effect.succeed(cause));
+    };
 
-    function fail(cause: unknown) {
-      if (disposed || failed) return;
+    const created = yield* Effect.suspend(() => create(fail)).pipe(
+      Scope.provide(scope),
+      Effect.catchDefect((cause) =>
+        Effect.sync(() => {
+          report(cause);
 
-      failed = true;
-      report(cause);
-      fallback();
-    }
+          return null;
+        }),
+      ),
+    );
 
-    let created: QrDetector<Source> | null;
-
-    try {
-      created = create(fail);
-    } catch (cause) {
-      report(cause);
+    if (!created) {
+      yield* Scope.close(scope, Exit.void);
 
       return null;
     }
 
-    if (!created) return null;
-
-    const detector = created;
-
     return {
-      async detect(source) {
-        try {
-          return await detector.detect(source);
-        } catch (cause) {
-          fail(cause);
+      scope,
+      failed,
+      detector: {
+        detect: (source) =>
+          Effect.suspend(() => created.detect(source)).pipe(
+            Effect.catchDefect((cause) => {
+              fail(cause);
 
-          return Result.fail(
-            new QrDecoderError({
-              operation: "detect",
-              decoder: "cascade",
-              reason: "DecoderCrashed",
-              message: "The QR decoder failed unexpectedly. Scanning switches to the next decoder.",
-              cause,
-            }),
-          );
-        }
-      },
-      dispose() {
-        detector.dispose();
-      },
-    };
-  }
-
-  function fallbackToNative() {
-    replaceInner(createLevel(native, fatal));
-
-    if (!inner) fatal();
-  }
-
-  function fallbackToMainThread() {
-    replaceInner(createLevel(mainThread, fallbackToNative));
-
-    if (!inner) fallbackToNative();
-  }
-
-  inner = createLevel(worker, fallbackToMainThread);
-
-  inner ??= createLevel(mainThread, fallbackToNative);
-
-  inner ??= createLevel(native, fatal);
-
-  if (!inner) return null;
-
-  return {
-    detect(source) {
-      const current = inner;
-
-      if (!current) {
-        return Promise.resolve(
-          Result.fail(
-            new QrDecoderError({
-              operation: "detect",
-              decoder: "cascade",
-              reason: "Unavailable",
-              message: "No QR decoder is available because every decoder has failed.",
+              return Effect.fail(
+                new QrDecoderError({
+                  operation: "detect",
+                  decoder: "cascade",
+                  reason: "DecoderCrashed",
+                  message:
+                    "The QR decoder failed unexpectedly. Scanning switches to the next decoder.",
+                  cause,
+                }),
+              );
             }),
           ),
-        );
+      },
+    };
+  });
+}
+
+/**
+ * Opens the worker decoder, falling back to the main-thread and then the native decoder when one
+ * cannot run. A factory that throws is reported as a defect and skipped. Each decoder lives in its
+ * own child of the current scope, so closing that scope releases whichever decoder is open.
+ *
+ * @returns The cascade, or fails with `QrDecodersUnavailable` (`NoneSupported`) when no decoder can
+ * be created.
+ */
+export function openQrDecoderCascade<Source>({
+  worker,
+  mainThread,
+  native,
+  report,
+}: QrDecoderCascadeOptions<Source>): Effect.Effect<
+  QrDecoderCascade<Source>,
+  QrDecodersUnavailable,
+  Scope.Scope
+> {
+  return Effect.gen(function* () {
+    const parent = yield* Scope.Scope;
+    const remaining = [worker, mainThread, native];
+
+    const openNext = Effect.gen(function* () {
+      for (let create = remaining.shift(); create; create = remaining.shift()) {
+        const level = yield* openLevel(parent, create, report);
+
+        if (level) return level;
       }
 
-      return current.detect(source);
-    },
-    dispose() {
-      disposed = true;
-      inner?.dispose();
-      inner = null;
-    },
-  };
+      return null;
+    });
+
+    const first = yield* openNext;
+
+    if (!first) {
+      return yield* Effect.fail(
+        new QrDecodersUnavailable({
+          operation: "openQrDecoderCascade",
+          reason: "NoneSupported",
+          message: "No QR decoder can run in this browser.",
+        }),
+      );
+    }
+
+    return {
+      run: (scan) =>
+        Effect.gen(function* () {
+          let level: OpenLevel<Source> | null = first;
+
+          while (level) {
+            const cause = yield* Effect.raceFirst(
+              Deferred.await(level.failed),
+              scan(level.detector),
+            );
+
+            report(cause);
+            yield* Scope.close(level.scope, Exit.void);
+            level = yield* openNext;
+          }
+
+          return yield* Effect.fail(
+            new QrDecodersUnavailable({
+              operation: "runQrDecoderCascade",
+              reason: "AllFailed",
+              message: "No QR decoder is available because every decoder has failed.",
+            }),
+          );
+        }),
+    };
+  });
 }

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import { describeWorkerError } from "@/features/check-in/qr-decoder-protocol";
 import type {
@@ -36,7 +37,11 @@ void zxingReady.catch((cause: unknown) => {
 });
 
 workerScope.addEventListener("message", (event) => {
-  void decodeFrame(event.data);
+  Effect.runFork(
+    decodeFrame(event.data).pipe(
+      Effect.flatMap((response) => Effect.sync(() => workerScope.postMessage(response, []))),
+    ),
+  );
 });
 
 let lastDecodeFailure: QrWorkerErrorDetails = {
@@ -51,22 +56,29 @@ const failureTracker = createDecodeFailureTracker(() => {
   );
 });
 
-async function decodeFrame(request: QrDecodeRequest) {
-  let response: QrWorkerResponse;
+/** Decodes one frame; every request gets exactly one `decode-result` or `decode-failed` response. */
+function decodeFrame(request: QrDecodeRequest): Effect.Effect<QrWorkerResponse> {
+  return Effect.tryPromise({
+    try: async () => {
+      await zxingReady;
+      const pixels = new Uint8ClampedArray(request.buffer);
+      const imageData = new ImageData(pixels, request.width, request.height);
+      const [code] = await readBarcodes(imageData, ZXING_READER_OPTIONS);
 
-  try {
-    await zxingReady;
-    const pixels = new Uint8ClampedArray(request.buffer);
-    const imageData = new ImageData(pixels, request.width, request.height);
-    const [code] = await readBarcodes(imageData, ZXING_READER_OPTIONS);
-
-    failureTracker.reportSuccess();
-    response = { type: "decode-result", id: request.id, value: code?.text ?? null };
-  } catch (cause) {
-    lastDecodeFailure = describeWorkerError(cause);
-    failureTracker.reportFailure();
-    response = { type: "decode-failed", id: request.id, error: lastDecodeFailure };
-  }
-
-  workerScope.postMessage(response, []);
+      return code?.text ?? null;
+    },
+    catch: describeWorkerError,
+  }).pipe(
+    Effect.tap(() => Effect.sync(() => failureTracker.reportSuccess())),
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        lastDecodeFailure = error;
+        failureTracker.reportFailure();
+      }),
+    ),
+    Effect.match({
+      onSuccess: (value): QrWorkerResponse => ({ type: "decode-result", id: request.id, value }),
+      onFailure: (error): QrWorkerResponse => ({ type: "decode-failed", id: request.id, error }),
+    }),
+  );
 }

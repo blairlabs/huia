@@ -1,93 +1,25 @@
-import { Result } from "effect";
+import { Effect, Fiber, Result } from "effect";
 import { expect, test } from "vite-plus/test";
-import { createCascadeQrDetector } from "@/features/check-in/qr-decoder-cascade";
+import { openQrDecoderCascade } from "@/features/check-in/qr-decoder-cascade";
 import type {
   DecoderFailureHandler,
   QrDetector,
   QrDetectorFactory,
 } from "@/features/check-in/qr-decoder-cascade";
 import { QrDecoderError } from "@/features/check-in/qr-decoder-protocol";
-import type { QrDetectOutcome } from "@/features/check-in/qr-decoder-protocol";
 import { shouldNeverHappen } from "@/shared/defects";
 
 type Level = "worker" | "mainThread" | "native";
 
 type LevelBehaviour =
   | { kind: "decodes" }
+  | { kind: "unsupported" }
   | { kind: "throws-on-create"; error: Error }
+  | { kind: "fails-on-create"; failure: QrDecoderError }
   | { kind: "throws-on-detect"; error: Error }
-  | { kind: "detects-with"; detect: () => Promise<QrDetectOutcome> };
+  | { kind: "detects-with"; detect: () => Effect.Effect<string | null, QrDecoderError> };
 
-function cascadeWith(behaviours: Partial<Record<Level, LevelBehaviour>> = {}) {
-  const reports: unknown[] = [];
-  const created: Level[] = [];
-  const disposed: Level[] = [];
-  const failureHandlers = new Map<Level, DecoderFailureHandler>();
-  let fatalFailures = 0;
-
-  function level(name: Level): QrDetectorFactory<string> {
-    return (onFailure) => {
-      const behaviour = behaviours[name] ?? { kind: "decodes" };
-
-      if (behaviour.kind === "throws-on-create") throw behaviour.error;
-
-      created.push(name);
-      failureHandlers.set(name, onFailure);
-
-      const detector: QrDetector<string> = {
-        detect(source) {
-          switch (behaviour.kind) {
-            case "decodes":
-              return Promise.resolve(Result.succeed(`${name}:${source}`));
-            case "throws-on-detect":
-              throw behaviour.error;
-            case "detects-with":
-              return behaviour.detect();
-          }
-        },
-        dispose() {
-          disposed.push(name);
-        },
-      };
-
-      return detector;
-    };
-  }
-
-  const cascade = createCascadeQrDetector({
-    worker: level("worker"),
-    mainThread: level("mainThread"),
-    native: level("native"),
-    report: (cause) => reports.push(cause),
-    onFatalFailure: () => {
-      fatalFailures += 1;
-    },
-  });
-
-  return {
-    cascade,
-    reports,
-    created,
-    disposed,
-    fatalFailures: () => fatalFailures,
-    failLevel: (name: Level, failure: QrDecoderError) => {
-      const handler = failureHandlers.get(name) ?? shouldNeverHappen(`${name} was never created`);
-
-      handler(failure);
-    },
-  };
-}
-
-function required<Source>(cascade: QrDetector<Source> | null) {
-  return cascade ?? shouldNeverHappen("Expected a decoder to be available");
-}
-
-function failureReason(outcome: QrDetectOutcome) {
-  return Result.match(outcome, {
-    onSuccess: () => shouldNeverHappen("Expected a failure result"),
-    onFailure: (error) => error.reason,
-  });
-}
+type FrameOutcome = Result.Result<string | null, QrDecoderError>;
 
 const crashedWorker = new QrDecoderError({
   operation: "decodeFrame",
@@ -96,127 +28,234 @@ const crashedWorker = new QrDecoderError({
   message: "The QR decoder worker crashed. Scanning falls back to the main thread.",
 });
 
-test("decoded frames pass through the first decoder without reports or fallbacks", async () => {
-  const { cascade, reports, created } = cascadeWith();
-  const detector = required(cascade);
+/** Opens a cascade over test decoders and scans `frames` in order, one per decoder call. */
+function scanWith(behaviours: Partial<Record<Level, LevelBehaviour>>, frames: string[]) {
+  const reports: unknown[] = [];
+  const created: Level[] = [];
+  const released: Level[] = [];
+  const outcomes: FrameOutcome[] = [];
+  const failureHandlers = new Map<Level, DecoderFailureHandler>();
+  const remainingFrames = [...frames];
 
-  expect(Result.getOrThrow(await detector.detect("frame-1"))).toBe("worker:frame-1");
-  expect(Result.getOrThrow(await detector.detect("frame-2"))).toBe("worker:frame-2");
-  expect(reports).toEqual([]);
-  expect(created).toEqual(["worker"]);
+  function level(name: Level): QrDetectorFactory<string> {
+    return (onFailure) =>
+      Effect.gen(function* () {
+        const behaviour = behaviours[name] ?? { kind: "decodes" };
+
+        if (behaviour.kind === "unsupported") return null;
+
+        if (behaviour.kind === "throws-on-create") throw behaviour.error;
+
+        created.push(name);
+        failureHandlers.set(name, onFailure);
+        yield* Effect.addFinalizer(() => Effect.sync(() => released.push(name)));
+
+        if (behaviour.kind === "fails-on-create") onFailure(behaviour.failure);
+
+        const detector: QrDetector<string> = {
+          detect(source) {
+            switch (behaviour.kind) {
+              case "decodes":
+              case "fails-on-create":
+                return Effect.succeed(`${name}:${source}`);
+              case "throws-on-detect":
+                throw behaviour.error;
+              case "detects-with":
+                return behaviour.detect();
+            }
+          },
+        };
+
+        return detector;
+      });
+  }
+
+  const program = Effect.scoped(
+    Effect.gen(function* () {
+      const cascade = yield* openQrDecoderCascade({
+        worker: level("worker"),
+        mainThread: level("mainThread"),
+        native: level("native"),
+        report: (cause) => reports.push(cause),
+      });
+
+      return yield* cascade.run((detector) =>
+        Effect.gen(function* () {
+          for (let frame = remainingFrames.shift(); frame; frame = remainingFrames.shift()) {
+            outcomes.push(yield* Effect.result(detector.detect(frame)));
+            yield* Effect.yieldNow;
+          }
+
+          return yield* Effect.never;
+        }),
+      );
+    }),
+  );
+
+  const fiber = Effect.runFork(program);
+
+  return {
+    fiber,
+    reports,
+    created,
+    released,
+    outcomes,
+    /** Lets the program run until it ends or waits for more frames. */
+    settle: () =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      }),
+    failLevel: (name: Level, failure: QrDecoderError) => {
+      const handler = failureHandlers.get(name) ?? shouldNeverHappen(`${name} was never created`);
+
+      handler(failure);
+    },
+  };
+}
+
+function values(outcomes: FrameOutcome[]) {
+  return outcomes.map((outcome) =>
+    Result.match(outcome, {
+      onSuccess: (value) => value,
+      onFailure: (error) => error.reason,
+    }),
+  );
+}
+
+function failureOf<E>(fiber: Fiber.Fiber<unknown, E>) {
+  return Effect.runPromise(Effect.flip(Fiber.join(fiber)));
+}
+
+test("decoded frames pass through the first decoder without reports or fallbacks", async () => {
+  const scan = scanWith({}, ["frame-1", "frame-2"]);
+
+  await scan.settle();
+
+  expect(values(scan.outcomes)).toEqual(["worker:frame-1", "worker:frame-2"]);
+  expect(scan.reports).toEqual([]);
+  expect(scan.created).toEqual(["worker"]);
+});
+
+test("no supported decoder fails with NoneSupported", async () => {
+  const scan = scanWith(
+    {
+      worker: { kind: "unsupported" },
+      mainThread: { kind: "unsupported" },
+      native: { kind: "unsupported" },
+    },
+    ["frame"],
+  );
+
+  expect((await failureOf(scan.fiber)).reason).toBe("NoneSupported");
+  expect(scan.outcomes).toEqual([]);
 });
 
 test("a first decoder whose constructor throws a defect is reported and skipped instead of throwing", async () => {
   const defect = new Error("BarcodeDetector polyfill exploded");
+  const scan = scanWith({ worker: { kind: "throws-on-create", error: defect } }, ["frame"]);
 
-  const { cascade, reports, created } = cascadeWith({
-    worker: { kind: "throws-on-create", error: defect },
-  });
+  await scan.settle();
 
-  expect(Result.getOrThrow(await required(cascade).detect("frame"))).toBe("mainThread:frame");
-  expect(reports).toEqual([defect]);
-  expect(created).toEqual(["mainThread"]);
+  expect(values(scan.outcomes)).toEqual(["mainThread:frame"]);
+  expect(scan.reports).toEqual([defect]);
+  expect(scan.created).toEqual(["mainThread"]);
 });
 
 test("a fallback decoder whose constructor throws a defect is reported and the next decoder takes over", async () => {
   const defect = new Error("BarcodeDetector polyfill exploded");
 
-  const { cascade, reports, created, failLevel } = cascadeWith({
-    mainThread: { kind: "throws-on-create", error: defect },
-  });
+  const scan = scanWith(
+    {
+      worker: { kind: "fails-on-create", failure: crashedWorker },
+      mainThread: { kind: "throws-on-create", error: defect },
+    },
+    ["frame"],
+  );
 
-  const detector = required(cascade);
+  await scan.settle();
 
-  failLevel("worker", crashedWorker);
-
-  expect(Result.getOrThrow(await detector.detect("frame"))).toBe("native:frame");
-  expect(reports).toEqual([crashedWorker, defect]);
-  expect(created).toEqual(["worker", "native"]);
+  expect(values(scan.outcomes)).toEqual(["native:frame"]);
+  expect(scan.reports).toEqual([crashedWorker, defect]);
+  expect(scan.created).toEqual(["worker", "native"]);
+  expect(scan.released).toEqual(["worker"]);
 });
 
-test("when every remaining constructor throws, the cascade fails fatally once", async () => {
+test("when every remaining constructor throws, the cascade fails with AllFailed", async () => {
   const defect = new Error("constructor exploded");
 
-  const { cascade, reports, fatalFailures, failLevel } = cascadeWith({
-    mainThread: { kind: "throws-on-create", error: defect },
-    native: { kind: "throws-on-create", error: defect },
-  });
-
-  const detector = required(cascade);
-
-  failLevel("worker", crashedWorker);
-
-  expect(fatalFailures()).toBe(1);
-  expect(reports).toEqual([crashedWorker, defect, defect]);
-  expect(failureReason(await detector.detect("frame"))).toBe("Unavailable");
-});
-
-test("a decoder whose detect throws on every frame is reported once and replaced by the next decoder", async () => {
-  const canvasDefect = new RangeError("Out of memory at ImageData creation");
-
-  const { cascade, reports, created, disposed } = cascadeWith({
-    worker: { kind: "throws-on-detect", error: canvasDefect },
-    mainThread: {
-      kind: "detects-with",
-      detect: () => Promise.reject(canvasDefect),
+  const scan = scanWith(
+    {
+      worker: { kind: "fails-on-create", failure: crashedWorker },
+      mainThread: { kind: "throws-on-create", error: defect },
+      native: { kind: "throws-on-create", error: defect },
     },
-  });
+    ["frame"],
+  );
 
-  const detector = required(cascade);
-
-  expect(failureReason(await detector.detect("frame-1"))).toBe("DecoderCrashed");
-  expect(failureReason(await detector.detect("frame-2"))).toBe("DecoderCrashed");
-  expect(Result.getOrThrow(await detector.detect("frame-3"))).toBe("native:frame-3");
-  expect(reports).toEqual([canvasDefect, canvasDefect]);
-  expect(created).toEqual(["worker", "mainThread", "native"]);
-  expect(disposed).toEqual(["worker", "mainThread"]);
+  expect((await failureOf(scan.fiber)).reason).toBe("AllFailed");
+  expect(scan.reports).toEqual([crashedWorker, defect, defect]);
+  expect(scan.released).toEqual(["worker"]);
 });
 
-test("a last decoder whose detect throws on every frame ends in one fatal failure and one report", async () => {
+test("a decoder whose detect throws on its first frame is reported and replaced by the next decoder on the next frame", async () => {
   const canvasDefect = new RangeError("Out of memory at ImageData creation");
 
-  const { cascade, reports, fatalFailures } = cascadeWith({
-    worker: { kind: "throws-on-detect", error: canvasDefect },
-    mainThread: { kind: "throws-on-detect", error: canvasDefect },
-    native: { kind: "throws-on-detect", error: canvasDefect },
-  });
+  const scan = scanWith(
+    {
+      worker: { kind: "throws-on-detect", error: canvasDefect },
+      mainThread: { kind: "detects-with", detect: () => Effect.die(canvasDefect) },
+    },
+    ["frame-1", "frame-2", "frame-3"],
+  );
 
-  const detector = required(cascade);
+  await scan.settle();
 
-  for (const frame of ["frame-1", "frame-2", "frame-3"]) await detector.detect(frame);
-
-  expect(failureReason(await detector.detect("frame-4"))).toBe("Unavailable");
-  expect(failureReason(await detector.detect("frame-5"))).toBe("Unavailable");
-  expect(fatalFailures()).toBe(1);
-  expect(reports).toEqual([canvasDefect, canvasDefect, canvasDefect]);
+  expect(values(scan.outcomes)).toEqual(["native:frame-3"]);
+  expect(scan.reports).toEqual([canvasDefect, canvasDefect]);
+  expect(scan.created).toEqual(["worker", "mainThread", "native"]);
+  expect(scan.released).toEqual(["worker", "mainThread"]);
 });
 
-test("a decoder failure after dispose is not reported and does not create a fallback", () => {
-  const { cascade, reports, created, fatalFailures, failLevel } = cascadeWith();
+test("a last decoder whose detect throws ends the cascade with AllFailed and one report per decoder", async () => {
+  const canvasDefect = new RangeError("Out of memory at ImageData creation");
 
-  required(cascade).dispose();
-  failLevel("worker", crashedWorker);
+  const scan = scanWith(
+    {
+      worker: { kind: "throws-on-detect", error: canvasDefect },
+      mainThread: { kind: "throws-on-detect", error: canvasDefect },
+      native: { kind: "throws-on-detect", error: canvasDefect },
+    },
+    ["frame-1", "frame-2", "frame-3", "frame-4"],
+  );
 
-  expect(reports).toEqual([]);
-  expect(created).toEqual(["worker"]);
-  expect(fatalFailures()).toBe(0);
+  expect((await failureOf(scan.fiber)).reason).toBe("AllFailed");
+  expect(scan.outcomes).toEqual([]);
+  expect(scan.reports).toEqual([canvasDefect, canvasDefect, canvasDefect]);
+  expect(scan.released).toEqual(["worker", "mainThread", "native"]);
 });
 
-test("a frame that throws after dispose is not reported and does not create a fallback", async () => {
-  const { promise, reject } = Promise.withResolvers<QrDetectOutcome>();
+test("interrupting the cascade releases the open decoder, and a later failure is neither reported nor followed by a fallback", async () => {
+  const scan = scanWith({}, []);
 
-  const { cascade, reports, created, fatalFailures } = cascadeWith({
-    worker: { kind: "detects-with", detect: () => promise },
-  });
+  await scan.settle();
+  await Effect.runPromise(Fiber.interrupt(scan.fiber));
+  scan.failLevel("worker", crashedWorker);
+  await scan.settle();
 
-  const detector = required(cascade);
+  expect(scan.released).toEqual(["worker"]);
+  expect(scan.reports).toEqual([]);
+  expect(scan.created).toEqual(["worker"]);
+});
 
-  const inFlight = detector.detect("frame");
-  detector.dispose();
-  reject(new Error("video source detached"));
+test("interrupting the cascade mid-frame stops the frame without a report", async () => {
+  const scan = scanWith({ worker: { kind: "detects-with", detect: () => Effect.never } }, [
+    "frame",
+  ]);
 
-  expect(failureReason(await inFlight)).toBe("DecoderCrashed");
-  expect(reports).toEqual([]);
-  expect(created).toEqual(["worker"]);
-  expect(fatalFailures()).toBe(0);
+  await scan.settle();
+  await Effect.runPromise(Fiber.interrupt(scan.fiber));
+
+  expect(scan.outcomes).toEqual([]);
+  expect(scan.reports).toEqual([]);
+  expect(scan.released).toEqual(["worker"]);
 });

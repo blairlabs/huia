@@ -1,5 +1,7 @@
 import { useEffect, useReducer, useRef } from "react";
-import { Result } from "effect";
+import type { RefObject } from "react";
+import { Data, Deferred, Effect, Fiber, Match, Result } from "effect";
+import type { Scope } from "effect";
 import type * as ZxingReader from "zxing-wasm/reader";
 import {
   cameraFailureForName,
@@ -8,21 +10,27 @@ import {
   scannerSupported,
   initialScannerState,
 } from "@/features/check-in/scanner-state";
+import type { ScannerEvent } from "@/features/check-in/scanner-state";
 import { QrDecoderError, applyWorkerResponse } from "@/features/check-in/qr-decoder-protocol";
 import type {
   PendingQrScan,
   QrDecoderName,
-  QrDetectOutcome,
   QrWorkerResponse,
 } from "@/features/check-in/qr-decoder-protocol";
-import { createCascadeQrDetector } from "@/features/check-in/qr-decoder-cascade";
-import type { DecoderFailureHandler, QrDetector } from "@/features/check-in/qr-decoder-cascade";
+import { openQrDecoderCascade } from "@/features/check-in/qr-decoder-cascade";
+import type {
+  DecoderFailureHandler,
+  QrDecodersUnavailable,
+  QrDetector,
+  QrDetectorFactory,
+} from "@/features/check-in/qr-decoder-cascade";
 import {
   ZXING_READER_OPTIONS,
   createDecodeFailureTracker,
   locateZxingReaderWasm,
 } from "@/features/check-in/qr-zxing-shared";
 import { reportUnexpectedError } from "@/lib/error-tracking";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { casesHandled } from "@/shared/defects";
 
 type BarcodeDetectorInstance = {
@@ -86,6 +94,23 @@ function getScanSize(source: HTMLVideoElement, maxSize: number): ScanSize | null
 
 type ScanFrame = { imageData: ImageData; size: ScanSize };
 
+/**
+ * Runs a synchronous browser call, failing with the `QrDecoderError` that `classify` returns for an
+ * expected exception. An exception `classify` doesn't recognise is a defect.
+ */
+function tryBrowserCall<A>(
+  evaluate: () => A,
+  classify: (cause: unknown) => QrDecoderError | null,
+): Effect.Effect<A, QrDecoderError> {
+  return Effect.try({ try: evaluate, catch: (cause) => cause }).pipe(
+    Effect.catch((cause) => {
+      const failure = classify(cause);
+
+      return failure ? Effect.fail(failure) : Effect.die(cause);
+    }),
+  );
+}
+
 function createScanCanvas() {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -99,36 +124,33 @@ function createScanCanvas() {
       source: HTMLVideoElement,
       maxSize: number,
       decoder: QrDecoderName,
-    ): Result.Result<ScanFrame | null, QrDecoderError> {
+    ): Effect.Effect<ScanFrame | null, QrDecoderError> {
       const size = getScanSize(source, maxSize);
 
-      if (!size) return Result.succeed(null);
+      if (!size) return Effect.succeed(null);
 
-      try {
-        if (canvas.width !== size.width) canvas.width = size.width;
+      return tryBrowserCall(
+        () => {
+          if (canvas.width !== size.width) canvas.width = size.width;
 
-        if (canvas.height !== size.height) canvas.height = size.height;
+          if (canvas.height !== size.height) canvas.height = size.height;
 
-        context.drawImage(source, 0, 0, size.width, size.height);
+          context.drawImage(source, 0, 0, size.width, size.height);
 
-        return Result.succeed({
-          imageData: context.getImageData(0, 0, size.width, size.height),
-          size,
-        });
-      } catch (cause) {
-        if (!(cause instanceof DOMException)) throw cause;
-
-        return Result.fail(
-          new QrDecoderError({
-            operation: "captureFrame",
-            decoder,
-            reason: "FrameCaptureFailed",
-            message:
-              "The camera frame could not be read. Scanning continues with the next frame; inspect the cause for the browser's error.",
-            cause,
-          }),
-        );
-      }
+          return { imageData: context.getImageData(0, 0, size.width, size.height), size };
+        },
+        (cause) =>
+          cause instanceof DOMException
+            ? new QrDecoderError({
+                operation: "captureFrame",
+                decoder,
+                reason: "FrameCaptureFailed",
+                message:
+                  "The camera frame could not be read. Scanning continues with the next frame; inspect the cause for the browser's error.",
+                cause,
+              })
+            : null,
+      );
     },
   };
 }
@@ -143,272 +165,484 @@ function decodeFailure(decoder: QrDecoderName, cause: unknown) {
   });
 }
 
+/**
+ * Tracks a decoder's consecutive decode failures, calling `onFailure` with the last one once they
+ * reach `MAX_CONSECUTIVE_DECODE_FAILURES`.
+ *
+ * @returns A function that runs one decode and records its outcome.
+ */
+function trackDecodeFailures(decoder: QrDecoderName, onFailure: DecoderFailureHandler) {
+  let lastFailure = decodeFailure(decoder, undefined);
+  const failureTracker = createDecodeFailureTracker(() => onFailure(lastFailure));
+
+  return <A>(decode: Effect.Effect<A, QrDecoderError>) =>
+    decode.pipe(
+      Effect.tap(() => Effect.sync(() => failureTracker.reportSuccess())),
+      Effect.tapError((failure) =>
+        Effect.sync(() => {
+          lastFailure = failure;
+          failureTracker.reportFailure();
+        }),
+      ),
+    );
+}
+
 function constructBarcodeDetector(
   Detector: BarcodeDetectorConstructor,
-): Result.Result<BarcodeDetectorInstance, QrDecoderError> {
-  try {
-    return Result.succeed(new Detector({ formats: ["qr_code"] }));
-  } catch (cause) {
-    if (!(cause instanceof TypeError) && !(cause instanceof DOMException)) throw cause;
-
-    return Result.fail(
-      new QrDecoderError({
-        operation: "createDetector",
-        decoder: "native",
-        reason: "DetectorUnsupported",
-        message:
-          "This browser's barcode detector does not support QR codes. Check the browser named in this report.",
-        cause,
-      }),
-    );
-  }
-}
-
-function createNativeQrDetector(
-  onFailure: DecoderFailureHandler,
-): QrDetector<HTMLVideoElement> | null {
-  const Detector = window.BarcodeDetector;
-
-  if (!Detector) return null;
-
-  const constructed = constructBarcodeDetector(Detector);
-
-  if (Result.isFailure(constructed)) {
-    reportUnexpectedError(constructed.failure);
-
-    return null;
-  }
-
-  const detector = constructed.success;
-  let lastFailure = decodeFailure("native", undefined);
-  const failureTracker = createDecodeFailureTracker(() => onFailure(lastFailure));
-
-  return {
-    async detect(source) {
-      try {
-        const [code] = await detector.detect(source);
-
-        failureTracker.reportSuccess();
-
-        return Result.succeed(code?.rawValue ?? null);
-      } catch (cause) {
-        lastFailure = decodeFailure("native", cause);
-        failureTracker.reportFailure();
-
-        return Result.fail(lastFailure);
-      }
-    },
-    dispose() {},
-  };
-}
-
-function createMainThreadQrDetector(
-  onFailure: DecoderFailureHandler,
-): QrDetector<HTMLVideoElement> | null {
-  if (typeof WebAssembly === "undefined") return null;
-
-  const scanCanvas = createScanCanvas();
-
-  if (!scanCanvas) return null;
-
-  let initializationFailure: QrDecoderError | null = null;
-  let lastDecodeAt = 0;
-  let lastFailure = decodeFailure("main-thread", undefined);
-  const failureTracker = createDecodeFailureTracker(() => onFailure(lastFailure));
-
-  const ready = (async (): Promise<Result.Result<typeof ZxingReader, QrDecoderError>> => {
-    try {
-      const reader = await import("zxing-wasm/reader");
-      await reader.prepareZXingModule({
-        overrides: { locateFile: locateZxingReaderWasm },
-        fireImmediately: true,
-      });
-
-      return Result.succeed(reader);
-    } catch (cause) {
-      const failure = new QrDecoderError({
-        operation: "initializeDecoder",
-        decoder: "main-thread",
-        reason: "InitializationFailed",
-        message: "The QR decoder could not be loaded. Inspect the cause for the module load error.",
-        cause,
-      });
-
-      initializationFailure = failure;
-      onFailure(failure);
-
-      return Result.fail(failure);
-    }
-  })();
-
-  return {
-    async detect(source) {
-      if (initializationFailure) return Result.fail(initializationFailure);
-
-      const now = performance.now();
-
-      if (now - lastDecodeAt < MAIN_THREAD_SCAN_INTERVAL_MS) return Result.succeed(null);
-      lastDecodeAt = now;
-
-      const frame = scanCanvas.frame(source, MAX_SCAN_SIZE, "main-thread");
-
-      if (Result.isFailure(frame)) return Result.fail(frame.failure);
-
-      if (!frame.success) return Result.succeed(null);
-
-      const loaded = await ready;
-
-      if (Result.isFailure(loaded)) return Result.fail(loaded.failure);
-
-      try {
-        const [code] = await loaded.success.readBarcodes(
-          frame.success.imageData,
-          ZXING_READER_OPTIONS,
-        );
-
-        failureTracker.reportSuccess();
-
-        return Result.succeed(code?.text ?? null);
-      } catch (cause) {
-        lastFailure = decodeFailure("main-thread", cause);
-        failureTracker.reportFailure();
-
-        return Result.fail(lastFailure);
-      }
-    },
-    dispose() {},
-  };
-}
-
-function startQrWorker(): Result.Result<Worker, QrDecoderError> {
-  try {
-    return Result.succeed(
-      new Worker(new URL("./qr-decoder.worker.ts", import.meta.url), { type: "module" }),
-    );
-  } catch (cause) {
-    if (!(cause instanceof DOMException) && !(cause instanceof TypeError)) throw cause;
-
-    return Result.fail(
-      new QrDecoderError({
-        operation: "createDetector",
-        decoder: "worker",
-        reason: "WorkerStartFailed",
-        message:
-          "The QR decoder worker could not start. Inspect the cause for the browser's error.",
-        cause,
-      }),
-    );
-  }
-}
-
-function stoppedFailure(decoder: QrDecoderName) {
-  return new QrDecoderError({
-    operation: "detect",
-    decoder,
-    reason: "Stopped",
-    message: "The QR decoder was stopped before this frame finished decoding.",
-  });
-}
-
-function createWorkerQrDetector(
-  onFailure: DecoderFailureHandler,
-): QrDetector<HTMLVideoElement> | null {
-  if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") return null;
-
-  const scanCanvas = createScanCanvas();
-
-  if (!scanCanvas) return null;
-
-  const started = startQrWorker();
-
-  if (Result.isFailure(started)) {
-    reportUnexpectedError(started.failure);
-
-    return null;
-  }
-
-  const worker = started.success;
-  let nextScanId = 0;
-  let decoderFailure: QrDecoderError | null = null;
-  const pendingScans = new Map<number, PendingQrScan>();
-
-  function settlePendingScans(failure: QrDecoderError) {
-    const scans = [...pendingScans.values()];
-    pendingScans.clear();
-
-    for (const scan of scans) scan.resolve(Result.fail(failure));
-  }
-
-  function failDecoder(failure: QrDecoderError) {
-    if (decoderFailure) return;
-
-    decoderFailure = failure;
-    settlePendingScans(failure);
-    onFailure(failure);
-  }
-
-  worker.addEventListener("message", (event: MessageEvent<QrWorkerResponse>) => {
-    const failure = applyWorkerResponse(pendingScans, event.data);
-
-    if (failure) failDecoder(failure);
-  });
-
-  worker.addEventListener("error", (event) => {
-    failDecoder(
-      new QrDecoderError({
-        operation: "decodeFrame",
-        decoder: "worker",
-        reason: "WorkerCrashed",
-        message:
-          "The QR decoder worker crashed. Check the browser and release in this report for a pattern across crashes.",
-        cause: event,
-      }),
-    );
-  });
-
-  return {
-    detect(source) {
-      if (decoderFailure) return Promise.resolve(Result.fail(decoderFailure));
-
-      const frame = scanCanvas.frame(source, MAX_SCAN_SIZE, "worker");
-
-      if (Result.isFailure(frame)) return Promise.resolve(Result.fail(frame.failure));
-
-      if (!frame.success) return Promise.resolve(Result.succeed(null));
-
-      const { imageData, size } = frame.success;
-      const buffer = imageData.data.buffer;
-      const id = nextScanId;
-      nextScanId += 1;
-
-      return new Promise<QrDetectOutcome>((resolve) => {
-        pendingScans.set(id, { resolve });
-
-        try {
-          worker.postMessage({ id, width: size.width, height: size.height, buffer }, [buffer]);
-        } catch (cause) {
-          if (!(cause instanceof DOMException)) throw cause;
-
-          const failure = new QrDecoderError({
-            operation: "decodeFrame",
-            decoder: "worker",
-            reason: "WorkerRejectedFrame",
+): Effect.Effect<BarcodeDetectorInstance, QrDecoderError> {
+  return tryBrowserCall(
+    () => new Detector({ formats: ["qr_code"] }),
+    (cause) =>
+      cause instanceof TypeError || cause instanceof DOMException
+        ? new QrDecoderError({
+            operation: "createDetector",
+            decoder: "native",
+            reason: "DetectorUnsupported",
             message:
-              "The QR decoder worker rejected a frame. Scanning falls back to the main thread.",
+              "This browser's barcode detector does not support QR codes. Check the browser named in this report.",
             cause,
-          });
+          })
+        : null,
+  );
+}
 
-          pendingScans.delete(id);
-          resolve(Result.fail(failure));
-          failDecoder(failure);
-        }
+const createNativeQrDetector: QrDetectorFactory<HTMLVideoElement> = (onFailure) =>
+  Effect.gen(function* () {
+    const Detector = window.BarcodeDetector;
+
+    if (!Detector) return null;
+
+    const constructed = yield* Effect.result(constructBarcodeDetector(Detector));
+
+    if (Result.isFailure(constructed)) {
+      reportUnexpectedError(constructed.failure);
+
+      return null;
+    }
+
+    const detector = constructed.success;
+    const tracked = trackDecodeFailures("native", onFailure);
+
+    return {
+      detect: (source) =>
+        tracked(
+          Effect.tryPromise({
+            try: () => detector.detect(source),
+            catch: (cause) => decodeFailure("native", cause),
+          }).pipe(Effect.map(([code]) => code?.rawValue ?? null)),
+        ),
+    };
+  });
+
+const loadZxingReader: Effect.Effect<typeof ZxingReader, QrDecoderError> = Effect.tryPromise({
+  try: async () => {
+    const reader = await import("zxing-wasm/reader");
+    await reader.prepareZXingModule({
+      overrides: { locateFile: locateZxingReaderWasm },
+      fireImmediately: true,
+    });
+
+    return reader;
+  },
+  catch: (cause) =>
+    new QrDecoderError({
+      operation: "initializeDecoder",
+      decoder: "main-thread",
+      reason: "InitializationFailed",
+      message: "The QR decoder could not be loaded. Inspect the cause for the module load error.",
+      cause,
+    }),
+});
+
+const createMainThreadQrDetector: QrDetectorFactory<HTMLVideoElement> = (onFailure) =>
+  Effect.gen(function* () {
+    if (typeof WebAssembly === "undefined") return null;
+
+    const scanCanvas = createScanCanvas();
+
+    if (!scanCanvas) return null;
+
+    const reader = yield* Effect.forkScoped(
+      loadZxingReader.pipe(Effect.tapError((failure) => Effect.sync(() => onFailure(failure)))),
+    );
+
+    const tracked = trackDecodeFailures("main-thread", onFailure);
+    let lastDecodeAt = 0;
+
+    return {
+      detect: (source) =>
+        Effect.gen(function* () {
+          const now = performance.now();
+
+          if (now - lastDecodeAt < MAIN_THREAD_SCAN_INTERVAL_MS) return null;
+          lastDecodeAt = now;
+
+          const frame = yield* scanCanvas.frame(source, MAX_SCAN_SIZE, "main-thread");
+
+          if (!frame) return null;
+
+          const loaded = yield* Fiber.join(reader);
+
+          return yield* tracked(
+            Effect.tryPromise({
+              try: () => loaded.readBarcodes(frame.imageData, ZXING_READER_OPTIONS),
+              catch: (cause) => decodeFailure("main-thread", cause),
+            }).pipe(Effect.map(([code]) => code?.text ?? null)),
+          );
+        }),
+    };
+  });
+
+function startQrWorker(): Effect.Effect<Worker, QrDecoderError> {
+  return tryBrowserCall(
+    () => new Worker(new URL("./qr-decoder.worker.ts", import.meta.url), { type: "module" }),
+    (cause) =>
+      cause instanceof DOMException || cause instanceof TypeError
+        ? new QrDecoderError({
+            operation: "createDetector",
+            decoder: "worker",
+            reason: "WorkerStartFailed",
+            message:
+              "The QR decoder worker could not start. Inspect the cause for the browser's error.",
+            cause,
+          })
+        : null,
+  );
+}
+
+const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = (onFailure) =>
+  Effect.gen(function* () {
+    if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") return null;
+
+    const scanCanvas = createScanCanvas();
+
+    if (!scanCanvas) return null;
+
+    const started = yield* Effect.result(
+      Effect.acquireRelease(startQrWorker(), (worker) => Effect.sync(() => worker.terminate())),
+    );
+
+    if (Result.isFailure(started)) {
+      reportUnexpectedError(started.failure);
+
+      return null;
+    }
+
+    const worker = started.success;
+    let nextScanId = 0;
+    let decoderFailure: QrDecoderError | null = null;
+    const pendingScans = new Map<number, PendingQrScan>();
+
+    function failDecoder(failure: QrDecoderError) {
+      if (decoderFailure) return;
+
+      decoderFailure = failure;
+
+      const scans = [...pendingScans.values()];
+      pendingScans.clear();
+
+      for (const scan of scans) scan.resolve(Result.fail(failure));
+
+      onFailure(failure);
+    }
+
+    worker.addEventListener("message", (event: MessageEvent<QrWorkerResponse>) => {
+      const failure = applyWorkerResponse(pendingScans, event.data);
+
+      if (failure) failDecoder(failure);
+    });
+
+    worker.addEventListener("error", (event) => {
+      failDecoder(
+        new QrDecoderError({
+          operation: "decodeFrame",
+          decoder: "worker",
+          reason: "WorkerCrashed",
+          message:
+            "The QR decoder worker crashed. Check the browser and release in this report for a pattern across crashes.",
+          cause: event,
+        }),
+      );
+    });
+
+    function decodeOnWorker({ imageData, size }: ScanFrame) {
+      return Effect.suspend(() => {
+        const buffer = imageData.data.buffer;
+        const id = nextScanId;
+        nextScanId += 1;
+
+        const response = Deferred.makeUnsafe<string | null, QrDecoderError>();
+        pendingScans.set(id, {
+          resolve: (outcome) => Deferred.doneUnsafe(response, Effect.fromResult(outcome)),
+        });
+
+        return tryBrowserCall(
+          () =>
+            worker.postMessage({ id, width: size.width, height: size.height, buffer }, [buffer]),
+          (cause) =>
+            cause instanceof DOMException
+              ? new QrDecoderError({
+                  operation: "decodeFrame",
+                  decoder: "worker",
+                  reason: "WorkerRejectedFrame",
+                  message:
+                    "The QR decoder worker rejected a frame. Scanning falls back to the main thread.",
+                  cause,
+                })
+              : null,
+        ).pipe(
+          Effect.tapError((failure) => Effect.sync(() => failDecoder(failure))),
+          Effect.andThen(Deferred.await(response)),
+          Effect.ensuring(Effect.sync(() => pendingScans.delete(id))),
+        );
       });
+    }
+
+    return {
+      detect: (source) =>
+        Effect.suspend(() => {
+          if (decoderFailure) return Effect.fail(decoderFailure);
+
+          return scanCanvas
+            .frame(source, MAX_SCAN_SIZE, "worker")
+            .pipe(
+              Effect.flatMap((frame) => (frame ? decodeOnWorker(frame) : Effect.succeed(null))),
+            );
+        }),
+    };
+  });
+
+/** Expected failure when the camera stream cannot start or play; `name` is the browser's `DOMException` name, or empty for any other error. */
+class CameraStartFailed extends Data.TaggedError("CameraStartFailed")<{
+  readonly operation: "startCamera";
+  readonly name: string;
+  readonly cause: unknown;
+}> {}
+
+function cameraStartFailed(cause: unknown) {
+  return new CameraStartFailed({
+    operation: "startCamera",
+    name: cause instanceof DOMException ? cause.name : "",
+    cause,
+  });
+}
+
+const CAMERA_CONSTRAINTS: MediaStreamConstraints = {
+  video: {
+    facingMode: { ideal: "environment" },
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+  },
+  audio: false,
+};
+
+type CameraVideo = { video: HTMLVideoElement; frameApi: VideoFrameCallbackApi | null };
+
+function stopTracks(stream: MediaStream) {
+  stream.getTracks().forEach((track) => track.stop());
+}
+
+/** Stops the stream a camera request grants, now or later. A refused request has no stream to stop, and `startCamera` reports its failure. */
+function stopTracksOnceGranted(request: Promise<MediaStream>) {
+  void request.then(stopTracks, () => undefined);
+}
+
+/**
+ * Requests the camera and plays it in `videoRef`'s element. The scope stops the stream and detaches
+ * it from the element, even when the request resolves after the scope closed.
+ *
+ * @returns The playing video, `null` when the element is gone, or fails with `CameraStartFailed`.
+ */
+function startCamera(
+  videoRef: RefObject<HTMLVideoElement | null>,
+): Effect.Effect<CameraVideo | null, CameraStartFailed, Scope.Scope> {
+  return Effect.gen(function* () {
+    const request = yield* Effect.acquireRelease(
+      Effect.sync(() => navigator.mediaDevices.getUserMedia(CAMERA_CONSTRAINTS)),
+      (pending) => Effect.sync(() => stopTracksOnceGranted(pending)),
+    );
+
+    const stream = yield* Effect.tryPromise({ try: () => request, catch: cameraStartFailed });
+    const video = videoRef.current;
+
+    if (!video) return null;
+
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        video.srcObject = stream;
+      }),
+      () =>
+        Effect.sync(() => {
+          video.srcObject = null;
+        }),
+    );
+    yield* Effect.tryPromise({ try: () => video.play(), catch: cameraStartFailed });
+
+    return { video, frameApi: readVideoFrameCallbackApi(video) };
+  });
+}
+
+const whenDocumentVisible = Effect.suspend(() =>
+  document.visibilityState === "visible"
+    ? Effect.void
+    : Effect.callback<void>((resume) => {
+        function handleVisibilityChange() {
+          if (document.visibilityState !== "visible") return;
+
+          document.removeEventListener("visibilitychange", handleVisibilityChange);
+          resume(Effect.void);
+        }
+
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+
+        return Effect.sync(() =>
+          document.removeEventListener("visibilitychange", handleVisibilityChange),
+        );
+      }),
+);
+
+function nextVideoFrame({ frameApi }: CameraVideo): Effect.Effect<void> {
+  return Effect.callback<void>((resume) => {
+    if (frameApi) {
+      const handle = frameApi.requestVideoFrameCallback(() => resume(Effect.void));
+
+      return Effect.sync(() => frameApi.cancelVideoFrameCallback(handle));
+    }
+
+    const handle = window.requestAnimationFrame(() => resume(Effect.void));
+
+    return Effect.sync(() => window.cancelAnimationFrame(handle));
+  });
+}
+
+/** Expected ways the camera scanner stops before it is unmounted. */
+type CameraQrScannerFailure = CameraStartFailed | QrDecodersUnavailable;
+
+/**
+ * Opens the decoders, starts the camera and decodes its frames until interrupted, handing each
+ * decoded value to `onValue`. The camera and decoders are released when the program ends.
+ *
+ * @returns Fails with `QrDecodersUnavailable` when no decoder can run or every decoder has failed,
+ * or `CameraStartFailed` when the camera cannot start. Succeeds only when the video element is gone.
+ */
+function runCameraQrScanner({
+  videoRef,
+  onStreamStarted,
+  onValue,
+}: {
+  videoRef: RefObject<HTMLVideoElement | null>;
+  onStreamStarted: () => void;
+  onValue: (value: string) => void;
+}): Effect.Effect<void, CameraQrScannerFailure> {
+  let reportedCaptureFailure = false;
+
+  function reportScanFailure(failure: QrDecoderError) {
+    switch (failure.reason) {
+      case "FrameCaptureFailed":
+        if (reportedCaptureFailure) return;
+
+        reportedCaptureFailure = true;
+        reportUnexpectedError(failure);
+
+        return;
+      case "DecodeFailed":
+      case "InitializationFailed":
+      case "WorkerStartFailed":
+      case "WorkerCrashed":
+      case "WorkerRejectedFrame":
+      case "DetectorUnsupported":
+      case "DecoderCrashed":
+        return;
+      default:
+        return casesHandled(failure.reason);
+    }
+  }
+
+  function scanFrames(camera: CameraVideo, detector: QrDetector<HTMLVideoElement>) {
+    const { video, frameApi } = camera;
+    let lastVideoTime = -1;
+
+    return Effect.forever(
+      Effect.gen(function* () {
+        yield* whenDocumentVisible;
+        yield* nextVideoFrame(camera);
+
+        if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+
+        if (!frameApi) {
+          if (video.currentTime === lastVideoTime) return;
+
+          lastVideoTime = video.currentTime;
+        }
+
+        const outcome = yield* Effect.result(detector.detect(video));
+
+        if (Result.isFailure(outcome)) return reportScanFailure(outcome.failure);
+
+        if (outcome.success) onValue(outcome.success);
+      }),
+    );
+  }
+
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const cascade = yield* openQrDecoderCascade({
+        worker: createWorkerQrDetector,
+        mainThread: createMainThreadQrDetector,
+        native: createNativeQrDetector,
+        report: reportUnexpectedError,
+      });
+
+      const cameraStarted = yield* Deferred.make<CameraVideo>();
+
+      const camera = startCamera(videoRef).pipe(
+        Effect.flatMap((started) => {
+          if (!started) return Effect.void;
+
+          onStreamStarted();
+
+          return Deferred.succeed(cameraStarted, started).pipe(Effect.andThen(Effect.never));
+        }),
+      );
+
+      const scanning = cascade.run((detector) =>
+        Deferred.await(cameraStarted).pipe(
+          Effect.flatMap((started) => scanFrames(started, detector)),
+        ),
+      );
+
+      yield* Effect.raceFirst(camera, scanning);
+    }),
+  );
+}
+
+function scannerEventForFailure(failure: CameraQrScannerFailure): ScannerEvent {
+  return Match.valueTags(failure, {
+    CameraStartFailed: (cameraFailure): ScannerEvent => ({
+      type: "camera-failed",
+      failure: cameraFailureForName(cameraFailure.name),
+    }),
+    QrDecodersUnavailable: (unavailable): ScannerEvent => {
+      switch (unavailable.reason) {
+        case "NoneSupported":
+          return { type: "camera-unsupported" };
+        case "AllFailed":
+          return { type: "decoder-failed" };
+        default:
+          return casesHandled(unavailable.reason);
+      }
     },
-    dispose() {
-      worker.terminate();
-      settlePendingScans(stoppedFailure("worker"));
-    },
-  };
+  });
+}
+
+function whenAborted(signal: AbortSignal): Effect.Effect<void> {
+  return Effect.callback<void>((resume) => {
+    const handleAbort = () => resume(Effect.void);
+
+    signal.addEventListener("abort", handleAbort, { once: true });
+
+    return Effect.sync(() => signal.removeEventListener("abort", handleAbort));
+  });
 }
 
 /** Attach a camera stream (preferring the rear camera) to `videoRef` and report support and errors; `onScan` receives decoded QR values, suppressing repeats of the last emitted value within the cooldown (2500 ms by default). */
@@ -434,43 +668,6 @@ export function useCameraQrScanner({
       return;
     }
 
-    let stream: MediaStream | null = null;
-    let videoElement: HTMLVideoElement | null = null;
-    let videoFrameApi: VideoFrameCallbackApi | null = null;
-    let frameRequest: number | null = null;
-    let cancelled = false;
-    let scanning = false;
-    let lastVideoTime = -1;
-    let reportedCaptureFailure = false;
-
-    const detector = createCascadeQrDetector({
-      worker: createWorkerQrDetector,
-      mainThread: createMainThreadQrDetector,
-      native: createNativeQrDetector,
-      report: reportUnexpectedError,
-      onFatalFailure() {
-        if (cancelled) return;
-
-        cancelled = true;
-        cancelScheduledFrame();
-        stopStream();
-        dispatch({ type: "decoder-failed" });
-      },
-    });
-
-    if (!detector) {
-      dispatch({ type: "camera-unsupported" });
-
-      return;
-    }
-
-    const activeDetector = detector;
-
-    function stopStream() {
-      stream?.getTracks().forEach((track) => track.stop());
-      stream = null;
-    }
-
     function shouldEmitScan(value: string) {
       const now = Date.now();
       const lastScan = lastScanRef.current;
@@ -484,146 +681,27 @@ export function useCameraQrScanner({
       return true;
     }
 
-    function reportScanFailure(failure: QrDecoderError) {
-      switch (failure.reason) {
-        case "FrameCaptureFailed":
-          if (reportedCaptureFailure) return;
+    const unmounted = new AbortController();
 
-          reportedCaptureFailure = true;
-          reportUnexpectedError(failure);
+    const scanner = runCameraQrScanner({
+      videoRef,
+      onStreamStarted: () => dispatch({ type: "stream-started" }),
+      onValue: (value) => {
+        if (shouldEmitScan(value)) onScanRef.current(value);
+      },
+    });
 
-          return;
-        case "DecodeFailed":
-        case "InitializationFailed":
-        case "WorkerStartFailed":
-        case "WorkerCrashed":
-        case "WorkerRejectedFrame":
-        case "DetectorUnsupported":
-        case "DecoderCrashed":
-        case "Stopped":
-        case "Unavailable":
-          return;
-        default:
-          return casesHandled(failure.reason);
-      }
+    async function scanUntilUnmounted() {
+      const outcome = await runClientEffect(
+        Effect.raceFirst(scanner, whenAborted(unmounted.signal)),
+      );
+
+      if (Result.isFailure(outcome)) dispatch(scannerEventForFailure(outcome.failure));
     }
 
-    async function scanFrame() {
-      const video = videoRef.current;
+    void scanUntilUnmounted();
 
-      if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || scanning) return;
-
-      if (!videoFrameApi) {
-        if (video.currentTime === lastVideoTime) return;
-
-        lastVideoTime = video.currentTime;
-      }
-
-      scanning = true;
-      const scanCallback = onScanRef.current;
-
-      try {
-        const outcome = await activeDetector.detect(video);
-
-        if (Result.isFailure(outcome)) {
-          reportScanFailure(outcome.failure);
-
-          return;
-        }
-
-        const value = outcome.success;
-
-        if (!cancelled && value && shouldEmitScan(value)) scanCallback(value);
-      } finally {
-        scanning = false;
-      }
-    }
-
-    function cancelScheduledFrame() {
-      if (frameRequest === null) return;
-
-      if (videoFrameApi) videoFrameApi.cancelVideoFrameCallback(frameRequest);
-      else window.cancelAnimationFrame(frameRequest);
-      frameRequest = null;
-    }
-
-    function scheduleNextFrame() {
-      if (cancelled || frameRequest !== null) return;
-
-      if (!videoElement || document.visibilityState !== "visible") return;
-
-      frameRequest = videoFrameApi
-        ? videoFrameApi.requestVideoFrameCallback(runScanTick)
-        : window.requestAnimationFrame(runScanTick);
-    }
-
-    function runScanTick() {
-      frameRequest = null;
-      void scanFrame();
-      scheduleNextFrame();
-    }
-
-    function handleVisibilityChange() {
-      if (document.visibilityState === "visible") scheduleNextFrame();
-      else cancelScheduledFrame();
-    }
-
-    async function start() {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-          audio: false,
-        });
-
-        if (cancelled) {
-          stopStream();
-
-          return;
-        }
-
-        const video = videoRef.current;
-
-        if (!video) {
-          stopStream();
-
-          return;
-        }
-
-        videoElement = video;
-        videoFrameApi = readVideoFrameCallbackApi(video);
-        video.srcObject = stream;
-        await video.play();
-
-        if (cancelled) return;
-
-        dispatch({ type: "stream-started" });
-        scheduleNextFrame();
-      } catch (cause) {
-        stopStream();
-
-        if (cancelled) return;
-
-        const name = cause instanceof DOMException ? cause.name : "";
-        dispatch({ type: "camera-failed", failure: cameraFailureForName(name) });
-      }
-    }
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    void start();
-
-    return () => {
-      cancelled = true;
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      cancelScheduledFrame();
-      detector.dispose();
-      stopStream();
-
-      if (videoElement) videoElement.srcObject = null;
-    };
+    return () => unmounted.abort();
   }, [duplicateCooldownMs]);
 
   return { error: scannerError(state), supported: scannerSupported(state), videoRef };

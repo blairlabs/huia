@@ -24,6 +24,10 @@ vi.stubEnv("DOCKER_CONFIG", root);
 
 const { runHuia } = await import("./cli.ts");
 
+const { convexCliTestLayer } = await import("./convex-cli.ts");
+
+const { dockerTestLayer } = await import("./docker.ts");
+
 beforeEach(async () => {
   await emptyDirectory(root);
 });
@@ -46,9 +50,11 @@ async function huia(
     Layer.succeed(
       ChildProcessSpawner.ChildProcessSpawner,
       ChildProcessSpawner.make(() =>
-        Effect.die("The deploy CLI does not spawn through Effect yet."),
+        Effect.die("The deploy CLI spawns only through Docker and ConvexCli."),
       ),
     ),
+    dockerTestLayer,
+    convexCliTestLayer,
   );
 
   return await Effect.runPromise(
@@ -300,4 +306,32 @@ test("update with an empty release looks for the newest release", async () => {
 
   expect(result.stdout).not.toContain("v1.0.0 is the newest release.");
   expect(result.stderr).toContain("No saved login for ghcr.io.");
+});
+
+test("update to a named release pins it for the service and records it", async () => {
+  await settings(["CONVEX_DEPLOY_KEY=prod:key"]);
+  await writeFile(path.join(root, "release"), "v1.0.0\n");
+
+  const result = await huia(["update", "v1.1.0"]);
+
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.stdout).toContain("Huia is on v1.1.0.");
+
+  const pinned = (await readFile(path.join(root, "release"))).trim();
+
+  expect(pinned).toMatch(/^v1\.1\.0@sha256:/);
+  expect(await readFile(path.join(root, "huia", ".env"))).toContain(pinned);
+});
+
+test("the backend step saves the deployment's URLs and the proxy secret", async () => {
+  await settings(["CONVEX_DEPLOY_KEY=prod:key", "HUIA_APP_URL=https://events.example.org"]);
+
+  const result = await huia(["setup", "backend"]);
+
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+
+  const saved = await readFile(path.join(root, ".env"));
+
+  expect(saved).toContain("CONVEX_URL=https://test.convex.cloud");
+  expect(saved).toMatch(/AUTH_PROXY_SECRET=[\da-f]{64}/);
 });

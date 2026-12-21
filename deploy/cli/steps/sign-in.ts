@@ -1,7 +1,7 @@
 import { Console, Effect, Redacted, Result } from "effect";
 import { Prompt } from "effect/cli";
 import { confirm, requiredAnswer } from "../answers.ts";
-import { setConvexEnv } from "../convex.ts";
+import { ConvexCli } from "../convex-cli.ts";
 import { OidcDiscoveryError } from "../errors.ts";
 import { fetchStatus } from "../http.ts";
 import { requireSetting } from "../settings.ts";
@@ -107,7 +107,7 @@ signs in waits on a holding screen until an admin grants access.
 
   const deployKey = yield* requireSetting("CONVEX_DEPLOY_KEY");
 
-  yield* setConvexEnv(deployKey, {
+  yield* (yield* ConvexCli).setEnv(deployKey, {
     OIDC_ISSUER: issuer,
     OIDC_CLIENT_ID: clientId,
     OIDC_CLIENT_SECRET: clientSecret,

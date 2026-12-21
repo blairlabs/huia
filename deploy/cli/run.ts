@@ -1,17 +1,18 @@
 /// <reference types="node" />
-import { spawn } from "node:child_process";
 import { stripVTControlCharacters } from "node:util";
-import { Result } from "effect";
+import { Effect, Match, Predicate, Result, Stream } from "effect";
+import type { PlatformError } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { z } from "zod";
 import { parseJson } from "../../shared/json.ts";
 import {
   CommandFailedError,
   CommandOutputError,
   CommandSpawnError,
-  systemErrorCode,
   systemFailureReason,
 } from "./errors.ts";
-import type { CommandError } from "./errors.ts";
+
+const FORCE_KILL_AFTER = "5 seconds";
 
 /** Subprocess options for working directory, extra environment variables, stdin input, and stdout capture. */
 export type RunOptions = {
@@ -30,87 +31,101 @@ const SPAWN_REASONS = {
   Failed: "the system refused to start it",
 } as const;
 
-function spawnFailure(command: string, cause: unknown): CommandSpawnError {
-  const code = systemErrorCode(cause);
-  const reason = code === undefined ? "Failed" : systemFailureReason(code);
+function failSpawn(command: string) {
+  return ({ reason }: PlatformError.PlatformError): Effect.Effect<never, CommandSpawnError> => {
+    if (Predicate.isTagged(reason, "BadArgument")) return Effect.die(reason);
 
-  return new CommandSpawnError({
-    operation: "run",
-    reason,
-    command,
-    message: `Could not start ${command} because ${SPAWN_REASONS[reason]}. Install it or check its permissions, then run the command again.`,
-    cause,
-  });
+    const failure = systemFailureReason(reason._tag);
+
+    return Effect.fail(
+      new CommandSpawnError({
+        operation: "run",
+        reason: failure,
+        command,
+        message: `Could not start ${command} because ${SPAWN_REASONS[failure]}. Install it or check its permissions, then run the command again.`,
+        cause: reason.cause,
+      }),
+    );
+  };
 }
 
 /**
- * Spawns a subprocess, inheriting stdin when `input` is omitted, and optionally capturing stdout; fails only when the process cannot start.
+ * Spawns a subprocess, inheriting stdin when `input` is omitted, showing its stderr as it arrives, and optionally capturing stdout, which otherwise goes straight to the terminal.
  *
- * @returns The captured output and exit code, or `CommandSpawnError` when the process cannot start.
+ * The child stays in this process's group, so it can read the terminal and Ctrl-C reaches it. Interrupting the effect stops it with `SIGTERM`, then `SIGKILL` if it is still running after 5 seconds.
+ *
+ * @returns The captured output and exit code, including a non-zero one, or `CommandSpawnError` when the process cannot start. Arguments that cannot be passed to a process are a defect.
  */
-export function run(
+export const run = Effect.fn("run")(function* (
   command: string,
   args: readonly string[],
   { cwd, env, input, capture = false }: RunOptions = {},
-): Promise<Result.Result<RunResult, CommandSpawnError>> {
-  return new Promise((resolve) => {
-    const child = spawn(command, args, {
-      cwd,
-      env: { ...process.env, ...env },
-      stdio: [input === undefined ? "inherit" : "pipe", capture ? "pipe" : "inherit", "pipe"],
-    });
+) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-    let stdout = "";
-    let stderr = "";
+  const child = yield* spawner
+    .spawn(
+      ChildProcess.make(command, args, {
+        cwd,
+        env,
+        extendEnv: true,
+        detached: false,
+        forceKillAfter: FORCE_KILL_AFTER,
+        stdin: input === undefined ? "inherit" : Stream.encodeText(Stream.make(input)),
+        stdout: capture ? "pipe" : "inherit",
+        stderr: "pipe",
+      }),
+    )
+    .pipe(Effect.catchTag("PlatformError", failSpawn(command)));
 
-    child.stdout?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => {
-      stdout += chunk;
-    });
-    child.stderr?.setEncoding("utf8");
-    child.stderr?.on("data", (chunk: string) => {
-      stderr += chunk;
-      process.stderr.write(chunk);
-    });
-    child.on("error", (cause) => {
-      resolve(Result.fail(spawnFailure(command, cause)));
-    });
-    child.on("close", (code) => {
-      resolve(Result.succeed({ code: code ?? 1, stdout, stderr }));
-    });
+  const [stdout, stderr, status] = yield* Effect.all(
+    [
+      Stream.mkString(Stream.decodeText(child.stdout)),
+      child.stderr.pipe(
+        Stream.decodeText,
+        Stream.tap((chunk) => Effect.sync(() => process.stderr.write(chunk))),
+        Stream.mkString,
+      ),
+      child.exitStatus,
+    ],
+    { concurrency: "unbounded" },
+  ).pipe(Effect.orDie);
 
-    if (input !== undefined) child.stdin?.end(input);
-  });
-}
+  const result: RunResult = {
+    code: Match.valueTags(status, { Exited: ({ code }) => code, Signaled: () => 1 }),
+    stdout,
+    stderr,
+  };
+
+  return result;
+}, Effect.scoped);
 
 /**
  * Executes `command` via `run` and fails if the process cannot start or exits with a non-zero status code.
  *
  * @returns The captured output and exit code, `CommandSpawnError` when the process cannot start, or `CommandFailedError` when it exits with a non-zero status.
  */
-export async function runChecked(
+export const runChecked = Effect.fn("runChecked")(function* (
   command: string,
   args: readonly string[],
   options: RunOptions = {},
-): Promise<Result.Result<RunResult, CommandError>> {
-  const result = await run(command, args, options);
+) {
+  const result = yield* run(command, args, options);
 
-  if (Result.isFailure(result) || result.success.code === 0) return result;
+  if (result.code === 0) return result;
 
   const subcommand = args[0] ?? "";
 
-  return Result.fail(
-    new CommandFailedError({
-      operation: "runChecked",
-      reason: "NonZeroExit",
-      command,
-      subcommand,
-      exitCode: result.success.code,
-      stderr: result.success.stderr,
-      message: `${command} ${subcommand} failed (exit ${result.success.code}). Read the output above, fix the cause, then run the command again.`,
-    }),
-  );
-}
+  return yield* new CommandFailedError({
+    operation: "runChecked",
+    reason: "NonZeroExit",
+    command,
+    subcommand,
+    exitCode: result.code,
+    stderr: result.stderr,
+    message: `${command} ${subcommand} failed (exit ${result.code}). Read the output above, fix the cause, then run the command again.`,
+  });
+});
 
 /**
  * Parses the JSON that `command` printed to stdout and checks it against `schema`.

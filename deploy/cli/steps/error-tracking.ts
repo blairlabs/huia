@@ -2,7 +2,7 @@ import { Console, Effect } from "effect";
 import { Prompt } from "effect/cli";
 import { z } from "zod";
 import { confirm } from "../answers.ts";
-import { composeUp, installedServices } from "../docker.ts";
+import { Docker, installedServices } from "../docker.ts";
 import { updateServiceEnv } from "../settings.ts";
 
 function dsnAnswer(answer: string): Effect.Effect<string, string> {
@@ -49,7 +49,7 @@ build your own image with your own Sentry settings, as docs/error-tracking.md de
 
   yield* updateServiceEnv("huia", { VITE_SENTRY_DSN: dsn || undefined });
 
-  if ((yield* installedServices()).includes("huia")) yield* composeUp("huia");
+  if ((yield* installedServices()).includes("huia")) yield* (yield* Docker).composeUp("huia");
 
   yield* Console.log(dsn ? "Error reporting is on." : "Error reporting is off.");
 });

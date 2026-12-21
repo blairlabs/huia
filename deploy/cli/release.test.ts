@@ -1,6 +1,7 @@
 import path from "node:path";
-import { Effect, FileSystem, Result } from "effect";
-import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { Effect, FileSystem, Layer } from "effect";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
+import { recordCommands } from "./commands-test-helper.ts";
 import { CommandOutputError, ReleaseError } from "./errors.ts";
 import {
   emptyDirectory,
@@ -8,7 +9,6 @@ import {
   readFile,
   runFiles,
   tempDirectory,
-  writeFile,
 } from "./files-test-helper.ts";
 
 const root = await tempDirectory("huia-release-");
@@ -16,6 +16,8 @@ const root = await tempDirectory("huia-release-");
 vi.stubEnv("HUIA_ROOT", root);
 
 const { parseRelease, pullRelease, readRelease, writeRelease } = await import("./release.ts");
+
+const { dockerLayerWithoutDependencies } = await import("./docker.ts");
 
 beforeEach(async () => {
   await emptyDirectory(root);
@@ -58,71 +60,51 @@ test("recording a release in a missing directory reports the file and that it do
   );
 });
 
-async function fakeDocker(inspectOutput: string): Promise<void> {
-  const directory = await tempDirectory("huia-docker-bin-");
-  const script = path.join(directory, "docker");
-  await writeFile(
-    script,
-    `#!/bin/sh
-case "$1 $2" in
-  "pull "*) exit 0 ;;
-  "image inspect") printf '%s' "$FAKE_INSPECT_OUTPUT" ;;
-  *) echo broken >&2; exit 3 ;;
-esac
-`,
-    0o755,
+function pulling(inspectOutput: string) {
+  const { layer, spawned } = recordCommands(({ args }) =>
+    args[0] === "image" ? { stdout: inspectOutput } : {},
   );
-  vi.stubEnv("PATH", `${directory}:${process.env.PATH ?? ""}`);
-  vi.stubEnv("FAKE_INSPECT_OUTPUT", inspectOutput);
+
+  const dockerLayer = dockerLayerWithoutDependencies.pipe(Layer.provide(layer));
+
+  return { spawned, pull: pullRelease("v1.2.3").pipe(Effect.provide(dockerLayer)) };
 }
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 test("a pulled image is pinned by the digest Docker reports", async () => {
-  await fakeDocker('["ghcr.io/blairlabs/huia@sha256:abc"]');
+  const { pull, spawned } = pulling('["ghcr.io/blairlabs/huia@sha256:abc"]');
 
-  const result = await Effect.runPromise(Effect.result(pullRelease("v1.2.3")));
-
-  expect(Result.getOrThrow(result)).toEqual({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" });
+  expect(await Effect.runPromise(pull)).toEqual({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" });
+  expect(spawned.map(({ args }) => args.join(" "))).toEqual([
+    "pull ghcr.io/blairlabs/huia:v1.2.3",
+    "image inspect --format {{json .RepoDigests}} ghcr.io/blairlabs/huia:v1.2.3",
+  ]);
 });
 
 test("an image with no digest reports which image and how to proceed", async () => {
-  await fakeDocker("[]");
+  const failure = await Effect.runPromise(Effect.flip(pulling("[]").pull));
 
-  const result = await Effect.runPromise(Effect.result(pullRelease("v1.2.3")));
-
-  expect(Result.isFailure(result) && result.failure).toBeInstanceOf(ReleaseError);
-  expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "DigestMissing" });
-  expect(Result.isFailure(result) && result.failure.message).toContain(
-    "docker image rm ghcr.io/blairlabs/huia:v1.2.3",
-  );
-  expect(Result.isFailure(result) && result.failure.message).not.toContain("published");
+  expect(failure).toBeInstanceOf(ReleaseError);
+  expect(failure).toMatchObject({ reason: "DigestMissing" });
+  expect(failure.message).toContain("docker image rm ghcr.io/blairlabs/huia:v1.2.3");
+  expect(failure.message).not.toContain("published");
 });
 
 test("inspect output that is not JSON is reported as unusable command output", async () => {
-  await fakeDocker("<html>");
+  const failure = await Effect.runPromise(Effect.flip(pulling("<html>").pull));
 
-  const result = await Effect.runPromise(Effect.result(pullRelease("v1.2.3")));
-
-  expect(Result.isFailure(result) && result.failure).toBeInstanceOf(CommandOutputError);
-  expect(Result.isFailure(result) && result.failure).toMatchObject({
+  expect(failure).toBeInstanceOf(CommandOutputError);
+  expect(failure).toMatchObject({
     reason: "InvalidJson",
     command: "docker image inspect",
   });
 });
 
 test("inspect output of the wrong shape is reported as unusable command output", async () => {
-  await fakeDocker('{"RepoDigests": []}');
+  const failure = await Effect.runPromise(Effect.flip(pulling('{"RepoDigests": []}').pull));
 
-  const result = await Effect.runPromise(Effect.result(pullRelease("v1.2.3")));
-
-  expect(Result.isFailure(result) && result.failure).toMatchObject({
+  expect(failure).toMatchObject({
     reason: "UnexpectedShape",
   });
-  expect(Result.isFailure(result) && result.failure.message).toContain(
-    "Check that Docker is working",
-  );
-  expect(Result.isFailure(result) && result.failure.message).not.toContain("backend");
+  expect(failure.message).toContain("Check that Docker is working");
+  expect(failure.message).not.toContain("backend");
 });

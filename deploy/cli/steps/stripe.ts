@@ -3,7 +3,7 @@ import { Prompt } from "effect/cli";
 import { z } from "zod";
 import { STRIPE_API_VERSION } from "../../../convex/lib/stripeApiVersion.ts";
 import { STRIPE_WEBHOOK_EVENTS, STRIPE_WEBHOOK_PATH } from "../../../shared/stripe-webhook.ts";
-import { readConvexEnv, setConvexEnv } from "../convex.ts";
+import { ConvexCli } from "../convex-cli.ts";
 import { callProviderApi } from "../provider-api.ts";
 import { requireSetting } from "../settings.ts";
 
@@ -66,7 +66,7 @@ function createWebhook(key: string, url: string) {
 const replaceWebhook = Effect.fn(function* (key: string, deployKey: string, url: string) {
   const created = yield* createWebhook(key, url);
 
-  yield* setConvexEnv(deployKey, {
+  yield* (yield* ConvexCli).setEnv(deployKey, {
     STRIPE_SECRET_KEY: key,
     STRIPE_WEBHOOK_SECRET: created.secret,
     STRIPE_WEBHOOK_ID: created.id,
@@ -123,13 +123,14 @@ Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup st
     deployKey: requireSetting("CONVEX_DEPLOY_KEY"),
   });
 
+  const convex = yield* ConvexCli;
   const webhookUrl = `${siteUrl}${STRIPE_WEBHOOK_PATH}`;
 
   const [existing, savedId, savedSecret] = yield* Effect.all(
     [
       webhooksAt(key, webhookUrl),
-      readConvexEnv(deployKey, "STRIPE_WEBHOOK_ID"),
-      readConvexEnv(deployKey, "STRIPE_WEBHOOK_SECRET"),
+      convex.readEnv(deployKey, "STRIPE_WEBHOOK_ID"),
+      convex.readEnv(deployKey, "STRIPE_WEBHOOK_SECRET"),
     ],
     { concurrency: "unbounded" },
   );
@@ -137,7 +138,7 @@ Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup st
   const keep = canKeepWebhook(existing, savedId, savedSecret);
 
   const activeId = keep
-    ? yield* Effect.as(setConvexEnv(deployKey, { STRIPE_SECRET_KEY: key }), savedId)
+    ? yield* Effect.as(convex.setEnv(deployKey, { STRIPE_SECRET_KEY: key }), savedId)
     : yield* replaceWebhook(key, deployKey, webhookUrl);
 
   for (const endpoint of supersededWebhooks(existing, activeId)) {

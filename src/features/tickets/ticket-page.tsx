@@ -8,7 +8,7 @@ import type { FunctionReturnType } from "convex/server";
 import { EllipsisIcon, MailIcon, ReceiptIcon } from "lucide-react";
 import { openUrlInClickTab } from "@/lib/open-click-tab";
 import { showOpenClickTabFailure } from "@/lib/open-click-tab-feedback";
-import { reportUnexpectedError } from "@/lib/error-tracking";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { toastError } from "@/lib/toast";
 import { useSendAttemptId } from "@/lib/use-send-attempt-id";
 import { api } from "@/convex/_generated/api";
@@ -43,9 +43,9 @@ import {
   observeCheckIn,
 } from "@/features/tickets/check-in-scan";
 import type { CheckInScan } from "@/features/tickets/check-in-scan";
-import { initialRollingQrState, transitionRollingQr } from "@/features/tickets/rolling-qr";
-import type { RollingQrState, RollingQrTransition } from "@/features/tickets/rolling-qr";
-import { loadRollingQrTransition } from "@/features/tickets/rolling-qr-loader";
+import { initialRollingQrState } from "@/features/tickets/rolling-qr";
+import type { RollingQrState } from "@/features/tickets/rolling-qr";
+import { refreshRollingQr } from "@/features/tickets/rolling-qr-loader";
 import { confirmationResendNotice } from "@/features/tickets/confirmation-resend";
 
 type TicketData = NonNullable<FunctionReturnType<typeof api.tickets.getByAccessToken>>;
@@ -66,39 +66,17 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
   const [qr, setQr] = useState<RollingQrState>(initialRollingQrState);
 
   useEffect(() => {
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    const controller = new AbortController();
 
-    async function loadTransition(): Promise<RollingQrTransition> {
-      const loaded = await loadRollingQrTransition(() => issueRollingQrPayload({ accessToken }));
+    void runClientEffect(
+      refreshRollingQr(
+        async () => await issueRollingQrPayload({ accessToken }),
+        setQr,
+        controller.signal,
+      ),
+    );
 
-      if (Result.isFailure(loaded)) {
-        reportUnexpectedError(loaded.failure.cause);
-
-        return transitionRollingQr({ type: "refresh-failed" });
-      }
-
-      return loaded.success;
-    }
-
-    async function refresh() {
-      const transition = await loadTransition();
-
-      if (!active) return;
-      setQr(transition.state);
-
-      for (const effect of transition.effects ?? []) {
-        timer = setTimeout(() => void refresh(), effect.delayMs);
-      }
-    }
-
-    void refresh();
-
-    return () => {
-      active = false;
-
-      if (timer) clearTimeout(timer);
-    };
+    return () => controller.abort();
   }, [accessToken, issueRollingQrPayload]);
 
   if (qr.kind === "ready") {

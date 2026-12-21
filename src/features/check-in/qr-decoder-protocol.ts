@@ -2,16 +2,11 @@ import { Data, Result } from "effect";
 import { casesHandled } from "@/shared/defects";
 
 /** Which decoder in the scanner's worker, main-thread, native cascade produced a failure. */
-export type QrDecoderName = "worker" | "main-thread" | "native" | "cascade";
+export type QrDecoderName = "worker" | "main-thread" | "native";
 
 /** Expected failure of the camera QR decoder cascade, classified by `reason` and carrying the underlying `cause`. */
 export class QrDecoderError extends Data.TaggedError("QrDecoderError")<{
-  readonly operation:
-    | "createDetector"
-    | "initializeDecoder"
-    | "captureFrame"
-    | "decodeFrame"
-    | "detect";
+  readonly operation: "createDetector" | "initializeDecoder" | "captureFrame" | "decodeFrame";
   readonly decoder: QrDecoderName;
   readonly reason:
     | "InitializationFailed"

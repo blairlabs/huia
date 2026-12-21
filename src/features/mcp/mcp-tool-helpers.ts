@@ -6,14 +6,15 @@ import type {
   StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
 import type { PaginationOptions } from "convex/server";
-import { Match } from "effect";
+import { Effect } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { McpIdTable } from "@/convex/mcp";
-import { isMcpConvexFailure } from "@/features/mcp/mcp-convex-client";
+import { mcpConvexEffect } from "@/features/mcp/mcp-convex-client";
 import type {
   McpCallerContext,
   McpConvexCaller,
+  McpConvexCallFailed,
   McpConvexFailure,
 } from "@/features/mcp/mcp-convex-client";
 import { mcpScopeGrants } from "@/shared/mcp";
@@ -254,6 +255,11 @@ export type McpToolExecutionContext = {
 };
 
 /**
+ * Runs an MCP tool call's Effect program to the `Promise` the MCP SDK's tool callback returns, on the runtime serving the request.
+ */
+export type RunMcpEffect = <A>(effect: Effect.Effect<A>) => Promise<A>;
+
+/**
  * Registered MCP tool metadata, access requirements and schema used to register it on a server.
  */
 export type AnyMcpToolDefinition = {
@@ -264,7 +270,11 @@ export type AnyMcpToolDefinition = {
   readonly permission: Permission;
   readonly annotations: RequiredToolAnnotations;
   readonly inputSchema: z.ZodType & StandardSchemaWithJSON;
-  readonly register: (server: McpServer, ctx: McpToolExecutionContext) => void;
+  readonly register: (
+    server: McpServer,
+    ctx: McpToolExecutionContext,
+    runEffect: RunMcpEffect,
+  ) => void;
 };
 
 const MCP_ID_ENTITIES: Readonly<Record<McpIdTable, string>> = {
@@ -305,28 +315,31 @@ function mcpIdLookups(ids: Readonly<Partial<Record<string, McpIdTable>>>, values
   );
 }
 
-async function missingMcpIdMessage(
+function missingMcpIdMessage(
   ids: Readonly<Partial<Record<string, McpIdTable>>>,
   values: McpIdArgValues,
   convex: McpConvexCaller,
-): Promise<string | null> {
+): Effect.Effect<string | null> {
   const lookups = mcpIdLookups(ids, values);
 
-  if (lookups.length === 0) return null;
+  if (lookups.length === 0) return Effect.succeed(null);
 
-  try {
-    const missing = await convex.query(api.mcp.findMissingId, { ids: lookups });
+  return mcpConvexEffect(
+    async () => await convex.query(api.mcp.findMissingId, { ids: lookups }),
+  ).pipe(
+    Effect.map((missing) =>
+      missing
+        ? `${MCP_ID_ENTITIES[missing.table]} not found (${missing.arg}). Check the id and try again.`
+        : null,
+    ),
+    Effect.catchTag(["McpConvexRejected", "McpConvexCallFailed"], (failure) =>
+      Effect.sync(() => {
+        console.error("MCP missing-id lookup failed", mcpConvexFailureLog(failure));
 
-    return missing
-      ? `${MCP_ID_ENTITIES[missing.table]} not found (${missing.arg}). Check the id and try again.`
-      : null;
-  } catch (cause) {
-    if (!isMcpConvexFailure(cause)) throw cause;
-
-    console.error("MCP missing-id lookup failed", mcpConvexFailureLog(cause));
-
-    return null;
-  }
+        return null;
+      }),
+    ),
+  );
 }
 
 function mcpConvexFailureLog(failure: McpConvexFailure) {
@@ -348,34 +361,46 @@ type McpToolFailureContext = {
   readonly convex: McpConvexCaller;
 };
 
-async function mcpToolFailureMessage(tool: McpToolFailureContext, cause: unknown): Promise<string> {
-  if (!isMcpConvexFailure(cause)) {
-    console.error("MCP tool failed unexpectedly", { tool: tool.toolName, cause });
+const mcpToolCallFailedMessage = Effect.fnUntraced(function* (
+  tool: McpToolFailureContext,
+  failed: McpConvexCallFailed,
+) {
+  const idArgs = mcpIdArgValuesSchema.safeParse(tool.args);
 
-    return tool.fallbackError;
-  }
+  const missingId = yield* missingMcpIdMessage(
+    tool.ids,
+    idArgs.success ? idArgs.data : {},
+    tool.convex,
+  );
 
-  return await Match.valueTags(cause, {
-    McpConvexRejected: (rejected) => rejected.message,
-    McpConvexCallFailed: async (failed) => {
-      const idArgs = mcpIdArgValuesSchema.safeParse(tool.args);
+  if (missingId !== null) return missingId;
 
-      const missingId = await missingMcpIdMessage(
-        tool.ids,
-        idArgs.success ? idArgs.data : {},
-        tool.convex,
-      );
-
-      if (missingId !== null) return missingId;
-
-      console.error("MCP tool Convex call failed", {
-        tool: tool.toolName,
-        ...mcpConvexFailureLog(failed),
-      });
-
-      return tool.fallbackError;
-    },
+  console.error("MCP tool Convex call failed", {
+    tool: tool.toolName,
+    ...mcpConvexFailureLog(failed),
   });
+
+  return tool.fallbackError;
+});
+
+function mcpToolCall(
+  tool: McpToolFailureContext,
+  handle: () => Promise<CallToolResult>,
+): Effect.Effect<CallToolResult> {
+  return mcpConvexEffect(handle).pipe(
+    Effect.catchDefect((cause) =>
+      Effect.sync(() => {
+        console.error("MCP tool failed unexpectedly", { tool: tool.toolName, cause });
+
+        return mcpToolError(tool.fallbackError);
+      }),
+    ),
+    Effect.catchTags({
+      McpConvexRejected: (rejected) => Effect.succeed(mcpToolError(rejected.message)),
+      McpConvexCallFailed: (failed) =>
+        Effect.map(mcpToolCallFailedMessage(tool, failed), mcpToolError),
+    }),
+  );
 }
 
 /**
@@ -407,7 +432,7 @@ export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWith
     permission: config.permission,
     annotations: config.annotations,
     inputSchema: config.inputSchema,
-    register(server, ctx) {
+    register(server, ctx, runEffect) {
       server.registerTool(
         config.name,
         {
@@ -419,24 +444,19 @@ export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWith
           outputSchema: mcpEmittedSchema(config.outputSchema),
           annotations: config.annotations,
         },
-        async (args) => {
-          try {
-            return await config.handler(args, ctx);
-          } catch (cause) {
-            return mcpToolError(
-              await mcpToolFailureMessage(
-                {
-                  toolName: config.name,
-                  fallbackError: config.fallbackError,
-                  ids: config.ids ?? {},
-                  args,
-                  convex: ctx.convex,
-                },
-                cause,
-              ),
-            );
-          }
-        },
+        async (args) =>
+          await runEffect(
+            mcpToolCall(
+              {
+                toolName: config.name,
+                fallbackError: config.fallbackError,
+                ids: config.ids ?? {},
+                args,
+                convex: ctx.convex,
+              },
+              async () => await config.handler(args, ctx),
+            ),
+          ),
       );
     },
   };
@@ -456,15 +476,16 @@ export function callerCanUseTool(
 }
 
 /**
- * Register only the tools the caller is permitted and scoped to use.
+ * Register only the tools the caller is permitted and scoped to use, running each tool call with `runEffect`.
  */
 export function registerAllowedMcpTools(
   server: McpServer,
   tools: readonly AnyMcpToolDefinition[],
   ctx: McpToolExecutionContext,
+  runEffect: RunMcpEffect,
 ): void {
   for (const tool of tools) {
     if (!callerCanUseTool(ctx.caller, tool)) continue;
-    tool.register(server, ctx);
+    tool.register(server, ctx, runEffect);
   }
 }

@@ -7,10 +7,10 @@ import {
   WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
 import type { JSONValue, McpRequestContext } from "@modelcontextprotocol/server";
-import { Match, Result } from "effect";
+import { Data, Effect, Match, Result } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { createHttpMcpConvexCaller, isMcpConvexFailure } from "@/features/mcp/mcp-convex-client";
+import { createHttpMcpConvexCaller, mcpConvexEffect } from "@/features/mcp/mcp-convex-client";
 import type {
   McpCallerContext,
   McpConvexCaller,
@@ -26,7 +26,7 @@ import {
   extractRequestedToolNames,
   findMissingScopeForToolCalls,
 } from "@/features/mcp/mcp-server";
-import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
+import type { AnyMcpToolDefinition, RunMcpEffect } from "@/features/mcp/mcp-tool-helpers";
 import {
   MCP_ASSISTANTS_OFF_MESSAGE,
   MCP_GRANT_REVOKED_MESSAGE,
@@ -144,16 +144,31 @@ function isOriginAllowed(request: Request, appOrigin: string): boolean {
   return origin === appOrigin;
 }
 
-async function loadCallerContext(
-  convex: McpConvexCaller,
-): Promise<Result.Result<McpCallerContext, McpConvexFailure>> {
-  try {
-    return Result.succeed(await convex.query(api.mcp.callerContext, {}));
-  } catch (cause) {
-    if (!isMcpConvexFailure(cause)) throw cause;
+/** The MCP SDK could not read the request body stream. */
+class McpRequestBodyUnreadable extends Data.TaggedError("McpRequestBodyUnreadable")<{
+  readonly operation: "readRequestBody";
+  readonly reason: "StreamFailed";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
 
-    return Result.fail(cause);
-  }
+function readMcpRequestBody(request: Request) {
+  return Effect.tryPromise({
+    try: async () => await readRequestBody(request, MAX_MCP_REQUEST_BODY_BYTES),
+    catch: (cause) =>
+      new McpRequestBodyUnreadable({
+        operation: "readRequestBody",
+        reason: "StreamFailed",
+        message: "The MCP request body stream failed before it was fully read.",
+        cause,
+      }),
+  });
+}
+
+function loadCallerContext(
+  convex: McpConvexCaller,
+): Effect.Effect<McpCallerContext, McpConvexFailure> {
+  return mcpConvexEffect(async () => await convex.query(api.mcp.callerContext, {}));
 }
 
 function logCallerContextFailure(failure: McpConvexFailure): void {
@@ -258,23 +273,31 @@ export function createBetterAuthMcpVerifier(options: {
     );
 }
 
+/** Serves one MCP request as an Effect program that answers with a `Response`; a defect rejects the request. */
+export type McpRouteHandler = (request: Request) => Effect.Effect<Response>;
+
 /**
  * Build the POST-only MCP route handler that enforces the app URL's Origin, verifies bearer tokens, rate-limits per subject, checks requested tool scopes, and serves both legacy JSON and modern requests.
+ *
+ * The handler captures the services of the runtime that builds it, and runs the verifier's and MCP SDK's `Promise` callbacks on them.
  */
-export function createMcpRouteHandler(
+export const createMcpRouteHandler = Effect.fnUntraced(function* (
   deps: McpHttpHandlerDependencies,
-): (request: Request) => Promise<Response> {
+): Effect.fn.Return<McpRouteHandler> {
+  const services = yield* Effect.context();
+  const runEffect: RunMcpEffect = Effect.runPromiseWith(services);
   const rateLimiter = deps.rateLimiter ?? createMcpTokenBucketRateLimiter();
   const extraTools = deps.extraTools ?? [];
   const dispatchContexts = new WeakMap<Request, RequestDispatchContext>();
   const appOrigin = new URL(deps.appUrl).origin;
+  const isAvailable = Effect.promise(async () => await deps.isAvailable());
 
   const serverFactory = ({ requestInfo }: McpRequestContext) => {
     const context = requestInfo ? dispatchContexts.get(requestInfo) : undefined;
 
     if (!context) shouldNeverHappen("MCP request context was not attached");
 
-    return createHuiaMcpServer(context.caller, context.convex, extraTools);
+    return createHuiaMcpServer(context.caller, context.convex, runEffect, extraTools);
   };
 
   const modernHandler = createMcpHandler(serverFactory, {
@@ -284,38 +307,54 @@ export function createMcpRouteHandler(
     maxRequestBodySize: MAX_MCP_REQUEST_BODY_BYTES,
   });
 
-  async function serveLegacyJson(
+  const serveLegacyJson = (
     request: Request,
     context: RequestDispatchContext,
     parsedBody: JSONValue,
-  ): Promise<Response> {
-    const server = createHuiaMcpServer(context.caller, context.convex, extraTools);
+  ): Effect.Effect<Response> =>
+    Effect.acquireUseRelease(
+      Effect.promise(async () => {
+        const server = createHuiaMcpServer(context.caller, context.convex, runEffect, extraTools);
 
-    const transport = new WebStandardStreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true,
-      maxRequestBodySize: MAX_MCP_REQUEST_BODY_BYTES,
-    });
+        const transport = new WebStandardStreamableHTTPServerTransport({
+          sessionIdGenerator: undefined,
+          enableJsonResponse: true,
+          maxRequestBodySize: MAX_MCP_REQUEST_BODY_BYTES,
+        });
 
-    await server.connect(transport);
+        await server.connect(transport);
 
-    try {
-      return await transport.handleRequest(request, { parsedBody });
-    } finally {
-      await transport.close().catch(() => {});
-      await server.close().catch(() => {});
-    }
-  }
+        return { server, transport };
+      }),
+      ({ transport }) =>
+        Effect.promise(async () => await transport.handleRequest(request, { parsedBody })),
+      ({ server, transport }) =>
+        Effect.andThen(
+          Effect.ignore(Effect.tryPromise(async () => await transport.close())),
+          Effect.ignore(Effect.tryPromise(async () => await server.close())),
+        ),
+    );
 
-  const verifiedRequests = new WeakSet<Request>();
+  const serveModern = (
+    request: Request,
+    context: RequestDispatchContext,
+    parsedBody: JSONValue,
+  ): Effect.Effect<Response> =>
+    Effect.sync(() => dispatchContexts.set(request, context)).pipe(
+      Effect.andThen(
+        Effect.promise(async () => await modernHandler.fetch(request, { parsedBody })),
+      ),
+      Effect.ensuring(Effect.sync(() => dispatchContexts.delete(request))),
+    );
 
-  const verifiedHandler = deps.createVerifiedHandler(async (request, { token, subject }) => {
-    verifiedRequests.add(request);
-
+  const serveVerified = Effect.fnUntraced(function* (
+    request: Request,
+    { token, subject }: VerifiedAccessToken,
+  ) {
     const limit = rateLimiter.take(subject);
 
     if (!limit.allowed) {
-      if (!(await deps.isAvailable())) return new Response(null, { status: 404 });
+      if (!(yield* isAvailable)) return new Response(null, { status: 404 });
 
       return jsonRpcError(429, -32000, "Too many requests. Try again later.", {
         "retry-after": String(limit.retryAfterSeconds),
@@ -323,7 +362,7 @@ export function createMcpRouteHandler(
     }
 
     const convex = deps.createCaller(token);
-    const loaded = await loadCallerContext(convex);
+    const loaded = yield* Effect.result(loadCallerContext(convex));
 
     if (Result.isFailure(loaded)) return callerContextFailureResponse(deps.appUrl, loaded.failure);
 
@@ -337,11 +376,9 @@ export function createMcpRouteHandler(
       );
     }
 
-    let rawBody: Awaited<ReturnType<typeof readRequestBody>>;
+    const rawBody = yield* Effect.result(readMcpRequestBody(request));
 
-    try {
-      rawBody = await readRequestBody(request, MAX_MCP_REQUEST_BODY_BYTES);
-    } catch {
+    if (Result.isFailure(rawBody)) {
       return jsonRpcError(
         400,
         -32700,
@@ -349,7 +386,7 @@ export function createMcpRouteHandler(
       );
     }
 
-    if (rawBody.tooLarge) {
+    if (rawBody.success.tooLarge) {
       return jsonRpcError(
         413,
         -32000,
@@ -357,7 +394,7 @@ export function createMcpRouteHandler(
       );
     }
 
-    const parsed = parseJson(rawBody.text);
+    const parsed = parseJson(rawBody.success.text);
 
     if (Result.isFailure(parsed)) {
       return jsonRpcError(
@@ -385,24 +422,27 @@ export function createMcpRouteHandler(
 
     const context: RequestDispatchContext = { caller, convex };
 
-    if (
-      await isLegacyRequest(request, parsed.success, {
-        maxRequestBodySize: MAX_MCP_REQUEST_BODY_BYTES,
-      })
-    ) {
-      return await serveLegacyJson(request, context, parsed.success);
-    }
+    const legacy = yield* Effect.promise(
+      async () =>
+        await isLegacyRequest(request, parsed.success, {
+          maxRequestBodySize: MAX_MCP_REQUEST_BODY_BYTES,
+        }),
+    );
 
-    dispatchContexts.set(request, context);
+    if (legacy) return yield* serveLegacyJson(request, context, parsed.success);
 
-    try {
-      return await modernHandler.fetch(request, { parsedBody: parsed.success });
-    } finally {
-      dispatchContexts.delete(request);
-    }
+    return yield* serveModern(request, context, parsed.success);
   });
 
-  return async (request: Request): Promise<Response> => {
+  const verifiedRequests = new WeakSet<Request>();
+
+  const verifiedHandler = deps.createVerifiedHandler(async (request, verified) => {
+    verifiedRequests.add(request);
+
+    return await runEffect(serveVerified(request, verified));
+  });
+
+  return Effect.fnUntraced(function* (request: Request) {
     if (!isOriginAllowed(request, appOrigin)) {
       return jsonRpcError(
         403,
@@ -412,28 +452,26 @@ export function createMcpRouteHandler(
     }
 
     if (request.method !== "POST") {
-      if (!(await deps.isAvailable())) return new Response(null, { status: 404 });
+      if (!(yield* isAvailable)) return new Response(null, { status: 404 });
 
       return jsonRpcError(405, -32000, "Method not allowed. Send a POST request.", {
         allow: "POST",
       });
     }
 
-    const response = await verifiedHandler(request);
+    const response = yield* Effect.promise(async () => await verifiedHandler(request));
 
     if (
       !verifiedRequests.has(request) &&
       (response.status === 401 || response.status === 403) &&
-      !(await deps.isAvailable())
+      !(yield* isAvailable)
     ) {
       return new Response(null, { status: 404 });
     }
 
     return response;
-  };
-}
-
-let cachedHandler: ((request: Request) => Promise<Response>) | undefined;
+  });
+});
 
 /**
  * Build the live MCP route handler wired to Convex HTTP callers, the Better Auth JWKS endpoint and the availability query.
@@ -442,7 +480,7 @@ export function createLiveMcpRouteHandler(options: {
   readonly appUrl: string;
   readonly convexUrl: string;
   readonly convexSiteUrl: string;
-}): (request: Request) => Promise<Response> {
+}): Effect.Effect<McpRouteHandler> {
   const anonConvex = createHttpMcpConvexCaller(options.convexUrl);
   const jwksUrl = new URL("/api/auth/convex/jwks", options.convexSiteUrl).href;
 
@@ -454,18 +492,20 @@ export function createLiveMcpRouteHandler(options: {
   });
 }
 
+let cachedHandler: McpRouteHandler | undefined;
+
 /**
- * Handle an MCP request through a module-cached live handler created from the first call's options.
+ * Handle an MCP request through a module-cached live handler created from the first call's options, on the runtime that runs the first call.
  */
-export async function handleLiveMcpRequest(
+export const handleLiveMcpRequest = Effect.fnUntraced(function* (
   request: Request,
   options: {
     readonly appUrl: string;
     readonly convexUrl: string;
     readonly convexSiteUrl: string;
   },
-): Promise<Response> {
-  cachedHandler ??= createLiveMcpRouteHandler(options);
+) {
+  cachedHandler ??= yield* createLiveMcpRouteHandler(options);
 
-  return await cachedHandler(request);
-}
+  return yield* cachedHandler(request);
+});

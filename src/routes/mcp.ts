@@ -8,14 +8,11 @@ import { runServerRoute } from "@/lib/server-runtime";
 async function serveMcp({ request }: { request: Request }) {
   return await runServerRoute(
     Effect.flatMap(Effect.fromResult(requireConvexSiteUrl()), (convexSiteUrl) =>
-      Effect.promise(
-        async () =>
-          await handleLiveMcpRequest(request, {
-            appUrl: env.VITE_APP_URL.replace(/\/+$/, ""),
-            convexUrl: env.VITE_CONVEX_URL,
-            convexSiteUrl,
-          }),
-      ),
+      handleLiveMcpRequest(request, {
+        appUrl: env.VITE_APP_URL.replace(/\/+$/, ""),
+        convexUrl: env.VITE_CONVEX_URL,
+        convexSiteUrl,
+      }),
     ),
     (error) =>
       Match.valueTags(error, {

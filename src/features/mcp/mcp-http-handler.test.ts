@@ -1,6 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { JSONObject } from "@modelcontextprotocol/server";
 import { ConvexError } from "convex/values";
+import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
@@ -70,13 +71,17 @@ function rejectingCaller(cause: Error): McpConvexCaller {
 }
 
 function handlerWithCaller(convex: McpConvexCaller): (request: Request) => Promise<Response> {
-  return createMcpRouteHandler({
-    appUrl: APP_URL,
-    isAvailable: async () => await Promise.resolve(true),
-    createVerifiedHandler: (onVerified) => async (request) =>
-      await onVerified(request, { token: "valid-token", subject: "user-1" }),
-    createCaller: () => convex,
-  });
+  const handler = Effect.runSync(
+    createMcpRouteHandler({
+      appUrl: APP_URL,
+      isAvailable: async () => await Promise.resolve(true),
+      createVerifiedHandler: (onVerified) => async (request) =>
+        await onVerified(request, { token: "valid-token", subject: "user-1" }),
+      createCaller: () => convex,
+    }),
+  );
+
+  return async (request) => await Effect.runPromise(handler(request));
 }
 
 function mcpPost(body: JSONObject, headers: Record<string, string> = {}): Request {

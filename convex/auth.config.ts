@@ -7,6 +7,14 @@ import { parseStaticJwks } from "@/convex/lib/mcpSigningKeys";
 import { shouldNeverHappen } from "@/shared/defects";
 import { mcpIssuerUrl, mcpResourceUrl } from "@/shared/mcp";
 
+/**
+ * Reads an optional environment variable while Convex evaluates the auth config, or `undefined` when unset.
+ *
+ * The catch is the adapter for Convex's contract: reading an unset variable here throws, and the
+ * push fails with `AuthConfigMissingEnvironmentVariable` (see `handlePushConfigError` in
+ * `convex/dist/esm/cli/lib/config.js`). Catching it lets a fresh deployment push before `JWKS` or
+ * `APP_URL` is set.
+ */
 function optionalAuthConfigEnv(name: "JWKS" | "APP_URL"): string | undefined {
   try {
     return env[name]?.trim() || undefined;

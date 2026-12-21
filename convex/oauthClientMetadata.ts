@@ -15,7 +15,11 @@ import type { ProtectedFetchError } from "@/convex/lib/protectedFetch";
 import { casesHandled } from "@/shared/defects";
 import { toExactArrayBuffer } from "@/shared/image-bytes";
 
-/** Fetches a client metadata resource through `ProtectedFetch`, within the client metadata byte cap and timeout. */
+/**
+ * Fetches a client metadata resource through `ProtectedFetch`, within the client metadata byte cap and timeout.
+ *
+ * @returns The response with any status, or `ProtectedFetchError` when the address is refused, the request fails or times out, or the body is over the cap.
+ */
 export const fetchClientMetadata = Effect.fn("fetchClientMetadata")(function* ({
   url,
   method,

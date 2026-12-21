@@ -87,6 +87,7 @@ import { updateRegistrationArgs } from "@/shared/registrations";
 import { personEmailSchema, personNameSchema, personSchema } from "@/shared/person";
 import { zodToConvex } from "convex-helpers/server/zod4";
 import { firstZodIssueMessage, parseOrThrow, zInternalMutation } from "@/convex/lib/zodMutations";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 import { reclaimLapsedHolds, reserveSeats } from "@/convex/lib/capacity";
@@ -244,13 +245,16 @@ export const register = verifiedSubmissionAction({
   },
   emailArg: "attendeeEmail",
   handler: async (ctx, args): Promise<RegisterResult> =>
-    await runWithAllowlist(
-      ctx,
-      async (allowlistRevision) =>
-        await ctx.runMutation(internal.registrations.completeRegistration, {
-          ...args,
-          allowlistRevision,
-        }),
+    await runConvexAction(
+      runWithAllowlist(
+        ctx,
+        async (allowlistRevision) =>
+          await ctx.runMutation(internal.registrations.completeRegistration, {
+            ...args,
+            allowlistRevision,
+          }),
+      ),
+      casesHandled,
     ),
 });
 

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
@@ -5,12 +6,9 @@ import {
   allowlistSettingsUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
-import {
-  ALLOWLIST_TIMEOUT_MS,
-  DEFAULT_ALLOWLIST_REFUSAL_MESSAGE,
-  allowlistVerdictFromResponse,
-} from "@/shared/allowlist";
-import type { AllowlistRefusal, AllowlistVerdict } from "@/shared/allowlist";
+import { AllowlistClient, allowlistRequestErrorVerdict } from "@/convex/lib/allowlistClient";
+import { DEFAULT_ALLOWLIST_REFUSAL_MESSAGE } from "@/shared/allowlist";
+import type { AllowlistRefusal } from "@/shared/allowlist";
 
 /** Configured Allowlist endpoint URL and bearer secret. */
 export type AllowlistEndpoint = { url: string; secret: string };
@@ -157,64 +155,63 @@ export async function allowlistGate(
   };
 }
 
-/** Posts an email to the Organisation's Allowlist endpoint with bearer auth and a bounded timeout, returning the parsed `AllowlistVerdict`. */
-export async function requestAllowlist(
-  endpoint: AllowlistEndpoint,
-  email: string,
-): Promise<AllowlistVerdict> {
-  const signal = AbortSignal.timeout(ALLOWLIST_TIMEOUT_MS);
-
-  try {
-    const response = await fetch(endpoint.url, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${endpoint.secret}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ email }),
-      redirect: "manual",
-      signal,
-    });
-
-    return allowlistVerdictFromResponse(response.status, await response.text());
-  } catch {
-    return { kind: "error", error: signal.aborted ? "timed out" : "couldn't connect" };
-  }
-}
-
 function isCheckNeeded(result: { kind: string }): result is AllowlistCheckNeeded {
   return result.kind === "allowlist-check";
 }
 
-/** Runs a two-phase action flow that checks `run(null)`, queries the Allowlist endpoint if `AllowlistCheckNeeded` is returned, and retries `run` with the verified Allowlist revision. */
-export async function runWithAllowlist<Result extends { kind: string }>(
+/**
+ * Two-phase action flow: runs `run(null)`, checks the email with `AllowlistClient` if it returns
+ * `AllowlistCheckNeeded`, and runs `run` again with the checked Allowlist revision.
+ *
+ * A failed check is recorded on the Allowlist and refused as `allowlist-unavailable`; a refused
+ * email spends a Verification code attempt and is refused as `not-allowlisted`. A rejection from
+ * `run` or a mutation is a defect, so `runConvexAction` rejects with it unchanged.
+ *
+ * @returns `run`'s result, or an `AllowlistRefusal`; it never fails with a typed error.
+ * @throws Dies with the rejection when `run` or a mutation rejects, or with an `AllowlistClient` defect.
+ */
+export function runWithAllowlist<Result extends { kind: string }>(
   ctx: ActionCtx,
   run: (allowlistRevision: number | null) => Promise<Result | AllowlistCheckNeeded>,
-): Promise<Result | AllowlistRefusal> {
-  const first = await run(null);
+): Effect.Effect<Result | AllowlistRefusal, never, AllowlistClient> {
+  return Effect.gen(function* () {
+    const first = yield* Effect.promise(() => run(null));
 
-  if (!isCheckNeeded(first)) return first;
+    if (!isCheckNeeded(first)) return first;
 
-  const verdict = await requestAllowlist(first.endpoint, first.email);
+    const allowlist = yield* AllowlistClient;
 
-  if (verdict.kind === "error") {
-    await ctx.runMutation(internal.allowlist.recordCheckFailure, {
-      orgId: first.orgId,
-      error: verdict.error,
-    });
+    const verdict = yield* allowlist
+      .check(first.endpoint, first.email)
+      .pipe(
+        Effect.catchTag("AllowlistRequestError", (error) =>
+          Effect.succeed(allowlistRequestErrorVerdict(error)),
+        ),
+      );
 
-    return { kind: "allowlist-unavailable" };
-  }
+    if (verdict.kind === "error") {
+      yield* Effect.promise(() =>
+        ctx.runMutation(internal.allowlist.recordCheckFailure, {
+          orgId: first.orgId,
+          error: verdict.error,
+        }),
+      );
 
-  if (verdict.kind === "not-allowed") {
-    await ctx.runMutation(internal.verificationCodes.spendAttempt, {
-      verificationCodeId: first.verificationCodeId,
-    });
+      return { kind: "allowlist-unavailable" } as const;
+    }
 
-    return { kind: "not-allowlisted", email: first.email, ...first.refusal };
-  }
+    if (verdict.kind === "not-allowed") {
+      yield* Effect.promise(() =>
+        ctx.runMutation(internal.verificationCodes.spendAttempt, {
+          verificationCodeId: first.verificationCodeId,
+        }),
+      );
 
-  const second = await run(first.revision);
+      return { kind: "not-allowlisted", email: first.email, ...first.refusal } as const;
+    }
 
-  return isCheckNeeded(second) ? { kind: "allowlist-unavailable" } : second;
+    const second = yield* Effect.promise(() => run(first.revision));
+
+    return isCheckNeeded(second) ? ({ kind: "allowlist-unavailable" } as const) : second;
+  });
 }

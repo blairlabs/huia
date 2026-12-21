@@ -1,3 +1,4 @@
+import { Result } from "effect";
 import { Row } from "@/components/layout";
 import {
   SettingsGroup,
@@ -18,7 +19,7 @@ import { aiAssistantsAllowed, mcpResourceUrl } from "@/shared/mcp";
 type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
 async function copyMcpUrl(url: string) {
-  if (await copyText(url)) toast.success("URL copied");
+  if (Result.isSuccess(await copyText(url))) toast.success("URL copied");
   else toast.error("Could not copy the URL. Select the URL and copy it yourself.");
 }
 

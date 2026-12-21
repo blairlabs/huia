@@ -1,6 +1,8 @@
 import Papa from "papaparse";
+import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
 import { fetchAccessCsv } from "@/features/access/access-csv";
+import { runClientEffect } from "@/lib/run-client-effect";
 
 function membershipForIndex(index: number) {
   if (index === 0) return { status: "active" as const, role: "admin" as const };
@@ -13,25 +15,29 @@ function membershipForIndex(index: number) {
 }
 
 test("access CSV round trips every person across a 500-row export boundary", async () => {
-  const csv = await fetchAccessCsv(({ cursor, numItems }) => {
-    const start = Number(cursor ?? 0);
-    const end = Math.min(start + numItems, 501);
+  const exported = await runClientEffect(
+    fetchAccessCsv(({ cursor, numItems }) => {
+      const start = Number(cursor ?? 0);
+      const end = Math.min(start + numItems, 501);
 
-    return Promise.resolve({
-      page: Array.from({ length: end - start }, (_, i) => {
-        const index = start + i;
+      return Promise.resolve({
+        page: Array.from({ length: end - start }, (_, i) => {
+          const index = start + i;
 
-        return {
-          user: { name: `Person ${index}`, email: `person-${index}@example.test` },
-          membership: membershipForIndex(index),
-        };
-      }),
-      continueCursor: String(end),
-      isDone: end === 501,
-    });
-  });
+          return {
+            user: { name: `Person ${index}`, email: `person-${index}@example.test` },
+            membership: membershipForIndex(index),
+          };
+        }),
+        continueCursor: String(end),
+        isDone: end === 501,
+      });
+    }),
+  );
 
-  const parsed = Papa.parse<string[]>(csv);
+  if (Result.isFailure(exported)) throw new TypeError("Expected the export to succeed");
+
+  const parsed = Papa.parse<string[]>(exported.success);
 
   expect(parsed.errors).toEqual([]);
   expect(parsed.data[0]).toEqual(["Name", "Email", "Access"]);

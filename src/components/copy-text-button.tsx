@@ -1,3 +1,4 @@
+import { Result } from "effect";
 import { CheckIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { MouseEvent } from "react";
@@ -61,7 +62,7 @@ export function CopyTextButton({
       return;
 
     const activation = event.timeStamp;
-    const copied = await copyText(value);
+    const copied = Result.isSuccess(await copyText(value));
 
     if (!copied) toast.error(failureMessage);
 

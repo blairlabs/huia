@@ -2,7 +2,7 @@ import { ScriptOnce } from "@tanstack/react-router";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { Result } from "effect";
-import { persistTheme } from "@/components/theme-storage";
+import { persistTheme, readStoredTheme } from "@/components/theme-storage";
 import { ThemeProviderContext } from "@/components/theme-context";
 import type { ResolvedTheme, Theme } from "@/components/theme-context";
 
@@ -51,13 +51,9 @@ function readTheme(storageKey: string, defaultTheme: Theme): Theme {
 
   if (unsaved) return unsaved;
 
-  try {
-    const stored = localStorage.getItem(storageKey);
+  const stored = readStoredTheme(() => localStorage, storageKey);
 
-    return stored === "light" || stored === "dark" || stored === "system" ? stored : defaultTheme;
-  } catch {
-    return defaultTheme;
-  }
+  return Result.isSuccess(stored) ? (stored.success ?? defaultTheme) : defaultTheme;
 }
 
 function resolveTheme(theme: Theme, prefersDark: boolean): ResolvedTheme {

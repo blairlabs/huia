@@ -1,6 +1,6 @@
 import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
-import { persistTheme } from "@/components/theme-storage";
+import { persistTheme, readStoredTheme } from "@/components/theme-storage";
 import type { ThemeStorageError } from "@/components/theme-storage";
 import { shouldNeverHappen } from "@/shared/defects";
 
@@ -72,4 +72,41 @@ test("lets an unrelated error propagate as a defect", () => {
   expect(() => persistTheme(storageThrowing(new TypeError("broken")), "theme", "dark")).toThrow(
     TypeError,
   );
+});
+
+test("reads a stored theme and ignores an unknown value", () => {
+  const stored = new Map([
+    ["theme", "dark"],
+    ["other", "sepia"],
+  ]);
+
+  const storage = () => ({ getItem: (key: string) => stored.get(key) ?? null });
+
+  expect(readStoredTheme(storage, "theme")).toEqual(Result.succeed("dark"));
+  expect(readStoredTheme(storage, "other")).toEqual(Result.succeed(null));
+  expect(readStoredTheme(storage, "missing")).toEqual(Result.succeed(null));
+});
+
+test("reports blocked storage on read as StorageUnavailable", () => {
+  const cause = new DOMException("The operation is insecure.", "SecurityError");
+
+  const read = readStoredTheme(() => {
+    throw cause;
+  }, "theme");
+
+  expect(Result.isFailure(read) && read.failure).toMatchObject({
+    operation: "readStoredTheme",
+    reason: "StorageUnavailable",
+    cause,
+  });
+});
+
+test("lets an unexpected read error propagate", () => {
+  const defect = new TypeError("getItem is not a function");
+
+  expect(() =>
+    readStoredTheme(() => {
+      throw defect;
+    }, "theme"),
+  ).toThrow(defect);
 });

@@ -1,10 +1,9 @@
 /// <reference types="node" />
-import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
-import { Data, Predicate, Result } from "effect";
+import { Data, Effect, FileSystem, Predicate, Result } from "effect";
 import { parseJson } from "../../shared/json.ts";
-import { errnoCode } from "./errno.ts";
+import { failWithErrno } from "./errno.ts";
 
 const STATE_FILE = path.resolve(import.meta.dirname, "../../.dev-ports.json");
 const MAX_SCAN = 100;
@@ -46,24 +45,24 @@ export class PortRangeExhaustedError extends Data.TaggedError("PortRangeExhauste
   readonly message: string;
 }> {}
 
-function listens(port: number, host: string): Promise<Result.Result<boolean, PortProbeError>> {
-  return new Promise((resolve) => {
+function listens(port: number, host: string): Effect.Effect<boolean, PortProbeError> {
+  return Effect.callback((resume) => {
     const server = createServer();
     server.once("error", (cause: NodeJS.ErrnoException) => {
       if (cause.code === "EADDRINUSE") {
-        resolve(Result.succeed(false));
+        resume(Effect.succeed(false));
 
         return;
       }
 
       if (cause.code === "EADDRNOTAVAIL" || cause.code === "EAFNOSUPPORT") {
-        resolve(Result.succeed(true));
+        resume(Effect.succeed(true));
 
         return;
       }
 
-      resolve(
-        Result.fail(
+      resume(
+        Effect.fail(
           new PortProbeError({
             operation: "isPortFree",
             reason: "BindFailed",
@@ -77,8 +76,12 @@ function listens(port: number, host: string): Promise<Result.Result<boolean, Por
       );
     });
     server.listen({ port, host, exclusive: true }, () =>
-      server.close(() => resolve(Result.succeed(true))),
+      server.close(() => resume(Effect.succeed(true))),
     );
+
+    return Effect.sync(() => {
+      server.close();
+    });
   });
 }
 
@@ -87,148 +90,120 @@ function listens(port: number, host: string): Promise<Result.Result<boolean, Por
  *
  * @returns Whether the port is free, or `PortProbeError` when binding fails for a reason other than the port being in use.
  */
-export async function isPortFree(port: number): Promise<Result.Result<boolean, PortProbeError>> {
-  const ipv4 = await listens(port, "127.0.0.1");
-
-  if (Result.isFailure(ipv4) || !ipv4.success) return ipv4;
-
-  return await listens(port, "::1");
-}
+export const isPortFree = Effect.fn("isPortFree")(function* (port: number) {
+  return (yield* listens(port, "127.0.0.1")) && (yield* listens(port, "::1"));
+});
 
 /**
  * Read previously saved service ports from `.dev-ports.json`, or from `stateFile` when given.
  *
  * @returns The saved ports, or `{}` when the file is missing or its content is not a port map, or `PortStateError` when the file exists but cannot be read.
  */
-export function readSavedPorts(
-  stateFile = STATE_FILE,
-): Result.Result<Record<string, number>, PortStateError> {
-  let text: string;
+export const readSavedPorts = Effect.fn("readSavedPorts")(function* (
+  stateFile: string = STATE_FILE,
+) {
+  const fs = yield* FileSystem.FileSystem;
 
-  try {
-    text = readFileSync(stateFile, "utf8");
-  } catch (cause) {
-    const errorCode = errnoCode(cause);
-
-    if (errorCode === "ENOENT") return Result.succeed({});
-
-    return Result.fail(
-      new PortStateError({
-        operation: "readSavedPorts",
-        reason: "ReadFailed",
-        path: stateFile,
-        errorCode,
-        message: `Saved ports could not be read from ${stateFile} (${errorCode ?? "unknown error"}). Fix the file permissions or delete it, then retry.`,
-        cause,
-      }),
-    );
-  }
-
-  const parsed = parseJson(text);
-
-  if (Result.isFailure(parsed) || !Predicate.isObject(parsed.success)) return Result.succeed({});
-
-  return Result.succeed(
-    Object.fromEntries(
-      Object.entries(parsed.success).filter((entry): entry is [string, number] =>
-        Predicate.isNumber(entry[1]),
+  const text = yield* fs.readFileString(stateFile).pipe(
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("{}")),
+    Effect.catchTag(
+      "PlatformError",
+      failWithErrno(
+        ({ errorCode, cause }) =>
+          new PortStateError({
+            operation: "readSavedPorts",
+            reason: "ReadFailed",
+            path: stateFile,
+            errorCode,
+            message: `Saved ports could not be read from ${stateFile} (${errorCode ?? "unknown error"}). Fix the file permissions or delete it, then retry.`,
+            cause,
+          }),
       ),
     ),
   );
-}
 
-function saveState(
-  stateFile: string,
-  ports: Record<string, number>,
-): Result.Result<void, PortStateError> {
-  try {
-    writeFileSync(stateFile, `${JSON.stringify(ports, null, 2)}\n`);
+  const parsed = parseJson(text);
+  const saved: Record<string, number> = {};
 
-    return Result.succeed(undefined);
-  } catch (cause) {
-    const errorCode = errnoCode(cause);
+  if (Result.isFailure(parsed) || !Predicate.isObject(parsed.success)) return saved;
 
-    return Result.fail(
-      new PortStateError({
-        operation: "allocatePorts",
-        reason: "WriteFailed",
-        path: stateFile,
-        errorCode,
-        message: `Allocated ports could not be saved to ${stateFile} (${errorCode ?? "unknown error"}). Fix the file permissions and retry.`,
-        cause,
-      }),
-    );
+  for (const [name, port] of Object.entries(parsed.success)) {
+    if (Predicate.isNumber(port)) saved[name] = port;
   }
-}
+
+  return saved;
+});
+
+const saveState = Effect.fnUntraced(function* (stateFile: string, ports: Ports) {
+  const fs = yield* FileSystem.FileSystem;
+
+  yield* fs.writeFileString(stateFile, `${JSON.stringify(ports, null, 2)}\n`).pipe(
+    Effect.catchTag(
+      "PlatformError",
+      failWithErrno(
+        ({ errorCode, cause }) =>
+          new PortStateError({
+            operation: "allocatePorts",
+            reason: "WriteFailed",
+            path: stateFile,
+            errorCode,
+            message: `Allocated ports could not be saved to ${stateFile} (${errorCode ?? "unknown error"}). Fix the file permissions and retry.`,
+            cause,
+          }),
+      ),
+    ),
+  );
+}, Effect.uninterruptible);
 
 /**
  * Allocate free loopback ports for `requests`, reusing saved ports when free or else scanning from `preferredPort` through `preferredPort + 100` inclusive, and persist them to `.dev-ports.json`.
  *
  * @returns The allocated ports, `PortProbeError` when a port cannot be tested, `PortRangeExhaustedError` when a service finds no free port, or `PortStateError` when the saved ports cannot be read or written.
  */
-export async function allocatePorts(
+export const allocatePorts = Effect.fn("allocatePorts")(function* (
   requests: readonly PortRequest[],
-  stateFile = STATE_FILE,
-): Promise<Result.Result<Ports, PortProbeError | PortRangeExhaustedError | PortStateError>> {
-  const saved = readSavedPorts(stateFile);
-
-  if (Result.isFailure(saved)) return Result.fail(saved.failure);
+  stateFile: string = STATE_FILE,
+) {
+  const saved = yield* readSavedPorts(stateFile);
   const taken = new Set<number>();
   const ports: Record<string, number> = {};
 
-  const claim = async (port: number): Promise<Result.Result<boolean, PortProbeError>> => {
-    if (taken.has(port)) return Result.succeed(false);
-    const free = await isPortFree(port);
-
-    if (Result.isFailure(free) || !free.success) return free;
+  const claim = Effect.fnUntraced(function* (port: number) {
+    if (taken.has(port) || !(yield* isPortFree(port))) return false;
     taken.add(port);
 
-    return Result.succeed(true);
-  };
+    return true;
+  });
 
   for (const { name, preferredPort } of requests) {
-    const savedPort = saved.success[name];
+    const savedPort = saved[name];
 
-    if (savedPort !== undefined) {
-      const claimed = await claim(savedPort);
-
-      if (Result.isFailure(claimed)) return Result.fail(claimed.failure);
-
-      if (claimed.success) {
-        ports[name] = savedPort;
-        continue;
-      }
+    if (savedPort !== undefined && (yield* claim(savedPort))) {
+      ports[name] = savedPort;
+      continue;
     }
 
     let port = preferredPort;
-    let claimed = await claim(port);
 
-    while (Result.isSuccess(claimed) && !claimed.success) {
+    while (!(yield* claim(port))) {
       port += 1;
 
       if (port > preferredPort + MAX_SCAN) {
-        return Result.fail(
-          new PortRangeExhaustedError({
-            operation: "allocatePorts",
-            reason: "NoFreePort",
-            name,
-            firstPort: preferredPort,
-            lastPort: port - 1,
-            message: `No free port for ${name} in ${preferredPort}-${port - 1}. Stop other local servers and retry.`,
-          }),
-        );
+        return yield* new PortRangeExhaustedError({
+          operation: "allocatePorts",
+          reason: "NoFreePort",
+          name,
+          firstPort: preferredPort,
+          lastPort: port - 1,
+          message: `No free port for ${name} in ${preferredPort}-${port - 1}. Stop other local servers and retry.`,
+        });
       }
-
-      claimed = await claim(port);
     }
 
-    if (Result.isFailure(claimed)) return Result.fail(claimed.failure);
     ports[name] = port;
   }
 
-  const stored = saveState(stateFile, { ...saved.success, ...ports });
+  yield* saveState(stateFile, { ...saved, ...ports });
 
-  if (Result.isFailure(stored)) return Result.fail(stored.failure);
-
-  return Result.succeed(ports);
-}
+  return ports;
+});

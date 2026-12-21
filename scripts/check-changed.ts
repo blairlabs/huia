@@ -12,10 +12,11 @@ import {
 } from "node:fs";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import path from "node:path";
-import { Data, Result } from "effect";
+import { Data, Effect, Result } from "effect";
 import { readCache } from "./lib/checkCache.ts";
 import { errnoCode } from "./lib/errno.ts";
 import { acquireMachineLock } from "./lib/machineLock.ts";
+import { runScriptEffect } from "./lib/runScriptEffect.ts";
 import { defaultConcurrency, positiveIntegerFromEnv, runLimited } from "./lib/stepBudget.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -284,7 +285,7 @@ async function main(): Promise<number> {
   const reactDoctorScope = resolveReactDoctorScope(base);
 
   if (Result.isFailure(reactDoctorScope)) return reportFailure(reactDoctorScope.failure);
-  const cache = readCache(CACHE);
+  const cache = await runScriptEffect(readCache(CACHE));
 
   if (Result.isFailure(cache)) console.warn(`check:changed: ${cache.failure.message}`);
   const key = inputKey(base, files, reactDoctorScope.success);
@@ -413,14 +414,54 @@ async function main(): Promise<number> {
     });
   }
 
-  const lock = await acquireMachineLock(LOCK, ROOT, (holder) => {
-    console.log(
-      `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
-    );
-  });
+  const exitCode = await runScriptEffect(
+    acquireMachineLock(LOCK, ROOT, (holder) => {
+      console.log(
+        `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
+      );
+    }).pipe(
+      Effect.andThen(
+        Effect.promise(() =>
+          runPlannedSteps({
+            base,
+            files,
+            key: key.success,
+            steps,
+            skipped,
+            timeoutSeconds,
+            reactDoctorFilesPath,
+          }),
+        ),
+      ),
+      Effect.scoped,
+    ),
+  );
 
-  if (Result.isFailure(lock)) return reportFailure(lock.failure);
+  if (Result.isFailure(exitCode)) return reportFailure(exitCode.failure);
 
+  return exitCode.success;
+}
+
+type CheckPlan = {
+  base: string;
+  files: ReadonlyArray<string>;
+  key: string;
+  steps: ReadonlyArray<Step>;
+  skipped: ReadonlyArray<string>;
+  timeoutSeconds: number;
+  reactDoctorFilesPath: string;
+};
+
+/** Run the planned steps, print their summary and cache a pass. The caller holds the machine lock until this returns the exit code. */
+async function runPlannedSteps({
+  base,
+  files,
+  key,
+  steps,
+  skipped,
+  timeoutSeconds,
+  reactDoctorFilesPath,
+}: CheckPlan): Promise<number> {
   const budget = positiveIntegerFromEnv(
     "CHECK_CHANGED_CONCURRENCY",
     defaultConcurrency(
@@ -473,8 +514,8 @@ async function main(): Promise<number> {
     ? inputKey(base, files, finalScope.success)
     : finalScope;
 
-  if (Result.isSuccess(finalKey) && finalKey.success === key.success) {
-    writeCache(key.success, summary);
+  if (Result.isSuccess(finalKey) && finalKey.success === key) {
+    writeCache(key, summary);
   } else {
     const reason = Result.isFailure(finalKey)
       ? finalKey.failure.message

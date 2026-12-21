@@ -302,7 +302,7 @@ export async function isOwnBackend(config: LocalBackendConfig): Promise<boolean>
  */
 async function arePortsFree(...ports: number[]): Promise<Result.Result<boolean, PortProbeError>> {
   for (const port of ports) {
-    const free = await isPortFree(port);
+    const free = await runScriptEffect(isPortFree(port));
 
     if (Result.isFailure(free) || !free.success) return free;
   }

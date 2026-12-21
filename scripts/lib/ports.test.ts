@@ -3,7 +3,8 @@ import { createServer } from "node:net";
 import type { Server } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Result } from "effect";
+import { NodeServices } from "@effect/platform-node";
+import { Effect } from "effect";
 import { afterEach, expect, test } from "vite-plus/test";
 import {
   allocatePorts,
@@ -14,6 +15,10 @@ import {
 } from "./ports.ts";
 
 const servers: Server[] = [];
+
+function run<A, E>(program: Effect.Effect<A, E, NodeServices.NodeServices>): Promise<A> {
+  return Effect.runPromise(Effect.provide(program, NodeServices.layer));
+}
 
 afterEach(() => {
   for (const server of servers.splice(0)) server.close();
@@ -34,29 +39,29 @@ function occupy(port: number): Promise<void> {
   });
 }
 
-test("no saved ports file means no saved ports", () => {
-  expect(readSavedPorts(stateFile())).toEqual(Result.succeed({}));
+test("no saved ports file means no saved ports", async () => {
+  expect(await run(readSavedPorts(stateFile()))).toEqual({});
 });
 
-test("saved ports keep only numeric entries", () => {
+test("saved ports keep only numeric entries", async () => {
   const file = stateFile();
   writeFileSync(file, JSON.stringify({ app: 3000, auth: "x", site: 4000 }));
 
-  expect(readSavedPorts(file)).toEqual(Result.succeed({ app: 3000, site: 4000 }));
+  expect(await run(readSavedPorts(file))).toEqual({ app: 3000, site: 4000 });
 });
 
-test("a saved ports file with invalid content is ignored", () => {
+test("a saved ports file with invalid content is ignored", async () => {
   const file = stateFile();
   writeFileSync(file, "{not json");
 
-  expect(readSavedPorts(file)).toEqual(Result.succeed({}));
+  expect(await run(readSavedPorts(file))).toEqual({});
 });
 
-test("a saved ports file that cannot be read is reported with its path and code", () => {
+test("a saved ports file that cannot be read is reported with its path and code", async () => {
   const file = stateFile();
   mkdirSync(file);
 
-  const failure = Result.getOrThrow(Result.flip(readSavedPorts(file)));
+  const failure = await run(Effect.flip(readSavedPorts(file)));
 
   expect(failure).toBeInstanceOf(PortStateError);
   expect(failure).toMatchObject({
@@ -71,9 +76,7 @@ test("allocation persists the ports it chose next to the saved ones", async () =
   const file = stateFile();
   writeFileSync(file, JSON.stringify({ other: 1234 }));
 
-  const ports = Result.getOrThrow(
-    await allocatePorts([{ name: "app", preferredPort: 45_200 }], file),
-  );
+  const ports = await run(allocatePorts([{ name: "app", preferredPort: 45_200 }], file));
 
   expect(ports.app).toBeGreaterThanOrEqual(45_200);
   expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ other: 1234, app: ports.app });
@@ -82,9 +85,7 @@ test("allocation persists the ports it chose next to the saved ones", async () =
 test("allocation skips a port that is already in use", async () => {
   await occupy(45_300);
 
-  const ports = Result.getOrThrow(
-    await allocatePorts([{ name: "app", preferredPort: 45_300 }], stateFile()),
-  );
+  const ports = await run(allocatePorts([{ name: "app", preferredPort: 45_300 }], stateFile()));
 
   expect(ports.app).toBeGreaterThan(45_300);
 });
@@ -92,8 +93,8 @@ test("allocation skips a port that is already in use", async () => {
 test("allocation reports a saved ports file it cannot write", async () => {
   const file = path.join(stateFile(), "missing-directory", "ports.json");
 
-  const failure = Result.getOrThrow(
-    Result.flip(await allocatePorts([{ name: "app", preferredPort: 45_400 }], file)),
+  const failure = await run(
+    Effect.flip(allocatePorts([{ name: "app", preferredPort: 45_400 }], file)),
   );
 
   expect(failure).toBeInstanceOf(PortStateError);
@@ -108,8 +109,8 @@ test("allocation reports a saved ports file it cannot write", async () => {
 test("allocation reports the last port it tried when every port is taken", async () => {
   await Promise.all(Array.from({ length: 101 }, (_, offset) => occupy(45_500 + offset)));
 
-  const failure = Result.getOrThrow(
-    Result.flip(await allocatePorts([{ name: "app", preferredPort: 45_500 }], stateFile())),
+  const failure = await run(
+    Effect.flip(allocatePorts([{ name: "app", preferredPort: 45_500 }], stateFile())),
   );
 
   expect(failure).toBeInstanceOf(PortRangeExhaustedError);
@@ -124,9 +125,9 @@ test("allocation reports the last port it tried when every port is taken", async
 test("a port in use is not free", async () => {
   await occupy(45_700);
 
-  expect(await isPortFree(45_700)).toEqual(Result.succeed(false));
+  expect(await run(isPortFree(45_700))).toBe(false);
 });
 
 test("a port outside the valid range is a defect, not a probe failure", async () => {
-  await expect(isPortFree(70_000)).rejects.toMatchObject({ code: "ERR_SOCKET_BAD_PORT" });
+  await expect(run(isPortFree(70_000))).rejects.toMatchObject({ code: "ERR_SOCKET_BAD_PORT" });
 });

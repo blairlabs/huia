@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -11,22 +12,30 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { Result } from "effect";
+import { NodeServices } from "@effect/platform-node";
+import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
 import { expect, test } from "vite-plus/test";
 import {
-  acquireMachineLock as acquireResult,
+  acquireMachineLock as acquireScopedLock,
   reclaimStaleLock,
   LockReadError,
   LockWriteError,
 } from "./machineLock.ts";
 import type { LockHolder } from "./machineLock.ts";
 
+function run<A, E>(program: Effect.Effect<A, E, NodeServices.NodeServices>): Promise<A> {
+  return Effect.runPromise(Effect.provide(program, NodeServices.layer));
+}
+
 async function acquireMachineLock(
   file: string,
   label: string,
   onWait: (holder: LockHolder) => void,
-): Promise<() => void> {
-  return Result.getOrThrow(await acquireResult(file, label, onWait));
+): Promise<() => Promise<void>> {
+  const scope = Scope.makeUnsafe();
+  await run(Scope.provide(acquireScopedLock(file, label, onWait), scope));
+
+  return () => run(Scope.close(scope, Exit.void));
 }
 
 function lockPath(): string {
@@ -57,10 +66,10 @@ test("a second holder waits until the first releases", async () => {
   expect(acquiredSecond).toBe(false);
   expect(waits).toEqual([{ pid: process.pid, label: "first" }]);
 
-  releaseFirst();
+  await releaseFirst();
   const releaseSecond = await second;
   expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual({ pid: process.pid, label: "second" });
-  releaseSecond();
+  await releaseSecond();
 });
 
 test("a lock left by a process that died is taken over without waiting", async () => {
@@ -72,15 +81,15 @@ test("a lock left by a process that died is taken over without waiting", async (
 
   expect(waits).toEqual([]);
   expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual({ pid: process.pid, label: "next" });
-  release();
+  await release();
 });
 
-test("a reclaim that finds the lock already retaken by a live run leaves it alone", () => {
+test("a reclaim that finds the lock already retaken by a live run leaves it alone", async () => {
   const lock = lockPath();
   const live = { pid: process.pid, label: "retaken" };
   writeFileSync(lock, JSON.stringify(live));
 
-  expect(reclaimStaleLock(lock, { pid: process.pid, label: "late" })).toEqual(Result.succeed(true));
+  expect(await run(reclaimStaleLock(lock, { pid: process.pid, label: "late" }))).toBe(true);
   expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual(live);
   expect(existsSync(`${lock}.reclaim`)).toBe(false);
 });
@@ -102,7 +111,9 @@ test("a stale lock is not deleted while another run is reclaiming it", async () 
   expect(JSON.parse(readFileSync(lock, "utf8"))).toMatchObject({ label: "crashed" });
 
   rmSync(`${lock}.reclaim`);
-  (await next)();
+  await (
+    await next
+  )();
 });
 
 test("a reclaim guard left by a crash is cleared after 10 seconds", async () => {
@@ -115,7 +126,7 @@ test("a reclaim guard left by a crash is cleared after 10 seconds", async () => 
   const release = await acquireMachineLock(lock, "next", () => {});
 
   expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual({ pid: process.pid, label: "next" });
-  release();
+  await release();
 });
 
 test("a lock whose content is not a holder record is taken over", async () => {
@@ -125,14 +136,14 @@ test("a lock whose content is not a holder record is taken over", async () => {
   const release = await acquireMachineLock(lock, "next", () => {});
 
   expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual({ pid: process.pid, label: "next" });
-  release();
+  await release();
 });
 
 test("a lock that exists but cannot be read is reported and left in place", async () => {
   const lock = lockPath();
   mkdirSync(lock);
 
-  const failure = Result.getOrThrow(Result.flip(await acquireResult(lock, "next", () => {})));
+  const failure = await run(Effect.flip(Effect.scoped(acquireScopedLock(lock, "next", () => {}))));
 
   expect(failure).toBeInstanceOf(LockReadError);
   expect(failure).toMatchObject({
@@ -145,12 +156,12 @@ test("a lock that exists but cannot be read is reported and left in place", asyn
   expect(existsSync(`${lock}.reclaim`)).toBe(false);
 });
 
-test("reclaiming a lock that cannot be read reports it and releases the guard", () => {
+test("reclaiming a lock that cannot be read reports it and releases the guard", async () => {
   const lock = lockPath();
   mkdirSync(lock);
 
-  const failure = Result.getOrThrow(
-    Result.flip(reclaimStaleLock(lock, { pid: process.pid, label: "late" })),
+  const failure = await run(
+    Effect.flip(reclaimStaleLock(lock, { pid: process.pid, label: "late" })),
   );
 
   expect(failure).toBeInstanceOf(LockReadError);
@@ -162,7 +173,7 @@ test("reclaiming a lock that cannot be read reports it and releases the guard", 
 test("a lock that cannot be created reports where and why", async () => {
   const lock = path.join(lockPath(), "missing-directory", "test.lock");
 
-  const failure = Result.getOrThrow(Result.flip(await acquireResult(lock, "next", () => {})));
+  const failure = await run(Effect.flip(Effect.scoped(acquireScopedLock(lock, "next", () => {}))));
 
   expect(failure).toBeInstanceOf(LockWriteError);
   expect(failure).toMatchObject({
@@ -170,4 +181,76 @@ test("a lock that cannot be created reports where and why", async () => {
     lockPath: lock,
     errorCode: "ENOENT",
   });
+});
+
+test("interrupting the run that holds the lock releases it", async () => {
+  const lock = lockPath();
+
+  await run(
+    Effect.gen(function* () {
+      const held = yield* Deferred.make<void>();
+
+      const fiber = yield* acquireScopedLock(lock, "interrupted", () => {}).pipe(
+        Effect.andThen(Deferred.succeed(held, undefined)),
+        Effect.andThen(Effect.never),
+        Effect.scoped,
+        Effect.forkChild,
+      );
+
+      yield* Deferred.await(held);
+      expect(existsSync(lock)).toBe(true);
+      yield* Fiber.interrupt(fiber);
+    }),
+  );
+
+  expect(readdirSync(path.dirname(lock))).toEqual([]);
+});
+
+test("interrupting a run that waits for the lock leaves the holder's lock in place", async () => {
+  const lock = lockPath();
+  const release = await acquireMachineLock(lock, "holder", () => {});
+
+  await run(
+    Effect.gen(function* () {
+      const waiting = yield* Deferred.make<void>();
+
+      const fiber = yield* acquireScopedLock(lock, "waiter", () => {
+        Deferred.doneUnsafe(waiting, Effect.void);
+      }).pipe(Effect.scoped, Effect.forkChild);
+
+      yield* Deferred.await(waiting);
+      yield* Fiber.interrupt(fiber);
+    }),
+  );
+
+  expect(readdirSync(path.dirname(lock))).toEqual(["test.lock"]);
+  expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual({ pid: process.pid, label: "holder" });
+  await release();
+});
+
+test("a process that calls process.exit while holding the lock releases it", () => {
+  const lock = lockPath();
+
+  const script = `
+    import { existsSync } from "node:fs";
+    import { NodeServices } from "@effect/platform-node";
+    import { Effect } from "effect";
+    import { acquireMachineLock } from "./machineLock.ts";
+    const lock = ${JSON.stringify(lock)};
+    await Effect.runPromise(
+      acquireMachineLock(lock, "exiting", () => {}).pipe(
+        Effect.andThen(Effect.sync(() => process.exit(existsSync(lock) ? 130 : 1))),
+        Effect.scoped,
+        Effect.provide(NodeServices.layer),
+      ),
+    );
+  `;
+
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: import.meta.dirname,
+    encoding: "utf8",
+  });
+
+  expect(child).toMatchObject({ status: 130, stderr: "" });
+  expect(existsSync(lock)).toBe(false);
 });

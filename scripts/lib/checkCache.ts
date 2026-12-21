@@ -1,8 +1,6 @@
-/// <reference types="node" />
-import { readFileSync } from "node:fs";
-import { Data, Result } from "effect";
+import { Data, Effect, FileSystem, Result } from "effect";
 import { parseJson } from "../../shared/json.ts";
-import { errnoCode } from "./errno.ts";
+import { failWithErrno } from "./errno.ts";
 
 /** Record of the last passing `check:changed` run: the input key it passed for and its printed summary. */
 export type CacheEntry = { key: string; summary: ReadonlyArray<string> };
@@ -33,33 +31,29 @@ function isCacheEntry(value: unknown): value is CacheEntry {
  *
  * @returns The cache entry, `undefined` when the file is missing or its content is not a cache entry (a passing run rewrites it), or `CheckCacheError` when the file exists but cannot be read.
  */
-export function readCache(
-  cachePath: string,
-): Result.Result<CacheEntry | undefined, CheckCacheError> {
-  let text: string;
+export const readCache = Effect.fn("readCache")(function* (cachePath: string) {
+  const fs = yield* FileSystem.FileSystem;
 
-  try {
-    text = readFileSync(cachePath, "utf8");
-  } catch (cause) {
-    const errorCode = errnoCode(cause);
+  const text = yield* fs.readFileString(cachePath).pipe(
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
+    Effect.catchTag(
+      "PlatformError",
+      failWithErrno(
+        ({ errorCode, cause }) =>
+          new CheckCacheError({
+            operation: "readCache",
+            reason: "ReadFailed",
+            path: cachePath,
+            errorCode,
+            message: `The check cache at ${cachePath} could not be read (${errorCode ?? "unknown error"}), so every step will run. Fix its permissions or delete it.`,
+            cause,
+          }),
+      ),
+    ),
+  );
 
-    if (errorCode === "ENOENT") return Result.succeed(undefined);
-
-    return Result.fail(
-      new CheckCacheError({
-        operation: "readCache",
-        reason: "ReadFailed",
-        path: cachePath,
-        errorCode,
-        message: `The check cache at ${cachePath} could not be read (${errorCode ?? "unknown error"}), so every step will run. Fix its permissions or delete it.`,
-        cause,
-      }),
-    );
-  }
-
+  if (text === undefined) return undefined;
   const parsed = parseJson(text);
 
-  return Result.succeed(
-    Result.isSuccess(parsed) && isCacheEntry(parsed.success) ? parsed.success : undefined,
-  );
-}
+  return Result.isSuccess(parsed) && isCacheEntry(parsed.success) ? parsed.success : undefined;
+});

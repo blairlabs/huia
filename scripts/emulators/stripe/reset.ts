@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { Data, Result } from "effect";
 import { ROOT } from "../../lib/convex.ts";
 import { readSavedPorts } from "../../lib/ports.ts";
+import { runScriptEffect } from "../../lib/runScriptEffect.ts";
 import { loopbackUrl } from "../../lib/urls.ts";
 import { STRIPE_EMULATOR_SERVICE, STRIPE_EMULATOR_STATE_FILE } from "./config.ts";
 import { header, json } from "./http.ts";
@@ -69,7 +70,7 @@ export async function resetStripeEmulator(
   files: { stateFile?: string; portsFile?: string } = {},
 ): Promise<Result.Result<void, StripeEmulatorResetError>> {
   const { stateFile = STRIPE_EMULATOR_STATE_FILE, portsFile } = files;
-  const ports = readSavedPorts(portsFile);
+  const ports = await runScriptEffect(readSavedPorts(portsFile));
 
   if (Result.isFailure(ports)) {
     return Result.fail(

@@ -1,9 +1,9 @@
 /// <reference types="node" />
-import { linkSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { setTimeout as sleep } from "node:timers/promises";
-import { Data, Result } from "effect";
+import { randomUUID } from "node:crypto";
+import { readFileSync, rmSync } from "node:fs";
+import { Data, Effect, FileSystem, Option, Result } from "effect";
 import { parseJson } from "../../shared/json.ts";
-import { errnoCode } from "./errno.ts";
+import { errnoCode, failWithErrno } from "./errno.ts";
 
 const POLL_MS = 500;
 const STALE_GUARD_MS = 10_000;
@@ -44,77 +44,84 @@ function isLockHolder(value: unknown): value is LockHolder {
   );
 }
 
+function parseHolder(text: string): LockHolder | "invalid" {
+  const parsed = parseJson(text);
+
+  return Result.isSuccess(parsed) && isLockHolder(parsed.success) ? parsed.success : "invalid";
+}
+
 /**
  * Read the holder recorded in `lockPath`.
  *
  * @returns The holder, `"missing"` when the file does not exist, `"invalid"` when its content is not a holder record, or `LockReadError` when the file exists but could not be read.
  */
-function readHolder(lockPath: string): Result.Result<HolderState, LockReadError> {
-  let text: string;
+const readHolder = Effect.fnUntraced(function* (lockPath: string) {
+  const fs = yield* FileSystem.FileSystem;
 
-  try {
-    text = readFileSync(lockPath, "utf8");
-  } catch (cause) {
-    const errorCode = errnoCode(cause);
-
-    if (errorCode === "ENOENT") return Result.succeed("missing");
-
-    return Result.fail(
-      new LockReadError({
-        operation: "readHolder",
-        reason: "ReadFailed",
-        lockPath,
-        errorCode,
-        message: `The lock at ${lockPath} could not be read (${errorCode ?? "unknown error"}), so it was left in place. Fix its permissions or delete it, then retry.`,
-        cause,
-      }),
-    );
-  }
-
-  const parsed = parseJson(text);
-
-  return Result.succeed(
-    Result.isSuccess(parsed) && isLockHolder(parsed.success) ? parsed.success : "invalid",
+  return yield* fs.readFileString(lockPath).pipe(
+    Effect.map((text): HolderState => parseHolder(text)),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("missing" as const)),
+    Effect.catchTag(
+      "PlatformError",
+      failWithErrno(
+        ({ errorCode, cause }) =>
+          new LockReadError({
+            operation: "readHolder",
+            reason: "ReadFailed",
+            lockPath,
+            errorCode,
+            message: `The lock at ${lockPath} could not be read (${errorCode ?? "unknown error"}), so it was left in place. Fix its permissions or delete it, then retry.`,
+            cause,
+          }),
+      ),
+    ),
   );
-}
+});
 
 function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
+  const signalled = Result.try({ try: () => process.kill(pid, 0), catch: errnoCode });
 
-    return true;
-  } catch (cause) {
-    return errnoCode(cause) === "EPERM";
-  }
+  return Result.isSuccess(signalled) || signalled.failure === "EPERM";
 }
 
-function tryLink(lockPath: string, holder: LockHolder): Result.Result<boolean, LockWriteError> {
-  const temp = `${lockPath}.${holder.pid}`;
+const removeFile = Effect.fnUntraced(function* (file: string) {
+  const fs = yield* FileSystem.FileSystem;
 
-  try {
-    writeFileSync(temp, JSON.stringify(holder));
-    linkSync(temp, lockPath);
+  yield* Effect.orDie(fs.remove(file, { force: true }));
+});
 
-    return Result.succeed(true);
-  } catch (cause) {
-    const errorCode = errnoCode(cause);
+/**
+ * Create `lockPath` for `holder` by linking a complete file into place, so other processes never read a partial one.
+ *
+ * The temporary file's name is unique because two fibers sharing one would write through the link into a held lock.
+ *
+ * @returns Whether the lock was created, `false` when it already exists, or `LockWriteError` when it cannot be created.
+ */
+const tryLink = Effect.fnUntraced(function* (lockPath: string, holder: LockHolder) {
+  const fs = yield* FileSystem.FileSystem;
+  const temp = `${lockPath}.${holder.pid}.${randomUUID()}`;
 
-    if (errorCode === "EEXIST") return Result.succeed(false);
-
-    return Result.fail(
-      new LockWriteError({
-        operation: "tryLink",
-        reason: "WriteFailed",
-        lockPath,
-        errorCode,
-        message: `The lock at ${lockPath} could not be created (${errorCode ?? "unknown error"}). Fix the directory permissions and retry.`,
-        cause,
-      }),
-    );
-  } finally {
-    rmSync(temp, { force: true });
-  }
-}
+  return yield* fs.writeFileString(temp, JSON.stringify(holder)).pipe(
+    Effect.andThen(fs.link(temp, lockPath)),
+    Effect.as(true),
+    Effect.catchReason("PlatformError", "AlreadyExists", () => Effect.succeed(false)),
+    Effect.catchTag(
+      "PlatformError",
+      failWithErrno(
+        ({ errorCode, cause }) =>
+          new LockWriteError({
+            operation: "tryLink",
+            reason: "WriteFailed",
+            lockPath,
+            errorCode,
+            message: `The lock at ${lockPath} could not be created (${errorCode ?? "unknown error"}). Fix the directory permissions and retry.`,
+            cause,
+          }),
+      ),
+    ),
+    Effect.ensuring(removeFile(temp)),
+  );
+});
 
 function isStale(current: HolderState): boolean {
   if (current === "missing") return false;
@@ -122,74 +129,61 @@ function isStale(current: HolderState): boolean {
   return current === "invalid" || !isAlive(current.pid);
 }
 
+const removeStaleGuard = Effect.fnUntraced(function* (guard: string) {
+  const fs = yield* FileSystem.FileSystem;
+
+  const modifiedAt = yield* fs.stat(guard).pipe(
+    Effect.map(({ mtime }) => mtime),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeedNone),
+    Effect.orDie,
+  );
+
+  if (Option.isSome(modifiedAt) && Date.now() - modifiedAt.value.getTime() > STALE_GUARD_MS) {
+    yield* removeFile(guard);
+  }
+});
+
 /**
  * Guardedly remove `lockPath` if its holder is invalid or dead.
  *
  * @returns `false` while another process holds the reclaim guard, `true` once the check ran, `LockReadError` when the lock exists but cannot be read (it is then left in place), or `LockWriteError` when the guard cannot be created.
  */
-export function reclaimStaleLock(
+export const reclaimStaleLock = Effect.fn("reclaimStaleLock")(function* (
   lockPath: string,
   holder: LockHolder,
-): Result.Result<boolean, LockReadError | LockWriteError> {
+) {
   const guard = `${lockPath}.reclaim`;
-  const guarded = tryLink(guard, holder);
 
-  if (Result.isFailure(guarded)) return guarded;
+  if (!(yield* tryLink(guard, holder))) {
+    yield* removeStaleGuard(guard);
 
-  if (!guarded.success) {
-    const age = Date.now() - (statSync(guard, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-
-    if (age > STALE_GUARD_MS) rmSync(guard, { force: true });
-
-    return Result.succeed(false);
+    return false;
   }
 
-  try {
-    const current = readHolder(lockPath);
+  yield* readHolder(lockPath).pipe(
+    Effect.flatMap((current) => (isStale(current) ? removeFile(lockPath) : Effect.void)),
+    Effect.ensuring(removeFile(guard)),
+  );
 
-    if (Result.isFailure(current)) return Result.fail(current.failure);
+  return true;
+}, Effect.uninterruptible);
 
-    if (isStale(current.success)) rmSync(lockPath, { force: true });
-  } finally {
-    rmSync(guard, { force: true });
-  }
+const pollDelay = Effect.interruptible(Effect.sleep(POLL_MS));
 
-  return Result.succeed(true);
-}
-
-/**
- * Atomically acquire `lockPath` for `label`, calling `onWait` once if blocked by a live holder.
- *
- * @returns A release callback also hooked to process exit, `LockReadError` when the existing lock cannot be read, or `LockWriteError` when the lock cannot be created.
- */
-export async function acquireMachineLock(
+const waitForLock = Effect.fnUntraced(function* (
   lockPath: string,
-  label: string,
+  holder: LockHolder,
   onWait: (holder: LockHolder) => void,
-): Promise<Result.Result<() => void, LockReadError | LockWriteError>> {
-  const holder: LockHolder = { pid: process.pid, label };
+) {
   let announced = false;
 
-  for (;;) {
-    const linked = tryLink(lockPath, holder);
-
-    if (Result.isFailure(linked)) return Result.fail(linked.failure);
-
-    if (linked.success) break;
-
-    const read = readHolder(lockPath);
-
-    if (Result.isFailure(read)) return Result.fail(read.failure);
-    const current = read.success;
+  while (!(yield* tryLink(lockPath, holder))) {
+    const current = yield* readHolder(lockPath);
 
     if (current === "missing") continue;
 
     if (current === "invalid" || !isAlive(current.pid)) {
-      const reclaimed = reclaimStaleLock(lockPath, holder);
-
-      if (Result.isFailure(reclaimed)) return Result.fail(reclaimed.failure);
-
-      if (!reclaimed.success) await sleep(POLL_MS);
+      if (!(yield* reclaimStaleLock(lockPath, holder))) yield* pollDelay;
       continue;
     }
 
@@ -198,22 +192,39 @@ export async function acquireMachineLock(
       announced = true;
     }
 
-    await sleep(POLL_MS);
+    yield* pollDelay;
   }
+});
 
-  const release = () => {
-    const current = readHolder(lockPath);
+/** Remove `lockPath` if this process holds it. Synchronous `node:fs`, because it also runs from the process `exit` event, which waits for nothing. */
+function releaseOwnLock(lockPath: string): void {
+  const text = Result.try(() => readFileSync(lockPath, "utf8"));
 
-    if (
-      Result.isSuccess(current) &&
-      isLockHolder(current.success) &&
-      current.success.pid === process.pid
-    )
-      rmSync(lockPath, { force: true });
-    process.off("exit", release);
-  };
+  if (Result.isFailure(text)) return;
+  const current = parseHolder(text.success);
 
-  process.on("exit", release);
-
-  return Result.succeed(release);
+  if (current !== "invalid" && current.pid === process.pid) rmSync(lockPath, { force: true });
 }
+
+/**
+ * Atomically acquire `lockPath` for `label` until the scope closes, calling `onWait` once if blocked by a live holder.
+ *
+ * `process.exit` closes no scope, so the lock is also released on the process `exit` event. Only the wait between attempts can be interrupted.
+ *
+ * @returns Nothing once the lock is held, `LockReadError` when the existing lock cannot be read, or `LockWriteError` when the lock cannot be created.
+ */
+export const acquireMachineLock = Effect.fn("acquireMachineLock")(function* (
+  lockPath: string,
+  label: string,
+  onWait: (holder: LockHolder) => void,
+) {
+  const release = () => releaseOwnLock(lockPath);
+
+  yield* Effect.acquireRelease(
+    Effect.sync(() => process.on("exit", release)),
+    () => Effect.sync(() => process.off("exit", release)),
+  );
+  yield* Effect.acquireRelease(waitForLock(lockPath, { pid: process.pid, label }, onWait), () =>
+    Effect.sync(release),
+  );
+});

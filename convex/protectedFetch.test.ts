@@ -583,5 +583,11 @@ test("the test layer serves its client metadata document without the network", a
     }).pipe(Effect.provide(protectedFetchTestLayer)),
   );
 
-  expect(result).toMatchObject({ kind: "response", status: 200 });
+  expect(result).toEqual({
+    kind: "response",
+    status: 200,
+    headers: [{ name: "content-type", value: "application/json" }],
+    body: new TextEncoder().encode('{"client_id":"https://client.example/oauth/client.json"}')
+      .buffer,
+  });
 });

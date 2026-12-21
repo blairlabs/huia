@@ -2,11 +2,16 @@
 
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
 import { Context, Data, Effect, Layer } from "effect";
+import { constTrue } from "effect/Function";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
-import type { Headers, HttpClientResponse } from "effect/http";
+import type { Headers, HttpClientError, HttpClientResponse } from "effect/http";
 import { z } from "zod";
-import { outboundHttpFailure, readCappedBytes } from "@/convex/lib/outboundHttp";
-import type { OutboundHttpError, OutboundHttpFailure } from "@/convex/lib/outboundHttp";
+import {
+  outboundHttpFailure,
+  readCappedBytes,
+  refuseOversizedContentLength,
+} from "@/convex/lib/outboundHttp";
+import type { OutboundHttpFailure, ResponseBodyTooLargeError } from "@/convex/lib/outboundHttp";
 import { fetchProtectedHttpsResource } from "@/convex/lib/protectedHttpsTransport";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 
@@ -158,24 +163,30 @@ function fetchUntil(
     });
 }
 
+type ProtectedHttpError = HttpClientError.HttpClientError | ResponseBodyTooLargeError;
+
 function readProtectedResponse(
   response: HttpClientResponse.HttpClientResponse,
   { method, maxBytes, shouldReadBody }: ProtectedFetchRequest,
-): Effect.Effect<ProtectedFetchResponse, OutboundHttpError> {
+): Effect.Effect<ProtectedFetchResponse, ProtectedHttpError> {
   const head = { status: response.status, headers: response.headers };
 
   if (method === "HEAD" || shouldReadBody?.(head) === false) {
     return Effect.succeed({ ...head, body: null });
   }
 
-  return Effect.map(readCappedBytes(response, maxBytes), (body) => ({ ...head, body }));
+  return refuseOversizedContentLength(response, maxBytes).pipe(
+    Effect.andThen(readCappedBytes(response, maxBytes)),
+    Effect.map((body) => ({ ...head, body })),
+  );
 }
 
 /**
  * Builds the `ProtectedFetch` service on an `HttpClient` that sends every request through
  * `transport`, which owns the address checks and pinning. The client is built here rather than
  * required, so no wiring can hand this service a client that skips the transport. Each request is
- * scoped, so its connection is closed on every exit, including when its body is never read.
+ * scoped, so its connection is closed on every exit, including when its body is never read. The
+ * client's own span is off, because it records the URL, which can be a signed image link.
  */
 export const makeProtectedFetch = (transport: ClientMetadataResourceFetch) =>
   Effect.gen(function* () {
@@ -185,7 +196,7 @@ export const makeProtectedFetch = (transport: ClientMetadataResourceFetch) =>
       request: Effect.fn("ProtectedFetch.request")(function* (request: ProtectedFetchRequest) {
         const deadline = AbortSignal.timeout(request.timeoutMs);
 
-        const fail = (error: OutboundHttpError) =>
+        const fail = (error: ProtectedHttpError) =>
           outboundHttpFailure(error).pipe(
             Effect.flatMap((failure) =>
               Effect.fail(protectedFetchFailed(failure, request, deadline)),
@@ -200,11 +211,10 @@ export const makeProtectedFetch = (transport: ClientMetadataResourceFetch) =>
             Effect.flatMap((response) => readProtectedResponse(response, request)),
             Effect.scoped,
             Effect.provideService(FetchHttpClient.Fetch, fetchUntil(transport, deadline)),
-            Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+            Effect.provideService(HttpClient.TracerDisabledWhen, constTrue),
             Effect.catchTags({
               HttpClientError: fail,
               ResponseBodyTooLargeError: fail,
-              TimeoutError: fail,
             }),
           );
       }),

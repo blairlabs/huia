@@ -13,6 +13,7 @@ import type { ClientMetadataRequest, ClientMetadataResult } from "@/convex/lib/o
 import { ProtectedFetch, protectedFetchLayer } from "@/convex/lib/protectedFetch";
 import type { ProtectedFetchError } from "@/convex/lib/protectedFetch";
 import { casesHandled } from "@/shared/defects";
+import { toExactArrayBuffer } from "@/shared/image-bytes";
 
 /** Fetches a client metadata resource through `ProtectedFetch`, within the client metadata byte cap and timeout. */
 export const fetchClientMetadata = Effect.fn("fetchClientMetadata")(function* ({
@@ -38,7 +39,7 @@ export const fetchClientMetadata = Effect.fn("fetchClientMetadata")(function* ({
     kind: "response",
     status: response.status,
     headers: Object.entries(response.headers).map(([name, value]) => ({ name, value })),
-    body: response.body?.buffer ?? null,
+    body: response.body && toExactArrayBuffer(response.body),
   };
 });
 

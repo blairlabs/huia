@@ -94,9 +94,34 @@ function failureType(cause: Cause.Cause<unknown>): string {
 /** Body chunks read so far and their total length. */
 type ReadChunks = { readonly byteLength: number; readonly chunks: Uint8Array[] };
 
+function responseBodyTooLarge(maxBytes: number): ResponseBodyTooLargeError {
+  return new ResponseBodyTooLargeError({
+    operation: "readCappedBytes",
+    reason: "TooLarge",
+    maxBytes,
+    message: `Response body is over ${maxBytes} bytes.`,
+  });
+}
+
 /**
- * Reads a response body, stopping and cancelling the body once it passes `maxBytes`. A
- * `Content-Length` over the cap is refused before the body is read.
+ * Refuses a response whose `Content-Length` is over `maxBytes`, before its body is read. Use it only
+ * where the body is not decompressed, because `Content-Length` counts the compressed bytes.
+ *
+ * @returns Nothing when the header is within the cap, missing or not a whole number, or `ResponseBodyTooLargeError` over the cap.
+ */
+export function refuseOversizedContentLength(
+  response: HttpClientResponse.HttpClientResponse,
+  maxBytes: number,
+): Effect.Effect<void, ResponseBodyTooLargeError> {
+  const header = response.headers["content-length"]?.trim() ?? "";
+
+  return /^\d+$/.test(header) && Number(header) > maxBytes
+    ? Effect.fail(responseBodyTooLarge(maxBytes))
+    : Effect.void;
+}
+
+/**
+ * Reads a response body, stopping and cancelling the body once it passes `maxBytes`.
  *
  * @returns The body bytes, `null` for a response without a body, `ResponseBodyTooLargeError` past `maxBytes`, or `HttpClientError` when the body stream fails.
  */
@@ -107,22 +132,13 @@ export function readCappedBytes(
   Uint8Array<ArrayBuffer> | null,
   HttpClientError.HttpClientError | ResponseBodyTooLargeError
 > {
-  const tooLarge = new ResponseBodyTooLargeError({
-    operation: "readCappedBytes",
-    reason: "TooLarge",
-    maxBytes,
-    message: `Response body is over ${maxBytes} bytes.`,
-  });
-
-  if (declaredContentLength(response) > maxBytes) return Effect.fail(tooLarge);
-
   return Stream.runFoldEffect(
     response.stream,
     (): ReadChunks => ({ byteLength: 0, chunks: [] }),
     (read, chunk) => {
       const byteLength = read.byteLength + chunk.byteLength;
 
-      if (byteLength > maxBytes) return Effect.fail(tooLarge);
+      if (byteLength > maxBytes) return Effect.fail(responseBodyTooLarge(maxBytes));
 
       read.chunks.push(chunk);
 
@@ -132,13 +148,6 @@ export function readCappedBytes(
     Effect.map(concatenateChunks),
     Effect.catchReason("HttpClientError", "EmptyBodyError", () => Effect.succeed(null)),
   );
-}
-
-/** Reads the `Content-Length` header, or 0 when it is missing or not a whole number. */
-function declaredContentLength(response: HttpClientResponse.HttpClientResponse): number {
-  const header = response.headers["content-length"]?.trim() ?? "";
-
-  return /^\d+$/.test(header) ? Number(header) : 0;
 }
 
 function concatenateChunks(read: ReadChunks): Uint8Array<ArrayBuffer> {

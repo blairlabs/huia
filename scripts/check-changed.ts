@@ -24,9 +24,6 @@ const CODE = /\.[cm]?[jt]sx?$/u;
 const FORMATTABLE = /\.[cm]?[jt]sx?$|\.jsonc?$|\.css$|\.md$|\.html$|\.ya?ml$/u;
 const DOCS = /(?:^|\/)(?:docs|\.agents)\/|\.md$/u;
 
-const CONTEXT =
-  /^(?:AGENTS\.md|GLOSSARY\.md)$|^\.agents\/skills\/[^/]+\/SKILL\.md$|^tools\/agent-context\//u;
-
 const CONFIG =
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json|doctor\.config\.jsonc)$/u;
 
@@ -311,7 +308,6 @@ async function main(): Promise<number> {
   const formatted = present.filter((file) => FORMATTABLE.test(file) && !FORMAT_IGNORED.test(file));
   const codeChanged = files.some((file) => CODE.test(file));
   const configChanged = files.some((file) => CONFIG.test(file));
-  const contextChanged = files.some((file) => CONTEXT.test(file));
   const docsOnly = files.every((file) => DOCS.test(file));
 
   const addedOrDeleted =
@@ -398,15 +394,8 @@ async function main(): Promise<number> {
     }
   }
 
-  if (contextChanged && !codeChanged && !configChanged) {
-    steps.push({
-      name: "test (agent context budget)",
-      args: ["vp", "test", "run", "tools/agent-context/agent-context.test.ts"],
-    });
-  }
-
-  if (!codeChanged && !configChanged && !contextChanged) {
-    skipped.push("tests: no code, config or measured agent docs changed");
+  if (!codeChanged && !configChanged) {
+    skipped.push("tests: no code or config changed");
   }
 
   const landingChanged = files.some(

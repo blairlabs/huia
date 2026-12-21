@@ -55,7 +55,7 @@ function orReadError(root: string, file: string) {
     );
 }
 
-/** List the files under `directory`, skipping any nested directory that defines its own component. */
+/** Lists the files under `directory`, skipping any nested directory that defines its own component. */
 const listFiles = (
   root: string,
   component: string,
@@ -81,7 +81,7 @@ const listFiles = (
   });
 
 /**
- * List the modules Convex generates code for in one component, as `/`-separated paths from `root` without extensions.
+ * Lists the modules Convex generates code for in one component, as `/`-separated paths from `root` without extensions.
  * The rules are Convex's own: `entryPoints` in `node_modules/convex/src/bundler/index.ts` picks the files, and `importPath` in `node_modules/convex/src/cli/codegen_templates/api.ts` names them.
  */
 const listConvexModules = Effect.fn("listConvexModules")(function* (
@@ -120,7 +120,7 @@ const listConvexModules = Effect.fn("listConvexModules")(function* (
 });
 
 /**
- * Check, without starting Convex, that the committed `api` files list exactly the Convex modules under `root`.
+ * Checks, without starting Convex, that the committed `api` files list exactly the Convex modules under `root`.
  *
  * @returns Nothing when they match, `ConvexModulesOutOfDateError` naming the modules that differ, or `ConvexModulesReadError` when a file or directory cannot be read.
  */

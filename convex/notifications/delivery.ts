@@ -295,7 +295,7 @@ function withoutProviderDetail(failure: NotificationFailure): NotificationFailur
   return rest;
 }
 
-/** Persist a Notification delivery success or redacted failure when the stored connection fingerprint still matches the attempted target and no later attempt is recorded, and settle the claimed test send, without provider text, when one is given. */
+/** Persist a Notification delivery success or redacted failure when the stored connection fingerprint still matches the attempted target, and settle the claimed test send, without provider text, when one is given. An attempt older than the recorded one only moves the last success forward. */
 export const recordDelivery = internalMutation({
   args: {
     notificationId: v.id("notifications"),
@@ -320,7 +320,13 @@ export const recordDelivery = internalMutation({
 
     const at = args.attemptedAt ?? Date.now();
 
-    if (notification.lastAttemptAt !== undefined && notification.lastAttemptAt > at) return;
+    if (notification.lastAttemptAt !== undefined && notification.lastAttemptAt > at) {
+      if (args.outcome.kind === "delivered" && at > (notification.lastSuccessAt ?? 0)) {
+        await ctx.db.patch("notifications", args.notificationId, { lastSuccessAt: at });
+      }
+
+      return;
+    }
 
     const health = transitionNotificationDelivery(
       deriveNotificationDeliveryState(notification),

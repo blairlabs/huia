@@ -905,6 +905,7 @@ test("delivery health follows the latest attempt, whichever outcome is written f
     expect((await notificationRows(t, orgId))[0]).toMatchObject({
       lastFailure: { reason: "rate-limited", status: 429 },
       lastAttemptAt: 2_000,
+      lastSuccessAt: 1_000,
     });
   }
 });

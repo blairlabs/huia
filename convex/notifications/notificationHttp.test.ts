@@ -276,7 +276,11 @@ test("a retried post asks stillWanted after each wait and stops when it answers 
 
   expect(sent.calls).toEqual([0, 2_000]);
   expect(asked).toEqual([2_000, 12_000]);
-  expect(failureOf(sent)).toMatchObject({ reason: "ServerError", status: 503 });
+  expect(failureOf(sent)).toMatchObject({
+    reason: "ServerError",
+    status: 503,
+    failedAt: 2_000,
+  });
 });
 
 test("a retried post honours a body-only or fractional retry delay", async () => {
@@ -493,6 +497,7 @@ function httpStatusError(
     reason,
     provider: "Discord",
     status,
+    failedAt: 0,
     detail: null,
     message: "HTTP failure",
   });

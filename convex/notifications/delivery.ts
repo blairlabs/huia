@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Effect, Predicate, Result } from "effect";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
@@ -172,16 +172,28 @@ export function recordNotificationOutcome(
     readonly testSendId?: Id<"notificationTestSends">;
   },
 ) {
-  const record = (outcome: Infer<typeof notificationDeliveryOutcomeValidator>) =>
+  const record = (
+    outcome: Infer<typeof notificationDeliveryOutcomeValidator>,
+    attemptedAt?: number,
+  ) =>
     Effect.promise(() =>
-      ctx.runMutation(internal.notifications.delivery.recordDelivery, { ...delivery, outcome }),
+      ctx.runMutation(internal.notifications.delivery.recordDelivery, {
+        ...delivery,
+        outcome,
+        attemptedAt,
+      }),
     );
 
   return <R>(
     sent: Effect.Effect<void, NotificationDeliveryError, R>,
   ): Effect.Effect<void, NotificationDeliveryError, R> =>
     sent.pipe(
-      Effect.tapError((error) => record({ kind: "failed", failure: notificationFailure(error) })),
+      Effect.tapError((error) =>
+        record(
+          { kind: "failed", failure: notificationFailure(error) },
+          Predicate.isTagged(error, "NotificationHttpStatusError") ? error.failedAt : undefined,
+        ),
+      ),
       Effect.andThen(record({ kind: "delivered" })),
     );
 }
@@ -278,13 +290,14 @@ function withoutProviderDetail(failure: NotificationFailure): NotificationFailur
   return rest;
 }
 
-/** Persist a Notification delivery success or redacted failure when the stored connection fingerprint still matches the attempted target, and settle the claimed test send, without provider text, when one is given. */
+/** Persist a Notification delivery success or redacted failure when the stored connection fingerprint still matches the attempted target and no later attempt is recorded, and settle the claimed test send, without provider text, when one is given. */
 export const recordDelivery = internalMutation({
   args: {
     notificationId: v.id("notifications"),
     fingerprint: v.string(),
     outcome: notificationDeliveryOutcomeValidator,
     testSendId: v.optional(v.id("notificationTestSends")),
+    attemptedAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     if (args.testSendId !== undefined) {
@@ -300,15 +313,17 @@ export const recordDelivery = internalMutation({
 
     if (!notification || storedFingerprint(notification) !== args.fingerprint) return;
 
-    const now = Date.now();
+    const at = args.attemptedAt ?? Date.now();
+
+    if (notification.lastAttemptAt !== undefined && notification.lastAttemptAt > at) return;
 
     const health = transitionNotificationDelivery(
       deriveNotificationDeliveryState(notification),
       args.outcome.kind === "delivered"
-        ? { type: "delivered", at: now }
+        ? { type: "delivered", at }
         : {
             type: "failed",
-            at: now,
+            at,
             failure: redactNotificationFailure(notification, args.outcome.failure),
           },
     );

@@ -2680,6 +2680,63 @@ test("a delivery stops retrying when its webhook is replaced during the backoff"
   }
 });
 
+test("a retry cancelled during the backoff does not hide a newer successful test send", async () => {
+  vi.useFakeTimers();
+
+  try {
+    const t = convexTest(schema, modules);
+    registerRateLimiter(t);
+    const { orgId, identity, event } = await seedEvent(t);
+    const notificationId = await createDiscordNotification(t, identity, ["registration.created"]);
+    let answeredAt: number | undefined;
+    let testSend: Promise<unknown> | undefined;
+
+    const fetchMock = vi.fn<typeof fetch>(() => {
+      const status = answeredAt === undefined ? 503 : 204;
+      answeredAt ??= Date.now();
+
+      return Promise.resolve(new Response(null, { status }));
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const unsubscribeAndTest = async () => {
+      await t.withIdentity(identity).mutation(api.notifications.manage.update, {
+        notificationId,
+        channel: "discord",
+        webhookUrl: DISCORD_URL,
+        enabledEvents: ["waitlist.joined"],
+      });
+      await t
+        .withIdentity(identity)
+        .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+    };
+
+    await registerVerified(t, {
+      eventSlug: event.slug,
+      attendeeName: "Ada Lovelace",
+      attendeeEmail: "ada@example.com",
+      answers: {},
+    });
+    await t.finishAllScheduledFunctions(() => {
+      if (answeredAt !== undefined && Date.now() >= answeredAt + 500) {
+        testSend ??= unsubscribeAndTest();
+      }
+
+      advanceFakeTime();
+    });
+    await testSend;
+
+    const [saved] = await notificationRows(t, orgId);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(saved?.lastSuccessAt).toBeDefined();
+    expect(saved?.lastFailure).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("a failed attempt followed by a successful one records only the delivery", async () => {
   vi.useFakeTimers();
 

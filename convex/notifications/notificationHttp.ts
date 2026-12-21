@@ -71,6 +71,8 @@ export class NotificationHttpStatusError extends Data.TaggedError("NotificationH
   readonly reason: "RateLimited" | "ServerError" | "Rejected";
   readonly provider: NotificationHttpProvider;
   readonly status: number;
+  /** When the attempt failed, in Unix milliseconds. A cancelled retry returns this failure later. */
+  readonly failedAt: number;
   readonly detail: string | null;
   readonly message: string;
 }> {}
@@ -249,16 +251,19 @@ function httpFailureReason(status: number): NotificationHttpStatusError["reason"
   return status >= 500 ? "ServerError" : "Rejected";
 }
 
+type AttemptFailure = Pick<NotificationHttpStatusError, "detail" | "failedAt">;
+
 function notificationHttpStatusError(
   provider: NotificationHttpProvider,
   status: number,
-  detail: string | null,
+  { detail, failedAt }: AttemptFailure,
 ): NotificationHttpStatusError {
   return new NotificationHttpStatusError({
     operation: "postNotificationJson",
     reason: httpFailureReason(status),
     provider,
     status,
+    failedAt,
     detail,
     message: `Notification request to ${provider} failed with HTTP ${status}.`,
   });
@@ -295,10 +300,10 @@ function notificationUnreachableError(
   }
 }
 
-/** Translates a request's last failure. A status failure carries the detail its attempt read. */
+/** Translates a request's last failure. A status failure carries the detail and time its attempt recorded. */
 function failNotificationRequest(
   provider: NotificationHttpProvider,
-  failureDetails: WeakMap<HttpClientResponse.HttpClientResponse, string | null>,
+  attemptFailures: WeakMap<HttpClientResponse.HttpClientResponse, AttemptFailure>,
 ) {
   return <A, R>(
     request: Effect.Effect<A, HttpClientError.HttpClientError, R>,
@@ -312,7 +317,8 @@ function failNotificationRequest(
             notificationHttpStatusError(
               provider,
               response.status,
-              failureDetails.get(response) ?? null,
+              attemptFailures.get(response) ??
+                shouldNeverHappen("Notification attempt failed without a recorded failure"),
             ),
           ),
         (_reason, error) =>
@@ -402,7 +408,7 @@ export class NotificationHttp extends Context.Service<NotificationHttp, INotific
  * response is released when the attempt ends, before any backoff.
  */
 export const makeNotificationHttp = Effect.gen(function* () {
-  const failureDetails = new WeakMap<HttpClientResponse.HttpClientResponse, string | null>();
+  const attemptFailures = new WeakMap<HttpClientResponse.HttpClientResponse, AttemptFailure>();
 
   const client = (yield* HttpClient.HttpClient).pipe(
     HttpClient.withScope,
@@ -428,11 +434,8 @@ export const makeNotificationHttp = Effect.gen(function* () {
               const text = yield* readFailureText(response, budget);
               const detail = failureDetail(text);
 
-              const wait = retryAfterSeconds(
-                response.headers["retry-after"],
-                text,
-                yield* Clock.currentTimeMillis,
-              );
+              const failedAt = yield* Clock.currentTimeMillis;
+              const wait = retryAfterSeconds(response.headers["retry-after"], text, failedAt);
 
               const summary = HttpClientResponse.fromWeb(
                 request,
@@ -445,10 +448,10 @@ export const makeNotificationHttp = Effect.gen(function* () {
                 }),
               );
 
-              failureDetails.set(
-                summary,
-                detail === null ? null : redactEchoedWebhookToken(detail, request.url),
-              );
+              attemptFailures.set(summary, {
+                detail: detail === null ? null : redactEchoedWebhookToken(detail, request.url),
+                failedAt,
+              });
 
               return yield* new HttpClientError.HttpClientError({
                 reason: new HttpClientError.StatusCodeError({ request, response: summary }),
@@ -468,7 +471,7 @@ export const makeNotificationHttp = Effect.gen(function* () {
       .execute(notificationRequest(url, payload))
       .pipe(
         Effect.asVoid,
-        failNotificationRequest(provider, failureDetails),
+        failNotificationRequest(provider, attemptFailures),
         Effect.withSpan("NotificationHttp.post", { attributes: { provider } }),
       );
 

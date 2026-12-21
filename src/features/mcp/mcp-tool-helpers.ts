@@ -332,9 +332,9 @@ function missingMcpIdMessage(
         ? `${MCP_ID_ENTITIES[missing.table]} not found (${missing.arg}). Check the id and try again.`
         : null,
     ),
-    Effect.catch((cause) =>
+    Effect.catchTag(["McpConvexRejected", "McpConvexCallFailed"], (failure) =>
       Effect.sync(() => {
-        console.error("MCP missing-id lookup failed", mcpConvexFailureLog(cause));
+        console.error("MCP missing-id lookup failed", mcpConvexFailureLog(failure));
 
         return null;
       }),

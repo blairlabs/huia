@@ -285,7 +285,7 @@ export const createMcpRouteHandler = Effect.fnUntraced(function* (
   deps: McpHttpHandlerDependencies,
 ): Effect.fn.Return<McpRouteHandler> {
   const services = yield* Effect.context();
-  const runEffect: RunMcpEffect = async (effect) => await Effect.runPromiseWith(services)(effect);
+  const runEffect: RunMcpEffect = Effect.runPromiseWith(services);
   const rateLimiter = deps.rateLimiter ?? createMcpTokenBucketRateLimiter();
   const extraTools = deps.extraTools ?? [];
   const dispatchContexts = new WeakMap<Request, RequestDispatchContext>();

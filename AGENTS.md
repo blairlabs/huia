@@ -23,7 +23,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 - Convex queries and mutations: no Effect runtime (its timers throw there). Domain code returns `Result.Result<A, E>`; handlers map it to a `kind` union.
 - Convex actions: Effect programs, one `Context.Service` per third-party SDK.
 - Server routes and the MCP HTTP handler: a `ManagedRuntime` and one edge runner mapping tagged errors to a `Response`.
-- React client: client workflows may be Effect programs run through `runClientEffect`, and React receives `Result`. It reports a defect, then rejects. Never run Effect during render; no client `ManagedRuntime` or services, so pass dependencies such as `useConvex()` as arguments.
+- React client: workflows may be Effect programs run through `runClientEffect`, which hands React a `Result`; never during render.
 - Deploy CLI: `Result`, `Data` and `Match` only.
 - Scripts: `Result`, `Data` and `Match` only.
 - Branch on Convex `kind` unions with a `switch` ending in `casesHandled`.

@@ -42,12 +42,13 @@ jobs:
       - name: Check Convex generated code is up to date
         env:
           CONVEX_AGENT_MODE: anonymous
+          GENERATED: ":(glob)convex/**/_generated/**"
         run: |
           pnpm exec convex dev --once --typecheck disable
-          if [ -n "$(git status --porcelain -- convex/_generated)" ]; then
-            git status --short -- convex/_generated
-            git diff -- convex/_generated
-            echo "::error::convex/_generated/ is out of date. Run 'pnpm exec convex codegen' (or 'pnpm dev') and commit the result."
+          if [ -n "$(git status --porcelain -- "$GENERATED")" ]; then
+            git status --short -- "$GENERATED"
+            git diff -- "$GENERATED"
+            echo "::error::Convex generated code is out of date. Run 'pnpm exec convex codegen' (or 'pnpm dev') and commit the result."
             exit 1
           fi
 

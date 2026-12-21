@@ -14,6 +14,7 @@ import { availableParallelism, tmpdir, totalmem } from "node:os";
 import path from "node:path";
 import { Data, Effect, Result } from "effect";
 import { readCache } from "./lib/checkCache.ts";
+import { checkConvexGeneratedModules } from "./lib/convexGeneratedModules.ts";
 import { errnoCode } from "./lib/errno.ts";
 import { acquireMachineLock } from "./lib/machineLock.ts";
 import { runScriptEffect } from "./lib/runScriptEffect.ts";
@@ -297,6 +298,16 @@ async function main(): Promise<number> {
     console.log(cache.success.summary.join("\n"));
 
     return 0;
+  }
+
+  const convexFileAddedOrDeleted =
+    untracked.some((file) => file.startsWith("convex/")) ||
+    statuses.some((line) => /^[AD]\tconvex\//u.test(line));
+
+  if (convexFileAddedOrDeleted) {
+    const generated = await runScriptEffect(checkConvexGeneratedModules(ROOT));
+
+    if (Result.isFailure(generated)) return reportFailure(generated.failure);
   }
 
   const timeout = positiveIntegerFromEnv("CHECK_CHANGED_TIMEOUT", 900);

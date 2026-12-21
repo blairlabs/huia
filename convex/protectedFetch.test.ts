@@ -1,12 +1,20 @@
 /// <reference types="vite/client" />
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
-import { expect, test } from "vite-plus/test";
-import {
-  fetchProtectedImage,
-  protectedHttpsFetch,
-  RESPONSE_TOO_LARGE_ERROR_CODE,
-} from "@/convex/lib/protectedFetchNode";
+import { Effect, Layer } from "effect";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
+import {
+  ProtectedFetch,
+  makeProtectedFetch,
+  protectedFetchLayer,
+  protectedFetchTestLayer,
+} from "@/convex/lib/protectedFetch";
+import type { ProtectedFetchRequest } from "@/convex/lib/protectedFetch";
+import { fetchProtectedImage } from "@/convex/lib/protectedImageFetch";
+import { protectedImageFetchRejection } from "@/convex/mcpImageFetch";
+import { CLIENT_METADATA_MAX_BYTES } from "@/convex/lib/oauthClientMetadata";
+import { clientMetadataFetchFailure, fetchClientMetadata } from "@/convex/oauthClientMetadata";
 import { createPngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES } from "@/shared/limits";
 
@@ -39,6 +47,98 @@ function trackingStream(chunks: readonly Uint8Array[]) {
   return { stream, state };
 }
 
+beforeEach(() => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+/** Ends a fake response's body when its request is aborted, as closing the real connection does. */
+function connected(response: Response, signal: AbortSignal): Response {
+  const reader = response.body?.getReader();
+
+  if (!reader) return response;
+
+  const body = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        signal.addEventListener("abort", () => {
+          controller.error(signal.reason);
+          void reader.cancel();
+        });
+      },
+      async pull(controller) {
+        const { done, value } = await reader.read();
+
+        if (signal.aborted) return;
+
+        if (done) controller.close();
+        else controller.enqueue(value);
+      },
+      cancel: async () => await reader.cancel(),
+    },
+    { highWaterMark: 0 },
+  );
+
+  return new Response(body, response);
+}
+
+function protectedFetchLayerOver(fetcher: ClientMetadataResourceFetch) {
+  return Layer.effect(
+    ProtectedFetch,
+    makeProtectedFetch(async (input, init) => {
+      const signal = init?.signal ?? new AbortController().signal;
+
+      return connected(await fetcher(input, init), signal);
+    }),
+  );
+}
+
+/** Downloads an image as `mcpImageFetch.fetchAndStore` does, over `fetcher` or the real transport. */
+async function downloadImage({
+  fetcher,
+  ...options
+}: Parameters<typeof fetchProtectedImage>[0] & { fetcher?: ClientMetadataResourceFetch }) {
+  return await runConvexAction(
+    fetchProtectedImage(options).pipe(
+      Effect.provide(fetcher ? protectedFetchLayerOver(fetcher) : protectedFetchLayer),
+    ),
+    (error) => protectedImageFetchRejection(error, options),
+  );
+}
+
+/** Fetches client metadata as `oauthClientMetadata.fetchResource` does, over `fetcher`. */
+async function fetchMetadata(fetcher: ClientMetadataResourceFetch) {
+  return await runConvexAction(
+    fetchClientMetadata({
+      url: "https://client.example/metadata.json",
+      method: "GET",
+      headers: [],
+    }).pipe(Effect.provide(protectedFetchLayerOver(fetcher))),
+    clientMetadataFetchFailure,
+  );
+}
+
+async function requestFailure(
+  request: Partial<ProtectedFetchRequest>,
+  layer: Layer.Layer<ProtectedFetch>,
+) {
+  return await Effect.runPromise(
+    ProtectedFetch.pipe(
+      Effect.flatMap((protectedFetch) =>
+        protectedFetch.request({
+          url: "https://client.example/metadata.json",
+          method: "GET",
+          headers: {},
+          maxBytes: EVENT_IMAGE_MAX_BYTES,
+          timeoutMs: 5000,
+          ...request,
+        }),
+      ),
+      Effect.flip,
+      Effect.provide(layer),
+    ),
+  );
+}
+
 function urlWithCredentials(baseUrl: string): string {
   const url = new URL(baseUrl);
   url.username = "reader";
@@ -61,7 +161,7 @@ test.each([
   ],
 ])("the real protected Node fetcher refuses %s", async (url, expectedError) => {
   await expect(
-    fetchProtectedImage({
+    downloadImage({
       url,
       maxBytes: EVENT_IMAGE_MAX_BYTES,
       label: "Event image",
@@ -74,16 +174,8 @@ test.each([
   ["the ORCHIDv1 block", "https://[2001:10::1]/image.png"],
   ["the ORCHIDv2 block", "https://[2001:20::1]/image.png"],
 ])("the protected fetcher refuses 2001::/23 (%s) before any request", async (_label, url) => {
-  const result = await protectedHttpsFetch({
-    url,
-    method: "GET",
-    headers: [],
-    maxBytes: EVENT_IMAGE_MAX_BYTES,
-    timeoutMs: 5000,
-  });
-
-  expect(result).toEqual({
-    kind: "error",
+  expect(await requestFailure({ url }, protectedFetchLayer)).toMatchObject({
+    reason: "AddressRefused",
     message: "metadata hostname must resolve only to public-routable addresses",
     code: null,
   });
@@ -101,7 +193,7 @@ test("fetchProtectedImage accepts PNG, JPEG, WebP, and application/octet-stream 
         new Response(bytes, { status: 200, headers: { "content-type": headerType } }),
       );
 
-    const image = await fetchProtectedImage({
+    const image = await downloadImage({
       url: "https://cdn.example.com/picture",
       maxBytes: ICON_MAX_BYTES,
       label: "Organisation icon",
@@ -127,7 +219,7 @@ test.each([301, 302, 303, 307, 308])(
       );
 
     await expect(
-      fetchProtectedImage({
+      downloadImage({
         url: "https://cdn.example.com/redirect",
         maxBytes: EVENT_IMAGE_MAX_BYTES,
         label: "Event image",
@@ -144,7 +236,7 @@ test("fetchProtectedImage rejects non-200 responses and disallowed Content-Type 
   const notFound = trackingStream([new TextEncoder().encode("not found")]);
 
   await expect(
-    fetchProtectedImage({
+    downloadImage({
       url: "https://cdn.example.com/missing.png",
       maxBytes: EVENT_IMAGE_MAX_BYTES,
       label: "Event image",
@@ -158,7 +250,7 @@ test("fetchProtectedImage rejects non-200 responses and disallowed Content-Type 
   const partial = trackingStream([TINY_PNG.subarray(0, 8)]);
 
   await expect(
-    fetchProtectedImage({
+    downloadImage({
       url: "https://cdn.example.com/partial.png",
       maxBytes: EVENT_IMAGE_MAX_BYTES,
       label: "Event image",
@@ -181,7 +273,7 @@ test("fetchProtectedImage rejects non-200 responses and disallowed Content-Type 
   const svg = trackingStream([new TextEncoder().encode("<svg></svg>")]);
 
   await expect(
-    fetchProtectedImage({
+    downloadImage({
       url: "https://cdn.example.com/vector.svg",
       maxBytes: EVENT_IMAGE_MAX_BYTES,
       label: "Event image",
@@ -201,7 +293,7 @@ test("fetchProtectedImage rejects non-200 responses and disallowed Content-Type 
 
 test("fetchProtectedImage rejects spoofed Content-Type headers when magic bytes are not an allowed image", async () => {
   await expect(
-    fetchProtectedImage({
+    downloadImage({
       url: "https://cdn.example.com/spoofed.png",
       maxBytes: EVENT_IMAGE_MAX_BYTES,
       label: "Event image",
@@ -218,7 +310,7 @@ test("fetchProtectedImage rejects spoofed Content-Type headers when magic bytes 
 
 test("fetchProtectedImage tells the agent to use another image when the body is empty", async () => {
   await expect(
-    fetchProtectedImage({
+    downloadImage({
       url: "https://cdn.example.com/empty.png",
       maxBytes: EVENT_IMAGE_MAX_BYTES,
       label: "Event image",
@@ -234,7 +326,7 @@ test("fetchProtectedImage tells the agent to use another image when the body is 
 });
 
 test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte caps at ICON_MAX_BYTES and EVENT_IMAGE_MAX_BYTES", async () => {
-  const exactIcon = await fetchProtectedImage({
+  const exactIcon = await downloadImage({
     url: "https://cdn.example.com/icon.png",
     maxBytes: ICON_MAX_BYTES,
     label: "Organisation icon",
@@ -252,7 +344,7 @@ test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte
   const fastRejected = trackingStream([createPngOfSize(1024)]);
 
   await expect(
-    fetchProtectedImage({
+    downloadImage({
       url: "https://cdn.example.com/huge-icon.png",
       maxBytes: ICON_MAX_BYTES,
       label: "Organisation icon",
@@ -281,7 +373,7 @@ test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte
   ]);
 
   await expect(
-    fetchProtectedImage({
+    downloadImage({
       url: "https://cdn.example.com/lying-length.png",
       maxBytes: ICON_MAX_BYTES,
       label: "Organisation icon",
@@ -300,31 +392,18 @@ test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte
 
   expect(overflowing.state.cancelled).toBe(true);
 
-  const oversizedEventResult = await protectedHttpsFetch({
-    url: "https://cdn.example.com/huge-banner.png",
-    method: "GET",
-    headers: [],
-    maxBytes: EVENT_IMAGE_MAX_BYTES,
-    timeoutMs: 5000,
-    fetcher: () =>
-      Promise.resolve(
-        new Response(createPngOfSize(EVENT_IMAGE_MAX_BYTES + 1), {
-          status: 200,
-          headers: { "content-type": "image/png" },
-        }),
-      ),
-  });
+  const oversizedEventImage = await requestFailure(
+    {},
+    protectedFetchLayerOver(() => new Response(createPngOfSize(EVENT_IMAGE_MAX_BYTES + 1))),
+  );
 
-  expect(oversizedEventResult).toMatchObject({
-    kind: "error",
-    code: RESPONSE_TOO_LARGE_ERROR_CODE,
-  });
+  expect(oversizedEventImage).toMatchObject({ reason: "TooLarge" });
 });
 
 test("fetchProtectedImage requests identity encoding and rejects non-identity Content-Encoding before reading the body", async () => {
   const seenHeaders: Headers[] = [];
 
-  const identityImage = await fetchProtectedImage({
+  const identityImage = await downloadImage({
     url: "https://cdn.example.com/identity.png",
     maxBytes: ICON_MAX_BYTES,
     label: "Organisation icon",
@@ -350,7 +429,7 @@ test("fetchProtectedImage requests identity encoding and rejects non-identity Co
   const gzipped = trackingStream([TINY_PNG]);
 
   await expect(
-    fetchProtectedImage({
+    downloadImage({
       url: "https://cdn.example.com/gzipped.png",
       maxBytes: ICON_MAX_BYTES,
       label: "Organisation icon",
@@ -384,7 +463,7 @@ test("fetchProtectedImage aborts stalled streams on timeout", async () => {
   });
 
   await expect(
-    fetchProtectedImage({
+    downloadImage({
       url: "https://cdn.example.com/slow.png",
       maxBytes: ICON_MAX_BYTES,
       label: "Organisation icon",
@@ -402,24 +481,107 @@ test("fetchProtectedImage aborts stalled streams on timeout", async () => {
   expect(cancelled).toBe(true);
 });
 
-test("protectedHttpsFetch reports an oversized response with the too-large code and the caller's message", async () => {
-  const tooLargeMessage = "The client metadata response is larger than 4 bytes";
+test.each([
+  ["ENOTFOUND", "Could not resolve image URL host. Check the URL and try again."],
+  ["ERR_CIMD_DNS_LOOKUP_LIMIT", "Too many concurrent image downloads. Try again."],
+  ["ERR_CIMD_DNS_LOOKUP_ABORTED", "Image download timed out. Try again."],
+  ["ECONNRESET", "Could not download image from URL. Check the URL and try again."],
+])("an image download the transport fails with %s explains what to do", async (code, message) => {
+  await expect(
+    downloadImage({
+      url: "https://cdn.example.com/image.png",
+      maxBytes: ICON_MAX_BYTES,
+      label: "Organisation icon",
+      fetcher: () => Promise.reject(Object.assign(new Error("request failed"), { code })),
+    }),
+  ).rejects.toThrow(message);
+});
 
-  for (const headers of [new Headers({ "content-length": "5" }), new Headers()]) {
-    const result = await protectedHttpsFetch({
-      url: "https://client.example/metadata.json",
-      method: "GET",
-      headers: [],
-      maxBytes: 4,
-      timeoutMs: 5000,
-      tooLargeMessage,
-      fetcher: () => Promise.resolve(new Response("12345", { status: 200, headers })),
-    });
+test("an oversized client metadata response is an error with the too-large code", async () => {
+  const oversized = "x".repeat(CLIENT_METADATA_MAX_BYTES + 1);
 
-    expect(result).toEqual({
+  for (const headers of [new Headers({ "content-length": "65537" }), new Headers()]) {
+    expect(await fetchMetadata(() => new Response(oversized, { headers }))).toEqual({
       kind: "error",
-      message: tooLargeMessage,
-      code: RESPONSE_TOO_LARGE_ERROR_CODE,
+      message: "The client metadata response is larger than 65536 bytes",
+      code: "ERR_PROTECTED_FETCH_TOO_LARGE",
     });
   }
+});
+
+test("a not-modified client metadata response keeps its headers and has no body", async () => {
+  const notModified = new Response(null, { status: 304, headers: { etag: '"v1"' } });
+
+  expect(await fetchMetadata(() => notModified)).toEqual({
+    kind: "response",
+    status: 304,
+    headers: [{ name: "etag", value: '"v1"' }],
+    body: null,
+  });
+});
+
+test("a request the transport aborts at the deadline keeps the code CIMD reads as transient", async () => {
+  const failure = await requestFailure(
+    { timeoutMs: 40 },
+    protectedFetchLayerOver(
+      async (_input, init) =>
+        await new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(
+              Object.assign(new Error("metadata request aborted"), {
+                code: "ERR_CIMD_REQUEST_ABORTED",
+              }),
+            );
+          });
+        }),
+    ),
+  );
+
+  expect(failure).toMatchObject({ reason: "Timeout", code: "ERR_CIMD_REQUEST_ABORTED" });
+  expect(clientMetadataFetchFailure(failure)).toEqual({
+    kind: "error",
+    message: "metadata request aborted",
+    code: "ERR_CIMD_REQUEST_ABORTED",
+  });
+});
+
+test("the transport gets the URL unchanged and only the caller's headers", async () => {
+  const url = "https://cdn.example.com/a.png?sig=a%20b+c&flag&t=~";
+  const seen: { url: string; headers: [string, string][] }[] = [];
+
+  await Effect.runPromise(
+    ProtectedFetch.pipe(
+      Effect.flatMap((protectedFetch) =>
+        protectedFetch.request({
+          url,
+          method: "GET",
+          headers: { accept: "application/json" },
+          maxBytes: 10,
+          timeoutMs: 5000,
+        }),
+      ),
+      Effect.provide(
+        protectedFetchLayerOver((input, init) => {
+          const request = new Request(input, init);
+          seen.push({ url: request.url, headers: [...request.headers] });
+
+          return new Response("ok");
+        }),
+      ),
+    ),
+  );
+
+  expect(seen).toEqual([{ url, headers: [["accept", "application/json"]] }]);
+});
+
+test("the test layer serves its client metadata document without the network", async () => {
+  const result = await Effect.runPromise(
+    fetchClientMetadata({
+      url: "https://client.example/oauth/client.json",
+      method: "GET",
+      headers: [],
+    }).pipe(Effect.provide(protectedFetchTestLayer)),
+  );
+
+  expect(result).toMatchObject({ kind: "response", status: 200 });
 });

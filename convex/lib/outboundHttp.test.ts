@@ -41,7 +41,7 @@ test("a body over the cap fails as too large", async () => {
   expect(exit).toEqual(
     Exit.fail(
       new ResponseBodyTooLargeError({
-        operation: "readCappedText",
+        operation: "readCappedBytes",
         reason: "TooLarge",
         maxBytes: 6,
         message: "Response body is over 6 bytes.",

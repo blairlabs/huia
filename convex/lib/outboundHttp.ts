@@ -7,7 +7,7 @@ import { shouldNeverHappen } from "@/shared/defects";
 
 /** Failure returned when a third party's response body is longer than its reader's byte cap. */
 export class ResponseBodyTooLargeError extends Data.TaggedError("ResponseBodyTooLargeError")<{
-  readonly operation: "readCappedText";
+  readonly operation: "readCappedBytes";
   readonly reason: "TooLarge";
   readonly maxBytes: number;
   readonly message: string;
@@ -91,9 +91,71 @@ function failureType(cause: Cause.Cause<unknown>): string {
   return Cause.hasInterrupts(cause) ? "Interrupted" : "Defect";
 }
 
+/** Body chunks read so far and their total length. */
+type ReadChunks = { readonly byteLength: number; readonly chunks: Uint8Array[] };
+
 /**
- * Reads a response body as UTF-8 text, stopping and cancelling the body once it passes `maxBytes`.
- * A response without a body reads as empty text, as `Response.text()` does.
+ * Reads a response body, stopping and cancelling the body once it passes `maxBytes`. A
+ * `Content-Length` over the cap is refused before the body is read.
+ *
+ * @returns The body bytes, `null` for a response without a body, `ResponseBodyTooLargeError` past `maxBytes`, or `HttpClientError` when the body stream fails.
+ */
+export function readCappedBytes(
+  response: HttpClientResponse.HttpClientResponse,
+  maxBytes: number,
+): Effect.Effect<
+  Uint8Array<ArrayBuffer> | null,
+  HttpClientError.HttpClientError | ResponseBodyTooLargeError
+> {
+  const tooLarge = new ResponseBodyTooLargeError({
+    operation: "readCappedBytes",
+    reason: "TooLarge",
+    maxBytes,
+    message: `Response body is over ${maxBytes} bytes.`,
+  });
+
+  if (declaredContentLength(response) > maxBytes) return Effect.fail(tooLarge);
+
+  return Stream.runFoldEffect(
+    response.stream,
+    (): ReadChunks => ({ byteLength: 0, chunks: [] }),
+    (read, chunk) => {
+      const byteLength = read.byteLength + chunk.byteLength;
+
+      if (byteLength > maxBytes) return Effect.fail(tooLarge);
+
+      read.chunks.push(chunk);
+
+      return Effect.succeed({ byteLength, chunks: read.chunks });
+    },
+  ).pipe(
+    Effect.map(concatenateChunks),
+    Effect.catchReason("HttpClientError", "EmptyBodyError", () => Effect.succeed(null)),
+  );
+}
+
+/** Reads the `Content-Length` header, or 0 when it is missing or not a whole number. */
+function declaredContentLength(response: HttpClientResponse.HttpClientResponse): number {
+  const header = response.headers["content-length"]?.trim() ?? "";
+
+  return /^\d+$/.test(header) ? Number(header) : 0;
+}
+
+function concatenateChunks(read: ReadChunks): Uint8Array<ArrayBuffer> {
+  const combined = new Uint8Array(read.byteLength);
+  let offset = 0;
+
+  for (const chunk of read.chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return combined;
+}
+
+/**
+ * Reads a response body as UTF-8 text within the byte cap of `readCappedBytes`. A response without
+ * a body reads as empty text, as `Response.text()` does.
  *
  * @returns The body text, `ResponseBodyTooLargeError` past `maxBytes`, or `HttpClientError` when the body stream fails.
  */
@@ -101,33 +163,8 @@ export function readCappedText(
   response: HttpClientResponse.HttpClientResponse,
   maxBytes: number,
 ): Effect.Effect<string, HttpClientError.HttpClientError | ResponseBodyTooLargeError> {
-  const decoder = new TextDecoder();
-
-  return Stream.runFoldEffect(
-    response.stream,
-    () => ({ byteLength: 0, text: "" }),
-    (read, chunk) => {
-      const byteLength = read.byteLength + chunk.byteLength;
-
-      if (byteLength > maxBytes) {
-        return Effect.fail(
-          new ResponseBodyTooLargeError({
-            operation: "readCappedText",
-            reason: "TooLarge",
-            maxBytes,
-            message: `Response body is over ${maxBytes} bytes.`,
-          }),
-        );
-      }
-
-      return Effect.succeed({
-        byteLength,
-        text: read.text + decoder.decode(chunk, { stream: true }),
-      });
-    },
-  ).pipe(
-    Effect.map((read) => read.text + decoder.decode()),
-    Effect.catchReason("HttpClientError", "EmptyBodyError", () => Effect.succeed("")),
+  return Effect.map(readCappedBytes(response, maxBytes), (bytes) =>
+    bytes === null ? "" : new TextDecoder().decode(bytes),
   );
 }
 

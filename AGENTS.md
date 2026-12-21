@@ -30,6 +30,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 ## Workflow
 
 - Run `pnpm check:changed` before a task is complete.
+- Verify your work with the traits `check_traits` tool.
 - Before opening or updating a PR, read [the PR template](.github/pull_request_template.md) and fill every `##` section in order.
 - Issue tracking, triage labels and domain docs: [docs/agents/](docs/agents/).
 

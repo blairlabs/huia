@@ -6,18 +6,25 @@ import { allowlistClientLayerWithoutDependencies } from "@/convex/lib/allowlistC
 import { outboundHttpClientLayer } from "@/convex/lib/outboundHttp";
 import type { PlaceSearch } from "@/convex/lib/placeSearch";
 import { placeSearchLayerWithoutDependencies } from "@/convex/lib/placeSearch";
+import type { NotificationHttp } from "@/convex/notifications/notificationHttp";
+import { notificationHttpLayerWithoutDependencies } from "@/convex/notifications/notificationHttp";
 
 /**
  * Services every Convex action program may use. A service whose layer cannot fail to build joins
  * this union and `actionLayer`; one that reads required configuration when built, such as
  * `StripeClient`, is provided by its program, so its config error stays that program's failure.
  */
-export type ActionServices = HttpClient.HttpClient | PlaceSearch | AllowlistClient;
+export type ActionServices =
+  | HttpClient.HttpClient
+  | PlaceSearch
+  | AllowlistClient
+  | NotificationHttp;
 
 /** Layer of `ActionServices` and the JSON logger; `Effect.provide` builds it afresh on each run. */
 const actionLayer: Layer.Layer<ActionServices> = Layer.mergeAll(
   placeSearchLayerWithoutDependencies,
   allowlistClientLayerWithoutDependencies,
+  notificationHttpLayerWithoutDependencies,
   Logger.layer([Logger.withLeveledConsole(Logger.formatJson)]),
 ).pipe(Layer.provideMerge(outboundHttpClientLayer));
 

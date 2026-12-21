@@ -799,12 +799,12 @@ test("a rejected fetch does not fail registration and records a failure", async 
   expect(saved?.lastSuccessAt).toBeUndefined();
 });
 
-test("a 429 waits for Discord's full retry-after", async () => {
+test("a Retry-After over 60 seconds is recorded as rate-limited without a retry", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
+  const { orgId, identity, event } = await seedEvent(t);
 
-  vi.stubGlobal("fetch", () =>
+  const fetchMock = vi.fn<typeof fetch>(() =>
     Promise.resolve(
       new Response(JSON.stringify({ retry_after: 180 }), {
         status: 429,
@@ -812,6 +812,8 @@ test("a 429 waits for Discord's full retry-after", async () => {
       }),
     ),
   );
+
+  vi.stubGlobal("fetch", fetchMock);
 
   await createDiscordNotification(t, identity, ["registration.created"]);
 
@@ -822,17 +824,14 @@ test("a 429 waits for Discord's full retry-after", async () => {
     answers: {},
   });
 
-  const before = Date.now();
   await t.finishAllScheduledFunctions(() => {});
 
-  const retries = await t.run(async (ctx) =>
-    (await ctx.db.system.query("_scheduled_functions").collect()).filter(
-      (job) => job.state.kind === "pending" && job.name.includes("notifications/delivery:deliver"),
-    ),
-  );
-
-  expect(retries).toHaveLength(1);
-  expect(retries[0]?.scheduledTime).toBeGreaterThanOrEqual(before + 179_000);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect((await notificationRows(t, orgId))[0]?.lastFailure).toEqual({
+    reason: "rate-limited",
+    status: 429,
+  });
+  expect(await pendingDeliveries(t)).toHaveLength(0);
 });
 
 test("a result from a replaced URL does not overwrite the new status", async () => {
@@ -873,6 +872,42 @@ test("a result from a replaced URL does not overwrite the new status", async () 
 
   const afterCurrent = await t.run(async (ctx) => await ctx.db.get("notifications", saved._id));
   expect(afterCurrent?.lastSuccessAt).toBeTruthy();
+});
+
+test("delivery health follows the latest attempt, whichever outcome is written first", async () => {
+  const delivered = { outcome: { kind: "delivered" as const }, attemptedAt: 1_000 };
+
+  const failed = {
+    outcome: {
+      kind: "failed" as const,
+      failure: { reason: "rate-limited" as const, status: 429 },
+    },
+    attemptedAt: 2_000,
+  };
+
+  for (const writes of [
+    [delivered, failed],
+    [failed, delivered],
+  ]) {
+    const t = convexTest(schema, modules);
+    registerRateLimiter(t);
+    const { orgId, identity } = await seedEvent(t);
+    const notificationId = await createDiscordNotification(t, identity);
+
+    for (const write of writes) {
+      await t.mutation(internal.notifications.delivery.recordDelivery, {
+        notificationId,
+        fingerprint: notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
+        ...write,
+      });
+    }
+
+    expect((await notificationRows(t, orgId))[0]).toMatchObject({
+      lastFailure: { reason: "rate-limited", status: 429 },
+      lastAttemptAt: 2_000,
+      lastSuccessAt: 1_000,
+    });
+  }
 });
 
 test("a Pushover Notification delivers a safe push message", async () => {
@@ -2567,50 +2602,218 @@ test("testTarget reports a missing, invalid, or ready Notification as a kind", a
   ).rejects.toThrow("The saved notification connection is invalid. Save it again.");
 });
 
-test("a timeout is recorded without a retry, and a server error is retried", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity, event } = await seedEvent(t);
+/** Advances fake time in small steps, so a stubbed `fetch` answers before a request timeout fires. */
+function advanceFakeTime() {
+  vi.advanceTimersByTime(100);
+}
 
-  vi.stubGlobal("fetch", () =>
-    Promise.reject(new DOMException("The operation timed out", "TimeoutError")),
+async function pendingDeliveries(t: TestConvex<typeof schema>) {
+  return await t.run(async (ctx) =>
+    (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+      (job) => job.state.kind === "pending" && job.name.includes("notifications/delivery:deliver"),
+    ),
   );
+}
 
-  await createDiscordNotification(t, identity, ["registration.created"]);
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: {},
-  });
-  await t.finishAllScheduledFunctions(() => {});
+test("a timeout is recorded without a retry, and a server error is retried in the action", async () => {
+  vi.useFakeTimers();
 
-  const pendingRetries = async () =>
-    await t.run(async (ctx) =>
-      (await ctx.db.system.query("_scheduled_functions").collect()).filter(
-        (job) =>
-          job.state.kind === "pending" && job.name.includes("notifications/delivery:deliver"),
-      ),
+  try {
+    const t = convexTest(schema, modules);
+    registerRateLimiter(t);
+    const { orgId, identity, event } = await seedEvent(t);
+
+    const timedOut = vi.fn<typeof fetch>(() =>
+      Promise.reject(new DOMException("The operation timed out", "TimeoutError")),
     );
 
-  expect((await notificationRows(t, orgId))[0]?.lastFailure).toEqual({ reason: "unreachable" });
-  expect(await pendingRetries()).toHaveLength(0);
+    vi.stubGlobal("fetch", timedOut);
 
-  vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 503 })));
+    await createDiscordNotification(t, identity, ["registration.created"]);
+    await registerVerified(t, {
+      eventSlug: event.slug,
+      attendeeName: "Ada Lovelace",
+      attendeeEmail: "ada@example.com",
+      answers: {},
+    });
+    await t.finishAllScheduledFunctions(advanceFakeTime);
 
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Grace Hopper",
-    attendeeEmail: "grace@example.com",
-    answers: {},
-  });
-  await t.finishAllScheduledFunctions(() => {});
+    expect(timedOut).toHaveBeenCalledTimes(1);
+    expect((await notificationRows(t, orgId))[0]?.lastFailure).toEqual({ reason: "unreachable" });
 
-  expect((await notificationRows(t, orgId))[0]?.lastFailure).toEqual({
-    reason: "provider-error",
-    status: 503,
-  });
-  expect(await pendingRetries()).toHaveLength(1);
+    const unavailable = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response(null, { status: 503 })),
+    );
+
+    vi.stubGlobal("fetch", unavailable);
+
+    await registerVerified(t, {
+      eventSlug: event.slug,
+      attendeeName: "Grace Hopper",
+      attendeeEmail: "grace@example.com",
+      answers: {},
+    });
+    await t.finishAllScheduledFunctions(advanceFakeTime);
+
+    expect(unavailable).toHaveBeenCalledTimes(3);
+    expect((await notificationRows(t, orgId))[0]?.lastFailure).toEqual({
+      reason: "provider-error",
+      status: 503,
+    });
+    expect(await pendingDeliveries(t)).toHaveLength(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a delivery stops retrying when its webhook is replaced during the backoff", async () => {
+  vi.useFakeTimers();
+
+  try {
+    const t = convexTest(schema, modules);
+    registerRateLimiter(t);
+    const { identity, event } = await seedEvent(t);
+    const notificationId = await createDiscordNotification(t, identity, ["registration.created"]);
+
+    let answeredAt: number | undefined;
+    let replacement: Promise<unknown> | undefined;
+
+    const fetchMock = vi.fn<typeof fetch>(() => {
+      answeredAt ??= Date.now();
+
+      return Promise.resolve(new Response(null, { status: 503 }));
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    await registerVerified(t, {
+      eventSlug: event.slug,
+      attendeeName: "Ada Lovelace",
+      attendeeEmail: "ada@example.com",
+      answers: {},
+    });
+    await t.finishAllScheduledFunctions(() => {
+      if (answeredAt !== undefined && Date.now() >= answeredAt + 1_000) {
+        replacement ??= t.withIdentity(identity).mutation(api.notifications.manage.update, {
+          notificationId,
+          channel: "discord",
+          webhookUrl: REPLACEMENT_DISCORD_URL,
+          enabledEvents: ["registration.created"],
+        });
+      }
+
+      advanceFakeTime();
+    });
+    await replacement;
+
+    expect(replacement).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [input] = fetchMock.mock.calls[0] ?? [];
+
+    expect(input instanceof URL ? input.href : input).toBe(DISCORD_URL);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a retry cancelled during the backoff does not hide a newer successful test send", async () => {
+  vi.useFakeTimers();
+
+  try {
+    const t = convexTest(schema, modules);
+    registerRateLimiter(t);
+    const { orgId, identity, event } = await seedEvent(t);
+    const notificationId = await createDiscordNotification(t, identity, ["registration.created"]);
+    let answeredAt: number | undefined;
+    let testSend: Promise<unknown> | undefined;
+
+    const fetchMock = vi.fn<typeof fetch>(() => {
+      const status = answeredAt === undefined ? 503 : 204;
+      answeredAt ??= Date.now();
+
+      return Promise.resolve(new Response(null, { status }));
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const unsubscribeAndTest = async () => {
+      await t.withIdentity(identity).mutation(api.notifications.manage.update, {
+        notificationId,
+        channel: "discord",
+        webhookUrl: DISCORD_URL,
+        enabledEvents: ["waitlist.joined"],
+      });
+      await t
+        .withIdentity(identity)
+        .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+    };
+
+    await registerVerified(t, {
+      eventSlug: event.slug,
+      attendeeName: "Ada Lovelace",
+      attendeeEmail: "ada@example.com",
+      answers: {},
+    });
+    await t.finishAllScheduledFunctions(() => {
+      if (answeredAt !== undefined && Date.now() >= answeredAt + 500) {
+        testSend ??= unsubscribeAndTest();
+      }
+
+      advanceFakeTime();
+    });
+    await testSend;
+
+    const [saved] = await notificationRows(t, orgId);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(saved?.lastSuccessAt).toBeDefined();
+    expect(saved?.lastFailure).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a failed attempt followed by a successful one records only the delivery", async () => {
+  vi.useFakeTimers();
+
+  try {
+    const t = convexTest(schema, modules);
+    registerRateLimiter(t);
+    const { orgId, identity, event } = await seedEvent(t);
+    const notificationId = await createDiscordNotification(t, identity, ["registration.created"]);
+    const beforeRetry: Array<Doc<"notifications"> | null> = [];
+
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      if (fetchMock.mock.calls.length === 1) return new Response(null, { status: 502 });
+
+      beforeRetry.push(
+        await t.run(async (ctx) => await ctx.db.get("notifications", notificationId)),
+      );
+
+      return new Response(null, { status: 204 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    await registerVerified(t, {
+      eventSlug: event.slug,
+      attendeeName: "Ada Lovelace",
+      attendeeEmail: "ada@example.com",
+      answers: {},
+    });
+    await t.finishAllScheduledFunctions(advanceFakeTime);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(beforeRetry[0]?.lastAttemptAt).toBeUndefined();
+    expect(beforeRetry[0]?.lastFailure).toBeUndefined();
+
+    const [saved] = await notificationRows(t, orgId);
+
+    expect(saved?.lastFailure).toBeUndefined();
+    expect(saved?.lastSuccessAt).toBeDefined();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("sendTest records and reports a suppressed email address with its reason", async () => {

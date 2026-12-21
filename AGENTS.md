@@ -18,7 +18,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 
 ## Effect
 
-`effect` is the only Result and typed-error library; Zod stays for schemas. Return expected failures as values. Throw only a defect (`@/shared/defects`), a `ConvexError` that refuses a Convex request, or a rejection an external contract requires, at its adapter.
+`effect` is the only Result and typed-error library. Use Effect Schema for new schemas; existing Zod stays until it is migrated. Return expected failures as values. Throw only a defect (`@/shared/defects`), a `ConvexError` that refuses a Convex request, or a rejection an external contract requires, at its adapter.
 
 - Convex queries and mutations: no Effect runtime (its timers throw there). Domain code returns `Result.Result<A, E>`; handlers map it to a `kind` union.
 - Convex actions: Effect programs run through `runConvexAction`, one `Context.Service` per third-party API, outbound HTTP on `effect/http`.
@@ -32,7 +32,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 ## Workflow
 
 - Run `pnpm check:changed` before a task is complete.
-- Verify your work with the traits `check_traits` tool.
+- Before opening a PR, run the traits `check_traits` tool once on the files you created or mostly rewrote. Always pass `traitNames` with the traits that fit the change, five at most: without it, every trait runs on every file, which is slow and expensive.
 - Before opening or updating a PR, read [the PR template](.github/pull_request_template.md) and fill every `##` section in order.
 - Issue tracking, triage labels and domain docs: [docs/agents/](docs/agents/).
 

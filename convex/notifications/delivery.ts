@@ -1,5 +1,6 @@
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
@@ -10,12 +11,10 @@ import {
 import { notificationEventType } from "@/shared/notification-events";
 import type { NotificationEventType } from "@/shared/notification-events";
 import {
-  NOTIFICATION_DELIVERY_ATTEMPTS,
+  NotificationHttp,
   notificationEmailError,
   notificationEmailSuppressedError,
   notificationFailure,
-  notificationRetryDelayMs,
-  postNotificationJson,
 } from "@/convex/notifications/notificationHttp";
 import type {
   NotificationDeliveryError,
@@ -41,6 +40,7 @@ import {
   notificationFingerprint,
 } from "@/convex/notifications/notificationConnection";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { storedFingerprint } from "@/convex/notifications/targets";
 import type { NotificationTarget } from "@/convex/notifications/targets";
 import { redactNotificationFailure } from "@/convex/notifications/notificationError";
@@ -75,49 +75,90 @@ function notificationEmailResult(
 }
 
 /**
- * Dispatch a Notification message or test payload over the target's Notification channel.
+ * Dispatch a Notification message or test payload over the target's Notification channel. A
+ * message to Discord or Pushover retries HTTP 429 and 5xx; a test payload is sent once, because an
+ * organiser is waiting on its answer.
  *
- * @returns Success when the channel accepted the message, or the `NotificationDeliveryError` describing why the attempt failed.
- * @throws {Error} When the HTTP adapter or the `sendNotificationEmail` action hits a defect such as a rendering or database failure.
+ * @returns Success when the channel accepted the message, or the `NotificationDeliveryError` describing why the last attempt failed.
+ * @throws Dies when the `sendNotificationEmail` action hits a defect such as a rendering or database failure.
  */
-export async function sendNotification(
+export function sendNotification(
   ctx: ActionCtx,
   target: NotificationTarget,
   content: NotificationContent,
   request: NotificationDeliveryRequest,
-): Promise<Result.Result<void, NotificationDeliveryError>> {
-  switch (target.connection.channel) {
-    case "discord":
-      return await postNotificationJson(
-        target.connection.webhookUrl,
-        content.kind === "test"
-          ? buildDiscordTestNotification(target.brand)
-          : buildDiscordNotification(target.brand, content.message),
-        "Discord",
-      );
-    case "pushover":
-      return await postNotificationJson(
-        PUSHOVER_ENDPOINT,
-        content.kind === "test"
-          ? buildPushoverTestNotification(target.connection, target.brand)
-          : buildPushoverNotification(target.connection, target.brand, content.message),
-        "Pushover",
-      );
-    case "email":
-      return notificationEmailResult(
-        await ctx.runAction(internal.notifications.emailSend.sendNotificationEmail, {
-          notificationId: target.notificationId,
-          fingerprint: target.fingerprint,
-          address: target.connection.address,
-          brand: target.brand,
-          content,
-          seed: request.seed,
-        }),
-        target.notificationId,
-      );
-    default:
-      return casesHandled(target.connection);
-  }
+): Effect.Effect<void, NotificationDeliveryError, NotificationHttp> {
+  return Effect.gen(function* () {
+    const http = yield* NotificationHttp;
+    const post = content.kind === "test" ? http.post : http.postWithRetry;
+
+    switch (target.connection.channel) {
+      case "discord":
+        return yield* post(
+          target.connection.webhookUrl,
+          content.kind === "test"
+            ? buildDiscordTestNotification(target.brand)
+            : buildDiscordNotification(target.brand, content.message),
+          "Discord",
+        );
+      case "pushover":
+        return yield* post(
+          PUSHOVER_ENDPOINT,
+          content.kind === "test"
+            ? buildPushoverTestNotification(target.connection, target.brand)
+            : buildPushoverNotification(target.connection, target.brand, content.message),
+          "Pushover",
+        );
+      case "email": {
+        const { connection } = target;
+
+        const outcome = yield* Effect.promise(() =>
+          ctx.runAction(internal.notifications.emailSend.sendNotificationEmail, {
+            notificationId: target.notificationId,
+            fingerprint: target.fingerprint,
+            address: connection.address,
+            brand: target.brand,
+            content,
+            seed: request.seed,
+          }),
+        );
+
+        return yield* Effect.fromResult(notificationEmailResult(outcome, target.notificationId));
+      }
+
+      default:
+        return casesHandled(target.connection);
+    }
+  });
+}
+
+/**
+ * Records a send's outcome in the Notification's delivery health once it ends, and settles the
+ * claimed test send when `delivery` names one.
+ *
+ * @returns The send with its outcome recorded: success, or the send's `NotificationDeliveryError` unchanged.
+ * @throws Dies when `recordDelivery` fails.
+ */
+export function recordNotificationOutcome(
+  ctx: ActionCtx,
+  delivery: {
+    readonly notificationId: Id<"notifications">;
+    readonly fingerprint: string;
+    readonly testSendId?: Id<"notificationTestSends">;
+  },
+) {
+  const record = (outcome: Infer<typeof notificationDeliveryOutcomeValidator>) =>
+    Effect.promise(() =>
+      ctx.runMutation(internal.notifications.delivery.recordDelivery, { ...delivery, outcome }),
+    );
+
+  return <R>(
+    sent: Effect.Effect<void, NotificationDeliveryError, R>,
+  ): Effect.Effect<void, NotificationDeliveryError, R> =>
+    sent.pipe(
+      Effect.tapError((error) => record({ kind: "failed", failure: notificationFailure(error) })),
+      Effect.andThen(record({ kind: "delivered" })),
+    );
 }
 
 /** Load a Notification's validated connection, enabled events, and Branding for delivery, returning null if missing or not ready to deliver. */
@@ -146,13 +187,14 @@ export const deliveryContext = internalQuery({
   },
 });
 
-/** Deliver a queued Notification event, recording delivery health and scheduling retries for retryable failures up to the attempt cap. */
+/** Deliver a queued Notification event, retrying transient failures within the action and recording only the final outcome in delivery health; a failure is logged and ends the delivery. */
 export const deliver = internalAction({
   args: {
     notificationId: v.id("notifications"),
     kind: notificationEventType,
     message: notificationMessageValidator,
-    attempt: v.number(),
+    /** Unused: deliveries retry within the action. Kept for one release so retries already scheduled with an attempt number still validate. */
+    attempt: v.optional(v.number()),
     deliveryId: v.string(),
   },
   handler: async (ctx, args) => {
@@ -165,52 +207,26 @@ export const deliver = internalAction({
 
     if (!context || !context.enabledEvents.includes(args.kind)) return;
 
-    const sent = await sendNotification(
-      ctx,
-      context,
-      { kind: "message", message: args.message },
-      {
-        seed: {
-          purpose: "notification",
-          notificationId: args.notificationId,
-          deliveryId: args.deliveryId,
+    await runConvexAction(
+      sendNotification(
+        ctx,
+        context,
+        { kind: "message", message: args.message },
+        {
+          seed: {
+            purpose: "notification",
+            notificationId: args.notificationId,
+            deliveryId: args.deliveryId,
+          },
         },
-      },
+      ).pipe(
+        recordNotificationOutcome(ctx, {
+          notificationId: context.notificationId,
+          fingerprint: context.fingerprint,
+        }),
+      ),
+      () => undefined,
     );
-
-    if (Result.isSuccess(sent)) {
-      await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
-        notificationId: context.notificationId,
-        fingerprint: context.fingerprint,
-        outcome: { kind: "delivered" },
-      });
-
-      return;
-    }
-
-    const failure = notificationFailure(sent.failure);
-    const retryDelayMs = notificationRetryDelayMs(sent.failure, args.attempt);
-
-    if (retryDelayMs !== null && args.attempt + 1 < NOTIFICATION_DELIVERY_ATTEMPTS) {
-      await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
-        notificationId: context.notificationId,
-        fingerprint: context.fingerprint,
-        outcome: { kind: "failed", failure },
-      });
-
-      await ctx.scheduler.runAfter(retryDelayMs, internal.notifications.delivery.deliver, {
-        ...args,
-        attempt: args.attempt + 1,
-      });
-
-      return;
-    }
-
-    await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
-      notificationId: context.notificationId,
-      fingerprint: context.fingerprint,
-      outcome: { kind: "failed", failure },
-    });
   },
 });
 

@@ -1,4 +1,5 @@
 import { Cause, Data, Effect, Layer, Match, Stream } from "effect";
+import { constTrue } from "effect/Function";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import type { HttpClientError, HttpClientResponse } from "effect/http";
 import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
@@ -44,6 +45,25 @@ export const outboundHttpClientLayer: Layer.Layer<HttpClient.HttpClient> = Layer
     ),
   ),
 ).pipe(Layer.provide(FetchHttpClient.layer));
+
+/**
+ * Keeps a secret URL path segment, such as a Discord webhook token, out of spans. The client's own
+ * span, which records the raw `url.full` and `url.path`, is turned off, and each request runs in a
+ * client span whose `url.full` is `redactUrl(request.url)`.
+ */
+export function withRedactedUrlSpans(
+  redactUrl: (url: string) => string,
+): <E, R>(client: HttpClient.HttpClient.With<E, R>) => HttpClient.HttpClient.With<E, R> {
+  return HttpClient.transform((response, request) =>
+    response.pipe(
+      Effect.provideService(HttpClient.TracerDisabledWhen, constTrue),
+      Effect.withSpan(`http.client ${request.method}`, {
+        kind: "client",
+        attributes: { "http.request.method": request.method, "url.full": redactUrl(request.url) },
+      }),
+    ),
+  );
+}
 
 /**
  * Reads a response body as UTF-8 text, stopping and cancelling the body once it passes `maxBytes`.

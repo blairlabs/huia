@@ -1,5 +1,4 @@
 import { appendAuditEntry, auditActor } from "@/convex/lib/auditLog";
-import { Result } from "effect";
 import { ConvexError, v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
@@ -29,7 +28,8 @@ import {
   scheduleNotificationVerificationEmail,
 } from "@/convex/notifications/emailVerification";
 import { newVerificationCode } from "@/shared/verification-code";
-import { sendNotification } from "@/convex/notifications/delivery";
+import { recordNotificationOutcome, sendNotification } from "@/convex/notifications/delivery";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { emailBrandFor, emailBrandValidator } from "@/convex/lib/emailBrand";
 import { notificationFailure } from "@/convex/notifications/notificationHttp";
 import { notificationFailureMessage } from "@/shared/notification-failure";
@@ -434,38 +434,33 @@ export const sendTest = memberAction({
         return casesHandled(claim, "Unknown notification test send claim");
     }
 
-    const sent = await sendNotification(
-      ctx,
-      target,
-      { kind: "test" },
-      {
-        seed: {
-          purpose: "notification-test",
-          notificationId: target.notificationId,
-          testId: claim.testSendId,
+    await runConvexAction(
+      sendNotification(
+        ctx,
+        target,
+        { kind: "test" },
+        {
+          seed: {
+            purpose: "notification-test",
+            notificationId: target.notificationId,
+            testId: claim.testSendId,
+          },
         },
-      },
+      ).pipe(
+        recordNotificationOutcome(ctx, {
+          notificationId: target.notificationId,
+          fingerprint: target.fingerprint,
+          testSendId: claim.testSendId,
+        }),
+      ),
+      (error) =>
+        new ConvexError(
+          notificationFailureMessage(
+            notificationFailure(error),
+            target.connection.channel,
+            "delivery",
+          ),
+        ),
     );
-
-    if (Result.isFailure(sent)) {
-      const failure = notificationFailure(sent.failure);
-
-      await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
-        notificationId: target.notificationId,
-        fingerprint: target.fingerprint,
-        outcome: { kind: "failed", failure },
-        testSendId: claim.testSendId,
-      });
-      throw new ConvexError(
-        notificationFailureMessage(failure, target.connection.channel, "delivery"),
-      );
-    }
-
-    await ctx.runMutation(internal.notifications.delivery.recordDelivery, {
-      notificationId: target.notificationId,
-      fingerprint: target.fingerprint,
-      outcome: { kind: "delivered" },
-      testSendId: claim.testSendId,
-    });
   },
 });

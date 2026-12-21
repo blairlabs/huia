@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { randomUUID } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
-import { Data, Effect, FileSystem, Option, Result } from "effect";
+import { readFileSync, rmSync, statSync } from "node:fs";
+import { Data, Effect, FileSystem, Result } from "effect";
 import { parseJson } from "../../shared/json.ts";
 import { errnoCode, failWithErrno } from "./errno.ts";
 
@@ -142,19 +142,14 @@ function isStale(current: HolderState): boolean {
   return current === "invalid" || !isAlive(current.pid);
 }
 
-const removeStaleGuard = Effect.fnUntraced(function* (guard: string) {
-  const fs = yield* FileSystem.FileSystem;
+/** Check the guard's age and remove it in one synchronous step, so the check cannot go out of date while a `FileSystem` result waits to be delivered. */
+function removeStaleGuard(guard: string): Effect.Effect<void> {
+  return Effect.sync(() => {
+    const modifiedAt = statSync(guard, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
 
-  const modifiedAt = yield* fs.stat(guard).pipe(
-    Effect.map(({ mtime }) => mtime),
-    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeedNone),
-    Effect.orDie,
-  );
-
-  if (Option.isSome(modifiedAt) && Date.now() - modifiedAt.value.getTime() > STALE_GUARD_MS) {
-    yield* removeFile(guard);
-  }
-});
+    if (Date.now() - modifiedAt > STALE_GUARD_MS) rmSync(guard, { force: true });
+  });
+}
 
 /**
  * Guardedly remove `lockPath` if its holder is invalid or dead.

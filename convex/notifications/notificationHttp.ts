@@ -8,11 +8,19 @@ import {
   Match,
   Option,
   Predicate,
+  Ref,
+  Result,
   Schedule,
   Schema,
 } from "effect";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
-import type { HttpClientError, HttpClientResponse } from "effect/http";
+import {
+  FetchHttpClient,
+  Headers,
+  HttpClient,
+  HttpClientError,
+  HttpClientRequest,
+  HttpClientResponse,
+} from "effect/http";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
   outboundHttpClientLayer,
@@ -46,8 +54,8 @@ const RETRY_BACKOFF = Schedule.exponential("2 seconds", 5);
 /** Retries after the first attempt, so a delivery makes three attempts in all. */
 const RETRIES = 2;
 
-/** Longest provider `Retry-After` honoured; a longer wait is not retried and the delivery is recorded as rate-limited. */
-const RETRY_AFTER_MAX = "60 seconds";
+/** Longest provider retry delay honoured; a longer wait is not retried. */
+const RETRY_AFTER_MAX_SECONDS = 60;
 
 /** Failure returned when a Notification provider times out or the connection fails, leaving delivery unconfirmed. It keeps no transport cause, because a cause's message can carry the Discord webhook URL. */
 export class NotificationUnreachableError extends Data.TaggedError("NotificationUnreachableError")<{
@@ -190,18 +198,47 @@ function failureDetail(text: string): string | null {
   return detail === "" ? null : detail;
 }
 
-/** Reads the provider's failure detail from a capped body; a body that cannot be read within `budget`, is too large or names no detail gives `null`. */
-function readFailureDetail(
+const decodeRetryAfterBody = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ retry_after: Schema.Number })),
+);
+
+/**
+ * Seconds the provider asks to wait: a positive `Retry-After` header, else Discord's `retry_after`
+ * body field. Fractions round up, and a wait over the cap reads as one second over it.
+ */
+function retryAfterSeconds(
+  header: string | undefined,
+  text: string,
+  now: number,
+): Option.Option<number> {
+  const headerSeconds = Result.match(Headers.parseRetryAfter(header ?? ""), {
+    onSuccess: (retryAfter) => Duration.toSeconds(Headers.retryAfterDelay(retryAfter, now)),
+    onFailure: () => Number(header),
+  });
+
+  return Option.some(headerSeconds).pipe(
+    Option.filter((seconds) => seconds > 0),
+    Option.orElse(() =>
+      decodeRetryAfterBody(text).pipe(
+        Option.map((body) => body.retry_after),
+        Option.filter((seconds) => seconds > 0),
+      ),
+    ),
+    Option.map((seconds) => Math.min(Math.ceil(seconds), RETRY_AFTER_MAX_SECONDS + 1)),
+  );
+}
+
+/** Reads a failure body as text; one that cannot be read within `budget` or is too large reads as empty. */
+function readFailureText(
   response: HttpClientResponse.HttpClientResponse,
   budget: Duration.Duration,
-): Effect.Effect<string | null> {
+): Effect.Effect<string> {
   return readCappedText(response, FAILURE_BODY_MAX_BYTES).pipe(
     Effect.timeout(budget),
-    Effect.map(failureDetail),
     Effect.catchTags({
-      HttpClientError: () => Effect.succeed(null),
-      ResponseBodyTooLargeError: () => Effect.succeed(null),
-      TimeoutError: () => Effect.succeed(null),
+      HttpClientError: () => Effect.succeed(""),
+      ResponseBodyTooLargeError: () => Effect.succeed(""),
+      TimeoutError: () => Effect.succeed(""),
     }),
   );
 }
@@ -258,10 +295,7 @@ function notificationUnreachableError(
   }
 }
 
-/**
- * Translates a request's last failure. A status failure carries the detail its attempt read into
- * `failureDetails`.
- */
+/** Translates a request's last failure. A status failure carries the detail its attempt read. */
 function failNotificationRequest(
   provider: NotificationHttpProvider,
   failureDetails: WeakMap<HttpClientResponse.HttpClientResponse, string | null>,
@@ -291,8 +325,15 @@ function failNotificationRequest(
     );
 }
 
-/** Whether a failure is one a delivery retries: HTTP 429 or any 5xx, never another status or an unreachable provider. */
-function isRetriedFailure(error: HttpClientError.HttpClientError): boolean {
+/** Failure that ends a retry loop because the delivery is no longer wanted; `failure` is the last attempt's. */
+class RetryUnwantedError extends Data.TaggedError("RetryUnwantedError")<{
+  readonly failure: HttpClientError.HttpClientError;
+}> {}
+
+/** Whether a failure is one a delivery retries: HTTP 429 or any 5xx, never another status, an unreachable provider or an unwanted delivery. */
+function isRetriedFailure(error: HttpClientError.HttpClientError | RetryUnwantedError): boolean {
+  if (!Predicate.isTagged(error, "HttpClientError")) return false;
+
   const { reason } = error;
 
   if (!Predicate.isTagged(reason, "StatusCodeError")) return false;
@@ -308,9 +349,18 @@ function notificationRequest(url: string, payload: NotificationPayload) {
   );
 }
 
+const DISCORD_WEBHOOK_TOKEN = /(?<=\/webhooks\/\d+\/)[^/?#]+/;
+
 /** Replaces a Discord webhook token, the last segment of a webhook URL's path, with `REDACTED`. */
 function redactDiscordWebhookToken(url: string): string {
-  return url.replace(/(\/webhooks\/\d+\/)[^/?#]+/, "$1REDACTED");
+  return url.replace(DISCORD_WEBHOOK_TOKEN, "REDACTED");
+}
+
+/** Replaces the token of the Discord webhook at `url` wherever provider text repeats it. */
+function redactEchoedWebhookToken(text: string, url: string): string {
+  const [token] = DISCORD_WEBHOOK_TOKEN.exec(url) ?? [];
+
+  return token === undefined ? text : text.replaceAll(token, "REDACTED");
 }
 
 /** Posts Notification payloads to Discord webhooks and Pushover. */
@@ -328,8 +378,8 @@ export interface INotificationHttp {
   ) => Effect.Effect<void, NotificationHttpError>;
   /**
    * POSTs a JSON payload like `post`, retrying HTTP 429 and 5xx after 2 seconds and then 10 seconds,
-   * or after the provider's `Retry-After` when it is longer and at most 60 seconds. Before each
-   * retry it runs `stillWanted`, and stops when that answers `false`.
+   * or after the provider's `Retry-After` or `retry_after` when it is longer and at most 60 seconds.
+   * After each wait it runs `stillWanted`, and stops when that answers `false`.
    *
    * @returns Success when an attempt is accepted, or the last attempt's failure.
    */
@@ -367,18 +417,42 @@ export const makeNotificationHttp = Effect.gen(function* () {
         const startedAt = yield* Clock.currentTimeMillis;
 
         return yield* attempt.pipe(
-          Effect.tapError((error) =>
+          Effect.catchReason("HttpClientError", "StatusCodeError", ({ request, response }) =>
             Effect.gen(function* () {
-              if (!Predicate.isTagged(error.reason, "StatusCodeError")) return;
-
-              const { response } = error.reason;
               const elapsed = (yield* Clock.currentTimeMillis) - startedAt;
 
               const budget = Duration.millis(
                 Math.max(0, Duration.toMillis(HTTP_TIMEOUT) - elapsed),
               );
 
-              failureDetails.set(response, yield* readFailureDetail(response, budget));
+              const text = yield* readFailureText(response, budget);
+              const detail = failureDetail(text);
+
+              const wait = retryAfterSeconds(
+                response.headers["retry-after"],
+                text,
+                yield* Clock.currentTimeMillis,
+              );
+
+              const summary = HttpClientResponse.fromWeb(
+                request,
+                new Response(null, {
+                  status: response.status,
+                  headers: Option.match(wait, {
+                    onNone: () => ({}),
+                    onSome: (seconds) => ({ "retry-after": String(seconds) }),
+                  }),
+                }),
+              );
+
+              failureDetails.set(
+                summary,
+                detail === null ? null : redactEchoedWebhookToken(detail, request.url),
+              );
+
+              return yield* new HttpClientError.HttpClientError({
+                reason: new HttpClientError.StatusCodeError({ request, response: summary }),
+              });
             }),
           ),
         );
@@ -386,38 +460,56 @@ export const makeNotificationHttp = Effect.gen(function* () {
     ),
   );
 
-  const settle =
-    (provider: NotificationHttpProvider) =>
-    (
-      sent: Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError>,
-    ): Effect.Effect<void, NotificationHttpError> =>
-      sent.pipe(
+  const post = (
+    sender: HttpClient.HttpClient.With<HttpClientError.HttpClientError>,
+    ...[url, payload, provider]: Parameters<INotificationHttp["post"]>
+  ) =>
+    sender
+      .execute(notificationRequest(url, payload))
+      .pipe(
         Effect.asVoid,
         failNotificationRequest(provider, failureDetails),
         Effect.withSpan("NotificationHttp.post", { attributes: { provider } }),
       );
 
   return NotificationHttp.of({
-    post: (url, payload, provider) =>
-      client.execute(notificationRequest(url, payload)).pipe(settle(provider)),
-    postWithRetry: (url, payload, provider, stillWanted) =>
-      client
-        .pipe(
-          HttpClient.retryTransient({
-            retryOn: "errors-only",
-            while: isRetriedFailure,
-            schedule: RETRY_BACKOFF.pipe(
-              Schedule.upTo({ times: RETRIES }),
-              Schedule.while(({ input }: Schedule.InputMetadata<HttpClientError.HttpClientError>) =>
-                isRetriedFailure(input),
-              ),
-              Schedule.while(HttpClient.retryAfterAtMost(RETRY_AFTER_MAX)),
-              Schedule.while(() => stillWanted),
-            ),
+    post: (url, payload, provider) => post(client, url, payload, provider),
+    postWithRetry: Effect.fnUntraced(function* (url, payload, provider, stillWanted) {
+      const lastFailure = yield* Ref.make(Option.none<HttpClientError.HttpClientError>());
+
+      const retryingClient = client.pipe(
+        HttpClient.transformResponse((attempt) =>
+          Effect.gen(function* () {
+            const last = yield* Ref.get(lastFailure);
+
+            if (Option.isSome(last) && !(yield* stillWanted)) {
+              return yield* new RetryUnwantedError({ failure: last.value });
+            }
+
+            return yield* attempt.pipe(
+              Effect.tapError((error) => Ref.set(lastFailure, Option.some(error))),
+            );
           }),
-        )
-        .execute(notificationRequest(url, payload))
-        .pipe(settle(provider)),
+        ),
+        HttpClient.retryTransient({
+          retryOn: "errors-only",
+          while: isRetriedFailure,
+          schedule: RETRY_BACKOFF.pipe(
+            Schedule.upTo({ times: RETRIES }),
+            Schedule.while(
+              ({
+                input,
+              }: Schedule.InputMetadata<HttpClientError.HttpClientError | RetryUnwantedError>) =>
+                isRetriedFailure(input),
+            ),
+            Schedule.while(HttpClient.retryAfterAtMost(Duration.seconds(RETRY_AFTER_MAX_SECONDS))),
+          ),
+        }),
+        HttpClient.catchTag("RetryUnwantedError", ({ failure }) => Effect.fail(failure)),
+      );
+
+      yield* post(retryingClient, url, payload, provider);
+    }),
   });
 });
 

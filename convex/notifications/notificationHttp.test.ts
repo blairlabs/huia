@@ -1,4 +1,4 @@
-import { Effect, Fiber, Layer, Predicate, Result, Tracer } from "effect";
+import { Clock, Effect, Fiber, Layer, Predicate, Result, Tracer } from "effect";
 import { TestClock } from "effect/testing";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -260,32 +260,66 @@ test("a retried post succeeds after a server error", async () => {
   expect(sent.calls).toEqual([0, 2_000]);
 });
 
-test("a retried post asks stillWanted before each retry and stops when it answers false", async () => {
+test("a retried post asks stillWanted after each wait and stops when it answers false", async () => {
   const asked: number[] = [];
-  let wanted = true;
 
   const sent = await send(
-    (call) => {
-      wanted = call < 2;
-
-      return Promise.resolve(new Response(null, { status: 503 }));
-    },
+    () => Promise.resolve(new Response(null, { status: 503 })),
     (http) =>
       http.postWithRetry(
         PUSHOVER_ENDPOINT,
         PAYLOAD,
         "Pushover",
-        Effect.sync(() => {
-          asked.push(asked.length);
-
-          return wanted;
-        }),
+        Effect.map(Clock.currentTimeMillis, (now) => asked.push(now) < 2),
       ),
   );
 
   expect(sent.calls).toEqual([0, 2_000]);
-  expect(asked).toHaveLength(2);
+  expect(asked).toEqual([2_000, 12_000]);
   expect(failureOf(sent)).toMatchObject({ reason: "ServerError", status: 503 });
+});
+
+test("a retried post honours a body-only or fractional retry delay", async () => {
+  const limits: Array<[ResponseInit, string | null, number]> = [
+    [{}, JSON.stringify({ retry_after: 30 }), 30_000],
+    [{}, JSON.stringify({ retry_after: 29.57, message: "slow down" }), 30_000],
+    [{ headers: { "retry-after": "29.57" } }, null, 30_000],
+    [{ headers: { "retry-after": "20" } }, JSON.stringify({ retry_after: 40 }), 20_000],
+  ];
+
+  for (const [init, body, retriedAt] of limits) {
+    const sent = await send(
+      (call) =>
+        Promise.resolve(
+          call === 1
+            ? new Response(body, { ...init, status: 429 })
+            : new Response(null, { status: 204 }),
+        ),
+      postWithRetry,
+    );
+
+    expect(sent.calls).toEqual([0, retriedAt]);
+  }
+});
+
+test("a body-only retry delay over 60 seconds is not retried", async () => {
+  const sent = await send(
+    () => Promise.resolve(new Response(JSON.stringify({ retry_after: 60.5 }), { status: 429 })),
+    postWithRetry,
+  );
+
+  expect(sent.calls).toEqual([0]);
+  expect(failureOf(sent)).toMatchObject({ reason: "RateLimited", status: 429 });
+});
+
+test("a server error asking for a wait over 60 seconds is not retried and stays a provider error", async () => {
+  const sent = await send(
+    () => Promise.resolve(new Response(null, { status: 503, headers: { "retry-after": "120" } })),
+    postWithRetry,
+  );
+
+  expect(sent.calls).toEqual([0]);
+  expect(notificationFailure(failureOf(sent))).toEqual({ reason: "provider-error", status: 503 });
 });
 
 test("an attempt's 10 seconds cover its failure body, which is released before the backoff", async () => {
@@ -381,8 +415,20 @@ test("a Discord webhook token reaches no span, error or span exit", async () => 
       ),
     );
 
-  vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 404 })));
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify({ message: `Unknown webhook ${DISCORD_URL}` }).replaceAll(
+          "_",
+          String.raw`\u005f`,
+        ),
+        { status: 404 },
+      ),
+    ),
+  );
   const rejected = await postToDiscord();
+
+  expect(JSON.stringify(rejected)).toContain("Unknown webhook");
 
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError(`fetch failed for ${DISCORD_URL}`)));
   const unreachable = await postToDiscord();

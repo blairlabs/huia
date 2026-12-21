@@ -2639,15 +2639,13 @@ test("a delivery stops retrying when its webhook is replaced during the backoff"
     const { identity, event } = await seedEvent(t);
     const notificationId = await createDiscordNotification(t, identity, ["registration.created"]);
 
-    const fetchMock = vi.fn<typeof fetch>(async () => {
-      await t.withIdentity(identity).mutation(api.notifications.manage.update, {
-        notificationId,
-        channel: "discord",
-        webhookUrl: REPLACEMENT_DISCORD_URL,
-        enabledEvents: ["registration.created"],
-      });
+    let answeredAt: number | undefined;
+    let replacement: Promise<unknown> | undefined;
 
-      return new Response(null, { status: 503 });
+    const fetchMock = vi.fn<typeof fetch>(() => {
+      answeredAt ??= Date.now();
+
+      return Promise.resolve(new Response(null, { status: 503 }));
     });
 
     vi.stubGlobal("fetch", fetchMock);
@@ -2658,8 +2656,21 @@ test("a delivery stops retrying when its webhook is replaced during the backoff"
       attendeeEmail: "ada@example.com",
       answers: {},
     });
-    await t.finishAllScheduledFunctions(advanceFakeTime);
+    await t.finishAllScheduledFunctions(() => {
+      if (answeredAt !== undefined && Date.now() >= answeredAt + 1_000) {
+        replacement ??= t.withIdentity(identity).mutation(api.notifications.manage.update, {
+          notificationId,
+          channel: "discord",
+          webhookUrl: REPLACEMENT_DISCORD_URL,
+          enabledEvents: ["registration.created"],
+        });
+      }
 
+      advanceFakeTime();
+    });
+    await replacement;
+
+    expect(replacement).toBeDefined();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [input] = fetchMock.mock.calls[0] ?? [];
 

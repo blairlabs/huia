@@ -49,23 +49,27 @@ export const issueRollingQrPayload = ticketAction({
     expiresAt: number | null;
     serverTime: number;
   }> => {
-    if (ctx.ticket.restriction) throw new ConvexError("Ticket not found");
+    const { ticket, event } = ctx;
 
-    const serverTime = Date.now();
-    const activeSession = getActiveCheckInSession(ctx.event);
-
-    if (isTicketCheckedInForSession(ctx.ticket.checkIns, activeSession.id)) {
-      return { payload: null, expiresAt: null, serverTime };
-    }
+    if (ticket.restriction) throw new ConvexError("Ticket not found");
 
     return await runConvexAction(
-      Effect.promise(() => generateTotp(ctx.ticket.totpSecret, serverTime)).pipe(
-        Effect.map((otp) => ({
-          payload: rollingTicketPayload(ctx.ticket._id, otp),
+      Effect.gen(function* () {
+        const serverTime = Date.now();
+        const activeSession = getActiveCheckInSession(event);
+
+        if (isTicketCheckedInForSession(ticket.checkIns, activeSession.id)) {
+          return { payload: null, expiresAt: null, serverTime };
+        }
+
+        const otp = yield* Effect.promise(() => generateTotp(ticket.totpSecret, serverTime));
+
+        return {
+          payload: rollingTicketPayload(ticket._id, otp),
           expiresAt: totpExpiresAt(serverTime),
           serverTime,
-        })),
-      ),
+        };
+      }),
       casesHandled,
     );
   },

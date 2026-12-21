@@ -4,7 +4,9 @@ import { useMutation } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
+import { Result } from "effect";
 import { toast, toastError } from "@/lib/toast";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { PrinterIcon, SearchIcon, UserSearchIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -17,6 +19,7 @@ import { ContentPage } from "@/components/content-page";
 import { CopyTextButton } from "@/components/copy-text-button";
 import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Text } from "@/components/text";
+import { checkInMutation } from "@/features/check-in/check-in-mutation";
 import { ActiveSessionControl } from "@/features/check-in/active-session-select";
 import { DoorListButton } from "@/features/door-list/door-list-button";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
@@ -207,6 +210,23 @@ function checkInToastMessage(result: {
   return result.alreadyCheckedIn ? "Already checked in" : "Checked in";
 }
 
+type CheckInResult = FunctionReturnType<typeof api.tickets.checkInByTicketId>;
+
+/** Runs a check-in mutation and toasts its outcome, or the reason it failed. */
+async function checkInAndToast(call: () => Promise<CheckInResult>) {
+  const outcome = await runClientEffect(checkInMutation("checkIn", call));
+
+  Result.match(outcome, {
+    onSuccess: (result) => {
+      const message = checkInToastMessage(result);
+
+      if (result.alreadyCheckedIn) toast.info(message);
+      else toast.success(message);
+    },
+    onFailure: (failure) => toastError(failure.cause, "Check-in failed. Try again."),
+  });
+}
+
 /** Render the Event check-in screen with rolling QR scanning and manual participant lookup for the active Check-in session. */
 export function CheckInPage() {
   const { eventId, event } = useEvent();
@@ -231,37 +251,16 @@ export function CheckInPage() {
   const activeSessionId = activeSession?.id;
 
   const handleScan = useCallback(
-    async (value: string) => {
-      try {
-        const res = await checkInWithRollingQr({
-          eventId,
-          payload: value,
-          expectedSessionId: activeSessionId,
-        });
-
-        const message = checkInToastMessage(res);
-
-        if (res.alreadyCheckedIn) toast.info(message);
-        else toast.success(message);
-      } catch (cause) {
-        toastError(cause, "Check-in failed. Try again.");
-      }
-    },
+    (value: string) =>
+      checkInAndToast(() =>
+        checkInWithRollingQr({ eventId, payload: value, expectedSessionId: activeSessionId }),
+      ),
     [activeSessionId, checkInWithRollingQr, eventId],
   );
 
   const handleManualCheckIn = useCallback(
-    async (ticketId: Id<"tickets">, expectedSessionId?: string) => {
-      try {
-        const res = await checkInByTicketId({ eventId, ticketId, expectedSessionId });
-        const message = checkInToastMessage(res);
-
-        if (res.alreadyCheckedIn) toast.info(message);
-        else toast.success(message);
-      } catch (cause) {
-        toastError(cause, "Check-in failed. Try again.");
-      }
-    },
+    (ticketId: Id<"tickets">, expectedSessionId?: string) =>
+      checkInAndToast(() => checkInByTicketId({ eventId, ticketId, expectedSessionId })),
     [checkInByTicketId, eventId],
   );
 

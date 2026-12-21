@@ -1,7 +1,8 @@
-import { Option, Result } from "effect";
+import { Effect, Fiber, Option, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import type { AltchaHandle } from "@/features/verification/altcha-widget";
 import { SpamCheckError } from "@/features/verification/spam-check-error";
+import { runClientEffect } from "@/lib/run-client-effect";
 import {
   requestVerificationCode,
   VerificationCodeRequestError,
@@ -13,15 +14,17 @@ afterEach(() => {
 
 function solvedAltcha(): AltchaHandle & { reset: ReturnType<typeof vi.fn<() => void>> } {
   return {
-    solve: () => Promise.resolve(Result.succeed("altcha-payload")),
+    solve: () => Effect.succeed("altcha-payload"),
     reset: vi.fn<() => void>(),
   };
 }
 
+async function request(altcha: AltchaHandle | null, email = "ana@example.com") {
+  return await runClientEffect(requestVerificationCode(altcha, "launch", email));
+}
+
 async function requestFailure(altcha: AltchaHandle | null) {
-  return Option.getOrThrow(
-    Result.getFailure(await requestVerificationCode(altcha, "launch", "ana@example.com")),
-  );
+  return Option.getOrThrow(Result.getFailure(await request(altcha)));
 }
 
 function appAnswers(response: () => Response | Promise<Response>) {
@@ -39,7 +42,7 @@ test("a sent code returns the receipt and resets the spam check", async () => {
     Response.json({ email: "ana@example.com", verificationRequest: "token" }),
   );
 
-  await expect(requestVerificationCode(altcha, "launch", "Ana@example.com")).resolves.toStrictEqual(
+  await expect(request(altcha, "Ana@example.com")).resolves.toStrictEqual(
     Result.succeed({ email: "ana@example.com", verificationRequest: "token" }),
   );
   expect(app.mock.calls[0]?.[1]?.body).toBe(
@@ -62,12 +65,10 @@ test("a failed spam check is returned without asking for a code", async () => {
     message: "The spam check failed. Try again.",
   });
 
-  const altcha = { ...solvedAltcha(), solve: () => Promise.resolve(Result.fail(failure)) };
+  const altcha = { ...solvedAltcha(), solve: () => Effect.fail(failure) };
   const app = appAnswers(() => Response.json({}));
 
-  await expect(requestVerificationCode(altcha, "launch", "ana@example.com")).resolves.toStrictEqual(
-    Result.fail(failure),
-  );
+  await expect(request(altcha)).resolves.toStrictEqual(Result.fail(failure));
   expect(app).not.toHaveBeenCalled();
   expect(altcha.reset).toHaveBeenCalledOnce();
 });
@@ -120,10 +121,10 @@ test("a spam check defect still rejects and resets the spam check", async () => 
 
   const altcha = {
     ...solvedAltcha(),
-    solve: async () => await Promise.reject(defect),
+    solve: () => Effect.die(defect),
   };
 
-  await expect(requestVerificationCode(altcha, "launch", "ana@example.com")).rejects.toBe(defect);
+  await expect(request(altcha)).rejects.toBe(defect);
   expect(altcha.reset).toHaveBeenCalledOnce();
 });
 
@@ -155,4 +156,29 @@ test("a success whose body cannot be read fails as an unexpected response with i
 
   expect(failure).toBeInstanceOf(VerificationCodeRequestError);
   expect(failure).toMatchObject({ reason: "UnexpectedResponse", status: 200, cause });
+});
+
+test("interrupting a request aborts it and resets the spam check", async () => {
+  const altcha = solvedAltcha();
+  const aborted = Promise.withResolvers<void>();
+
+  const app = vi.fn<typeof fetch>(
+    async (_input, init) =>
+      await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          aborted.resolve();
+          reject(new Error("aborted"));
+        });
+      }),
+  );
+
+  vi.stubGlobal("fetch", app);
+
+  const fiber = Effect.runFork(requestVerificationCode(altcha, "launch", "ana@example.com"));
+
+  await vi.waitFor(() => expect(app).toHaveBeenCalledOnce());
+  await Effect.runPromise(Fiber.interrupt(fiber));
+  await aborted.promise;
+
+  expect(altcha.reset).toHaveBeenCalledOnce();
 });

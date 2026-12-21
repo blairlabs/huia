@@ -1,8 +1,9 @@
-import { Data, Result } from "effect";
+import { Data, Effect } from "effect";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
+import { reportUnexpectedError } from "@/lib/error-tracking";
 import { transitionRollingQr } from "@/features/tickets/rolling-qr";
-import type { RollingQrTransition } from "@/features/tickets/rolling-qr";
+import type { RollingQrState, RollingQrTransition } from "@/features/tickets/rolling-qr";
 
 type RollingQrPayload = FunctionReturnType<typeof api.tickets.issueRollingQrPayload>;
 
@@ -13,34 +14,66 @@ export class RollingQrLoadError extends Data.TaggedError("RollingQrLoadError")<{
   readonly cause: unknown;
 }> {}
 
-async function requestRollingQrPayload(
+function loadRollingQrTransition(
   loadPayload: () => Promise<RollingQrPayload>,
-): Promise<Result.Result<RollingQrPayload, RollingQrLoadError>> {
-  try {
-    return Result.succeed(await loadPayload());
-  } catch (cause) {
-    return Result.fail(
+): Effect.Effect<RollingQrTransition, RollingQrLoadError> {
+  return Effect.tryPromise({
+    try: loadPayload,
+    catch: (cause) =>
       new RollingQrLoadError({
         operation: "loadRollingQrTransition",
         message: "Could not load the Rolling QR code payload; retrying automatically.",
         cause,
       }),
-    );
-  }
+  }).pipe(Effect.map((payload) => transitionRollingQr({ type: "payload-received", ...payload })));
+}
+
+function untilAborted(signal: AbortSignal): Effect.Effect<void> {
+  return Effect.callback<void>((resume) => {
+    const onAbort = () => resume(Effect.void);
+
+    if (signal.aborted) return onAbort();
+
+    signal.addEventListener("abort", onAbort, { once: true });
+
+    return Effect.sync(() => signal.removeEventListener("abort", onAbort));
+  });
 }
 
 /**
- * Requests a Rolling QR payload and returns its state transition, translating a rejected request
- * into a `RollingQrLoadError` while leaving transition defects to propagate.
+ * Keeps a Ticket's Rolling QR code fresh until `signal` aborts: loads a payload, shows the state
+ * it leads to, waits the transition's refresh delay and loads again. A rejected load is reported
+ * and shown as retrying, then retried after the transition's retry delay. No state is shown after
+ * `signal` aborts.
  *
- * @returns The payload transition, or fails with `RollingQrLoadError` carrying the rejection cause.
+ * @returns A program that completes when `signal` aborts, and dies when applying a payload
+ * transition throws.
  */
-export async function loadRollingQrTransition(
+export function refreshRollingQr(
   loadPayload: () => Promise<RollingQrPayload>,
-): Promise<Result.Result<RollingQrTransition, RollingQrLoadError>> {
-  const loaded = await requestRollingQrPayload(loadPayload);
+  showState: (state: RollingQrState) => void,
+  signal: AbortSignal,
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    for (;;) {
+      const transition = yield* loadRollingQrTransition(loadPayload).pipe(
+        Effect.catchTag("RollingQrLoadError", (failure) =>
+          Effect.sync(() => {
+            reportUnexpectedError(failure.cause);
 
-  if (Result.isFailure(loaded)) return Result.fail(loaded.failure);
+            return transitionRollingQr({ type: "refresh-failed" });
+          }),
+        ),
+      );
 
-  return Result.succeed(transitionRollingQr({ type: "payload-received", ...loaded.success }));
+      if (signal.aborted) return;
+      showState(transition.state);
+
+      const [refresh] = transition.effects ?? [];
+
+      if (!refresh) return;
+
+      yield* Effect.sleep(refresh.delayMs);
+    }
+  }).pipe(Effect.raceFirst(untilAborted(signal)));
 }

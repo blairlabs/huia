@@ -2,21 +2,22 @@
 import { useEffect, useImperativeHandle, useRef } from "react";
 import type { CSSProperties, Ref } from "react";
 import { useMutation } from "convex/react";
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { State } from "altcha/types";
 import type { CSSVariables, WidgetMethods } from "altcha/types";
 import { api } from "@/convex/_generated/api";
-import { spamCheckFailure } from "@/features/verification/spam-check-error";
+import { spamCheckError } from "@/features/verification/spam-check-error";
 import type { SpamCheckError } from "@/features/verification/spam-check-error";
 import { reportUnexpectedError } from "@/lib/error-tracking";
+import { runClientEffect } from "@/lib/run-client-effect";
 
 /**
  * Imperative handle for the ALTCHA widget; `reset` clears the solved payload for another request.
  *
- * `solve` resolves the verified payload, or a `SpamCheckError` with reason `LoadFailed` when the ALTCHA script cannot load, or `Failed` when verification ends without a payload.
+ * `solve` returns a program that succeeds with the verified payload, or fails with a `SpamCheckError` with reason `LoadFailed` when the ALTCHA script cannot load, or `Failed` when verification ends without a payload. Interrupting it stops waiting for verification.
  */
 export type AltchaHandle = {
-  solve: () => Promise<Result.Result<string, SpamCheckError>>;
+  solve: () => Effect.Effect<string, SpamCheckError>;
   reset: () => void;
 };
 
@@ -55,17 +56,12 @@ function isStateChange(event: Event): event is StateChange {
   return typeof detail === "object" && detail !== null && "state" in detail;
 }
 
-async function loadAltcha(): Promise<Result.Result<void, SpamCheckError>> {
-  try {
-    await import("altcha");
-  } catch (cause) {
-    return spamCheckFailure("LoadFailed", cause);
-  }
-
-  await customElements.whenDefined("altcha-widget");
-
-  return Result.void;
-}
+const loadAltcha: Effect.Effect<void, SpamCheckError> = Effect.tryPromise({
+  try: async () => await import("altcha"),
+  catch: (cause) => spamCheckError("LoadFailed", cause),
+}).pipe(
+  Effect.andThen(Effect.promise(async () => await customElements.whenDefined("altcha-widget"))),
+);
 
 /** Render the ALTCHA spam-check widget for a form, fetching its challenge from the Convex backend and exposing solve and reset through its ref. */
 export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: string }) {
@@ -99,7 +95,7 @@ export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: stri
     let cancelled = false;
 
     async function configure() {
-      const loaded = await loadAltcha();
+      const loaded = await runClientEffect(loadAltcha);
 
       if (Result.isFailure(loaded)) {
         reportUnexpectedError(loaded.failure);
@@ -127,29 +123,37 @@ export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: stri
   useImperativeHandle(
     ref,
     () => ({
-      solve: async () => {
-        if (payloadRef.current) return Result.succeed(payloadRef.current);
+      solve: () =>
+        Effect.gen(function* () {
+          if (payloadRef.current) return payloadRef.current;
 
-        const widget = widgetRef.current;
+          const widget = widgetRef.current;
 
-        if (!widget) return spamCheckFailure("Failed");
+          if (!widget) return yield* spamCheckError("Failed");
 
-        const loaded = await loadAltcha();
+          yield* loadAltcha;
 
-        if (Result.isFailure(loaded)) return Result.fail(loaded.failure);
+          const change = yield* Effect.callback<StateChange["detail"]>((resume) => {
+            const waiters = waitersRef.current;
+            const waiter = (settled: StateChange["detail"]) => resume(Effect.succeed(settled));
 
-        const settled = new Promise<StateChange["detail"]>((resolve) => {
-          waitersRef.current.push(resolve);
-        });
+            waiters.push(waiter);
 
-        if (widget.getState() !== State.VERIFYING) void widget.verify();
+            if (widget.getState() !== State.VERIFYING) void widget.verify();
 
-        const change = await settled;
+            return Effect.sync(() => {
+              const index = waiters.indexOf(waiter);
 
-        if (change.state !== State.VERIFIED || !change.payload) return spamCheckFailure("Failed");
+              if (index !== -1) waiters.splice(index, 1);
+            });
+          });
 
-        return Result.succeed(change.payload);
-      },
+          if (change.state !== State.VERIFIED || !change.payload) {
+            return yield* spamCheckError("Failed");
+          }
+
+          return change.payload;
+        }),
       reset: () => {
         payloadRef.current = null;
         widgetRef.current?.reset();

@@ -1,8 +1,9 @@
 import { useRef } from "react";
-import { Data, Result } from "effect";
+import { Data, Effect, Result } from "effect";
 import type { AltchaHandle } from "@/features/verification/altcha-widget";
-import { spamCheckFailure } from "@/features/verification/spam-check-error";
+import { spamCheckError } from "@/features/verification/spam-check-error";
 import type { SpamCheckError } from "@/features/verification/spam-check-error";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { parseJson } from "@/shared/json";
 import {
   VERIFICATION_CODE_REQUEST_PATH,
@@ -33,21 +34,20 @@ type CodeRequestReply = {
   readonly text: Result.Result<string, unknown>;
 };
 
-async function postCodeRequest(body: {
+function postCodeRequest(body: {
   eventSlug: string;
   email: string;
   altcha: string;
-}): Promise<Result.Result<Response, VerificationCodeRequestError>> {
-  try {
-    return Result.succeed(
+}): Effect.Effect<Response, VerificationCodeRequestError> {
+  return Effect.tryPromise({
+    try: async (signal) =>
       await fetch(VERIFICATION_CODE_REQUEST_PATH, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
+        signal,
       }),
-    );
-  } catch (cause) {
-    return Result.fail(
+    catch: (cause) =>
       new VerificationCodeRequestError({
         operation: "requestVerificationCode",
         reason: "Unreachable",
@@ -56,18 +56,19 @@ async function postCodeRequest(body: {
           "The Verification code request failed because the browser did not receive a response. Request another code once the connection is back.",
         cause,
       }),
-    );
-  }
+  });
 }
 
-async function readCodeRequestText(response: Response): Promise<CodeRequestReply> {
+function readCodeRequestText(response: Response): Effect.Effect<CodeRequestReply> {
   const { ok, status } = response;
 
-  try {
-    return { ok, status, text: Result.succeed(await response.text()) };
-  } catch (cause) {
-    return { ok, status, text: Result.fail(cause) };
-  }
+  return Effect.tryPromise({
+    try: async () => await response.text(),
+    catch: (cause) => cause,
+  }).pipe(
+    Effect.result,
+    Effect.map((text) => ({ ok, status, text })),
+  );
 }
 
 function readCodeRequestReply(
@@ -113,43 +114,34 @@ function readCodeRequestReply(
 
 /**
  * Solves the spam check with `altcha`, then requests a Verification code for `email` at the Event,
- * resetting the spam check afterwards.
+ * resetting the spam check afterwards, including when the program dies or is interrupted.
  *
- * @returns The request receipt, `SpamCheckError` when the spam check is not loaded or fails, or `VerificationCodeRequestError` when the app refuses the request (`Refused`), cannot be reached (`Unreachable`), fails without a refusal (`Failed`), or answers without a readable receipt (`UnexpectedResponse`).
- * @throws Rejects only when `altcha.solve` rejects, which is a defect in the spam check widget.
+ * @returns A program that succeeds with the request receipt, or fails with `SpamCheckError` when the spam check is not loaded or fails, or `VerificationCodeRequestError` when the app refuses the request (`Refused`), cannot be reached (`Unreachable`), fails without a refusal (`Failed`), or answers without a readable receipt (`UnexpectedResponse`). It dies only when the spam check widget defects.
  */
-export async function requestVerificationCode(
+export function requestVerificationCode(
   altcha: AltchaHandle | null,
   eventSlug: string,
   email: string,
-): Promise<Result.Result<VerificationCodeSent, VerificationCodeRequestFailure>> {
-  if (!altcha) {
-    return spamCheckFailure("NotReady");
-  }
+): Effect.Effect<VerificationCodeSent, VerificationCodeRequestFailure> {
+  if (!altcha) return Effect.fail(spamCheckError("NotReady"));
 
-  try {
-    const solved = await altcha.solve();
+  return Effect.gen(function* () {
+    const solved = yield* altcha.solve();
+    const response = yield* postCodeRequest({ eventSlug, email, altcha: solved });
+    const reply = yield* readCodeRequestText(response);
 
-    if (Result.isFailure(solved)) return Result.fail(solved.failure);
-
-    const posted = await postCodeRequest({ eventSlug, email, altcha: solved.success });
-
-    if (Result.isFailure(posted)) return Result.fail(posted.failure);
-
-    return readCodeRequestReply(eventSlug, await readCodeRequestText(posted.success));
-  } finally {
-    altcha.reset();
-  }
+    return yield* Effect.fromResult(readCodeRequestReply(eventSlug, reply));
+  }).pipe(Effect.ensuring(Effect.sync(() => altcha.reset())));
 }
 
-/** Hook for a Public page form that exposes the ALTCHA ref and requests a Verification code for the Event, solving the spam check first and resetting it after each request. */
+/** Hook for a Public page form that exposes the ALTCHA ref and requests a Verification code for the Event through `runClientEffect`, solving the spam check first and resetting it after each request. */
 export function useVerificationCodeRequest(eventSlug: string) {
   const altchaRef = useRef<AltchaHandle>(null);
 
   async function requestCode(
     email: string,
   ): Promise<Result.Result<VerificationCodeSent, VerificationCodeRequestFailure>> {
-    return await requestVerificationCode(altchaRef.current, eventSlug, email);
+    return await runClientEffect(requestVerificationCode(altchaRef.current, eventSlug, email));
   }
 
   return { altchaRef, requestCode };

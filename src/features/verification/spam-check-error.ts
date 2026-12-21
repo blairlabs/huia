@@ -1,4 +1,4 @@
-import { Data, Result } from "effect";
+import { Data } from "effect";
 
 /** Failure returned when the ALTCHA spam check is not ready, fails to verify, or cannot load. */
 export class SpamCheckError extends Data.TaggedError("SpamCheckError")<{
@@ -15,17 +15,15 @@ const SPAM_CHECK_MESSAGES = {
 } satisfies Record<SpamCheckError["reason"], string>;
 
 /**
- * Builds the failed spam check result for `reason`, so each reason has one diagnostic message.
+ * Builds the `SpamCheckError` for `reason`, so each reason has one diagnostic message.
  *
- * @returns A failure with a `SpamCheckError` carrying `reason`, its message and the optional `cause`.
+ * @returns A `SpamCheckError` carrying `reason`, its message and the optional `cause`.
  */
-export function spamCheckFailure(reason: SpamCheckError["reason"], cause?: unknown) {
-  return Result.fail(
-    new SpamCheckError({
-      operation: "solveSpamCheck",
-      reason,
-      message: SPAM_CHECK_MESSAGES[reason],
-      cause,
-    }),
-  );
+export function spamCheckError(reason: SpamCheckError["reason"], cause?: unknown): SpamCheckError {
+  return new SpamCheckError({
+    operation: "solveSpamCheck",
+    reason,
+    message: SPAM_CHECK_MESSAGES[reason],
+    cause,
+  });
 }

@@ -1,12 +1,17 @@
 import { Context, Data, Effect, Layer } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import type { HttpClientError, HttpClientResponse } from "effect/http";
 import type { AllowlistEndpoint } from "@/convex/lib/allowlist";
 import {
   outboundHttpClientLayer,
   outboundHttpFailure,
   readCappedText,
 } from "@/convex/lib/outboundHttp";
-import type { OutboundHttpError, OutboundHttpFailure } from "@/convex/lib/outboundHttp";
+import type {
+  OutboundHttpError,
+  OutboundHttpFailure,
+  ResponseBodyTooLargeError,
+} from "@/convex/lib/outboundHttp";
 import { ALLOWLIST_TIMEOUT_MS, allowlistVerdictFromResponse } from "@/shared/allowlist";
 import type { AllowlistVerdict } from "@/shared/allowlist";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";
@@ -71,6 +76,22 @@ export function allowlistRequestErrorVerdict({
   }
 }
 
+/**
+ * Reads the endpoint's `AllowlistVerdict`. Only a 200 body holds a decision, so any other status
+ * is answered from the status alone and its body, however large, is never read.
+ */
+function readVerdict(
+  response: HttpClientResponse.HttpClientResponse,
+): Effect.Effect<AllowlistVerdict, HttpClientError.HttpClientError | ResponseBodyTooLargeError> {
+  if (response.status !== 200) {
+    return Effect.succeed(allowlistVerdictFromResponse(response.status, ""));
+  }
+
+  return Effect.map(readCappedText(response, MAX_BODY_BYTES), (body) =>
+    allowlistVerdictFromResponse(response.status, body),
+  );
+}
+
 /** Allowlist checks against the Organisation's Allowlist endpoint. */
 export interface IAllowlistClient {
   /**
@@ -111,11 +132,7 @@ export const makeAllowlistClient = Effect.gen(function* () {
           ),
         )
         .pipe(
-          Effect.flatMap((response) =>
-            Effect.map(readCappedText(response, MAX_BODY_BYTES), (body) =>
-              allowlistVerdictFromResponse(response.status, body),
-            ),
-          ),
+          Effect.flatMap(readVerdict),
           Effect.scoped,
           Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
           Effect.timeout(ALLOWLIST_TIMEOUT_MS),

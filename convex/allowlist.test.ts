@@ -298,6 +298,11 @@ test.each([
   { name: "a 401", respond: () => respondWith(401, ""), error: "401: unauthorised" },
   { name: "a 500", respond: () => respondWith(500, "boom"), error: "500: unexpected status" },
   {
+    name: "a 401 with an error page over 64 KiB",
+    respond: () => respondWith(401, " ".repeat(64 * 1024 + 1)),
+    error: "401: unauthorised",
+  },
+  {
     name: "a non-boolean body",
     respond: () => respondWith(200, JSON.stringify({ allowed: "yes" })),
     error: '200: expected { "allowed": true | false }',

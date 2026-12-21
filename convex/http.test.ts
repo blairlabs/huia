@@ -114,6 +114,26 @@ test("a fetch a second serves keys as usual", async () => {
   }
 });
 
+test("when the rate limiter fails, the key set is still served and the failure is logged by tag", async () => {
+  const t = convexTest(schema, modules);
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  registerBetterAuth(t, authModules);
+
+  const response = await t.fetch(JWKS_PATH, { method: "GET" });
+
+  expect(response.status).toBe(200);
+  expect(publicJwksSchema.parse(await response.json()).keys.length).toBeGreaterThan(0);
+  expect(logged).toHaveBeenCalledWith(
+    "The shared JWKS rate limit could not be applied, so the key set was served",
+    expect.objectContaining({
+      errorTag: "JwksRateLimitError",
+      operation: "limitJwksRequest",
+      reason: "RateLimiterFailed",
+    }),
+  );
+});
+
 test("a burst past the ceiling is refused with a retry-after instead of empty keys", async () => {
   const t = setUp();
 

@@ -2,7 +2,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { getFunctionName } from "convex/server";
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
-import { Data } from "effect";
+import { Data, Effect } from "effect";
 import type { Id } from "@/convex/_generated/dataModel";
 import {
   ConvexHttpStatus,
@@ -78,6 +78,24 @@ export type McpConvexFailure = McpConvexRejected | McpConvexCallFailed;
 /** Reports whether a rejection came from a Convex call made through {@link classifyMcpConvexCaller}. */
 export function isMcpConvexFailure(cause: unknown): cause is McpConvexFailure {
   return cause instanceof McpConvexRejected || cause instanceof McpConvexCallFailed;
+}
+
+/**
+ * Brings a call through a caller built by {@link classifyMcpConvexCaller} into Effect, keeping its {@link McpConvexFailure} in the error channel.
+ *
+ * Any other rejection dies as a defect with the rejected value.
+ */
+export function mcpConvexEffect<Value>(
+  call: () => Promise<Value>,
+): Effect.Effect<Value, McpConvexFailure> {
+  return Effect.tryPromise({
+    try: call,
+    catch: (cause) => {
+      if (!isMcpConvexFailure(cause)) throw cause;
+
+      return cause;
+    },
+  });
 }
 
 function mcpConvexFailure(

@@ -3,6 +3,7 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { convexTest } from "convex-test";
+import { Effect } from "effect";
 import { vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
@@ -151,7 +152,7 @@ export async function createMcpTestHelper(): Promise<McpTestHelper> {
       const { cookie, clientId, tokens } = await issueTokens(role, scope);
       const convex = toMcpConvexCaller(callerFor(t, tokens.access_token));
       const caller = await convex.query(api.mcp.callerContext, {});
-      const server = createHuiaMcpServer(caller, convex, options.extraTools);
+      const server = createHuiaMcpServer(caller, convex, Effect.runPromise, options.extraTools);
       const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
       await server.connect(serverTransport);
 
@@ -203,26 +204,30 @@ export async function createMcpTestHelper(): Promise<McpTestHelper> {
         };
       };
 
-      return createMcpRouteHandler({
-        appUrl: configuredAppUrl,
-        isAvailable: async () => await t.query(api.mcp.isAvailable, {}),
-        createVerifiedHandler: wrappedVerifyFactory,
-        createCaller: (token) => {
-          const claims = claimsOf(token);
+      const handler = Effect.runSync(
+        createMcpRouteHandler({
+          appUrl: configuredAppUrl,
+          isAvailable: async () => await t.query(api.mcp.isAvailable, {}),
+          createVerifiedHandler: wrappedVerifyFactory,
+          createCaller: (token) => {
+            const claims = claimsOf(token);
 
-          return toMcpConvexCaller(
-            t.withIdentity({
-              issuer: claims.iss,
-              subject: claims.sub,
-              scope: claims.scope,
-              client_id: claims.client_id,
-              huia_issued_at: claims.huia_issued_at,
-            }),
-          );
-        },
-        rateLimiter: options.rateLimiter,
-        extraTools: options.extraTools,
-      });
+            return toMcpConvexCaller(
+              t.withIdentity({
+                issuer: claims.iss,
+                subject: claims.sub,
+                scope: claims.scope,
+                client_id: claims.client_id,
+                huia_issued_at: claims.huia_issued_at,
+              }),
+            );
+          },
+          rateLimiter: options.rateLimiter,
+          extraTools: options.extraTools,
+        }),
+      );
+
+      return async (request) => await Effect.runPromise(handler(request));
     },
   };
 }

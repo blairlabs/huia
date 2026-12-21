@@ -28,28 +28,32 @@ const grantValidator = v.object({
   grantedAt: v.number(),
 });
 
-function urlClientHost(clientId: string): string | null {
-  if (!clientId.startsWith("https://")) return null;
-
+/**
+ * Parses a client-supplied URL string, or returns `null` when it isn't an absolute URL.
+ *
+ * The catch is the adapter for `new URL`, which signals an invalid string by throwing. It catches every
+ * error because the Convex runtime's `URL` throws whatever its URL op raises, not a documented
+ * `TypeError`, and self-hosted backends older than get-convex/convex-backend#510 lack `URL.parse`.
+ */
+function parseClientUrl(value: string): URL | null {
   try {
-    return new URL(clientId).host;
+    return new URL(value);
   } catch {
     return null;
   }
 }
 
+function urlClientHost(clientId: string): string | null {
+  if (!clientId.startsWith("https://")) return null;
+
+  return parseClientUrl(clientId)?.host ?? null;
+}
+
 function httpsIconUrl(icon: string | null | undefined): string | null {
   const trimmed = icon?.trim();
+  const parsed = trimmed ? parseClientUrl(trimmed) : null;
 
-  if (!trimmed) return null;
-
-  try {
-    const parsed = new URL(trimmed);
-
-    return parsed.protocol === "https:" && parsed.hostname.length > 0 ? parsed.href : null;
-  } catch {
-    return null;
-  }
+  return parsed?.protocol === "https:" && parsed.hostname.length > 0 ? parsed.href : null;
 }
 
 function describeClient(client: Doc<"oauthClient">) {

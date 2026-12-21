@@ -7,7 +7,7 @@ import { buildMcpServerInstructions } from "@/features/mcp/mcp-instructions";
 import { buildReadMcpTools } from "@/features/mcp/mcp-read-tools";
 import { buildWriteMcpTools } from "@/features/mcp/mcp-write-tools";
 import { registerAllowedMcpTools } from "@/features/mcp/mcp-tool-helpers";
-import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
+import type { AnyMcpToolDefinition, RunMcpEffect } from "@/features/mcp/mcp-tool-helpers";
 import { mcpScopeGrants } from "@/shared/mcp";
 import type { McpScope } from "@/shared/mcp";
 import { hasPermission } from "@/shared/permissions";
@@ -36,11 +36,12 @@ export function allHuiaMcpTools(
 }
 
 /**
- * Create an MCP server for a caller with only the tools their role and granted scopes allow.
+ * Create an MCP server for a caller with only the tools their role and granted scopes allow, running each tool call with `runEffect`.
  */
 export function createHuiaMcpServer(
   caller: McpCallerContext,
   convex: McpConvexCaller,
+  runEffect: RunMcpEffect,
   extraTools: readonly AnyMcpToolDefinition[] = [],
 ): McpServer {
   const server = new McpServer(HUIA_MCP_SERVER_INFO, {
@@ -48,7 +49,12 @@ export function createHuiaMcpServer(
     instructions: buildMcpServerInstructions(caller),
   });
 
-  registerAllowedMcpTools(server, allHuiaMcpTools(caller, extraTools), { caller, convex });
+  registerAllowedMcpTools(
+    server,
+    allHuiaMcpTools(caller, extraTools),
+    { caller, convex },
+    runEffect,
+  );
 
   return server;
 }

@@ -13,7 +13,7 @@ import { Result } from "effect";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import type { DataModel } from "@/convex/_generated/dataModel";
-import { env, internalAction } from "@/convex/_generated/server";
+import { env } from "@/convex/_generated/server";
 import { configuredJwks, createAuthConfig } from "@/convex/auth.config";
 import authSchema from "@/convex/betterAuth/schema";
 import { findAppUrl } from "@/convex/lib/appUrl";
@@ -309,18 +309,6 @@ function mcpServerOptions(ctx: GenericCtx<DataModel>): McpServerOptions | undefi
 export function createAuth(ctx: GenericCtx<DataModel>) {
   return betterAuth(createAuthOptions(ctx, mcpServerOptions(ctx)));
 }
-
-/** Fetch the latest Better Auth JWKS key set. */
-export const getLatestJwks = internalAction({
-  args: {},
-  handler: async (ctx) => await createAuth(ctx).api.getLatestJwks(),
-});
-
-/** Rotate Better Auth JWT signing keys. */
-export const rotateKeys = internalAction({
-  args: {},
-  handler: async (ctx) => await createAuth(ctx).api.rotateKeys(),
-});
 
 /** Return public sign-in options, exposing the configured OIDC provider name or `null` if unconfigured. */
 export const signInOptions = publicQuery({

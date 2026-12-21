@@ -72,7 +72,7 @@ export interface IConvexCli {
   ) => Effect.Effect<z.infer<typeof urlsSchema>, CommandError | CommandOutputError>;
 
   /**
-   * Fetches and JSON-serialises the non-empty JWKS array from `auth:getLatestJwks`.
+   * Fetches and JSON-serialises the non-empty JWKS array from `authKeys:getLatestJwks`.
    *
    * @returns The serialised JWKS, `CommandError` when `convex run` cannot run or fails, or `CommandOutputError` when its output is not a non-empty JWKS array.
    */
@@ -145,14 +145,14 @@ export const makeConvexCli = Effect.gen(function* () {
       );
     }),
     readLatestJwks: Effect.fn("ConvexCli.readLatestJwks")(function* (deployKey) {
-      const { stdout } = yield* withKey(deployKey, ["run", "auth:getLatestJwks"], {
+      const { stdout } = yield* withKey(deployKey, ["run", "authKeys:getLatestJwks"], {
         capture: true,
       });
 
       const jwks = yield* Effect.fromResult(
         parseCommandOutput(
           "readLatestJwks",
-          "convex run auth:getLatestJwks",
+          "convex run authKeys:getLatestJwks",
           stdout,
           jwksSchema,
           BACKEND_HINT,

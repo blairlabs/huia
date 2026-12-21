@@ -12,7 +12,7 @@ import {
 } from "@/convex/lib/confirmationResends";
 import type { ConfirmationResendRefusal } from "@/convex/lib/confirmationResends";
 import { CONFIRMATION_RESEND_COOLDOWN_MS, CONFIRMATION_RESEND_WINDOW_MS } from "@/shared/limits";
-import { Match, Result } from "effect";
+import { Effect, Match, Result } from "effect";
 import {
   insertAdmin,
   insertEvent,
@@ -82,7 +82,7 @@ test("the ticket page reserves a resend and reports when email delivery is unava
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
 
   await expect(
-    t.action(api.tickets.resendConfirmation, {
+    t.action(api.ticketActions.resendConfirmation, {
       requestId: crypto.randomUUID(),
       accessToken: first.ticket.accessToken,
     }),
@@ -112,13 +112,13 @@ test("an admin can resend from a participant row, but a stranger cannot", async 
 test("the cooldown shares one limit across every ticket for the same email and event", async () => {
   const { t, first, second, asAdmin } = await setUpConfirmationResends();
 
-  await t.action(api.tickets.resendConfirmation, {
+  await t.action(api.ticketActions.resendConfirmation, {
     requestId: crypto.randomUUID(),
     accessToken: first.ticket.accessToken,
   });
 
   await expect(
-    t.action(api.tickets.resendConfirmation, {
+    t.action(api.ticketActions.resendConfirmation, {
       requestId: crypto.randomUUID(),
       accessToken: second.ticket.accessToken,
     }),
@@ -134,11 +134,11 @@ test("the cooldown shares one limit across every ticket for the same email and e
 test("a different event has its own cooldown", async () => {
   const { t, event, otherEvent, first, other } = await setUpConfirmationResends();
 
-  await t.action(api.tickets.resendConfirmation, {
+  await t.action(api.ticketActions.resendConfirmation, {
     requestId: crypto.randomUUID(),
     accessToken: first.ticket.accessToken,
   });
-  await t.action(api.tickets.resendConfirmation, {
+  await t.action(api.ticketActions.resendConfirmation, {
     requestId: crypto.randomUUID(),
     accessToken: other.ticket.accessToken,
   });
@@ -150,7 +150,7 @@ test("a different event has its own cooldown", async () => {
 test("the cooldown lifts after ten minutes", async () => {
   const { t, event, first } = await setUpConfirmationResends();
 
-  await t.action(api.tickets.resendConfirmation, {
+  await t.action(api.ticketActions.resendConfirmation, {
     requestId: crypto.randomUUID(),
     accessToken: first.ticket.accessToken,
   });
@@ -158,14 +158,14 @@ test("the cooldown lifts after ten minutes", async () => {
   vi.setSystemTime(new Date("2026-10-28T09:09:59.999Z"));
 
   await expect(
-    t.action(api.tickets.resendConfirmation, {
+    t.action(api.ticketActions.resendConfirmation, {
       requestId: crypto.randomUUID(),
       accessToken: first.ticket.accessToken,
     }),
   ).rejects.toThrow("Please wait 1 minute");
 
   vi.setSystemTime(new Date("2026-10-28T09:10:00.000Z"));
-  await t.action(api.tickets.resendConfirmation, {
+  await t.action(api.ticketActions.resendConfirmation, {
     requestId: crypto.randomUUID(),
     accessToken: first.ticket.accessToken,
   });
@@ -200,7 +200,7 @@ test("a corrected email keeps the ticket and its first resend sends a new email"
   useLocalEmailTransport();
   const { t, event, first } = await setUpConfirmationResends();
 
-  await t.action(api.tickets.resendConfirmation, {
+  await t.action(api.ticketActions.resendConfirmation, {
     requestId: crypto.randomUUID(),
     accessToken: first.ticket.accessToken,
   });
@@ -209,7 +209,7 @@ test("a corrected email keeps the ticket and its first resend sends a new email"
       attendeeEmail: "new@example.com",
     });
   });
-  await t.action(api.tickets.resendConfirmation, {
+  await t.action(api.ticketActions.resendConfirmation, {
     requestId: crypto.randomUUID(),
     accessToken: first.ticket.accessToken,
   });
@@ -224,7 +224,7 @@ test("the daily cap slides instead of resetting at a fixed boundary", async () =
   const { t, event, first } = await setUpConfirmationResends();
 
   const resend = () =>
-    t.action(api.tickets.resendConfirmation, {
+    t.action(api.ticketActions.resendConfirmation, {
       requestId: crypto.randomUUID(),
       accessToken: first.ticket.accessToken,
     });
@@ -250,7 +250,7 @@ test("an unknown ticket token cannot send an email", async () => {
   const { t } = await setUpConfirmationResends();
 
   await expect(
-    t.action(api.tickets.resendConfirmation, {
+    t.action(api.ticketActions.resendConfirmation, {
       requestId: crypto.randomUUID(),
       accessToken: "missing-token",
     }),
@@ -442,13 +442,15 @@ test("a failed confirmation handoff names its reason without addressing a reader
       kinds.map(async (kind) => {
         const runAction: ActionCtx["runAction"] = () => Promise.resolve({ kind });
 
-        const sent = await sendConfirmationResend(
-          { ...ctx, runAction },
-          {
-            eventId: event._id,
-            email: `${kind}@example.com`,
-            accessToken: first.ticket.accessToken,
-          },
+        const sent = await Effect.runPromise(
+          sendConfirmationResend(
+            { ...ctx, runAction },
+            {
+              eventId: event._id,
+              email: `${kind}@example.com`,
+              accessToken: first.ticket.accessToken,
+            },
+          ).pipe(Effect.result),
         );
 
         return Result.isFailure(sent) ? sent.failure.message : null;
@@ -468,7 +470,7 @@ test("a retried ticket page resend with the same request id sends one email and 
   const { t, event, first } = await setUpConfirmationResends();
 
   const resend = () =>
-    t.action(api.tickets.resendConfirmation, {
+    t.action(api.ticketActions.resendConfirmation, {
       accessToken: first.ticket.accessToken,
       requestId: "7d9f1c1e-5b8a-4f43-9a51-2a0c3c8f0b6e",
     });
@@ -485,7 +487,7 @@ test("a ticket page resend retried after a delivery failure reuses its reservati
   const { t, event, first } = await setUpConfirmationResends();
 
   const resend = () =>
-    t.action(api.tickets.resendConfirmation, {
+    t.action(api.ticketActions.resendConfirmation, {
       accessToken: first.ticket.accessToken,
       requestId: "1b4e28ba-2fa1-41d2-883f-0016d3cca427",
     });
@@ -505,7 +507,7 @@ test("a ticket page request id stops replaying once another resend is reserved o
   const requestId = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
 
   const resend = () =>
-    t.action(api.tickets.resendConfirmation, {
+    t.action(api.ticketActions.resendConfirmation, {
       accessToken: first.ticket.accessToken,
       requestId,
     });
@@ -529,7 +531,7 @@ test("a ticket page resend refuses a request id that is not a UUID", async () =>
   const { t, first } = await setUpConfirmationResends();
 
   await expect(
-    t.action(api.tickets.resendConfirmation, {
+    t.action(api.ticketActions.resendConfirmation, {
       accessToken: first.ticket.accessToken,
       requestId: "not-a-uuid",
     }),

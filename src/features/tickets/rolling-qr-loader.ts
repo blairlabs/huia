@@ -5,7 +5,7 @@ import { reportUnexpectedError } from "@/lib/error-tracking";
 import { transitionRollingQr } from "@/features/tickets/rolling-qr";
 import type { RollingQrState, RollingQrTransition } from "@/features/tickets/rolling-qr";
 
-type RollingQrPayload = FunctionReturnType<typeof api.tickets.issueRollingQrPayload>;
+type RollingQrPayload = FunctionReturnType<typeof api.ticketActions.issueRollingQrPayload>;
 
 /** Expected failure when the Rolling QR payload request rejects. */
 class RollingQrLoadError extends Data.TaggedError("RollingQrLoadError")<{

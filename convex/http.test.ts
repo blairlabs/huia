@@ -151,7 +151,7 @@ test("a burst past the ceiling is refused with a retry-after instead of empty ke
 
 test("with static JWKS set, the verifier gets an embedded public key set even while the JWKS route is rate-limited", async () => {
   const t = setUp();
-  const latest = await t.action(internal.auth.getLatestJwks, {});
+  const latest = await t.action(internal.authKeys.getLatestJwks, {});
 
   vi.stubEnv("JWKS", JSON.stringify(latest));
 
@@ -180,7 +180,7 @@ test("with static JWKS set, the verifier gets an embedded public key set even wh
   expect(embeddedKeys.keys[0]?.kid).toBe(routeKeys.keys[0]?.kid);
   expect(createPublicKey({ key: embeddedKeys.keys[0] ?? {}, format: "jwk" }).type).toBe("public");
 
-  const rotated = await t.action(internal.auth.rotateKeys, {});
+  const rotated = await t.action(internal.authKeys.rotateKeys, {});
 
   expect(rotated[0]?.id).toBeDefined();
   expect(rotated[0]?.id).not.toBe(latest[0]?.id);

@@ -42,7 +42,7 @@ function mcpAuthProvider(
 /**
  * Build the Convex `AuthConfig` with the Better Auth session provider and, when `appUrl` is set, the MCP OAuth provider.
  *
- * @throws {Error} When `jwks` is set but is not the key array printed by `auth:getLatestJwks`; the message names `JWKS` and never includes its value.
+ * @throws {Error} When `jwks` is set but is not the key array printed by `authKeys:getLatestJwks`; the message names `JWKS` and never includes its value.
  */
 export function createAuthConfig(
   jwks: string | undefined = configuredJwks(),

@@ -1,10 +1,10 @@
 import { ConvexError, v } from "convex/values";
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc, Id, TableNames } from "@/convex/_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
-import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import { insertEvent } from "@/convex/events/edit";
 import { badgeConfigSchema, normalizeBadgeConfig } from "@/shared/badge-config";
 import type { BadgeConfig } from "@/shared/badge-config";
@@ -16,6 +16,7 @@ import type { SeedCampaign, SeedEvent } from "@/convex/dev/seedEvents";
 import { SEED_USER_KEYS, seedOrg, seedMemberships, seedUsers } from "@/convex/dev/seedFixtures";
 import type { SeedImage } from "@/convex/dev/seedFixtures";
 import { renderSeedImagePng } from "@/convex/dev/seedImages";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { assertLocalDeployment } from "@/convex/lib/localMode";
 import { upsertAuthUser } from "@/convex/lib/authUsers";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
@@ -33,7 +34,7 @@ import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { NotificationEventType } from "@/shared/notification-events";
 import schema from "@/convex/schema";
 import { personIndexFields, personSearchText } from "@/convex/lib/tablePages";
-import { shouldNeverHappen } from "@/shared/defects";
+import { casesHandled, shouldNeverHappen } from "@/shared/defects";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -662,30 +663,46 @@ export const writeDataset = internalMutation({
   },
 });
 
+const seedDataset = Effect.fn("seedDataset")(function* (
+  ctx: ActionCtx,
+): Effect.fn.Return<{ seeded: boolean }> {
+  if (yield* Effect.promise(() => ctx.runQuery(internal.dev.seed.isSeeded, {}))) {
+    return { seeded: false };
+  }
+
+  const images: ImageIds = {};
+
+  for (const { key, image, size } of imageSpecs()) {
+    const png = renderSeedImagePng(image, size[0], size[1]);
+
+    images[key] = yield* Effect.promise(() =>
+      ctx.storage.store(new Blob([png], { type: "image/png" })),
+    );
+  }
+
+  const { seeded, disputes } = yield* Effect.promise(() =>
+    ctx.runMutation(internal.dev.seed.writeDataset, { images }),
+  );
+
+  for (const [index, dispute] of disputes.entries()) {
+    yield* Effect.promise(() =>
+      ctx.runMutation(internal.checkouts.disputes.recordDispute, {
+        ...dispute,
+        stripeDisputeId: `dp_seed_${index + 1}`,
+      }),
+    );
+  }
+
+  return { seeded };
+});
+
 /** Generates seed images, writes the dev dataset, and records seed Payment disputes on a local deployment if not already seeded. */
 export const seed = internalAction({
   args: {},
   handler: async (ctx): Promise<{ seeded: boolean }> => {
     assertLocalDeployment(DEV_SEED_ONLY_MESSAGE);
 
-    if (await ctx.runQuery(internal.dev.seed.isSeeded, {})) return { seeded: false };
-    const images: ImageIds = {};
-
-    for (const { key, image, size } of imageSpecs()) {
-      const png = renderSeedImagePng(image, size[0], size[1]);
-      images[key] = await ctx.storage.store(new Blob([png], { type: "image/png" }));
-    }
-
-    const { seeded, disputes } = await ctx.runMutation(internal.dev.seed.writeDataset, { images });
-
-    for (const [index, dispute] of disputes.entries()) {
-      await ctx.runMutation(internal.checkouts.disputes.recordDispute, {
-        ...dispute,
-        stripeDisputeId: `dp_seed_${index + 1}`,
-      });
-    }
-
-    return { seeded };
+    return await runConvexAction(seedDataset(ctx), casesHandled);
   },
 });
 
@@ -732,34 +749,35 @@ export const clearStorageBatch = internalMutation({
   },
 });
 
+/** Runs `deleteBatch` until it answers that nothing is left. */
+const clearInBatches = Effect.fnUntraced(function* (deleteBatch: () => Promise<boolean>) {
+  let empty = false;
+
+  while (!empty) empty = yield* Effect.promise(deleteBatch);
+});
+
+const clearDeployment = Effect.fn("clearDeployment")(function* (
+  ctx: ActionCtx,
+): Effect.fn.Return<null> {
+  for (const table of APP_TABLES) {
+    yield* clearInBatches(() => ctx.runMutation(internal.dev.seed.clearTableBatch, { table }));
+  }
+
+  for (const model of AUTH_MODELS) {
+    yield* clearInBatches(() => ctx.runMutation(internal.dev.seed.clearAuthBatch, { model }));
+  }
+
+  yield* clearInBatches(() => ctx.runMutation(internal.dev.seed.clearStorageBatch, {}));
+
+  return null;
+});
+
 /** Clears all application tables, the Better Auth user, session, account, verification, and rate limit records, and storage files on a local deployment. */
 export const reset = internalAction({
   args: {},
   handler: async (ctx): Promise<null> => {
     assertLocalDeployment(DEV_SEED_ONLY_MESSAGE);
 
-    for (const table of APP_TABLES) {
-      let empty = false;
-
-      while (!empty) {
-        empty = await ctx.runMutation(internal.dev.seed.clearTableBatch, { table });
-      }
-    }
-
-    for (const model of AUTH_MODELS) {
-      let empty = false;
-
-      while (!empty) {
-        empty = await ctx.runMutation(internal.dev.seed.clearAuthBatch, { model });
-      }
-    }
-
-    let storageEmpty = false;
-
-    while (!storageEmpty) {
-      storageEmpty = await ctx.runMutation(internal.dev.seed.clearStorageBatch, {});
-    }
-
-    return null;
+    return await runConvexAction(clearDeployment(ctx), casesHandled);
   },
 });

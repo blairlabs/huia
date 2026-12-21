@@ -174,13 +174,13 @@ test("ticketQuery and ticketAction resolve a valid access token and refuse unkno
   ).rejects.toThrow("Input is too long");
 
   await expect(
-    t.action(api.tickets.issueRollingQrPayload, { accessToken: ticket.accessToken }),
+    t.action(api.ticketActions.issueRollingQrPayload, { accessToken: ticket.accessToken }),
   ).resolves.toMatchObject({ payload: expect.any(String) });
   await expect(
-    t.action(api.tickets.issueRollingQrPayload, { accessToken: "missing" }),
+    t.action(api.ticketActions.issueRollingQrPayload, { accessToken: "missing" }),
   ).rejects.toThrow("Ticket not found");
   await expect(
-    t.action(api.tickets.issueRollingQrPayload, { accessToken: overLongToken }),
+    t.action(api.ticketActions.issueRollingQrPayload, { accessToken: overLongToken }),
   ).rejects.toThrow("Input is too long");
 });
 

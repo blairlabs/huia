@@ -3,6 +3,7 @@
 import { ConvexError, v } from "convex/values";
 import { Effect, Match } from "effect";
 import { internal } from "@/convex/_generated/api";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { memberAction, ticketAction } from "@/convex/lib/functions";
 import { StripeClient, stripeClientLayer } from "@/convex/checkouts/stripe";
 import type { StripeRequestError, StripeResponseError } from "@/convex/checkouts/stripe";
@@ -47,6 +48,14 @@ function receiptRejection(
   );
 }
 
+/** Stripe IDs that let an operator find a failed receipt lookup in the Stripe dashboard. */
+function stripeReceiptFailureFields(error: StripeRequestError | StripeResponseError) {
+  return Match.valueTags(error, {
+    StripeRequestError: ({ resourceId, code, requestId }) => ({ resourceId, code, requestId }),
+    StripeResponseError: ({ resourceId }) => ({ resourceId }),
+  });
+}
+
 async function publicReceiptUrl(
   checkout: CheckoutReceiptFacts,
   messages: ReceiptMessages,
@@ -55,36 +64,19 @@ async function publicReceiptUrl(
 
   if (!paymentIntentId) return null;
 
-  return await Effect.runPromise(
+  return await runConvexAction(
     StripeClient.pipe(
       Effect.flatMap((stripe) => stripe.receiptUrl(paymentIntentId)),
       Effect.provide(stripeClientLayer),
-      Effect.catchTags({
-        StripeConfigError: () => Effect.fail(new ConvexError(messages.stripeNotConfigured)),
-        StripeRequestError: (error) => {
-          console.error("Could not load a Stripe receipt", {
-            errorTag: error._tag,
-            operation: error.operation,
-            reason: error.reason,
-            resourceId: error.resourceId,
-            code: error.code,
-            requestId: error.requestId,
-          });
-
-          return Effect.fail(receiptRejection(error.reason, messages));
-        },
-        StripeResponseError: (error) => {
-          console.error("Could not load a Stripe receipt", {
-            errorTag: error._tag,
-            operation: error.operation,
-            reason: error.reason,
-            resourceId: error.resourceId,
-          });
-
-          return Effect.fail(receiptRejection(error.reason, messages));
-        },
-      }),
+      Effect.tapErrorTag(["StripeRequestError", "StripeResponseError"], (error) =>
+        Effect.logError("Could not load a Stripe receipt", stripeReceiptFailureFields(error)),
+      ),
     ),
+    Match.valueTags({
+      StripeConfigError: () => new ConvexError(messages.stripeNotConfigured),
+      StripeRequestError: (error) => receiptRejection(error.reason, messages),
+      StripeResponseError: (error) => receiptRejection(error.reason, messages),
+    }),
   );
 }
 

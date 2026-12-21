@@ -5,11 +5,13 @@ import type { ObjectType } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { api, internal } from "@/convex/_generated/api";
 import type { Stripe } from "stripe";
-import { Data, Effect, Result } from "effect";
+import { Data, Effect, Match, Result } from "effect";
+import { absurd } from "effect/Function";
 import { completePaidSession, isPaidSession } from "@/convex/checkouts/stripeCompletion";
 import { internalAction, env } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { Id } from "@/convex/_generated/dataModel";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { getAppUrl } from "@/convex/lib/appUrl";
 import { publicAction, verifiedSubmissionAction } from "@/convex/lib/functions";
 import { StripeClient, stripeClientLayer, stripeObjectId } from "@/convex/checkouts/stripe";
@@ -233,33 +235,28 @@ export const createCheckout = verifiedSubmissionAction({
 
     if (prep.kind !== "paid") return prep;
 
-    return await Effect.runPromise(
+    return await runConvexAction(
       startPaidCheckout(ctx, prep).pipe(
         Effect.provide(stripeClientLayer),
-        Effect.catchTags({
-          StripeConfigError: () =>
-            Effect.fail(new ConvexError("Stripe is not configured. Contact the organisation.")),
-          AppUrlConfigError: () =>
-            Effect.fail(new ConvexError("APP_URL is not configured. Contact the organisation.")),
-          CheckoutSessionUnavailableError: (error) =>
-            Effect.fail(new ConvexError(checkoutUnavailableMessage(error.reason))),
-          StripeRequestError: (error) => {
-            console.error(
-              "Could not start a Stripe Checkout. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
-              {
-                checkoutId: prep.checkoutId,
-                ...stripeFailureFields(error),
-              },
-            );
-
-            return Effect.fail(
-              new ConvexError(
-                "Stripe could not open this checkout. Try again, or contact the organisation if the problem continues.",
-              ),
-            );
-          },
-        }),
+        Effect.tapErrorTag("StripeRequestError", (error) =>
+          Effect.logError(
+            "Could not start a Stripe Checkout. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
+            { checkoutId: prep.checkoutId, ...stripeFailureFields(error) },
+          ),
+        ),
       ),
+      Match.valueTags({
+        StripeConfigError: () =>
+          new ConvexError("Stripe is not configured. Contact the organisation."),
+        AppUrlConfigError: () =>
+          new ConvexError("APP_URL is not configured. Contact the organisation."),
+        CheckoutSessionUnavailableError: (error) =>
+          new ConvexError(checkoutUnavailableMessage(error.reason)),
+        StripeRequestError: () =>
+          new ConvexError(
+            "Stripe could not open this checkout. Try again, or contact the organisation if the problem continues.",
+          ),
+      }),
     );
   },
 });
@@ -371,7 +368,7 @@ export const runSupersededSessionExpiry: (
 export const expireSupersededSession = internalAction({
   args: expireSupersededSessionArgs,
   handler: async (ctx, args) =>
-    await Effect.runPromise(
+    await runConvexAction(
       runSupersededSessionExpiry(ctx, args).pipe(
         Effect.provide(stripeClientLayer),
         Effect.catchTag("StripeConfigError", (error) => {
@@ -383,6 +380,7 @@ export const expireSupersededSession = internalAction({
           return Effect.void;
         }),
       ),
+      absurd,
     ),
 });
 
@@ -599,7 +597,7 @@ export const runOverflowRefund: (
 export const refundOverflowPayment = internalAction({
   args: overflowRefundArgs,
   handler: async (ctx, args) =>
-    await Effect.runPromise(
+    await runConvexAction(
       runOverflowRefund(ctx, args).pipe(
         Effect.provide(stripeClientLayer),
         Effect.catchTag("StripeConfigError", (error) => {
@@ -614,6 +612,7 @@ export const refundOverflowPayment = internalAction({
           return markRefundFailed(ctx, args.checkoutId);
         }),
       ),
+      absurd,
     ),
 });
 
@@ -667,7 +666,7 @@ export const runRefundStatusCheck: (
 export const checkRefundStatus = internalAction({
   args: refundStatusArgs,
   handler: async (ctx, args) =>
-    await Effect.runPromise(
+    await runConvexAction(
       runRefundStatusCheck(ctx, args).pipe(
         Effect.provide(stripeClientLayer),
         Effect.catchTag("StripeConfigError", (error) => {
@@ -684,6 +683,7 @@ export const checkRefundStatus = internalAction({
           );
         }),
       ),
+      absurd,
     ),
 });
 
@@ -767,31 +767,26 @@ export const reconcilePayment = publicAction({
 
     if (!allowed) return "pending";
 
-    return await Effect.runPromise(
+    return await runConvexAction(
       reconcileStripeSession(ctx, stripeSessionId).pipe(
         Effect.provide(stripeClientLayer),
-        Effect.catchTags({
-          StripeConfigError: () =>
-            Effect.fail(new ConvexError("Stripe is not configured. Contact the organisation.")),
-          StripeRequestError: (error) => {
-            console.error(
-              "Could not reconcile a Stripe payment. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
-              {
-                stripeSessionId,
-                ...stripeFailureFields(error),
-              },
-            );
-
-            return Effect.fail(
-              new ConvexError(
-                error.reason === "Unavailable"
-                  ? "Stripe is unavailable right now. Check the payment status again shortly."
-                  : "Stripe could not check this payment. Contact the organisation if your ticket does not arrive.",
-              ),
-            );
-          },
-        }),
+        Effect.tapErrorTag("StripeRequestError", (error) =>
+          Effect.logError(
+            "Could not reconcile a Stripe payment. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
+            { stripeSessionId, ...stripeFailureFields(error) },
+          ),
+        ),
       ),
+      Match.valueTags({
+        StripeConfigError: () =>
+          new ConvexError("Stripe is not configured. Contact the organisation."),
+        StripeRequestError: (error) =>
+          new ConvexError(
+            error.reason === "Unavailable"
+              ? "Stripe is unavailable right now. Check the payment status again shortly."
+              : "Stripe could not check this payment. Contact the organisation if your ticket does not arrive.",
+          ),
+      }),
     );
   },
 });

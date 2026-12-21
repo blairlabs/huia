@@ -1,11 +1,12 @@
 "use node";
 
 import type Stripe from "stripe";
-import { Effect } from "effect";
+import { Effect, Match } from "effect";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
 import { internalAction } from "@/convex/_generated/server";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import type { ActionCtx } from "@/convex/_generated/server";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
 import { completeWebhookPayment, isPaidSession } from "@/convex/checkouts/stripeCompletion";
@@ -147,57 +148,41 @@ export const handleWebhook = internalAction({
   args: { payload: v.string(), signature: v.string() },
   returns: stripeWebhookOutcome,
   handler: async (ctx, { payload, signature }): Promise<StripeWebhookOutcome> =>
-    await Effect.runPromise(
+    await runConvexAction(
       processStripeWebhook(ctx, payload, signature).pipe(
         Effect.provide(stripeClientLayer),
         Effect.as({ kind: "processed" as const }),
-        Effect.catchTags({
-          StripeWebhookVerificationError: ({ reason }) => {
-            console.warn(
-              "Rejected a Stripe webhook delivery. If Stripe's own deliveries are rejected, inspect them in the Stripe dashboard and check STRIPE_WEBHOOK_SECRET against the endpoint's signing secret.",
-              { reason },
-            );
-
-            return Effect.succeed({
-              kind:
-                reason === "InvalidPayload"
-                  ? ("invalid-payload" as const)
-                  : ("invalid-signature" as const),
-            });
-          },
-          StripeConfigError: (error) => {
-            console.error(
-              "Stripe webhook is not configured. Restore the missing Stripe secret for the existing webhook endpoint, then check the failed delivery in the Stripe dashboard and resend it if it has not since succeeded.",
-              {
-                operation: error.operation,
-                reason: error.reason,
-              },
-            );
-
-            return Effect.succeed({ kind: "not-configured" as const });
-          },
-          StripePaymentNotAppliedError: (error) => {
-            console.error(error.message, { stripeSessionId: error.stripeSessionId });
-
-            return Effect.succeed({ kind: "retry-later" as const });
-          },
-          StripeRequestError: ({ operation, reason, resourceId, code, requestId }) => {
-            console.error(
-              "Stripe webhook could not read from Stripe. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
-              {
-                operation,
-                reason,
-                resourceId,
-                code,
-                requestId,
-              },
-            );
-
-            return Effect.succeed({
-              kind: reason === "Unavailable" ? ("retry-later" as const) : ("failed" as const),
-            });
-          },
-        }),
+        Effect.tapError(
+          Match.valueTags({
+            StripeWebhookVerificationError: ({ reason }) =>
+              Effect.logWarning(
+                "Rejected a Stripe webhook delivery. If Stripe's own deliveries are rejected, inspect them in the Stripe dashboard and check STRIPE_WEBHOOK_SECRET against the endpoint's signing secret.",
+                { reason },
+              ),
+            StripeConfigError: ({ operation, reason }) =>
+              Effect.logError(
+                "Stripe webhook is not configured. Restore the missing Stripe secret for the existing webhook endpoint, then check the failed delivery in the Stripe dashboard and resend it if it has not since succeeded.",
+                { operation, reason },
+              ),
+            StripePaymentNotAppliedError: (error) =>
+              Effect.logError(error.message, { stripeSessionId: error.stripeSessionId }),
+            StripeRequestError: ({ operation, reason, resourceId, code, requestId }) =>
+              Effect.logError(
+                "Stripe webhook could not read from Stripe. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
+                { operation, reason, resourceId, code, requestId },
+              ),
+          }),
+        ),
       ),
+      Match.valueTags({
+        StripeWebhookVerificationError: ({ reason }): StripeWebhookOutcome => ({
+          kind: reason === "InvalidPayload" ? "invalid-payload" : "invalid-signature",
+        }),
+        StripeConfigError: (): StripeWebhookOutcome => ({ kind: "not-configured" }),
+        StripePaymentNotAppliedError: (): StripeWebhookOutcome => ({ kind: "retry-later" }),
+        StripeRequestError: ({ reason }): StripeWebhookOutcome => ({
+          kind: reason === "Unavailable" ? "retry-later" : "failed",
+        }),
+      }),
     ),
 });

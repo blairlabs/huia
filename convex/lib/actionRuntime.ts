@@ -1,0 +1,67 @@
+import { ConvexError } from "convex/values";
+import { Effect, Layer, Logger, Result } from "effect";
+import type { HttpClient } from "effect/http";
+import { outboundHttpClientLayer } from "@/convex/lib/outboundHttp";
+import type { PlaceSearch } from "@/convex/lib/placeSearch";
+import { placeSearchLayerWithoutDependencies } from "@/convex/lib/placeSearch";
+
+/**
+ * Services every Convex action program may use. A service whose layer cannot fail to build joins
+ * this union and `actionLayer`; one that reads required configuration when built, such as
+ * `StripeClient`, is provided by its program, so its config error stays that program's failure.
+ */
+export type ActionServices = HttpClient.HttpClient | PlaceSearch;
+
+/** Layer of `ActionServices` and the JSON logger; `Effect.provide` builds it afresh on each run. */
+const actionLayer: Layer.Layer<ActionServices> = Layer.mergeAll(
+  placeSearchLayerWithoutDependencies,
+  Logger.layer([Logger.withLeveledConsole(Logger.formatJson)]),
+).pipe(Layer.provideMerge(outboundHttpClientLayer));
+
+/**
+ * Shape of a typed failure an action program may end with: a tagged error with an optional
+ * operation, reason and HTTP status. A raw `HttpClientError`, whose `reason` is an object, does
+ * not fit, so each service translates it to its own error first.
+ */
+export type ActionFailure = {
+  readonly _tag: string;
+  readonly operation?: string;
+  readonly reason?: string;
+  readonly status?: number;
+};
+
+/** Picks the fields of a typed failure that are safe to log; never its message, URLs or cause. */
+function safeFailureFields({ _tag, operation, reason, status }: ActionFailure) {
+  return { _tag, operation, reason, status };
+}
+
+/**
+ * Runs a Convex action's Effect program with `ActionServices`, logs each typed failure at warning
+ * level with only `safeFailureFields`, and answers it with `answer`.
+ *
+ * @returns The program's value, or `answer`'s value for a typed failure.
+ * @throws {ConvexError} When `answer` returns one for a typed failure.
+ * @throws Rejects unchanged when the program dies with a defect.
+ */
+export async function runConvexAction<A, E extends ActionFailure>(
+  program: Effect.Effect<A, E, ActionServices>,
+  answer: (error: E) => A | ConvexError<string>,
+): Promise<A> {
+  const outcome = await Effect.runPromise(
+    program.pipe(
+      Effect.tapError((error) =>
+        Effect.logWarning("Convex action failed", safeFailureFields(error)),
+      ),
+      Effect.result,
+      Effect.provide(actionLayer),
+    ),
+  );
+
+  if (Result.isSuccess(outcome)) return outcome.success;
+
+  const answered = answer(outcome.failure);
+
+  if (answered instanceof ConvexError) throw answered;
+
+  return answered;
+}

@@ -1,14 +1,23 @@
 import { Effect, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { PhotonResponseError } from "@/convex/lib/geo";
-import { PhotonRequestError, PlaceSearch, placeSearchLayer } from "@/convex/lib/placeSearch";
+import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
+import {
+  PhotonRequestError,
+  PlaceSearch,
+  placeSearchLayer,
+  placeSearchTestLayer,
+} from "@/convex/lib/placeSearch";
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 function respondWith(reply: () => Response | Promise<Response>) {
-  vi.stubGlobal("fetch", vi.fn(reply));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => await reply()),
+  );
 }
 
 async function search(query: string) {
@@ -80,14 +89,64 @@ test("a Photon body that is not a feature collection is a typed response error",
 });
 
 test("a body that cannot be read is a typed read error", async () => {
-  const cause = new TypeError("body stream already read");
+  const cause = new TypeError("connection reset");
 
-  respondWith(() => {
-    const response = new Response("{}", { status: 200 });
-    vi.spyOn(response, "text").mockRejectedValue(cause);
-
-    return response;
-  });
+  respondWith(
+    () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(cause);
+          },
+        }),
+        { status: 200 },
+      ),
+  );
 
   expect(await searchFailure("Auckland")).toMatchObject({ reason: "ReadBody", cause });
+});
+
+test("a body over the byte cap is a typed too-large error", async () => {
+  respondWith(() => new Response("x".repeat(1024 * 1024 + 1), { status: 200 }));
+
+  const failure = await searchFailure("Auckland");
+
+  expect(failure).toBeInstanceOf(PhotonRequestError);
+  expect(failure).toMatchObject({ reason: "TooLarge" });
+});
+
+test("Photon is asked for JSON with Huia's User-Agent and no trace headers", async () => {
+  const fetch = vi.fn<(url: URL, init: RequestInit) => Promise<Response>>(
+    async () => await Promise.resolve(Response.json({ features: [] })),
+  );
+
+  vi.stubGlobal("fetch", fetch);
+
+  await search("Auckland");
+
+  const init = fetch.mock.calls[0]?.[1];
+  const headers = new Headers(init?.headers);
+
+  expect(headers.get("user-agent")).toBe(OUTBOUND_USER_AGENT);
+  expect(headers.get("accept")).toBe("application/json");
+  expect(headers.has("traceparent")).toBe(false);
+  expect(headers.has("b3")).toBe(false);
+});
+
+test("the test layer matches Locations without the network", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  vi.stubGlobal("fetch", fetch);
+
+  const places = await Effect.runPromise(
+    PlaceSearch.pipe(
+      Effect.flatMap((placeSearch) => placeSearch.search("auckland")),
+      Effect.provide(placeSearchTestLayer),
+    ),
+  );
+
+  expect(places.map((place) => place.label)).toEqual([
+    "Engineering 405, Auckland",
+    "Auckland Domain, Auckland",
+  ]);
+  expect(fetch).not.toHaveBeenCalled();
 });

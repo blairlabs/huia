@@ -15,19 +15,16 @@ export function requiredAnswer(answer: string): Effect.Effect<string, string> {
 }
 
 /**
- * Asks a yes/no question that is answered with Enter: `y` or `n`, or a blank answer for `initial`.
+ * Asks a yes/no question that is answered with Enter: an answer starting with `y` is yes, a blank answer is `initial`, and anything else is no.
  *
  * `Prompt.Confirm` submits on the `y` or `n` key alone, so the Enter that follows answers the next prompt.
  */
 export function confirm(message: string, initial: boolean): Prompt.Prompt<boolean> {
-  return Prompt.String({
-    message: `${message} (${initial ? "Y/n" : "y/N"})`,
-    validate: (answer) => {
+  return Prompt.String({ message: `${message} (${initial ? "Y/n" : "y/N"})` }).pipe(
+    Prompt.map((answer) => {
       const choice = answer.trim().toLowerCase();
 
-      return choice === "" || choice.startsWith("y") || choice.startsWith("n")
-        ? Effect.succeed(choice)
-        : Effect.fail("Type y or n, then press Enter.");
-    },
-  }).pipe(Prompt.map((choice) => (choice === "" ? initial : choice.startsWith("y"))));
+      return choice ? choice.startsWith("y") : initial;
+    }),
+  );
 }

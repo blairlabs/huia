@@ -47,8 +47,9 @@ export const outboundHttpClientLayer: Layer.Layer<HttpClient.HttpClient> = Layer
 
 /**
  * Reads a response body as UTF-8 text, stopping and cancelling the body once it passes `maxBytes`.
+ * A response without a body reads as empty text, as `Response.text()` does.
  *
- * @returns The body text, `ResponseBodyTooLargeError` past `maxBytes`, or `HttpClientError` when the body is empty or its stream fails.
+ * @returns The body text, `ResponseBodyTooLargeError` past `maxBytes`, or `HttpClientError` when the body stream fails.
  */
 export function readCappedText(
   response: HttpClientResponse.HttpClientResponse,
@@ -78,7 +79,10 @@ export function readCappedText(
         text: read.text + decoder.decode(chunk, { stream: true }),
       });
     },
-  ).pipe(Effect.map((read) => read.text + decoder.decode()));
+  ).pipe(
+    Effect.map((read) => read.text + decoder.decode()),
+    Effect.catchReason("HttpClientError", "EmptyBodyError", () => Effect.succeed("")),
+  );
 }
 
 /**

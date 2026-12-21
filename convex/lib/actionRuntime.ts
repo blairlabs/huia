@@ -41,7 +41,8 @@ function safeFailureFields({ _tag, operation, reason, status }: ActionFailure) {
  *
  * @returns The program's value, or `answer`'s value for a typed failure.
  * @throws {ConvexError} When `answer` returns one for a typed failure.
- * @throws Rejects unchanged when the program dies with a defect.
+ * @throws Rejects unchanged with the defect when the program dies. A finalizer that dies turns a
+ * typed failure into a defect too, so that failure is neither logged nor answered.
  */
 export async function runConvexAction<A, E extends ActionFailure>(
   program: Effect.Effect<A, E, ActionServices>,

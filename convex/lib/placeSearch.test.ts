@@ -79,6 +79,22 @@ test("a non-2xx Photon answer is a typed HTTP status error", async () => {
   expect(failure).toMatchObject({ reason: "HttpStatus", status: 503 });
 });
 
+test("a non-2xx Photon answer aborts its request instead of leaving the body unread", async () => {
+  const signals: AbortSignal[] = [];
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<(url: URL, init: RequestInit) => Promise<Response>>(async (_url, init) => {
+      if (init.signal) signals.push(init.signal);
+
+      return await Promise.resolve(new Response(new ReadableStream(), { status: 502 }));
+    }),
+  );
+
+  expect(await searchFailure("Auckland")).toMatchObject({ reason: "HttpStatus", status: 502 });
+  expect(signals.map((signal) => signal.aborted)).toEqual([true]);
+});
+
 test("a Photon body that is not a feature collection is a typed response error", async () => {
   respondWith(() => new Response("<html>maintenance</html>", { status: 200 }));
 

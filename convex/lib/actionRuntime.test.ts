@@ -79,6 +79,20 @@ test("a defect rejects unchanged without being answered", async () => {
   expect(answer).not.toHaveBeenCalled();
 });
 
+test("a typed failure whose finalizer dies rejects as a defect, unlogged and unanswered", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const answer = vi.fn<typeof answerLookup>(answerLookup);
+
+  await expect(
+    runConvexAction(
+      Effect.fail(missing).pipe(Effect.ensuring(Effect.die(new Error("cleanup broken")))),
+      answer,
+    ),
+  ).rejects.toBeDefined();
+  expect(answer).not.toHaveBeenCalled();
+  expect(warn).not.toHaveBeenCalled();
+});
+
 test("programs get PlaceSearch from the action layer", async () => {
   vi.stubGlobal(
     "fetch",

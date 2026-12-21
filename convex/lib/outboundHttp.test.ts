@@ -27,6 +27,12 @@ test("a capped read decodes UTF-8 split across chunks", async () => {
   expect(await Effect.runPromise(readCappedText(response, bytes.byteLength))).toBe("Ōtautahi");
 });
 
+test("a response without a body reads as empty text", async () => {
+  const response = HttpClientResponse.fromWeb(request, new Response(null, { status: 200 }));
+
+  expect(await Effect.runPromise(readCappedText(response, 10))).toBe("");
+});
+
 test("a body over the cap fails as too large", async () => {
   const response = responseOf([new Uint8Array(4), new Uint8Array(4)]);
 

@@ -85,9 +85,13 @@ export interface IPlaceSearch {
 /** Effect service wrapping the Photon geocoder for Convex actions. */
 export class PlaceSearch extends Context.Service<PlaceSearch, IPlaceSearch>()("huia/PlaceSearch") {}
 
-/** Builds the `PlaceSearch` service that calls Photon over `HttpClient` with an 8-second timeout covering the body read. */
+/**
+ * Builds the `PlaceSearch` service that calls Photon over `HttpClient` with an 8-second timeout
+ * covering the body read. Each request is scoped, so its response is released on every exit,
+ * including a rejected status whose body is never read.
+ */
 export const makePlaceSearch = Effect.gen(function* () {
-  const client = yield* HttpClient.HttpClient;
+  const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
 
   return PlaceSearch.of({
     search: Effect.fn("PlaceSearch.search")(function* (query: string) {
@@ -98,6 +102,7 @@ export const makePlaceSearch = Effect.gen(function* () {
         .pipe(
           Effect.flatMap(HttpClientResponse.filterStatusOk),
           Effect.flatMap((response) => readCappedText(response, MAX_BODY_BYTES)),
+          Effect.scoped,
           Effect.timeout(REQUEST_TIMEOUT),
           Effect.catchTags({
             HttpClientError: failPhotonRequest,

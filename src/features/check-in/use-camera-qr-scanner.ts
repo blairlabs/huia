@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef } from "react";
 import type { RefObject } from "react";
-import { Data, Deferred, Effect, Fiber, Match, Result } from "effect";
+import { Data, Deferred, Effect, Exit, Fiber, Match, Result } from "effect";
 import type { Scope } from "effect";
 import type * as ZxingReader from "zxing-wasm/reader";
 import {
@@ -448,8 +448,8 @@ function stopTracksOnceGranted(request: Promise<MediaStream>) {
 }
 
 /**
- * Requests the camera and plays it in `videoRef`'s element. The scope stops the stream and detaches
- * it from the element, even when the request resolves after the scope closed.
+ * Requests the camera and plays it in `videoRef`'s element. The scope stops the stream, even when
+ * the request resolves after the scope closed, and detaches it from the element when interrupted.
  *
  * @returns The playing video, `null` when the element is gone, or fails with `CameraStartFailed`.
  */
@@ -471,9 +471,9 @@ function startCamera(
       Effect.sync(() => {
         video.srcObject = stream;
       }),
-      () =>
+      (_, exit) =>
         Effect.sync(() => {
-          video.srcObject = null;
+          if (Exit.hasInterrupts(exit)) video.srcObject = null;
         }),
     );
     yield* Effect.tryPromise({ try: () => video.play(), catch: cameraStartFailed });

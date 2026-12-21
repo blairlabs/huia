@@ -47,19 +47,14 @@ export function initialPaymentResultState(hasReference: boolean): PaymentResultS
   return hasReference ? loading : reducePaymentResult(loading, { type: "reference-missing" });
 }
 
-/** Apply a payment result event: status and reconciliation updates preserve completed outcomes and only let a refunded outcome yield to a failed refund, reconciled `"completed"` leaves the outcome for the status query, timeouts flag the wait without changing the outcome, and `reference-missing` resets the state. */
+/** Apply a payment result event: a status update preserves a completed outcome, only lets a refunded one yield to a failed refund, and never returns a settled outcome to pending; a reconciled answer only settles a pending outcome, and `"completed"` leaves it for the status query; timeouts flag the wait without changing the outcome, and `reference-missing` resets the state. */
 export function reducePaymentResult(
   result: PaymentResultState,
   event: PaymentResultEvent,
 ): PaymentResultState {
   switch (event.type) {
     case "reconciled":
-      if (
-        event.outcome === "completed" ||
-        isCompletedPaymentOutcome(result.outcome) ||
-        (result.outcome.kind === "refunded" && event.outcome !== "refund-failed")
-      )
-        return result;
+      if (event.outcome === "completed" || result.outcome.kind !== "pending") return result;
 
       return { ...result, outcome: { kind: event.outcome } };
     case "reference-missing":
@@ -92,7 +87,11 @@ function receiveStatus(result: PaymentResultState, status: CheckoutStatus): Paym
     return result;
   }
 
-  return { outcome: outcomeForCheckoutStatus(status), timedOut: result.timedOut };
+  const outcome = outcomeForCheckoutStatus(status);
+
+  if (outcome.kind === "pending" && result.outcome.kind !== "loading") return result;
+
+  return { ...result, outcome };
 }
 
 function outcomeForCheckoutStatus(status: CheckoutStatus): PaymentOutcome {

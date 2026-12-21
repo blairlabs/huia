@@ -138,15 +138,45 @@ describe("Stripe reconciliation outcomes", () => {
     ).toEqual({ kind: "failed" });
   });
   it("explains that a paid Ticket could not be issued", () => {
-    expect(run([{ type: "reconciled", outcome: "unavailable" }]).outcome).toEqual({
-      kind: "unavailable",
-    });
+    expect(
+      run([
+        { type: "status-received", status: { status: "pending" } },
+        { type: "reconciled", outcome: "unavailable" },
+      ]).outcome,
+    ).toEqual({ kind: "unavailable" });
   });
   it("does not replace a completed Ticket with a late reconciliation failure", () => {
     expect(
       run([
         { type: "status-received", status: { status: "completed", accessToken: "token" } },
         { type: "reconciled", outcome: "failed" },
+      ]).outcome,
+    ).toEqual({ kind: "completed-with-token", accessToken: "token" });
+  });
+  it("does not return a settled payment to pending when a slow check answers late", () => {
+    expect(
+      run([
+        { type: "status-received", status: { status: "pending" } },
+        { type: "status-received", status: { status: "refund-failed" } },
+        { type: "reconciled", outcome: "pending" },
+      ]).outcome,
+    ).toEqual({ kind: "refund-failed" });
+  });
+  it("keeps a failure returned by Stripe when the Checkout then expires", () => {
+    expect(
+      run([
+        { type: "status-received", status: { status: "pending" } },
+        { type: "reconciled", outcome: "failed" },
+        { type: "status-received", status: { status: "expired" } },
+      ]).outcome,
+    ).toEqual({ kind: "failed" });
+  });
+  it("shows the Ticket when the payment completes after Stripe reported a failure", () => {
+    expect(
+      run([
+        { type: "status-received", status: { status: "pending" } },
+        { type: "reconciled", outcome: "failed" },
+        { type: "status-received", status: { status: "completed", accessToken: "token" } },
       ]).outcome,
     ).toEqual({ kind: "completed-with-token", accessToken: "token" });
   });

@@ -49,7 +49,7 @@ These are Stripe payment receipts, not itemised GST invoices. The Organisation r
 6. Open a formal test dispute. Confirm that the Ticket becomes Suspended, its QR code disappears, manual check-in is blocked, and the configured Notification arrives.
 7. Resolve the test dispute in the Organisation's favour. Confirm that entry stays suspended until an Admin restores or permanently voids the Ticket. A buyer win permanently voids it.
 
-The success page checks Stripe after 60 seconds, then every 15 seconds while visible for up to five minutes. It then offers **Check payment status**. A timeout or failed Stripe lookup is not proof that payment failed.
+The success page checks Stripe once when it opens with the payment still unconfirmed, and updates by itself when a webhook records the payment. After 60 seconds without a result, it offers **Check payment status**. A timeout or failed Stripe lookup is not proof that payment failed.
 
 ## Investigate a paid buyer without a Ticket
 

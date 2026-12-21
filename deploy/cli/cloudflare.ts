@@ -4,6 +4,7 @@ import { z } from "zod";
 import { CloudflareError } from "./errors.ts";
 import type { HttpRequestError } from "./errors.ts";
 import { fetchJson, isHeaderSafeCredential } from "./http.ts";
+import { liftAsyncResult } from "./lift.ts";
 
 const API = "https://api.cloudflare.com/client/v4";
 
@@ -205,12 +206,7 @@ async function pointHostnameAtTunnel(
   );
 }
 
-/**
- * Provisions a Cloudflare Tunnel and proxied CNAME for `hostname`.
- *
- * @returns The tunnel token, `CloudflareError` when Cloudflare refuses a request, finds no zone, finds a blocking DNS record or answers unexpectedly, or `HttpRequestError` when Cloudflare cannot be reached.
- */
-export async function createTunnel(
+async function createTunnelResult(
   token: string,
   hostname: string,
 ): Promise<Result.Result<string, CloudflareFailure>> {
@@ -248,3 +244,10 @@ export async function createTunnel(
     z.string(),
   );
 }
+
+/**
+ * Provisions a Cloudflare Tunnel and proxied CNAME for `hostname`.
+ *
+ * @returns The tunnel token, `CloudflareError` when Cloudflare refuses a request, finds no zone, finds a blocking DNS record or answers unexpectedly, or `HttpRequestError` when Cloudflare cannot be reached.
+ */
+export const createTunnel = liftAsyncResult(createTunnelResult);

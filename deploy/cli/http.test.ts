@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { Server } from "node:http";
-import { Result } from "effect";
+import { Effect, Result } from "effect";
 import { afterEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { HttpRequestError } from "./errors.ts";
@@ -111,7 +111,7 @@ test("a status probe reports the status without needing a body", async () => {
     reply.body = "not json at all";
   });
 
-  const result = await fetchStatus(url, {});
+  const result = await Effect.runPromise(Effect.result(fetchStatus(url, {})));
 
   expect(Result.getOrThrow(result)).toEqual({ status: 503, ok: false });
 });
@@ -123,7 +123,7 @@ test("a status probe of a host that refuses the connection is unreachable", asyn
     server?.close(resolve);
   });
 
-  const result = await fetchStatus(url, {});
+  const result = await Effect.runPromise(Effect.result(fetchStatus(url, {})));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     operation: "fetchStatus",

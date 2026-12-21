@@ -1,0 +1,214 @@
+import { Console, Effect, Option, Result, Stdio } from "effect";
+import type { Terminal } from "effect";
+import { Argument, CliConfig, CliError, Command, Flag, GlobalFlag } from "effect/cli";
+import type { Prompt } from "effect/cli";
+import { deployBackend } from "./convex.ts";
+import {
+  composeLogs,
+  composeUp,
+  installedServices,
+  runInImage,
+  writeServiceFiles,
+} from "./docker.ts";
+import { TerminalRequiredError } from "./errors.ts";
+import type { DeployCliError } from "./errors.ts";
+import { exitOnFailure } from "./exit.ts";
+import { IMAGE, SERVICES } from "./paths.ts";
+import { isFinished, markFinished } from "./progress.ts";
+import { listTags, newerRelease } from "./registry.ts";
+import { pullRelease, readRelease, writeRelease } from "./release.ts";
+import { requireSetting, updateServiceEnv } from "./settings.ts";
+import { adminStep } from "./steps/admin.ts";
+import { backendStep, convexStep } from "./steps/backend.ts";
+import { emailStep } from "./steps/email.ts";
+import { errorTrackingStep } from "./steps/error-tracking.ts";
+import { signInStep } from "./steps/sign-in.ts";
+import { siteStep } from "./steps/site.ts";
+import { startStep } from "./steps/start.ts";
+import { stripeStep } from "./steps/stripe.ts";
+
+type SetupStep = {
+  name: string;
+  title: string;
+  run: Effect.Effect<void, DeployCliError | Terminal.QuitError, Prompt.Environment>;
+};
+
+const SETUP_STEPS: readonly SetupStep[] = [
+  { name: "site", title: "Choose how people reach Huia", run: siteStep },
+  { name: "convex", title: "Create the Convex backend", run: convexStep },
+  { name: "backend", title: "Deploy the backend", run: backendStep },
+  { name: "admin", title: "Create the first admin", run: adminStep },
+  { name: "start", title: "Start Huia", run: startStep },
+  { name: "sign-in", title: "Single sign-on (optional)", run: signInStep },
+  { name: "stripe", title: "Stripe payments (optional)", run: stripeStep },
+  { name: "email", title: "Email through Resend (optional)", run: emailStep },
+  { name: "error-tracking", title: "Error reporting (optional)", run: errorTrackingStep },
+];
+
+const requireTerminal = Effect.fn(function* (command: TerminalRequiredError["command"]) {
+  const stdio = yield* Stdio.Stdio;
+
+  if ((yield* stdio.stdinIsTerminal) && (yield* stdio.stdoutIsTerminal)) return;
+
+  return yield* new TerminalRequiredError({
+    operation: "requireTerminal",
+    reason: "NotATerminal",
+    command,
+    message: `Run this in a terminal. Start sudo huia ${command} from an interactive shell, not from a pipe or script.`,
+  });
+});
+
+const setup = Command.make(
+  "setup",
+  {
+    step: Argument.Literals(
+      "step",
+      SETUP_STEPS.map((step) => step.name),
+    ).pipe(
+      Argument.withDescription(
+        "Run this step again instead of continuing from the last finished step.",
+      ),
+      Argument.optional,
+    ),
+  },
+  Effect.fn(function* ({ step }) {
+    yield* requireTerminal("setup");
+
+    const only = Option.getOrUndefined(step);
+    const steps = only ? SETUP_STEPS.filter((candidate) => candidate.name === only) : SETUP_STEPS;
+
+    for (const [index, current] of steps.entries()) {
+      if (!only && (yield* isFinished(current.name))) continue;
+
+      yield* Console.log(`\n== ${only ? "" : `${index + 1}/${steps.length} `}${current.title} ==`);
+      yield* current.run;
+      yield* markFinished(current.name);
+    }
+
+    yield* Console.log(only ? `\nFinished ${only}.` : "\nSetup is complete.");
+  }),
+).pipe(Command.withDescription("Set up this server, continuing from the last finished step."));
+
+const update = Command.make(
+  "update",
+  {
+    tag: Argument.String("tag").pipe(
+      Argument.withDescription("Release to move to. Defaults to the newest release."),
+      Argument.optional,
+    ),
+  },
+  Effect.fn(function* ({ tag: requested }) {
+    yield* requireTerminal("update");
+
+    const current = yield* readRelease();
+
+    const tag = Option.getOrUndefined(requested) || newerRelease(yield* listTags(), current.tag);
+
+    if (!tag) {
+      yield* Console.log(`${current.tag} is the newest release.`);
+
+      return;
+    }
+
+    const deployKey = yield* requireSetting("CONVEX_DEPLOY_KEY");
+
+    yield* Console.log(`Updating ${current.tag} to ${tag}.`);
+
+    const target = yield* pullRelease(tag);
+
+    if (target.ref === current.ref) {
+      yield* Console.log(`Already on ${tag}.`);
+
+      return;
+    }
+
+    yield* runInImage(target, ["deploy-backend"], { CONVEX_DEPLOY_KEY: deployKey });
+    yield* runInImage(target, ["write-files"], {});
+    yield* updateServiceEnv("huia", { HUIA_IMAGE: IMAGE, HUIA_TAG: target.ref });
+
+    for (const service of installedServices()) yield* composeUp(service);
+
+    yield* writeRelease(target);
+    yield* Console.log(`Huia is on ${tag}.`);
+  }),
+).pipe(Command.withDescription("Move Huia and its backend to a newer release."));
+
+const logs = Command.make(
+  "logs",
+  {
+    service: Argument.Literals("service", SERVICES).pipe(
+      Argument.withDescription("Show only this service. Defaults to every installed service."),
+      Argument.optional,
+    ),
+    tail: Flag.Int("tail").pipe(
+      Flag.withDescription("Number of lines to show from the end of each log."),
+      Flag.withDefault(100),
+    ),
+    follow: Flag.Boolean("follow").pipe(
+      Flag.withDescription("Keep showing new lines as they arrive. Use --no-follow to stop."),
+      Flag.withDefault(true),
+    ),
+  },
+  Effect.fn(function* ({ service, tail, follow }) {
+    const services = Option.isSome(service) ? [service.value] : installedServices();
+
+    const outcomes = yield* Effect.forEach(
+      services,
+      (name) => Effect.result(composeLogs(name, { tail, follow })),
+      { concurrency: "unbounded" },
+    );
+
+    yield* Effect.fromResult(Result.all(outcomes));
+  }),
+).pipe(Command.withDescription("Show container logs."));
+
+const version = Command.make(
+  "version",
+  {},
+  Effect.fn(function* () {
+    const current = yield* readRelease();
+
+    yield* Console.log(`Installed: ${current.ref}`);
+
+    const tags = yield* Effect.result(listTags());
+
+    if (Result.isFailure(tags)) {
+      yield* Console.log(`Could not check for updates: ${tags.failure.message}`);
+
+      return;
+    }
+
+    const latest = newerRelease(tags.success, current.tag);
+
+    yield* Console.log(
+      latest ? `Available: ${latest}. Run: huia update` : "This is the newest release.",
+    );
+  }),
+).pipe(Command.withDescription("Show the installed release and whether a newer one exists."));
+
+const deployBackendCommand = Command.make("deploy-backend", {}, () =>
+  deployBackend(process.env.CONVEX_DEPLOY_KEY ?? ""),
+).pipe(Command.unlisted);
+
+const writeFiles = Command.make("write-files", {}, () =>
+  Effect.forEach(installedServices(), writeServiceFiles, { discard: true }),
+).pipe(Command.unlisted);
+
+const help = Command.make("help", {}, () =>
+  Effect.fail(new CliError.ShowHelp({ commandPath: ["huia"], errors: [] })),
+).pipe(Command.unlisted);
+
+const huia = Command.make("huia").pipe(
+  Command.withDescription("Set up, update and inspect this Huia server."),
+  Command.withSubcommands([setup, update, logs, version, help, deployBackendCommand, writeFiles]),
+);
+
+/**
+ * Runs the `huia` command named by the process arguments; `--help` is its only built-in flag.
+ *
+ * @returns Nothing on success, `CliExit` after printing an expected failure, `CliError` after printing the usage for arguments it cannot parse, or an interruption when the user quits a prompt.
+ */
+export const runHuia = Command.run(huia, { version: "" }).pipe(
+  exitOnFailure,
+  Effect.provideService(CliConfig.CliConfig, CliConfig.make({ builtIns: [GlobalFlag.Help] })),
+);

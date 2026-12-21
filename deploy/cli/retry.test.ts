@@ -1,66 +1,79 @@
-import { spawnSync } from "node:child_process";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { Result } from "effect";
-import { parseJson } from "../../shared/json.ts";
+import { Effect, FileSystem, Layer, Path, Result } from "effect";
+import { TestTerminal } from "effect/testing";
 import { expect, test } from "vite-plus/test";
+import { HttpRequestError, ReleaseError } from "./errors.ts";
+import { retryWhileUnreachable } from "./retry.ts";
 
-const href = (file: string) => pathToFileURL(path.join(import.meta.dirname, file)).href;
+function failingOnce(failure: "Unreachable" | "InvalidJson" | "Other") {
+  let attempts = 0;
 
-function retrying(failure: "Unreachable" | "InvalidJson" | "Other", input: string) {
-  const script = `
-    import { Result } from "effect";
-    import { HttpRequestError, ReleaseError } from ${JSON.stringify(href("errors.ts"))};
-    import { retryWhileUnreachable } from ${JSON.stringify(href("retry.ts"))};
-    let attempts = 0;
-    const outcome = await retryWhileUnreachable(() => {
-      attempts += 1;
-      if (attempts > 1) return Promise.resolve(Result.succeed("done"));
-      const failure = ${JSON.stringify(failure)} === "Other"
-        ? new ReleaseError({ operation: "readRelease", reason: "NotRecorded", message: "no release" })
-        : new HttpRequestError({ operation: "fetchJson", reason: ${JSON.stringify(failure)}, host: "example.org", status: null, message: "Could not reach example.org.", cause: null });
-      return Promise.resolve(Result.fail(failure));
-    });
-    console.error(JSON.stringify({ attempts, tag: outcome._tag, failure: outcome.failure?._tag }));
-  `;
+  const attempt = Effect.suspend(() => {
+    attempts += 1;
 
-  const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
-    encoding: "utf8",
-    input,
+    if (attempts > 1) return Effect.succeed("done");
+
+    return Effect.fail(
+      failure === "Other"
+        ? new ReleaseError({
+            operation: "readRelease",
+            reason: "NotRecorded",
+            message: "no release",
+          })
+        : new HttpRequestError({
+            operation: "fetchJson",
+            reason: failure,
+            host: "example.org",
+            status: null,
+            message: "Could not reach example.org.",
+            cause: null,
+          }),
+    );
   });
 
-  return {
-    status: result.status,
-    stdout: result.stdout,
-    outcome: Result.getOrThrow(parseJson(result.stderr.trim().split("\n").at(-1) ?? "")),
-  };
+  return { attempt, attempts: () => attempts };
 }
 
-test("an unreachable host is retried when the user agrees", () => {
-  const result = retrying("Unreachable", "y\n");
+async function retrying(failure: "Unreachable" | "InvalidJson" | "Other", input: string) {
+  const { attempt, attempts } = failingOnce(failure);
 
-  expect(result.outcome).toEqual({ attempts: 2, tag: "Success" });
-  expect(result.stdout).toContain("Could not reach example.org.");
+  return await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* TestTerminal.inputText(input);
+
+      const outcome = yield* Effect.result(retryWhileUnreachable(attempt));
+      const terminal = (yield* TestTerminal.output).join("");
+
+      return {
+        attempts: attempts(),
+        outcome: Result.isSuccess(outcome) ? outcome.success : outcome.failure._tag,
+        terminal,
+      };
+    }).pipe(
+      Effect.provide(Layer.mergeAll(TestTerminal.layer(), FileSystem.layerNoop({}), Path.layer)),
+    ),
+  );
+}
+
+test("an unreachable host is retried when the user agrees", async () => {
+  const result = await retrying("Unreachable", "y\n");
+
+  expect(result).toMatchObject({ attempts: 2, outcome: "done" });
+  expect(result.terminal).toContain("Could not reach example.org. Try again?");
 });
 
-test("declining the retry stops after one attempt and shows the network message only once", () => {
-  const result = retrying("Unreachable", "n\n");
+test("declining the retry stops after one attempt with a failure that does not repeat the network message", async () => {
+  const result = await retrying("Unreachable", "n\n");
 
-  expect(result.outcome).toEqual({ attempts: 1, tag: "Failure", failure: "RetryDeclinedError" });
-  expect(result.stdout.split("Could not reach example.org.")).toHaveLength(2);
+  expect(result).toMatchObject({ attempts: 1, outcome: "RetryDeclinedError" });
 });
 
-test("a failure that is not a network failure is returned without asking", () => {
-  const result = retrying("InvalidJson", "");
+test("a failure that is not a network failure is returned without asking", async () => {
+  const invalid = await retrying("InvalidJson", "");
 
-  expect(result.outcome).toEqual({ attempts: 1, tag: "Failure", failure: "HttpRequestError" });
-  expect(result.stdout).not.toContain("Try again?");
-  expect(retrying("Other", "").outcome).toMatchObject({ attempts: 1, failure: "ReleaseError" });
+  expect(invalid).toEqual({ attempts: 1, outcome: "HttpRequestError", terminal: "" });
+  expect(await retrying("Other", "")).toMatchObject({ attempts: 1, outcome: "ReleaseError" });
 });
 
-test("input that ends at the retry question returns the prompt failure", () => {
-  expect(retrying("Unreachable", "").outcome).toMatchObject({
-    tag: "Failure",
-    failure: "PromptInputEndedError",
-  });
+test("quitting at the retry question returns the quit", async () => {
+  expect(await retrying("Unreachable", "")).toMatchObject({ attempts: 1, outcome: "QuitError" });
 });

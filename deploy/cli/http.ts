@@ -2,6 +2,7 @@
 import { Result } from "effect";
 import { shouldNeverHappen } from "../../shared/defects.ts";
 import { HttpRequestError } from "./errors.ts";
+import { liftAsyncResult } from "./lift.ts";
 
 /** HTTP response whose body has been read and parsed as JSON. */
 export type JsonResponse = {
@@ -99,13 +100,7 @@ export async function fetchJson(
   }
 }
 
-/**
- * Sends `request` to `url` and reports only the status, without reading the body.
- *
- * @returns The status and whether it is 2xx, or `HttpRequestError` when the host cannot be reached.
- * @throws {Error} When the request is malformed, such as a header value with forbidden characters. The message names only the method and host, and the original error is its `cause`.
- */
-export async function fetchStatus(
+async function fetchStatusResult(
   url: URL | string,
   request: RequestInit,
 ): Promise<Result.Result<{ status: number; ok: boolean }, HttpRequestError>> {
@@ -121,3 +116,11 @@ export async function fetchStatus(
     return Result.fail(failureOf("fetchStatus", cause, request, host, null));
   }
 }
+
+/**
+ * Sends `request` to `url` and reports only the status, without reading the body.
+ *
+ * @returns The status and whether it is 2xx, or `HttpRequestError` when the host cannot be reached.
+ * @throws {Error} When the request is malformed, such as a header value with forbidden characters. The message names only the method and host, and the original error is its `cause`.
+ */
+export const fetchStatus = liftAsyncResult(fetchStatusResult);

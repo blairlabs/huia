@@ -15,15 +15,11 @@ import { fetchJson } from "./http.ts";
 import { APP_DIR } from "./paths.ts";
 import { parseCommandOutput, run, runChecked } from "./run.ts";
 import type { RunOptions } from "./run.ts";
+import { liftAsyncResult } from "./lift.ts";
 
 const CONVEX_BIN = path.join(APP_DIR, "node_modules/.bin/convex");
 
-/**
- * Runs the local Convex CLI in `APP_DIR` with the given arguments and process options.
- *
- * @returns The captured output and exit code, or `CommandSpawnError` when the CLI cannot start.
- */
-export function convex(args: readonly string[], options: RunOptions = {}) {
+function convexResult(args: readonly string[], options: RunOptions = {}) {
   return run(CONVEX_BIN, args, { cwd: APP_DIR, ...options });
 }
 
@@ -31,12 +27,7 @@ function withKey(deployKey: string, options: RunOptions = {}): RunOptions {
   return { ...options, cwd: APP_DIR, env: { ...options.env, CONVEX_DEPLOY_KEY: deployKey } };
 }
 
-/**
- * Deploys Convex backend functions and schema using `deployKey`, skipping typecheck and codegen.
- *
- * @returns Nothing on success, or `CommandError` when `convex deploy` cannot run or fails.
- */
-export async function deployBackend(deployKey: string): Promise<Result.Result<void, CommandError>> {
+async function deployBackendResult(deployKey: string): Promise<Result.Result<void, CommandError>> {
   const deployed = await runChecked(
     CONVEX_BIN,
     ["deploy", "--typecheck", "disable", "--codegen", "disable"],
@@ -46,12 +37,7 @@ export async function deployBackend(deployKey: string): Promise<Result.Result<vo
   return Result.map(deployed, () => undefined);
 }
 
-/**
- * Sets each defined entry in `values` on the Convex deployment, skipping `undefined` values.
- *
- * @returns Nothing on success, `DotenvValueError` when a value cannot be formatted for the Convex CLI, or `CommandError` when `convex env set` cannot run or fails.
- */
-export async function setConvexEnv(
+async function setConvexEnvResult(
   deployKey: string,
   values: EnvChanges,
 ): Promise<Result.Result<void, CommandError | DotenvValueError>> {
@@ -74,12 +60,7 @@ export async function setConvexEnv(
   return Result.map(set, () => undefined);
 }
 
-/**
- * Reads the trimmed value of environment variable `name` from the Convex deployment.
- *
- * @returns The trimmed value, or `CommandError` when `convex env get` cannot run or fails.
- */
-export async function readConvexEnv(
+async function readConvexEnvResult(
   deployKey: string,
   name: string,
 ): Promise<Result.Result<string, CommandError>> {
@@ -100,12 +81,7 @@ const jwksSchema = z
   .array(z.looseObject({ id: z.string(), publicKey: z.string(), privateKey: z.string() }))
   .min(1);
 
-/**
- * Queries `setup:deploymentUrls` on the Convex deployment for its cloud and site URLs.
- *
- * @returns The cloud and site URLs, `CommandError` when `convex run` cannot run or fails, or `CommandOutputError` when its output is not the expected JSON.
- */
-export async function readDeploymentUrls(
+async function readDeploymentUrlsResult(
   deployKey: string,
 ): Promise<Result.Result<z.infer<typeof urlsSchema>, CommandError | CommandOutputError>> {
   const result = await runChecked(
@@ -125,12 +101,7 @@ export async function readDeploymentUrls(
   );
 }
 
-/**
- * Fetches and JSON-serialises the non-empty JWKS array from `auth:getLatestJwks`.
- *
- * @returns The serialised JWKS, `CommandError` when `convex run` cannot run or fails, or `CommandOutputError` when its output is not a non-empty JWKS array.
- */
-export async function readLatestJwks(
+async function readLatestJwksResult(
   deployKey: string,
 ): Promise<Result.Result<string, CommandError | CommandOutputError>> {
   const result = await runChecked(
@@ -158,12 +129,7 @@ const actionResponseSchema = z.union([
   z.object({ status: z.literal("error"), errorMessage: z.string(), errorData: z.unknown() }),
 ]);
 
-/**
- * Invokes a Convex action at `functionPath` on `cloudUrl` with deploy-key authorisation.
- *
- * @returns Nothing on success, `ConvexActionError` when the URL is invalid, Convex answers unexpectedly, or the action fails (`Rejected` when it returned a message for the user), or `HttpRequestError` when Convex cannot be reached.
- */
-export async function runAdminAction(
+async function runAdminActionResult(
   cloudUrl: string,
   deployKey: string,
   functionPath: string,
@@ -216,3 +182,52 @@ export async function runAdminAction(
     }),
   );
 }
+
+/**
+ * Runs the local Convex CLI in `APP_DIR` with the given arguments and process options.
+ *
+ * @returns The captured output and exit code, or `CommandSpawnError` when the CLI cannot start.
+ */
+export const convex = liftAsyncResult(convexResult);
+
+/**
+ * Deploys Convex backend functions and schema using `deployKey`, skipping typecheck and codegen.
+ *
+ * @returns Nothing on success, or `CommandError` when `convex deploy` cannot run or fails.
+ */
+export const deployBackend = liftAsyncResult(deployBackendResult);
+
+/**
+ * Sets each defined entry in `values` on the Convex deployment, skipping `undefined` values.
+ *
+ * @returns Nothing on success, `DotenvValueError` when a value cannot be formatted for the Convex CLI, or `CommandError` when `convex env set` cannot run or fails.
+ */
+export const setConvexEnv = liftAsyncResult(setConvexEnvResult);
+
+/**
+ * Reads the trimmed value of environment variable `name` from the Convex deployment.
+ *
+ * @returns The trimmed value, or `CommandError` when `convex env get` cannot run or fails.
+ */
+export const readConvexEnv = liftAsyncResult(readConvexEnvResult);
+
+/**
+ * Queries `setup:deploymentUrls` on the Convex deployment for its cloud and site URLs.
+ *
+ * @returns The cloud and site URLs, `CommandError` when `convex run` cannot run or fails, or `CommandOutputError` when its output is not the expected JSON.
+ */
+export const readDeploymentUrls = liftAsyncResult(readDeploymentUrlsResult);
+
+/**
+ * Fetches and JSON-serialises the non-empty JWKS array from `auth:getLatestJwks`.
+ *
+ * @returns The serialised JWKS, `CommandError` when `convex run` cannot run or fails, or `CommandOutputError` when its output is not a non-empty JWKS array.
+ */
+export const readLatestJwks = liftAsyncResult(readLatestJwksResult);
+
+/**
+ * Invokes a Convex action at `functionPath` on `cloudUrl` with deploy-key authorisation.
+ *
+ * @returns Nothing on success, `ConvexActionError` when the URL is invalid, Convex answers unexpectedly, or the action fails (`Rejected` when it returned a message for the user), or `HttpRequestError` when Convex cannot be reached.
+ */
+export const runAdminAction = liftAsyncResult(runAdminActionResult);

@@ -7,6 +7,7 @@ import { RegistryError } from "./errors.ts";
 import type { FileAccessError, HttpRequestError } from "./errors.ts";
 import { readTextFile } from "./files.ts";
 import { fetchJson, isHeaderSafeCredential } from "./http.ts";
+import { liftAsyncResult } from "./lift.ts";
 
 const REGISTRY = "ghcr.io";
 const REPOSITORY = "blairlabs/huia";
@@ -169,12 +170,7 @@ function nextPage(link: string | null): Result.Result<string | null, RegistryErr
   );
 }
 
-/**
- * Fetches all image tags for `blairlabs/huia` from GHCR using local Docker credentials.
- *
- * @returns The tags, `RegistryError` when no usable login is saved, GHCR refuses or garbles a request, or a next-page link leaves `https://ghcr.io` or repeats a page, `FileAccessError` when the Docker config cannot be read, or `HttpRequestError` when GHCR cannot be reached.
- */
-export async function listTags(): Promise<Result.Result<string[], RegistryFailure>> {
+async function listTagsResult(): Promise<Result.Result<string[], RegistryFailure>> {
   const token = await registryToken();
 
   if (Result.isFailure(token)) return Result.fail(token.failure);
@@ -235,3 +231,10 @@ export async function listTags(): Promise<Result.Result<string[], RegistryFailur
 
   return Result.succeed(tags);
 }
+
+/**
+ * Fetches all image tags for `blairlabs/huia` from GHCR using local Docker credentials.
+ *
+ * @returns The tags, `RegistryError` when no usable login is saved, GHCR refuses or garbles a request, or a next-page link leaves `https://ghcr.io` or repeats a page, `FileAccessError` when the Docker config cannot be read, or `HttpRequestError` when GHCR cannot be reached.
+ */
+export const listTags = liftAsyncResult(listTagsResult);

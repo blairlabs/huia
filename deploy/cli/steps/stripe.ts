@@ -1,18 +1,10 @@
-/// <reference types="node" />
-import { Result } from "effect";
+import { Console, Effect, Redacted } from "effect";
+import { Prompt } from "effect/cli";
 import { z } from "zod";
 import { STRIPE_API_VERSION } from "../../../convex/lib/stripeApiVersion.ts";
 import { STRIPE_WEBHOOK_EVENTS, STRIPE_WEBHOOK_PATH } from "../../../shared/stripe-webhook.ts";
 import { readConvexEnv, setConvexEnv } from "../convex.ts";
-import type {
-  CommandError,
-  DeployCliError,
-  DotenvValueError,
-  HttpRequestError,
-  ServiceApiError,
-} from "../errors.ts";
 import { callProviderApi } from "../provider-api.ts";
-import { askSecret } from "../prompt.ts";
 import { requireSetting } from "../settings.ts";
 
 const RESTRICTED_KEYS_URL = "https://dashboard.stripe.com/apikeys/create";
@@ -25,15 +17,13 @@ const stripeRefusal = z
   .object({ error: z.object({ message: z.string() }) })
   .transform((body) => body.error.message);
 
-type StripeFailure = ServiceApiError | HttpRequestError;
-
 function stripe<T>(
   key: string,
   method: string,
   route: string,
   schema: z.ZodType<T>,
   body?: URLSearchParams,
-): Promise<Result.Result<T, StripeFailure>> {
+) {
   return callProviderApi(
     {
       provider: "Stripe",
@@ -48,18 +38,11 @@ function stripe<T>(
   );
 }
 
-async function webhooksAt(
-  key: string,
-  url: string,
-): Promise<Result.Result<z.infer<typeof endpointSchema>[], StripeFailure>> {
-  const existing = await stripe(
-    key,
-    "GET",
-    "/webhook_endpoints?limit=100",
-    z.object({ data: z.array(endpointSchema) }),
+function webhooksAt(key: string, url: string) {
+  return Effect.map(
+    stripe(key, "GET", "/webhook_endpoints?limit=100", z.object({ data: z.array(endpointSchema) })),
+    ({ data }) => data.filter((endpoint) => endpoint.url === url),
   );
-
-  return Result.map(existing, ({ data }) => data.filter((endpoint) => endpoint.url === url));
 }
 
 function createWebhook(key: string, url: string) {
@@ -80,23 +63,17 @@ function createWebhook(key: string, url: string) {
   );
 }
 
-async function replaceWebhook(
-  key: string,
-  deployKey: string,
-  url: string,
-): Promise<Result.Result<string, StripeFailure | CommandError | DotenvValueError>> {
-  const created = await createWebhook(key, url);
+const replaceWebhook = Effect.fn(function* (key: string, deployKey: string, url: string) {
+  const created = yield* createWebhook(key, url);
 
-  if (Result.isFailure(created)) return Result.fail(created.failure);
-
-  const saved = await setConvexEnv(deployKey, {
+  yield* setConvexEnv(deployKey, {
     STRIPE_SECRET_KEY: key,
-    STRIPE_WEBHOOK_SECRET: created.success.secret,
-    STRIPE_WEBHOOK_ID: created.success.id,
+    STRIPE_WEBHOOK_SECRET: created.secret,
+    STRIPE_WEBHOOK_ID: created.id,
   });
 
-  return Result.map(saved, () => created.success.id);
-}
+  return created.id;
+});
 
 /** Returns whether the saved webhook ID and secret are non-empty and the saved ID matches an enabled endpoint in `existing`. */
 export function canKeepWebhook(
@@ -120,10 +97,10 @@ export function supersededWebhooks<T extends { id: string }>(
 /**
  * Prompts for a Stripe restricted key (skipping when blank), syncs the Convex Stripe secrets and webhook endpoint, and deletes superseded endpoints.
  *
- * @returns Nothing on success, or a `DeployCliError` when input ends, Stripe refuses a request or cannot be reached, a command fails, or a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when Stripe refuses a request or cannot be reached, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
-export async function stripeStep(): Promise<Result.Result<void, DeployCliError>> {
-  console.log(`
+export const stripeStep = Effect.gen(function* () {
+  yield* Console.log(`
 Paid events take payment through Stripe. Create a restricted key at ${RESTRICTED_KEYS_URL}
 with these permissions, and leave everything else as None:
 
@@ -137,62 +114,39 @@ with these permissions, and leave everything else as None:
 Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup stripe later.
 `);
 
-  const entered = await askSecret("Stripe restricted key");
+  const key = Redacted.value(yield* Prompt.Password({ message: "Stripe restricted key" })).trim();
 
-  if (Result.isFailure(entered)) return Result.fail(entered.failure);
+  if (!key) return;
 
-  const key = entered.success;
-
-  if (!key) return Result.void;
-
-  const settings = Result.all({
+  const { siteUrl, deployKey } = yield* Effect.all({
     siteUrl: requireSetting("CONVEX_SITE_URL"),
     deployKey: requireSetting("CONVEX_DEPLOY_KEY"),
   });
 
-  if (Result.isFailure(settings)) return Result.fail(settings.failure);
-
-  const { siteUrl, deployKey } = settings.success;
   const webhookUrl = `${siteUrl}${STRIPE_WEBHOOK_PATH}`;
 
-  const [listed, savedId, savedSecret] = await Promise.all([
-    webhooksAt(key, webhookUrl),
-    readConvexEnv(deployKey, "STRIPE_WEBHOOK_ID"),
-    readConvexEnv(deployKey, "STRIPE_WEBHOOK_SECRET"),
-  ]);
+  const [existing, savedId, savedSecret] = yield* Effect.all(
+    [
+      webhooksAt(key, webhookUrl),
+      readConvexEnv(deployKey, "STRIPE_WEBHOOK_ID"),
+      readConvexEnv(deployKey, "STRIPE_WEBHOOK_SECRET"),
+    ],
+    { concurrency: "unbounded" },
+  );
 
-  if (Result.isFailure(listed)) return Result.fail(listed.failure);
-
-  const existing = listed.success;
-
-  if (Result.isFailure(savedId)) return Result.fail(savedId.failure);
-
-  if (Result.isFailure(savedSecret)) return Result.fail(savedSecret.failure);
-
-  const keep = canKeepWebhook(existing, savedId.success, savedSecret.success);
+  const keep = canKeepWebhook(existing, savedId, savedSecret);
 
   const activeId = keep
-    ? Result.map(await setConvexEnv(deployKey, { STRIPE_SECRET_KEY: key }), () => savedId.success)
-    : await replaceWebhook(key, deployKey, webhookUrl);
+    ? yield* Effect.as(setConvexEnv(deployKey, { STRIPE_SECRET_KEY: key }), savedId)
+    : yield* replaceWebhook(key, deployKey, webhookUrl);
 
-  if (Result.isFailure(activeId)) return Result.fail(activeId.failure);
-
-  for (const endpoint of supersededWebhooks(existing, activeId.success)) {
-    const deleted = await stripe(
-      key,
-      "DELETE",
-      `/webhook_endpoints/${endpoint.id}`,
-      z.object({}).loose(),
-    );
-
-    if (Result.isFailure(deleted)) return Result.fail(deleted.failure);
+  for (const endpoint of supersededWebhooks(existing, activeId)) {
+    yield* stripe(key, "DELETE", `/webhook_endpoints/${endpoint.id}`, z.object({}).loose());
   }
 
-  console.log(
+  yield* Console.log(
     keep
       ? `Kept the webhook at ${webhookUrl} and saved the new key.`
       : `Stripe sends payment events to ${webhookUrl}.`,
   );
-
-  return Result.void;
-}
+});

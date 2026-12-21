@@ -3,6 +3,7 @@ import { Result } from "effect";
 import type { z } from "zod";
 import { HttpRequestError, ServiceApiError } from "./errors.ts";
 import { fetchJson, isHeaderSafeCredential } from "./http.ts";
+import { liftAsyncResult } from "./lift.ts";
 
 /** Request to a third-party JSON API authenticated with a bearer key. */
 export type ProviderRequest = {
@@ -58,12 +59,7 @@ function wayForward(request: ProviderRequest, status: number): string {
   return `Fix what ${provider} describes, then ${rerunStep(provider)}.`;
 }
 
-/**
- * Sends `request` and parses a 2xx JSON answer with `schema`, reading a refusal's message with `refusal`.
- *
- * @returns The parsed answer, `ServiceApiError` when the key cannot be sent, the provider refuses the request or the answer has an unexpected shape, or `HttpRequestError` when the provider cannot be reached or a 2xx answer is not JSON.
- */
-export async function callProviderApi<T>(
+async function callProviderApiResult<T>(
   request: ProviderRequest,
   schema: z.ZodType<T>,
   refusal: z.ZodType<string>,
@@ -132,3 +128,10 @@ export async function callProviderApi<T>(
         `${provider} answered with something Huia does not understand. ${uncertainStripeCreate(request) || "Wait a while, then "}${rerunStep(provider)}.`,
       );
 }
+
+/**
+ * Sends `request` and parses a 2xx JSON answer with `schema`, reading a refusal's message with `refusal`.
+ *
+ * @returns The parsed answer, `ServiceApiError` when the key cannot be sent, the provider refuses the request or the answer has an unexpected shape, or `HttpRequestError` when the provider cannot be reached or a 2xx answer is not JSON.
+ */
+export const callProviderApi = liftAsyncResult(callProviderApiResult);

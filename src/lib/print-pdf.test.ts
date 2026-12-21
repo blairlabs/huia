@@ -7,7 +7,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function stubBrowser(print: () => void) {
+function stubBrowser(print: () => void, { loads = true } = {}) {
   const events: string[] = [];
   let onLoad: (() => void) | undefined;
 
@@ -31,7 +31,8 @@ function stubBrowser(print: () => void) {
     body: {
       append: () => {
         events.push("append");
-        queueMicrotask(() => onLoad?.());
+
+        if (loads) queueMicrotask(() => onLoad?.());
       },
     },
   });
@@ -70,6 +71,23 @@ test("a print the browser refuses fails with PdfPrintError and still cleans up",
   expect(result).toEqual(
     Result.fail(new PdfPrintError({ operation: "printPdfBlob", reason: "PrintFailed", cause })),
   );
+
+  vi.advanceTimersByTime(1000);
+  expect(events).toContain("remove");
+  expect(events).toContain("revoke blob:pdf");
+});
+
+test("an iframe that never loads fails with PdfPrintError after 30 seconds and cleans up", async () => {
+  vi.useFakeTimers();
+  const events = stubBrowser(() => events.push("print"), { loads: false });
+
+  const pending = Effect.runPromise(Effect.result(printPdfBlob(new Blob(["pdf"]))));
+  await vi.advanceTimersByTimeAsync(30_000);
+
+  expect(await pending).toEqual(
+    Result.fail(new PdfPrintError({ operation: "printPdfBlob", reason: "LoadTimedOut" })),
+  );
+  expect(events).not.toContain("print");
 
   vi.advanceTimersByTime(1000);
   expect(events).toContain("remove");

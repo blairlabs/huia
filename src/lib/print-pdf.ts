@@ -1,17 +1,20 @@
 import { Data, Effect } from "effect";
 
-/** Expected failure when the browser refuses to open the print dialog for a PDF. */
+const PDF_LOAD_TIMEOUT = "30 seconds";
+
+/** Expected failure when the browser does not load a PDF for printing or refuses to print it. */
 export class PdfPrintError extends Data.TaggedError("PdfPrintError")<{
   readonly operation: "printPdfBlob";
-  readonly reason: "PrintFailed";
-  readonly cause: unknown;
+  readonly reason: "LoadTimedOut" | "PrintFailed";
+  readonly cause?: unknown;
 }> {}
 
 /**
  * Loads a PDF `Blob` into a hidden iframe and invokes the browser print dialog once it loads,
- * removing the iframe and object URL 1 second after the hand-off.
+ * removing the iframe and object URL 1 second after the hand-off or failure.
  *
  * @returns Succeeds once the print dialog has been invoked, or fails with `PdfPrintError` when the
+ * iframe has not loaded within 30 seconds (a browser that downloads PDFs never loads it) or the
  * browser throws while focusing or printing the iframe.
  */
 export function printPdfBlob(blob: Blob): Effect.Effect<void, PdfPrintError> {
@@ -33,6 +36,11 @@ export function printPdfBlob(blob: Blob): Effect.Effect<void, PdfPrintError> {
         iframe.src = url;
         document.body.append(iframe);
       }).pipe(
+        Effect.timeoutOrElse({
+          duration: PDF_LOAD_TIMEOUT,
+          orElse: () =>
+            Effect.fail(new PdfPrintError({ operation: "printPdfBlob", reason: "LoadTimedOut" })),
+        }),
         Effect.andThen(
           Effect.try({
             try: () => {

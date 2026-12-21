@@ -39,7 +39,6 @@ jobs:
       - run: pnpm check:licenses
       - run: pnpm check:licenses site
       - run: pnpm -C site build
-      # Components need a deployment for codegen, so this runs a throwaway local backend in the runner.
       - name: Check Convex generated code is up to date
         env:
           CONVEX_AGENT_MODE: anonymous

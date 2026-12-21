@@ -1,10 +1,17 @@
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { BunFileSystem } from "@effect/platform-bun";
 import { Effect, Result } from "effect";
+import type { FileSystem } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { CommandOutputError, ReleaseError } from "./errors.ts";
-import { parseRelease, pullRelease } from "./release.ts";
+
+const root = mkdtempSync(path.join(tmpdir(), "huia-release-"));
+
+vi.stubEnv("HUIA_ROOT", root);
+
+const { parseRelease, pullRelease, readRelease, writeRelease } = await import("./release.ts");
 
 test("a release pinned by digest keeps its tag for display", () => {
   expect(parseRelease("v1.2.3@sha256:abc\n")).toEqual({
@@ -12,6 +19,39 @@ test("a release pinned by digest keeps its tag for display", () => {
     ref: "v1.2.3@sha256:abc",
   });
   expect(parseRelease("v1.2.3")).toEqual({ tag: "v1.2.3", ref: "v1.2.3" });
+});
+
+function runFiles<A, E>(program: Effect.Effect<A, E, FileSystem.FileSystem>) {
+  return Effect.runPromise(Effect.provide(program, BunFileSystem.layer));
+}
+
+test("a server with no recorded release is told to run the installer", async () => {
+  expect(await runFiles(Effect.flip(readRelease()))).toMatchObject({
+    operation: "readRelease",
+    reason: "NotRecorded",
+  });
+});
+
+test("a recorded release reads back from a private file", async () => {
+  const file = path.join(root, "release");
+
+  await runFiles(writeRelease({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" }));
+
+  expect(await runFiles(readRelease())).toEqual({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" });
+  expect(readFileSync(file, "utf8")).toBe("v1.2.3@sha256:abc\n");
+  expect(statSync(file).mode & 0o777).toBe(0o600);
+});
+
+test("recording a release in a missing directory reports the file and that it does not exist", async () => {
+  rmSync(root, { recursive: true });
+
+  expect(await runFiles(Effect.flip(writeRelease({ tag: "v1.2.3", ref: "v1.2.3" })))).toMatchObject(
+    {
+      operation: "writeFile",
+      reason: "NotFound",
+      file: path.join(root, "release"),
+    },
+  );
 });
 
 function fakeDocker(inspectOutput: string): void {

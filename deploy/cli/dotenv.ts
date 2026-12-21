@@ -1,9 +1,5 @@
-/// <reference types="node" />
-import path from "node:path";
-import { Result } from "effect";
-import { DotenvValueError } from "./errors.ts";
-import type { FileAccessError } from "./errors.ts";
-import { createDirectory, readTextFile, writeTextFile } from "./files.ts";
+import { Effect, FileSystem, Path, Result } from "effect";
+import { DotenvValueError, failFileAccess } from "./errors.ts";
 
 /** Partial map of environment variable names to values, where `undefined` removes or skips the entry. */
 export type EnvChanges = Readonly<Partial<Record<string, string>>>;
@@ -63,35 +59,46 @@ export function formatDotenvValue(value: string): Result.Result<string, DotenvVa
  *
  * @returns The parsed values, an empty map when `file` does not exist, or `FileAccessError` when it cannot be read.
  */
-export function readDotenv(file: string): Result.Result<Map<string, string>, FileAccessError> {
-  return Result.map(readTextFile(file), (text) =>
-    text === undefined ? new Map<string, string>() : parseDotenv(text),
+export const readDotenv = Effect.fn(function* (file: string) {
+  const fs = yield* FileSystem.FileSystem;
+
+  const text = yield* fs.readFileString(file).pipe(
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("")),
+    Effect.catchTag("PlatformError", failFileAccess("readFile", file)),
   );
-}
+
+  return parseDotenv(text);
+});
 
 /**
  * Merges `changes` into `file` (`undefined` deletes a key), creating parent directories (`0o700`) and writing `file` (`0o600`).
  *
+ * Uninterruptible, because an interrupted write would leave `file` truncated.
+ *
  * @returns Nothing on success, `FileAccessError` when `file` cannot be read, created or written, or `DotenvValueError` when a value cannot be saved.
  */
-export function updateDotenv(
-  file: string,
-  changes: EnvChanges,
-): Result.Result<void, FileAccessError | DotenvValueError> {
-  return Result.gen(function* () {
-    const next = yield* readDotenv(file);
+export const updateDotenv = Effect.fn(function* (file: string, changes: EnvChanges) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const next = yield* readDotenv(file);
 
-    for (const [name, value] of Object.entries(changes)) {
-      if (value === undefined) next.delete(name);
-      else next.set(name, value);
-    }
+  for (const [name, value] of Object.entries(changes)) {
+    if (value === undefined) next.delete(name);
+    else next.set(name, value);
+  }
 
-    const lines: string[] = [];
+  const lines: string[] = [];
 
-    for (const [name, value] of next) lines.push(`${name}=${yield* formatDotenvValue(value)}`);
+  for (const [name, value] of next) {
+    lines.push(`${name}=${yield* Effect.fromResult(formatDotenvValue(value))}`);
+  }
 
-    yield* createDirectory(path.dirname(file), 0o700);
+  const directory = path.dirname(file);
 
-    return yield* writeTextFile(file, `${lines.join("\n")}\n`, 0o600);
-  });
-}
+  yield* fs
+    .makeDirectory(directory, { recursive: true, mode: 0o700 })
+    .pipe(Effect.catchTag("PlatformError", failFileAccess("createDirectory", directory)));
+  yield* fs
+    .writeFileString(file, `${lines.join("\n")}\n`, { mode: 0o600 })
+    .pipe(Effect.catchTag("PlatformError", failFileAccess("writeFile", file)));
+}, Effect.uninterruptible);

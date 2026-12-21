@@ -126,7 +126,7 @@ const update = Command.make(
     yield* runInImage(target, ["write-files"], {});
     yield* updateServiceEnv("huia", { HUIA_IMAGE: IMAGE, HUIA_TAG: target.ref });
 
-    for (const service of installedServices()) yield* composeUp(service);
+    for (const service of yield* installedServices()) yield* composeUp(service);
 
     yield* writeRelease(target);
     yield* Console.log(`Huia is on ${tag}.`);
@@ -150,7 +150,7 @@ const logs = Command.make(
     ),
   },
   Effect.fn(function* ({ service, tail, follow }) {
-    const services = Option.isSome(service) ? [service.value] : installedServices();
+    const services = Option.isSome(service) ? [service.value] : yield* installedServices();
 
     const outcomes = yield* Effect.forEach(
       services,
@@ -191,7 +191,9 @@ const deployBackendCommand = Command.make("deploy-backend", {}, () =>
 ).pipe(Command.unlisted);
 
 const writeFiles = Command.make("write-files", {}, () =>
-  Effect.forEach(installedServices(), writeServiceFiles, { discard: true }),
+  Effect.flatMap(installedServices(), (services) =>
+    Effect.forEach(services, writeServiceFiles, { discard: true }),
+  ),
 ).pipe(Command.unlisted);
 
 const help = Command.make("help", {}, () =>

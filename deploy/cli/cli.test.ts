@@ -3,7 +3,8 @@ import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Effect, FileSystem, Layer, Path, Runtime, Stdio } from "effect";
+import { BunFileSystem } from "@effect/platform-bun";
+import { Effect, Layer, Path, Runtime, Stdio } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { TestConsole, TestTerminal } from "effect/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
@@ -31,7 +32,7 @@ async function huia(
   const layer = Layer.mergeAll(
     TestTerminal.layer(),
     TestConsole.layer,
-    FileSystem.layerNoop({}),
+    BunFileSystem.layer,
     Path.layer,
     Stdio.layerTest({
       args: Effect.succeed(args),

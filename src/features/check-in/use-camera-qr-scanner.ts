@@ -519,8 +519,10 @@ function nextVideoFrame({ frameApi }: CameraVideo): Effect.Effect<void> {
 type CameraQrScannerFailure = CameraStartFailed | QrDecodersUnavailable;
 
 /**
- * Opens the decoders, starts the camera and decodes its frames until interrupted, handing each
- * decoded value to `onValue`. The camera and decoders are released when the program ends.
+ * Opens the decoders, starts the camera and decodes its frames until interrupted. Each frame takes
+ * its handler from `scanHandler` before decoding starts, so a value decoded after the handler
+ * changed still goes to the handler current when its frame was taken. The camera and decoders are
+ * released when the program ends.
  *
  * @returns Fails with `QrDecodersUnavailable` when no decoder can run or every decoder has failed,
  * or `CameraStartFailed` when the camera cannot start. Succeeds only when the video element is gone.
@@ -528,11 +530,11 @@ type CameraQrScannerFailure = CameraStartFailed | QrDecodersUnavailable;
 function runCameraQrScanner({
   videoRef,
   onStreamStarted,
-  onValue,
+  scanHandler,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   onStreamStarted: () => void;
-  onValue: (value: string) => void;
+  scanHandler: () => (value: string) => void;
 }): Effect.Effect<void, CameraQrScannerFailure> {
   let reportedCaptureFailure = false;
 
@@ -551,7 +553,6 @@ function runCameraQrScanner({
       case "WorkerCrashed":
       case "WorkerRejectedFrame":
       case "DetectorUnsupported":
-      case "DecoderCrashed":
         return;
       default:
         return casesHandled(failure.reason);
@@ -567,6 +568,8 @@ function runCameraQrScanner({
         yield* whenDocumentVisible;
         yield* nextVideoFrame(camera);
 
+        if (document.visibilityState !== "visible") return;
+
         if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
 
         if (!frameApi) {
@@ -575,11 +578,12 @@ function runCameraQrScanner({
           lastVideoTime = video.currentTime;
         }
 
+        const handleScan = scanHandler();
         const outcome = yield* Effect.result(detector.detect(video));
 
         if (Result.isFailure(outcome)) return reportScanFailure(outcome.failure);
 
-        if (outcome.success) onValue(outcome.success);
+        if (outcome.success) handleScan(outcome.success);
       }),
     );
   }
@@ -681,13 +685,18 @@ export function useCameraQrScanner({
       return true;
     }
 
+    const video = videoRef.current;
     const unmounted = new AbortController();
 
     const scanner = runCameraQrScanner({
       videoRef,
       onStreamStarted: () => dispatch({ type: "stream-started" }),
-      onValue: (value) => {
-        if (shouldEmitScan(value)) onScanRef.current(value);
+      scanHandler: () => {
+        const handleScan = onScanRef.current;
+
+        return (value) => {
+          if (shouldEmitScan(value)) handleScan(value);
+        };
       },
     });
 
@@ -701,7 +710,11 @@ export function useCameraQrScanner({
 
     void scanUntilUnmounted();
 
-    return () => unmounted.abort();
+    return () => {
+      unmounted.abort();
+
+      if (video) video.srcObject = null;
+    };
   }, [duplicateCooldownMs]);
 
   return { error: scannerError(state), supported: scannerSupported(state), videoRef };

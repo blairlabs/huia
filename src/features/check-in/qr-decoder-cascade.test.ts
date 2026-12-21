@@ -1,5 +1,5 @@
 import { Effect, Fiber, Result } from "effect";
-import { expect, test } from "vite-plus/test";
+import { afterEach, expect, test } from "vite-plus/test";
 import { openQrDecoderCascade } from "@/features/check-in/qr-decoder-cascade";
 import type {
   DecoderFailureHandler,
@@ -26,6 +26,12 @@ const crashedWorker = new QrDecoderError({
   decoder: "worker",
   reason: "WorkerCrashed",
   message: "The QR decoder worker crashed. Scanning falls back to the main thread.",
+});
+
+const runningScans: Fiber.Fiber<unknown, unknown>[] = [];
+
+afterEach(async () => {
+  await Effect.runPromise(Fiber.interruptAll(runningScans.splice(0)));
 });
 
 /** Opens a cascade over test decoders and scans `frames` in order, one per decoder call. */
@@ -93,6 +99,7 @@ function scanWith(behaviours: Partial<Record<Level, LevelBehaviour>>, frames: st
   );
 
   const fiber = Effect.runFork(program);
+  runningScans.push(fiber);
 
   return {
     fiber,
@@ -234,28 +241,18 @@ test("a last decoder whose detect throws ends the cascade with AllFailed and one
   expect(scan.released).toEqual(["worker", "mainThread", "native"]);
 });
 
-test("interrupting the cascade releases the open decoder, and a later failure is neither reported nor followed by a fallback", async () => {
-  const scan = scanWith({}, []);
-
-  await scan.settle();
-  await Effect.runPromise(Fiber.interrupt(scan.fiber));
-  scan.failLevel("worker", crashedWorker);
-  await scan.settle();
-
-  expect(scan.released).toEqual(["worker"]);
-  expect(scan.reports).toEqual([]);
-  expect(scan.created).toEqual(["worker"]);
-});
-
-test("interrupting the cascade mid-frame stops the frame without a report", async () => {
+test("interrupting the cascade mid-frame releases the open decoder, and a later failure is neither reported nor followed by a fallback", async () => {
   const scan = scanWith({ worker: { kind: "detects-with", detect: () => Effect.never } }, [
     "frame",
   ]);
 
   await scan.settle();
   await Effect.runPromise(Fiber.interrupt(scan.fiber));
+  scan.failLevel("worker", crashedWorker);
+  await scan.settle();
 
   expect(scan.outcomes).toEqual([]);
   expect(scan.reports).toEqual([]);
+  expect(scan.created).toEqual(["worker"]);
   expect(scan.released).toEqual(["worker"]);
 });

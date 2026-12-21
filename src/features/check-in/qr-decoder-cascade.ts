@@ -1,5 +1,5 @@
 import { Data, Deferred, Effect, Exit, Scope } from "effect";
-import { QrDecoderError } from "@/features/check-in/qr-decoder-protocol";
+import type { QrDecoderError } from "@/features/check-in/qr-decoder-protocol";
 
 /** One QR decoder: `detect` decodes a frame of `Source`. The decoder's resources belong to the scope it was created in. */
 export type QrDetector<Source> = {
@@ -89,16 +89,7 @@ function openLevel<Source>(
             Effect.catchDefect((cause) => {
               fail(cause);
 
-              return Effect.fail(
-                new QrDecoderError({
-                  operation: "detect",
-                  decoder: "cascade",
-                  reason: "DecoderCrashed",
-                  message:
-                    "The QR decoder failed unexpectedly. Scanning switches to the next decoder.",
-                  cause,
-                }),
-              );
+              return Effect.never;
             }),
           ),
       },
@@ -108,8 +99,10 @@ function openLevel<Source>(
 
 /**
  * Opens the worker decoder, falling back to the main-thread and then the native decoder when one
- * cannot run. A factory that throws is reported as a defect and skipped. Each decoder lives in its
- * own child of the current scope, so closing that scope releases whichever decoder is open.
+ * cannot run. A factory that throws is reported as a defect and skipped. A `detect` that throws
+ * fails its decoder: that frame never finishes, and `run` restarts the scan with the next decoder.
+ * Each decoder lives in its own child of the current scope, so closing that scope releases whichever
+ * decoder is open.
  *
  * @returns The cascade, or fails with `QrDecodersUnavailable` (`NoneSupported`) when no decoder can
  * be created.

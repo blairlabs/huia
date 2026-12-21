@@ -2,6 +2,8 @@ import { Console, Effect, Option, Result, Stdio } from "effect";
 import type { Terminal } from "effect";
 import { Argument, CliConfig, CliError, Command, Flag, GlobalFlag } from "effect/cli";
 import type { Prompt } from "effect/cli";
+import type { HttpClient } from "effect/http";
+import type { Cloudflare } from "./cloudflare.ts";
 import { ConvexCli } from "./convex-cli.ts";
 import { Docker, installedServices, writeServiceFiles } from "./docker.ts";
 import { TerminalRequiredError } from "./errors.ts";
@@ -9,7 +11,8 @@ import type { DeployCliError } from "./errors.ts";
 import { exitOnFailure } from "./exit.ts";
 import { IMAGE, SERVICES } from "./paths.ts";
 import { isFinished, markFinished } from "./progress.ts";
-import { listTags, newerRelease } from "./registry.ts";
+import type { ProviderApi } from "./provider-api.ts";
+import { Registry, newerRelease } from "./registry.ts";
 import { imageOf, pullRelease, readRelease, writeRelease } from "./release.ts";
 import { requireSetting, updateServiceEnv } from "./settings.ts";
 import { adminStep } from "./steps/admin.ts";
@@ -27,7 +30,7 @@ type SetupStep = {
   run: Effect.Effect<
     void,
     DeployCliError | Terminal.QuitError,
-    Prompt.Environment | Docker | ConvexCli
+    Prompt.Environment | Docker | ConvexCli | Cloudflare | ProviderApi | HttpClient.HttpClient
   >;
 };
 
@@ -100,7 +103,10 @@ const update = Command.make(
 
     const current = yield* readRelease();
 
-    const tag = Option.getOrUndefined(requested) || newerRelease(yield* listTags(), current.tag);
+    const registry = yield* Registry;
+
+    const tag =
+      Option.getOrUndefined(requested) || newerRelease(yield* registry.listTags(), current.tag);
 
     if (!tag) {
       yield* Console.log(`${current.tag} is the newest release.`);
@@ -173,7 +179,7 @@ const version = Command.make(
 
     yield* Console.log(`Installed: ${current.ref}`);
 
-    const tags = yield* Effect.result(listTags());
+    const tags = yield* Effect.result(Registry.use((registry) => registry.listTags()));
 
     if (Result.isFailure(tags)) {
       yield* Console.log(`Could not check for updates: ${tags.failure.message}`);

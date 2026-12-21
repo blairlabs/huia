@@ -1,10 +1,11 @@
 import { Console, Effect, Redacted } from "effect";
 import { Prompt } from "effect/cli";
+import type { HttpMethod } from "effect/http";
 import { z } from "zod";
 import { STRIPE_API_VERSION } from "../../../convex/lib/stripeApiVersion.ts";
 import { STRIPE_WEBHOOK_EVENTS, STRIPE_WEBHOOK_PATH } from "../../../shared/stripe-webhook.ts";
 import { ConvexCli } from "../convex-cli.ts";
-import { callProviderApi } from "../provider-api.ts";
+import { ProviderApi } from "../provider-api.ts";
 import { requireSetting } from "../settings.ts";
 
 const RESTRICTED_KEYS_URL = "https://dashboard.stripe.com/apikeys/create";
@@ -18,34 +19,36 @@ const stripeRefusal = z
   .transform((body) => body.error.message);
 
 function stripe<T>(
-  key: string,
-  method: string,
+  key: Redacted.Redacted,
+  method: HttpMethod.HttpMethod,
   route: string,
   schema: z.ZodType<T>,
   body?: URLSearchParams,
 ) {
-  return callProviderApi(
-    {
-      provider: "Stripe",
-      key,
-      method,
-      url: `${STRIPE_API}${route}`,
-      headers: { "Stripe-Version": STRIPE_API_VERSION },
-      body,
-    },
-    schema,
-    stripeRefusal,
+  return Effect.flatMap(ProviderApi, (api) =>
+    api.request(
+      {
+        provider: "Stripe",
+        key,
+        method,
+        url: `${STRIPE_API}${route}`,
+        headers: { "Stripe-Version": STRIPE_API_VERSION },
+        body,
+      },
+      schema,
+      stripeRefusal,
+    ),
   );
 }
 
-function webhooksAt(key: string, url: string) {
+function webhooksAt(key: Redacted.Redacted, url: string) {
   return Effect.map(
     stripe(key, "GET", "/webhook_endpoints?limit=100", z.object({ data: z.array(endpointSchema) })),
     ({ data }) => data.filter((endpoint) => endpoint.url === url),
   );
 }
 
-function createWebhook(key: string, url: string) {
+function createWebhook(key: Redacted.Redacted, url: string) {
   const body = new URLSearchParams({
     url,
     api_version: STRIPE_API_VERSION,
@@ -63,11 +66,15 @@ function createWebhook(key: string, url: string) {
   );
 }
 
-const replaceWebhook = Effect.fn(function* (key: string, deployKey: string, url: string) {
+const replaceWebhook = Effect.fn(function* (
+  key: Redacted.Redacted,
+  deployKey: string,
+  url: string,
+) {
   const created = yield* createWebhook(key, url);
 
   yield* (yield* ConvexCli).setEnv(deployKey, {
-    STRIPE_SECRET_KEY: key,
+    STRIPE_SECRET_KEY: Redacted.value(key),
     STRIPE_WEBHOOK_SECRET: created.secret,
     STRIPE_WEBHOOK_ID: created.id,
   });
@@ -114,9 +121,10 @@ with these permissions, and leave everything else as None:
 Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup stripe later.
 `);
 
-  const key = Redacted.value(yield* Prompt.Password({ message: "Stripe restricted key" })).trim();
+  const entered = yield* Prompt.Password({ message: "Stripe restricted key" });
+  const key = Redacted.make(Redacted.value(entered).trim());
 
-  if (!key) return;
+  if (!Redacted.value(key)) return;
 
   const { siteUrl, deployKey } = yield* Effect.all({
     siteUrl: requireSetting("CONVEX_SITE_URL"),
@@ -138,7 +146,10 @@ Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup st
   const keep = canKeepWebhook(existing, savedId, savedSecret);
 
   const activeId = keep
-    ? yield* Effect.as(convex.setEnv(deployKey, { STRIPE_SECRET_KEY: key }), savedId)
+    ? yield* Effect.as(
+        convex.setEnv(deployKey, { STRIPE_SECRET_KEY: Redacted.value(key) }),
+        savedId,
+      )
     : yield* replaceWebhook(key, deployKey, webhookUrl);
 
   for (const endpoint of supersededWebhooks(existing, activeId)) {

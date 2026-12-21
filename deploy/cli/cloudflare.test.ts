@@ -1,24 +1,34 @@
-import { Effect, Result } from "effect";
-import { afterEach, expect, test, vi } from "vite-plus/test";
-import { createTunnel } from "./cloudflare.ts";
+import { Effect, Layer, Redacted, Result } from "effect";
+import { expect, test } from "vite-plus/test";
+import type { JsonValue } from "../../shared/json.ts";
+import { Cloudflare, cloudflareLayerWithoutDependencies } from "./cloudflare.ts";
 import { CloudflareError, HttpRequestError } from "./errors.ts";
+import { answerRequests, bunConnectionRefused } from "./http-test-helper.ts";
 
-type Answer = { success: boolean; errors?: { message: string }[]; result?: unknown };
+type Answer = { success: boolean; errors?: { message: string }[]; result?: JsonValue };
 
-function cloudflareAnswering(routes: Record<string, Answer>) {
-  vi.stubGlobal("fetch", (url: string, init: { method: string }) => {
+type Http = ReturnType<typeof answerRequests>;
+
+function cloudflareAnswering(routes: Record<string, Answer>): Http {
+  return answerRequests(({ method, url }) => {
     const path = new URL(url).pathname.replace("/client/v4", "");
-    const answer = routes[`${init.method} ${path}`];
+    const answer = routes[`${method} ${path}`];
 
-    if (!answer) throw new Error(`Unexpected request ${init.method} ${path}`);
+    if (!answer) throw new Error(`Unexpected request ${method} ${path}`);
 
-    return Promise.resolve(Response.json(answer));
+    return Response.json(answer);
   });
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+function createTunnel({ layer }: Http, token = "api-token") {
+  return Effect.runPromise(
+    Effect.result(
+      Effect.flatMap(Cloudflare, (cloudflare) =>
+        cloudflare.createTunnel(Redacted.make(token), "events.example.org"),
+      ),
+    ).pipe(Effect.provide(cloudflareLayerWithoutDependencies.pipe(Layer.provide(layer)))),
+  );
+}
 
 const zone = { id: "z1", name: "example.org", account: { id: "a1" } };
 const tunnel = { id: "t1", name: "huia-events.example.org" };
@@ -36,21 +46,33 @@ const provisioned = {
 } satisfies Record<string, Answer>;
 
 test("a token that can edit the zone provisions the tunnel and returns its token", async () => {
-  cloudflareAnswering(provisioned);
+  const http = cloudflareAnswering(provisioned);
 
-  const result = await Effect.runPromise(
-    Effect.result(createTunnel("api-token", "events.example.org")),
+  const result = await createTunnel(http);
+
+  expect(Redacted.value(Result.getOrThrow(result))).toBe("tunnel-token");
+  expect(http.sent.map(({ method, url }) => `${method} ${new URL(url).pathname}`)).toEqual(
+    Object.keys(provisioned).map((route) => route.replace(" ", " /client/v4")),
   );
+  expect(await http.sent[4]?.json()).toEqual({
+    type: "CNAME",
+    name: "events.example.org",
+    content: "t1.cfargotunnel.com",
+    proxied: true,
+  });
 
-  expect(Result.getOrThrow(result)).toBe("tunnel-token");
+  for (const { headers } of http.sent) {
+    expect(headers.get("authorization")).toBe("Bearer api-token");
+    expect(headers.get("traceparent")).toBeNull();
+  }
 });
 
 test("a request Cloudflare rejects carries Cloudflare's reason", async () => {
-  cloudflareAnswering({
+  const http = cloudflareAnswering({
     "GET /zones": { success: false, errors: [{ message: "Invalid API Token" }], result: null },
   });
 
-  const result = await Effect.runPromise(Effect.result(createTunnel("bad", "events.example.org")));
+  const result = await createTunnel(http, "bad");
 
   expect(Result.isFailure(result) && result.failure).toBeInstanceOf(CloudflareError);
   expect(Result.isFailure(result) && result.failure).toMatchObject({
@@ -62,43 +84,34 @@ test("a request Cloudflare rejects carries Cloudflare's reason", async () => {
 
 test("a token with unsendable characters is refused before any request and never printed", async () => {
   const token = "secret\0token";
-  const sent = vi.fn<typeof fetch>();
-  vi.stubGlobal("fetch", sent);
+  const http = cloudflareAnswering({});
 
-  const result = await Effect.runPromise(Effect.result(createTunnel(token, "events.example.org")));
+  const result = await createTunnel(http, token);
 
   expect(Result.isFailure(result) && result.failure).toBeInstanceOf(CloudflareError);
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "InvalidToken" });
   expect(Result.isFailure(result) && result.failure.message).not.toContain("secret");
-  expect(sent).not.toHaveBeenCalled();
+  expect(http.sent).toEqual([]);
 });
 
 test("a denied token is told to check its permissions, other rejections to try again", async () => {
-  vi.stubGlobal("fetch", () =>
-    Promise.resolve(
-      Response.json(
-        { success: false, errors: [{ message: "Authentication error" }], result: null },
-        { status: 403 },
-      ),
+  const forbidden = answerRequests(() =>
+    Response.json(
+      { success: false, errors: [{ message: "Authentication error" }], result: null },
+      { status: 403 },
     ),
   );
 
-  const denied = await Effect.runPromise(
-    Effect.result(createTunnel("api-token", "events.example.org")),
-  );
+  const denied = await createTunnel(forbidden);
 
-  vi.stubGlobal("fetch", () =>
-    Promise.resolve(
-      Response.json(
-        { success: false, errors: [{ message: "Service unavailable" }], result: null },
-        { status: 503 },
-      ),
+  const failing = answerRequests(() =>
+    Response.json(
+      { success: false, errors: [{ message: "Service unavailable" }], result: null },
+      { status: 503 },
     ),
   );
 
-  const unavailable = await Effect.runPromise(
-    Effect.result(createTunnel("api-token", "events.example.org")),
-  );
+  const unavailable = await createTunnel(failing);
 
   expect(Result.isFailure(denied) && denied.failure.message).toContain("API token's permissions");
   expect(Result.isFailure(unavailable) && unavailable.failure.message).toContain(
@@ -108,13 +121,9 @@ test("a denied token is told to check its permissions, other rejections to try a
 });
 
 test("an error page that is not JSON reports its status as an unexpected response", async () => {
-  vi.stubGlobal("fetch", () =>
-    Promise.resolve(new Response("<html>bad gateway</html>", { status: 502 })),
-  );
+  const http = answerRequests(() => new Response("<html>bad gateway</html>", { status: 502 }));
 
-  const result = await Effect.runPromise(
-    Effect.result(createTunnel("api-token", "events.example.org")),
-  );
+  const result = await createTunnel(http);
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     reason: "UnexpectedResponse",
@@ -123,11 +132,9 @@ test("an error page that is not JSON reports its status as an unexpected respons
 });
 
 test("a hostname outside every zone the token can edit reports that no zone matches", async () => {
-  cloudflareAnswering({ "GET /zones": { success: true, result: [] } });
+  const http = cloudflareAnswering({ "GET /zones": { success: true, result: [] } });
 
-  const result = await Effect.runPromise(
-    Effect.result(createTunnel("api-token", "events.example.org")),
-  );
+  const result = await createTunnel(http);
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     reason: "NoZone",
@@ -136,7 +143,7 @@ test("a hostname outside every zone the token can edit reports that no zone matc
 });
 
 test("an existing non-CNAME record blocks the hostname and is named in the message", async () => {
-  cloudflareAnswering({
+  const http = cloudflareAnswering({
     ...provisioned,
     "GET /zones/z1/dns_records": {
       success: true,
@@ -144,20 +151,16 @@ test("an existing non-CNAME record blocks the hostname and is named in the messa
     },
   });
 
-  const result = await Effect.runPromise(
-    Effect.result(createTunnel("api-token", "events.example.org")),
-  );
+  const result = await createTunnel(http);
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "BlockingRecord" });
   expect(Result.isFailure(result) && result.failure.message).toContain("already has a A record");
 });
 
 test("an answer in an unknown shape is an unexpected response, not a rejection", async () => {
-  cloudflareAnswering({ "GET /zones": { success: true, result: "not a list" } });
+  const http = cloudflareAnswering({ "GET /zones": { success: true, result: "not a list" } });
 
-  const result = await Effect.runPromise(
-    Effect.result(createTunnel("api-token", "events.example.org")),
-  );
+  const result = await createTunnel(http);
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     reason: "UnexpectedResponse",
@@ -165,13 +168,11 @@ test("an answer in an unknown shape is an unexpected response, not a rejection",
 });
 
 test("a Cloudflare that cannot be reached is a network failure", async () => {
-  vi.stubGlobal("fetch", () =>
-    Promise.reject(new TypeError("fetch failed", { cause: new Error("ECONNREFUSED") })),
-  );
+  const http = answerRequests(() => {
+    throw bunConnectionRefused();
+  });
 
-  const result = await Effect.runPromise(
-    Effect.result(createTunnel("api-token", "events.example.org")),
-  );
+  const result = await createTunnel(http);
 
   expect(Result.isFailure(result) && result.failure).toBeInstanceOf(HttpRequestError);
   expect(Result.isFailure(result) && result.failure).toMatchObject({

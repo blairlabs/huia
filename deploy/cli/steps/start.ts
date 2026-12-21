@@ -1,7 +1,8 @@
 /// <reference types="node" />
 import { resolve4 } from "node:dns/promises";
-import { Console, Effect, Result } from "effect";
+import { Console, Effect, Result, Schedule } from "effect";
 import { Prompt } from "effect/cli";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { z } from "zod";
 import { Docker, writeServiceFiles } from "../docker.ts";
 import {
@@ -15,16 +16,29 @@ import { IMAGE } from "../paths.ts";
 import { readRelease } from "../release.ts";
 import { requireSetting, siteMode, updateServiceEnv } from "../settings.ts";
 
-const HTTPS_TIMEOUT_MS = 5 * 60 * 1000;
+const HTTPS_TIMEOUT = "5 minutes";
 
-async function publicIpv4(): Promise<string | null> {
-  const body = await fetch("https://api.ipify.org", { signal: AbortSignal.timeout(10_000) }).then(
-    async (response) => (response.ok ? (await response.text()).trim() : ""),
-    () => "",
+const HTTPS_POLL_INTERVAL = "5 seconds";
+
+/** This machine's public IPv4 address, or `null` when the lookup service cannot be reached or answers with anything else. */
+const publicIpv4 = Effect.gen(function* () {
+  const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
+
+  const body = yield* client.get("https://api.ipify.org").pipe(
+    Effect.flatMap(HttpClientResponse.filterStatusOk),
+    Effect.flatMap((response) => response.text),
+    Effect.scoped,
+    Effect.timeout("10 seconds"),
+    Effect.catchTags({
+      HttpClientError: () => Effect.succeed(""),
+      TimeoutError: () => Effect.succeed(""),
+    }),
   );
 
-  return z.ipv4().safeParse(body).success ? body : null;
-}
+  const address = z.ipv4().safeParse(body.trim());
+
+  return address.success ? address.data : null;
+});
 
 /**
  * Looks up the IPv4 addresses of `hostname`; a name with no address is an empty list.
@@ -59,7 +73,7 @@ export async function addressesOf(
 
 const waitForARecord = Effect.fn(function* (hostname: string) {
   for (;;) {
-    const ip = yield* Effect.promise(publicIpv4);
+    const ip = yield* publicIpv4;
     const lookup = yield* Effect.promise(async () => await addressesOf(hostname));
 
     if (Result.isSuccess(lookup) && ip && lookup.success.includes(ip)) return;
@@ -81,28 +95,26 @@ DNS provider. Caddy needs it to get the HTTPS certificate. DNS changes can take 
   }
 });
 
-const waitForHttps = Effect.fn(function* (appUrl: string) {
-  const deadline = Date.now() + HTTPS_TIMEOUT_MS;
-
-  while (Date.now() < deadline) {
-    const health = yield* Effect.result(
-      fetchStatus(new URL("/health", appUrl), { signal: AbortSignal.timeout(10_000) }),
-    );
-
-    if (Result.isSuccess(health) && health.success.ok) return;
-
-    yield* Effect.sleep(5000);
-  }
-
-  return yield* Effect.fail(
-    new StartupTimeoutError({
-      operation: "waitForHttps",
-      reason: "TimedOut",
-      appUrl,
-      message: `${appUrl} did not answer over HTTPS within five minutes. See: huia logs`,
+function waitForHttps(appUrl: string) {
+  return Effect.result(fetchStatus(new URL("/health", appUrl))).pipe(
+    Effect.repeat({
+      schedule: Schedule.spaced(HTTPS_POLL_INTERVAL),
+      until: (health) => Result.isSuccess(health) && health.success.ok,
+    }),
+    Effect.timeoutOrElse({
+      duration: HTTPS_TIMEOUT,
+      orElse: () =>
+        Effect.fail(
+          new StartupTimeoutError({
+            operation: "waitForHttps",
+            reason: "TimedOut",
+            appUrl,
+            message: `${appUrl} did not answer over HTTPS within five minutes. See: huia logs`,
+          }),
+        ),
     }),
   );
-});
+}
 
 /**
  * Configures and starts the `huia` and site-proxy containers, then waits up to five minutes for `/health` to respond over HTTPS.

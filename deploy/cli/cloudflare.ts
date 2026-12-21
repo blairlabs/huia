@@ -1,14 +1,14 @@
-/// <reference types="node" />
-import { Result } from "effect";
+import { Context, Effect, Layer, Redacted } from "effect";
+import { HttpClient, HttpClientRequest } from "effect/http";
+import type { HttpMethod } from "effect/http";
 import { z } from "zod";
+import { outboundHttpClientLayer } from "../../convex/lib/outboundHttp.ts";
+import type { JsonValue } from "../../shared/json.ts";
 import { CloudflareError } from "./errors.ts";
 import type { HttpRequestError } from "./errors.ts";
 import { fetchJson, isHeaderSafeCredential } from "./http.ts";
-import { liftAsyncResult } from "./lift.ts";
 
 const API = "https://api.cloudflare.com/client/v4";
-
-type CloudflareFailure = CloudflareError | HttpRequestError;
 
 const envelopeSchema = z.object({
   success: z.boolean(),
@@ -25,63 +25,60 @@ function unexpected(subject: string, status: number | null): CloudflareError {
   });
 }
 
-async function cloudflare<T>(
-  token: string,
-  method: string,
+const cloudflare = Effect.fn(function* <T>(
+  token: Redacted.Redacted,
+  method: HttpMethod.HttpMethod,
   route: string,
   schema: z.ZodType<T>,
-  body?: string,
-): Promise<Result.Result<T, CloudflareFailure>> {
+  body?: JsonValue,
+) {
   const subject = `${method} ${route}`;
 
   if (!isHeaderSafeCredential(token)) {
-    return Result.fail(
-      new CloudflareError({
-        operation: "request",
-        reason: "InvalidToken",
-        subject,
-        message:
-          "The Cloudflare API token is empty or has characters that cannot be sent, such as spaces or symbols outside plain ASCII. Copy the token again from Cloudflare, then enter it again.",
-      }),
-    );
+    return yield* new CloudflareError({
+      operation: "request",
+      reason: "InvalidToken",
+      subject,
+      message:
+        "The Cloudflare API token is empty or has characters that cannot be sent, such as spaces or symbols outside plain ASCII. Copy the token again from Cloudflare, then enter it again.",
+    });
   }
 
-  const response = await fetchJson(`${API}${route}`, {
-    method,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body,
-  });
+  const request = HttpClientRequest.make(method)(`${API}${route}`).pipe(
+    HttpClientRequest.bearerToken(token),
+    HttpClientRequest.setHeader("Content-Type", "application/json"),
+  );
 
-  if (Result.isFailure(response)) return Result.fail(response.failure);
+  const response = yield* fetchJson(
+    body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, body),
+  );
 
-  const envelope = envelopeSchema.safeParse(response.success.body);
+  const envelope = envelopeSchema.safeParse(response.body);
 
-  if (!envelope.success) return Result.fail(unexpected(subject, response.success.status));
+  if (!envelope.success) return yield* unexpected(subject, response.status);
 
   if (!envelope.data.success) {
     const reason = envelope.data.errors.map((error) => error.message).join("; ");
-    const denied = response.success.status === 401 || response.success.status === 403;
+    const denied = response.status === 401 || response.status === 403;
 
-    return Result.fail(
-      new CloudflareError({
-        operation: "request",
-        reason: "Rejected",
-        subject,
-        message: `Cloudflare ${subject} failed: ${reason || response.success.status}. ${
-          denied
-            ? "Check the API token's permissions, then enter it again."
-            : "Try again in a moment, then enter the token again."
-        }`,
-      }),
-    );
+    return yield* new CloudflareError({
+      operation: "request",
+      reason: "Rejected",
+      subject,
+      message: `Cloudflare ${subject} failed: ${reason || response.status}. ${
+        denied
+          ? "Check the API token's permissions, then enter it again."
+          : "Try again in a moment, then enter the token again."
+      }`,
+    });
   }
 
   const result = schema.safeParse(envelope.data.result);
 
-  return result.success
-    ? Result.succeed(result.data)
-    : Result.fail(unexpected(subject, response.success.status));
-}
+  if (!result.success) return yield* unexpected(subject, response.status);
+
+  return result.data;
+});
 
 const zoneSchema = z.object({
   id: z.string(),
@@ -89,165 +86,153 @@ const zoneSchema = z.object({
   account: z.object({ id: z.string() }),
 });
 
-/**
- * Finds the Cloudflare DNS zone matching `hostname` or one of its parent domains.
- *
- * @returns The zone, `CloudflareError` when no zone the token can edit contains `hostname` or Cloudflare refuses or garbles a request, or `HttpRequestError` when Cloudflare cannot be reached.
- */
-export async function findZone(
-  token: string,
-  hostname: string,
-): Promise<Result.Result<z.infer<typeof zoneSchema>, CloudflareFailure>> {
+/** Finds the zone matching `hostname` or one of its parent domains, or fails with `NoZone`. */
+const findZone = Effect.fn(function* (token: Redacted.Redacted, hostname: string) {
   const labels = hostname.split(".");
 
   for (let start = 0; start < labels.length - 1; start += 1) {
     const name = labels.slice(start).join(".");
 
-    const zones = await cloudflare(
+    const zones = yield* cloudflare(
       token,
       "GET",
       `/zones?name=${encodeURIComponent(name)}`,
       z.array(zoneSchema),
     );
 
-    if (Result.isFailure(zones)) return Result.fail(zones.failure);
-
-    if (zones.success[0]) return Result.succeed(zones.success[0]);
+    if (zones[0]) return zones[0];
   }
 
-  return Result.fail(
-    new CloudflareError({
-      operation: "findZone",
-      reason: "NoZone",
-      subject: hostname,
-      message: `No Cloudflare zone this token can edit contains ${hostname}. Check the token's zone permissions, then enter it again.`,
-    }),
-  );
-}
+  return yield* new CloudflareError({
+    operation: "findZone",
+    reason: "NoZone",
+    subject: hostname,
+    message: `No Cloudflare zone this token can edit contains ${hostname}. Check the token's zone permissions, then enter it again.`,
+  });
+});
 
 const tunnelSchema = z.object({ id: z.string(), name: z.string() });
 
-async function findOrCreateTunnel(
-  token: string,
+const findOrCreateTunnel = Effect.fn(function* (
+  token: Redacted.Redacted,
   accountId: string,
   name: string,
-): Promise<Result.Result<z.infer<typeof tunnelSchema>, CloudflareFailure>> {
-  const existing = await cloudflare(
+) {
+  const existing = yield* cloudflare(
     token,
     "GET",
     `/accounts/${accountId}/cfd_tunnel?is_deleted=false&name=${encodeURIComponent(name)}`,
     z.array(tunnelSchema),
   );
 
-  if (Result.isFailure(existing)) return Result.fail(existing.failure);
+  if (existing[0]) return existing[0];
 
-  if (existing.success[0]) return Result.succeed(existing.success[0]);
-
-  return await cloudflare(
-    token,
-    "POST",
-    `/accounts/${accountId}/cfd_tunnel`,
-    tunnelSchema,
-    JSON.stringify({ name, config_src: "cloudflare" }),
-  );
-}
+  return yield* cloudflare(token, "POST", `/accounts/${accountId}/cfd_tunnel`, tunnelSchema, {
+    name,
+    config_src: "cloudflare",
+  });
+});
 
 const dnsRecordSchema = z.object({ id: z.string(), type: z.string(), content: z.string() });
 
-async function pointHostnameAtTunnel(
-  token: string,
+const pointHostnameAtTunnel = Effect.fn(function* (
+  token: Redacted.Redacted,
   zoneId: string,
   hostname: string,
   tunnelId: string,
-): Promise<Result.Result<unknown, CloudflareFailure>> {
-  const target = `${tunnelId}.cfargotunnel.com`;
-
-  const records = await cloudflare(
+) {
+  const records = yield* cloudflare(
     token,
     "GET",
     `/zones/${zoneId}/dns_records?name=${encodeURIComponent(hostname)}`,
     z.array(dnsRecordSchema),
   );
 
-  if (Result.isFailure(records)) return records;
-
-  const blocking = records.success.find((record) => record.type !== "CNAME");
+  const blocking = records.find((record) => record.type !== "CNAME");
 
   if (blocking) {
-    return Result.fail(
-      new CloudflareError({
-        operation: "pointHostnameAtTunnel",
-        reason: "BlockingRecord",
-        subject: hostname,
-        message: `${hostname} already has a ${blocking.type} record. Delete it in Cloudflare, then enter the API token again.`,
-      }),
-    );
+    return yield* new CloudflareError({
+      operation: "pointHostnameAtTunnel",
+      reason: "BlockingRecord",
+      subject: hostname,
+      message: `${hostname} already has a ${blocking.type} record. Delete it in Cloudflare, then enter the API token again.`,
+    });
   }
 
-  const record = { type: "CNAME", name: hostname, content: target, proxied: true };
-  const existing = records.success[0];
+  const existing = records[0];
 
-  if (existing) {
-    return await cloudflare(
-      token,
-      "PUT",
-      `/zones/${zoneId}/dns_records/${existing.id}`,
-      dnsRecordSchema,
-      JSON.stringify(record),
-    );
-  }
-
-  return await cloudflare(
+  yield* cloudflare(
     token,
-    "POST",
-    `/zones/${zoneId}/dns_records`,
+    existing ? "PUT" : "POST",
+    `/zones/${zoneId}/dns_records${existing ? `/${existing.id}` : ""}`,
     dnsRecordSchema,
-    JSON.stringify(record),
+    { type: "CNAME", name: hostname, content: `${tunnelId}.cfargotunnel.com`, proxied: true },
   );
+});
+
+/** The Cloudflare API, for the tunnel and DNS record that `huia setup site` creates. */
+export interface ICloudflare {
+  /**
+   * Provisions a Cloudflare Tunnel and proxied CNAME for `hostname` with the API token `token`.
+   *
+   * @returns The tunnel token, `CloudflareError` when Cloudflare refuses a request, finds no zone, finds a blocking DNS record or answers unexpectedly, or `HttpRequestError` when Cloudflare cannot be reached.
+   */
+  readonly createTunnel: (
+    token: Redacted.Redacted,
+    hostname: string,
+  ) => Effect.Effect<Redacted.Redacted, CloudflareError | HttpRequestError>;
 }
 
-async function createTunnelResult(
-  token: string,
-  hostname: string,
-): Promise<Result.Result<string, CloudflareFailure>> {
-  const zone = await findZone(token, hostname);
+/** Effect service wrapping the Cloudflare API for the deploy CLI. */
+export class Cloudflare extends Context.Service<Cloudflare, ICloudflare>()("huia/Cloudflare") {}
 
-  if (Result.isFailure(zone)) return Result.fail(zone.failure);
+/** Builds the `Cloudflare` service on `HttpClient`. */
+export const makeCloudflare = Effect.gen(function* () {
+  const client = yield* HttpClient.HttpClient;
 
-  const accountId = zone.success.account.id;
-  const tunnel = await findOrCreateTunnel(token, accountId, `huia-${hostname}`);
+  return Cloudflare.of({
+    createTunnel: Effect.fn("Cloudflare.createTunnel")(
+      function* (token, hostname) {
+        const zone = yield* findZone(token, hostname);
+        const accountId = zone.account.id;
+        const tunnel = yield* findOrCreateTunnel(token, accountId, `huia-${hostname}`);
 
-  if (Result.isFailure(tunnel)) return Result.fail(tunnel.failure);
+        yield* cloudflare(
+          token,
+          "PUT",
+          `/accounts/${accountId}/cfd_tunnel/${tunnel.id}/configurations`,
+          z.unknown(),
+          {
+            config: {
+              ingress: [{ hostname, service: "http://huia:3000" }, { service: "http_status:404" }],
+            },
+          },
+        );
+        yield* pointHostnameAtTunnel(token, zone.id, hostname, tunnel.id);
 
-  const configured = await cloudflare(
-    token,
-    "PUT",
-    `/accounts/${accountId}/cfd_tunnel/${tunnel.success.id}/configurations`,
-    z.unknown(),
-    JSON.stringify({
-      config: {
-        ingress: [{ hostname, service: "http://huia:3000" }, { service: "http_status:404" }],
+        const tunnelToken = yield* cloudflare(
+          token,
+          "GET",
+          `/accounts/${accountId}/cfd_tunnel/${tunnel.id}/token`,
+          z.string(),
+        );
+
+        return Redacted.make(tunnelToken);
       },
-    }),
-  );
+      Effect.provideService(HttpClient.HttpClient, client),
+    ),
+  });
+});
 
-  if (Result.isFailure(configured)) return Result.fail(configured.failure);
+/** `Cloudflare` Layer built by `makeCloudflare`; it needs an `HttpClient`. */
+export const cloudflareLayerWithoutDependencies = Layer.effect(Cloudflare, makeCloudflare);
 
-  const pointed = await pointHostnameAtTunnel(token, zone.success.id, hostname, tunnel.success.id);
+/** Production `Cloudflare` Layer on the outbound `HttpClient`. */
+export const cloudflareLayer = cloudflareLayerWithoutDependencies.pipe(
+  Layer.provide(outboundHttpClientLayer),
+);
 
-  if (Result.isFailure(pointed)) return Result.fail(pointed.failure);
-
-  return await cloudflare(
-    token,
-    "GET",
-    `/accounts/${accountId}/cfd_tunnel/${tunnel.success.id}/token`,
-    z.string(),
-  );
-}
-
-/**
- * Provisions a Cloudflare Tunnel and proxied CNAME for `hostname`.
- *
- * @returns The tunnel token, `CloudflareError` when Cloudflare refuses a request, finds no zone, finds a blocking DNS record or answers unexpectedly, or `HttpRequestError` when Cloudflare cannot be reached.
- */
-export const createTunnel = liftAsyncResult(createTunnelResult);
+/** `Cloudflare` Layer with no network that creates a tunnel for every hostname. */
+export const cloudflareTestLayer = Layer.succeed(Cloudflare, {
+  createTunnel: () => Effect.succeed(Redacted.make("test-tunnel-token")),
+});

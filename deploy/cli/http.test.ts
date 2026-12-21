@@ -1,12 +1,20 @@
 import { createServer } from "node:http";
 import type { Server } from "node:http";
-import { Effect, Result } from "effect";
+import { Cause, Effect, Exit, Result } from "effect";
+import { HttpClientRequest } from "effect/http";
+import type { HttpClient } from "effect/http";
 import { afterEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
+import { outboundHttpClientLayer } from "../../convex/lib/outboundHttp.ts";
 import { HttpRequestError } from "./errors.ts";
+import { answerRequests, bunConnectionRefused } from "./http-test-helper.ts";
 import { fetchJson, fetchStatus } from "./http.ts";
 
 const servers: Server[] = [];
+
+function sending<A, E>(program: Effect.Effect<A, E, HttpClient.HttpClient>) {
+  return Effect.runPromise(Effect.result(program).pipe(Effect.provide(outboundHttpClientLayer)));
+}
 
 async function serve(respond: (status: { code: number; body: string }) => void): Promise<string> {
   const reply = { code: 200, body: "{}" };
@@ -35,7 +43,7 @@ test("a JSON answer comes back with its status and parsed body whatever the stat
     reply.body = JSON.stringify({ error: "missing" });
   });
 
-  const result = await fetchJson(url, {});
+  const result = await sending(fetchJson(HttpClientRequest.get(url)));
 
   expect(Result.getOrThrow(result)).toMatchObject({
     status: 404,
@@ -50,7 +58,7 @@ test("a successful answer that is not JSON reports the status and the host", asy
     reply.body = "<html>captive portal</html>";
   });
 
-  const result = await fetchJson(url, {});
+  const result = await sending(fetchJson(HttpClientRequest.get(url)));
 
   expect(Result.isFailure(result) && result.failure).toBeInstanceOf(HttpRequestError);
   expect(Result.isFailure(result) && result.failure).toMatchObject({
@@ -66,7 +74,7 @@ test("an error status keeps its status when the body is not JSON", async () => {
     reply.body = "<html>bad gateway</html>";
   });
 
-  const result = await fetchJson(url, {});
+  const result = await sending(fetchJson(HttpClientRequest.get(url)));
 
   expect(Result.getOrThrow(result)).toMatchObject({ status: 502, ok: false, body: undefined });
 });
@@ -78,7 +86,7 @@ test("a host that refuses the connection is reported as unreachable", async () =
     server?.close(resolve);
   });
 
-  const result = await fetchJson(url, {});
+  const result = await sending(fetchJson(HttpClientRequest.get(url)));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     reason: "Unreachable",
@@ -86,23 +94,71 @@ test("a host that refuses the connection is reported as unreachable", async () =
   });
 });
 
+test("a connection refused under Bun, whose error has a code and no cause, is unreachable", async () => {
+  const { layer } = answerRequests(() => {
+    throw bunConnectionRefused();
+  });
+
+  const failure = await Effect.runPromise(
+    Effect.flip(fetchJson(HttpClientRequest.get("https://example.org/"))).pipe(
+      Effect.provide(layer),
+    ),
+  );
+
+  expect(failure).toMatchObject({
+    reason: "Unreachable",
+    host: "example.org",
+    cause: { code: "ECONNREFUSED" },
+  });
+});
+
+test("a connection that drops while the body is read is unreachable and keeps the status", async () => {
+  const { layer } = answerRequests(
+    () =>
+      new Response(
+        new ReadableStream({
+          start: (controller) => {
+            controller.error(new TypeError("terminated"));
+          },
+        }),
+      ),
+  );
+
+  const failure = await Effect.runPromise(
+    Effect.flip(fetchJson(HttpClientRequest.get("https://example.org/"))).pipe(
+      Effect.provide(layer),
+    ),
+  );
+
+  expect(failure).toMatchObject({ reason: "Unreachable", status: 200 });
+});
+
+test("a body over the cap is reported as too large", async () => {
+  const { layer } = answerRequests(() => new Response(new Uint8Array(8 * 1024 * 1024 + 1)));
+
+  const failure = await Effect.runPromise(
+    Effect.flip(fetchJson(HttpClientRequest.get("https://example.org/"))).pipe(
+      Effect.provide(layer),
+    ),
+  );
+
+  expect(failure).toMatchObject({ reason: "TooLarge", status: 200 });
+});
+
 test("a malformed request is a defect that names the host and method but never the secret", async () => {
-  const secret = "s3cret-token\nwith-newline";
+  const { layer, sent } = answerRequests(() => Response.json({}));
 
-  const failure = await fetchJson("http://127.0.0.1:9", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${secret}` },
-  }).then(
-    () => undefined,
-    (cause: unknown) => cause,
+  const request = HttpClientRequest.post("http://127.0.0.1:9").pipe(
+    HttpClientRequest.bearerToken("s3cret-token\nwith-newline"),
   );
 
-  expect(failure).toBeInstanceOf(Error);
-  expect(failure instanceof Error && failure.message).not.toContain("s3cret");
-  expect(failure instanceof Error && failure.message).toBe(
-    "The POST request to 127.0.0.1:9 could not be built.",
-  );
-  expect(failure instanceof Error && failure.cause).toBeInstanceOf(TypeError);
+  const exit = await Effect.runPromiseExit(fetchJson(request).pipe(Effect.provide(layer)));
+  const cause = Exit.isFailure(exit) ? exit.cause : Cause.empty;
+
+  expect(Cause.hasDies(cause)).toBe(true);
+  expect(Cause.pretty(cause)).toContain("The POST request to 127.0.0.1:9 could not be built.");
+  expect(Cause.pretty(cause)).not.toContain("s3cret");
+  expect(sent).toEqual([]);
 });
 
 test("a status probe reports the status without needing a body", async () => {
@@ -111,7 +167,7 @@ test("a status probe reports the status without needing a body", async () => {
     reply.body = "not json at all";
   });
 
-  const result = await Effect.runPromise(Effect.result(fetchStatus(url, {})));
+  const result = await sending(fetchStatus(new URL(url)));
 
   expect(Result.getOrThrow(result)).toEqual({ status: 503, ok: false });
 });
@@ -123,7 +179,7 @@ test("a status probe of a host that refuses the connection is unreachable", asyn
     server?.close(resolve);
   });
 
-  const result = await Effect.runPromise(Effect.result(fetchStatus(url, {})));
+  const result = await sending(fetchStatus(new URL(url)));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     operation: "fetchStatus",

@@ -1,9 +1,11 @@
 import { Console, Effect, Redacted } from "effect";
 import { Prompt } from "effect/cli";
+import type { HttpMethod } from "effect/http";
 import { z } from "zod";
+import type { JsonValue } from "../../../shared/json.ts";
 import { requiredAnswer } from "../answers.ts";
 import { ConvexCli } from "../convex-cli.ts";
-import { callProviderApi } from "../provider-api.ts";
+import { ProviderApi } from "../provider-api.ts";
 import { requireSetting } from "../settings.ts";
 
 const RESEND_KEYS_URL = "https://resend.com/api-keys";
@@ -29,27 +31,29 @@ const domainSchema = z.object({
 const resendRefusal = z.object({ message: z.string() }).transform((error) => error.message);
 
 function resend<T>(
-  key: string,
-  method: string,
+  key: Redacted.Redacted,
+  method: HttpMethod.HttpMethod,
   route: string,
   schema: z.ZodType<T>,
-  body?: string,
+  body?: JsonValue,
 ) {
-  return callProviderApi(
-    {
-      provider: "Resend",
-      key,
-      method,
-      url: `${RESEND_API}${route}`,
-      headers: { "Content-Type": "application/json" },
-      body,
-    },
-    schema,
-    resendRefusal,
+  return Effect.flatMap(ProviderApi, (api) =>
+    api.request(
+      {
+        provider: "Resend",
+        key,
+        method,
+        url: `${RESEND_API}${route}`,
+        headers: { "Content-Type": "application/json" },
+        body,
+      },
+      schema,
+      resendRefusal,
+    ),
   );
 }
 
-const findOrAddDomain = Effect.fn(function* (key: string, name: string) {
+const findOrAddDomain = Effect.fn(function* (key: Redacted.Redacted, name: string) {
   const listed = yield* resend(
     key,
     "GET",
@@ -61,7 +65,7 @@ const findOrAddDomain = Effect.fn(function* (key: string, name: string) {
 
   if (existing) return yield* resend(key, "GET", `/domains/${existing.id}`, domainSchema);
 
-  return yield* resend(key, "POST", "/domains", domainSchema, JSON.stringify({ name }));
+  return yield* resend(key, "POST", "/domains", domainSchema, { name });
 });
 
 const DOMAIN = /^[a-z\d-]+(?:\.[a-z\d-]+)+$/;
@@ -85,7 +89,7 @@ const printRecords = Effect.fn(function* (domain: z.infer<typeof domainSchema>) 
   yield* Console.log("");
 });
 
-const waitUntilVerified = Effect.fn(function* (key: string, domainId: string) {
+const waitUntilVerified = Effect.fn(function* (key: Redacted.Redacted, domainId: string) {
   for (;;) {
     yield* Prompt.String({ message: "When the records are in place, press Enter to continue" });
     yield* resend(key, "POST", `/domains/${domainId}/verify`, z.object({}).loose());
@@ -120,9 +124,10 @@ Huia sends confirmations, tickets and campaigns through Resend. Create a key wit
 full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email later.
 `);
 
-  const key = Redacted.value(yield* Prompt.Password({ message: "Resend API key" })).trim();
+  const entered = yield* Prompt.Password({ message: "Resend API key" });
+  const key = Redacted.make(Redacted.value(entered).trim());
 
-  if (!key) return;
+  if (!Redacted.value(key)) return;
 
   let from = "";
   let domainName: string | null = null;
@@ -150,6 +155,9 @@ full access at ${RESEND_KEYS_URL}. Leave it blank to skip; run huia setup email 
 
   const deployKey = yield* requireSetting("CONVEX_DEPLOY_KEY");
 
-  yield* (yield* ConvexCli).setEnv(deployKey, { RESEND_API_KEY: key, EMAIL_FROM: from });
+  yield* (yield* ConvexCli).setEnv(deployKey, {
+    RESEND_API_KEY: Redacted.value(key),
+    EMAIL_FROM: from,
+  });
   yield* Console.log(`Huia sends email as ${from}.`);
 });

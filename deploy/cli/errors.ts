@@ -119,10 +119,10 @@ export class RetryDeclinedError extends Data.TaggedError("RetryDeclinedError")<{
   readonly message: string;
 }> {}
 
-/** An HTTP request that never produced a JSON response. */
+/** An HTTP request that never produced a usable response. */
 export class HttpRequestError extends Data.TaggedError("HttpRequestError")<{
   readonly operation: "fetchJson" | "fetchStatus";
-  readonly reason: "Unreachable" | "InvalidJson";
+  readonly reason: "Unreachable" | "InvalidJson" | "TooLarge";
   readonly host: string;
   readonly status: number | null;
   readonly message: string;

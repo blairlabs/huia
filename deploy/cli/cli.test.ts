@@ -6,6 +6,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { TestConsole, TestTerminal } from "effect/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
+import { outboundHttpClientLayer } from "../../convex/lib/outboundHttp.ts";
 import type { JsonValue } from "../../shared/json.ts";
 import {
   emptyDirectory,
@@ -21,13 +22,17 @@ const root = await tempDirectory("huia-cli-");
 
 vi.stubEnv("HUIA_ROOT", root);
 
-vi.stubEnv("DOCKER_CONFIG", root);
-
 const { runHuia } = await import("./cli.ts");
+
+const { cloudflareTestLayer } = await import("./cloudflare.ts");
 
 const { convexCliTestLayer } = await import("./convex-cli.ts");
 
 const { Docker, dockerTestLayer, writeServiceFiles } = await import("./docker.ts");
+
+const { providerApiTestLayer } = await import("./provider-api.ts");
+
+const { registryTestLayer } = await import("./registry.ts");
 
 beforeEach(async () => {
   await emptyDirectory(root);
@@ -60,6 +65,10 @@ async function huia(
     ),
     docker,
     convexCliTestLayer,
+    cloudflareTestLayer,
+    providerApiTestLayer,
+    registryTestLayer,
+    outboundHttpClientLayer,
   );
 
   return await Effect.runPromise(
@@ -322,13 +331,34 @@ test("help prints the usage and exits with status 0", async () => {
   expect(result.stdout).toContain("SUBCOMMANDS");
 });
 
-test("update with an empty release looks for the newest release", async () => {
+test("update with an empty release moves to the newest release", async () => {
+  await settings(["CONVEX_DEPLOY_KEY=prod:key"]);
   await writeFile(path.join(root, "release"), "v1.0.0\n");
 
   const result = await huia(["update", ""]);
 
-  expect(result.stdout).not.toContain("v1.0.0 is the newest release.");
-  expect(result.stderr).toContain("No saved login for ghcr.io.");
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.stdout).toContain("Huia is on v1.1.0.");
+});
+
+test("setup stripe creates the webhook for a new account", async () => {
+  await settings(["CONVEX_DEPLOY_KEY=prod:key", "CONVEX_SITE_URL=https://test.convex.site"]);
+
+  const result = await huia(["setup", "stripe"], { input: "rk_test_key\n" });
+
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.stdout).toContain("Stripe sends payment events to https://test.convex.site/");
+});
+
+test("setup email saves a sender whose domain Resend verifies", async () => {
+  await settings(["CONVEX_DEPLOY_KEY=prod:key"]);
+
+  const result = await huia(["setup", "email"], {
+    input: "re_key\nClub <events@mail.example.org>\n",
+  });
+
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.stdout).toContain("Huia sends email as Club <events@mail.example.org>.");
 });
 
 test("update to a named release pins it for the service and records it", async () => {

@@ -1,6 +1,6 @@
 import { Console, Effect, Match, Redacted, Result } from "effect";
 import { Prompt } from "effect/cli";
-import { createTunnel } from "../cloudflare.ts";
+import { Cloudflare } from "../cloudflare.ts";
 import { isInstalled, removeService, writeServiceFiles } from "../docker.ts";
 import { retryWhileUnreachable } from "../retry.ts";
 import { readSetting, updateServiceEnv, updateSettings } from "../settings.ts";
@@ -54,12 +54,15 @@ Use "Create Custom Token" with these permissions:
 Huia uses the token once to create the tunnel and its DNS record, and does not save it.
 `);
 
-  for (;;) {
-    const apiToken = Redacted.value(
-      yield* Prompt.Password({ message: "Cloudflare API token" }),
-    ).trim();
+  const cloudflare = yield* Cloudflare;
 
-    const tunnel = yield* Effect.result(retryWhileUnreachable(createTunnel(apiToken, hostname)));
+  for (;;) {
+    const entered = yield* Prompt.Password({ message: "Cloudflare API token" });
+    const apiToken = Redacted.make(Redacted.value(entered).trim());
+
+    const tunnel = yield* Effect.result(
+      retryWhileUnreachable(cloudflare.createTunnel(apiToken, hostname)),
+    );
 
     if (Result.isFailure(tunnel)) {
       const reprompt = Match.value(tunnel.failure).pipe(
@@ -73,7 +76,7 @@ Huia uses the token once to create the tunnel and its DNS record, and does not s
       continue;
     }
 
-    yield* updateServiceEnv("cloudflared", { TUNNEL_TOKEN: tunnel.success });
+    yield* updateServiceEnv("cloudflared", { TUNNEL_TOKEN: Redacted.value(tunnel.success) });
     yield* writeServiceFiles("cloudflared");
     yield* Console.log(`Created a tunnel for ${hostname}.`);
 

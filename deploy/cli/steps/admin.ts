@@ -39,7 +39,7 @@ export const adminStep = Effect.gen(function* () {
 
   const { cloudUrl, deployKey } = yield* Effect.all({
     cloudUrl: requireSetting("CONVEX_URL"),
-    deployKey: requireSetting("CONVEX_DEPLOY_KEY"),
+    deployKey: Effect.map(requireSetting("CONVEX_DEPLOY_KEY"), (key) => Redacted.make(key)),
   });
 
   for (;;) {

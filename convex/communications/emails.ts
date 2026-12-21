@@ -1,9 +1,10 @@
 "use node";
 
-import { Effect, Match, Result } from "effect";
+import { Effect, Match } from "effect";
 import { ConvexError, v } from "convex/values";
-import type { Infer } from "convex/values";
+import type { Infer, ObjectType } from "convex/values";
 import { internal } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import { internalAction } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
@@ -23,7 +24,7 @@ import {
   confirmationFailureMessage,
   confirmationResendAudit,
 } from "@/convex/lib/confirmationResends";
-import { isEmailConfigured, sendEmail, sendEmailWithAttachments } from "@/convex/lib/resend";
+import { isEmailConfigured, queueEmail, sendEmailWithAttachments } from "@/convex/lib/resend";
 import type { SendEmailError, SendEmailWithAttachmentsError } from "@/convex/lib/resend";
 import type { ResendApi } from "@/convex/lib/resendApi";
 import { EmailConfigError } from "@/convex/lib/resendErrors";
@@ -41,15 +42,18 @@ import { eventCalendarLinks } from "@/shared/event-calendar-links";
 function logScheduledEmailFailure(
   label: string,
   context: Record<string, string>,
-  error: SendEmailError,
-): void {
-  Match.valueTags(error, {
-    EmailConfigError: (err) => {
-      console.error(label, { ...context, operation: err.operation, reason: err.reason });
-    },
-    ResendProviderRejectedError: (err) => {
-      console.error(label, { ...context, operation: err.operation, reason: err.reason });
-    },
+  { operation, reason }: SendEmailError,
+): Effect.Effect<void> {
+  return Effect.sync(() => {
+    console.error(label, { ...context, operation, reason });
+  });
+}
+
+/** Ends a scheduled send whose failure `logScheduledEmailFailure` already logged. */
+function answerLoggedEmailFailure(error: SendEmailError): null {
+  return Match.valueTags(error, {
+    EmailConfigError: () => null,
+    ResendProviderRejectedError: () => null,
   });
 }
 
@@ -269,147 +273,188 @@ export const sendScheduledConfirmation = internalAction({
   },
 });
 
-/** Render and queue a Waitlist opening email for `entryId`, releasing or failing the queued notification if the entry is stale or email delivery is unavailable. */
+const sendWaitlistOpenEmail = Effect.fn("sendWaitlistOpenEmail")(function* (
+  ctx: ActionCtx,
+  args: {
+    entryId: Id<"waitlistEntries">;
+    reason: Infer<typeof waitlistEmailReason>;
+    notificationQueuedAt?: number;
+  },
+): Effect.fn.Return<void> {
+  const { entryId, reason, notificationQueuedAt } = args;
+
+  const data = yield* Effect.promise(() =>
+    ctx.runQuery(internal.communications.emailData.waitlistOpenData, {
+      entryId,
+      notificationQueuedAt,
+    }),
+  );
+
+  if (!data) {
+    yield* Effect.promise(() =>
+      ctx.runMutation(internal.waitlist.releaseQueuedNotification, {
+        entryId,
+        notificationQueuedAt,
+      }),
+    );
+
+    return;
+  }
+
+  const markFailed = (error: string) =>
+    Effect.promise(() =>
+      ctx.runMutation(internal.waitlist.markNotificationFailed, {
+        entryId,
+        notificationQueuedAt: data.notificationQueuedAt,
+        error,
+      }),
+    );
+
+  if (!isEmailConfigured()) {
+    yield* markFailed("Email delivery is not configured");
+
+    return;
+  }
+
+  yield* Effect.promise(async () => {
+    const html = await renderWaitlistOpenEmail({
+      reason,
+      recipientName: data.recipientName,
+      eventName: data.eventName,
+      brand: data.brand,
+      registrationUrl: `${findAppUrl() ?? ""}/events/${data.eventSlug}/register`,
+    });
+
+    await ctx.runMutation(internal.waitlist.queueWaitlistOpenEmail, {
+      entryId,
+      email: data.recipientEmail,
+      notificationQueuedAt: data.notificationQueuedAt,
+      recipientName: data.recipientName,
+      replyTo: data.contactEmail,
+      subject: waitlistOpenEmailSubject(reason, data.eventName),
+      html,
+    });
+  }).pipe(
+    Effect.tapDefect((defect) => {
+      console.error("Waitlist open email could not be queued", { entryId, err: defect });
+
+      return markFailed("Email could not be queued");
+    }),
+  );
+});
+
+/**
+ * Render and queue a Waitlist opening email for `entryId`, releasing or failing the queued notification if the entry is stale or email delivery is unavailable.
+ *
+ * @throws The defect, after marking the notification failed, when the email cannot be rendered or queued.
+ */
 export const sendWaitlistOpen = internalAction({
   args: {
     entryId: v.id("waitlistEntries"),
     reason: waitlistEmailReason,
     notificationQueuedAt: v.optional(v.number()),
   },
-  handler: async (ctx, { entryId, reason, notificationQueuedAt }) => {
-    const data = await ctx.runQuery(internal.communications.emailData.waitlistOpenData, {
-      entryId,
-      notificationQueuedAt,
-    });
-
-    if (!data) {
-      await ctx.runMutation(internal.waitlist.releaseQueuedNotification, {
-        entryId,
-        notificationQueuedAt,
-      });
-
-      return;
-    }
-
-    if (!isEmailConfigured()) {
-      await ctx.runMutation(internal.waitlist.markNotificationFailed, {
-        entryId,
-        notificationQueuedAt: data.notificationQueuedAt,
-        error: "Email delivery is not configured",
-      });
-
-      return;
-    }
-
-    try {
-      const appUrl = findAppUrl() ?? "";
-      const registrationUrl = `${appUrl}/events/${data.eventSlug}/register`;
-
-      const html = await renderWaitlistOpenEmail({
-        reason,
-        recipientName: data.recipientName,
-        eventName: data.eventName,
-        brand: data.brand,
-        registrationUrl,
-      });
-
-      await ctx.runMutation(internal.waitlist.queueWaitlistOpenEmail, {
-        entryId,
-        email: data.recipientEmail,
-        notificationQueuedAt: data.notificationQueuedAt,
-        recipientName: data.recipientName,
-        replyTo: data.contactEmail,
-        subject: waitlistOpenEmailSubject(reason, data.eventName),
-        html,
-      });
-    } catch (defect) {
-      console.error("Waitlist open email could not be queued", { entryId, err: defect });
-      await ctx.runMutation(internal.waitlist.markNotificationFailed, {
-        entryId,
-        notificationQueuedAt: data.notificationQueuedAt,
-        error: "Email could not be queued",
-      });
-
-      throw defect;
-    }
+  handler: async (ctx, args) => {
+    await runConvexAction(sendWaitlistOpenEmail(ctx, args), casesHandled);
   },
 });
 
-/** Send a Ticket status update email (`active`, `suspended`, or `void`) for the Ticket identified by `accessToken`. */
-export const sendTicketValidity = internalAction({
-  args: {
-    accessToken: v.string(),
-    status: v.union(v.literal("active"), v.literal("suspended"), v.literal("void")),
-    transitionId: v.string(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const data = await ctx.runQuery(internal.communications.emailData.confirmationData, {
+const ticketValidityEmailArgs = {
+  accessToken: v.string(),
+  status: v.union(v.literal("active"), v.literal("suspended"), v.literal("void")),
+  transitionId: v.string(),
+};
+
+const sendTicketValidityEmail = Effect.fn("sendTicketValidityEmail")(function* (
+  ctx: ActionCtx,
+  args: ObjectType<typeof ticketValidityEmailArgs>,
+): Effect.fn.Return<null, SendEmailError> {
+  const data = yield* Effect.promise(() =>
+    ctx.runQuery(internal.communications.emailData.confirmationData, {
       accessToken: args.accessToken,
-    });
+    }),
+  );
 
-    if (!data) return null;
+  if (!data) return null;
 
-    const message = await renderTicketValidityEmail({
+  const message = yield* Effect.promise(() =>
+    renderTicketValidityEmail({
       ...data,
       status: args.status,
       ticketUrl: `${findAppUrl() ?? ""}/t/${args.accessToken}`,
-    });
+    }),
+  );
 
-    const sent = await sendEmail(ctx, {
-      to: data.attendeeEmail,
-      replyTo: data.contactEmail,
-      subject: message.subject,
-      html: message.html,
-      seed: {
-        purpose: "ticket-validity",
-        ticketId: data.ticketId,
-        transitionId: args.transitionId,
-      },
-    });
-
-    if (Result.isFailure(sent)) {
+  yield* queueEmail(ctx, {
+    to: data.attendeeEmail,
+    replyTo: data.contactEmail,
+    subject: message.subject,
+    html: message.html,
+    seed: {
+      purpose: "ticket-validity",
+      ticketId: data.ticketId,
+      transitionId: args.transitionId,
+    },
+  }).pipe(
+    Effect.tapError((error) =>
       logScheduledEmailFailure(
         "Ticket validity email could not be queued. Tell the participant about their ticket's status directly.",
         { ticketId: data.ticketId, status: args.status },
-        sent.failure,
-      );
-    }
+        error,
+      ),
+    ),
+  );
 
-    return null;
-  },
+  return null;
 });
 
-/** Send a payment refund or refund-failure notification email for a Checkout. */
-export const sendCheckoutRefund = internalAction({
-  args: {
-    checkoutId: v.id("checkoutSessions"),
-    outcome: v.union(v.literal("refunded"), v.literal("refund_failed")),
-  },
+/** Send a Ticket status update email (`active`, `suspended`, or `void`) for the Ticket identified by `accessToken`. A send that email delivery refuses is logged and ends the action. */
+export const sendTicketValidity = internalAction({
+  args: ticketValidityEmailArgs,
   returns: v.null(),
-  handler: async (ctx, args) => {
-    const data = await ctx.runQuery(internal.communications.emailData.checkoutRefundData, {
-      checkoutId: args.checkoutId,
-    });
+  handler: async (ctx, args) =>
+    await runConvexAction(sendTicketValidityEmail(ctx, args), answerLoggedEmailFailure),
+});
 
-    if (!data) return null;
-    const message = await renderCheckoutRefundEmail({ ...data, outcome: args.outcome });
+const checkoutRefundEmailArgs = {
+  checkoutId: v.id("checkoutSessions"),
+  outcome: v.union(v.literal("refunded"), v.literal("refund_failed")),
+};
 
-    const sent = await sendEmail(ctx, {
-      to: data.attendeeEmail,
-      replyTo: data.contactEmail,
-      ...message,
-      seed: { purpose: "checkout-refund", checkoutId: args.checkoutId, outcome: args.outcome },
-    });
+const sendCheckoutRefundEmail = Effect.fn("sendCheckoutRefundEmail")(function* (
+  ctx: ActionCtx,
+  { checkoutId, outcome }: ObjectType<typeof checkoutRefundEmailArgs>,
+): Effect.fn.Return<null, SendEmailError> {
+  const data = yield* Effect.promise(() =>
+    ctx.runQuery(internal.communications.emailData.checkoutRefundData, { checkoutId }),
+  );
 
-    if (Result.isFailure(sent)) {
+  if (!data) return null;
+
+  const message = yield* Effect.promise(() => renderCheckoutRefundEmail({ ...data, outcome }));
+
+  yield* queueEmail(ctx, {
+    to: data.attendeeEmail,
+    replyTo: data.contactEmail,
+    ...message,
+    seed: { purpose: "checkout-refund", checkoutId, outcome },
+  }).pipe(
+    Effect.tapError((error) =>
       logScheduledEmailFailure(
         "Checkout refund email could not be queued. Tell the participant about their refund directly.",
-        { checkoutId: args.checkoutId, outcome: args.outcome },
-        sent.failure,
-      );
-    }
+        { checkoutId, outcome },
+        error,
+      ),
+    ),
+  );
 
-    return null;
-  },
+  return null;
+});
+
+/** Send a payment refund or refund-failure notification email for a Checkout. A send that email delivery refuses is logged and ends the action. */
+export const sendCheckoutRefund = internalAction({
+  args: checkoutRefundEmailArgs,
+  returns: v.null(),
+  handler: async (ctx, args) =>
+    await runConvexAction(sendCheckoutRefundEmail(ctx, args), answerLoggedEmailFailure),
 });

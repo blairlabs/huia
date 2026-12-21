@@ -1,6 +1,6 @@
 "use node";
 
-import { Match, Result } from "effect";
+import { Effect, Match, Result } from "effect";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
@@ -13,9 +13,10 @@ import {
   renderNotificationVerificationEmail,
 } from "@/convex/communications/emails/notification";
 import type { NotificationEmail } from "@/convex/communications/emails/notification";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { emailBrandValidator } from "@/convex/lib/emailBrand";
 import type { NotificationEmailSeed } from "@/convex/lib/emailSendSeed";
-import { isEmailConfigured, sendEmail } from "@/convex/lib/resend";
+import { isEmailConfigured, queueEmail } from "@/convex/lib/resend";
 import { casesHandled } from "@/shared/defects";
 import { notificationDeliverySeedValidator } from "@/convex/lib/emailSendSeed";
 import { emailSuppressionReason } from "@/convex/tables/communications";
@@ -53,52 +54,48 @@ function notificationEmailPurpose(
   }
 }
 
-async function sendRenderedNotificationEmail(
+const sendRenderedNotificationEmail = Effect.fn("sendRenderedNotificationEmail")(function* (
   ctx: ActionCtx,
   send: NotificationEmailSend,
-): Promise<Result.Result<void, NotificationEmailError | NotificationEmailSuppressedError>> {
+): Effect.fn.Return<void, NotificationEmailError | NotificationEmailSuppressedError> {
   if (!isEmailConfigured()) {
-    return Result.fail(notificationEmailError(send.notificationId, "NotConfigured"));
+    return yield* Effect.fail(notificationEmailError(send.notificationId, "NotConfigured"));
   }
 
-  const email = await send.render();
+  const email = yield* Effect.promise(() => send.render());
 
-  const sent = await sendEmail(ctx, {
+  const sent = yield* queueEmail(ctx, {
     to: send.address,
     replyTo: null,
     subject: email.subject,
     html: email.html,
     seed: send.seed,
-  });
+  }).pipe(
+    Effect.catchTags({
+      EmailConfigError: (cause) =>
+        Effect.fail(notificationEmailError(send.notificationId, "NotConfigured", cause)),
+      ResendProviderRejectedError: (cause) =>
+        Effect.fail(notificationEmailError(send.notificationId, "Rejected", cause)),
+    }),
+  );
 
-  if (Result.isFailure(sent)) {
-    return Result.fail(
-      Match.valueTags(sent.failure, {
-        EmailConfigError: (cause) =>
-          notificationEmailError(send.notificationId, "NotConfigured", cause),
-        ResendProviderRejectedError: (cause) =>
-          notificationEmailError(send.notificationId, "Rejected", cause),
-      }),
+  if ("suppressed" in sent) {
+    return yield* Effect.fail(
+      notificationEmailSuppressedError(send.notificationId, sent.suppressed),
     );
   }
 
-  if ("suppressed" in sent.success) {
-    return Result.fail(
-      notificationEmailSuppressedError(send.notificationId, sent.success.suppressed),
-    );
-  }
-
-  await ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
-    notificationId: send.notificationId,
-    fingerprint: send.fingerprint,
-    purpose: notificationEmailPurpose(send.seed),
-    ...("resendEmailId" in sent.success
-      ? { resendEmailId: sent.success.resendEmailId }
-      : { devOutboxId: sent.success.devOutboxId }),
-  });
-
-  return Result.void;
-}
+  yield* Effect.promise(() =>
+    ctx.runMutation(internal.notifications.emailDelivery.recordSent, {
+      notificationId: send.notificationId,
+      fingerprint: send.fingerprint,
+      purpose: notificationEmailPurpose(send.seed),
+      ...("resendEmailId" in sent
+        ? { resendEmailId: sent.resendEmailId }
+        : { devOutboxId: sent.devOutboxId }),
+    }),
+  );
+});
 
 const notificationEmailOutcomeValidator = v.union(
   v.object({ kind: v.literal("sent") }),
@@ -130,68 +127,71 @@ export const sendNotificationEmail = internalAction({
     seed: notificationDeliverySeedValidator,
   },
   returns: notificationEmailOutcomeValidator,
-  handler: async (ctx, { content, ...args }): Promise<NotificationEmailOutcome> => {
-    const sent = await sendRenderedNotificationEmail(ctx, {
-      ...args,
-      render: () =>
-        content.kind === "test"
-          ? renderNotificationTestEmail(args.brand)
-          : renderNotificationEmail(args.brand, content.message),
-    });
-
-    return Result.match(sent, {
-      onSuccess: () => ({ kind: "sent" as const }),
-      onFailure: Match.valueTags({
-        NotificationEmailError: ({ reason }) =>
-          reason === "NotConfigured"
-            ? { kind: "not-configured" as const }
-            : { kind: "rejected" as const },
-        NotificationEmailSuppressedError: ({ suppression }) => ({
-          kind: "suppressed" as const,
+  handler: async (ctx, { content, ...args }): Promise<NotificationEmailOutcome> =>
+    await runConvexAction(
+      sendRenderedNotificationEmail(ctx, {
+        ...args,
+        render: () =>
+          content.kind === "test"
+            ? renderNotificationTestEmail(args.brand)
+            : renderNotificationEmail(args.brand, content.message),
+      }).pipe(Effect.as({ kind: "sent" as const })),
+      Match.valueTags({
+        NotificationEmailError: ({ reason }): NotificationEmailOutcome =>
+          reason === "NotConfigured" ? { kind: "not-configured" } : { kind: "rejected" },
+        NotificationEmailSuppressedError: ({ suppression }): NotificationEmailOutcome => ({
+          kind: "suppressed",
           reason: suppression,
         }),
       }),
-    });
-  },
+    ),
+});
+
+const sendPendingVerificationEmail = Effect.fn("sendPendingVerificationEmail")(function* (
+  ctx: ActionCtx,
+  notificationId: Id<"notifications">,
+) {
+  const data = yield* Effect.promise(() =>
+    ctx.runQuery(internal.notifications.emailVerification.verificationEmailData, {
+      notificationId,
+      now: Date.now(),
+    }),
+  );
+
+  if (!data) return;
+
+  const outcome = yield* sendRenderedNotificationEmail(ctx, {
+    notificationId,
+    fingerprint: data.fingerprint,
+    address: data.address,
+    seed: {
+      purpose: "notification-verification",
+      notificationId,
+      code: data.code,
+      expiresAt: data.expiresAt,
+    },
+    render: () =>
+      renderNotificationVerificationEmail({
+        brand: data.brand,
+        address: data.address,
+        code: data.code,
+        expiresInMinutes: Math.max(1, Math.round((data.expiresAt - Date.now()) / 60_000)),
+      }),
+  }).pipe(Effect.result);
+
+  yield* Effect.promise(() =>
+    ctx.runMutation(internal.notifications.emailVerification.recordVerificationEmail, {
+      notificationId,
+      code: data.code,
+      failure: Result.isFailure(outcome) ? notificationFailure(outcome.failure) : null,
+    }),
+  );
 });
 
 /** Send the current email Verification code for an email Notification if pending, and record the send result or failure. */
 export const sendVerificationEmail = internalAction({
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, { notificationId }) => {
-    const data = await ctx.runQuery(
-      internal.notifications.emailVerification.verificationEmailData,
-      {
-        notificationId,
-        now: Date.now(),
-      },
-    );
-
-    if (!data) return;
-
-    const outcome = await sendRenderedNotificationEmail(ctx, {
-      notificationId,
-      fingerprint: data.fingerprint,
-      address: data.address,
-      seed: {
-        purpose: "notification-verification",
-        notificationId,
-        code: data.code,
-        expiresAt: data.expiresAt,
-      },
-      render: () =>
-        renderNotificationVerificationEmail({
-          brand: data.brand,
-          address: data.address,
-          code: data.code,
-          expiresInMinutes: Math.max(1, Math.round((data.expiresAt - Date.now()) / 60_000)),
-        }),
-    });
-
-    await ctx.runMutation(internal.notifications.emailVerification.recordVerificationEmail, {
-      notificationId,
-      code: data.code,
-      failure: Result.isFailure(outcome) ? notificationFailure(outcome.failure) : null,
-    });
+    await runConvexAction(sendPendingVerificationEmail(ctx, notificationId), casesHandled);
   },
 });

@@ -37,7 +37,8 @@ export const clientMetadataResult = v.union(
   }),
 );
 
-type ClientMetadataRequest = Infer<typeof clientMetadataRequest>;
+/** Serialisable `GET` or `HEAD` request for a client metadata resource. */
+export type ClientMetadataRequest = Infer<typeof clientMetadataRequest>;
 
 /** Serialisable response or error returned by a `ClientMetadataTransport`. */
 export type ClientMetadataResult = Infer<typeof clientMetadataResult>;

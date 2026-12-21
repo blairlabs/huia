@@ -2,6 +2,7 @@ import { ConvexReactClient } from "convex/react";
 import { ConvexError } from "convex/values";
 import { Result } from "effect";
 import { expect, test, vi } from "vite-plus/test";
+import { AuditOperationRefused } from "@/lib/audit-operation";
 import { asId } from "@/lib/ids";
 import { chunk } from "@/lib/chunk";
 import { batchedRunProgress, runBatched, runBatchSequence } from "@/lib/run-batched";
@@ -124,4 +125,39 @@ test("batchedRunProgress keeps a later batch's user-facing reason with the parti
     remainingIds: [3, 4, 5],
     failureReason: "Registrations must belong to the same event",
   });
+});
+
+class RejectingConvexClient extends ConvexReactClient {
+  constructor(readonly rejection: Error) {
+    super("https://example.convex.cloud");
+  }
+
+  override mutation(): Promise<never> {
+    return Promise.reject(this.rejection);
+  }
+}
+
+test("a refused audit operation fails with AuditOperationRefused before any batch runs, and batchedRunProgress rethrows the refusal", async () => {
+  const refusal = new ConvexError("You no longer have access to this organisation");
+  const convex = new RejectingConvexClient(refusal);
+  const runBatch = vi.fn<(batch: number[]) => Promise<void>>(() => Promise.resolve());
+
+  const outcome = await runClientEffect(runBatched(convex, IDS, 2, runBatch));
+
+  expect(Result.isFailure(outcome) && outcome.failure).toEqual(
+    new AuditOperationRefused({ operation: "withAuditOperation", cause: refusal }),
+  );
+  expect(runBatch).not.toHaveBeenCalled();
+  expect(() => batchedRunProgress(outcome)).toThrow(refusal);
+  await convex.close();
+});
+
+test("an unexpected audit operation rejection rejects the run", async () => {
+  const cause = new TypeError("Failed to fetch");
+  const convex = new RejectingConvexClient(cause);
+
+  await expect(runClientEffect(runBatched(convex, IDS, 2, () => Promise.resolve()))).rejects.toBe(
+    cause,
+  );
+  await convex.close();
 });

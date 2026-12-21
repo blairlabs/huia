@@ -1,7 +1,6 @@
 import { useConvex } from "convex/react";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Effect } from "effect";
-import type { Result } from "effect";
+import { Effect, Result } from "effect";
 import { withAuditOperation } from "@/lib/audit-operation";
 import { runClientEffect } from "@/lib/run-client-effect";
 import { useReducer, useRef } from "react";
@@ -127,11 +126,28 @@ export function useCsvImport<TCsv, TRow>({
     let failedCount = 0;
     dispatch({ type: "import-started" });
 
+    function abortImport(cause: unknown) {
+      reportUnexpectedError(cause);
+      toast.error(
+        `${getUserErrorMessage(cause, importErrorFallback)} ${partialImportMessage(
+          importedCount,
+          failedCount,
+          describeImported,
+        )}`,
+      );
+      dispatch({ type: "import-aborted", imported: importedCount });
+
+      if (importedCount > 0) {
+        cancelPendingParse();
+        onClear?.();
+      }
+    }
+
     try {
       const batches = chunk(rows, batchSize);
 
-      if (batches.length > 0)
-        await runClientEffect(
+      if (batches.length > 0) {
+        const imported = await runClientEffect(
           withAuditOperation(
             convex,
             (auditBatchId) =>
@@ -146,6 +162,13 @@ export function useCsvImport<TCsv, TRow>({
             batches.length,
           ),
         );
+
+        if (Result.isFailure(imported)) {
+          abortImport(imported.failure.cause);
+
+          return;
+        }
+      }
 
       if (importedCount === 0) {
         toast.warning(
@@ -166,20 +189,7 @@ export function useCsvImport<TCsv, TRow>({
         onClear?.();
       }
     } catch (cause) {
-      reportUnexpectedError(cause);
-      toast.error(
-        `${getUserErrorMessage(cause, importErrorFallback)} ${partialImportMessage(
-          importedCount,
-          failedCount,
-          describeImported,
-        )}`,
-      );
-      dispatch({ type: "import-aborted", imported: importedCount });
-
-      if (importedCount > 0) {
-        cancelPendingParse();
-        onClear?.();
-      }
+      abortImport(cause);
     }
   }
 

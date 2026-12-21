@@ -1,6 +1,6 @@
 import { Data, Effect } from "effect";
 import type { Id } from "@/convex/_generated/dataModel";
-import { isUserFacingConvexError } from "@/lib/errors";
+import { tryConvexCall } from "@/lib/convex-refusal";
 import { postToUploadUrl } from "@/lib/upload-storage";
 import type { UploadStorageFailed } from "@/lib/upload-storage";
 
@@ -42,13 +42,7 @@ export function uploadStep<A>(
   operation: UploadStepFailed["operation"],
   call: () => Promise<A>,
 ): Effect.Effect<A, UploadStepFailed> {
-  return Effect.tryPromise({ try: call, catch: (cause) => cause }).pipe(
-    Effect.catch((cause) =>
-      isUserFacingConvexError(cause)
-        ? Effect.fail(new UploadStepFailed({ operation, cause }))
-        : Effect.die(cause),
-    ),
-  );
+  return tryConvexCall(call, (cause) => new UploadStepFailed({ operation, cause }));
 }
 
 /** Failure returned when a workflow prepare or commit step rejects. */

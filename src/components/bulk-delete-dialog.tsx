@@ -2,7 +2,7 @@ import { toast } from "@/lib/toast";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import type { Result } from "effect";
 import { batchedRunProgress } from "@/lib/run-batched";
-import type { BatchedRunError, BatchedRunProgress, BatchedRunResult } from "@/lib/run-batched";
+import type { BatchedRunFailure, BatchedRunProgress, BatchedRunResult } from "@/lib/run-batched";
 
 function deleteSuccessMessage(count: number, noun: string, plural: string) {
   if (count === 1) return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} deleted`;
@@ -35,7 +35,7 @@ export function BulkDeleteDialog<TId>({
   errorLabel: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onDelete: () => Promise<Result.Result<BatchedRunResult<TId>, BatchedRunError<TId>>>;
+  onDelete: () => Promise<Result.Result<BatchedRunResult<TId>, BatchedRunFailure<TId>>>;
   onDeleted: () => void;
   onPartial: (remainingIds: TId[]) => void;
 }) {

@@ -1,7 +1,8 @@
-import { Data, Effect, Result } from "effect";
+import { Data, Effect, Match, Result } from "effect";
 import type { ConvexReactClient } from "convex/react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { withAuditOperation } from "@/lib/audit-operation";
+import type { AuditOperationRefused } from "@/lib/audit-operation";
 import { chunk } from "@/lib/chunk";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { getUserErrorMessage } from "@/lib/errors";
@@ -29,6 +30,9 @@ export class BatchedRunError<TId> extends Data.TaggedError("BatchedRunError")<{
   readonly message: string;
   readonly cause: unknown;
 }> {}
+
+/** Expected failure of `runBatched`: Convex refused to open its audit operation, or a batch rejected. */
+export type BatchedRunFailure<TId> = AuditOperationRefused | BatchedRunError<TId>;
 
 /**
  * Runs `runBatch` over `batches` in order under `auditBatchId`, stopping at the first rejected batch.
@@ -69,16 +73,17 @@ export function runBatchSequence<TId, TResult>(
 
 /**
  * Executes `runBatch` sequentially in chunks of `batchSize` inside an audit operation and stops at
- * the first rejected batch. Failures to open or finish the audit operation are not translated.
+ * the first rejected batch.
  *
- * @returns Every ID completed, or fails with `BatchedRunError` as `runBatchSequence` does.
+ * @returns Every ID completed, or fails with `AuditOperationRefused` when Convex refuses to open the
+ * audit operation, or `BatchedRunError` as `runBatchSequence` does.
  */
 export function runBatched<TId, TResult>(
   convex: ConvexReactClient,
   ids: readonly TId[],
   batchSize: number,
   runBatch: (batch: TId[], auditBatchId: Id<"auditLogOperations">) => Promise<TResult>,
-): Effect.Effect<BatchedRunResult<TId>, BatchedRunError<TId>> {
+): Effect.Effect<BatchedRunResult<TId>, BatchedRunFailure<TId>> {
   return Effect.suspend(() => {
     const batches = chunk(ids, batchSize);
 
@@ -94,19 +99,27 @@ export function runBatched<TId, TResult>(
 
 /**
  * Turns a batched run into the progress callers act on: a full run or a partial run returns its
- * completed and remaining IDs, while a run whose first batch failed rethrows that original rejection
- * so the caller's confirmation or toast boundary shows it. A partial run reports an unexpected cause
+ * completed and remaining IDs, while a run refused before or at its first batch rethrows that
+ * original rejection so the caller's confirmation or toast boundary shows it. A partial run reports an unexpected cause
  * and returns the failing batch's user-facing Convex reason, or a generic one, as `failureReason`.
  *
- * @throws {unknown} The first batch's rejection when no batch completed.
+ * @throws {unknown} The audit operation's refusal, or the first batch's rejection when no batch
+ * completed.
  */
 export function batchedRunProgress<TId>(
-  outcome: Result.Result<BatchedRunResult<TId>, BatchedRunError<TId>>,
+  outcome: Result.Result<BatchedRunResult<TId>, BatchedRunFailure<TId>>,
 ): BatchedRunProgress<TId> {
   if (Result.isSuccess(outcome)) return outcome.success;
 
-  const failure = outcome.failure;
+  return Match.valueTags(outcome.failure, {
+    AuditOperationRefused: (refused): BatchedRunProgress<TId> => {
+      throw refused.cause;
+    },
+    BatchedRunError: batchFailureProgress,
+  });
+}
 
+function batchFailureProgress<TId>(failure: BatchedRunError<TId>): BatchedRunProgress<TId> {
   switch (failure.reason) {
     case "NoBatchCompleted":
       throw failure.cause;

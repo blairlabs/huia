@@ -90,12 +90,15 @@ test("a renamed module is reported as missing under its new name and extra under
   });
 });
 
-test("a component's module is compared with the component's own generated code", async () => {
-  const root = createRepo({ "convex/betterAuth/oauthGrants.ts": MODULE });
+test("a component's module listed only in the root generated code is out of date in both", async () => {
+  const root = createRepo({
+    "convex/_generated/api.d.ts": generatedApi(["events", "lib/slug", "betterAuth/oauthGrants"]),
+    "convex/betterAuth/oauthGrants.ts": MODULE,
+  });
 
   expect(await failureOf(root)).toMatchObject({
     missing: ["convex/betterAuth/oauthGrants"],
-    extra: [],
+    extra: ["convex/betterAuth/oauthGrants"],
   });
 });
 

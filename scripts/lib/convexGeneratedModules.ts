@@ -55,8 +55,10 @@ function orReadError(root: string, file: string) {
     );
 }
 
+/** List the files under `directory`, skipping any nested directory that defines its own component. */
 const listFiles = (
   root: string,
+  component: string,
   directory: string,
 ): Effect.Effect<ReadonlyArray<string>, ConvexModulesReadError, FileSystem.FileSystem> =>
   Effect.gen(function* () {
@@ -64,16 +66,15 @@ const listFiles = (
     const entries = yield* fs.readDirectoryEntries(directory).pipe(orReadError(root, directory));
     const files: string[] = [];
 
+    if (directory !== component && entries.some(({ name }) => name === "convex.config.ts"))
+      return files;
+
     for (const { name, type } of entries) {
       const child = path.join(directory, name);
 
       if (type === "File") files.push(child);
 
-      if (type === "Directory") {
-        const nested = yield* listFiles(root, child);
-
-        if (!nested.includes(path.join(child, "convex.config.ts"))) files.push(...nested);
-      }
+      if (type === "Directory") files.push(...(yield* listFiles(root, component, child)));
     }
 
     return files;
@@ -91,7 +92,7 @@ const listConvexModules = Effect.fn("listConvexModules")(function* (
   const directory = path.join(root, component);
   const modules: string[] = [];
 
-  for (const file of yield* listFiles(root, directory)) {
+  for (const file of yield* listFiles(root, directory, directory)) {
     const relative = path.relative(directory, file);
     const { base, name, dir } = path.parse(relative);
 
@@ -127,20 +128,21 @@ export const checkConvexGeneratedModules = Effect.fn("checkConvexGeneratedModule
   root: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const onDisk = new Set<string>();
-  const listed = new Set<string>();
+  const missing: string[] = [];
+  const extra: string[] = [];
 
   for (const { directory, generatedApi } of COMPONENTS) {
-    for (const module of yield* listConvexModules(root, directory)) onDisk.add(module);
+    const onDisk = new Set(yield* listConvexModules(root, directory));
     const file = path.join(root, generatedApi);
     const generated = yield* fs.readFileString(file).pipe(orReadError(root, file));
 
-    for (const [, module] of generated.matchAll(GENERATED_IMPORT))
-      listed.add(`${directory}/${module}`);
-  }
+    const listed = new Set(
+      Array.from(generated.matchAll(GENERATED_IMPORT), ([, module]) => `${directory}/${module}`),
+    );
 
-  const missing = [...onDisk].filter((module) => !listed.has(module)).toSorted();
-  const extra = [...listed].filter((module) => !onDisk.has(module)).toSorted();
+    missing.push(...[...onDisk].filter((module) => !listed.has(module)).toSorted());
+    extra.push(...[...listed].filter((module) => !onDisk.has(module)).toSorted());
+  }
 
   if (missing.length === 0 && extra.length === 0) return;
 

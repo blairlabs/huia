@@ -1,10 +1,12 @@
 /// <reference types="node" />
 import { resetStripeEmulator } from "./emulators/stripe/reset.ts";
 import { exitOnError } from "./lib/cli.ts";
-import { ensureLocalDeployment, readConvexTarget, runConvex } from "./lib/convex.ts";
-import { Result } from "effect";
+import { readConvexTarget } from "./lib/convex.ts";
+import { ConvexCli, convexCliLayer, ensureLocalDeployment } from "./lib/convexCli.ts";
+import { Effect, Result } from "effect";
 import { parseJson } from "../shared/json.ts";
 import { isRecord } from "./lib/json.ts";
+import { runScriptEffect } from "./lib/runScriptEffect.ts";
 
 async function main() {
   const command = process.argv[2];
@@ -13,7 +15,7 @@ async function main() {
     exitOnError("Usage: node scripts/db.ts <seed|reset>");
   }
 
-  const target = readConvexTarget();
+  const target = Result.getOrThrow(await runScriptEffect(readConvexTarget()));
 
   if (target.kind !== "local") {
     exitOnError(
@@ -21,12 +23,18 @@ async function main() {
     );
   }
 
-  const created = await ensureLocalDeployment(target);
+  const created = await runScriptEffect(
+    ensureLocalDeployment(target).pipe(Effect.provide(convexCliLayer)),
+  );
 
   if (Result.isFailure(created)) return exitOnError(created.failure);
 
   const run = (fn: string, push: boolean) =>
-    runConvex(target, ["run", fn, ...(push ? ["--push", "--typecheck", "disable"] : [])]);
+    runScriptEffect(
+      Effect.flatMap(ConvexCli, (convex) =>
+        convex.run(target, ["run", fn, ...(push ? ["--push", "--typecheck", "disable"] : [])]),
+      ).pipe(Effect.provide(convexCliLayer)),
+    );
 
   if (command === "reset") {
     const reset = await run("dev/seed:reset", !created.success);

@@ -1,8 +1,9 @@
 /// <reference types="node" />
 import path from "node:path";
-import type { Result } from "effect";
+import type { Effect, FileSystem } from "effect";
 import { ROOT } from "./convex.ts";
 import type { ConvexTarget } from "./convex.ts";
+import type { ConvexCli } from "./convexCli.ts";
 import type { Ports } from "./ports.ts";
 import { localAuthService } from "./localAuth.ts";
 import type { LocalAuthSeedError } from "./localAuth.ts";
@@ -13,7 +14,9 @@ import { localUrl } from "./urls.ts";
 export type DevService = {
   name: string;
   preferredPort: number;
-  prepare?(target: ConvexTarget): Promise<Result.Result<void, LocalAuthSeedError>>;
+  prepare?(
+    target: ConvexTarget,
+  ): Effect.Effect<void, LocalAuthSeedError, ConvexCli | FileSystem.FileSystem>;
   process(ports: Ports): { command: string; args: string[]; env?: Record<string, string> };
   readyUrl(ports: Ports): string;
   afterReady?(ports: Ports): Promise<void>;

@@ -145,6 +145,30 @@ test("a body over the cap is reported as too large", async () => {
   expect(failure).toMatchObject({ reason: "TooLarge", status: 200 });
 });
 
+test("a body that is not JSON is never quoted in the failure, because it can hold a token", async () => {
+  const { layer } = answerRequests(() => new Response("ghs_s3cret"));
+
+  const exit = await Effect.runPromiseExit(
+    fetchJson(HttpClientRequest.get("https://example.org/")).pipe(Effect.provide(layer)),
+  );
+
+  const cause = Exit.isFailure(exit) ? exit.cause : Cause.empty;
+
+  expect(Cause.pretty(cause)).toContain("not JSON");
+  expect(Cause.pretty(cause)).not.toContain("s3cret");
+});
+
+test("a URL that is not HTTP is a defect, not an unreachable host", async () => {
+  const { layer, sent } = answerRequests(() => Response.json({}));
+
+  const exit = await Effect.runPromiseExit(
+    fetchJson(HttpClientRequest.get("ftp://example.org/")).pipe(Effect.provide(layer)),
+  );
+
+  expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+  expect(sent).toEqual([]);
+});
+
 test("a malformed request is a defect that names the host and method but never the secret", async () => {
   const { layer, sent } = answerRequests(() => Response.json({}));
 

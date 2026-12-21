@@ -4,6 +4,7 @@ import { Console, Effect, Result, Schedule } from "effect";
 import { Prompt } from "effect/cli";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { z } from "zod";
+import { readCappedText } from "../../../convex/lib/outboundHttp.ts";
 import { Docker, writeServiceFiles } from "../docker.ts";
 import {
   DnsLookupError,
@@ -20,17 +21,21 @@ const HTTPS_TIMEOUT = "5 minutes";
 
 const HTTPS_POLL_INTERVAL = "5 seconds";
 
+/** Largest public IP answer read; an IPv4 address is at most 15 characters. */
+const PUBLIC_IP_MAX_BYTES = 1024;
+
 /** This machine's public IPv4 address, or `null` when the lookup service cannot be reached or answers with anything else. */
 const publicIpv4 = Effect.gen(function* () {
   const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
 
   const body = yield* client.get("https://api.ipify.org").pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
-    Effect.flatMap((response) => response.text),
+    Effect.flatMap((response) => readCappedText(response, PUBLIC_IP_MAX_BYTES)),
     Effect.scoped,
     Effect.timeout("10 seconds"),
     Effect.catchTags({
       HttpClientError: () => Effect.succeed(""),
+      ResponseBodyTooLargeError: () => Effect.succeed(""),
       TimeoutError: () => Effect.succeed(""),
     }),
   );

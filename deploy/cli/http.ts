@@ -70,18 +70,23 @@ function failRequest(
  * @throws Dies when the request is malformed. The platform's own error is left out, because it can quote a header value.
  */
 function requestHost({ method, url, headers }: HttpClientRequest.HttpClientRequest) {
-  const { host } = new URL(url);
+  const { host, protocol } = new URL(url);
 
   return Effect.try({
     try: () => new Request(url, { method, headers }),
-    catch: () => new Error(`The ${method} request to ${host} could not be built.`),
-  }).pipe(Effect.orDie, Effect.as(host));
+    catch: () => undefined,
+  }).pipe(
+    Effect.filterOrFail(() => protocol === "http:" || protocol === "https:"),
+    Effect.mapError(() => new Error(`The ${method} request to ${host} could not be built.`)),
+    Effect.orDie,
+    Effect.as(host),
+  );
 }
 
 /**
  * Sends `request` and parses the response body as JSON.
  *
- * A non-2xx answer whose body is not JSON still returns its status, with `body` undefined, so callers can report the status.
+ * A non-2xx answer whose body is not JSON still returns its status, with `body` undefined, so callers can report the status. An `InvalidJson` failure leaves out the parser's error, because it can quote a token from the body.
  *
  * @returns The status, headers and parsed body, or `HttpRequestError` when the host cannot be reached, its body is too large, or a 2xx body is not JSON.
  * @throws Dies when the request is malformed, such as a header value with forbidden characters. The message names only the method and host.
@@ -113,7 +118,7 @@ export const fetchJson = Effect.fn("fetchJson")(function* (
       host,
       status,
       message: `${host} answered with something that is not JSON (HTTP ${status}). Try again later.`,
-      cause: json.failure.cause,
+      cause: null,
     });
   }
 

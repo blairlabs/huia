@@ -1,4 +1,4 @@
-import { Effect, Predicate, Result } from "effect";
+import { Clock, Effect, Predicate, Result } from "effect";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
@@ -158,8 +158,9 @@ export function sendNotification(
 }
 
 /**
- * Records a send's outcome in the Notification's delivery health once it ends, and settles the
- * claimed test send when `delivery` names one.
+ * Records a send's outcome in the Notification's delivery health, dated when its last attempt ended
+ * so concurrent sends are ordered by attempt, and settles the claimed test send when `delivery`
+ * names one.
  *
  * @returns The send with its outcome recorded: success, or the send's `NotificationDeliveryError` unchanged.
  * @throws Dies when `recordDelivery` fails.
@@ -174,7 +175,7 @@ export function recordNotificationOutcome(
 ) {
   const record = (
     outcome: Infer<typeof notificationDeliveryOutcomeValidator>,
-    attemptedAt?: number,
+    attemptedAt: number,
   ) =>
     Effect.promise(() =>
       ctx.runMutation(internal.notifications.delivery.recordDelivery, {
@@ -189,12 +190,16 @@ export function recordNotificationOutcome(
   ): Effect.Effect<void, NotificationDeliveryError, R> =>
     sent.pipe(
       Effect.tapError((error) =>
-        record(
-          { kind: "failed", failure: notificationFailure(error) },
-          Predicate.isTagged(error, "NotificationHttpStatusError") ? error.failedAt : undefined,
+        Effect.flatMap(Clock.currentTimeMillis, (now) =>
+          record(
+            { kind: "failed", failure: notificationFailure(error) },
+            Predicate.isTagged(error, "NotificationHttpStatusError") ? error.failedAt : now,
+          ),
         ),
       ),
-      Effect.andThen(record({ kind: "delivered" })),
+      Effect.andThen(
+        Effect.flatMap(Clock.currentTimeMillis, (now) => record({ kind: "delivered" }, now)),
+      ),
     );
 }
 

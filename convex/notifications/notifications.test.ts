@@ -874,6 +874,41 @@ test("a result from a replaced URL does not overwrite the new status", async () 
   expect(afterCurrent?.lastSuccessAt).toBeTruthy();
 });
 
+test("delivery health follows the latest attempt, whichever outcome is written first", async () => {
+  const delivered = { outcome: { kind: "delivered" as const }, attemptedAt: 1_000 };
+
+  const failed = {
+    outcome: {
+      kind: "failed" as const,
+      failure: { reason: "rate-limited" as const, status: 429 },
+    },
+    attemptedAt: 2_000,
+  };
+
+  for (const writes of [
+    [delivered, failed],
+    [failed, delivered],
+  ]) {
+    const t = convexTest(schema, modules);
+    registerRateLimiter(t);
+    const { orgId, identity } = await seedEvent(t);
+    const notificationId = await createDiscordNotification(t, identity);
+
+    for (const write of writes) {
+      await t.mutation(internal.notifications.delivery.recordDelivery, {
+        notificationId,
+        fingerprint: notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
+        ...write,
+      });
+    }
+
+    expect((await notificationRows(t, orgId))[0]).toMatchObject({
+      lastFailure: { reason: "rate-limited", status: 429 },
+      lastAttemptAt: 2_000,
+    });
+  }
+});
+
 test("a Pushover Notification delivers a safe push message", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);

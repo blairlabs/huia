@@ -190,7 +190,12 @@ const TEMPLATE_FILES: Record<Service, readonly string[]> = {
   cloudflared: ["compose.yaml"],
 };
 
-const isInstalled = Effect.fn(function* (service: Service) {
+/**
+ * Checks whether the `compose.yaml` of `service` exists under `HUIA_ROOT`.
+ *
+ * @returns Whether `service` is installed, or `FileAccessError` when its `compose.yaml` cannot be checked.
+ */
+export const isInstalled = Effect.fn(function* (service: Service) {
   const fs = yield* FileSystem.FileSystem;
   const paths = yield* Path.Path;
   const composeFile = paths.join(serviceDir(service), "compose.yaml");

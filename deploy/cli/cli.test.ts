@@ -26,7 +26,7 @@ const { runHuia } = await import("./cli.ts");
 
 const { convexCliTestLayer } = await import("./convex-cli.ts");
 
-const { dockerTestLayer } = await import("./docker.ts");
+const { dockerTestLayer, writeServiceFiles } = await import("./docker.ts");
 
 beforeEach(async () => {
   await emptyDirectory(root);
@@ -299,6 +299,15 @@ test("a yes answered with Enter asks for the DSN instead of submitting a blank o
   expect(await readFile(path.join(root, "huia", ".env"))).toContain(
     "VITE_SENTRY_DSN=https://key@errors.example.org/1",
   );
+});
+
+test("error tracking restarts Huia even when another service cannot be checked", async () => {
+  await runFiles(writeServiceFiles("huia"));
+  await writeFile(path.join(root, "caddy"), "not a directory");
+
+  const result = await huia(["setup", "error-tracking"], { input: "n\n" });
+
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
 });
 
 test("help prints the usage and exits with status 0", async () => {

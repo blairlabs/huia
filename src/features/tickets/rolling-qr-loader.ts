@@ -2,6 +2,7 @@ import { Data, Effect } from "effect";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { reportUnexpectedError } from "@/lib/error-tracking";
+import { untilAborted } from "@/lib/until-aborted";
 import { transitionRollingQr } from "@/features/tickets/rolling-qr";
 import type { RollingQrState, RollingQrTransition } from "@/features/tickets/rolling-qr";
 
@@ -20,18 +21,6 @@ function loadRollingQrTransition(
     try: loadPayload,
     catch: (cause) => new RollingQrLoadError({ operation: "loadRollingQrTransition", cause }),
   }).pipe(Effect.map((payload) => transitionRollingQr({ type: "payload-received", ...payload })));
-}
-
-function untilAborted(signal: AbortSignal): Effect.Effect<void> {
-  return Effect.callback<void>((resume) => {
-    const onAbort = () => resume(Effect.void);
-
-    if (signal.aborted) return onAbort();
-
-    signal.addEventListener("abort", onAbort, { once: true });
-
-    return Effect.sync(() => signal.removeEventListener("abort", onAbort));
-  });
 }
 
 /**

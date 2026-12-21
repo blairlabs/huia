@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { formatEventDates } from "@/lib/format";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { clearCheckoutAttempt } from "@/features/registration/checkout-attempt";
 import {
   initialPaymentResultState,
@@ -26,7 +27,7 @@ import {
 } from "@/features/registration/payment-result";
 import type { SettledPaymentOutcome } from "@/features/registration/payment-result";
 import {
-  createFirstFailureReporter,
+  pollPaymentReconciliation,
   requestPaymentReconciliation,
 } from "@/features/registration/payment-reconciliation";
 import { publicEventQuery } from "@/features/public-event/use-public-event";
@@ -239,8 +240,8 @@ function usePaymentResult(event: string, stripeSessionId: string | undefined) {
     if (!stripeSessionId) return;
     setChecking(true);
 
-    const reconciled = await requestPaymentReconciliation(() =>
-      reconcilePayment({ stripeSessionId }),
+    const reconciled = await runClientEffect(
+      requestPaymentReconciliation(async () => await reconcilePayment({ stripeSessionId })),
     );
 
     if (Result.isFailure(reconciled)) {
@@ -255,45 +256,20 @@ function usePaymentResult(event: string, stripeSessionId: string | undefined) {
 
   useEffect(() => {
     if (!needsReconciliation || !stripeSessionId) return;
-    const sessionId = stripeSessionId;
-    let active = true;
-    const deadline = Date.now() + 5 * 60_000;
-    const reportFirstFailure = createFirstFailureReporter(reportUnexpectedError);
+    const controller = new AbortController();
 
-    async function reconcile() {
-      if (!active || document.visibilityState !== "visible") return;
+    void runClientEffect(
+      pollPaymentReconciliation({
+        reconcile: async () => await reconcilePayment({ stripeSessionId }),
+        onReconciled: (outcome) => dispatch({ type: "reconciled", outcome }),
+        onFirstFailure: (failure) => reportUnexpectedError(failure.cause),
+        onFinished: () => setAutomaticChecksFinished(true),
+        page: document,
+        signal: controller.signal,
+      }),
+    );
 
-      if (Date.now() >= deadline) {
-        setAutomaticChecksFinished(true);
-
-        return;
-      }
-
-      const reconciled = await requestPaymentReconciliation(() =>
-        reconcilePayment({ stripeSessionId: sessionId }),
-      );
-
-      if (!active) return;
-
-      if (Result.isFailure(reconciled)) {
-        reportFirstFailure(reconciled.failure);
-
-        return;
-      }
-
-      dispatch({ type: "reconciled", outcome: reconciled.success });
-    }
-
-    void reconcile();
-    const timer = window.setInterval(() => void reconcile(), 15_000);
-    const onVisibilityChange = () => void reconcile();
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
+    return () => controller.abort();
   }, [needsReconciliation, stripeSessionId, reconcilePayment]);
 
   return {

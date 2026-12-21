@@ -145,7 +145,11 @@ const queueBatchEmails = Effect.fn("queueBatchEmails")(function* (
   if (firstDefect !== undefined) return yield* Effect.die(firstDefect);
 });
 
-/** Render and enqueue a batch of Campaign emails, retrying up to three rounds when a Participant's email changes mid-flight and always finishing the batch. */
+/**
+ * Render and enqueue a batch of Campaign emails, retrying up to three rounds when a Participant's email changes mid-flight and always finishing the batch.
+ *
+ * @throws The rejection from finishing the batch if there is one, because an unfinished batch stops the Campaign; otherwise the first recipient's defect.
+ */
 export const sendBatch = internalAction({
   args: {
     campaignId: v.id("emailCampaigns"),
@@ -154,16 +158,18 @@ export const sendBatch = internalAction({
   },
   handler: async (ctx, { campaignId, batchNumber, deliveryIds }) => {
     await runConvexAction(
-      queueBatchEmails(ctx, campaignId, deliveryIds).pipe(
-        Effect.ensuring(
-          Effect.promise(() =>
-            ctx.runMutation(internal.communications.campaignDispatch.finishCampaignBatch, {
-              campaignId,
-              batchNumber,
-            }),
-          ),
-        ),
-      ),
+      Effect.gen(function* () {
+        const queued = yield* Effect.exit(queueBatchEmails(ctx, campaignId, deliveryIds));
+
+        yield* Effect.promise(() =>
+          ctx.runMutation(internal.communications.campaignDispatch.finishCampaignBatch, {
+            campaignId,
+            batchNumber,
+          }),
+        );
+
+        yield* queued;
+      }),
       casesHandled,
     );
   },
@@ -285,7 +291,11 @@ const sendCampaignTest = Effect.fn("sendCampaignTest")(function* (
     : { status: "sent", to: ctx.user.email };
 });
 
-/** Render and send a `[Test]` Campaign email to the requesting member's address after validating permissions, rate limits, and address suppression. A retry with the same `testId` neither sends a second email nor spends a second rate-limit slot. */
+/**
+ * Render and send a `[Test]` Campaign email to the requesting member's address after validating permissions, rate limits, and address suppression. A retry with the same `testId` neither sends a second email nor spends a second rate-limit slot.
+ *
+ * @throws {ConvexError} When an argument is invalid, the test is refused, or the email cannot be queued.
+ */
 export const sendTest = memberAction({
   permission: "campaigns:manage",
   args: {

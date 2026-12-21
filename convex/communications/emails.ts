@@ -49,6 +49,14 @@ function logScheduledEmailFailure(
   });
 }
 
+/** Ends a scheduled send whose failure `logScheduledEmailFailure` already logged. */
+function answerLoggedEmailFailure(error: SendEmailError): null {
+  return Match.valueTags(error, {
+    EmailConfigError: () => null,
+    ResendProviderRejectedError: () => null,
+  });
+}
+
 /**
  * Render and send a Registration confirmation email with an `.ics` calendar attachment when the Event has a start date (or a Ticket-validity notice if restricted), optionally recording a member resend audit entry.
  *
@@ -335,7 +343,11 @@ const sendWaitlistOpenEmail = Effect.fn("sendWaitlistOpenEmail")(function* (
   );
 });
 
-/** Render and queue a Waitlist opening email for `entryId`, releasing or failing the queued notification if the entry is stale or email delivery is unavailable. */
+/**
+ * Render and queue a Waitlist opening email for `entryId`, releasing or failing the queued notification if the entry is stale or email delivery is unavailable.
+ *
+ * @throws The defect, after marking the notification failed, when the email cannot be rendered or queued.
+ */
 export const sendWaitlistOpen = internalAction({
   args: {
     entryId: v.id("waitlistEntries"),
@@ -396,12 +408,12 @@ const sendTicketValidityEmail = Effect.fn("sendTicketValidityEmail")(function* (
   return null;
 });
 
-/** Send a Ticket status update email (`active`, `suspended`, or `void`) for the Ticket identified by `accessToken`. */
+/** Send a Ticket status update email (`active`, `suspended`, or `void`) for the Ticket identified by `accessToken`. A send that email delivery refuses is logged and ends the action. */
 export const sendTicketValidity = internalAction({
   args: ticketValidityEmailArgs,
   returns: v.null(),
   handler: async (ctx, args) =>
-    await runConvexAction(sendTicketValidityEmail(ctx, args), () => null),
+    await runConvexAction(sendTicketValidityEmail(ctx, args), answerLoggedEmailFailure),
 });
 
 const checkoutRefundEmailArgs = {
@@ -439,10 +451,10 @@ const sendCheckoutRefundEmail = Effect.fn("sendCheckoutRefundEmail")(function* (
   return null;
 });
 
-/** Send a payment refund or refund-failure notification email for a Checkout. */
+/** Send a payment refund or refund-failure notification email for a Checkout. A send that email delivery refuses is logged and ends the action. */
 export const sendCheckoutRefund = internalAction({
   args: checkoutRefundEmailArgs,
   returns: v.null(),
   handler: async (ctx, args) =>
-    await runConvexAction(sendCheckoutRefundEmail(ctx, args), () => null),
+    await runConvexAction(sendCheckoutRefundEmail(ctx, args), answerLoggedEmailFailure),
 });

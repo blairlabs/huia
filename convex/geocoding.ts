@@ -1,9 +1,10 @@
 import { ConvexError, v } from "convex/values";
-import { Effect, Result } from "effect";
+import { Effect, Match, Result } from "effect";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { memberAction } from "@/convex/lib/functions";
 import { normalisePlaceQuery, rankPlacesByCountry } from "@/convex/lib/geo";
 import type { PlaceQueryError, PlaceResult } from "@/convex/lib/geo";
-import { PlaceSearch, placeSearchLayer } from "@/convex/lib/placeSearch";
+import { PlaceSearch } from "@/convex/lib/placeSearch";
 import { casesHandled } from "@/shared/defects";
 import { PLACE_QUERY_MAX_CHARS } from "@/shared/limits";
 import { orgCountry } from "@/shared/phone";
@@ -35,33 +36,15 @@ export const search = memberAction({
 
     if (Result.isFailure(query)) throw placeQueryRejection(query.failure);
 
-    return await Effect.runPromise(
+    return await runConvexAction(
       PlaceSearch.pipe(
         Effect.flatMap((places) => places.search(query.success)),
         Effect.map((candidates) => rankPlacesByCountry(candidates, orgCountry(ctx.org))),
-        Effect.provide(placeSearchLayer),
-        Effect.catchTags({
-          PhotonRequestError: (error) => {
-            console.error("Location search failed", {
-              errorTag: error._tag,
-              operation: error.operation,
-              reason: error.reason,
-              status: error.status,
-            });
-
-            return Effect.fail(new ConvexError(UNAVAILABLE_MESSAGE));
-          },
-          PhotonResponseError: (error) => {
-            console.error("Location search failed", {
-              errorTag: error._tag,
-              operation: error.operation,
-              reason: error.reason,
-            });
-
-            return Effect.fail(new ConvexError(UNAVAILABLE_MESSAGE));
-          },
-        }),
       ),
+      Match.valueTags({
+        PhotonRequestError: () => new ConvexError(UNAVAILABLE_MESSAGE),
+        PhotonResponseError: () => new ConvexError(UNAVAILABLE_MESSAGE),
+      }),
     );
   },
 });

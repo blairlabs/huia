@@ -1,6 +1,6 @@
 import { Console, Effect, Redacted, Result } from "effect";
 import { Prompt } from "effect/cli";
-import { requiredAnswer } from "../answers.ts";
+import { confirm, requiredAnswer } from "../answers.ts";
 import { setConvexEnv } from "../convex.ts";
 import { OidcDiscoveryError } from "../errors.ts";
 import { fetchStatus } from "../http.ts";
@@ -60,10 +60,7 @@ Keycloak or Google Workspace, over OpenID Connect. Skip this to use passwords on
 You can add it later with: huia setup sign-in
 `);
 
-  const connect = yield* Prompt.Confirm({
-    message: "Connect an identity provider now?",
-    initial: false,
-  });
+  const connect = yield* confirm("Connect an identity provider now?", false);
 
   if (!connect) return;
 

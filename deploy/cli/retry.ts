@@ -1,5 +1,5 @@
 import { Effect, Schedule } from "effect";
-import { Prompt } from "effect/cli";
+import { confirm } from "./answers.ts";
 import { HttpRequestError, RetryDeclinedError } from "./errors.ts";
 
 function isUnreachable(failure: unknown): failure is HttpRequestError {
@@ -7,19 +7,17 @@ function isUnreachable(failure: unknown): failure is HttpRequestError {
 }
 
 function askToRetry({ host, message }: HttpRequestError) {
-  return Effect.flatMap(
-    Prompt.Confirm({ message: `${message} Try again?`, initial: true }),
-    (again) =>
-      again
-        ? Effect.succeed(true)
-        : Effect.fail(
-            new RetryDeclinedError({
-              operation: "retryWhileUnreachable",
-              reason: "Declined",
-              host,
-              message: `Stopped without trying ${host} again. Run the command again when the connection is back.`,
-            }),
-          ),
+  return Effect.flatMap(confirm(`${message} Try again?`, true), (again) =>
+    again
+      ? Effect.succeed(true)
+      : Effect.fail(
+          new RetryDeclinedError({
+            operation: "retryWhileUnreachable",
+            reason: "Declined",
+            host,
+            message: `Stopped without trying ${host} again. Run the command again when the connection is back.`,
+          }),
+        ),
   );
 }
 

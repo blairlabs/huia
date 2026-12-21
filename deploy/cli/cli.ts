@@ -1,6 +1,6 @@
 import { Console, Effect, Option, Result, Stdio } from "effect";
 import type { Terminal } from "effect";
-import { Argument, CliConfig, Command, Flag, GlobalFlag } from "effect/cli";
+import { Argument, CliConfig, CliError, Command, Flag, GlobalFlag } from "effect/cli";
 import type { Prompt } from "effect/cli";
 import { deployBackend } from "./convex.ts";
 import {
@@ -102,9 +102,7 @@ const update = Command.make(
 
     const current = yield* readRelease();
 
-    const tag = Option.isSome(requested)
-      ? requested.value
-      : newerRelease(yield* listTags(), current.tag);
+    const tag = Option.getOrUndefined(requested) || newerRelease(yield* listTags(), current.tag);
 
     if (!tag) {
       yield* Console.log(`${current.tag} is the newest release.`);
@@ -196,9 +194,13 @@ const writeFiles = Command.make("write-files", {}, () =>
   Effect.forEach(installedServices(), writeServiceFiles, { discard: true }),
 ).pipe(Command.unlisted);
 
+const help = Command.make("help", {}, () =>
+  Effect.fail(new CliError.ShowHelp({ commandPath: ["huia"], errors: [] })),
+).pipe(Command.unlisted);
+
 const huia = Command.make("huia").pipe(
   Command.withDescription("Set up, update and inspect this Huia server."),
-  Command.withSubcommands([setup, update, logs, version, deployBackendCommand, writeFiles]),
+  Command.withSubcommands([setup, update, logs, version, help, deployBackendCommand, writeFiles]),
 );
 
 /**

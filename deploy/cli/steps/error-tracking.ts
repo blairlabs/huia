@@ -1,15 +1,16 @@
 import { Console, Effect } from "effect";
 import { Prompt } from "effect/cli";
 import { z } from "zod";
+import { confirm } from "../answers.ts";
 import { composeUp, installedServices } from "../docker.ts";
 import { updateServiceEnv } from "../settings.ts";
 
 function dsnAnswer(answer: string): Effect.Effect<string, string> {
   const dsn = answer.trim();
 
-  return z.url({ protocol: /^https?$/ }).safeParse(dsn).success
+  return !dsn || z.url({ protocol: /^https?$/ }).safeParse(dsn).success
     ? Effect.succeed(dsn)
-    : Effect.fail("That is not a URL. Paste the DSN from your Sentry project.");
+    : Effect.fail("That is not a URL.");
 }
 
 /**
@@ -36,11 +37,12 @@ Released images carry no source maps, so stack traces read as minified code unle
 build your own image with your own Sentry settings, as docs/error-tracking.md describes.
 `);
 
-  const enabled = yield* Prompt.Confirm({ message: "Turn on error reporting?", initial: false });
+  const enabled = yield* confirm("Turn on error reporting?", false);
 
   const dsn = enabled
     ? yield* Prompt.String({
-        message: "DSN from your Sentry project, a URL like https://key@errors.example.org/1",
+        message:
+          "DSN from your Sentry project, a URL like https://key@errors.example.org/1 (press Enter to leave reporting off)",
         validate: dsnAnswer,
       })
     : "";

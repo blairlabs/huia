@@ -14,6 +14,8 @@ const root = mkdtempSync(path.join(tmpdir(), "huia-cli-"));
 
 vi.stubEnv("HUIA_ROOT", root);
 
+vi.stubEnv("DOCKER_CONFIG", root);
+
 const { runHuia } = await import("./cli.ts");
 
 beforeEach(() => {
@@ -141,7 +143,7 @@ test("an issuer typed with credentials is asked for again instead of ending setu
   settings(["HUIA_APP_URL=https://events.example.org"]);
 
   const result = await huia(["setup", "sign-in"], {
-    input: "yhttps://user:pw@sso.example.org/\n",
+    input: "y\nhttps://user:pw@sso.example.org/\n",
   });
 
   expect(result.stdout).toContain("Enter the full issuer URL, starting with https://");
@@ -153,7 +155,7 @@ test("sign-in keeps asking for the issuer with the same messages until it loads"
   settings(["HUIA_APP_URL=https://events.example.org"]);
 
   const result = await huia(["setup", "sign-in"], {
-    input: "yhttp://insecure.example.org\nhttps://127.0.0.1:1/\n",
+    input: "y\nhttp://insecure.example.org\nhttps://127.0.0.1:1/\n",
   });
 
   expect(result.stdout).toContain("Enter the full issuer URL, starting with https://");
@@ -223,7 +225,7 @@ test("declining a retry after a network failure ends the step without repeating 
     server?.close(resolve);
   });
 
-  const result = await setupAdmin(convex.url, `${ADMIN_ANSWERS}n`);
+  const result = await setupAdmin(convex.url, `${ADMIN_ANSWERS}n\n`);
 
   expect(result.exitCode).toBe(1);
   expect(result.terminal).toContain("Could not reach 127.0.0.1");
@@ -259,14 +261,15 @@ test("logs with no installed service shows nothing and succeeds without a termin
   expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
 });
 
-test("answering yes to error reporting asks for a DSN instead of turning reporting off", async () => {
-  const stray = await huia(["setup", "error-tracking"], { input: "y\n" });
+test("a yes answered with Enter asks for the DSN instead of submitting a blank one", async () => {
+  const answered = await huia(["setup", "error-tracking"], { input: "y\n" });
 
-  expect(stray.terminal).toContain("That is not a URL.");
-  expect(stray.stdout).not.toContain("Error reporting is off.");
+  expect(answered.terminal).toContain("DSN from your Sentry project");
+  expect(answered.stdout).not.toContain("Error reporting is off.");
+  expect(answered.exitCode).toBe(130);
 
   const result = await huia(["setup", "error-tracking"], {
-    input: "yhttps://key@errors.example.org/1\n",
+    input: "y\nhttps://key@errors.example.org/1\n",
   });
 
   expect(result.exitCode).toBe(0);
@@ -274,4 +277,20 @@ test("answering yes to error reporting asks for a DSN instead of turning reporti
   expect(readFileSync(path.join(root, "huia", ".env"), "utf8")).toContain(
     "VITE_SENTRY_DSN=https://key@errors.example.org/1",
   );
+});
+
+test("help prints the usage and exits with status 0", async () => {
+  const result = await huia(["help"]);
+
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toContain("SUBCOMMANDS");
+});
+
+test("update with an empty release looks for the newest release", async () => {
+  writeFileSync(path.join(root, "release"), "v1.0.0\n");
+
+  const result = await huia(["update", ""]);
+
+  expect(result.stdout).not.toContain("v1.0.0 is the newest release.");
+  expect(result.stderr).toContain("No saved login for ghcr.io.");
 });

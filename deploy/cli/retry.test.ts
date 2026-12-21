@@ -55,14 +55,14 @@ async function retrying(failure: "Unreachable" | "InvalidJson" | "Other", input:
 }
 
 test("an unreachable host is retried when the user agrees", async () => {
-  const result = await retrying("Unreachable", "y");
+  const result = await retrying("Unreachable", "y\n");
 
   expect(result).toMatchObject({ attempts: 2, outcome: "done" });
   expect(result.terminal).toContain("Could not reach example.org. Try again?");
 });
 
 test("declining the retry stops after one attempt with a failure that does not repeat the network message", async () => {
-  const result = await retrying("Unreachable", "n");
+  const result = await retrying("Unreachable", "n\n");
 
   expect(result).toMatchObject({ attempts: 1, outcome: "RetryDeclinedError" });
 });

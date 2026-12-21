@@ -127,20 +127,25 @@ export function useDoorListPrint(event: Doc<"events">) {
 
       await run({ kind: output }, async () => {
         try {
-          const blob = await runClientEffect(
-            doorListPdf(convex, event, timeZone, { includeEmail, fields }),
+          const handedOff = await runClientEffect(
+            doorListPdf(convex, event, timeZone, { includeEmail, fields }).pipe(
+              Effect.flatMap((blob) =>
+                output === "download"
+                  ? Effect.sync(() => downloadBlob(blob, doorListPdfFilename(event.name)))
+                  : printPdfBlob(blob),
+              ),
+            ),
           );
 
-          if (Result.isFailure(blob))
+          if (Result.isFailure(handedOff))
             return toast.error(
-              Match.valueTags(blob.failure, {
+              Match.valueTags(handedOff.failure, {
                 DoorListPageRefused: (refused) => getUserErrorMessage(refused.cause, fallback),
                 PdfRendererError: () => fallback,
+                PdfPrintError: () => fallback,
               }),
             );
 
-          if (output === "download") downloadBlob(blob.success, doorListPdfFilename(event.name));
-          else printPdfBlob(blob.success);
           outcome = { ok: true };
         } catch {
           toast.error(fallback);

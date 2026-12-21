@@ -1,33 +1,55 @@
-/** Loads a PDF `Blob` into a hidden iframe, invokes the browser print dialog on load, and cleans up the iframe and object URL after 1 second. */
-export function printPdfBlob(blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const iframe = document.createElement("iframe");
-  iframe.style.position = "fixed";
-  iframe.style.right = "0";
-  iframe.style.bottom = "0";
-  iframe.style.width = "0";
-  iframe.style.height = "0";
-  iframe.style.border = "0";
-  iframe.src = url;
-  document.body.append(iframe);
+import { Data, Effect } from "effect";
 
-  const cleanup = () => {
-    window.setTimeout(() => {
-      URL.revokeObjectURL(url);
-      iframe.remove();
-    }, 1000);
-  };
+/** Expected failure when the browser refuses to open the print dialog for a PDF. */
+export class PdfPrintError extends Data.TaggedError("PdfPrintError")<{
+  readonly operation: "printPdfBlob";
+  readonly reason: "PrintFailed";
+  readonly cause: unknown;
+}> {}
 
-  iframe.addEventListener(
-    "load",
-    () => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } finally {
-        cleanup();
-      }
-    },
-    { once: true },
+/**
+ * Loads a PDF `Blob` into a hidden iframe and invokes the browser print dialog once it loads,
+ * removing the iframe and object URL 1 second after the hand-off.
+ *
+ * @returns Succeeds once the print dialog has been invoked, or fails with `PdfPrintError` when the
+ * browser throws while focusing or printing the iframe.
+ */
+export function printPdfBlob(blob: Blob): Effect.Effect<void, PdfPrintError> {
+  return Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const iframe = document.createElement("iframe");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+
+      return { url: URL.createObjectURL(blob), iframe };
+    }),
+    ({ url, iframe }) =>
+      Effect.callback<void>((resume) => {
+        iframe.addEventListener("load", () => resume(Effect.void), { once: true });
+        iframe.src = url;
+        document.body.append(iframe);
+      }).pipe(
+        Effect.andThen(
+          Effect.try({
+            try: () => {
+              iframe.contentWindow?.focus();
+              iframe.contentWindow?.print();
+            },
+            catch: (cause) =>
+              new PdfPrintError({ operation: "printPdfBlob", reason: "PrintFailed", cause }),
+          }),
+        ),
+      ),
+    ({ url, iframe }) =>
+      Effect.sync(() => {
+        window.setTimeout(() => {
+          URL.revokeObjectURL(url);
+          iframe.remove();
+        }, 1000);
+      }),
   );
 }

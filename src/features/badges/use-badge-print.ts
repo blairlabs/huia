@@ -18,6 +18,7 @@ import type { BadgePrintOutput } from "@/features/badges/badge-print-output";
 import { generateBadgePdfBlob } from "@/features/badges/pdf/generate-pdf";
 import type { BadgePdfGenerationError } from "@/features/badges/pdf/generate-pdf";
 import { printPdfBlob } from "@/lib/print-pdf";
+import type { PdfPrintError } from "@/lib/print-pdf";
 import { downloadBlob } from "@/lib/download";
 import { fetchInChunks } from "@/lib/chunk";
 import { tryConvexCall } from "@/lib/convex-refusal";
@@ -62,6 +63,7 @@ class NoBadgeParticipants extends Data.TaggedError("NoBadgeParticipants")<{
 type BadgePrintError =
   | BadgeReprintConfigError
   | BadgePdfGenerationError
+  | PdfPrintError
   | BadgeQueryRefused
   | NoBadgeParticipants;
 
@@ -93,20 +95,21 @@ function printFailureMessage(error: BadgePrintError, fallback: string): string {
       "There are no participants to print badges for. Check the participant list and try again.",
     BadgeFontError: () => fallback,
     PdfRendererError: () => fallback,
+    PdfPrintError: () => fallback,
   });
 }
 
 /**
- * Runs a badge print program and hands its PDF to the browser, showing `fallback` or a more specific
- * message when it fails. A defect rejected by `runClientEffect` is already reported, so it only
- * shows `fallback`.
+ * Runs a badge print program that ends by handing its PDF to the browser, showing `fallback` or a
+ * more specific message when it fails. A defect rejected by `runClientEffect` is already reported,
+ * so it only shows `fallback`.
  *
- * @returns `{ ok: true }` only after `handOff` ran.
+ * @returns `{ ok: true }` only after the program handed off its PDF and `onHandedOff` ran.
  */
 async function runBadgePrint<A>(
   program: Effect.Effect<A, BadgePrintError>,
   fallback: string,
-  handOff: (value: A) => void,
+  onHandedOff: (value: A) => void,
 ): Promise<BadgePrintOutcome> {
   try {
     const result = await runClientEffect(program);
@@ -117,7 +120,7 @@ async function runBadgePrint<A>(
       return { ok: false };
     }
 
-    handOff(result.success);
+    onHandedOff(result.success);
 
     return { ok: true };
   } catch {
@@ -267,12 +270,9 @@ export function useBadgePrint() {
             loadRegistrations: Effect.succeed([registration]),
             configFor: (template) =>
               reprintBadgeConfig(template ? templateToConfig(template) : undefined),
-          }),
+          }).pipe(Effect.flatMap(({ blob }) => printPdfBlob(blob))),
           "Could not print badge. Try again.",
-          ({ blob }) => {
-            printPdfBlob(blob);
-            toast.success(`Printing badge for ${registration.attendeeName}`);
-          },
+          () => toast.success(`Printing badge for ${registration.attendeeName}`),
         );
       }),
     [convex, eventId, org, run],
@@ -284,12 +284,11 @@ export function useBadgePrint() {
         if (!org) return toast.error("The organisation is still loading. Try again in a moment.");
 
         await runBadgePrint(
-          renderCheckInBadge(convex, eventId, org, registrationId),
+          renderCheckInBadge(convex, eventId, org, registrationId).pipe(
+            Effect.flatMap(printPdfBlob),
+          ),
           "Could not print badge. Try again.",
-          (blob) => {
-            printPdfBlob(blob);
-            toast.success(`Printing badge for ${attendeeName}`);
-          },
+          () => toast.success(`Printing badge for ${attendeeName}`),
         );
       }),
     [convex, eventId, org, run],
@@ -321,15 +320,16 @@ export function useBadgePrint() {
                     ),
                   ),
             configFor: (template) => Result.succeed(batchBadgeConfig(template)),
-          }),
+          }).pipe(
+            Effect.tap(({ blob }) =>
+              output === "download"
+                ? Effect.sync(() => downloadBlob(blob, badgesPdfFilename(eventName)))
+                : printPdfBlob(blob),
+            ),
+          ),
           fallback,
-          ({ blob, count }) => {
-            if (output === "download") {
-              downloadBlob(blob, badgesPdfFilename(eventName));
-            } else {
-              printPdfBlob(blob);
-              toast.success(`Printing ${plural(count, "badge")}`);
-            }
+          ({ count }) => {
+            if (output === "print") toast.success(`Printing ${plural(count, "badge")}`);
           },
         );
       });

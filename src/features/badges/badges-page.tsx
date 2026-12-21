@@ -193,20 +193,17 @@ function BadgesEditor({
 
     await testSheetTask.run({ kind: "printing-test-sheet" }, async () => {
       try {
-        const blobResult = await runClientEffect(
+        const printed = await runClientEffect(
           Effect.suspend(() =>
             generateBadgePdfBlob({
               participants: testSheetParticipants(config, participants),
               branding: brandingFor(config),
               config,
             }),
-          ),
+          ).pipe(Effect.flatMap(printPdfBlob)),
         );
 
-        if (Result.isFailure(blobResult))
-          return toast.error("Could not print test sheet. Try again.");
-
-        printPdfBlob(blobResult.success);
+        if (Result.isFailure(printed)) toast.error("Could not print test sheet. Try again.");
       } catch {
         toast.error("Could not print test sheet. Try again.");
       }

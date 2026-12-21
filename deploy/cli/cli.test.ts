@@ -1,17 +1,22 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { BunFileSystem } from "@effect/platform-bun";
-import { Effect, Layer, Path, Runtime, Stdio } from "effect";
+import { Effect, FileSystem, Layer, Runtime, Stdio } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { TestConsole, TestTerminal } from "effect/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import type { JsonValue } from "../../shared/json.ts";
+import {
+  emptyDirectory,
+  filesLayer,
+  readFile,
+  runFiles,
+  tempDirectory,
+  writeFile,
+} from "./files-test-helper.ts";
 
-const root = mkdtempSync(path.join(tmpdir(), "huia-cli-"));
+const root = await tempDirectory("huia-cli-");
 
 vi.stubEnv("HUIA_ROOT", root);
 
@@ -19,8 +24,8 @@ vi.stubEnv("DOCKER_CONFIG", root);
 
 const { runHuia } = await import("./cli.ts");
 
-beforeEach(() => {
-  for (const entry of readdirSync(root)) rmSync(path.join(root, entry), { recursive: true });
+beforeEach(async () => {
+  await emptyDirectory(root);
 });
 
 type Run = { exitCode: number; stdout: string; stderr: string; terminal: string };
@@ -32,8 +37,7 @@ async function huia(
   const layer = Layer.mergeAll(
     TestTerminal.layer(),
     TestConsole.layer,
-    BunFileSystem.layer,
-    Path.layer,
+    filesLayer,
     Stdio.layerTest({
       args: Effect.succeed(args),
       stdinIsTerminal: Effect.succeed(terminal),
@@ -68,8 +72,8 @@ async function huia(
   );
 }
 
-function settings(lines: readonly string[]): void {
-  writeFileSync(path.join(root, ".env"), `${lines.join("\n")}\n`);
+async function settings(lines: readonly string[]): Promise<void> {
+  await writeFile(path.join(root, ".env"), `${lines.join("\n")}\n`);
 }
 
 test("an unknown setup step prints the usage and exits with status 1", async () => {
@@ -123,25 +127,27 @@ test("quitting at a prompt stops setup without an error message", async () => {
 });
 
 test("a saved address that is not a URL stops setup start before it writes anything", async () => {
-  settings([
+  await settings([
     "HUIA_APP_URL='not a url'",
     "HUIA_SITE=caddy",
     "CONVEX_URL=https://x.convex.cloud",
     "CONVEX_SITE_URL=https://x.convex.site",
     "AUTH_PROXY_SECRET=secret",
   ]);
-  writeFileSync(path.join(root, "release"), "v1.0.0\n");
+  await writeFile(path.join(root, "release"), "v1.0.0\n");
 
   const result = await huia(["setup", "start"]);
 
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("HUIA_APP_URL not a url is not a URL.");
   expect(result.stderr).toContain("Run huia setup site");
-  expect(readdirSync(root).toSorted()).toEqual([".env", "release"]);
+  expect(
+    (await runFiles(FileSystem.FileSystem.use((fs) => fs.readDirectory(root)))).toSorted(),
+  ).toEqual([".env", "release"]);
 });
 
 test("an issuer typed with credentials is asked for again instead of ending setup", async () => {
-  settings(["HUIA_APP_URL=https://events.example.org"]);
+  await settings(["HUIA_APP_URL=https://events.example.org"]);
 
   const result = await huia(["setup", "sign-in"], {
     input: "y\nhttps://user:pw@sso.example.org/\n",
@@ -153,7 +159,7 @@ test("an issuer typed with credentials is asked for again instead of ending setu
 });
 
 test("sign-in keeps asking for the issuer with the same messages until it loads", async () => {
-  settings(["HUIA_APP_URL=https://events.example.org"]);
+  await settings(["HUIA_APP_URL=https://events.example.org"]);
 
   const result = await huia(["setup", "sign-in"], {
     input: "y\nhttp://insecure.example.org\nhttps://127.0.0.1:1/\n",
@@ -197,7 +203,7 @@ async function convexAnswering(
 }
 
 async function setupAdmin(url: string, input: string) {
-  settings([`CONVEX_URL=${url}`, "CONVEX_DEPLOY_KEY=prod:key"]);
+  await settings([`CONVEX_URL=${url}`, "CONVEX_DEPLOY_KEY=prod:key"]);
 
   return await huia(["setup", "admin"], { input });
 }
@@ -247,7 +253,7 @@ test("a Convex failure with no user message ends the step instead of asking agai
 });
 
 test("setup records each finished step and continues from the first unfinished one", async () => {
-  writeFileSync(path.join(root, "progress"), ["site", "convex", "backend"].join("\n"));
+  await writeFile(path.join(root, "progress"), ["site", "convex", "backend"].join("\n"));
 
   const result = await huia(["setup"]);
 
@@ -275,7 +281,7 @@ test("a yes answered with Enter asks for the DSN instead of submitting a blank o
 
   expect(result.exitCode).toBe(0);
   expect(result.stdout).toContain("Error reporting is on.");
-  expect(readFileSync(path.join(root, "huia", ".env"), "utf8")).toContain(
+  expect(await readFile(path.join(root, "huia", ".env"))).toContain(
     "VITE_SENTRY_DSN=https://key@errors.example.org/1",
   );
 });
@@ -288,7 +294,7 @@ test("help prints the usage and exits with status 0", async () => {
 });
 
 test("update with an empty release looks for the newest release", async () => {
-  writeFileSync(path.join(root, "release"), "v1.0.0\n");
+  await writeFile(path.join(root, "release"), "v1.0.0\n");
 
   const result = await huia(["update", ""]);
 

@@ -1,10 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { BunFileSystem } from "@effect/platform-bun";
-import { Effect, Layer, Path, Result } from "effect";
+import { Effect, FileSystem, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { RegistryError } from "./errors.ts";
+import { runFiles, tempDirectory, writeFile } from "./files-test-helper.ts";
 import { listTags, newerRelease } from "./registry.ts";
 
 const tags = ["sha-abc1234", "v0.9.0", "v0.10.0", "v0.2.11", "latest"];
@@ -19,17 +17,15 @@ test("an older release is never offered as an update", () => {
   expect(newerRelease(tags, "v1.0.0")).toBeNull();
 });
 
-function dockerConfig(contents: string | undefined): void {
-  const directory = mkdtempSync(path.join(tmpdir(), "huia-docker-"));
+async function dockerConfig(contents: string | undefined): Promise<void> {
+  const directory = await tempDirectory("huia-docker-");
 
-  if (contents !== undefined) writeFileSync(path.join(directory, "config.json"), contents);
+  if (contents !== undefined) await writeFile(path.join(directory, "config.json"), contents);
   vi.stubEnv("DOCKER_CONFIG", directory);
 }
 
 function listTagsOnce() {
-  return Effect.runPromise(
-    Effect.result(listTags()).pipe(Effect.provide(Layer.merge(BunFileSystem.layer, Path.layer))),
-  );
+  return runFiles(Effect.result(listTags()));
 }
 
 const login = JSON.stringify({ auths: { "ghcr.io": { auth: "dXNlcjp0b2tlbg==" } } });
@@ -40,7 +36,7 @@ afterEach(() => {
 });
 
 test("a machine with no saved login is told how to log in", async () => {
-  dockerConfig(undefined);
+  await dockerConfig(undefined);
 
   const result = await listTagsOnce();
 
@@ -50,8 +46,10 @@ test("a machine with no saved login is told how to log in", async () => {
 });
 
 test("a Docker config that cannot be read reports the file", async () => {
-  const directory = mkdtempSync(path.join(tmpdir(), "huia-docker-"));
-  mkdirSync(path.join(directory, "config.json"));
+  const directory = await tempDirectory("huia-docker-");
+  await runFiles(
+    FileSystem.FileSystem.use((fs) => fs.makeDirectory(path.join(directory, "config.json"))),
+  );
   vi.stubEnv("DOCKER_CONFIG", directory);
 
   const result = await listTagsOnce();
@@ -63,7 +61,7 @@ test("a Docker config that cannot be read reports the file", async () => {
 });
 
 test("a Docker config that is not JSON names the file instead of crashing", async () => {
-  dockerConfig("{ not json");
+  await dockerConfig("{ not json");
 
   const result = await listTagsOnce();
 
@@ -73,7 +71,7 @@ test("a Docker config that is not JSON names the file instead of crashing", asyn
 });
 
 test("a login the registry refuses is reported as refused", async () => {
-  dockerConfig(login);
+  await dockerConfig(login);
   vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ errors: [] }, { status: 401 })));
 
   const result = await listTagsOnce();
@@ -82,7 +80,7 @@ test("a login the registry refuses is reported as refused", async () => {
 });
 
 test("a refused login with a plain-text body is still reported as refused", async () => {
-  dockerConfig(login);
+  await dockerConfig(login);
   vi.stubGlobal("fetch", () => Promise.resolve(new Response("denied", { status: 401 })));
 
   const result = await listTagsOnce();
@@ -92,7 +90,7 @@ test("a refused login with a plain-text body is still reported as refused", asyn
 });
 
 test("a tag list error page that is not JSON is reported with its status", async () => {
-  dockerConfig(login);
+  await dockerConfig(login);
   vi.stubGlobal("fetch", (url: string) =>
     Promise.resolve(
       url.includes("/token")
@@ -108,7 +106,7 @@ test("a tag list error page that is not JSON is reported with its status", async
 });
 
 test("a saved login with unsendable characters is reported without being printed", async () => {
-  dockerConfig(JSON.stringify({ auths: { "ghcr.io": { auth: "bad\u0000auth" } } }));
+  await dockerConfig(JSON.stringify({ auths: { "ghcr.io": { auth: "bad\u0000auth" } } }));
 
   const result = await listTagsOnce();
 
@@ -117,7 +115,7 @@ test("a saved login with unsendable characters is reported without being printed
 });
 
 test("tags from every page are collected by following the next link", async () => {
-  dockerConfig(login);
+  await dockerConfig(login);
 
   const pages = new Map([
     ["https://ghcr.io/token", Response.json({ token: "t" })],
@@ -147,7 +145,7 @@ test("tags from every page are collected by following the next link", async () =
 });
 
 test("a tag list answered with an error status reports that status", async () => {
-  dockerConfig(login);
+  await dockerConfig(login);
   vi.stubGlobal("fetch", (url: string) =>
     Promise.resolve(
       url.includes("/token") ? Response.json({ token: "t" }) : Response.json({}, { status: 503 }),
@@ -185,7 +183,7 @@ test.each([
   ["plain HTTP", "http://ghcr.io/v2/blairlabs/huia/tags/list?last=v1.0.0"],
   ["another port", "https://ghcr.io:8443/v2/blairlabs/huia/tags/list?last=v1.0.0"],
 ])("a next link to %s is refused without sending the registry token", async (_, next) => {
-  dockerConfig(login);
+  await dockerConfig(login);
   const requests = tagPages((url) => (url.includes("last=") ? null : `<${next}>; rel="next"`));
 
   const result = await listTagsOnce();
@@ -208,7 +206,7 @@ test.each([
         : '</v2/blairlabs/huia/tags/list?n=1000&last=v1.0.0>; rel="next"',
   ],
 ])("a next link that %s stops paging with an error", async (_, link) => {
-  dockerConfig(login);
+  await dockerConfig(login);
   tagPages(link);
 
   const result = await listTagsOnce();

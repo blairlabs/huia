@@ -1,7 +1,8 @@
-import { BunFileSystem } from "@effect/platform-bun";
-import { Deferred, Effect, Fiber, FileSystem, Layer, Path, Result } from "effect";
+import { Deferred, Effect, Fiber, FileSystem, Result } from "effect";
+import type { Path } from "effect";
 import { expect, test } from "vite-plus/test";
 import { formatDotenvValue, parseDotenv, readDotenv, updateDotenv } from "./dotenv.ts";
+import { runFiles } from "./files-test-helper.ts";
 
 test("a value written to .env reads back unchanged", () => {
   const values = ["prod:happy-otter-123|eyJ2MiI6ImFiYyJ9", "Example Club <events@example.org>", ""];
@@ -31,15 +32,15 @@ test("a secret that cannot be saved is never printed in the error", () => {
   expect(Result.isFailure(result) && result.failure.message).not.toContain(secret);
 });
 
-type Files = FileSystem.FileSystem | Path.Path;
-
-function withTempDirectory<A, E>(use: (directory: string) => Effect.Effect<A, E, Files>) {
-  return Effect.runPromise(
+function withTempDirectory<A, E>(
+  use: (directory: string) => Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
+) {
+  return runFiles(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
 
       return yield* use(yield* fs.makeTempDirectoryScoped({ prefix: "huia-dotenv-" }));
-    }).pipe(Effect.scoped, Effect.provide(Layer.merge(BunFileSystem.layer, Path.layer))),
+    }).pipe(Effect.scoped),
   );
 }
 

@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import path from "node:path";
-import { Effect, FileSystem, Result } from "effect";
+import { Effect, FileSystem, Path, Result } from "effect";
 import { failFileAccess } from "./errors.ts";
 import type { CommandError } from "./errors.ts";
 import { HUIA_ROOT, IMAGE, SERVICES, TEMPLATE_DIR, serviceDir } from "./paths.ts";
@@ -19,8 +19,10 @@ const TEMPLATE_FILES: Record<Service, readonly string[]> = {
 
 const isInstalled = Effect.fn(function* (service: Service) {
   const fs = yield* FileSystem.FileSystem;
+  const paths = yield* Path.Path;
+  const composeFile = paths.join(serviceDir(service), "compose.yaml");
 
-  return yield* Effect.orElseSucceed(fs.exists(composeFile(service)), () => false);
+  return yield* Effect.orElseSucceed(fs.exists(composeFile), () => false);
 });
 
 /** Lists `SERVICES` whose `compose.yaml` exists under `HUIA_ROOT`, in canonical order; one that cannot be checked counts as not installed. */
@@ -36,12 +38,10 @@ async function ensureProxyNetwork(): Promise<Result.Result<RunResult, CommandErr
   return await runChecked("docker", ["network", "create", "proxy"]);
 }
 
-function composeFile(service: Service): string {
-  return path.join(serviceDir(service), "compose.yaml");
-}
-
 function composeArgs(service: Service): string[] {
-  return ["compose", "--project-directory", serviceDir(service), "-f", composeFile(service)];
+  const dir = serviceDir(service);
+
+  return ["compose", "--project-directory", dir, "-f", path.join(dir, "compose.yaml")];
 }
 
 const composeDown = liftAsyncResult((service: Service) =>
@@ -138,6 +138,7 @@ async function runInImageResult(
  */
 export const writeServiceFiles = Effect.fn(function* (service: Service) {
   const fs = yield* FileSystem.FileSystem;
+  const paths = yield* Path.Path;
   const dir = serviceDir(service);
 
   yield* fs
@@ -145,10 +146,10 @@ export const writeServiceFiles = Effect.fn(function* (service: Service) {
     .pipe(Effect.catchTag("PlatformError", failFileAccess("createDirectory", dir)));
 
   for (const file of TEMPLATE_FILES[service]) {
-    const template = path.join(TEMPLATE_DIR, service, file);
+    const template = paths.join(TEMPLATE_DIR, service, file);
 
     yield* fs
-      .copyFile(template, path.join(dir, file))
+      .copyFile(template, paths.join(dir, file))
       .pipe(Effect.catchTag("PlatformError", failFileAccess("copyFile", template)));
   }
 }, Effect.uninterruptible);

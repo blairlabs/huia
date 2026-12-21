@@ -8,7 +8,7 @@ import type { RollingQrState, RollingQrTransition } from "@/features/tickets/rol
 type RollingQrPayload = FunctionReturnType<typeof api.tickets.issueRollingQrPayload>;
 
 /** Expected failure when the Rolling QR payload request rejects. */
-export class RollingQrLoadError extends Data.TaggedError("RollingQrLoadError")<{
+class RollingQrLoadError extends Data.TaggedError("RollingQrLoadError")<{
   readonly operation: "loadRollingQrTransition";
   readonly message: string;
   readonly cause: unknown;

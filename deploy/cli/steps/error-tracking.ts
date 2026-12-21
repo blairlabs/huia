@@ -7,9 +7,9 @@ import { updateServiceEnv } from "../settings.ts";
 function dsnAnswer(answer: string): Effect.Effect<string, string> {
   const dsn = answer.trim();
 
-  return !dsn || z.url({ protocol: /^https?$/ }).safeParse(dsn).success
+  return z.url({ protocol: /^https?$/ }).safeParse(dsn).success
     ? Effect.succeed(dsn)
-    : Effect.fail("That is not a URL.");
+    : Effect.fail("That is not a URL. Paste the DSN from your Sentry project.");
 }
 
 /**
@@ -40,8 +40,7 @@ build your own image with your own Sentry settings, as docs/error-tracking.md de
 
   const dsn = enabled
     ? yield* Prompt.String({
-        message:
-          "DSN from your Sentry project, a URL like https://key@errors.example.org/1 (press Enter to leave reporting off)",
+        message: "DSN from your Sentry project, a URL like https://key@errors.example.org/1",
         validate: dsnAnswer,
       })
     : "";

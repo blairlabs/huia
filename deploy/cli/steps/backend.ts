@@ -42,8 +42,7 @@ const createProject = Effect.gen(function* () {
   if (saved) return saved;
 
   const name =
-    (yield* Prompt.String({ message: "Name for the Convex project", default: "huia" })).trim() ||
-    "huia";
+    (yield* Prompt.String({ message: "Name for the Convex project [huia]" })).trim() || "huia";
 
   const result = yield* convex(["project", "create", name]);
   const created = /Created project (\S+) in team (\S+?),/.exec(stripAnsi(result.stderr));

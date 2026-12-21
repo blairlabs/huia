@@ -105,8 +105,7 @@ signs in waits on a holding screen until an admin grants access.
 
   const name =
     (yield* Prompt.String({
-      message: 'Name on the sign-in button, as in "Continue with <name>"',
-      default: "SSO",
+      message: 'Name on the sign-in button, as in "Continue with <name>" [SSO]',
     })).trim() || "SSO";
 
   const deployKey = yield* requireSetting("CONVEX_DEPLOY_KEY");

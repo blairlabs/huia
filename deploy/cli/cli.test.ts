@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -257,4 +257,21 @@ test("logs with no installed service shows nothing and succeeds without a termin
   const result = await huia(["logs", "--tail", "5", "--no-follow"], { terminal: false });
 
   expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+});
+
+test("answering yes to error reporting asks for a DSN instead of turning reporting off", async () => {
+  const stray = await huia(["setup", "error-tracking"], { input: "y\n" });
+
+  expect(stray.terminal).toContain("That is not a URL.");
+  expect(stray.stdout).not.toContain("Error reporting is off.");
+
+  const result = await huia(["setup", "error-tracking"], {
+    input: "yhttps://key@errors.example.org/1\n",
+  });
+
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toContain("Error reporting is on.");
+  expect(readFileSync(path.join(root, "huia", ".env"), "utf8")).toContain(
+    "VITE_SENTRY_DSN=https://key@errors.example.org/1",
+  );
 });

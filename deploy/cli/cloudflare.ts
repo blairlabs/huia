@@ -175,7 +175,7 @@ export interface ICloudflare {
   /**
    * Provisions a Cloudflare Tunnel and proxied CNAME for `hostname` with the API token `token`.
    *
-   * @returns The tunnel token, `CloudflareError` when Cloudflare refuses a request, finds no zone, finds a blocking DNS record or answers unexpectedly, or `HttpRequestError` when Cloudflare cannot be reached.
+   * @returns The tunnel token, `CloudflareError` when Cloudflare refuses a request, finds no zone, finds a blocking DNS record or answers unexpectedly, or `HttpRequestError` when Cloudflare cannot be reached or its answer is too large or a 2xx that is not JSON.
    */
   readonly createTunnel: (
     token: Redacted.Redacted,

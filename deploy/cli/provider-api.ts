@@ -112,7 +112,7 @@ export interface IProviderApi {
   /**
    * Sends `request` and parses a 2xx JSON answer with `schema`, reading a refusal's message with `refusal`.
    *
-   * @returns The parsed answer, `ServiceApiError` when the key cannot be sent, the provider refuses the request or the answer has an unexpected shape, or `HttpRequestError` when the provider cannot be reached or a 2xx answer is not JSON.
+   * @returns The parsed answer, `ServiceApiError` when the key cannot be sent, the provider refuses the request or the answer has an unexpected shape, or `HttpRequestError` when the provider cannot be reached or its answer is too large or a 2xx that is not JSON.
    */
   readonly request: <T>(
     request: ProviderRequest,

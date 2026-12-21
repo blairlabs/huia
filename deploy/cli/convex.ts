@@ -12,7 +12,7 @@ const actionResponseSchema = z.union([
 /**
  * Invokes a Convex action at `functionPath` on `cloudUrl` with deploy-key authorisation.
  *
- * @returns Nothing on success, `ConvexActionError` when the URL is invalid, Convex answers unexpectedly, or the action fails (`Rejected` when it returned a message for the user), or `HttpRequestError` when Convex cannot be reached.
+ * @returns Nothing on success, `ConvexActionError` when the URL is invalid, Convex answers unexpectedly, or the action fails (`Rejected` when it returned a message for the user), or `HttpRequestError` when Convex cannot be reached or its answer is too large or a 2xx that is not JSON.
  */
 export const runAdminAction = Effect.fn("runAdminAction")(function* (
   cloudUrl: string,

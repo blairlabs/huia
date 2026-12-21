@@ -217,7 +217,7 @@ export interface IRegistry {
   /**
    * Fetches all image tags for `blairlabs/huia` from GHCR using local Docker credentials.
    *
-   * @returns The tags, `RegistryError` when no usable login is saved, GHCR refuses or garbles a request, or a next-page link leaves `https://ghcr.io` or repeats a page, `FileAccessError` when the Docker config cannot be read, or `HttpRequestError` when GHCR cannot be reached.
+   * @returns The tags, `RegistryError` when no usable login is saved, GHCR refuses or garbles a request, or a next-page link leaves `https://ghcr.io` or repeats a page, `FileAccessError` when the Docker config cannot be read, or `HttpRequestError` when GHCR cannot be reached or its answer is too large or a 2xx that is not JSON.
    */
   readonly listTags: () => Effect.Effect<
     readonly string[],

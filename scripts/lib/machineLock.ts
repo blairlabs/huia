@@ -87,11 +87,10 @@ function isAlive(pid: number): boolean {
   return Result.isSuccess(signalled) || signalled.failure === "EPERM";
 }
 
-const removeFile = Effect.fnUntraced(function* (file: string) {
-  const fs = yield* FileSystem.FileSystem;
-
-  yield* Effect.orDie(fs.remove(file, { force: true }));
-});
+/** Synchronous `node:fs`, because a `FileSystem` removal still queued when the process exits could run after another process takes the lock, and delete it. */
+function removeFile(file: string): Effect.Effect<void> {
+  return Effect.sync(() => rmSync(file, { force: true }));
+}
 
 /**
  * Create `lockPath` for `holder` by linking a complete file into place, so other processes never read a partial one.

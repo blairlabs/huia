@@ -104,7 +104,7 @@ const gitOutput = Effect.fn("gitOutput")(function* (args: ReadonlyArray<string>)
 const gitLines = Effect.fn("gitLines")(function* (...args: ReadonlyArray<string>) {
   const output = yield* gitOutput(args);
 
-  return new TextDecoder()
+  return new TextDecoder("utf-8", { ignoreBOM: true })
     .decode(output)
     .split("\n")
     .filter((line) => line !== "");

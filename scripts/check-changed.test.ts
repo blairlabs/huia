@@ -35,7 +35,7 @@ afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true });
 });
 
-/** Copies the script into its own repository, with its own temporary directory for the lock, so no test meets a real run. */
+/** Copies the script into its own repository, with its own temporary directory for the lock, so no test meets a real run. Inherited `GIT_*` variables are dropped, because a Git hook sets `GIT_DIR` to the caller's repository. */
 function createRepo(pnpm: string) {
   const root = mkdtempSync(path.join(tmpdir(), "check-changed-"));
   directories.push(root);
@@ -63,8 +63,10 @@ function createRepo(pnpm: string) {
   chmodSync(path.join(bin, "pnpm"), 0o755);
   writeFileSync(log, "");
 
+  const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"));
+
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...Object.fromEntries(inherited),
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_SYSTEM: "/dev/null",
     PATH: `${bin}:${process.env.PATH ?? ""}`,
@@ -131,8 +133,12 @@ function createRepo(pnpm: string) {
   };
 }
 
+/** Zombies do not count: they are dead, but stay listed until something reaps them. */
 function groupIsRunning(group: string): boolean {
-  return spawnSync("pgrep", ["-g", group]).status === 0;
+  return execFileSync("ps", ["-A", "-o", "pgid=,stat="], { encoding: "utf8" })
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/u))
+    .some(([pgid, state]) => pgid === group && !state?.startsWith("Z"));
 }
 
 test("a passing run is cached until a file changes", () => {

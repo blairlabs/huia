@@ -107,7 +107,6 @@ import type * as lib_reorder from "../lib/reorder.js";
 import type * as lib_resend from "../lib/resend.js";
 import type * as lib_resendApi from "../lib/resendApi.js";
 import type * as lib_resendErrors from "../lib/resendErrors.js";
-import type * as lib_schemaMutations from "../lib/schemaMutations.js";
 import type * as lib_sha256 from "../lib/sha256.js";
 import type * as lib_slug from "../lib/slug.js";
 import type * as lib_storageReferences from "../lib/storageReferences.js";
@@ -272,7 +271,6 @@ declare const fullApi: ApiFromModules<{
   "lib/resend": typeof lib_resend;
   "lib/resendApi": typeof lib_resendApi;
   "lib/resendErrors": typeof lib_resendErrors;
-  "lib/schemaMutations": typeof lib_schemaMutations;
   "lib/sha256": typeof lib_sha256;
   "lib/slug": typeof lib_slug;
   "lib/storageReferences": typeof lib_storageReferences;

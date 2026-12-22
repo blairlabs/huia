@@ -352,20 +352,6 @@ import { action, mutation, query } from "@/convex/_generated/server";
 export { action, mutation, query };
 `,
   },
-  "convex/lib/schemaMutations.ts": {
-    rule: "no-raw-convex-functions",
-    source: `
-import { mutation } from "@/convex/_generated/server";
-export { mutation };
-`,
-  },
-  "convex/lib/otherMutations.ts": {
-    rule: "no-raw-convex-functions",
-    source: `
-import { mutation } from "@/convex/_generated/server"; // bad
-export { mutation };
-`,
-  },
   "src/suppressions.ts": {
     rule: "require-suppression-reason",
     source: `

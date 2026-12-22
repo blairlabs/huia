@@ -177,7 +177,11 @@ const removeTempDir = Effect.fnUntraced(function* (
   );
 });
 
-/** Moves `checkout` without its history over `target`. It cannot be interrupted, so `target` is never left missing. */
+/**
+ * Replaces `target` with `checkout`, without its Git history. It cannot be interrupted, so a signal never leaves `target` missing.
+ *
+ * @returns Nothing, or `SyncRepoFileSystemError` when a file cannot be removed or moved.
+ */
 const replaceVendoredFiles = Effect.fnUntraced(
   function* (checkout: string, target: string) {
     const fs = yield* FileSystem.FileSystem;

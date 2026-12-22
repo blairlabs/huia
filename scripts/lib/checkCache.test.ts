@@ -2,13 +2,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
+import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { expect, test } from "vite-plus/test";
 import { CheckCacheError, readCache } from "./checkCache.ts";
-
-function run<A, E>(program: Effect.Effect<A, E, NodeServices.NodeServices>): Promise<A> {
-  return Effect.runPromise(Effect.provide(program, NodeServices.layer));
-}
 
 function cacheFile(content?: string): string {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "check-cache-")), "check-changed.json");
@@ -18,34 +14,41 @@ function cacheFile(content?: string): string {
   return file;
 }
 
-test("a missing cache means nothing passed before", async () => {
-  expect(await run(readCache(cacheFile()))).toBeUndefined();
-});
-
-test("a cache entry is read back", async () => {
-  const entry = { key: "abc", summary: ["pass  lint"] };
-
-  expect(await run(readCache(cacheFile(JSON.stringify(entry))))).toEqual(entry);
-});
-
-test.each(["{not json", JSON.stringify({ key: 1 }), "[]"])(
-  "cache content that is not an entry (%s) is ignored so the next pass rewrites it",
-  async (content) => {
-    expect(await run(readCache(cacheFile(content)))).toBeUndefined();
-  },
+it.effect("a missing cache means nothing passed before", () =>
+  Effect.gen(function* () {
+    expect(yield* readCache(cacheFile())).toBeUndefined();
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-test("a cache that exists but cannot be read is reported instead of treated as missing", async () => {
-  const file = cacheFile();
-  mkdirSync(file);
+it.effect("a cache entry is read back", () =>
+  Effect.gen(function* () {
+    const entry = { key: "abc", summary: ["pass  lint"] };
 
-  const failure = await run(Effect.flip(readCache(file)));
+    expect(yield* readCache(cacheFile(JSON.stringify(entry)))).toEqual(entry);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
 
-  expect(failure).toBeInstanceOf(CheckCacheError);
-  expect(failure).toMatchObject({
-    operation: "readCache",
-    reason: "ReadFailed",
-    path: file,
-    errorCode: "EISDIR",
-  });
-});
+it.effect.each(["{not json", JSON.stringify({ key: 1 }), "[]"])(
+  "cache content that is not an entry (%s) is ignored so the next pass rewrites it",
+  (content) =>
+    Effect.gen(function* () {
+      expect(yield* readCache(cacheFile(content))).toBeUndefined();
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("a cache that exists but cannot be read is reported instead of treated as missing", () =>
+  Effect.gen(function* () {
+    const file = cacheFile();
+    mkdirSync(file);
+
+    const failure = yield* Effect.flip(readCache(file));
+
+    expect(failure).toBeInstanceOf(CheckCacheError);
+    expect(failure).toMatchObject({
+      operation: "readCache",
+      reason: "ReadFailed",
+      path: file,
+      errorCode: "EISDIR",
+    });
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

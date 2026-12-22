@@ -1,78 +1,68 @@
-import { Effect, Result } from "effect";
-import { expect, test } from "vite-plus/test";
+import { expect, it } from "@effect/vitest";
+import { Effect } from "effect";
 import { runPdf } from "@/lib/pdf-renderer";
 
-function run<A, E>(program: Effect.Effect<A, E>) {
-  return Effect.runPromise(Effect.result(program));
-}
+it.effect("a renderer import rejection returns a typed renderer-unavailable error", () =>
+  Effect.gen(function* () {
+    const cause = new Error("chunk load failed");
 
-function failureOf<A, E>(result: Result.Result<A, E>): E {
-  return Result.match(result, {
-    onSuccess: () => {
-      throw new Error("Expected failure");
-    },
-    onFailure: (failure) => failure,
-  });
-}
+    const failure = yield* Effect.flip(
+      runPdf("loadRenderer", "RendererUnavailable", () => Promise.reject(cause)),
+    );
 
-test("a renderer import rejection returns a typed renderer-unavailable error", async () => {
-  const cause = new Error("chunk load failed");
+    expect(failure._tag).toBe("PdfRendererError");
+    expect(failure).toMatchObject({
+      operation: "loadRenderer",
+      reason: "RendererUnavailable",
+      cause,
+    });
+  }),
+);
 
-  const result = await run(
-    runPdf("loadRenderer", "RendererUnavailable", () => Promise.reject(cause)),
-  );
+it.effect("a document import rejection returns a typed document-unavailable error", () =>
+  Effect.gen(function* () {
+    const cause = new Error("document chunk failed");
 
-  const failure = failureOf(result);
+    const failure = yield* Effect.flip(
+      runPdf("loadBadgeDoc", "DocumentUnavailable", () => Promise.reject(cause)),
+    );
 
-  expect(failure._tag).toBe("PdfRendererError");
-  expect(failure).toMatchObject({
-    operation: "loadRenderer",
-    reason: "RendererUnavailable",
-    cause,
-  });
-});
+    expect(failure).toMatchObject({
+      operation: "loadBadgeDoc",
+      reason: "DocumentUnavailable",
+      cause,
+    });
+  }),
+);
 
-test("a document import rejection returns a typed document-unavailable error", async () => {
-  const cause = new Error("document chunk failed");
+it.effect("a PDF render rejection returns a typed render-failed error keeping the cause", () =>
+  Effect.gen(function* () {
+    const cause = new Error("layout crashed");
 
-  const result = await run(
-    runPdf("loadBadgeDoc", "DocumentUnavailable", () => Promise.reject(cause)),
-  );
+    const renderer = {
+      pdf: () => ({ toBlob: () => Promise.reject(cause) }),
+    };
 
-  const failure = failureOf(result);
+    const failure = yield* Effect.flip(
+      runPdf("renderPdf", "RenderFailed", () => renderer.pdf().toBlob()),
+    );
 
-  expect(failure).toMatchObject({
-    operation: "loadBadgeDoc",
-    reason: "DocumentUnavailable",
-    cause,
-  });
-});
+    expect(failure).toMatchObject({
+      operation: "renderPdf",
+      reason: "RenderFailed",
+      cause,
+    });
+  }),
+);
 
-test("a PDF render rejection returns a typed render-failed error keeping the cause", async () => {
-  const cause = new Error("layout crashed");
+it.effect("a successful PDF render returns the rendered blob", () =>
+  Effect.gen(function* () {
+    const blob = new Blob(["pdf"]);
 
-  const renderer = {
-    pdf: () => ({ toBlob: () => Promise.reject(cause) }),
-  };
+    const renderer = {
+      pdf: () => ({ toBlob: () => Promise.resolve(blob) }),
+    };
 
-  const result = await run(runPdf("renderPdf", "RenderFailed", () => renderer.pdf().toBlob()));
-  const failure = failureOf(result);
-
-  expect(failure).toMatchObject({
-    operation: "renderPdf",
-    reason: "RenderFailed",
-    cause,
-  });
-});
-
-test("a successful PDF render returns the rendered blob", async () => {
-  const blob = new Blob(["pdf"]);
-
-  const renderer = {
-    pdf: () => ({ toBlob: () => Promise.resolve(blob) }),
-  };
-
-  expect(await run(runPdf("renderPdf", "RenderFailed", () => renderer.pdf().toBlob()))).toEqual(
-    Result.succeed(blob),
-  );
-});
+    expect(yield* runPdf("renderPdf", "RenderFailed", () => renderer.pdf().toBlob())).toBe(blob);
+  }),
+);

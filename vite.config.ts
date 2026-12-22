@@ -84,6 +84,7 @@ const config = defineConfig({
       "anti-slop/require-readable-spacing": "error",
       "anti-slop/require-safety-comment-for-type-assertion": "error",
       "anti-slop-effect/no-manual-effect-error-tag": "error",
+      "anti-slop-effect/no-manual-effect-runtime-in-tests": "error",
       "anti-slop-effect/no-manual-tag-comparison": "error",
       "anti-slop-effect/no-manual-tagged-construction": "error",
       "anti-slop-effect/no-service-constructor-imports": "error",
@@ -487,6 +488,86 @@ const config = defineConfig({
         rules: {
           "typescript/no-unsafe-assignment": "off",
           "typescript/no-unsafe-member-access": "off",
+          "vitest/no-standalone-expect": [
+            "error",
+            {
+              additionalTestBlockFunctions: [
+                "it.effect",
+                "it.effect.each",
+                "it.live",
+                "it.live.each",
+              ],
+            },
+          ],
+          /** `layer(...)` passes an `it` that provides its services, and shadows the imported one. */
+          "eslint/no-shadow": ["error", { allow: ["it"] }],
+        },
+      },
+      {
+        /** Runs from before `@effect/vitest`: lower a count as its file moves to `it.effect`, and never raise one. */
+        files: [
+          "convex/confirmationEmail.test.ts",
+          "convex/confirmationResend.test.ts",
+          "convex/lib/resend.test.ts",
+          "deploy/cli/cli.test.ts",
+          "deploy/cli/cloudflare.test.ts",
+          "deploy/cli/convex-cli.test.ts",
+          "deploy/cli/convex.test.ts",
+          "deploy/cli/docker.test.ts",
+          "deploy/cli/provider-api.test.ts",
+          "deploy/cli/registry.test.ts",
+          "scripts/bench-server.test.ts",
+          "scripts/emulators/stripe/app.test.ts",
+          "scripts/emulators/stripe/http.test.ts",
+          "scripts/emulators/stripe/reset.test.ts",
+          "scripts/lib/convex.test.ts",
+          "scripts/lib/machineLock.test.ts",
+          "scripts/lib/ports.test.ts",
+          "scripts/screenshots.test.ts",
+          "scripts/sync-repos.test.ts",
+          "src/features/badges/pdf/generate-pdf.test.ts",
+          "src/features/badges/rasterize-image.test.ts",
+          "src/features/badges/use-rasterized-logos.test.ts",
+        ],
+        rules: {
+          "anti-slop-effect/no-manual-effect-runtime-in-tests": ["error", { maxOccurrences: 1 }],
+        },
+      },
+      {
+        files: [
+          "convex/checkouts/stripeWebhook.test.ts",
+          "deploy/cli/run.test.ts",
+          "scripts/lib/convexCli.test.ts",
+          "scripts/lib/convexGeneratedModules.test.ts",
+          "scripts/lib/localAuth.test.ts",
+          "src/features/mcp/mcp-http-handler.test.ts",
+          "src/features/verification/use-verification-code-request.test.ts",
+        ],
+        rules: {
+          "anti-slop-effect/no-manual-effect-runtime-in-tests": ["error", { maxOccurrences: 2 }],
+        },
+      },
+      {
+        files: [
+          "convex/checkouts/stripe.test.ts",
+          "convex/protectedFetch.test.ts",
+          "scripts/lib/infisical.test.ts",
+          "src/features/badges/badge-layout.test.ts",
+          "src/lib/print-pdf.test.ts",
+        ],
+        rules: {
+          "anti-slop-effect/no-manual-effect-runtime-in-tests": ["error", { maxOccurrences: 3 }],
+        },
+      },
+      {
+        files: [
+          "convex/checkouts/actions.test.ts",
+          "deploy/cli/release.test.ts",
+          "scripts/lib/runCommand.test.ts",
+          "src/features/check-in/qr-decoder-cascade.test.ts",
+        ],
+        rules: {
+          "anti-slop-effect/no-manual-effect-runtime-in-tests": ["error", { maxOccurrences: 4 }],
         },
       },
       {

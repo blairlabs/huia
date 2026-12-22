@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Predicate } from "effect";
 import { afterEach, expect, test } from "vite-plus/test";
+import { errnoCode } from "../../lib/errno.ts";
 import {
   STRIPE_EMULATOR_PORT_ENV,
   STRIPE_EMULATOR_SECRET_KEY,
@@ -163,6 +164,10 @@ test("the Stripe emulator names the address and exits with 1 when its port is ta
 test("the Stripe emulator stops at once while a client holds a request open", async () => {
   const origin = new URL(await startEmulator());
   const socket = connect(Number(origin.port), origin.hostname);
+
+  socket.on("error", (error) => {
+    if (errnoCode(error) !== "ECONNRESET") throw error;
+  });
 
   await new Promise<void>((resolve) => {
     socket.write("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n\r\n{", () => resolve());

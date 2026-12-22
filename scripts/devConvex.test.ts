@@ -15,8 +15,8 @@ afterEach(() => {
 const STAND_IN_CLI = `import { spawn } from "node:child_process";
 const backend = spawn("sleep", ["60"], { stdio: "ignore" });
 process.on("SIGINT", () => {
+  backend.once("exit", () => process.exit(130));
   backend.kill("SIGTERM");
-  process.exit(130);
 });
 console.log("args " + process.argv.slice(2).join(" "));
 console.log("backend " + backend.pid);

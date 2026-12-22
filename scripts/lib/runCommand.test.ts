@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
@@ -129,6 +130,8 @@ test("arguments that Node rejects are a defect, not a spawn failure", async () =
 const inNode = <A, E>(program: Effect.Effect<A, E, NodeServices.NodeServices>) =>
   Effect.runPromise(Effect.provide(program, NodeServices.layer));
 
+const local = (file: string) => JSON.stringify(path.join(import.meta.dirname, file));
+
 const recordedExitCode = process.exitCode;
 
 afterEach(() => {
@@ -144,28 +147,46 @@ test.each([
   expect(process.exitCode).toBe(expected);
 });
 
-test("interrupting runInForeground sends SIGINT and waits for the child's own exit code", async () => {
-  const ready = path.join(mkdtempSync(path.join(tmpdir(), "foreground-")), "ready");
+test("runInForeground forwards each signal as itself and exits with the child's code", async () => {
+  const directory = mkdtempSync(path.join(tmpdir(), "foreground-"));
+  const child = path.join(directory, "child.mjs");
+  const script = path.join(directory, "script.ts");
 
-  await inNode(
-    Effect.gen(function* () {
-      const fiber = yield* Effect.forkChild(
-        runInForeground(
-          process.execPath,
-          [
-            "-e",
-            `process.on("SIGINT", () => setTimeout(() => process.exit(7), 200)); setInterval(() => {}, 1000); require("node:fs").writeFileSync(${JSON.stringify(ready)}, "");`,
-          ],
-          {},
-        ),
-      );
+  writeFileSync(
+    child,
+    `process.on("SIGINT", () => console.log("child got SIGINT"));
+process.on("SIGTERM", () => process.exit(7));
+setTimeout(() => {}, 10_000);
+console.log("child up");
+`,
+  );
+  writeFileSync(
+    script,
+    `import { Effect } from ${JSON.stringify(import.meta.resolve("effect"))};
+import { exitWith, exitWithRecordedCode, runScript } from ${local("cli.ts")};
+import { runInForeground } from ${local("runCommand.ts")};
 
-      while (!existsSync(ready)) yield* Effect.sleep("20 millis");
-      yield* Fiber.interrupt(fiber);
-    }),
+runScript(
+  runInForeground(process.execPath, [${JSON.stringify(child)}], {}).pipe(
+    Effect.catchTag("CommandSpawnError", exitWith(1)),
+  ),
+  { teardown: exitWithRecordedCode },
+);
+`,
   );
 
-  expect(process.exitCode).toBe(7);
+  const parent = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "inherit"] });
+
+  parent.stdout.on("data", (chunk: Buffer) => {
+    if (chunk.includes("child up")) parent.kill("SIGINT");
+    else if (chunk.includes("child got SIGINT")) parent.kill("SIGTERM");
+  });
+
+  const code = await new Promise<number | null>((resolve) => {
+    parent.on("close", (exitCode) => resolve(exitCode));
+  });
+
+  expect(code).toBe(7);
 });
 
 test("runInForeground reports a missing executable", async () => {

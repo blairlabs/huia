@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { Data, Effect, Exit, Match, Predicate, Stream } from "effect";
+import { Data, Effect, Match, Predicate, Stream } from "effect";
 import type { PlatformError } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { errnoCode } from "./errno.ts";
@@ -123,10 +123,33 @@ export const runCommand = Effect.fn("runCommand")(function* (
   return result;
 }, Effect.scoped);
 
+const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM"] as const;
+
+/** Passes every signal this process receives on to `child` until the scope closes. */
+function forwardSignals(child: ChildProcessSpawner.ChildProcessHandle) {
+  return Effect.forEach(
+    FORWARDED_SIGNALS,
+    (signal) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const forward = () => {
+            Effect.runFork(Effect.ignore(child.kill({ killSignal: signal })));
+          };
+
+          process.on(signal, forward);
+
+          return forward;
+        }),
+        (forward) => Effect.sync(() => process.off(signal, forward)),
+      ),
+    { discard: true },
+  );
+}
+
 /**
  * Runs `command` in this terminal and records its exit code as `process.exitCode`, or `1` when a signal ended it.
  *
- * Interrupting the effect sends the child `SIGINT` and waits for it to exit, however long it takes. The Convex CLI stops its local backend on `SIGINT` but not on `SIGTERM`.
+ * The child decides when to stop: `SIGINT` and `SIGTERM` are forwarded to it, and interrupting the effect waits for it to exit.
  *
  * @returns Nothing once the command exits, or `CommandSpawnError` when it could not be started.
  */
@@ -144,7 +167,6 @@ export const runInForeground = Effect.fn("runInForeground")(
           cwd,
           env,
           detached: false,
-          killSignal: "SIGINT",
           stdin: "inherit",
           stdout: "inherit",
           stderr: "inherit",
@@ -152,10 +174,7 @@ export const runInForeground = Effect.fn("runInForeground")(
       )
       .pipe(Effect.catchTag("PlatformError", (error) => spawnFailure(command, cwd, error)));
 
-    const exited = yield* Effect.exit(Effect.interruptible(child.exitStatus));
-
-    if (Exit.isFailure(exited)) yield* Effect.ignore(child.kill({ killSignal: "SIGINT" }));
-
+    yield* forwardSignals(child);
     const status = yield* Effect.orDie(child.exitStatus);
 
     process.exitCode = Match.valueTags(status, {

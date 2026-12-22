@@ -101,7 +101,7 @@ test("a child that cannot start is named and exits 1", async () => {
 });
 
 test("children that ignore SIGTERM are killed together after five seconds", async () => {
-  const stubborn = "trap '' TERM; echo up; while :; do sleep 1; done";
+  const stubborn = "trap '' TERM; echo up; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 1; done";
   const startedAt = Date.now();
 
   const { code } = await runGroup(

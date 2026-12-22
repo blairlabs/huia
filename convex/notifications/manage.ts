@@ -329,21 +329,25 @@ export const testTarget = internalQuery({
   },
 });
 
+const TEST_SEND_LIMIT = 5;
+const TEST_SEND_WINDOW_MS = 10 * 60 * 1000;
 const TEST_SEND_TTL_MS = 60 * 60 * 1000;
 const TEST_SEND_PRUNE_BATCH = 10;
 
 const testSendClaimValidator = v.union(
   v.object({ kind: v.literal("claimed"), testSendId: v.id("notificationTestSends") }),
+  v.object({ kind: v.literal("rate-limited") }),
   ...notificationTestSendOutcomeValidator.members,
 );
 
 /**
- * Claim a clicked test send by `testId` and connection digest, pruning test sends older than an hour.
+ * Claim a clicked test send by `testId` and connection digest within the user's rate limit, pruning test sends older than an hour. A `testId` already recorded for the Notification's connection spends no further rate-limit slot.
  *
- * @returns `claimed` with the new row when this `testId` is new for the Notification's connection, otherwise its recorded outcome: `sending`, `delivered` or `failed`.
+ * @returns `claimed` with the new row when this `testId` is new for the Notification's connection, `rate-limited` when it is new but the user has no test sends left, otherwise its recorded outcome: `sending`, `delivered` or `failed`.
  */
 export const claimTestSend = internalMutation({
   args: {
+    userId: v.id("users"),
     notificationId: v.id("notifications"),
     testId: v.string(),
     connectionDigest: v.string(),
@@ -371,7 +375,17 @@ export const claimTestSend = internalMutation({
 
     if (existing) return existing.outcome;
 
+    const recentSends = await ctx.db
+      .query("notificationTestSends")
+      .withIndex("by_user_and_created_at", (q) =>
+        q.eq("userId", args.userId).gt("createdAt", now - TEST_SEND_WINDOW_MS),
+      )
+      .take(TEST_SEND_LIMIT);
+
+    if (recentSends.length >= TEST_SEND_LIMIT) return { kind: "rate-limited" as const };
+
     const testSendId = await ctx.db.insert("notificationTestSends", {
+      userId: args.userId,
       notificationId: args.notificationId,
       testId: args.testId,
       connectionDigest: args.connectionDigest,
@@ -390,6 +404,7 @@ class NotificationTestRefusedError extends Data.TaggedError("NotificationTestRef
     | "NotFound"
     | "InvalidConnection"
     | "AddressUnverified"
+    | "RateLimited"
     | "StillSending"
     | "AlreadyFailed";
   readonly notificationId: Id<"notifications">;
@@ -399,12 +414,17 @@ class NotificationTestRefusedError extends Data.TaggedError("NotificationTestRef
 /**
  * Loads a test send's target and claims its `testId`.
  *
- * @returns The target and claimed test send, `null` when this test was already delivered, or `NotificationTestRefusedError` when the Notification cannot be tested, or this test is still sending or already failed.
+ * @returns The target and claimed test send, `null` when this test was already delivered, or `NotificationTestRefusedError` when the Notification cannot be tested, the member has sent too many tests, or this test is still sending or already failed.
  * @throws Dies with the rejection when a Convex query or mutation it runs rejects.
  */
 const startNotificationTest = Effect.fn("startNotificationTest")(function* (
   ctx: ActionCtx,
-  args: { orgId: Id<"organizations">; notificationId: Id<"notifications">; testId: string },
+  args: {
+    orgId: Id<"organizations">;
+    userId: Id<"users">;
+    notificationId: Id<"notifications">;
+    testId: string;
+  },
 ) {
   const refused = (reason: NotificationTestRefusedError["reason"], message: string) =>
     Effect.fail(
@@ -448,6 +468,7 @@ const startNotificationTest = Effect.fn("startNotificationTest")(function* (
 
   const claim: Infer<typeof testSendClaimValidator> = yield* Effect.promise(() =>
     ctx.runMutation(internal.notifications.manage.claimTestSend, {
+      userId: args.userId,
       notificationId: target.notificationId,
       testId: args.testId,
       connectionDigest,
@@ -457,6 +478,11 @@ const startNotificationTest = Effect.fn("startNotificationTest")(function* (
   switch (claim.kind) {
     case "claimed":
       return { target, testSendId: claim.testSendId };
+    case "rate-limited":
+      return yield* refused(
+        "RateLimited",
+        "You've sent too many test messages. Try again in a few minutes.",
+      );
     case "sending":
       return yield* refused(
         "StillSending",
@@ -477,7 +503,7 @@ const startNotificationTest = Effect.fn("startNotificationTest")(function* (
 /**
  * Send a test message to a verified Notification, recording delivery health and failing if the send fails. A retry with the same `testId` replays the first outcome instead of messaging the destination again. The email seed uses the claim's id, so a retry to a changed address is a new email rather than a dedupe of the old one.
  *
- * @throws {ConvexError} When the Notification is missing, its saved connection is invalid, its email address is unverified, the send fails, or the same test is still sending.
+ * @throws {ConvexError} When the Notification is missing, its saved connection is invalid, its email address is unverified, the member has sent too many new tests in ten minutes, the send fails, or the same test is still sending.
  */
 export const sendTest = memberAction({
   permission: "notifications:manage",
@@ -488,6 +514,7 @@ export const sendTest = memberAction({
     const started = await runConvexAction(
       startNotificationTest(ctx, {
         orgId: ctx.org._id,
+        userId: ctx.user._id,
         notificationId: args.notificationId,
         testId,
       }),

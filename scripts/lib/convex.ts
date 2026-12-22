@@ -2,7 +2,7 @@
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseEnv } from "node:util";
-import { Console, Data, Effect, FileSystem, Result } from "effect";
+import { Config, Console, Data, Effect, FileSystem, Option, Result } from "effect";
 import { parseJson } from "../../shared/json.ts";
 import type { JsonValue } from "../../shared/json.ts";
 import { dieWithErrno, failWithErrno } from "./errno.ts";
@@ -47,7 +47,11 @@ const fileExists = Effect.fnUntraced(function* (filePath: string) {
  * @throws {Error} Node's own error, as a defect, when `.env.local` exists but cannot be read.
  */
 export const configuredDeployment = Effect.fn("configuredDeployment")(function* () {
-  if (process.env.CONVEX_DEPLOYMENT) return process.env.CONVEX_DEPLOYMENT;
+  const deployment = yield* Config.option(Config.String("CONVEX_DEPLOYMENT")).pipe(
+    Effect.catchTag("ConfigError", Effect.die),
+  );
+
+  if (Option.isSome(deployment)) return deployment.value;
 
   if (!(yield* fileExists(ENV_LOCAL))) return undefined;
   const fs = yield* FileSystem.FileSystem;
@@ -66,7 +70,7 @@ export function convexTargetFor(deployment: string | undefined): ConvexTarget {
   return { kind: "cloud", deployment };
 }
 
-/** Resolves the active `ConvexTarget` from `process.env.CONVEX_DEPLOYMENT` or `.env.local`, defaulting to `"local"`. */
+/** Resolves the active `ConvexTarget` from `CONVEX_DEPLOYMENT` in the process environment or `.env.local`, defaulting to `"local"`. */
 export const readConvexTarget = Effect.fn("readConvexTarget")(function* () {
   return convexTargetFor(yield* configuredDeployment());
 });

@@ -1,4 +1,4 @@
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Redacted } from "effect";
 import { expect, test } from "vite-plus/test";
 import { recordCommands } from "./commands-test-helper.ts";
 import { ConvexCli, convexCliLayerWithoutDependencies } from "./convex-cli.ts";
@@ -71,7 +71,9 @@ test("an empty JWKS is unusable output that points at the backend", async () => 
 test("a deploy that fails keeps its exit code, and run reports one as a value", async () => {
   const { use } = convexAnswering({ code: 4, stderr: "broken" });
 
-  const failure = await use(Effect.flip(ConvexCli.use((convex) => convex.deployBackend("k"))));
+  const failure = await use(
+    Effect.flip(ConvexCli.use((convex) => convex.deployBackend(Redacted.make("k")))),
+  );
 
   expect(failure).toBeInstanceOf(CommandFailedError);
   expect(failure).toMatchObject({ subcommand: "deploy", exitCode: 4, stderr: "broken" });

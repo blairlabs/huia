@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { randomBytes } from "node:crypto";
-import { Console, Effect } from "effect";
+import { Config, Console, Effect, Redacted } from "effect";
 import { Prompt } from "effect/cli";
 import { MIN_AUTH_SECRET_LENGTH } from "../../../shared/auth.ts";
 import { ConvexCli } from "../convex-cli.ts";
@@ -10,9 +10,11 @@ import { readSetting, requireSetting, updateSettings } from "../settings.ts";
 
 const CONVEX_SIGN_UP_URL = "https://dashboard.convex.dev";
 
-function hostLabel(): string {
-  return (process.env.HUIA_HOST_NAME ?? "server").replaceAll(/[^\w-]/g, "-");
-}
+const readHostLabel = Config.String("HUIA_HOST_NAME").pipe(
+  Config.withDefault("server"),
+  Config.map((name) => name.replaceAll(/[^\w-]/g, "-")),
+  Effect.catchTag("ConfigError", Effect.die),
+);
 
 function convexFailure(
   operation: ConvexSetupError["operation"],
@@ -96,8 +98,9 @@ Huia keeps its data in Convex Cloud. The free plan is enough for one organisatio
 Sign in, or create an account, when the Convex CLI shows a link: ${CONVEX_SIGN_UP_URL}
 `);
 
+  const hostLabel = yield* readHostLabel;
   const convex = yield* ConvexCli;
-  const login = yield* convex.run(["login", "--device-name", `huia-${hostLabel()}`, "--no-open"]);
+  const login = yield* convex.run(["login", "--device-name", `huia-${hostLabel}`, "--no-open"]);
 
   if (login.code !== 0) {
     return yield* convexFailure("login", login.code, "Convex sign-in did not finish.");
@@ -107,7 +110,7 @@ Sign in, or create an account, when the Convex CLI shows a link: ${CONVEX_SIGN_U
   const deployment = yield* createProductionDeployment(project);
 
   const token = yield* convex.run(
-    ["deployment", "token", "create", `huia-${hostLabel()}`, "--deployment", deployment],
+    ["deployment", "token", "create", `huia-${hostLabel}`, "--deployment", deployment],
     { capture: true },
   );
 
@@ -152,7 +155,7 @@ export const backendStep = Effect.gen(function* () {
     AUTH_PROXY_SECRET: proxySecret,
   });
   yield* updateSettings({ AUTH_PROXY_SECRET: proxySecret });
-  yield* convex.deployBackend(deployKey);
+  yield* convex.deployBackend(Redacted.make(deployKey));
 
   if (!(yield* convex.readEnv(deployKey, "JWKS"))) {
     yield* convex.setEnv(deployKey, { JWKS: yield* convex.readLatestJwks(deployKey) });

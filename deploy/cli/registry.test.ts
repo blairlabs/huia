@@ -1,6 +1,6 @@
 import path from "node:path";
-import { Effect, FileSystem, Layer, Result } from "effect";
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { ConfigProvider, Effect, FileSystem, Layer, Result } from "effect";
+import { beforeEach, expect, test } from "vite-plus/test";
 import { RegistryError } from "./errors.ts";
 import { filesLayer, runFiles, tempDirectory, writeFile } from "./files-test-helper.ts";
 import { answerRequests } from "./http-test-helper.ts";
@@ -18,11 +18,13 @@ test("an older release is never offered as an update", () => {
   expect(newerRelease(tags, "v1.0.0")).toBeNull();
 });
 
+const env = new Map<string, string>();
+
 async function dockerConfig(contents: string | undefined): Promise<void> {
   const directory = await tempDirectory("huia-docker-");
 
   if (contents !== undefined) await writeFile(path.join(directory, "config.json"), contents);
-  vi.stubEnv("DOCKER_CONFIG", directory);
+  env.set("DOCKER_CONFIG", directory);
 }
 
 type Http = ReturnType<typeof answerRequests>;
@@ -42,14 +44,30 @@ function listTagsOnce({ layer }: Http = noRequests) {
   return Effect.runPromise(
     Effect.result(Effect.flatMap(Registry, (registry) => registry.listTags)).pipe(
       Effect.provide(registryLayerWithoutDependencies.pipe(Layer.provide([layer, filesLayer]))),
+      Effect.provideService(
+        ConfigProvider.ConfigProvider,
+        ConfigProvider.fromEnv({ env: Object.fromEntries(env) }),
+      ),
     ),
   );
 }
 
 const login = JSON.stringify({ auths: { "ghcr.io": { auth: "dXNlcjp0b2tlbg==" } } });
 
-afterEach(() => {
-  vi.unstubAllEnvs();
+beforeEach(() => {
+  env.clear();
+});
+
+test("the saved login is read from the home directory when DOCKER_CONFIG is empty", async () => {
+  const home = await tempDirectory("huia-home-");
+  await runFiles(FileSystem.FileSystem.use((fs) => fs.makeDirectory(path.join(home, ".docker"))));
+  await writeFile(path.join(home, ".docker", "config.json"), login);
+  env.set("HOME", home).set("DOCKER_CONFIG", "");
+
+  const http = answerRequests(() => Response.json({ errors: [] }, { status: 401 }));
+  await listTagsOnce(http);
+
+  expect(http.sent[0]?.headers.get("authorization")).toBe("Basic dXNlcjp0b2tlbg==");
 });
 
 test("a machine with no saved login is told how to log in", async () => {
@@ -67,7 +85,7 @@ test("a Docker config that cannot be read reports the file", async () => {
   await runFiles(
     FileSystem.FileSystem.use((fs) => fs.makeDirectory(path.join(directory, "config.json"))),
   );
-  vi.stubEnv("DOCKER_CONFIG", directory);
+  env.set("DOCKER_CONFIG", directory);
 
   const result = await listTagsOnce();
 

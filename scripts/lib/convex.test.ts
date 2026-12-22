@@ -6,13 +6,13 @@ import type { Server as TcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
-import { Effect, Predicate } from "effect";
-import type { FileSystem } from "effect";
+import { ConfigProvider, Effect, FileSystem, Predicate } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
   ConvexLocalConfigError,
   convexProcessEnv,
   isOwnBackend,
+  readConvexTarget,
   readLocalConvexSiteUrl,
 } from "./convex.ts";
 
@@ -76,6 +76,31 @@ test("cloud Convex inherits the Antigravity temp path", () => {
 
   expect(convexProcessEnv({ kind: "cloud", deployment: "dev:huia" }).TMPDIR).toBe(antigravityTemp);
 });
+
+test.each([
+  ["dev:from-env", "dev:from-env"],
+  ["", "dev:from-file"],
+])(
+  "CONVEX_DEPLOYMENT=%s targets %s when .env.local names dev:from-file",
+  async (value, deployment) => {
+    const target = await Effect.runPromise(
+      readConvexTarget().pipe(
+        Effect.provideService(
+          ConfigProvider.ConfigProvider,
+          ConfigProvider.fromEnv({ env: { CONVEX_DEPLOYMENT: value } }),
+        ),
+        Effect.provide(
+          FileSystem.layerNoop({
+            exists: () => Effect.succeed(true),
+            readFileString: () => Effect.succeed("CONVEX_DEPLOYMENT=dev:from-file\n"),
+          }),
+        ),
+      ),
+    );
+
+    expect(target).toEqual({ kind: "cloud", deployment });
+  },
+);
 
 test("a missing backend config means no local backend", async () => {
   expect(await run(readLocalConvexSiteUrl(configFile()))).toBeUndefined();

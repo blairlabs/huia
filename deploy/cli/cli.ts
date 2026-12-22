@@ -1,4 +1,4 @@
-import { Console, Effect, Option, Result, Stdio } from "effect";
+import { Config, Console, Effect, Option, Redacted, Result, Stdio } from "effect";
 import type { Terminal } from "effect";
 import { Argument, CliConfig, CliError, Command, Flag, GlobalFlag } from "effect/cli";
 import type { Prompt } from "effect/cli";
@@ -202,8 +202,19 @@ const version = Command.make(
   }),
 ).pipe(Command.withDescription("Show the installed release and whether a newer one exists."));
 
-const deployBackendCommand = Command.make("deploy-backend", {}, () =>
-  ConvexCli.use((convex) => convex.deployBackend(process.env.CONVEX_DEPLOY_KEY ?? "")),
+const deployBackendCommand = Command.make(
+  "deploy-backend",
+  {},
+  Effect.fn(function* () {
+    const deployKey = yield* Config.Redacted("CONVEX_DEPLOY_KEY").pipe(
+      Config.withDefault(Redacted.make("")),
+      Effect.catchTag("ConfigError", Effect.die),
+    );
+
+    const convex = yield* ConvexCli;
+
+    yield* convex.deployBackend(deployKey);
+  }),
 ).pipe(Command.unlisted);
 
 const writeFiles = Command.make("write-files", {}, () =>

@@ -1,7 +1,7 @@
 import { userNameSchema } from "@/shared/users";
 import { schemaValidator } from "@/lib/schema-validator";
 import { useMutation } from "convex/react";
-import { Data, Effect, Match, Result } from "effect";
+import { Data, Effect, Match, Result, Schema } from "effect";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -124,7 +124,7 @@ function ThemeChoice() {
   );
 }
 
-const validateUserName = schemaValidator(userNameSchema);
+const validateUserName = schemaValidator(Schema.toStandardSchemaV1(userNameSchema));
 
 /** Editable profile name and photo plus read-only email within the Account settings page. */
 export function ProfileSection({ user }: { user: Doc<"users"> }) {

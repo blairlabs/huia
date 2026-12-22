@@ -94,6 +94,8 @@ function failWithFileError(
  * Read the signing key, or generate and save one when the file is missing.
  *
  * A path that cannot be checked counts as missing, so writing the key reports why.
+ *
+ * @returns The key, or `LocalAuthStartupError` when the file cannot be read or written, or holds no private key.
  */
 const loadPrivateKey = Effect.fn("loadPrivateKey")(function* (keyPath: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -147,6 +149,11 @@ function isAccount(value: unknown): value is Account {
   );
 }
 
+/**
+ * Read the accounts to offer from the seed file, skipping entries that are not accounts.
+ *
+ * @returns The accounts, or `LocalAuthStartupError` when the file cannot be read, is not JSON or has no accounts list.
+ */
 const loadAccounts = Effect.fn("loadAccounts")(function* (seedPath: string) {
   const fs = yield* FileSystem.FileSystem;
   const target = { operation: "loadSeed", path: seedPath } as const;

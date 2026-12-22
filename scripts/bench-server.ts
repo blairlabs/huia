@@ -32,7 +32,7 @@ import { loopbackUrl } from "./lib/urls.ts";
 
 const concurrencySchema = Schema.Trim.pipe(
   Schema.decodeTo(Schema.FiniteFromString),
-  Schema.check(Schema.isInt()),
+  Schema.check(Schema.isInt(), Schema.isGreaterThan(0)),
 );
 
 const benchConfig = Config.all({
@@ -40,8 +40,10 @@ const benchConfig = Config.all({
   concurrencies: Config.Array(concurrencySchema, "BENCH_CONCURRENCIES").pipe(
     Config.withDefault([1, 10, 50]),
   ),
-  loadSeconds: Config.Int("BENCH_LOAD_SECONDS").pipe(Config.withDefault(20)),
-  idleSeconds: Config.Int("BENCH_IDLE_SECONDS").pipe(Config.withDefault(60)),
+  loadSeconds: Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "BENCH_LOAD_SECONDS").pipe(
+    Config.withDefault(20),
+  ),
+  idleSeconds: Config.Finite("BENCH_IDLE_SECONDS").pipe(Config.withDefault(60)),
   coldRuns: Config.Int("BENCH_COLD_RUNS").pipe(Config.withDefault(5)),
   eventSlug: Config.String("BENCH_EVENT_SLUG").pipe(Config.withDefault("wrenfield-tech-night")),
   image: Config.option(Config.String("BENCH_IMAGE")),

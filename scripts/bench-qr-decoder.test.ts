@@ -20,12 +20,13 @@ test("both decoders read every ticket code and nothing from the blank frame", ()
   expect(timings).toContain("| ZXing WASM (after) | 5/5 | N | N |");
 });
 
-test("a sample count that is not a number stops the benchmark and names the variable", () => {
-  const { status, stdout, stderr } = benchmark("many");
+test.each([
+  ["many", "Expected a string representing a finite number"],
+  ["0", "Expected a value greater than 0"],
+])("a sample count of %s stops the benchmark and names the variable", (iterations, accepted) => {
+  const { status, stdout, stderr } = benchmark(iterations);
 
   expect({ status, stdout }).toEqual({ status: 1, stdout: "" });
-  expect(stderr).toContain(
-    'Expected a string representing a finite number\n  at ["BENCH_QR_ITERATIONS"]',
-  );
+  expect(stderr).toContain(`${accepted}\n  at ["BENCH_QR_ITERATIONS"]`);
   expect(stderr).not.toContain("    at ");
 });

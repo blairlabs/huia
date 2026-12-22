@@ -5,7 +5,7 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import type { ReaderOptions } from "zxing-wasm/reader";
-import { Config, Data, Effect, FileSystem } from "effect";
+import { Config, Data, Effect, FileSystem, Schema } from "effect";
 import { Command } from "effect/cli";
 import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { configErrorMessage } from "./lib/configError.ts";
@@ -28,7 +28,10 @@ class BenchQrConfigError extends Data.TaggedError("BenchQrConfigError")<{
   readonly cause: unknown;
 }> {}
 
-const readIterations = Config.Int("BENCH_QR_ITERATIONS").pipe(
+const readIterations = Config.schema(
+  Schema.Int.check(Schema.isGreaterThan(0)),
+  "BENCH_QR_ITERATIONS",
+).pipe(
   Config.withDefault(120),
   Effect.catchTag("ConfigError", (cause) =>
     Effect.fail(

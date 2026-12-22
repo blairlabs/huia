@@ -1,15 +1,25 @@
 import { spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Predicate, Result } from "effect";
+import { NodeServices } from "@effect/platform-node";
+import { Effect, Layer, Predicate } from "effect";
+import type { Scope } from "effect";
+import { FetchHttpClient } from "effect/http";
+import type { HttpClient } from "effect/http";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 
 const servers: Server[] = [];
-const children: ChildProcess[] = [];
 
 function listen(port: number): Promise<number> {
   return new Promise((resolve) => {
@@ -43,52 +53,68 @@ afterEach(() => {
   vi.unstubAllEnvs();
 
   for (const server of servers.splice(0)) server.close();
-
-  for (const child of children.splice(0)) child.kill();
 });
 
 function tempDir(): string {
   return mkdtempSync(path.join(tmpdir(), "bench-test-"));
 }
 
-function stubChild(script: string) {
-  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "ignore", "pipe"] });
-  children.push(child);
+type Services = NodeServices.NodeServices | HttpClient.HttpClient | Scope.Scope;
 
-  return { child, container: undefined, output: () => "" };
+function run<A, E>(program: Effect.Effect<A, E, Services>): Promise<A> {
+  return Effect.runPromise(
+    program.pipe(
+      Effect.scoped,
+      Effect.provide(Layer.merge(NodeServices.layer, FetchHttpClient.layer)),
+    ),
+  );
 }
 
-test("convex URLs come from the environment before .env.local", () => {
+function runFailure<A, E>(program: Effect.Effect<A, E, Services>): Promise<E> {
+  return run(Effect.flip(program));
+}
+
+const stubServer = Effect.fnUntraced(function* (script: string) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const child = yield* spawner.spawn(ChildProcess.make(process.execPath, ["-e", script]));
+
+  return { child, container: undefined, output: () => "" };
+});
+
+const waitForStub = Effect.fnUntraced(function* (script: string, timeoutMs: number) {
+  yield* waitFor(yield* stubServer(script), "/", timeoutMs);
+});
+
+test("convex URLs come from the environment before .env.local", async () => {
   const file = path.join(tempDir(), ".env.local");
   writeFileSync(file, "VITE_CONVEX_URL=http://file\nVITE_CONVEX_SITE_URL=http://file-site\n");
 
-  const env = { VITE_CONVEX_URL: "http://env" };
-
-  expect(localEnv(file, env)).toEqual(
-    Result.succeed({ VITE_CONVEX_URL: "http://env", VITE_CONVEX_SITE_URL: "http://file-site" }),
-  );
+  expect(await run(localEnv(file, { VITE_CONVEX_URL: "http://env" }))).toEqual({
+    VITE_CONVEX_URL: "http://env",
+    VITE_CONVEX_SITE_URL: "http://file-site",
+  });
 });
 
-test("missing convex URLs ask for pnpm dev", () => {
-  const failure = Result.getOrThrow(Result.flip(localEnv(path.join(tempDir(), "absent"), {})));
+test("missing convex URLs ask for pnpm dev", async () => {
+  const failure = await runFailure(localEnv(path.join(tempDir(), "absent"), {}));
 
   expect(failure).toBeInstanceOf(BenchSetupError);
   expect(failure).toMatchObject({ operation: "localEnv", reason: "ConvexUrlsMissing" });
   expect(failure.message).toContain("pnpm dev");
 });
 
-test("an .env.local that cannot be read is reported with its path", () => {
+test("an .env.local that cannot be read is reported with its path", async () => {
   const file = tempDir();
 
-  const failure = Result.getOrThrow(Result.flip(localEnv(file, {})));
+  const failure = await runFailure(localEnv(file, {}));
 
   expect(failure).toBeInstanceOf(BenchSetupError);
   expect(failure).toMatchObject({ reason: "EnvLocalUnreadable" });
   expect(failure.message).toContain(file);
 });
 
-test("a process that is not running cannot be sampled", () => {
-  const failure = Result.getOrThrow(Result.flip(readProc(2 ** 22 + 12_345)));
+test("a process that is not running cannot be sampled", async () => {
+  const failure = await runFailure(readProc(2 ** 22 + 12_345));
 
   expect(failure).toBeInstanceOf(ProcReadError);
   expect(failure).toMatchObject({
@@ -98,44 +124,38 @@ test("a process that is not running cannot be sampled", () => {
   });
 });
 
-test.skipIf(process.platform !== "linux")("the running process can be sampled on Linux", () => {
-  const sample = Result.getOrThrow(readProc(process.pid));
+test.skipIf(process.platform !== "linux")(
+  "the running process can be sampled on Linux",
+  async () => {
+    const sample = await run(readProc(process.pid));
 
-  expect(sample.rssBytes).toBeGreaterThan(0);
-});
+    expect(sample.rssBytes).toBeGreaterThan(0);
+  },
+);
+
+const STAY_UP = "setTimeout(() => {}, 5000)";
 
 test("a server that answers is ready", async () => {
   await listen(port);
 
-  expect(await waitFor(stubChild("setTimeout(() => {}, 5000)"), "/", 2000)).toEqual(
-    Result.succeed(undefined),
-  );
+  await expect(run(waitForStub(STAY_UP, 2000))).resolves.toBeUndefined();
 });
 
 test("a server that comes up late is waited for", async () => {
   setTimeout(() => void listen(port), 150);
 
-  expect(await waitFor(stubChild("setTimeout(() => {}, 5000)"), "/", 3000)).toEqual(
-    Result.succeed(undefined),
-  );
+  await expect(run(waitForStub(STAY_UP, 3000))).resolves.toBeUndefined();
 });
 
 test("nothing answering before the deadline is a timeout", async () => {
-  const failure = Result.getOrThrow(
-    Result.flip(await waitFor(stubChild("setTimeout(() => {}, 5000)"), "/", 200)),
-  );
+  const failure = await runFailure(waitForStub(STAY_UP, 200));
 
   expect(failure).toBeInstanceOf(BenchServerError);
   expect(failure).toMatchObject({ operation: "waitFor", reason: "Timeout" });
 });
 
 test("a server that exits while starting is reported with its exit code", async () => {
-  const server = stubChild("process.exit(3)");
-  await new Promise<void>((resolve) => {
-    server.child.once("exit", () => resolve());
-  });
-
-  const failure = Result.getOrThrow(Result.flip(await waitFor(server, "/", 2000)));
+  const failure = await runFailure(waitForStub("process.exit(3)", 5000));
 
   expect(failure).toBeInstanceOf(BenchServerError);
   expect(failure).toMatchObject({ reason: "Exited" });
@@ -170,13 +190,13 @@ test("k6 results are read from its summary", async () => {
 
   const { scriptPath } = fakeK6(WRITE_SUMMARY);
 
-  expect(await runK6(scriptPath, 7)).toEqual(Result.succeed({ requests: 900, p95: 12, p99: 31 }));
+  expect(await run(runK6(scriptPath, 7))).toEqual({ requests: 900, p95: 12, p99: 31 });
 });
 
 test("a missing k6 is told apart from a k6 that failed", async () => {
   vi.stubEnv("PATH", tempDir());
 
-  const failure = Result.getOrThrow(Result.flip(await runK6(path.join(tempDir(), "mix.js"), 7)));
+  const failure = await runFailure(runK6(path.join(tempDir(), "mix.js"), 7));
 
   expect(failure).toBeInstanceOf(K6Error);
   expect(failure).toMatchObject({ reason: "MissingExecutable", concurrency: 7, exitCode: null });
@@ -186,7 +206,7 @@ test("a missing k6 is told apart from a k6 that failed", async () => {
 test("exit code 99 means failed thresholds, not a missing k6", async () => {
   const { scriptPath } = fakeK6("exit 99");
 
-  const failure = Result.getOrThrow(Result.flip(await runK6(scriptPath, 7)));
+  const failure = await runFailure(runK6(scriptPath, 7));
 
   expect(failure).toMatchObject({ reason: "ThresholdFailed", exitCode: 99 });
   expect(failure.message).not.toContain("install-k6");
@@ -195,7 +215,7 @@ test("exit code 99 means failed thresholds, not a missing k6", async () => {
 test("any other non-zero exit is reported with its code", async () => {
   const { scriptPath } = fakeK6("exit 107");
 
-  const failure = Result.getOrThrow(Result.flip(await runK6(scriptPath, 7)));
+  const failure = await runFailure(runK6(scriptPath, 7));
 
   expect(failure).toMatchObject({ reason: "NonZeroExit", exitCode: 107 });
 });
@@ -203,7 +223,7 @@ test("any other non-zero exit is reported with its code", async () => {
 test("a k6 stopped by a signal names the signal", async () => {
   const { scriptPath } = fakeK6("kill -TERM $$");
 
-  const failure = Result.getOrThrow(Result.flip(await runK6(scriptPath, 7)));
+  const failure = await runFailure(runK6(scriptPath, 7));
 
   expect(failure).toMatchObject({ reason: "KilledBySignal", exitCode: null });
   expect(failure.message).toContain("SIGTERM");
@@ -213,7 +233,7 @@ test("a k6 that cannot be executed keeps its error code", async () => {
   const { scriptPath } = fakeK6("exit 0");
   chmodSync(path.join(path.dirname(path.dirname(scriptPath)), "bin", "k6"), 0o644);
 
-  const failure = Result.getOrThrow(Result.flip(await runK6(scriptPath, 7)));
+  const failure = await runFailure(runK6(scriptPath, 7));
 
   expect(failure).toMatchObject({ reason: "SpawnFailed" });
   expect(failure.cause).toBeInstanceOf(Error);
@@ -222,7 +242,7 @@ test("a k6 that cannot be executed keeps its error code", async () => {
 test("a k6 that leaves no summary is reported as unreadable", async () => {
   const { scriptPath } = fakeK6("exit 0");
 
-  const failure = Result.getOrThrow(Result.flip(await runK6(scriptPath, 7)));
+  const failure = await runFailure(runK6(scriptPath, 7));
 
   expect(failure).toMatchObject({ reason: "SummaryUnreadable", exitCode: 0 });
 });
@@ -234,7 +254,68 @@ test.each([
   vi.stubEnv("SUMMARY_BODY", body);
   const { scriptPath } = fakeK6(WRITE_SUMMARY);
 
-  const failure = Result.getOrThrow(Result.flip(await runK6(scriptPath, 7)));
+  const failure = await runFailure(runK6(scriptPath, 7));
 
   expect(failure).toMatchObject({ reason: "SummaryInvalid" });
 });
+
+function startBenchmark(bin: string, env: NodeJS.ProcessEnv = {}) {
+  const child = spawn(process.execPath, [path.join(import.meta.dirname, "bench-server.ts")], {
+    env: {
+      PATH: `${bin}:/usr/bin:/bin`,
+      BENCH_PORT: String(port),
+      VITE_CONVEX_URL: "http://convex",
+      VITE_CONVEX_SITE_URL: "http://convex-site",
+      ...env,
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+
+  const exited = new Promise<{ code: number | null; stderr: string }>((resolve) => {
+    child.on("close", (code) => resolve({ code, stderr }));
+  });
+
+  return { child, exited };
+}
+
+test.each([
+  ["bun", {}, "bun could not be started (ENOENT)"],
+  ["Docker", { BENCH_IMAGE: "huia:test" }, "Docker is not installed"],
+])("a missing %s is reported without a stack trace", async (_name, env, message) => {
+  const { code, stderr } = await startBenchmark(tempDir(), env).exited;
+
+  expect(code).toBe(1);
+  expect(stderr).toContain(message);
+  expect(stderr).not.toContain("    at ");
+});
+
+test("interrupting the benchmark stops the server and removes its container", async () => {
+  const bin = tempDir();
+  const calls = path.join(bin, "calls");
+  writeFileSync(
+    path.join(bin, "docker"),
+    `#!/bin/sh
+if [ "$1" = run ]; then
+  trap 'echo stopped >> "${calls}"; exit 0' TERM
+  echo "run $3" >> "${calls}"
+  while :; do sleep 0.05; done
+fi
+echo "$*" >> "${calls}"
+`,
+    { mode: 0o755 },
+  );
+
+  const { child, exited } = startBenchmark(bin, { BENCH_IMAGE: "huia:test" });
+
+  await vi.waitUntil(() => existsSync(calls), { timeout: 10_000 });
+  child.kill("SIGTERM");
+
+  expect((await exited).code).toBe(130);
+
+  const container = `huia-bench-${child.pid}-1`;
+
+  expect(readFileSync(calls, "utf8")).toBe(`run ${container}\nstopped\nrm -f ${container}\n`);
+}, 20_000);

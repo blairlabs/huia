@@ -1,62 +1,99 @@
 /// <reference types="node" />
+import { Console, Data, Effect, Layer, Result } from "effect";
+import { Command } from "effect/cli";
+import { FetchHttpClient } from "effect/http";
+import { parseJson } from "../shared/json.ts";
 import { resetStripeEmulator } from "./emulators/stripe/reset.ts";
-import { exitOnError } from "./lib/cli.ts";
+import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { readConvexTarget } from "./lib/convex.ts";
 import { ConvexCli, convexCliLayer, ensureLocalDeployment } from "./lib/convexCli.ts";
-import { Effect, Result } from "effect";
-import { parseJson } from "../shared/json.ts";
 import { isRecord } from "./lib/json.ts";
-import { runScriptEffect } from "./lib/runScriptEffect.ts";
 
-async function main() {
-  const command = process.argv[2];
+class LocalDatabaseError extends Data.TaggedError("LocalDatabaseError")<{
+  readonly operation: "localBackend" | "seedDatabase";
+  readonly reason: "CloudTarget" | "InvalidOutput";
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
 
-  if (command !== "seed" && command !== "reset") {
-    exitOnError("Usage: node scripts/db.ts <seed|reset>");
-  }
+const PUSH_ARGS = ["--push", "--typecheck", "disable"];
 
-  const target = Result.getOrThrow(await runScriptEffect(readConvexTarget()));
+/**
+ * Finds or creates the local backend for `db:<command>`.
+ *
+ * @returns The target, and the arguments that push the code first unless creating the backend already did.
+ */
+const localBackend = Effect.fnUntraced(function* (command: "seed" | "reset") {
+  const target = yield* readConvexTarget();
 
   if (target.kind !== "local") {
-    exitOnError(
-      `db:${command} only runs against a local Convex backend; .env.local targets ${target.deployment}.`,
-    );
+    return yield* new LocalDatabaseError({
+      operation: "localBackend",
+      reason: "CloudTarget",
+      message: `db:${command} only runs against a local Convex backend; .env.local targets ${target.deployment}.`,
+    });
   }
 
-  const created = await runScriptEffect(
-    ensureLocalDeployment(target).pipe(Effect.provide(convexCliLayer)),
-  );
+  const created = yield* ensureLocalDeployment(target);
 
-  if (Result.isFailure(created)) return exitOnError(created.failure);
+  return { target, pushArgs: created ? [] : PUSH_ARGS };
+});
 
-  const run = (fn: string, push: boolean) =>
-    runScriptEffect(
-      Effect.flatMap(ConvexCli, (convex) =>
-        convex.run(target, ["run", fn, ...(push ? ["--push", "--typecheck", "disable"] : [])]),
-      ).pipe(Effect.provide(convexCliLayer)),
-    );
+type LocalBackend = Effect.Success<ReturnType<typeof localBackend>>;
 
-  if (command === "reset") {
-    const reset = await run("dev/seed:reset", !created.success);
-
-    if (Result.isFailure(reset)) return exitOnError(reset.failure);
-    const emulatorReset = await resetStripeEmulator();
-
-    if (Result.isFailure(emulatorReset)) return exitOnError(emulatorReset.failure);
-    console.log("Local database and Stripe emulator reset.");
-  }
-
-  const result = await run("dev/seed:seed", !created.success && command === "seed");
-
-  if (Result.isFailure(result)) return exitOnError(result.failure);
-  const parsed = parseJson(result.success);
+const seedDatabase = Effect.fnUntraced(function* ({ target, pushArgs }: LocalBackend) {
+  const convex = yield* ConvexCli;
+  const parsed = parseJson(yield* convex.run(target, ["run", "dev/seed:seed", ...pushArgs]));
 
   if (Result.isFailure(parsed)) {
-    return exitOnError(`dev/seed:seed printed output that is not JSON. ${parsed.failure.message}`);
+    return yield* new LocalDatabaseError({
+      operation: "seedDatabase",
+      reason: "InvalidOutput",
+      message: `dev/seed:seed printed output that is not JSON. ${parsed.failure.message}`,
+      cause: parsed.failure,
+    });
   }
 
   const seeded = isRecord(parsed.success) && parsed.success.seeded === true;
-  console.log(seeded ? "Seeded local database." : "Local database already seeded.");
-}
+  yield* Console.log(seeded ? "Seeded local database." : "Local database already seeded.");
+});
 
-main().catch(exitOnError);
+const seed = Command.make(
+  "seed",
+  {},
+  Effect.fn(function* () {
+    yield* seedDatabase(yield* localBackend("seed"));
+  }),
+).pipe(Command.withDescription("Seed the local database unless it already is."));
+
+const reset = Command.make(
+  "reset",
+  {},
+  Effect.fn(function* () {
+    const convex = yield* ConvexCli;
+    const { target, pushArgs } = yield* localBackend("reset");
+
+    yield* convex.run(target, ["run", "dev/seed:reset", ...pushArgs]);
+    yield* resetStripeEmulator();
+    yield* Console.log("Local database and Stripe emulator reset.");
+    yield* seedDatabase({ target, pushArgs: [] });
+  }),
+).pipe(Command.withDescription("Empty the local database and Stripe emulator, then seed again."));
+
+const db = Command.make("db").pipe(
+  Command.withDescription("Manage the local development database."),
+  Command.withSubcommands([seed, reset]),
+);
+
+runScript(
+  runCommandLine(db).pipe(
+    Effect.provide(Layer.merge(convexCliLayer, FetchHttpClient.layer)),
+    Effect.catchTags({
+      LocalDatabaseError: exitWith(1),
+      ConvexLocalConfigError: exitWith(1),
+      ConvexCommandError: exitWith(1),
+      PortProbeError: exitWith(1),
+      StripeEmulatorResetError: exitWith(1),
+    }),
+  ),
+);

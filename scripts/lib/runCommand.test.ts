@@ -1,10 +1,10 @@
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { Effect, Fiber } from "effect";
-import { expect, test } from "vite-plus/test";
-import { runCommand, CommandSpawnError } from "./runCommand.ts";
+import { afterEach, expect, test } from "vite-plus/test";
+import { CommandSpawnError, runCommand, runInForeground } from "./runCommand.ts";
 
 function run(...args: Parameters<typeof runCommand>) {
   return Effect.runPromise(runCommand(...args).pipe(Effect.provide(NodeServices.layer)));
@@ -124,4 +124,53 @@ test("an executable that cannot be started keeps its error code and cause", asyn
 
 test("arguments that Node rejects are a defect, not a spawn failure", async () => {
   await expect(run(process.execPath, [], { cwd: "bad\0cwd" })).rejects.toThrow("null bytes");
+});
+
+const inNode = <A, E>(program: Effect.Effect<A, E, NodeServices.NodeServices>) =>
+  Effect.runPromise(Effect.provide(program, NodeServices.layer));
+
+const recordedExitCode = process.exitCode;
+
+afterEach(() => {
+  process.exitCode = recordedExitCode;
+});
+
+test.each([
+  ["the child's exit code", "exit 3", 3],
+  ["1 when a signal ended the child", "kill -KILL $$", 1],
+])("runInForeground records %s", async (_name, script, expected) => {
+  await inNode(runInForeground("sh", ["-c", script], {}));
+
+  expect(process.exitCode).toBe(expected);
+});
+
+test("interrupting runInForeground sends SIGINT and waits for the child's own exit code", async () => {
+  const ready = path.join(mkdtempSync(path.join(tmpdir(), "foreground-")), "ready");
+
+  await inNode(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(
+        runInForeground(
+          process.execPath,
+          [
+            "-e",
+            `process.on("SIGINT", () => setTimeout(() => process.exit(7), 200)); setInterval(() => {}, 1000); require("node:fs").writeFileSync(${JSON.stringify(ready)}, "");`,
+          ],
+          {},
+        ),
+      );
+
+      while (!existsSync(ready)) yield* Effect.sleep("20 millis");
+      yield* Fiber.interrupt(fiber);
+    }),
+  );
+
+  expect(process.exitCode).toBe(7);
+});
+
+test("runInForeground reports a missing executable", async () => {
+  const failure = await inNode(Effect.flip(runInForeground("/nope/missing", [], {})));
+
+  expect(failure).toBeInstanceOf(CommandSpawnError);
+  expect(failure.reason).toBe("MissingExecutable");
 });

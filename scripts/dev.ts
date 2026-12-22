@@ -1,179 +1,139 @@
 /// <reference types="node" />
-import { setTimeout as sleep } from "node:timers/promises";
-import { Effect, Result } from "effect";
-import { exitOnError } from "./lib/cli.ts";
+import { Effect, Layer, Schedule } from "effect";
+import { Command } from "effect/cli";
+import { FetchHttpClient, HttpClient } from "effect/http";
+import { exitWith, exitWithRecordedCode, runCommandLine, runScript } from "./lib/cli.ts";
 import { CONVEX_BIN, ROOT, convexProcessEnv, readConvexTarget } from "./lib/convex.ts";
-import type { ConvexLocalConfigError, ConvexTarget } from "./lib/convex.ts";
+import type { ConvexTarget } from "./lib/convex.ts";
 import { ConvexCli, convexCliLayer, ensureLocalDeployment } from "./lib/convexCli.ts";
-import type { ConvexCommandError } from "./lib/convexCli.ts";
 import { appService, emulatorServices, mergeEnv } from "./lib/devServices.ts";
 import type { DevService } from "./lib/devServices.ts";
-import type { LocalAuthSeedError } from "./lib/localAuth.ts";
 import { allocatePorts } from "./lib/ports.ts";
-import type {
-  PortProbeError,
-  PortRangeExhaustedError,
-  PortStateError,
-  Ports,
-} from "./lib/ports.ts";
-import { ProcessGroup } from "./lib/processes.ts";
-import { runScriptEffect } from "./lib/runScriptEffect.ts";
+import { acquireProcessGroup } from "./lib/processes.ts";
 
-const READY_TIMEOUT_MS = 120_000;
-
-async function waitUntilReady(url: string): Promise<boolean> {
-  const deadline = Date.now() + READY_TIMEOUT_MS;
-
-  while (Date.now() < deadline) {
-    try {
-      await fetch(url, { signal: AbortSignal.timeout(2000) });
-
-      return true;
-    } catch {
-      await sleep(250);
-    }
-  }
-
-  return false;
-}
-
-type DevSetup = { ports: Ports; viteEnv: Record<string, string>; changed: string[] };
-
-type DevSetupError =
-  | ConvexLocalConfigError
-  | ConvexCommandError
-  | PortProbeError
-  | PortRangeExhaustedError
-  | PortStateError
-  | LocalAuthSeedError;
-
-/**
- * Create the local backend when needed, allocate ports, sync Convex env and run each service's `prepare` step.
- *
- * @returns The allocated ports, the Vite env and the changed Convex env names, or the first setup failure.
- */
-async function prepareDev(
-  target: ConvexTarget,
-  services: readonly DevService[],
-): Promise<Result.Result<DevSetup, DevSetupError>> {
-  const isLocal = target.kind === "local";
-
-  const ensured = await runScriptEffect(
-    ensureLocalDeployment(target).pipe(Effect.provide(convexCliLayer)),
+/** Polls `url` until it answers with any HTTP response, and returns whether it did within two minutes. */
+const waitUntilReady = (url: string) =>
+  HttpClient.get(url).pipe(
+    Effect.as(true),
+    Effect.timeout("2 seconds"),
+    Effect.retry(Schedule.spaced("250 millis")),
+    Effect.timeout("2 minutes"),
+    Effect.catchTags({
+      TimeoutError: () => Effect.succeed(false),
+      HttpClientError: () => Effect.succeed(false),
+    }),
   );
 
-  if (Result.isFailure(ensured)) return Result.fail(ensured.failure);
-  const ports = await runScriptEffect(allocatePorts(services));
-
-  if (Result.isFailure(ports)) return Result.fail(ports.failure);
+/** Creates the local backend when needed, allocates ports, syncs Convex env and runs each service's `prepare` step. */
+const prepareDev = Effect.fnUntraced(function* (
+  target: ConvexTarget,
+  services: readonly DevService[],
+) {
+  yield* ensureLocalDeployment(target);
+  const ports = yield* allocatePorts(services);
   let changed: string[] = [];
 
-  if (isLocal) {
-    const convexEnv = mergeEnv(services, (s) => s.convexEnv?.(ports.success));
-
-    const synced = await runScriptEffect(
-      Effect.flatMap(ConvexCli, (convex) => convex.syncEnv(target, convexEnv)).pipe(
-        Effect.provide(convexCliLayer),
-      ),
+  if (target.kind === "local") {
+    const convex = yield* ConvexCli;
+    changed = yield* convex.syncEnv(
+      target,
+      mergeEnv(services, (service) => service.convexEnv?.(ports)),
     );
-
-    if (Result.isFailure(synced)) return Result.fail(synced.failure);
-    changed = synced.success;
   }
 
   for (const service of services) {
-    if (!service.prepare) continue;
-
-    const prepared = await runScriptEffect(
-      service.prepare(target).pipe(Effect.provide(convexCliLayer)),
-    );
-
-    if (Result.isFailure(prepared)) return Result.fail(prepared.failure);
+    if (service.prepare) yield* service.prepare(target);
   }
 
-  const viteEnv = isLocal ? mergeEnv(services, (s) => s.viteEnv?.(ports.success)) : {};
+  const viteEnv =
+    target.kind === "local" ? mergeEnv(services, (service) => service.viteEnv?.(ports)) : {};
 
-  return Result.succeed({ ports: ports.success, viteEnv, changed });
-}
+  return { ports, viteEnv, changed };
+});
 
-async function main() {
-  const target = Result.getOrThrow(await runScriptEffect(readConvexTarget()));
+const runServices = Effect.fnUntraced(function* () {
+  const target = yield* readConvexTarget();
   const isLocal = target.kind === "local";
   const services = isLocal ? [appService, ...emulatorServices] : [appService];
-  const setup = await prepareDev(target, services);
+  const { ports, viteEnv, changed } = yield* prepareDev(target, services);
 
-  if (Result.isFailure(setup)) return exitOnError(setup.failure);
-  const { ports, viteEnv, changed } = setup.success;
+  const group = yield* acquireProcessGroup;
+  yield* group.log(
+    "dev",
+    isLocal ? "local Convex backend" : `Convex deployment ${target.deployment}`,
+  );
 
-  const group = new ProcessGroup();
-  group.log("dev", isLocal ? "local Convex backend" : `Convex deployment ${target.deployment}`);
-
-  if (changed.length > 0) group.log("dev", `set Convex env: ${changed.join(", ")}`);
+  if (changed.length > 0) yield* group.log("dev", `set Convex env: ${changed.join(", ")}`);
 
   const configuredAppUrl = !isLocal && process.env.VITE_APP_URL;
 
   if (configuredAppUrl && new URL(configuredAppUrl).port !== String(ports.app)) {
-    group.log(
+    yield* group.log(
       "dev",
       `warning: the app is on port ${ports.app} but VITE_APP_URL is ${configuredAppUrl}; ` +
         "sign-in redirects will fail until that port is free.",
     );
   }
 
-  const beforeBackend = services.filter((service) => service.afterReady !== undefined);
-  const withBackend = services.filter((service) => service.afterReady === undefined);
-
-  const start = (service: (typeof services)[number]) => {
-    const { command, args, env } = service.process(ports);
-    const isApp = service === appService;
-    group.start({
-      name: service.name,
-      command,
-      args,
-      env: isApp ? { ...process.env, ...env, ...viteEnv } : { ...process.env, ...env },
+  const startServices = Effect.gen(function* () {
+    yield* group.start({
+      name: "convex",
+      command: CONVEX_BIN,
+      args: ["dev"],
+      env: convexProcessEnv(target),
       cwd: ROOT,
     });
-  };
 
-  for (const service of beforeBackend) start(service);
-
-  for (const service of beforeBackend) {
-    const url = service.readyUrl(ports);
-
-    if (await waitUntilReady(url)) {
-      group.log(service.name, `ready at ${url}`);
-      await service.afterReady?.(ports);
-    } else {
-      group.log(service.name, `not answering at ${url} yet`);
+    for (const service of services) {
+      const { command, args, env } = service.process(ports);
+      yield* group.start({
+        name: service.name,
+        command,
+        args,
+        env: { ...process.env, ...env, ...(service === appService ? viteEnv : null) },
+        cwd: ROOT,
+      });
     }
-  }
 
-  group.start({
-    name: "convex",
-    command: CONVEX_BIN,
-    args: ["dev"],
-    env: convexProcessEnv(target),
-    cwd: ROOT,
+    yield* Effect.forEach(
+      services,
+      Effect.fnUntraced(function* (service) {
+        const url = service.readyUrl(ports);
+        const ready = yield* waitUntilReady(url);
+        yield* group.log(service.name, ready ? `ready at ${url}` : `not answering at ${url} yet`);
+      }),
+      { concurrency: "unbounded", discard: true },
+    );
+
+    const links = services
+      .flatMap((service) => service.links?.(ports) ?? [])
+      .filter((link) => isLocal || !link.localOnly);
+
+    const labelWidth = Math.max(0, ...links.map((link) => link.label.length));
+
+    for (const link of links) {
+      yield* group.log("dev", `${link.label.padEnd(labelWidth)}  ${link.url}`);
+    }
   });
 
-  for (const service of withBackend) start(service);
+  yield* Effect.raceFirst(group.stopped, Effect.andThen(startServices, Effect.never));
+}, Effect.scoped);
 
-  await Promise.all(
-    withBackend.map(async (service) => {
-      const url = service.readyUrl(ports);
+const dev = Command.make("dev", {}, () => runServices()).pipe(
+  Command.withDescription("Run the app, Convex and the local emulators together."),
+);
 
-      if (await waitUntilReady(url)) group.log(service.name, `ready at ${url}`);
-      else group.log(service.name, `not answering at ${url} yet`);
+runScript(
+  runCommandLine(dev).pipe(
+    Effect.provide(Layer.merge(convexCliLayer, FetchHttpClient.layer)),
+    Effect.catchTags({
+      ConvexLocalConfigError: exitWith(1),
+      ConvexCommandError: exitWith(1),
+      PortProbeError: exitWith(1),
+      PortRangeExhaustedError: exitWith(1),
+      PortStateError: exitWith(1),
+      LocalAuthSeedError: exitWith(1),
     }),
-  );
-
-  const links = services
-    .flatMap((service) => service.links?.(ports) ?? [])
-    .filter((link) => isLocal || !link.localOnly);
-
-  const labelWidth = Math.max(0, ...links.map((link) => link.label.length));
-
-  for (const link of links) group.log("dev", `${link.label.padEnd(labelWidth)}  ${link.url}`);
-}
-
-main().catch(exitOnError);
+  ),
+  { teardown: exitWithRecordedCode },
+);

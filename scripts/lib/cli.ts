@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Console, Data, Effect, Runtime } from "effect";
+import { Cause, Console, Data, Effect, Exit, Runtime } from "effect";
 import { CliConfig, Command, GlobalFlag } from "effect/cli";
 import type { CliError } from "effect/cli";
 
@@ -32,11 +32,20 @@ export function runCommandLine<Name extends string, Input, ContextInput, E, R>(
   );
 }
 
-/** Runs a script to its exit code. A script maps each of its own failures with `exitWith` first, so an unmapped one is a type error. */
+/** Exits an interrupted script with the `process.exitCode` it recorded, or `130` when it recorded none. An interrupted fiber drops its own result, so this is how a script that is stopped by a signal picks its exit code. */
+export const exitWithRecordedCode: Runtime.Teardown = (exit, onExit) => {
+  const interrupted = Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause);
+
+  if (interrupted && process.exitCode !== undefined) onExit(Number(process.exitCode));
+  else Runtime.defaultTeardown(exit, onExit);
+};
+
+/** Runs a script to its exit code, which `teardown` can override. A script maps each of its own failures with `exitWith` first, so an unmapped one is a type error. */
 export function runScript(
   program: Effect.Effect<void, CliExit | CliError.CliError, NodeServices.NodeServices>,
+  options?: { readonly teardown?: Runtime.Teardown },
 ): void {
-  NodeRuntime.runMain(program.pipe(Effect.provide(NodeServices.layer)));
+  NodeRuntime.runMain(program.pipe(Effect.provide(NodeServices.layer)), options);
 }
 
 /** Logs an error's message (or raw value) to stderr and terminates the process with exit code `1`. For scripts that `runScript` does not run yet. */

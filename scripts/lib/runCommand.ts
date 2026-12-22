@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { Data, Effect, Match, Predicate, Stream } from "effect";
+import { Data, Effect, Exit, Match, Predicate, Stream } from "effect";
 import type { PlatformError } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { errnoCode } from "./errno.ts";
@@ -122,3 +122,47 @@ export const runCommand = Effect.fn("runCommand")(function* (
 
   return result;
 }, Effect.scoped);
+
+/**
+ * Runs `command` in this terminal and records its exit code as `process.exitCode`, or `1` when a signal ended it.
+ *
+ * Interrupting the effect sends the child `SIGINT` and waits for it to exit, however long it takes. The Convex CLI stops its local backend on `SIGINT` but not on `SIGTERM`.
+ *
+ * @returns Nothing once the command exits, or `CommandSpawnError` when it could not be started.
+ */
+export const runInForeground = Effect.fn("runInForeground")(
+  function* (
+    command: string,
+    args: readonly string[],
+    { cwd, env }: Pick<RunCommandOptions, "cwd" | "env">,
+  ) {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+    const child = yield* spawner
+      .spawn(
+        ChildProcess.make(command, args, {
+          cwd,
+          env,
+          detached: false,
+          killSignal: "SIGINT",
+          stdin: "inherit",
+          stdout: "inherit",
+          stderr: "inherit",
+        }),
+      )
+      .pipe(Effect.catchTag("PlatformError", (error) => spawnFailure(command, cwd, error)));
+
+    const exited = yield* Effect.exit(Effect.interruptible(child.exitStatus));
+
+    if (Exit.isFailure(exited)) yield* Effect.ignore(child.kill({ killSignal: "SIGINT" }));
+
+    const status = yield* Effect.orDie(child.exitStatus);
+
+    process.exitCode = Match.valueTags(status, {
+      Exited: ({ code }) => Number(code),
+      Signaled: () => 1,
+    });
+  },
+  Effect.scoped,
+  Effect.uninterruptible,
+);

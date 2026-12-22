@@ -1,15 +1,12 @@
 /// <reference types="node" />
-import { spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { Data, Effect, Result } from "effect";
-import { exitOnError } from "./lib/cli.ts";
-import { ENV_LOCAL, ROOT, convexTargetFor } from "./lib/convex.ts";
-import type { ConvexTarget } from "./lib/convex.ts";
+import { Console, Effect, Layer, Result } from "effect";
+import { Command } from "effect/cli";
+import { exitWith, exitWithRecordedCode, runCommandLine, runScript } from "./lib/cli.ts";
+import { ROOT, convexTargetFor } from "./lib/convex.ts";
 import { ConvexCli, convexCliLayer } from "./lib/convexCli.ts";
-import type { ConvexCommandError } from "./lib/convexCli.ts";
 import { emulatorServices } from "./lib/devServices.ts";
-import { errnoCode } from "./lib/errno.ts";
+import { backUpEnvLocal, restoreEnvLocal } from "./lib/envLocal.ts";
 import {
   CONVEX_FOLDER,
   Infisical,
@@ -18,23 +15,9 @@ import {
   infisicalLayer,
   infisicalRunCommand,
 } from "./lib/infisical.ts";
-import { runScriptEffect } from "./lib/runScriptEffect.ts";
-
-const ENV_LOCAL_BACKUP = path.join(ROOT, ".env.local.dev-real-backup");
-const ENV_LOCAL_ABSENT = path.join(ROOT, ".env.local.dev-real-absent");
+import { runInForeground } from "./lib/runCommand.ts";
 
 type EnvField = "vite" | "convex";
-
-type CloudTarget = Extract<ConvexTarget, { kind: "cloud" }>;
-
-class EnvLocalError extends Data.TaggedError("EnvLocalError")<{
-  readonly operation: "backUpEnvLocal" | "restoreEnvLocal";
-  readonly reason: "FileSystemFailed";
-  readonly path: string;
-  readonly errorCode: string | undefined;
-  readonly message: string;
-  readonly cause: unknown;
-}> {}
 
 function emulatorValueNames(values: Record<string, string>, field: EnvField): string[] {
   return Object.keys(values).filter((name) =>
@@ -67,186 +50,92 @@ function assertNoEmulatorValues(
   );
 }
 
-function readFolder(folder: string) {
-  return runScriptEffect(
-    Effect.flatMap(Infisical, (infisical) => infisical.readFolder(folder)).pipe(
-      Effect.provide(infisicalLayer),
-    ),
-  );
-}
+/** Reads a folder's secrets, failing when it holds local emulator values. */
+const readRealFolder = Effect.fnUntraced(function* (folder: string, field: EnvField) {
+  const infisical = yield* Infisical;
+  const values = yield* infisical.readFolder(folder);
+  yield* Effect.fromResult(assertNoEmulatorValues(folder, values, field));
 
-async function cloudTargetFromWeb(): Promise<Result.Result<CloudTarget, InfisicalSetupError>> {
-  const web = await readFolder(WEB_FOLDER);
+  return values;
+});
 
-  if (Result.isFailure(web)) return Result.fail(web.failure);
-  const clean = assertNoEmulatorValues(WEB_FOLDER, web.success, "vite");
-
-  if (Result.isFailure(clean)) return Result.fail(clean.failure);
-  const target = convexTargetFor(web.success.CONVEX_DEPLOYMENT);
+const cloudTargetFromWeb = Effect.fnUntraced(function* () {
+  const web = yield* readRealFolder(WEB_FOLDER, "vite");
+  const target = convexTargetFor(web.CONVEX_DEPLOYMENT);
 
   if (target.kind !== "cloud") {
-    return Result.fail(
-      new InfisicalSetupError({
-        operation: "cloudTargetFromWeb",
-        reason: "CloudDeploymentUnset",
-        folder: WEB_FOLDER,
-        message:
-          `Set CONVEX_DEPLOYMENT in Infisical ${WEB_FOLDER} to your cloud dev deployment ` +
-          "(for example dev:happy-otter-123). dev:real never runs against a local backend.",
-      }),
-    );
+    return yield* new InfisicalSetupError({
+      operation: "cloudTargetFromWeb",
+      reason: "CloudDeploymentUnset",
+      folder: WEB_FOLDER,
+      message:
+        `Set CONVEX_DEPLOYMENT in Infisical ${WEB_FOLDER} to your cloud dev deployment ` +
+        "(for example dev:happy-otter-123). dev:real never runs against a local backend.",
+    });
   }
 
-  return Result.succeed(target);
-}
+  return target;
+});
 
-async function syncConvexFolder(): Promise<
-  Result.Result<void, InfisicalSetupError | ConvexCommandError>
-> {
-  const target = await cloudTargetFromWeb();
+const syncConvexFolder = Effect.fnUntraced(function* () {
+  const infisical = yield* Infisical;
+  const convex = yield* ConvexCli;
 
-  if (Result.isFailure(target)) return Result.fail(target.failure);
-  const values = await readFolder(CONVEX_FOLDER);
+  yield* infisical.assertReady;
+  const target = yield* cloudTargetFromWeb();
+  const changed = yield* convex.syncEnv(target, yield* readRealFolder(CONVEX_FOLDER, "convex"));
 
-  if (Result.isFailure(values)) return Result.fail(values.failure);
-  const clean = assertNoEmulatorValues(CONVEX_FOLDER, values.success, "convex");
-
-  if (Result.isFailure(clean)) return Result.fail(clean.failure);
-
-  const changed = await runScriptEffect(
-    Effect.flatMap(ConvexCli, (convex) => convex.syncEnv(target.success, values.success)).pipe(
-      Effect.provide(convexCliLayer),
-    ),
+  yield* Console.log(
+    changed.length > 0
+      ? `Set Convex env on ${target.deployment}: ${changed.join(", ")}`
+      : `Convex env on ${target.deployment} is up to date.`,
   );
+});
 
-  if (Result.isFailure(changed)) return Result.fail(changed.failure);
-  console.log(
-    changed.success.length > 0
-      ? `Set Convex env on ${target.success.deployment}: ${changed.success.join(", ")}`
-      : `Convex env on ${target.success.deployment} is up to date.`,
-  );
+/** Restores `.env.local` after the launcher, recording exit code `1` on failure because an interrupted script drops the failure itself. */
+const restoreAfterLaunch = restoreEnvLocal().pipe(
+  Effect.tapError(() =>
+    Effect.sync(() => {
+      process.exitCode = 1;
+    }),
+  ),
+  Effect.catchTag("EnvLocalError", exitWith(1)),
+);
 
-  return Result.succeed(undefined);
-}
-
-function envLocalStep(
-  operation: EnvLocalError["operation"],
-  action: () => void,
-): Result.Result<void, EnvLocalError> {
-  try {
-    action();
-
-    return Result.succeed(undefined);
-  } catch (cause) {
-    const errorCode = errnoCode(cause);
-
-    return Result.fail(
-      new EnvLocalError({
-        operation,
-        reason: "FileSystemFailed",
-        path: ENV_LOCAL,
-        errorCode,
-        message: `${ENV_LOCAL} could not be ${operation === "backUpEnvLocal" ? "backed up" : "restored"} (${errorCode ?? "unknown error"}). Fix the file permissions; a leftover .env.local.dev-real-* file is restored on the next run.`,
-        cause,
-      }),
-    );
-  }
-}
-
-function restoreEnvLocal(): Result.Result<void, EnvLocalError> {
-  return envLocalStep("restoreEnvLocal", () => {
-    if (existsSync(ENV_LOCAL_BACKUP)) {
-      writeFileSync(ENV_LOCAL, readFileSync(ENV_LOCAL_BACKUP));
-      rmSync(ENV_LOCAL_BACKUP);
-
-      if (existsSync(ENV_LOCAL_ABSENT)) rmSync(ENV_LOCAL_ABSENT);
-
-      return;
-    }
-
-    if (!existsSync(ENV_LOCAL_ABSENT)) return;
-
-    if (existsSync(ENV_LOCAL)) rmSync(ENV_LOCAL);
-    rmSync(ENV_LOCAL_ABSENT);
-  });
-}
-
-function backUpEnvLocal(): Result.Result<void, EnvLocalError> {
-  return envLocalStep("backUpEnvLocal", () => {
-    if (existsSync(ENV_LOCAL)) writeFileSync(ENV_LOCAL_BACKUP, readFileSync(ENV_LOCAL));
-    else writeFileSync(ENV_LOCAL_ABSENT, "");
-  });
-}
-
-function spawnLauncher(): Promise<number> {
+const launchDev = Effect.fnUntraced(function* () {
   const { command, args } = infisicalRunCommand(WEB_FOLDER, [
     process.execPath,
     path.join(ROOT, "scripts/dev.ts"),
   ]);
 
-  return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd: ROOT, stdio: "inherit" });
-
-    for (const signal of ["SIGINT", "SIGTERM"] as const) {
-      process.on(signal, () => {
-        if (child.exitCode !== null || child.signalCode !== null) return;
-        child.kill(signal);
-      });
-    }
-
-    child.on("error", (err) => {
-      console.error(err.message);
-      resolve(1);
-    });
-    child.on("exit", (code) => resolve(code ?? 1));
-  });
-}
-
-async function runLauncher(): Promise<Result.Result<number, EnvLocalError>> {
-  const leftover = restoreEnvLocal();
-
-  if (Result.isFailure(leftover)) return Result.fail(leftover.failure);
-  const backedUp = backUpEnvLocal();
-
-  if (Result.isFailure(backedUp)) return Result.fail(backedUp.failure);
-  const code = await spawnLauncher();
-  const restored = restoreEnvLocal();
-
-  if (Result.isFailure(restored)) return Result.fail(restored.failure);
-
-  return Result.succeed(code);
-}
-
-function reportFailure(error: { readonly message: string }): number {
-  console.error(error.message);
-
-  return 1;
-}
-
-async function main(): Promise<number> {
-  const mode = process.argv[2];
-
-  if (mode !== undefined && mode !== "sync") {
-    console.error("Usage: node scripts/devReal.ts [sync]");
-
-    return 1;
-  }
-
-  const ready = await runScriptEffect(
-    Effect.flatMap(Infisical, (infisical) => infisical.assertReady).pipe(
-      Effect.provide(infisicalLayer),
-    ),
+  yield* restoreEnvLocal();
+  yield* Effect.acquireUseRelease(
+    backUpEnvLocal(),
+    () => runInForeground(command, args, { cwd: ROOT }),
+    () => restoreAfterLaunch,
   );
+});
 
-  if (Result.isFailure(ready)) return reportFailure(ready.failure);
-  const synced = await syncConvexFolder();
+const sync = Command.make("sync", {}, () => syncConvexFolder()).pipe(
+  Command.withDescription("Only copy the Infisical /convex secrets to the cloud deployment."),
+);
 
-  if (Result.isFailure(synced)) return reportFailure(synced.failure);
+const devReal = Command.make("dev-real", {}, () =>
+  Effect.andThen(syncConvexFolder(), launchDev()),
+).pipe(
+  Command.withDescription("Run the dev loop against a cloud deployment with Infisical secrets."),
+  Command.withSubcommands([sync]),
+);
 
-  if (mode === "sync") return 0;
-  const launched = await runLauncher();
-
-  return Result.isFailure(launched) ? reportFailure(launched.failure) : launched.success;
-}
-
-main().then((code) => process.exit(code), exitOnError);
+runScript(
+  runCommandLine(devReal).pipe(
+    Effect.provide(Layer.merge(infisicalLayer, convexCliLayer)),
+    Effect.catchTags({
+      InfisicalSetupError: exitWith(1),
+      ConvexCommandError: exitWith(1),
+      EnvLocalError: exitWith(1),
+      CommandSpawnError: exitWith(1),
+    }),
+  ),
+  { teardown: exitWithRecordedCode },
+);

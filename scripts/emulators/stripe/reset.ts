@@ -1,9 +1,10 @@
 /// <reference types="node" />
-import { rmSync } from "node:fs";
-import { Data, Result } from "effect";
+import { Data, Effect, FileSystem } from "effect";
+import { HttpClient } from "effect/http";
 import { ROOT } from "../../lib/convex.ts";
+import { failWithErrno } from "../../lib/errno.ts";
+import { isNetworkFailure } from "../../lib/fetchFailure.ts";
 import { readSavedPorts } from "../../lib/ports.ts";
-import { runScriptEffect } from "../../lib/runScriptEffect.ts";
 import { loopbackUrl } from "../../lib/urls.ts";
 import { STRIPE_EMULATOR_SERVICE, STRIPE_EMULATOR_STATE_FILE } from "./config.ts";
 import { header, json } from "./http.ts";
@@ -38,67 +39,68 @@ export class StripeEmulatorResetError extends Data.TaggedError("StripeEmulatorRe
   readonly cause: unknown;
 }> {}
 
-function isUnreachable(cause: unknown): boolean {
-  if (cause instanceof TypeError && cause.cause !== undefined) return true;
-
-  return cause instanceof DOMException && cause.name === "TimeoutError";
-}
-
-async function requestReset(port: number): Promise<boolean> {
-  try {
-    const response = await fetch(`${loopbackUrl(port)}${RESET_PATH}`, {
-      method: "POST",
+/**
+ * Asks the emulator on `port` to reset itself.
+ *
+ * @returns Whether it did; an emulator that refuses, times out or cannot be reached did not. Any other request failure is a defect.
+ */
+const requestReset = Effect.fnUntraced(
+  function* (port: number) {
+    const response = yield* HttpClient.post(`${loopbackUrl(port)}${RESET_PATH}`, {
       headers: { [ROOT_HEADER]: ROOT },
-      signal: AbortSignal.timeout(2000),
     });
 
-    return response.ok;
-  } catch (cause) {
-    if (isUnreachable(cause)) return false;
-    throw cause;
-  }
-}
+    return response.status >= 200 && response.status < 300;
+  },
+  Effect.timeout("2 seconds"),
+  Effect.catchTags({
+    TimeoutError: () => Effect.succeed(false),
+    HttpClientError: (error) =>
+      isNetworkFailure(error.cause) ? Effect.succeed(false) : Effect.die(error),
+  }),
+);
 
 /**
  * Resets the running Stripe emulator over HTTP when reachable for this checkout, falling back to deleting the persisted state file.
  *
  * @param files - Optional state and saved-ports file paths, for tests.
  * @returns Nothing on success, or `StripeEmulatorResetError` when the saved ports cannot be read or the state file cannot be removed. An emulator that refuses, times out or belongs to another checkout is not a failure.
- * @throws {unknown} Any fetch failure that is not a network failure or timeout, which is a defect.
  */
-export async function resetStripeEmulator(
+export const resetStripeEmulator = Effect.fn("resetStripeEmulator")(function* (
   files: { stateFile?: string; portsFile?: string } = {},
-): Promise<Result.Result<void, StripeEmulatorResetError>> {
+) {
   const { stateFile = STRIPE_EMULATOR_STATE_FILE, portsFile } = files;
-  const ports = await runScriptEffect(readSavedPorts(portsFile));
+  const fs = yield* FileSystem.FileSystem;
 
-  if (Result.isFailure(ports)) {
-    return Result.fail(
-      new StripeEmulatorResetError({
-        operation: "resetStripeEmulator",
-        reason: "PortsUnreadable",
-        message: `The saved dev ports could not be read, so it is unknown whether the Stripe emulator is running: ${ports.failure.message}`,
-        cause: ports.failure,
-      }),
-    );
-  }
+  const ports = yield* readSavedPorts(portsFile).pipe(
+    Effect.catchTag("PortStateError", (cause) =>
+      Effect.fail(
+        new StripeEmulatorResetError({
+          operation: "resetStripeEmulator",
+          reason: "PortsUnreadable",
+          message: `The saved dev ports could not be read, so it is unknown whether the Stripe emulator is running: ${cause.message}`,
+          cause,
+        }),
+      ),
+    ),
+  );
 
-  const port = ports.success[STRIPE_EMULATOR_SERVICE];
+  const port: number | undefined = ports[STRIPE_EMULATOR_SERVICE];
 
-  if (port !== undefined && (await requestReset(port))) return Result.succeed(undefined);
+  if (port !== undefined && (yield* requestReset(port))) return;
 
-  try {
-    rmSync(stateFile, { force: true });
-  } catch (cause) {
-    return Result.fail(
-      new StripeEmulatorResetError({
-        operation: "resetStripeEmulator",
-        reason: "StateFileNotRemoved",
-        message: `The Stripe emulator state file ${stateFile} could not be removed. Fix its permissions or delete it, then retry.`,
-        cause,
-      }),
-    );
-  }
-
-  return Result.succeed(undefined);
-}
+  yield* fs.remove(stateFile, { force: true }).pipe(
+    Effect.catchTag(
+      "PlatformError",
+      failWithErrno(
+        ({ cause }) =>
+          new StripeEmulatorResetError({
+            operation: "resetStripeEmulator",
+            reason: "StateFileNotRemoved",
+            message: `The Stripe emulator state file ${stateFile} could not be removed. Fix its permissions or delete it, then retry.`,
+            cause,
+          }),
+      ),
+    ),
+  );
+});

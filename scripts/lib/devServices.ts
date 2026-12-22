@@ -19,7 +19,6 @@ export type DevService = {
   ): Effect.Effect<void, LocalAuthSeedError, ConvexCli | FileSystem.FileSystem>;
   process(ports: Ports): { command: string; args: string[]; env?: Record<string, string> };
   readyUrl(ports: Ports): string;
-  afterReady?(ports: Ports): Promise<void>;
   viteEnv?(ports: Ports): Record<string, string>;
   convexEnv?(ports: Ports): Record<string, string>;
   emulatorEnv?: {

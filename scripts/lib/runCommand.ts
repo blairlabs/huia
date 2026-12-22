@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { Data, Effect, Match, Predicate, Stream } from "effect";
+import { Data, Effect, Match, Predicate, Result, Stream } from "effect";
 import type { PlatformError } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { errnoCode } from "./errno.ts";
@@ -130,7 +130,7 @@ type SignalReplacements = Partial<Record<(typeof FORWARDED_SIGNALS)[number], Nod
 
 /** Sends `signal` to the process `pid`, which may already have exited. */
 function sendSignal(pid: number, signal: NodeJS.Signals) {
-  return Effect.ignore(Effect.try(() => process.kill(pid, signal)));
+  void Result.try(() => process.kill(pid, signal));
 }
 
 /**
@@ -148,7 +148,7 @@ const holdSignals = Effect.fnUntraced(function* (forwardAs: SignalReplacements) 
     replaced ||= signal !== received;
 
     if (childPid === undefined) held.push(signal);
-    else Effect.runSync(sendSignal(childPid, signal));
+    else sendSignal(childPid, signal);
   };
 
   yield* Effect.acquireRelease(
@@ -162,10 +162,10 @@ const holdSignals = Effect.fnUntraced(function* (forwardAs: SignalReplacements) 
   );
 
   const forwardTo = (pid: number) =>
-    Effect.suspend(() => {
+    Effect.sync(() => {
       childPid = pid;
 
-      return Effect.forEach(held, (signal) => sendSignal(pid, signal), { discard: true });
+      for (const signal of held) sendSignal(pid, signal);
     });
 
   return { forwardTo, wasReplaced: () => replaced };

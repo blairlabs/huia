@@ -32,7 +32,7 @@ export function rasterizeLogoSet(
   return Effect.all(
     [
       orgLogoUrl ? rasterizeOrNull(orgLogoUrl) : Effect.succeed(null),
-      Effect.all(sponsorLogoUrls.map(rasterizeOrNull), { concurrency: "unbounded" }),
+      Effect.forEach(sponsorLogoUrls, rasterizeOrNull, { concurrency: "unbounded" }),
     ],
     { concurrency: "unbounded" },
   ).pipe(

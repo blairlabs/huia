@@ -75,13 +75,11 @@ export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function
   const { accessToken, resend, audit } = args;
 
   if (!isEmailConfigured()) {
-    return yield* Effect.fail(
-      new EmailConfigError({
-        operation: "sendConfirmationEmail",
-        reason: "TransportNotConfigured",
-        message: "Confirmation email could not be sent because email delivery is not configured.",
-      }),
-    );
+    return yield* new EmailConfigError({
+      operation: "sendConfirmationEmail",
+      reason: "TransportNotConfigured",
+      message: "Confirmation email could not be sent because email delivery is not configured.",
+    });
   }
 
   const data = yield* Effect.promise(() =>

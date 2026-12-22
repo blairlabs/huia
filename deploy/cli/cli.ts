@@ -113,7 +113,7 @@ const update = Command.make(
     const registry = yield* Registry;
 
     const tag =
-      Option.getOrUndefined(requested) || newerRelease(yield* registry.listTags(), current.tag);
+      Option.getOrUndefined(requested) || newerRelease(yield* registry.listTags, current.tag);
 
     if (!tag) {
       yield* Console.log(`${current.tag} is the newest release.`);
@@ -135,7 +135,7 @@ const update = Command.make(
 
     const docker = yield* Docker;
     const image = imageOf(target);
-    const services = yield* installedServices();
+    const services = yield* installedServices;
 
     yield* docker.runInImage(image, ["deploy-backend"], { CONVEX_DEPLOY_KEY: deployKey });
     yield* docker.runInImage(image, ["write-files"], {});
@@ -166,7 +166,7 @@ const logs = Command.make(
   },
   Effect.fn(function* ({ service, tail, follow }) {
     const docker = yield* Docker;
-    const services = Option.isSome(service) ? [service.value] : yield* installedServices();
+    const services = Option.isSome(service) ? [service.value] : yield* installedServices;
 
     const outcomes = yield* Effect.forEach(
       services,
@@ -186,7 +186,7 @@ const version = Command.make(
 
     yield* Console.log(`Installed: ${current.ref}`);
 
-    const tags = yield* Effect.result(Registry.use((registry) => registry.listTags()));
+    const tags = yield* Effect.result(Registry.use((registry) => registry.listTags));
 
     if (Result.isFailure(tags)) {
       yield* Console.log(`Could not check for updates: ${tags.failure.message}`);
@@ -207,7 +207,7 @@ const deployBackendCommand = Command.make("deploy-backend", {}, () =>
 ).pipe(Command.unlisted);
 
 const writeFiles = Command.make("write-files", {}, () =>
-  Effect.flatMap(installedServices(), (services) =>
+  Effect.flatMap(installedServices, (services) =>
     Effect.forEach(services, writeServiceFiles, { discard: true }),
   ),
 ).pipe(Command.unlisted);

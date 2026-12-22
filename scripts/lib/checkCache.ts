@@ -35,7 +35,7 @@ export const readCache = Effect.fn("readCache")(function* (cachePath: string) {
   const fs = yield* FileSystem.FileSystem;
 
   const text = yield* fs.readFileString(cachePath).pipe(
-    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined),
     Effect.catchTag(
       "PlatformError",
       failWithErrno(

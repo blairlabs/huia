@@ -482,8 +482,7 @@ const answersOk = Effect.fnUntraced(
     return status >= 200 && status < 300;
   },
   Effect.scoped,
-  Effect.timeout(REQUEST_TIMEOUT),
-  Effect.catchTag("TimeoutError", () => Effect.succeed(false)),
+  Effect.timeoutOrElse({ duration: REQUEST_TIMEOUT, orElse: () => Effect.succeed(false) }),
   Effect.catchReason("HttpClientError", "TransportError", () => Effect.succeed(false)),
   Effect.catchTag("HttpClientError", Effect.die),
 );

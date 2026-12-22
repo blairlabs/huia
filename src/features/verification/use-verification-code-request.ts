@@ -62,11 +62,9 @@ function postCodeRequest(body: {
 function readCodeRequestText(response: Response): Effect.Effect<CodeRequestReply> {
   const { ok, status } = response;
 
-  return Effect.tryPromise({
-    try: async () => await response.text(),
-    catch: (cause) => cause,
-  }).pipe(
-    Effect.result,
+  return Effect.promise(async () => await response.text()).pipe(
+    Effect.map(Result.succeed),
+    Effect.catchDefect((cause) => Effect.succeed(Result.fail(cause))),
     Effect.map((text) => ({ ok, status, text })),
   );
 }

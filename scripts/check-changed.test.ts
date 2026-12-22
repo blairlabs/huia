@@ -168,7 +168,10 @@ test("a passing run is cached until a file changes", () => {
 });
 
 test("a failed step exits 1, shows its output, lets the others finish and is not cached", () => {
-  const repo = createRepo(`case "$3 $4" in "vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac`);
+  const repo = createRepo(
+    `case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac`,
+  );
+
   repo.write("example.ts", "export const value = 1;\n");
 
   const result = repo.run();

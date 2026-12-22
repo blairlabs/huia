@@ -123,7 +123,7 @@ test("a load that resolves after aborting shows no state", async () => {
 });
 
 test("a payload that breaks the transition dies with the defect", async () => {
-  const exit = await Effect.runPromise(
+  const exit = await Effect.runPromiseExit(
     refreshRollingQr(
       () =>
         Promise.resolve<Payload>({
@@ -134,7 +134,7 @@ test("a payload that breaks the transition dies with the defect", async () => {
         }),
       () => {},
       new AbortController().signal,
-    ).pipe(Effect.exit),
+    ),
   );
 
   expect(Exit.hasDies(exit)).toBe(true);

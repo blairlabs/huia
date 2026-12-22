@@ -102,8 +102,8 @@ function tryBrowserCall<A>(
   evaluate: () => A,
   classify: (cause: unknown) => QrDecoderError | null,
 ): Effect.Effect<A, QrDecoderError> {
-  return Effect.try({ try: evaluate, catch: (cause) => cause }).pipe(
-    Effect.catch((cause) => {
+  return Effect.sync(evaluate).pipe(
+    Effect.catchDefect((cause) => {
       const failure = classify(cause);
 
       return failure ? Effect.fail(failure) : Effect.die(cause);
@@ -412,17 +412,17 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = (onFailure) 
     };
   });
 
-/** Expected failure when the camera stream cannot start or play; `name` is the browser's `DOMException` name, or empty for any other error. */
+/** Expected failure when the camera stream cannot start or play; `exceptionName` is the browser's `DOMException` name, or empty for any other error. */
 class CameraStartFailed extends Data.TaggedError("CameraStartFailed")<{
   readonly operation: "startCamera";
-  readonly name: string;
+  readonly exceptionName: string;
   readonly cause: unknown;
 }> {}
 
 function cameraStartFailed(cause: unknown) {
   return new CameraStartFailed({
     operation: "startCamera",
-    name: cause instanceof DOMException ? cause.name : "",
+    exceptionName: cause instanceof DOMException ? cause.name : "",
     cause,
   });
 }
@@ -457,7 +457,9 @@ function startCamera(
   videoRef: RefObject<HTMLVideoElement | null>,
 ): Effect.Effect<CameraVideo | null, CameraStartFailed, Scope.Scope> {
   return Effect.gen(function* () {
+    // eslint-disable-next-line effecttsgo/promise-in-effect-success -- the release needs the promise itself, to stop a camera granted after the scope closed.
     const request = yield* Effect.acquireRelease(
+      // eslint-disable-next-line effecttsgo/lazy-promise-in-effect-sync -- as above: the pending request is the resource.
       Effect.sync(() => navigator.mediaDevices.getUserMedia(CAMERA_CONSTRAINTS)),
       (pending) => Effect.sync(() => stopTracksOnceGranted(pending)),
     );
@@ -624,7 +626,7 @@ function scannerEventForFailure(failure: CameraQrScannerFailure): ScannerEvent {
   return Match.valueTags(failure, {
     CameraStartFailed: (cameraFailure): ScannerEvent => ({
       type: "camera-failed",
-      failure: cameraFailureForName(cameraFailure.name),
+      failure: cameraFailureForName(cameraFailure.exceptionName),
     }),
     QrDecodersUnavailable: (unavailable): ScannerEvent => {
       switch (unavailable.reason) {

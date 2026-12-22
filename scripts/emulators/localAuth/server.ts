@@ -630,6 +630,7 @@ const makeLocalAuthApp = Effect.fnUntraced(function* (
 ) {
   const router = yield* emulatorRouter(makeLocalAuthRoutes(issuer, accounts));
 
+  // eslint-disable-next-line effecttsgo/return-effect-in-gen -- the app this builds is itself an Effect, run once per request.
   return Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
 

@@ -39,7 +39,7 @@ export class PortStateError extends Data.TaggedError("PortStateError")<{
 export class PortRangeExhaustedError extends Data.TaggedError("PortRangeExhaustedError")<{
   readonly operation: "allocatePorts";
   readonly reason: "NoFreePort";
-  readonly name: string;
+  readonly service: string;
   readonly firstPort: number;
   readonly lastPort: number;
   readonly message: string;
@@ -191,7 +191,7 @@ export const allocatePorts = Effect.fn("allocatePorts")(function* (
         return yield* new PortRangeExhaustedError({
           operation: "allocatePorts",
           reason: "NoFreePort",
-          name,
+          service: name,
           firstPort: preferredPort,
           lastPort: port - 1,
           message: `No free port for ${name} in ${preferredPort}-${port - 1}. Stop other local servers and retry.`,

@@ -39,7 +39,7 @@ export const requireSetting = Effect.fn(function* (name: string) {
   return yield* new SettingMissingError({
     operation: "requireSetting",
     reason: "MissingOrEmpty",
-    name,
+    setting: name,
     file: SETTINGS_FILE,
     message: `${name} is missing from ${SETTINGS_FILE}. Run huia setup.`,
   });
@@ -58,7 +58,7 @@ export const siteMode = Effect.fn(function* () {
   return yield* new SettingInvalidError({
     operation: "siteMode",
     reason: "UnknownValue",
-    name: "HUIA_SITE",
+    setting: "HUIA_SITE",
     value: mode,
     message: `Unknown HUIA_SITE ${mode}. Run huia setup site to choose caddy or cloudflared.`,
   });

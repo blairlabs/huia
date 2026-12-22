@@ -53,7 +53,7 @@ if [ ${#format[@]} -gt 0 ] && ! pnpm exec vp fmt --check --no-error-on-unmatched
   exit 1
 fi
 
-if [ ${#code[@]} -gt 0 ] && ! pnpm exec vp lint --deny-warnings --no-error-on-unmatched-pattern "${code[@]}"; then
-  echo "pre-commit: lint failed. Reproduce with: pnpm exec vp lint --no-error-on-unmatched-pattern ${code[*]}" >&2
+if [ ${#code[@]} -gt 0 ] && ! pnpm exec effect-tsgo vp lint --deny-warnings --no-error-on-unmatched-pattern "${code[@]}"; then
+  echo "pre-commit: lint failed. Reproduce with: pnpm exec effect-tsgo vp lint --no-error-on-unmatched-pattern ${code[*]}" >&2
   exit 1
 fi

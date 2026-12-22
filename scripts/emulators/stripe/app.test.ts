@@ -158,6 +158,7 @@ test("a webhook is retried until accepted after the client that triggered it dis
     webhooks,
     Effect.fnUntraced(function* (send) {
       const id = yield* createSession(send);
+      // eslint-disable-next-line effecttsgo/abort-controller-in-effect -- stands in for the browser, which disconnects while the server's fiber keeps running.
       const client = new AbortController();
 
       yield* Effect.forkChild(

@@ -86,7 +86,7 @@ export const fetchProtectedImage = Effect.fn("fetchProtectedImage")(function* (o
 }): Effect.fn.Return<ParsedImage, ProtectedImageFetchError, ProtectedFetch> {
   const parsedUrl = parseHttpsImageUrl(options.url);
 
-  if (!parsedUrl.ok) return yield* Effect.fail(imageRejected(parsedUrl));
+  if (!parsedUrl.ok) return yield* imageRejected(parsedUrl);
 
   const protectedFetch = yield* ProtectedFetch;
 
@@ -106,14 +106,12 @@ export const fetchProtectedImage = Effect.fn("fetchProtectedImage")(function* (o
   const rejection = imageResponseRejection(response);
 
   if (rejection !== null) {
-    return yield* Effect.fail(
-      new ImageResponseError({
-        operation: "fetchProtectedImage",
-        reason: rejection,
-        status: response.status,
-        message: `Image URL answered HTTP ${response.status} with an unusable response (${rejection}).`,
-      }),
-    );
+    return yield* new ImageResponseError({
+      operation: "fetchProtectedImage",
+      reason: rejection,
+      status: response.status,
+      message: `Image URL answered HTTP ${response.status} with an unusable response (${rejection}).`,
+    });
   }
 
   const parsedImage = parseImageBytes(response.body ?? new Uint8Array(), {
@@ -121,7 +119,7 @@ export const fetchProtectedImage = Effect.fn("fetchProtectedImage")(function* (o
     label: options.label,
   });
 
-  if (!parsedImage.ok) return yield* Effect.fail(imageRejected(parsedImage));
+  if (!parsedImage.ok) return yield* imageRejected(parsedImage);
 
   return parsedImage.image;
 });

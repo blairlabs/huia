@@ -157,7 +157,7 @@ const readRegularFile = Effect.fnUntraced(function* (absolute: string) {
     Effect.map((info) => info.type),
     Effect.catchTag("PlatformError", (error) =>
       ["ENOENT", "ENOTDIR"].includes(errnoCode(error.reason.cause) ?? "")
-        ? Effect.succeed(undefined)
+        ? Effect.undefined
         : Effect.fail(error),
     ),
   );
@@ -515,6 +515,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
         {
           name: "lint and typecheck (all files; a type change can break any file)",
           args: [
+            "effect-tsgo",
             "vp",
             "lint",
             "--deny-warnings",

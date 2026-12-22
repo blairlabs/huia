@@ -179,7 +179,7 @@ export function createBadgeFontLoader(
     return Effect.gen(function* () {
       const weight = resolveBadgeFontWeight(request.fontFamily, request.fontWeight);
 
-      const stack = yield* Effect.all(latinFontSources(request.fontFamily, weight).map(loadFont), {
+      const stack = yield* Effect.forEach(latinFontSources(request.fontFamily, weight), loadFont, {
         concurrency: "unbounded",
       });
 
@@ -211,10 +211,10 @@ export function createBadgeFontLoader(
         else merged.set(key, { ...request, texts: [...request.texts] });
       }
 
-      const loaded = yield* Effect.all(
-        [...merged].map(([key, request]) =>
+      const loaded = yield* Effect.forEach(
+        merged,
+        ([key, request]) =>
           loadStack(request).pipe(Effect.map((loadedFonts) => [key, loadedFonts] as const)),
-        ),
         { concurrency: "unbounded" },
       );
 

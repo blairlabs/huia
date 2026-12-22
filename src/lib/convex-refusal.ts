@@ -11,8 +11,8 @@ export function tryConvexCall<A, E>(
   call: () => Promise<A>,
   onRefused: (cause: unknown) => E,
 ): Effect.Effect<A, E> {
-  return Effect.tryPromise({ try: call, catch: (cause) => cause }).pipe(
-    Effect.catch((cause) =>
+  return Effect.promise(call).pipe(
+    Effect.catchDefect((cause) =>
       isUserFacingConvexError(cause) ? Effect.fail(onRefused(cause)) : Effect.die(cause),
     ),
   );

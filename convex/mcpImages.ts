@@ -57,13 +57,11 @@ const storeSourceImage = Effect.fn("storeSourceImage")(function* (
   const parsed = parseImageBytes(new Uint8Array(source.data), options);
 
   if (!parsed.ok) {
-    return yield* Effect.fail(
-      new McpImageRejectedError({
-        operation: "storeSourceImage",
-        reason: parsed.reason,
-        message: imageParseFailureMessage(parsed),
-      }),
-    );
+    return yield* new McpImageRejectedError({
+      operation: "storeSourceImage",
+      reason: parsed.reason,
+      message: imageParseFailureMessage(parsed),
+    });
   }
 
   const { bytes, contentType } = parsed.image;

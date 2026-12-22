@@ -104,7 +104,7 @@ test("a command run in an image gets its variables by name, so values stay out o
   await Effect.runPromise(
     Docker.use((docker) =>
       docker.runInImage("huia:v1", ["deploy-backend"], { CONVEX_DEPLOY_KEY: "prod:key" }),
-    ).pipe(Effect.provide(dockerLayerWithoutDependencies), Effect.provide(layer)),
+    ).pipe(Effect.provide(dockerLayerWithoutDependencies.pipe(Layer.provide(layer)))),
   );
 
   expect(spawned[0]?.args.join(" ")).toContain(
@@ -115,12 +115,12 @@ test("a command run in an image gets its variables by name, so values stay out o
 });
 
 test("a service counts as installed once its files are written, in a private directory", async () => {
-  expect(await runFiles(installedServices())).toEqual([]);
+  expect(await runFiles(installedServices)).toEqual([]);
 
   await runFiles(writeServiceFiles("caddy"));
   await runFiles(writeServiceFiles("huia"));
 
-  expect(await runFiles(installedServices())).toEqual(["huia", "caddy"]);
+  expect(await runFiles(installedServices)).toEqual(["huia", "caddy"]);
   expect(await readFile(path.join(root, "caddy", "Caddyfile"))).toBe(
     await readFile("deploy/caddy/Caddyfile"),
   );
@@ -147,7 +147,7 @@ test("a service that cannot be checked is named in the failure instead of counti
 
   const unchecked = { operation: "readFile", file: path.join(root, "caddy", "compose.yaml") };
 
-  expect(await use(Effect.flip(installedServices()))).toMatchObject(unchecked);
+  expect(await use(Effect.flip(installedServices))).toMatchObject(unchecked);
   expect(await use(Effect.flip(removeService("caddy")))).toMatchObject(unchecked);
   expect(commands()).toEqual([]);
 });

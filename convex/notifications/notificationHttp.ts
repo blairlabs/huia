@@ -195,6 +195,7 @@ function failureDetail(text: string): string | null {
 }
 
 const decodeRetryAfterBody = Schema.decodeUnknownOption(
+  // eslint-disable-next-line effecttsgo/schema-number -- a number too large for JSON reads as Infinity, which retryAfterSeconds caps like any other long wait.
   Schema.fromJsonString(Schema.Struct({ retry_after: Schema.Number })),
 );
 

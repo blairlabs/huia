@@ -124,10 +124,10 @@ test("an MCP access token carries only the MCP provider's issuer and audience, a
 
 test("with a static JWKS, MCP access tokens are signed with the static key, not a newer one in the database", async () => {
   const t = setUp();
-  const [staticKey] = await t.action(internal.auth.getLatestJwks, {});
+  const [staticKey] = await t.action(internal.authKeys.getLatestJwks, {});
 
   vi.stubEnv("JWKS", JSON.stringify([staticKey]));
-  await t.action(internal.auth.rotateKeys, {});
+  await t.action(internal.authKeys.rotateKeys, {});
 
   const cookie = await signInAdmin(t);
   const clientId = await registerClient(t);
@@ -274,11 +274,11 @@ test("an MCP token from Huia's issuer with malformed claims is a defect, not a g
 
 test("a static JWKS without private keys stops Better Auth with a defect naming the variable", async () => {
   const t = setUp();
-  const [latestKey] = await t.action(internal.auth.getLatestJwks, {});
+  const [latestKey] = await t.action(internal.authKeys.getLatestJwks, {});
 
   vi.stubEnv("JWKS", JSON.stringify([{ id: latestKey?.id, publicKey: latestKey?.publicKey }]));
 
-  await expect(t.action(internal.auth.getLatestJwks, {})).rejects.toThrow(
+  await expect(t.action(internal.authKeys.getLatestJwks, {})).rejects.toThrow(
     "JWKS does not list signing keys",
   );
 });

@@ -100,7 +100,7 @@ test.each([
 
   expect(failure).toBeInstanceOf(Error);
   expect(String(failure)).toContain("JWKS");
-  expect(String(failure)).toContain("unset JWKS before running auth:getLatestJwks");
+  expect(String(failure)).toContain("unset JWKS before running authKeys:getLatestJwks");
   expect(String(failure)).not.toContain("SECRET693");
 });
 

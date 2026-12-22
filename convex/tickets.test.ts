@@ -57,7 +57,7 @@ async function setUpTicket() {
 }
 
 async function issueCurrentPayload(t: TestConvexApp, accessToken: string): Promise<string> {
-  const issued = await t.action(api.tickets.issueRollingQrPayload, {
+  const issued = await t.action(api.ticketActions.issueRollingQrPayload, {
     accessToken,
   });
 
@@ -279,7 +279,7 @@ test("QR issuance refuses an unknown ticket access token", async () => {
   const { t } = await setUpTicket();
 
   await expect(
-    t.action(api.tickets.issueRollingQrPayload, { accessToken: "unknown" }),
+    t.action(api.ticketActions.issueRollingQrPayload, { accessToken: "unknown" }),
   ).rejects.toThrow("Ticket not found");
 });
 

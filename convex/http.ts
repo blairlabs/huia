@@ -1,7 +1,9 @@
-import { Match, Result } from "effect";
+import { Effect, Match } from "effect";
 import { httpRouter } from "convex/server";
 import { httpAction } from "@/convex/_generated/server";
+import type { ActionCtx } from "@/convex/_generated/server";
 import { internal } from "@/convex/_generated/api";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { handleResendEventWebhook } from "@/convex/lib/resend";
 import { authComponent, createAuth } from "@/convex/auth";
 import {
@@ -11,6 +13,7 @@ import {
   limitJwksRequest,
 } from "@/convex/lib/jwks";
 import { handleVerificationCodeRequest } from "@/convex/lib/verificationCodeRequests";
+import { casesHandled } from "@/shared/defects";
 import { MCP_DISCOVERY_PATHS } from "@/shared/mcp";
 import { STRIPE_WEBHOOK_PATH } from "@/shared/stripe-webhook";
 import type { StripeWebhookOutcome } from "@/convex/checkouts/stripeWebhook";
@@ -25,6 +28,45 @@ const stripeWebhookStatus = {
   "retry-later": 503,
 } satisfies Record<StripeWebhookOutcome["kind"], number>;
 
+const serveJwks = Effect.fn("serveJwks")(function* (ctx: ActionCtx) {
+  const limit = yield* Effect.promise(() => limitJwksRequest(ctx));
+
+  if (!limit.ok) {
+    return Response.json(
+      { message: JWKS_RATE_LIMITED_MESSAGE },
+      {
+        status: 429,
+        headers: {
+          "cache-control": "no-store",
+          "retry-after": `${Math.max(1, Math.ceil(limit.retryAfter / 1000))}`,
+        },
+      },
+    );
+  }
+
+  const keys = yield* Effect.promise(() => createAuth(ctx).api.getConvexJwks({ asResponse: true }));
+
+  const headers = new Headers(keys.headers);
+
+  headers.set("cache-control", JWKS_CACHE_CONTROL);
+
+  return new Response(keys.body, { status: keys.status, headers });
+});
+
+const receiveStripeWebhook = Effect.fn("receiveStripeWebhook")(function* (
+  ctx: ActionCtx,
+  request: Request,
+) {
+  const payload = yield* Effect.promise(() => request.text());
+  const signature = request.headers.get("stripe-signature") ?? "";
+
+  const outcome = yield* Effect.promise(() =>
+    ctx.runAction(internal.checkouts.stripeWebhook.handleWebhook, { payload, signature }),
+  );
+
+  return new Response(null, { status: stripeWebhookStatus[outcome.kind] });
+});
+
 /** HTTP router registering Better Auth routes, rate-limited JWKS, MCP discovery, Stripe and Resend webhooks, and Verification code requests. */
 const http = httpRouter();
 
@@ -32,29 +74,7 @@ const http = httpRouter();
 http.route({
   path: JWKS_PATH,
   method: "GET",
-  handler: httpAction(async (ctx) => {
-    const limit = await limitJwksRequest(ctx);
-
-    if (!limit.ok) {
-      return Response.json(
-        { message: JWKS_RATE_LIMITED_MESSAGE },
-        {
-          status: 429,
-          headers: {
-            "cache-control": "no-store",
-            "retry-after": `${Math.max(1, Math.ceil(limit.retryAfter / 1000))}`,
-          },
-        },
-      );
-    }
-
-    const keys = await createAuth(ctx).api.getConvexJwks({ asResponse: true });
-    const headers = new Headers(keys.headers);
-
-    headers.set("cache-control", JWKS_CACHE_CONTROL);
-
-    return new Response(keys.body, { status: keys.status, headers });
-  }),
+  handler: httpAction(async (ctx) => await runConvexAction(serveJwks(ctx), casesHandled)),
 });
 
 authComponent.registerRoutes(http, createAuth);
@@ -70,17 +90,9 @@ for (const path of MCP_DISCOVERY_PATHS) {
 http.route({
   path: STRIPE_WEBHOOK_PATH,
   method: "POST",
-  handler: httpAction(async (ctx, request) => {
-    const payload = await request.text();
-    const signature = request.headers.get("stripe-signature") ?? "";
-
-    const outcome = await ctx.runAction(internal.checkouts.stripeWebhook.handleWebhook, {
-      payload,
-      signature,
-    });
-
-    return new Response(null, { status: stripeWebhookStatus[outcome.kind] });
-  }),
+  handler: httpAction(
+    async (ctx, request) => await runConvexAction(receiveStripeWebhook(ctx, request), casesHandled),
+  ),
 });
 
 http.route({
@@ -92,24 +104,26 @@ http.route({
 http.route({
   path: "/webhooks/resend",
   method: "POST",
-  handler: httpAction(async (ctx, request) => {
-    const handled = await handleResendEventWebhook(ctx, request);
+  handler: httpAction(
+    async (ctx, request) =>
+      await runConvexAction(
+        Effect.promise(() => handleResendEventWebhook(ctx, request)).pipe(
+          Effect.flatMap(Effect.fromResult),
+          Effect.map(() => new Response(null, { status: 200 })),
+        ),
+        Match.valueTags({
+          EmailConfigError: (error) => {
+            console.error("Resend webhook is not configured", {
+              operation: error.operation,
+              reason: error.reason,
+            });
 
-    return Result.match(handled, {
-      onSuccess: () => new Response(null, { status: 200 }),
-      onFailure: Match.valueTags({
-        EmailConfigError: (error) => {
-          console.error("Resend webhook is not configured", {
-            operation: error.operation,
-            reason: error.reason,
-          });
-
-          return new Response(null, { status: 500 });
-        },
-        ResendWebhookVerificationError: () => new Response(null, { status: 400 }),
-      }),
-    });
-  }),
+            return new Response(null, { status: 500 });
+          },
+          ResendWebhookVerificationError: () => new Response(null, { status: 400 }),
+        }),
+      ),
+  ),
 });
 
 export default http;

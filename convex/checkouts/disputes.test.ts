@@ -78,14 +78,18 @@ async function setupDispute() {
 
 test("a partial dispute blocks fresh QR, existing QR and manual check-in without releasing the place", async () => {
   const { t, admin, ticket, event, dispute } = await setupDispute();
-  const qr = await t.action(api.tickets.issueRollingQrPayload, { accessToken: ticket.accessToken });
+
+  const qr = await t.action(api.ticketActions.issueRollingQrPayload, {
+    accessToken: ticket.accessToken,
+  });
+
   expect(qr.payload).toBeTruthy();
   await t.mutation(internal.checkouts.disputes.recordDispute, {
     ...dispute,
     status: "needs_response",
   });
   await expect(
-    t.action(api.tickets.issueRollingQrPayload, { accessToken: ticket.accessToken }),
+    t.action(api.ticketActions.issueRollingQrPayload, { accessToken: ticket.accessToken }),
   ).rejects.toThrow("Ticket not found");
   await expect(
     admin.mutation(api.tickets.checkInWithRollingQr, {

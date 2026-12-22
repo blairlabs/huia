@@ -1,17 +1,17 @@
-import type { PaginationOptions, PaginationResult } from "convex/server";
+import type { FunctionArgs, PaginationOptions, PaginationResult } from "convex/server";
 import { auditActor } from "@/convex/lib/auditLog";
 import { isEventFull, spotsRemaining } from "@/shared/seats";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { orgCountry } from "@/shared/phone";
 import { v, ConvexError } from "convex/values";
-import { Result } from "effect";
+import { Data, Effect, Result } from "effect";
 import { parseJson } from "@/shared/json";
 import { paginationOptsValidator } from "convex/server";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import { internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import {
   memberAction,
   bulkMemberMutation,
@@ -1305,25 +1305,26 @@ export const resendTarget = internalQuery({
 export const resendConfirmation = memberAction({
   permission: "participants:manage",
   args: { registrationId: v.id("registrations") },
-  handler: async (ctx, { registrationId }): Promise<ConfirmationSendResult> => {
-    const target: ConfirmationResendTarget & { attendeeName: string } = await ctx.runQuery(
-      internal.registrations.resendTarget,
-      { orgId: ctx.org._id, registrationId },
-    );
-
-    const sent = await sendConfirmationResend(ctx, target, {
-      actor: auditActor(ctx),
-      eventId: target.eventId,
-      registrationId,
-      attendeeName: target.attendeeName,
-    });
-
-    if (Result.isFailure(sent)) {
-      throw new ConvexError(confirmationResendFailureMessage(sent.failure));
-    }
-
-    return sent.success;
-  },
+  handler: async (ctx, { registrationId }): Promise<ConfirmationSendResult> =>
+    await runConvexAction(
+      Effect.promise(
+        async (): Promise<ConfirmationResendTarget & { attendeeName: string }> =>
+          await ctx.runQuery(internal.registrations.resendTarget, {
+            orgId: ctx.org._id,
+            registrationId,
+          }),
+      ).pipe(
+        Effect.flatMap((target) =>
+          sendConfirmationResend(ctx, target, {
+            actor: auditActor(ctx),
+            eventId: target.eventId,
+            registrationId,
+            attendeeName: target.attendeeName,
+          }),
+        ),
+      ),
+      (error) => new ConvexError(confirmationResendFailureMessage(error)),
+    ),
 });
 
 /** Internal mutation that verifies a public resend request's Verification code, looks up the Event Registration by email, consumes the code, and reserves a rate-limited confirmation resend; a replay of the same code returns the first reservation. */
@@ -1391,6 +1392,63 @@ export const reserveVerifiedTicketResend = internalMutation({
   },
 });
 
+/** Failure returned when a reserved Ticket resend could not be emailed; `message` is shown to the Participant. */
+class VerifiedTicketResendError extends Data.TaggedError("VerifiedTicketResendError")<{
+  readonly operation: "sendVerifiedTicketResend";
+  readonly reason: "Suppressed" | "TicketMissing" | "NotConfigured" | "Rejected" | "Unavailable";
+  readonly message: string;
+}> {}
+
+function verifiedTicketResendFailed(
+  reason: VerifiedTicketResendError["reason"],
+  message: string,
+): Effect.Effect<never, VerifiedTicketResendError> {
+  return Effect.fail(
+    new VerifiedTicketResendError({ operation: "sendVerifiedTicketResend", reason, message }),
+  );
+}
+
+const sendVerifiedTicketResend = Effect.fn("sendVerifiedTicketResend")(function* (
+  ctx: ActionCtx,
+  args: FunctionArgs<typeof internal.registrations.reserveVerifiedTicketResend>,
+): Effect.fn.Return<VerificationCodeRejected | { kind: "sent" }, VerifiedTicketResendError> {
+  const reserved = yield* Effect.promise(() =>
+    ctx.runMutation(internal.registrations.reserveVerifiedTicketResend, args),
+  );
+
+  if (reserved.kind === "code-rejected") return reserved;
+
+  const sent = yield* Effect.promise(() =>
+    ctx.runAction(internal.communications.emails.sendConfirmation, {
+      accessToken: reserved.accessToken,
+      resend: reserved.resend,
+    }),
+  );
+
+  switch (sent.kind) {
+    case "sent":
+      return { kind: "sent" };
+    case "suppressed":
+      return yield* verifiedTicketResendFailed("Suppressed", emailSuppressionMessage(sent.reason));
+    case "missing":
+      return yield* verifiedTicketResendFailed("TicketMissing", "Registration not found");
+    case "not-configured":
+      return yield* verifiedTicketResendFailed(
+        "NotConfigured",
+        confirmationFailureMessage(sent.kind),
+      );
+    case "rejected":
+      return yield* verifiedTicketResendFailed("Rejected", confirmationFailureMessage(sent.kind));
+    case "unavailable":
+      return yield* verifiedTicketResendFailed(
+        "Unavailable",
+        confirmationFailureMessage(sent.kind),
+      );
+    default:
+      return casesHandled(sent, "Unknown confirmation email outcome");
+  }
+});
+
 /** Public verified action that consumes a Verification code, reserves a rate-limited Ticket resend, and sends the confirmation email, failing if the address is a Suppressed address or delivery is rejected. */
 export const resendTicketWithCode = verifiedSubmissionAction({
   args: {
@@ -1400,34 +1458,11 @@ export const resendTicketWithCode = verifiedSubmissionAction({
     verificationRequest: v.string(),
   },
   emailArg: "email",
-  handler: async (ctx, args): Promise<VerificationCodeRejected | { kind: "sent" }> => {
-    const reserved = await ctx.runMutation(
-      internal.registrations.reserveVerifiedTicketResend,
-      args,
-    );
-
-    if (reserved.kind === "code-rejected") return reserved;
-
-    const sent = await ctx.runAction(internal.communications.emails.sendConfirmation, {
-      accessToken: reserved.accessToken,
-      resend: reserved.resend,
-    });
-
-    switch (sent.kind) {
-      case "sent":
-        return { kind: "sent" };
-      case "suppressed":
-        throw new ConvexError(emailSuppressionMessage(sent.reason));
-      case "missing":
-        throw new ConvexError("Registration not found");
-      case "not-configured":
-      case "rejected":
-      case "unavailable":
-        throw new ConvexError(confirmationFailureMessage(sent.kind));
-      default:
-        return casesHandled(sent, "Unknown confirmation email outcome");
-    }
-  },
+  handler: async (ctx, args): Promise<VerificationCodeRejected | { kind: "sent" }> =>
+    await runConvexAction(
+      sendVerifiedTicketResend(ctx, args),
+      (error) => new ConvexError(error.message),
+    ),
 });
 
 async function requireOrganiserForRegistration(

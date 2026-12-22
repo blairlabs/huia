@@ -1,7 +1,7 @@
 import { appendAuditEntry, auditActorValidator } from "@/convex/lib/auditLog";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
-import { Data, Match, Result } from "effect";
+import { Data, Effect, Match, Result } from "effect";
 import { internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
@@ -304,8 +304,8 @@ function deliveryFailedMessage(reason: ConfirmationDeliveryFailedError["reason"]
 function deliveryFailed(
   eventId: Id<"events">,
   reason: ConfirmationDeliveryFailedError["reason"],
-): Result.Result<never, ConfirmationDeliveryFailedError> {
-  return Result.fail(
+): Effect.Effect<never, ConfirmationDeliveryFailedError> {
+  return Effect.fail(
     new ConfirmationDeliveryFailedError({
       operation: "sendConfirmationResend",
       reason,
@@ -319,52 +319,56 @@ function deliveryFailed(
  * Reserves a rate-limited confirmation resend slot and dispatches the Ticket confirmation email, optionally logging `audit`.
  *
  * @returns `ConfirmationResendRateLimitedError` or `ConfirmationResendEventNotFoundError` when the resend is refused before sending, or `ConfirmationDeliveryFailedError` when the email could not be handed off.
+ * @throws Dies with the rejection when a Convex mutation or action it runs rejects.
  */
-export async function sendConfirmationResend(
+export const sendConfirmationResend = Effect.fn("sendConfirmationResend")(function* (
   ctx: ActionCtx,
   target: ConfirmationResendTarget,
   audit?: Infer<typeof confirmationResendAudit>,
-): Promise<Result.Result<ConfirmationSendResult, ConfirmationResendError>> {
-  const reserved: Infer<typeof confirmationResendReserveOutcome> = await ctx.runMutation(
-    internal.lib.confirmationResends.reserve,
-    {
+): Effect.fn.Return<ConfirmationSendResult, ConfirmationResendError> {
+  const reserved: Infer<typeof confirmationResendReserveOutcome> = yield* Effect.promise(() =>
+    ctx.runMutation(internal.lib.confirmationResends.reserve, {
       eventId: target.eventId,
       email: target.email,
       requestId: target.requestId,
-    },
+    }),
   );
 
   switch (reserved.kind) {
     case "reserved":
       break;
     case "rate-limited":
-      return rateLimitedResend(target.eventId, reserved.reason, reserved.retryAfterMs);
+      return yield* Effect.fromResult(
+        rateLimitedResend(target.eventId, reserved.reason, reserved.retryAfterMs),
+      );
     case "event-not-found":
-      return missingResendEvent(target.eventId);
+      return yield* Effect.fromResult(missingResendEvent(target.eventId));
     default:
       return casesHandled(reserved, "Unknown confirmation resend reservation");
   }
 
-  const outcome = await ctx.runAction(internal.communications.emails.sendConfirmation, {
-    accessToken: target.accessToken,
-    resend: reserved.reservation,
-    audit,
-  });
+  const outcome = yield* Effect.promise(() =>
+    ctx.runAction(internal.communications.emails.sendConfirmation, {
+      accessToken: target.accessToken,
+      resend: reserved.reservation,
+      audit,
+    }),
+  );
 
   switch (outcome.kind) {
     case "sent":
-      return Result.succeed({ status: "sent", handoff: outcome.handoff });
+      return { status: "sent", handoff: outcome.handoff };
     case "missing":
-      return Result.succeed({ status: "missing" });
+      return { status: "missing" };
     case "suppressed":
-      return Result.succeed({ status: "suppressed", reason: outcome.reason });
+      return { status: "suppressed", reason: outcome.reason };
     case "not-configured":
-      return deliveryFailed(target.eventId, "NotConfigured");
+      return yield* deliveryFailed(target.eventId, "NotConfigured");
     case "rejected":
-      return deliveryFailed(target.eventId, "Rejected");
+      return yield* deliveryFailed(target.eventId, "Rejected");
     case "unavailable":
-      return deliveryFailed(target.eventId, "Unavailable");
+      return yield* deliveryFailed(target.eventId, "Unavailable");
     default:
       return casesHandled(outcome, "Unknown confirmation email outcome");
   }
-}
+});

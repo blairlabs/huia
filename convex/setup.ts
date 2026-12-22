@@ -1,13 +1,15 @@
 import { hashPassword } from "better-auth/crypto";
 import { ConvexError, v } from "convex/values";
-import { Match, Result } from "effect";
+import { Effect, Match, Result } from "effect";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
 import { env, internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { normalizeEmail, setCredentialPassword, upsertAuthUser } from "@/convex/lib/authUsers";
 import { grantAdminMembership } from "@/convex/lib/memberships";
 import { applyIdentity, ensureOrg } from "@/convex/lib/users";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/shared/auth";
+import { casesHandled } from "@/shared/defects";
 
 const adminArgs = z.object({
   email: z.string().transform(normalizeEmail).pipe(z.email()),
@@ -30,13 +32,17 @@ export const createAdmin = internalAction({
 
     const { email, password, name } = parsed.data;
 
-    await ctx.runMutation(internal.setup.saveAdmin, {
-      email,
-      name,
-      passwordHash: await hashPassword(password),
-    });
-
-    return null;
+    return await runConvexAction(
+      Effect.promise(() => hashPassword(password)).pipe(
+        Effect.flatMap((passwordHash) =>
+          Effect.promise(
+            async (): Promise<null> =>
+              await ctx.runMutation(internal.setup.saveAdmin, { email, name, passwordHash }),
+          ),
+        ),
+      ),
+      casesHandled,
+    );
   },
 });
 

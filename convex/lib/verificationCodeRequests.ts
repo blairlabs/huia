@@ -1,10 +1,11 @@
 import { isValidIP, normalizeIP } from "@better-auth/core/utils/ip";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
-import { Data, Result } from "effect";
+import { Data, Effect } from "effect";
 import { internal } from "@/convex/_generated/api";
 import type { ActionCtx } from "@/convex/_generated/server";
 import { requireAuthSecret } from "@/convex/auth";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { isEmailConfigured } from "@/convex/lib/resend";
 import { CLIENT_IPV6_SUBNET, clientIpHeaderName } from "@/shared/auth";
 import { convexErrorMessageSchema } from "@/shared/convex-error";
@@ -34,45 +35,48 @@ type IssueVerificationCodeArgs = FunctionArgs<typeof internal.verificationCodes.
 
 type IssuedVerificationCode = FunctionReturnType<typeof internal.verificationCodes.issue>;
 
-/**
- * Runs `verificationCodes.issue`, translating a readable `ConvexError` refusal into `VerificationCodeRefusedError`.
- *
- * @throws {unknown} Rethrows any other rejection unchanged as a defect.
- */
-async function issueVerificationCode(
-  ctx: ActionCtx,
-  args: IssueVerificationCodeArgs,
-): Promise<Result.Result<IssuedVerificationCode, VerificationCodeRefusedError>> {
-  try {
-    return Result.succeed(await ctx.runMutation(internal.verificationCodes.issue, args));
-  } catch (cause) {
-    const message =
-      cause instanceof ConvexError ? convexErrorMessageSchema.safeParse(cause.data) : null;
+/** Translates a readable `ConvexError` from `verificationCodes.issue`, and rethrows any other rejection as a defect. */
+function verificationCodeRefused(cause: unknown): VerificationCodeRefusedError {
+  const message =
+    cause instanceof ConvexError ? convexErrorMessageSchema.safeParse(cause.data) : null;
 
-    if (!message?.success) throw cause;
+  if (!message?.success) throw cause;
 
-    return Result.fail(
-      new VerificationCodeRefusedError({
-        operation: "issueVerificationCode",
-        reason: "ConvexError",
-        message: message.data,
-        cause,
-      }),
-    );
-  }
+  return new VerificationCodeRefusedError({
+    operation: "issueVerificationCode",
+    reason: "ConvexError",
+    message: message.data,
+    cause,
+  });
 }
 
-/** Handle a proxied Public page Verification code HTTP request, requiring the trusted client IP header and valid payload, issuing the code, and mapping `ConvexError` messages to HTTP 400 responses. */
-export async function handleVerificationCodeRequest(
+/**
+ * Runs `verificationCodes.issue`.
+ *
+ * @returns The issued code's expiry, or `VerificationCodeRefusedError` when it refuses with a readable `ConvexError`.
+ * @throws Dies with any other rejection unchanged.
+ */
+function issueVerificationCode(
+  ctx: ActionCtx,
+  args: IssueVerificationCodeArgs,
+): Effect.Effect<IssuedVerificationCode, VerificationCodeRefusedError> {
+  return Effect.tryPromise({
+    try: () => ctx.runMutation(internal.verificationCodes.issue, args),
+    catch: verificationCodeRefused,
+  });
+}
+
+const answerVerificationCodeRequest = Effect.fn("answerVerificationCodeRequest")(function* (
   ctx: ActionCtx,
   request: Request,
-): Promise<Response> {
+) {
   const proxySecret = requireAuthSecret("AUTH_PROXY_SECRET", true);
   const forwardedIp = request.headers.get(clientIpHeaderName(proxySecret));
 
   if (forwardedIp === null) return refused("Request verification codes through the app", 403);
 
-  const body = verificationCodeRequestSchema.safeParse(await request.json().catch(() => null));
+  const json: unknown = yield* Effect.promise(() => request.json().catch(() => null));
+  const body = verificationCodeRequestSchema.safeParse(json);
 
   if (!body.success)
     return refused("Invalid verification code request. Reload the page and request a code again.");
@@ -82,8 +86,15 @@ export async function handleVerificationCodeRequest(
   if (!isEmailConfigured())
     return refused("Email delivery is not configured. Contact the organisation.");
 
-  return Result.match(await issueVerificationCode(ctx, { ...body.data, requester }), {
-    onSuccess: (issued) => Response.json(issued),
-    onFailure: (error) => refused(error.message),
-  });
+  return Response.json(yield* issueVerificationCode(ctx, { ...body.data, requester }));
+});
+
+/** Handle a proxied Public page Verification code HTTP request, requiring the trusted client IP header and valid payload, issuing the code, and mapping `ConvexError` messages to HTTP 400 responses. */
+export async function handleVerificationCodeRequest(
+  ctx: ActionCtx,
+  request: Request,
+): Promise<Response> {
+  return await runConvexAction(answerVerificationCodeRequest(ctx, request), (error) =>
+    refused(error.message),
+  );
 }

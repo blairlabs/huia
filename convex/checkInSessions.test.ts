@@ -392,7 +392,7 @@ test("helpers cannot manage or switch sessions, but can scan and undo in the act
     }),
   ).rejects.toThrow("permission");
 
-  const qr1 = await t.action(api.tickets.issueRollingQrPayload, {
+  const qr1 = await t.action(api.ticketActions.issueRollingQrPayload, {
     accessToken: ticket.accessToken,
   });
 
@@ -428,7 +428,7 @@ test("helpers cannot manage or switch sessions, but can scan and undo in the act
   expect(JSON.stringify(publicAfterS1)).not.toContain("Session 1");
   expect(JSON.stringify(publicAfterS1)).not.toContain("Session 2");
 
-  const blockedQr = await t.action(api.tickets.issueRollingQrPayload, {
+  const blockedQr = await t.action(api.ticketActions.issueRollingQrPayload, {
     accessToken: ticket.accessToken,
   });
 
@@ -454,7 +454,7 @@ test("helpers cannot manage or switch sessions, but can scan and undo in the act
 
   expect(publicAfterSwitch?.checkedInAt).toBeNull();
 
-  const qr2 = await t.action(api.tickets.issueRollingQrPayload, {
+  const qr2 = await t.action(api.ticketActions.issueRollingQrPayload, {
     accessToken: ticket.accessToken,
   });
 

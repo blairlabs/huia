@@ -25,7 +25,7 @@ export type RollingQrState =
   | { kind: "ready"; payload: string }
   | { kind: "refresh-error-retrying" };
 
-type PayloadReceived = FunctionReturnType<typeof api.tickets.issueRollingQrPayload> & {
+type PayloadReceived = FunctionReturnType<typeof api.ticketActions.issueRollingQrPayload> & {
   type: "payload-received";
 };
 

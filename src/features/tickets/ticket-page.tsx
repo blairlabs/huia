@@ -62,7 +62,7 @@ function RollingQrPlaceholder({ retrying }: { retrying: boolean }) {
 }
 
 function RollingTicketQr({ accessToken }: { accessToken: string }) {
-  const issueRollingQrPayload = useAction(api.tickets.issueRollingQrPayload);
+  const issueRollingQrPayload = useAction(api.ticketActions.issueRollingQrPayload);
   const [qr, setQr] = useState<RollingQrState>(initialRollingQrState);
 
   useEffect(() => {
@@ -167,7 +167,7 @@ function TicketCode({
 }
 
 function TicketMenu({ token, data }: { token: string; data: TicketData }) {
-  const resendConfirmation = useAction(api.tickets.resendConfirmation);
+  const resendConfirmation = useAction(api.ticketActions.resendConfirmation);
   const resendAttempt = useSendAttemptId();
   const receiptUrlForTicket = useAction(api.checkouts.receipts.receiptUrlForTicket);
   const [resending, setResending] = useState(false);

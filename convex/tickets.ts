@@ -5,36 +5,19 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { requireEventWithMembership } from "@/convex/lib/events";
-import { memberMutation, ticketAction, ticketQuery } from "@/convex/lib/functions";
+import { memberMutation, ticketQuery } from "@/convex/lib/functions";
 import {
   checkInTicket,
   ticketCheckInRefusalMessage,
   undoTicketCheckIn,
 } from "@/convex/lib/checkIn";
 import type { TicketCheckInResult } from "@/convex/lib/checkIn";
-import {
-  confirmationResendFailureMessage,
-  sendConfirmationResend,
-} from "@/convex/lib/confirmationResends";
 import { completedCheckoutForRegistration } from "@/convex/lib/receiptLookup";
-import { parseOrThrow } from "@/convex/lib/zodMutations";
-import { sendAttemptIdSchema } from "@/shared/send-attempt-id";
-import {
-  getActiveCheckInSession,
-  isTicketCheckedInForSession,
-  ticketCheckInForSession,
-} from "@/shared/check-in-sessions";
-import type { ConfirmationSendResult } from "@/shared/confirmation-email";
+import { getActiveCheckInSession, ticketCheckInForSession } from "@/shared/check-in-sessions";
 import { getIconUrl } from "@/convex/organizations";
 import { eventSchedule } from "@/shared/event-schedule";
 import { isPublicEventStatus } from "@/shared/event-status";
-import {
-  generateTotp,
-  parseRollingTicketPayload,
-  rollingTicketPayload,
-  totpExpiresAt,
-  verifyTotp,
-} from "@/convex/lib/totp";
+import { parseRollingTicketPayload, verifyTotp } from "@/convex/lib/totp";
 
 /** Fetch a Ticket's public view by access token, excluding admin-only Participant Fields and non-public Event slugs, or `null` if not found. */
 export const getByAccessToken = ticketQuery({
@@ -87,63 +70,6 @@ export const getByAccessToken = ticketQuery({
         checkout !== null &&
         checkout.amountCents > 0 &&
         checkout.stripePaymentIntentId !== undefined,
-    };
-  },
-});
-
-/**
- * Re-send the confirmation email for the Ticket addressed by `accessToken`, enforcing resend cooldown and daily limits. A retry with the same `requestId` reuses the first reservation, so it spends no further slot and Resend dedupes the email.
- *
- * @throws {ConvexError} When `requestId` is not a UUID, the resend is refused by its cooldown or 24-hour cap, the Event is gone, or the email could not be handed off.
- */
-export const resendConfirmation = ticketAction({
-  args: { requestId: v.string() },
-  handler: async (ctx, args): Promise<ConfirmationSendResult> => {
-    const sent = await sendConfirmationResend(ctx, {
-      eventId: ctx.ticket.eventId,
-      email: ctx.registration.attendeeEmail,
-      accessToken: ctx.ticket.accessToken,
-      requestId: parseOrThrow(sendAttemptIdSchema, args.requestId),
-    });
-
-    if (Result.isFailure(sent)) {
-      throw new ConvexError(confirmationResendFailureMessage(sent.failure));
-    }
-
-    return sent.success;
-  },
-});
-
-/** Issue a Rolling QR code payload and expiry timestamp for an unrestricted Ticket, returning `null` payload and expiry if already checked into the active Check-in session. */
-export const issueRollingQrPayload = ticketAction({
-  args: {},
-  returns: v.object({
-    payload: v.union(v.string(), v.null()),
-    expiresAt: v.union(v.number(), v.null()),
-    serverTime: v.number(),
-  }),
-  handler: async (
-    ctx,
-  ): Promise<{
-    payload: string | null;
-    expiresAt: number | null;
-    serverTime: number;
-  }> => {
-    if (ctx.ticket.restriction) throw new ConvexError("Ticket not found");
-
-    const serverTime = Date.now();
-    const activeSession = getActiveCheckInSession(ctx.event);
-
-    if (isTicketCheckedInForSession(ctx.ticket.checkIns, activeSession.id)) {
-      return { payload: null, expiresAt: null, serverTime };
-    }
-
-    const otp = await generateTotp(ctx.ticket.totpSecret, serverTime);
-
-    return {
-      payload: rollingTicketPayload(ctx.ticket._id, otp),
-      expiresAt: totpExpiresAt(serverTime),
-      serverTime,
     };
   },
 });

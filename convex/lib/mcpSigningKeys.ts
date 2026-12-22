@@ -38,7 +38,7 @@ const staticStoredKeys = z
   .min(1);
 
 const STATIC_JWKS_RECOVERY =
-  "Restore a known-good key array, or unset JWKS before running auth:getLatestJwks.";
+  "Restore a known-good key array, or unset JWKS before running authKeys:getLatestJwks.";
 
 type StoredKey = z.infer<typeof storedKeys>[number];
 
@@ -77,7 +77,7 @@ function signingKeysFrom(
 }
 
 const STORED_KEYS_MESSAGE =
-  "MCP signing keys in the jwks table have an unexpected shape. Rotate the keys with auth:rotateKeys.";
+  "MCP signing keys in the jwks table have an unexpected shape. Rotate the keys with authKeys:rotateKeys.";
 
 async function storedSigningKeys(ctx: GenericEndpointContext): Promise<Jwk[]> {
   const rows = await ctx.context.adapter.findMany({ model: "jwks" });
@@ -147,6 +147,8 @@ export function mcpSigningKeys(
   return Result.map(parseStaticJwks(staticJwks), (keys) => ({
     getJwks: () => Promise.resolve(keys),
     createJwk: () =>
-      shouldNeverHappen("Rotate the static JWKS with auth:rotateKeys instead of creating a key"),
+      shouldNeverHappen(
+        "Rotate the static JWKS with authKeys:rotateKeys instead of creating a key",
+      ),
   }));
 }

@@ -62,7 +62,7 @@ runScript(
   return { code, output };
 }
 
-test.each(["SIGINT", "SIGTERM"] as const)(
+test.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)(
   "%s stops every child and its descendants and exits 0",
   async (signal) => {
     const { code, output } = await runGroup(

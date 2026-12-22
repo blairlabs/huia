@@ -156,6 +156,7 @@ test("runInForeground forwards each signal as itself and exits with the child's 
   writeFileSync(
     child,
     `process.on("SIGINT", () => console.log("child got SIGINT"));
+process.on("SIGHUP", () => console.log("child got SIGHUP"));
 process.on("SIGTERM", () => process.exit(7));
 setTimeout(() => {}, 10_000);
 console.log("child up");
@@ -180,7 +181,8 @@ runScript(
 
   parent.stdout.on("data", (chunk: Buffer) => {
     if (chunk.includes("child up")) parent.kill("SIGINT");
-    else if (chunk.includes("child got SIGINT")) parent.kill("SIGTERM");
+    else if (chunk.includes("child got SIGINT")) parent.kill("SIGHUP");
+    else if (chunk.includes("child got SIGHUP")) parent.kill("SIGTERM");
   });
 
   const code = await new Promise<number | null>((resolve) => {

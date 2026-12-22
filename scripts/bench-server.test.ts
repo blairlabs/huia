@@ -313,7 +313,7 @@ echo "$*" >> "${calls}"
   await vi.waitUntil(() => existsSync(calls), { timeout: 10_000 });
   child.kill("SIGTERM");
 
-  expect((await exited).code).toBe(130);
+  expect((await exited).code).toBe(143);
 
   const container = `huia-bench-${child.pid}-1`;
 

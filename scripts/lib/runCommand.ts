@@ -125,26 +125,42 @@ export const runCommand = Effect.fn("runCommand")(function* (
 
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM"] as const;
 
-/** Passes every signal this process receives on to `child` until the scope closes. */
-function forwardSignals(child: ChildProcessSpawner.ChildProcessHandle) {
-  return Effect.forEach(
-    FORWARDED_SIGNALS,
-    (signal) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const forward = () => {
-            Effect.runFork(Effect.ignore(child.kill({ killSignal: signal })));
-          };
-
-          process.on(signal, forward);
-
-          return forward;
-        }),
-        (forward) => Effect.sync(() => process.off(signal, forward)),
-      ),
-    { discard: true },
-  );
+/** Sends `signal` to the process `pid`, which may already have exited. */
+function sendSignal(pid: number, signal: NodeJS.Signals) {
+  return Effect.ignore(Effect.try(() => process.kill(pid, signal)));
 }
+
+/**
+ * Holds the signals this process receives until the scope closes, for a child that is about to start.
+ *
+ * @returns A function that sends a process ID the signals received so far, then each later one as it arrives.
+ */
+const holdSignals = Effect.gen(function* () {
+  const held: NodeJS.Signals[] = [];
+  let childPid: number | undefined;
+
+  const receive = (signal: NodeJS.Signals) => {
+    if (childPid === undefined) held.push(signal);
+    else Effect.runSync(sendSignal(childPid, signal));
+  };
+
+  yield* Effect.acquireRelease(
+    Effect.sync(() => {
+      for (const signal of FORWARDED_SIGNALS) process.on(signal, receive);
+    }),
+    () =>
+      Effect.sync(() => {
+        for (const signal of FORWARDED_SIGNALS) process.off(signal, receive);
+      }),
+  );
+
+  return (pid: number) =>
+    Effect.suspend(() => {
+      childPid = pid;
+
+      return Effect.forEach(held, (signal) => sendSignal(pid, signal), { discard: true });
+    });
+});
 
 /**
  * Runs `command` in this terminal and records its exit code as `process.exitCode`, or `1` when a signal ended it.
@@ -160,6 +176,7 @@ export const runInForeground = Effect.fn("runInForeground")(
     { cwd, env }: Pick<RunCommandOptions, "cwd" | "env">,
   ) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const forwardSignalsTo = yield* holdSignals;
 
     const child = yield* spawner
       .spawn(
@@ -174,7 +191,7 @@ export const runInForeground = Effect.fn("runInForeground")(
       )
       .pipe(Effect.catchTag("PlatformError", (error) => spawnFailure(command, cwd, error)));
 
-    yield* forwardSignals(child);
+    yield* forwardSignalsTo(child.pid);
     const status = yield* Effect.orDie(child.exitStatus);
 
     process.exitCode = Match.valueTags(status, {

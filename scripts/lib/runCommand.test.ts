@@ -3,7 +3,8 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
-import { Effect, Fiber } from "effect";
+import { Effect, Fiber, Layer } from "effect";
+import { ChildProcessSpawner } from "effect/process";
 import { afterEach, expect, test } from "vite-plus/test";
 import { CommandSpawnError, runCommand, runInForeground } from "./runCommand.ts";
 
@@ -188,6 +189,28 @@ runScript(
 
   expect(code).toBe(7);
 });
+
+test("a signal that arrives while the foreground child is starting still reaches it", async () => {
+  const spawner = ChildProcessSpawner.ChildProcessSpawner;
+
+  const signalledWhileStarting = Layer.effect(
+    spawner,
+    Effect.map(spawner, (real) =>
+      ChildProcessSpawner.make((command) =>
+        Effect.gen(function* () {
+          process.kill(process.pid, "SIGTERM");
+          yield* Effect.sleep("50 millis");
+
+          return yield* real.spawn(command);
+        }),
+      ),
+    ),
+  );
+
+  await inNode(runInForeground("sleep", ["10"], {}).pipe(Effect.provide(signalledWhileStarting)));
+
+  expect(process.exitCode).toBe(1);
+}, 5000);
 
 test("runInForeground reports a missing executable", async () => {
   const failure = await inNode(Effect.flip(runInForeground("/nope/missing", [], {})));

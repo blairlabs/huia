@@ -1,5 +1,5 @@
 import path from "node:path";
-import { Effect, Result } from "effect";
+import { ConfigProvider, Effect, Result } from "effect";
 import { expect, test } from "vite-plus/test";
 import type { SpawnedCommand } from "../commands-test-helper.ts";
 import { ConvexSetupError } from "../errors.ts";
@@ -78,6 +78,25 @@ test("running the convex step again keeps the project and deployment it created"
     "login --device-name",
     "deployment token",
   ]);
+});
+
+test.each([
+  ["Events Server.local", "huia-Events-Server-local"],
+  ["", "huia-server"],
+])("a server named %o signs in to Convex as %s", async (hostName, device) => {
+  const { ran, commands } = convexAccount();
+
+  await runStep(
+    Effect.provideService(
+      convexStep,
+      ConfigProvider.ConfigProvider,
+      ConfigProvider.fromEnv({ env: { HUIA_HOST_NAME: hostName } }),
+    ),
+    { input: "\n", commands },
+  );
+
+  expect(ran[0]).toBe(`login --device-name ${device} --no-open`);
+  expect(ran.at(-1)).toContain(`deployment token create ${device} `);
 });
 
 test.each([

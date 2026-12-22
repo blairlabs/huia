@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { BunServices } from "@effect/platform-bun";
-import { Context, Effect, FileSystem, Layer, Path, Redacted, Result } from "effect";
+import { Config, Context, Effect, FileSystem, Layer, Option, Path, Redacted, Result } from "effect";
 import type { HttpClient } from "effect/http";
 import { HttpClientRequest } from "effect/http";
 import { z } from "zod";
@@ -23,11 +23,20 @@ const dockerConfigSchema = z.object({
   auths: z.record(z.string(), z.object({ auth: z.string().optional() })).default({}),
 });
 
+const readDockerEnv = Config.all({
+  home: Config.String("HOME").pipe(Config.withDefault("/root")),
+  dockerConfig: Config.option(Config.String("DOCKER_CONFIG")),
+}).pipe(Effect.catchTag("ConfigError", Effect.die));
+
 const readRegistryAuth = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const home = process.env.HOME ?? "/root";
-  const file = path.join(process.env.DOCKER_CONFIG ?? path.join(home, ".docker"), "config.json");
+  const { home, dockerConfig } = yield* readDockerEnv;
+
+  const file = path.join(
+    Option.getOrElse(dockerConfig, () => path.join(home, ".docker")),
+    "config.json",
+  );
 
   const text = yield* fs.readFileString(file).pipe(
     Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)),

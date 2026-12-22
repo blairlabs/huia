@@ -1,7 +1,20 @@
 /// <reference types="node" />
 import path from "node:path";
 import { parseEnv } from "node:util";
-import { Clock, Data, Effect, Fiber, FileSystem, Match, Predicate, Result, Stream } from "effect";
+import {
+  Clock,
+  Config,
+  Data,
+  Effect,
+  Fiber,
+  FileSystem,
+  Match,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+  Stream,
+} from "effect";
 import type { Cause } from "effect";
 import { Command } from "effect/cli";
 import { FetchHttpClient, HttpClient } from "effect/http";
@@ -10,26 +23,36 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { parseJson } from "../shared/json.ts";
 import type { JsonValue } from "../shared/json.ts";
 import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
+import { configErrorMessage } from "./lib/configError.ts";
 import { ENV_LOCAL, ROOT } from "./lib/convex.ts";
 import { errnoCode, failWithErrno } from "./lib/errno.ts";
 import { isNumber, isRecord } from "./lib/json.ts";
 import { runCommand } from "./lib/runCommand.ts";
+import { loopbackUrl } from "./lib/urls.ts";
 
-const PORT = Number(process.env.BENCH_PORT ?? 3111);
-const APP_URL = `http://127.0.0.1:${PORT}`;
-const CONCURRENCIES = (process.env.BENCH_CONCURRENCIES ?? "1,10,50").split(",").map(Number);
-const LOAD_SECONDS = Number(process.env.BENCH_LOAD_SECONDS ?? 20);
-const IDLE_SECONDS = Number(process.env.BENCH_IDLE_SECONDS ?? 60);
-const COLD_RUNS = Number(process.env.BENCH_COLD_RUNS ?? 5);
-const EVENT_SLUG = process.env.BENCH_EVENT_SLUG ?? "wrenfield-tech-night";
-const IMAGE = process.env.BENCH_IMAGE;
+const concurrencySchema = Schema.Trim.pipe(
+  Schema.decodeTo(Schema.FiniteFromString),
+  Schema.check(Schema.isInt(), Schema.isGreaterThan(0)),
+);
 
-const CONTAINER_LIMITS = [
-  "--memory",
-  process.env.BENCH_MEMORY ?? "512m",
-  "--cpus",
-  process.env.BENCH_CPUS ?? "1",
-];
+const benchConfig = Config.all({
+  port: Config.Port("BENCH_PORT").pipe(Config.withDefault(3111)),
+  concurrencies: Config.Array(concurrencySchema, "BENCH_CONCURRENCIES").pipe(
+    Config.withDefault([1, 10, 50]),
+  ),
+  loadSeconds: Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "BENCH_LOAD_SECONDS").pipe(
+    Config.withDefault(20),
+  ),
+  idleSeconds: Config.Finite("BENCH_IDLE_SECONDS").pipe(Config.withDefault(60)),
+  coldRuns: Config.Int("BENCH_COLD_RUNS").pipe(Config.withDefault(5)),
+  eventSlug: Config.String("BENCH_EVENT_SLUG").pipe(Config.withDefault("wrenfield-tech-night")),
+  image: Config.option(Config.String("BENCH_IMAGE")),
+  memory: Config.String("BENCH_MEMORY").pipe(Config.withDefault("512m")),
+  cpus: Config.String("BENCH_CPUS").pipe(Config.withDefault("1")),
+});
+
+/** Benchmark settings read from the `BENCH_*` environment variables. */
+export type BenchConfig = Config.Success<typeof benchConfig>;
 
 const FORCE_KILL_AFTER = "5 seconds";
 const K6_THRESHOLDS_FAILED = 99;
@@ -97,10 +120,10 @@ export function handleSummary(data) {
 }
 `;
 
-/** Failure returned when the benchmark cannot read its Convex URLs or create its work directory. */
+/** Failure returned when the benchmark cannot read its settings or Convex URLs, or create its work directory. */
 export class BenchSetupError extends Data.TaggedError("BenchSetupError")<{
-  readonly operation: "localEnv" | "writeK6Script";
-  readonly reason: "ConvexUrlsMissing" | "EnvLocalUnreadable" | "WorkDirFailed";
+  readonly operation: "readBenchConfig" | "localEnv" | "writeK6Script";
+  readonly reason: "InvalidConfig" | "ConvexUrlsMissing" | "EnvLocalUnreadable" | "WorkDirFailed";
   readonly message: string;
   readonly cause?: unknown;
 }> {}
@@ -159,14 +182,34 @@ type StepError = BenchServerError | ProcReadError | K6Error;
 type ConvexEnv = { VITE_CONVEX_URL: string; VITE_CONVEX_SITE_URL: string };
 
 /**
- * Read the Convex URLs the server needs from `env`, falling back to `envFile`.
+ * Read the benchmark's settings from the `BENCH_*` environment variables.
+ *
+ * @returns The settings, or `BenchSetupError` naming the first variable whose value is not accepted.
+ */
+export const readBenchConfig = benchConfig.pipe(
+  Effect.catchTag("ConfigError", (cause) =>
+    Effect.fail(
+      new BenchSetupError({
+        operation: "readBenchConfig",
+        reason: "InvalidConfig",
+        message: configErrorMessage(cause),
+        cause,
+      }),
+    ),
+  ),
+);
+
+const convexUrlsConfig = Config.all({
+  convexUrl: Config.option(Config.String("VITE_CONVEX_URL")),
+  convexSiteUrl: Config.option(Config.String("VITE_CONVEX_SITE_URL")),
+});
+
+/**
+ * Read the Convex URLs the server needs from the environment, falling back to `envFile`.
  *
  * @returns The URLs, or `BenchSetupError` when `envFile` cannot be read or either URL is missing.
  */
-export const localEnv = Effect.fn("localEnv")(function* (
-  envFile: string = ENV_LOCAL,
-  env: NodeJS.ProcessEnv = process.env,
-) {
+export const localEnv = Effect.fn("localEnv")(function* (envFile: string = ENV_LOCAL) {
   const fs = yield* FileSystem.FileSystem;
 
   const text = yield* fs.readFileString(envFile).pipe(
@@ -186,8 +229,13 @@ export const localEnv = Effect.fn("localEnv")(function* (
   );
 
   const fromFile = parseEnv(text);
-  const convexUrl = env.VITE_CONVEX_URL ?? fromFile.VITE_CONVEX_URL;
-  const convexSiteUrl = env.VITE_CONVEX_SITE_URL ?? fromFile.VITE_CONVEX_SITE_URL;
+  const fromEnv = yield* convexUrlsConfig.pipe(Effect.catchTag("ConfigError", Effect.die));
+  const convexUrl = Option.getOrElse(fromEnv.convexUrl, () => fromFile.VITE_CONVEX_URL);
+
+  const convexSiteUrl = Option.getOrElse(
+    fromEnv.convexSiteUrl,
+    () => fromFile.VITE_CONVEX_SITE_URL,
+  );
 
   if (!convexUrl || !convexSiteUrl) {
     return yield* new BenchSetupError({
@@ -202,12 +250,12 @@ export const localEnv = Effect.fn("localEnv")(function* (
   return convex;
 });
 
-function serverEnv(convex: ConvexEnv): NodeJS.ProcessEnv {
+function serverEnv(port: number, convex: ConvexEnv): NodeJS.ProcessEnv {
   return {
     ...process.env,
     NODE_ENV: "production",
-    PORT: String(PORT),
-    VITE_APP_URL: APP_URL,
+    PORT: String(port),
+    VITE_APP_URL: loopbackUrl(port),
     ...convex,
   };
 }
@@ -286,12 +334,15 @@ const peakCgroupMb = Effect.fn("peakCgroupMb")(function* (pid: number) {
   );
 });
 
+type ContainerLimits = Pick<BenchConfig, "memory" | "cpus">;
+
 type Container = {
   readonly name: string;
   readonly remove: Effect.Effect<string, BenchServerError, ChildProcessSpawner.ChildProcessSpawner>;
 };
 
 type Server = {
+  readonly url: string;
   readonly child: ChildProcessSpawner.ChildProcessHandle;
   readonly container: Container | undefined;
   readonly output: () => string;
@@ -349,14 +400,17 @@ const makeContainer = Effect.fnUntraced(function* () {
   return container;
 });
 
-function dockerRunArgs(container: string, image: string): string[] {
+function dockerRunArgs(container: string, image: string, limits: ContainerLimits): string[] {
   return [
     "run",
     "--name",
     container,
     "--network",
     "host",
-    ...CONTAINER_LIMITS,
+    "--memory",
+    limits.memory,
+    "--cpus",
+    limits.cpus,
     ...["PORT", "VITE_APP_URL", "VITE_CONVEX_URL", "VITE_CONVEX_SITE_URL"].flatMap((name) => [
       "--env",
       name,
@@ -370,20 +424,21 @@ function dockerRunArgs(container: string, image: string): string[] {
  *
  * @returns The running server, or `BenchServerError` when `bun` or Docker is missing or cannot start.
  */
-const startServer = Effect.fn("startServer")(function* (convex: ConvexEnv) {
+const startServer = Effect.fn("startServer")(function* (config: BenchConfig, convex: ConvexEnv) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const container = IMAGE ? yield* makeContainer() : undefined;
+  const image = Option.getOrUndefined(config.image);
+  const container = image ? yield* makeContainer() : undefined;
 
   const [command, args] =
-    container && IMAGE
-      ? ["docker", dockerRunArgs(container.name, IMAGE)]
+    container && image
+      ? ["docker", dockerRunArgs(container.name, image, config)]
       : ["bun", [".output/server/index.mjs"]];
 
   const child = yield* spawner
     .spawn(
       ChildProcess.make(command, args, {
         cwd: ROOT,
-        env: serverEnv(convex),
+        env: serverEnv(config.port, convex),
         detached: false,
         forceKillAfter: FORCE_KILL_AFTER,
         stdin: "ignore",
@@ -418,7 +473,12 @@ const startServer = Effect.fn("startServer")(function* (convex: ConvexEnv) {
     Effect.forkScoped,
   );
 
-  const server: Server = { child, container, output: () => output.trim() };
+  const server: Server = {
+    url: loopbackUrl(config.port),
+    child,
+    container,
+    output: () => output.trim(),
+  };
 
   return server;
 });
@@ -443,24 +503,24 @@ const failIfExited = Effect.fnUntraced(function* ({ child, output }: Server) {
   }
 });
 
-const get = Effect.fnUntraced(function* (pathname: string) {
+const get = Effect.fnUntraced(function* ({ url }: Server, pathname: string) {
   const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
 
-  return yield* client.get(`${APP_URL}${pathname}`);
+  return yield* client.get(`${url}${pathname}`);
 });
 
-const warm = Effect.fn("warm")(function* (pathname: string, count: number) {
+const warm = Effect.fn("warm")(function* (server: Server, pathname: string, count: number) {
   const requestFailed = (cause: Cause.TimeoutError | HttpClientError.HttpClientErrorReason) =>
     Effect.fail(
       new BenchServerError({
         operation: "request",
         reason: "RequestFailed",
-        message: `GET ${pathname} on ${APP_URL} failed while warming up. Check that the server is still running.`,
+        message: `GET ${pathname} on ${server.url} failed while warming up. Check that the server is still running.`,
         cause,
       }),
     );
 
-  const request = get(pathname).pipe(
+  const request = get(server, pathname).pipe(
     Effect.flatMap((response) => response.arrayBuffer),
     Effect.scoped,
     Effect.timeout(REQUEST_TIMEOUT),
@@ -476,8 +536,8 @@ const warm = Effect.fn("warm")(function* (pathname: string, count: number) {
 });
 
 const answersOk = Effect.fnUntraced(
-  function* (pathname: string) {
-    const { status } = yield* get(pathname);
+  function* (server: Server, pathname: string) {
+    const { status } = yield* get(server, pathname);
 
     return status >= 200 && status < 300;
   },
@@ -500,7 +560,7 @@ export const waitFor = Effect.fn("waitFor")(function* (
   const deadline = (yield* Clock.currentTimeMillis) + timeoutMs;
 
   while ((yield* Clock.currentTimeMillis) < deadline) {
-    if (yield* answersOk(pathname)) return;
+    if (yield* answersOk(server, pathname)) return;
 
     yield* failIfExited(server);
     yield* Effect.sleep("20 millis");
@@ -509,7 +569,7 @@ export const waitFor = Effect.fn("waitFor")(function* (
   return yield* new BenchServerError({
     operation: "waitFor",
     reason: "Timeout",
-    message: `Nothing answered on ${APP_URL} within ${timeoutMs} ms.`,
+    message: `Nothing answered on ${server.url} within ${timeoutMs} ms.`,
   });
 });
 
@@ -551,10 +611,11 @@ const stopServer = Effect.fn("stopServer")(function* ({ child, container }: Serv
 });
 
 const withServer = Effect.fn("withServer")(function* <A, R>(
+  config: BenchConfig,
   convex: ConvexEnv,
   run: (server: Server) => Effect.Effect<A, StepError, R>,
 ) {
-  const server = yield* startServer(convex);
+  const server = yield* startServer(config, convex);
   const result = yield* Effect.result(run(server));
   const exit = yield* stopServer(server);
 
@@ -570,10 +631,11 @@ const withServer = Effect.fn("withServer")(function* <A, R>(
   return { value: result.success, exit };
 }, Effect.scoped);
 
-const coldStart = Effect.fn("coldStart")(function* (convex: ConvexEnv) {
+const coldStart = Effect.fn("coldStart")(function* (config: BenchConfig, convex: ConvexEnv) {
   const started = yield* Clock.monotonicTimeNanos;
 
   const { value } = yield* withServer(
+    config,
     convex,
     Effect.fnUntraced(function* (server) {
       yield* waitFor(server, "/");
@@ -585,18 +647,19 @@ const coldStart = Effect.fn("coldStart")(function* (convex: ConvexEnv) {
   return Math.round(value);
 });
 
-const idle = Effect.fn("idle")(function* (convex: ConvexEnv) {
+const idle = Effect.fn("idle")(function* (config: BenchConfig, convex: ConvexEnv) {
   const { value } = yield* withServer(
+    config,
     convex,
     Effect.fnUntraced(function* (server) {
       const pid = yield* readyPid(server);
 
-      yield* warm("/", 1);
+      yield* warm(server, "/", 1);
       yield* Effect.sleep("2 seconds");
 
       const before = yield* readProc(pid);
 
-      yield* Effect.sleep(IDLE_SECONDS * 1000);
+      yield* Effect.sleep(config.idleSeconds * 1000);
 
       const after = yield* readProc(pid);
 
@@ -655,7 +718,11 @@ function k6Failure(
  *
  * @returns Request count and latency percentiles, or `K6Error` when k6 is missing, cannot start, fails its thresholds or exits non-zero, or leaves an unreadable or incomplete summary.
  */
-export const runK6 = Effect.fn("runK6")(function* (scriptPath: string, concurrency: number) {
+export const runK6 = Effect.fn("runK6")(function* (
+  config: BenchConfig,
+  scriptPath: string,
+  concurrency: number,
+) {
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const summaryPath = path.join(path.dirname(scriptPath), `summary-${concurrency}.json`);
@@ -664,13 +731,13 @@ export const runK6 = Effect.fn("runK6")(function* (scriptPath: string, concurren
     "run",
     "--quiet",
     "-e",
-    `BASE_URL=${APP_URL}`,
+    `BASE_URL=${loopbackUrl(config.port)}`,
     "-e",
     `CONC=${concurrency}`,
     "-e",
-    `DURATION=${LOAD_SECONDS}s`,
+    `DURATION=${config.loadSeconds}s`,
     "-e",
-    `EVENT_SLUG=${EVENT_SLUG}`,
+    `EVENT_SLUG=${config.eventSlug}`,
     "-e",
     `SUMMARY_PATH=${summaryPath}`,
     scriptPath,
@@ -769,19 +836,26 @@ const sampleRssDuring = Effect.fn("sampleRssDuring")(function* <A, E, R>(
 }, Effect.scoped);
 
 const loadPoint = Effect.fn("loadPoint")(function* (
+  config: BenchConfig,
   convex: ConvexEnv,
   scriptPath: string,
   concurrency: number,
 ) {
   const { value, exit } = yield* withServer(
+    config,
     convex,
     Effect.fnUntraced(function* (server) {
       const pid = yield* readyPid(server);
 
-      yield* warm(`/events/${EVENT_SLUG}`, WARM_REQUESTS);
+      yield* warm(server, `/events/${config.eventSlug}`, WARM_REQUESTS);
 
       const before = yield* readProc(pid);
-      const { result: k6, samples } = yield* sampleRssDuring(pid, runK6(scriptPath, concurrency));
+
+      const { result: k6, samples } = yield* sampleRssDuring(
+        pid,
+        runK6(config, scriptPath, concurrency),
+      );
+
       const after = yield* readProc(pid);
       const peakRss = yield* peakRssMb(pid);
       const peakCgroup = server.container ? yield* peakCgroupMb(pid) : null;
@@ -791,7 +865,7 @@ const loadPoint = Effect.fn("loadPoint")(function* (
       return {
         concurrency,
         requests: k6.requests,
-        rps: Math.round(k6.requests / LOAD_SECONDS),
+        rps: Math.round(k6.requests / config.loadSeconds),
         p95: k6.p95,
         p99: k6.p99,
         cpuPerRequestMs: Number(((cpuSeconds * 1000) / k6.requests).toFixed(2)),
@@ -813,11 +887,11 @@ function median(values: readonly number[]): number {
   return sorted[Math.floor(sorted.length / 2)] ?? 0;
 }
 
-function printTable(report: Report): void {
+function printTable(report: Report, idleSeconds: number): void {
   console.log(`\nCold start to first 200 on /: ${report.coldStartMs.join(", ")} ms`);
   console.log(`Median ${median(report.coldStartMs)} ms across ${report.coldStartMs.length} runs.`);
   console.log(
-    `\nIdle after ${IDLE_SECONDS}s quiet: ${report.idle.rssMb} MB RSS, ${report.idle.cpuSeconds} s CPU.`,
+    `\nIdle after ${idleSeconds}s quiet: ${report.idle.rssMb} MB RSS, ${report.idle.cpuSeconds} s CPU.`,
   );
   console.log(
     "\n| concurrency | rps | p95 | p99 | cpu/request | mean RSS | peak RSS | peak cgroup | exit |",
@@ -867,18 +941,19 @@ const benchServer = Command.make(
   "bench-server",
   {},
   Effect.fn(function* () {
+    const config = yield* readBenchConfig;
     const convex = yield* localEnv();
     const scriptPath = yield* writeK6Script();
 
     const report: Report = {
-      coldStartMs: yield* Effect.replicateEffect(coldStart(convex), COLD_RUNS),
-      idle: yield* idle(convex),
-      load: yield* Effect.forEach(CONCURRENCIES, (concurrency) =>
-        loadPoint(convex, scriptPath, concurrency),
+      coldStartMs: yield* Effect.replicateEffect(coldStart(config, convex), config.coldRuns),
+      idle: yield* idle(config, convex),
+      load: yield* Effect.forEach(config.concurrencies, (concurrency) =>
+        loadPoint(config, convex, scriptPath, concurrency),
       ),
     };
 
-    printTable(report);
+    printTable(report, config.idleSeconds);
     console.log(`\n${JSON.stringify(report)}`);
   }, Effect.scoped),
 ).pipe(

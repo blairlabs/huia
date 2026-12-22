@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Context, Effect, Layer, Result } from "effect";
+import { Context, Effect, Layer, Redacted, Result } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { z } from "zod";
 import { formatDotenvValue } from "./dotenv.ts";
@@ -43,7 +43,7 @@ export interface IConvexCli {
    *
    * @returns Nothing on success, or `CommandError` when `convex deploy` cannot run or fails.
    */
-  readonly deployBackend: (deployKey: string) => Effect.Effect<void, CommandError>;
+  readonly deployBackend: (deployKey: Redacted.Redacted) => Effect.Effect<void, CommandError>;
 
   /**
    * Sets each defined entry in `values` on the Convex deployment, skipping `undefined` values.
@@ -106,7 +106,13 @@ export const makeConvexCli = Effect.gen(function* () {
       );
     }),
     deployBackend: Effect.fn("ConvexCli.deployBackend")(function* (deployKey) {
-      yield* withKey(deployKey, ["deploy", "--typecheck", "disable", "--codegen", "disable"]);
+      yield* withKey(Redacted.value(deployKey), [
+        "deploy",
+        "--typecheck",
+        "disable",
+        "--codegen",
+        "disable",
+      ]);
     }),
     setEnv: Effect.fn("ConvexCli.setEnv")(function* (deployKey, values) {
       const lines = yield* Effect.fromResult(

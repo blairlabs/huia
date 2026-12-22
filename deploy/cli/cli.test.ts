@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import path from "node:path";
-import { Effect, FileSystem, Layer, Runtime, Stdio } from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Runtime, Stdio } from "effect";
 import { Dns } from "effect/net";
 import { ChildProcessSpawner } from "effect/process";
 import { TestConsole, TestTerminal } from "effect/testing";
@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { outboundHttpClientLayer } from "../../convex/lib/outboundHttp.ts";
 import type { JsonValue } from "../../shared/json.ts";
+import { recordCommands } from "./commands-test-helper.ts";
 import {
   emptyDirectory,
   fileExists,
@@ -27,7 +28,7 @@ const { runHuia } = await import("./cli.ts");
 
 const { cloudflareTestLayer } = await import("./cloudflare.ts");
 
-const { convexCliTestLayer } = await import("./convex-cli.ts");
+const { convexCliLayerWithoutDependencies, convexCliTestLayer } = await import("./convex-cli.ts");
 
 const { Docker, dockerTestLayer, writeServiceFiles } = await import("./docker.ts");
 
@@ -47,7 +48,15 @@ async function huia(
     input = "",
     terminal = true,
     docker = dockerTestLayer,
-  }: { input?: string; terminal?: boolean; docker?: typeof dockerTestLayer } = {},
+    convex = convexCliTestLayer,
+    env = {},
+  }: {
+    input?: string;
+    terminal?: boolean;
+    docker?: typeof dockerTestLayer;
+    convex?: typeof convexCliTestLayer;
+    env?: Record<string, string>;
+  } = {},
 ): Promise<Run> {
   const layer = Layer.mergeAll(
     TestTerminal.layer(),
@@ -65,7 +74,8 @@ async function huia(
       ),
     ),
     docker,
-    convexCliTestLayer,
+    convex,
+    ConfigProvider.layer(ConfigProvider.fromEnv({ env })),
     cloudflareTestLayer,
     providerApiTestLayer,
     registryTestLayer,
@@ -105,6 +115,24 @@ test("an unknown setup step prints the usage and exits with status 1", async () 
   expect(result.stdout).toContain("huia setup [flags] [<step>]");
   expect(result.stderr).toContain('Invalid value for argument <step>: "bogus"');
 });
+
+test.each([
+  ["set", { CONVEX_DEPLOY_KEY: "prod:key" }, "prod:key"],
+  ["empty", { CONVEX_DEPLOY_KEY: "" }, ""],
+  ["missing", {}, ""],
+])(
+  "deploy-backend passes a deploy key that is %s to Convex without printing it",
+  async (_name, env, key) => {
+    const { spawned, layer } = recordCommands(() => ({ code: key ? 0 : 1 }));
+    const convex = convexCliLayerWithoutDependencies.pipe(Layer.provide(layer));
+
+    const result = await huia(["deploy-backend"], { convex, env });
+
+    expect(spawned.map(({ options }) => options.env)).toEqual([{ CONVEX_DEPLOY_KEY: key }]);
+    expect(result.exitCode).toBe(key ? 0 : 1);
+    expect(`${result.stdout}${result.stderr}`).not.toContain("prod:key");
+  },
+);
 
 test("an unknown command prints the usage and exits with status 1", async () => {
   const result = await huia(["bogus"]);

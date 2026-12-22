@@ -1,8 +1,9 @@
 /// <reference types="node" />
-import { Effect, Layer, Schedule } from "effect";
+import { Config, Data, Effect, Layer, Option, Schedule } from "effect";
 import { Command } from "effect/cli";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { exitWith, exitWithRecordedCode, runCommandLine, runScript } from "./lib/cli.ts";
+import { configErrorMessage } from "./lib/configError.ts";
 import { CONVEX_BIN, ROOT, convexProcessEnv, readConvexTarget } from "./lib/convex.ts";
 import type { ConvexTarget } from "./lib/convex.ts";
 import { ConvexCli, convexCliLayer, ensureLocalDeployment } from "./lib/convexCli.ts";
@@ -10,6 +11,26 @@ import { appService, emulatorServices, mergeEnv } from "./lib/devServices.ts";
 import type { DevService } from "./lib/devServices.ts";
 import { allocatePorts } from "./lib/ports.ts";
 import { acquireProcessGroup } from "./lib/processes.ts";
+
+class DevConfigError extends Data.TaggedError("DevConfigError")<{
+  readonly operation: "readAppUrl";
+  readonly reason: "InvalidUrl";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+const readAppUrl = Config.option(Config.URL("VITE_APP_URL")).pipe(
+  Effect.catchTag("ConfigError", (cause) =>
+    Effect.fail(
+      new DevConfigError({
+        operation: "readAppUrl",
+        reason: "InvalidUrl",
+        message: configErrorMessage(cause),
+        cause,
+      }),
+    ),
+  ),
+);
 
 /** Polls `url` until it answers with any HTTP response, and returns whether it did within two minutes. */
 const waitUntilReady = (url: string) =>
@@ -58,6 +79,7 @@ const prepareDev = Effect.fnUntraced(function* (
 const runServices = Effect.fnUntraced(function* () {
   const target = yield* readConvexTarget();
   const isLocal = target.kind === "local";
+  const configuredAppUrl = isLocal ? Option.none() : yield* readAppUrl;
   const services = isLocal ? [appService, ...emulatorServices] : [appService];
   const { ports, viteEnv, changed } = yield* prepareDev(target, services);
 
@@ -69,12 +91,10 @@ const runServices = Effect.fnUntraced(function* () {
 
   if (changed.length > 0) yield* group.log("dev", `set Convex env: ${changed.join(", ")}`);
 
-  const configuredAppUrl = !isLocal && process.env.VITE_APP_URL;
-
-  if (configuredAppUrl && new URL(configuredAppUrl).port !== String(ports.app)) {
+  if (Option.isSome(configuredAppUrl) && configuredAppUrl.value.port !== String(ports.app)) {
     yield* group.log(
       "dev",
-      `warning: the app is on port ${ports.app} but VITE_APP_URL is ${configuredAppUrl}; ` +
+      `warning: the app is on port ${ports.app} but VITE_APP_URL is ${configuredAppUrl.value.href}; ` +
         "sign-in redirects will fail until that port is free.",
     );
   }
@@ -131,6 +151,7 @@ runScript(
   runCommandLine(dev).pipe(
     Effect.provide(Layer.merge(convexCliLayer, FetchHttpClient.layer)),
     Effect.catchTags({
+      DevConfigError: exitWith(1),
       ConvexLocalConfigError: exitWith(1),
       ConvexCommandError: exitWith(1),
       PortProbeError: exitWith(1),

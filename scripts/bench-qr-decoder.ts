@@ -5,21 +5,45 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import type { ReaderOptions } from "zxing-wasm/reader";
-import { Effect, FileSystem } from "effect";
+import { Config, Data, Effect, FileSystem, Schema } from "effect";
 import { Command } from "effect/cli";
-import { runCommandLine, runScript } from "./lib/cli.ts";
+import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
+import { configErrorMessage } from "./lib/configError.ts";
 import { dieWithErrno } from "./lib/errno.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PAYLOAD = "events-ticket:v1:j57f8wzdn3f4xxd6m6byv97gxn7k5t2h:12345678";
 const QUIET_MODULES = 4;
-const ITERATIONS = Number(process.env.BENCH_QR_ITERATIONS ?? 120);
 
 const ZXING_OPTIONS: ReaderOptions = {
   formats: ["QRCode"],
   maxNumberOfSymbols: 1,
   tryHarder: true,
 };
+
+class BenchQrConfigError extends Data.TaggedError("BenchQrConfigError")<{
+  readonly operation: "readIterations";
+  readonly reason: "InvalidConfig";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+const readIterations = Config.schema(
+  Schema.Int.check(Schema.isGreaterThan(0)),
+  "BENCH_QR_ITERATIONS",
+).pipe(
+  Config.withDefault(120),
+  Effect.catchTag("ConfigError", (cause) =>
+    Effect.fail(
+      new BenchQrConfigError({
+        operation: "readIterations",
+        reason: "InvalidConfig",
+        message: configErrorMessage(cause),
+        cause,
+      }),
+    ),
+  ),
+);
 
 type Frame = {
   data: Uint8ClampedArray<ArrayBuffer>;
@@ -223,12 +247,12 @@ function percentile(sorted: number[], fraction: number) {
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))];
 }
 
-async function measure(decoder: Decoder, frame: Frame) {
+async function measure(decoder: Decoder, frame: Frame, iterations: number) {
   for (let iteration = 0; iteration < 12; iteration += 1) await decoder(frame);
 
   const samples: number[] = [];
 
-  for (let iteration = 0; iteration < ITERATIONS; iteration += 1) {
+  for (let iteration = 0; iteration < iterations; iteration += 1) {
     const startedAt = performance.now();
     await decoder(frame);
     samples.push(performance.now() - startedAt);
@@ -295,9 +319,10 @@ async function benchmarkRow(
   decoderName: string,
   decoder: Decoder,
   { name, frame, expected }: BenchmarkCase,
+  iterations: number,
 ): Promise<BenchmarkRow> {
   const decoded = (await decoder(frame)) === expected;
-  const timing = await measure(decoder, frame);
+  const timing = await measure(decoder, frame, iterations);
 
   return { decoder: decoderName, caseName: name, decoded, ...timing };
 }
@@ -306,6 +331,8 @@ const benchQrDecoder = Command.make(
   "bench-qr-decoder",
   {},
   Effect.fn(function* () {
+    const iterations = yield* readIterations;
+
     yield* prepareZxing();
 
     const cases = benchmarkCases();
@@ -319,7 +346,11 @@ const benchQrDecoder = Command.make(
 
     for (const [decoderName, decoder] of decoders) {
       for (const benchmarkCase of cases) {
-        rows.push(yield* Effect.promise(() => benchmarkRow(decoderName, decoder, benchmarkCase)));
+        rows.push(
+          yield* Effect.promise(() =>
+            benchmarkRow(decoderName, decoder, benchmarkCase, iterations),
+          ),
+        );
       }
     }
 
@@ -332,4 +363,6 @@ const benchQrDecoder = Command.make(
   ),
 );
 
-runScript(runCommandLine(benchQrDecoder));
+runScript(
+  runCommandLine(benchQrDecoder).pipe(Effect.catchTags({ BenchQrConfigError: exitWith(1) })),
+);

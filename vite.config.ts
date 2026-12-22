@@ -103,6 +103,7 @@ const config = defineConfig({
       "effecttsgo/global-timers-in-effect": "error",
       "effecttsgo/instance-of-schema": "error",
       "effecttsgo/missing-effect-service-dependency": "error",
+      "effecttsgo/process-env-in-effect": "error",
       "effecttsgo/unsafe-effect-type-assertion": "error",
       "huia/require-suppression-reason": "error",
       "huia/no-comments": "error",

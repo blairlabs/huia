@@ -1,18 +1,7 @@
 /// <reference types="node" />
 import path from "node:path";
 import { parseEnv } from "node:util";
-import {
-  Clock,
-  Data,
-  Effect,
-  Exit,
-  Fiber,
-  FileSystem,
-  Match,
-  Predicate,
-  Result,
-  Stream,
-} from "effect";
+import { Clock, Data, Effect, Fiber, FileSystem, Match, Predicate, Result, Stream } from "effect";
 import type { Cause } from "effect";
 import { Command } from "effect/cli";
 import { FetchHttpClient, HttpClient } from "effect/http";
@@ -579,14 +568,14 @@ const withServer = Effect.fn("withServer")(function* <A, R>(
 }, Effect.scoped);
 
 const coldStart = Effect.fn("coldStart")(function* (convex: ConvexEnv) {
-  const started = yield* Clock.currentTimeNanos;
+  const started = yield* Clock.monotonicTimeNanos;
 
   const { value } = yield* withServer(
     convex,
     Effect.fnUntraced(function* (server) {
       yield* waitFor(server, "/");
 
-      return Number((yield* Clock.currentTimeNanos) - started) / 1e6;
+      return Number((yield* Clock.monotonicTimeNanos) - started) / 1e6;
     }),
   );
 
@@ -749,27 +738,25 @@ export const runK6 = Effect.fn("runK6")(function* (scriptPath: string, concurren
   return result;
 }, Effect.scoped);
 
-/** Runs `load` while sampling the resident memory of `pid`. A failure of `load` wins over one of the sampler. */
+/** Runs `load` while sampling the resident memory of `pid` every 200 ms, and returns after the last interval ends. A failure of `load` wins over one of the sampler. */
 const sampleRssDuring = Effect.fn("sampleRssDuring")(function* <A, E, R>(
   pid: number,
   load: Effect.Effect<A, E, R>,
 ) {
   const samples: number[] = [];
+  let finished = false;
 
   const sampler = yield* readProc(pid).pipe(
     Effect.tap(({ rssBytes }) => Effect.sync(() => samples.push(rssBytes))),
     Effect.andThen(Effect.sleep("200 millis")),
-    Effect.forever,
+    Effect.repeat({ until: () => finished }),
     Effect.forkScoped,
   );
 
   const result = yield* load;
 
-  yield* Fiber.interrupt(sampler);
-
-  const sampled = yield* Fiber.await(sampler);
-
-  if (Exit.isFailure(sampled) && !Exit.hasInterrupts(sampled)) return yield* sampled;
+  finished = true;
+  yield* Fiber.join(sampler);
 
   return { result, samples };
 }, Effect.scoped);

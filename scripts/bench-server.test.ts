@@ -262,7 +262,7 @@ test.each([
 function startBenchmark(bin: string, env: NodeJS.ProcessEnv = {}) {
   const child = spawn(process.execPath, [path.join(import.meta.dirname, "bench-server.ts")], {
     env: {
-      PATH: `${bin}:/usr/bin:/bin`,
+      PATH: bin,
       BENCH_PORT: String(port),
       VITE_CONVEX_URL: "http://convex",
       VITE_CONVEX_SITE_URL: "http://convex-site",
@@ -301,7 +301,7 @@ test("interrupting the benchmark stops the server and removes its container", as
 if [ "$1" = run ]; then
   trap 'echo stopped >> "${calls}"; exit 0' TERM
   echo "run $3" >> "${calls}"
-  while :; do sleep 0.05; done
+  while :; do /bin/sleep 0.05; done
 fi
 echo "$*" >> "${calls}"
 `,

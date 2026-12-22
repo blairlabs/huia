@@ -1,8 +1,9 @@
 /// <reference types="node" />
 import { randomBytes } from "node:crypto";
-import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
-import { text } from "node:stream/consumers";
-import { Data, Result } from "effect";
+import { Context, Data, Effect, Result } from "effect";
+import { HttpRouter, HttpServerResponse } from "effect/http";
+import type { Headers, HttpServerRequest } from "effect/http";
+import { casesHandled } from "../../../shared/defects.ts";
 import { parseJson } from "../../../shared/json.ts";
 import type { JsonValue } from "../../../shared/json.ts";
 import { isString } from "../../lib/json.ts";
@@ -16,15 +17,19 @@ export type Param = string | number | boolean | null | Param[] | Params;
 /** Stripe API version shape (`"v1"` or `"v2"`) used when formatting error payloads. */
 export type ApiMode = "v1" | "v2";
 
-/** Normalised HTTP request passed to Stripe emulator route handlers. */
+/** Parsed HTTP request passed to Stripe emulator route handlers. */
 export type EmulatorRequest = {
-  method: string;
-  path: string;
   query: Params;
   body: Params;
-  headers: IncomingHttpHeaders;
+  headers: Headers.Headers;
   origin: string;
 };
+
+/** The parsed request the emulator is answering, provided to every route. */
+export class CurrentEmulatorRequest extends Context.Service<
+  CurrentEmulatorRequest,
+  EmulatorRequest
+>()("huia/scripts/CurrentEmulatorRequest") {}
 
 /** Discriminated union representing a JSON, HTML, or HTTP redirect response from an emulator handler. */
 export type Reply =
@@ -32,12 +37,54 @@ export type Reply =
   | { kind: "html"; status: number; body: string }
   | { kind: "redirect"; location: string };
 
-/** Route definition pairing an HTTP method and path `RegExp` with a handler receiving regex capture groups. */
-export type Route = {
-  method: "GET" | "POST";
-  pattern: RegExp;
-  handler(req: EmulatorRequest, params: string[]): Reply | Promise<Reply>;
-};
+/** Answers a request, given its decoded path parameters. */
+export type RouteHandler<R = never> = (
+  req: EmulatorRequest,
+  params: Readonly<Record<string, string | undefined>>,
+) => Effect.Effect<Reply, never, R>;
+
+/** Converts a `Reply` to the response sent to the client. */
+export function toResponse(reply: Reply): HttpServerResponse.HttpServerResponse {
+  switch (reply.kind) {
+    case "json":
+      return HttpServerResponse.jsonUnsafe(reply.body, {
+        status: reply.status,
+        headers: { "Request-Id": randomId("req", 14), ...reply.headers },
+      });
+    case "html":
+      return HttpServerResponse.text(reply.body, {
+        status: reply.status,
+        contentType: "text/html; charset=utf-8",
+      });
+    case "redirect":
+      return HttpServerResponse.redirect(reply.location, { status: 303 });
+    default:
+      return casesHandled(reply);
+  }
+}
+
+/**
+ * Builds a router route from a handler. Write parameters as `:id(.+)`, because a bare `:id` also matches an empty path segment.
+ *
+ * The handler runs to its end even when the client disconnects.
+ */
+export function route<R = never>(
+  method: "GET" | "POST",
+  path: HttpRouter.PathInput,
+  handler: RouteHandler<R>,
+) {
+  return HttpRouter.route(
+    method,
+    path,
+    Effect.gen(function* () {
+      const req = yield* CurrentEmulatorRequest;
+      const params = yield* HttpRouter.params;
+
+      return toResponse(yield* handler(req, params));
+    }),
+    { uninterruptible: true },
+  );
+}
 
 /** Builds a JSON `Reply` with the given body and HTTP status (defaults to `200`). */
 export const json = (body: JsonValue, status = 200): Reply => ({ kind: "json", status, body });
@@ -171,16 +218,14 @@ function parseBody(raw: string, isJson: boolean): Result.Result<Params, BadReque
 }
 
 /**
- * Parses an incoming Node HTTP request's target against `origin` without reading its body.
+ * Parses an HTTP request target against `origin`.
  *
  * @returns The request URL, or `BadRequestError` when the target is not a valid URL.
  */
 export function parseRequestUrl(
-  req: IncomingMessage,
+  target: string,
   origin: string,
 ): Result.Result<URL, BadRequestError> {
-  const target = req.url ?? "/";
-
   if (URL.canParse(target, origin)) return Result.succeed(new URL(target, origin));
 
   return Result.fail(
@@ -193,50 +238,39 @@ export function parseRequestUrl(
 }
 
 /**
- * Reads an incoming Node HTTP request's JSON or form-encoded body and combines it with `url`, from `parseRequestUrl`, into an `EmulatorRequest`.
+ * Reads an HTTP request's JSON or form-encoded body and combines it with `url`, from `parseRequestUrl`, into an `EmulatorRequest`.
  *
  * @returns The request, or `BadRequestError` when the body cannot be read or a JSON body is not an object.
  */
-export async function parseRequest(
-  req: IncomingMessage,
+export const parseRequest = Effect.fn("parseRequest")(function* (
+  request: HttpServerRequest.HttpServerRequest,
   url: URL,
   origin: string,
-): Promise<Result.Result<EmulatorRequest, BadRequestError>> {
-  let raw: string;
+) {
+  const raw = yield* request.text.pipe(
+    Effect.catchTag("HttpServerError", (cause) =>
+      Effect.fail(
+        new BadRequestError({
+          operation: "parseRequest",
+          reason: "UnreadableBody",
+          message: "The request body could not be read. Resend the request.",
+          cause,
+        }),
+      ),
+    ),
+  );
 
-  try {
-    raw = await text(req);
-  } catch (cause) {
-    return Result.fail(
-      new BadRequestError({
-        operation: "parseRequest",
-        reason: "UnreadableBody",
-        message: "The request body could not be read. Resend the request.",
-        cause,
-      }),
-    );
-  }
+  const isJson = request.headers["content-type"]?.includes("application/json") ?? false;
 
-  const body = parseBody(raw, req.headers["content-type"]?.includes("application/json") ?? false);
-
-  if (Result.isFailure(body)) return Result.fail(body.failure);
-
-  return Result.succeed({
-    method: req.method ?? "GET",
-    path: url.pathname,
+  const parsed: EmulatorRequest = {
     query: parseBracketed(url.searchParams),
-    body: body.success,
-    headers: req.headers,
+    body: yield* Effect.fromResult(parseBody(raw, isJson)),
+    headers: request.headers,
     origin,
-  });
-}
+  };
 
-/** Reads a case-insensitive header from `req`, taking the first element only when Node exposes an array (repeated headers are usually joined), or `undefined` when absent. */
-export function header(req: EmulatorRequest, name: string): string | undefined {
-  const value = req.headers[name.toLowerCase()];
-
-  return Array.isArray(value) ? value[0] : value;
-}
+  return parsed;
+});
 
 function isParams(value: Param | undefined): value is Params {
   return typeof value === "object" && value !== null && !Array.isArray(value);

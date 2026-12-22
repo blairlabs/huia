@@ -7,28 +7,25 @@ import { isNetworkFailure } from "../../lib/fetchFailure.ts";
 import { readSavedPorts } from "../../lib/ports.ts";
 import { loopbackUrl } from "../../lib/urls.ts";
 import { STRIPE_EMULATOR_SERVICE, STRIPE_EMULATOR_STATE_FILE } from "./config.ts";
-import { header, json } from "./http.ts";
-import type { Route } from "./http.ts";
+import { json, route } from "./http.ts";
 
 const RESET_PATH = "/__emulator/reset";
 
-const ROOT_HEADER = "X-Huia-Root";
+const ROOT_HEADER = "x-huia-root";
 
-/** Builds the `POST /__emulator/reset` route, verifying the `X-Huia-Root` header matches `ROOT` before running `clearAndReseed`. */
-export function resetRoute(clearAndReseed: () => void): Route {
-  return {
-    method: "POST",
-    pattern: new RegExp(`^${RESET_PATH}$`),
-    handler: (req) => {
-      if (header(req, ROOT_HEADER) !== ROOT) {
+/** Builds the `POST /__emulator/reset` route, verifying the `x-huia-root` header matches `ROOT` before running `clearAndReseed`. */
+export function resetRoute(clearAndReseed: () => void) {
+  return route("POST", RESET_PATH, (req) =>
+    Effect.sync(() => {
+      if (req.headers[ROOT_HEADER] !== ROOT) {
         return json({ error: "This emulator belongs to another checkout" }, 409);
       }
 
       clearAndReseed();
 
       return json({ reset: true });
-    },
-  };
+    }),
+  );
 }
 
 /** Failure returned when the Stripe emulator reset cannot tell whether an emulator is running or cannot remove its persisted state. */

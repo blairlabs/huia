@@ -40,19 +40,24 @@ function stateFile(content?: string): string {
   return file;
 }
 
-async function startEmulator(state = stateFile()): Promise<string> {
-  const port = await freePort();
-
+function spawnEmulator(port: number, state = stateFile()) {
   const child = spawn(process.execPath, [path.join(import.meta.dirname, "server.ts")], {
     env: {
       ...process.env,
       [STRIPE_EMULATOR_PORT_ENV]: String(port),
       [STRIPE_EMULATOR_STATE_FILE_ENV]: state,
     },
-    stdio: ["ignore", "pipe", "inherit"],
+    stdio: ["ignore", "pipe", "pipe"],
   });
 
   children.push(child);
+
+  return child;
+}
+
+async function startEmulator(state?: string): Promise<string> {
+  const port = await freePort();
+  const child = spawnEmulator(port, state);
 
   await new Promise<void>((resolve, reject) => {
     setTimeout(() => reject(new Error("Stripe emulator did not start")), STARTUP_TIMEOUT_MS);
@@ -136,4 +141,46 @@ test("the Stripe emulator requires its key for an absolute-form request target t
 
   expect(response).toMatch(/^HTTP\/1\.1 401 /);
   expect(response).toContain("Invalid API Key provided");
+});
+
+test("the Stripe emulator names the address and exits with 1 when its port is taken", async () => {
+  const { port, host } = new URL(await startEmulator());
+  const child = spawnEmulator(Number(port));
+  let stderr = "";
+
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString();
+  });
+
+  const exitCode = await new Promise((resolve) => {
+    child.on("close", resolve);
+  });
+
+  expect(exitCode).toBe(1);
+  expect(stderr).toContain(`could not listen on http://${host} (EADDRINUSE)`);
+});
+
+test("the Stripe emulator stops at once while a client holds a request open", async () => {
+  const origin = new URL(await startEmulator());
+  const socket = connect(Number(origin.port), origin.hostname);
+
+  await new Promise<void>((resolve) => {
+    socket.write("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n\r\n{", () => resolve());
+  });
+
+  const exited = new Promise((resolve) => {
+    children[0].on("exit", () => resolve("exited"));
+  });
+
+  children[0].kill("SIGTERM");
+
+  const outcome = await Promise.race([
+    exited,
+    new Promise((resolve) => {
+      setTimeout(() => resolve("still running"), 3000);
+    }),
+  ]);
+
+  socket.destroy();
+  expect(outcome).toBe("exited");
 });

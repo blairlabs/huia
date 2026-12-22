@@ -1,6 +1,6 @@
+import { Console, Effect } from "effect";
 import { isString } from "../../lib/json.ts";
 import {
-  header,
   html,
   json,
   list,
@@ -8,14 +8,15 @@ import {
   obj,
   randomId,
   redirect,
+  route,
   str,
   stripeError,
 } from "./http.ts";
-import type { EmulatorRequest, Params, Reply, Route } from "./http.ts";
+import type { EmulatorRequest, Params, Reply, RouteHandler } from "./http.ts";
 import { escapeHtml, formatAmount, page } from "./pages.ts";
 import { save, state, withIdempotency } from "./store.ts";
 import type { LineItem, StoredCheckoutSession } from "./store.ts";
-import { deliverCheckoutEvent } from "./webhooks.ts";
+import { CheckoutWebhooks } from "./webhooks.ts";
 
 const MIN_EXPIRY_SECONDS = 30 * 60;
 const MAX_EXPIRY_SECONDS = 24 * 60 * 60;
@@ -142,24 +143,30 @@ function retrieveSession(id: string): Reply {
   return json(stored.session);
 }
 
-async function expire(stored: StoredCheckoutSession) {
+const expire = Effect.fnUntraced(function* (stored: StoredCheckoutSession) {
+  const webhooks = yield* CheckoutWebhooks;
   stored.session.status = "expired";
   stored.session.url = null;
   save();
-  console.log(`checkout ${stored.session.id} expired`);
-  await deliverCheckoutEvent("checkout.session.expired", stored.session);
-}
+  yield* Console.log(`checkout ${stored.session.id} expired`);
+  yield* webhooks.deliver("checkout.session.expired", stored.session);
+});
 
 /** Expires all open Checkout Sessions whose `expires_at` timestamp is at or before the current second and delivers `checkout.session.expired` webhooks. */
-export async function expireDueSessions() {
+export const expireDueSessions = Effect.fn("expireDueSessions")(function* () {
   const now = nowSeconds();
 
   for (const stored of Object.values(state.checkoutSessions)) {
-    if (stored.session.status === "open" && stored.session.expires_at <= now) await expire(stored);
+    if (stored.session.status === "open" && stored.session.expires_at <= now) yield* expire(stored);
   }
-}
+});
 
-async function pay(stored: StoredCheckoutSession, deliverWebhook = true, origin = "") {
+const pay = Effect.fnUntraced(function* (
+  stored: StoredCheckoutSession,
+  deliverWebhook: boolean,
+  origin: string,
+) {
+  const webhooks = yield* CheckoutWebhooks;
   const { session } = stored;
   const paymentIntentId = randomId("pi", 24);
   const chargeId = randomId("ch", 24);
@@ -186,10 +193,10 @@ async function pay(stored: StoredCheckoutSession, deliverWebhook = true, origin 
     },
   };
   save();
-  console.log(`checkout ${session.id} paid`);
+  yield* Console.log(`checkout ${session.id} paid`);
 
-  if (deliverWebhook) await deliverCheckoutEvent("checkout.session.completed", session);
-}
+  if (deliverWebhook) yield* webhooks.deliver("checkout.session.completed", session);
+});
 
 function successRedirect(stored: StoredCheckoutSession): Reply {
   return redirect(
@@ -323,10 +330,10 @@ function receiptPage(chargeId: string): Reply {
   );
 }
 
-function hostedAction(
-  act: (stored: StoredCheckoutSession, req: EmulatorRequest) => Promise<Reply>,
-): Route["handler"] {
-  return async (req, [id]) => {
+function hostedAction<R>(
+  act: (stored: StoredCheckoutSession, req: EmulatorRequest) => Effect.Effect<Reply, never, R>,
+): RouteHandler<R | CheckoutWebhooks> {
+  return Effect.fnUntraced(function* (req, { id = "" }) {
     const stored = state.checkoutSessions[id];
 
     if (!stored)
@@ -339,30 +346,26 @@ function hostedAction(
       );
 
     if (stored.session.status === "open" && stored.session.expires_at <= nowSeconds()) {
-      await expire(stored);
+      yield* expire(stored);
     }
 
     if (stored.session.status !== "open") return checkoutPage(stored);
 
-    return await act(stored, req);
-  };
+    return yield* act(stored, req);
+  });
 }
 
-/** HTTP route table for emulated Stripe Checkout Sessions, PaymentIntents, hosted checkout pages, and receipts. */
-export const checkoutRoutes: Route[] = [
-  {
-    method: "POST",
-    pattern: /^\/checkout\/([^/]+)\/pay-delayed$/,
-    handler: hostedAction(async (stored, req) => {
-      await pay(stored, false, req.origin);
-
-      return successRedirect(stored);
-    }),
-  },
-  {
-    method: "GET",
-    pattern: /^\/v1\/checkout\/sessions$/,
-    handler: (req) =>
+/** Routes for emulated Stripe Checkout Sessions, PaymentIntents, hosted checkout pages, and receipts. */
+export const checkoutRoutes = [
+  route(
+    "POST",
+    "/checkout/:id(.+)/pay-delayed",
+    hostedAction((stored, req) =>
+      Effect.map(pay(stored, false, req.origin), () => successRedirect(stored)),
+    ),
+  ),
+  route("GET", "/v1/checkout/sessions", (req) =>
+    Effect.sync(() =>
       json({
         object: "list",
         data: Object.values(state.checkoutSessions)
@@ -371,48 +374,33 @@ export const checkoutRoutes: Route[] = [
         has_more: false,
         url: "/v1/checkout/sessions",
       }),
-  },
-  {
-    method: "POST",
-    pattern: /^\/v1\/checkout\/sessions$/,
-    handler: (req) => withIdempotency(header(req, "Idempotency-Key"), () => createSession(req)),
-  },
-  {
-    method: "GET",
-    pattern: /^\/v1\/checkout\/sessions\/([^/]+)$/,
-    handler: (_req, [id]) => retrieveSession(id),
-  },
-  {
-    method: "GET",
-    pattern: /^\/v1\/payment_intents\/([^/]+)$/,
-    handler: (req, [id]) => retrievePaymentIntent(id, req.origin),
-  },
-  {
-    method: "GET",
-    pattern: /^\/receipts\/([^/]+)$/,
-    handler: (_req, [id]) => receiptPage(id),
-  },
-  {
-    method: "GET",
-    pattern: /^\/checkout\/([^/]+)$/,
-    handler: hostedAction((stored) => Promise.resolve(checkoutPage(stored))),
-  },
-  {
-    method: "POST",
-    pattern: /^\/checkout\/([^/]+)\/pay$/,
-    handler: hostedAction(async (stored, req) => {
-      await pay(stored, true, req.origin);
-
-      return successRedirect(stored);
-    }),
-  },
-  {
-    method: "POST",
-    pattern: /^\/checkout\/([^/]+)\/expire$/,
-    handler: hostedAction(async (stored) => {
-      await expire(stored);
-
-      return expiredPage(stored);
-    }),
-  },
+    ),
+  ),
+  route("POST", "/v1/checkout/sessions", (req) =>
+    Effect.sync(() => withIdempotency(req.headers["idempotency-key"], () => createSession(req))),
+  ),
+  route("GET", "/v1/checkout/sessions/:id(.+)", (_req, { id = "" }) =>
+    Effect.sync(() => retrieveSession(id)),
+  ),
+  route("GET", "/v1/payment_intents/:id(.+)", (req, { id = "" }) =>
+    Effect.sync(() => retrievePaymentIntent(id, req.origin)),
+  ),
+  route("GET", "/receipts/:id(.+)", (_req, { id = "" }) => Effect.sync(() => receiptPage(id))),
+  route(
+    "GET",
+    "/checkout/:id(.+)",
+    hostedAction((stored) => Effect.sync(() => checkoutPage(stored))),
+  ),
+  route(
+    "POST",
+    "/checkout/:id(.+)/pay",
+    hostedAction((stored, req) =>
+      Effect.map(pay(stored, true, req.origin), () => successRedirect(stored)),
+    ),
+  ),
+  route(
+    "POST",
+    "/checkout/:id(.+)/expire",
+    hostedAction((stored) => Effect.map(expire(stored), () => expiredPage(stored))),
+  ),
 ];

@@ -134,12 +134,8 @@ it.effect("an accepted post refuses redirects rather than following them", () =>
       return Promise.resolve(new Response(null, { status: 204 }));
     });
 
-    const sent = yield* NotificationHttp.use(postOnce()).pipe(
-      Effect.result,
-      Effect.provide(notificationHttpLayer),
-    );
+    yield* NotificationHttp.use(postOnce()).pipe(Effect.provide(notificationHttpLayer));
 
-    expect(Result.isSuccess(sent)).toBe(true);
     expect(inits).toMatchObject([{ method: "POST", redirect: "error" }]);
     expect(new Headers(inits[0]?.headers).get("content-type")).toBe("application/json");
   }),

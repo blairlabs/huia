@@ -1307,3 +1307,29 @@ await Effect.runPromise(third); // bad
     ).toEqual(markedLinesOf(source));
   });
 });
+
+describe("no-module-mocking", () => {
+  it.each(["vitest", "vite-plus/test", "@effect/vitest"])("reports vi.mock from %s", (module) => {
+    const mockWorkDir = mkdtempSync(path.join(tmpdir(), "huia-anti-slop-"));
+    const file = "src/mocking.test.ts";
+
+    const source = `
+import { vi } from "${module}";
+vi.mock("./clock"); // bad
+vi.fn();
+`;
+
+    const output = lintFixtures(
+      mockWorkDir,
+      { [file]: source },
+      [path.join(repoRoot, "tools/oxlint/anti-slop/index.ts")],
+      { "anti-slop/no-module-mocking": "error" },
+    );
+
+    rmSync(mockWorkDir, { recursive: true, force: true });
+
+    expect(reportedLinesIn(parseDiagnostics(output), file, "anti-slop(no-module-mocking)")).toEqual(
+      markedLinesOf(source),
+    );
+  });
+});

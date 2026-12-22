@@ -4,6 +4,7 @@ import { resolveVariable } from "../shared/scope.ts";
 
 import type { ESTree, SourceCode } from "vite-plus/lint/plugins";
 
+const vitestModules = new Set(["vitest", "vite-plus/test", "@effect/vitest"]);
 const moduleMockMethods = new Set(["doMock", "mock", "unstable_mockModule"]);
 
 function importedName(node: ESTree.Node): string | null {
@@ -34,7 +35,7 @@ function isTestFrameworkObject(
     const source = definition.parent.source.value;
     const name = importedName(definition.node);
     return (
-      ((source === "vitest" || source === "vite-plus/test") && name === "vi") ||
+      (vitestModules.has(source) && name === "vi") ||
       (source === "@jest/globals" && name === "jest")
     );
   });

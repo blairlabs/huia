@@ -494,8 +494,12 @@ const config = defineConfig({
               additionalTestBlockFunctions: [
                 "it.effect",
                 "it.effect.each",
+                "it.effect.skipIf",
+                "it.effect.runIf",
                 "it.live",
                 "it.live.each",
+                "it.live.skipIf",
+                "it.live.runIf",
               ],
             },
           ],

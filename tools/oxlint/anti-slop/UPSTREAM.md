@@ -17,8 +17,8 @@ Vendored copy of [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop).
   `quality/*`, ported from this revision by `@nkzw/oxlint-config`. The
   remaining rules are the ones that preset does not cover.
 - Local deviations: the test-framework import matcher also recognizes
-  `vite-plus/test`; the `effect/` plugin's `no-service-constructor-imports` also
-  treats `@/` aliases as project-local because Huia imports through path aliases
+  `vite-plus/test` and `@effect/vitest`; the `effect/` plugin's
+  `no-service-constructor-imports` also treats `@/` aliases as project-local because Huia imports through path aliases
   rather than relative paths. The plugin is ignored by Vite+ lint, format and
   fallow so it is maintained as vendored third-party code rather than project
   source.

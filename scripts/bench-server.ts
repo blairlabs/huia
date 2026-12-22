@@ -365,7 +365,11 @@ function dockerRunArgs(container: string, image: string): string[] {
   ];
 }
 
-/** Starts the server under test. Closing the scope stops it and removes its container. */
+/**
+ * Starts the server under test. Closing the scope stops it and removes its container.
+ *
+ * @returns The running server, or `BenchServerError` when `bun` or Docker is missing or cannot start.
+ */
 const startServer = Effect.fn("startServer")(function* (convex: ConvexEnv) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const container = IMAGE ? yield* makeContainer() : undefined;
@@ -738,7 +742,11 @@ export const runK6 = Effect.fn("runK6")(function* (scriptPath: string, concurren
   return result;
 }, Effect.scoped);
 
-/** Runs `load` while sampling the resident memory of `pid` every 200 ms, and returns after the last interval ends. A failure of `load` wins over one of the sampler. */
+/**
+ * Runs `load` while sampling the resident memory of `pid` every 200 ms, and returns after the last interval ends.
+ *
+ * @returns The result of `load` and the samples, the failure of `load`, or `ProcReadError` when only the sampling failed.
+ */
 const sampleRssDuring = Effect.fn("sampleRssDuring")(function* <A, E, R>(
   pid: number,
   load: Effect.Effect<A, E, R>,
@@ -824,7 +832,11 @@ function printTable(report: Report): void {
   }
 }
 
-/** Writes the k6 script to a temporary directory that is removed when the scope closes. */
+/**
+ * Writes the k6 script to a temporary directory that is removed when the scope closes.
+ *
+ * @returns The script's path, or `BenchSetupError` when the directory or script cannot be written.
+ */
 const writeK6Script = Effect.fn("writeK6Script")(
   function* () {
     const fs = yield* FileSystem.FileSystem;

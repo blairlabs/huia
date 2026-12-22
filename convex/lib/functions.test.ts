@@ -132,7 +132,7 @@ test("memberQuery, memberMutation, zMemberMutation and memberAction enforce decl
   }
 });
 
-test("authenticatedMutation allows a signed-in identity without a user row, while userMutation and userSchemaMutation require a user row", async () => {
+test("authenticatedMutation allows a signed-in identity without a user row, while userMutation and zUserMutation require a user row", async () => {
   const { t, asMember } = await setUpBuilders();
   const newIdentity = t.withIdentity({ subject: "brand-new-identity" });
 

@@ -230,8 +230,7 @@ export const authenticatedMutation = customMutation(
   customCtx(async (ctx) => ({ identity: await requireIdentity(ctx, "manage") })),
 );
 
-/** Resolves the signed-in user for a mutation builder and, when they have an active Membership and `audit` is set, records an audit entry on success. */
-export const auditedUserMutationContext = {
+const auditedUserMutationContext = {
   args: {},
   input: async (
     ctx: MutationCtx,
@@ -259,6 +258,9 @@ export const auditedUserMutationContext = {
 
 /** Session-only Convex mutation builder requiring a signed-in user record and auditing changes when the user has an active Membership, unless `audit` is `false`. */
 export const userMutation = customMutation(mutation, auditedUserMutationContext);
+
+/** Zod-validated session-only Convex mutation builder requiring a signed-in user record and auditing changes when the user has an active Membership, unless `audit` is `false`. */
+export const zUserMutation = zCustomMutation(mutation, auditedUserMutationContext);
 
 type LocalDevMutationExtra = {
   message?: string;

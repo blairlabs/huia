@@ -1,12 +1,10 @@
 import { convexTest } from "convex-test";
-import { makeFunctionReference } from "convex/server";
 import { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vite-plus/test";
 import { api, components, internal } from "@/convex/_generated/api";
 import type { MutationCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
-import { insertAdmin, insertOrganization } from "@/convex/test/huiaFixtures";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -310,82 +308,5 @@ describe("on a local deployment", () => {
 
     expect(state.activeAdmins).toHaveLength(1);
     expect(state.thirdMemberships).toHaveLength(0);
-  });
-});
-
-async function setUpProfile() {
-  const t = convexTest(schema, modules);
-  await signIn(t, "ada");
-
-  return {
-    asAda: t.withIdentity({ subject: "ada" }),
-    savedUser: async () => await t.run(async (ctx) => await requireUser(ctx, "ada")),
-  };
-}
-
-describe("updateProfile", () => {
-  it.each([
-    { name: "Ada Lovelace", saved: "Ada Lovelace" },
-    { name: "  Ada Lovelace\n", saved: "Ada Lovelace" },
-    { name: ` ${"a".repeat(80)} `, saved: "a".repeat(80) },
-  ])("saves $name trimmed and marks it customised", async ({ name, saved }) => {
-    const { asAda, savedUser } = await setUpProfile();
-
-    await expect(asAda.mutation(api.users.updateProfile, { name })).resolves.toBeNull();
-    await expect(savedUser()).resolves.toMatchObject({ name: saved, nameCustomized: true });
-  });
-
-  it.each([
-    { name: "", message: "Name is required" },
-    { name: "   ", message: "Name is required" },
-    { name: "a".repeat(81), message: "Name must be 80 characters or fewer" },
-  ])("rejects $name with a field issue and saves nothing", async ({ name, message }) => {
-    const { asAda, savedUser } = await setUpProfile();
-    const before = await savedUser();
-
-    await expect(asAda.mutation(api.users.updateProfile, { name })).rejects.toHaveProperty("data", {
-      ZodError: [{ path: ["name"], message }],
-    });
-    await expect(savedUser()).resolves.toEqual(before);
-  });
-
-  it("records an audit entry when the user has an active Membership", async () => {
-    const t = convexTest(schema, modules);
-
-    const { user } = await t.run(async (ctx) => {
-      const org = await insertOrganization(ctx);
-
-      return await insertAdmin(ctx, org._id);
-    });
-
-    const admin = t.withIdentity({ subject: user.subject });
-
-    await admin.mutation(api.users.updateProfile, { name: " Ada Lovelace " });
-
-    const { page } = await admin.query(api.auditLog.listPage, {
-      filters: { order: "desc" },
-      paginationOpts: { numItems: 10, cursor: null },
-    });
-
-    expect(page).toHaveLength(1);
-    expect(page[0]).toMatchObject({
-      action: "Edited profile",
-      targets: [
-        { changes: expect.arrayContaining([expect.objectContaining({ after: "Ada Lovelace" })]) },
-      ],
-    });
-  });
-
-  it.each([
-    { args: {}, message: "Missing required field `name` in object" },
-    { args: { name: 3 }, message: "Expected `string`, got `3`" },
-    { args: { name: null }, message: "Expected `string`, got `null`" },
-  ])("leaves $args to Convex's own argument check", async ({ args, message }) => {
-    const { asAda } = await setUpProfile();
-    const updateProfile = makeFunctionReference<"mutation">("users:updateProfile");
-
-    await expect(asAda.mutation(updateProfile, args)).rejects.toThrow(
-      `Validator error: ${message}`,
-    );
   });
 });

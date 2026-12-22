@@ -125,6 +125,9 @@ export const runCommand = Effect.fn("runCommand")(function* (
 
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
+/** Signals to send in place of the ones received, for a command that cleans up only on some signals. */
+type SignalReplacements = Partial<Record<(typeof FORWARDED_SIGNALS)[number], NodeJS.Signals>>;
+
 /** Sends `signal` to the process `pid`, which may already have exited. */
 function sendSignal(pid: number, signal: NodeJS.Signals) {
   return Effect.ignore(Effect.try(() => process.kill(pid, signal)));
@@ -133,13 +136,17 @@ function sendSignal(pid: number, signal: NodeJS.Signals) {
 /**
  * Holds the signals this process receives until the scope closes, for a child that is about to start.
  *
- * @returns A function that sends a process ID the signals received so far, then each later one as it arrives.
+ * @returns `forwardTo`, which sends a process ID the signals received so far, then each later one as it arrives, and `wasReplaced`, which tells whether any was sent as its replacement in `forwardAs`.
  */
-const holdSignals = Effect.gen(function* () {
+const holdSignals = Effect.fnUntraced(function* (forwardAs: SignalReplacements) {
   const held: NodeJS.Signals[] = [];
   let childPid: number | undefined;
+  let replaced = false;
 
-  const receive = (signal: NodeJS.Signals) => {
+  const receive = (received: (typeof FORWARDED_SIGNALS)[number]) => {
+    const signal = forwardAs[received] ?? received;
+    replaced ||= signal !== received;
+
     if (childPid === undefined) held.push(signal);
     else Effect.runSync(sendSignal(childPid, signal));
   };
@@ -154,18 +161,20 @@ const holdSignals = Effect.gen(function* () {
       }),
   );
 
-  return (pid: number) =>
+  const forwardTo = (pid: number) =>
     Effect.suspend(() => {
       childPid = pid;
 
       return Effect.forEach(held, (signal) => sendSignal(pid, signal), { discard: true });
     });
+
+  return { forwardTo, wasReplaced: () => replaced };
 });
 
 /**
  * Runs `command` in this terminal and records its exit code as `process.exitCode`, or `1` when a signal ended it.
  *
- * The child decides when to stop: `SIGINT`, `SIGTERM` and `SIGHUP` are forwarded to it, and interrupting the effect waits for it to exit.
+ * The child decides when to stop: `SIGINT`, `SIGTERM` and `SIGHUP` are forwarded to it, and interrupting the effect waits for it to exit. A signal named in `forwardAs` is sent as its replacement, and the recorded exit code is then `1`, as if the original signal had ended the command.
  *
  * @returns Nothing once the command exits, or `CommandSpawnError` when it could not be started.
  */
@@ -173,10 +182,14 @@ export const runInForeground = Effect.fn("runInForeground")(
   function* (
     command: string,
     args: readonly string[],
-    { cwd, env }: Pick<RunCommandOptions, "cwd" | "env">,
+    {
+      cwd,
+      env,
+      forwardAs = {},
+    }: Pick<RunCommandOptions, "cwd" | "env"> & { forwardAs?: SignalReplacements },
   ) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const forwardSignalsTo = yield* holdSignals;
+    const signals = yield* holdSignals(forwardAs);
 
     const child = yield* spawner
       .spawn(
@@ -191,11 +204,11 @@ export const runInForeground = Effect.fn("runInForeground")(
       )
       .pipe(Effect.catchTag("PlatformError", (error) => spawnFailure(command, cwd, error)));
 
-    yield* forwardSignalsTo(child.pid);
+    yield* signals.forwardTo(child.pid);
     const status = yield* Effect.orDie(child.exitStatus);
 
     process.exitCode = Match.valueTags(status, {
-      Exited: ({ code }) => Number(code),
+      Exited: ({ code }) => (signals.wasReplaced() ? 1 : Number(code)),
       Signaled: () => 1,
     });
   },

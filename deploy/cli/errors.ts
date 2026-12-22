@@ -191,16 +191,6 @@ export class OidcDiscoveryError extends Data.TaggedError("OidcDiscoveryError")<{
   readonly cause: unknown;
 }> {}
 
-/** A DNS lookup that failed for a reason other than the name having no address. */
-export class DnsLookupError extends Data.TaggedError("DnsLookupError")<{
-  readonly operation: "resolve4";
-  readonly reason: "ResolverFailed";
-  readonly hostname: string;
-  readonly code: string;
-  readonly message: string;
-  readonly cause: unknown;
-}> {}
-
 /** The site did not answer over HTTPS before the deadline. */
 export class StartupTimeoutError extends Data.TaggedError("StartupTimeoutError")<{
   readonly operation: "waitForHttps";
@@ -234,7 +224,7 @@ export type DeployCliError =
 const systemCodeSchema = z.string().regex(/^E[A-Z\d]+$/);
 
 /** Returns the system error code (such as `ENOENT`) of `cause`, or `undefined` for anything that is not a system error. */
-export function systemErrorCode(cause: unknown): string | undefined {
+function systemErrorCode(cause: unknown): string | undefined {
   if (!(cause instanceof Error) || !("code" in cause)) return undefined;
 
   const parsed = systemCodeSchema.safeParse(cause.code);

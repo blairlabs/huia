@@ -3,6 +3,7 @@ import type { Terminal } from "effect";
 import { Argument, CliConfig, CliError, Command, Flag, GlobalFlag } from "effect/cli";
 import type { Prompt } from "effect/cli";
 import type { HttpClient } from "effect/http";
+import type { Dns } from "effect/net";
 import type { Cloudflare } from "./cloudflare.ts";
 import { ConvexCli } from "./convex-cli.ts";
 import { Docker, installedServices, writeServiceFiles } from "./docker.ts";
@@ -30,7 +31,13 @@ type SetupStep = {
   run: Effect.Effect<
     void,
     DeployCliError | Terminal.QuitError,
-    Prompt.Environment | Docker | ConvexCli | Cloudflare | ProviderApi | HttpClient.HttpClient
+    | Prompt.Environment
+    | Docker
+    | ConvexCli
+    | Cloudflare
+    | ProviderApi
+    | HttpClient.HttpClient
+    | Dns.Dns
   >;
 };
 

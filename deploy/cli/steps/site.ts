@@ -1,5 +1,6 @@
-import { Console, Effect, Match, Redacted, Result } from "effect";
+import { Console, Effect, Redacted } from "effect";
 import { Prompt } from "effect/cli";
+import { requiredAnswer } from "../answers.ts";
 import { Cloudflare } from "../cloudflare.ts";
 import { isInstalled, removeService, writeServiceFiles } from "../docker.ts";
 import { retryWhileUnreachable } from "../retry.ts";
@@ -18,11 +19,11 @@ function hostnameAnswer(entered: string): Effect.Effect<string, string> {
     .replace(/^https?:\/\//, "")
     .replace(/\/.*$/, "");
 
-  if (!answer) return Effect.fail("This one is required.");
-
-  return HOSTNAME.test(answer)
-    ? Effect.succeed(answer)
-    : Effect.fail(`${answer} is not a hostname. Enter just the name, without a path.`);
+  return Effect.filterOrFail(
+    requiredAnswer(answer),
+    (hostname) => HOSTNAME.test(hostname),
+    (hostname) => `${hostname} is not a hostname. Enter just the name, without a path.`,
+  );
 }
 
 const askSiteMode = Prompt.Select<SiteMode>({
@@ -60,23 +61,19 @@ Huia uses the token once to create the tunnel and its DNS record, and does not s
     const entered = yield* Prompt.Password({ message: "Cloudflare API token" });
     const apiToken = Redacted.make(Redacted.value(entered).trim());
 
-    const tunnel = yield* Effect.result(
-      retryWhileUnreachable(cloudflare.createTunnel(apiToken, hostname)),
+    const tunnelToken = yield* retryWhileUnreachable(
+      cloudflare.createTunnel(apiToken, hostname),
+    ).pipe(
+      Effect.catchTag("CloudflareError", (error) =>
+        error.reason === "UnexpectedResponse"
+          ? Effect.fail(error)
+          : Effect.as(Console.log(error.message), null),
+      ),
     );
 
-    if (Result.isFailure(tunnel)) {
-      const reprompt = Match.value(tunnel.failure).pipe(
-        Match.tag("CloudflareError", (error) => error.reason !== "UnexpectedResponse"),
-        Match.orElse(() => false),
-      );
+    if (!tunnelToken) continue;
 
-      if (!reprompt) return yield* Effect.fail(tunnel.failure);
-
-      yield* Console.log(tunnel.failure.message);
-      continue;
-    }
-
-    yield* updateServiceEnv("cloudflared", { TUNNEL_TOKEN: Redacted.value(tunnel.success) });
+    yield* updateServiceEnv("cloudflared", { TUNNEL_TOKEN: Redacted.value(tunnelToken) });
     yield* writeServiceFiles("cloudflared");
     yield* Console.log(`Created a tunnel for ${hostname}.`);
 
@@ -89,7 +86,7 @@ Huia uses the token once to create the tunnel and its DNS record, and does not s
  *
  * Checks the old proxy first, so one that cannot be checked stops the step before a tunnel changes DNS.
  *
- * @returns Nothing on success, or a `DeployCliError` when a command fails, or a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when Cloudflare answers unexpectedly or stays unreachable, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
 export const siteStep = Effect.gen(function* () {
   const mode = yield* askSiteMode;

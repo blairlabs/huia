@@ -1,4 +1,4 @@
-import { Console, Effect, Redacted, Result } from "effect";
+import { Console, Effect, Redacted } from "effect";
 import { Prompt } from "effect/cli";
 import { confirm, requiredAnswer } from "../answers.ts";
 import { ConvexCli } from "../convex-cli.ts";
@@ -19,31 +19,31 @@ const checkDiscovery = Effect.fn(function* (issuer: string) {
   const base = issuer.endsWith("/") ? issuer : `${issuer}/`;
 
   if (!URL.canParse(base) || !base.startsWith("https://") || hasCredentials(new URL(base))) {
-    return yield* Effect.fail(
-      new OidcDiscoveryError({
-        operation: "checkDiscovery",
-        reason: "InvalidIssuer",
-        issuer,
-        message: "Enter the full issuer URL, starting with https://",
-        cause: null,
-      }),
-    );
+    return yield* new OidcDiscoveryError({
+      operation: "checkDiscovery",
+      reason: "InvalidIssuer",
+      issuer,
+      message: "Enter the full issuer URL, starting with https://",
+      cause: null,
+    });
   }
 
   const url = new URL(".well-known/openid-configuration", base);
-  const answer = yield* Effect.result(fetchStatus(url));
 
-  if (Result.isSuccess(answer) && answer.success.ok) return;
-
-  return yield* Effect.fail(
+  const notLoaded = (reason: "Unreachable" | "BadStatus", cause: unknown) =>
     new OidcDiscoveryError({
       operation: "checkDiscovery",
-      reason: Result.isFailure(answer) ? "Unreachable" : "BadStatus",
+      reason,
       issuer,
       message: `Could not load ${url}. Check the issuer URL.`,
-      cause: Result.isFailure(answer) ? answer.failure : answer.success,
-    }),
+      cause,
+    });
+
+  const status = yield* fetchStatus(url).pipe(
+    Effect.catchTag("HttpRequestError", (error) => Effect.fail(notLoaded("Unreachable", error))),
   );
+
+  if (!status.ok) return yield* notLoaded("BadStatus", status);
 });
 
 /**
@@ -88,10 +88,10 @@ signs in waits on a holding screen until an admin grants access.
       validate: requiredAnswer,
     });
 
-    const discovery = yield* Effect.result(checkDiscovery(entered));
-
-    if (Result.isSuccess(discovery)) issuer = entered;
-    else yield* Console.log(discovery.failure.message);
+    issuer = yield* checkDiscovery(entered).pipe(
+      Effect.as(entered),
+      Effect.catchTag("OidcDiscoveryError", (error) => Effect.as(Console.log(error.message), "")),
+    );
   }
 
   const clientId = yield* Prompt.String({ message: "Client ID", validate: requiredAnswer });

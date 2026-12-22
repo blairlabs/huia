@@ -10,7 +10,9 @@ function dsnAnswer(answer: string): Effect.Effect<string, string> {
 
   return !dsn || z.url({ protocol: /^https?$/ }).safeParse(dsn).success
     ? Effect.succeed(dsn)
-    : Effect.fail("That is not a URL.");
+    : Effect.fail(
+        "That is not a URL. Paste the DSN from your Sentry project, or press Enter to leave reporting off.",
+      );
 }
 
 /**

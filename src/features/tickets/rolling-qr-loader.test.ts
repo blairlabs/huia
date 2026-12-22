@@ -1,6 +1,6 @@
+import { expect, it, vi } from "@effect/vitest";
 import { Effect, Exit, Fiber } from "effect";
 import { TestClock } from "effect/testing";
-import { expect, test, vi } from "vite-plus/test";
 import { refreshRollingQr } from "@/features/tickets/rolling-qr-loader";
 import type { RollingQrState } from "@/features/tickets/rolling-qr";
 import { QR_REFRESH_BUFFER_MS, QR_RETRY_DELAY_MS } from "@/features/tickets/rolling-qr";
@@ -35,19 +35,17 @@ function runRefresh(
     return answer ? await answer() : await new Promise<Payload>(() => {});
   });
 
-  return Effect.runPromise(
-    Effect.gen(function* () {
-      const fiber = yield* Effect.forkChild(
-        refreshRollingQr(loads, (state) => states.push(state), controller.signal),
-      );
+  return Effect.gen(function* () {
+    const fiber = yield* Effect.forkChild(
+      refreshRollingQr(loads, (state) => states.push(state), controller.signal),
+    );
 
-      yield* program(states, loads, controller, fiber);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
+    yield* program(states, loads, controller, fiber);
+  });
 }
 
-test("shows each payload and loads the next one after its refresh delay", async () => {
-  await runRefresh(
+it.effect("shows each payload and loads the next one after its refresh delay", () =>
+  runRefresh(
     [
       () => Promise.resolve(payloadExpiringIn("first", 2_000)),
       () => Promise.resolve(payloadExpiringIn("second", 2_000)),
@@ -65,11 +63,11 @@ test("shows each payload and loads the next one after its refresh delay", async 
         );
         expect(loads).toHaveBeenCalledTimes(2);
       }),
-  );
-});
+  ),
+);
 
-test("a rejected load shows retrying and loads again after the retry delay", async () => {
-  await runRefresh(
+it.effect("a rejected load shows retrying and loads again after the retry delay", () =>
+  runRefresh(
     [
       async () => await Promise.reject(new Error("network unavailable")),
       () => Promise.resolve(payloadExpiringIn("recovered", 2_000)),
@@ -87,11 +85,11 @@ test("a rejected load shows retrying and loads again after the retry delay", asy
         );
         expect(loads).toHaveBeenCalledTimes(2);
       }),
-  );
-});
+  ),
+);
 
-test("aborting completes the program and stops loading", async () => {
-  await runRefresh(
+it.effect("aborting completes the program and stops loading", () =>
+  runRefresh(
     [() => Promise.resolve(payloadExpiringIn("first", 2_000))],
     (states, loads, controller, fiber) =>
       Effect.gen(function* () {
@@ -104,49 +102,52 @@ test("aborting completes the program and stops loading", async () => {
         expect(loads).toHaveBeenCalledOnce();
         expect(states).toEqual([{ kind: "ready", payload: "first" }]);
       }),
-  );
-});
+  ),
+);
 
-test("a load that resolves after aborting shows no state", async () => {
-  const pending = Promise.withResolvers<Payload>();
+it.effect("a load that resolves after aborting shows no state", () =>
+  Effect.gen(function* () {
+    const pending = Promise.withResolvers<Payload>();
 
-  await runRefresh([async () => await pending.promise], (states, loads, controller, fiber) =>
-    Effect.gen(function* () {
-      yield* eventually(() => expect(loads).toHaveBeenCalledOnce());
-      pending.resolve(payloadExpiringIn("stale", 2_000));
-      controller.abort();
+    yield* runRefresh([async () => await pending.promise], (states, loads, controller, fiber) =>
+      Effect.gen(function* () {
+        yield* eventually(() => expect(loads).toHaveBeenCalledOnce());
+        pending.resolve(payloadExpiringIn("stale", 2_000));
+        controller.abort();
 
-      yield* Fiber.await(fiber);
-      expect(states).toEqual([]);
-    }),
-  );
-});
+        yield* Fiber.await(fiber);
+        expect(states).toEqual([]);
+      }),
+    );
+  }),
+);
 
-test("a payload that breaks the transition dies with the defect", async () => {
-  const exit = await Effect.runPromiseExit(
-    refreshRollingQr(
-      () =>
-        Promise.resolve<Payload>({
-          payload: "rolling-payload",
-          // @ts-expect-error -- Simulate a malformed runtime payload that breaks the transition.
-          expiresAt: Symbol("invalid"),
-          serverTime: 0,
-        }),
-      () => {},
-      new AbortController().signal,
-    ),
-  );
+it.effect("a payload that breaks the transition dies with the defect", () =>
+  Effect.gen(function* () {
+    const exit = yield* Effect.exit(
+      refreshRollingQr(
+        () =>
+          Promise.resolve<Payload>({
+            payload: "rolling-payload",
+            // @ts-expect-error -- Simulate a malformed runtime payload that breaks the transition.
+            expiresAt: Symbol("invalid"),
+            serverTime: 0,
+          }),
+        () => {},
+        yield* Effect.abortSignal,
+      ),
+    );
 
-  expect(Exit.hasDies(exit)).toBe(true);
-});
+    expect(Exit.hasDies(exit)).toBe(true);
+  }),
+);
 
-test("an already aborted signal starts no load", async () => {
-  const controller = new AbortController();
-  const loads = vi.fn<() => Promise<Payload>>();
+it.effect("an already aborted signal starts no load", () =>
+  Effect.gen(function* () {
+    const loads = vi.fn<() => Promise<Payload>>();
 
-  controller.abort();
+    yield* refreshRollingQr(loads, () => {}, AbortSignal.abort());
 
-  await Effect.runPromise(refreshRollingQr(loads, () => {}, controller.signal));
-
-  expect(loads).not.toHaveBeenCalled();
-});
+    expect(loads).not.toHaveBeenCalled();
+  }),
+);

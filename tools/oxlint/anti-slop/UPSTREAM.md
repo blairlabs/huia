@@ -17,8 +17,8 @@ Vendored copy of [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop).
   `quality/*`, ported from this revision by `@nkzw/oxlint-config`. The
   remaining rules are the ones that preset does not cover.
 - Local deviations: the test-framework import matcher also recognizes
-  `vite-plus/test`; the `effect/` plugin's `no-service-constructor-imports` also
-  treats `@/` aliases as project-local because Huia imports through path aliases
+  `vite-plus/test` and `@effect/vitest`; the `effect/` plugin's
+  `no-service-constructor-imports` also treats `@/` aliases as project-local because Huia imports through path aliases
   rather than relative paths. The plugin is ignored by Vite+ lint, format and
   fallow so it is maintained as vendored third-party code rather than project
   source.
@@ -34,3 +34,8 @@ Vendored copy of [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop).
     `reason` message for a grouped receiver (`(error?.reason)?._tag`).
   - `no-service-constructor-imports` skips type-only imports
     (`import type { makeX }` and `import { type makeX }`).
+- Added rule, not from anti-slop: `effect/rules/no-manual-effect-runtime-in-tests.ts`
+  is adapted from [T3 Code](https://github.com/pingdotgg/t3code) at
+  `86534db4d3525a070589a234d660a3e0373a42ea`, the last revision with the
+  `maxOccurrences` option (MIT, notice kept in the file). It also reports a runner
+  passed as a value (`pipe(program, Effect.runPromise)`), not only a direct call.

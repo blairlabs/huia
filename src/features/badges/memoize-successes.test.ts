@@ -1,54 +1,59 @@
-import { Deferred, Effect, Fiber, Result } from "effect";
-import { expect, test } from "vite-plus/test";
+import { expect, it } from "@effect/vitest";
+import { Cause, Deferred, Effect, Fiber } from "effect";
 import { memoizeSuccesses } from "@/features/badges/memoize-successes";
 
-function run<A, E>(program: Effect.Effect<A, E>) {
-  return Effect.runPromise(Effect.result(program));
-}
+const startNow = Effect.forkChild({ startImmediately: true });
 
-test("concurrent callers share one load and later callers reuse its success", async () => {
-  let loads = 0;
-  const gate = Deferred.makeUnsafe<void>();
+it.effect("concurrent callers share one load and later callers reuse its success", () =>
+  Effect.gen(function* () {
+    let loads = 0;
+    const gate = yield* Deferred.make<void>();
 
-  const load = memoizeSuccesses((key) =>
-    Effect.sync(() => {
+    const load = memoizeSuccesses((key) =>
+      Effect.sync(() => {
+        loads += 1;
+      }).pipe(Effect.andThen(Deferred.await(gate)), Effect.as(`${key}!`)),
+    );
+
+    const first = yield* startNow(load("a"));
+    const second = yield* startNow(load("a"));
+    yield* Deferred.succeed(gate, undefined);
+
+    expect(yield* Fiber.join(first)).toBe("a!");
+    expect(yield* Fiber.join(second)).toBe("a!");
+    expect(yield* load("a")).toBe("a!");
+    expect(loads).toBe(1);
+  }),
+);
+
+it.effect("a defect reaches the caller and is evicted so the next call retries", () =>
+  Effect.gen(function* () {
+    const defect = new Error("loader bug");
+    let loads = 0;
+
+    const load = memoizeSuccesses((key) => {
       loads += 1;
-    }).pipe(Effect.andThen(Deferred.await(gate)), Effect.as(`${key}!`)),
-  );
 
-  const first = run(load("a"));
-  const second = run(load("a"));
-  await Effect.runPromise(Deferred.succeed(gate, undefined));
+      if (loads === 1) throw defect;
 
-  expect(await Promise.all([first, second])).toEqual([Result.succeed("a!"), Result.succeed("a!")]);
-  expect(await run(load("a"))).toEqual(Result.succeed("a!"));
-  expect(loads).toBe(1);
-});
+      return Effect.succeed(key);
+    });
 
-test("a defect reaches the caller and is evicted so the next call retries", async () => {
-  const defect = new Error("loader bug");
-  let loads = 0;
+    expect(Cause.squash(yield* Effect.flip(Effect.sandbox(load("a"))))).toBe(defect);
+    expect(yield* load("a")).toBe("a");
+  }),
+);
 
-  const load = memoizeSuccesses((key) => {
-    loads += 1;
+it.effect("interrupting one caller leaves the shared load running for the others", () =>
+  Effect.gen(function* () {
+    const gate = yield* Deferred.make<void>();
+    const load = memoizeSuccesses((key) => Deferred.await(gate).pipe(Effect.as(key)));
 
-    if (loads === 1) throw defect;
+    const interrupted = yield* startNow(load("a"));
+    const waiting = yield* startNow(load("a"));
+    yield* Fiber.interrupt(interrupted);
+    yield* Deferred.succeed(gate, undefined);
 
-    return Effect.succeed(key);
-  });
-
-  await expect(Effect.runPromise(load("a"))).rejects.toBe(defect);
-  expect(await run(load("a"))).toEqual(Result.succeed("a"));
-});
-
-test("interrupting one caller leaves the shared load running for the others", async () => {
-  const gate = Deferred.makeUnsafe<void>();
-  const load = memoizeSuccesses((key) => Deferred.await(gate).pipe(Effect.as(key)));
-
-  const interrupted = Effect.runFork(load("a"));
-  const waiting = run(load("a"));
-  await Effect.runPromise(Fiber.interrupt(interrupted));
-  await Effect.runPromise(Deferred.succeed(gate, undefined));
-
-  expect(await waiting).toEqual(Result.succeed("a"));
-});
+    expect(yield* Fiber.join(waiting)).toBe("a");
+  }),
+);

@@ -978,7 +978,7 @@ function lintFixtures(
   workDir: string,
   sources: Record<string, string>,
   jsPlugins: string[],
-  rules: Record<string, "error">,
+  rules: Record<string, "error" | ["error", { maxOccurrences: number }]>,
 ): string {
   for (const [file, source] of Object.entries(sources)) {
     mkdirSync(path.dirname(path.join(workDir, file)), { recursive: true });
@@ -1203,6 +1203,30 @@ import { type makeQueue } from "./queue";
 import { type Thing, makeClock } from "./clock"; // bad
 `,
   },
+  "src/effect/runtime.test.ts": {
+    rule: "no-manual-effect-runtime-in-tests",
+    source: `
+import { it } from "@effect/vitest";
+import { Effect, ManagedRuntime } from "effect";
+it.effect("returned", () => Effect.succeed(1));
+test("run by hand", async () => {
+  await Effect.runPromise(program); // bad
+  await Effect.runPromiseExit(program); // bad
+  Effect.runSync(program); // bad
+  Effect["runFork"](program); // bad
+  await program.pipe(Effect.runPromise); // bad
+  ManagedRuntime.make(layer); // bad
+  runner.runPromise(program);
+});
+`,
+  },
+  "src/effect/runtime.ts": {
+    rule: "no-manual-effect-runtime-in-tests",
+    source: `
+import { Effect } from "effect";
+export const main = () => Effect.runPromise(program);
+`,
+  },
 };
 
 const EFFECT_RULES = [...new Set(Object.values(EFFECT_FIXTURES).map(({ rule }) => rule))];
@@ -1254,5 +1278,58 @@ describe("anti-slop-effect oxlint rules", () => {
 
     expect(messages).toHaveLength(2);
     expect(messages.every((message) => message.includes("Effect.catchReason"))).toBe(true);
+  });
+
+  it("no-manual-effect-runtime-in-tests reports only the runs past a file's maxOccurrences", () => {
+    const file = "src/effect/capped.test.ts";
+
+    const source = `
+await Effect.runPromise(first);
+Effect.runSync(second);
+await Effect.runPromise(third); // bad
+`;
+
+    const output = lintFixtures(
+      path.join(effectWorkDir, "capped"),
+      { [file]: source },
+      [effectPluginPath],
+      {
+        "anti-slop-effect/no-manual-effect-runtime-in-tests": ["error", { maxOccurrences: 2 }],
+      },
+    );
+
+    expect(
+      reportedLinesIn(
+        parseDiagnostics(output),
+        file,
+        "anti-slop-effect(no-manual-effect-runtime-in-tests)",
+      ),
+    ).toEqual(markedLinesOf(source));
+  });
+});
+
+describe("no-module-mocking", () => {
+  it.each(["vitest", "vite-plus/test", "@effect/vitest"])("reports vi.mock from %s", (module) => {
+    const mockWorkDir = mkdtempSync(path.join(tmpdir(), "huia-anti-slop-"));
+    const file = "src/mocking.test.ts";
+
+    const source = `
+import { vi } from "${module}";
+vi.mock("./clock"); // bad
+vi.fn();
+`;
+
+    const output = lintFixtures(
+      mockWorkDir,
+      { [file]: source },
+      [path.join(repoRoot, "tools/oxlint/anti-slop/index.ts")],
+      { "anti-slop/no-module-mocking": "error" },
+    );
+
+    rmSync(mockWorkDir, { recursive: true, force: true });
+
+    expect(reportedLinesIn(parseDiagnostics(output), file, "anti-slop(no-module-mocking)")).toEqual(
+      markedLinesOf(source),
+    );
   });
 });

@@ -100,6 +100,7 @@
     "@effect/ai-typesafe": "^4.2.1",
     "@effect/platform-node": "^4.2.1",
     "@effect/tsgo": "0.79.0",
+    "@effect/vitest": "^4.2.1",
     "@modelcontextprotocol/client": "2.5.0",
     "@sentry/vite-plugin": "^11.27.0",
     "@tailwindcss/vite": "^4.3.5",

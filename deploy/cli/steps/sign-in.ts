@@ -31,7 +31,7 @@ const checkDiscovery = Effect.fn(function* (issuer: string) {
   }
 
   const url = new URL(".well-known/openid-configuration", base);
-  const answer = yield* Effect.result(fetchStatus(url, { signal: AbortSignal.timeout(10_000) }));
+  const answer = yield* Effect.result(fetchStatus(url));
 
   if (Result.isSuccess(answer) && answer.success.ok) return;
 

@@ -1,9 +1,10 @@
 import path from "node:path";
-import { Effect, FileSystem, Result } from "effect";
+import { Effect, FileSystem, Layer, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { RegistryError } from "./errors.ts";
-import { runFiles, tempDirectory, writeFile } from "./files-test-helper.ts";
-import { listTags, newerRelease } from "./registry.ts";
+import { filesLayer, runFiles, tempDirectory, writeFile } from "./files-test-helper.ts";
+import { answerRequests } from "./http-test-helper.ts";
+import { Registry, newerRelease, registryLayerWithoutDependencies } from "./registry.ts";
 
 const tags = ["sha-abc1234", "v0.9.0", "v0.10.0", "v0.2.11", "latest"];
 
@@ -24,14 +25,30 @@ async function dockerConfig(contents: string | undefined): Promise<void> {
   vi.stubEnv("DOCKER_CONFIG", directory);
 }
 
-function listTagsOnce() {
-  return runFiles(Effect.result(listTags()));
+type Http = ReturnType<typeof answerRequests>;
+
+const noRequests = answerRequests(({ url }) => {
+  throw new Error(`Unexpected request ${url}`);
+});
+
+/** A registry that grants a token and answers every other request with `page`. */
+function registryAnswering(page: (request: Request) => Response): Http {
+  return answerRequests((request) =>
+    request.url.includes("/token") ? Response.json({ token: "t" }) : page(request),
+  );
+}
+
+function listTagsOnce({ layer }: Http = noRequests) {
+  return Effect.runPromise(
+    Effect.result(Effect.flatMap(Registry, (registry) => registry.listTags())).pipe(
+      Effect.provide(registryLayerWithoutDependencies.pipe(Layer.provide([layer, filesLayer]))),
+    ),
+  );
 }
 
 const login = JSON.stringify({ auths: { "ghcr.io": { auth: "dXNlcjp0b2tlbg==" } } });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
@@ -72,18 +89,19 @@ test("a Docker config that is not JSON names the file instead of crashing", asyn
 
 test("a login the registry refuses is reported as refused", async () => {
   await dockerConfig(login);
-  vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ errors: [] }, { status: 401 })));
 
-  const result = await listTagsOnce();
+  const http = answerRequests(() => Response.json({ errors: [] }, { status: 401 }));
+  const result = await listTagsOnce(http);
+
+  expect(http.sent[0]?.headers.get("authorization")).toBe("Basic dXNlcjp0b2tlbg==");
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "LoginRefused" });
 });
 
 test("a refused login with a plain-text body is still reported as refused", async () => {
   await dockerConfig(login);
-  vi.stubGlobal("fetch", () => Promise.resolve(new Response("denied", { status: 401 })));
 
-  const result = await listTagsOnce();
+  const result = await listTagsOnce(answerRequests(() => new Response("denied", { status: 401 })));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "LoginRefused" });
   expect(Result.isFailure(result) && result.failure.message).toContain("sudo docker login ghcr.io");
@@ -91,15 +109,10 @@ test("a refused login with a plain-text body is still reported as refused", asyn
 
 test("a tag list error page that is not JSON is reported with its status", async () => {
   await dockerConfig(login);
-  vi.stubGlobal("fetch", (url: string) =>
-    Promise.resolve(
-      url.includes("/token")
-        ? Response.json({ token: "t" })
-        : new Response("<html>bad gateway</html>", { status: 502 }),
-    ),
-  );
 
-  const result = await listTagsOnce();
+  const result = await listTagsOnce(
+    registryAnswering(() => new Response("<html>bad gateway</html>", { status: 502 })),
+  );
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "BadStatus" });
   expect(Result.isFailure(result) && result.failure.message).toContain("502");
@@ -132,50 +145,33 @@ test("tags from every page are collected by following the next link", async () =
     ],
   ]);
 
-  vi.stubGlobal("fetch", (url: string) => {
+  const http = answerRequests(({ url }) => {
     const key = url.replace(/\?n=1000$/, "").replace(/\?service=.*$/, "");
     const page = pages.get(key);
 
     if (!page) throw new Error(`Unexpected request ${url}`);
 
-    return Promise.resolve(page);
+    return page;
   });
 
-  expect(Result.getOrThrow(await listTagsOnce())).toEqual(["v1.0.0", "v1.1.0", "latest"]);
+  expect(Result.getOrThrow(await listTagsOnce(http))).toEqual(["v1.0.0", "v1.1.0", "latest"]);
 });
 
 test("a tag list answered with an error status reports that status", async () => {
   await dockerConfig(login);
-  vi.stubGlobal("fetch", (url: string) =>
-    Promise.resolve(
-      url.includes("/token") ? Response.json({ token: "t" }) : Response.json({}, { status: 503 }),
-    ),
-  );
 
-  const result = await listTagsOnce();
+  const result = await listTagsOnce(registryAnswering(() => Response.json({}, { status: 503 })));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "BadStatus" });
   expect(Result.isFailure(result) && result.failure.message).toContain("503");
 });
 
-function tagPages(link: (url: string) => string | null): string[] {
-  const requests: string[] = [];
-
-  vi.stubGlobal("fetch", (url: string, request: RequestInit) => {
-    if (url.includes("/token")) return Promise.resolve(Response.json({ token: "t" }));
-
-    requests.push(`${new Headers(request.headers).get("authorization")} ${url}`);
-
-    if (requests.length > 5) throw new Error(`Still paging after ${requests.length} requests`);
-
+function tagPages(link: (url: string) => string | null): Http {
+  return registryAnswering(({ url }) => {
     const next = link(url);
 
-    return Promise.resolve(
-      Response.json({ tags: ["v1.0.0"] }, next ? { headers: { link: next } } : {}),
-    );
+    return Response.json({ tags: ["v1.0.0"] }, next ? { headers: { link: next } } : {});
   });
-
-  return requests;
 }
 
 test.each([
@@ -184,11 +180,15 @@ test.each([
   ["another port", "https://ghcr.io:8443/v2/blairlabs/huia/tags/list?last=v1.0.0"],
 ])("a next link to %s is refused without sending the registry token", async (_, next) => {
   await dockerConfig(login);
-  const requests = tagPages((url) => (url.includes("last=") ? null : `<${next}>; rel="next"`));
+  const http = tagPages((url) => (url.includes("last=") ? null : `<${next}>; rel="next"`));
 
-  const result = await listTagsOnce();
+  const result = await listTagsOnce(http);
 
-  expect(requests).toEqual(["Bearer t https://ghcr.io/v2/blairlabs/huia/tags/list?n=1000"]);
+  const pages = http.sent
+    .filter(({ url }) => !url.includes("/token"))
+    .map(({ headers, url }) => `${headers.get("authorization")} ${url}`);
+
+  expect(pages).toEqual(["Bearer t https://ghcr.io/v2/blairlabs/huia/tags/list?n=1000"]);
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     reason: "UnexpectedResponse",
   });
@@ -207,9 +207,8 @@ test.each([
   ],
 ])("a next link that %s stops paging with an error", async (_, link) => {
   await dockerConfig(login);
-  tagPages(link);
 
-  const result = await listTagsOnce();
+  const result = await listTagsOnce(tagPages(link));
 
   expect(Result.isFailure(result) && result.failure).toMatchObject({
     reason: "UnexpectedResponse",

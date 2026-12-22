@@ -216,10 +216,10 @@ function BadgeLineStyleControls({
           }}
         >
           <SelectTrigger aria-label="Line position" size="sm" className="w-28">
-            <SelectValue className="flex items-center gap-2">
+            <SelectValue>
               {() => (
                 <>
-                  <activePosition.icon size={16} />
+                  <activePosition.icon />
                   {activePosition.label}
                 </>
               )}
@@ -228,7 +228,7 @@ function BadgeLineStyleControls({
           <SelectPopup align="start">
             {LINE_POSITIONS.map((position) => (
               <SelectItem key={position.value} value={position.value}>
-                <position.icon size={16} />
+                <position.icon />
                 {position.label}
               </SelectItem>
             ))}

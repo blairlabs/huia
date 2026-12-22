@@ -12,6 +12,12 @@ import { cn } from "@/lib/utils";
 /** Root state and context provider for a select menu, backed by Base UI Select. */
 export const Select: typeof SelectPrimitive.Root = SelectPrimitive.Root;
 
+/**
+ * Lays out an icon passed directly beside a label, in both `SelectValue` and `SelectItem`.
+ * Plain text keeps its block layout, because `truncate` shows no ellipsis on a flex container's text.
+ */
+const selectIconLabelClassName = "has-[>svg]:flex has-[>svg]:items-center has-[>svg]:gap-2";
+
 /** Style variants for select trigger buttons across `"default"`, `"lg"`, and `"sm"` sizes. */
 export const selectTriggerVariants = cva(
   "relative inline-flex min-h-9 w-full min-w-36 select-none items-center justify-between gap-2 rounded-lg border border-input bg-background not-dark:bg-clip-padding px-[calc(--spacing(3)-1px)] text-left text-base text-foreground shadow-xs/5 outline-none ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-data-disabled:not-focus-visible:not-aria-invalid:not-data-pressed:before:shadow-[0_1px_--theme(--color-black/4%)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 focus-visible:border-ring focus-visible:ring-[3px] aria-invalid:border-destructive/36 focus-visible:aria-invalid:border-destructive/64 focus-visible:aria-invalid:ring-destructive/16 data-disabled:pointer-events-none data-disabled:opacity-64 sm:min-h-8 sm:text-sm dark:bg-input/32 dark:aria-invalid:ring-destructive/24 dark:not-data-disabled:not-focus-visible:not-aria-invalid:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0 [[data-disabled],:focus-visible,[aria-invalid],[data-pressed]]:shadow-none",
@@ -102,7 +108,11 @@ export function SelectValue({
 }: SelectPrimitive.Value.Props): React.ReactElement {
   return (
     <SelectPrimitive.Value
-      className={cn("flex-1 truncate data-placeholder:text-muted-foreground", className)}
+      className={cn(
+        "flex-1 truncate data-placeholder:text-muted-foreground",
+        selectIconLabelClassName,
+        className,
+      )}
       data-slot="select-value"
       {...props}
     />
@@ -209,7 +219,9 @@ export function SelectItem({
           <path d="M5.252 12.7 10.2 18.63 18.748 5.37" />
         </svg>
       </SelectPrimitive.ItemIndicator>
-      <SelectPrimitive.ItemText className="wrap-anywhere col-start-2 min-w-0">
+      <SelectPrimitive.ItemText
+        className={cn("wrap-anywhere col-start-2 min-w-0", selectIconLabelClassName)}
+      >
         {children}
       </SelectPrimitive.ItemText>
     </SelectPrimitive.Item>

@@ -50,7 +50,11 @@ function assertNoEmulatorValues(
   );
 }
 
-/** Reads a folder's secrets, failing when it holds local emulator values. */
+/**
+ * Reads the secrets in `folder`.
+ *
+ * @returns The secrets, or `InfisicalSetupError` when they cannot be read or hold local emulator values.
+ */
 const readRealFolder = Effect.fnUntraced(function* (folder: string, field: EnvField) {
   const infisical = yield* Infisical;
   const values = yield* infisical.readFolder(folder);

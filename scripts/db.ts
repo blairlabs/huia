@@ -21,7 +21,7 @@ const PUSH_ARGS = ["--push", "--typecheck", "disable"];
 /**
  * Finds or creates the local backend for `db:<command>`.
  *
- * @returns The target, and the arguments that push the code first unless creating the backend already did.
+ * @returns The target, and the arguments that push the code first unless creating the backend already did. Fails with `LocalDatabaseError` for a cloud target, or with the failures of `ensureLocalDeployment`.
  */
 const localBackend = Effect.fnUntraced(function* (command: "seed" | "reset") {
   const target = yield* readConvexTarget();

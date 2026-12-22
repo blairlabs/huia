@@ -24,7 +24,11 @@ const waitUntilReady = (url: string) =>
     }),
   );
 
-/** Creates the local backend when needed, allocates ports, syncs Convex env and runs each service's `prepare` step. */
+/**
+ * Creates the local backend when needed, allocates ports, syncs Convex env and runs each service's `prepare` step.
+ *
+ * @returns The allocated ports, the Vite env and the changed Convex env names, or the first setup failure.
+ */
 const prepareDev = Effect.fnUntraced(function* (
   target: ConvexTarget,
   services: readonly DevService[],

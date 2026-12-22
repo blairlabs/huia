@@ -1,11 +1,12 @@
 /// <reference types="node" />
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
-import { Data, Match, Result } from "effect";
+import { Console, Data, Effect, Exit, FileSystem, Result } from "effect";
+import { Command, Flag } from "effect/cli";
 import { z } from "zod";
 import { parseJson } from "../shared/json.ts";
+import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
+import { failWithErrno } from "./lib/errno.ts";
 import { runCommand } from "./lib/runCommand.ts";
-import { runScriptEffect } from "./lib/runScriptEffect.ts";
 
 // Adapted from T3 Code (MIT): https://github.com/pingdotgg/t3code/blob/main/scripts/sync-reference-repos.ts
 
@@ -20,16 +21,18 @@ const packageVersionSchema = z.object({
 });
 
 class SyncRepoInputError extends Data.TaggedError("SyncRepoInputError")<{
-  readonly operation: "parseArgs" | "resolveRef";
-  readonly reason: "UnknownFlag" | "ReadFailed" | "InvalidJson" | "MissingVersion";
-  readonly detail: string;
-  readonly cause?: unknown;
+  readonly operation: "resolveRef";
+  readonly reason: "ReadFailed" | "InvalidJson" | "MissingVersion";
+  readonly path: string;
+  readonly message: string;
+  readonly cause: unknown;
 }> {}
 
 class SyncRepoDirtyError extends Data.TaggedError("SyncRepoDirtyError")<{
   readonly operation: "ensureCleanTarget";
   readonly reason: "DirtyTarget";
   readonly prefix: string;
+  readonly message: string;
 }> {}
 
 class SyncRepoGitError extends Data.TaggedError("SyncRepoGitError")<{
@@ -38,160 +41,189 @@ class SyncRepoGitError extends Data.TaggedError("SyncRepoGitError")<{
   readonly command: string;
   readonly ref: string;
   readonly exitCode: number | null;
-  readonly detail: string;
+  readonly message: string;
+  readonly cause?: unknown;
 }> {}
 
 class SyncRepoFileSystemError extends Data.TaggedError("SyncRepoFileSystemError")<{
   readonly operation: "createTempDir" | "replaceVendoredFiles" | "cleanupTempDir";
   readonly reason: "FileSystemFailed";
   readonly prefix: string;
+  readonly message: string;
   readonly cause: unknown;
 }> {}
-
-type SyncRepoError =
-  | SyncRepoInputError
-  | SyncRepoDirtyError
-  | SyncRepoGitError
-  | SyncRepoFileSystemError;
 
 /**
  * Resolve the upstream Effect tag ref from `node_modules/effect/package.json`.
  *
  * @returns The upstream tag ref (e.g. `effect@4.2.1`), or `SyncRepoInputError` when the manifest cannot be read, parsed, or lacks a version string.
  */
-function resolveEffectRef(): Result.Result<string, SyncRepoInputError> {
-  const sourcePath = path.join(ROOT, MANIFEST_PATH);
-  let raw: string;
+const resolveEffectRef = Effect.fnUntraced(function* (root: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const sourcePath = path.join(root, MANIFEST_PATH);
 
-  try {
-    raw = readFileSync(sourcePath, "utf8");
-  } catch (cause) {
-    return Result.fail(
-      new SyncRepoInputError({
-        operation: "resolveRef",
-        reason: "ReadFailed",
-        detail: sourcePath,
-        cause,
-      }),
-    );
-  }
+  const inputFailure = (reason: SyncRepoInputError["reason"], cause: unknown) =>
+    new SyncRepoInputError({
+      operation: "resolveRef",
+      reason,
+      path: sourcePath,
+      message: `Could not resolve Effect version from ${sourcePath} (${reason}). Run \`pnpm install\` and retry \`pnpm sync:repos\`.`,
+      cause,
+    });
+
+  const raw = yield* fs.readFileString(sourcePath).pipe(
+    Effect.catchTag(
+      "PlatformError",
+      failWithErrno(({ cause }) => inputFailure("ReadFailed", cause)),
+    ),
+  );
 
   const json = parseJson(raw);
 
-  if (Result.isFailure(json)) {
-    return Result.fail(
-      new SyncRepoInputError({
-        operation: "resolveRef",
-        reason: "InvalidJson",
-        detail: sourcePath,
-        cause: json.failure,
-      }),
-    );
-  }
-
+  if (Result.isFailure(json)) return yield* inputFailure("InvalidJson", json.failure);
   const parsed = packageVersionSchema.safeParse(json.success);
 
-  if (!parsed.success) {
-    return Result.fail(
-      new SyncRepoInputError({
-        operation: "resolveRef",
-        reason: "MissingVersion",
-        detail: sourcePath,
-        cause: parsed.error,
-      }),
-    );
-  }
+  if (!parsed.success) return yield* inputFailure("MissingVersion", parsed.error);
 
-  return Result.succeed(`${TAG_PREFIX}${parsed.data.version}`);
-}
+  return `${TAG_PREFIX}${parsed.data.version}`;
+});
 
 /**
  * Run a git command in `cwd` and capture its stdout.
  *
  * @returns Command stdout on exit code 0, or `SyncRepoGitError` when `git` is missing or exits non-zero.
  */
-async function runGit(
-  ref: string,
-  cwd: string,
-  args: readonly string[],
-): Promise<Result.Result<string, SyncRepoGitError>> {
-  const result = await runScriptEffect(runCommand("git", args, { cwd }));
+const runGit = Effect.fnUntraced(function* (ref: string, cwd: string, args: readonly string[]) {
+  const command = args[0] ?? "";
 
-  if (Result.isFailure(result)) {
-    return Result.fail(
-      new SyncRepoGitError({
-        operation: "runGit",
-        reason:
-          result.failure.reason === "MissingExecutable" ? "MissingExecutable" : "CommandFailed",
-        command: args[0] ?? "",
-        ref,
-        exitCode: null,
-        detail: result.failure.message,
-      }),
-    );
-  }
+  const commandFailure = (exitCode: number | null, detail: string, cause?: unknown) =>
+    new SyncRepoGitError({
+      operation: "runGit",
+      reason: "CommandFailed",
+      command,
+      ref,
+      exitCode,
+      message: `git ${command} failed while syncing effect at ${ref}${detail === "" ? "" : `: ${detail}`}. Inspect git status and the upstream ref, then retry \`pnpm sync:repos\`.`,
+      cause,
+    });
 
-  if (result.success.code !== 0) {
-    return Result.fail(
-      new SyncRepoGitError({
-        operation: "runGit",
-        reason: "CommandFailed",
-        command: args[0] ?? "",
-        ref,
-        exitCode: result.success.code,
-        detail: result.success.stderr.trim(),
-      }),
-    );
-  }
+  const { code, stdout, stderr } = yield* runCommand("git", args, { cwd }).pipe(
+    Effect.catchTag("CommandSpawnError", (cause) =>
+      Effect.fail(
+        cause.reason === "MissingExecutable"
+          ? new SyncRepoGitError({
+              operation: "runGit",
+              reason: "MissingExecutable",
+              command,
+              ref,
+              exitCode: null,
+              message: `Could not run git while syncing effect at ${ref} because git is not on PATH. Install git and retry \`pnpm sync:repos\`.`,
+              cause,
+            })
+          : commandFailure(null, cause.message, cause),
+      ),
+    ),
+  );
 
-  return Result.succeed(result.success.stdout);
+  if (code !== 0) return yield* commandFailure(code, stderr.trim());
+
+  return stdout;
+});
+
+/** Builds the `PlatformError` handler that fails with `SyncRepoFileSystemError` for `prefix`, quoting Node's message. */
+function fileSystemFailure(operation: SyncRepoFileSystemError["operation"], prefix: string) {
+  return failWithErrno(({ cause }) => {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+
+    return new SyncRepoFileSystemError({
+      operation,
+      reason: "FileSystemFailed",
+      prefix,
+      message: `Filesystem operation ${operation} failed for ${prefix}: ${detail}. Check permissions and retry \`pnpm sync:repos\`.`,
+      cause,
+    });
+  });
+}
+
+const makeTempDir = Effect.fnUntraced(
+  function* (parentDir: string) {
+    const fs = yield* FileSystem.FileSystem;
+
+    yield* fs.makeDirectory(parentDir, { recursive: true });
+
+    return yield* fs.makeTempDirectory({ directory: parentDir, prefix: ".sync-effect-" });
+  },
+  Effect.catchTag("PlatformError", fileSystemFailure("createTempDir", REPO_PREFIX)),
+);
+
+/**
+ * Removes the temporary checkout once the swap has ended with `exit`.
+ *
+ * @returns Nothing, or `SyncRepoFileSystemError` when it cannot be removed after a successful swap. After a failed one it only warns, so the swap's own failure is the one reported.
+ */
+const removeTempDir = Effect.fnUntraced(function* (
+  tempDir: string,
+  exit: Exit.Exit<unknown, unknown>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+
+  yield* fs.remove(tempDir, { recursive: true, force: true }).pipe(
+    Effect.catchTag("PlatformError", fileSystemFailure("cleanupTempDir", tempDir)),
+    Effect.catchTag("SyncRepoFileSystemError", (failure) =>
+      Exit.isSuccess(exit)
+        ? Effect.fail(failure)
+        : Console.error(`Warning: failed to remove temporary directory ${tempDir}:`, failure.cause),
+    ),
+  );
+});
+
+/** Moves `checkout` without its history over `target`. It cannot be interrupted, so `target` is never left missing. */
+const replaceVendoredFiles = Effect.fnUntraced(
+  function* (checkout: string, target: string) {
+    const fs = yield* FileSystem.FileSystem;
+
+    yield* fs.remove(path.join(checkout, ".git"), { recursive: true, force: true });
+    yield* fs.remove(target, { recursive: true, force: true });
+    yield* fs.rename(checkout, target);
+  },
+  Effect.catchTag("PlatformError", fileSystemFailure("replaceVendoredFiles", REPO_PREFIX)),
+  Effect.uninterruptible,
+);
+
+/**
+ * Clones `ref` into a temporary directory beside the vendored files, then replaces them with it.
+ *
+ * @returns The upstream commit and tree, or `SyncRepoGitError` or `SyncRepoFileSystemError` when a git or filesystem step fails.
+ */
+function vendorSnapshot(root: string, ref: string, cloneArgs: readonly string[]) {
+  const target = path.join(root, REPO_PREFIX);
+
+  return Effect.acquireUseRelease(
+    makeTempDir(path.dirname(target)),
+    Effect.fnUntraced(function* (tempDir) {
+      const checkout = path.join(tempDir, "checkout");
+
+      yield* runGit(ref, root, [...cloneArgs, checkout]);
+      const commit = yield* runGit(ref, checkout, ["rev-parse", "HEAD"]);
+      const tree = yield* runGit(ref, checkout, ["rev-parse", "HEAD^{tree}"]);
+      yield* replaceVendoredFiles(checkout, target);
+
+      return { commit: commit.trim(), tree: tree.trim() };
+    }),
+    removeTempDir,
+  );
 }
 
 /**
- * Run a filesystem step and wrap thrown errors into `SyncRepoFileSystemError`.
+ * Clone, stage, verify, and commit the upstream Effect snapshot under `.repos/effect` in the repository at `root`. With `dryRun` it only prints what it would do.
  *
- * @returns The callback result, or `SyncRepoFileSystemError` when the filesystem call throws.
+ * @returns Nothing on success or dry run, `SyncRepoInputError` when the installed Effect version cannot be read, `SyncRepoDirtyError` when the vendored files have local changes, `SyncRepoGitError` when git fails or the staged tree differs from upstream, or `SyncRepoFileSystemError` when the files cannot be replaced.
  */
-function runFsStep<T>(
-  operation: "createTempDir" | "replaceVendoredFiles",
-  action: () => T,
-): Result.Result<T, SyncRepoFileSystemError> {
-  try {
-    return Result.succeed(action());
-  } catch (cause) {
-    return Result.fail(
-      new SyncRepoFileSystemError({
-        operation,
-        reason: "FileSystemFailed",
-        prefix: REPO_PREFIX,
-        cause,
-      }),
-    );
-  }
-}
-
-/**
- * Clone, stage, verify, and commit the upstream Effect snapshot under `.repos/effect`.
- *
- * @returns `undefined` on success or dry-run, or `SyncRepoError` on invalid arguments, dirty target, git/tree verification failure, or filesystem error.
- */
-async function syncEffect(argv: readonly string[]): Promise<Result.Result<void, SyncRepoError>> {
-  const unknownFlag = argv.find((arg) => arg !== "--dry-run");
-
-  if (unknownFlag !== undefined) {
-    return Result.fail(
-      new SyncRepoInputError({
-        operation: "parseArgs",
-        reason: "UnknownFlag",
-        detail: unknownFlag,
-      }),
-    );
-  }
-
-  const refResult = resolveEffectRef();
-
-  if (Result.isFailure(refResult)) return Result.fail(refResult.failure);
-  const ref = refResult.success;
+export const syncEffect = Effect.fn("syncEffect")(function* (
+  root: string,
+  { dryRun }: { readonly dryRun: boolean },
+) {
+  const ref = yield* resolveEffectRef(root);
 
   const cloneArgs = [
     "clone",
@@ -201,17 +233,17 @@ async function syncEffect(argv: readonly string[]): Promise<Result.Result<void, 
     "--single-branch",
     `--branch=${ref}`,
     REPO_URL,
-  ] as const;
+  ];
 
-  if (argv.includes("--dry-run")) {
-    console.log(
+  if (dryRun) {
+    yield* Console.log(
       `[dry-run] Would sync effect to ${ref} in ${REPO_PREFIX} via: git ${cloneArgs.join(" ")} <temp>`,
     );
 
-    return Result.succeed(undefined);
+    return;
   }
 
-  const dirtyCheck = await runGit(ref, ROOT, [
+  const localChanges = yield* runGit(ref, root, [
     "status",
     "--porcelain=v1",
     "--untracked-files=all",
@@ -220,172 +252,74 @@ async function syncEffect(argv: readonly string[]): Promise<Result.Result<void, 
     REPO_PREFIX,
   ]);
 
-  if (Result.isFailure(dirtyCheck)) return Result.fail(dirtyCheck.failure);
-
-  if (dirtyCheck.success.trim() !== "") {
-    return Result.fail(
-      new SyncRepoDirtyError({
-        operation: "ensureCleanTarget",
-        reason: "DirtyTarget",
-        prefix: REPO_PREFIX,
-      }),
-    );
+  if (localChanges.trim() !== "") {
+    return yield* new SyncRepoDirtyError({
+      operation: "ensureCleanTarget",
+      reason: "DirtyTarget",
+      prefix: REPO_PREFIX,
+      message: `Refusing to replace ${REPO_PREFIX} because it has local modifications or untracked files. Commit, stash, or discard changes in ${REPO_PREFIX} and retry \`pnpm sync:repos\`.`,
+    });
   }
 
-  console.log(`Syncing effect from ${ref} (shallow clone, no history).`);
+  yield* Console.log(`Syncing effect from ${ref} (shallow clone, no history).`);
+  const upstream = yield* vendorSnapshot(root, ref, cloneArgs);
 
-  const target = path.join(ROOT, REPO_PREFIX);
-  const parentDir = path.dirname(target);
+  yield* runGit(ref, root, ["add", "--all", "--force", "--", REPO_PREFIX]);
+  const stagedTree = (yield* runGit(ref, root, ["write-tree", `--prefix=${REPO_PREFIX}/`])).trim();
 
-  const tempDirResult = runFsStep("createTempDir", () => {
-    mkdirSync(parentDir, { recursive: true });
-
-    return mkdtempSync(path.join(parentDir, ".sync-effect-"));
-  });
-
-  if (Result.isFailure(tempDirResult)) return Result.fail(tempDirResult.failure);
-  const tempDir = tempDirResult.success;
-  const checkout = path.join(tempDir, "checkout");
-  let upstreamCommit = "";
-  let upstreamTree = "";
-  let swapFailure: SyncRepoGitError | SyncRepoFileSystemError | undefined = undefined;
-  let cleanupCause: unknown = undefined;
-
-  try {
-    const cloneResult = await runGit(ref, ROOT, [...cloneArgs, checkout]);
-
-    if (Result.isFailure(cloneResult)) {
-      swapFailure = cloneResult.failure;
-    } else {
-      const commitResult = await runGit(ref, checkout, ["rev-parse", "HEAD"]);
-      const treeResult = await runGit(ref, checkout, ["rev-parse", "HEAD^{tree}"]);
-
-      if (Result.isFailure(commitResult)) {
-        swapFailure = commitResult.failure;
-      } else if (Result.isFailure(treeResult)) {
-        swapFailure = treeResult.failure;
-      } else {
-        upstreamCommit = commitResult.success.trim();
-        upstreamTree = treeResult.success.trim();
-
-        const swapResult = runFsStep("replaceVendoredFiles", () => {
-          rmSync(path.join(checkout, ".git"), { recursive: true, force: true });
-          rmSync(target, { recursive: true, force: true });
-          renameSync(checkout, target);
-        });
-
-        if (Result.isFailure(swapResult)) swapFailure = swapResult.failure;
-      }
-    }
-  } finally {
-    try {
-      rmSync(tempDir, { recursive: true, force: true });
-    } catch (cause) {
-      cleanupCause = cause;
-    }
+  if (stagedTree !== upstream.tree) {
+    return yield* new SyncRepoGitError({
+      operation: "verifyStagedTree",
+      reason: "TreeMismatch",
+      command: "write-tree",
+      ref,
+      exitCode: null,
+      message: `Staged tree for ${REPO_PREFIX} did not match upstream ${ref} (expected ${upstream.tree}, got ${stagedTree}). Inspect git status for ${REPO_PREFIX} and retry \`pnpm sync:repos\`.`,
+    });
   }
 
-  if (swapFailure !== undefined) {
-    if (cleanupCause !== undefined) {
-      console.error(`Warning: failed to remove temporary directory ${tempDir}:`, cleanupCause);
-    }
+  const staged = yield* runGit(ref, root, ["status", "--porcelain", "--", REPO_PREFIX]);
 
-    return Result.fail(swapFailure);
+  if (staged.trim() === "") {
+    yield* Console.log(`effect is already at ${ref}.`);
+
+    return;
   }
 
-  if (cleanupCause !== undefined) {
-    return Result.fail(
-      new SyncRepoFileSystemError({
-        operation: "cleanupTempDir",
-        reason: "FileSystemFailed",
-        prefix: tempDir,
-        cause: cleanupCause,
-      }),
-    );
-  }
-
-  const addResult = await runGit(ref, ROOT, ["add", "--all", "--force", "--", REPO_PREFIX]);
-
-  if (Result.isFailure(addResult)) return Result.fail(addResult.failure);
-
-  const stagedTreeResult = await runGit(ref, ROOT, ["write-tree", `--prefix=${REPO_PREFIX}/`]);
-
-  if (Result.isFailure(stagedTreeResult)) return Result.fail(stagedTreeResult.failure);
-  const stagedTree = stagedTreeResult.success.trim();
-
-  if (stagedTree !== upstreamTree) {
-    return Result.fail(
-      new SyncRepoGitError({
-        operation: "verifyStagedTree",
-        reason: "TreeMismatch",
-        command: "write-tree",
-        ref,
-        exitCode: null,
-        detail: `expected ${upstreamTree}, got ${stagedTree}`,
-      }),
-    );
-  }
-
-  const statusResult = await runGit(ref, ROOT, ["status", "--porcelain", "--", REPO_PREFIX]);
-
-  if (Result.isFailure(statusResult)) return Result.fail(statusResult.failure);
-
-  if (statusResult.success.trim() === "") {
-    console.log(`effect is already at ${ref}.`);
-
-    return Result.succeed(undefined);
-  }
-
-  const message = `chore(repos): sync effect to ${ref}\n\nUpstream: ${REPO_URL} ${upstreamCommit}`;
-
-  const commitResult = await runGit(ref, ROOT, [
+  yield* runGit(ref, root, [
     "commit",
     "--quiet",
     "--message",
-    message,
+    `chore(repos): sync effect to ${ref}\n\nUpstream: ${REPO_URL} ${upstream.commit}`,
     "--",
     REPO_PREFIX,
   ]);
 
-  if (Result.isFailure(commitResult)) return Result.fail(commitResult.failure);
+  yield* Console.log(`Committed ${REPO_PREFIX} at ${ref} (${upstream.commit.slice(0, 12)}).`);
+});
 
-  console.log(`Committed ${REPO_PREFIX} at ${ref} (${upstreamCommit.slice(0, 12)}).`);
+const syncRepos = Command.make(
+  "sync-repos",
+  {
+    dryRun: Flag.Boolean("dry-run").pipe(
+      Flag.withDescription("Print what would be synced without changing anything."),
+      Flag.withDefault(false),
+    ),
+  },
+  ({ dryRun }) => syncEffect(ROOT, { dryRun }),
+).pipe(
+  Command.withDescription("Vendor the source of the installed Effect version in .repos/effect."),
+);
 
-  return Result.succeed(undefined);
-}
-
-const outcome = await syncEffect(process.argv.slice(2));
-
-if (Result.isFailure(outcome)) {
-  const message = Match.value(outcome.failure).pipe(
-    Match.tagsExhaustive({
-      SyncRepoInputError: ({ reason, detail }) =>
-        reason === "UnknownFlag"
-          ? `Unknown argument "${detail}". Remove the unsupported argument or pass --dry-run and retry.`
-          : `Could not resolve Effect version from ${detail} (${reason}). Run \`pnpm install\` and retry \`pnpm sync:repos\`.`,
-      SyncRepoDirtyError: ({ prefix }) =>
-        `Refusing to replace ${prefix} because it has local modifications or untracked files. Commit, stash, or discard changes in ${prefix} and retry \`pnpm sync:repos\`.`,
-      SyncRepoGitError: ({ command, ref, detail, reason }) => {
-        if (reason === "MissingExecutable") {
-          return `Could not run git while syncing effect at ${ref} because git is not on PATH. Install git and retry \`pnpm sync:repos\`.`;
-        }
-
-        if (reason === "TreeMismatch") {
-          return `Staged tree for ${REPO_PREFIX} did not match upstream ${ref} (${detail}). Inspect git status for ${REPO_PREFIX} and retry \`pnpm sync:repos\`.`;
-        }
-
-        const suffix = detail === "" ? "" : `: ${detail}`;
-
-        return `git ${command} failed while syncing effect at ${ref}${suffix}. Inspect git status and the upstream ref, then retry \`pnpm sync:repos\`.`;
-      },
-      SyncRepoFileSystemError: ({ prefix, operation, cause }) => {
-        const detail = cause instanceof Error ? cause.message : String(cause);
-
-        return `Filesystem operation ${operation} failed for ${prefix}: ${detail}. Check permissions and retry \`pnpm sync:repos\`.`;
-      },
-    }),
+if (import.meta.main) {
+  runScript(
+    runCommandLine(syncRepos).pipe(
+      Effect.catchTags({
+        SyncRepoInputError: exitWith(1),
+        SyncRepoDirtyError: exitWith(1),
+        SyncRepoGitError: exitWith(1),
+        SyncRepoFileSystemError: exitWith(1),
+      }),
+    ),
   );
-
-  console.error(message);
-  process.exit(1);
 }

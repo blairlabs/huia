@@ -188,19 +188,23 @@ function callerContextUnavailableResponse(failure: McpConvexFailure): Response {
   return jsonRpcError(503, -32000, "Huia is temporarily unavailable. Try again.");
 }
 
+function callerContextFaultResponse(failure: McpConvexFailure): Response {
+  logCallerContextFailure(failure);
+
+  return jsonRpcError(
+    500,
+    -32603,
+    "Huia hit a problem on its server and couldn't handle this request. Report it to whoever runs this Huia site.",
+  );
+}
+
 function callerContextCallFailedResponse(failed: McpConvexCallFailed): Response {
   switch (failed.reason) {
     case "Unavailable":
       return callerContextUnavailableResponse(failed);
     case "RequestFailed":
     case "UnreadableConvexError":
-      logCallerContextFailure(failed);
-
-      return jsonRpcError(
-        500,
-        -32603,
-        "Huia hit a problem on its server and couldn't handle this request. Report it to whoever runs this Huia site.",
-      );
+      return callerContextFaultResponse(failed);
     default:
       return casesHandled(failed.reason);
   }
@@ -227,7 +231,7 @@ function callerContextRejectedResponse(appUrl: string, rejected: McpConvexReject
     return membershipDeniedResponse(appUrl, message);
   }
 
-  return callerContextUnavailableResponse(rejected);
+  return callerContextFaultResponse(rejected);
 }
 
 function callerContextFailureResponse(appUrl: string, failure: McpConvexFailure): Response {

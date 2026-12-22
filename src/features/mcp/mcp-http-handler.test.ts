@@ -453,7 +453,7 @@ describe("MCP HTTP handler", () => {
     }
   });
 
-  it("returns 503 for an unrecognised Convex rejection of the caller context", async () => {
+  it("returns 500 without retry advice for an unrecognised Convex rejection of the caller context", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     try {
@@ -461,7 +461,8 @@ describe("MCP HTTP handler", () => {
         classifyMcpConvexCaller(rejectingCaller(new ConvexError("Organisation is not set up"))),
       )(mcpPost(LEGACY_INITIALIZE));
 
-      expect(response.status).toBe(503);
+      expect(response.status).toBe(500);
+      expect(await response.text()).not.toMatch(/try again/i);
       expect(logged).toHaveBeenCalledOnce();
     } finally {
       logged.mockRestore();

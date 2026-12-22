@@ -1537,7 +1537,7 @@ const PROCESS_EXIT_SCOPES = [
   {
     scope: /(?:^|\/)scripts\/lib\//u,
     entrypoints: [/(?:^|\/)scripts\/lib\/cli\.ts$/u, /(?:^|\/)scripts\/lib\/processes\.ts$/u],
-    fix: "Return a tagged failure to the script's entrypoint, which ends the process with exitOnError from scripts/lib/cli.ts",
+    fix: "Return a tagged failure to the script's entrypoint, which maps it to an exit code with exitWith from scripts/lib/cli.ts",
   },
 ];
 

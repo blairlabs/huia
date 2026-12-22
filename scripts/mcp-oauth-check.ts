@@ -1,6 +1,4 @@
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { createMcpProtectedRequestHandler } from "@better-auth/mcp";
 import { Client, StreamableHTTPClientTransport, auth } from "@modelcontextprotocol/client";
 import type {
@@ -11,15 +9,17 @@ import type {
 } from "@modelcontextprotocol/client";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
-import { Data, Result } from "effect";
+import { Console, Data, Effect, FileSystem, Option, Result, Stdio } from "effect";
+import { Argument, Command } from "effect/cli";
+import { Cookies, FetchHttpClient, HttpBody, HttpClient, HttpClientRequest } from "effect/http";
+import type { HttpClientError, HttpClientResponse } from "effect/http";
 import { z } from "zod";
-import { shouldNeverHappen } from "../shared/defects.ts";
 import { createPngOfSize } from "../shared/image-test-fixtures.ts";
 import { parseJson } from "../shared/json.ts";
-import { exitOnError } from "./lib/cli.ts";
-import { errnoCode } from "./lib/errno.ts";
-
-const ROOT = path.resolve(import.meta.dirname, "..");
+import type { JsonValue } from "../shared/json.ts";
+import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
+import { ENV_LOCAL } from "./lib/convex.ts";
+import { failWithErrno } from "./lib/errno.ts";
 
 const CIMD_CLIENT_ID = "https://vscode.dev/oauth/client-metadata.json";
 
@@ -29,7 +29,7 @@ const DCR_REDIRECT_URL = "http://127.0.0.1:43123/callback";
 
 type Registration = "dcr" | "cimd";
 
-type Identity = { userId: string | null; orgName: string; timeZone: string };
+const SESSION_COOKIE = "better-auth.session_token";
 
 const READ_ONLY_DENIAL = "was only given read access";
 
@@ -52,68 +52,138 @@ const updateTimeZone = makeFunctionReference<"mutation", { timeZone: string }, n
   "organizations:updateTimeZone",
 );
 
-/** Failure returned when a setup or I/O step of the OAuth check cannot complete, as opposed to a failed `check()` assertion. */
+/** Failure returned when a setup or I/O step of the OAuth check cannot complete, as opposed to a `FailedCheckError`. */
 class McpOauthCheckError extends Data.TaggedError("McpOauthCheckError")<{
   readonly operation:
-    | "parseArgs"
+    | "checkMcpEndpointGuards"
     | "readEnvLocal"
     | "jwtClaims"
     | "signIn"
     | "sessionJwt"
     | "redirectTarget"
     | "consent"
+    | "convexClientFor"
+    | "identityFor"
+    | "connect"
     | "refresh"
+    | "audienceCheck"
+    | "checkMcpToolCalls"
     | "writeOutcome";
   readonly reason:
-    | "MissingArguments"
+    | "NoResponse"
+    | "CallFailed"
     | "ReadFailed"
     | "MissingVariable"
+    | "InvalidUrl"
     | "NotJwt"
     | "InvalidClaims"
     | "UnexpectedBody"
+    | "UnexpectedResult"
     | "NoSessionCookie"
     | "WriteFailed";
   readonly message: string;
   readonly cause?: unknown;
 }> {}
 
-function check(condition: boolean, message: string): asserts condition {
-  if (!condition) shouldNeverHappen(`FAILED: ${message}`);
+/** Failure returned by the first check that does not hold. */
+class FailedCheckError extends Data.TaggedError("FailedCheckError")<{
+  readonly operation: "check";
+  readonly reason: "NotMet";
+  readonly message: string;
+}> {}
 
-  console.log(`ok - ${message}`);
-}
+const check = Effect.fnUntraced(function* (condition: boolean, message: string) {
+  if (!condition) {
+    return yield* new FailedCheckError({
+      operation: "check",
+      reason: "NotMet",
+      message: `FAILED: ${message}`,
+    });
+  }
 
-function readEnvLocal(name: string): Result.Result<string, McpOauthCheckError> {
-  const file = path.join(ROOT, ".env.local");
-  let content: string;
+  yield* Console.log(`ok - ${message}`);
+});
 
-  try {
-    content = readFileSync(file, "utf8");
-  } catch (cause) {
-    return Result.fail(
+/** Checks that `value` is set, returning it without `undefined`. */
+const checkDefined = Effect.fnUntraced(function* <A>(value: A | undefined, message: string) {
+  yield* check(value !== undefined, message);
+
+  return yield* Effect.orDie(Effect.fromNullishOr(value));
+});
+
+function failNoResponse(operation: McpOauthCheckError["operation"]) {
+  return (error: HttpClientError.HttpClientError) =>
+    Effect.fail(
       new McpOauthCheckError({
-        operation: "readEnvLocal",
-        reason: "ReadFailed",
-        message: `${file} could not be read (${errnoCode(cause) ?? "unknown error"}). Run pnpm dev once to create it.`,
-        cause,
+        operation,
+        reason: "NoResponse",
+        message: `${operation} got no response: ${error.message}. Check that the app is running at the app URL.`,
+        cause: error,
       }),
     );
-  }
+}
+
+const sendRequest = Effect.fnUntraced(function* (
+  operation: McpOauthCheckError["operation"],
+  request: HttpClientRequest.HttpClientRequest,
+) {
+  return yield* HttpClient.execute(request).pipe(
+    Effect.catchTag("HttpClientError", failNoResponse(operation)),
+  );
+});
+
+function rejectionMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
+/** Runs a client library's promise, failing with `step` and the library's own message when it rejects. */
+function callLibrary<A>(
+  operation: McpOauthCheckError["operation"],
+  step: string,
+  call: () => Promise<A>,
+): Effect.Effect<A, McpOauthCheckError> {
+  return Effect.tryPromise({
+    try: call,
+    catch: (cause) =>
+      new McpOauthCheckError({
+        operation,
+        reason: "CallFailed",
+        message: `${step} failed: ${rejectionMessage(cause)}`,
+        cause,
+      }),
+  });
+}
+
+const readEnvLocal = Effect.fn("readEnvLocal")(function* (name: string) {
+  const fs = yield* FileSystem.FileSystem;
+
+  const content = yield* fs.readFileString(ENV_LOCAL).pipe(
+    Effect.catchTag(
+      "PlatformError",
+      failWithErrno(
+        ({ errorCode, cause }) =>
+          new McpOauthCheckError({
+            operation: "readEnvLocal",
+            reason: "ReadFailed",
+            message: `${ENV_LOCAL} could not be read (${errorCode ?? "unknown error"}). Run pnpm dev once to create it.`,
+            cause,
+          }),
+      ),
+    ),
+  );
 
   const line = content.split("\n").find((entry) => entry.startsWith(`${name}=`));
 
   if (!line) {
-    return Result.fail(
-      new McpOauthCheckError({
-        operation: "readEnvLocal",
-        reason: "MissingVariable",
-        message: `${name} is not in .env.local. Run pnpm dev once to set it.`,
-      }),
-    );
+    return yield* new McpOauthCheckError({
+      operation: "readEnvLocal",
+      reason: "MissingVariable",
+      message: `${name} is not in .env.local. Run pnpm dev once to set it.`,
+    });
   }
 
-  return Result.succeed(line.slice(name.length + 1).trim());
-}
+  return line.slice(name.length + 1).trim();
+});
 
 const accessTokenClaims = z.object({
   iss: z.string(),
@@ -159,26 +229,32 @@ function jwtClaims(
   return Result.succeed(claims.data);
 }
 
-async function readBody<T>(
+const readBody = Effect.fnUntraced(function* <T>(
   operation: McpOauthCheckError["operation"],
-  response: Response,
+  response: HttpClientResponse.HttpClientResponse,
   schema: z.ZodType<T>,
-): Promise<Result.Result<T, McpOauthCheckError>> {
-  const parsed = parseJson(await response.text());
+) {
+  const text = yield* response.text.pipe(
+    Effect.catchTag("HttpClientError", failNoResponse(operation)),
+  );
+
+  const parsed = parseJson(text);
   const body = Result.isSuccess(parsed) ? schema.safeParse(parsed.success) : undefined;
 
   if (body?.success !== true) {
-    return Result.fail(
-      new McpOauthCheckError({
-        operation,
-        reason: "UnexpectedBody",
-        message: `${operation} got a response (${response.status}) that is not the expected JSON. Check the app's auth endpoints.`,
-        cause: Result.isFailure(parsed) ? parsed.failure : body?.error,
-      }),
-    );
+    return yield* new McpOauthCheckError({
+      operation,
+      reason: "UnexpectedBody",
+      message: `${operation} got a response (${response.status}) that is not the expected JSON. Check the app's auth endpoints.`,
+      cause: Result.isFailure(parsed) ? parsed.failure : body?.error,
+    });
   }
 
-  return Result.succeed(body.data);
+  return body.data;
+});
+
+function isOk({ status }: HttpClientResponse.HttpClientResponse): boolean {
+  return status >= 200 && status < 300;
 }
 
 class MemoryProvider implements OAuthClientProvider {
@@ -246,179 +322,196 @@ class MemoryProvider implements OAuthClientProvider {
   }
 }
 
-async function signIn(
-  appUrl: string,
-  email: string,
-  password: string,
-): Promise<Result.Result<string, McpOauthCheckError>> {
-  const response = await fetch(`${appUrl}/api/auth/sign-in/email`, {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: appUrl },
-    body: JSON.stringify({ email, password }),
-  });
+const signIn = Effect.fn("signIn")(function* (appUrl: string, email: string, password: string) {
+  const response = yield* sendRequest(
+    "signIn",
+    HttpClientRequest.post(`${appUrl}/api/auth/sign-in/email`, {
+      headers: { origin: appUrl },
+      body: HttpBody.jsonUnsafe({ email, password }),
+    }),
+  );
 
-  check(response.ok, `email and password sign-in returns ${response.status}`);
+  yield* check(isOk(response), `email and password sign-in returns ${response.status}`);
 
-  const cookie = response.headers
-    .getSetCookie()
-    .map((header) => header.split(";")[0] ?? "")
-    .find((pair) => pair.startsWith("better-auth.session_token="));
+  const cookie = Cookies.get(response.cookies, SESSION_COOKIE);
 
-  if (!cookie) {
-    return Result.fail(
-      new McpOauthCheckError({
-        operation: "signIn",
-        reason: "NoSessionCookie",
-        message: "Sign-in set no session cookie. Check the email, password and app URL.",
-      }),
-    );
+  if (Option.isNone(cookie)) {
+    return yield* new McpOauthCheckError({
+      operation: "signIn",
+      reason: "NoSessionCookie",
+      message: "Sign-in set no session cookie. Check the email, password and app URL.",
+    });
   }
 
-  return Result.succeed(cookie);
-}
+  return `${SESSION_COOKIE}=${cookie.value.valueEncoded}`;
+});
 
-async function sessionJwt(
-  appUrl: string,
-  cookie: string,
-): Promise<Result.Result<string, McpOauthCheckError>> {
-  const response = await fetch(`${appUrl}/api/auth/convex/token`, { headers: { cookie } });
-  const body = await readBody("sessionJwt", response, z.object({ token: z.string() }));
+const sessionJwt = Effect.fn("sessionJwt")(function* (appUrl: string, cookie: string) {
+  const response = yield* sendRequest(
+    "sessionJwt",
+    HttpClientRequest.get(`${appUrl}/api/auth/convex/token`, { headers: { cookie } }),
+  );
 
-  return Result.map(body, ({ token }) => token);
-}
+  const { token } = yield* readBody("sessionJwt", response, z.object({ token: z.string() }));
 
-async function redirectTarget(
-  response: Response,
-): Promise<Result.Result<string | null, McpOauthCheckError>> {
-  if (response.status === 302) return Result.succeed(response.headers.get("location"));
+  return token;
+});
 
-  const body = await readBody("redirectTarget", response, redirectBody);
+const redirectTarget = Effect.fn("redirectTarget")(function* (
+  response: HttpClientResponse.HttpClientResponse,
+) {
+  if (response.status === 302) return response.headers.location;
 
-  return Result.map(body, ({ redirect, url }) => (redirect ? (url ?? null) : null));
-}
+  const { redirect, url } = yield* readBody("redirectTarget", response, redirectBody);
 
-async function consent(
+  return redirect ? url : undefined;
+});
+
+const consent = Effect.fn("consent")(function* (
   appUrl: string,
   cookie: string,
   authorizationUrl: URL,
-): Promise<Result.Result<URL, McpOauthCheckError>> {
-  const authorize = await fetch(authorizationUrl, { headers: { cookie }, redirect: "manual" });
-  const consentLocation = await redirectTarget(authorize);
+) {
+  const authorize = yield* sendRequest(
+    "consent",
+    HttpClientRequest.get(authorizationUrl, { headers: { cookie } }),
+  ).pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }));
 
-  if (Result.isFailure(consentLocation)) return Result.fail(consentLocation.failure);
+  const consentLocation = (yield* redirectTarget(authorize)) ?? "";
 
-  check(
-    consentLocation.success?.startsWith("/consent?") === true,
+  yield* check(
+    consentLocation.startsWith("/consent?"),
     `authorize sends a signed-in person to the consent page`,
   );
 
-  const oauthQuery = new URL(consentLocation.success, appUrl).search.slice(1);
+  const oauthQuery = new URL(consentLocation, appUrl).search.slice(1);
 
-  const accepted = await fetch(`${appUrl}/api/auth/oauth2/consent`, {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: appUrl, cookie },
-    body: JSON.stringify({ accept: true, oauth_query: oauthQuery }),
+  const accepted = yield* sendRequest(
+    "consent",
+    HttpClientRequest.post(`${appUrl}/api/auth/oauth2/consent`, {
+      headers: { origin: appUrl, cookie },
+      body: HttpBody.jsonUnsafe({ accept: true, oauth_query: oauthQuery }),
+    }),
+  );
+
+  const { url } = yield* readBody("consent", accepted, z.object({ url: z.url() }));
+
+  yield* check(isOk(accepted), "consent returns the client redirect");
+
+  return new URL(url);
+});
+
+/** Builds a Convex client that calls functions as `token`'s holder, or fails when `convexUrl` is not a deployment URL. */
+function convexClientFor(convexUrl: string, token: string) {
+  return Effect.try({
+    try: () => {
+      const client = new ConvexHttpClient(convexUrl);
+      client.setAuth(token);
+
+      return client;
+    },
+    catch: (cause) =>
+      new McpOauthCheckError({
+        operation: "convexClientFor",
+        reason: "InvalidUrl",
+        message: `VITE_CONVEX_URL in .env.local cannot be used: ${rejectionMessage(cause)}`,
+        cause,
+      }),
   });
-
-  const body = await readBody("consent", accepted, z.object({ url: z.string() }));
-
-  if (Result.isFailure(body)) return Result.fail(body.failure);
-
-  check(accepted.ok, "consent returns the client redirect");
-
-  return Result.succeed(new URL(body.success.url));
 }
 
-async function identityFor(convexUrl: string, token: string): Promise<Identity> {
-  const client = new ConvexHttpClient(convexUrl);
-  client.setAuth(token);
+const identityFor = Effect.fn("identityFor")(function* (convexUrl: string, token: string) {
+  const client = yield* convexClientFor(convexUrl, token);
 
-  const user = await client.query(currentUser, {});
-  const org = await client.query(currentOrganization, {});
+  const user = yield* callLibrary("identityFor", "Convex query users:current", () =>
+    client.query(currentUser, {}),
+  );
+
+  const org = yield* callLibrary("identityFor", "Convex query organizations:get", () =>
+    client.query(currentOrganization, {}),
+  );
 
   return { userId: user?._id ?? null, orgName: org.name, timeZone: org.timeZone };
-}
+});
 
-async function connect(
+const connect = Effect.fn("connect")(function* (
   appUrl: string,
   cookie: string,
   registration: Registration,
-): Promise<Result.Result<StoredOAuthTokens, McpOauthCheckError>> {
+) {
   const serverUrl = `${appUrl}/mcp`;
   const provider = new MemoryProvider(registration);
 
-  const started = await auth(provider, { serverUrl, scope: SCOPES[registration] });
+  const started = yield* callLibrary("connect", `${registration}: discovery and registration`, () =>
+    auth(provider, { serverUrl, scope: SCOPES[registration] }),
+  );
 
-  check(started === "REDIRECT", `${registration}: discovery and registration lead to authorize`);
+  yield* check(
+    started === "REDIRECT",
+    `${registration}: discovery and registration lead to authorize`,
+  );
 
   const client = provider.clientInformation();
 
-  check(
+  yield* check(
     registration === "cimd"
       ? client?.client_id === CIMD_CLIENT_ID
       : client?.client_id !== undefined && !client.client_id.startsWith("https://"),
     `${registration}: the client id is ${client?.client_id}`,
   );
 
-  check(
-    provider.authorizationUrl !== undefined,
+  const authorizationUrl = yield* checkDefined(
+    provider.authorizationUrl,
     `${registration}: the client is sent to authorize`,
   );
 
-  const callback = await consent(appUrl, cookie, provider.authorizationUrl);
+  const callback = yield* consent(appUrl, cookie, authorizationUrl);
+  const code = callback.searchParams.get("code") ?? "";
+  const iss = callback.searchParams.get("iss") ?? "";
 
-  if (Result.isFailure(callback)) return Result.fail(callback.failure);
-  const code = callback.success.searchParams.get("code");
-  const iss = callback.success.searchParams.get("iss");
-
-  check(
-    code !== null && code !== "" && iss !== null && iss !== "",
-    `${registration}: the consent redirect carries code and iss (${callback.success.href})`,
+  yield* check(
+    code !== "" && iss !== "",
+    `${registration}: the consent redirect carries code and iss (${callback.href})`,
   );
 
-  const finished = await auth(provider, { serverUrl, authorizationCode: code, iss });
+  const finished = yield* callLibrary("connect", `${registration}: the code exchange`, () =>
+    auth(provider, { serverUrl, authorizationCode: code, iss }),
+  );
 
-  check(finished === "AUTHORIZED", `${registration}: the code is exchanged for tokens`);
+  yield* check(finished === "AUTHORIZED", `${registration}: the code is exchanged for tokens`);
 
-  const tokens = provider.tokens();
+  return yield* checkDefined(provider.tokens(), `${registration}: the tokens were saved`);
+});
 
-  check(tokens !== undefined, `${registration}: the tokens were saved`);
-
-  return Result.succeed(tokens);
-}
-
-async function refresh(
+const refresh = Effect.fn("refresh")(function* (
   appUrl: string,
   tokens: StoredOAuthTokens,
   clientId: string,
-): Promise<Result.Result<void, McpOauthCheckError>> {
-  const response = await fetch(`${appUrl}/api/auth/oauth2/token`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "refresh_token",
-      refresh_token: tokens.refresh_token ?? "",
-      client_id: clientId,
-      resource: `${appUrl}/mcp`,
+) {
+  const response = yield* sendRequest(
+    "refresh",
+    HttpClientRequest.post(`${appUrl}/api/auth/oauth2/token`, {
+      body: HttpBody.urlParams({
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token ?? "",
+        client_id: clientId,
+        resource: `${appUrl}/mcp`,
+      }),
     }),
-  });
+  );
 
-  check(response.ok, "the refresh token is accepted");
+  yield* check(isOk(response), "the refresh token is accepted");
 
-  const body = await readBody(
+  const body = yield* readBody(
     "refresh",
     response,
     z.object({ access_token: z.string(), refresh_token: z.string() }),
   );
 
-  if (Result.isFailure(body)) return Result.fail(body.failure);
+  yield* check(body.refresh_token !== tokens.refresh_token, "the refresh token rotates");
+});
 
-  check(body.success.refresh_token !== tokens.refresh_token, "the refresh token rotates");
-
-  return Result.succeed(undefined);
-}
-
-async function audienceCheck(appUrl: string, token: string): Promise<number> {
+const audienceCheck = Effect.fn("audienceCheck")(function* (appUrl: string, token: string) {
   const handler = createMcpProtectedRequestHandler(
     {
       issuer: `${appUrl}/api/auth`,
@@ -428,82 +521,127 @@ async function audienceCheck(appUrl: string, token: string): Promise<number> {
     () => new Response(null, { status: 204 }),
   );
 
-  const response = await handler(
-    new Request(`${appUrl}/mcp`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}` },
-    }),
+  const response = yield* callLibrary("audienceCheck", "The MCP audience check", () =>
+    handler(
+      new Request(`${appUrl}/mcp`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+      }),
+    ),
   );
 
   return response.status;
-}
+});
 
-async function writeOutcome(
+/** Updates the time zone as the token's holder, telling a refusal for read-only access apart from any other failure. */
+function writeOutcome(
   client: ConvexHttpClient,
   timeZone: string,
-): Promise<Result.Result<"allowed" | "refused", McpOauthCheckError>> {
-  try {
-    await client.mutation(updateTimeZone, { timeZone });
-
-    return Result.succeed("allowed");
-  } catch (cause) {
-    if (!(cause instanceof Error)) throw cause;
-
-    if (cause.message.includes(READ_ONLY_DENIAL)) return Result.succeed("refused");
-
-    return Result.fail(
+): Effect.Effect<"allowed" | "refused", McpOauthCheckError> {
+  return Effect.tryPromise({
+    try: () => client.mutation(updateTimeZone, { timeZone }),
+    catch: (cause) =>
       new McpOauthCheckError({
         operation: "writeOutcome",
         reason: "WriteFailed",
-        message: `The time zone update failed for a reason other than read-only access: ${cause.message}`,
+        message: `The time zone update failed for a reason other than read-only access: ${rejectionMessage(cause)}`,
         cause,
       }),
-    );
-  }
+  }).pipe(
+    Effect.as("allowed" as const),
+    Effect.catchIf(
+      ({ cause }) => rejectionMessage(cause).includes(READ_ONLY_DENIAL),
+      () => Effect.succeed("refused" as const),
+    ),
+  );
 }
 
-async function checkMcpEndpointGuards(appUrl: string) {
-  const getRes = await fetch(`${appUrl}/mcp`, { method: "GET" });
-  check(getRes.status === 405, `GET /mcp returns 405 (got ${getRes.status})`);
+const checkMcpEndpointGuards = Effect.fn("checkMcpEndpointGuards")(function* (appUrl: string) {
+  const ping = HttpBody.jsonUnsafe({ jsonrpc: "2.0", id: 1, method: "ping" });
 
-  const deleteRes = await fetch(`${appUrl}/mcp`, { method: "DELETE" });
-  check(deleteRes.status === 405, `DELETE /mcp returns 405 (got ${deleteRes.status})`);
+  const getRes = yield* sendRequest(
+    "checkMcpEndpointGuards",
+    HttpClientRequest.get(`${appUrl}/mcp`),
+  );
 
-  const optionsRes = await fetch(`${appUrl}/mcp`, { method: "OPTIONS" });
-  check(optionsRes.status === 405, `OPTIONS /mcp returns 405 (got ${optionsRes.status})`);
+  yield* check(getRes.status === 405, `GET /mcp returns 405 (got ${getRes.status})`);
 
-  const sseRes = await fetch(`${appUrl}/sse`, { method: "GET" });
-  check(sseRes.status === 404, `GET /sse returns 404 (got ${sseRes.status})`);
+  const deleteRes = yield* sendRequest(
+    "checkMcpEndpointGuards",
+    HttpClientRequest.delete(`${appUrl}/mcp`),
+  );
 
-  const badOrigin = await fetch(`${appUrl}/mcp`, {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: "https://evil.example" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
-  });
+  yield* check(deleteRes.status === 405, `DELETE /mcp returns 405 (got ${deleteRes.status})`);
 
-  check(
+  const optionsRes = yield* sendRequest(
+    "checkMcpEndpointGuards",
+    HttpClientRequest.options(`${appUrl}/mcp`),
+  );
+
+  yield* check(optionsRes.status === 405, `OPTIONS /mcp returns 405 (got ${optionsRes.status})`);
+
+  const sseRes = yield* sendRequest(
+    "checkMcpEndpointGuards",
+    HttpClientRequest.get(`${appUrl}/sse`),
+  );
+
+  yield* check(sseRes.status === 404, `GET /sse returns 404 (got ${sseRes.status})`);
+
+  const badOrigin = yield* sendRequest(
+    "checkMcpEndpointGuards",
+    HttpClientRequest.post(`${appUrl}/mcp`, {
+      headers: { origin: "https://evil.example" },
+      body: ping,
+    }),
+  );
+
+  yield* check(
     badOrigin.status === 403,
     `POST /mcp rejects foreign Origin with 403 (got ${badOrigin.status})`,
   );
 
-  const unauth = await fetch(`${appUrl}/mcp`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
-  });
+  const unauth = yield* sendRequest(
+    "checkMcpEndpointGuards",
+    HttpClientRequest.post(`${appUrl}/mcp`, { body: ping }),
+  );
 
-  const wwwAuth = unauth.headers.get("www-authenticate") ?? "";
+  const wwwAuth = unauth.headers["www-authenticate"] ?? "";
 
-  check(
+  yield* check(
     unauth.status === 401 &&
       wwwAuth.includes(`${appUrl}/.well-known/oauth-protected-resource/mcp`) &&
       wwwAuth.includes("read") &&
       wwwAuth.includes("manage"),
     "unauthenticated POST /mcp returns 401 with WWW-Authenticate metadata URL and scopes",
   );
-}
+});
 
-async function checkMcpToolCalls(
+/** Calls an MCP tool and reads its result with `schema`, failing when the call rejects or the result has another shape. */
+const callTool = Effect.fnUntraced(function* <T>(
+  client: Client,
+  name: string,
+  args: Readonly<Record<string, JsonValue>>,
+  schema: z.ZodType<T>,
+) {
+  const result = yield* callLibrary("checkMcpToolCalls", `tools/call ${name}`, () =>
+    client.callTool({ name, arguments: args }),
+  );
+
+  const parsed = schema.safeParse(result);
+
+  if (!parsed.success) {
+    return yield* new McpOauthCheckError({
+      operation: "checkMcpToolCalls",
+      reason: "UnexpectedResult",
+      message: `tools/call ${name} returned an unexpected result: ${parsed.error.message}`,
+      cause: parsed.error,
+    });
+  }
+
+  return parsed.data;
+});
+
+const checkMcpToolCalls = Effect.fn("checkMcpToolCalls")(function* (
   appUrl: string,
   accessToken: string,
   expectedOrgName: string,
@@ -523,306 +661,296 @@ async function checkMcpToolCalls(
     },
   });
 
-  const client = new Client({ name: "huia-e2e-mcp-client", version: "1.0.0" });
-  await client.connect(transport);
+  const client = yield* Effect.acquireRelease(
+    Effect.sync(() => new Client({ name: "huia-e2e-mcp-client", version: "1.0.0" })),
+    (opened) => Effect.promise(() => opened.close()),
+  );
 
-  try {
-    const instructions = client.getInstructions() ?? "";
+  yield* callLibrary("checkMcpToolCalls", `${registration}: connecting to /mcp`, () =>
+    client.connect(transport),
+  );
 
-    check(
-      instructions.includes(expectedOrgName) && instructions.includes("NZD"),
-      `${registration}: /mcp returns live server instructions for ${expectedOrgName}`,
+  const instructions = client.getInstructions() ?? "";
+
+  yield* check(
+    instructions.includes(expectedOrgName) && instructions.includes("NZD"),
+    `${registration}: /mcp returns live server instructions for ${expectedOrgName}`,
+  );
+
+  const listed = yield* callLibrary("checkMcpToolCalls", "tools/list", () => client.listTools());
+  const names = listed.tools.map((tool) => tool.name);
+
+  yield* check(
+    names.includes("fetch") &&
+      names.includes("list_events") &&
+      names.includes("list_audit_log_targets") &&
+      names.includes("list_disputed_tickets") &&
+      names.includes("search_door_list") &&
+      names.length >= 15,
+    `${registration}: tools/list exposes ${names.length} tools`,
+  );
+
+  const hasManage = SCOPES[registration].includes("manage");
+
+  yield* check(
+    names.includes("create_event") === hasManage &&
+      names.includes("set_event_image") === hasManage &&
+      names.includes("set_organization_icon") === hasManage &&
+      names.includes("set_organization_logo") === hasManage,
+    `${registration}: tools/list ${hasManage ? "includes" : "hides"} write and image tools for scope "${SCOPES[registration]}"`,
+  );
+
+  if (hasManage) {
+    const { structuredContent: createdEvent } = yield* callTool(
+      client,
+      "create_event",
+      { name: "MCP E2E Smoke Event" },
+      z.object({ structuredContent: z.object({ id: z.string(), status: z.literal("draft") }) }),
     );
 
-    const listed = await client.listTools();
-    const names = listed.tools.map((tool) => tool.name);
-
-    check(
-      names.includes("fetch") &&
-        names.includes("list_events") &&
-        names.includes("list_audit_log_targets") &&
-        names.includes("list_disputed_tickets") &&
-        names.includes("search_door_list") &&
-        names.length >= 15,
-      `${registration}: tools/list exposes ${names.length} tools`,
+    yield* check(
+      createdEvent.status === "draft",
+      `${registration}: tools/call create_event creates draft event ${createdEvent.id}`,
     );
 
-    const hasManage = SCOPES[registration].includes("manage");
-
-    check(
-      names.includes("create_event") === hasManage &&
-        names.includes("set_event_image") === hasManage &&
-        names.includes("set_organization_icon") === hasManage &&
-        names.includes("set_organization_logo") === hasManage,
-      `${registration}: tools/list ${hasManage ? "includes" : "hides"} write and image tools for scope "${SCOPES[registration]}"`,
+    const { structuredContent: updatedEvent } = yield* callTool(
+      client,
+      "update_event",
+      { eventId: createdEvent.id, description: "Smoke test description" },
+      z.object({ structuredContent: z.object({ description: z.string().nullable() }) }),
     );
 
-    if (hasManage) {
-      const created = await client.callTool({
-        name: "create_event",
-        arguments: { name: "MCP E2E Smoke Event" },
-      });
+    yield* check(
+      updatedEvent.description === "Smoke test description",
+      `${registration}: tools/call update_event updates event description`,
+    );
 
-      const createdEvent = z
-        .object({ id: z.string(), status: z.literal("draft") })
-        .parse(created.structuredContent);
+    const maxEventImage = createPngOfSize(4 * 1024 * 1024);
 
-      check(
-        createdEvent.status === "draft",
-        `${registration}: tools/call create_event creates draft event ${createdEvent.id}`,
-      );
+    const { structuredContent: eventWithImage } = yield* callTool(
+      client,
+      "set_event_image",
+      {
+        eventId: createdEvent.id,
+        base64: Buffer.from(maxEventImage).toString("base64"),
+      },
+      z.object({ structuredContent: z.object({ imageUrl: z.string().min(1) }) }),
+    );
 
-      const updated = await client.callTool({
-        name: "update_event",
-        arguments: { eventId: createdEvent.id, description: "Smoke test description" },
-      });
+    yield* check(
+      eventWithImage.imageUrl.length > 0,
+      `${registration}: tools/call set_event_image stores exact 4 MB base64 PNG`,
+    );
 
-      const updatedEvent = z
-        .object({ description: z.string().nullable() })
-        .parse(updated.structuredContent);
+    const { structuredContent: eventWithUrlImage } = yield* callTool(
+      client,
+      "set_event_image",
+      {
+        eventId: createdEvent.id,
+        url: "https://code.visualstudio.com/assets/branding/code-stable.png",
+      },
+      z.object({ structuredContent: z.object({ imageUrl: z.string().min(1) }) }),
+    );
 
-      check(
-        updatedEvent.description === "Smoke test description",
-        `${registration}: tools/call update_event updates event description`,
-      );
+    yield* check(
+      eventWithUrlImage.imageUrl !== eventWithImage.imageUrl,
+      `${registration}: tools/call set_event_image downloads and stores public HTTPS PNG via pinned Node fetcher`,
+    );
 
-      const maxEventImage = createPngOfSize(4 * 1024 * 1024);
+    const ssrfBlocked = yield* callTool(
+      client,
+      "set_event_image",
+      { eventId: createdEvent.id, url: "https://10.0.0.1/blocked.png" },
+      z.object({
+        isError: z.boolean().optional(),
+        content: z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1),
+      }),
+    );
 
-      const imageSet = await client.callTool({
-        name: "set_event_image",
-        arguments: {
-          eventId: createdEvent.id,
-          base64: Buffer.from(maxEventImage).toString("base64"),
-        },
-      });
+    const ssrfText = ssrfBlocked.content[0].text;
 
-      const eventWithImage = z
-        .object({ imageUrl: z.string().min(1) })
-        .parse(imageSet.structuredContent);
+    yield* check(
+      ssrfBlocked.isError === true && ssrfText.includes("public address"),
+      `${registration}: tools/call set_event_image rejects private IP URL via pinned Node fetcher`,
+    );
 
-      check(
-        eventWithImage.imageUrl.length > 0,
-        `${registration}: tools/call set_event_image stores exact 4 MB base64 PNG`,
-      );
+    const { structuredContent: eventWithoutImage } = yield* callTool(
+      client,
+      "remove_event_image",
+      { eventId: createdEvent.id },
+      z.object({ structuredContent: z.object({ imageUrl: z.null() }) }),
+    );
 
-      const imageFromUrl = await client.callTool({
-        name: "set_event_image",
-        arguments: {
-          eventId: createdEvent.id,
-          url: "https://code.visualstudio.com/assets/branding/code-stable.png",
-        },
-      });
+    yield* check(
+      eventWithoutImage.imageUrl === null,
+      `${registration}: tools/call remove_event_image clears event image`,
+    );
 
-      const eventWithUrlImage = z
-        .object({ imageUrl: z.string().min(1) })
-        .parse(imageFromUrl.structuredContent);
+    const { structuredContent: deletedEvent } = yield* callTool(
+      client,
+      "delete_event",
+      { eventId: createdEvent.id },
+      z.object({ structuredContent: z.object({ deleting: z.literal(true) }) }),
+    );
 
-      check(
-        eventWithUrlImage.imageUrl !== eventWithImage.imageUrl,
-        `${registration}: tools/call set_event_image downloads and stores public HTTPS PNG via pinned Node fetcher`,
-      );
-
-      const ssrfBlocked = await client.callTool({
-        name: "set_event_image",
-        arguments: { eventId: createdEvent.id, url: "https://10.0.0.1/blocked.png" },
-      });
-
-      const ssrfText = z
-        .array(z.object({ type: z.literal("text"), text: z.string() }))
-        .min(1)
-        .parse(ssrfBlocked.content)[0].text;
-
-      check(
-        ssrfBlocked.isError === true && ssrfText.includes("public address"),
-        `${registration}: tools/call set_event_image rejects private IP URL via pinned Node fetcher`,
-      );
-
-      const imageRemoved = await client.callTool({
-        name: "remove_event_image",
-        arguments: { eventId: createdEvent.id },
-      });
-
-      const eventWithoutImage = z
-        .object({ imageUrl: z.null() })
-        .parse(imageRemoved.structuredContent);
-
-      check(
-        eventWithoutImage.imageUrl === null,
-        `${registration}: tools/call remove_event_image clears event image`,
-      );
-
-      const deleted = await client.callTool({
-        name: "delete_event",
-        arguments: { eventId: createdEvent.id },
-      });
-
-      const deletedEvent = z.object({ deleting: z.literal(true) }).parse(deleted.structuredContent);
-
-      check(deletedEvent.deleting, `${registration}: tools/call delete_event removes smoke event`);
-    } else {
-      const deniedWrite = await fetch(`${appUrl}/mcp`, {
-        method: "POST",
+    yield* check(
+      deletedEvent.deleting,
+      `${registration}: tools/call delete_event removes smoke event`,
+    );
+  } else {
+    const deniedWrite = yield* sendRequest(
+      "checkMcpToolCalls",
+      HttpClientRequest.post(`${appUrl}/mcp`, {
         headers: {
-          "content-type": "application/json",
           accept: "application/json, text/event-stream",
           authorization: `Bearer ${accessToken}`,
         },
-        body: JSON.stringify({
+        body: HttpBody.jsonUnsafe({
           jsonrpc: "2.0",
           id: 99,
           method: "tools/call",
           params: { name: "create_event", arguments: { name: "Denied" } },
         }),
-      });
-
-      const scopeChallenge = deniedWrite.headers.get("www-authenticate") ?? "";
-
-      check(
-        deniedWrite.status === 403 &&
-          scopeChallenge.includes('error="insufficient_scope"') &&
-          scopeChallenge.includes('scope="manage"'),
-        `${registration}: read-only token calling create_event gets 403 insufficient_scope`,
-      );
-    }
-
-    const fetched = await client.callTool({
-      name: "fetch",
-      arguments: { type: "organization" },
-    });
-
-    const fetchedOrg = z
-      .object({
-        type: z.literal("organization"),
-        item: z.object({ name: z.string() }),
-      })
-      .parse(fetched.structuredContent);
-
-    check(
-      fetchedOrg.item.name === expectedOrgName,
-      `${registration}: tools/call fetch(organization) returns ${fetchedOrg.item.name}`,
-    );
-
-    const listedEvents = await client.callTool({
-      name: "list_events",
-      arguments: { limit: 5 },
-    });
-
-    const events = z
-      .object({
-        items: z.array(z.object({ id: z.string(), name: z.string() })),
-        isDone: z.boolean(),
-      })
-      .parse(listedEvents.structuredContent);
-
-    check(
-      events.items.length > 0,
-      `${registration}: tools/call list_events returns ${events.items.length} events`,
-    );
-
-    check(
-      contentTypes.length > 0 && contentTypes.every((ct) => ct.includes("application/json")),
-      `${registration}: /mcp replies use plain application/json`,
-    );
-  } finally {
-    await client.close();
-  }
-}
-
-async function main(): Promise<Result.Result<void, McpOauthCheckError>> {
-  const [appUrl, email, password] = process.argv.slice(2);
-
-  if (!appUrl || !email || !password) {
-    return Result.fail(
-      new McpOauthCheckError({
-        operation: "parseArgs",
-        reason: "MissingArguments",
-        message: "Usage: node scripts/mcp-oauth-check.ts <app url> <email> <password>",
       }),
     );
+
+    const scopeChallenge = deniedWrite.headers["www-authenticate"] ?? "";
+
+    yield* check(
+      deniedWrite.status === 403 &&
+        scopeChallenge.includes('error="insufficient_scope"') &&
+        scopeChallenge.includes('scope="manage"'),
+      `${registration}: read-only token calling create_event gets 403 insufficient_scope`,
+    );
   }
 
-  await checkMcpEndpointGuards(appUrl);
-
-  const convexUrl = readEnvLocal("VITE_CONVEX_URL");
-
-  if (Result.isFailure(convexUrl)) return Result.fail(convexUrl.failure);
-  const cookie = await signIn(appUrl, email, password);
-
-  if (Result.isFailure(cookie)) return Result.fail(cookie.failure);
-  const session = await sessionJwt(appUrl, cookie.success);
-
-  if (Result.isFailure(session)) return Result.fail(session.failure);
-  const sessionIdentity = await identityFor(convexUrl.success, session.success);
-
-  check(sessionIdentity.userId !== null, "the session JWT resolves a Huia user in Convex");
-
-  for (const registration of ["dcr", "cimd"] as const) {
-    const tokens = await connect(appUrl, cookie.success, registration);
-
-    if (Result.isFailure(tokens)) return Result.fail(tokens.failure);
-    const claims = jwtClaims(tokens.success.access_token);
-
-    if (Result.isFailure(claims)) return Result.fail(claims.failure);
-
-    check(
-      claims.success.aud === `${appUrl}/mcp`,
-      `${registration}: the access token audience is /mcp`,
-    );
-
-    check(
-      claims.success.iss === `${appUrl}/api/auth`,
-      `${registration}: the issuer is the auth server`,
-    );
-
-    const lifetime = claims.success.exp - claims.success.iat;
-
-    check(lifetime === 900, `${registration}: the access token lasts 15 minutes`);
-
-    const mcpIdentity = await identityFor(convexUrl.success, tokens.success.access_token);
-
-    check(
-      mcpIdentity.userId === sessionIdentity.userId &&
-        mcpIdentity.orgName === sessionIdentity.orgName,
-      `${registration}: organizations.get (a memberQuery) resolves the same person`,
-    );
-
-    check(
-      (await audienceCheck(appUrl, tokens.success.access_token)) === 204,
-      `${registration}: the MCP audience check accepts the access token`,
-    );
-
-    await checkMcpToolCalls(
-      appUrl,
-      tokens.success.access_token,
-      sessionIdentity.orgName,
-      registration,
-    );
-
-    const writer = new ConvexHttpClient(convexUrl.success);
-    writer.setAuth(tokens.success.access_token);
-
-    const outcome = await writeOutcome(writer, sessionIdentity.timeZone);
-
-    if (Result.isFailure(outcome)) return Result.fail(outcome.failure);
-
-    check(
-      outcome.success === (SCOPES[registration].includes("manage") ? "allowed" : "refused"),
-      `${registration}: a memberMutation is ${outcome.success} for scope "${SCOPES[registration]}"`,
-    );
-
-    const refreshed = await refresh(appUrl, tokens.success, claims.success.azp);
-
-    if (Result.isFailure(refreshed)) return Result.fail(refreshed.failure);
-  }
-
-  check(
-    (await audienceCheck(appUrl, session.success)) === 401,
-    "the MCP audience check rejects the session JWT",
+  const { structuredContent: fetchedOrg } = yield* callTool(
+    client,
+    "fetch",
+    { type: "organization" },
+    z.object({
+      structuredContent: z.object({
+        type: z.literal("organization"),
+        item: z.object({ name: z.string() }),
+      }),
+    }),
   );
 
-  return Result.succeed(undefined);
+  yield* check(
+    fetchedOrg.item.name === expectedOrgName,
+    `${registration}: tools/call fetch(organization) returns ${fetchedOrg.item.name}`,
+  );
+
+  const { structuredContent: events } = yield* callTool(
+    client,
+    "list_events",
+    { limit: 5 },
+    z.object({
+      structuredContent: z.object({
+        items: z.array(z.object({ id: z.string(), name: z.string() })),
+        isDone: z.boolean(),
+      }),
+    }),
+  );
+
+  yield* check(
+    events.items.length > 0,
+    `${registration}: tools/call list_events returns ${events.items.length} events`,
+  );
+
+  yield* check(
+    contentTypes.length > 0 && contentTypes.every((ct) => ct.includes("application/json")),
+    `${registration}: /mcp replies use plain application/json`,
+  );
+}, Effect.scoped);
+
+const mcpOauthCheck = Command.make(
+  "mcp-oauth-check",
+  {
+    appUrl: Argument.String("app-url").pipe(
+      Argument.withDescription("Origin of the running app, such as http://localhost:3000."),
+    ),
+    email: Argument.String("email").pipe(
+      Argument.withDescription("Email of an admin who signs in with a password."),
+    ),
+    password: Argument.String("password").pipe(Argument.withDescription("Password of that admin.")),
+  },
+  Effect.fn(function* ({ appUrl, email, password }) {
+    yield* checkMcpEndpointGuards(appUrl);
+
+    const convexUrl = yield* readEnvLocal("VITE_CONVEX_URL");
+    const cookie = yield* signIn(appUrl, email, password);
+    const session = yield* sessionJwt(appUrl, cookie);
+    const sessionIdentity = yield* identityFor(convexUrl, session);
+
+    yield* check(sessionIdentity.userId !== null, "the session JWT resolves a Huia user in Convex");
+
+    for (const registration of ["dcr", "cimd"] as const) {
+      const tokens = yield* connect(appUrl, cookie, registration);
+      const claims = yield* Effect.fromResult(jwtClaims(tokens.access_token));
+
+      yield* check(
+        claims.aud === `${appUrl}/mcp`,
+        `${registration}: the access token audience is /mcp`,
+      );
+
+      yield* check(
+        claims.iss === `${appUrl}/api/auth`,
+        `${registration}: the issuer is the auth server`,
+      );
+
+      yield* check(
+        claims.exp - claims.iat === 900,
+        `${registration}: the access token lasts 15 minutes`,
+      );
+
+      const mcpIdentity = yield* identityFor(convexUrl, tokens.access_token);
+
+      yield* check(
+        mcpIdentity.userId === sessionIdentity.userId &&
+          mcpIdentity.orgName === sessionIdentity.orgName,
+        `${registration}: organizations.get (a memberQuery) resolves the same person`,
+      );
+
+      yield* check(
+        (yield* audienceCheck(appUrl, tokens.access_token)) === 204,
+        `${registration}: the MCP audience check accepts the access token`,
+      );
+
+      yield* checkMcpToolCalls(appUrl, tokens.access_token, sessionIdentity.orgName, registration);
+
+      const writer = yield* convexClientFor(convexUrl, tokens.access_token);
+      const outcome = yield* writeOutcome(writer, sessionIdentity.timeZone);
+
+      yield* check(
+        outcome === (SCOPES[registration].includes("manage") ? "allowed" : "refused"),
+        `${registration}: a memberMutation is ${outcome} for scope "${SCOPES[registration]}"`,
+      );
+
+      yield* refresh(appUrl, tokens, claims.azp);
+    }
+
+    yield* check(
+      (yield* audienceCheck(appUrl, session)) === 401,
+      "the MCP audience check rejects the session JWT",
+    );
+  }),
+).pipe(
+  Command.withDescription("Check MCP sign-in, scopes and tools end to end against a running app."),
+);
+
+/** Marks exactly three arguments as values, so a password that starts with a dash is not read (and printed) as unknown flags. */
+function asArgumentValues(args: readonly string[]): readonly string[] {
+  return args.length === 3 ? ["--", ...args] : args;
 }
 
-const outcome = await main().catch(exitOnError);
-
-if (Result.isFailure(outcome)) exitOnError(outcome.failure);
+runScript(
+  runCommandLine(mcpOauthCheck).pipe(
+    Effect.updateService(Stdio.Stdio, (stdio) => ({
+      ...stdio,
+      args: Effect.map(stdio.args, asArgumentValues),
+    })),
+    Effect.catchTags({ McpOauthCheckError: exitWith(1), FailedCheckError: exitWith(1) }),
+    Effect.provide(FetchHttpClient.layer),
+  ),
+);

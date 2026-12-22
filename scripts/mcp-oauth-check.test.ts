@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { createServer } from "node:http";
-import type { Server } from "node:http";
+import type { RequestListener, Server } from "node:http";
 import path from "node:path";
 import { Predicate } from "effect";
 import { afterEach, expect, test } from "vite-plus/test";
@@ -43,10 +43,8 @@ function run(args: string[]): Promise<Outcome> {
   });
 }
 
-async function answeringEverythingWith200(): Promise<string> {
-  const server = createServer((_req, res) => {
-    res.writeHead(200).end("{}");
-  });
+async function appAnswering(answer: RequestListener): Promise<string> {
+  const server = createServer(answer);
 
   servers.push(server);
 
@@ -63,13 +61,31 @@ test("exits 1 with usage when arguments are missing", async () => {
   const outcome = await run([]);
 
   expect(outcome.code).toBe(1);
-  expect(outcome.stderr).toContain(
-    "Usage: node scripts/mcp-oauth-check.ts <app url> <email> <password>",
+  expect(outcome.stdout).toContain("mcp-oauth-check [flags] <app-url> <email> <password>");
+  expect(outcome.stderr).toContain("Missing required argument");
+});
+
+test("names the request when the app does not answer", async () => {
+  const outcome = await run([
+    await appAnswering((req) => req.socket.destroy()),
+    "a@example.com",
+    "pw",
+  ]);
+
+  expect(outcome.code).toBe(1);
+  expect(outcome.stdout).toBe("");
+
+  expect(outcome.stderr).toMatch(
+    /^checkMcpEndpointGuards got no response: .*GET http:\/\/127\.0\.0\.1:\d+\/mcp.*\n$/,
   );
 });
 
-test("fails fast with the first failed assertion", async () => {
-  const outcome = await run([await answeringEverythingWith200(), "a@example.com", "pw"]);
+test("fails fast with the first failed assertion, reading a password that starts with a dash as a value", async () => {
+  const outcome = await run([
+    await appAnswering((_req, res) => res.writeHead(200).end("{}")),
+    "a@example.com",
+    "-pw",
+  ]);
 
   expect(outcome.code).toBe(1);
   expect(outcome.stderr).toContain("FAILED: GET /mcp returns 405 (got 200)");

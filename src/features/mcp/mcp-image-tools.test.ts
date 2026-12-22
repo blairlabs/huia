@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { insertEvent } from "@/convex/test/huiaFixtures";
 import { createPngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
 import { APP_URL, callerFor } from "@/convex/test/mcpOAuth";
-import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
+import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import { asId } from "@/lib/ids";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES, LOGO_MAX_BYTES } from "@/shared/limits";
 
@@ -85,6 +85,8 @@ afterEach(() => {
 });
 
 describe("MCP image tools", () => {
+  beforeAll(preloadMcpTestModules, 30_000);
+
   it("gates all 6 image tools by Admin role and manage scope, declares annotations and outputSchema, and returns 403 insufficient_scope for read tokens", async () => {
     const helper = await createMcpTestHelper();
     const adminRead = await helper.connect({ role: "admin", scope: "read offline_access" });

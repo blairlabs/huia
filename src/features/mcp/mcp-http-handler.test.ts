@@ -2,7 +2,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import type { JSONObject } from "@modelcontextprotocol/server";
 import { ConvexError } from "convex/values";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import {
@@ -19,7 +19,7 @@ import { ConvexUnreachable } from "@/lib/convex-fetch-failures";
 import type { McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import { createMcpRouteHandler } from "@/features/mcp/mcp-http-handler";
 import { createMcpTokenBucketRateLimiter } from "@/features/mcp/mcp-rate-limit";
-import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
+import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import {
   defineMcpTool,
   mcpToolSuccess,
@@ -101,6 +101,8 @@ afterEach(() => {
 });
 
 describe("MCP HTTP handler", () => {
+  beforeAll(preloadMcpTestModules, 30_000);
+
   it("enforces POST-only, Origin validation, 401/403 WWW-Authenticate challenges, and 404 when disabled", async () => {
     const helper = await createMcpTestHelper();
     const handler = helper.createHttpHandler({ extraTools: [MANAGE_PROBE_TOOL] });

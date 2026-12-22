@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
-import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
+import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import type { McpTestHelper } from "@/features/mcp/mcp-test-helper";
 
 const textContentSchema = z.tuple([z.object({ type: z.literal("text"), text: z.string() })]);
@@ -73,6 +73,8 @@ afterEach(() => {
 });
 
 describe("MCP tools report the emails they queue", () => {
+  beforeAll(preloadMcpTestModules, 30_000);
+
   it("set_event_status to open reports the un-notified Waitlist entries it queued", async () => {
     const helper = await createMcpTestHelper();
     const admin = await helper.connect();

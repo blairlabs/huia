@@ -1,9 +1,9 @@
 import { NodeHttpServer } from "@effect/platform-node";
-import { Deferred, Effect, FileSystem, Layer } from "effect";
+import { Deferred, Effect, FileSystem, Layer, Predicate } from "effect";
 import { HttpClient, HttpClientResponse, HttpServer } from "effect/http";
 import { expect, test } from "vite-plus/test";
 import { shouldNeverHappen } from "../../../shared/defects.ts";
-import { isRecord, isString } from "../../lib/json.ts";
+import { isRecord } from "../../lib/json.ts";
 import { serveStripeEmulator } from "./app.ts";
 import { STRIPE_EMULATOR_SECRET_KEY } from "./config.ts";
 import { checkoutWebhooksLayerWithoutDependencies, checkoutWebhooksTestLayer } from "./webhooks.ts";
@@ -53,7 +53,7 @@ const createSession = Effect.fnUntraced(function* (send: Send, headers?: Record<
 
   const session = yield* json(response);
 
-  return isRecord(session) && isString(session.id)
+  return isRecord(session) && Predicate.isString(session.id)
     ? session.id
     : shouldNeverHappen("The emulator did not create a Checkout Session");
 });

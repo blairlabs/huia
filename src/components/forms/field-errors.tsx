@@ -1,15 +1,12 @@
+import { Predicate } from "effect";
 import { Field, FieldError } from "@/components/ui/field";
 
 type FieldErrorValue = string | { message: string } | undefined;
 
-function isTextError(value: NonNullable<FieldErrorValue>): value is string {
-  return typeof value === "string";
-}
-
 function errorMessage(error: FieldErrorValue): string | null {
   if (!error) return null;
 
-  return isTextError(error) ? error : error.message || null;
+  return Predicate.isString(error) ? error : error.message || null;
 }
 
 /** Render deduplicated validation error messages from a field error array, or `null` when no non-empty messages exist. */

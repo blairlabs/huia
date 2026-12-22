@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Predicate } from "effect";
 import type { RefinementCtx } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { casesHandled } from "@/shared/defects";
@@ -91,10 +92,6 @@ export function selectAnswerLabel(
   return options?.find((option) => option.id === value.optionId)?.label ?? value.label;
 }
 
-function isStringAnswer(value: AnyParticipantAnswer): value is string {
-  return typeof value === "string";
-}
-
 function selectAnswerFromString(
   field: Pick<AnswerFieldForValidation, "options">,
   raw: string,
@@ -125,7 +122,7 @@ export function resolveAnswerString(
   country: string,
   keptOption: SelectAnswer | null = null,
 ): AnyParticipantAnswer {
-  if (!isStringAnswer(raw)) return raw;
+  if (!Predicate.isString(raw)) return raw;
 
   switch (field.type) {
     case "select":

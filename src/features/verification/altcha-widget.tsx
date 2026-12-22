@@ -123,37 +123,36 @@ export function AltchaWidget({ ref, form }: { ref: Ref<AltchaHandle>; form: stri
   useImperativeHandle(
     ref,
     () => ({
-      solve: () =>
-        Effect.gen(function* () {
-          if (payloadRef.current) return payloadRef.current;
+      solve: Effect.fnUntraced(function* () {
+        if (payloadRef.current) return payloadRef.current;
 
-          const widget = widgetRef.current;
+        const widget = widgetRef.current;
 
-          if (!widget) return yield* spamCheckError("Failed");
+        if (!widget) return yield* spamCheckError("Failed");
 
-          yield* loadAltcha;
+        yield* loadAltcha;
 
-          const change = yield* Effect.callback<StateChange["detail"]>((resume) => {
-            const waiters = waitersRef.current;
-            const waiter = (settled: StateChange["detail"]) => resume(Effect.succeed(settled));
+        const change = yield* Effect.callback<StateChange["detail"]>((resume) => {
+          const waiters = waitersRef.current;
+          const waiter = (settled: StateChange["detail"]) => resume(Effect.succeed(settled));
 
-            waiters.push(waiter);
+          waiters.push(waiter);
 
-            if (widget.getState() !== State.VERIFYING) void widget.verify();
+          if (widget.getState() !== State.VERIFYING) void widget.verify();
 
-            return Effect.sync(() => {
-              const index = waiters.indexOf(waiter);
+          return Effect.sync(() => {
+            const index = waiters.indexOf(waiter);
 
-              if (index !== -1) waiters.splice(index, 1);
-            });
+            if (index !== -1) waiters.splice(index, 1);
           });
+        });
 
-          if (change.state !== State.VERIFIED || !change.payload) {
-            return yield* spamCheckError("Failed");
-          }
+        if (change.state !== State.VERIFIED || !change.payload) {
+          return yield* spamCheckError("Failed");
+        }
 
-          return change.payload;
-        }),
+        return change.payload;
+      }),
       reset: () => {
         payloadRef.current = null;
         widgetRef.current?.reset();

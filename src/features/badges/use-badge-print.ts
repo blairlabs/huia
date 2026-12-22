@@ -143,32 +143,30 @@ function queryBadgePage(
   );
 }
 
-function loadAllRegistrations(
+const loadAllRegistrations = Effect.fnUntraced(function* (
   convex: ConvexReactClient,
   eventId: Id<"events">,
-): Effect.Effect<BadgeRegistration[], BadgeQueryRefused> {
-  return Effect.gen(function* () {
-    const registrations: BadgeRegistration[] = [];
-    let cursor: string | null = null;
-    let isDone = false;
+): Effect.fn.Return<BadgeRegistration[], BadgeQueryRefused> {
+  const registrations: BadgeRegistration[] = [];
+  let cursor: string | null = null;
+  let isDone = false;
 
-    while (!isDone) {
-      const result: PaginationResult<BadgeRegistration> = yield* queryBadgePage(
-        convex,
-        eventId,
-        cursor,
-      );
+  while (!isDone) {
+    const result: PaginationResult<BadgeRegistration> = yield* queryBadgePage(
+      convex,
+      eventId,
+      cursor,
+    );
 
-      registrations.push(...result.page);
-      cursor = result.continueCursor;
-      isDone = result.isDone;
-    }
+    registrations.push(...result.page);
+    cursor = result.continueCursor;
+    isDone = result.isDone;
+  }
 
-    return registrations;
-  });
-}
+  return registrations;
+});
 
-function renderBadges(
+const renderBadges = Effect.fnUntraced(function* (
   convex: ConvexReactClient,
   eventId: Id<"events">,
   orgDocument: OrgDoc,
@@ -181,70 +179,66 @@ function renderBadges(
       template: Parameters<typeof batchBadgeConfig>[0],
     ) => Result.Result<BadgeConfig, BadgeReprintConfigError>;
   },
-): Effect.Effect<{ blob: Blob; count: number }, BadgePrintError> {
-  return Effect.gen(function* () {
-    const [template, fields, loaded] = yield* Effect.all(
-      [
-        queryBadgeData(eventId, () => convex.query(api.badges.getTemplate, { eventId })),
-        queryBadgeData(eventId, () =>
-          convex.query(api.participantFields.listForParticipantTable, { eventId }),
-        ),
-        loadRegistrations,
-      ],
-      { concurrency: "unbounded" },
-    );
+): Effect.fn.Return<{ blob: Blob; count: number }, BadgePrintError> {
+  const [template, fields, loaded] = yield* Effect.all(
+    [
+      queryBadgeData(eventId, () => convex.query(api.badges.getTemplate, { eventId })),
+      queryBadgeData(eventId, () =>
+        convex.query(api.participantFields.listForParticipantTable, { eventId }),
+      ),
+      loadRegistrations,
+    ],
+    { concurrency: "unbounded" },
+  );
 
-    if (loaded.length === 0)
-      return yield* new NoBadgeParticipants({
-        operation: "renderBadges",
-        reason: "NoRegistrations",
-        eventId,
-      });
-
-    const config = yield* Effect.fromResult(configFor(template));
-
-    const logos = yield* rasterizeLogoSet(
-      orgDocument.logoUrl,
-      template?.sponsorLogos.map((logo) => logo.url) ?? [],
-    );
-
-    const blob = yield* generateBadgePdfBlob({
-      participants: loaded.map((registration) => resolveParticipant(registration, fields)),
-      branding: badgeBrandingFor(config, orgDocument.accentColor, logos),
-      config,
+  if (loaded.length === 0)
+    return yield* new NoBadgeParticipants({
+      operation: "renderBadges",
+      reason: "NoRegistrations",
+      eventId,
     });
 
-    return { blob, count: loaded.length };
-  });
-}
+  const config = yield* Effect.fromResult(configFor(template));
 
-function renderCheckInBadge(
+  const logos = yield* rasterizeLogoSet(
+    orgDocument.logoUrl,
+    template?.sponsorLogos.map((logo) => logo.url) ?? [],
+  );
+
+  const blob = yield* generateBadgePdfBlob({
+    participants: loaded.map((registration) => resolveParticipant(registration, fields)),
+    branding: badgeBrandingFor(config, orgDocument.accentColor, logos),
+    config,
+  });
+
+  return { blob, count: loaded.length };
+});
+
+const renderCheckInBadge = Effect.fnUntraced(function* (
   convex: ConvexReactClient,
   eventId: Id<"events">,
   orgDocument: OrgDoc,
   registrationId: Id<"registrations">,
-): Effect.Effect<Blob, BadgePrintError> {
-  return Effect.gen(function* () {
-    const data = yield* queryBadgeData(eventId, () =>
-      convex.query(api.badges.getBadgeForCheckIn, { eventId, registrationId }),
-    );
+): Effect.fn.Return<Blob, BadgePrintError> {
+  const data = yield* queryBadgeData(eventId, () =>
+    convex.query(api.badges.getBadgeForCheckIn, { eventId, registrationId }),
+  );
 
-    const config = yield* Effect.fromResult(
-      reprintBadgeConfig(data.template ? templateToConfig(data.template) : undefined),
-    );
+  const config = yield* Effect.fromResult(
+    reprintBadgeConfig(data.template ? templateToConfig(data.template) : undefined),
+  );
 
-    const logos = yield* rasterizeLogoSet(
-      orgDocument.logoUrl,
-      data.template?.sponsorLogos.map((logo) => logo.url) ?? [],
-    );
+  const logos = yield* rasterizeLogoSet(
+    orgDocument.logoUrl,
+    data.template?.sponsorLogos.map((logo) => logo.url) ?? [],
+  );
 
-    return yield* generateBadgePdfBlob({
-      participants: [data.participant],
-      branding: badgeBrandingFor(config, orgDocument.accentColor, logos),
-      config,
-    });
+  return yield* generateBadgePdfBlob({
+    participants: [data.participant],
+    branding: badgeBrandingFor(config, orgDocument.accentColor, logos),
+    config,
   });
-}
+});
 
 /**
  * Provides single, check-in, and batch badge printing actions for the current Event, plus the in-progress registration or batch output.

@@ -26,7 +26,7 @@ import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { configErrorMessage } from "./lib/configError.ts";
 import { ENV_LOCAL, ROOT } from "./lib/convex.ts";
 import { errnoCode, failWithErrno } from "./lib/errno.ts";
-import { isNumber, isRecord } from "./lib/json.ts";
+import { isRecord } from "./lib/json.ts";
 import { runCommand } from "./lib/runCommand.ts";
 import { loopbackUrl } from "./lib/urls.ts";
 
@@ -682,7 +682,9 @@ function metricValues(report: JsonValue, name: string): Record<string, number> |
   if (!isRecord(values)) return undefined;
 
   return Object.fromEntries(
-    Object.entries(values).flatMap(([key, value]) => (isNumber(value) ? [[key, value]] : [])),
+    Object.entries(values).flatMap(([key, value]) =>
+      Predicate.isNumber(value) ? [[key, value]] : [],
+    ),
   );
 }
 

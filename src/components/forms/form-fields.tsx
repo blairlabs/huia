@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Predicate } from "effect";
 import { getBy } from "@tanstack/react-form";
 
 import { useFieldState, useFormContext } from "@/components/forms/form-context";
@@ -23,10 +24,6 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import type { PhoneAnswerInput } from "@/shared/phone";
 
 type FieldValue = string | boolean | null | PhoneAnswerInput;
-
-function isText(value: unknown): value is string {
-  return typeof value === "string";
-}
 
 type TextFieldProps = BaseFieldProps & { endAddon?: React.ReactNode } & Omit<
     React.ComponentProps<typeof Input>,
@@ -178,7 +175,7 @@ function SelectField({
 }: SelectFieldProps) {
   const { field, isInvalid } = useFieldState<FieldValue>();
   const fieldId = id ?? field.name;
-  const fallbackValue = isText(field.state.value) ? field.state.value : "";
+  const fallbackValue = Predicate.isString(field.state.value) ? field.state.value : "";
   const current = selection ? selection.value : fallbackValue;
 
   return (
@@ -300,7 +297,7 @@ function SubmitButton({
         const missing = (requireNonEmpty ?? []).some((path) => {
           const value: unknown = getBy(values, path);
 
-          return !isText(value) || value.trim() === "";
+          return !Predicate.isString(value) || value.trim() === "";
         });
 
         return (

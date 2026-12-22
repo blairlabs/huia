@@ -80,17 +80,16 @@ function commandLayers(commands: StepScenario["commands"]) {
   );
 }
 
-const writeFiles = (files: NonNullable<StepScenario["files"]>) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
+const writeFiles = Effect.fnUntraced(function* (files: NonNullable<StepScenario["files"]>) {
+  const fs = yield* FileSystem.FileSystem;
 
-    for (const [name, text] of Object.entries(files)) {
-      const file = path.join(root, name);
+  for (const [name, text] of Object.entries(files)) {
+    const file = path.join(root, name);
 
-      yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-      yield* fs.writeFileString(file, text);
-    }
-  });
+    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+    yield* fs.writeFileString(file, text);
+  }
+});
 
 /** Moves the test clock on a second at a time while the step waits on it, so slow file access does not count as waiting. */
 const passTime = TestClock.withLive(Effect.sleep("1 millis")).pipe(

@@ -2,11 +2,11 @@
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseEnv } from "node:util";
-import { Config, Console, Data, Effect, FileSystem, Option, Result } from "effect";
+import { Config, Console, Data, Effect, FileSystem, Option, Predicate, Result } from "effect";
 import { parseJson } from "../../shared/json.ts";
 import type { JsonValue } from "../../shared/json.ts";
 import { dieWithErrno, failWithErrno } from "./errno.ts";
-import { isNumber, isRecord, isString } from "./json.ts";
+import { isRecord } from "./json.ts";
 import { isPortFree } from "./ports.ts";
 import { loopbackUrl } from "./urls.ts";
 
@@ -164,9 +164,9 @@ const readLocalBackendConfig = Effect.fnUntraced(function* (configPath: string) 
   if (!isRecord(file) || !isRecord(file.ports)) return undefined;
   const { cloud, site } = file.ports;
 
-  if (!isNumber(cloud) || !isNumber(site)) return undefined;
+  if (!Predicate.isNumber(cloud) || !Predicate.isNumber(site)) return undefined;
 
-  if (!isString(file.adminKey)) return undefined;
+  if (!Predicate.isString(file.adminKey)) return undefined;
   const config: LocalBackendConfig = { ports: { cloud, site }, adminKey: file.adminKey };
 
   return config;

@@ -50,52 +50,50 @@ type OpenLevel<Source> = {
   scope: Scope.Closeable;
 };
 
-function openLevel<Source>(
+const openLevel = Effect.fnUntraced(function* <Source>(
   parent: Scope.Scope,
   create: QrDetectorFactory<Source>,
   report: (cause: unknown) => void,
-): Effect.Effect<OpenLevel<Source> | null> {
-  return Effect.gen(function* () {
-    const scope = yield* Scope.fork(parent);
-    const failed = Deferred.makeUnsafe<unknown>();
+): Effect.fn.Return<OpenLevel<Source> | null> {
+  const scope = yield* Scope.fork(parent);
+  const failed = Deferred.makeUnsafe<unknown>();
 
-    const fail = (cause: unknown) => {
-      Deferred.doneUnsafe(failed, Effect.succeed(cause));
-    };
+  const fail = (cause: unknown) => {
+    Deferred.doneUnsafe(failed, Effect.succeed(cause));
+  };
 
-    const created = yield* Effect.suspend(() => create(fail)).pipe(
-      Scope.provide(scope),
-      Effect.catchDefect((cause) =>
-        Effect.sync(() => {
-          report(cause);
+  const created = yield* Effect.suspend(() => create(fail)).pipe(
+    Scope.provide(scope),
+    Effect.catchDefect((cause) =>
+      Effect.sync(() => {
+        report(cause);
 
-          return null;
-        }),
-      ),
-    );
+        return null;
+      }),
+    ),
+  );
 
-    if (!created) {
-      yield* Scope.close(scope, Exit.void);
+  if (!created) {
+    yield* Scope.close(scope, Exit.void);
 
-      return null;
-    }
+    return null;
+  }
 
-    return {
-      scope,
-      failed,
-      detector: {
-        detect: (source) =>
-          Effect.suspend(() => created.detect(source)).pipe(
-            Effect.catchDefect((cause) => {
-              fail(cause);
+  return {
+    scope,
+    failed,
+    detector: {
+      detect: (source) =>
+        Effect.suspend(() => created.detect(source)).pipe(
+          Effect.catchDefect((cause) => {
+            fail(cause);
 
-              return Effect.never;
-            }),
-          ),
-      },
-    };
-  });
-}
+            return Effect.never;
+          }),
+        ),
+    },
+  };
+});
 
 /**
  * Opens the worker decoder, falling back to the main-thread and then the native decoder when one
@@ -107,62 +105,56 @@ function openLevel<Source>(
  * @returns The cascade, or fails with `QrDecodersUnavailable` (`NoneSupported`) when no decoder can
  * be created.
  */
-export function openQrDecoderCascade<Source>({
+export const openQrDecoderCascade = Effect.fnUntraced(function* <Source>({
   worker,
   mainThread,
   native,
   report,
-}: QrDecoderCascadeOptions<Source>): Effect.Effect<
+}: QrDecoderCascadeOptions<Source>): Effect.fn.Return<
   QrDecoderCascade<Source>,
   QrDecodersUnavailable,
   Scope.Scope
 > {
-  return Effect.gen(function* () {
-    const parent = yield* Scope.Scope;
-    const remaining = [worker, mainThread, native];
+  const parent = yield* Scope.Scope;
+  const remaining = [worker, mainThread, native];
 
-    const openNext = Effect.gen(function* () {
-      for (let create = remaining.shift(); create; create = remaining.shift()) {
-        const level = yield* openLevel(parent, create, report);
+  const openNext = Effect.gen(function* () {
+    for (let create = remaining.shift(); create; create = remaining.shift()) {
+      const level = yield* openLevel(parent, create, report);
 
-        if (level) return level;
-      }
-
-      return null;
-    });
-
-    const first = yield* openNext;
-
-    if (!first) {
-      return yield* new QrDecodersUnavailable({
-        operation: "openQrDecoderCascade",
-        reason: "NoneSupported",
-        message: "No QR decoder can run in this browser.",
-      });
+      if (level) return level;
     }
 
-    return {
-      run: (scan) =>
-        Effect.gen(function* () {
-          let level: OpenLevel<Source> | null = first;
-
-          while (level) {
-            const cause = yield* Effect.raceFirst(
-              Deferred.await(level.failed),
-              scan(level.detector),
-            );
-
-            report(cause);
-            yield* Scope.close(level.scope, Exit.void);
-            level = yield* openNext;
-          }
-
-          return yield* new QrDecodersUnavailable({
-            operation: "runQrDecoderCascade",
-            reason: "AllFailed",
-            message: "No QR decoder is available because every decoder has failed.",
-          });
-        }),
-    };
+    return null;
   });
-}
+
+  const first = yield* openNext;
+
+  if (!first) {
+    return yield* new QrDecodersUnavailable({
+      operation: "openQrDecoderCascade",
+      reason: "NoneSupported",
+      message: "No QR decoder can run in this browser.",
+    });
+  }
+
+  return {
+    run: Effect.fnUntraced(function* (scan) {
+      let level: OpenLevel<Source> | null = first;
+
+      while (level) {
+        const cause = yield* Effect.raceFirst(Deferred.await(level.failed), scan(level.detector));
+
+        report(cause);
+        yield* Scope.close(level.scope, Exit.void);
+        level = yield* openNext;
+      }
+
+      return yield* new QrDecodersUnavailable({
+        operation: "runQrDecoderCascade",
+        reason: "AllFailed",
+        message: "No QR decoder is available because every decoder has failed.",
+      });
+    }),
+  };
+});

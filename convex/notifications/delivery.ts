@@ -92,70 +92,68 @@ export type NotificationSendRetry =
  * @returns Success when the channel accepted the message, or the `NotificationDeliveryError` describing why the last attempt failed.
  * @throws Dies when the `sendNotificationEmail` action hits a defect such as a rendering or database failure.
  */
-export function sendNotification(
+export const sendNotification = Effect.fnUntraced(function* (
   ctx: ActionCtx,
   target: NotificationTarget,
   content: NotificationContent,
   request: NotificationDeliveryRequest,
   retry: NotificationSendRetry,
-): Effect.Effect<void, NotificationDeliveryError, NotificationHttp> {
-  return Effect.gen(function* () {
-    const http = yield* NotificationHttp;
+): Effect.fn.Return<void, NotificationDeliveryError, NotificationHttp> {
+  const http = yield* NotificationHttp;
 
-    const post = (
-      url: string,
-      payload: NotificationPayload,
-      provider: NotificationHttpProvider,
-    ): Effect.Effect<void, NotificationHttpError> => {
-      switch (retry.kind) {
-        case "once":
-          return http.post(url, payload, provider);
-        case "while":
-          return http.postWithRetry(url, payload, provider, retry.stillWanted);
-        default:
-          return casesHandled(retry);
-      }
-    };
-
-    switch (target.connection.channel) {
-      case "discord":
-        return yield* post(
-          target.connection.webhookUrl,
-          content.kind === "test"
-            ? buildDiscordTestNotification(target.brand)
-            : buildDiscordNotification(target.brand, content.message),
-          "Discord",
-        );
-      case "pushover":
-        return yield* post(
-          PUSHOVER_ENDPOINT,
-          content.kind === "test"
-            ? buildPushoverTestNotification(target.connection, target.brand)
-            : buildPushoverNotification(target.connection, target.brand, content.message),
-          "Pushover",
-        );
-      case "email": {
-        const { connection } = target;
-
-        const outcome = yield* Effect.promise(() =>
-          ctx.runAction(internal.notifications.emailSend.sendNotificationEmail, {
-            notificationId: target.notificationId,
-            fingerprint: target.fingerprint,
-            address: connection.address,
-            brand: target.brand,
-            content,
-            seed: request.seed,
-          }),
-        );
-
-        return yield* Effect.fromResult(notificationEmailResult(outcome, target.notificationId));
-      }
-
+  const post = (
+    url: string,
+    payload: NotificationPayload,
+    provider: NotificationHttpProvider,
+  ): Effect.Effect<void, NotificationHttpError> => {
+    switch (retry.kind) {
+      case "once":
+        return http.post(url, payload, provider);
+      case "while":
+        return http.postWithRetry(url, payload, provider, retry.stillWanted);
       default:
-        return casesHandled(target.connection);
+        return casesHandled(retry);
     }
-  });
-}
+  };
+
+  switch (target.connection.channel) {
+    case "discord":
+      return yield* post(
+        target.connection.webhookUrl,
+        content.kind === "test"
+          ? buildDiscordTestNotification(target.brand)
+          : buildDiscordNotification(target.brand, content.message),
+        "Discord",
+      );
+    case "pushover":
+      return yield* post(
+        PUSHOVER_ENDPOINT,
+        content.kind === "test"
+          ? buildPushoverTestNotification(target.connection, target.brand)
+          : buildPushoverNotification(target.connection, target.brand, content.message),
+        "Pushover",
+      );
+    case "email": {
+      const { connection } = target;
+
+      const outcome = yield* Effect.promise(() =>
+        ctx.runAction(internal.notifications.emailSend.sendNotificationEmail, {
+          notificationId: target.notificationId,
+          fingerprint: target.fingerprint,
+          address: connection.address,
+          brand: target.brand,
+          content,
+          seed: request.seed,
+        }),
+      );
+
+      return yield* Effect.fromResult(notificationEmailResult(outcome, target.notificationId));
+    }
+
+    default:
+      return casesHandled(target.connection);
+  }
+});
 
 /**
  * Records a send's outcome in the Notification's delivery health, dated when its last attempt ended

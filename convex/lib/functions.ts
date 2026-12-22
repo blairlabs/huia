@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { ObjectType, PropertyValidators, Validator, Value } from "convex/values";
 import { z } from "zod";
+import { Predicate } from "effect";
 import {
   customAction,
   customCtx,
@@ -53,23 +54,14 @@ export const PUBLIC_ARGS_TOTAL_CHARS = 32_768;
 
 const INPUT_TOO_LONG_MESSAGE = "Input is too long. Shorten what you entered and try again.";
 
-function isStringValue(value: Value | undefined): value is string {
-  return typeof value === "string";
-}
-
 function isValueRecord(value: Value | undefined): value is Record<string, Value | undefined> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    !(value instanceof ArrayBuffer)
-  );
+  return Predicate.isObject(value) && !(value instanceof ArrayBuffer);
 }
 
 function countBoundedStrings(value: Value | undefined, total: { chars: number }): void {
   if (value === undefined || value === null) return;
 
-  if (isStringValue(value)) {
+  if (Predicate.isString(value)) {
     if (value.length > PUBLIC_STRING_ARG_MAX_CHARS) {
       throw new ConvexError(INPUT_TOO_LONG_MESSAGE);
     }
@@ -124,7 +116,7 @@ function readArg(args: Record<string, Value | undefined>, field: string): Value 
 function readBoundedIdentifier(args: Record<string, Value | undefined>, field: string): string {
   const value = readArg(args, field);
 
-  if (!isStringValue(value))
+  if (!Predicate.isString(value))
     throw new ConvexError(`Invalid ${field}. Reload the page and try again.`);
 
   assertIdentifierBounded(value);
@@ -528,7 +520,7 @@ export function verifiedSubmissionAction<
 
       const rawEmail = readArg(args, config.emailArg);
 
-      if (!isStringValue(rawEmail)) {
+      if (!Predicate.isString(rawEmail)) {
         throw validationError([config.emailArg], "Enter a valid email address.");
       }
 

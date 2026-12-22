@@ -57,3 +57,64 @@ it.effect("interrupting one caller leaves the shared load running for the others
     expect(yield* Fiber.join(waiting)).toBe("a");
   }),
 );
+
+it.effect("callers that share a failed load all see it, and the next call retries", () =>
+  Effect.gen(function* () {
+    const gate = yield* Deferred.make<void, string>();
+    let loads = 0;
+
+    const load = memoizeSuccesses((key) => {
+      loads += 1;
+
+      return loads === 1 ? Deferred.await(gate).pipe(Effect.as(key)) : Effect.succeed(key);
+    });
+
+    const first = yield* startNow(load("a"));
+    const second = yield* startNow(load("a"));
+    yield* Deferred.fail(gate, "offline");
+
+    expect(yield* Effect.flip(Fiber.join(first))).toBe("offline");
+    expect(yield* Effect.flip(Fiber.join(second))).toBe("offline");
+    expect(loads).toBe(1);
+    expect(yield* load("a")).toBe("a");
+    expect(loads).toBe(2);
+  }),
+);
+
+it.effect("callers in the same turn share a load that fails at once", () =>
+  Effect.gen(function* () {
+    let loads = 0;
+
+    const load = memoizeSuccesses((key) => {
+      loads += 1;
+
+      return loads === 1 ? Effect.fail("offline") : Effect.succeed(key);
+    });
+
+    const first = yield* startNow(load("a"));
+    const second = yield* startNow(load("a"));
+
+    expect(yield* Effect.flip(Fiber.join(first))).toBe("offline");
+    expect(yield* Effect.flip(Fiber.join(second))).toBe("offline");
+    expect(loads).toBe(1);
+  }),
+);
+
+it.effect("a load whose only caller is interrupted still finishes and is kept", () =>
+  Effect.gen(function* () {
+    const gate = yield* Deferred.make<void>();
+    let loads = 0;
+
+    const load = memoizeSuccesses((key) => {
+      loads += 1;
+
+      return Deferred.await(gate).pipe(Effect.as(key));
+    });
+
+    yield* Fiber.interrupt(yield* startNow(load("a")));
+    yield* Deferred.succeed(gate, undefined);
+
+    expect(yield* load("a")).toBe("a");
+    expect(loads).toBe(1);
+  }),
+);

@@ -39,3 +39,8 @@ Vendored copy of [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop).
   `86534db4d3525a070589a234d660a3e0373a42ea`, the last revision with the
   `maxOccurrences` option (MIT, notice kept in the file). It also reports a runner
   passed as a value (`pipe(program, Effect.runPromise)`), not only a direct call.
+- Added rule, not from anti-slop: `effect/rules/prefer-effect-fn.ts` is copied from
+  [T3 Code](https://github.com/pingdotgg/t3code) at
+  `cfb602acaa2a413b151213a8ac63cd8d940965ba` (MIT, notice kept in the file). It has a
+  different plugin import, a named export, and a message that allows
+  `Effect.fnUntraced` freely.

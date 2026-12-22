@@ -32,32 +32,30 @@ function loadImage(url: string): Effect.Effect<HTMLImageElement, ImageRasterizat
   });
 }
 
-function encodePng(
+const encodePng = Effect.fnUntraced(function* (
   img: HTMLImageElement,
   url: string,
-): Effect.Effect<BadgeImage, ImageRasterizationError> {
-  return Effect.gen(function* () {
-    const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    const ctx = canvas.getContext("2d");
+): Effect.fn.Return<BadgeImage, ImageRasterizationError> {
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext("2d");
 
-    if (!ctx) return yield* fail("CanvasUnavailable", url);
+  if (!ctx) return yield* fail("CanvasUnavailable", url);
 
-    return yield* Effect.try({
-      try: () => {
-        ctx.drawImage(img, 0, 0);
+  return yield* Effect.try({
+    try: () => {
+      ctx.drawImage(img, 0, 0);
 
-        return {
-          src: canvas.toDataURL("image/png"),
-          widthPx: img.naturalWidth,
-          heightPx: img.naturalHeight,
-        };
-      },
-      catch: (cause) => fail("CanvasFailed", url, cause),
-    });
+      return {
+        src: canvas.toDataURL("image/png"),
+        widthPx: img.naturalWidth,
+        heightPx: img.naturalHeight,
+      };
+    },
+    catch: (cause) => fail("CanvasFailed", url, cause),
   });
-}
+});
 
 /**
  * Loads an image cross-origin and rasterizes it to a PNG data URL with its natural pixel dimensions, caching results per URL and evicting failed loads.

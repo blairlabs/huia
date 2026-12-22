@@ -206,8 +206,8 @@ function constructBarcodeDetector(
   );
 }
 
-const createNativeQrDetector: QrDetectorFactory<HTMLVideoElement> = (onFailure) =>
-  Effect.gen(function* () {
+const createNativeQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUntraced(
+  function* (onFailure) {
     const Detector = window.BarcodeDetector;
 
     if (!Detector) return null;
@@ -232,7 +232,8 @@ const createNativeQrDetector: QrDetectorFactory<HTMLVideoElement> = (onFailure) 
           }).pipe(Effect.map(([code]) => code?.rawValue ?? null)),
         ),
     };
-  });
+  },
+);
 
 const loadZxingReader: Effect.Effect<typeof ZxingReader, QrDecoderError> = Effect.tryPromise({
   try: async () => {
@@ -254,8 +255,8 @@ const loadZxingReader: Effect.Effect<typeof ZxingReader, QrDecoderError> = Effec
     }),
 });
 
-const createMainThreadQrDetector: QrDetectorFactory<HTMLVideoElement> = (onFailure) =>
-  Effect.gen(function* () {
+const createMainThreadQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUntraced(
+  function* (onFailure) {
     if (typeof WebAssembly === "undefined") return null;
 
     const scanCanvas = createScanCanvas();
@@ -270,28 +271,28 @@ const createMainThreadQrDetector: QrDetectorFactory<HTMLVideoElement> = (onFailu
     let lastDecodeAt = 0;
 
     return {
-      detect: (source) =>
-        Effect.gen(function* () {
-          const now = performance.now();
+      detect: Effect.fnUntraced(function* (source) {
+        const now = performance.now();
 
-          if (now - lastDecodeAt < MAIN_THREAD_SCAN_INTERVAL_MS) return null;
-          lastDecodeAt = now;
+        if (now - lastDecodeAt < MAIN_THREAD_SCAN_INTERVAL_MS) return null;
+        lastDecodeAt = now;
 
-          const frame = yield* scanCanvas.frame(source, MAX_SCAN_SIZE, "main-thread");
+        const frame = yield* scanCanvas.frame(source, MAX_SCAN_SIZE, "main-thread");
 
-          if (!frame) return null;
+        if (!frame) return null;
 
-          const loaded = yield* Fiber.join(reader);
+        const loaded = yield* Fiber.join(reader);
 
-          return yield* tracked(
-            Effect.tryPromise({
-              try: () => loaded.readBarcodes(frame.imageData, ZXING_READER_OPTIONS),
-              catch: (cause) => decodeFailure("main-thread", cause),
-            }).pipe(Effect.map(([code]) => code?.text ?? null)),
-          );
-        }),
+        return yield* tracked(
+          Effect.tryPromise({
+            try: () => loaded.readBarcodes(frame.imageData, ZXING_READER_OPTIONS),
+            catch: (cause) => decodeFailure("main-thread", cause),
+          }).pipe(Effect.map(([code]) => code?.text ?? null)),
+        );
+      }),
     };
-  });
+  },
+);
 
 function startQrWorker(): Effect.Effect<Worker, QrDecoderError> {
   return tryBrowserCall(
@@ -310,8 +311,8 @@ function startQrWorker(): Effect.Effect<Worker, QrDecoderError> {
   );
 }
 
-const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = (onFailure) =>
-  Effect.gen(function* () {
+const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = Effect.fnUntraced(
+  function* (onFailure) {
     if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") return null;
 
     const scanCanvas = createScanCanvas();
@@ -410,7 +411,8 @@ const createWorkerQrDetector: QrDetectorFactory<HTMLVideoElement> = (onFailure) 
             );
         }),
     };
-  });
+  },
+);
 
 /** Expected failure when the camera stream cannot start or play; `exceptionName` is the browser's `DOMException` name, or empty for any other error. */
 class CameraStartFailed extends Data.TaggedError("CameraStartFailed")<{
@@ -453,36 +455,34 @@ function stopTracksOnceGranted(request: Promise<MediaStream>) {
  *
  * @returns The playing video, `null` when the element is gone, or fails with `CameraStartFailed`.
  */
-function startCamera(
+const startCamera = Effect.fnUntraced(function* (
   videoRef: RefObject<HTMLVideoElement | null>,
-): Effect.Effect<CameraVideo | null, CameraStartFailed, Scope.Scope> {
-  return Effect.gen(function* () {
-    // eslint-disable-next-line effecttsgo/promise-in-effect-success -- the release needs the promise itself, to stop a camera granted after the scope closed.
-    const request = yield* Effect.acquireRelease(
-      // eslint-disable-next-line effecttsgo/lazy-promise-in-effect-sync -- as above: the pending request is the resource.
-      Effect.sync(() => navigator.mediaDevices.getUserMedia(CAMERA_CONSTRAINTS)),
-      (pending) => Effect.sync(() => stopTracksOnceGranted(pending)),
-    );
+): Effect.fn.Return<CameraVideo | null, CameraStartFailed, Scope.Scope> {
+  // eslint-disable-next-line effecttsgo/promise-in-effect-success -- the release needs the promise itself, to stop a camera granted after the scope closed.
+  const request = yield* Effect.acquireRelease(
+    // eslint-disable-next-line effecttsgo/lazy-promise-in-effect-sync -- as above: the pending request is the resource.
+    Effect.sync(() => navigator.mediaDevices.getUserMedia(CAMERA_CONSTRAINTS)),
+    (pending) => Effect.sync(() => stopTracksOnceGranted(pending)),
+  );
 
-    const stream = yield* Effect.tryPromise({ try: () => request, catch: cameraStartFailed });
-    const video = videoRef.current;
+  const stream = yield* Effect.tryPromise({ try: () => request, catch: cameraStartFailed });
+  const video = videoRef.current;
 
-    if (!video) return null;
+  if (!video) return null;
 
-    yield* Effect.acquireRelease(
+  yield* Effect.acquireRelease(
+    Effect.sync(() => {
+      video.srcObject = stream;
+    }),
+    (_, exit) =>
       Effect.sync(() => {
-        video.srcObject = stream;
+        if (Exit.hasInterrupts(exit)) video.srcObject = null;
       }),
-      (_, exit) =>
-        Effect.sync(() => {
-          if (Exit.hasInterrupts(exit)) video.srcObject = null;
-        }),
-    );
-    yield* Effect.tryPromise({ try: () => video.play(), catch: cameraStartFailed });
+  );
+  yield* Effect.tryPromise({ try: () => video.play(), catch: cameraStartFailed });
 
-    return { video, frameApi: readVideoFrameCallbackApi(video) };
-  });
-}
+  return { video, frameApi: readVideoFrameCallbackApi(video) };
+});
 
 const whenDocumentVisible = Effect.suspend(() =>
   document.visibilityState === "visible"

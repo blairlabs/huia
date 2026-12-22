@@ -40,36 +40,34 @@ export type BatchedRunFailure<TId> = AuditOperationRefused | BatchedRunError<TId
  * @returns Every ID completed, or fails with `BatchedRunError` carrying the failing batch's cause,
  * its index, and the completed and remaining IDs.
  */
-export function runBatchSequence<TId, TResult>(
+export const runBatchSequence = Effect.fnUntraced(function* <TId, TResult>(
   ids: readonly TId[],
   batches: readonly TId[][],
   auditBatchId: Id<"auditLogOperations">,
   runBatch: (batch: TId[], auditBatchId: Id<"auditLogOperations">) => Promise<TResult>,
-): Effect.Effect<BatchedRunResult<TId>, BatchedRunError<TId>> {
-  return Effect.gen(function* () {
-    const completedIds: TId[] = [];
+): Effect.fn.Return<BatchedRunResult<TId>, BatchedRunError<TId>> {
+  const completedIds: TId[] = [];
 
-    for (const [batchIndex, batch] of batches.entries()) {
-      yield* Effect.tryPromise({
-        try: () => runBatch(batch, auditBatchId),
-        catch: (cause) =>
-          new BatchedRunError({
-            operation: "runBatched",
-            reason: completedIds.length === 0 ? "NoBatchCompleted" : "PartiallyCompleted",
-            batchIndex,
-            completedIds,
-            remainingIds: ids.slice(completedIds.length),
-            message: `Batch ${batchIndex + 1} of ${batches.length} failed. Retry the remaining items.`,
-            cause,
-          }),
-      });
+  for (const [batchIndex, batch] of batches.entries()) {
+    yield* Effect.tryPromise({
+      try: () => runBatch(batch, auditBatchId),
+      catch: (cause) =>
+        new BatchedRunError({
+          operation: "runBatched",
+          reason: completedIds.length === 0 ? "NoBatchCompleted" : "PartiallyCompleted",
+          batchIndex,
+          completedIds,
+          remainingIds: ids.slice(completedIds.length),
+          message: `Batch ${batchIndex + 1} of ${batches.length} failed. Retry the remaining items.`,
+          cause,
+        }),
+    });
 
-      completedIds.push(...batch);
-    }
+    completedIds.push(...batch);
+  }
 
-    return { completedIds, remainingIds: [] };
-  });
-}
+  return { completedIds, remainingIds: [] };
+});
 
 /**
  * Executes `runBatch` sequentially in chunks of `batchSize` inside an audit operation and stops at

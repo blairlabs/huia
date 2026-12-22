@@ -277,28 +277,26 @@ const expireSupersededSessionArgs = {
 /** Arguments for expiring a superseded Stripe Checkout session, with the retry attempt. */
 export type ExpireSupersededSessionArgs = ObjectType<typeof expireSupersededSessionArgs>;
 
-function expireOpenSession(
+const expireOpenSession = Effect.fnUntraced(function* (
   stripe: IStripeClient,
   stripeSessionId: string,
-): Effect.Effect<Stripe.Checkout.Session, StripeRequestError> {
-  return Effect.gen(function* () {
-    const session = yield* stripe.retrieveCheckoutSession(stripeSessionId);
+): Effect.fn.Return<Stripe.Checkout.Session, StripeRequestError> {
+  const session = yield* stripe.retrieveCheckoutSession(stripeSessionId);
 
-    if (session.status !== "open") return session;
+  if (session.status !== "open") return session;
 
-    return yield* stripe.expireCheckoutSession(stripeSessionId).pipe(
-      Effect.catchTag("StripeRequestError", (error) => {
-        console.warn(
-          "Could not expire superseded Stripe session",
-          stripeSessionId,
-          stripeFailureFields(error),
-        );
+  return yield* stripe.expireCheckoutSession(stripeSessionId).pipe(
+    Effect.catchTag("StripeRequestError", (error) => {
+      console.warn(
+        "Could not expire superseded Stripe session",
+        stripeSessionId,
+        stripeFailureFields(error),
+      );
 
-        return stripe.retrieveCheckoutSession(stripeSessionId);
-      }),
-    );
-  });
-}
+      return stripe.retrieveCheckoutSession(stripeSessionId);
+    }),
+  );
+});
 
 async function retrySessionExpiry(
   ctx: ActionCtx,

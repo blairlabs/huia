@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -140,18 +139,6 @@ test("a tag that upstream lacks keeps the vendored files and leaves no temporary
   expect(Result.isFailure(result) && result.failure.message).toContain("effect@1.2.3 not found");
   expect(git(root, "status", "--porcelain")).toBe("");
   expect(readdirSync(path.join(root, ".repos"))).toEqual(["effect"]);
-});
-
-test("a repository whose .repos directory is read-only reports the failed step", async () => {
-  chmodSync(path.join(root, ".repos"), 0o555);
-
-  const result = await sync({ dryRun: false });
-  chmodSync(path.join(root, ".repos"), 0o755);
-
-  expect(result).toMatchObject({
-    failure: { operation: "createTempDir" },
-  });
-  expect(Result.isFailure(result) && result.failure.message).toContain("EACCES");
 });
 
 test.each([

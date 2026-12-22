@@ -1,17 +1,11 @@
-/// <reference types="node" />
-import { resolve4 } from "node:dns/promises";
-import { Console, Effect, Result, Schedule } from "effect";
+import { Console, Effect, Schedule } from "effect";
 import { Prompt } from "effect/cli";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import { Dns, NetAddress } from "effect/net";
 import { z } from "zod";
 import { readCappedText } from "../../../convex/lib/outboundHttp.ts";
 import { Docker, writeServiceFiles } from "../docker.ts";
-import {
-  DnsLookupError,
-  SettingInvalidError,
-  StartupTimeoutError,
-  systemErrorCode,
-} from "../errors.ts";
+import { SettingInvalidError, StartupTimeoutError } from "../errors.ts";
 import { fetchStatus } from "../http.ts";
 import { IMAGE } from "../paths.ts";
 import { readRelease } from "../release.ts";
@@ -45,49 +39,35 @@ const publicIpv4 = Effect.gen(function* () {
   return address.success ? address.data : null;
 });
 
-/**
- * Looks up the IPv4 addresses of `hostname`; a name with no address is an empty list.
- *
- * @returns The addresses, an empty list when the name does not exist or has no A record, or `DnsLookupError` when the resolver itself fails (timeout, refusal, server failure).
- */
-export async function addressesOf(
-  hostname: string,
-  resolver: (hostname: string) => Promise<string[]> = resolve4,
-): Promise<Result.Result<string[], DnsLookupError>> {
-  try {
-    return Result.succeed(await resolver(hostname));
-  } catch (cause) {
-    const code = systemErrorCode(cause);
+/** The IPv4 addresses `hostname` resolves to, an empty list when it has none, or `null` after printing why the lookup failed. */
+const addressesOf = Effect.fn(function* (hostname: string) {
+  const dns = yield* Dns.Dns;
 
-    if (code === "ENOTFOUND" || code === "ENODATA") return Result.succeed([]);
-
-    if (code === undefined) throw cause;
-
-    return Result.fail(
-      new DnsLookupError({
-        operation: "resolve4",
-        reason: "ResolverFailed",
-        hostname,
-        code,
-        message: `Could not look up ${hostname} because the DNS resolver failed (${code}). Check this machine's DNS settings, then check again.`,
-        cause,
-      }),
-    );
-  }
-}
+  return yield* dns.resolve(hostname, "A").pipe(
+    Effect.map((records) => records.map(({ address }) => NetAddress.formatIp(address))),
+    Effect.catchTag("DnsError", ({ reason }) =>
+      reason === "NotFound"
+        ? Effect.succeed<string[]>([])
+        : Effect.as(
+            Console.log(
+              `\nCould not look up ${hostname} (${reason}). Check the hostname and this machine's DNS settings, then check again.`,
+            ),
+            null,
+          ),
+    ),
+  );
+});
 
 const waitForARecord = Effect.fn(function* (hostname: string) {
   for (;;) {
     const ip = yield* publicIpv4;
-    const lookup = yield* Effect.promise(async () => await addressesOf(hostname));
+    const addresses = yield* addressesOf(hostname);
 
-    if (Result.isSuccess(lookup) && ip && lookup.success.includes(ip)) return;
+    if (ip && addresses?.includes(ip)) return;
 
-    if (Result.isFailure(lookup)) {
-      yield* Console.log(`\n${lookup.failure.message}`);
-    } else {
+    if (addresses) {
       yield* Console.log(`
-${hostname} resolves to ${lookup.success.join(", ") || "nothing"}, and this machine's public IPv4
+${hostname} resolves to ${addresses.join(", ") || "nothing"}, and this machine's public IPv4
 address is ${ip ?? "unknown"}. Add an A record for ${hostname} pointing at this machine at your
 DNS provider. Caddy needs it to get the HTTPS certificate. DNS changes can take a few minutes.`);
     }
@@ -101,11 +81,10 @@ DNS provider. Caddy needs it to get the HTTPS certificate. DNS changes can take 
 });
 
 function waitForHttps(appUrl: string) {
-  return Effect.result(fetchStatus(new URL("/health", appUrl))).pipe(
-    Effect.repeat({
-      schedule: Schedule.spaced(HTTPS_POLL_INTERVAL),
-      until: (health) => Result.isSuccess(health) && health.success.ok,
-    }),
+  return fetchStatus(new URL("/health", appUrl)).pipe(
+    Effect.map(({ ok }) => ok),
+    Effect.catchTag("HttpRequestError", () => Effect.succeed(false)),
+    Effect.repeat({ schedule: Schedule.spaced(HTTPS_POLL_INTERVAL), until: (ok) => ok }),
     Effect.timeoutOrElse({
       duration: HTTPS_TIMEOUT,
       orElse: () =>
@@ -114,7 +93,7 @@ function waitForHttps(appUrl: string) {
             operation: "waitForHttps",
             reason: "TimedOut",
             appUrl,
-            message: `${appUrl} did not answer over HTTPS within five minutes. See: huia logs`,
+            message: `${appUrl} did not answer over HTTPS within five minutes. Run sudo huia logs --no-follow to see why, then run sudo huia setup start again.`,
           }),
         ),
     }),
@@ -124,7 +103,7 @@ function waitForHttps(appUrl: string) {
 /**
  * Configures and starts the `huia` and site-proxy containers, then waits up to five minutes for `/health` to respond over HTTPS.
  *
- * @returns Nothing on success, or a `DeployCliError` when a command fails, or a setting or file the step needs is missing or cannot be read or written.
+ * @returns Nothing on success, or a `DeployCliError` when the site does not answer in time, a command fails, or a setting or file the step needs is missing or cannot be read or written.
  */
 export const startStep = Effect.gen(function* () {
   const { appUrl, mode, convexUrl, convexSiteUrl, authProxySecret, release } = yield* Effect.all({
@@ -137,15 +116,13 @@ export const startStep = Effect.gen(function* () {
   });
 
   if (!URL.canParse(appUrl)) {
-    return yield* Effect.fail(
-      new SettingInvalidError({
-        operation: "startStep",
-        reason: "InvalidUrl",
-        name: "HUIA_APP_URL",
-        value: appUrl,
-        message: `HUIA_APP_URL ${appUrl} is not a URL. Run huia setup site to save it again.`,
-      }),
-    );
+    return yield* new SettingInvalidError({
+      operation: "startStep",
+      reason: "InvalidUrl",
+      name: "HUIA_APP_URL",
+      value: appUrl,
+      message: `HUIA_APP_URL ${appUrl} is not a URL. Run huia setup site to save it again.`,
+    });
   }
 
   const site = new URL(appUrl);

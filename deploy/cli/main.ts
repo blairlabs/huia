@@ -1,4 +1,4 @@
-import { BunRuntime, BunServices } from "@effect/platform-bun";
+import { BunDns, BunRuntime, BunServices } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
 import { outboundHttpClientLayer } from "../../convex/lib/outboundHttp.ts";
 import { runHuia } from "./cli.ts";
@@ -10,6 +10,7 @@ import { registryLayer } from "./registry.ts";
 
 const services = Layer.mergeAll(
   BunServices.layer,
+  BunDns.layer,
   outboundHttpClientLayer,
   dockerLayer,
   convexCliLayer,

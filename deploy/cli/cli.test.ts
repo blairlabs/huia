@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { Server } from "node:http";
 import path from "node:path";
 import { Effect, FileSystem, Layer, Runtime, Stdio } from "effect";
+import { Dns } from "effect/net";
 import { ChildProcessSpawner } from "effect/process";
 import { TestConsole, TestTerminal } from "effect/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
@@ -69,6 +70,7 @@ async function huia(
     providerApiTestLayer,
     registryTestLayer,
     outboundHttpClientLayer,
+    Dns.layerStatic({}),
   );
 
   return await Effect.runPromise(

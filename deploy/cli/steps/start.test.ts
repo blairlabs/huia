@@ -1,113 +1,158 @@
 import path from "node:path";
-import { Effect, Fiber, Layer, Result } from "effect";
-import type { Duration } from "effect";
-import { TestClock, TestConsole, TestTerminal } from "effect/testing";
-import { beforeEach, expect, test, vi } from "vite-plus/test";
-import { DnsLookupError, StartupTimeoutError } from "../errors.ts";
-import { emptyDirectory, filesLayer, tempDirectory, writeFile } from "../files-test-helper.ts";
-import { answerRequests, bunConnectionRefused } from "../http-test-helper.ts";
+import { Effect, Layer, Result } from "effect";
+import { Dns, NetAddress } from "effect/net";
+import { expect, test } from "vite-plus/test";
+import { readFile } from "../files-test-helper.ts";
+import { bunConnectionRefused } from "../http-test-helper.ts";
+import {
+  SETTINGS,
+  UNREADABLE_SETTINGS,
+  failureOf,
+  failureScenarios,
+  root,
+  runStep,
+} from "./step-test-helper.ts";
 
-const root = await tempDirectory("huia-start-");
+const { startStep } = await import("./start.ts");
 
-vi.stubEnv("HUIA_ROOT", root);
+const tunnel = { ".env": SETTINGS, release: "v1.0.0\n" };
 
-const { dockerTestLayer } = await import("../docker.ts");
+const caddy = {
+  ...tunnel,
+  ".env": SETTINGS.replace("HUIA_SITE=cloudflared", "HUIA_SITE=caddy"),
+};
 
-const { addressesOf, startStep } = await import("./start.ts");
+const healthy = () => new Response(null, { status: 200 });
 
-beforeEach(async () => {
-  await emptyDirectory(root);
-  await writeFile(path.join(root, "release"), "v1.0.0\n");
-  await writeFile(
-    path.join(root, ".env"),
-    [
-      "HUIA_APP_URL=https://events.example.org",
-      "HUIA_SITE=cloudflared",
-      "CONVEX_URL=https://test.convex.cloud",
-      "CONVEX_SITE_URL=https://test.convex.site",
-      "AUTH_PROXY_SECRET=secret",
-    ].join("\n"),
-  );
-});
+/** Answers the public IP lookup with 203.0.113.5 and every other request as healthy. */
+const atPublicIp = ({ url }: Request) =>
+  url.startsWith("https://api.ipify.org") ? new Response("203.0.113.5") : healthy();
 
-/** Runs `startStep`, moving the clock on by `elapsed` once the site has been asked for its health. */
-async function starting(health: (attempt: number) => Response, elapsed: Duration.Input) {
-  const http = answerRequests(() => health(http.sent.length));
-
-  const outcome = await Effect.runPromise(
-    Effect.gen(function* () {
-      const fiber = yield* Effect.forkChild(Effect.result(startStep));
-
-      while (http.sent.length === 0) yield* TestClock.withLive(Effect.sleep("1 millis"));
-
-      yield* TestClock.adjust(elapsed);
-
-      return yield* Fiber.join(fiber);
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          TestClock.layer(),
-          TestConsole.layer,
-          TestTerminal.layer(),
-          filesLayer,
-          dockerTestLayer,
-          http.layer,
-        ),
-      ),
-    ),
-  );
-
-  return { outcome, urls: http.sent.map(({ url }) => url) };
+function pointingAt(address: string) {
+  return Dns.layerStatic({
+    records: {
+      "events.example.org": [
+        Dns.makeRecordUnsafe("A", {
+          address: Result.getOrThrow(NetAddress.ipv4FromString(address)),
+        }),
+      ],
+    },
+  });
 }
 
-function failingWith(code: string) {
-  return () => Promise.reject(Object.assign(new Error(`queryA ${code} example.org`), { code }));
-}
+test("start pins the release for the service and starts it before the tunnel", async () => {
+  const started: string[] = [];
 
-test("a name with addresses returns them", async () => {
-  const result = await addressesOf("example.org", () => Promise.resolve(["203.0.113.5"]));
+  const { outcome, stdout } = await runStep(startStep, {
+    files: tunnel,
+    http: healthy,
+    commands: ({ args }) => {
+      if (args.includes("up")) started.push(path.basename(args[2] ?? ""));
 
-  expect(Result.getOrThrow(result)).toEqual(["203.0.113.5"]);
-});
+      return {};
+    },
+  });
 
-test("a name that does not exist or has no A record is an empty list", async () => {
-  expect(Result.getOrThrow(await addressesOf("example.org", failingWith("ENOTFOUND")))).toEqual([]);
-  expect(Result.getOrThrow(await addressesOf("example.org", failingWith("ENODATA")))).toEqual([]);
-});
-
-test.each(["ETIMEOUT", "ECONNREFUSED", "ESERVFAIL"])(
-  "a resolver that fails with %s is reported instead of looking like no address",
-  async (code) => {
-    const result = await addressesOf("example.org", failingWith(code));
-
-    expect(Result.isFailure(result) && result.failure).toBeInstanceOf(DnsLookupError);
-    expect(Result.isFailure(result) && result.failure).toMatchObject({
-      reason: "ResolverFailed",
-      hostname: "example.org",
-      code,
-    });
-  },
-);
-
-test("an error that is not a system error is a defect and still rejects", async () => {
-  await expect(
-    addressesOf("example.org", () => Promise.reject(new TypeError("bad argument"))),
-  ).rejects.toThrow("bad argument");
+  expect(Result.isSuccess(outcome)).toBe(true);
+  expect(started).toEqual(["huia", "cloudflared"]);
+  expect(await readFile(path.join(root, "huia", ".env"))).toContain("HUIA_TAG=v1.0.0");
+  expect(stdout).toContain("Huia is live at https://events.example.org.");
 });
 
 test("start asks for the site's health every five seconds until it answers", async () => {
-  const { outcome, urls } = await starting((attempt) => {
-    if (attempt === 1) throw bunConnectionRefused();
+  let attempts = 0;
 
-    return new Response(null, { status: attempt === 2 ? 502 : 200 });
-  }, "10 seconds");
+  const { outcome, seconds, sent } = await runStep(startStep, {
+    files: tunnel,
+    http: () => {
+      attempts += 1;
+
+      if (attempts === 1) throw bunConnectionRefused();
+
+      return new Response(null, { status: attempts === 2 ? 502 : 200 });
+    },
+  });
 
   expect(Result.isSuccess(outcome)).toBe(true);
-  expect(urls).toEqual(Array.from({ length: 3 }, () => "https://events.example.org/health"));
+  expect(sent).toEqual(Array.from({ length: 3 }, () => "GET https://events.example.org/health"));
+  expect(seconds).toBeGreaterThanOrEqual(10);
+  expect(seconds).toBeLessThan(20);
 });
 
-test("a site that never answers over HTTPS fails after five minutes", async () => {
-  const { outcome } = await starting(() => new Response(null, { status: 502 }), "5 minutes");
+test("with Caddy, a record that points at this machine starts Huia without asking", async () => {
+  const { outcome, terminal } = await runStep(startStep, {
+    files: caddy,
+    http: atPublicIp,
+    dns: pointingAt("203.0.113.5"),
+  });
 
-  expect(Result.isFailure(outcome) && outcome.failure).toBeInstanceOf(StartupTimeoutError);
+  expect(Result.isSuccess(outcome)).toBe(true);
+  expect(terminal).toBe("");
+});
+
+test("with Caddy, a missing or wrong record is shown until it is right or the user continues", async () => {
+  const missing = await runStep(startStep, {
+    input: "\ncontinue\n",
+    files: caddy,
+    http: atPublicIp,
+  });
+
+  const wrong = await runStep(startStep, {
+    input: "continue\n",
+    files: caddy,
+    http: atPublicIp,
+    dns: pointingAt("198.51.100.7"),
+  });
+
+  expect(Result.isSuccess(missing.outcome)).toBe(true);
+  expect(missing.stdout.split("events.example.org resolves to nothing")).toHaveLength(3);
+  expect(wrong.stdout).toContain("events.example.org resolves to 198.51.100.7");
+  expect(wrong.stdout).toContain("address is 203.0.113.5.");
+});
+
+const timeOut = (hostname: string) =>
+  Effect.fail(new Dns.DnsError({ reason: "Timeout", method: "resolve", hostname }));
+
+test("a resolver that fails is reported instead of looking like no address", async () => {
+  const { outcome, stdout } = await runStep(startStep, {
+    input: "continue\n",
+    files: caddy,
+    http: atPublicIp,
+    dns: Layer.succeed(Dns.Dns, Dns.make({ lookup: timeOut, resolve: timeOut })),
+  });
+
+  expect(Result.isSuccess(outcome)).toBe(true);
+  expect(stdout).toContain("Could not look up events.example.org (Timeout).");
+  expect(stdout).not.toContain("resolves to");
+});
+
+test("a site that never answers is given five minutes, then the failure points at the logs", async () => {
+  const { outcome, seconds } = await runStep(startStep, {
+    files: tunnel,
+    http: () => new Response(null, { status: 502 }),
+  });
+
+  expect(seconds).toBeGreaterThanOrEqual(300);
+  expect(seconds).toBeLessThan(310);
+  expect(Result.isFailure(outcome) && outcome.failure.message).toContain(
+    "Run sudo huia logs --no-follow to see why, then run sudo huia setup start again.",
+  );
+});
+
+test.each(
+  failureScenarios(startStep, {
+    CommandFailedError: { files: tunnel, commands: () => ({ code: 1 }) },
+    CommandSpawnError: { files: tunnel, commands: "missing" },
+    DotenvValueError: { files: { ...tunnel, "huia/.env": `NOTE=it's "here"` } },
+    FileAccessError: { files: UNREADABLE_SETTINGS },
+    QuitError: { files: caddy },
+    ReleaseError: { files: { ".env": SETTINGS } },
+    SettingInvalidError: {
+      files: { ".env": SETTINGS.replace("HUIA_SITE=cloudflared", "HUIA_SITE=nginx") },
+    },
+    SettingMissingError: {},
+    StartupTimeoutError: { files: tunnel },
+  }),
+)("%s ends the step", async (tag, scenario) => {
+  expect(await failureOf(startStep, scenario)).toBe(tag);
 });

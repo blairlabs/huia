@@ -6,7 +6,7 @@ import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Predicate } from "effect";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, onTestFinished, test } from "vite-plus/test";
 import { LOCAL_AUTH_CLIENT_ID } from "../../../shared/local-auth.ts";
 
 const STARTUP_TIMEOUT_MS = 15_000;
@@ -282,11 +282,18 @@ test("stops at once when asked, even with a request still open", async () => {
   const { child, origin } = await spawnServer();
   const { hostname, port } = new URL(origin);
 
-  const socket = connect(Number(port), hostname, () => {
-    socket.write(`POST /token HTTP/1.1\r\nHost: ${hostname}\r\nContent-Length: 50\r\n\r\nabc`);
-  });
+  const socket = connect(Number(port), hostname);
 
+  onTestFinished(() => {
+    socket.destroy();
+  });
   socket.on("error", () => {});
+
+  await new Promise<void>((resolve) => {
+    socket.write(`POST /token HTTP/1.1\r\nHost: ${hostname}\r\nContent-Length: 50\r\n\r\nabc`, () =>
+      resolve(),
+    );
+  });
   await fetch(`${origin}/health`);
 
   const exited = new Promise((resolve) => {
@@ -300,7 +307,6 @@ test("stops at once when asked, even with a request still open", async () => {
   });
 
   expect(await Promise.race([exited, deadline])).toBe("exited");
-  socket.destroy();
 });
 
 test("a request target that is not a URL is a 400 invalid_request", async () => {

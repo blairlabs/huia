@@ -304,6 +304,7 @@ const syncRepos = Command.make(
     dryRun: Flag.Boolean("dry-run").pipe(
       Flag.withDescription("Print what would be synced without changing anything."),
       Flag.withDefault(false),
+      Flag.withoutNegation,
     ),
   },
   ({ dryRun }) => syncEffect(ROOT, { dryRun }),

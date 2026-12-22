@@ -300,7 +300,11 @@ const runStep = Effect.fn("runStep")(function* (step: Step, timeoutSeconds: numb
   return result;
 });
 
-/** Write the list of files react doctor reads, removing it when the scope closes. */
+/**
+ * Write the list of files react doctor reads, removing it when the scope closes.
+ *
+ * @returns Nothing once the list is written, or `CheckInputError` when it cannot be.
+ */
 const writeReactDoctorFiles = Effect.fn("writeReactDoctorFiles")(function* (
   file: string,
   files: ReadonlyArray<string>,

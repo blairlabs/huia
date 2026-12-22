@@ -327,6 +327,11 @@ const capture = Effect.fnUntraced(function* (
   });
 }, Effect.scoped);
 
+/**
+ * Writes `image` to each of the shot's outputs. It cannot be interrupted, because Node empties a file before writing it.
+ *
+ * @returns Nothing, or `ScreenshotSetupError` when an output cannot be written.
+ */
 const writeOutputs = Effect.fnUntraced(function* (shot: Screenshot, image: Buffer) {
   const fs = yield* FileSystem.FileSystem;
 
@@ -351,7 +356,7 @@ const writeOutputs = Effect.fnUntraced(function* (shot: Screenshot, image: Buffe
 
     yield* Console.log(`${shot.name} → ${output}`);
   }
-});
+}, Effect.uninterruptible);
 
 const captureAll = Effect.fnUntraced(function* (appUrl: string) {
   const browser = yield* launchBrowser;

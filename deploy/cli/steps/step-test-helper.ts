@@ -92,9 +92,13 @@ const writeFiles = (files: NonNullable<StepScenario["files"]>) =>
     }
   });
 
-/** Moves the test clock on a second at a time for as long as it runs, letting real work finish in between. */
+/** Moves the test clock on a second at a time while the step waits on it, so slow file access does not count as waiting. */
 const passTime = TestClock.withLive(Effect.sleep("1 millis")).pipe(
-  Effect.andThen(TestClock.adjust("1 second")),
+  Effect.andThen(
+    TestClock.testClockWith((clock) =>
+      clock.stateUnsafe().sleeps.length > 0 ? clock.adjust("1 second") : Effect.void,
+    ),
+  ),
   Effect.forever,
 );
 

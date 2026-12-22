@@ -68,14 +68,14 @@ test("an answer that is not a hostname is asked for again", async () => {
 });
 
 test("a token Cloudflare rejects is asked for again with the reason", async () => {
-  const { stdout, terminal } = await runStep(siteStep, {
+  const { outcome, stdout } = await runStep(siteStep, {
     input: TUNNEL,
     http: () =>
       Response.json({ success: false, errors: [{ message: "Invalid API Token" }], result: null }),
   });
 
   expect(stdout).toContain("Invalid API Token");
-  expect(terminal.split("Cloudflare API token").length).toBeGreaterThan(2);
+  expect(Result.isFailure(outcome) && outcome.failure._tag).toBe("QuitError");
 });
 
 const oldTunnel = { "cloudflared/compose.yaml": "" };

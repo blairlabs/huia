@@ -1,18 +1,19 @@
 /// <reference types="node" />
-import { execFileSync, spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { parseEnv } from "node:util";
-import { Data, Result } from "effect";
+import { Clock, Data, Effect, Fiber, FileSystem, Match, Predicate, Result, Stream } from "effect";
+import type { Cause } from "effect";
+import { Command } from "effect/cli";
+import { FetchHttpClient, HttpClient } from "effect/http";
+import type { HttpClientError } from "effect/http";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { parseJson } from "../shared/json.ts";
 import type { JsonValue } from "../shared/json.ts";
+import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { ENV_LOCAL, ROOT } from "./lib/convex.ts";
-import { errnoCode } from "./lib/errno.ts";
-import { isNetworkFailure } from "./lib/fetchFailure.ts";
+import { errnoCode, failWithErrno } from "./lib/errno.ts";
 import { isNumber, isRecord } from "./lib/json.ts";
+import { runCommand } from "./lib/runCommand.ts";
 
 const PORT = Number(process.env.BENCH_PORT ?? 3111);
 const APP_URL = `http://127.0.0.1:${PORT}`;
@@ -30,7 +31,10 @@ const CONTAINER_LIMITS = [
   process.env.BENCH_CPUS ?? "1",
 ];
 
+const FORCE_KILL_AFTER = "5 seconds";
 const K6_THRESHOLDS_FAILED = 99;
+const REQUEST_TIMEOUT = "2 seconds";
+const START_TIMEOUT_MS = 30_000;
 const WARM_REQUESTS = 21;
 const CLOCK_TICKS = 100;
 const PAGE_BYTES = 4096;
@@ -113,8 +117,14 @@ export class ProcReadError extends Data.TaggedError("ProcReadError")<{
 
 /** Failure returned when the server under test or its Docker container does not start, answer or report status. */
 export class BenchServerError extends Data.TaggedError("BenchServerError")<{
-  readonly operation: "docker" | "waitFor" | "request";
-  readonly reason: "DockerMissing" | "DockerFailed" | "Exited" | "Timeout" | "RequestFailed";
+  readonly operation: "docker" | "startServer" | "waitFor" | "request";
+  readonly reason:
+    | "DockerMissing"
+    | "DockerFailed"
+    | "SpawnFailed"
+    | "Exited"
+    | "Timeout"
+    | "RequestFailed";
   readonly message: string;
   readonly cause?: unknown;
 }> {}
@@ -153,42 +163,44 @@ type ConvexEnv = { VITE_CONVEX_URL: string; VITE_CONVEX_SITE_URL: string };
  *
  * @returns The URLs, or `BenchSetupError` when `envFile` cannot be read or either URL is missing.
  */
-export function localEnv(
-  envFile = ENV_LOCAL,
+export const localEnv = Effect.fn("localEnv")(function* (
+  envFile: string = ENV_LOCAL,
   env: NodeJS.ProcessEnv = process.env,
-): Result.Result<ConvexEnv, BenchSetupError> {
-  let fromFile: Record<string, string | undefined> = {};
+) {
+  const fs = yield* FileSystem.FileSystem;
 
-  if (existsSync(envFile)) {
-    try {
-      fromFile = parseEnv(readFileSync(envFile, "utf8"));
-    } catch (cause) {
-      return Result.fail(
-        new BenchSetupError({
-          operation: "localEnv",
-          reason: "EnvLocalUnreadable",
-          message: `${envFile} could not be read (${errnoCode(cause) ?? "unknown error"}). Fix its permissions and retry.`,
-          cause,
-        }),
-      );
-    }
-  }
+  const text = yield* fs.readFileString(envFile).pipe(
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("")),
+    Effect.catchTag(
+      "PlatformError",
+      failWithErrno(
+        ({ errorCode, cause }) =>
+          new BenchSetupError({
+            operation: "localEnv",
+            reason: "EnvLocalUnreadable",
+            message: `${envFile} could not be read (${errorCode ?? "unknown error"}). Fix its permissions and retry.`,
+            cause,
+          }),
+      ),
+    ),
+  );
 
+  const fromFile = parseEnv(text);
   const convexUrl = env.VITE_CONVEX_URL ?? fromFile.VITE_CONVEX_URL;
   const convexSiteUrl = env.VITE_CONVEX_SITE_URL ?? fromFile.VITE_CONVEX_SITE_URL;
 
   if (!convexUrl || !convexSiteUrl) {
-    return Result.fail(
-      new BenchSetupError({
-        operation: "localEnv",
-        reason: "ConvexUrlsMissing",
-        message: "Run `pnpm dev` first: .env.local needs VITE_CONVEX_URL and VITE_CONVEX_SITE_URL.",
-      }),
-    );
+    return yield* new BenchSetupError({
+      operation: "localEnv",
+      reason: "ConvexUrlsMissing",
+      message: "Run `pnpm dev` first: .env.local needs VITE_CONVEX_URL and VITE_CONVEX_SITE_URL.",
+    });
   }
 
-  return Result.succeed({ VITE_CONVEX_URL: convexUrl, VITE_CONVEX_SITE_URL: convexSiteUrl });
-}
+  const convex: ConvexEnv = { VITE_CONVEX_URL: convexUrl, VITE_CONVEX_SITE_URL: convexSiteUrl };
+
+  return convex;
+});
 
 function serverEnv(convex: ConvexEnv): NodeJS.ProcessEnv {
   return {
@@ -200,116 +212,142 @@ function serverEnv(convex: ConvexEnv): NodeJS.ProcessEnv {
   };
 }
 
-function procFailure(
-  operation: ProcReadError["operation"],
-  pid: number,
-  cause: unknown,
-): ProcReadError {
-  const errorCode = errnoCode(cause);
-
-  return new ProcReadError({
-    operation,
-    reason: "ReadFailed",
-    pid,
-    errorCode,
-    message: `/proc data for pid ${pid} could not be read (${errorCode ?? "unknown error"}). The benchmark needs Linux with /proc and a running server.`,
-    cause,
-  });
+function procFailure(operation: ProcReadError["operation"], pid: number) {
+  return failWithErrno(
+    ({ errorCode, cause }) =>
+      new ProcReadError({
+        operation,
+        reason: "ReadFailed",
+        pid,
+        errorCode,
+        message: `/proc data for pid ${pid} could not be read (${errorCode ?? "unknown error"}). The benchmark needs Linux with /proc and a running server.`,
+        cause,
+      }),
+  );
 }
 
-function readProcFile(
+const readProcFile = Effect.fnUntraced(function* (
   operation: ProcReadError["operation"],
   pid: number,
   file: string,
-): Result.Result<string, ProcReadError> {
-  try {
-    return Result.succeed(readFileSync(`/proc/${pid}/${file}`, "utf8"));
-  } catch (cause) {
-    return Result.fail(procFailure(operation, pid, cause));
-  }
-}
+) {
+  const fs = yield* FileSystem.FileSystem;
+
+  return yield* fs
+    .readFileString(`/proc/${pid}/${file}`)
+    .pipe(Effect.catchTag("PlatformError", procFailure(operation, pid)));
+});
 
 /**
  * Sample CPU time and resident memory of process `pid` from `/proc/<pid>/stat`.
  *
  * @returns The sample, or `ProcReadError` when `/proc` cannot be read.
  */
-export function readProc(pid: number): Result.Result<Sample, ProcReadError> {
-  return Result.map(readProcFile("readProc", pid, "stat"), (stat) => {
-    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+export const readProc = Effect.fn("readProc")(function* (pid: number) {
+  const stat = yield* readProcFile("readProc", pid, "stat");
+  const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
 
-    return {
-      cpuSeconds: (Number(fields[11]) + Number(fields[12])) / CLOCK_TICKS,
-      rssBytes: Number(fields[21]) * PAGE_BYTES,
-    };
-  });
-}
+  const sample: Sample = {
+    cpuSeconds: (Number(fields[11]) + Number(fields[12])) / CLOCK_TICKS,
+    rssBytes: Number(fields[21]) * PAGE_BYTES,
+  };
 
-function peakRssMb(pid: number): Result.Result<number, ProcReadError> {
-  const status = readProcFile("peakRssMb", pid, "status");
+  return sample;
+});
 
-  if (Result.isFailure(status)) return Result.fail(status.failure);
-  const match = /VmHWM:\s+(\d+) kB/u.exec(status.success);
+const peakRssMb = Effect.fn("peakRssMb")(function* (pid: number) {
+  const match = /VmHWM:\s+(\d+) kB/u.exec(yield* readProcFile("peakRssMb", pid, "status"));
 
   if (!match) {
-    return Result.fail(
-      new ProcReadError({
-        operation: "peakRssMb",
-        reason: "FieldMissing",
-        pid,
-        errorCode: undefined,
-        message: `/proc/${pid}/status has no VmHWM line, so peak memory is unknown. Run the benchmark on Linux.`,
-      }),
-    );
+    return yield* new ProcReadError({
+      operation: "peakRssMb",
+      reason: "FieldMissing",
+      pid,
+      errorCode: undefined,
+      message: `/proc/${pid}/status has no VmHWM line, so peak memory is unknown. Run the benchmark on Linux.`,
+    });
   }
 
-  return Result.succeed((Number(match[1]) * 1024) / MEGABYTE);
-}
+  return (Number(match[1]) * 1024) / MEGABYTE;
+});
 
-function peakCgroupMb(pid: number): Result.Result<number | null, ProcReadError> {
-  const cgroups = readProcFile("peakCgroupMb", pid, "cgroup");
-
-  if (Result.isFailure(cgroups)) return Result.fail(cgroups.failure);
-  const line = cgroups.success.split("\n").find((entry) => entry.startsWith("0::"));
+const peakCgroupMb = Effect.fn("peakCgroupMb")(function* (pid: number) {
+  const fs = yield* FileSystem.FileSystem;
+  const cgroups = yield* readProcFile("peakCgroupMb", pid, "cgroup");
+  const line = cgroups.split("\n").find((entry) => entry.startsWith("0::"));
   const cgroup = line?.slice(3).trim();
 
-  if (!cgroup) return Result.succeed(null);
+  if (!cgroup) return null;
 
-  try {
-    const peak = readFileSync(path.join("/sys/fs/cgroup", cgroup, "memory.peak"), "utf8");
+  return yield* fs.readFileString(path.join("/sys/fs/cgroup", cgroup, "memory.peak")).pipe(
+    Effect.map((peak) => Math.round(Number(peak) / MEGABYTE)),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)),
+    Effect.catchTag("PlatformError", procFailure("peakCgroupMb", pid)),
+  );
+});
 
-    return Result.succeed(Math.round(Number(peak) / MEGABYTE));
-  } catch (cause) {
-    return errnoCode(cause) === "ENOENT"
-      ? Result.succeed(null)
-      : Result.fail(procFailure("peakCgroupMb", pid, cause));
-  }
-}
+type Container = {
+  readonly name: string;
+  readonly remove: Effect.Effect<string, BenchServerError, ChildProcessSpawner.ChildProcessSpawner>;
+};
 
-type Server = { child: ChildProcess; container: string | undefined; output: () => string };
+type Server = {
+  readonly child: ChildProcessSpawner.ChildProcessHandle;
+  readonly container: Container | undefined;
+  readonly output: () => string;
+};
 
 const OUTPUT_LIMIT = 4000;
 
 let containers = 0;
 
-function docker(args: readonly string[]): Result.Result<string, BenchServerError> {
-  try {
-    return Result.succeed(execFileSync("docker", args, { encoding: "utf8" }).trim());
-  } catch (cause) {
-    const missing = errnoCode(cause) === "ENOENT";
-
-    return Result.fail(
-      new BenchServerError({
-        operation: "docker",
-        reason: missing ? "DockerMissing" : "DockerFailed",
-        message: missing
-          ? "Docker is not installed. Install it or unset BENCH_IMAGE to benchmark the local build."
-          : `docker ${args[0]} failed${cause instanceof Error ? `: ${cause.message.split("\n")[0]}` : ""}. Check that the Docker daemon is running.`,
-        cause,
-      }),
-    );
-  }
+function dockerMissing(cause: unknown): BenchServerError {
+  return new BenchServerError({
+    operation: "docker",
+    reason: "DockerMissing",
+    message:
+      "Docker is not installed. Install it or unset BENCH_IMAGE to benchmark the local build.",
+    cause,
+  });
 }
+
+const docker = Effect.fn("docker")(function* (args: readonly string[]) {
+  const dockerFailed = (detail: string, cause?: unknown) =>
+    new BenchServerError({
+      operation: "docker",
+      reason: "DockerFailed",
+      message: `docker ${args[0]} failed: ${detail}. Check that the Docker daemon is running.`,
+      cause,
+    });
+
+  const { code, stdout } = yield* runCommand("docker", args, {
+    onStderr: (chunk) => process.stderr.write(chunk),
+  }).pipe(
+    Effect.catchTag("CommandSpawnError", (cause) =>
+      Effect.fail(
+        cause.reason === "MissingExecutable"
+          ? dockerMissing(cause)
+          : dockerFailed(cause.errorCode ?? "it could not be started", cause),
+      ),
+    ),
+  );
+
+  if (code !== 0) return yield* dockerFailed(`Command failed: docker ${args.join(" ")}`);
+
+  return stdout.trim();
+});
+
+/** Names a container and removes it when the scope closes, unless `remove` already ran. */
+const makeContainer = Effect.fnUntraced(function* () {
+  const name = `huia-bench-${process.pid}-${(containers += 1)}`;
+  const remove = yield* Effect.cached(docker(["rm", "-f", name]));
+
+  yield* Effect.addFinalizer(() => Effect.ignore(remove));
+
+  const container: Container = { name, remove };
+
+  return container;
+});
 
 function dockerRunArgs(container: string, image: string): string[] {
   return [
@@ -327,225 +365,251 @@ function dockerRunArgs(container: string, image: string): string[] {
   ];
 }
 
-function startServer(convex: ConvexEnv): Server {
-  const container = IMAGE ? `huia-bench-${process.pid}-${(containers += 1)}` : undefined;
+/**
+ * Starts the server under test. Closing the scope stops it and removes its container.
+ *
+ * @returns The running server, or `BenchServerError` when `bun` or Docker is missing or cannot start.
+ */
+const startServer = Effect.fn("startServer")(function* (convex: ConvexEnv) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const container = IMAGE ? yield* makeContainer() : undefined;
 
   const [command, args] =
     container && IMAGE
-      ? ["docker", dockerRunArgs(container, IMAGE)]
+      ? ["docker", dockerRunArgs(container.name, IMAGE)]
       : ["bun", [".output/server/index.mjs"]];
 
-  const child = spawn(command, args, {
-    cwd: ROOT,
-    env: serverEnv(convex),
-    stdio: ["ignore", "ignore", "pipe"],
-  });
+  const child = yield* spawner
+    .spawn(
+      ChildProcess.make(command, args, {
+        cwd: ROOT,
+        env: serverEnv(convex),
+        detached: false,
+        forceKillAfter: FORCE_KILL_AFTER,
+        stdin: "ignore",
+        stdout: "ignore",
+      }),
+    )
+    .pipe(
+      Effect.catchTag(
+        "PlatformError",
+        failWithErrno(({ errorCode, cause }) =>
+          container && errorCode === "ENOENT"
+            ? dockerMissing(cause)
+            : new BenchServerError({
+                operation: "startServer",
+                reason: "SpawnFailed",
+                message: `${command} could not be started (${errorCode ?? "unknown error"}). Check that it is installed and on PATH, then retry.`,
+                cause,
+              }),
+        ),
+      ),
+    );
 
   let output = "";
 
-  child.stderr?.setEncoding("utf8");
-  child.stderr?.on("data", (chunk: string) => {
-    output = `${output}${chunk}`.slice(-OUTPUT_LIMIT);
-  });
+  yield* child.stderr.pipe(
+    Stream.decodeText,
+    Stream.runForEach((chunk) =>
+      Effect.sync(() => {
+        output = `${output}${chunk}`.slice(-OUTPUT_LIMIT);
+      }),
+    ),
+    Effect.forkScoped,
+  );
 
-  return { child, container, output: () => output.trim() };
-}
+  const server: Server = { child, container, output: () => output.trim() };
 
-function serverPid(server: Server): Result.Result<number, BenchServerError> {
-  if (!server.container) return Result.succeed(server.child.pid ?? 0);
+  return server;
+});
 
-  return Result.map(docker(["inspect", "--format", "{{.State.Pid}}", server.container]), Number);
-}
+const serverPid = Effect.fnUntraced(function* ({ child, container }: Server) {
+  if (!container) return child.pid;
 
-function exitedMessage(server: Server): string | undefined {
-  if (server.child.exitCode === null) return undefined;
+  return Number(yield* docker(["inspect", "--format", "{{.State.Pid}}", container.name]));
+});
 
-  return `The server exited with code ${server.child.exitCode}.
-${server.output()}`;
-}
+const failIfExited = Effect.fnUntraced(function* ({ child, output }: Server) {
+  if (yield* Effect.orDie(child.isRunning)) return;
 
-function get(pathname: string): Promise<Response> {
-  return fetch(`${APP_URL}${pathname}`, { signal: AbortSignal.timeout(2000) });
-}
+  const status = yield* Effect.orDie(child.exitStatus);
 
-async function warm(pathname: string, count = 1): Promise<Result.Result<void, BenchServerError>> {
-  for (let request = 0; request < count; request += 1) {
-    try {
-      await get(pathname).then((response) => response.arrayBuffer());
-    } catch (cause) {
-      if (!isNetworkFailure(cause)) throw cause;
-
-      return Result.fail(
-        new BenchServerError({
-          operation: "request",
-          reason: "RequestFailed",
-          message: `GET ${pathname} on ${APP_URL} failed while warming up. Check that the server is still running.`,
-          cause,
-        }),
-      );
-    }
+  if (Predicate.isTagged(status, "Exited")) {
+    return yield* new BenchServerError({
+      operation: "waitFor",
+      reason: "Exited",
+      message: `The server exited with code ${status.code}.\n${output()}`,
+    });
   }
+});
 
-  return Result.succeed(undefined);
-}
+const get = Effect.fnUntraced(function* (pathname: string) {
+  const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
+
+  return yield* client.get(`${APP_URL}${pathname}`);
+});
+
+const warm = Effect.fn("warm")(function* (pathname: string, count: number) {
+  const requestFailed = (cause: Cause.TimeoutError | HttpClientError.HttpClientErrorReason) =>
+    Effect.fail(
+      new BenchServerError({
+        operation: "request",
+        reason: "RequestFailed",
+        message: `GET ${pathname} on ${APP_URL} failed while warming up. Check that the server is still running.`,
+        cause,
+      }),
+    );
+
+  const request = get(pathname).pipe(
+    Effect.flatMap((response) => response.arrayBuffer),
+    Effect.scoped,
+    Effect.timeout(REQUEST_TIMEOUT),
+    Effect.catchTag("TimeoutError", requestFailed),
+    Effect.catchReasons("HttpClientError", {
+      TransportError: requestFailed,
+      DecodeError: requestFailed,
+    }),
+    Effect.catchTag("HttpClientError", Effect.die),
+  );
+
+  yield* Effect.replicateEffect(request, count, { discard: true });
+});
+
+const answersOk = Effect.fnUntraced(
+  function* (pathname: string) {
+    const { status } = yield* get(pathname);
+
+    return status >= 200 && status < 300;
+  },
+  Effect.scoped,
+  Effect.timeout(REQUEST_TIMEOUT),
+  Effect.catchTag("TimeoutError", () => Effect.succeed(false)),
+  Effect.catchReason("HttpClientError", "TransportError", () => Effect.succeed(false)),
+  Effect.catchTag("HttpClientError", Effect.die),
+);
 
 /**
  * Poll `pathname` until it answers with a success status.
  *
- * @returns `undefined` once it answers, or `BenchServerError` when the server exits or nothing answers within `timeoutMs`.
+ * @returns Nothing once it answers, or `BenchServerError` when the server exits or nothing answers within `timeoutMs`.
  */
-export async function waitFor(
+export const waitFor = Effect.fn("waitFor")(function* (
   server: Server,
   pathname: string,
-  timeoutMs = 30_000,
-): Promise<Result.Result<void, BenchServerError>> {
-  const deadline = Date.now() + timeoutMs;
+  timeoutMs: number = START_TIMEOUT_MS,
+) {
+  const deadline = (yield* Clock.currentTimeMillis) + timeoutMs;
 
-  while (Date.now() < deadline) {
-    try {
-      if ((await get(pathname)).ok) return Result.succeed(undefined);
-    } catch (cause) {
-      if (!isNetworkFailure(cause)) throw cause;
-    }
+  while ((yield* Clock.currentTimeMillis) < deadline) {
+    if (yield* answersOk(pathname)) return;
 
-    const failure = exitedMessage(server);
-
-    if (failure !== undefined) {
-      return Result.fail(
-        new BenchServerError({ operation: "waitFor", reason: "Exited", message: failure }),
-      );
-    }
-
-    await sleep(20);
+    yield* failIfExited(server);
+    yield* Effect.sleep("20 millis");
   }
 
-  return Result.fail(
-    new BenchServerError({
-      operation: "waitFor",
-      reason: "Timeout",
-      message: `Nothing answered on ${APP_URL} within ${timeoutMs} ms.`,
-    }),
-  );
-}
+  return yield* new BenchServerError({
+    operation: "waitFor",
+    reason: "Timeout",
+    message: `Nothing answered on ${APP_URL} within ${timeoutMs} ms.`,
+  });
+});
 
-async function readyPid(server: Server): Promise<Result.Result<number, BenchServerError>> {
-  const ready = await waitFor(server, "/health");
+const readyPid = Effect.fnUntraced(function* (server: Server) {
+  yield* waitFor(server, "/health");
 
-  if (Result.isFailure(ready)) return Result.fail(ready.failure);
+  return yield* serverPid(server);
+});
 
-  return serverPid(server);
-}
+/** Stops the server, removes its container, and describes how it exited. A failed `kill` means the server had already exited. */
+const stopServer = Effect.fn("stopServer")(function* ({ child, container }: Server) {
+  yield* Effect.ignore(child.kill());
 
-async function stopServer(server: Server): Promise<string> {
-  server.child.kill("SIGTERM");
-  await new Promise<void>((resolve) => {
-    if (server.child.exitCode === null) server.child.once("exit", () => resolve());
-    else resolve();
+  const status = yield* Effect.orDie(child.exitStatus);
+
+  const fallback = Match.valueTags(status, {
+    Exited: ({ code }) => `exit ${code}`,
+    Signaled: ({ signal }) => `exit ${signal}`,
   });
 
-  const fallback = `exit ${server.child.exitCode ?? server.child.signalCode}`;
+  if (!container) return fallback;
 
-  if (!server.container) return fallback;
-
-  const inspected = docker([
-    "inspect",
-    "--format",
-    "{{.State.OOMKilled}} {{.State.ExitCode}}",
-    server.container,
-  ]);
+  const inspected = yield* Effect.result(
+    docker(["inspect", "--format", "{{.State.OOMKilled}} {{.State.ExitCode}}", container.name]),
+  );
 
   if (Result.isFailure(inspected)) {
     return `${fallback} (container status unavailable: ${inspected.failure.message})`;
   }
 
   const [oomKilled, exitCode] = inspected.success.split(" ");
-  const removed = docker(["rm", "-f", server.container]);
+  const removed = yield* Effect.result(container.remove);
 
   const leftover = Result.isFailure(removed)
     ? ` (container not removed: ${removed.failure.message})`
     : "";
 
   return `exit ${exitCode}${oomKilled === "true" ? ", OOM killed" : ""}${leftover}`;
-}
+});
 
-async function withServer<A>(
+const withServer = Effect.fn("withServer")(function* <A, R>(
   convex: ConvexEnv,
-  run: (server: Server) => Promise<Result.Result<A, StepError>>,
-): Promise<Result.Result<{ value: A; exit: string }, BenchRunError>> {
-  const server = startServer(convex);
-  let result: Result.Result<A, StepError>;
-
-  try {
-    result = await run(server);
-  } catch (defect) {
-    await stopServer(server);
-    throw defect;
-  }
-
-  const exit = await stopServer(server);
+  run: (server: Server) => Effect.Effect<A, StepError, R>,
+) {
+  const server = yield* startServer(convex);
+  const result = yield* Effect.result(run(server));
+  const exit = yield* stopServer(server);
 
   if (Result.isFailure(result)) {
-    return Result.fail(
-      new BenchRunError({
-        operation: "benchmark",
-        reason: "ServerFailed",
-        message: `${result.failure.message} (server ${exit})`,
-        cause: result.failure,
-      }),
-    );
+    return yield* new BenchRunError({
+      operation: "benchmark",
+      reason: "ServerFailed",
+      message: `${result.failure.message} (server ${exit})`,
+      cause: result.failure,
+    });
   }
 
-  return Result.succeed({ value: result.success, exit });
-}
+  return { value: result.success, exit };
+}, Effect.scoped);
 
-async function coldStarts(convex: ConvexEnv): Promise<Result.Result<number[], BenchRunError>> {
-  const times: number[] = [];
+const coldStart = Effect.fn("coldStart")(function* (convex: ConvexEnv) {
+  const started = yield* Clock.monotonicTimeNanos;
 
-  for (let run = 0; run < COLD_RUNS; run += 1) {
-    const started = process.hrtime.bigint();
+  const { value } = yield* withServer(
+    convex,
+    Effect.fnUntraced(function* (server) {
+      yield* waitFor(server, "/");
 
-    const measured = await withServer(convex, async (server) => {
-      const ready = await waitFor(server, "/");
+      return Number((yield* Clock.monotonicTimeNanos) - started) / 1e6;
+    }),
+  );
 
-      if (Result.isFailure(ready)) return Result.fail(ready.failure);
+  return Math.round(value);
+});
 
-      return Result.succeed(Number(process.hrtime.bigint() - started) / 1e6);
-    });
+const idle = Effect.fn("idle")(function* (convex: ConvexEnv) {
+  const { value } = yield* withServer(
+    convex,
+    Effect.fnUntraced(function* (server) {
+      const pid = yield* readyPid(server);
 
-    if (Result.isFailure(measured)) return Result.fail(measured.failure);
-    times.push(measured.success.value);
-  }
+      yield* warm("/", 1);
+      yield* Effect.sleep("2 seconds");
 
-  return Result.succeed(times.map((time) => Math.round(time)));
-}
+      const before = yield* readProc(pid);
 
-async function idle(convex: ConvexEnv): Promise<Result.Result<Report["idle"], BenchRunError>> {
-  const measured = await withServer(convex, async (server) => {
-    const pid = await readyPid(server);
+      yield* Effect.sleep(IDLE_SECONDS * 1000);
 
-    if (Result.isFailure(pid)) return Result.fail(pid.failure);
-    const warmed = await warm("/");
+      const after = yield* readProc(pid);
 
-    if (Result.isFailure(warmed)) return Result.fail(warmed.failure);
-    await sleep(2000);
+      return {
+        rssMb: Math.round(after.rssBytes / MEGABYTE),
+        cpuSeconds: Number((after.cpuSeconds - before.cpuSeconds).toFixed(2)),
+      };
+    }),
+  );
 
-    const before = readProc(pid.success);
-
-    if (Result.isFailure(before)) return Result.fail(before.failure);
-    await sleep(IDLE_SECONDS * 1000);
-
-    const after = readProc(pid.success);
-
-    if (Result.isFailure(after)) return Result.fail(after.failure);
-
-    return Result.succeed({
-      rssMb: Math.round(after.success.rssBytes / MEGABYTE),
-      cpuSeconds: Number((after.success.cpuSeconds - before.success.cpuSeconds).toFixed(2)),
-    });
-  });
-
-  return Result.map(measured, ({ value }) => value);
-}
+  return value;
+});
 
 type K6Result = { requests: number; p95: number; p99: number };
 
@@ -592,10 +656,9 @@ function k6Failure(
  *
  * @returns Request count and latency percentiles, or `K6Error` when k6 is missing, cannot start, fails its thresholds or exits non-zero, or leaves an unreadable or incomplete summary.
  */
-export async function runK6(
-  scriptPath: string,
-  concurrency: number,
-): Promise<Result.Result<K6Result, K6Error>> {
+export const runK6 = Effect.fn("runK6")(function* (scriptPath: string, concurrency: number) {
+  const fs = yield* FileSystem.FileSystem;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const summaryPath = path.join(path.dirname(scriptPath), `summary-${concurrency}.json`);
 
   const args = [
@@ -614,124 +677,136 @@ export async function runK6(
     scriptPath,
   ];
 
-  const outcome = await new Promise<
-    Result.Result<{ code: number | null; signal: NodeJS.Signals | null }, NodeJS.ErrnoException>
-  >((resolve) => {
-    const k6 = spawn("k6", args, { stdio: ["ignore", "ignore", "inherit"] });
+  const k6 = yield* spawner
+    .spawn(
+      ChildProcess.make("k6", args, {
+        detached: false,
+        forceKillAfter: FORCE_KILL_AFTER,
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "inherit",
+      }),
+    )
+    .pipe(
+      Effect.catchTag(
+        "PlatformError",
+        failWithErrno(({ errorCode, cause }) =>
+          k6Failure(
+            errorCode === "ENOENT" ? "MissingExecutable" : "SpawnFailed",
+            concurrency,
+            null,
+            cause,
+          ),
+        ),
+      ),
+    );
 
-    k6.on("error", (cause: NodeJS.ErrnoException) => resolve(Result.fail(cause)));
-    k6.on("exit", (code, signal) => resolve(Result.succeed({ code, signal })));
-  });
+  const status = yield* Effect.orDie(k6.exitStatus);
 
-  if (Result.isFailure(outcome)) {
-    const reason = errnoCode(outcome.failure) === "ENOENT" ? "MissingExecutable" : "SpawnFailed";
-
-    return Result.fail(k6Failure(reason, concurrency, null, outcome.failure));
+  if (Predicate.isTagged(status, "Signaled")) {
+    return yield* k6Failure("KilledBySignal", concurrency, null, status.signal);
   }
 
-  const { code, signal } = outcome.success;
-
-  if (signal !== null) return Result.fail(k6Failure("KilledBySignal", concurrency, null, signal));
+  const { code } = status;
 
   if (code !== 0) {
     const reason = code === K6_THRESHOLDS_FAILED ? "ThresholdFailed" : "NonZeroExit";
 
-    return Result.fail(k6Failure(reason, concurrency, code));
+    return yield* k6Failure(reason, concurrency, code);
   }
 
-  let summary: string;
-
-  try {
-    summary = readFileSync(summaryPath, "utf8");
-  } catch (cause) {
-    return Result.fail(k6Failure("SummaryUnreadable", concurrency, 0, cause));
-  }
+  const summary = yield* fs.readFileString(summaryPath).pipe(
+    Effect.catchTag(
+      "PlatformError",
+      failWithErrno(({ cause }) => k6Failure("SummaryUnreadable", concurrency, 0, cause)),
+    ),
+  );
 
   const metrics = parseJson(summary);
 
   if (Result.isFailure(metrics)) {
-    return Result.fail(k6Failure("SummaryInvalid", concurrency, 0, metrics.failure));
+    return yield* k6Failure("SummaryInvalid", concurrency, 0, metrics.failure);
   }
 
   const durations = metricValues(metrics.success, "http_req_duration");
   const requests = metricValues(metrics.success, "http_reqs");
 
-  if (!durations || !requests) return Result.fail(k6Failure("SummaryInvalid", concurrency, 0));
+  if (!durations || !requests) return yield* k6Failure("SummaryInvalid", concurrency, 0);
 
-  return Result.succeed({
+  const result: K6Result = {
     requests: requests.count ?? 0,
     p95: Math.round(durations["p(95)"] ?? 0),
     p99: Math.round(durations["p(99)"] ?? 0),
-  });
-}
+  };
 
-async function loadPoint(
+  return result;
+}, Effect.scoped);
+
+/**
+ * Runs `load` while sampling the resident memory of `pid` every 200 ms, and returns after the last interval ends.
+ *
+ * @returns The result of `load` and the samples, the failure of `load`, or `ProcReadError` when only the sampling failed.
+ */
+const sampleRssDuring = Effect.fn("sampleRssDuring")(function* <A, E, R>(
+  pid: number,
+  load: Effect.Effect<A, E, R>,
+) {
+  const samples: number[] = [];
+  let finished = false;
+
+  const sampler = yield* readProc(pid).pipe(
+    Effect.tap(({ rssBytes }) => Effect.sync(() => samples.push(rssBytes))),
+    Effect.andThen(Effect.sleep("200 millis")),
+    Effect.repeat({ until: () => finished }),
+    Effect.forkScoped,
+  );
+
+  const result = yield* load;
+
+  finished = true;
+  yield* Fiber.join(sampler);
+
+  return { result, samples };
+}, Effect.scoped);
+
+const loadPoint = Effect.fn("loadPoint")(function* (
   convex: ConvexEnv,
   scriptPath: string,
   concurrency: number,
-): Promise<Result.Result<LoadPoint, BenchRunError>> {
-  const measured = await withServer(convex, async (server) => {
-    const pid = await readyPid(server);
+) {
+  const { value, exit } = yield* withServer(
+    convex,
+    Effect.fnUntraced(function* (server) {
+      const pid = yield* readyPid(server);
 
-    if (Result.isFailure(pid)) return Result.fail(pid.failure);
-    const warmed = await warm(`/events/${EVENT_SLUG}`, WARM_REQUESTS);
+      yield* warm(`/events/${EVENT_SLUG}`, WARM_REQUESTS);
 
-    if (Result.isFailure(warmed)) return Result.fail(warmed.failure);
-    const before = readProc(pid.success);
-
-    if (Result.isFailure(before)) return Result.fail(before.failure);
-    const samples: number[] = [];
-    const sampling = { finished: false };
-
-    const sampler = (async (): Promise<Result.Result<void, ProcReadError>> => {
-      while (!sampling.finished) {
-        const sample = readProc(pid.success);
-
-        if (Result.isFailure(sample)) return Result.fail(sample.failure);
-        samples.push(sample.success.rssBytes);
-        await sleep(200);
-      }
-
-      return Result.succeed(undefined);
-    })();
-
-    let k6: Result.Result<K6Result, K6Error>;
-
-    try {
-      k6 = await runK6(scriptPath, concurrency);
-    } finally {
-      sampling.finished = true;
-    }
-
-    const sampled = await sampler;
-
-    if (Result.isFailure(k6)) return Result.fail(k6.failure);
-
-    if (Result.isFailure(sampled)) return Result.fail(sampled.failure);
-
-    return Result.gen(function* () {
-      const after = yield* readProc(pid.success);
-      const peakRss = yield* peakRssMb(pid.success);
-      const peakCgroup = server.container ? yield* peakCgroupMb(pid.success) : null;
-      const cpuSeconds = after.cpuSeconds - before.success.cpuSeconds;
+      const before = yield* readProc(pid);
+      const { result: k6, samples } = yield* sampleRssDuring(pid, runK6(scriptPath, concurrency));
+      const after = yield* readProc(pid);
+      const peakRss = yield* peakRssMb(pid);
+      const peakCgroup = server.container ? yield* peakCgroupMb(pid) : null;
+      const cpuSeconds = after.cpuSeconds - before.cpuSeconds;
       const meanRss = samples.reduce((sum, bytes) => sum + bytes, 0) / samples.length;
 
       return {
         concurrency,
-        requests: k6.success.requests,
-        rps: Math.round(k6.success.requests / LOAD_SECONDS),
-        p95: k6.success.p95,
-        p99: k6.success.p99,
-        cpuPerRequestMs: Number(((cpuSeconds * 1000) / k6.success.requests).toFixed(2)),
+        requests: k6.requests,
+        rps: Math.round(k6.requests / LOAD_SECONDS),
+        p95: k6.p95,
+        p99: k6.p99,
+        cpuPerRequestMs: Number(((cpuSeconds * 1000) / k6.requests).toFixed(2)),
         meanRssMb: Math.round(meanRss / MEGABYTE),
         peakRssMb: Math.round(peakRss),
         peakCgroupMb: peakCgroup,
       };
-    });
-  });
+    }),
+  );
 
-  return Result.map(measured, ({ value, exit }) => ({ ...value, exit }));
-}
+  const point: LoadPoint = { ...value, exit };
+
+  return point;
+});
 
 function median(values: readonly number[]): number {
   const sorted = values.toSorted((left, right) => left - right);
@@ -757,59 +832,71 @@ function printTable(report: Report): void {
   }
 }
 
-function writeK6Script(): Result.Result<string, BenchSetupError> {
-  try {
-    const scriptPath = path.join(mkdtempSync(path.join(tmpdir(), "huia-bench-")), "mix.js");
+/**
+ * Writes the k6 script to a temporary directory that is removed when the scope closes.
+ *
+ * @returns The script's path, or `BenchSetupError` when the directory or script cannot be written.
+ */
+const writeK6Script = Effect.fn("writeK6Script")(
+  function* () {
+    const fs = yield* FileSystem.FileSystem;
 
-    writeFileSync(scriptPath, K6_SCRIPT);
-
-    return Result.succeed(scriptPath);
-  } catch (cause) {
-    return Result.fail(
-      new BenchSetupError({
-        operation: "writeK6Script",
-        reason: "WorkDirFailed",
-        message: `The k6 script could not be written to a temporary directory (${errnoCode(cause) ?? "unknown error"}). Check free disk space and TMPDIR.`,
-        cause,
-      }),
+    const scriptPath = path.join(
+      yield* fs.makeTempDirectoryScoped({ prefix: "huia-bench-" }),
+      "mix.js",
     );
-  }
-}
 
-function reportFailure(error: { readonly message: string }): number {
-  console.error(error.message);
+    yield* fs.writeFileString(scriptPath, K6_SCRIPT);
 
-  return 1;
-}
+    return scriptPath;
+  },
+  Effect.catchTag(
+    "PlatformError",
+    failWithErrno(
+      ({ errorCode, cause }) =>
+        new BenchSetupError({
+          operation: "writeK6Script",
+          reason: "WorkDirFailed",
+          message: `The k6 script could not be written to a temporary directory (${errorCode ?? "unknown error"}). Check free disk space and TMPDIR.`,
+          cause,
+        }),
+    ),
+  ),
+);
 
-async function main(): Promise<number> {
-  const convex = localEnv();
+const benchServer = Command.make(
+  "bench-server",
+  {},
+  Effect.fn(function* () {
+    const convex = yield* localEnv();
+    const scriptPath = yield* writeK6Script();
 
-  if (Result.isFailure(convex)) return reportFailure(convex.failure);
-  const scriptPath = writeK6Script();
+    const report: Report = {
+      coldStartMs: yield* Effect.replicateEffect(coldStart(convex), COLD_RUNS),
+      idle: yield* idle(convex),
+      load: yield* Effect.forEach(CONCURRENCIES, (concurrency) =>
+        loadPoint(convex, scriptPath, concurrency),
+      ),
+    };
 
-  if (Result.isFailure(scriptPath)) return reportFailure(scriptPath.failure);
-  const coldStartMs = await coldStarts(convex.success);
-
-  if (Result.isFailure(coldStartMs)) return reportFailure(coldStartMs.failure);
-  const idleResult = await idle(convex.success);
-
-  if (Result.isFailure(idleResult)) return reportFailure(idleResult.failure);
-  const report: Report = { coldStartMs: coldStartMs.success, idle: idleResult.success, load: [] };
-
-  for (const concurrency of CONCURRENCIES) {
-    const point = await loadPoint(convex.success, scriptPath.success, concurrency);
-
-    if (Result.isFailure(point)) return reportFailure(point.failure);
-    report.load.push(point.success);
-  }
-
-  printTable(report);
-  console.log(`\n${JSON.stringify(report)}`);
-
-  return 0;
-}
+    printTable(report);
+    console.log(`\n${JSON.stringify(report)}`);
+  }, Effect.scoped),
+).pipe(
+  Command.withDescription(
+    "Benchmark the built server's cold start, idle use and load. Needs Linux and k6. BENCH_* environment variables configure it.",
+  ),
+);
 
 if (import.meta.main) {
-  process.exitCode = await main();
+  runScript(
+    runCommandLine(benchServer).pipe(
+      Effect.catchTags({
+        BenchSetupError: exitWith(1),
+        BenchServerError: exitWith(1),
+        BenchRunError: exitWith(1),
+      }),
+      Effect.provide(FetchHttpClient.layer),
+    ),
+  );
 }

@@ -1,11 +1,14 @@
 /// <reference types="node" />
 import jsQR from "jsqr";
 import QRCode from "qrcode";
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import type { ReaderOptions } from "zxing-wasm/reader";
+import { Effect, FileSystem } from "effect";
+import { Command } from "effect/cli";
+import { runCommandLine, runScript } from "./lib/cli.ts";
+import { dieWithErrno } from "./lib/errno.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PAYLOAD = "events-ticket:v1:j57f8wzdn3f4xxd6m6byv97gxn7k5t2h:12345678";
@@ -273,37 +276,60 @@ function printSummary(rows: BenchmarkRow[]) {
   }
 }
 
-const wasmPath = path.join(ROOT, "node_modules/zxing-wasm/dist/reader/zxing_reader.wasm");
-const wasmBytes = readFileSync(wasmPath);
+const prepareZxing = Effect.fn("prepareZxing")(function* () {
+  const fs = yield* FileSystem.FileSystem;
 
-const wasmBinary = wasmBytes.buffer.slice(
-  wasmBytes.byteOffset,
-  wasmBytes.byteOffset + wasmBytes.byteLength,
-);
+  const wasmBytes = yield* fs
+    .readFile(path.join(ROOT, "node_modules/zxing-wasm/dist/reader/zxing_reader.wasm"))
+    .pipe(Effect.catchTag("PlatformError", dieWithErrno));
 
-await prepareZXingModule({
-  overrides: { wasmBinary },
-  fireImmediately: true,
+  const wasmBinary = Uint8Array.from(wasmBytes).buffer;
+
+  yield* Effect.promise(() =>
+    prepareZXingModule({ overrides: { wasmBinary }, fireImmediately: true }),
+  );
 });
 
-const cases = benchmarkCases();
+/** Times one decoder on one frame. The timed calls stay plain promises, so the Effect runtime adds nothing to them. */
+async function benchmarkRow(
+  decoderName: string,
+  decoder: Decoder,
+  { name, frame, expected }: BenchmarkCase,
+): Promise<BenchmarkRow> {
+  const decoded = (await decoder(frame)) === expected;
+  const timing = await measure(decoder, frame);
 
-const decoders: [string, Decoder][] = [
-  ["jsQR (before)", decodeWithJsqr],
-  ["ZXing WASM (after)", decodeWithZxing],
-];
-
-const rows: BenchmarkRow[] = [];
-
-for (const [decoderName, decoder] of decoders) {
-  for (const benchmarkCase of cases) {
-    const decoded = (await decoder(benchmarkCase.frame)) === benchmarkCase.expected;
-    const timing = await measure(decoder, benchmarkCase.frame);
-
-    rows.push({ decoder: decoderName, caseName: benchmarkCase.name, decoded, ...timing });
-  }
+  return { decoder: decoderName, caseName: name, decoded, ...timing };
 }
 
-printTable(rows);
+const benchQrDecoder = Command.make(
+  "bench-qr-decoder",
+  {},
+  Effect.fn(function* () {
+    yield* prepareZxing();
 
-printSummary(rows);
+    const cases = benchmarkCases();
+
+    const decoders: [string, Decoder][] = [
+      ["jsQR (before)", decodeWithJsqr],
+      ["ZXing WASM (after)", decodeWithZxing],
+    ];
+
+    const rows: BenchmarkRow[] = [];
+
+    for (const [decoderName, decoder] of decoders) {
+      for (const benchmarkCase of cases) {
+        rows.push(yield* Effect.promise(() => benchmarkRow(decoderName, decoder, benchmarkCase)));
+      }
+    }
+
+    printTable(rows);
+    printSummary(rows);
+  }),
+).pipe(
+  Command.withDescription(
+    "Compare how fast jsQR and ZXing decode ticket QR codes. BENCH_QR_ITERATIONS sets the samples per case.",
+  ),
+);
+
+runScript(runCommandLine(benchQrDecoder));

@@ -83,9 +83,3 @@ export function runScript(
 ): void {
   runMain(program.pipe(Effect.provide(NodeServices.layer)), options);
 }
-
-/** Logs an error's message (or raw value) to stderr and terminates the process with exit code `1`. For scripts that `runScript` does not run yet. */
-export function exitOnError(cause: unknown): never {
-  console.error(cause instanceof Error ? cause.message : cause);
-  process.exit(1);
-}

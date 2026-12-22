@@ -30,6 +30,7 @@ import {
 } from "@/convex/lib/outboundHttp";
 import type { OutboundHttpFailure } from "@/convex/lib/outboundHttp";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";
+import { emailSuppressionFailureReason } from "@/shared/email-suppression";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
 import type { NotificationFailure } from "@/shared/notification-failure";
 import type { DiscordWebhookPayload } from "@/shared/notification-discord";
@@ -158,16 +159,9 @@ export function notificationFailure(error: NotificationDeliveryError): Notificat
     NotificationEmailError: ({ reason }): NotificationFailure => ({
       reason: reason === "NotConfigured" ? "email-not-configured" : "email-rejected",
     }),
-    NotificationEmailSuppressedError: ({ suppression }): NotificationFailure => {
-      switch (suppression) {
-        case "hard_bounce":
-          return { reason: "email-suppressed-bounce" };
-        case "complaint":
-          return { reason: "email-suppressed-complaint" };
-        default:
-          return casesHandled(suppression, "Unknown email suppression reason");
-      }
-    },
+    NotificationEmailSuppressedError: ({ suppression }): NotificationFailure => ({
+      reason: emailSuppressionFailureReason(suppression),
+    }),
   });
 }
 

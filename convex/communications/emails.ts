@@ -38,6 +38,7 @@ import {
   ticketCalendarUid,
 } from "@/shared/event-ics";
 import { eventCalendarLinks } from "@/shared/event-calendar-links";
+import type { WaitlistNotificationFailure } from "@/shared/waitlist-notification-failure";
 
 function logScheduledEmailFailure(
   label: string,
@@ -301,17 +302,17 @@ const sendWaitlistOpenEmail = Effect.fn("sendWaitlistOpenEmail")(function* (
     return;
   }
 
-  const markFailed = (error: string) =>
+  const markFailed = (failure: WaitlistNotificationFailure) =>
     Effect.promise(() =>
       ctx.runMutation(internal.waitlist.markNotificationFailed, {
         entryId,
         notificationQueuedAt: data.notificationQueuedAt,
-        error,
+        failure,
       }),
     );
 
   if (!isEmailConfigured()) {
-    yield* markFailed("Email delivery is not configured");
+    yield* markFailed({ reason: "email-not-configured" });
 
     return;
   }
@@ -338,7 +339,7 @@ const sendWaitlistOpenEmail = Effect.fn("sendWaitlistOpenEmail")(function* (
     Effect.tapDefect((defect) => {
       console.error("Waitlist open email could not be queued", { entryId, err: defect });
 
-      return markFailed("Email could not be queued");
+      return markFailed({ reason: "email-not-queued" });
     }),
   );
 });

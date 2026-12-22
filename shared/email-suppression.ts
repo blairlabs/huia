@@ -5,6 +5,24 @@ import { casesHandled } from "@/shared/defects";
 export type EmailSuppressionReason = Doc<"emailSuppressions">["reason"];
 
 /**
+ * Maps a suppression to the reason stored on a failed Notification or Waitlist Entry.
+ *
+ * @throws {Error} If the runtime suppression reason is unsupported.
+ */
+export function emailSuppressionFailureReason(
+  reason: EmailSuppressionReason,
+): "email-suppressed-bounce" | "email-suppressed-complaint" {
+  switch (reason) {
+    case "hard_bounce":
+      return "email-suppressed-bounce";
+    case "complaint":
+      return "email-suppressed-complaint";
+    default:
+      return casesHandled(reason, "Unknown email suppression reason");
+  }
+}
+
+/**
  * Explains why a suppressed address was not emailed.
  *
  * @throws {Error} If the runtime suppression reason is unsupported.

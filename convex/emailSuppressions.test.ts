@@ -299,9 +299,7 @@ test("a waitlist email to a suppressed address fails the entry instead of markin
   const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
 
   expect(entry?.notifiedAt).toBeUndefined();
-  expect(entry?.notificationError).toBe(
-    "Email not sent: this address marked an earlier email as spam",
-  );
+  expect(entry?.notificationFailure).toEqual({ reason: "email-suppressed-complaint" });
   expect(await outboxEmails(t)).toEqual([]);
 });
 

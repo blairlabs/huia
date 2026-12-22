@@ -9,12 +9,15 @@ import {
   parseCsvFile,
 } from "@/lib/csv";
 import type { CsvParseError } from "@/lib/csv";
+import { waitlistNotificationError } from "@/shared/waitlist-notification-failure";
+import type { WaitlistNotificationFailureSource } from "@/shared/waitlist-notification-failure";
 
 /** Waitlist Entry fields needed for CSV export: name, email, join time, notification time and notification error. */
 export type WaitlistCsvEntry = Pick<
   Doc<"waitlistEntries">,
-  "name" | "email" | "_creationTime" | "notifiedAt" | "notificationError"
->;
+  "name" | "email" | "_creationTime" | "notifiedAt"
+> &
+  WaitlistNotificationFailureSource;
 
 /** Build a CSV with Name, Email, Joined at, Notified at and Notification error columns, formatting datetimes in the Organisation's time zone and including the header unless includeHeader is false. */
 export function buildWaitlistCsv(
@@ -35,7 +38,7 @@ export function buildWaitlistCsv(
     entry.email,
     formatCsvDateTime(entry._creationTime, timeZone),
     formatCsvDateTime(entry.notifiedAt, timeZone),
-    entry.notificationError ?? "",
+    waitlistNotificationError(entry) ?? "",
   ]);
 
   return buildCsvTable(headers, rows, options);

@@ -16,6 +16,11 @@ import { PAYMENT_STATES } from "@/shared/payments";
 import { orgCountry } from "@/shared/phone";
 import { richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { spotsRemaining } from "@/shared/seats";
+import {
+  waitlistNotificationError,
+  waitlistNotificationFailure,
+} from "@/shared/waitlist-notification-failure";
+import type { WaitlistNotificationFailureSource } from "@/shared/waitlist-notification-failure";
 
 /** Zod schema for the complete stored Event status enum, including Draft. */
 export const eventStatusSchema = z.enum(EVENT_STATUSES);
@@ -326,13 +331,14 @@ export function registrationFromRow(
 }
 
 function waitlistNotificationStatus(
-  entry: Pick<Doc<"waitlistEntries">, "notificationQueuedAt" | "notifiedAt" | "notificationError">,
+  entry: Pick<Doc<"waitlistEntries">, "notificationQueuedAt" | "notifiedAt"> &
+    WaitlistNotificationFailureSource,
 ): z.output<typeof waitlistNotificationStatusSchema> {
   if (entry.notifiedAt !== undefined) return "notified";
 
   if (entry.notificationQueuedAt !== undefined) return "queued";
 
-  if (entry.notificationError !== undefined) return "failed";
+  if (waitlistNotificationFailure(entry) !== null) return "failed";
 
   return "idle";
 }
@@ -347,7 +353,7 @@ export function waitlistEntryFromDoc(entry: Doc<"waitlistEntries">) {
     notificationStatus: waitlistNotificationStatus(entry),
     notificationQueuedAt: entry.notificationQueuedAt ?? null,
     notifiedAt: entry.notifiedAt ?? null,
-    notificationError: entry.notificationError ?? null,
+    notificationError: waitlistNotificationError(entry),
     createdAt: entry._creationTime,
     updatedAt: entry.updatedAt,
   };

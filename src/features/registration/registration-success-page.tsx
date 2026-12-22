@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Result } from "effect";
 import { Link } from "@tanstack/react-router";
@@ -26,10 +26,7 @@ import {
   reducePaymentResult,
 } from "@/features/registration/payment-result";
 import type { SettledPaymentOutcome } from "@/features/registration/payment-result";
-import {
-  pollPaymentReconciliation,
-  requestPaymentReconciliation,
-} from "@/features/registration/payment-reconciliation";
+import { requestPaymentReconciliation } from "@/features/registration/payment-reconciliation";
 import { publicEventQuery } from "@/features/public-event/use-public-event";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { AddToCalendarMenu } from "@/components/add-to-calendar-menu";
@@ -210,7 +207,7 @@ function usePaymentResult(event: string, stripeSessionId: string | undefined) {
 
   const reconcilePayment = useAction(api.checkouts.actions.reconcilePayment);
   const [checking, setChecking] = useState(false);
-  const [automaticChecksFinished, setAutomaticChecksFinished] = useState(false);
+  const automaticCheckStarted = useRef(false);
 
   const registered = isCompletedPaymentOutcome(payment.outcome);
 
@@ -232,10 +229,6 @@ function usePaymentResult(event: string, stripeSessionId: string | undefined) {
     return () => window.clearTimeout(timer);
   }, [stripeSessionId]);
 
-  const needsReconciliation =
-    payment.outcome.kind === "pending" &&
-    (payment.timedOut || status?.status === "expired" || status?.status === "not_found");
-
   async function checkPaymentStatus() {
     if (!stripeSessionId) return;
     setChecking(true);
@@ -246,7 +239,6 @@ function usePaymentResult(event: string, stripeSessionId: string | undefined) {
 
     if (Result.isFailure(reconciled)) {
       reportUnexpectedError(reconciled.failure.cause);
-      dispatch({ type: "reconciled", outcome: "pending" });
     } else {
       dispatch({ type: "reconciled", outcome: reconciled.success });
     }
@@ -254,29 +246,24 @@ function usePaymentResult(event: string, stripeSessionId: string | undefined) {
     setChecking(false);
   }
 
+  const checkPaymentOnOpening = useEffectEvent(() => {
+    if (automaticCheckStarted.current) return;
+
+    automaticCheckStarted.current = true;
+    void checkPaymentStatus();
+  });
+
+  const pending = payment.outcome.kind === "pending";
+
   useEffect(() => {
-    if (!needsReconciliation || !stripeSessionId) return;
-    const controller = new AbortController();
-
-    void runClientEffect(
-      pollPaymentReconciliation({
-        reconcile: () => reconcilePayment({ stripeSessionId }),
-        onReconciled: (outcome) => dispatch({ type: "reconciled", outcome }),
-        onFirstFailure: (failure) => reportUnexpectedError(failure.cause),
-        onFinished: () => setAutomaticChecksFinished(true),
-        page: document,
-        signal: controller.signal,
-      }),
-    );
-
-    return () => controller.abort();
-  }, [needsReconciliation, stripeSessionId, reconcilePayment]);
+    if (pending) checkPaymentOnOpening();
+  }, [pending]);
 
   return {
     outcome: payment.outcome,
     status,
     checking,
-    automaticChecksFinished,
+    canCheckPayment: pending && payment.timedOut,
     checkPaymentStatus,
   };
 }
@@ -290,8 +277,10 @@ function PaymentResultView({
 }) {
   const { data: publicEvent } = useQuery(publicEventQuery(event));
 
-  const { outcome, status, checking, automaticChecksFinished, checkPaymentStatus } =
-    usePaymentResult(event, stripeSessionId);
+  const { outcome, status, checking, canCheckPayment, checkPaymentStatus } = usePaymentResult(
+    event,
+    stripeSessionId,
+  );
 
   const contactEmail =
     publicEvent?.event.contactEmail ??
@@ -324,7 +313,7 @@ function PaymentResultView({
                     event={publicEvent?.event ?? null}
                     timeZone={publicEvent?.org.timeZone ?? null}
                   />
-                  {outcome.kind === "pending" && automaticChecksFinished ? (
+                  {canCheckPayment ? (
                     <Button disabled={checking} onClick={() => void checkPaymentStatus()}>
                       Check payment status
                     </Button>

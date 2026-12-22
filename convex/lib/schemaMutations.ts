@@ -87,5 +87,10 @@ function schemaCustomMutation<CustomCtx extends object, Extra extends object>(
   };
 }
 
-/** Session-only Convex mutation builder that decodes its arguments with an Effect Schema struct once the caller is known to be signed in, auditing changes when the user has an active Membership, unless `audit` is `false`. */
+/**
+ * Session-only Convex mutation builder that decodes its arguments with an Effect Schema struct once the caller is known to be signed in, auditing changes when the user has an active Membership, unless `audit` is `false`.
+ *
+ * @throws {ConvexError} From the mutation, when the caller isn't signed in or the arguments don't satisfy the schema.
+ * @throws {Error} When the module loads, if an argument's encoded type has no Convex validator here, which is a defect.
+ */
 export const userSchemaMutation = schemaCustomMutation(auditedUserMutationContext);

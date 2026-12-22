@@ -18,6 +18,8 @@ export interface ICheckoutWebhooks {
    * Wraps `object` in a Stripe event envelope and delivers it to `/webhooks/stripe` with up to three signed attempts, logging each one.
    *
    * The delivery belongs to the emulator, not the caller: interrupting the caller leaves it running, and closing the emulator stops it.
+   *
+   * @returns Nothing once the backend accepts the event or the attempts run out; a failed delivery is only logged.
    */
   readonly deliver: (type: string, object: Params) => Effect.Effect<void>;
 }

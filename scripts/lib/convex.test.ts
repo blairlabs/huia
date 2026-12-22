@@ -83,7 +83,7 @@ test.each([
 ])(
   "CONVEX_DEPLOYMENT=%s targets %s when .env.local names dev:from-file",
   async (value, deployment) => {
-    const target = await Effect.runPromise(
+    const target = await run(
       readConvexTarget().pipe(
         Effect.provideService(
           ConfigProvider.ConfigProvider,

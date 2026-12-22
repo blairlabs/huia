@@ -145,11 +145,10 @@ export class StripeEmulatorStateError extends Data.TaggedError("StripeEmulatorSt
 export function loadStoredState(
   stateFile = STATE_FILE,
 ): Result.Result<State, StripeEmulatorStateError> {
-  let raw: string;
+  const raw = Result.try(() => readFileSync(stateFile, "utf8"));
 
-  try {
-    raw = readFileSync(stateFile, "utf8");
-  } catch (cause) {
+  if (Result.isFailure(raw)) {
+    const cause = raw.failure;
     const code = errnoCode(cause);
 
     if (code === "ENOENT") return Result.succeed(emptyState());
@@ -165,7 +164,7 @@ export function loadStoredState(
     );
   }
 
-  const parsed = parseJson(raw);
+  const parsed = parseJson(raw.success);
 
   if (Result.isFailure(parsed)) {
     return Result.fail(
@@ -270,10 +269,7 @@ export function save() {
 }
 
 /** Replays a cached `< 500` JSON reply within the 24-hour TTL when `key` matches, or executes `run` and caches eligible JSON responses. */
-export async function withIdempotency(
-  key: string | undefined,
-  run: () => Reply | Promise<Reply>,
-): Promise<Reply> {
+export function withIdempotency(key: string | undefined, run: () => Reply): Reply {
   const previous = key ? state.idempotency[key] : undefined;
 
   if (previous && idempotencyCurrent(previous)) {
@@ -285,7 +281,7 @@ export async function withIdempotency(
     };
   }
 
-  const reply = await run();
+  const reply = run();
 
   if (key && reply.kind === "json" && reply.status < 500) {
     state.idempotency[key] = {

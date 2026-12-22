@@ -1,0 +1,178 @@
+import { NodeHttpServer } from "@effect/platform-node";
+import { Deferred, Effect, FileSystem, Layer } from "effect";
+import { HttpClient, HttpClientResponse, HttpServer } from "effect/http";
+import { expect, test } from "vite-plus/test";
+import { shouldNeverHappen } from "../../../shared/defects.ts";
+import { isRecord, isString } from "../../lib/json.ts";
+import { serveStripeEmulator } from "./app.ts";
+import { STRIPE_EMULATOR_SECRET_KEY } from "./config.ts";
+import { checkoutWebhooksLayerWithoutDependencies, checkoutWebhooksTestLayer } from "./webhooks.ts";
+import type { CheckoutWebhooks } from "./webhooks.ts";
+
+type SendInit = Omit<RequestInit, "headers"> & { headers?: Record<string, string> };
+
+type Send = (method: string, path: string, init?: SendInit) => Effect.Effect<Response>;
+
+/** Serves the emulator with `webhooks` on a free port while `use` sends it requests. */
+function withEmulator(
+  webhooks: Layer.Layer<CheckoutWebhooks>,
+  use: (send: Send) => Effect.Effect<void>,
+) {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      yield* serveStripeEmulator("http://127.0.0.1");
+      const origin = yield* HttpServer.addressFormattedWith(Effect.succeed);
+
+      yield* use((method, path, init) =>
+        Effect.promise(() =>
+          fetch(`${origin}${path}`, {
+            method,
+            redirect: "manual",
+            ...init,
+            headers: { authorization: `Bearer ${STRIPE_EMULATOR_SECRET_KEY}`, ...init?.headers },
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(Layer.merge(NodeHttpServer.layerTest, webhooks))),
+  );
+}
+
+const json = (response: Response): Effect.Effect<unknown> => Effect.promise(() => response.json());
+
+const createSession = Effect.fnUntraced(function* (send: Send, headers?: Record<string, string>) {
+  const response = yield* send("POST", "/v1/checkout/sessions", {
+    headers,
+    body: new URLSearchParams({
+      mode: "payment",
+      success_url: "http://app.test/done?session={CHECKOUT_SESSION_ID}",
+      "line_items[0][price_data][currency]": "NZD",
+      "line_items[0][price_data][unit_amount]": "2500",
+      "line_items[0][price_data][product_data][name]": "Woodworking",
+    }),
+  });
+
+  const session = yield* json(response);
+
+  return isRecord(session) && isString(session.id)
+    ? session.id
+    : shouldNeverHappen("The emulator did not create a Checkout Session");
+});
+
+test("a Checkout Session can be paid, read back and disputed", () =>
+  withEmulator(
+    checkoutWebhooksTestLayer,
+    Effect.fnUntraced(function* (send) {
+      const id = yield* createSession(send);
+      const checkout = yield* send("GET", `/checkout/${id}`);
+      expect(yield* Effect.promise(() => checkout.text())).toContain(
+        `action="/checkout/${id}/pay"`,
+      );
+
+      const paid = yield* send("POST", `/checkout/${id}/pay`);
+      expect(paid.status).toBe(303);
+      expect(paid.headers.get("location")).toBe(`http://app.test/done?session=${id}`);
+
+      expect(yield* json(yield* send("GET", `/v1/checkout/sessions/${id}`))).toMatchObject({
+        status: "complete",
+        payment_status: "paid",
+        amount_total: 2500,
+      });
+
+      expect(yield* json(yield* send("POST", `/checkout/${id}/dispute/won`))).toMatchObject({
+        object: "dispute",
+        status: "won",
+      });
+    }),
+  ));
+
+test("an Idempotency-Key replays the first Checkout Session", () =>
+  withEmulator(
+    checkoutWebhooksTestLayer,
+    Effect.fnUntraced(function* (send) {
+      const headers = { "Idempotency-Key": "app-test-replay" };
+
+      expect(yield* createSession(send, headers)).toBe(yield* createSession(send, headers));
+    }),
+  ));
+
+test("only exact paths reach a route", () =>
+  withEmulator(
+    checkoutWebhooksTestLayer,
+    Effect.fnUntraced(function* (send) {
+      const longId = "x".repeat(150);
+
+      for (const [path, message] of [
+        ["/v1/refunds/re_1/", "Unrecognized request URL"],
+        ["/v1/refunds/", "Unrecognized request URL"],
+        ["/v1//refunds/re_1", "Unrecognized request URL"],
+        ["/v1/REFUNDS/re_1", "Unrecognized request URL"],
+        ["/v1/refunds/re%201", "No such refund: 're 1'"],
+        [`/v1/refunds/${longId}`, `No such refund: '${longId}'`],
+      ]) {
+        const response = yield* send("GET", path);
+
+        expect(response.status).toBe(404);
+        expect(yield* json(response)).toMatchObject({
+          error: { message: expect.stringContaining(message) },
+        });
+      }
+    }),
+  ));
+
+test("a webhook is retried until accepted after the client that triggered it disconnects", async () => {
+  const signatures: (string | undefined)[] = [];
+  const started = Deferred.makeUnsafe<void>();
+  const disconnected = Deferred.makeUnsafe<void>();
+  const accepted = Deferred.makeUnsafe<void>();
+
+  const backend = HttpClient.make((request) =>
+    Effect.gen(function* () {
+      signatures.push(request.headers["stripe-signature"]);
+      const isFirst = signatures.length === 1;
+
+      if (isFirst) {
+        yield* Deferred.succeed(started, undefined);
+        yield* Deferred.await(disconnected);
+      } else {
+        yield* Deferred.succeed(accepted, undefined);
+      }
+
+      return HttpClientResponse.fromWeb(
+        request,
+        new Response(null, { status: isFirst ? 500 : 200 }),
+      );
+    }),
+  );
+
+  const localConvex = FileSystem.layerNoop({
+    exists: () => Effect.succeed(true),
+    readFileString: () =>
+      Effect.succeed(JSON.stringify({ ports: { cloud: 3210, site: 3211 }, adminKey: "key" })),
+  });
+
+  const webhooks = checkoutWebhooksLayerWithoutDependencies.pipe(
+    Layer.provide(Layer.merge(Layer.succeed(HttpClient.HttpClient, backend), localConvex)),
+  );
+
+  await withEmulator(
+    webhooks,
+    Effect.fnUntraced(function* (send) {
+      const id = yield* createSession(send);
+      const client = new AbortController();
+
+      yield* Effect.forkChild(
+        Effect.exit(send("POST", `/checkout/${id}/pay`, { signal: client.signal })),
+      );
+      yield* Deferred.await(started);
+      client.abort();
+      yield* send("GET", "/");
+      yield* Deferred.succeed(disconnected, undefined);
+      yield* Deferred.await(accepted);
+    }),
+  );
+
+  expect(signatures).toEqual([
+    expect.stringMatching(/^t=\d+,v1=[0-9a-f]{64}$/),
+    expect.stringMatching(/^t=\d+,v1=[0-9a-f]{64}$/),
+  ]);
+});

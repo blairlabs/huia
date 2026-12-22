@@ -1,6 +1,7 @@
 /// <reference types="node" />
-import { header, json, nowSeconds, randomId, stripeError, str } from "./http.ts";
-import type { EmulatorRequest, Reply, Route } from "./http.ts";
+import { Effect } from "effect";
+import { json, nowSeconds, randomId, route, stripeError, str } from "./http.ts";
+import type { EmulatorRequest, Reply } from "./http.ts";
 import { save, state, withIdempotency } from "./store.ts";
 import type { StoredRefund } from "./store.ts";
 
@@ -49,18 +50,12 @@ function createRefund(req: EmulatorRequest): Reply {
   return json(refund);
 }
 
-/** HTTP route table for creating and retrieving emulated Stripe refunds against paid Checkout Sessions. */
-export const refundRoutes: Route[] = [
-  {
-    method: "POST",
-    pattern: /^\/v1\/refunds$/,
-    handler: (req) => withIdempotency(header(req, "Idempotency-Key"), () => createRefund(req)),
-  },
-  {
-    method: "GET",
-    pattern: /^\/v1\/refunds\/([^/]+)$/,
-    handler: (_req, [id]) => retrieveRefund(id),
-  },
+/** Routes for creating and retrieving emulated Stripe refunds against paid Checkout Sessions. */
+export const refundRoutes = [
+  route("POST", "/v1/refunds", (req) =>
+    Effect.sync(() => withIdempotency(req.headers["idempotency-key"], () => createRefund(req))),
+  ),
+  route("GET", "/v1/refunds/:id(.+)", (_req, { id = "" }) => Effect.sync(() => retrieveRefund(id))),
 ];
 
 function retrieveRefund(id: string): Reply {

@@ -112,11 +112,8 @@ export function uploadFileWithWorkflow<TContext, TResult>(
     const storageId = yield* postToUploadUrl(file, upload.uploadUrl);
     const args = { file, storageId, context: upload.context };
 
-    const cleanup = Effect.tryPromise({
-      try: async () => await workflow.cleanup?.(args),
-      catch: (cleanupError) => cleanupError,
-    }).pipe(
-      Effect.catch((cause) =>
+    const cleanup = Effect.promise(async () => await workflow.cleanup?.(args)).pipe(
+      Effect.catchDefect((cause) =>
         Effect.sync(() => {
           console.error("Upload cleanup failed after commit error", {
             file: { name: file.name, size: file.size, type: file.type },

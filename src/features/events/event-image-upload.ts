@@ -74,11 +74,8 @@ function cleanUpFailedUpload(
   upload: EventImageUploadArgs,
   uploadMessage: string,
 ) {
-  return Effect.tryPromise({
-    try: () => calls.cleanupImageUpload(upload),
-    catch: (cause) => cause,
-  }).pipe(
-    Effect.catch((cause) =>
+  return Effect.promise(() => calls.cleanupImageUpload(upload)).pipe(
+    Effect.catchDefect((cause) =>
       Effect.sync(() => {
         console.error("Event image upload cleanup failed", { ...upload, cleanupError: cause });
         reportUnexpectedError(cause);

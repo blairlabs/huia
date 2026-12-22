@@ -115,7 +115,7 @@ test("allocation reports the last port it tried when every port is taken", async
 
   expect(failure).toBeInstanceOf(PortRangeExhaustedError);
   expect(failure).toMatchObject({
-    name: "app",
+    service: "app",
     firstPort: 45_500,
     lastPort: 45_600,
     message: expect.stringContaining("45500-45600"),

@@ -130,7 +130,7 @@ describe(".githooks/pre-commit", () => {
     expect(result.status).toBe(0);
     expect(pnpmCalls()).toEqual([
       "exec vp fmt --check --no-error-on-unmatched-pattern src/example.ts",
-      "exec vp lint --deny-warnings --no-error-on-unmatched-pattern src/example.ts",
+      "exec effect-tsgo vp lint --deny-warnings --no-error-on-unmatched-pattern src/example.ts",
     ]);
   });
 

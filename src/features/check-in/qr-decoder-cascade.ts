@@ -134,13 +134,11 @@ export function openQrDecoderCascade<Source>({
     const first = yield* openNext;
 
     if (!first) {
-      return yield* Effect.fail(
-        new QrDecodersUnavailable({
-          operation: "openQrDecoderCascade",
-          reason: "NoneSupported",
-          message: "No QR decoder can run in this browser.",
-        }),
-      );
+      return yield* new QrDecodersUnavailable({
+        operation: "openQrDecoderCascade",
+        reason: "NoneSupported",
+        message: "No QR decoder can run in this browser.",
+      });
     }
 
     return {
@@ -159,13 +157,11 @@ export function openQrDecoderCascade<Source>({
             level = yield* openNext;
           }
 
-          return yield* Effect.fail(
-            new QrDecodersUnavailable({
-              operation: "runQrDecoderCascade",
-              reason: "AllFailed",
-              message: "No QR decoder is available because every decoder has failed.",
-            }),
-          );
+          return yield* new QrDecodersUnavailable({
+            operation: "runQrDecoderCascade",
+            reason: "AllFailed",
+            message: "No QR decoder is available because every decoder has failed.",
+          });
         }),
     };
   });

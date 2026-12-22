@@ -58,6 +58,7 @@ const failureTracker = createDecodeFailureTracker(() => {
 
 /** Decodes one frame; every request gets exactly one `decode-result` or `decode-failed` response. */
 function decodeFrame(request: QrDecodeRequest): Effect.Effect<QrWorkerResponse> {
+  // eslint-disable-next-line effecttsgo/global-error-in-effect-catch -- QrWorkerErrorDetails is the plain name and message posted to the page, not an Error.
   return Effect.tryPromise({
     try: async () => {
       await zxingReady;

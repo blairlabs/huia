@@ -12,7 +12,7 @@ export function defaultConcurrency(cores: number, availableBytes: number): numbe
 export class InvalidEnvIntegerError extends Data.TaggedError("InvalidEnvIntegerError")<{
   readonly operation: "positiveIntegerFromEnv";
   readonly reason: "NotPositiveInteger";
-  readonly name: string;
+  readonly variable: string;
   readonly message: string;
 }> {}
 
@@ -36,7 +36,7 @@ export function positiveIntegerFromEnv(
       new InvalidEnvIntegerError({
         operation: "positiveIntegerFromEnv",
         reason: "NotPositiveInteger",
-        name,
+        variable: name,
         message: `${name} must be a whole number of 1 or more, not "${raw}". Set it to such a number, or unset it to use the default.`,
       }),
     );

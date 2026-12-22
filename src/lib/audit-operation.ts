@@ -31,9 +31,8 @@ export function withAuditOperation<A, E>(
     ),
     run,
     (operationId) =>
-      Effect.tryPromise({
-        try: () => convex.mutation(api.auditLog.finishOperation, { operationId }),
-        catch: (cause) => cause,
-      }).pipe(Effect.catch((cause) => Effect.sync(() => reportUnexpectedError(cause)))),
+      Effect.promise(() => convex.mutation(api.auditLog.finishOperation, { operationId })).pipe(
+        Effect.catchDefect((cause) => Effect.sync(() => reportUnexpectedError(cause))),
+      ),
   );
 }

@@ -219,7 +219,7 @@ export interface IRegistry {
    *
    * @returns The tags, `RegistryError` when no usable login is saved, GHCR refuses or garbles a request, or a next-page link leaves `https://ghcr.io` or repeats a page, `FileAccessError` when the Docker config cannot be read, or `HttpRequestError` when GHCR cannot be reached or its answer is too large or a 2xx that is not JSON.
    */
-  readonly listTags: () => Effect.Effect<
+  readonly listTags: Effect.Effect<
     readonly string[],
     RegistryError | FileAccessError | HttpRequestError
   >;
@@ -235,9 +235,9 @@ export const makeRegistry = Effect.gen(function* () {
   >();
 
   return Registry.of({
-    listTags: Effect.fn("Registry.listTags")(function* () {
+    listTags: Effect.gen(function* () {
       return yield* readTags(yield* requestToken(yield* readRegistryAuth));
-    }, Effect.provide(context)),
+    }).pipe(Effect.withSpan("Registry.listTags"), Effect.provide(context)),
   });
 });
 
@@ -251,5 +251,5 @@ export const registryLayer = registryLayerWithoutDependencies.pipe(
 
 /** `Registry` Layer with no network that publishes `v1.0.0`, `v1.1.0` and a development tag. */
 export const registryTestLayer = Layer.succeed(Registry, {
-  listTags: () => Effect.succeed(["v1.0.0", "v1.1.0", "sha-0000000"]),
+  listTags: Effect.succeed(["v1.0.0", "v1.1.0", "sha-0000000"]),
 });

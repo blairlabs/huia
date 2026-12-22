@@ -60,7 +60,7 @@ export class DotenvValueError extends Data.TaggedError("DotenvValueError")<{
 export class SettingMissingError extends Data.TaggedError("SettingMissingError")<{
   readonly operation: "requireSetting";
   readonly reason: "MissingOrEmpty";
-  readonly name: string;
+  readonly setting: string;
   readonly file: string;
   readonly message: string;
 }> {}
@@ -69,7 +69,7 @@ export class SettingMissingError extends Data.TaggedError("SettingMissingError")
 export class SettingInvalidError extends Data.TaggedError("SettingInvalidError")<{
   readonly operation: "siteMode" | "startStep";
   readonly reason: "UnknownValue" | "InvalidUrl";
-  readonly name: string;
+  readonly setting: string;
   readonly value: string;
   readonly message: string;
 }> {}

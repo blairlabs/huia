@@ -299,14 +299,12 @@ export const makeResendApi = Effect.gen(function* () {
       idempotencyKey: string,
     ) {
       if (apiKey === undefined) {
-        return yield* Effect.fail(
-          new EmailConfigError({
-            operation: "postEmailToResend",
-            reason: "TransportNotConfigured",
-            message:
-              "Email could not be sent because email delivery is not configured. Configure email delivery and retry.",
-          }),
-        );
+        return yield* new EmailConfigError({
+          operation: "postEmailToResend",
+          reason: "TransportNotConfigured",
+          message:
+            "Email could not be sent because email delivery is not configured. Configure email delivery and retry.",
+        });
       }
 
       const request = HttpClientRequest.post(RESEND_EMAILS_URL).pipe(

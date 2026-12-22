@@ -8,6 +8,7 @@ import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import cloudflare from "@cloudflare/oxlint-config/vite-plus";
+import { strict } from "@effect/tsgo/oxlint-presets";
 
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 const sentryOrg = process.env.SENTRY_ORG;
@@ -46,7 +47,7 @@ const config = defineConfig({
     ],
   },
   lint: {
-    extends: [cloudflare],
+    extends: [cloudflare, strict],
     plugins: ["react", "typescript", "import", "jsx-a11y", "promise", "vitest", "unicorn", "oxc"],
     categories: {
       correctness: "error",
@@ -87,6 +88,21 @@ const config = defineConfig({
       "anti-slop-effect/no-manual-tagged-construction": "error",
       "anti-slop-effect/no-service-constructor-imports": "error",
       "anti-slop-effect/prefer-effect-match": "error",
+      /** effect/http and effect/cli are unstable or experimental, and we use them on purpose. */
+      "effecttsgo/unstable-api-usage": "off",
+      "effecttsgo/experimental-api-usage": "off",
+      /** Off by default in the checker, but on through the categories above. */
+      "effecttsgo/any-unknown-in-error-context": "off",
+      "effecttsgo/effect-try-without-catch": "off",
+      "effecttsgo/strict-effect-provide": "off",
+      /** Off by default in the checker, and turned on because nothing breaks them today. */
+      "effecttsgo/crypto-random-uuid-in-effect": "error",
+      "effecttsgo/global-random": "error",
+      "effecttsgo/global-random-in-effect": "error",
+      "effecttsgo/global-timers-in-effect": "error",
+      "effecttsgo/instance-of-schema": "error",
+      "effecttsgo/missing-effect-service-dependency": "error",
+      "effecttsgo/unsafe-effect-type-assertion": "error",
       "huia/require-suppression-reason": "error",
       "huia/no-comments": "error",
       "huia/tagged-error-class": "error",

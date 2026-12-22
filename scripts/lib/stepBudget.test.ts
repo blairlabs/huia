@@ -38,7 +38,7 @@ test.each(["0", "-2", "1.5", "many"])("%s is reported as an invalid variable", (
   expect(failure).toBeInstanceOf(InvalidEnvIntegerError);
   expect(failure).toMatchObject({
     reason: "NotPositiveInteger",
-    name: "BUDGET",
+    variable: "BUDGET",
     message: `BUDGET must be a whole number of 1 or more, not "${raw}". Set it to such a number, or unset it to use the default.`,
   });
 });

@@ -32,7 +32,7 @@ test("a required setting that is empty is reported as missing with its file", as
 
   expect(await runFiles(Effect.flip(requireSetting("CONVEX_URL")))).toMatchObject({
     operation: "requireSetting",
-    name: "CONVEX_URL",
+    setting: "CONVEX_URL",
     file: path.join(root, ".env"),
   });
 });

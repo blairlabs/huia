@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
-import { Effect, Fiber, Layer } from "effect";
+import { Deferred, Effect, Fiber, Layer } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { afterEach, expect, test } from "vite-plus/test";
 import { CommandSpawnError, runCommand, runInForeground } from "./runCommand.ts";
@@ -68,19 +68,20 @@ test("interrupting a command stops its process", async () => {
 
   await Effect.runPromise(
     Effect.gen(function* () {
-      const started = yield* Effect.callback<Fiber.Fiber<unknown, unknown>>((resume) => {
-        const fiber = Effect.runFork(
-          runCommand("/bin/sh", ["-c", "echo $$ >&2; exec sleep 60"], {
-            onStderr: (chunk) => {
-              pid = Number(chunk);
-              resume(Effect.succeed(fiber));
-            },
-          }).pipe(Effect.provide(NodeServices.layer)),
-        );
-      });
+      const started = yield* Deferred.make<void>();
 
-      yield* Fiber.interrupt(started);
-    }),
+      const command = yield* Effect.forkChild(
+        runCommand("/bin/sh", ["-c", "echo $$ >&2; exec sleep 60"], {
+          onStderr: (chunk) => {
+            pid = Number(chunk);
+            Deferred.doneUnsafe(started, Effect.void);
+          },
+        }),
+      );
+
+      yield* Deferred.await(started);
+      yield* Fiber.interrupt(command);
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   expect(pid).toBeGreaterThan(0);

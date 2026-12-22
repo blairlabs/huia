@@ -119,7 +119,7 @@ export const startStep = Effect.gen(function* () {
     return yield* new SettingInvalidError({
       operation: "startStep",
       reason: "InvalidUrl",
-      name: "HUIA_APP_URL",
+      setting: "HUIA_APP_URL",
       value: appUrl,
       message: `HUIA_APP_URL ${appUrl} is not a URL. Run huia setup site to save it again.`,
     });

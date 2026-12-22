@@ -59,7 +59,7 @@ const sendRenderedNotificationEmail = Effect.fn("sendRenderedNotificationEmail")
   send: NotificationEmailSend,
 ): Effect.fn.Return<void, NotificationEmailError | NotificationEmailSuppressedError> {
   if (!isEmailConfigured()) {
-    return yield* Effect.fail(notificationEmailError(send.notificationId, "NotConfigured"));
+    return yield* notificationEmailError(send.notificationId, "NotConfigured");
   }
 
   const email = yield* Effect.promise(() => send.render());
@@ -80,9 +80,7 @@ const sendRenderedNotificationEmail = Effect.fn("sendRenderedNotificationEmail")
   );
 
   if ("suppressed" in sent) {
-    return yield* Effect.fail(
-      notificationEmailSuppressedError(send.notificationId, sent.suppressed),
-    );
+    return yield* notificationEmailSuppressedError(send.notificationId, sent.suppressed);
   }
 
   yield* Effect.promise(() =>

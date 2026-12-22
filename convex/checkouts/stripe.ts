@@ -472,7 +472,7 @@ export const stripeClientTestLayer = Layer.succeed(
     verifyWebhookEvent: () => Effect.fail(webhookSecretMissing()),
     receiptUrl: (id) => Effect.fail(missingStripeObject("receiptUrl", id)),
     retrieveDispute: (id) => Effect.fail(missingStripeObject("retrieveDispute", id)),
-    findCheckoutSession: () => Effect.succeed(undefined),
+    findCheckoutSession: () => Effect.undefined,
     retrieveCheckoutSession: (id) =>
       Effect.fail(missingStripeObject("retrieveCheckoutSession", id)),
     createRefund: (id) => Effect.fail(missingStripeObject("createRefund", id)),

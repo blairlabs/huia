@@ -52,6 +52,7 @@ function failure(
 
 /** Starts a browser API call; a synchronous throw, such as a missing API, is a defect, and only the returned promise's rejection becomes `onFailure`. */
 const attempt = <A, E>(start: () => Promise<A>, onFailure: (cause: unknown) => E) =>
+  // eslint-disable-next-line effecttsgo/lazy-promise-in-effect-sync -- starting the call apart from awaiting it keeps a synchronous throw a defect.
   Effect.flatMap(Effect.sync(start), (pending) =>
     Effect.tryPromise({ try: () => pending, catch: onFailure }),
   );

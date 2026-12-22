@@ -65,11 +65,8 @@ const normalizeSeedOrgAvatar = Effect.fnUntraced(function* (page: Page) {
     .getByRole("link", { name: seedOrg.name, exact: true })
     .locator('[data-slot="avatar-fallback"] canvas');
 
-  yield* Effect.tryPromise({
-    try: () => avatar.waitFor({ state: "visible", timeout: 10_000 }),
-    catch: (cause) => cause,
-  }).pipe(
-    Effect.catch((cause) =>
+  yield* Effect.promise(() => avatar.waitFor({ state: "visible", timeout: 10_000 })).pipe(
+    Effect.catchDefect((cause) =>
       cause instanceof errors.TimeoutError
         ? Effect.fail(
             new ScreenshotCaptureError({
@@ -129,8 +126,7 @@ export const answers = Effect.fn("answers")(
     return status >= 200 && status < 300;
   },
   Effect.scoped,
-  Effect.timeout(ANSWER_TIMEOUT),
-  Effect.catchTag("TimeoutError", () => Effect.succeed(false)),
+  Effect.timeoutOrElse({ duration: ANSWER_TIMEOUT, orElse: () => Effect.succeed(false) }),
   Effect.catchReason("HttpClientError", "TransportError", () => Effect.succeed(false)),
   Effect.orDie,
 );
@@ -182,7 +178,7 @@ const startDevServer = Effect.fnUntraced(function* () {
       until: (url) => url !== undefined,
     }),
     Effect.raceFirst(Effect.as(Effect.orDie(server.exitStatus), undefined)),
-    Effect.timeoutOrElse({ duration: READY_TIMEOUT, orElse: () => Effect.succeed(undefined) }),
+    Effect.timeoutOrElse({ duration: READY_TIMEOUT, orElse: () => Effect.undefined }),
   );
 
   if (appUrl === undefined) {

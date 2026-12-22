@@ -40,7 +40,7 @@ function registryAnswering(page: (request: Request) => Response): Http {
 
 function listTagsOnce({ layer }: Http = noRequests) {
   return Effect.runPromise(
-    Effect.result(Effect.flatMap(Registry, (registry) => registry.listTags())).pipe(
+    Effect.result(Effect.flatMap(Registry, (registry) => registry.listTags)).pipe(
       Effect.provide(registryLayerWithoutDependencies.pipe(Layer.provide([layer, filesLayer]))),
     ),
   );

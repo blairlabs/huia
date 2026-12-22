@@ -210,9 +210,7 @@ export const isInstalled = Effect.fn(function* (service: Service) {
  *
  * @returns The installed services, or `FileAccessError` when a `compose.yaml` cannot be checked.
  */
-export function installedServices() {
-  return Effect.filter(SERVICES, isInstalled);
-}
+export const installedServices = Effect.filter(SERVICES, isInstalled);
 
 /**
  * Creates `serviceDir(service)` (mode `0o700`) and copies its templates from `TEMPLATE_DIR`.

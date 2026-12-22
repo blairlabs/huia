@@ -148,15 +148,21 @@ const notifiedNotification: WaitlistNotificationState = {
   notifiedAt: 20,
 };
 
-const failedNotification: WaitlistNotificationState = { kind: "failed", error: "Bounced" };
+const failedNotification: WaitlistNotificationState = {
+  kind: "failed",
+  failure: { reason: "email-suppressed-bounce" },
+};
 
 test("notification states derive from the entry fields with notified winning", () => {
   expect(deriveWaitlistNotificationState({})).toEqual(idleNotification);
-  expect(deriveWaitlistNotificationState({ notificationError: "Bounced" })).toEqual(
-    failedNotification,
-  );
   expect(
-    deriveWaitlistNotificationState({ notificationQueuedAt: 10, notificationError: "Bounced" }),
+    deriveWaitlistNotificationState({ notificationFailure: { reason: "email-suppressed-bounce" } }),
+  ).toEqual(failedNotification);
+  expect(
+    deriveWaitlistNotificationState({
+      notificationQueuedAt: 10,
+      notificationFailure: { reason: "email-suppressed-bounce" },
+    }),
   ).toEqual(queuedNotification);
   expect(deriveWaitlistNotificationState({ notificationQueuedAt: 10, notifiedAt: 20 })).toEqual(
     notifiedNotification,
@@ -171,6 +177,7 @@ test("queue moves idle and failed entries to queued", () => {
       fields: {
         notificationQueuedAt: 30,
         notifiedAt: undefined,
+        notificationFailure: undefined,
         notificationError: undefined,
         updatedAt: 30,
       },
@@ -200,6 +207,7 @@ test("email-handed-off moves a matching queued entry to notified", () => {
     fields: {
       notificationQueuedAt: 10,
       notifiedAt: 40,
+      notificationFailure: undefined,
       notificationError: undefined,
       updatedAt: 40,
     },
@@ -229,24 +237,24 @@ test("email-handed-off ignores a stale queue stamp or an entry that is not queue
   ).toEqual({ outcome: "ignored", state: idleNotification });
 });
 
-test("send-failed records a trimmed error only for the queue it was sent from", () => {
-  const error = "x".repeat(600);
-  const trimmed = "x".repeat(500);
+test("send-failed records the failure only for the queue it was sent from", () => {
+  const failure = { reason: "email-not-queued" } as const;
 
   expect(
     transitionWaitlistNotification(queuedNotification, {
       type: "send-failed",
       at: 50,
       queuedAt: 10,
-      error,
+      failure,
     }),
   ).toEqual({
     outcome: "applied",
-    state: { kind: "failed", error: trimmed },
+    state: { kind: "failed", failure },
     fields: {
       notificationQueuedAt: undefined,
       notifiedAt: undefined,
-      notificationError: trimmed,
+      notificationFailure: failure,
+      notificationError: undefined,
       updatedAt: 50,
     },
   });
@@ -257,7 +265,7 @@ test("send-failed records a trimmed error only for the queue it was sent from", 
     [queuedNotification, 5],
   ] as const) {
     expect(
-      transitionWaitlistNotification(state, { type: "send-failed", at: 50, queuedAt, error }),
+      transitionWaitlistNotification(state, { type: "send-failed", at: 50, queuedAt, failure }),
     ).toEqual({ outcome: "ignored", state });
   }
 });
@@ -275,6 +283,7 @@ test("release returns an entry to idle only from the queue it was sent from", ()
     fields: {
       notificationQueuedAt: undefined,
       notifiedAt: undefined,
+      notificationFailure: undefined,
       notificationError: undefined,
       updatedAt: 60,
     },
@@ -305,6 +314,7 @@ test("email-changed resets every notification state to idle", () => {
       fields: {
         notificationQueuedAt: undefined,
         notifiedAt: undefined,
+        notificationFailure: undefined,
         notificationError: undefined,
         updatedAt: 70,
       },
@@ -321,6 +331,7 @@ test("rejoined resets a notified entry to idle and ignores every other state", (
     fields: {
       notificationQueuedAt: undefined,
       notifiedAt: undefined,
+      notificationFailure: undefined,
       notificationError: undefined,
       updatedAt: 80,
     },
@@ -418,7 +429,7 @@ test("queueNotificationBatch reaches an idle entry behind a full batch of notifi
   expect(idle?.notificationQueuedAt).toBeTypeOf("number");
 });
 
-test("queueNotificationBatch retries a failed entry and clears its error", async () => {
+test("queueNotificationBatch retries an entry with only the legacy error and clears it", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
 
@@ -829,7 +840,7 @@ test("a stale send job cannot release or fail a newer queue", async () => {
   await t.mutation(internal.waitlist.markNotificationFailed, {
     entryId,
     notificationQueuedAt: 1_000,
-    error: "Event no longer available",
+    failure: { reason: "email-not-queued" },
   });
   await t.action(internal.communications.emails.sendWaitlistOpen, {
     entryId,
@@ -840,7 +851,7 @@ test("a stale send job cannot release or fail a newer queue", async () => {
   const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
 
   expect(entry).toMatchObject({ notificationQueuedAt: 2_000 });
-  expect(entry?.notificationError).toBeUndefined();
+  expect(entry?.notificationFailure).toBeUndefined();
 });
 
 test("a send job scheduled before queue tokens releases its entry when the Event has closed", async () => {
@@ -862,7 +873,7 @@ test("a send job scheduled before queue tokens releases its entry when the Event
   const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
 
   expect(entry?.notificationQueuedAt).toBeUndefined();
-  expect(entry?.notificationError).toBeUndefined();
+  expect(entry?.notificationFailure).toBeUndefined();
 });
 
 test("queueWaitlistOpenEmail records EmailConfigError on the Waitlist Entry instead of throwing", async () => {
@@ -900,13 +911,12 @@ test("queueWaitlistOpenEmail records EmailConfigError on the Waitlist Entry inst
 
   const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
 
-  expect(entry).toMatchObject({
-    notificationError: "Email delivery is not configured",
-  });
+  expect(entry?.notificationFailure).toEqual({ reason: "email-not-configured" });
+  expect(entry?.notificationError).toBeUndefined();
   expect(entry?.notificationQueuedAt).toBeUndefined();
 });
 
-test("sendWaitlistOpen marks the entry failed with a generic error and rethrows unexpected defects", async () => {
+test("sendWaitlistOpen marks the entry failed as not queued and rethrows unexpected defects", async () => {
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   vi.stubEnv("RESEND_API_KEY", "re_test");
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -931,5 +941,6 @@ test("sendWaitlistOpen marks the entry failed with a generic error and rethrows 
   const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
 
   expect(entry?.notificationQueuedAt).toBeUndefined();
-  expect(entry?.notificationError).toBe("Email could not be queued");
+  expect(entry?.notificationFailure).toEqual({ reason: "email-not-queued" });
+  expect(entry?.notificationError).toBeUndefined();
 });

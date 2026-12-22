@@ -19,6 +19,16 @@ export const eventStatus = v.union(
   v.literal("closed"),
 );
 
+/** Convex validator for why a Waitlist opening email was not sent. */
+export const waitlistNotificationFailureValidator = v.object({
+  reason: v.union(
+    v.literal("email-not-configured"),
+    v.literal("email-not-queued"),
+    v.literal("email-suppressed-bounce"),
+    v.literal("email-suppressed-complaint"),
+  ),
+});
+
 const fieldType = zodToConvex(participantFieldTypeSchema);
 
 const participantAnswerValue = zodToConvex(participantAnswerValueSchema);
@@ -130,6 +140,8 @@ export const eventTables = {
     searchText: v.string(),
     notificationQueuedAt: v.optional(v.number()),
     notifiedAt: v.optional(v.number()),
+    notificationFailure: v.optional(waitlistNotificationFailureValidator),
+    /** Legacy failure text, no longer written; drop once live documents are cleared. */
     notificationError: v.optional(v.string()),
     updatedAt: v.number(),
   })

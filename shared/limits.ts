@@ -146,9 +146,6 @@ export const EMAIL_MAX_CHARS = 254;
 /** Maximum length of an untrimmed select option ID, which uses ASCII letters, digits, underscores and hyphens. */
 export const PARTICIPANT_FIELD_OPTION_ID_MAX_CHARS = 64;
 
-/** Truncation limit for the stored Waitlist email error, recorded only if the failure matches the current queue attempt. */
-export const WAITLIST_NOTIFICATION_ERROR_MAX_CHARS = 500;
-
 /** Default exact-count threshold for eligible entries neither queued nor notified; above it, use the Event's full Waitlist count. */
 export const WAITLIST_EMAIL_COUNT_LIMIT = 500;
 

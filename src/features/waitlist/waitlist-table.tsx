@@ -41,6 +41,7 @@ import { buildWaitlistCsv, waitlistCsvFilename } from "@/features/waitlist/waitl
 import type { WaitlistCsvEntry } from "@/features/waitlist/waitlist-csv";
 import { TABLE_PAGE_SIZE, waitlistSortSchema } from "@/shared/table-page";
 import type { WaitlistSort } from "@/shared/table-page";
+import { waitlistNotificationFailure } from "@/shared/waitlist-notification-failure";
 
 const SEARCH_SORT_REASON = "Search results are in order of relevance";
 
@@ -124,7 +125,7 @@ function buildColumns(
       cell: ({ row }) => {
         if (row.original.notifiedAt) return <Badge variant="success">Notified</Badge>;
 
-        if (row.original.notificationError) return <Badge variant="error">Failed</Badge>;
+        if (waitlistNotificationFailure(row.original)) return <Badge variant="error">Failed</Badge>;
 
         if (row.original.notificationQueuedAt) return <Badge variant="info">Queued</Badge>;
 

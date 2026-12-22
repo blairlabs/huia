@@ -17,7 +17,6 @@ import { commitTransition } from "@/convex/lib/commitTransition";
 import type { CommittedTransition } from "@/convex/lib/commitTransition";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isOpenStatus } from "@/shared/event-status";
-import { WAITLIST_NOTIFICATION_ERROR_MAX_CHARS } from "@/shared/limits";
 import {
   canEmailWaitlist,
   canJoinWaitlist,
@@ -51,7 +50,13 @@ import {
   usedVerificationCodeRejected,
 } from "@/convex/lib/verificationCodes";
 import { verificationCodeSchema } from "@/shared/verification-code";
-import { emailSuppressionMessage } from "@/shared/email-suppression";
+import { emailSuppressionFailureReason } from "@/shared/email-suppression";
+import {
+  waitlistNotificationError,
+  waitlistNotificationFailure,
+} from "@/shared/waitlist-notification-failure";
+import type { WaitlistNotificationFailure } from "@/shared/waitlist-notification-failure";
+import { waitlistNotificationFailureValidator } from "@/convex/tables/events";
 import {
   eventDashboardUrl,
   scheduleEventNotification,
@@ -70,7 +75,7 @@ export const NOTIFICATION_BATCH_LIMIT = 50;
 
 type WaitlistNotificationEntry = Pick<
   Doc<"waitlistEntries">,
-  "notificationQueuedAt" | "notifiedAt" | "notificationError"
+  "notificationQueuedAt" | "notifiedAt" | "notificationFailure" | "notificationError"
 >;
 
 /** Derived notification lifecycle state for a Waitlist Entry (`idle`, `queued`, `notified`, or `failed`). */
@@ -78,19 +83,24 @@ export type WaitlistNotificationState =
   | { kind: "idle" }
   | { kind: "queued"; queuedAt: number }
   | { kind: "notified"; queuedAt: number | null; notifiedAt: number }
-  | { kind: "failed"; error: string };
+  | { kind: "failed"; failure: WaitlistNotificationFailure };
 
 /** State-machine event representing a Waitlist Entry notification lifecycle change. */
 export type WaitlistNotificationEvent =
   | { type: "notification-queued"; at: number }
   | { type: "email-handed-off"; at: number; queuedAt: number }
-  | { type: "send-failed"; at: number; queuedAt: number; error: string }
+  | { type: "send-failed"; at: number; queuedAt: number; failure: WaitlistNotificationFailure }
   | { type: "queue-released"; at: number; queuedAt: number }
   | { type: "email-changed"; at: number }
   | { type: "rejoined"; at: number };
 
 type WaitlistNotificationFields = {
-  [Field in keyof Required<WaitlistNotificationEntry>]: WaitlistNotificationEntry[Field];
+  [
+    Field in keyof Required<Omit<WaitlistNotificationEntry, "notificationError">>
+  ]: WaitlistNotificationEntry[Field];
+} & {
+  /** Only ever cleared: failures are written to `notificationFailure`. */
+  notificationError: undefined;
 } & Pick<Doc<"waitlistEntries">, "updatedAt">;
 
 /** Transition result carrying the next `WaitlistNotificationState` and patched database fields when applied. */
@@ -99,7 +109,7 @@ export type WaitlistNotificationTransition = TransitionResult<
   WaitlistNotificationFields
 >;
 
-/** Derive the `WaitlistNotificationState` from a Waitlist Entry document using `notifiedAt`, `notificationQueuedAt`, and `notificationError` precedence. */
+/** Derive the `WaitlistNotificationState` from a Waitlist Entry document using `notifiedAt`, `notificationQueuedAt`, then recorded failure precedence. */
 export function deriveWaitlistNotificationState(
   entry: WaitlistNotificationEntry,
 ): WaitlistNotificationState {
@@ -115,11 +125,9 @@ export function deriveWaitlistNotificationState(
     return { kind: "queued", queuedAt: entry.notificationQueuedAt };
   }
 
-  if (entry.notificationError !== undefined) {
-    return { kind: "failed", error: entry.notificationError };
-  }
+  const failure = waitlistNotificationFailure(entry);
 
-  return { kind: "idle" };
+  return failure === null ? { kind: "idle" } : { kind: "failed", failure };
 }
 
 /** Map a `WaitlistNotificationState` and timestamp to `waitlistEntries` patch fields, clearing fields for inactive states. */
@@ -133,7 +141,8 @@ export function waitlistNotificationFields(
         ? (state.queuedAt ?? undefined)
         : undefined,
     notifiedAt: state.kind === "notified" ? state.notifiedAt : undefined,
-    notificationError: state.kind === "failed" ? state.error : undefined,
+    notificationFailure: state.kind === "failed" ? state.failure : undefined,
+    notificationError: undefined,
     updatedAt: at,
   };
 }
@@ -165,10 +174,7 @@ export function transitionWaitlistNotification(
         : ignored(state);
     case "send-failed":
       return isQueuedWith(state, event.queuedAt)
-        ? moveTo(
-            { kind: "failed", error: event.error.slice(0, WAITLIST_NOTIFICATION_ERROR_MAX_CHARS) },
-            event.at,
-          )
+        ? moveTo({ kind: "failed", failure: event.failure }, event.at)
         : ignored(state);
     case "queue-released":
       return isQueuedWith(state, event.queuedAt)
@@ -213,7 +219,7 @@ export function waitlistEntrySnapshot(entry: Doc<"waitlistEntries">) {
     notificationStatus: deriveWaitlistNotificationState(entry).kind,
     notificationQueuedAt: entry.notificationQueuedAt ?? null,
     notifiedAt: entry.notifiedAt ?? null,
-    notificationError: entry.notificationError ?? null,
+    notificationError: waitlistNotificationError(entry),
     createdAt: entry._creationTime,
     updatedAt: entry.updatedAt,
   };
@@ -833,16 +839,18 @@ export const queueWaitlistOpenEmail = internalMutation({
         reason: sent.failure.reason,
       });
 
-      const errorMessage = Match.valueTags(sent.failure, {
-        EmailConfigError: () => "Email delivery is not configured",
-        ResendProviderRejectedError: () => "Email could not be queued",
+      const failure = Match.valueTags(sent.failure, {
+        EmailConfigError: (): WaitlistNotificationFailure => ({ reason: "email-not-configured" }),
+        ResendProviderRejectedError: (): WaitlistNotificationFailure => ({
+          reason: "email-not-queued",
+        }),
       });
 
       await applyWaitlistNotificationEvent(ctx, entry, {
         type: "send-failed",
         at: Date.now(),
         queuedAt: args.notificationQueuedAt,
-        error: errorMessage,
+        failure,
       });
 
       return;
@@ -853,7 +861,7 @@ export const queueWaitlistOpenEmail = internalMutation({
         type: "send-failed",
         at: Date.now(),
         queuedAt: args.notificationQueuedAt,
-        error: emailSuppressionMessage(sent.success.suppressed),
+        failure: { reason: emailSuppressionFailureReason(sent.success.suppressed) },
       });
 
       return;
@@ -869,8 +877,12 @@ export const queueWaitlistOpenEmail = internalMutation({
 
 /** Record a Waitlist opening email failure on an entry if its queued timestamp still matches. */
 export const markNotificationFailed = internalMutation({
-  args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.number(), error: v.string() },
-  handler: async (ctx, { entryId, notificationQueuedAt, error }) => {
+  args: {
+    entryId: v.id("waitlistEntries"),
+    notificationQueuedAt: v.number(),
+    failure: waitlistNotificationFailureValidator,
+  },
+  handler: async (ctx, { entryId, notificationQueuedAt, failure }) => {
     const entry = await ctx.db.get("waitlistEntries", entryId);
 
     if (!entry) return;
@@ -879,7 +891,7 @@ export const markNotificationFailed = internalMutation({
       type: "send-failed",
       at: Date.now(),
       queuedAt: notificationQueuedAt,
-      error,
+      failure,
     });
   },
 });

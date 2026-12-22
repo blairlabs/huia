@@ -30,12 +30,12 @@ describe("buildWaitlistCsv", () => {
   it("records the notification error and leaves absent dates blank", () => {
     expect(
       buildWaitlistCsv(
-        [{ ...ENTRY, notifiedAt: undefined, notificationError: "Bounced" }],
+        [{ ...ENTRY, notifiedAt: undefined, notificationFailure: { reason: "email-not-queued" } }],
         TIME_ZONE,
       ),
     ).toBe(
       "Name,Email,Joined at (Pacific/Auckland),Notified at (Pacific/Auckland),Notification error\r\n" +
-        "Ada Lovelace,ada@example.com,2026-01-02 16:04,,Bounced",
+        "Ada Lovelace,ada@example.com,2026-01-02 16:04,,Email could not be queued",
     );
   });
 

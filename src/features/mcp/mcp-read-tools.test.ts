@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { insertEvent, insertRegistration, richTextDoc } from "@/convex/test/huiaFixtures";
-import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
+import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import {
   defineMcpTool,
   mcpToolSuccess,
@@ -89,6 +89,8 @@ afterEach(() => {
 });
 
 describe("MCP read tools", () => {
+  beforeAll(preloadMcpTestModules, 30_000);
+
   it("gates tool registration by role and scope, declares all four annotations and outputSchema, and includes live instructions", async () => {
     const helper = await createMcpTestHelper();
 

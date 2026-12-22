@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 
 const MCP_CONTEXT_BUDGET_CHARS = 23_300;
 const MCP_INSTRUCTIONS_MAX_CHARS = 1024;
@@ -22,6 +22,8 @@ async function listAdminTools() {
 }
 
 describe("MCP context budget", () => {
+  beforeAll(preloadMcpTestModules, 30_000);
+
   it("keeps what an admin agent reads before its first call under the budget", async () => {
     const { tools, instructions } = await listAdminTools();
     const descriptions = tools.reduce((sum, tool) => sum + (tool.description ?? "").length, 0);

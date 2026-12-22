@@ -1,10 +1,8 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
 import {
   defaultConcurrency,
   positiveIntegerFromEnv,
-  runLimited,
   InvalidEnvIntegerError,
 } from "./stepBudget.ts";
 
@@ -21,23 +19,6 @@ test("the budget is one step per two cores and per 6 GiB, whichever is lower", (
 
 test("a single core with no spare memory still runs one step", () => {
   expect(defaultConcurrency(1, 0)).toBe(1);
-});
-
-test("never runs more than the limit at once and keeps results in order", async () => {
-  let running = 0;
-  let peak = 0;
-
-  const results = await runLimited([30, 10, 20, 5, 15], 2, async (ms) => {
-    running += 1;
-    peak = Math.max(peak, running);
-    await sleep(ms);
-    running -= 1;
-
-    return ms;
-  });
-
-  expect(peak).toBe(2);
-  expect(results).toEqual([30, 10, 20, 5, 15]);
 });
 
 test("an unset or empty variable uses the fallback", () => {

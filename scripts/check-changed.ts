@@ -1,27 +1,20 @@
 /// <reference types="node" />
-import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import path from "node:path";
-import { Data, Effect, Result } from "effect";
+import { Console, Data, Effect, FileSystem, Option, Predicate, Result, Stream } from "effect";
+import type { PlatformError } from "effect";
+import { Argument, Command } from "effect/cli";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { readCache } from "./lib/checkCache.ts";
+import { CliExit, exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { checkConvexGeneratedModules } from "./lib/convexGeneratedModules.ts";
-import { errnoCode } from "./lib/errno.ts";
+import { errnoCode, failWithErrno } from "./lib/errno.ts";
 import { acquireMachineLock } from "./lib/machineLock.ts";
-import { runScriptEffect } from "./lib/runScriptEffect.ts";
-import { defaultConcurrency, positiveIntegerFromEnv, runLimited } from "./lib/stepBudget.ts";
+import { runCommand } from "./lib/runCommand.ts";
+import { defaultConcurrency, positiveIntegerFromEnv } from "./lib/stepBudget.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const REF = process.argv[2] ?? "origin/main";
 const CODE = /\.[cm]?[jt]sx?$/u;
 const FORMATTABLE = /\.[cm]?[jt]sx?$|\.jsonc?$|\.css$|\.md$|\.html$|\.ya?ml$/u;
 const DOCS = /(?:^|\/)(?:docs|\.agents)\/|\.md$/u;
@@ -35,7 +28,6 @@ const FORMAT_IGNORED =
 const ANTI_SLOP_TSCONFIG = "tools/oxlint/tsconfig.anti-slop.json";
 const CACHE = path.join(ROOT, "node_modules/.cache/check-changed.json");
 const LOCK = path.join(tmpdir(), "huia-check-changed.lock");
-const MAX_BUFFER = 256 * 1024 * 1024;
 const REPO_FILES_PATHSPEC = ["--", ".", ":(exclude).repos"] as const;
 
 type Step = { name: string; args: ReadonlyArray<string> };
@@ -44,98 +36,146 @@ type Outcome = "pass" | "FAIL" | "TIMEOUT";
 
 type StepResult = { name: string; outcome: Outcome; time: string };
 
-const runningGroups = new Set<number>();
-
-function killGroup(pid: number): void {
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {
-    runningGroups.delete(pid);
-  }
-}
-
-process.on("exit", () => {
-  for (const pid of runningGroups) killGroup(pid);
-});
-
-for (const [signal, code] of [
-  ["SIGINT", 130],
-  ["SIGTERM", 143],
-  ["SIGHUP", 129],
-] as const) {
-  process.on(signal, () => process.exit(code));
-}
-
 class CheckInputError extends Data.TaggedError("CheckInputError")<{
-  readonly operation: "git" | "inputKey";
-  readonly reason: "GitFailed" | "FileReadFailed";
+  readonly operation: "mergeBase" | "git" | "inputKey" | "writeReactDoctorFiles";
+  readonly reason: "NoMergeBase" | "GitFailed" | "FileReadFailed" | "FileWriteFailed";
   readonly detail: string;
   readonly message: string;
-  readonly cause: unknown;
+  readonly cause?: unknown;
 }> {}
 
-function gitFailure(args: ReadonlyArray<string>, cause: unknown): CheckInputError {
+function gitFailure(
+  args: ReadonlyArray<string>,
+  errorCode: string | undefined,
+  cause?: unknown,
+): CheckInputError {
   return new CheckInputError({
     operation: "git",
     reason: "GitFailed",
     detail: `git ${args.join(" ")}`,
-    message: `git ${args.join(" ")} failed (${errnoCode(cause) ?? "non-zero exit"}). Run check:changed inside the repository with git installed.`,
+    message: `git ${args.join(" ")} failed (${errorCode ?? "non-zero exit"}). Run check:changed inside the repository with git installed.`,
     cause,
   });
 }
 
-/**
- * Run `git` with `args` in the repository root and return its non-empty output lines.
- *
- * @returns The output lines, or `CheckInputError` when git cannot run or exits non-zero.
- */
-function git(...args: ReadonlyArray<string>): Result.Result<string[], CheckInputError> {
-  try {
-    return Result.succeed(
-      execFileSync("git", ["-c", "core.quotePath=false", ...args], {
-        cwd: ROOT,
-        encoding: "utf8",
-        maxBuffer: MAX_BUFFER,
-      })
-        .split("\n")
-        .filter((line) => line !== ""),
-    );
-  } catch (cause) {
-    return Result.fail(gitFailure(args, cause));
-  }
+function exitedWithZero(status: ChildProcessSpawner.ExitStatus): boolean {
+  return Predicate.isTagged(status, "Exited") && status.code === 0;
 }
+
+/**
+ * Run `git` with `args` in the repository root, showing its errors on standard error.
+ *
+ * @returns The raw output, or `CheckInputError` when git cannot run or exits non-zero.
+ */
+const gitOutput = Effect.fn("gitOutput")(function* (args: ReadonlyArray<string>) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+  const [output, status] = yield* spawner
+    .spawn(
+      ChildProcess.make("git", ["-c", "core.quotePath=false", ...args], {
+        cwd: ROOT,
+        detached: false,
+        stdin: "ignore",
+        stderr: "inherit",
+      }),
+    )
+    .pipe(
+      Effect.flatMap((child) =>
+        Effect.all([Stream.mkUint8Array(child.stdout), child.exitStatus], {
+          concurrency: "unbounded",
+        }),
+      ),
+      Effect.catchTag(
+        "PlatformError",
+        failWithErrno(({ errorCode, cause }) => gitFailure(args, errorCode, cause)),
+      ),
+    );
+
+  if (!exitedWithZero(status)) return yield* gitFailure(args, undefined);
+
+  return output;
+}, Effect.scoped);
+
+/**
+ * Run `git` with `args` in the repository root.
+ *
+ * @returns Its non-empty output lines, or `CheckInputError` when git cannot run or exits non-zero.
+ */
+const gitLines = Effect.fn("gitLines")(function* (...args: ReadonlyArray<string>) {
+  const output = yield* gitOutput(args);
+
+  return new TextDecoder()
+    .decode(output)
+    .split("\n")
+    .filter((line) => line !== "");
+});
+
+/**
+ * Find the commit this branch shares with `ref`.
+ *
+ * @returns The commit, or `CheckInputError` when git finds none.
+ */
+const mergeBase = Effect.fn("mergeBase")(function* (ref: string) {
+  const noMergeBase = (cause?: unknown) =>
+    new CheckInputError({
+      operation: "mergeBase",
+      reason: "NoMergeBase",
+      detail: ref,
+      message: `no merge base with ${ref}. Run \`git fetch origin\`, or pass a ref: pnpm check:changed <ref>.`,
+      cause,
+    });
+
+  const { code, stdout } = yield* runCommand("git", ["merge-base", "HEAD", ref], {
+    cwd: ROOT,
+  }).pipe(Effect.catchTag("CommandSpawnError", (error) => Effect.fail(noMergeBase(error))));
+
+  if (code !== 0) return yield* noMergeBase();
+
+  return stdout.trim();
+});
 
 type ReactDoctorScope = "changed" | "files";
 
 /**
  * Choose whether react doctor can diff against the base or must scan the changed files, which happens when `.repos` differs from the base.
  *
- * @returns The scope, or `CheckInputError` when listing untracked `.repos` files fails.
+ * @returns The scope, or `CheckInputError` when `.repos` cannot be compared with the base.
  */
-function resolveReactDoctorScope(base: string): Result.Result<ReactDoctorScope, CheckInputError> {
-  const trackedReposChanged =
-    spawnSync("git", ["diff", "--quiet", base, "--", ".repos"], { cwd: ROOT }).status !== 0;
+const resolveReactDoctorScope = Effect.fn("resolveReactDoctorScope")(function* (base: string) {
+  const tracked = yield* gitLines("diff", "--name-only", base, "--", ".repos");
+  const untracked = yield* gitLines("ls-files", "--others", "--exclude-standard", "--", ".repos");
+  const scope: ReactDoctorScope = tracked.length + untracked.length > 0 ? "files" : "changed";
 
-  if (trackedReposChanged) return Result.succeed("files");
+  return scope;
+});
 
-  const untracked = git("ls-files", "--others", "--exclude-standard", "--", ".repos");
+/** Read `absolute`, or return `undefined` when nothing is there or it is not a regular file. */
+const readRegularFile = Effect.fnUntraced(function* (absolute: string) {
+  const fs = yield* FileSystem.FileSystem;
 
-  if (Result.isFailure(untracked)) return Result.fail(untracked.failure);
+  const type = yield* fs.stat(absolute).pipe(
+    Effect.map((info) => info.type),
+    Effect.catchTag("PlatformError", (error) =>
+      ["ENOENT", "ENOTDIR"].includes(errnoCode(error.reason.cause) ?? "")
+        ? Effect.succeed(undefined)
+        : Effect.fail(error),
+    ),
+  );
 
-  return Result.succeed(untracked.success.length > 0 ? "files" : "changed");
-}
+  return type === "File" ? yield* fs.readFile(absolute) : undefined;
+});
 
 /**
  * Hash the diff against `base` and the content of every changed file into the cache key.
  *
  * @returns The hex digest, or `CheckInputError` when the diff cannot be produced or a changed file cannot be read.
  */
-function inputKey(
+const inputKey = Effect.fn("inputKey")(function* (
   base: string,
   files: ReadonlyArray<string>,
   reactDoctorScope: ReactDoctorScope,
-): Result.Result<string, CheckInputError> {
-  const diffArgs = [
+) {
+  const diff = yield* gitOutput([
     "diff",
     "--binary",
     "--no-renames",
@@ -143,15 +183,7 @@ function inputKey(
     "--no-textconv",
     base,
     ...REPO_FILES_PATHSPEC,
-  ];
-
-  let diff: Buffer;
-
-  try {
-    diff = execFileSync("git", diffArgs, { cwd: ROOT, maxBuffer: MAX_BUFFER });
-  } catch (cause) {
-    return Result.fail(gitFailure(diffArgs, cause));
-  }
+  ]);
 
   const hash = createHash("sha256")
     .update(`${base}\0${process.version}\0${reactDoctorScope}\0`)
@@ -159,164 +191,292 @@ function inputKey(
 
   for (const file of files) {
     hash.update(`\0${file}\0`);
-    const absolute = path.join(ROOT, file);
 
-    try {
-      if (statSync(absolute, { throwIfNoEntry: false })?.isFile())
-        hash.update(readFileSync(absolute));
-    } catch (cause) {
-      return Result.fail(
-        new CheckInputError({
-          operation: "inputKey",
-          reason: "FileReadFailed",
-          detail: file,
-          message: `${file} could not be read to key the check cache (${errnoCode(cause) ?? "unknown error"}). Fix its permissions and retry.`,
-          cause,
-        }),
-      );
-    }
-  }
-
-  return Result.succeed(hash.digest("hex"));
-}
-
-function writeCache(key: string, summary: ReadonlyArray<string>): void {
-  const temp = `${CACHE}.${process.pid}`;
-
-  try {
-    mkdirSync(path.dirname(CACHE), { recursive: true });
-    writeFileSync(temp, JSON.stringify({ key, summary }));
-    renameSync(temp, CACHE);
-  } catch (cause) {
-    console.warn(`  pass not cached: ${cause instanceof Error ? cause.message : String(cause)}`);
-  }
-}
-
-function runStep(step: Step, timeoutSeconds: number): Promise<StepResult> {
-  return new Promise((resolve) => {
-    const started = performance.now();
-    let pending = "";
-    let settled = false;
-    let timedOut = false;
-
-    const finish = (ok: boolean) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-
-      if (child.pid !== undefined) runningGroups.delete(child.pid);
-
-      if (pending !== "") console.log(`[${step.name}] ${pending}`);
-      let outcome: Outcome = ok ? "pass" : "FAIL";
-
-      if (timedOut) outcome = "TIMEOUT";
-
-      const time = timedOut
-        ? `killed after ${timeoutSeconds}s`
-        : `${((performance.now() - started) / 1000).toFixed(1)}s`;
-
-      console.log(`> ${step.name}  ${outcome}  ${time}`);
-      resolve({ name: step.name, outcome, time });
-    };
-
-    const write = (chunk: Buffer) => {
-      pending += chunk.toString();
-      const lines = pending.split("\n");
-      pending = lines.pop() ?? "";
-
-      for (const line of lines) console.log(`[${step.name}] ${line}`);
-    };
-
-    const child = spawn("pnpm", ["--silent", "exec", ...step.args], { cwd: ROOT, detached: true });
-
-    if (child.pid !== undefined) runningGroups.add(child.pid);
-
-    const timer = setTimeout(() => {
-      timedOut = true;
-
-      if (child.pid !== undefined) killGroup(child.pid);
-    }, timeoutSeconds * 1000);
-
-    child.stdout.on("data", write);
-    child.stderr.on("data", write);
-    child.on("error", (error) => {
-      console.log(`[${step.name}] ${error.message}`);
-      finish(false);
-    });
-    child.on("close", (code) => finish(code === 0));
-  });
-}
-
-function reportFailure(error: { readonly message: string }): number {
-  console.error(`check:changed: ${error.message}`);
-
-  return 1;
-}
-
-async function main(): Promise<number> {
-  const mergeBase = spawnSync("git", ["merge-base", "HEAD", REF], { cwd: ROOT, encoding: "utf8" });
-
-  if (mergeBase.status !== 0) {
-    console.error(
-      `check:changed: no merge base with ${REF}. Run \`git fetch origin\`, or pass a ref: pnpm check:changed <ref>.`,
+    const content = yield* readRegularFile(path.join(ROOT, file)).pipe(
+      Effect.catchTag(
+        "PlatformError",
+        failWithErrno(
+          ({ errorCode, cause }) =>
+            new CheckInputError({
+              operation: "inputKey",
+              reason: "FileReadFailed",
+              detail: file,
+              message: `${file} could not be read to key the check cache (${errorCode ?? "unknown error"}). Fix its permissions and retry.`,
+              cause,
+            }),
+        ),
+      ),
     );
 
-    return 1;
+    if (content !== undefined) hash.update(content);
   }
 
-  const base = mergeBase.stdout.trim();
-  const shortBase = base.slice(0, 12);
+  return hash.digest("hex");
+});
 
-  const listed = Result.all({
-    untracked: git("ls-files", "--others", "--exclude-standard", ...REPO_FILES_PATHSPEC),
-    changed: git("diff", "--name-only", "--no-renames", base, ...REPO_FILES_PATHSPEC),
-    statuses: git("diff", "--name-status", "--no-renames", base, ...REPO_FILES_PATHSPEC),
+function platformMessage({ reason }: PlatformError.PlatformError): string {
+  return reason.cause instanceof Error ? reason.cause.message : reason.message;
+}
+
+/** Record a passing run. A cache that cannot be written is only a warning, because the checks still passed. */
+const writeCache = Effect.fn("writeCache")(
+  function* (key: string, summary: ReadonlyArray<string>) {
+    const fs = yield* FileSystem.FileSystem;
+    const temp = `${CACHE}.${process.pid}`;
+
+    yield* fs.makeDirectory(path.dirname(CACHE), { recursive: true });
+    yield* fs.writeFileString(temp, JSON.stringify({ key, summary }));
+    yield* fs.rename(temp, CACHE);
+  },
+  Effect.catchTag("PlatformError", (error) =>
+    Console.warn(`  pass not cached: ${platformMessage(error)}`),
+  ),
+);
+
+/** Kill process group `pid` if this process exits before the current scope closes, as an uncaught exception does. The machine lock is released then, so a step left running would share memory with the next run. */
+const killGroupAtExit = Effect.fnUntraced(function* (pid: number) {
+  const onExit = () => void Result.try(() => process.kill(-pid, "SIGKILL"));
+
+  yield* Effect.acquireRelease(
+    Effect.sync(() => process.on("exit", onExit)),
+    () => Effect.sync(() => process.off("exit", onExit)),
+  );
+});
+
+/** Run `step` in its own process group, passing its output to `write`, and return whether it exited with code 0. Closing the scope kills the whole group. */
+const runStepProcess = Effect.fnUntraced(function* (step: Step, write: (chunk: string) => void) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+  const child = yield* spawner.spawn(
+    ChildProcess.make("pnpm", ["--silent", "exec", ...step.args], {
+      cwd: ROOT,
+      detached: true,
+      killSignal: "SIGKILL",
+    }),
+  );
+
+  yield* killGroupAtExit(child.pid);
+
+  yield* Stream.merge(Stream.decodeText(child.stdout), Stream.decodeText(child.stderr)).pipe(
+    Stream.runForEach((chunk) => Effect.sync(() => write(chunk))),
+  );
+
+  return exitedWithZero(yield* child.exitStatus);
+}, Effect.scoped);
+
+const runStep = Effect.fn("runStep")(function* (step: Step, timeoutSeconds: number) {
+  const started = performance.now();
+  let pending = "";
+
+  const write = (chunk: string) => {
+    const lines = `${pending}${chunk}`.split("\n");
+    pending = lines.pop() ?? "";
+
+    for (const line of lines) console.log(`[${step.name}] ${line}`);
+  };
+
+  const passed = yield* runStepProcess(step, write).pipe(
+    Effect.catchTag("PlatformError", (error) =>
+      Effect.as(Console.log(`[${step.name}] ${platformMessage(error)}`), false),
+    ),
+    Effect.timeoutOption(timeoutSeconds * 1000),
+  );
+
+  if (pending !== "") yield* Console.log(`[${step.name}] ${pending}`);
+
+  const outcome: Outcome = Option.match(passed, {
+    onNone: () => "TIMEOUT",
+    onSome: (ok) => (ok ? "pass" : "FAIL"),
   });
 
-  if (Result.isFailure(listed)) return reportFailure(listed.failure);
-  const { untracked, changed, statuses } = listed.success;
-  const files = [...new Set([...changed, ...untracked])].toSorted();
+  const time = Option.isNone(passed)
+    ? `killed after ${timeoutSeconds}s`
+    : `${((performance.now() - started) / 1000).toFixed(1)}s`;
 
-  if (files.length === 0) {
-    console.log(`check:changed: no changes since ${shortBase}.`);
+  yield* Console.log(`> ${step.name}  ${outcome}  ${time}`);
 
-    return 0;
+  const result: StepResult = { name: step.name, outcome, time };
+
+  return result;
+});
+
+/** Write the list of files react doctor reads, removing it when the scope closes. */
+const writeReactDoctorFiles = Effect.fn("writeReactDoctorFiles")(function* (
+  file: string,
+  files: ReadonlyArray<string>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+
+  yield* Effect.acquireRelease(fs.writeFileString(file, `${files.join("\n")}\n`), () =>
+    Effect.ignore(fs.remove(file, { force: true })),
+  ).pipe(
+    Effect.catchTag(
+      "PlatformError",
+      failWithErrno(
+        ({ errorCode, cause }) =>
+          new CheckInputError({
+            operation: "writeReactDoctorFiles",
+            reason: "FileWriteFailed",
+            detail: file,
+            message: `${file} could not be written (${errorCode ?? "unknown error"}). Check free disk space and TMPDIR, then retry.`,
+            cause,
+          }),
+      ),
+    ),
+  );
+});
+
+type CheckPlan = {
+  base: string;
+  files: ReadonlyArray<string>;
+  key: string;
+  steps: ReadonlyArray<Step>;
+  skipped: ReadonlyArray<string>;
+  timeoutSeconds: number;
+};
+
+/**
+ * Run the planned steps, print their summary and cache a pass. The caller holds the machine lock until this returns.
+ *
+ * @returns Nothing when every step passed, `CliExit` when one did not, or `InvalidEnvIntegerError` when `CHECK_CHANGED_CONCURRENCY` is invalid.
+ */
+const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
+  base,
+  files,
+  key,
+  steps,
+  skipped,
+  timeoutSeconds,
+}: CheckPlan) {
+  const fs = yield* FileSystem.FileSystem;
+
+  const concurrency = yield* Effect.fromResult(
+    positiveIntegerFromEnv(
+      "CHECK_CHANGED_CONCURRENCY",
+      defaultConcurrency(
+        availableParallelism(),
+        process.platform === "darwin" ? totalmem() : process.availableMemory(),
+      ),
+    ),
+  );
+
+  yield* Console.log(`check:changed: up to ${concurrency} steps at once`);
+
+  const results = yield* Effect.forEach(steps, (step) => runStep(step, timeoutSeconds), {
+    concurrency,
+  });
+
+  const failed = results.some((result) => result.outcome !== "pass");
+  const summary = ["check:changed summary"];
+
+  for (const result of results) {
+    summary.push(`  ${result.outcome}  ${result.name}  ${result.time}`);
   }
 
-  const reactDoctorScope = resolveReactDoctorScope(base);
+  if (results.some((result) => result.outcome === "TIMEOUT")) {
+    summary.push(
+      "  TIMEOUT means the step was killed, not that it failed. Raise CHECK_CHANGED_TIMEOUT or lower CHECK_CHANGED_CONCURRENCY.",
+    );
+  }
 
-  if (Result.isFailure(reactDoctorScope)) return reportFailure(reactDoctorScope.failure);
-  const cache = await runScriptEffect(readCache(CACHE));
+  if (
+    failed &&
+    !(yield* fs
+      .exists(path.join(ROOT, "site", "node_modules", "astro", "package.json"))
+      .pipe(Effect.orElseSucceed(() => false)))
+  ) {
+    summary.push(
+      "  Install the landing page dependencies with pnpm -C site install --frozen-lockfile.",
+    );
+  }
 
-  if (Result.isFailure(cache)) console.warn(`check:changed: ${cache.failure.message}`);
-  const key = inputKey(base, files, reactDoctorScope.success);
+  for (const note of skipped) summary.push(`  skipped  ${note}`);
 
-  if (Result.isFailure(key)) return reportFailure(key.failure);
+  yield* Console.log(`\n${summary.join("\n")}`);
 
-  if (Result.isSuccess(cache) && cache.success?.key === key.success) {
-    console.log("Nothing changed since the last passing run.\n");
-    console.log(cache.success.summary.join("\n"));
+  if (failed) return yield* new CliExit({ exitCode: 1 });
 
-    return 0;
+  const finalKey = yield* resolveReactDoctorScope(base).pipe(
+    Effect.flatMap((scope) => inputKey(base, files, scope)),
+    Effect.result,
+  );
+
+  if (Result.isSuccess(finalKey) && finalKey.success === key) {
+    return yield* writeCache(key, summary);
+  }
+
+  const reason = Result.isFailure(finalKey)
+    ? finalKey.failure.message
+    : "files changed during the run";
+
+  yield* Console.log(`  pass not cached: ${reason}`);
+});
+
+const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const base = yield* mergeBase(ref);
+  const shortBase = base.slice(0, 12);
+
+  const untracked = yield* gitLines(
+    "ls-files",
+    "--others",
+    "--exclude-standard",
+    ...REPO_FILES_PATHSPEC,
+  );
+
+  const changed = yield* gitLines(
+    "diff",
+    "--name-only",
+    "--no-renames",
+    base,
+    ...REPO_FILES_PATHSPEC,
+  );
+
+  const statuses = yield* gitLines(
+    "diff",
+    "--name-status",
+    "--no-renames",
+    base,
+    ...REPO_FILES_PATHSPEC,
+  );
+
+  const files = [...new Set([...changed, ...untracked])].toSorted();
+
+  if (files.length === 0)
+    return yield* Console.log(`check:changed: no changes since ${shortBase}.`);
+
+  const reactDoctorScope = yield* resolveReactDoctorScope(base);
+
+  const cache = yield* readCache(CACHE).pipe(
+    Effect.catchTag("CheckCacheError", (error) =>
+      Effect.as(Console.warn(`check:changed: ${error.message}`), undefined),
+    ),
+  );
+
+  const key = yield* inputKey(base, files, reactDoctorScope);
+
+  if (cache?.key === key) {
+    yield* Console.log("Nothing changed since the last passing run.\n");
+
+    return yield* Console.log(cache.summary.join("\n"));
   }
 
   const convexFileAddedOrDeleted =
     untracked.some((file) => file.startsWith("convex/")) ||
     statuses.some((line) => /^[AD]\tconvex\//u.test(line));
 
-  if (convexFileAddedOrDeleted) {
-    const generated = await runScriptEffect(checkConvexGeneratedModules(ROOT));
+  if (convexFileAddedOrDeleted) yield* checkConvexGeneratedModules(ROOT);
 
-    if (Result.isFailure(generated)) return reportFailure(generated.failure);
-  }
+  const timeoutSeconds = yield* Effect.fromResult(
+    positiveIntegerFromEnv("CHECK_CHANGED_TIMEOUT", 900),
+  );
 
-  const timeout = positiveIntegerFromEnv("CHECK_CHANGED_TIMEOUT", 900);
+  yield* Console.log(`check:changed: ${files.length} files since ${shortBase}`);
 
-  if (Result.isFailure(timeout)) return reportFailure(timeout.failure);
-  const timeoutSeconds = timeout.success;
-  console.log(`check:changed: ${files.length} files since ${shortBase}`);
+  const present = yield* Effect.filter(files, (file) =>
+    fs.exists(path.join(ROOT, file)).pipe(Effect.orElseSucceed(() => false)),
+  );
 
-  const present = files.filter((file) => existsSync(path.join(ROOT, file)));
   const formatted = present.filter((file) => FORMATTABLE.test(file) && !FORMAT_IGNORED.test(file));
   const codeChanged = files.some((file) => CODE.test(file));
   const configChanged = files.some((file) => CONFIG.test(file));
@@ -364,7 +524,7 @@ async function main(): Promise<number> {
         { name: "typecheck:anti-slop", args: ["tsc", "-p", ANTI_SLOP_TSCONFIG, "--noEmit"] },
       );
 
-      if (reactDoctorScope.success === "changed") {
+      if (reactDoctorScope === "changed") {
         steps.push({
           name: "react doctor (new issues since the base)",
           args: [
@@ -380,7 +540,7 @@ async function main(): Promise<number> {
           ],
         });
       } else if (present.length > 0) {
-        writeFileSync(reactDoctorFilesPath, `${present.join("\n")}\n`);
+        yield* writeReactDoctorFiles(reactDoctorFilesPath, present);
         steps.push({
           name: "react doctor (changed files, excluding .repos)",
           args: [
@@ -425,122 +585,38 @@ async function main(): Promise<number> {
     });
   }
 
-  const exitCode = await runScriptEffect(
-    acquireMachineLock(LOCK, ROOT, (holder) => {
-      console.log(
-        `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
-      );
-    }).pipe(
-      Effect.andThen(
-        Effect.promise(() =>
-          runPlannedSteps({
-            base,
-            files,
-            key: key.success,
-            steps,
-            skipped,
-            timeoutSeconds,
-            reactDoctorFilesPath,
-          }),
-        ),
-      ),
-      Effect.scoped,
-    ),
-  );
-
-  if (Result.isFailure(exitCode)) return reportFailure(exitCode.failure);
-
-  return exitCode.success;
-}
-
-type CheckPlan = {
-  base: string;
-  files: ReadonlyArray<string>;
-  key: string;
-  steps: ReadonlyArray<Step>;
-  skipped: ReadonlyArray<string>;
-  timeoutSeconds: number;
-  reactDoctorFilesPath: string;
-};
-
-/** Run the planned steps, print their summary and cache a pass. The caller holds the machine lock until this returns the exit code. */
-async function runPlannedSteps({
-  base,
-  files,
-  key,
-  steps,
-  skipped,
-  timeoutSeconds,
-  reactDoctorFilesPath,
-}: CheckPlan): Promise<number> {
-  const budget = positiveIntegerFromEnv(
-    "CHECK_CHANGED_CONCURRENCY",
-    defaultConcurrency(
-      availableParallelism(),
-      process.platform === "darwin" ? totalmem() : process.availableMemory(),
-    ),
-  );
-
-  if (Result.isFailure(budget)) return reportFailure(budget.failure);
-  const concurrency = budget.success;
-
-  console.log(`check:changed: up to ${concurrency} steps at once`);
-  let results: StepResult[];
-
-  try {
-    results = await runLimited(steps, concurrency, (step) => runStep(step, timeoutSeconds));
-  } finally {
-    rmSync(reactDoctorFilesPath, { force: true });
-  }
-
-  const summary = ["check:changed summary"];
-
-  for (const result of results) {
-    summary.push(`  ${result.outcome}  ${result.name}  ${result.time}`);
-  }
-
-  if (results.some((result) => result.outcome === "TIMEOUT")) {
-    summary.push(
-      "  TIMEOUT means the step was killed, not that it failed. Raise CHECK_CHANGED_TIMEOUT or lower CHECK_CHANGED_CONCURRENCY.",
+  yield* acquireMachineLock(LOCK, ROOT, (holder) => {
+    console.log(
+      `check:changed: waiting for the run in ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
     );
-  }
+  });
 
-  if (
-    results.some((result) => result.outcome !== "pass") &&
-    !existsSync(path.join(ROOT, "site", "node_modules", "astro", "package.json"))
-  ) {
-    summary.push(
-      "  Install the landing page dependencies with pnpm -C site install --frozen-lockfile.",
-    );
-  }
+  yield* runPlannedSteps({ base, files, key, steps, skipped, timeoutSeconds });
+}, Effect.scoped);
 
-  for (const note of skipped) summary.push(`  skipped  ${note}`);
+const checkChangedCommand = Command.make(
+  "check-changed",
+  {
+    ref: Argument.String("ref").pipe(
+      Argument.withDescription("Git ref to compare with, from its merge base with HEAD."),
+      Argument.withDefault("origin/main"),
+    ),
+  },
+  ({ ref }) => checkChanged(ref),
+).pipe(Command.withDescription("Run the checks that the changes since a ref need."));
 
-  console.log(`\n${summary.join("\n")}`);
+const exitWithFailure = ({ message }: { readonly message: string }) =>
+  exitWith(1)({ message: `check:changed: ${message}` });
 
-  if (results.some((result) => result.outcome !== "pass")) return 1;
-  const finalScope = resolveReactDoctorScope(base);
-
-  const finalKey = Result.isSuccess(finalScope)
-    ? inputKey(base, files, finalScope.success)
-    : finalScope;
-
-  if (Result.isSuccess(finalKey) && finalKey.success === key) {
-    writeCache(key, summary);
-  } else {
-    const reason = Result.isFailure(finalKey)
-      ? finalKey.failure.message
-      : "files changed during the run";
-
-    console.log(`  pass not cached: ${reason}`);
-  }
-
-  return 0;
-}
-
-try {
-  process.exitCode = await main();
-} catch (cause) {
-  console.error(cause instanceof Error ? cause.message : cause);
-  process.exit(1);
-}
+runScript(
+  runCommandLine(checkChangedCommand).pipe(
+    Effect.catchTags({
+      CheckInputError: exitWithFailure,
+      ConvexModulesOutOfDateError: exitWithFailure,
+      ConvexModulesReadError: exitWithFailure,
+      InvalidEnvIntegerError: exitWithFailure,
+      LockReadError: exitWithFailure,
+      LockWriteError: exitWithFailure,
+    }),
+  ),
+);

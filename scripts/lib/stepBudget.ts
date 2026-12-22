@@ -44,25 +44,3 @@ export function positiveIntegerFromEnv(
 
   return Result.succeed(value);
 }
-
-/** Run `run` over `items` with at most `limit` concurrent workers, preserving input order in the returned array. */
-export async function runLimited<T, R>(
-  items: ReadonlyArray<T>,
-  limit: number,
-  run: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results: R[] = [];
-  let next = 0;
-
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next;
-      next += 1;
-      results[index] = await run(items[index]);
-    }
-  };
-
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-
-  return results;
-}

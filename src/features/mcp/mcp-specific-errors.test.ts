@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
-import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
+import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import type { ConnectedMcpClient } from "@/features/mcp/mcp-test-helper";
 import { McpConvexCallFailed } from "@/features/mcp/mcp-convex-client";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
@@ -84,6 +84,8 @@ afterEach(() => {
 });
 
 describe("MCP specific errors", () => {
+  beforeAll(preloadMcpTestModules, 30_000);
+
   it("names the missing entity and argument for each eval report §3.3 example", async () => {
     const { admin, registrationId } = await setUp();
 

@@ -58,6 +58,11 @@ function setUp() {
   return t;
 }
 
+/** Fetches the key set once so a signing key is stored. Without one, every concurrent request the limit lets through generates its own RSA key, which can use up a test's timeout. */
+async function storeSigningKey(t: ReturnType<typeof setUp>) {
+  await t.fetch(JWKS_PATH, { method: "GET" });
+}
+
 const RESEND_WEBHOOK_RAW_KEY = Buffer.from("resend-webhook-test-signing-key!");
 const RESEND_WEBHOOK_SECRET = `whsec_${RESEND_WEBHOOK_RAW_KEY.toString("base64")}`;
 
@@ -133,6 +138,8 @@ test("when the rate limiter fails, the key set is still served and the failure i
 
 test("a burst past the ceiling is refused with a retry-after instead of empty keys", async () => {
   const t = setUp();
+
+  await storeSigningKey(t);
 
   const responses = await Promise.all(
     Array.from({ length: 400 }, async () => await t.fetch(JWKS_PATH, { method: "GET" })),

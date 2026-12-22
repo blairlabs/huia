@@ -8,26 +8,19 @@ import {
   sign,
 } from "node:crypto";
 import type { KeyObject } from "node:crypto";
-import { createServer } from "node:http";
 import path from "node:path";
-import { NodeHttpServer } from "@effect/platform-node";
 import { Console, Data, Effect, FileSystem, Layer, Result } from "effect";
 import { Command, Flag } from "effect/cli";
-import {
-  FindMyWay,
-  HttpRouter,
-  HttpServer,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http";
+import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { shouldNeverHappen } from "../../../shared/defects.ts";
 import { parseJson } from "../../../shared/json.ts";
 import type { JsonValue } from "../../../shared/json.ts";
 import { LOCAL_AUTH_CLIENT_ID } from "../../../shared/local-auth.ts";
 import { exitWith, runCommandLine, runScript } from "../../lib/cli.ts";
-import { errnoCode, failWithErrno } from "../../lib/errno.ts";
+import { emulatorRouter, serveEmulator } from "../../lib/emulatorServer.ts";
+import { failWithErrno } from "../../lib/errno.ts";
 import { isRecord } from "../../lib/json.ts";
-import { LOOPBACK_HOST, loopbackUrl } from "../../lib/urls.ts";
+import { loopbackUrl } from "../../lib/urls.ts";
 
 const TOKEN_TTL_SECONDS = 60 * 60;
 const CODE_TTL_MS = 2 * 60 * 1000;
@@ -57,14 +50,6 @@ class LocalAuthStartupError extends Data.TaggedError("LocalAuthStartupError")<{
   readonly path: string;
   readonly message: string;
   readonly cause?: unknown;
-}> {}
-
-class LocalAuthListenError extends Data.TaggedError("LocalAuthListenError")<{
-  readonly operation: "listen";
-  readonly reason: "ListenFailed";
-  readonly origin: string;
-  readonly message: string;
-  readonly cause: unknown;
 }> {}
 
 class LocalAuthRequestError extends Data.TaggedError("LocalAuthRequestError")<{
@@ -643,12 +628,7 @@ const makeLocalAuthApp = Effect.fnUntraced(function* (
   issuer: Issuer,
   accounts: readonly Account[],
 ) {
-  const router = yield* HttpRouter.toHttpEffect(makeLocalAuthRoutes(issuer, accounts)).pipe(
-    Effect.provideService(HttpRouter.RouterConfig, {
-      ...FindMyWay.strictConfig,
-      maxParamLength: Number.POSITIVE_INFINITY,
-    }),
-  );
+  const router = yield* emulatorRouter(makeLocalAuthRoutes(issuer, accounts));
 
   return Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
@@ -706,34 +686,17 @@ const localAuthServer = Command.make(
     const accounts = yield* loadAccounts(seedPath);
     const app = yield* makeLocalAuthApp({ url: issuerUrl, origin, privateKey }, accounts);
 
-    const server = createServer();
-
-    yield* Effect.gen(function* () {
-      yield* HttpServer.serveEffect(app);
-      yield* Effect.addFinalizer(() => Effect.sync(() => server.closeAllConnections()));
-      yield* Console.log(`Local auth issuer listening on ${origin} (issuer ${issuerUrl})`);
-
-      return yield* Effect.never;
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(NodeHttpServer.layerServer(() => server, { port, host: LOOPBACK_HOST })),
-      Effect.catchTag("ServeError", ({ cause }) =>
-        Effect.fail(
-          new LocalAuthListenError({
-            operation: "listen",
-            reason: "ListenFailed",
-            origin,
-            message: `Local auth could not listen on ${origin} (${errnoCode(cause) ?? "unknown error"}). Stop whatever is using the port and retry.`,
-            cause,
-          }),
-        ),
-      ),
+    yield* serveEmulator(
+      { port, label: "Local auth issuer", detail: ` (issuer ${issuerUrl})`, subject: "Local auth" },
+      HttpServer.serveEffect(app),
     );
+
+    return yield* Effect.never;
   }, Effect.scoped),
 ).pipe(Command.withDescription("Run the local OpenID Connect issuer for development sign-in."));
 
 runScript(
   runCommandLine(localAuthServer).pipe(
-    Effect.catchTags({ LocalAuthStartupError: exitWith(1), LocalAuthListenError: exitWith(1) }),
+    Effect.catchTags({ LocalAuthStartupError: exitWith(1), EmulatorListenError: exitWith(1) }),
   ),
 );

@@ -1,5 +1,6 @@
 import { Console, Effect } from "effect";
-import { FindMyWay, HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
+import { HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
+import { emulatorRouter } from "../../lib/emulatorServer.ts";
 import { checkoutRoutes } from "./checkout.ts";
 import { STRIPE_EMULATOR_SECRET_KEY } from "./config.ts";
 import { disputeRoutes } from "./disputes.ts";
@@ -83,12 +84,7 @@ function serverError(cause: unknown) {
 
 /** Answers as Stripe at `origin` on the current `HttpServer` until the scope closes. It checks a request's URL, then its key, then its body, then its route. */
 export const serveStripeEmulator = Effect.fn("serveStripeEmulator")(function* (origin: string) {
-  const router = yield* HttpRouter.toHttpEffect(routes).pipe(
-    Effect.provideService(HttpRouter.RouterConfig, {
-      ...FindMyWay.strictConfig,
-      maxParamLength: Number.POSITIVE_INFINITY,
-    }),
-  );
+  const router = yield* emulatorRouter(routes);
 
   const app = Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;

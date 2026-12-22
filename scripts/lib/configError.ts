@@ -1,6 +1,6 @@
 import type { Config } from "effect";
 
-/** Says which environment variable was refused and what it accepts, from a `ConfigError`. Only for variables that are not secret. */
+/** Returns the message for a `ConfigError`, which names the environment variable and what it accepts but not its value. */
 export function configErrorMessage({ cause }: Config.ConfigError): string {
-  return `${cause.message}\nFix the environment variable or unset it, then retry.`;
+  return `An environment variable has a value that cannot be used. ${cause.message}\nFix it or unset it, then retry.`;
 }

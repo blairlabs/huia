@@ -3,11 +3,20 @@ import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Predicate, Result } from "effect";
+import { NodeServices } from "@effect/platform-node";
+import { Effect, Layer, Predicate, Result } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { afterEach, expect, test } from "vite-plus/test";
 import { StripeEmulatorResetError, resetStripeEmulator } from "./reset.ts";
 
 const servers: Server[] = [];
+
+const reset = (files: Parameters<typeof resetStripeEmulator>[0]) =>
+  Effect.runPromise(
+    Effect.result(resetStripeEmulator(files)).pipe(
+      Effect.provide(Layer.merge(NodeServices.layer, FetchHttpClient.layer)),
+    ),
+  );
 
 afterEach(() => {
   for (const server of servers.splice(0)) server.close();
@@ -43,7 +52,7 @@ test("resetStripeEmulator removes the state file when no emulator port is saved"
   const stateFile = path.join(dir, "state.json");
   writeFileSync(stateFile, "{}");
 
-  const result = await resetStripeEmulator({ stateFile, portsFile: savedPorts(dir, {}) });
+  const result = await reset({ stateFile, portsFile: savedPorts(dir, {}) });
 
   expect(result).toEqual(Result.succeed(undefined));
   expect(existsSync(stateFile)).toBe(false);
@@ -55,7 +64,7 @@ test("resetStripeEmulator keeps the state file when the running emulator resets 
   writeFileSync(stateFile, "{}");
   const port = await listening(200);
 
-  const result = await resetStripeEmulator({
+  const result = await reset({
     stateFile,
     portsFile: savedPorts(dir, { stripe: port }),
   });
@@ -70,7 +79,7 @@ test("resetStripeEmulator falls back to removing the state file when the emulato
   writeFileSync(stateFile, "{}");
   const port = await listening(409);
 
-  const result = await resetStripeEmulator({
+  const result = await reset({
     stateFile,
     portsFile: savedPorts(dir, { stripe: port }),
   });
@@ -86,7 +95,7 @@ test("resetStripeEmulator falls back to removing the state file when nothing is 
   const port = await listening(200);
   servers.pop()?.close();
 
-  const result = await resetStripeEmulator({
+  const result = await reset({
     stateFile,
     portsFile: savedPorts(dir, { stripe: port }),
   });
@@ -101,7 +110,7 @@ test("resetStripeEmulator fails with PortsUnreadable when the saved ports cannot
   mkdirSync(portsFile);
 
   const failure = Result.getOrThrow(
-    Result.flip(await resetStripeEmulator({ stateFile: path.join(dir, "state.json"), portsFile })),
+    Result.flip(await reset({ stateFile: path.join(dir, "state.json"), portsFile })),
   );
 
   expect(failure).toBeInstanceOf(StripeEmulatorResetError);
@@ -114,7 +123,7 @@ test("resetStripeEmulator fails with StateFileNotRemoved when the state file can
   mkdirSync(path.join(stateFile, "inner"), { recursive: true });
 
   const failure = Result.getOrThrow(
-    Result.flip(await resetStripeEmulator({ stateFile, portsFile: savedPorts(dir, {}) })),
+    Result.flip(await reset({ stateFile, portsFile: savedPorts(dir, {}) })),
   );
 
   expect(failure).toMatchObject({ reason: "StateFileNotRemoved" });

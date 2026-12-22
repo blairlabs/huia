@@ -122,3 +122,83 @@ export const runCommand = Effect.fn("runCommand")(function* (
 
   return result;
 }, Effect.scoped);
+
+const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM"] as const;
+
+/** Sends `signal` to the process `pid`, which may already have exited. */
+function sendSignal(pid: number, signal: NodeJS.Signals) {
+  return Effect.ignore(Effect.try(() => process.kill(pid, signal)));
+}
+
+/**
+ * Holds the signals this process receives until the scope closes, for a child that is about to start.
+ *
+ * @returns A function that sends a process ID the signals received so far, then each later one as it arrives.
+ */
+const holdSignals = Effect.gen(function* () {
+  const held: NodeJS.Signals[] = [];
+  let childPid: number | undefined;
+
+  const receive = (signal: NodeJS.Signals) => {
+    if (childPid === undefined) held.push(signal);
+    else Effect.runSync(sendSignal(childPid, signal));
+  };
+
+  yield* Effect.acquireRelease(
+    Effect.sync(() => {
+      for (const signal of FORWARDED_SIGNALS) process.on(signal, receive);
+    }),
+    () =>
+      Effect.sync(() => {
+        for (const signal of FORWARDED_SIGNALS) process.off(signal, receive);
+      }),
+  );
+
+  return (pid: number) =>
+    Effect.suspend(() => {
+      childPid = pid;
+
+      return Effect.forEach(held, (signal) => sendSignal(pid, signal), { discard: true });
+    });
+});
+
+/**
+ * Runs `command` in this terminal and records its exit code as `process.exitCode`, or `1` when a signal ended it.
+ *
+ * The child decides when to stop: `SIGINT` and `SIGTERM` are forwarded to it, and interrupting the effect waits for it to exit.
+ *
+ * @returns Nothing once the command exits, or `CommandSpawnError` when it could not be started.
+ */
+export const runInForeground = Effect.fn("runInForeground")(
+  function* (
+    command: string,
+    args: readonly string[],
+    { cwd, env }: Pick<RunCommandOptions, "cwd" | "env">,
+  ) {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const forwardSignalsTo = yield* holdSignals;
+
+    const child = yield* spawner
+      .spawn(
+        ChildProcess.make(command, args, {
+          cwd,
+          env,
+          detached: false,
+          stdin: "inherit",
+          stdout: "inherit",
+          stderr: "inherit",
+        }),
+      )
+      .pipe(Effect.catchTag("PlatformError", (error) => spawnFailure(command, cwd, error)));
+
+    yield* forwardSignalsTo(child.pid);
+    const status = yield* Effect.orDie(child.exitStatus);
+
+    process.exitCode = Match.valueTags(status, {
+      Exited: ({ code }) => Number(code),
+      Signaled: () => 1,
+    });
+  },
+  Effect.scoped,
+  Effect.uninterruptible,
+);

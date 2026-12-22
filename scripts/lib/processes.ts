@@ -1,11 +1,11 @@
 /// <reference types="node" />
-import { spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
-import { createInterface } from "node:readline";
-import type { Readable } from "node:stream";
+import { Console, Deferred, Effect, Match, Predicate, Scope, Stream } from "effect";
+import type { PlatformError } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { CliExit } from "./cli.ts";
 
 const COLORS = [34, 35, 36, 33, 32, 31];
-const KILL_AFTER_MS = 5000;
+const FORCE_KILL_AFTER = "5 seconds";
 const useColor = process.stdout.isTTY;
 
 function colorIndexFor(name: string): number {
@@ -16,7 +16,7 @@ function colorIndexFor(name: string): number {
   return sum % COLORS.length;
 }
 
-/** Configuration for spawning a supervised child process in a `ProcessGroup`. */
+/** Configuration for spawning a supervised child process in a process group from `acquireProcessGroup`. */
 export type ProcessSpec = {
   name: string;
   command: string;
@@ -25,89 +25,103 @@ export type ProcessSpec = {
   cwd: string;
 };
 
-/** Coordinator for detached child processes with prefixed output logging and signal-driven shutdown. */
-export class ProcessGroup {
-  #children = new Map<string, ChildProcess>();
-  #labelWidth = 0;
-  #stopping = false;
-  #exitCode = 0;
+/**
+ * Starts child processes that stop together, with their output logged under aligned name prefixes.
+ *
+ * Closing the scope stops the exit watchers, then the children, then their output, because scopes close in reverse order. It sends every child's process group `SIGTERM` at once, then `SIGKILL` to those still running after 5 seconds. From here on a signal is the normal way to stop the script, so `process.exitCode` is recorded for `exitWithRecordedCode`: `0`, or `1` once a child fails.
+ *
+ * @returns `log`, `start`, and `stopped`, which waits for the first child to exit and fails with `CliExit` unless that child exited with code `0`.
+ */
+export const acquireProcessGroup = Effect.gen(function* () {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const scope = yield* Effect.scope;
+  const outputScope = yield* Scope.fork(scope);
+  const childScope = yield* Scope.fork(scope, "parallel");
+  const stopped = yield* Deferred.make<void, CliExit>();
+  let labelWidth = 0;
 
-  constructor() {
-    for (const signal of ["SIGINT", "SIGTERM"] as const) {
-      process.on(signal, () => this.stop(0));
+  yield* Effect.sync(() => {
+    process.exitCode = 0;
+  });
+
+  const log = (name: string, message: string) =>
+    Effect.suspend(() => {
+      labelWidth = Math.max(labelWidth, name.length);
+      const label = name.padEnd(labelWidth);
+      const color = COLORS[colorIndexFor(name)];
+      const prefix = useColor ? `\u001B[${color}m${label} │\u001B[0m` : `${label} │`;
+
+      return Console.log(`${prefix} ${message}`);
+    });
+
+  const stopAfterFailure = Effect.suspend(() => {
+    process.exitCode = 1;
+
+    return Deferred.fail(stopped, new CliExit({ exitCode: 1 }));
+  });
+
+  const logLines = (name: string, output: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
+    output.pipe(
+      Stream.decodeText,
+      Stream.splitLines,
+      Stream.runForEach((line) => log(name, line)),
+      Effect.forkIn(outputScope),
+    );
+
+  const watchExit = Effect.fnUntraced(function* (
+    name: string,
+    child: ChildProcessSpawner.ChildProcessHandle,
+  ) {
+    const status = yield* Effect.orDie(child.exitStatus);
+
+    if (yield* Deferred.isDone(stopped)) return;
+
+    const reason = Match.valueTags(status, {
+      Exited: ({ code }) => `code ${code}`,
+      Signaled: ({ signal }) => signal,
+    });
+
+    yield* log(name, `exited (${reason})`);
+
+    if (Predicate.isTagged(status, "Exited") && status.code === 0) {
+      yield* Deferred.succeed(stopped, undefined);
+    } else {
+      yield* stopAfterFailure;
     }
-  }
+  });
 
-  /** Write a prefixed log line for `name` to stdout, widening the aligned label column as needed. */
-  log(name: string, message: string) {
-    this.#labelWidth = Math.max(this.#labelWidth, name.length);
-    const color = COLORS[colorIndexFor(name)];
-    const label = name.padEnd(this.#labelWidth);
-    const prefix = useColor ? `\u001B[${color}m${label} │\u001B[0m` : `${label} │`;
-    process.stdout.write(`${prefix} ${message}\n`);
-  }
+  const start = Effect.fn("ProcessGroup.start")(
+    function* ({ name, command, args, env, cwd }: ProcessSpec) {
+      const child = yield* spawner
+        .spawn(
+          ChildProcess.make(command, args, {
+            cwd,
+            env: useColor ? { FORCE_COLOR: "1", ...env } : env,
+            detached: true,
+            forceKillAfter: FORCE_KILL_AFTER,
+            stdin: "ignore",
+          }),
+        )
+        .pipe(Scope.provide(childScope));
 
-  /** Spawn a detached child process from a `ProcessSpec`, piping its output to `log` and stopping the group on failure or unexpected exit. */
-  start({ name, command, args, env, cwd }: ProcessSpec) {
-    if (this.#stopping) return;
+      yield* logLines(name, child.stdout);
+      yield* logLines(name, child.stderr);
+      yield* Effect.forkIn(watchExit(name, child), scope);
+    },
+    (started, { name }) =>
+      started.pipe(
+        Effect.catchTag("PlatformError", ({ reason }) =>
+          Effect.andThen(
+            log(
+              name,
+              `failed to start: ${reason.message}. Check that the executable at that path exists and can run, then run pnpm dev again.`,
+            ),
+            stopAfterFailure,
+          ),
+        ),
+        Effect.asVoid,
+      ),
+  );
 
-    const child = spawn(command, args, {
-      cwd,
-      env: useColor ? { FORCE_COLOR: "1", ...env } : env,
-      detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-
-    this.#children.set(name, child);
-    this.#pipe(name, child.stdout);
-    this.#pipe(name, child.stderr);
-    child.on("error", (err) => {
-      this.log(
-        name,
-        `failed to start: ${err.message}. Check that the executable at that path exists and can run, then run pnpm dev again.`,
-      );
-      this.stop(1);
-    });
-    child.on("exit", (code, signal) => {
-      this.#children.delete(name);
-
-      if (this.#stopping) {
-        if (this.#children.size === 0) process.exit(this.#exitCode);
-
-        return;
-      }
-
-      this.log(name, `exited (${signal ?? `code ${code}`})`);
-      this.stop(code === 0 ? 0 : 1);
-    });
-  }
-
-  /** Stop all child process groups with `SIGTERM`, escalating to `SIGKILL` after 5 seconds. Exit with the highest recorded code, or `1` if escalation occurs with code `0`. */
-  stop(exitCode: number) {
-    this.#exitCode = Math.max(this.#exitCode, exitCode);
-
-    if (this.#stopping) return;
-    this.#stopping = true;
-
-    if (this.#children.size === 0) process.exit(this.#exitCode);
-
-    for (const child of this.#children.values()) signalGroup(child, "SIGTERM");
-    setTimeout(() => {
-      for (const child of this.#children.values()) signalGroup(child, "SIGKILL");
-      process.exit(this.#exitCode || 1);
-    }, KILL_AFTER_MS).unref();
-  }
-
-  #pipe(name: string, stream: Readable) {
-    createInterface({ input: stream }).on("line", (line) => this.log(name, line));
-  }
-}
-
-function signalGroup(child: ChildProcess, signal: NodeJS.Signals) {
-  if (child.pid === undefined) return;
-
-  try {
-    process.kill(-child.pid, signal);
-    // oxlint-disable-next-line eslint/no-empty -- the process group may already have exited (ESRCH), and stopping is best-effort
-  } catch {}
-}
+  return { log, start, stopped: Deferred.await(stopped) };
+});

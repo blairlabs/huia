@@ -1,10 +1,12 @@
+import { spawn } from "node:child_process";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
-import { Effect, Fiber } from "effect";
-import { expect, test } from "vite-plus/test";
-import { runCommand, CommandSpawnError } from "./runCommand.ts";
+import { Effect, Fiber, Layer } from "effect";
+import { ChildProcessSpawner } from "effect/process";
+import { afterEach, expect, test } from "vite-plus/test";
+import { CommandSpawnError, runCommand, runInForeground } from "./runCommand.ts";
 
 function run(...args: Parameters<typeof runCommand>) {
   return Effect.runPromise(runCommand(...args).pipe(Effect.provide(NodeServices.layer)));
@@ -124,4 +126,95 @@ test("an executable that cannot be started keeps its error code and cause", asyn
 
 test("arguments that Node rejects are a defect, not a spawn failure", async () => {
   await expect(run(process.execPath, [], { cwd: "bad\0cwd" })).rejects.toThrow("null bytes");
+});
+
+const inNode = <A, E>(program: Effect.Effect<A, E, NodeServices.NodeServices>) =>
+  Effect.runPromise(Effect.provide(program, NodeServices.layer));
+
+const local = (file: string) => JSON.stringify(path.join(import.meta.dirname, file));
+
+const recordedExitCode = process.exitCode;
+
+afterEach(() => {
+  process.exitCode = recordedExitCode;
+});
+
+test.each([
+  ["the child's exit code", "exit 3", 3],
+  ["1 when a signal ended the child", "kill -KILL $$", 1],
+])("runInForeground records %s", async (_name, script, expected) => {
+  await inNode(runInForeground("sh", ["-c", script], {}));
+
+  expect(process.exitCode).toBe(expected);
+});
+
+test("runInForeground forwards each signal as itself and exits with the child's code", async () => {
+  const directory = mkdtempSync(path.join(tmpdir(), "foreground-"));
+  const child = path.join(directory, "child.mjs");
+  const script = path.join(directory, "script.ts");
+
+  writeFileSync(
+    child,
+    `process.on("SIGINT", () => console.log("child got SIGINT"));
+process.on("SIGTERM", () => process.exit(7));
+setTimeout(() => {}, 10_000);
+console.log("child up");
+`,
+  );
+  writeFileSync(
+    script,
+    `import { Effect } from ${JSON.stringify(import.meta.resolve("effect"))};
+import { exitWith, exitWithRecordedCode, runScript } from ${local("cli.ts")};
+import { runInForeground } from ${local("runCommand.ts")};
+
+runScript(
+  runInForeground(process.execPath, [${JSON.stringify(child)}], {}).pipe(
+    Effect.catchTag("CommandSpawnError", exitWith(1)),
+  ),
+  { teardown: exitWithRecordedCode },
+);
+`,
+  );
+
+  const parent = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "inherit"] });
+
+  parent.stdout.on("data", (chunk: Buffer) => {
+    if (chunk.includes("child up")) parent.kill("SIGINT");
+    else if (chunk.includes("child got SIGINT")) parent.kill("SIGTERM");
+  });
+
+  const code = await new Promise<number | null>((resolve) => {
+    parent.on("close", (exitCode) => resolve(exitCode));
+  });
+
+  expect(code).toBe(7);
+});
+
+test("a signal that arrives while the foreground child is starting still reaches it", async () => {
+  const spawner = ChildProcessSpawner.ChildProcessSpawner;
+
+  const signalledWhileStarting = Layer.effect(
+    spawner,
+    Effect.map(spawner, (real) =>
+      ChildProcessSpawner.make((command) =>
+        Effect.gen(function* () {
+          process.kill(process.pid, "SIGTERM");
+          yield* Effect.sleep("50 millis");
+
+          return yield* real.spawn(command);
+        }),
+      ),
+    ),
+  );
+
+  await inNode(runInForeground("sleep", ["10"], {}).pipe(Effect.provide(signalledWhileStarting)));
+
+  expect(process.exitCode).toBe(1);
+}, 5000);
+
+test("runInForeground reports a missing executable", async () => {
+  const failure = await inNode(Effect.flip(runInForeground("/nope/missing", [], {})));
+
+  expect(failure).toBeInstanceOf(CommandSpawnError);
+  expect(failure.reason).toBe("MissingExecutable");
 });

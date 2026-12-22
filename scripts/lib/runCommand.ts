@@ -123,7 +123,7 @@ export const runCommand = Effect.fn("runCommand")(function* (
   return result;
 }, Effect.scoped);
 
-const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM"] as const;
+const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /** Sends `signal` to the process `pid`, which may already have exited. */
 function sendSignal(pid: number, signal: NodeJS.Signals) {
@@ -165,7 +165,7 @@ const holdSignals = Effect.gen(function* () {
 /**
  * Runs `command` in this terminal and records its exit code as `process.exitCode`, or `1` when a signal ended it.
  *
- * The child decides when to stop: `SIGINT` and `SIGTERM` are forwarded to it, and interrupting the effect waits for it to exit.
+ * The child decides when to stop: `SIGINT`, `SIGTERM` and `SIGHUP` are forwarded to it, and interrupting the effect waits for it to exit.
  *
  * @returns Nothing once the command exits, or `CommandSpawnError` when it could not be started.
  */

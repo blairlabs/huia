@@ -1,8 +1,8 @@
 import type { Client } from "@modelcontextprotocol/client";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { insertDiscountCode, insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
-import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
+import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import { MCP_CURSOR_INVALID_MESSAGE, mcpPageResult } from "@/features/mcp/mcp-tool-helpers";
 
 const pageSchema = z.object({
@@ -142,6 +142,8 @@ afterEach(() => {
 });
 
 describe("MCP pagination cursors", () => {
+  beforeAll(preloadMcpTestModules, 30_000);
+
   it("rejects a garbage cursor on list_participant_fields and list_registrations", async () => {
     const { client, close, eventId } = await seedPagingEvent();
 

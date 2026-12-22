@@ -9,7 +9,7 @@ import type {
 } from "@modelcontextprotocol/client";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
-import { Console, Data, Effect, FileSystem, Option, Result, Stdio } from "effect";
+import { Console, Data, Effect, FileSystem, Option, Result, Schema, Stdio } from "effect";
 import { Argument, Command } from "effect/cli";
 import { Cookies, FetchHttpClient, HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 import type { HttpClientError, HttpClientResponse } from "effect/http";
@@ -868,12 +868,17 @@ const mcpOauthCheck = Command.make(
   "mcp-oauth-check",
   {
     appUrl: Argument.String("app-url").pipe(
+      Argument.withSchema(Schema.NonEmptyString),
       Argument.withDescription("Origin of the running app, such as http://localhost:3000."),
     ),
     email: Argument.String("email").pipe(
+      Argument.withSchema(Schema.NonEmptyString),
       Argument.withDescription("Email of an admin who signs in with a password."),
     ),
-    password: Argument.String("password").pipe(Argument.withDescription("Password of that admin.")),
+    password: Argument.String("password").pipe(
+      Argument.withSchema(Schema.NonEmptyString),
+      Argument.withDescription("Password of that admin."),
+    ),
   },
   Effect.fn(function* ({ appUrl, email, password }) {
     yield* checkMcpEndpointGuards(appUrl);

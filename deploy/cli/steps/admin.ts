@@ -15,7 +15,9 @@ const askPassword = Effect.gen(function* () {
     ).trim();
 
     if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
-      yield* Console.log(`Use ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters.`);
+      yield* Console.log(
+        `That password is too short or too long. Use ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters.`,
+      );
       continue;
     }
 

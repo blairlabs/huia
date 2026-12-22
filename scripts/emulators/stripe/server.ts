@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { createServer } from "node:http";
 import { NodeHttpServer } from "@effect/platform-node";
-import { Config, Console, Data, Effect, Schedule } from "effect";
+import { Config, Console, Data, Effect, FiberSet, Schedule } from "effect";
 import { exitWith, runScript } from "../../lib/cli.ts";
 import { errnoCode } from "../../lib/errno.ts";
 import { LOOPBACK_HOST, loopbackUrl } from "../../lib/urls.ts";
@@ -30,8 +30,18 @@ const readPort = Config.Port(STRIPE_EMULATOR_PORT_ENV).pipe(
   ),
 );
 
+/** Starts a sweep for due Checkout Sessions every 15 seconds without waiting for earlier ones, whose webhooks may be slow. A defect in any sweep stops it. */
+const sweepDueSessions = Effect.gen(function* () {
+  const sweeps = yield* FiberSet.make<void, never>();
+
+  yield* Effect.raceFirst(
+    FiberSet.join(sweeps),
+    Effect.schedule(FiberSet.run(sweeps, expireDueSessions()), Schedule.spaced("15 seconds")),
+  );
+});
+
 /**
- * Serves the emulator on `port` until interrupted, expiring due Checkout Sessions every 15 seconds.
+ * Serves the emulator on `port` until interrupted, expiring due Checkout Sessions.
  *
  * Shutdown closes open connections, because the server would otherwise wait for its clients to do so.
  */
@@ -43,7 +53,7 @@ const serve = Effect.fnUntraced(function* (port: number) {
     yield* serveStripeEmulator(origin);
     yield* Effect.addFinalizer(() => Effect.sync(() => server.closeAllConnections()));
     yield* Console.log(`Stripe emulator listening on ${origin}`);
-    yield* Effect.schedule(expireDueSessions(), Schedule.spaced("15 seconds"));
+    yield* sweepDueSessions;
   }).pipe(
     Effect.scoped,
     Effect.provide(NodeHttpServer.layerServer(() => server, { port, host: LOOPBACK_HOST })),

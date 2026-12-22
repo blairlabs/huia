@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { discountCodeTypeSchema } from "@/shared/discount-codes";
+import { DISCOUNT_CODE_TYPES } from "@/shared/discount-codes";
 import { eventScheduleIsoStrings } from "@/shared/event-schedule";
 import { EVENT_STATUSES } from "@/shared/event-status";
 import { CURRENCY_CODE } from "@/shared/money";
@@ -172,7 +172,7 @@ export const discountCodeOutputSchema = z.object({
   id: z.string(),
   eventId: z.string(),
   code: z.string(),
-  type: discountCodeTypeSchema,
+  type: z.enum(DISCOUNT_CODE_TYPES),
   value: z.number(),
   maxUses: z.number().nullable(),
   usedCount: z.number(),

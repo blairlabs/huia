@@ -6,7 +6,8 @@ import type {
   StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
 import type { PaginationOptions } from "convex/server";
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
+import type { JsonSchema } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { McpIdTable } from "@/convex/mcp";
@@ -209,11 +210,26 @@ export function mcpId(description?: string) {
   return description === undefined ? z.string() : z.string().describe(description);
 }
 
-const dropMcpJsonSchemaNoise: NonNullable<z.core.JSONSchemaGeneratorParams["override"]> = ({
-  jsonSchema,
-}) => {
-  if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) delete jsonSchema.maximum;
-};
+function isJsonSchemaNoise(key: string, value: JsonSchema.JsonSchema[string]): boolean {
+  return (
+    (key === "maximum" && value === Number.MAX_SAFE_INTEGER) ||
+    (key === "additionalProperties" && value === true)
+  );
+}
+
+function dropNestedNoise(value: JsonSchema.JsonSchema[string]): JsonSchema.JsonSchema[string] {
+  if (Array.isArray(value)) return value.map(dropNestedNoise);
+
+  return Predicate.isObject(value) ? dropMcpJsonSchemaNoise(value) : value;
+}
+
+function dropMcpJsonSchemaNoise(schema: JsonSchema.JsonSchema) {
+  return Object.fromEntries(
+    Object.entries(schema).flatMap(([key, value]) =>
+      isJsonSchemaNoise(key, value) ? [] : [[key, dropNestedNoise(value)]],
+    ),
+  );
+}
 
 function mcpEmittedSchema<Input, Output>(
   schema: StandardSchemaWithJSON<Input, Output>,
@@ -226,20 +242,14 @@ function mcpEmittedSchema<Input, Output>(
       jsonSchema: {
         ...standard.jsonSchema,
         input(options) {
-          const { $schema: _dialect, ...json } = standard.jsonSchema.input({
-            ...options,
-            libraryOptions: { ...options.libraryOptions, override: dropMcpJsonSchemaNoise },
-          });
+          const { $schema: _dialect, ...json } = standard.jsonSchema.input(options);
 
-          return json;
+          return dropMcpJsonSchemaNoise(json);
         },
         output(options) {
-          const { $schema: _dialect, ...json } = standard.jsonSchema.output({
-            ...options,
-            libraryOptions: { ...options.libraryOptions, override: dropMcpJsonSchemaNoise },
-          });
+          const { $schema: _dialect, ...json } = standard.jsonSchema.output(options);
 
-          return json;
+          return dropMcpJsonSchemaNoise(json);
         },
       },
     },
@@ -269,7 +279,7 @@ export type AnyMcpToolDefinition = {
   readonly scope: McpScope;
   readonly permission: Permission;
   readonly annotations: RequiredToolAnnotations;
-  readonly inputSchema: z.ZodType & StandardSchemaWithJSON;
+  readonly inputSchema: StandardSchemaWithJSON;
   readonly register: (
     server: McpServer,
     ctx: McpToolExecutionContext,
@@ -408,21 +418,18 @@ function mcpToolCall(
  *
  * A Convex rejection shows its message; a failed Convex call names a missing id argument or logs and shows the configured fallback; any other thrown error is a defect, logged and answered with the fallback so its message never reaches the client.
  */
-export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWithJSON>(config: {
+export function defineMcpTool<Input, Args>(config: {
   readonly name: string;
   readonly title: string;
   readonly description: string;
   readonly scope: McpScope;
   readonly permission: Permission;
   readonly annotations: RequiredToolAnnotations;
-  readonly inputSchema: InputSchema;
+  readonly inputSchema: StandardSchemaWithJSON<Input, Args>;
   readonly outputSchema: StandardSchemaWithJSON;
   readonly fallbackError: string;
-  readonly ids?: McpIdArgs<z.output<InputSchema>>;
-  readonly handler: (
-    args: z.output<InputSchema>,
-    ctx: McpToolExecutionContext,
-  ) => Promise<CallToolResult>;
+  readonly ids?: McpIdArgs<Args>;
+  readonly handler: (args: Args, ctx: McpToolExecutionContext) => Promise<CallToolResult>;
 }): AnyMcpToolDefinition {
   return {
     name: config.name,
@@ -438,9 +445,7 @@ export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWith
         {
           title: config.title,
           description: config.description,
-          inputSchema: mcpEmittedSchema<z.input<InputSchema>, z.output<InputSchema>>(
-            config.inputSchema,
-          ),
+          inputSchema: mcpEmittedSchema(config.inputSchema),
           outputSchema: mcpEmittedSchema(config.outputSchema),
           annotations: config.annotations,
         },

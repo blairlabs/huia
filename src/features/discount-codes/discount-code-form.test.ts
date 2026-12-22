@@ -1,24 +1,28 @@
 import type { FunctionArgs } from "convex/server";
+import type { StandardSchemaV1 } from "effect/StandardSchema";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
-import type { z } from "zod";
 import type { api } from "@/convex/_generated/api";
 import {
   discountCodeFormSchema,
   formStateForCode,
 } from "@/features/discount-codes/discount-code-form";
+import { asId } from "@/lib/ids";
+import { parseValidated } from "@/lib/schema-validator";
 import { DISCOUNT_CODE_MIN_LENGTH, generateDiscountCode } from "@/shared/discount-codes";
 
 const TICKET_PRICE_CENTS = 2_500;
 
 function issuesFor(values: Partial<ReturnType<typeof formStateForCode>>) {
-  const result = discountCodeFormSchema(TICKET_PRICE_CENTS).safeParse({
+  const result = discountCodeFormSchema(TICKET_PRICE_CENTS)["~standard"].validate({
     ...formStateForCode(),
     code: "SUMMERSALE",
     value: "20",
     ...values,
   });
 
-  return result.success ? [] : result.error.issues.map(({ path, message }) => ({ path, message }));
+  if (result instanceof Promise) throw new TypeError("Expected synchronous validation");
+
+  return result.issues ?? [];
 }
 
 describe("discountCodeFormSchema", () => {
@@ -52,7 +56,7 @@ describe("discountCodeFormSchema", () => {
 
   it("parses the form into the create mutation's arguments", () => {
     expect(
-      discountCodeFormSchema(TICKET_PRICE_CENTS).parse({
+      parseValidated(discountCodeFormSchema(TICKET_PRICE_CENTS), {
         ...formStateForCode(),
         code: " summer_sale ",
         type: "amount",
@@ -89,7 +93,7 @@ describe("discountCodeFormSchema", () => {
 
   it("saves an amount of 0.4 as 40 cents", () => {
     expect(
-      discountCodeFormSchema(TICKET_PRICE_CENTS).parse({
+      parseValidated(discountCodeFormSchema(TICKET_PRICE_CENTS), {
         ...formStateForCode(),
         code: "summersale",
         type: "amount",
@@ -118,9 +122,64 @@ describe("discountCodeFormSchema", () => {
     ]);
   });
 
+  it("shows a blank form's code and value errors together", () => {
+    expect(issuesFor({ code: "", value: "" })).toEqual([
+      { path: ["code"], message: "Code is required" },
+      { path: ["code"], message: `Code must be at least ${DISCOUNT_CODE_MIN_LENGTH} characters` },
+      { path: ["code"], message: "Code can only use letters, numbers, - and _" },
+      { path: ["value"], message: "Value is required" },
+    ]);
+  });
+
+  it("shows every field's error at once when each input can be parsed", () => {
+    expect(
+      issuesFor({
+        code: "a",
+        value: "101",
+        maxUses: "0",
+        validFrom: "2026-11-02T10:00",
+        validUntil: "2026-11-01T10:00",
+      }),
+    ).toEqual([
+      { path: ["code"], message: `Code must be at least ${DISCOUNT_CODE_MIN_LENGTH} characters` },
+      { path: ["maxUses"], message: "Max uses must be a whole number of at least 1" },
+      { path: ["validUntil"], message: "The validity window must end after it starts" },
+      { path: ["value"], message: "Enter a whole percent between 1 and 100" },
+    ]);
+  });
+
+  it.each([
+    ["validFrom", "The validity window start must be a valid date and time"],
+    ["validUntil", "The validity window end must be a valid date and time"],
+  ])("rejects a %s that isn't a date", (field, message) => {
+    expect(issuesFor({ [field]: "tomorrow" })).toEqual([{ path: [field], message }]);
+  });
+
+  it("keeps the seconds of a date the form didn't change", () => {
+    const validFrom = Date.parse("2026-11-01T10:00:12.345Z");
+
+    const code = {
+      _id: asId<"discountCodes">("code"),
+      _creationTime: 0,
+      eventId: asId<"events">("event"),
+      code: "SUMMERSALE",
+      type: "percent" as const,
+      value: 20,
+      validFrom,
+      usedCount: 0,
+      active: true,
+      updatedAt: 0,
+    };
+
+    expect(
+      parseValidated(discountCodeFormSchema(TICKET_PRICE_CENTS, code), formStateForCode(code))
+        .validFrom,
+    ).toBe(validFrom);
+  });
+
   it("produces arguments the create mutation accepts", () => {
-    expectTypeOf<z.output<ReturnType<typeof discountCodeFormSchema>>>().toExtend<
-      Omit<FunctionArgs<typeof api.discountCodes.create>, "eventId">
-    >();
+    expectTypeOf<
+      StandardSchemaV1.InferOutput<ReturnType<typeof discountCodeFormSchema>>
+    >().toExtend<Omit<FunctionArgs<typeof api.discountCodes.create>, "eventId">>();
   });
 });

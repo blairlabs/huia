@@ -1,16 +1,18 @@
 import { zodToConvex } from "convex-helpers/server/zod4";
 import { getFunctionName } from "convex/server";
 import type { FunctionReference } from "convex/server";
+import { Schema, SchemaAST } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
+import { memberSchemaMutation } from "@/convex/lib/schemaMutations";
 import { buildImageMcpTools } from "@/features/mcp/mcp-image-tools";
 import { EMPTY_STRING_CLEARS_MESSAGE } from "@/features/mcp/mcp-write-tool-helpers";
 import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import { buildWriteMcpTools } from "@/features/mcp/mcp-write-tools";
 import { createCampaignArgs } from "@/shared/campaigns";
 import { createCheckInSessionArgs, renameCheckInSessionArgs } from "@/shared/check-in-sessions";
-import { createDiscountCodeArgs, updateDiscountCodeArgs } from "@/shared/discount-codes";
+import { createDiscountCodeArgs, updateDiscountCodeArgs } from "@/shared/discount-code-args";
 import { createEventArgs, duplicateEventArgs, updateEventArgs } from "@/shared/events";
 import { MAX_EVENT_CAPACITY, PLACE_ALTERNATIVES_LIMIT } from "@/shared/limits";
 import { updateOrganizationSettingsArgs } from "@/shared/organizations";
@@ -57,10 +59,14 @@ type AllowedDifferences = Readonly<
 
 type ConvexFunction = FunctionReference<"mutation" | "action">;
 
+type EffectArgs = typeof createDiscountCodeArgs | typeof updateDiscountCodeArgs;
+
+type InputFields = Readonly<Record<string, z.core.$ZodType | Schema.Constraint>>;
+
 type SharedArgsEntry = {
   readonly mutation: ConvexFunction;
   readonly sharedArgsName: string;
-  readonly sharedArgs: z.ZodObject;
+  readonly sharedArgs: z.ZodObject | EffectArgs;
   readonly onlyFields?: readonly string[];
   readonly allowed: AllowedDifferences;
 };
@@ -349,6 +355,10 @@ const convexValidatorSchema = z.object({ json: convexObjectValidatorSchema });
 
 type RegisteredConvexFunction = { readonly exportArgs?: () => string };
 
+const effectFieldsSchema = z.record(z.string(), z.custom<Schema.Constraint>(Schema.isSchema));
+
+const registeredFunctionSchema = z.object({ exportArgs: z.function({ output: z.string() }) });
+
 const convexModules = import.meta.glob<Record<string, RegisteredConvexFunction>>([
   "/convex/**/*.ts",
   "!/convex/**/*.test.ts",
@@ -378,6 +388,18 @@ function canonical(value: JsonValue | PropertyJsonSchema | undefined) {
 
 function toJsonSchema(schema: z.ZodType) {
   return z.toJSONSchema(schema, { io: "input", target: "draft-2020-12", unrepresentable: "any" });
+}
+
+function sharedArgsJsonSchema(sharedArgs: SharedArgsEntry["sharedArgs"]) {
+  return sharedArgs instanceof z.ZodObject
+    ? toJsonSchema(sharedArgs)
+    : Schema.toStandardJSONSchemaV1(sharedArgs)["~standard"].jsonSchema.input({
+        target: "draft-2020-12",
+      });
+}
+
+function sharedArgsFields(sharedArgs: SharedArgsEntry["sharedArgs"]): InputFields {
+  return sharedArgs instanceof z.ZodObject ? sharedArgs.shape : sharedArgs.fields;
 }
 
 function expectedFieldJsonSchema(schema: z.ZodType) {
@@ -665,10 +687,70 @@ function matchesSharedField(
   return false;
 }
 
+function effectCheckRules(check: SchemaAST.Check<never>): readonly unknown[] {
+  return "checks" in check ? check.checks.flatMap(effectCheckRules) : [check.run];
+}
+
+function effectSchemaRules(ast: SchemaAST.AST): readonly unknown[] {
+  const rules: unknown[] = [ast._tag, SchemaAST.isOptional(ast)];
+
+  rules.push(...(ast.checks ?? []).flatMap(effectCheckRules));
+
+  if (SchemaAST.isLiteral(ast)) rules.push(ast.literal);
+
+  if (SchemaAST.isUnion(ast)) rules.push(...ast.types.flatMap(effectSchemaRules));
+
+  for (const link of ast.encoding ?? []) {
+    rules.push(link.transformation.decode, ...effectSchemaRules(link.to));
+  }
+
+  return rules;
+}
+
+function matchesSharedEffectField(
+  mcpField: Schema.Constraint,
+  sharedField: Schema.Constraint,
+  derivations: ReadonlySet<string>,
+): boolean {
+  if (derivations.has("not-nullable") || derivations.has("rejects-empty")) return false;
+
+  let mcp = mcpField;
+
+  if (derivations.has("mcp-default")) {
+    if (!("to" in mcp) || !Schema.isSchema(mcp.to)) return false;
+
+    mcp = mcp.to;
+  }
+
+  const mcpRules = effectSchemaRules(mcp.ast);
+  const sharedRules = effectSchemaRules(sharedField.ast);
+
+  return (
+    mcpRules.length === sharedRules.length &&
+    mcpRules.every((rule, index) => rule === sharedRules[index])
+  );
+}
+
+function isDerivedFromSharedField(
+  mcpField: InputFields[string],
+  sharedField: InputFields[string] | undefined,
+  derivations: ReadonlySet<string>,
+): boolean {
+  if (sharedField instanceof z.ZodType && mcpField instanceof z.ZodType) {
+    return matchesSharedField(mcpField, sharedField, derivations);
+  }
+
+  return (
+    Schema.isSchema(sharedField) &&
+    Schema.isSchema(mcpField) &&
+    matchesSharedEffectField(mcpField, sharedField, derivations)
+  );
+}
+
 function provenanceProblem(
   tool: string,
   field: string,
-  fieldSchema: z.core.$ZodType | undefined,
+  fieldSchema: InputFields[string] | undefined,
   entry: SharedArgsEntry,
   differences: readonly AllowedDifference[],
 ): string | null {
@@ -678,12 +760,9 @@ function provenanceProblem(
 
   const expected = differences.map((difference) => difference.kind);
 
-  const sharedField: unknown = entry.sharedArgs.shape[field];
+  const sharedField = sharedArgsFields(entry.sharedArgs)[field];
 
-  if (
-    sharedField instanceof z.ZodType &&
-    matchesSharedField(fieldSchema, sharedField, new Set(expected))
-  ) {
+  if (isDerivedFromSharedField(fieldSchema, sharedField, new Set(expected))) {
     return null;
   }
 
@@ -692,8 +771,8 @@ function provenanceProblem(
   return `${tool}.${field} isn't derived from ${entry.sharedArgsName}.shape.${field}${steps}. Use ${entry.sharedArgsName}.shape.${field} directly instead of a hand-written or extra-wrapped schema.`;
 }
 
-function arrayItem(field: z.core.$ZodType | undefined) {
-  if (field === undefined) return null;
+function arrayItem(field: InputFields[string] | undefined) {
+  if (!(field instanceof z.ZodType)) return null;
 
   let current: z.core.$ZodType = field;
 
@@ -725,7 +804,7 @@ function withoutItems(schema: PropertyJsonSchema | undefined) {
 
 function itemProblems(
   comparison: FieldComparison,
-  mcpField: z.core.$ZodType | undefined,
+  mcpField: InputFields[string] | undefined,
   items: Extract<AllowedDifference, { kind: "items" }>,
   entry: SharedArgsEntry,
 ): string[] {
@@ -774,10 +853,10 @@ function itemProblems(
 function driftProblems(
   tool: string,
   mcp: ObjectJsonSchema,
-  mcpFields: Readonly<Record<string, z.core.$ZodType>>,
+  mcpFields: InputFields,
   entry: SharedArgsEntry,
 ): string[] {
-  const shared = objectJsonSchema.parse(toJsonSchema(entry.sharedArgs));
+  const shared = objectJsonSchema.parse(sharedArgsJsonSchema(entry.sharedArgs));
 
   const sharedFields = Object.keys(shared.properties).filter(
     (field) => entry.onlyFields === undefined || entry.onlyFields.includes(field),
@@ -843,9 +922,26 @@ async function exportedArgs(fn: ConvexFunction) {
   return { name, args: convexObjectValidatorSchema.parse(JSON.parse(exportArgs())) };
 }
 
+function sharedArgsValidator(sharedArgs: SharedArgsEntry["sharedArgs"]) {
+  if (sharedArgs instanceof z.ZodObject) {
+    return convexValidatorSchema.parse(zodToConvex(sharedArgs)).json.value;
+  }
+
+  const { exportArgs } = registeredFunctionSchema.parse({
+    ...memberSchemaMutation({
+      permission: "discounts:manage",
+      audit: false,
+      args: sharedArgs,
+      handler: () => null,
+    }),
+  });
+
+  return convexObjectValidatorSchema.parse(JSON.parse(exportArgs())).value;
+}
+
 async function mutationArgsProblems(tool: string, entry: SharedArgsEntry) {
   const { name, args } = await exportedArgs(entry.mutation);
-  const shared = convexValidatorSchema.parse(zodToConvex(entry.sharedArgs)).json.value;
+  const shared = sharedArgsValidator(entry.sharedArgs);
   const problems: string[] = [];
   const fix = `Point ${tool} at the mutation it calls, and the entry at the shared args that mutation validates with.`;
 
@@ -870,6 +966,14 @@ async function mutationArgsProblems(tool: string, entry: SharedArgsEntry) {
   }
 
   return problems;
+}
+
+function toolInputFields({ inputSchema }: AnyMcpToolDefinition): InputFields | null {
+  if (inputSchema instanceof z.ZodObject) return inputSchema.shape;
+
+  if (!Schema.isSchema(inputSchema) || !("fields" in inputSchema)) return null;
+
+  return effectFieldsSchema.parse(inputSchema.fields);
 }
 
 function mcpWriteTools(): AnyMcpToolDefinition[] {
@@ -907,8 +1011,10 @@ describe("MCP drift guard", () => {
         continue;
       }
 
-      if (!(tool.inputSchema instanceof z.ZodObject)) {
-        problems.push(`${tool.name} must take a z.object() input schema.`);
+      const fields = toolInputFields(tool);
+
+      if (fields === null) {
+        problems.push(`${tool.name} must take a z.object() or Schema.Struct() input schema.`);
         continue;
       }
 
@@ -917,7 +1023,7 @@ describe("MCP drift guard", () => {
       );
 
       problems.push(
-        ...driftProblems(tool.name, inputJson, tool.inputSchema.shape, entry),
+        ...driftProblems(tool.name, inputJson, fields, entry),
         ...(await mutationArgsProblems(tool.name, entry)),
       );
     }
@@ -944,6 +1050,43 @@ describe("MCP drift guard", () => {
       `update_event.capacity drifted from updateEventArgs: MCP {"maximum":9007199254740991,"minimum":0,"type":"integer"} but shared {"maximum":${MAX_EVENT_CAPACITY},"minimum":0,"type":"integer"}. Use updateEventArgs.shape.capacity, or list the difference in MCP_WRITE_TOOL_SHARED_ARGS with its kind.`,
       `update_event.capacity isn't derived from updateEventArgs.shape.capacity. Use updateEventArgs.shape.capacity directly instead of a hand-written or extra-wrapped schema.`,
     ]);
+  });
+
+  it("reports an Effect Schema input that isn't derived from the shared args", () => {
+    const { fields } = updateDiscountCodeArgs;
+    const sameLimits = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+    const entry: SharedArgsEntry = {
+      mutation: api.discountCodes.update,
+      sharedArgsName: "updateDiscountCodeArgs",
+      sharedArgs: updateDiscountCodeArgs,
+      onlyFields: ["code", "value"],
+      allowed: {},
+    };
+
+    const problemsFor = (input: Pick<typeof fields, "code"> & Schema.Struct.Fields) =>
+      driftProblems(
+        "update_discount_code",
+        objectJsonSchema.parse(
+          Schema.toStandardJSONSchemaV1(Schema.Struct(input))["~standard"].jsonSchema.input({
+            target: "draft-2020-12",
+          }),
+        ),
+        input,
+        entry,
+      );
+
+    expect(
+      problemsFor({ code: fields.code, value: fields.value.annotate({ description: "Cents." }) }),
+    ).toEqual([]);
+
+    expect(problemsFor({ code: fields.code, value: Schema.optionalKey(sameLimits) })).toEqual([
+      "update_discount_code.value isn't derived from updateDiscountCodeArgs.shape.value. Use updateDiscountCodeArgs.shape.value directly instead of a hand-written or extra-wrapped schema.",
+    ]);
+
+    expect(problemsFor({ code: fields.code, value: fields.maxUses })[0]).toContain(
+      "update_discount_code.value drifted from updateDiscountCodeArgs",
+    );
   });
 
   it("reports a table entry that points at a mutation validating different args", async () => {

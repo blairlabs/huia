@@ -150,7 +150,8 @@ export const memberQuery = customQuery(
   ),
 );
 
-const auditedMemberMutationContext = {
+/** Resolves the active Membership with `extra.permission` for a mutation builder and records an audit entry on success unless `audit` is `false`. */
+export const auditedMemberMutationContext = {
   args: {},
   input: async (
     ctx: MutationCtx,

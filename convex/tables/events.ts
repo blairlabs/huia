@@ -1,8 +1,9 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { zodToConvex } from "convex-helpers/server/zod4";
+import { literals } from "convex-helpers/validators";
 import { richTextContent } from "@/shared/rich-text";
-import { discountCodeTypeSchema } from "@/shared/discount-codes";
+import { DISCOUNT_CODE_TYPES } from "@/shared/discount-codes";
 import {
   participantAnswersSchema,
   participantAnswerValueSchema,
@@ -179,7 +180,7 @@ export const eventTables = {
   discountCodes: defineTable({
     eventId: v.id("events"),
     code: v.string(),
-    type: zodToConvex(discountCodeTypeSchema),
+    type: literals(...DISCOUNT_CODE_TYPES),
     value: v.number(),
     maxUses: v.optional(v.number()),
     validFrom: v.optional(v.number()),

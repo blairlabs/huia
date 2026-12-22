@@ -1,15 +1,15 @@
 import { ConvexError, v } from "convex/values";
+import type { GenericValidator } from "convex/values";
 import type { RegisteredMutation } from "convex/server";
 import { Result, Schema, SchemaAST, SchemaIssue } from "effect";
 import { mutation } from "@/convex/_generated/server";
 import type { MutationCtx } from "@/convex/_generated/server";
-import { auditedUserMutationContext } from "@/convex/lib/functions";
+import { auditedMemberMutationContext, auditedUserMutationContext } from "@/convex/lib/functions";
 import { convexValidationErrorData } from "@/shared/convex-error";
+import { convexIdTable } from "@/shared/convex-id";
 import { shouldNeverHappen } from "@/shared/defects";
 
-type ArgField = Schema.ConstraintCodec<unknown, string, never, unknown> & {
-  readonly "~encoded.optionality": "required";
-};
+type ArgField = Schema.ConstraintCodec<unknown, string | number | boolean | null, never, unknown>;
 
 type ArgsSchema = Schema.Struct<Readonly<Record<string, ArgField>>>;
 
@@ -24,12 +24,34 @@ type MutationCustomization<CustomCtx, Extra> = {
 
 const formatIssue = SchemaIssue.makeFormatterStandardSchemaV1();
 
-function convexFieldValidator(name: PropertyKey, encoded: SchemaAST.AST) {
-  if (SchemaAST.isString(encoded) && !SchemaAST.isOptional(encoded)) return v.string();
+function convexValueValidator(name: PropertyKey, encoded: SchemaAST.AST): GenericValidator {
+  const idTable = convexIdTable(encoded);
+
+  if (idTable !== undefined) return v.id(idTable);
+
+  if (SchemaAST.isString(encoded)) return v.string();
+
+  if (SchemaAST.isNumber(encoded)) return v.number();
+
+  if (SchemaAST.isBoolean(encoded)) return v.boolean();
+
+  if (SchemaAST.isNull(encoded)) return v.null();
+
+  if (SchemaAST.isLiteral(encoded)) return v.literal(encoded.literal);
+
+  if (SchemaAST.isUnion(encoded)) {
+    return v.union(...encoded.types.map((member) => convexValueValidator(name, member)));
+  }
 
   return shouldNeverHappen(
     `No Convex validator for the ${encoded._tag} mutation argument "${String(name)}"`,
   );
+}
+
+function convexFieldValidator(name: PropertyKey, encoded: SchemaAST.AST) {
+  const validator = convexValueValidator(name, encoded);
+
+  return SchemaAST.isOptional(encoded) ? v.optional(validator) : validator;
 }
 
 function convexArgsValidator(schema: ArgsSchema) {
@@ -94,3 +116,11 @@ function schemaCustomMutation<CustomCtx extends object, Extra extends object>(
  * @throws {Error} When the module loads, if an argument's encoded type has no Convex validator here, which is a defect.
  */
 export const userSchemaMutation = schemaCustomMutation(auditedUserMutationContext);
+
+/**
+ * Convex mutation builder that decodes its arguments with an Effect Schema struct once the caller is known to have an active Membership with `permission`, recording an audit entry on success unless `audit` is `false`.
+ *
+ * @throws {ConvexError} From the mutation, when the caller doesn't have access or the arguments don't satisfy the schema.
+ * @throws {Error} When the module loads, if an argument's encoded type has no Convex validator here, which is a defect.
+ */
+export const memberSchemaMutation = schemaCustomMutation(auditedMemberMutationContext);

@@ -1,21 +1,26 @@
+import { Effect, Schema } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { asId } from "@/lib/ids";
 
 import { discountCodeOutputSchema } from "@/features/mcp/mcp-schemas";
-import {
-  defineMcpTool,
-  mcpToolError,
-  mcpToolSuccess,
-  mcpId,
-} from "@/features/mcp/mcp-tool-helpers";
+import { defineMcpTool, mcpToolError, mcpToolSuccess } from "@/features/mcp/mcp-tool-helpers";
 import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import {
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
-import { createDiscountCodeArgs, updateDiscountCodeArgs } from "@/shared/discount-codes";
+import { createDiscountCodeArgs, updateDiscountCodeArgs } from "@/shared/discount-code-args";
+
+const { fields: createFields } = createDiscountCodeArgs;
+const { fields: updateFields } = updateDiscountCodeArgs;
+
+const VALUE_DESCRIPTION = "Whole percent, cents for amount, or 0 for free.";
+
+function mcpInput<Input extends Schema.ConstraintDecoder<unknown>>(schema: Input) {
+  return Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema));
+}
 
 const createDiscountCodeTool = defineMcpTool({
   name: "create_discount_code",
@@ -25,18 +30,23 @@ const createDiscountCodeTool = defineMcpTool({
   scope: "manage",
   permission: "discounts:manage",
   annotations: WRITE_CREATE_ANNOTATIONS,
-  inputSchema: z.object({
-    eventId: mcpId(),
-    code: createDiscountCodeArgs.shape.code.describe("Letters, numbers, - and _ only."),
-    type: createDiscountCodeArgs.shape.type,
-    value: createDiscountCodeArgs.shape.value
-      .default(0)
-      .describe("Whole percent, cents for amount, or 0 for free."),
-    maxUses: createDiscountCodeArgs.shape.maxUses,
-    validFrom: createDiscountCodeArgs.shape.validFrom.describe("Epoch ms."),
-    validUntil: createDiscountCodeArgs.shape.validUntil.describe("Epoch ms."),
-    active: createDiscountCodeArgs.shape.active.default(true),
-  }),
+  inputSchema: mcpInput(
+    Schema.Struct({
+      ...createFields,
+      eventId: Schema.String,
+      code: createFields.code.pipe(
+        Schema.annotateEncoded({ description: "Letters, numbers, - and _ only." }),
+      ),
+      value: createFields.value
+        .annotate({ description: VALUE_DESCRIPTION, default: 0 })
+        .pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+      validFrom: createFields.validFrom.annotate({ description: "Epoch ms." }),
+      validUntil: createFields.validUntil.annotate({ description: "Epoch ms." }),
+      active: createFields.active
+        .annotate({ default: true })
+        .pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+    }),
+  ),
   outputSchema: discountCodeOutputSchema,
   fallbackError:
     "Could not create the discount code. It may have been created; check list_discount_codes before trying again.",
@@ -71,18 +81,19 @@ const updateDiscountCodeTool = defineMcpTool({
   scope: "manage",
   permission: "discounts:manage",
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
-  inputSchema: z.object({
-    discountCodeId: mcpId(),
-    code: updateDiscountCodeArgs.shape.code.describe("Letters, numbers, - and _ only."),
-    type: updateDiscountCodeArgs.shape.type,
-    value: updateDiscountCodeArgs.shape.value.describe(
-      "Whole percent, cents for amount, or 0 for free.",
-    ),
-    maxUses: updateDiscountCodeArgs.shape.maxUses.describe("null = unlimited."),
-    validFrom: updateDiscountCodeArgs.shape.validFrom.describe("Epoch ms."),
-    validUntil: updateDiscountCodeArgs.shape.validUntil.describe("Epoch ms."),
-    active: updateDiscountCodeArgs.shape.active,
-  }),
+  inputSchema: mcpInput(
+    Schema.Struct({
+      ...updateFields,
+      discountCodeId: Schema.String,
+      code: updateFields.code.pipe(
+        Schema.annotateEncoded({ description: "Letters, numbers, - and _ only." }),
+      ),
+      value: updateFields.value.annotate({ description: VALUE_DESCRIPTION }),
+      maxUses: updateFields.maxUses.annotate({ description: "null = unlimited." }),
+      validFrom: updateFields.validFrom.annotate({ description: "Epoch ms." }),
+      validUntil: updateFields.validUntil.annotate({ description: "Epoch ms." }),
+    }),
+  ),
   outputSchema: discountCodeOutputSchema,
   fallbackError:
     "Could not update the discount code. It may have changed; check list_discount_codes before trying again.",
@@ -130,10 +141,7 @@ const setDiscountCodeActiveTool = defineMcpTool({
   scope: "manage",
   permission: "discounts:manage",
   annotations: WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
-  inputSchema: z.object({
-    discountCodeId: mcpId(),
-    active: z.boolean(),
-  }),
+  inputSchema: mcpInput(Schema.Struct({ discountCodeId: Schema.String, active: Schema.Boolean })),
   outputSchema: discountCodeOutputSchema,
   fallbackError:
     "Could not update discount code availability. It may have changed; check list_discount_codes before trying again.",
@@ -159,9 +167,7 @@ const deleteDiscountCodeTool = defineMcpTool({
   scope: "manage",
   permission: "discounts:manage",
   annotations: WRITE_DELETE_ANNOTATIONS,
-  inputSchema: z.object({
-    discountCodeId: mcpId(),
-  }),
+  inputSchema: mcpInput(Schema.Struct({ discountCodeId: Schema.String })),
   outputSchema: z.object({
     discountCodeId: z.string(),
     deleted: z.literal(true),

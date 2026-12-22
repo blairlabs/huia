@@ -381,6 +381,97 @@ test("an admin cannot save a fractional maxUses", async () => {
   ).rejects.toThrow("Max uses must be a whole number of at least 1");
 });
 
+const CODE_REQUIRED = { path: ["code"], message: "Code is required" };
+const CODE_TOO_SHORT = { path: ["code"], message: "Code must be at least 8 characters" };
+
+const CODE_CHARACTERS = {
+  path: ["code"],
+  message: "Code can only use letters, numbers, - and _",
+};
+
+const VALUE_NOT_WHOLE = {
+  path: ["value"],
+  message: "Discount value must be a whole number of 0 or more",
+};
+
+const MAX_USES_NOT_WHOLE = {
+  path: ["maxUses"],
+  message: "Max uses must be a whole number of at least 1",
+};
+
+test.each([
+  { args: { code: "  " }, issues: [CODE_REQUIRED, CODE_TOO_SHORT, CODE_CHARACTERS] },
+  { args: { code: " save10 " }, issues: [CODE_TOO_SHORT] },
+  { args: { code: "summer sale" }, issues: [CODE_CHARACTERS] },
+  { args: { code: "ßßßß" }, issues: [CODE_TOO_SHORT, CODE_CHARACTERS] },
+  { args: { value: -1 }, issues: [VALUE_NOT_WHOLE] },
+  { args: { value: 1.5 }, issues: [VALUE_NOT_WHOLE] },
+  { args: { value: Number.NaN }, issues: [VALUE_NOT_WHOLE] },
+  { args: { maxUses: 0 }, issues: [MAX_USES_NOT_WHOLE] },
+  { args: { maxUses: Number.MAX_SAFE_INTEGER + 1 }, issues: [MAX_USES_NOT_WHOLE] },
+  {
+    args: { code: "a", value: 1.5, maxUses: 0 },
+    issues: [CODE_TOO_SHORT, VALUE_NOT_WHOLE, MAX_USES_NOT_WHOLE],
+  },
+  {
+    args: { value: 101 },
+    issues: [{ path: ["value"], message: "Enter a whole percent between 1 and 100" }],
+  },
+])("create and update reject $args with field issues", async ({ args, issues }) => {
+  const { t, event, asAdmin } = await setUpEventWithAdmin();
+  const code = await t.run(async (ctx) => await insertDiscountCode(ctx, { event, code: "SAVE" }));
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.create, {
+      eventId: event._id,
+      code: "SUMMERSALE",
+      type: "percent",
+      value: 20,
+      active: true,
+      ...args,
+    }),
+  ).rejects.toHaveProperty("data", { ZodError: issues });
+
+  await expect(
+    asAdmin.mutation(api.discountCodes.update, {
+      discountCodeId: code._id,
+      type: "percent",
+      ...args,
+    }),
+  ).rejects.toHaveProperty("data", { ZodError: issues });
+
+  const stored = await t.run(async (ctx) => await ctx.db.query("discountCodes").collect());
+  expect(stored).toEqual([code]);
+});
+
+test("create and update store a code trimmed and uppercased, and null clears the use cap", async () => {
+  const { t, event, asAdmin } = await setUpEventWithAdmin();
+
+  const discountCodeId = await asAdmin.mutation(api.discountCodes.create, {
+    eventId: event._id,
+    code: " summer_sale ",
+    type: "percent",
+    value: 20,
+    maxUses: 3,
+    active: true,
+  });
+
+  const stored = async () =>
+    await t.run(async (ctx) => await ctx.db.get("discountCodes", discountCodeId));
+
+  await expect(stored()).resolves.toMatchObject({ code: "SUMMER_SALE", maxUses: 3 });
+
+  await asAdmin.mutation(api.discountCodes.update, {
+    discountCodeId,
+    code: " winter-sale ",
+    maxUses: null,
+  });
+
+  const updated = await stored();
+  expect(updated).toMatchObject({ code: "WINTER-SALE", value: 20 });
+  expect(updated).not.toHaveProperty("maxUses");
+});
+
 test("deriveDiscountCodeState names every validity and usage boundary", () => {
   expect(deriveDiscountCodeState(counters(), NOW)).toEqual({ kind: "active" });
   expect(

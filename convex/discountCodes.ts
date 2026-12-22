@@ -6,12 +6,8 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
-import {
-  bulkMemberMutation,
-  memberMutation,
-  memberQuery,
-  zMemberMutation,
-} from "@/convex/lib/functions";
+import { bulkMemberMutation, memberMutation, memberQuery } from "@/convex/lib/functions";
+import { memberSchemaMutation } from "@/convex/lib/schemaMutations";
 import { assertTablePageSize, paginateToExactEnd } from "@/convex/lib/tablePages";
 import schema from "@/convex/schema";
 import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
@@ -21,13 +17,12 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 import {
-  createDiscountCodeArgs,
   discountValueError,
   isDiscountCodeExhausted,
   isDiscountCodeRedeemable,
-  updateDiscountCodeArgs,
   validityWindowError,
 } from "@/shared/discount-codes";
+import { createDiscountCodeArgs, updateDiscountCodeArgs } from "@/shared/discount-code-args";
 import { validationError } from "@/convex/lib/zodMutations";
 import { casesHandled } from "@/shared/defects";
 
@@ -210,7 +205,7 @@ export const listPage = memberQuery({
 });
 
 /** Creates a Discount Code for an editable Event after validating its value, validity window, and per-Event code uniqueness. */
-export const create = zMemberMutation({
+export const create = memberSchemaMutation({
   permission: "discounts:manage",
   audit: { action: "Created discount code", table: "discountCodes" },
   args: createDiscountCodeArgs,
@@ -243,7 +238,7 @@ export const create = zMemberMutation({
 });
 
 /** Updates a Discount Code on an editable Event, validates value, window, and code uniqueness, and schedules an update Notification. */
-export const update = zMemberMutation({
+export const update = memberSchemaMutation({
   permission: "discounts:manage",
   audit: { action: "Edited discount code", table: "discountCodes" },
   args: updateDiscountCodeArgs,

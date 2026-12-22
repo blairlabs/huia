@@ -216,7 +216,7 @@ const RAW_CONVEX_BUILDERS = new Set(["query", "mutation", "action"]);
 const FUNCTION_BUILDERS_PATH = /(?:^|\/)convex\/lib\/(?:functions|schemaMutations)\.ts$/u;
 
 const GUARDED_BUILDERS_FIX =
-  'Use a guarded builder from "@/convex/lib/functions" (memberQuery, memberMutation, zMemberMutation, memberAction, userMutation, authenticatedMutation, ticketQuery, ticketAction, verifiedSubmissionAction, publicQuery, publicMutation, publicAction, localDevQuery or localDevMutation) or userSchemaMutation from "@/convex/lib/schemaMutations"';
+  'Use a guarded builder from "@/convex/lib/functions" (memberQuery, memberMutation, zMemberMutation, memberAction, userMutation, authenticatedMutation, ticketQuery, ticketAction, verifiedSubmissionAction, publicQuery, publicMutation, publicAction, localDevQuery or localDevMutation) or "@/convex/lib/schemaMutations" (userSchemaMutation or memberSchemaMutation)';
 
 function importedSpecifierName(node) {
   return node.type === "Identifier" ? node.name : node.value;

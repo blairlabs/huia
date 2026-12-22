@@ -1,14 +1,12 @@
-import { z } from "zod";
-import { zid } from "convex-helpers/server/zod4";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { formatPrice } from "@/shared/money";
 import { casesHandled } from "@/shared/defects";
 
-/** Validates the stored Discount Code kind independently of its value. */
-export const discountCodeTypeSchema = z.enum(["percent", "amount", "free"]);
+/** Every kind of Discount Code, in the order the schemas list them. */
+export const DISCOUNT_CODE_TYPES = ["percent", "amount", "free"] as const;
 
 /** Determines whether a Discount Code value is a whole percentage, a cent amount or unused. */
-export type DiscountCodeType = z.infer<typeof discountCodeTypeSchema>;
+export type DiscountCodeType = (typeof DISCOUNT_CODE_TYPES)[number];
 
 /** Minimum length of a Discount Code after trimming surrounding whitespace. */
 export const DISCOUNT_CODE_MIN_LENGTH = 8;
@@ -30,49 +28,11 @@ export function generateDiscountCode(): string {
 /** Matches a nonempty code using only ASCII letters, digits, hyphens and underscores. */
 export const DISCOUNT_CODE_PATTERN = /^[\w-]+$/;
 
-const codeSchema = z
-  .string()
-  .trim()
-  .min(1, "Code is required")
-  .min(DISCOUNT_CODE_MIN_LENGTH, `Code must be at least ${DISCOUNT_CODE_MIN_LENGTH} characters`)
-  .regex(DISCOUNT_CODE_PATTERN, "Code can only use letters, numbers, - and _")
-  .transform((code) => code.toUpperCase());
-
 /** Shared form and schema message for an invalid Discount Code use cap. */
 export const MAX_USES_MESSAGE = "Max uses must be a whole number of at least 1";
 
-/** Validates a positive whole-number use cap, not the absence of one. */
-export const maxUsesSchema = z.int(MAX_USES_MESSAGE).min(1, MAX_USES_MESSAGE);
-
 /** Base validation message for discount values, before applying kind-specific limits. */
 export const DISCOUNT_VALUE_MESSAGE = "Discount value must be a whole number of 0 or more";
-
-/** Validates the raw integer value without checking its kind or the Event's ticket price. */
-export const discountValueSchema = z.int(DISCOUNT_VALUE_MESSAGE).min(0, DISCOUNT_VALUE_MESSAGE);
-
-/** Normalises new Discount Code arguments; the mutation checks the value against its kind and validates date order. */
-export const createDiscountCodeArgs = z.object({
-  eventId: zid("events"),
-  code: codeSchema,
-  type: discountCodeTypeSchema,
-  value: discountValueSchema,
-  maxUses: maxUsesSchema.optional(),
-  validFrom: z.number().optional(),
-  validUntil: z.number().optional(),
-  active: z.boolean(),
-});
-
-/** Validates a Discount Code patch where null clears a use cap or validity bound and omission preserves it. */
-export const updateDiscountCodeArgs = z.object({
-  discountCodeId: zid("discountCodes"),
-  code: codeSchema.optional(),
-  type: discountCodeTypeSchema.optional(),
-  value: discountValueSchema.optional(),
-  maxUses: maxUsesSchema.nullable().optional(),
-  validFrom: z.number().nullable().optional(),
-  validUntil: z.number().nullable().optional(),
-  active: z.boolean().optional(),
-});
 
 /** Returns an error unless the value is zero for free, a whole percent from 1 to 100, or whole cents from 1 to the ticket price. */
 export function discountValueError(

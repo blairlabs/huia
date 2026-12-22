@@ -212,10 +212,10 @@ export function mcpId(description?: string) {
 
 const JSON_SCHEMA_LITERAL_KEYS = new Set(["const", "default", "enum", "examples"]);
 
-function isJsonSchemaNoise(key: string, value: JsonSchema.JsonSchema[string]): boolean {
+function isJsonSchemaNoise(schema: JsonSchema.JsonSchema, key: string): boolean {
   return (
-    (key === "maximum" && value === Number.MAX_SAFE_INTEGER) ||
-    (key === "additionalProperties" && value === true)
+    (key === "maximum" && schema.type === "integer" && schema[key] === Number.MAX_SAFE_INTEGER) ||
+    (key === "additionalProperties" && schema.type === "object" && schema[key] === true)
   );
 }
 
@@ -228,7 +228,7 @@ function dropNestedNoise(value: JsonSchema.JsonSchema[string]): JsonSchema.JsonS
 function dropMcpJsonSchemaNoise(schema: JsonSchema.JsonSchema) {
   return Object.fromEntries(
     Object.entries(schema).flatMap(([key, value]) =>
-      isJsonSchemaNoise(key, value)
+      isJsonSchemaNoise(schema, key)
         ? []
         : [[key, JSON_SCHEMA_LITERAL_KEYS.has(key) ? value : dropNestedNoise(value)]],
     ),

@@ -24,6 +24,7 @@ class GreetingStandard {
       properties: {
         name: { type: "string", default: { additionalProperties: true } },
         count: { type: "integer", maximum: Number.MAX_SAFE_INTEGER },
+        additionalProperties: true,
       },
       additionalProperties: true,
     }),
@@ -71,6 +72,7 @@ describe("defineMcpTool", () => {
         properties: {
           name: { type: "string", default: { additionalProperties: true } },
           count: { type: "integer" },
+          additionalProperties: true,
         },
       });
 

@@ -155,6 +155,25 @@ describe("discountCodeFormSchema", () => {
     expect(issuesFor({ [field]: "tomorrow" })).toEqual([{ path: [field], message }]);
   });
 
+  it("checks the value and the window only once every input can be read", () => {
+    expect(
+      issuesFor({
+        code: "a",
+        value: "101",
+        maxUses: "0",
+        validFrom: "tomorrow",
+        validUntil: "2026-11-01T10:00",
+      }),
+    ).toEqual([
+      { path: ["code"], message: `Code must be at least ${DISCOUNT_CODE_MIN_LENGTH} characters` },
+      { path: ["maxUses"], message: "Max uses must be a whole number of at least 1" },
+      {
+        path: ["validFrom"],
+        message: "The validity window start must be a valid date and time",
+      },
+    ]);
+  });
+
   it("keeps the seconds of a date the form didn't change", () => {
     const validFrom = Date.parse("2026-11-01T10:00:12.345Z");
 

@@ -210,6 +210,8 @@ export function mcpId(description?: string) {
   return description === undefined ? z.string() : z.string().describe(description);
 }
 
+const JSON_SCHEMA_LITERAL_KEYS = new Set(["const", "default", "enum", "examples"]);
+
 function isJsonSchemaNoise(key: string, value: JsonSchema.JsonSchema[string]): boolean {
   return (
     (key === "maximum" && value === Number.MAX_SAFE_INTEGER) ||
@@ -226,7 +228,9 @@ function dropNestedNoise(value: JsonSchema.JsonSchema[string]): JsonSchema.JsonS
 function dropMcpJsonSchemaNoise(schema: JsonSchema.JsonSchema) {
   return Object.fromEntries(
     Object.entries(schema).flatMap(([key, value]) =>
-      isJsonSchemaNoise(key, value) ? [] : [[key, dropNestedNoise(value)]],
+      isJsonSchemaNoise(key, value)
+        ? []
+        : [[key, JSON_SCHEMA_LITERAL_KEYS.has(key) ? value : dropNestedNoise(value)]],
     ),
   );
 }
@@ -238,9 +242,10 @@ function mcpEmittedSchema<Input, Output>(
 
   return {
     "~standard": {
-      ...standard,
+      version: standard.version,
+      vendor: standard.vendor,
+      validate: (value, options) => standard.validate(value, options),
       jsonSchema: {
-        ...standard.jsonSchema,
         input(options) {
           const { $schema: _dialect, ...json } = standard.jsonSchema.input(options);
 

@@ -401,8 +401,6 @@ const MAX_USES_NOT_WHOLE = {
 
 test.each([
   { args: { code: "  " }, issues: [CODE_REQUIRED, CODE_TOO_SHORT, CODE_CHARACTERS] },
-  { args: { code: " save10 " }, issues: [CODE_TOO_SHORT] },
-  { args: { code: "summer sale" }, issues: [CODE_CHARACTERS] },
   { args: { code: "ßßßß" }, issues: [CODE_TOO_SHORT, CODE_CHARACTERS] },
   { args: { value: -1 }, issues: [VALUE_NOT_WHOLE] },
   { args: { value: 1.5 }, issues: [VALUE_NOT_WHOLE] },

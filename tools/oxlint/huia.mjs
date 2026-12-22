@@ -213,10 +213,10 @@ const singleEmailPath = {
 
 const GENERATED_SERVER_SOURCE = /(?:^|\/)_generated\/server(?:\.[cm]?[jt]s)?$/u;
 const RAW_CONVEX_BUILDERS = new Set(["query", "mutation", "action"]);
-const FUNCTION_BUILDERS_PATH = /(?:^|\/)convex\/lib\/functions\.ts$/u;
+const FUNCTION_BUILDERS_PATH = /(?:^|\/)convex\/lib\/(?:functions|schemaMutations)\.ts$/u;
 
 const GUARDED_BUILDERS_FIX =
-  'Use a guarded builder from "@/convex/lib/functions" (memberQuery, memberMutation, zMemberMutation, memberAction, userMutation, zUserMutation, authenticatedMutation, ticketQuery, ticketAction, verifiedSubmissionAction, publicQuery, publicMutation, publicAction, localDevQuery or localDevMutation)';
+  'Use a guarded builder from "@/convex/lib/functions" (memberQuery, memberMutation, zMemberMutation, memberAction, userMutation, authenticatedMutation, ticketQuery, ticketAction, verifiedSubmissionAction, publicQuery, publicMutation, publicAction, localDevQuery or localDevMutation) or userSchemaMutation from "@/convex/lib/schemaMutations"';
 
 function importedSpecifierName(node) {
   return node.type === "Identifier" ? node.name : node.value;
@@ -227,7 +227,7 @@ const noRawConvexFunctions = {
     type: "problem",
     docs: {
       description:
-        "Public Convex functions must use guarded builders from convex/lib/functions.ts instead of raw query, mutation or action from _generated/server.",
+        "Public Convex functions must use guarded builders from convex/lib/functions.ts or convex/lib/schemaMutations.ts instead of raw query, mutation or action from _generated/server.",
     },
   },
   create(context) {

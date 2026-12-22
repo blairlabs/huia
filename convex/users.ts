@@ -4,13 +4,9 @@ import { components } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { getCurrentUser } from "@/convex/lib/auth";
-import {
-  authenticatedMutation,
-  publicQuery,
-  userMutation,
-  zUserMutation,
-} from "@/convex/lib/functions";
+import { authenticatedMutation, publicQuery, userMutation } from "@/convex/lib/functions";
 import { ICON_MAX_BYTES } from "@/convex/lib/images";
+import { userSchemaMutation } from "@/convex/lib/schemaMutations";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 import type { StorageReferenceExclusion } from "@/convex/lib/storageReferences";
 import { applyIdentity } from "@/convex/lib/users";
@@ -43,7 +39,7 @@ export const ensureCurrent = authenticatedMutation({
 });
 
 /** Update the current user's display name, marking `nameCustomized` so identity sync does not overwrite it. */
-export const updateProfile = zUserMutation({
+export const updateProfile = userSchemaMutation({
   audit: { action: "Edited profile", table: "users" },
   args: updateProfileArgs,
   handler: async (ctx, { name }) => {

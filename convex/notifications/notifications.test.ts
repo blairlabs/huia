@@ -157,7 +157,7 @@ async function seedEvent(
       capacity: options.capacity,
     });
 
-    return { orgId: org._id, identity: { subject: user.subject }, event };
+    return { orgId: org._id, userId: user._id, identity: { subject: user.subject }, event };
   });
 }
 
@@ -3035,12 +3035,13 @@ test("sendTest retried with the same testId after the email address changed emai
 test("sendTest retried while the same test is still sending does not post again", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { userId, identity } = await seedEvent(t);
   const requests = captureRequests();
   const notificationId = await createDiscordNotification(t, identity);
   const testId = crypto.randomUUID();
 
   await t.mutation(internal.notifications.manage.claimTestSend, {
+    userId,
     notificationId,
     testId,
     connectionDigest: await sha256Hex(
@@ -3057,7 +3058,7 @@ test("sendTest retried while the same test is still sending does not post again"
 test("sendTest refuses a malformed testId and prunes test sends older than an hour", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { userId, identity } = await seedEvent(t);
   const requests = captureRequests();
   const notificationId = await createDiscordNotification(t, identity);
 
@@ -3070,6 +3071,7 @@ test("sendTest refuses a malformed testId and prunes test sends older than an ho
 
   await t.run(async (ctx) => {
     await ctx.db.insert("notificationTestSends", {
+      userId,
       notificationId,
       testId: crypto.randomUUID(),
       connectionDigest: await sha256Hex(
@@ -3086,4 +3088,109 @@ test("sendTest refuses a malformed testId and prunes test sends older than an ho
   const rows = await t.run(async (ctx) => await ctx.db.query("notificationTestSends").collect());
 
   expect(rows.map((row) => row.outcome)).toEqual([{ kind: "delivered" }]);
+});
+
+const TEST_SEND_LIMIT_REFUSAL = "You've sent too many test messages. Try again in a few minutes.";
+
+test("sendTest refuses a sixth new test across an Admin's Notifications, then allows one ten minutes later", async () => {
+  try {
+    vi.setSystemTime(new Date("2026-06-01T00:00:00Z"));
+    const t = convexTest(schema, modules);
+    registerRateLimiter(t);
+    const { identity } = await seedEvent(t);
+    const requests = captureRequests();
+    const discordId = await createDiscordNotification(t, identity);
+    const pushoverId = await createPushoverNotification(t, identity);
+
+    const sendNewTest = async (notificationId: Id<"notifications">) =>
+      await t
+        .withIdentity(identity)
+        .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+
+    const recorded = async () =>
+      await t.run(async (ctx) => ({
+        testSends: await ctx.db.query("notificationTestSends").collect(),
+        notifications: await ctx.db.query("notifications").collect(),
+        audit: await ctx.db.query("auditLog").collect(),
+      }));
+
+    for (const notificationId of [discordId, discordId, discordId, pushoverId, pushoverId]) {
+      await sendNewTest(notificationId);
+    }
+
+    const beforeRefusal = await recorded();
+
+    vi.setSystemTime(new Date("2026-06-01T00:09:59Z"));
+    await expect(sendNewTest(discordId)).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
+    await expect(sendNewTest(pushoverId)).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
+    expect(requests).toHaveLength(5);
+    expect(await recorded()).toEqual(beforeRefusal);
+
+    vi.setSystemTime(new Date("2026-06-01T00:10:01Z"));
+    await sendNewTest(discordId);
+    expect(requests).toHaveLength(6);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("sendTest counts failed tests towards the limit and still replays an earlier test after it", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { identity } = await seedEvent(t);
+  const notificationId = await createDiscordNotification(t, identity);
+
+  const fetchMock = vi
+    .fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 503 })))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+  vi.stubGlobal("fetch", fetchMock);
+
+  const sendTest = async (testId: string) =>
+    await t
+      .withIdentity(identity)
+      .action(api.notifications.manage.sendTest, { notificationId, testId });
+
+  const deliveredTestId = crypto.randomUUID();
+  const failedTestId = crypto.randomUUID();
+
+  await sendTest(deliveredTestId);
+
+  for (const testId of [failedTestId, ...Array.from({ length: 3 }, () => crypto.randomUUID())]) {
+    await expect(sendTest(testId)).rejects.toThrow("Discord had a problem (HTTP 503).");
+  }
+
+  await expect(sendTest(crypto.randomUUID())).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
+  await expect(sendTest(deliveredTestId)).resolves.toBeNull();
+  await expect(sendTest(failedTestId)).rejects.toThrow("Discord had a problem (HTTP 503).");
+  expect(fetchMock).toHaveBeenCalledTimes(5);
+
+  await t.withIdentity(identity).mutation(api.notifications.manage.update, {
+    notificationId,
+    channel: "discord",
+    webhookUrl: REPLACEMENT_DISCORD_URL,
+    enabledEvents: ["registration.created"],
+  });
+  await expect(sendTest(deliveredTestId)).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
+  expect(fetchMock).toHaveBeenCalledTimes(5);
+});
+
+test("sendTest gives each Admin their own test send limit", async () => {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { orgId, identity } = await seedEvent(t);
+  const { user: secondAdmin } = await t.run(async (ctx) => await insertAdmin(ctx, orgId));
+  const requests = captureRequests();
+  const notificationId = await createDiscordNotification(t, identity);
+
+  const sendNewTestAs = async (admin: { subject: string }) =>
+    await t
+      .withIdentity(admin)
+      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+
+  for (let sent = 0; sent < 5; sent += 1) await sendNewTestAs(identity);
+
+  await expect(sendNewTestAs(identity)).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
+  await sendNewTestAs({ subject: secondAdmin.subject });
+  expect(requests).toHaveLength(6);
 });

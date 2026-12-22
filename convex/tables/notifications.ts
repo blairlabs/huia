@@ -109,8 +109,9 @@ export const notificationTables = {
     .index("by_resend_email_id", ["resendEmailId"])
     .index("by_dev_outbox_id", ["devOutboxId"]),
 
-  /** One row per clicked test send to one connection, so a retry with the same `testId` replays its outcome instead of messaging the destination again; a failure is stored without provider `detail`. */
+  /** One row per clicked test send to one connection, so a retry with the same `testId` replays its outcome instead of messaging the destination again, and each user's recent rows count towards their rate limit; a failure is stored without provider `detail`. */
   notificationTestSends: defineTable({
+    userId: v.id("users"),
     notificationId: v.id("notifications"),
     testId: v.string(),
     /** SHA-256 hex digest of the connection fingerprint the test was sent to, so the row holds no webhook URL or credentials; a retry after the connection changed is a new test. */
@@ -123,5 +124,6 @@ export const notificationTables = {
       "testId",
       "connectionDigest",
     ])
+    .index("by_user_and_created_at", ["userId", "createdAt"])
     .index("by_created_at", ["createdAt"]),
 };

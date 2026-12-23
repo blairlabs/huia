@@ -114,8 +114,11 @@ export const siteStep = Effect.gen(function* () {
     yield* writeServiceFiles("caddy");
   }
 
-  yield* removeService(oldProxy);
-  yield* updateSettings({ HUIA_SITE: mode, HUIA_APP_URL: appUrl });
+  /** Stopping between these would leave the settings naming a proxy that is gone, which `setup start` cannot start. */
+  yield* removeService(oldProxy).pipe(
+    Effect.andThen(updateSettings({ HUIA_SITE: mode, HUIA_APP_URL: appUrl })),
+    Effect.uninterruptible,
+  );
 
   if (previous.url && previous.url !== appUrl) {
     yield* Console.log(

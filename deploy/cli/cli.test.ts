@@ -478,6 +478,26 @@ test("setup stops and releases the lock when its terminal closes", async () => {
   expect(released).toBe(true);
 });
 
+test("a terminal that closes during a proxy switch lets the switch finish", async () => {
+  await settings(["HUIA_SITE=cloudflared", "HUIA_APP_URL=https://events.example.org"]);
+  await runFiles(writeServiceFiles("cloudflared"));
+
+  const result = await huia(["setup", "site"], {
+    input: "\nevents.example.org\n",
+    docker: Layer.mock(Docker, {
+      composeDown: () =>
+        Effect.andThen(
+          Effect.sync(() => process.emit("SIGHUP", "SIGHUP")),
+          Effect.sleep("10 millis"),
+        ),
+    }),
+  });
+
+  expect(result.exitCode).toBe(130);
+  expect(await fileExists(path.join(root, "cloudflared"))).toBe(false);
+  expect(await readFile(path.join(root, ".env"))).toContain("HUIA_SITE=caddy");
+});
+
 test("setup and update hold the lock until their last change is made", async () => {
   await settings(["CONVEX_DEPLOY_KEY=prod:key"]);
   await writeFile(path.join(root, "release"), "v1.0.0\n");

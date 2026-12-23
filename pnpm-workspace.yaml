@@ -5,6 +5,7 @@ allowBuilds:
   lightningcss: true
   unrs-resolver: true
   msw: false
+  workerd: false
 
 # Supply-chain hardening. Delay adopting newly published versions so malicious
 # releases have time to be caught and unpublished before they reach this project.
@@ -19,9 +20,12 @@ trustPolicy: no-downgrade
 # PDF rendering share one fontkit bundle and identical font metrics.
 # html-to-text (through react-email) still asks for domutils 3, which has two high-severity
 # denial-of-service advisories patched in 4.1.0. Remove once it accepts domutils 4.
-# Auth uses Convex, not Drizzle; omit the unused schema CLI and its esbuild binary.
+# Auth uses Convex, not Drizzle; omit the unused schema CLI and its esbuild binary, and the Cloudflare
+# packages that Alchemy, a dev dependency, would otherwise add to the image through Drizzle's optional peers.
 overrides:
   better-auth>drizzle-kit: "-"
+  drizzle-orm>@cloudflare/workers-types: "-"
+  drizzle-orm>@effect/sql-d1: "-"
   domutils: "^4.1.2"
   fontkit: "^3.0.0"
   semver: "^7.8.5"

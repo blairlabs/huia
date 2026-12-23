@@ -884,7 +884,8 @@ const config = defineConfig({
   plugins: lazyPlugins(() => [
     tailwindcss(),
     tanstackStart(),
-    nitro(),
+    /** Alchemy sets this while it builds the Cloudflare Worker, whose entry is `src/worker.ts`. */
+    ...(process.env.ALCHEMY_CLOUDFLARE_VITE_INJECTED === "1" ? [] : [nitro()]),
     viteReact(),
     ...sentryPlugins(),
   ]),

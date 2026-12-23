@@ -35,6 +35,7 @@ jobs:
       - run: pnpm format --check
       - run: pnpm typecheck:anti-slop
       - run: pnpm test
+      - run: pnpm check:worker
       - run: pnpm fallow
       - run: pnpm check:licenses
       - run: pnpm check:licenses site

@@ -1,4 +1,4 @@
-/** Nitro fetch handler for `/health` that responds with plain-text `"ok"`. */
-export default {
-  fetch: () => new Response("ok"),
-};
+import { answerHealthCheck } from "@/lib/web-server";
+
+/** Nitro fetch handler for `/health`. */
+export default { fetch: answerHealthCheck };

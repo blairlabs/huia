@@ -6,6 +6,10 @@ describe("nitro config", () => {
     expect(config.preset).toBe("bun");
   });
 
+  it("serves /health", () => {
+    expect(config.handlers).toStrictEqual([{ route: "/health", handler: "./health.ts" }]);
+  });
+
   it("forbids framing on every response", () => {
     expect(config.routeRules?.["/**"]?.headers).toStrictEqual({
       "Content-Security-Policy": "frame-ancestors 'none'",

@@ -25,6 +25,8 @@ needs no issue. If someone asked for this PR, link the request. -->
 results for the changed behaviour. State anything you could not check. "Tests
 pass" alone is insufficient; broad repo-wide checks are not required.
 
+For each test you added or changed: what change makes this test fail?
+
 For UI changes, include clear before/after screenshots. Include a short
 recording when motion, timing, transitions, or interaction details are needed to
 demonstrate the change. Upload evidence to GitHub and embed or link it here.

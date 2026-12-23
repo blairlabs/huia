@@ -16,6 +16,14 @@ Huia is event registration and ticketing for one organisation: each deployment r
 - Document exported symbols with `/** JSDoc */`.
 - Prefer a lint rule option or a scoped `overrides` entry to an inline disable.
 
+## Structure
+
+- Code for one domain lives in flat files in `src/features/<domain>/`, even when another feature imports it. Domain-neutral code moves to `src/components/`, `src/hooks/` or `src/lib/` once a second feature needs it.
+- Route files hold route config, loaders and small components; page UI comes from `src/features/`. Feature pages take plain props and never import `Route`.
+- Add no barrel files. In `src/`, `convex/` and `shared/`, an `index` module belongs only in `src/routes/`.
+- Keep PDF code lazy: the function that generates a PDF loads `@react-pdf/renderer` and the document module through `import()`, as `src/features/badges/pdf/generate-pdf.tsx` does. The document module itself uses static imports.
+- Convex function paths in strings (`convex run`, scheduled job names in tests, docs) aren't typechecked: grep for them when you move or rename a function.
+
 ## Effect
 
 `effect` is the only Result and typed-error library. Use Zod for forms, Convex arguments, stored data and MCP tools, and Effect Schema to decode data inside Effect programs. Don't migrate schemas between them. Return expected failures as values. Throw only a defect (`@/shared/defects`), a `ConvexError` that refuses a Convex request, or a rejection an external contract requires, at its adapter.
@@ -33,6 +41,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 ## Workflow
 
 - Run `pnpm check:changed` before a task is complete. Lint with `pnpm lint`, not `vp lint`: the Effect rules load only through `effect-tsgo`.
+- Never weaken a test to make it pass, and never re-run a failed test or CI job just to get a pass. Re-running is fine once you know the cause is outside your change, such as a network failure.
 - Verify your work with the traits `check_traits` tool.
 - Before opening or updating a PR, read [the PR template](.github/pull_request_template.md) and fill every `##` section in order.
 - Issue tracking, triage labels and domain docs: [docs/agents/](docs/agents/).

@@ -7,3 +7,8 @@ allowBuilds:
 
 minimumReleaseAge: 2880
 trustPolicy: no-downgrade
+
+# svgo (through astro) still asks for domutils 3, which has two high-severity
+# denial-of-service advisories patched in 4.1.0. Remove once it accepts domutils 4.
+overrides:
+  domutils: "^4.1.2"

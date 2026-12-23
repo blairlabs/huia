@@ -1,6 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import * as Alchemist from "alchemy/Alchemist";
-import { Cause, Effect, Exit, Redacted } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import type { Scope } from "effect";
 import { describe } from "vite-plus/test";
 import {
@@ -103,15 +103,17 @@ layer(alchemyTestLayer)((it) => {
         }),
     );
 
-    it.effect(
-      "does not push functions or update the Worker when a secret could not be restored",
-      () =>
+    for (const [change, version] of [
+      ["functions", "backendVersion"],
+      ["pages", "webVersion"],
+    ] as const) {
+      it.effect(`stops before new ${change} when a secret cannot be restored`, () =>
         Effect.gen(function* () {
           const { accounts, deploy } = makeSite();
 
           yield* deploy();
           accounts.variables.BETTER_AUTH_SECRET = "";
-          accounts.backendVersion += 1;
+          accounts[version] += 1;
           accounts.events.length = 0;
           accounts.replies["/api/v1/update_environment_variables"] = () =>
             new Response("", { status: 500 });
@@ -119,7 +121,8 @@ layer(alchemyTestLayer)((it) => {
           expect(yield* failureOf(deploy())).toContain("asked to store the site's auth secrets");
           expect(accounts.events).toEqual(["update_environment_variables"]);
         }),
-    );
+      );
+    }
 
     it.effect("stores the signing keys again when JWKS was cleared", () =>
       Effect.gen(function* () {
@@ -208,25 +211,41 @@ layer(alchemyTestLayer)((it) => {
       }),
     );
 
-    it.effect("change only when changed on Convex first and then supplied", () =>
+    it.effect("reach the Worker when the proxy secret is changed on Convex and then supplied", () =>
       Effect.gen(function* () {
+        const { AUTH_PROXY_SECRET } = SUPPLIED;
         const { accounts, plan, deploy } = makeSite();
 
         yield* deploy();
-        Object.assign(accounts.variables, SUPPLIED);
+        accounts.variables.AUTH_PROXY_SECRET = AUTH_PROXY_SECRET;
         accounts.events.length = 0;
 
         expect(yield* failureOf(deploy())).toContain("Copy the value from the Convex dashboard");
         expect(accounts.events).toEqual([]);
 
-        yield* deploy(SUPPLIED);
+        yield* deploy({ AUTH_PROXY_SECRET });
         expect(accounts.events).toEqual(["update Web"]);
-        expect(accounts.variables).toMatchObject(SUPPLIED);
-        expect(accounts.worker).toMatchObject({
-          env: { HUIA_AUTH_PROXY_SECRET: Redacted.make(SUPPLIED.AUTH_PROXY_SECRET) },
-        });
+        expect(accounts.workerEnv).toMatchObject({ HUIA_AUTH_PROXY_SECRET: AUTH_PROXY_SECRET });
         expect(Alchemist.hasChanges(yield* plan())).toBe(false);
       }),
+    );
+
+    it.effect(
+      "need new signing keys, which a deploy stores, when BETTER_AUTH_SECRET is changed",
+      () =>
+        Effect.gen(function* () {
+          const { BETTER_AUTH_SECRET } = SUPPLIED;
+          const { accounts, deploy } = makeSite();
+
+          yield* deploy();
+          Object.assign(accounts.variables, { BETTER_AUTH_SECRET, JWKS: "" });
+          yield* deploy({ BETTER_AUTH_SECRET });
+
+          expect(accounts.variables).toMatchObject({
+            BETTER_AUTH_SECRET,
+            JWKS: JSON.stringify(SIGNING_KEYS),
+          });
+        }),
     );
 
     it.effect("are put back from the saved copy when they are missing from Convex", () =>
@@ -247,7 +266,7 @@ layer(alchemyTestLayer)((it) => {
         expect(accounts.events).toEqual([]);
 
         yield* deploy();
-        expect(accounts.events).toEqual(["update_environment_variables"]);
+        expect(accounts.events).toEqual(["update_environment_variables", "update Web"]);
         expect(accounts.variables).toMatchObject(SUPPLIED);
       }),
     );

@@ -110,12 +110,10 @@ export const authSecretsProviderLayer = Provider.succeed(AuthSecrets, {
       return secret && Redacted.value(secret) === Redacted.value(output.secrets[variable]);
     });
 
-    if (isSaved && missing.length === 0) return { action: "noop" } as const;
-
-    return {
-      action: "update",
-      stables: isSaved ? ["deploymentName", "url", "secrets"] : ["deploymentName", "url"],
-    } as const;
+    /** The secrets are left out of `stables`, so that the Worker, which takes one, waits for the update. */
+    return isSaved && missing.length === 0
+      ? ({ action: "noop" } as const)
+      : ({ action: "update", stables: ["deploymentName", "url"] } as const);
   }),
   reconcile: Effect.fnUntraced(function* ({ news, output }) {
     const { deploymentName, url } = news.deployment;

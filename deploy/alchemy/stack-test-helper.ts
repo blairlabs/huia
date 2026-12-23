@@ -51,6 +51,18 @@ const newKeySchema = z.object({
 
 const envSchema = z.record(z.string(), z.union([z.string(), z.custom(Redacted.isRedacted)]));
 
+/** Reads the settings a resource was given, with their secrets readable. */
+function readEnv(props: StandIn["Props"] | undefined): Record<string, string> {
+  const { env } = z.object({ env: envSchema }).parse(props);
+
+  return Object.fromEntries(
+    Object.entries(env).map(([name, value]) => [
+      name,
+      String(Redacted.isRedacted(value) ? Redacted.value(value) : value),
+    ]),
+  );
+}
+
 /** What a test can see and change in the stand-in accounts. */
 type Accounts = {
   /** Everything created, pushed, called or deleted, in order. */
@@ -66,8 +78,12 @@ type Accounts = {
   deploymentExists: boolean;
   /** Changes when a backend file does. */
   backendVersion: number;
-  /** The settings last given to the Worker. */
+  /** Changes when a web file does. */
+  webVersion: number;
+  /** The props last given to the Worker. */
   worker: object | undefined;
+  /** The settings last given to the Worker, with their secrets readable. */
+  workerEnv: Record<string, string>;
 };
 
 /**
@@ -83,10 +99,13 @@ export function makeStandInAccounts() {
     workersDevName: "test-account",
     deploymentExists: false,
     backendVersion: 1,
+    webVersion: 1,
     worker: undefined,
+    workerEnv: {},
   };
 
   let pushedVersion = 0;
+  let uploadedVersion = 0;
 
   const answer = (pathname: string, body: JsonValue | undefined): JsonValue => {
     switch (pathname) {
@@ -164,16 +183,10 @@ export function makeStandInAccounts() {
               })),
             reconcile: ({ news }) =>
               Effect.sync(() => {
-                const { env } = z.object({ env: envSchema }).parse(news);
-
                 accounts.events.push("push Functions");
                 pushedVersion = accounts.backendVersion;
 
-                for (const [name, value] of Object.entries(env)) {
-                  accounts.variables[name] = String(
-                    Redacted.isRedacted(value) ? Redacted.value(value) : value,
-                  );
-                }
+                Object.assign(accounts.variables, readEnv(news));
 
                 return { url: DEPLOYMENT_URL };
               }),
@@ -183,10 +196,16 @@ export function makeStandInAccounts() {
           "Cloudflare.Worker",
           {},
           {
+            diff: () =>
+              Effect.sync(() =>
+                accounts.webVersion === uploadedVersion ? undefined : { action: "update" as const },
+              ),
             reconcile: ({ id, news, output }) =>
               Effect.sync(() => {
                 accounts.events.push(`${output === undefined ? "create" : "update"} ${id}`);
                 accounts.worker = news;
+                uploadedVersion = accounts.webVersion;
+                accounts.workerEnv = readEnv(news);
 
                 return {};
               }),

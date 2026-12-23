@@ -2,6 +2,8 @@ import { formatLogLine } from "@/shared/log-line";
 import type { LogFields, LogLevel } from "@/shared/log-line";
 
 /**
+ * Wraps a line in an object that Convex stores as the line itself.
+ *
  * Convex inspects each console argument before storing it, which would quote and escape a string and
  * break its JSON. An object's own inspection result is stored as it is: Node actions call the
  * `nodejs.util.inspect.custom` method and every other function calls `inspect`.

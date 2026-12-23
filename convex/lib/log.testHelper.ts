@@ -10,7 +10,11 @@ const logLine = z
   .object({ level: z.enum(["error", "warn", "info"]), message: z.string() })
   .catchall(z.union([logPrimitive, z.array(logPrimitive)]));
 
-/** Parses each log line written to a spied `console` method as Convex stores it, failing when one is not in the shared log shape. */
+/**
+ * Parses each log line written to a spied `console` method as Convex stores it.
+ *
+ * @throws When a line is not JSON or not in the shared log shape.
+ */
 export function loggedLines(
   spy: MockInstance<(...data: unknown[]) => void>,
 ): z.infer<typeof logLine>[] {

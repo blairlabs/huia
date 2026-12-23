@@ -193,6 +193,7 @@ export function createHttpMcpConvexCaller(
   fetchConvex: typeof globalThis.fetch = async (input, init) => await globalThis.fetch(input, init),
 ): McpConvexCaller {
   const client = new ConvexHttpClient(convexUrl, {
+    logger: false,
     fetch: fetchTaggingConvexFailures(fetchConvex),
   });
 

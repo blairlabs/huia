@@ -22,16 +22,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("a typed failure is answered with the route's response", async () => {
-  const response = await runServerRoute(
-    routed,
-    Effect.fail(new RouteFailure({ status: 503 })),
-    (error) => new Response(null, { status: error.status }),
-  );
-
-  expect(response.status).toBe(503);
-});
-
 test("a typed failure answered with a 5xx is one log line with its route, tag and nested fetch error code", async () => {
   const stderr = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
@@ -39,13 +29,15 @@ test("a typed failure answered with a 5xx is one log line with its route, tag an
     cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
   });
 
-  await runServerRoute(
+  const response = await runServerRoute(
     routed,
     Effect.fail(new RouteFailure({ status: 503, cause })),
     (error) => new Response(null, { status: error.status }),
   );
 
   const lines = serverLogLines(stderr);
+
+  expect(response.status).toBe(503);
 
   expect(lines).toEqual([
     expect.objectContaining({

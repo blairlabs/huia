@@ -54,13 +54,17 @@ test("an error thrown past its route is one log line naming the route pattern, a
 test("an error keeps its own HTTP status, also when only its cause has one", async () => {
   const unavailable = new ConvexHttpStatus({ status: 503 });
 
-  for (const cause of [unavailable, new Error("Query failed", { cause: unavailable })]) {
+  for (const cause of [
+    unavailable,
+    new Error("Query failed", { cause: unavailable }),
+    Object.assign(new Error("Busy"), { statusCode: "503" }),
+  ]) {
     const response = await answerThrownError(ticketRequest(), loadRouter, cause);
 
     expect(response.status).toBe(503);
   }
 
-  expect(serverLogLines(logged).map(({ status }) => status)).toEqual([503, 503]);
+  expect(serverLogLines(logged).map(({ status }) => status)).toEqual([503, 503, 503]);
 });
 
 test("a thrown Response and a request the client abandoned are not logged", async () => {

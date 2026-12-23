@@ -157,6 +157,31 @@ test("sign-in is unavailable while Convex cannot be reached, and the log names t
   expect(JSON.stringify(serverLogLines(logged))).not.toContain("s3cret");
 });
 
+test("a 5xx from Convex is passed on unchanged and is one log line without its body", async () => {
+  vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(() => Promise.resolve(new Response("s3cret", { status: 500 }))),
+  );
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  const response = await proxyVerificationCodeRequest(codeRequest("{}"), "");
+
+  expect(response.status).toBe(500);
+  await expect(response.text()).resolves.toBe("s3cret");
+  expect(serverLogLines(logged)).toEqual([
+    {
+      level: "error",
+      severity: "ERROR",
+      message: "Convex answered with a server error",
+      route: "/api/verification-code",
+      method: "POST",
+      status: 500,
+      operation: "proxyVerificationCodeRequest",
+    },
+  ]);
+});
+
 test("a proxy secret that cannot name a header fails the server load without printing the secret", async () => {
   const secret = "leaked secret/7f3a";
   vi.stubEnv("VITE_APP_URL", APP_URL);

@@ -105,6 +105,7 @@ function convexQueryError(functionName: string, cause: unknown): ConvexQueryErro
 export const makeConvexPublicClient = (fetchConvex: typeof globalThis.fetch) =>
   Effect.sync(() => {
     const client = new ConvexHttpClient(env.VITE_CONVEX_URL, {
+      logger: false,
       fetch: fetchTaggingConvexFailures(fetchConvex),
     });
 

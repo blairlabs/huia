@@ -1,6 +1,6 @@
 import type { AnyRouter } from "@tanstack/react-router";
 import { handleStartError } from "@tanstack/react-start/server";
-import { Data } from "effect";
+import { Predicate } from "effect";
 import { z } from "zod";
 import { isUnexpectedError } from "@/lib/errors";
 import { serverErrorFields, writeServerLog } from "@/lib/server-log";
@@ -31,18 +31,20 @@ export function logPageFailure(
   });
 }
 
-const httpErrorStatus = z.number().int().min(400).max(599);
+const statusValue = z.union([z.string(), z.number()]).optional().catch(undefined);
+const statusHolder = z.object({ status: statusValue, statusCode: statusValue }).catch({});
+const errorWithCause = z.object({ cause: z.unknown() }).catch({ cause: undefined });
+const httpErrorStatus = z.coerce.number().int().min(400).max(599).catch(500);
 
-const errorWithStatus = z.union([
-  z.object({ status: httpErrorStatus }),
-  z.object({ cause: z.object({ status: httpErrorStatus }) }).transform(({ cause }) => cause),
-]);
+/** Reads the HTTP status TanStack Start answers an error with: its own `status` or `statusCode`, then its cause's, or 500. */
+function thrownErrorStatus(cause: unknown): number {
+  const own = statusHolder.parse(cause);
+  const inherited = statusHolder.parse(errorWithCause.parse(cause).cause);
 
-/** Gives an error the HTTP status TanStack Start answers it with. Start prints an error that has none. */
-class RequestFailed extends Data.TaggedError("RequestFailed")<{
-  readonly status: number;
-  readonly cause: unknown;
-}> {}
+  return httpErrorStatus.parse(
+    own.status ?? own.statusCode ?? inherited.status ?? inherited.statusCode,
+  );
+}
 
 /**
  * Logs an error that a request threw past its route, and answers it as TanStack Start does. A thrown
@@ -58,8 +60,7 @@ export async function answerThrownError(
 ): Promise<Response> {
   if (cause instanceof Response) return handleStartError(cause);
 
-  const parsed = errorWithStatus.safeParse(cause);
-  const status = parsed.success ? parsed.data.status : 500;
+  const status = thrownErrorStatus(cause);
   const abandoned = request.signal.aborted && cause === request.signal.reason;
 
   if (!abandoned) {
@@ -72,5 +73,8 @@ export async function answerThrownError(
     });
   }
 
-  return handleStartError(new RequestFailed({ status, cause }));
+  /** Start prints an error that has no status, so it gets the same error with one. */
+  return handleStartError(
+    Object.create(Predicate.isObjectOrArray(cause) ? cause : {}, { status: { value: status } }),
+  );
 }

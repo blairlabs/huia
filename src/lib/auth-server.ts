@@ -20,6 +20,7 @@ import { writeServerLog } from "@/lib/server-log";
 import { runServerRoute } from "@/lib/server-runtime";
 import type { RoutedRequest } from "@/lib/server-runtime";
 import { casesHandled } from "@/shared/defects";
+import type { LogFields } from "@/shared/log-line";
 import {
   VERIFICATION_CODE_REQUEST_MAX_BYTES,
   VERIFICATION_CODE_REQUEST_PATH,
@@ -103,8 +104,10 @@ function authProxy(): Result.Result<ConvexAuthProxy, ServerConfigError> {
   });
 }
 
+/** Sends a proxied request to Convex, logging a 5xx answer, which the caller passes on unchanged. */
 function sendUpstream(
   operation: AuthProxyError["operation"],
+  { request, route }: RoutedRequest,
   send: () => Promise<Response>,
 ): Effect.Effect<Response, AuthProxyError> {
   return Effect.tryPromise({
@@ -117,7 +120,18 @@ function sendUpstream(
           "The Convex deployment did not answer. Check VITE_CONVEX_SITE_URL and that the deployment is running.",
         cause,
       }),
-  });
+  }).pipe(
+    Effect.tap(({ status }) =>
+      status < 500
+        ? Effect.void
+        : Effect.logError("Convex answered with a server error", {
+            route,
+            method: request.method,
+            status,
+            operation,
+          } satisfies LogFields),
+    ),
+  );
 }
 
 /**
@@ -141,6 +155,7 @@ export async function proxyAuthRequest(
 
       const response = yield* sendUpstream(
         "proxyAuthRequest",
+        routed,
         async () => await proxy.handler(upstreamRequest),
       );
 
@@ -228,6 +243,7 @@ export async function proxyVerificationCodeRequest(
 
       const upstream = yield* sendUpstream(
         "proxyVerificationCodeRequest",
+        routed,
         async () => await fetch(forwarded),
       );
 

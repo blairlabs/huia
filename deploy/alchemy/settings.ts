@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Provider from "alchemy/Provider";
 import { Config, Effect, Option, Redacted } from "effect";
 import { MIN_AUTH_SECRET_LENGTH, isHeaderNameToken } from "../../shared/auth.ts";
+import type { AuthSecretName } from "./auth-secrets.ts";
 import { SiteSettingsError } from "./errors.ts";
 
 const STAGE = /^(?=.{1,40}$)[a-z\d]+(?:-[a-z\d]+)*$/;
@@ -72,9 +73,7 @@ export function optionalSetting(name: string) {
  *
  * @returns The secret, `undefined` when it is empty, `ConfigError`, or `SiteSettingsError` when Huia would refuse to run with it.
  */
-export const readAuthSecret = Effect.fnUntraced(function* (
-  name: "BETTER_AUTH_SECRET" | "AUTH_PROXY_SECRET",
-) {
+export const readAuthSecret = Effect.fnUntraced(function* (name: AuthSecretName) {
   const secret = yield* optionalSetting(name);
 
   if (secret === undefined) return undefined;

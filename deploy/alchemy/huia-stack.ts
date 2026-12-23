@@ -5,7 +5,7 @@ import { RemovalPolicy, Stage } from "alchemy";
 import * as Output from "alchemy/Output";
 import { Config, Effect } from "effect";
 import { SECURITY_HEADERS } from "../../src/lib/web-server.ts";
-import { AuthSecret } from "./auth-secret.ts";
+import { AuthSecrets } from "./auth-secrets.ts";
 import { optionalSetting, readAuthSecret, readWorkersDevName, siteName } from "./settings.ts";
 import { SigningKeys } from "./signing-keys.ts";
 import { WORKER_COMPATIBILITY } from "./worker-compatibility.ts";
@@ -38,8 +38,8 @@ const ASSET_HEADERS = [
 
 /**
  * Huia on Convex Cloud and Cloudflare Workers, in this order: deployment, auth secrets, functions,
- * signing keys, Worker. Each step takes the deployment's URL from the one before it, which makes it
- * wait, so a new web server never runs against an old backend.
+ * signing keys, Worker. Each step waits because it takes something from the one before it, so a new
+ * web server never runs against an old backend.
  *
  * The database and the auth secrets are protected: a plan that would delete or replace one is refused
  * before anything changes. `HUIA_DISPOSABLE_STAGE` lifts that for the one stage it names, so a value
@@ -50,8 +50,12 @@ const ASSET_HEADERS = [
 export const huiaStack = Effect.gen(function* () {
   const stage = yield* Stage;
   const name = yield* siteName(stage);
-  const suppliedAuthSecret = yield* readAuthSecret("BETTER_AUTH_SECRET");
-  const suppliedProxySecret = yield* readAuthSecret("AUTH_PROXY_SECRET");
+
+  const supplied = {
+    BETTER_AUTH_SECRET: yield* readAuthSecret("BETTER_AUTH_SECRET"),
+    AUTH_PROXY_SECRET: yield* readAuthSecret("AUTH_PROXY_SECRET"),
+  };
+
   const resendApiKey = yield* optionalSetting("RESEND_API_KEY");
   const emailFrom = yield* optionalSetting("EMAIL_FROM");
 
@@ -72,20 +76,12 @@ export const huiaStack = Effect.gen(function* () {
     deletionProtection: !disposable,
   }).pipe(irreplaceable);
 
-  const authSecret = yield* AuthSecret("AuthSecret", {
-    variable: "BETTER_AUTH_SECRET",
-    supplied: suppliedAuthSecret,
-    deploymentUrl: deployment.url,
-  }).pipe(irreplaceable);
-
-  const proxySecret = yield* AuthSecret("ProxySecret", {
-    variable: "AUTH_PROXY_SECRET",
-    supplied: suppliedProxySecret,
-    deploymentUrl: authSecret.deploymentUrl,
-  }).pipe(irreplaceable);
+  const authSecrets = yield* AuthSecrets("AuthSecrets", { supplied, deployment }).pipe(
+    irreplaceable,
+  );
 
   const functions = yield* Convex.Functions("Functions", {
-    deployment: { deploymentName: deployment.deploymentName, url: proxySecret.deploymentUrl },
+    deployment: authSecrets,
     rootDir: ROOT,
     memo: { include: BACKEND_FILES, lockfile: true },
     env: {
@@ -96,7 +92,7 @@ export const huiaStack = Effect.gen(function* () {
   });
 
   const signingKeys = yield* SigningKeys("SigningKeys", {
-    deploymentName: deployment.deploymentName,
+    deployment: authSecrets,
     url: functions.url,
   });
 
@@ -114,7 +110,7 @@ export const huiaStack = Effect.gen(function* () {
       VITE_APP_URL: appUrl,
       VITE_CONVEX_URL: signingKeys.url,
       VITE_CONVEX_SITE_URL: deployment.siteUrl,
-      HUIA_AUTH_PROXY_SECRET: proxySecret.text,
+      HUIA_AUTH_PROXY_SECRET: authSecrets.secrets.AUTH_PROXY_SECRET,
     },
   });
 

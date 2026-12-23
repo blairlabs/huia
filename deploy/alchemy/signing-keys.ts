@@ -6,13 +6,15 @@ import {
   listVariables,
   parseReply,
   runAction,
-  setVariable,
+  setVariables,
   teamAccess,
   withShortLivedKey,
 } from "./convex-requests.ts";
+import type { ConvexDeployment } from "./convex-requests.ts";
 
 type SigningKeysProps = {
-  readonly deploymentName: string;
+  /** The deployment, from the auth secrets, because the keys are encrypted with one. */
+  readonly deployment: ConvexDeployment;
   /** The deployment's URL, from the pushed functions, because only they can make the keys. */
   readonly url: string;
 };
@@ -54,11 +56,11 @@ export const signingKeysProviderLayer = Provider.succeed(SigningKeys, {
 
     const stored = hasSigningKeys(yield* listVariables(yield* teamAccess(news.url)));
 
-    return { action: stored ? "noop" : "update", stables: ["url"] } as const;
+    return { action: stored ? "noop" : "update" } as const;
   }),
-  reconcile: Effect.fnUntraced(function* ({ news: { deploymentName, url } }) {
+  reconcile: Effect.fnUntraced(function* ({ news: { deployment, url } }) {
     yield* withShortLivedKey(
-      deploymentName,
+      deployment.deploymentName,
       KEY_ACTIONS,
       Effect.fnUntraced(function* (token) {
         const access = { url, token };
@@ -69,7 +71,9 @@ export const signingKeysProviderLayer = Provider.succeed(SigningKeys, {
 
         const { value } = yield* parseReply("readSigningKeys", signingKeysSchema, reply);
 
-        yield* setVariable("storeSigningKeys", access, "JWKS", JSON.stringify(value));
+        yield* setVariables("storeSigningKeys", access, [
+          { name: "JWKS", value: JSON.stringify(value) },
+        ]);
       }),
     );
 

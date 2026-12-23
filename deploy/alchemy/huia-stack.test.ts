@@ -48,7 +48,6 @@ layer(alchemyTestLayer)((it) => {
           "create Project",
           "create Backend",
           "update_environment_variables",
-          "update_environment_variables",
           "push Functions",
           "create_deploy_key",
           "action",
@@ -104,16 +103,32 @@ layer(alchemyTestLayer)((it) => {
         }),
     );
 
+    it.effect(
+      "does not push functions or update the Worker when a secret could not be restored",
+      () =>
+        Effect.gen(function* () {
+          const { accounts, deploy } = makeSite();
+
+          yield* deploy();
+          accounts.variables.BETTER_AUTH_SECRET = "";
+          accounts.backendVersion += 1;
+          accounts.events.length = 0;
+          accounts.replies["/api/v1/update_environment_variables"] = () =>
+            new Response("", { status: 500 });
+
+          expect(yield* failureOf(deploy())).toContain("asked to store the site's auth secrets");
+          expect(accounts.events).toEqual(["update_environment_variables"]);
+        }),
+    );
+
     it.effect("stores the signing keys again when JWKS was cleared", () =>
       Effect.gen(function* () {
         const { accounts, deploy } = makeSite();
 
         yield* deploy();
         accounts.variables.JWKS = "";
-        accounts.events.length = 0;
         yield* deploy();
 
-        expect(accounts.events).not.toContain("update Web");
         expect(accounts.variables.JWKS).toBe(JSON.stringify(SIGNING_KEYS));
       }),
     );
@@ -266,7 +281,7 @@ layer(alchemyTestLayer)((it) => {
 
         const failure = yield* failureOf(destroy);
 
-        for (const name of ["Project", "Backend", "AuthSecret", "ProxySecret"]) {
+        for (const name of ["Project", "Backend", "AuthSecrets"]) {
           expect(failure).toContain(`delete '${name}'`);
         }
 

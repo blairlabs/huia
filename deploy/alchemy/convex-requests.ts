@@ -9,6 +9,9 @@ import { ConvexRequestError } from "./errors.ts";
 
 type Operation = ConvexRequestError["operation"];
 
+/** What identifies a Convex deployment. */
+export type ConvexDeployment = { readonly deploymentName: string; readonly url: string };
+
 /** A Convex deployment, as its URL and a token that may use it. */
 type ConvexAccess = { readonly url: string; readonly token: Redacted.Redacted };
 
@@ -22,7 +25,7 @@ const TASKS = {
   deleteDeployKey: "delete the short-lived deploy key",
   listVariables: "list the site's environment variables",
   readSigningKeys: "read the site's signing keys",
-  storeAuthSecret: "store an auth secret",
+  storeAuthSecrets: "store the site's auth secrets",
   storeSigningKeys: "store the site's signing keys in JWKS",
 } as const satisfies Record<Operation, string>;
 
@@ -113,16 +116,12 @@ export const runAction = (operation: Operation, access: ConvexAccess, functionPa
     format: "json",
   });
 
-/** Sets one environment variable on a deployment, or fails with `ConvexRequestError`. */
-export const setVariable = (
+/** Sets environment variables on a deployment, all or none, or fails with `ConvexRequestError`. */
+export const setVariables = (
   operation: Operation,
   access: ConvexAccess,
-  name: string,
-  value: string,
-) =>
-  postToDeployment(operation, access, "/api/v1/update_environment_variables", {
-    changes: [{ name, value }],
-  });
+  changes: { name: string; value: string }[],
+) => postToDeployment(operation, access, "/api/v1/update_environment_variables", { changes });
 
 /** Reads a deployment's environment variables, or fails with `ConvexRequestError`. */
 export const listVariables = Effect.fnUntraced(function* ({ url, token }: ConvexAccess) {

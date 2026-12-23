@@ -12,7 +12,7 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { z } from "zod";
 import { parseJson } from "../../shared/json.ts";
 import type { JsonValue } from "../../shared/json.ts";
-import { authSecretProviderLayer } from "./auth-secret.ts";
+import { authSecretsProviderLayer } from "./auth-secrets.ts";
 import { huiaStack } from "./huia-stack.ts";
 import { signingKeysProviderLayer } from "./signing-keys.ts";
 
@@ -145,7 +145,7 @@ export function makeStandInAccounts() {
       ...lifecycle,
     });
 
-  const providers = Layer.mergeAll(authSecretProviderLayer, signingKeysProviderLayer).pipe(
+  const providers = Layer.mergeAll(authSecretsProviderLayer, signingKeysProviderLayer).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         standIn(Convex.Project.Type, { projectId: 1 }),

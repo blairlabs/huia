@@ -2,7 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Convex from "@alchemy.run/convex";
 import * as Alchemy from "alchemy";
 import { Effect, Layer } from "effect";
-import { authSecretProviderLayer } from "./deploy/alchemy/auth-secret.ts";
+import { authSecretsProviderLayer } from "./deploy/alchemy/auth-secrets.ts";
 import { huiaStack } from "./deploy/alchemy/huia-stack.ts";
 import { signingKeysProviderLayer } from "./deploy/alchemy/signing-keys.ts";
 
@@ -20,7 +20,7 @@ import { signingKeysProviderLayer } from "./deploy/alchemy/signing-keys.ts";
 export default Alchemy.Stack(
   "Huia",
   {
-    providers: Layer.mergeAll(authSecretProviderLayer, signingKeysProviderLayer).pipe(
+    providers: Layer.mergeAll(authSecretsProviderLayer, signingKeysProviderLayer).pipe(
       Layer.provideMerge(Layer.merge(Cloudflare.providers(), Convex.providers())),
     ),
     state: Cloudflare.state({ workerName: "alchemy-state-huia" }),

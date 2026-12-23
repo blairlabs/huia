@@ -1,7 +1,7 @@
 import { zodToConvex } from "convex-helpers/server/zod4";
 import { getFunctionName } from "convex/server";
 import type { FunctionReference } from "convex/server";
-import { describe, expect, it } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { buildImageMcpTools } from "@/features/mcp/mcp-image-tools";
@@ -879,6 +879,12 @@ function mcpWriteTools(): AnyMcpToolDefinition[] {
 }
 
 describe("MCP drift guard", () => {
+  beforeAll(async () => {
+    const entries = [...MCP_WRITE_TOOL_SHARED_ARGS_BY_TOOL.values()];
+
+    await Promise.all(entries.map((entry) => exportedArgs(entry.mutation)));
+  }, 30_000);
+
   it("builds every MCP write tool's inputs from the shared args of the mutation it calls", async () => {
     const tools = mcpWriteTools();
     const problems: string[] = [];

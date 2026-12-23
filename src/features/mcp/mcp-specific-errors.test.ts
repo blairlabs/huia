@@ -6,6 +6,7 @@ import type { ConnectedMcpClient } from "@/features/mcp/mcp-test-helper";
 import { McpConvexCallFailed } from "@/features/mcp/mcp-convex-client";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
 import { READ_TOOL_ANNOTATIONS, defineMcpTool, mcpId } from "@/features/mcp/mcp-tool-helpers";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
 
@@ -19,7 +20,7 @@ async function errorText(
   const result = await admin.client.callTool({ name, arguments: args });
   expect(result.isError).toBe(true);
 
-  return textContentSchema.parse(result.content)[0].text;
+  return itemAt(textContentSchema.parse(result.content), 0).text;
 }
 
 const failingTool = defineMcpTool({

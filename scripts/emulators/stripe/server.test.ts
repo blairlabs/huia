@@ -12,6 +12,7 @@ import {
   STRIPE_EMULATOR_SECRET_KEY,
   STRIPE_EMULATOR_STATE_FILE_ENV,
 } from "./config.ts";
+import { itemAt } from "../../../shared/item-at-test-helper.ts";
 
 const STARTUP_TIMEOUT_MS = 15_000;
 const children: ChildProcess[] = [];
@@ -173,11 +174,13 @@ test("the Stripe emulator stops at once while a client holds a request open", as
     socket.write("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n\r\n{", () => resolve());
   });
 
+  const emulator = itemAt(children, 0);
+
   const exited = new Promise((resolve) => {
-    children[0].on("exit", () => resolve("exited"));
+    emulator.on("exit", () => resolve("exited"));
   });
 
-  children[0].kill("SIGTERM");
+  emulator.kill("SIGTERM");
 
   const outcome = await Promise.race([
     exited,

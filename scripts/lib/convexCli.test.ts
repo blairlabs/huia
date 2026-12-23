@@ -12,6 +12,7 @@ import {
   convexCliLayer,
   convexCliLayerWithoutDependencies,
 } from "./convexCli.ts";
+import { itemAt } from "../../shared/item-at-test-helper.ts";
 
 const cloud: ConvexTarget = { kind: "cloud", deployment: "dev:huia" };
 
@@ -61,14 +62,15 @@ test("the CLI runs in its own temp directory, whose leftovers are stopped before
   const existed: boolean[] = [];
 
   const { spawned, use } = convexAnswering(({ command, args, options }) => {
-    existed.push(existsSync(command === "pkill" ? args[2] : tempDirectoryOf(options)));
+    existed.push(existsSync(command === "pkill" ? itemAt(args, 2) : tempDirectoryOf(options)));
 
     return command === "pkill" ? { code: 1 } : { stdout: "done" };
   });
 
   expect(await use(ConvexCli.use((convex) => convex.run(cloud, ["codegen"])))).toBe("done");
 
-  const [convex, pkill] = spawned;
+  const convex = itemAt(spawned, 0);
+  const pkill = itemAt(spawned, 1);
   const tempDir = tempDirectoryOf(convex.options);
 
   expect(convex.options.env).toMatchObject({ CONVEX_DEPLOYMENT: "dev:huia" });

@@ -4,6 +4,7 @@ import { seedUsers } from "../../convex/dev/seedFixtures.ts";
 import type { ConvexTarget } from "./convex.ts";
 import { ConvexCli, convexCliTestLayer } from "./convexCli.ts";
 import { LocalAuthSeedError, localAuthService, parseLocalAuthState } from "./localAuth.ts";
+import { itemAt } from "../../shared/item-at-test-helper.ts";
 
 const fixtureSubjects = Object.values(seedUsers).map(({ subject }) => subject);
 
@@ -39,7 +40,7 @@ async function seededSubjects(
     ),
   );
 
-  return Array.from(seed.matchAll(/"subject": "([^"]+)"/g), ([, subject]) => subject);
+  return Array.from(seed.matchAll(/"subject": "([^"]+)"/g), (match) => itemAt(match, 1));
 }
 
 test("an unseeded backend's users are added to the fixtures in the emulator's seed", async () => {

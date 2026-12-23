@@ -89,8 +89,9 @@ function unverifiedEmail(
 
 function eventSummary(notification: NotificationRecord): string {
   const count = notification.enabledEvents.length;
+  const [first] = notification.enabledEvents;
 
-  if (count === 1) return notificationEventLabel(notification.enabledEvents[0]);
+  if (first && count === 1) return notificationEventLabel(first);
 
   return `${count} events`;
 }

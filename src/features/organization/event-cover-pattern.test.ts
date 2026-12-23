@@ -5,6 +5,7 @@ import {
   eventCoverPattern,
 } from "@/features/organization/event-cover-pattern";
 import type { EventCoverFamily } from "@/features/organization/event-cover-pattern";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const EVENT_IDS = Array.from({ length: 40 }, (_, index) => `event_${index}7xk2m9`);
 
@@ -79,7 +80,10 @@ function pathPoints(path: string) {
   const points: [number, number][] = [];
   let current: [number, number] = [0, 0];
 
-  for (const [, command, args] of path.matchAll(/([MHVCAZ])([^MHVCAZ]*)/gu)) {
+  for (const match of path.matchAll(/([MHVCAZ])([^MHVCAZ]*)/gu)) {
+    const command = itemAt(match, 1);
+    const args = itemAt(match, 2);
+
     const values = args
       .trim()
       .split(/[\s,]+/u)
@@ -93,17 +97,19 @@ function pathPoints(path: string) {
     for (let index = 0; index < values.length; index += arity) {
       const group = values.slice(index, index + arity);
 
-      if (command === "H") current = [group[0], current[1]];
-      else if (command === "V") current = [current[0], group[0]];
+      if (command === "H") current = [itemAt(group, 0), current[1]];
+      else if (command === "V") current = [current[0], itemAt(group, 0)];
       else if (command === "C") {
-        points.push([group[0], group[1]], [group[2], group[3]]);
-        current = [group[4], group[5]];
+        points.push([itemAt(group, 0), itemAt(group, 1)], [itemAt(group, 2), itemAt(group, 3)]);
+        current = [itemAt(group, 4), itemAt(group, 5)];
       } else if (command === "A") {
-        const end: [number, number] = [group[5], group[6]];
+        const end: [number, number] = [itemAt(group, 5), itemAt(group, 6)];
 
-        points.push(arcMidpoint(current, end, group[0], group[3] !== group[4]));
+        points.push(
+          arcMidpoint(current, end, itemAt(group, 0), itemAt(group, 3) !== itemAt(group, 4)),
+        );
         current = end;
-      } else current = [group[0], group[1]];
+      } else current = [itemAt(group, 0), itemAt(group, 1)];
 
       points.push(current);
     }

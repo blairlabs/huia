@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 const pluginPath = path.join(repoRoot, "tools/oxlint/huia.mjs");
@@ -1012,7 +1013,7 @@ function markedLinesOf(source: string): number[] {
 
 function reportedLinesIn(found: Diagnostic[], file: string, code: string): number[] {
   return found
-    .flatMap((d) => (d.filename === file && d.code === code ? [d.labels[0].span.line] : []))
+    .flatMap((d) => (d.filename === file && d.code === code ? [itemAt(d.labels, 0).span.line] : []))
     .toSorted((a, b) => a - b);
 }
 
@@ -1039,14 +1040,10 @@ function reportedLines(file: string, rule: string): number[] {
   return reportedLinesIn(diagnostics, file, `huia(${rule})`);
 }
 
-function markedLines(file: string): number[] {
-  return markedLinesOf(FIXTURES[file].source);
-}
-
 describe("huia oxlint rules", () => {
-  for (const [file, { rule }] of Object.entries(FIXTURES)) {
+  for (const [file, { rule, source }] of Object.entries(FIXTURES)) {
     it(`${rule} reports exactly the marked lines of ${file}`, () => {
-      const expected = markedLines(file);
+      const expected = markedLinesOf(source);
       expect(reportedLines(file, rule)).toEqual(expected);
     });
   }
@@ -1057,8 +1054,8 @@ describe("huia oxlint rules", () => {
 
   it("every rule has at least one positive fixture", () => {
     const rulesWithPositives = RULES.filter((rule) =>
-      Object.entries(FIXTURES).some(
-        ([file, fixture]) => fixture.rule === rule && markedLines(file).length > 0,
+      Object.values(FIXTURES).some(
+        (fixture) => fixture.rule === rule && markedLinesOf(fixture.source).length > 0,
       ),
     );
 

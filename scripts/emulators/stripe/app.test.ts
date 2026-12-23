@@ -108,7 +108,7 @@ test("only exact paths reach a route", () =>
         ["/v1/REFUNDS/re_1", "Unrecognized request URL"],
         ["/v1/refunds/re%201", "No such refund: 're 1'"],
         [`/v1/refunds/${longId}`, `No such refund: '${longId}'`],
-      ]) {
+      ] as const) {
         const response = yield* send("GET", path);
 
         expect(response.status).toBe(404);

@@ -7,6 +7,7 @@ import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import type { ReaderOptions } from "zxing-wasm/reader";
 import { Config, Data, Effect, FileSystem, Schema } from "effect";
 import { Command } from "effect/cli";
+import { shouldNeverHappen } from "../shared/defects.ts";
 import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { configErrorMessage } from "./lib/configError.ts";
 import { dieWithErrno } from "./lib/errno.ts";
@@ -128,13 +129,17 @@ function qrSymbol(payload: string, modulePx: number, dark: number, light: number
 function addNoise(frame: Frame, amplitude: number) {
   let seed = 1_234_567;
 
-  for (let index = 0; index < frame.data.length; index += 4) {
-    seed = (seed * 1_664_525 + 1_013_904_223) >>> 0;
-    const noise = (seed / 4_294_967_296 - 0.5) * 2 * amplitude;
+  let noise = 0;
 
-    for (let channel = 0; channel < 3; channel += 1) {
-      frame.data[index + channel] = Math.max(0, Math.min(255, frame.data[index + channel] + noise));
+  for (const [index, value] of frame.data.entries()) {
+    const channel = index % 4;
+
+    if (channel === 0) {
+      seed = (seed * 1_664_525 + 1_013_904_223) >>> 0;
+      noise = (seed / 4_294_967_296 - 0.5) * 2 * amplitude;
     }
+
+    if (channel < 3) frame.data[index] = value + noise;
   }
 }
 
@@ -174,9 +179,7 @@ function renderQrFrame(payload: string, options: FrameOptions = {}): Frame {
       const sourceIndex = pixelIndex(symbol.width, sourceX, sourceY);
       const targetIndex = pixelIndex(width, x, y);
 
-      for (let channel = 0; channel < 4; channel += 1) {
-        frame.data[targetIndex + channel] = symbol.data[sourceIndex + channel];
-      }
+      frame.data.set(symbol.data.subarray(sourceIndex, sourceIndex + 4), targetIndex);
     }
   }
 
@@ -244,7 +247,10 @@ async function decodeWithZxing(frame: Frame) {
 }
 
 function percentile(sorted: number[], fraction: number) {
-  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))];
+  return (
+    sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))] ??
+    shouldNeverHappen("Expected at least one timing sample")
+  );
 }
 
 async function measure(decoder: Decoder, frame: Frame, iterations: number) {

@@ -7,6 +7,8 @@ import { ROOT } from "./convex.ts";
 import type { ConvexTarget } from "./convex.ts";
 import { ConvexCli } from "./convexCli.ts";
 import type { DevService } from "./devServices.ts";
+import { portOf } from "./ports.ts";
+import type { Ports } from "./ports.ts";
 import { failWithErrno } from "./errno.ts";
 import { isRecord } from "./json.ts";
 import { loopbackUrl } from "./urls.ts";
@@ -48,13 +50,9 @@ type SeedAccount = {
 };
 
 function splitName(name: string | undefined, email: string): [string, string] {
-  const trimmed = name?.trim();
+  const [first, ...rest] = name?.trim().split(/\s+/) ?? [];
 
-  if (trimmed) {
-    const [first, ...rest] = trimmed.split(/\s+/);
-
-    return [first, rest.join(" ")];
-  }
+  if (first) return [first, rest.join(" ")];
 
   return [email.split("@")[0] ?? "Guest", ""];
 }
@@ -199,8 +197,8 @@ const writeSeed = Effect.fnUntraced(function* (local: LocalAuthState | undefined
   );
 });
 
-function issuerUrl(ports: Readonly<Record<string, number>>): string {
-  return `${loopbackUrl(ports[SERVICE])}/`;
+function issuerUrl(ports: Ports): string {
+  return `${loopbackUrl(portOf(ports, SERVICE))}/`;
 }
 
 /** Dev service definition for the local auth emulator, seeding local and fixture accounts before start. */
@@ -224,7 +222,7 @@ export const localAuthService: DevService = {
     args: [
       path.join(ROOT, "scripts/emulators/localAuth/server.ts"),
       "--port",
-      String(ports[SERVICE]),
+      String(portOf(ports, SERVICE)),
       "--issuer",
       issuerUrl(ports),
       "--seed",

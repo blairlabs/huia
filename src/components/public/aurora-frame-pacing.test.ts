@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { nextAuroraDrawTime } from "@/components/public/aurora-frame-pacing";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const auroraFrameMs = 1000 / 30;
 const shortestGapMs = auroraFrameMs - 8;
@@ -28,7 +29,7 @@ function pace(frames: readonly number[], throttled: (now: number) => boolean, la
 }
 
 function gaps(draws: readonly number[]) {
-  return draws.slice(1).map((now, index) => now - draws[index]);
+  return draws.slice(1).map((now, index) => now - itemAt(draws, index));
 }
 
 describe("nextAuroraDrawTime", () => {

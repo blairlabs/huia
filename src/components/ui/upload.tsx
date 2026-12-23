@@ -106,9 +106,11 @@ function labelForAcceptToken(token: string): string {
 }
 
 function formatReadableList(items: string[]): string {
-  if (items.length === 0) return "files";
+  const [first] = items;
 
-  if (items.length === 1) return items[0];
+  if (first === undefined) return "files";
+
+  if (items.length === 1) return first;
 
   if (items.length === 2) return `${items[0]} or ${items[1]}`;
 
@@ -279,9 +281,11 @@ function FilePreviewCard({ preview, large }: { preview: FilePreview; large?: boo
 function FilePreviewList({ files }: { files: File[] }) {
   const previews = useFilePreviews(files);
 
-  if (previews.length === 0) return null;
+  const [first] = previews;
 
-  if (previews.length === 1) return <FilePreviewCard preview={previews[0]} large />;
+  if (!first) return null;
+
+  if (previews.length === 1) return <FilePreviewCard preview={first} large />;
 
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

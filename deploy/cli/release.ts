@@ -10,7 +10,7 @@ export type Release = { tag: string; ref: string };
 export function parseRelease(text: string): Release {
   const ref = text.trim();
 
-  return { tag: ref.split("@")[0], ref };
+  return { tag: ref.replace(/@.*/s, ""), ref };
 }
 
 /** Formats the full container image reference for `release` under `IMAGE`. */

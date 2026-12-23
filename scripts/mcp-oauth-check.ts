@@ -767,10 +767,10 @@ const checkMcpToolCalls = Effect.fn("checkMcpToolCalls")(function* (
       }),
     );
 
-    const ssrfText = ssrfBlocked.content[0].text;
+    const [ssrfMessage] = ssrfBlocked.content;
 
     yield* check(
-      ssrfBlocked.isError === true && ssrfText.includes("public address"),
+      ssrfBlocked.isError === true && ssrfMessage?.text.includes("public address") === true,
       `${registration}: tools/call set_event_image rejects private IP URL via pinned Node fetcher`,
     );
 

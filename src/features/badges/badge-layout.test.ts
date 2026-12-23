@@ -16,6 +16,7 @@ import type {
   BadgeParticipant,
 } from "@/features/badges/badge-types";
 import { badgeAccentHeightMm, badgeSpacingMm, mmToPt } from "@/shared/badge-geometry";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -66,7 +67,7 @@ async function layoutFor(
 }
 
 function capTop(layout: BadgeLayout, measure: BadgeTextMeasurer["measure"], index: number): number {
-  const text = layout.texts[index];
+  const text = itemAt(layout.texts, index);
 
   return text.baselineY - measure(text.text, { ...text, fontSizePt: text.fontSizePt }).capHeightPt;
 }
@@ -76,7 +77,7 @@ describe("badge layout", () => {
     const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({ fontSizePt: 40 })] };
     const name = "Wiremu Te Rangikaheke-Fitzgerald";
     const { layout, measure } = await layoutFor(config, NO_BRANDING, person(name));
-    const [text] = layout.texts;
+    const text = itemAt(layout.texts, 0);
     const width = measure(text.text, text).widthPt;
 
     expect(text.fontSizePt).toBeLessThan(40);
@@ -90,7 +91,7 @@ describe("badge layout", () => {
     const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({ fontSizePt: 40 })] };
     const { layout } = await layoutFor(config, NO_BRANDING, person("Ana"));
 
-    expect(layout.texts[0].fontSizePt).toBe(40);
+    expect(itemAt(layout.texts, 0).fontSizePt).toBe(40);
   });
 
   it("measures with the font's kerning, like react-pdf", async () => {
@@ -109,7 +110,7 @@ describe("badge layout", () => {
     const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
     const { layout } = await layoutFor(config, NO_BRANDING, person("Zoë 🎉 Smith"));
 
-    expect(layout.texts[0].text).toBe("Zoë Smith");
+    expect(itemAt(layout.texts, 0).text).toBe("Zoë Smith");
   });
 
   it("drops a whole emoji sequence and keeps accents typed as combining marks", async () => {
@@ -119,14 +120,14 @@ describe("badge layout", () => {
     const name = `Rene\u0301e ${family}${thumbsUp} Lee`;
     const { layout } = await layoutFor(config, NO_BRANDING, person(name));
 
-    expect(layout.texts[0].text).toBe("Renée Lee");
+    expect(itemAt(layout.texts, 0).text).toBe("Renée Lee");
   });
 
   it("collapses whitespace and soft hyphens the way react-pdf lays out a single line", async () => {
     const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
     const { layout } = await layoutFor(config, NO_BRANDING, person("  Ana\n\tWil\u00ADliams  "));
 
-    expect(layout.texts[0].text).toBe("Ana Williams");
+    expect(itemAt(layout.texts, 0).text).toBe("Ana Williams");
   });
 
   it("only downloads the CJK fonts for CJK text", async () => {
@@ -171,7 +172,7 @@ describe("badge layout", () => {
   it("keeps Arabic names in a single-badge layout", async () => {
     const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
     const { layout, measure } = await layoutFor(config, NO_BRANDING, person("محمد"));
-    const [text] = layout.texts;
+    const text = itemAt(layout.texts, 0);
 
     expect(text.text).toBe("محمد");
     expect(measure(text.text, text).widthPt).toBeGreaterThan(0);
@@ -180,7 +181,7 @@ describe("badge layout", () => {
   it("falls back to the CJK fonts for names the Latin fonts cannot set", async () => {
     const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({})] };
     const { layout, measure } = await layoutFor(config, NO_BRANDING, person("山田太郎"));
-    const [text] = layout.texts;
+    const text = itemAt(layout.texts, 0);
     const metrics = measure(text.text, text);
 
     expect(metrics.widthPt).toBeCloseTo(4 * 24, 0);
@@ -191,7 +192,7 @@ describe("badge layout", () => {
     for (const fontFamily of ["Geist", "Geist Mono", "Geist Serif"] as const) {
       const config = { ...DEFAULT_BADGE_CONFIG, lines: [line({ fontFamily, fontWeight: 400 })] };
       const { layout, measure } = await layoutFor(config, NO_BRANDING, person("Māori AV"));
-      const [text] = layout.texts;
+      const text = itemAt(layout.texts, 0);
       const metrics = measure(text.text, text);
 
       expect(text.text).toBe("Māori AV");
@@ -239,7 +240,10 @@ describe("badge layout", () => {
     const branding = { ...NO_BRANDING, accentColor: "#ff0000", logo: WIDE_LOGO };
     const { layout, measure } = await layoutFor(config, branding, person("Ana Smith"));
     const spacing = mmToPt(badgeSpacingMm(config.badge));
-    const [name, email, footer] = layout.texts.toSorted((a, b) => a.baselineY - b.baselineY);
+    const texts = layout.texts.toSorted((a, b) => a.baselineY - b.baselineY);
+    const name = itemAt(texts, 0);
+    const email = itemAt(texts, 1);
+    const footer = itemAt(texts, 2);
     const logo = layout.orgLogo?.rect;
     const regionTop = (logo?.y ?? 0) + (logo?.height ?? 0) + spacing;
     const footerCapTop = footer.baselineY - measure(footer.text, footer).capHeightPt;
@@ -258,7 +262,8 @@ describe("badge layout", () => {
     };
 
     const { layout, measure } = await layoutFor(config, NO_BRANDING, person("Ana"));
-    const [first, second] = layout.texts;
+    const first = itemAt(layout.texts, 0);
+    const second = itemAt(layout.texts, 1);
     const firstMetrics = measure(first.text, first);
     const secondMetrics = measure(second.text, second);
 
@@ -284,11 +289,12 @@ describe("badge layout", () => {
     const { layout } = await layoutFor(config, { ...NO_BRANDING, sponsorLogos }, person("Ana"));
     const spacing = mmToPt(badgeSpacingMm(config.badge));
     const rects = layout.sponsorLogos.map((logo) => logo.rect);
-    const left = rects[0].x;
+    const first = itemAt(rects, 0);
+    const left = first.x;
     const right = layout.widthPt - (rects.at(-1)?.x ?? 0) - (rects.at(-1)?.width ?? 0);
 
     expect(rects).toHaveLength(3);
-    expect(rects[1].x - (rects[0].x + rects[0].width)).toBeCloseTo(spacing, 9);
+    expect(itemAt(rects, 1).x - (first.x + first.width)).toBeCloseTo(spacing, 9);
     expect(left).toBeCloseTo(right, 9);
 
     for (const rect of rects) {

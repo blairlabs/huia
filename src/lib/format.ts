@@ -148,10 +148,12 @@ export function formatPickerDate(date: Date): string {
 
 /** Parses a valid `YYYY-MM-DD` string into a local-midnight `Date`, or `undefined` if invalid. */
 export function dateInputToLocalDate(value: string): Date | undefined {
-  if (!isValidEventDateInput(value)) return undefined;
-  const [year, month, day] = value.split("-").map(Number);
+  const day = eventDateFromInput(value);
 
-  return new Date(year, month - 1, day);
+  if (day === undefined || eventDateToInput(day) !== value) return undefined;
+  const date = new Date(day);
+
+  return new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 }
 
 /** Formats a `Date` in local calendar components as `YYYY-MM-DD`. */

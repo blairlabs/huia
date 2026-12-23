@@ -4,6 +4,7 @@ import type { Effect, FileSystem } from "effect";
 import { ROOT } from "./convex.ts";
 import type { ConvexTarget } from "./convex.ts";
 import type { ConvexCli } from "./convexCli.ts";
+import { portOf } from "./ports.ts";
 import type { Ports } from "./ports.ts";
 import { localAuthService } from "./localAuth.ts";
 import type { LocalAuthSeedError } from "./localAuth.ts";
@@ -35,20 +36,24 @@ export type DevLink = {
   localOnly?: boolean;
 };
 
+function appUrl(ports: Ports): string {
+  return localUrl(portOf(ports, "app"));
+}
+
 /** Dev service definition for the Huia Vite/Nitro app server and its dev mailbox link. */
 export const appService: DevService = {
   name: "app",
   preferredPort: 3000,
   process: (ports) => ({
     command: path.join(ROOT, "node_modules/.bin/vp"),
-    args: ["dev", "--port", String(ports.app), "--strictPort"],
+    args: ["dev", "--port", String(portOf(ports, "app")), "--strictPort"],
   }),
-  readyUrl: (ports) => localUrl(ports.app),
-  viteEnv: (ports) => ({ VITE_APP_URL: localUrl(ports.app) }),
-  convexEnv: (ports) => ({ APP_URL: localUrl(ports.app) }),
+  readyUrl: appUrl,
+  viteEnv: (ports) => ({ VITE_APP_URL: appUrl(ports) }),
+  convexEnv: (ports) => ({ APP_URL: appUrl(ports) }),
   links: (ports) => [
-    { label: "App", url: localUrl(ports.app) },
-    { label: "Mailbox", url: `${localUrl(ports.app)}/dev/mailbox`, localOnly: true },
+    { label: "App", url: appUrl(ports) },
+    { label: "Mailbox", url: `${appUrl(ports)}/dev/mailbox`, localOnly: true },
   ],
 };
 

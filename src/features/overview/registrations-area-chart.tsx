@@ -28,13 +28,20 @@ const PAD_TOP = 28;
 type ChartBox = { width: number; height: number; inset: number };
 
 function smoothPath(points: ReadonlyArray<readonly [number, number]>): string {
-  return points.reduce((path, [x, y], index) => {
-    if (index === 0) return `M${x},${y}`;
-    const [previousX, previousY] = points[index - 1];
+  const [start, ...rest] = points;
+
+  if (!start) return "";
+  let path = `M${start[0]},${start[1]}`;
+  let [previousX, previousY] = start;
+
+  for (const [x, y] of rest) {
     const midX = (previousX + x) / 2;
 
-    return `${path} C${midX},${previousY} ${midX},${y} ${x},${y}`;
-  }, "");
+    path += ` C${midX},${previousY} ${midX},${y} ${x},${y}`;
+    [previousX, previousY] = [x, y];
+  }
+
+  return path;
 }
 
 function useChartBox() {

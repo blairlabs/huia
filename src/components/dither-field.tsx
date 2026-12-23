@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const bayer8 = [
   0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28,
@@ -20,9 +21,9 @@ function resolveRgb(color: string): readonly [number, number, number] {
   if (!context) return [0, 0, 0];
   context.fillStyle = color;
   context.fillRect(0, 0, 1, 1);
-  const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+  const pixel = new DataView(context.getImageData(0, 0, 1, 1).data.buffer);
 
-  return [r, g, b];
+  return [pixel.getUint8(0), pixel.getUint8(1), pixel.getUint8(2)];
 }
 
 /** Animated 8x8 Bayer-dithered `<canvas>` background tinted by the element's computed CSS `color`, reacting to resize, theme class changes, and viewport visibility, and staying still if `prefers-reduced-motion` is set at mount. */
@@ -66,25 +67,27 @@ export function DitherField({
       const { width, height, data } = image;
       const t = time / 4000;
 
-      for (let y = 0; y < height; y += 1) {
-        const ny = y / height;
+      for (const [cell, threshold] of bayer8.entries()) {
+        for (let y = cell >> 3; y < height; y += 8) {
+          const ny = y / height;
 
-        for (let x = 0; x < width; x += 1) {
-          const nx = x / width;
+          for (let x = cell & 7; x < width; x += 8) {
+            const nx = x / width;
 
-          const wave =
-            Math.sin(nx * 5.2 + t) * 0.18 +
-            Math.sin(ny * 7.1 - t * 1.3 + nx * 2.4) * 0.14 +
-            Math.sin((nx + ny) * 3.3 + t * 0.7) * 0.12;
+            const wave =
+              Math.sin(nx * 5.2 + t) * 0.18 +
+              Math.sin(ny * 7.1 - t * 1.3 + nx * 2.4) * 0.14 +
+              Math.sin((nx + ny) * 3.3 + t * 0.7) * 0.12;
 
-          const glow = 1 - Math.hypot(nx - focusX, (ny - focusY) * 1.4);
-          const field = Math.max(0, Math.min(1, glow * 0.9 + wave + 0.08));
-          const offset = (y * width + x) * 4;
+            const glow = 1 - Math.hypot(nx - focusX, (ny - focusY) * 1.4);
+            const field = Math.max(0, Math.min(1, glow * 0.9 + wave + 0.08));
+            const offset = (y * width + x) * 4;
 
-          data[offset] = r;
-          data[offset + 1] = g;
-          data[offset + 2] = b;
-          data[offset + 3] = field > bayer8[(y % 8) * 8 + (x % 8)] ? 255 : 0;
+            data[offset] = r;
+            data[offset + 1] = g;
+            data[offset + 2] = b;
+            data[offset + 3] = field > threshold ? 255 : 0;
+          }
         }
       }
 
@@ -106,7 +109,9 @@ export function DitherField({
     });
 
     const visibilityObserver = new IntersectionObserver(([entry]) => {
-      onScreen = entry.isIntersecting;
+      onScreen =
+        entry?.isIntersecting ??
+        shouldNeverHappen("Expected IntersectionObserver to report an entry");
     });
 
     const themeObserver = new MutationObserver(() => {

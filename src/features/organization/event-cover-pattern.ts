@@ -1,4 +1,5 @@
 import { hexToOklch } from "@/lib/color";
+import { shouldNeverHappen } from "@/shared/defects";
 
 /** Width in SVG user units of the generated Event cover artwork. */
 export const EVENT_COVER_WIDTH = 320;
@@ -98,6 +99,12 @@ export function eventCoverPattern(seed: string, accentColor?: string | null): Ev
   const hash = hashSeed(seed);
   const family = FAMILIES[hash % FAMILIES.length];
   const hueShift = HUE_SHIFT_STEPS[(hash >>> 3) % HUE_SHIFT_STEPS.length];
+  const strokeOpacity = STROKE_OPACITIES[(hash >>> 7) % STROKE_OPACITIES.length];
+
+  if (family === undefined || hueShift === undefined || strokeOpacity === undefined) {
+    return shouldNeverHappen("Expected a cover option for every hash");
+  }
+
   const { path, source, tile, centre } = FAMILY_MOTIFS[family];
 
   return {
@@ -110,6 +117,6 @@ export function eventCoverPattern(seed: string, accentColor?: string | null): Ev
     offsetX: centredPhase(EVENT_COVER_WIDTH, tile.x, centre.x, source.x),
     offsetY: centredPhase(EVENT_COVER_HEIGHT, tile.y, centre.y, source.y),
     stroke: coverStroke(accentColor, hueShift),
-    strokeOpacity: STROKE_OPACITIES[(hash >>> 7) % STROKE_OPACITIES.length],
+    strokeOpacity,
   };
 }

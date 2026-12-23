@@ -5,16 +5,24 @@ import {
 } from "lucide-react";
 import type { BadgeLineFontWeight, BadgeLinePosition } from "@/features/badges/badge-types";
 
-/**
- * Vertical badge line positions with their editor labels and icons, in top-to-bottom order.
- */
-export const LINE_POSITIONS: {
+type LinePositionOption = {
   value: BadgeLinePosition;
   label: string;
   icon: typeof AlignStartHorizontalIcon;
-}[] = [
+};
+
+const MIDDLE_LINE_POSITION: LinePositionOption = {
+  value: "middle",
+  label: "Middle",
+  icon: AlignCenterHorizontalIcon,
+};
+
+/**
+ * Vertical badge line positions with their editor labels and icons, in top-to-bottom order.
+ */
+export const LINE_POSITIONS: LinePositionOption[] = [
   { value: "top", label: "Top", icon: AlignStartHorizontalIcon },
-  { value: "middle", label: "Middle", icon: AlignCenterHorizontalIcon },
+  MIDDLE_LINE_POSITION,
   { value: "bottom", label: "Bottom", icon: AlignEndHorizontalIcon },
 ];
 
@@ -37,5 +45,5 @@ export const LINE_FONT_WEIGHTS: {
  * Returns the editor option for a line position, falling back to middle for an unknown value.
  */
 export function selectedLinePosition(value: BadgeLinePosition) {
-  return LINE_POSITIONS.find((position) => position.value === value) ?? LINE_POSITIONS[1];
+  return LINE_POSITIONS.find((position) => position.value === value) ?? MIDDLE_LINE_POSITION;
 }

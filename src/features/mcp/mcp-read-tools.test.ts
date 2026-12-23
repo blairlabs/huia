@@ -14,6 +14,7 @@ import {
   MCP_SCOPE_DENIED_MESSAGES,
   MCP_SESSION_ONLY_MESSAGE,
 } from "@/shared/mcp";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const EXPECTED_ADMIN_READ_TOOLS = [
   "fetch",
@@ -73,7 +74,7 @@ function assertStructuredAndJsonText(result: {
   expect(result.isError).not.toBe(true);
   const content = textContentSchema.parse(result.content);
   expect(result.structuredContent).toBeDefined();
-  expect(JSON.parse(content[0].text)).toEqual(result.structuredContent);
+  expect(JSON.parse(itemAt(content, 0).text)).toEqual(result.structuredContent);
 
   return result.structuredContent;
 }
@@ -81,7 +82,7 @@ function assertStructuredAndJsonText(result: {
 function assertIsErrorText(result: { readonly isError?: boolean; readonly content: unknown }) {
   expect(result.isError).toBe(true);
 
-  return textContentSchema.parse(result.content)[0].text;
+  return itemAt(textContentSchema.parse(result.content), 0).text;
 }
 
 afterEach(() => {

@@ -171,6 +171,7 @@ test("a 5xx from Convex is passed on unchanged and is one log line with its Requ
 
   expect(response.status).toBe(500);
   await expect(response.json()).resolves.toEqual(failure);
+  await vi.waitFor(() => expect(logged).toHaveBeenCalled());
   expect(serverLogLines(logged)).toEqual([
     {
       level: "error",
@@ -183,6 +184,29 @@ test("a 5xx from Convex is passed on unchanged and is one log line with its Requ
       convexRequestId: "18f348237fbd6def",
     },
   ]);
+});
+
+test("a 5xx from Convex too long to search is passed on without waiting for its log line", async () => {
+  vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+  const chunk = new TextEncoder().encode("x".repeat(40 * 1024));
+
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let sent = 0; sent < 3; sent += 1) controller.enqueue(chunk);
+      controller.close();
+    },
+  });
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(() => Promise.resolve(new Response(body, { status: 500 }))),
+  );
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  const response = await proxyVerificationCodeRequest(codeRequest("{}"), "");
+
+  await expect(response.text()).resolves.toHaveLength(120 * 1024);
+  await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce());
 });
 
 test("a proxy secret that cannot name a header fails the server load without printing the secret", async () => {

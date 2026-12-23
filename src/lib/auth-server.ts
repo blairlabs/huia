@@ -110,15 +110,18 @@ function authProxy(): Result.Result<ConvexAuthProxy, ServerConfigError> {
 
 const httpActionFailure = z.object({ code: z.string() });
 
-/** Reads the Request ID from a copy of the answer Convex gives when an HTTP action throws. Any other answer has none. */
-async function failedActionRequestId(response: Response): Promise<string | undefined> {
-  const body = await readCappedBody(response.clone(), MAX_ERROR_ANSWER_BYTES);
+/** Reads the Request ID from the answer Convex gives when an HTTP action throws. Any other answer has none. */
+async function failedActionRequestId(answerCopy: Response): Promise<string | undefined> {
+  const body = await readCappedBody(answerCopy, MAX_ERROR_ANSWER_BYTES);
   const answer = httpActionFailure.safeParse(Result.getOrNull(Result.flatMap(body, parseJson)));
 
   return answer.success ? convexRequestId(answer.data.code) : undefined;
 }
 
-/** Sends a proxied request to Convex, logging a 5xx answer, which the caller passes on unchanged. */
+/**
+ * Sends a proxied request to Convex, logging a 5xx answer, which the caller passes on unchanged. The
+ * log line is written in the background: the copy it reads may not end before the answer itself is read.
+ */
 function sendUpstream(
   operation: AuthProxyError["operation"],
   { request, route }: RoutedRequest,
@@ -135,21 +138,24 @@ function sendUpstream(
         cause,
       }),
   }).pipe(
-    Effect.tap((response) =>
-      response.status < 500
-        ? Effect.void
-        : Effect.flatMap(
-            Effect.promise(async () => await failedActionRequestId(response)),
-            (requestId) =>
-              Effect.logError("Convex answered with a server error", {
-                route,
-                method: request.method,
-                status: response.status,
-                operation,
-                convexRequestId: requestId,
-              } satisfies LogFields),
-          ),
-    ),
+    Effect.tap((response) => {
+      if (response.status < 500) return Effect.void;
+
+      const answerCopy = response.clone();
+
+      return Effect.promise(async () => await failedActionRequestId(answerCopy)).pipe(
+        Effect.flatMap((requestId) =>
+          Effect.logError("Convex answered with a server error", {
+            route,
+            method: request.method,
+            status: response.status,
+            operation,
+            convexRequestId: requestId,
+          } satisfies LogFields),
+        ),
+        Effect.forkDetach,
+      );
+    }),
   );
 }
 

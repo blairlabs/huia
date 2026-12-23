@@ -77,7 +77,7 @@ it.live("a second process is refused until the first is killed with SIGKILL", ()
     });
 
     expect(exitCode).toBe(1);
-    expect(stderr).toContain("huia setup is already changing this server.");
+    expect(stderr).toContain("already being changed by huia setup.");
     expect(stderr).toContain("then run your command again");
 
     yield* first.kill({ killSignal: "SIGKILL" });
@@ -97,7 +97,7 @@ it.live("a refusal names the command that holds the lock, whichever ran before i
 
     expect(refusal).toBeInstanceOf(ServerLockError);
     expect(refusal).toMatchObject({ reason: "HeldByAnotherCommand" });
-    expect(refusal.message).toContain("huia update is already changing this server.");
+    expect(refusal.message).toContain("already being changed by huia update.");
   }).pipe(Effect.scoped, Effect.provide(services)),
 );
 

@@ -27,10 +27,9 @@ export interface IServerLock {
 export class ServerLock extends Context.Service<ServerLock, IServerLock>()("huia/ServerLock") {}
 
 function heldMessage(holder: string): string {
-  const running =
-    holder === "" ? "Another huia command is changing" : `huia ${holder} is already changing`;
+  const running = holder === "" ? "another huia command" : `huia ${holder}`;
 
-  return `${running} this server. Wait for it to finish, then run your command again. If no terminal is showing it, find its container with sudo docker ps and stop it with sudo docker stop.`;
+  return `This server is already being changed by ${running}. Wait for it to finish, then run your command again. If no terminal is showing it, find its container with sudo docker ps and stop it with sudo docker stop.`;
 }
 
 /**

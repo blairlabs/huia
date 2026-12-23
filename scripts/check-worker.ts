@@ -13,17 +13,12 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
+import { WORKER_COMPATIBILITY } from "../deploy/alchemy/worker-compatibility.ts";
 import { clientIpHeaderName } from "../shared/auth.ts";
 import { HEALTH_PATH, SECURITY_HEADERS } from "../src/lib/web-server.ts";
 import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { ROOT } from "./lib/convex.ts";
 import { LOOPBACK_HOST, loopbackUrl } from "./lib/urls.ts";
-
-/** From this date the runtime has Node's APIs, and puts the Worker's settings in `process.env`. */
-const COMPATIBILITY_DATE = "2026-11-17";
-
-/** What Alchemy adds to every Worker it deploys. */
-const COMPATIBILITY_FLAGS = ["new_module_registry"];
 
 const PROXY_SECRET = "check-worker-proxy-secret";
 const VISITOR = "203.0.113.30";
@@ -51,8 +46,8 @@ const buildWorker = Effect.fn("buildWorker")(
         rootDir: ROOT,
         env: {},
         main: path.join(ROOT, "src/worker.ts"),
-        compatibilityDate: COMPATIBILITY_DATE,
-        compatibilityFlags: [...COMPATIBILITY_FLAGS, "nodejs_compat"],
+        compatibilityDate: WORKER_COMPATIBILITY.date,
+        compatibilityFlags: [...WORKER_COMPATIBILITY.flags, "nodejs_compat"],
         viteEnvironments: undefined,
         mode: undefined,
       },
@@ -114,8 +109,8 @@ const startWorker = Effect.fn("startWorker")(
             name: "huia",
             worker: {
               modules,
-              compatibilityDate: COMPATIBILITY_DATE,
-              compatibilityFlags: COMPATIBILITY_FLAGS,
+              compatibilityDate: WORKER_COMPATIBILITY.date,
+              compatibilityFlags: WORKER_COMPATIBILITY.flags,
               bindings: Object.entries(env).map(([name, text]) => ({ name, text })),
               globalOutbound: { name: "network" },
             },

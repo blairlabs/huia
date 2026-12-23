@@ -2,6 +2,7 @@ import { Option, Redacted } from "effect";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import { writeServerLog } from "@/lib/server-log";
+import { isHeaderNameToken } from "@/shared/auth";
 import { shouldNeverHappen } from "@/shared/defects";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -12,8 +13,6 @@ export const MISSING_PROXY_SECRET =
 
 const INVALID_PROXY_SECRET =
   "HUIA_AUTH_PROXY_SECRET has characters an HTTP header name cannot carry, so auth requests cannot be forwarded to Convex. Set it and AUTH_PROXY_SECRET on Convex to the same letters-and-digits value, such as the output of openssl rand -hex 32.";
-
-const HEADER_NAME_TOKEN = /^[\w!#$%&'*+.^`|~-]+$/u;
 
 /** Reads a server variable from `process.env`, falling back to Vite env, treating an empty string as unset. */
 export function readServerEnv(name: string): string | undefined {
@@ -35,7 +34,7 @@ function parseAuthProxySecret(): Option.Option<Redacted.Redacted> {
 
   if (!secret) return Option.none();
 
-  if (!HEADER_NAME_TOKEN.test(secret)) shouldNeverHappen(INVALID_PROXY_SECRET);
+  if (!isHeaderNameToken(secret)) shouldNeverHappen(INVALID_PROXY_SECRET);
 
   return Option.some(Redacted.make(secret));
 }

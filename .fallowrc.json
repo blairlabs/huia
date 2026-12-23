@@ -18,7 +18,7 @@
     "circular-dependencies": "error",
     "unresolved-imports": "off"
   },
-  "supportEntry": ["traits.ts"],
+  "supportEntry": ["alchemy.run.ts", "traits.ts"],
   "entry": [
     "health.ts",
     "src/worker.ts",

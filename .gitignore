@@ -23,6 +23,9 @@ todos.json
 # fallow
 .fallow/cache/
 
+# Alchemy: run logs
+.alchemy/
+
 # agents
 .plans
 

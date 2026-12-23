@@ -8,10 +8,11 @@ import { internal } from "@/convex/_generated/api";
 import { internalAction } from "@/convex/_generated/server";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import type { ActionCtx } from "@/convex/_generated/server";
+import type { LogFields } from "@/shared/log-line";
 import { disputeStatusSchema } from "@/shared/payment-disputes";
 import { completeWebhookPayment, isPaidSession } from "@/convex/checkouts/stripeCompletion";
 import type { StripePaymentNotAppliedError } from "@/convex/checkouts/stripeCompletion";
-import { StripeClient, stripeClientLayer } from "@/convex/checkouts/stripe";
+import { StripeClient, stripeClientLayer, stripeFailureFields } from "@/convex/checkouts/stripe";
 import type {
   StripeConfigError,
   StripeRequestError,
@@ -157,19 +158,21 @@ export const handleWebhook = internalAction({
             StripeWebhookVerificationError: ({ reason }) =>
               Effect.logWarning(
                 "Rejected a Stripe webhook delivery. If Stripe's own deliveries are rejected, inspect them in the Stripe dashboard and check STRIPE_WEBHOOK_SECRET against the endpoint's signing secret.",
-                { reason },
+                { reason } satisfies LogFields,
               ),
             StripeConfigError: ({ operation, reason }) =>
               Effect.logError(
                 "Stripe webhook is not configured. Restore the missing Stripe secret for the existing webhook endpoint, then check the failed delivery in the Stripe dashboard and resend it if it has not since succeeded.",
-                { operation, reason },
+                { operation, reason } satisfies LogFields,
               ),
             StripePaymentNotAppliedError: (error) =>
-              Effect.logError(error.message, { stripeSessionId: error.stripeSessionId }),
-            StripeRequestError: ({ operation, reason, resourceId, code, requestId }) =>
+              Effect.logError(error.message, {
+                stripeSessionId: error.stripeSessionId,
+              } satisfies LogFields),
+            StripeRequestError: (error) =>
               Effect.logError(
                 "Stripe webhook could not read from Stripe. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
-                { operation, reason, resourceId, code, requestId },
+                stripeFailureFields(error),
               ),
           }),
         ),

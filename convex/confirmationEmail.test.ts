@@ -12,6 +12,7 @@ import { EmailConfigError } from "@/convex/lib/resendErrors";
 import { icsUtcStamp } from "@/shared/event-ics";
 import schema from "@/convex/schema";
 import { insertEvent, insertOrganization, insertRegistration } from "@/convex/test/huiaFixtures";
+import { loggedLines } from "@/convex/test/logs";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -381,9 +382,11 @@ test("sendConfirmation returns typed kind outcomes for missing, suppressed, unco
   while (!progress.settled) await vi.advanceTimersByTimeAsync(500);
 
   await expect(unavailable).resolves.toEqual({ kind: "unavailable" });
-  expect(logged).toHaveBeenCalledWith(
-    expect.stringContaining("delivery is unconfirmed"),
-    expect.objectContaining({ idempotencyKey: `confirmation:${ticket._id}` }),
+  expect(loggedLines(logged)).toContainEqual(
+    expect.objectContaining({
+      message: expect.stringContaining("delivery is unconfirmed"),
+      idempotencyKey: `confirmation:${ticket._id}`,
+    }),
   );
 });
 

@@ -59,6 +59,14 @@ Huia has no backend reporting code. Turn on Convex's own exception reporting and
 - **Convex Cloud Pro**: Deployment Settings → Integrations → Sentry.
 - **Convex Cloud free**: not available. Server bugs reach Sentry only through the browser, as described below, and the full error stays in the Convex dashboard logs.
 
+Huia writes each of its own Convex log lines as one JSON object with `level`, `message` and named fields, such as `checkoutId` or `stripeSessionId`, so you can search the logs for a field.
+
+- `error`: someone has to act, or something was lost.
+- `warn`: it failed, but Huia retries or recovers.
+- `info`: a rare event worth knowing about.
+
+An unexpected error is logged as `errorNames`, `errorMessages`, `errorCodes` and `errorStacks`: the first item of each list is the error, and the rest are its causes. Email addresses, Ticket tokens and URL query strings are replaced as in the browser's reports. Convex adds its own line for a function that throws, and Huia can't change that one.
+
 ## What reaches Sentry
 
 **From the browser**, for an error that is not a message meant for the person using Huia:

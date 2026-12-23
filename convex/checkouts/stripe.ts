@@ -6,6 +6,7 @@ import { parseEmulatorUrl } from "@/convex/lib/emulatorUrl";
 import { isLocalDeployment } from "@/convex/lib/localMode";
 import { STRIPE_API_VERSION } from "@/convex/lib/stripeApiVersion";
 import { shouldNeverHappen } from "@/shared/defects";
+import type { LogFields } from "@/shared/log-line";
 
 type StripeConfig = NonNullable<ConstructorParameters<typeof Stripe>[1]>;
 
@@ -46,6 +47,22 @@ export class StripeResponseError extends Data.TaggedError("StripeResponseError")
   readonly message: string;
   readonly cause: unknown;
 }> {}
+
+/** Log fields that let an operator find a failed Stripe request in the Stripe dashboard. */
+export function stripeFailureFields(error: StripeRequestError | StripeResponseError): LogFields {
+  const { operation, reason, resourceId } = error;
+
+  return Match.valueTags(error, {
+    StripeRequestError: ({ code, requestId }) => ({
+      operation,
+      reason,
+      resourceId,
+      stripeErrorCode: code,
+      stripeRequestId: requestId,
+    }),
+    StripeResponseError: () => ({ operation, reason, resourceId }),
+  });
+}
 
 /** Failure returned when a Stripe webhook delivery fails signature verification, or its verified body is not JSON. */
 export class StripeWebhookVerificationError extends Data.TaggedError(

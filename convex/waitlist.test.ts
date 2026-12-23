@@ -22,6 +22,7 @@ import {
 import type { WaitlistNotificationState } from "@/convex/waitlist";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { personIndexFields } from "@/convex/lib/tablePages";
+import { loggedLines } from "@/convex/test/logs";
 import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -904,9 +905,9 @@ test("queueWaitlistOpenEmail records EmailConfigError on the Waitlist Entry inst
     html: "<p>Open</p>",
   });
 
-  expect(logged).toHaveBeenCalledWith(
-    "Waitlist open email could not be queued",
+  expect(loggedLines(logged)).toContainEqual(
     expect.objectContaining({
+      message: "Waitlist open email could not be queued",
       entryId,
       operation: "prepareEmail",
       reason: "TransportNotConfigured",

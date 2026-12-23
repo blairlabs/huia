@@ -1,9 +1,7 @@
 import { Effect, Layer, Logger, ManagedRuntime } from "effect";
 import { convexPublicClientLayer } from "@/lib/convex-public-client";
 import type { ConvexPublicClient } from "@/lib/convex-public-client";
-
-/** Maximum number of errors from a failure's `cause` chain that a route failure log lists. */
-const maxLoggedErrorCauses = 5;
+import { errorCauseChain } from "@/shared/error-log-fields";
 
 /** Returns an error's safe diagnostic fields: its name, its message and Node's system error fields. */
 function diagnosticErrorFields(error: Error) {
@@ -22,18 +20,8 @@ function diagnosticErrorFields(error: Error) {
  * `Logger.formatJson` drops a non-enumerable `cause`, which is where Node's fetch puts the network
  * error whose `code` tells a refused connection from a failed DNS lookup.
  */
-function errorCauseChain(cause: unknown) {
-  const chain: Array<ReturnType<typeof diagnosticErrorFields>> = [];
-
-  for (
-    let error = cause;
-    error instanceof Error && chain.length < maxLoggedErrorCauses;
-    error = error.cause
-  ) {
-    chain.push(diagnosticErrorFields(error));
-  }
-
-  return chain;
+function diagnosticErrorChain(cause: unknown) {
+  return errorCauseChain(cause).map(diagnosticErrorFields);
 }
 
 const serverRuntime = ManagedRuntime.make(
@@ -62,7 +50,7 @@ export async function runServerRoute<E>(
         if (response.status < 500) return Effect.succeed(response);
 
         return Effect.logError("Server route failed", cause).pipe(
-          Effect.annotateLogs("errorCauses", errorCauseChain(cause)),
+          Effect.annotateLogs("errorCauses", diagnosticErrorChain(cause)),
           Effect.as(response),
         );
       }),

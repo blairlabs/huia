@@ -13,6 +13,7 @@ import { handleResendEventWebhook } from "@/convex/lib/resend";
 import { EmailConfigError, ResendWebhookVerificationError } from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
+import { loggedLines } from "@/convex/test/logs";
 import { clientIpHeaderName } from "@/shared/auth";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -118,7 +119,7 @@ test("a fetch a second serves keys as usual", async () => {
 
 test("when the rate limiter fails, the key set is still served and the failure is logged by tag", async () => {
   const t = convexTest(schema, modules);
-  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
 
   registerBetterAuth(t, authModules);
 
@@ -126,9 +127,9 @@ test("when the rate limiter fails, the key set is still served and the failure i
 
   expect(response.status).toBe(200);
   publicJwksSchema.parse(await response.json());
-  expect(logged).toHaveBeenCalledWith(
-    "The shared JWKS rate limit could not be applied, so the key set was served",
+  expect(loggedLines(logged)).toContainEqual(
     expect.objectContaining({
+      message: "The shared JWKS rate limit could not be applied, so the key set was served",
       errorTag: "JwksRateLimitError",
       operation: "limitJwksRequest",
       reason: "RateLimiterFailed",
@@ -237,7 +238,9 @@ test("POST /webhooks/resend returns 500 without leaking detail when RESEND_WEBHO
 
   expect(missingResponse.status).toBe(500);
   expect(await missingResponse.text()).toBe("");
-  expect(logged).toHaveBeenCalledWith("Resend webhook is not configured", {
+  expect(loggedLines(logged)).toContainEqual({
+    level: "error",
+    message: "Resend webhook is not configured",
     operation: "handleResendEventWebhook",
     reason: "WebhookSecretMissing",
   });
@@ -400,7 +403,9 @@ test("POST /webhooks/resend treats a prefix-only RESEND_WEBHOOK_SECRET as a conf
 
   expect(response.status).toBe(500);
   expect(await response.text()).toBe("");
-  expect(logged).toHaveBeenCalledWith("Resend webhook is not configured", {
+  expect(loggedLines(logged)).toContainEqual({
+    level: "error",
+    message: "Resend webhook is not configured",
     operation: "handleResendEventWebhook",
     reason: "WebhookSecretInvalid",
   });

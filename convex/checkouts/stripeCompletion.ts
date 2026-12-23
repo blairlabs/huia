@@ -5,6 +5,7 @@ import type { ActionCtx } from "@/convex/_generated/server";
 import { stripeObjectId } from "@/convex/checkouts/stripe";
 import type { CompletionOutcome } from "@/convex/checkouts/lifecycle";
 import { casesHandled } from "@/shared/defects";
+import { writeLog } from "@/convex/lib/log";
 
 /** Failure returned when a paid Stripe Checkout session belongs to this deployment but its Checkout or Event is missing, so Stripe should redeliver the webhook. */
 export class StripePaymentNotAppliedError extends Data.TaggedError("StripePaymentNotAppliedError")<{
@@ -87,7 +88,9 @@ export async function completeWebhookPayment(
     );
   }
 
-  console.info("Ignoring Stripe Checkout from another application or deployment", session.id);
+  writeLog("info", "Ignoring Stripe Checkout from another application or deployment", {
+    stripeSessionId: session.id,
+  });
 
   return Result.succeed(undefined);
 }

@@ -13,6 +13,7 @@ import { memberMutation, memberQuery } from "@/convex/lib/functions";
 import { notifyCapacityChange } from "@/convex/lib/capacityChange";
 import { ticketForRegistration } from "@/convex/lib/registrations";
 import { assertTablePageSize, paginateToExactEnd } from "@/convex/lib/tablePages";
+import { writeLog } from "@/convex/lib/log";
 import { currentDispute } from "@/convex/payments";
 import schema from "@/convex/schema";
 import { CURRENCY_CODE } from "@/shared/money";
@@ -184,9 +185,10 @@ export const recordDispute = internalMutation({
     if (existing) await ctx.db.patch("paymentDisputes", disputeId, fields);
 
     if (!checkoutId) {
-      console.error(
+      writeLog(
+        "error",
         "Stripe dispute has no matching checkout. Check in the Stripe dashboard whether the disputed payment belongs to Huia.",
-        args.stripeDisputeId,
+        { stripeDisputeId: args.stripeDisputeId },
       );
 
       return null;

@@ -6,6 +6,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import type { ActionCtx } from "@/convex/_generated/server";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { memberAction } from "@/convex/lib/functions";
+import { errorLogFields } from "@/shared/error-log-fields";
 import {
   imageParseFailureMessage,
   parseImageBytes,
@@ -13,6 +14,7 @@ import {
 } from "@/shared/image-bytes";
 import type { ImageParseFailure } from "@/shared/image-bytes";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES, LOGO_MAX_BYTES } from "@/shared/limits";
+import type { LogFields } from "@/shared/log-line";
 
 const imageSourceValidator = v.union(
   v.object({ kind: v.literal("url"), url: v.string() }),
@@ -87,9 +89,10 @@ function deleteUncommittedImage(
       }),
   }).pipe(
     Effect.catchTag("UncommittedImageDeleteError", (error) =>
-      Effect.sync(() => {
-        console.error(error.message, { storageId, error: error.cause });
-      }),
+      Effect.logWarning(error.message, {
+        storageId,
+        ...errorLogFields(error.cause),
+      } satisfies LogFields),
     ),
   );
 }

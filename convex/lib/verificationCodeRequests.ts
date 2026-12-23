@@ -74,7 +74,13 @@ const answerVerificationCodeRequest = Effect.fn("answerVerificationCodeRequest")
   const proxySecret = requireAuthSecret("AUTH_PROXY_SECRET", true);
   const forwardedIp = request.headers.get(clientIpHeaderName(proxySecret));
 
-  if (forwardedIp === null) return refused("Request verification codes through the app", 403);
+  if (forwardedIp === null) {
+    yield* Effect.logWarning(
+      "Refused a verification code request that did not come through the web server. If the registration form's own requests are refused, set HUIA_AUTH_PROXY_SECRET on the web server to the same value as AUTH_PROXY_SECRET on Convex.",
+    );
+
+    return refused("Request verification codes through the app", 403);
+  }
 
   const json: unknown = yield* Effect.promise(() => request.json().catch(() => null));
   const body = verificationCodeRequestSchema.safeParse(json);
@@ -84,8 +90,13 @@ const answerVerificationCodeRequest = Effect.fn("answerVerificationCodeRequest")
 
   const requester = requesterOf(forwardedIp.trim());
 
-  if (!isEmailConfigured())
+  if (!isEmailConfigured()) {
+    yield* Effect.logError(
+      "Refused a verification code request because email delivery is not configured. Set RESEND_API_KEY on Convex.",
+    );
+
     return refused("Email delivery is not configured. Contact the organisation.");
+  }
 
   return yield* issueVerificationCode(ctx, { ...body.data, requester }).pipe(
     Effect.map((issued) => Response.json(issued)),

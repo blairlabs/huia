@@ -34,3 +34,8 @@ function formatConvexLine(level: LogLevel, message: string, fields: LogFields): 
 export function writeLog(level: LogLevel, message: string, fields: LogFields = {}): void {
   console[level](verbatim(formatConvexLine(level, message, fields)));
 }
+
+/** Writes one `info` line with how many rows of each kind a scheduled sweep handled, or nothing when every count is 0. */
+export function logSweep(message: string, counts: Readonly<Record<string, number>>): void {
+  if (Object.values(counts).some((count) => count > 0)) writeLog("info", message, counts);
+}

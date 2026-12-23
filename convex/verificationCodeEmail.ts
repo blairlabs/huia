@@ -1,6 +1,6 @@
 "use node";
 
-import { Effect, Match } from "effect";
+import { Effect } from "effect";
 import { v } from "convex/values";
 import { internalAction } from "@/convex/_generated/server";
 import {
@@ -10,6 +10,7 @@ import {
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { emailBrandValidator } from "@/convex/lib/emailBrand";
 import { queueEmail } from "@/convex/lib/resend";
+import { casesHandled } from "@/shared/defects";
 import type { LogFields } from "@/shared/log-line";
 import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 
@@ -43,7 +44,7 @@ export const deliver = internalAction({
           }),
         ),
         Effect.asVoid,
-        Effect.tapError(({ operation, reason }) =>
+        Effect.catch(({ operation, reason }) =>
           Effect.logError("Verification code email could not be queued", {
             verificationCodeId: args.verificationCodeId,
             operation,
@@ -51,10 +52,7 @@ export const deliver = internalAction({
           } satisfies LogFields),
         ),
       ),
-      Match.valueTags({
-        EmailConfigError: () => {},
-        ResendProviderRejectedError: () => {},
-      }),
+      casesHandled,
     );
   },
 });

@@ -517,8 +517,8 @@ export const sendTest = memberAction({
         userId: ctx.user._id,
         notificationId: args.notificationId,
         testId,
-      }),
-      (error) => new ConvexError(error.message),
+      }).pipe(Effect.catch((cause) => Effect.succeed(new ConvexError(cause.message)))),
+      casesHandled,
     );
 
     if (!started) return;

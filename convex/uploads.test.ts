@@ -4,6 +4,7 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import { imageStorageRejectionMessage, validateImageStorage } from "@/convex/lib/images";
 import type { ImageStorageError } from "@/convex/lib/images";
@@ -93,7 +94,19 @@ test("an expired event image upload is deleted with its uncommitted storage", as
     return { event, uploadId, pendingStorageId };
   });
 
+  const logs = captureLogLines();
+
   await t.mutation(internal.uploads.sweepStaleUploads, { now: NOW });
+  expect(logs()).toEqual([
+    {
+      level: "info",
+      message: "Cleaned up stale uploads",
+      eventImageUploads: 1,
+      brandingUploads: 0,
+      sponsorLogoUploads: 0,
+      orphanedFiles: 0,
+    },
+  ]);
 
   const state = await t.run(async (ctx) => ({
     upload: await ctx.db.get("eventImageUploads", seeded.uploadId),
@@ -448,15 +461,19 @@ test("the upload sweep deletes files no record claimed once the grace period pas
         ),
     );
 
+  const logs = captureLogLines();
+
   vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS - HOUR_MS);
   await t.mutation(internal.uploads.sweepStaleUploads, {});
   expect(await stored([seeded.orphan])).toEqual([true]);
+  expect(logs()).toEqual([]);
 
   const later = await t.run(async (ctx) => await ctx.storage.store(new Blob(["later orphan"])));
 
   vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS + HOUR_MS);
   await t.mutation(internal.uploads.sweepStaleUploads, {});
   expect(await stored([seeded.orphan, later])).toEqual([false, true]);
+  expect(logs()).toEqual([expect.objectContaining({ level: "info", orphanedFiles: 1 })]);
   expect(await stored(seeded.kept)).toEqual(seeded.kept.map(() => true));
 
   vi.setSystemTime(NOW + ORPHANED_STORAGE_GRACE_MS + 3 * HOUR_MS);
@@ -757,4 +774,23 @@ test("rejected image uploads come back as typed failures and are left for the sw
     diagnostic: `The uploaded image ${outcome.ids.gone} was rejected because it is no longer in storage.`,
   });
   expect(outcome.kept).toEqual([true, true, true]);
+});
+
+test("an AI assistant's image that is not an image is refused without a log line", async () => {
+  const t = convexTest(schema, modules);
+
+  const { user } = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+
+    return await insertAdmin(ctx, org._id);
+  });
+
+  const logs = captureLogLines();
+
+  await expect(
+    t.withIdentity({ subject: user.subject }).action(api.mcpImages.setOrganizationLogo, {
+      source: { kind: "bytes", data: new TextEncoder().encode("not an image").buffer },
+    }),
+  ).rejects.toMatchObject({ name: "ConvexError" });
+  expect(logs()).toEqual([]);
 });

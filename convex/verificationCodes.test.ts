@@ -17,6 +17,7 @@ import {
   issueVerificationCode,
   VerificationCodeRateLimitedError,
 } from "@/convex/lib/verificationCodes";
+import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import {
   insertEvent,
@@ -315,6 +316,8 @@ test("resendTicketWithCode reports a clear ConvexError when email delivery is un
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   vi.stubEnv("RESEND_API_KEY", "");
 
+  const logs = captureLogLines();
+
   await expect(
     t.action(api.registrations.resendTicketWithCode, {
       eventSlug: event.slug,
@@ -322,6 +325,9 @@ test("resendTicketWithCode reports a clear ConvexError when email delivery is un
       ...code,
     }),
   ).rejects.toThrow("Email delivery is not configured");
+  expect(logs()).toEqual([
+    expect.objectContaining({ level: "error", operation: "sendConfirmationEmail" }),
+  ]);
 });
 
 test("an Event that fills while a code is pending shows Full and the code joins the Waitlist", async () => {
@@ -710,6 +716,7 @@ test("every /64 inside one IPv6 /48 shares one allowance for a recipient", async
 
 test("a request that skips the app's proxy is refused, even with a client-chosen IP header", async () => {
   const { t, event } = await setUp();
+  const logs = captureLogLines();
 
   const notJson = "not json at all";
 
@@ -739,6 +746,12 @@ test("a request that skips the app's proxy is refused, even with a client-chosen
   });
 
   expect(unparsed.status).toBe(403);
+  expect(logs()).toEqual(
+    Array.from({ length: 3 }, () => ({
+      level: "warn",
+      message: expect.stringContaining("HUIA_AUTH_PROXY_SECRET"),
+    })),
+  );
   expect(await outbox(t)).toEqual([]);
   await expect(sendCode(t, event.slug, "proxied@example.com")).resolves.toMatchObject({
     email: "proxied@example.com",
@@ -758,6 +771,21 @@ test("proxied requests without a usable client IP share one budget", async () =>
   await expect(
     sendCode(t, event.slug, "unknown-more@example.com", { requester: null }),
   ).rejects.toThrow("Too many codes were requested from your network");
+});
+
+test("a code request refused because email is not configured is logged once, without the address", async () => {
+  const { t, event } = await setUp();
+  const logs = captureLogLines();
+
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+
+  await expect(sendCode(t, event.slug, "ana@example.com")).rejects.toThrow(
+    "Email delivery is not configured",
+  );
+  expect(logs()).toEqual([
+    { level: "error", message: expect.stringContaining("Set RESEND_API_KEY") },
+  ]);
+  expect(JSON.stringify(logs())).not.toContain("ana@example.com");
 });
 
 test("a malformed email gets a 400 refusal, not a server error", async () => {
@@ -804,12 +832,18 @@ test("the sweep deletes expired codes and used challenge records", async () => {
       challenges: (await ctx.db.query("usedAltchaChallenges").take(5)).length,
     }));
 
+  const logs = captureLogLines();
+
   await t.mutation(internal.verificationCodes.sweepExpired, {});
   expect(await tables()).toEqual({ codes: 1, challenges: 1 });
+  expect(logs()).toEqual([]);
 
   vi.advanceTimersByTime(VERIFICATION_CODE_TTL_MS + 1);
   await t.mutation(internal.verificationCodes.sweepExpired, {});
   expect(await tables()).toEqual({ codes: 0, challenges: 0 });
+  expect(logs()).toEqual([
+    expect.objectContaining({ level: "info", codesDeleted: 1, challengesDeleted: 1 }),
+  ]);
 });
 
 function rateLimitFailure(

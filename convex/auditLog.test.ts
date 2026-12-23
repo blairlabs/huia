@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { expect, test, vi } from "vite-plus/test";
+import { captureLogLines } from "@/convex/lib/log.testHelper";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
@@ -605,6 +606,8 @@ test("operation cleanup removes abandoned handles and preserves the audit ledger
 
   vi.useFakeTimers();
 
+  const logs = captureLogLines();
+
   try {
     vi.setSystemTime(Date.now() + 25 * 60 * 60_000);
     await app.mutation(internal.auditLog.sweepExpiredOperations, {});
@@ -617,6 +620,9 @@ test("operation cleanup removes abandoned handles and preserves the audit ledger
   );
 
   expect(remainingOperation).toBeNull();
+  expect(logs()).toEqual([
+    { level: "info", message: "Deleted expired audit operations", operationsDeleted: 1 },
+  ]);
 
   const { page } = await admin.query(api.auditLog.listPage, {
     filters: { order: "desc" },

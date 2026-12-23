@@ -6,6 +6,7 @@ import {
   allowlistSettingsUrl,
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
+import { writeLog } from "@/convex/lib/log";
 import { AllowlistClient, allowlistRequestErrorVerdict } from "@/convex/lib/allowlistClient";
 import { DEFAULT_ALLOWLIST_REFUSAL_MESSAGE } from "@/shared/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
@@ -75,12 +76,18 @@ export async function recordAllowlistTestResult(
   );
 }
 
-/** Records an Allowlist runtime check failure and schedules an `allowlist.check_failed` Notification at most once per hour. */
+/** Logs and records an Allowlist runtime check failure, and schedules an `allowlist.check_failed` Notification at most once per hour. */
 export async function recordAllowlistCheckFailure(
   ctx: MutationCtx,
   orgId: Id<"organizations">,
   error: string,
 ): Promise<void> {
+  writeLog(
+    "error",
+    "Refused a visitor because the allowlist could not be checked. Fix the logged reason, then test the allowlist in Huia's settings.",
+    { orgId, reason: error },
+  );
+
   const allowlist = await findAllowlist(ctx, orgId);
   const now = Date.now();
 

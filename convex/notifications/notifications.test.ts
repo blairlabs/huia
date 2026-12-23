@@ -48,6 +48,7 @@ import {
 import type { PushoverMessage } from "@/shared/notification-pushover";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
+import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import { sha256Hex } from "@/convex/lib/sha256";
 import {
@@ -130,6 +131,13 @@ function captureRequests(): CapturedRequest[] {
   );
 
   return requests;
+}
+
+/** Captures the log lines about a Notification, leaving out those of the confirmation email the same registration sends. */
+function captureNotificationLogs() {
+  const logs = captureLogLines();
+
+  return () => logs().filter((line) => "notificationId" in line);
 }
 
 async function seedEvent(
@@ -778,6 +786,7 @@ test("a rejected fetch does not fail registration and records a failure", async 
   await createDiscordNotification(t, identity, ["registration.created"]);
 
   const [notification] = await notificationRows(t, orgId);
+  const logs = captureNotificationLogs();
 
   await expect(
     registerVerified(t, {
@@ -795,6 +804,17 @@ test("a rejected fetch does not fail registration and records a failure", async 
   );
 
   expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(logs()).toEqual([
+    {
+      level: "error",
+      message: expect.stringContaining("Gave up delivering a notification"),
+      notificationId: notification?._id,
+      notificationEvent: "registration.created",
+      errorTag: "NotificationUnreachableError",
+      operation: "postNotificationJson",
+      reason: "NetworkError",
+    },
+  ]);
   expect(saved?.lastFailure).toEqual({ reason: "unreachable" });
   expect(saved?.lastAttemptAt).toBeTruthy();
   expect(saved?.lastSuccessAt).toBeUndefined();
@@ -1827,10 +1847,20 @@ test("a Resend failure event is recorded on the email Notification", async () =>
     resendEmailId,
   });
 
+  const logs = captureLogLines();
+
   await t.mutation(internal.communications.campaignDispatch.handleEmailEvent, {
     id: resendEmailId,
     event: resendEvent("email.failed", resendEmailId),
   });
+  expect(logs()).toEqual([
+    {
+      level: "error",
+      message: expect.stringContaining("Resend accepted an email but could not send it"),
+      resendEmailId,
+      reason: "Mailbox does not exist",
+    },
+  ]);
 
   const saved = await emailNotification(t, notificationId);
   expect(saved?.lastFailure).toEqual({
@@ -1873,13 +1903,24 @@ test("a failed email delivery is recorded on the Notification", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const { identity, event } = await seedEvent(t);
+  const logs = captureNotificationLogs();
   const notificationId = await createEmailNotification(t, identity);
   const created = await emailNotification(t, notificationId);
+
+  const failure = {
+    level: "error",
+    notificationId,
+    operation: "sendNotificationEmail",
+    reason: "NotConfigured",
+  };
 
   expect(created?.verification).toMatchObject({
     kind: "send-failed",
     failure: { reason: "email-not-configured" },
   });
+  expect(logs()).toEqual([
+    { ...failure, message: expect.stringContaining("verification email could not be sent") },
+  ]);
 
   await verifyEmailNotification(t, identity, notificationId);
   await registerVerified(t, {
@@ -1892,6 +1933,14 @@ test("a failed email delivery is recorded on the Notification", async () => {
 
   const saved = await emailNotification(t, notificationId);
   expect(saved?.lastFailure).toEqual({ reason: "email-not-configured" });
+  expect(logs().slice(1)).toEqual([
+    {
+      ...failure,
+      message: expect.stringContaining("Gave up delivering a notification"),
+      notificationEvent: "registration.created",
+      errorTag: "NotificationEmailError",
+    },
+  ]);
   expect(saved?.lastAttemptAt).toBeTruthy();
   expect(saved?.lastSuccessAt).toBeUndefined();
 });
@@ -2595,12 +2644,30 @@ test("testTarget reports a missing, invalid, or ready Notification as a kind", a
     verified: true,
   });
 
+  const logs = captureLogLines();
+
   await expect(
     t.withIdentity(identity).action(api.notifications.manage.sendTest, {
       notificationId: invalidNotificationId,
       testId: crypto.randomUUID(),
     }),
   ).rejects.toThrow("The saved notification connection is invalid. Save it again.");
+  expect(logs()).toEqual([]);
+
+  await t.action(internal.notifications.delivery.deliver, {
+    notificationId: invalidNotificationId,
+    kind: "registration.created",
+    message: buildNotificationMessage({ kind: "registration.created", event: eventSummary() }),
+    deliveryId: crypto.randomUUID(),
+  });
+  expect(logs()).toEqual([
+    {
+      level: "error",
+      message: expect.stringContaining("saved connection is no longer valid"),
+      notificationId: invalidNotificationId,
+      channel: "discord",
+    },
+  ]);
 });
 
 /** Advances fake time in small steps, so a stubbed `fetch` answers before a request timeout fires. */

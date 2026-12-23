@@ -18,6 +18,7 @@ import { emailBrandValidator } from "@/convex/lib/emailBrand";
 import type { NotificationEmailSeed } from "@/convex/lib/emailSendSeed";
 import { isEmailConfigured, queueEmail } from "@/convex/lib/resend";
 import { casesHandled } from "@/shared/defects";
+import type { LogFields } from "@/shared/log-line";
 import { notificationDeliverySeedValidator } from "@/convex/lib/emailSendSeed";
 import { emailSuppressionReason } from "@/convex/tables/communications";
 import {
@@ -112,8 +113,21 @@ const notificationEmailTarget = {
   brand: emailBrandValidator,
 };
 
+function notificationEmailFailureOutcome(
+  error: NotificationEmailError | NotificationEmailSuppressedError,
+): NotificationEmailOutcome {
+  return Match.valueTags(error, {
+    NotificationEmailError: ({ reason }): NotificationEmailOutcome =>
+      reason === "NotConfigured" ? { kind: "not-configured" } : { kind: "rejected" },
+    NotificationEmailSuppressedError: ({ suppression }): NotificationEmailOutcome => ({
+      kind: "suppressed",
+      reason: suppression,
+    }),
+  });
+}
+
 /**
- * Render and send a Notification event or test email.
+ * Render and send a Notification event or test email. Its caller logs an outcome other than `sent`.
  *
  * @returns `sent`, or `not-configured`, `rejected` or `suppressed` when email delivery is unavailable, the provider rejects the send, or the address is suppressed.
  * @throws {Error} When rendering or recording the sent email hits a defect.
@@ -133,15 +147,11 @@ export const sendNotificationEmail = internalAction({
           content.kind === "test"
             ? renderNotificationTestEmail(args.brand)
             : renderNotificationEmail(args.brand, content.message),
-      }).pipe(Effect.as({ kind: "sent" as const })),
-      Match.valueTags({
-        NotificationEmailError: ({ reason }): NotificationEmailOutcome =>
-          reason === "NotConfigured" ? { kind: "not-configured" } : { kind: "rejected" },
-        NotificationEmailSuppressedError: ({ suppression }): NotificationEmailOutcome => ({
-          kind: "suppressed",
-          reason: suppression,
-        }),
-      }),
+      }).pipe(
+        Effect.as<NotificationEmailOutcome>({ kind: "sent" }),
+        Effect.catch((cause) => Effect.succeed(notificationEmailFailureOutcome(cause))),
+      ),
+      casesHandled,
     ),
 });
 
@@ -179,7 +189,15 @@ const sendPendingVerificationEmail = Effect.fn("sendPendingVerificationEmail")(f
         code: data.code,
         expiresInMinutes: Math.max(1, Math.round((data.expiresAt - renderedAt) / 60_000)),
       }),
-  }).pipe(Effect.result);
+  }).pipe(
+    Effect.tapErrorTag("NotificationEmailError", ({ operation, reason }) =>
+      Effect.logError(
+        "Notification verification email could not be sent. Check RESEND_API_KEY and EMAIL_FROM on Convex, then resend the code from Huia's notification settings.",
+        { notificationId, operation, reason } satisfies LogFields,
+      ),
+    ),
+    Effect.result,
+  );
 
   yield* Effect.promise(() =>
     ctx.runMutation(internal.notifications.emailVerification.recordVerificationEmail, {

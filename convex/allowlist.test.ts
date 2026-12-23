@@ -4,6 +4,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
+import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import {
   insertAdmin,
@@ -460,9 +461,19 @@ test("a failed check notifies once an hour without the email", async () => {
   await notifyOnCheckFailure(t, asAdmin);
   respondFromEndpoint(500, "");
 
+  const logs = captureLogLines();
+
   await register(t, event);
   const posts = await discordPosts(t);
 
+  expect(logs()).toEqual([
+    {
+      level: "error",
+      message: expect.stringContaining("allowlist could not be checked"),
+      orgId: organization._id,
+      reason: "500: unexpected status",
+    },
+  ]);
   expect(posts).toHaveLength(1);
   expect(JSON.parse(posts[0] ?? "").embeds[0]).toMatchObject({
     title: "Allowlist check failed",
@@ -534,9 +545,13 @@ test("the settings say whether a Notification reports failed checks", async () =
 
 test("an allowlist-only Event with no saved endpoint refuses without a request", async () => {
   const { t, asAdmin, event } = await setUp();
+  const logs = captureLogLines();
 
   await expect(register(t, event)).resolves.toEqual({ kind: "allowlist-unavailable" });
   expect(fetchMock).not.toHaveBeenCalled();
+  expect(logs()).toEqual([
+    expect.objectContaining({ level: "error", reason: expect.stringContaining("isn't saved") }),
+  ]);
 
   await asAdmin.mutation(api.allowlist.update, { url: ENDPOINT });
   await asAdmin.mutation(api.allowlist.regenerateSecret, {});

@@ -13,6 +13,7 @@ import type { MemberContext } from "@/convex/lib/auth";
 import { memberAction } from "@/convex/lib/functions";
 import { isEmailConfigured, queueEmail } from "@/convex/lib/resend";
 import type { SendEmailError } from "@/convex/lib/resend";
+import { EmailConfigError } from "@/convex/lib/resendErrors";
 import { richTextContent } from "@/shared/rich-text";
 import type { RichTextContent } from "@/shared/rich-text";
 import { parseOrThrow, validationError } from "@/convex/lib/zodMutations";
@@ -98,6 +99,11 @@ const queueBatchEmails = Effect.fn("queueBatchEmails")(function* (
   deliveryIds: Id<"emailDeliveries">[],
 ) {
   if (!isEmailConfigured()) {
+    yield* Effect.logError(
+      "Campaign emails were not sent because email delivery is not configured. Set RESEND_API_KEY on Convex.",
+      { campaignId, emailsNotSent: deliveryIds.length } satisfies LogFields,
+    );
+
     return yield* failDeliveries(ctx, deliveryIds, "Email delivery is not configured");
   }
 
@@ -202,12 +208,7 @@ const EMAIL_NOT_CONFIGURED_MESSAGE =
 /** Failure returned when a test Campaign email is refused before it is sent; `message` is shown to the member. */
 class CampaignTestRefusedError extends Data.TaggedError("CampaignTestRefusedError")<{
   readonly operation: "sendCampaignTest";
-  readonly reason:
-    | "NotConfigured"
-    | "EventNotFound"
-    | "EventNotPublic"
-    | "RateLimited"
-    | "OrgMissing";
+  readonly reason: "EventNotFound" | "EventNotPublic" | "RateLimited" | "OrgMissing";
   readonly eventId: Id<"events">;
   readonly message: string;
 }> {}
@@ -228,7 +229,13 @@ const sendCampaignTest = Effect.fn("sendCampaignTest")(function* (
       new CampaignTestRefusedError({ operation: "sendCampaignTest", reason, eventId, message }),
     );
 
-  if (!isEmailConfigured()) return yield* refused("NotConfigured", EMAIL_NOT_CONFIGURED_MESSAGE);
+  if (!isEmailConfigured()) {
+    return yield* new EmailConfigError({
+      operation: "sendCampaignTest",
+      reason: "TransportNotConfigured",
+      message: "Test campaign email could not be sent because email delivery is not configured.",
+    });
+  }
 
   const prepared: PreparedTestSend = yield* Effect.promise(() =>
     ctx.runMutation(internal.communications.campaigns.prepareTestSend, {
@@ -316,18 +323,21 @@ export const sendTest = memberAction({
 
     return await runConvexAction(
       sendCampaignTest(ctx, { eventId: args.eventId, subject, body: args.body, testId }).pipe(
-        Effect.tapErrorTag("ResendProviderRejectedError", ({ operation, reason }) =>
-          Effect.logError(
-            "Test campaign email could not be queued. Check the logged reason and the Resend dashboard.",
-            { eventId: args.eventId, operation, reason } satisfies LogFields,
-          ),
-        ),
+        Effect.catchTags({
+          CampaignTestRefusedError: (error) => Effect.succeed(new ConvexError(error.message)),
+          ResendProviderRejectedError: ({ operation, reason }) =>
+            Effect.logError(
+              "Test campaign email could not be queued. Check the logged reason and the Resend dashboard.",
+              { eventId: args.eventId, operation, reason } satisfies LogFields,
+            ).pipe(
+              Effect.as(
+                new ConvexError<string>("Could not send the test email. Try again shortly."),
+              ),
+            ),
+        }),
       ),
       Match.valueTags({
-        CampaignTestRefusedError: (error) => new ConvexError(error.message),
         EmailConfigError: () => new ConvexError(EMAIL_NOT_CONFIGURED_MESSAGE),
-        ResendProviderRejectedError: () =>
-          new ConvexError("Could not send the test email. Try again shortly."),
       }),
     );
   },

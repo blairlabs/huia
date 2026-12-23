@@ -6,6 +6,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import type { ActionCtx } from "@/convex/_generated/server";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { memberAction } from "@/convex/lib/functions";
+import { casesHandled } from "@/shared/defects";
 import { errorLogFields } from "@/shared/error-log-fields";
 import {
   imageParseFailureMessage,
@@ -100,27 +101,26 @@ function deleteUncommittedImage(
 /**
  * Stores `source` and commits its storage ID, deleting the stored image if the commit fails.
  *
- * @returns `null` once committed, or `McpImageRejectedError` when uploaded bytes are not an accepted image.
+ * @returns `null` once committed, or a `ConvexError` for the MCP agent when uploaded bytes are not an accepted image, which is a normal answer.
  * @throws Dies with the rejection when the image download, storage or `commit` rejects.
  */
-const storeAndCommitImage = Effect.fn("storeAndCommitImage")(function* (
-  ctx: ImageStoreCtx,
-  source: ImageSource,
-  options: { readonly maxBytes: number; readonly label: string },
-  commit: (storageId: Id<"_storage">) => Promise<null>,
-) {
-  const storageId = yield* storeSourceImage(ctx, source, options);
+const storeAndCommitImage = Effect.fn("storeAndCommitImage")(
+  function* (
+    ctx: ImageStoreCtx,
+    source: ImageSource,
+    options: { readonly maxBytes: number; readonly label: string },
+    commit: (storageId: Id<"_storage">) => Promise<null>,
+  ): Effect.fn.Return<null, McpImageRejectedError> {
+    const storageId = yield* storeSourceImage(ctx, source, options);
 
-  yield* Effect.promise(() => commit(storageId)).pipe(
-    Effect.onError(() => deleteUncommittedImage(ctx, storageId)),
-  );
+    yield* Effect.promise(() => commit(storageId)).pipe(
+      Effect.onError(() => deleteUncommittedImage(ctx, storageId)),
+    );
 
-  return null;
-});
-
-function mcpImageRejection(error: McpImageRejectedError): ConvexError<string> {
-  return new ConvexError(error.message);
-}
+    return null;
+  },
+  Effect.catch((cause) => Effect.succeed(new ConvexError(cause.message))),
+);
 
 /** Upload an Event image from a URL or raw bytes and replace the Event's stored image, deleting the uploaded blob if committing fails. */
 export const setEventImage = memberAction({
@@ -140,7 +140,7 @@ export const setEventImage = memberAction({
           ),
         ),
       ),
-      mcpImageRejection,
+      casesHandled,
     ),
 });
 
@@ -161,7 +161,7 @@ export const setOrganizationIcon = memberAction({
             storageId,
           }),
       ),
-      mcpImageRejection,
+      casesHandled,
     ),
 });
 
@@ -182,6 +182,6 @@ export const setOrganizationLogo = memberAction({
             storageId,
           }),
       ),
-      mcpImageRejection,
+      casesHandled,
     ),
 });

@@ -4,6 +4,7 @@ import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api, internal } from "@/convex/_generated/api";
+import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import {
   insertAdmin,
@@ -135,6 +136,8 @@ test("Stripe failures reach Ticket holders and Admins as receipt messages with t
       stripePaymentIntentId: "pi_down",
     });
 
+    const logs = captureLogLines();
+
     await expect(
       t.action(api.checkouts.receipts.receiptUrlForTicket, { accessToken: missing.accessToken }),
     ).rejects.toMatchObject(
@@ -155,6 +158,12 @@ test("Stripe failures reach Ticket holders and Admins as receipt messages with t
       t.action(api.checkouts.receipts.receiptUrlForTicket, { accessToken: down.accessToken }),
     ).rejects.toMatchObject(
       receiptRejection("Stripe is unavailable right now. Try again shortly."),
+    );
+    expect(logs().map(({ message, resourceId }) => ({ message, resourceId }))).toEqual(
+      ["pi_missing", "pi_missing", "pi_down"].map((resourceId) => ({
+        message: "Could not load a Stripe receipt",
+        resourceId,
+      })),
     );
   } finally {
     await new Promise<void>((resolve) => {

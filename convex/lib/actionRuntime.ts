@@ -56,13 +56,17 @@ function safeFailureFields({ _tag, operation, reason, status }: ActionFailure): 
  * Runs a Convex action's Effect program with `ActionServices`, logs each typed failure at warning
  * level with only `safeFailureFields`, and answers it with `answer`.
  *
+ * A program answers a failure itself when it must not be logged here: a normal refusal, or a failure
+ * it has already logged with its IDs. It succeeds with the same value or `ConvexError` that `answer`
+ * would return.
+ *
  * @returns The program's value, or `answer`'s value for a typed failure.
- * @throws {ConvexError} When `answer` returns one for a typed failure.
+ * @throws {ConvexError} When the program succeeds with one, or `answer` returns one.
  * @throws Rejects unchanged with the defect when the program dies. A finalizer that dies turns a
  * typed failure into a defect too, so that failure is neither logged nor answered.
  */
 export async function runConvexAction<A, E extends ActionFailure>(
-  program: Effect.Effect<A, E, ActionServices>,
+  program: Effect.Effect<A | ConvexError<string>, E, ActionServices>,
   answer: (error: E) => A | ConvexError<string>,
 ): Promise<A> {
   const outcome = await Effect.runPromise(
@@ -75,9 +79,7 @@ export async function runConvexAction<A, E extends ActionFailure>(
     ),
   );
 
-  if (Result.isSuccess(outcome)) return outcome.success;
-
-  const answered = answer(outcome.failure);
+  const answered = Result.isSuccess(outcome) ? outcome.success : answer(outcome.failure);
 
   if (answered instanceof ConvexError) throw answered;
 

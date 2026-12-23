@@ -6,6 +6,7 @@ import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import type { DiscountCodeType } from "@/shared/discount-codes";
 import { SESSION_ATTACH_LEASE_MS, TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
+import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import type { CompletionOutcome } from "@/convex/checkouts/lifecycle";
 import { applyCheckoutEvent } from "@/convex/checkouts/transitions";
@@ -358,10 +359,18 @@ test("a paid Checkout is refused without a Stripe key, while a free one still re
   vi.stubEnv("STRIPE_SECRET_KEY", "");
 
   const { t, event } = await eventWithDiscount("percent", 50);
+  const logs = captureLogLines();
 
   await expect(prepareDiscounted(t, event.slug)).rejects.toThrow(
     "Checkout refused: StripeNotConfigured",
   );
+  expect(logs()).toEqual([
+    {
+      level: "error",
+      message: expect.stringContaining("Set STRIPE_SECRET_KEY"),
+      eventId: event._id,
+    },
+  ]);
 
   const afterRefusal = await t.run(async (ctx) => await ctx.db.query("checkoutSessions").collect());
   expect(afterRefusal).toHaveLength(0);
@@ -416,7 +425,14 @@ test("a payment that arrives after the Checkout expired still registers when a s
   });
 
   vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
+
+  const logs = captureLogLines();
+
   await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
+  await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
+  expect(logs()).toEqual([
+    { level: "info", message: "Expired unpaid checkouts", checkoutsExpired: 1 },
+  ]);
 
   const expired = await t.run(
     async (ctx) => await ctx.db.get("checkoutSessions", prepared.checkoutId),

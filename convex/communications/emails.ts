@@ -11,7 +11,7 @@ import type { ConfirmationSendResult } from "@/shared/confirmation-email";
 import { confirmationResendReservationValidator } from "@/convex/lib/emailSendSeed";
 import type { ConfirmationResendReservation } from "@/convex/lib/emailSendSeed";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
-import { findAppUrl } from "@/convex/lib/appUrl";
+import { getAppUrl } from "@/convex/lib/appUrl";
 import { renderCheckoutRefundEmail } from "@/convex/communications/emails/checkoutRefund";
 import { renderTicketValidityEmail } from "@/convex/communications/emails/ticketValidity";
 import { renderConfirmationEmail } from "@/convex/communications/emails/confirmation";
@@ -50,12 +50,16 @@ function logScheduledEmailFailure(
   return Effect.logError(label, { ...context, operation, reason } satisfies LogFields);
 }
 
-/** Ends a scheduled send whose failure `logScheduledEmailFailure` already logged. */
-function answerLoggedEmailFailure(error: SendEmailError): null {
-  return Match.valueTags(error, {
-    EmailConfigError: () => null,
-    ResendProviderRejectedError: () => null,
-  });
+/** Reads the app's base URL for an email's links. Without one the email still goes out, with links that do not work, so that is logged. */
+function emailLinkBase(context: LogFields): Effect.Effect<string> {
+  return Effect.fromResult(getAppUrl()).pipe(
+    Effect.catch(({ reason }) =>
+      Effect.logError(
+        "The links in an email do not work because APP_URL is not set. Set it on Convex to the app's public URL.",
+        { ...context, reason } satisfies LogFields,
+      ).pipe(Effect.as("")),
+    ),
+  );
 }
 
 /**
@@ -91,7 +95,7 @@ export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function
 
   if (!data) return { status: "missing" };
 
-  const appUrl = findAppUrl() ?? "";
+  const appUrl = yield* emailLinkBase({ ticketId: data.ticketId });
   const ticketUrl = `${appUrl}/t/${accessToken}`;
 
   const calendar = data.restriction
@@ -181,13 +185,23 @@ function logConfirmationFailure(error: SendEmailWithAttachmentsError): Effect.Ef
   return Match.valueTags(error, {
     EmailConfigError: ({ operation, reason }) =>
       Effect.logError(notSent, { operation, reason } satisfies LogFields),
-    ResendProviderRejectedError: ({ operation, reason, status }) =>
-      Effect.logError(notSent, { operation, reason, status } satisfies LogFields),
+    ResendProviderRejectedError: ({ operation, reason, status, idempotencyKey }) =>
+      Effect.logError(notSent, { operation, reason, status, idempotencyKey } satisfies LogFields),
     ResendProviderUnavailableError: ({ operation, reason, status, idempotencyKey }) =>
       Effect.logError(
         "Confirmation email delivery is unconfirmed because Resend was unavailable. The idempotencyKey names the ticket or resend reservation: check Resend for an email to that participant before resending from their registration.",
         { operation, reason, status, idempotencyKey } satisfies LogFields,
       ),
+  });
+}
+
+function confirmationFailureOutcome(
+  error: SendEmailWithAttachmentsError,
+): Infer<typeof sendConfirmationResultValidator> {
+  return Match.valueTags(error, {
+    EmailConfigError: () => ({ kind: "not-configured" as const }),
+    ResendProviderRejectedError: () => ({ kind: "rejected" as const }),
+    ResendProviderUnavailableError: () => ({ kind: "unavailable" as const }),
   });
 }
 
@@ -214,12 +228,12 @@ async function runSendConfirmation(
             return casesHandled(outcome, "Unknown confirmation send status");
         }
       },
-    ).pipe(Effect.tapError(logConfirmationFailure)),
-    Match.valueTags({
-      EmailConfigError: () => ({ kind: "not-configured" as const }),
-      ResendProviderRejectedError: () => ({ kind: "rejected" as const }),
-      ResendProviderUnavailableError: () => ({ kind: "unavailable" as const }),
-    }),
+    ).pipe(
+      Effect.catch((cause) =>
+        Effect.as(logConfirmationFailure(cause), confirmationFailureOutcome(cause)),
+      ),
+    ),
+    casesHandled,
   );
 }
 
@@ -294,10 +308,16 @@ const sendWaitlistOpenEmail = Effect.fn("sendWaitlistOpenEmail")(function* (
     );
 
   if (!isEmailConfigured()) {
+    yield* Effect.logError(
+      "Waitlist open email was not sent because email delivery is not configured. Set RESEND_API_KEY on Convex.",
+      { entryId } satisfies LogFields,
+    );
     yield* markFailed({ reason: "email-not-configured" });
 
     return;
   }
+
+  const appUrl = yield* emailLinkBase({ entryId });
 
   yield* Effect.promise(async () => {
     const html = await renderWaitlistOpenEmail({
@@ -305,7 +325,7 @@ const sendWaitlistOpenEmail = Effect.fn("sendWaitlistOpenEmail")(function* (
       recipientName: data.recipientName,
       eventName: data.eventName,
       brand: data.brand,
-      registrationUrl: `${findAppUrl() ?? ""}/events/${data.eventSlug}/register`,
+      registrationUrl: `${appUrl}/events/${data.eventSlug}/register`,
     });
 
     await ctx.runMutation(internal.waitlist.queueWaitlistOpenEmail, {
@@ -352,7 +372,7 @@ const ticketValidityEmailArgs = {
 const sendTicketValidityEmail = Effect.fn("sendTicketValidityEmail")(function* (
   ctx: ActionCtx,
   args: ObjectType<typeof ticketValidityEmailArgs>,
-): Effect.fn.Return<null, SendEmailError> {
+): Effect.fn.Return<null> {
   const data = yield* Effect.promise(() =>
     ctx.runQuery(internal.communications.emailData.confirmationData, {
       accessToken: args.accessToken,
@@ -361,11 +381,13 @@ const sendTicketValidityEmail = Effect.fn("sendTicketValidityEmail")(function* (
 
   if (!data) return null;
 
+  const appUrl = yield* emailLinkBase({ ticketId: data.ticketId });
+
   const message = yield* Effect.promise(() =>
     renderTicketValidityEmail({
       ...data,
       status: args.status,
-      ticketUrl: `${findAppUrl() ?? ""}/t/${args.accessToken}`,
+      ticketUrl: `${appUrl}/t/${args.accessToken}`,
     }),
   );
 
@@ -380,11 +402,11 @@ const sendTicketValidityEmail = Effect.fn("sendTicketValidityEmail")(function* (
       transitionId: args.transitionId,
     },
   }).pipe(
-    Effect.tapError((error) =>
+    Effect.catch((cause) =>
       logScheduledEmailFailure(
         "Ticket validity email could not be queued. Tell the participant about their ticket's status directly.",
         { ticketId: data.ticketId, ticketStatus: args.status },
-        error,
+        cause,
       ),
     ),
   );
@@ -397,7 +419,7 @@ export const sendTicketValidity = internalAction({
   args: ticketValidityEmailArgs,
   returns: v.null(),
   handler: async (ctx, args) =>
-    await runConvexAction(sendTicketValidityEmail(ctx, args), answerLoggedEmailFailure),
+    await runConvexAction(sendTicketValidityEmail(ctx, args), casesHandled),
 });
 
 const checkoutRefundEmailArgs = {
@@ -408,7 +430,7 @@ const checkoutRefundEmailArgs = {
 const sendCheckoutRefundEmail = Effect.fn("sendCheckoutRefundEmail")(function* (
   ctx: ActionCtx,
   { checkoutId, outcome }: ObjectType<typeof checkoutRefundEmailArgs>,
-): Effect.fn.Return<null, SendEmailError> {
+): Effect.fn.Return<null> {
   const data = yield* Effect.promise(() =>
     ctx.runQuery(internal.communications.emailData.checkoutRefundData, { checkoutId }),
   );
@@ -423,11 +445,11 @@ const sendCheckoutRefundEmail = Effect.fn("sendCheckoutRefundEmail")(function* (
     ...message,
     seed: { purpose: "checkout-refund", checkoutId, outcome },
   }).pipe(
-    Effect.tapError((error) =>
+    Effect.catch((cause) =>
       logScheduledEmailFailure(
         "Checkout refund email could not be queued. Tell the participant about their refund directly.",
         { checkoutId, outcome },
-        error,
+        cause,
       ),
     ),
   );
@@ -440,5 +462,5 @@ export const sendCheckoutRefund = internalAction({
   args: checkoutRefundEmailArgs,
   returns: v.null(),
   handler: async (ctx, args) =>
-    await runConvexAction(sendCheckoutRefundEmail(ctx, args), answerLoggedEmailFailure),
+    await runConvexAction(sendCheckoutRefundEmail(ctx, args), casesHandled),
 });

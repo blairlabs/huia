@@ -3,6 +3,7 @@ import { internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
+import { logSweep } from "@/convex/lib/log";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
 import { deleteEventImageUpload } from "@/convex/lib/eventImages";
 
@@ -124,7 +125,7 @@ async function sweepEventImageUploads(ctx: MutationCtx, now: number) {
     await deleteEventImageUpload(ctx, upload);
   }
 
-  return uploads.length === SWEEP_BATCH;
+  return { swept: uploads.length, needsMore: uploads.length === SWEEP_BATCH };
 }
 
 async function sweepOrgBrandingUploads(ctx: MutationCtx, now: number) {
@@ -149,7 +150,7 @@ async function sweepOrgBrandingUploads(ctx: MutationCtx, now: number) {
     });
   }
 
-  return uploads.length === SWEEP_BATCH;
+  return { swept: uploads.length, needsMore: uploads.length === SWEEP_BATCH };
 }
 
 async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
@@ -185,7 +186,7 @@ async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
     });
   }
 
-  return uploads.length === SWEEP_BATCH;
+  return { swept: uploads.length, needsMore: uploads.length === SWEEP_BATCH };
 }
 
 async function sweepOrphanedStorage(ctx: MutationCtx) {
@@ -194,7 +195,7 @@ async function sweepOrphanedStorage(ctx: MutationCtx) {
   const sweptThrough = sweep?.sweptThrough ?? 0;
   const cutoff = sweep?.pass?.cutoff ?? now - ORPHANED_STORAGE_GRACE_MS;
 
-  if (cutoff <= sweptThrough) return false;
+  if (cutoff <= sweptThrough) return { swept: 0, needsMore: false };
 
   const page = await ctx.db.system
     .query("_storage")
@@ -203,8 +204,13 @@ async function sweepOrphanedStorage(ctx: MutationCtx) {
     )
     .paginate({ cursor: sweep?.pass?.cursor ?? null, numItems: SWEEP_BATCH });
 
+  let swept = 0;
+
   for (const file of page.page) {
-    if (!(await isStorageInUse(ctx, file._id))) await ctx.storage.delete(file._id);
+    if (await isStorageInUse(ctx, file._id)) continue;
+
+    await ctx.storage.delete(file._id);
+    swept += 1;
   }
 
   const next = page.isDone
@@ -214,7 +220,7 @@ async function sweepOrphanedStorage(ctx: MutationCtx) {
   if (sweep) await ctx.db.patch("orphanedStorageSweeps", sweep._id, next);
   else await ctx.db.insert("orphanedStorageSweeps", next);
 
-  return !page.isDone;
+  return { swept, needsMore: !page.isDone };
 }
 
 /** Internal mutation that sweeps expired pending uploads across Event images, Organisation branding, and Sponsor logos, plus orphaned `_storage` files, rescheduling itself until caught up. */
@@ -223,14 +229,19 @@ export const sweepStaleUploads = internalMutation({
   handler: async (ctx, { now: requestedNow }) => {
     const now = requestedNow ?? Date.now();
 
-    const needsMore = [
-      await sweepEventImageUploads(ctx, now),
-      await sweepOrgBrandingUploads(ctx, now),
-      await sweepSponsorLogoUploads(ctx, now),
-      await sweepOrphanedStorage(ctx),
-    ].some(Boolean);
+    const eventImages = await sweepEventImageUploads(ctx, now);
+    const branding = await sweepOrgBrandingUploads(ctx, now);
+    const sponsorLogos = await sweepSponsorLogoUploads(ctx, now);
+    const orphanedFiles = await sweepOrphanedStorage(ctx);
 
-    if (needsMore) {
+    logSweep("Cleaned up stale uploads", {
+      eventImageUploads: eventImages.swept,
+      brandingUploads: branding.swept,
+      sponsorLogoUploads: sponsorLogos.swept,
+      orphanedFiles: orphanedFiles.swept,
+    });
+
+    if ([eventImages, branding, sponsorLogos, orphanedFiles].some(({ needsMore }) => needsMore)) {
       await ctx.scheduler.runAfter(0, internal.uploads.sweepStaleUploads, {});
     }
   },

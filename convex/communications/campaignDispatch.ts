@@ -8,7 +8,7 @@ import { internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { getEmailStatus, sendEmail } from "@/convex/lib/resend";
 import type { EmailHandle } from "@/convex/lib/resend";
-import { writeLog } from "@/convex/lib/log";
+import { logSweep, writeLog } from "@/convex/lib/log";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { emailSuppressionAddress, recordEmailSuppression } from "@/convex/lib/emailSuppressions";
@@ -34,6 +34,7 @@ import type {
   CampaignState,
 } from "@/convex/communications/campaignState";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";
+import { scrubText } from "@/shared/scrub-text";
 
 const DISPATCH_BATCH = 100;
 
@@ -43,6 +44,8 @@ const QUEUED_RECONCILE_AFTER_MS = 60 * 60 * 1000;
 const RECONCILE_BATCH = 100;
 
 const SEND_INCOMPLETE_ERROR = "Send did not complete";
+
+const EMAIL_RECORD_MISSING_ERROR = "Email record not found";
 
 type DeliveryUpdate = { event: DeliveryEvent; error?: string };
 
@@ -263,11 +266,12 @@ type PendingDeliveryFailure = {
   missingRegistrationError?: string;
 };
 
+/** Fails the deliveries still pending, and returns how many of them had a Registration to email. */
 async function settlePendingDeliveries(
   ctx: MutationCtx,
   deliveryIds: Id<"emailDeliveries">[],
   failure: PendingDeliveryFailure,
-): Promise<void> {
+): Promise<number> {
   const deliveries = await Promise.all(
     deliveryIds.map((deliveryId) => ctx.db.get("emailDeliveries", deliveryId)),
   );
@@ -286,25 +290,29 @@ async function settlePendingDeliveries(
     : null;
 
   const now = Date.now();
+  let emailsNotSent = 0;
 
   for (const [index, delivery] of pending.entries()) {
     const failedStatus = nextDeliveryStatus(delivery.status, "failed");
 
     if (failedStatus === null) continue;
 
+    const missingRegistration = registrations?.[index] === null && missingRegistrationError;
+
     await ctx.db.patch("emailDeliveries", delivery._id, {
       status: failedStatus,
-      error:
-        registrations?.[index] === null && missingRegistrationError
-          ? missingRegistrationError
-          : failure.error,
+      error: missingRegistration || failure.error,
       updatedAt: now,
     });
+
+    if (!missingRegistration) emailsNotSent += 1;
   }
 
   const [firstPending] = pending;
 
   if (firstPending) await notifyCampaignFailureOnce(ctx, firstPending.campaignId);
+
+  return emailsNotSent;
 }
 
 async function runCampaignEffect(
@@ -324,13 +332,23 @@ async function runCampaignEffect(
       });
 
       return;
-    case "settleBatch":
-      await settlePendingDeliveries(ctx, effect.deliveryIds, {
+    case "settleBatch": {
+      const emailsNotSent = await settlePendingDeliveries(ctx, effect.deliveryIds, {
         error: SEND_INCOMPLETE_ERROR,
         missingRegistrationError: "Participant no longer registered",
       });
 
+      if (emailsNotSent > 0) {
+        writeLog(
+          "error",
+          "Campaign emails were not sent before their batch ended. Find the failed emails on the campaign's page and contact those participants again.",
+          { campaignId: campaign._id, emailsNotSent },
+        );
+      }
+
       return;
+    }
+
     case "continueDispatch":
       await continueOrFinish(ctx, campaign._id, effect.nextCursor);
 
@@ -627,6 +645,14 @@ async function findDeliveryForEmail(ctx: MutationCtx, sent: EmailHandle) {
 export async function recordEmailEvent(ctx: MutationCtx, sent: EmailHandle, event: EmailEvent) {
   await recordEmailSuppression(ctx, sent, event);
 
+  if (event.type === "email.failed") {
+    writeLog(
+      "error",
+      "Resend accepted an email but could not send it. Check the logged reason and the email in the Resend dashboard.",
+      { ...sent, reason: scrubText(event.data.failed.reason) },
+    );
+  }
+
   const delivery = await findDeliveryForEmail(ctx, sent);
   const update = deliveryUpdateFromEvent(event);
 
@@ -647,9 +673,7 @@ export const handleEmailEvent = internalMutation({
   },
 });
 
-function deliveryUpdateFromStatus(status: EmailStatus | null): DeliveryUpdate | null {
-  if (!status) return { event: "failed", error: "Email record not found" };
-
+function deliveryUpdateFromStatus(status: EmailStatus): DeliveryUpdate | null {
   if (status.complained) return { event: "complained" };
 
   switch (status.status) {
@@ -672,23 +696,38 @@ function deliveryUpdateFromStatus(status: EmailStatus | null): DeliveryUpdate | 
   }
 }
 
+/** Fails a queued delivery whose email cannot be looked up, so nothing will ever say whether it arrived. */
+function lostEmailUpdate(delivery: Doc<"emailDeliveries">, error: string): DeliveryUpdate {
+  writeLog(
+    "error",
+    "Lost track of a campaign email because its email record is missing. Check in the Resend dashboard whether it was sent.",
+    { campaignId: delivery.campaignId, deliveryId: delivery._id },
+  );
+
+  return { event: "failed", error };
+}
+
 async function deliveryUpdateFromEmail(
   ctx: MutationCtx,
   delivery: Doc<"emailDeliveries">,
 ): Promise<DeliveryUpdate | null> {
   if (delivery.resendEmailId) {
-    return deliveryUpdateFromStatus(await getEmailStatus(ctx, delivery.resendEmailId));
+    const status = await getEmailStatus(ctx, delivery.resendEmailId);
+
+    return status
+      ? deliveryUpdateFromStatus(status)
+      : lostEmailUpdate(delivery, EMAIL_RECORD_MISSING_ERROR);
   }
 
   if (delivery.devOutboxId) {
     const email = await ctx.db.get("devOutbox", delivery.devOutboxId);
 
-    if (!email) return { event: "failed", error: "Email record not found" };
+    if (!email) return lostEmailUpdate(delivery, EMAIL_RECORD_MISSING_ERROR);
 
     return email.status === "queued" ? null : { event: email.status };
   }
 
-  return { event: "failed", error: SEND_INCOMPLETE_ERROR };
+  return lostEmailUpdate(delivery, SEND_INCOMPLETE_ERROR);
 }
 
 /** Poll Resend or the local dev outbox for Campaign deliveries stuck in `queued` past the reconciliation threshold and reschedule if another batch remains. */
@@ -704,12 +743,17 @@ export const reconcileQueuedDeliveries = internalMutation({
       )
       .take(RECONCILE_BATCH);
 
+    let deliveriesUpdated = 0;
+
     for (const delivery of stale) {
       const update = await deliveryUpdateFromEmail(ctx, delivery);
       const applied = update ? await applyDeliveryUpdate(ctx, delivery, update) : false;
 
-      if (!applied) await ctx.db.patch("emailDeliveries", delivery._id, { updatedAt: now });
+      if (applied) deliveriesUpdated += 1;
+      else await ctx.db.patch("emailDeliveries", delivery._id, { updatedAt: now });
     }
+
+    logSweep("Updated queued campaign emails from their email records", { deliveriesUpdated });
 
     if (stale.length === RECONCILE_BATCH) {
       await ctx.scheduler.runAfter(

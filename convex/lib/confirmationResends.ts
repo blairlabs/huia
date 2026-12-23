@@ -1,5 +1,5 @@
 import { appendAuditEntry, auditActorValidator } from "@/convex/lib/auditLog";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Infer } from "convex/values";
 import { Data, Effect, Match, Result } from "effect";
 import { internal } from "@/convex/_generated/api";
@@ -133,6 +133,16 @@ export function confirmationResendFailureMessage(error: ConfirmationResendError)
     ConfirmationDeliveryFailedError: (failed) =>
       confirmationFailureMessage(deliveryFailureKind(failed.reason)),
   });
+}
+
+/**
+ * Answers a refused or failed confirmation resend inside its program, so `runConvexAction` does not
+ * log it: a refusal is a normal answer, and `sendConfirmation` has already logged a failed send.
+ */
+export function answerConfirmationResendFailure(
+  error: ConfirmationResendError,
+): Effect.Effect<ConvexError<string>> {
+  return Effect.succeed(new ConvexError(confirmationResendFailureMessage(error)));
 }
 
 /**

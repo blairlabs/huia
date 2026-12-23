@@ -8,6 +8,7 @@ export class EmailConfigError extends Data.TaggedError("EmailConfigError")<{
     | "sendEmail"
     | "postEmailToResend"
     | "sendConfirmationEmail"
+    | "sendCampaignTest"
     | "handleResendEventWebhook";
   readonly reason: "TransportNotConfigured" | "WebhookSecretMissing" | "WebhookSecretInvalid";
   readonly message: string;

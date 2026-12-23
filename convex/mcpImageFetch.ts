@@ -86,7 +86,12 @@ export const fetchAndStore = internalAction({
   returns: v.id("_storage"),
   handler: async (ctx, { url, maxBytes, label }): Promise<Id<"_storage">> => {
     const image = await runConvexAction(
-      fetchProtectedImage({ url, maxBytes, label }).pipe(Effect.provide(protectedFetchLayer)),
+      fetchProtectedImage({ url, maxBytes, label }).pipe(
+        Effect.provide(protectedFetchLayer),
+        Effect.catchTag(["ImageRejectedError", "ImageResponseError"], (error) =>
+          Effect.succeed(protectedImageFetchRejection(error, { maxBytes, label })),
+        ),
+      ),
       (error) => protectedImageFetchRejection(error, { maxBytes, label }),
     );
 

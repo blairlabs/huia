@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ActionCtx } from "@/convex/_generated/server";
+import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import {
   confirmationResendFailureMessage,
@@ -81,12 +82,17 @@ test("the ticket page reserves a resend and reports when email delivery is unava
 
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
 
+  const logs = captureLogLines();
+
   await expect(
     t.action(api.ticketActions.resendConfirmation, {
       requestId: crypto.randomUUID(),
       accessToken: first.ticket.accessToken,
     }),
   ).rejects.toThrow("Email delivery is not configured");
+  expect(logs()).toEqual([
+    expect.objectContaining({ level: "error", operation: "sendConfirmationEmail" }),
+  ]);
   expect(await readResend(t, event._id)).toMatchObject({
     email: "ana@example.com",
     totalCount: 1,
@@ -117,6 +123,8 @@ test("the cooldown shares one limit across every ticket for the same email and e
     accessToken: first.ticket.accessToken,
   });
 
+  const logs = captureLogLines();
+
   await expect(
     t.action(api.ticketActions.resendConfirmation, {
       requestId: crypto.randomUUID(),
@@ -129,6 +137,7 @@ test("the cooldown shares one limit across every ticket for the same email and e
       registrationId: second.registration._id,
     }),
   ).rejects.toThrow("Please wait 10 minutes");
+  expect(logs()).toEqual([]);
 });
 
 test("a different event has its own cooldown", async () => {

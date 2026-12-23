@@ -12,7 +12,7 @@ import { EmailConfigError } from "@/convex/lib/resendErrors";
 import { icsUtcStamp } from "@/shared/event-ics";
 import schema from "@/convex/schema";
 import { insertEvent, insertOrganization, insertRegistration } from "@/convex/test/huiaFixtures";
-import { loggedLines } from "@/convex/lib/log.testHelper";
+import { captureLogLines, loggedLines } from "@/convex/lib/log.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -311,6 +311,45 @@ test("through Resend, a dated Event's confirmation with its .ics reports it was 
 
   await expect(sendConfirmation()).resolves.toEqual({ kind: "sent", handoff: "sent" });
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("a confirmation Resend rejects is logged once with its ticket", async () => {
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.stubEnv("APP_URL", "https://huia.example.com");
+  fetchMock.mockResolvedValueOnce(new Response("invalid domain", { status: 422 }));
+
+  const { ticket, sendConfirmation } = await setUp({ startDate: NOV_18 });
+  const logs = captureLogLines();
+
+  await expect(sendConfirmation()).resolves.toEqual({ kind: "rejected" });
+  expect(logs()).toEqual([
+    expect.objectContaining({
+      level: "error",
+      reason: "Rejected",
+      status: 422,
+      idempotencyKey: `confirmation:${ticket._id}`,
+    }),
+  ]);
+});
+
+test("a confirmation sent without APP_URL is logged, because its ticket link does not work", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.stubEnv("APP_URL", "");
+  fetchMock.mockResolvedValueOnce(Response.json({ id: "re_789" }));
+
+  const { ticket, sendConfirmation } = await setUp({ startDate: NOV_18 });
+  const logs = captureLogLines();
+
+  await expect(sendConfirmation()).resolves.toEqual({ kind: "sent", handoff: "sent" });
+  expect(logs()).toEqual([
+    {
+      level: "error",
+      message: expect.stringContaining("APP_URL is not set"),
+      ticketId: ticket._id,
+      reason: "AppUrlMissing",
+    },
+  ]);
 });
 
 test("sendConfirmation returns typed kind outcomes for missing, suppressed, unconfigured, rejected, and unavailable sends", async () => {

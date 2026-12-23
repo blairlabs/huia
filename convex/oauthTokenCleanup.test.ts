@@ -2,6 +2,7 @@
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { captureLogLines } from "@/convex/lib/log.testHelper";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import crons from "@/convex/crons";
@@ -270,7 +271,17 @@ test("expired OAuth token cron sweeps expired rows in bounded batches while reta
       ]);
     });
 
+    const logs = captureLogLines();
+
     await t.mutation(internal.crons.cleanupExpiredOAuthTokens, { now });
+    expect(logs()).toEqual([
+      {
+        level: "info",
+        message: "Deleted expired OAuth tokens",
+        refreshTokensDeleted: 200,
+        accessTokensDeleted: 200,
+      },
+    ]);
 
     expect(
       (await listTokens(t, "oauthRefreshToken")).filter((token) =>

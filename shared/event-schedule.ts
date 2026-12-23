@@ -220,13 +220,12 @@ function formatDay(day: number, currentYear: number | undefined): string {
 function formatDayRange(start: number, end: number, currentYear: number | undefined): string {
   const from = new Date(start);
   const to = new Date(end);
-  let startText = formatDay(start, currentYear);
+  let startText = weekdayAndDay(from);
 
-  if (from.getUTCFullYear() === to.getUTCFullYear()) {
-    startText =
-      from.getUTCMonth() === to.getUTCMonth()
-        ? weekdayAndDay(from)
-        : `${weekdayAndDay(from)} ${MONTH_NAMES[from.getUTCMonth()]}`;
+  if (from.getUTCFullYear() !== to.getUTCFullYear()) {
+    startText = formatDay(start, currentYear);
+  } else if (from.getUTCMonth() !== to.getUTCMonth()) {
+    startText += ` ${MONTH_NAMES[from.getUTCMonth()]}`;
   }
 
   return `${startText} – ${formatDay(end, currentYear)}`;
@@ -252,11 +251,12 @@ export function formatEventSchedule(
 
   const lastDay = end === undefined || end < start ? start : end;
   const multiDay = lastDay !== start;
-  const startDay = formatDay(start, currentYear);
 
   if (startTime == null) {
-    return multiDay ? formatDayRange(start, lastDay, currentYear) : startDay;
+    return multiDay ? formatDayRange(start, lastDay, currentYear) : formatDay(start, currentYear);
   }
+
+  const startDay = formatDay(start, currentYear);
 
   if (!multiDay && endTime != null && endTime > startTime) {
     return `${startDay}, ${formatTimeRange(startTime, endTime)}`;

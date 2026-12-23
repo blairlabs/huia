@@ -62,19 +62,15 @@ test("a date range keeps the spacing the client and the server both produce", ()
   );
 });
 
-test("a timestamp reads as a date and 12-hour time in the given time zone", () => {
-  const instant = Date.UTC(2026, 8, 17, 12, 5);
-
-  expect(formatDateTime(instant, "Pacific/Auckland")).toBe("18 Sept 2026, 12:05 am");
-  expect(formatDateTime(instant, "UTC")).toBe("17 Sept 2026, 12:05 pm");
-});
-
 test("the runtime's ICU does not choose the wording of short dates", () => {
   const formatter: { readonly format: unknown } = Intl.DateTimeFormat.prototype;
 
   vi.spyOn(formatter, "format", "get").mockReturnValue(() => "ICU wording");
 
-  expect(formatDateTime(Date.UTC(2026, 8, 17, 12, 5), "UTC")).toBe("17 Sept 2026, 12:05 pm");
+  const instant = Date.UTC(2026, 8, 17, 12, 5);
+
+  expect(formatDateTime(instant, "UTC")).toBe("17 Sept 2026, 12:05 pm");
+  expect(formatDateTime(instant, "Pacific/Auckland")).toBe("18 Sept 2026, 12:05 am");
   expect(formatCalendarDay(Date.UTC(2026, 8, 17))).toBe("17 Sept");
   expect(formatMonthShort(new Date(2026, 8, 17))).toBe("Sept");
   expect(formatPickerDate(new Date(2026, 8, 17))).toBe("17 Sept 2026");

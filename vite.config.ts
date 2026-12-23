@@ -878,6 +878,7 @@ const config = defineConfig({
     ],
   },
   ssr: { noExternal: ["@convex-dev/better-auth"] },
+  server: { watch: { ignored: ["**/.repos/**"] } },
   build: { sourcemap: false },
   environments: uploadSourcemaps ? { client: { build: { sourcemap: "hidden" } } } : {},
   plugins: lazyPlugins(() => [

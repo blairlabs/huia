@@ -11,10 +11,6 @@ import { runCommand } from "./lib/runCommand.ts";
 // Adapted from T3 Code (MIT): https://github.com/pingdotgg/t3code/blob/main/scripts/sync-reference-repos.ts
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const EFFECT_MANIFEST_PATH = "node_modules/effect/package.json";
-
-/** Upstream Alchemy tag to vendor. Alchemy is not a dependency yet (#932); once it is, follow the installed version, as `resolveEffectRef` does. */
-const ALCHEMY_REF = "v2.0.0-beta.88";
 
 /** An upstream repository to vendor at `ref` under `prefix`. */
 type ReferenceRepo = {
@@ -62,20 +58,20 @@ class SyncRepoFileSystemError extends Data.TaggedError("SyncRepoFileSystemError"
 }> {}
 
 /**
- * Resolve the upstream Effect tag ref from `node_modules/effect/package.json`.
+ * Read the version of `packageName` installed in `node_modules`.
  *
- * @returns The upstream tag ref (e.g. `effect@4.2.1`), or `SyncRepoInputError` when the manifest cannot be read, parsed, or lacks a version string.
+ * @returns The version (e.g. `4.2.1`), or `SyncRepoInputError` when the package's manifest cannot be read, parsed, or lacks a version string.
  */
-const resolveEffectRef = Effect.fnUntraced(function* (root: string) {
+const readInstalledVersion = Effect.fnUntraced(function* (root: string, packageName: string) {
   const fs = yield* FileSystem.FileSystem;
-  const sourcePath = path.join(root, EFFECT_MANIFEST_PATH);
+  const sourcePath = path.join(root, "node_modules", packageName, "package.json");
 
   const inputFailure = (reason: SyncRepoInputError["reason"], cause: unknown) =>
     new SyncRepoInputError({
       operation: "resolveRef",
       reason,
       path: sourcePath,
-      message: `Could not resolve Effect version from ${sourcePath} (${reason}). Run \`pnpm install\` and retry \`pnpm sync:repos\`.`,
+      message: `Could not read the installed version from ${sourcePath} (${reason}). Run \`pnpm install\` and retry \`pnpm sync:repos\`.`,
       cause,
     });
 
@@ -93,26 +89,26 @@ const resolveEffectRef = Effect.fnUntraced(function* (root: string) {
 
   if (!parsed.success) return yield* inputFailure("MissingVersion", parsed.error);
 
-  return `effect@${parsed.data.version}`;
+  return parsed.data.version;
 });
 
 /**
  * Lists the repositories to vendor in the repository at `root`.
  *
- * @returns Each repository at the ref to vendor, or `SyncRepoInputError` when the installed Effect version cannot be read.
+ * @returns Each repository at the ref to vendor, or `SyncRepoInputError` when an installed version cannot be read.
  */
 const resolveReferenceRepos = Effect.fnUntraced(function* (root: string) {
   const repos: readonly ReferenceRepo[] = [
     {
       name: "effect",
       url: "https://github.com/Effect-TS/effect.git",
-      ref: yield* resolveEffectRef(root),
+      ref: `effect@${yield* readInstalledVersion(root, "effect")}`,
       prefix: ".repos/effect",
     },
     {
       name: "alchemy",
       url: "https://github.com/alchemy-run/alchemy.git",
-      ref: ALCHEMY_REF,
+      ref: `v${yield* readInstalledVersion(root, "alchemy")}`,
       prefix: ".repos/alchemy",
     },
   ];
@@ -365,7 +361,7 @@ const syncRepo = Effect.fn("syncRepo")(function* (
 /**
  * Vendors each reference repository under `.repos` in the repository at `root`, one commit each. With `dryRun` it only prints what it would do.
  *
- * @returns Nothing on success or dry run, `SyncRepoInputError` when the installed Effect version cannot be read, or the first repository's `SyncRepoDirtyError`, `SyncRepoGitError` or `SyncRepoFileSystemError`, which leaves the later ones as they were.
+ * @returns Nothing on success or dry run, `SyncRepoInputError` when an installed version cannot be read, or the first repository's `SyncRepoDirtyError`, `SyncRepoGitError` or `SyncRepoFileSystemError`, which leaves the later ones as they were.
  */
 export const syncRepos = Effect.fn("syncRepos")(function* (
   root: string,
@@ -388,7 +384,7 @@ const syncReposCommand = Command.make(
   ({ dryRun }) => syncRepos(ROOT, { dryRun }),
 ).pipe(
   Command.withDescription(
-    "Vendor the source of the installed Effect version and the pinned Alchemy version in .repos.",
+    "Vendor the source of the installed Effect and Alchemy versions in .repos.",
   ),
 );
 

@@ -1,5 +1,5 @@
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
-import { Data, Effect, Match, Option, Redacted, Result } from "effect";
+import { Data, Effect, Fiber, Match, Option, Redacted, Result } from "effect";
 import { z } from "zod";
 import {
   asNavigationRedirect,
@@ -10,6 +10,7 @@ import {
 } from "@/lib/app-origin";
 import type { RequestBodyError } from "@/lib/app-origin";
 import { env } from "@/lib/env";
+import type { HostedRequest } from "@/lib/hosted-request";
 import {
   authProxySecret,
   MISSING_PROXY_SECRET,
@@ -130,6 +131,11 @@ async function failedActionRequestId(answerCopy: Response): Promise<string | und
   return answer.success ? convexRequestId(answer.data.code) : undefined;
 }
 
+/** Keeps the server running until `fiber` ends: Cloudflare stops what a request left running once its answer is sent. */
+function finishAfterAnswer({ waitUntil }: HostedRequest, fiber: Fiber.Fiber<void>): void {
+  waitUntil?.(Effect.runPromise(Fiber.await(fiber)));
+}
+
 /**
  * Sends a proxied request to Convex, logging a 5xx answer, which the caller passes on unchanged. The
  * log line is written in the background, so that reading its Request ID never holds up the answer.
@@ -166,6 +172,11 @@ function sendUpstream(
           } satisfies LogFields),
         ),
         Effect.forkDetach,
+        Effect.tap((fiber) =>
+          Effect.sync(() => {
+            finishAfterAnswer(request, fiber);
+          }),
+        ),
       );
     }),
   );

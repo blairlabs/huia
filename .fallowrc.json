@@ -21,6 +21,7 @@
   "supportEntry": ["traits.ts"],
   "entry": [
     "health.ts",
+    "src/worker.ts",
     "nitro.config.ts",
     "src/components/ui/*.tsx",
     "src/features/badges/pdf/badge-document.tsx",

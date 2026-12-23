@@ -1,6 +1,7 @@
 import { Option, Redacted } from "effect";
 import { z } from "zod";
 import { env } from "@/lib/env";
+import { writeServerLog } from "@/lib/server-log";
 import { shouldNeverHappen } from "@/shared/defects";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -45,3 +46,10 @@ function parseAuthProxySecret(): Option.Option<Redacted.Redacted> {
  * @throws {Error} When the value has characters an HTTP header name cannot carry; the message names the variable and never the value.
  */
 export const authProxySecret = parseAuthProxySecret();
+
+/** Logs a warning when a public server has no `HUIA_AUTH_PROXY_SECRET`. Each web server calls it once, as it starts. */
+export function warnMissingProxySecret(): void {
+  if (Option.isNone(authProxySecret) && servesPublicOrigin()) {
+    writeServerLog("warn", MISSING_PROXY_SECRET);
+  }
+}

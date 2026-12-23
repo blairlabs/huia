@@ -20,7 +20,7 @@ let root = "";
 let effectUpstream = "";
 let alchemyUpstream = "";
 
-const ALCHEMY_REF = "v2.0.0-beta.88";
+const ALCHEMY_REF = "v3.4.5";
 
 function git(cwd: string, ...args: string[]): string {
   const { status, stdout, stderr } = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -83,7 +83,10 @@ beforeEach(() => {
     ".repos/effect/LLMS.md": "old docs\n",
     ".repos/effect/removed.md": "gone upstream\n",
   });
-  writeFiles(root, { "node_modules/effect/package.json": '{"version":"1.2.3"}' });
+  writeFiles(root, {
+    "node_modules/effect/package.json": '{"version":"1.2.3"}',
+    "node_modules/alchemy/package.json": '{"version":"3.4.5"}',
+  });
   vi.spyOn(console, "log").mockReturnValue(undefined);
   vi.spyOn(console, "error").mockReturnValue(undefined);
 });
@@ -181,11 +184,12 @@ test("a tag that upstream lacks keeps the vendored files and leaves no temporary
 });
 
 test.each([
-  ["is missing", undefined, "ReadFailed"],
-  ["is not JSON", "{", "InvalidJson"],
-  ["has no version", "{}", "MissingVersion"],
-])("an installed Effect manifest that %s is reported", async (_name, manifest, reason) => {
-  const file = path.join(root, "node_modules/effect/package.json");
+  ["effect", "is missing", undefined, "ReadFailed"],
+  ["effect", "is not JSON", "{", "InvalidJson"],
+  ["effect", "has no version", "{}", "MissingVersion"],
+  ["alchemy", "is missing", undefined, "ReadFailed"],
+])("an installed %s manifest that %s is reported", async (name, _fault, manifest, reason) => {
+  const file = path.join(root, "node_modules", name, "package.json");
 
   if (manifest === undefined) rmSync(file);
   else writeFileSync(file, manifest);

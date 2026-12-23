@@ -1,7 +1,7 @@
 // @vitest-environment node
 /// <reference types="vite/client" />
 import { readFileSync } from "node:fs";
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { createAuthSchemaOptions } from "@/convex/auth";
 import schema from "@/convex/schema";

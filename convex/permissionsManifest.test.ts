@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { makeFunctionReference } from "convex/server";
 import type { Value } from "convex/values";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";

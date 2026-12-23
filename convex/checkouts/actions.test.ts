@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { createServer } from "node:http";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { Effect, Layer } from "effect";
 import { Stripe } from "stripe";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";

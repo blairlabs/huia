@@ -5,7 +5,7 @@ import { ConfigProvider, Effect, FileSystem, Layer, Runtime, Stdio } from "effec
 import { Dns } from "effect/net";
 import { ChildProcessSpawner } from "effect/process";
 import { TestConsole, TestTerminal } from "effect/testing";
-import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { outboundHttpClientLayer } from "../../convex/lib/outboundHttp.ts";
 import type { JsonValue } from "../../shared/json.ts";
@@ -32,7 +32,7 @@ const { cloudflareTestLayer } = await import("./cloudflare.ts");
 const { ConvexCli, convexCliLayerWithoutDependencies, convexCliTestLayer } =
   await import("./convex-cli.ts");
 
-const { Docker, dockerTestLayer, writeServiceFiles } = await import("./docker.ts");
+const { Docker, dockerLayer, dockerTestLayer, writeServiceFiles } = await import("./docker.ts");
 
 const { providerApiTestLayer } = await import("./provider-api.ts");
 
@@ -496,6 +496,40 @@ test("a terminal that closes during a proxy switch lets the switch finish", asyn
   expect(result.exitCode).toBe(130);
   expect(await fileExists(path.join(root, "cloudflared"))).toBe(false);
   expect(await readFile(path.join(root, ".env"))).toContain("HUIA_SITE=caddy");
+});
+
+test("logs stops every docker process it started when its terminal closes", async () => {
+  await runFiles(Effect.all([writeServiceFiles("huia"), writeServiceFiles("caddy")]));
+  await emptyDirectory(path.join(root, "bin"));
+  await writeFile(
+    path.join(root, "bin", "docker"),
+    '#!/bin/sh\necho $$ >"$3/pid.new"\nmv "$3/pid.new" "$3/pid"\nexec sleep 60\n',
+    0o700,
+  );
+
+  const { PATH } = process.env;
+
+  vi.stubEnv("PATH", `${path.join(root, "bin")}:${PATH}`);
+  onTestFinished(() => {
+    vi.stubEnv("PATH", PATH);
+  });
+
+  const pidFiles = ["huia", "caddy"].map((service) => path.join(root, service, "pid"));
+  const running = huia(["logs"], { docker: dockerLayer, terminal: false });
+
+  await vi.waitFor(async () => {
+    expect(await Promise.all(pidFiles.map(fileExists))).toEqual([true, true]);
+  });
+  process.emit("SIGHUP", "SIGHUP");
+
+  expect(await running).toMatchObject({ exitCode: 130, stderr: "" });
+
+  for (const file of pidFiles) {
+    const pid = Number(await readFile(file));
+
+    expect(pid).toBeGreaterThan(0);
+    expect(() => process.kill(pid, 0)).toThrow("ESRCH");
+  }
 });
 
 test("setup and update hold the lock until their last change is made", async () => {

@@ -230,22 +230,17 @@ layer(alchemyTestLayer)((it) => {
       }),
     );
 
-    it.effect(
-      "need new signing keys, which a deploy stores, when BETTER_AUTH_SECRET is changed",
-      () =>
-        Effect.gen(function* () {
-          const { BETTER_AUTH_SECRET } = SUPPLIED;
-          const { accounts, deploy } = makeSite();
+    it.effect("are saved after BETTER_AUTH_SECRET is changed on Convex and then supplied", () =>
+      Effect.gen(function* () {
+        const { BETTER_AUTH_SECRET } = SUPPLIED;
+        const { accounts, plan, deploy } = makeSite();
 
-          yield* deploy();
-          Object.assign(accounts.variables, { BETTER_AUTH_SECRET, JWKS: "" });
-          yield* deploy({ BETTER_AUTH_SECRET });
+        yield* deploy();
+        accounts.variables.BETTER_AUTH_SECRET = BETTER_AUTH_SECRET;
+        yield* deploy({ BETTER_AUTH_SECRET });
 
-          expect(accounts.variables).toMatchObject({
-            BETTER_AUTH_SECRET,
-            JWKS: JSON.stringify(SIGNING_KEYS),
-          });
-        }),
+        expect(Alchemist.hasChanges(yield* plan())).toBe(false);
+      }),
     );
 
     it.effect("are put back from the saved copy when they are missing from Convex", () =>

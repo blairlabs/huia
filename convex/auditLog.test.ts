@@ -12,6 +12,7 @@ import {
   insertOrganization,
   insertRegistration,
 } from "@/convex/test/huiaFixtures";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const authModules = import.meta.glob("./betterAuth/**/*.ts");
@@ -500,7 +501,9 @@ test("reading, exporting and printing records leaves the audit log untouched", a
 
 test("a grouped bulk action keeps one entry per operation and a single exact record match", async () => {
   const { admin, app, event } = await auditFixture();
-  const [first, second] = await insertDiscountCodes(app, event._id, ["ONE", "TWO"]);
+  const codeIds = await insertDiscountCodes(app, event._id, ["ONE", "TWO"]);
+  const first = itemAt(codeIds, 0);
+  const second = itemAt(codeIds, 1);
   const auditBatchId = await admin.mutation(api.auditLog.beginOperation, { batches: 2 });
 
   for (const discountCodeId of [first, second]) {
@@ -578,7 +581,7 @@ test("a large event duplication keeps child details out of the ledger row", asyn
 
 test("a closed operation cannot attach a later action to its ledger entry", async () => {
   const { admin, app, event } = await auditFixture();
-  const [discountCodeId] = await insertDiscountCodes(app, event._id, ["CLOSED"]);
+  const discountCodeId = itemAt(await insertDiscountCodes(app, event._id, ["CLOSED"]), 0);
   const auditBatchId = await admin.mutation(api.auditLog.beginOperation, { batches: 2 });
   const args = { auditBatchId, discountCodeIds: [discountCodeId], active: true };
 
@@ -591,7 +594,7 @@ test("a closed operation cannot attach a later action to its ledger entry", asyn
 
 test("operation cleanup removes abandoned handles and preserves the audit ledger", async () => {
   const { app, admin, event } = await auditFixture();
-  const [discountCodeId] = await insertDiscountCodes(app, event._id, ["ABANDONED"]);
+  const discountCodeId = itemAt(await insertDiscountCodes(app, event._id, ["ABANDONED"]), 0);
   const auditBatchId = await admin.mutation(api.auditLog.beginOperation, { batches: 5 });
 
   await admin.mutation(api.discountCodes.setActiveMany, {
@@ -626,7 +629,7 @@ test("operation cleanup removes abandoned handles and preserves the audit ledger
 test("opposite discount changes cannot be appended to the same operation", async () => {
   const { app, admin, event } = await auditFixture();
 
-  const [discountCodeId] = await insertDiscountCodes(app, event._id, ["SWITCH"]);
+  const discountCodeId = itemAt(await insertDiscountCodes(app, event._id, ["SWITCH"]), 0);
 
   const auditBatchId = await admin.mutation(api.auditLog.beginOperation, { batches: 2 });
   const args = { auditBatchId, discountCodeIds: [discountCodeId] };

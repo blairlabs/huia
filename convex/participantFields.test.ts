@@ -18,6 +18,7 @@ import {
   insertOrganization,
   insertRegistration,
 } from "@/convex/test/huiaFixtures";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -118,7 +119,7 @@ test("archived Participant Fields do not count against the active cap", async ()
     `An event can have at most ${MAX_PARTICIPANT_FIELDS} active participant fields`,
   );
 
-  await asAdmin.mutation(api.participantFields.archive, { fieldId: fields[0]._id });
+  await asAdmin.mutation(api.participantFields.archive, { fieldId: itemAt(fields, 0)._id });
 
   await expect(
     asAdmin.mutation(api.participantFields.create, {

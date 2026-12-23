@@ -339,9 +339,11 @@ async function requireEditableDiscountCodes(
     )
   ).filter((codeDoc) => codeDoc !== null);
 
-  if (codes.length === 0) return [];
+  const [firstCode] = codes;
 
-  const eventId = codes[0].eventId;
+  if (!firstCode) return [];
+
+  const eventId = firstCode.eventId;
   await requireEventEditable(ctx, eventId);
 
   if (codes.some((codeDoc) => codeDoc.eventId !== eventId)) {
@@ -381,15 +383,17 @@ export const setActiveMany = bulkMemberMutation({
     for (const codeDoc of codes)
       await ctx.db.patch("discountCodes", codeDoc._id, { active, updatedAt: now });
 
-    if (codes.length > 0) {
-      const event = await ctx.db.get("events", codes[0].eventId);
+    const [firstCode] = codes;
+
+    if (firstCode) {
+      const event = await ctx.db.get("events", firstCode.eventId);
 
       if (event) {
         await scheduleEventNotification(ctx, {
           orgId: event.orgId,
           kind: "discount_code.updated",
           event,
-          discount: { code: codes[0].code, maxUses: codes[0].maxUses },
+          discount: { code: firstCode.code, maxUses: firstCode.maxUses },
           count: codes.length,
           url: eventDashboardUrl(event._id, "settings", "?tab=pricing"),
         });

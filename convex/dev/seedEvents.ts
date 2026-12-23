@@ -1,3 +1,4 @@
+import { shouldNeverHappen } from "@/shared/defects";
 import type { ParticipantAnswerInput } from "@/shared/participant-answers";
 import { DEFAULT_BADGE_FONT_FAMILY } from "@/shared/badge-config";
 import type { BadgeConfig } from "@/shared/badge-config";
@@ -110,13 +111,19 @@ const TOPICS = [
   "",
 ];
 
+function cycled(items: readonly string[], index: number): string {
+  return items[index % items.length] ?? shouldNeverHappen("Cannot cycle through an empty list");
+}
+
 function meetupRegistrations(): SeedRegistration[] {
   return seedPeopleSlice(0, 16).map((person, i) =>
     Object.assign({}, person, {
       answers: {
-        company: i % 5 === 4 ? "" : COMPANIES[i % COMPANIES.length],
-        "dietary-requirements": seedOptionAnswer(DIETARY[i % 7 < 4 ? i % 7 : 0]),
-        "talk-topics": TOPICS[i % TOPICS.length],
+        company: i % 5 === 4 ? "" : cycled(COMPANIES, i),
+        "dietary-requirements": seedOptionAnswer(
+          DIETARY[i % 7 < 4 ? i % 7 : 0] ?? shouldNeverHappen("Seed dietary option missing"),
+        ),
+        "talk-topics": cycled(TOPICS, i),
         "happy-to-be-photographed": i % 3 !== 1,
       },
     }),
@@ -155,7 +162,9 @@ function workshopRegistrations(): SeedRegistration[] {
 }
 
 function seedPersonEmail(index: number): string {
-  return seedPeople[index].email;
+  const person = seedPeople[index] ?? shouldNeverHappen(`No seed person at index ${index}`);
+
+  return person.email;
 }
 
 function kidsCodingRegistrations(): SeedRegistration[] {

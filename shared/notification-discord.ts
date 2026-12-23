@@ -35,7 +35,7 @@ export type DiscordWebhookPayload = {
   username: string;
   avatar_url?: string;
   allowed_mentions: { parse: string[] };
-  embeds: DiscordEmbed[];
+  embeds: [DiscordEmbed];
 };
 
 function escapeMarkdown(value: string): string {

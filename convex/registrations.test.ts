@@ -10,6 +10,7 @@ import schema from "@/convex/schema";
 import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { personIndexFields } from "@/convex/lib/tablePages";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -117,7 +118,7 @@ test("removeMany ignores a registration id passed twice", async () => {
   const { eventId, registrationIds } = await seedEventWithRegistrations(t, 3);
 
   await t.withIdentity(identity).mutation(api.registrations.removeMany, {
-    registrationIds: [registrationIds[0], registrationIds[0]],
+    registrationIds: [itemAt(registrationIds, 0), itemAt(registrationIds, 0)],
   });
 
   const event = await t.run(async (ctx) => await ctx.db.get("events", eventId));
@@ -143,7 +144,7 @@ test("removeMany refuses registrations from different events", async () => {
   const { registrationIds } = await seedEventWithRegistrations(t, 2);
 
   const otherRegistrationId = await t.run(async (ctx) => {
-    const first = await ctx.db.get("registrations", registrationIds[0]);
+    const first = await ctx.db.get("registrations", itemAt(registrationIds, 0));
 
     if (!first) throw new Error("Expected the seeded registration");
     const event = await ctx.db.get("events", first.eventId);
@@ -156,7 +157,7 @@ test("removeMany refuses registrations from different events", async () => {
 
   await expect(
     t.withIdentity(identity).mutation(api.registrations.removeMany, {
-      registrationIds: [registrationIds[0], otherRegistrationId],
+      registrationIds: [itemAt(registrationIds, 0), otherRegistrationId],
     }),
   ).rejects.toThrow("Registrations must belong to the same event");
 });

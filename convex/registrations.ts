@@ -1050,9 +1050,11 @@ export const removeMany = bulkMemberMutation({
       )
     ).filter((reg) => reg !== null);
 
-    if (registrations.length === 0) return;
+    const [firstRegistration] = registrations;
 
-    const event = await requireEventWithMembership(ctx, registrations[0].eventId);
+    if (!firstRegistration) return;
+
+    const event = await requireEventWithMembership(ctx, firstRegistration.eventId);
     const wasFull = isEventFull(event);
     let checkedInDeleted = 0;
     const sessionCheckIns = new Map<string, number>();
@@ -1097,7 +1099,7 @@ export const removeMany = bulkMemberMutation({
         orgId: event.orgId,
         kind: "registration.deleted",
         event: updated,
-        person: registrations.length === 1 ? registrations[0].attendeeName : undefined,
+        person: registrations.length === 1 ? firstRegistration.attendeeName : undefined,
         count: registrations.length,
         url: eventDashboardUrl(event._id, "participants"),
       });

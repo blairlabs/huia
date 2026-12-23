@@ -28,6 +28,7 @@ import {
   participantAnswersSchema,
   validateParticipantAnswers,
 } from "@/shared/participant-answers";
+import type { ParticipantAnswerInput } from "@/shared/participant-answers";
 import { isPhoneAnswer, phoneInputFromStored } from "@/shared/phone";
 import { z } from "zod";
 import { Match, Result } from "effect";
@@ -40,6 +41,7 @@ import {
   validatedAnswerFieldValue,
 } from "@/convex/lib/registrations";
 import type { RegistrationValidationError } from "@/convex/lib/registrations";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -114,6 +116,43 @@ test("registering rejects an answer whose type does not match its Participant Fi
   );
 });
 
+test("editing a Registration moves each Participant Field's answer counts from the old answer to the new one", async () => {
+  const { t, registration, asAdmin, textId, selectId } = await setUpEventWithFields();
+
+  const answerWith = async (answers: Record<string, ParticipantAnswerInput>) => {
+    await asAdmin.mutation(api.registrations.update, {
+      registrationId: registration._id,
+      attendeeName: registration.attendeeName,
+      attendeeEmail: registration.attendeeEmail,
+      checkedIn: false,
+      answers,
+    });
+
+    return await t.run(async (ctx) => {
+      const text = await ctx.db.get("participantFields", textId);
+      const select = await ctx.db.get("participantFields", selectId);
+
+      return {
+        text: text?.answerCount,
+        select: select?.answerCount,
+        options: select?.optionAnswerCounts,
+      };
+    });
+  };
+
+  await expect(answerWith({ [textId]: "Vegan", [selectId]: shirt("s") })).resolves.toEqual({
+    text: 1,
+    select: 1,
+    options: { s: 1 },
+  });
+  await expect(answerWith({ [textId]: "Vegan", [selectId]: shirt("m") })).resolves.toEqual({
+    text: 1,
+    select: 1,
+    options: { m: 1 },
+  });
+  await expect(answerWith({})).resolves.toEqual({ text: 0, select: 0, options: {} });
+});
+
 test("editing a Registration rejects an answer whose type does not match its Participant Field", async () => {
   const { registration, asAdmin, checkboxId, textId, selectId } = await setUpEventWithFields();
 
@@ -176,14 +215,14 @@ test("select options can change once a Registration has answered the field", asy
   await t.finishAllScheduledFunctions(() => {});
 
   const reg = await t.run(async (ctx) => {
-    const [only] = await ctx.db
+    const rows = await ctx.db
       .query("registrations")
       .withIndex("by_event_and_email", (q) =>
         q.eq("eventId", event._id).eq("attendeeEmail", "ana@example.com"),
       )
       .take(1);
 
-    return only;
+    return itemAt(rows, 0);
   });
 
   expect(reg.fieldValues[fieldId]?.value).toEqual({ optionId: "s", label: "Small" });
@@ -210,14 +249,14 @@ test("select options can change once a Registration has answered the field", asy
   expect(savedOptions.find((option) => option.id === "s")?.removedAt).toBeTruthy();
 
   const afterRemoval = await t.run(async (ctx) => {
-    const [only] = await ctx.db
+    const rows = await ctx.db
       .query("registrations")
       .withIndex("by_event_and_email", (q) =>
         q.eq("eventId", event._id).eq("attendeeEmail", "ana@example.com"),
       )
       .take(1);
 
-    return only;
+    return itemAt(rows, 0);
   });
 
   expect(afterRemoval.fieldValues[fieldId]?.value).toEqual({ optionId: "s", label: "Small" });
@@ -386,14 +425,14 @@ test("a rename reaches an answer held by a paid checkout when it completes", asy
   });
 
   const registration = await t.run(async (ctx) => {
-    const [only] = await ctx.db
+    const rows = await ctx.db
       .query("registrations")
       .withIndex("by_event_and_email", (q) =>
         q.eq("eventId", event._id).eq("attendeeEmail", "ana@example.com"),
       )
       .take(1);
 
-    return only;
+    return itemAt(rows, 0);
   });
 
   expect(registration.fieldValues[selectId]?.value).toEqual({ optionId: "s", label: "Small" });
@@ -437,14 +476,14 @@ test("a removed option keeps the label it was renamed to before the sweep ran", 
   await t.finishAllScheduledFunctions(() => {});
 
   const reg = await t.run(async (ctx) => {
-    const [only] = await ctx.db
+    const rows = await ctx.db
       .query("registrations")
       .withIndex("by_event_and_email", (q) =>
         q.eq("eventId", event._id).eq("attendeeEmail", "ana@example.com"),
       )
       .take(1);
 
-    return only;
+    return itemAt(rows, 0);
   });
 
   expect(reg.fieldValues[fieldId]?.value).toEqual({ optionId: "s", label: "Small" });
@@ -578,14 +617,14 @@ test("renaming an answered option onto a removed label keeps the rename", async 
   ]);
 
   const registration = await t.run(async (ctx) => {
-    const [only] = await ctx.db
+    const rows = await ctx.db
       .query("registrations")
       .withIndex("by_event_and_email", (q) =>
         q.eq("eventId", event._id).eq("attendeeEmail", "ana@example.com"),
       )
       .take(1);
 
-    return only;
+    return itemAt(rows, 0);
   });
 
   expect(registration.fieldValues[fieldId]?.value).toEqual({ optionId: "s", label: "M" });
@@ -870,7 +909,7 @@ test("ID imports distinguish shared emails and reject the entire file on unresol
   });
 
   expect(unresolved.imported).toBe(0);
-  expect(unresolved.failed[0].reason).toBe("Missing registration ID");
+  expect(itemAt(unresolved.failed, 0).reason).toBe("Missing registration ID");
   expect(
     (await t.run(async (ctx) => await ctx.db.get("registrations", registration._id)))?.fieldValues[
       textId
@@ -886,7 +925,7 @@ test("ID imports distinguish shared emails and reject the entire file on unresol
 
   const badOption = await asAdmin.mutation(api.registrations.importByRegistrationId, {
     eventId: event._id,
-    rows: [{ ...rows[0], answers: { [selectId]: { optionId: "xl", label: "XL" } } }],
+    rows: [{ ...itemAt(rows, 0), answers: { [selectId]: { optionId: "xl", label: "XL" } } }],
   });
 
   expect(badOption.imported).toBe(0);
@@ -1068,9 +1107,9 @@ async function addTextareaFields(t: TestConvexApp, eventId: Id<"events">, labels
 
 function answersNear(fieldIds: Id<"participantFields">[], lastAnswerLength: number) {
   return {
-    [fieldIds[0]]: "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
-    [fieldIds[1]]: "B".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
-    [fieldIds[2]]: "C".repeat(lastAnswerLength),
+    [itemAt(fieldIds, 0)]: "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+    [itemAt(fieldIds, 1)]: "B".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+    [itemAt(fieldIds, 2)]: "C".repeat(lastAnswerLength),
   };
 }
 
@@ -1131,10 +1170,10 @@ test("the form shows the total-budget error on the last answered field", async (
 
   const result = answersSchema.safeParse({
     answers: {
-      [ids[0]]: "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
-      [ids[1]]: "B".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
-      [ids[2]]: "C".repeat(LAST_AT_BUDGET + 1),
-      [ids[3]]: "",
+      [itemAt(ids, 0)]: "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+      [itemAt(ids, 1)]: "B".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+      [itemAt(ids, 2)]: "C".repeat(LAST_AT_BUDGET + 1),
+      [itemAt(ids, 3)]: "",
     },
   });
 
@@ -1162,7 +1201,7 @@ test("a CSV merge cannot push a Registration's kept answers past the total budge
         {
           rowNumber: 2,
           registrationId: registration._id,
-          answers: { [fieldIds[2]]: "C".repeat(lastAnswerLength) },
+          answers: { [itemAt(fieldIds, 2)]: "C".repeat(lastAnswerLength) },
         },
       ],
     });
@@ -1559,8 +1598,8 @@ test("an import row with an answer error also reports answers that exceed the to
     attendeeEmail: registration.attendeeEmail,
     checkedIn: false,
     answers: {
-      [fieldIds[0]]: "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
-      [fieldIds[1]]: "B".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+      [itemAt(fieldIds, 0)]: "A".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
+      [itemAt(fieldIds, 1)]: "B".repeat(PARTICIPANT_ANSWER_MAX_CHARS),
     },
   });
 
@@ -1570,7 +1609,10 @@ test("an import row with an answer error also reports answers that exceed the to
       {
         rowNumber: 3,
         registrationId: registration._id,
-        answers: { [fieldIds[2]]: "C".repeat(LAST_AT_BUDGET + 1), [selectId]: "Extra large" },
+        answers: {
+          [itemAt(fieldIds, 2)]: "C".repeat(LAST_AT_BUDGET + 1),
+          [selectId]: "Extra large",
+        },
       },
     ],
   });

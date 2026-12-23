@@ -261,7 +261,7 @@ describe("isValidCoordinates", () => {
       [0, -181],
       [Number.NaN, 0],
       [0, Number.POSITIVE_INFINITY],
-    ]) {
+    ] satisfies [number, number][]) {
       expect(isValidCoordinates(latitude, longitude)).toBe(false);
     }
   });

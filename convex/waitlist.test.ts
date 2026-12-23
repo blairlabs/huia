@@ -22,6 +22,7 @@ import {
 import type { WaitlistNotificationState } from "@/convex/waitlist";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { personIndexFields } from "@/convex/lib/tablePages";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -66,17 +67,19 @@ test("removeMany deletes the entries once each and lowers the waitlist count", a
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const { identity, events, entryIds } = await seedWaitlist(t, 3);
-  const [first, second] = entryIds[0];
+  const firstEventEntryIds = itemAt(entryIds, 0);
+  const first = itemAt(firstEventEntryIds, 0);
+  const second = itemAt(firstEventEntryIds, 1);
 
   await t
     .withIdentity(identity)
     .mutation(api.waitlist.removeMany, { entryIds: [first, second, first] });
 
   const { event, remaining } = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", events[0]._id),
+    event: await ctx.db.get("events", itemAt(events, 0)._id),
     remaining: await ctx.db
       .query("waitlistEntries")
-      .withIndex("by_event", (q) => q.eq("eventId", events[0]._id))
+      .withIndex("by_event", (q) => q.eq("eventId", itemAt(events, 0)._id))
       .take(10),
   }));
 
@@ -92,7 +95,7 @@ test("removeMany refuses a caller who is not a member", async () => {
   await expect(
     t
       .withIdentity({ subject: "someone-else" })
-      .mutation(api.waitlist.removeMany, { entryIds: entryIds[0] }),
+      .mutation(api.waitlist.removeMany, { entryIds: itemAt(entryIds, 0) }),
   ).rejects.toThrow("You do not have access to this organisation");
 });
 
@@ -102,9 +105,9 @@ test("removeMany refuses entries from different events", async () => {
   const { identity, entryIds } = await seedWaitlist(t, 2);
 
   await expect(
-    t
-      .withIdentity(identity)
-      .mutation(api.waitlist.removeMany, { entryIds: [entryIds[0][0], entryIds[1][0]] }),
+    t.withIdentity(identity).mutation(api.waitlist.removeMany, {
+      entryIds: [itemAt(itemAt(entryIds, 0), 0), itemAt(itemAt(entryIds, 1), 0)],
+    }),
   ).rejects.toThrow("Waitlist entries must belong to the same event");
 });
 
@@ -114,7 +117,7 @@ test("importBatch reports a row's attendee error as readable text", async () => 
   const { identity, events } = await seedWaitlist(t, 0);
 
   const result = await t.withIdentity(identity).mutation(api.waitlist.importBatch, {
-    eventId: events[0]._id,
+    eventId: itemAt(events, 0)._id,
     rows: [
       { rowNumber: 2, name: "Ana", email: "not-an-email" },
       { rowNumber: 3, name: " ", email: "blank@example.com" },
@@ -133,7 +136,7 @@ test("join rejects an invalid email with the shared Zod error shape", async () =
   const { events } = await seedWaitlist(t, 0);
 
   await expect(
-    joinWaitlistVerified(t, { eventSlug: events[0].slug, name: "Ana", email: "nope" }),
+    joinWaitlistVerified(t, { eventSlug: itemAt(events, 0).slug, name: "Ana", email: "nope" }),
   ).rejects.toMatchObject({
     data: { ZodError: [{ path: ["email"], message: "A valid email is required" }] },
   });
@@ -464,7 +467,7 @@ test("changing an entry's email resets a notified entry to idle", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const { identity, entryIds } = await seedWaitlist(t, 1);
-  const [entryId] = entryIds[0];
+  const entryId = itemAt(itemAt(entryIds, 0), 0);
 
   await t.run(async (ctx) => {
     await ctx.db.patch("waitlistEntries", entryId, {
@@ -493,7 +496,7 @@ test("renaming an entry keeps its notification state", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const { identity, entryIds } = await seedWaitlist(t, 1);
-  const [entryId] = entryIds[0];
+  const entryId = itemAt(itemAt(entryIds, 0), 0);
 
   await t.run(async (ctx) => {
     await ctx.db.patch("waitlistEntries", entryId, {
@@ -725,21 +728,21 @@ test("opening an Event counts every un-notified Waitlist entry and leaves the qu
 
   await t.run(
     async (ctx) =>
-      await ctx.db.patch("waitlistEntries", entryIds[0][0], {
+      await ctx.db.patch("waitlistEntries", itemAt(itemAt(entryIds, 0), 0), {
         notifiedAt: 1_000,
         updatedAt: 1_000,
       }),
   );
 
   const result = await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
-    eventId: events[0]._id,
+    eventId: itemAt(events, 0)._id,
     from: "waitlist",
     status: "open",
   });
 
   expect(result.emailsQueued).toBe(NOTIFICATION_BATCH_LIMIT + 1);
   expect(await scheduledArgs(t, "queueNotificationBatch")).toEqual([
-    { eventId: events[0]._id, reason: "registration-opened" },
+    { eventId: itemAt(events, 0)._id, reason: "registration-opened" },
   ]);
 });
 
@@ -777,7 +780,8 @@ test("editing a Waitlist entry's email queues only that entry, not older idle on
     "edited@example.com",
   ]);
 
-  const [olderId, editedId] = entryIds;
+  const olderId = itemAt(entryIds, 0);
+  const editedId = itemAt(entryIds, 1);
 
   const result = await t.withIdentity(identity).mutation(api.waitlist.update, {
     entryId: editedId,
@@ -819,7 +823,7 @@ test("no Waitlist entry is emailed twice when an import and the batch both run",
   );
 
   expect(emailed.toSorted()).toEqual(
-    [...imported.created.map((row) => row.waitlistEntryId), entryIds[0]].toSorted(),
+    [...imported.created.map((row) => row.waitlistEntryId), itemAt(entryIds, 0)].toSorted(),
   );
 });
 
@@ -827,7 +831,7 @@ test("a stale send job cannot release or fail a newer queue", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const { entryIds } = await seedOpenWaitlist(t, ["ana@example.com"]);
-  const [entryId] = entryIds;
+  const entryId = itemAt(entryIds, 0);
 
   await t.run(
     async (ctx) => await ctx.db.patch("waitlistEntries", entryId, { notificationQueuedAt: 2_000 }),
@@ -858,7 +862,7 @@ test("a send job scheduled before queue tokens releases its entry when the Event
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const { event, entryIds } = await seedOpenWaitlist(t, ["ana@example.com"]);
-  const [entryId] = entryIds;
+  const entryId = itemAt(entryIds, 0);
 
   await t.run(async (ctx) => {
     await ctx.db.patch("waitlistEntries", entryId, { notificationQueuedAt: 2_000 });
@@ -884,7 +888,7 @@ test("queueWaitlistOpenEmail records EmailConfigError on the Waitlist Entry inst
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const { entryIds } = await seedOpenWaitlist(t, ["ana@example.com"]);
-  const [entryId] = entryIds;
+  const entryId = itemAt(entryIds, 0);
 
   await t.run(
     async (ctx) => await ctx.db.patch("waitlistEntries", entryId, { notificationQueuedAt: 2_000 }),
@@ -924,7 +928,7 @@ test("sendWaitlistOpen marks the entry failed as not queued and rethrows unexpec
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const { entryIds } = await seedOpenWaitlist(t, ["ana@example.com"]);
-  const [entryId] = entryIds;
+  const entryId = itemAt(entryIds, 0);
 
   await t.run(
     async (ctx) => await ctx.db.patch("waitlistEntries", entryId, { notificationQueuedAt: 2_000 }),

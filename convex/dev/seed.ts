@@ -505,7 +505,12 @@ async function seedEvent(
   await ctx.db.patch("events", eventId, {
     bannerStorageId: images[`event-${fixture.key}`],
     waitlistConfirmationText: fixture.waitlistConfirmationText,
-    ...(sessions && { checkInSessions: sessions, activeCheckInSessionId: sessions[0].id }),
+    ...(sessions && {
+      checkInSessions: sessions,
+      activeCheckInSessionId: (
+        sessions[0] ?? shouldNeverHappen(`Seed event ${fixture.key} has an empty session list`)
+      ).id,
+    }),
   });
   const event = await ctx.db.get("events", eventId);
 

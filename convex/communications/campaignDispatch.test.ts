@@ -16,6 +16,7 @@ import {
   richTextDoc,
 } from "@/convex/test/huiaFixtures";
 import { buildVariableMap } from "@/shared/template-variables";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
@@ -821,7 +822,7 @@ test("batchSendData includes live select options so campaign variables read rena
 
   if (!data) throw new Error("Expected batch send data");
 
-  expect(buildVariableMap(data.recipients[0].registration, data.fields)).toMatchObject({
+  expect(buildVariableMap(itemAt(data.recipients, 0).registration, data.fields)).toMatchObject({
     shirt: "Small",
   });
 });

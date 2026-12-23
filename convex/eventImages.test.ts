@@ -7,6 +7,7 @@ import schema from "@/convex/schema";
 import { PENDING_UPLOAD_TTL_MS } from "@/convex/uploads";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
 import { EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const image = api.events.images;
@@ -186,7 +187,7 @@ test("a superseded attempt cannot register or publish, and expiry clears all sta
 
   expect(await seeded.hasStorage(firstStorage)).toBe(false);
   await expect(
-    seeded.asAdmin.mutation(image.registerImageStorage, { ...first, storageId: staged[0] }),
+    seeded.asAdmin.mutation(image.registerImageStorage, { ...first, storageId: itemAt(staged, 0) }),
   ).rejects.toThrow("not valid");
   await expect(seeded.asAdmin.mutation(image.setImage, first)).rejects.toThrow("not valid");
   await seeded.asAdmin.mutation(image.cleanupImageUpload, first);

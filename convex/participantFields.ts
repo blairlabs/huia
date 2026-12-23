@@ -386,9 +386,10 @@ export const relabelAnswers = internalMutation({
 
     await Promise.all(
       page.page.flatMap((registration) => {
-        const answer = registration.fieldValues[fieldId]?.value;
+        const stored = registration.fieldValues[fieldId];
+        const answer = stored?.value;
 
-        if (!isSelectAnswer(answer)) return [];
+        if (!stored || !isSelectAnswer(answer)) return [];
 
         const label = selectAnswerLabel(field.options, answer);
 
@@ -396,7 +397,7 @@ export const relabelAnswers = internalMutation({
 
         const fieldValues = {
           ...registration.fieldValues,
-          [fieldId]: { ...registration.fieldValues[fieldId], value: { ...answer, label } },
+          [fieldId]: { ...stored, value: { ...answer, label } },
         };
 
         return [

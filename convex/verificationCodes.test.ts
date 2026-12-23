@@ -35,6 +35,7 @@ import {
   verificationCodeSentSchema,
 } from "@/shared/verification-code";
 import { personIndexFields } from "@/convex/lib/tablePages";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -418,7 +419,7 @@ test("code requests keep to the per-Event limit and the deployment-wide cap", as
     }
   }
 
-  await expect(issue(events[4].slug, "over-cap@example.com")).rejects.toThrow(
+  await expect(issue(itemAt(events, 4).slug, "over-cap@example.com")).rejects.toThrow(
     "Too many codes are being sent right now",
   );
 });
@@ -482,7 +483,7 @@ test("a suppressed address answers exactly like any other address and gets no em
     "fine@example.com",
   ]);
 
-  const [suppressedGuess, deliveredGuess] = deliveries.map(
+  const guesses = deliveries.map(
     (delivery) =>
       wrongCode({ verificationCode: delivery.code, verificationRequest: "" }).verificationCode,
   );
@@ -502,13 +503,13 @@ test("a suppressed address answers exactly like any other address and gets no em
   await expect(
     register(t, event.slug, "gone@example.com", {
       verificationRequest: suppressed.verificationRequest,
-      verificationCode: suppressedGuess,
+      verificationCode: itemAt(guesses, 0),
     }),
   ).resolves.toEqual(wrongTry);
   await expect(
     register(t, event.slug, "fine@example.com", {
       verificationRequest: delivered.verificationRequest,
-      verificationCode: deliveredGuess,
+      verificationCode: itemAt(guesses, 1),
     }),
   ).resolves.toEqual(wrongTry);
 });
@@ -538,7 +539,10 @@ test("another visitor cannot spend someone's code allowance or lock their code",
   const guess = wrongCode(own).verificationCode;
 
   for (let attempt = 0; attempt < VERIFICATION_CODE_MAX_FAILED_ATTEMPTS; attempt += 1) {
-    for (const verificationRequest of [attackerCodes[0].verificationRequest, "guessed-request"]) {
+    for (const verificationRequest of [
+      itemAt(attackerCodes, 0).verificationRequest,
+      "guessed-request",
+    ]) {
       await register(t, event.slug, victim, { verificationCode: guess, verificationRequest });
     }
   }
@@ -575,7 +579,9 @@ test("one requester cannot spend the deployment's code budget", async () => {
   const flooder = "192.0.2.77";
 
   for (let index = 0; index < REQUESTER_BURST; index += 1) {
-    await sendCode(t, slugs[index % 2], `target${index}@example.com`, { requester: flooder });
+    await sendCode(t, itemAt(slugs, index % 2), `target${index}@example.com`, {
+      requester: flooder,
+    });
   }
 
   await expect(
@@ -642,7 +648,9 @@ test("after its burst, a requester gets three more codes a minute", async () => 
   async function sendUntilRefused() {
     for (;;) {
       try {
-        await sendCode(t, slugs[sent % 2], `steady${sent}@example.com`, { requester: steady });
+        await sendCode(t, itemAt(slugs, sent % 2), `steady${sent}@example.com`, {
+          requester: steady,
+        });
         sent += 1;
       } catch (cause) {
         if (cause instanceof Error && isRateLimitRefusal(cause)) return;
@@ -665,7 +673,7 @@ test("every /64 inside one IPv6 /48 shares one requester budget", async () => {
   const slugs = await eventSlugs(t, event.orgId, 2);
 
   for (let index = 0; index < REQUESTER_BURST; index += 1) {
-    await sendCode(t, slugs[index % 2], `v6-${index}@example.com`, {
+    await sendCode(t, itemAt(slugs, index % 2), `v6-${index}@example.com`, {
       requester: `2001:db8:5:${(index + 1).toString(16)}::1`,
     });
   }
@@ -740,7 +748,7 @@ test("proxied requests without a usable client IP share one budget", async () =>
   const slugs = await eventSlugs(t, event.orgId, 2);
 
   for (let index = 0; index < REQUESTER_BURST; index += 1) {
-    await sendCode(t, slugs[index % 2], `unknown${index}@example.com`, {
+    await sendCode(t, itemAt(slugs, index % 2), `unknown${index}@example.com`, {
       requester: index % 2 === 0 ? null : "not-an-ip",
     });
   }

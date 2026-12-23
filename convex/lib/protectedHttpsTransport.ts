@@ -175,7 +175,9 @@ export const fetchProtectedHttpsResource: ClientMetadataResourceFetch = async (i
     ];
   }
 
-  const pinnedAddress = addresses[0];
+  const [pinnedAddress] = addresses;
+
+  if (!pinnedAddress) shouldNeverHappen("Expected an address to pin the metadata request to");
 
   const requestHeaders = Object.fromEntries(webRequest.headers.entries());
 

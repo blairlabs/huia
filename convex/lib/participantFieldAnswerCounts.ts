@@ -119,11 +119,10 @@ export async function syncFieldAnswerCountsOnUpdate(
   before: FieldValues,
   after: FieldValues,
 ) {
-  const deltas = new Map<Id<"participantFields">, FieldAnswerDelta>();
+  const deltas = answerCountDeltasFromValues(ctx, before, -1);
 
-  for (const rawFieldId of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    addAnswerDelta(ctx, deltas, rawFieldId, before[rawFieldId]?.value, -1);
-    addAnswerDelta(ctx, deltas, rawFieldId, after[rawFieldId]?.value, 1);
+  for (const [rawFieldId, answer] of Object.entries(after)) {
+    addAnswerDelta(ctx, deltas, rawFieldId, answer.value, 1);
   }
 
   await applyFieldAnswerCountDeltas(ctx, deltas);

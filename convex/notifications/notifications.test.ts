@@ -60,6 +60,7 @@ import {
   joinWaitlistVerified,
   prepareVerified,
 } from "@/convex/test/huiaFixtures";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
@@ -598,7 +599,7 @@ test("a free registration notifies with only safe fields and the accent colour",
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  const [request] = requests;
+  const request = itemAt(requests, 0);
   const payload: DiscordWebhookPayload = JSON.parse(request.body);
 
   expect(request.url).toBe(DISCORD_URL);
@@ -666,7 +667,7 @@ test("a new waitlist join notifies, but a duplicate join does not", async () => 
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(requests[0].body);
+  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
   expect(payload.embeds[0].description).toContain("Grace Hopper");
   expect(payload.embeds[0].fields.find((field) => field.name === "Waitlist")?.value).toBe("1");
   expect(JSON.stringify(payload)).not.toContain("grace@example.com");
@@ -704,7 +705,7 @@ test("a paid checkout completion notifies once", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(requests[0].body);
+  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
   expect(payload.embeds[0].description).toContain("Ana Ngata");
   expect(payload.embeds[0].fields.find((field) => field.name === "Registrations")?.value).toBe("1");
   expect(JSON.stringify(payload)).not.toContain("ana@example.com");
@@ -732,7 +733,7 @@ test("a fully discounted checkout registers and notifies once", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(requests[0].body);
+  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
   expect(payload.embeds[0].description).toContain("Bea Tane");
 });
 
@@ -928,9 +929,9 @@ test("a Pushover Notification delivers a safe push message", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  const payload: PushoverMessage = JSON.parse(requests[0].body);
+  const payload: PushoverMessage = JSON.parse(itemAt(requests, 0).body);
 
-  expect(requests[0].url).toBe(PUSHOVER_ENDPOINT);
+  expect(itemAt(requests, 0).url).toBe(PUSHOVER_ENDPOINT);
   expect(payload.token).toBe(PUSHOVER_APP_TOKEN);
   expect(payload.user).toBe(PUSHOVER_USER_KEY);
   expect(payload.title).toContain("Test Organisation");
@@ -1007,8 +1008,8 @@ test("multiple Notifications receive only their enabled kinds", async () => {
   expect(requests).toHaveLength(2);
   expect(requests.map((request) => request.url)).toEqual([DISCORD_URL, PUSHOVER_ENDPOINT]);
 
-  const discord: DiscordWebhookPayload = JSON.parse(requests[0].body);
-  const pushover: PushoverMessage = JSON.parse(requests[1].body);
+  const discord: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
+  const pushover: PushoverMessage = JSON.parse(itemAt(requests, 1).body);
 
   expect(discord.embeds[0].description).toContain("Ada Lovelace");
   expect(pushover.message).toContain("Grace Hopper");
@@ -1048,9 +1049,9 @@ test("sendTest sends the selected Notification's test message", async () => {
     .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
 
   expect(requests).toHaveLength(1);
-  const payload: PushoverMessage = JSON.parse(requests[0].body);
+  const payload: PushoverMessage = JSON.parse(itemAt(requests, 0).body);
 
-  expect(requests[0].url).toBe(PUSHOVER_ENDPOINT);
+  expect(itemAt(requests, 0).url).toBe(PUSHOVER_ENDPOINT);
   expect(payload.title).toContain("test notification");
   expect(payload.message).toContain("Pushover is connected to Test Organisation");
 });
@@ -1199,7 +1200,7 @@ test("a check-in notifies with the checked-in count", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(requests[0].body);
+  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
 
   expect(payload.embeds[0].title).toBe("Checked in");
   expect(payload.embeds[0].description).toContain("Ada Lovelace");
@@ -1231,8 +1232,8 @@ test("deleting a registration notifies and frees the spot", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(2);
-  const deleted: DiscordWebhookPayload = JSON.parse(requests[0].body);
-  const space: DiscordWebhookPayload = JSON.parse(requests[1].body);
+  const deleted: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
+  const space: DiscordWebhookPayload = JSON.parse(itemAt(requests, 1).body);
 
   expect(deleted.embeds[0].title).toBe("Registration deleted");
   expect(deleted.embeds[0].description).toContain("Ada Lovelace");
@@ -1254,7 +1255,7 @@ test("closing an event notifies", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(requests[0].body);
+  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
   expect(payload.embeds[0].title).toBe("Registration closed");
 });
 
@@ -1273,7 +1274,7 @@ test("publishing a draft notifies", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(requests[0].body);
+  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
   expect(payload.embeds[0].title).toBe("Event published");
 });
 
@@ -1292,7 +1293,7 @@ test("opening registration from the waitlist notifies", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(requests[0].body);
+  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
   expect(payload.embeds[0].title).toBe("Registration opened");
 });
 
@@ -1310,7 +1311,7 @@ test("editing an event notifies only when details change", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(requests[0].body);
+  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
   expect(payload.embeds[0].title).toBe("Event updated");
 });
 
@@ -1330,7 +1331,7 @@ test("a full event notifies and later frees a spot", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  let payload: DiscordWebhookPayload = JSON.parse(requests[0].body);
+  let payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
   expect(payload.embeds[0].title).toBe("Event full");
 
   const reg = await t.run(async (ctx) => await ctx.db.query("registrations").first());
@@ -1343,7 +1344,7 @@ test("a full event notifies and later frees a spot", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(2);
-  payload = JSON.parse(requests[1].body);
+  payload = JSON.parse(itemAt(requests, 1).body);
   expect(payload.embeds[0].title).toBe("Space available");
 });
 
@@ -1379,7 +1380,7 @@ test("a paid checkout notifies with the amount", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(requests[0].body);
+  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
   expect(payload.embeds[0].title).toBe("Payment received");
   expect(payload.embeds[0].description).toContain("paid");
   expect(payload.embeds[0].fields.find((field) => field.name === "Amount")?.value).toContain(
@@ -1418,13 +1419,13 @@ test("refunds notify once and failed refunds are distinguishable", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Payment refunded");
+  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].title).toBe("Payment refunded");
 
   await t.mutation(internal.checkouts.lifecycle.markRefundFailed, { checkoutId });
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(2);
-  expect(JSON.parse(requests[1].body).embeds[0].title).toBe("Refund failed");
+  expect(JSON.parse(itemAt(requests, 1).body).embeds[0].title).toBe("Refund failed");
 });
 
 test("granting and revoking access notifies", async () => {
@@ -1451,8 +1452,8 @@ test("granting and revoking access notifies", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Access granted");
-  expect(JSON.parse(requests[0].body).embeds[0].description).toContain("helper access");
+  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].title).toBe("Access granted");
+  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].description).toContain("helper access");
 
   const membership = await t.run(
     async (ctx) =>
@@ -1470,8 +1471,8 @@ test("granting and revoking access notifies", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(2);
-  expect(JSON.parse(requests[1].body).embeds[0].title).toBe("Access revoked");
-  expect(JSON.parse(requests[1].body).embeds[0].description).toContain("helper access");
+  expect(JSON.parse(itemAt(requests, 1).body).embeds[0].title).toBe("Access revoked");
+  expect(JSON.parse(itemAt(requests, 1).body).embeds[0].description).toContain("helper access");
 });
 
 test("a scheduled campaign and a finished campaign notify", async () => {
@@ -1500,7 +1501,7 @@ test("a scheduled campaign and a finished campaign notify", async () => {
 
   await t.finishAllScheduledFunctions(() => {});
   expect(requests).toHaveLength(1);
-  expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Campaign scheduled");
+  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].title).toBe("Campaign scheduled");
 
   await t.run(async (ctx) => {
     await ctx.db.patch("emailCampaigns", campaignId, {
@@ -1518,7 +1519,7 @@ test("a scheduled campaign and a finished campaign notify", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(2);
-  expect(JSON.parse(requests[1].body).embeds[0].title).toBe("Campaign sent");
+  expect(JSON.parse(itemAt(requests, 1).body).embeds[0].title).toBe("Campaign sent");
 });
 
 test("a depleted discount code notifies", async () => {
@@ -1547,7 +1548,7 @@ test("a depleted discount code notifies", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Discount code used up");
+  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].title).toBe("Discount code used up");
 });
 
 test("editing a participant's check-in sends the check-in notification", async () => {
@@ -1579,7 +1580,7 @@ test("editing a participant's check-in sends the check-in notification", async (
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Checked in");
+  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].title).toBe("Checked in");
 });
 
 test("a failed Campaign delivery sends one Campaign failure notice", async () => {
@@ -1647,7 +1648,7 @@ test("a failed Campaign delivery sends one Campaign failure notice", async () =>
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(1);
-  expect(JSON.parse(requests[0].body).embeds[0].title).toBe("Campaign delivery failed");
+  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].title).toBe("Campaign delivery failed");
 });
 
 test("importing into a reclaimed last seat sends both space and full notices", async () => {

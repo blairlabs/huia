@@ -13,11 +13,14 @@ import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { Effect, Result } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { syncEffect } from "./sync-repos.ts";
+import { syncRepos } from "./sync-repos.ts";
 
 let directory = "";
 let root = "";
-let upstream = "";
+let effectUpstream = "";
+let alchemyUpstream = "";
+
+const ALCHEMY_REF = "v2.0.0-beta.88";
 
 function git(cwd: string, ...args: string[]): string {
   const { status, stdout, stderr } = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -48,7 +51,7 @@ function writeFiles(repository: string, files: Readonly<Record<string, string>>)
 
 function sync(options: { dryRun: boolean }) {
   return Effect.runPromise(
-    Effect.result(syncEffect(root, options)).pipe(Effect.provide(NodeServices.layer)),
+    Effect.result(syncRepos(root, options)).pipe(Effect.provide(NodeServices.layer)),
   );
 }
 
@@ -59,15 +62,22 @@ beforeEach(() => {
     gitConfig,
     [
       "[user]\n\tname = Test\n\temail = test@example.org",
-      `[url "file://${path.join(directory, "upstream")}"]`,
-      "\tinsteadOf = https://github.com/Effect-TS/effect.git\n",
+      `[url "file://${path.join(directory, "effect")}"]`,
+      "\tinsteadOf = https://github.com/Effect-TS/effect.git",
+      `[url "file://${path.join(directory, "alchemy")}"]`,
+      "\tinsteadOf = https://github.com/alchemy-run/alchemy.git\n",
     ].join("\n"),
   );
   vi.stubEnv("GIT_CONFIG_GLOBAL", gitConfig);
   vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
 
-  upstream = createRepository("upstream", { "LLMS.md": "new docs\n", ".gitignore": "ignored\n" });
-  git(upstream, "tag", "effect@1.2.3");
+  effectUpstream = createRepository("effect", {
+    "LLMS.md": "new docs\n",
+    ".gitignore": "ignored\n",
+  });
+  git(effectUpstream, "tag", "effect@1.2.3");
+  alchemyUpstream = createRepository("alchemy", { "AGENTS.md": "alchemy docs\n" });
+  git(alchemyUpstream, "tag", ALCHEMY_REF);
   root = createRepository("root", {
     ".gitignore": "node_modules\n",
     ".repos/effect/LLMS.md": "old docs\n",
@@ -84,52 +94,81 @@ afterEach(() => {
   rmSync(directory, { recursive: true });
 });
 
-test("the vendored files are replaced by the installed version's tag and committed", async () => {
+test("each repository's vendored files are replaced by its upstream tag and committed", async () => {
   expect(Result.isSuccess(await sync({ dryRun: false }))).toBe(true);
 
-  const commit = git(upstream, "rev-parse", "HEAD");
+  const effectCommit = git(effectUpstream, "rev-parse", "HEAD");
+  const alchemyCommit = git(alchemyUpstream, "rev-parse", "HEAD");
 
   expect(git(root, "rev-parse", "HEAD:.repos/effect")).toBe(
-    git(upstream, "rev-parse", "HEAD^{tree}"),
+    git(effectUpstream, "rev-parse", "HEAD^{tree}"),
+  );
+  expect(git(root, "rev-parse", "HEAD:.repos/alchemy")).toBe(
+    git(alchemyUpstream, "rev-parse", "HEAD^{tree}"),
+  );
+  expect(git(root, "log", "-1", "--format=%B", "HEAD~1")).toBe(
+    `chore(repos): sync effect to effect@1.2.3\n\nUpstream: https://github.com/Effect-TS/effect.git ${effectCommit}`,
   );
   expect(git(root, "log", "-1", "--format=%B")).toBe(
-    `chore(repos): sync effect to effect@1.2.3\n\nUpstream: https://github.com/Effect-TS/effect.git ${commit}`,
+    `chore(repos): sync alchemy to ${ALCHEMY_REF}\n\nUpstream: https://github.com/alchemy-run/alchemy.git ${alchemyCommit}`,
   );
   expect(git(root, "status", "--porcelain")).toBe("");
-  expect(readdirSync(path.join(root, ".repos"))).toEqual(["effect"]);
+  expect(readdirSync(path.join(root, ".repos"))).toEqual(["alchemy", "effect"]);
+  expect(console.log).toHaveBeenCalledWith(
+    `Committed .repos/effect at effect@1.2.3 (${effectCommit.slice(0, 12)}).`,
+  );
   expect(console.log).toHaveBeenLastCalledWith(
-    `Committed .repos/effect at effect@1.2.3 (${commit.slice(0, 12)}).`,
+    `Committed .repos/alchemy at ${ALCHEMY_REF} (${alchemyCommit.slice(0, 12)}).`,
   );
 });
 
-test("a snapshot that is already vendored makes no commit", async () => {
+test("upstream submodules are left out of the vendored files", async () => {
+  const expectedTree = git(alchemyUpstream, "rev-parse", "HEAD^{tree}");
+  const submodule = `160000,${git(effectUpstream, "rev-parse", "HEAD")},submodules/other`;
+  git(alchemyUpstream, "update-index", "--add", "--cacheinfo", submodule);
+  git(alchemyUpstream, "commit", "--quiet", "--message", "Add submodule");
+  git(alchemyUpstream, "tag", "--force", ALCHEMY_REF);
+
+  expect(Result.isSuccess(await sync({ dryRun: false }))).toBe(true);
+  expect(git(root, "rev-parse", "HEAD:.repos/alchemy")).toBe(expectedTree);
+});
+
+test("snapshots that are already vendored make no commit", async () => {
   await sync({ dryRun: false });
   const head = git(root, "rev-parse", "HEAD");
 
   expect(Result.isSuccess(await sync({ dryRun: false }))).toBe(true);
   expect(git(root, "rev-parse", "HEAD")).toBe(head);
-  expect(console.log).toHaveBeenLastCalledWith("effect is already at effect@1.2.3.");
+  expect(console.log).toHaveBeenCalledWith("effect is already at effect@1.2.3.");
+  expect(console.log).toHaveBeenLastCalledWith(`alchemy is already at ${ALCHEMY_REF}.`);
 });
 
-test("a dry run prints the clone command and changes nothing", async () => {
+test("a dry run prints the clone commands and changes nothing", async () => {
   expect(Result.isSuccess(await sync({ dryRun: true }))).toBe(true);
   expect(readFileSync(path.join(root, ".repos/effect/LLMS.md"), "utf8")).toBe("old docs\n");
-  expect(console.log).toHaveBeenCalledExactlyOnceWith(
-    "[dry-run] Would sync effect to effect@1.2.3 in .repos/effect via: git clone --quiet --depth=1 --no-tags --single-branch --branch=effect@1.2.3 https://github.com/Effect-TS/effect.git <temp>",
-  );
+  expect(readdirSync(path.join(root, ".repos"))).toEqual(["effect"]);
+  expect(vi.mocked(console.log).mock.calls).toEqual([
+    [
+      "[dry-run] Would sync effect to effect@1.2.3 in .repos/effect via: git clone --quiet --depth=1 --no-tags --single-branch --branch=effect@1.2.3 https://github.com/Effect-TS/effect.git <temp>",
+    ],
+    [
+      `[dry-run] Would sync alchemy to ${ALCHEMY_REF} in .repos/alchemy via: git clone --quiet --depth=1 --no-tags --single-branch --branch=${ALCHEMY_REF} https://github.com/alchemy-run/alchemy.git <temp>`,
+    ],
+  ]);
 });
 
-test("vendored files with local changes are never replaced", async () => {
-  writeFiles(root, { ".repos/effect/notes.md": "mine\n" });
+test.each(["effect", "alchemy"])("%s files with local changes are never replaced", async (name) => {
+  const notes = `.repos/${name}/notes.md`;
+  writeFiles(root, { [notes]: "mine\n" });
 
   expect(await sync({ dryRun: false })).toMatchObject({
-    failure: { operation: "ensureCleanTarget", reason: "DirtyTarget" },
+    failure: { operation: "ensureCleanTarget", reason: "DirtyTarget", prefix: `.repos/${name}` },
   });
-  expect(existsSync(path.join(root, ".repos/effect/notes.md"))).toBe(true);
+  expect(existsSync(path.join(root, notes))).toBe(true);
 });
 
 test("a tag that upstream lacks keeps the vendored files and leaves no temporary checkout", async () => {
-  git(upstream, "tag", "--delete", "effect@1.2.3");
+  git(effectUpstream, "tag", "--delete", "effect@1.2.3");
 
   const result = await sync({ dryRun: false });
 

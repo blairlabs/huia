@@ -11,10 +11,18 @@ import { runCommand } from "./lib/runCommand.ts";
 // Adapted from T3 Code (MIT): https://github.com/pingdotgg/t3code/blob/main/scripts/sync-reference-repos.ts
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const REPO_URL = "https://github.com/Effect-TS/effect.git";
-const REPO_PREFIX = ".repos/effect";
-const MANIFEST_PATH = "node_modules/effect/package.json";
-const TAG_PREFIX = "effect@";
+const EFFECT_MANIFEST_PATH = "node_modules/effect/package.json";
+
+/** Upstream Alchemy tag to vendor. Alchemy is not a dependency yet (#932); once it is, follow the installed version, as `resolveEffectRef` does. */
+const ALCHEMY_REF = "v2.0.0-beta.88";
+
+/** An upstream repository to vendor at `ref` under `prefix`. */
+type ReferenceRepo = {
+  readonly name: string;
+  readonly url: string;
+  readonly ref: string;
+  readonly prefix: string;
+};
 
 const packageVersionSchema = z.object({
   version: z.string().min(1),
@@ -60,7 +68,7 @@ class SyncRepoFileSystemError extends Data.TaggedError("SyncRepoFileSystemError"
  */
 const resolveEffectRef = Effect.fnUntraced(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;
-  const sourcePath = path.join(root, MANIFEST_PATH);
+  const sourcePath = path.join(root, EFFECT_MANIFEST_PATH);
 
   const inputFailure = (reason: SyncRepoInputError["reason"], cause: unknown) =>
     new SyncRepoInputError({
@@ -85,7 +93,31 @@ const resolveEffectRef = Effect.fnUntraced(function* (root: string) {
 
   if (!parsed.success) return yield* inputFailure("MissingVersion", parsed.error);
 
-  return `${TAG_PREFIX}${parsed.data.version}`;
+  return `effect@${parsed.data.version}`;
+});
+
+/**
+ * Lists the repositories to vendor in the repository at `root`.
+ *
+ * @returns Each repository at the ref to vendor, or `SyncRepoInputError` when the installed Effect version cannot be read.
+ */
+const resolveReferenceRepos = Effect.fnUntraced(function* (root: string) {
+  const repos: readonly ReferenceRepo[] = [
+    {
+      name: "effect",
+      url: "https://github.com/Effect-TS/effect.git",
+      ref: yield* resolveEffectRef(root),
+      prefix: ".repos/effect",
+    },
+    {
+      name: "alchemy",
+      url: "https://github.com/alchemy-run/alchemy.git",
+      ref: ALCHEMY_REF,
+      prefix: ".repos/alchemy",
+    },
+  ];
+
+  return repos;
 });
 
 /**
@@ -93,7 +125,11 @@ const resolveEffectRef = Effect.fnUntraced(function* (root: string) {
  *
  * @returns Command stdout on exit code 0, or `SyncRepoGitError` when `git` is missing or exits non-zero.
  */
-const runGit = Effect.fnUntraced(function* (ref: string, cwd: string, args: readonly string[]) {
+const runGit = Effect.fnUntraced(function* (
+  { name, ref }: ReferenceRepo,
+  cwd: string,
+  args: readonly string[],
+) {
   const command = args[0] ?? "";
 
   const commandFailure = (exitCode: number | null, detail: string, cause?: unknown) =>
@@ -103,7 +139,7 @@ const runGit = Effect.fnUntraced(function* (ref: string, cwd: string, args: read
       command,
       ref,
       exitCode,
-      message: `git ${command} failed while syncing effect at ${ref}${detail === "" ? "" : `: ${detail}`}. Inspect git status and the upstream ref, then retry \`pnpm sync:repos\`.`,
+      message: `git ${command} failed while syncing ${name} at ${ref}${detail === "" ? "" : `: ${detail}`}. Inspect git status and the upstream ref, then retry \`pnpm sync:repos\`.`,
       cause,
     });
 
@@ -117,7 +153,7 @@ const runGit = Effect.fnUntraced(function* (ref: string, cwd: string, args: read
               command,
               ref,
               exitCode: null,
-              message: `Could not run git while syncing effect at ${ref} because git is not on PATH. Install git and retry \`pnpm sync:repos\`.`,
+              message: `Could not run git while syncing ${name} at ${ref} because git is not on PATH. Install git and retry \`pnpm sync:repos\`.`,
               cause,
             })
           : commandFailure(null, cause.message, cause),
@@ -146,14 +182,16 @@ function fileSystemFailure(operation: SyncRepoFileSystemError["operation"], pref
 }
 
 const makeTempDir = Effect.fnUntraced(
-  function* (parentDir: string) {
+  function* (root: string, { name, prefix }: ReferenceRepo) {
     const fs = yield* FileSystem.FileSystem;
+    const parentDir = path.dirname(path.join(root, prefix));
 
     yield* fs.makeDirectory(parentDir, { recursive: true });
 
-    return yield* fs.makeTempDirectory({ directory: parentDir, prefix: ".sync-effect-" });
+    return yield* fs.makeTempDirectory({ directory: parentDir, prefix: `.sync-${name}-` });
   },
-  Effect.catchTag("PlatformError", fileSystemFailure("createTempDir", REPO_PREFIX)),
+  (effect, _root, { prefix }) =>
+    Effect.catchTag(effect, "PlatformError", fileSystemFailure("createTempDir", prefix)),
 );
 
 /**
@@ -178,56 +216,78 @@ const removeTempDir = Effect.fnUntraced(function* (
 });
 
 /**
- * Replaces `target` with `checkout`, without its Git history. It cannot be interrupted, so a signal never leaves `target` missing.
+ * Replaces the files vendored for `repo` with `checkout`, without its Git history. It cannot be interrupted, so a signal never leaves them missing.
  *
  * @returns Nothing, or `SyncRepoFileSystemError` when a file cannot be removed or moved.
  */
 const replaceVendoredFiles = Effect.fnUntraced(
-  function* (checkout: string, target: string) {
+  function* (root: string, { prefix }: ReferenceRepo, checkout: string) {
     const fs = yield* FileSystem.FileSystem;
+    const target = path.join(root, prefix);
 
     yield* fs.remove(path.join(checkout, ".git"), { recursive: true, force: true });
     yield* fs.remove(target, { recursive: true, force: true });
     yield* fs.rename(checkout, target);
   },
-  Effect.catchTag("PlatformError", fileSystemFailure("replaceVendoredFiles", REPO_PREFIX)),
+  (effect, _root, { prefix }) =>
+    Effect.catchTag(effect, "PlatformError", fileSystemFailure("replaceVendoredFiles", prefix)),
   Effect.uninterruptible,
 );
 
 /**
- * Clones `ref` into a temporary directory beside the vendored files, then replaces them with it.
+ * Drops the submodules from the index of `checkout`. A clone leaves their directories empty, so the vendored files never contain them.
  *
- * @returns The upstream commit and tree, or `SyncRepoGitError` or `SyncRepoFileSystemError` when a git or filesystem step fails.
+ * @returns The upstream tree without its submodules, or `SyncRepoGitError` when a git step fails.
  */
-function vendorSnapshot(root: string, ref: string, cloneArgs: readonly string[]) {
-  const target = path.join(root, REPO_PREFIX);
+const writeTreeWithoutSubmodules = Effect.fnUntraced(function* (
+  repo: ReferenceRepo,
+  checkout: string,
+) {
+  const entries = yield* runGit(repo, checkout, ["ls-files", "--stage", "-z"]);
 
+  const submodules = entries
+    .split("\0")
+    .filter((entry) => entry.startsWith("160000 "))
+    .map((entry) => entry.slice(entry.indexOf("\t") + 1));
+
+  yield* runGit(repo, checkout, ["update-index", "--force-remove", "--", ...submodules]);
+
+  return (yield* runGit(repo, checkout, ["write-tree"])).trim();
+});
+
+/**
+ * Clones `repo` into a temporary directory beside the vendored files, then replaces them with it.
+ *
+ * @returns The upstream commit and its tree without submodules, or `SyncRepoGitError` or `SyncRepoFileSystemError` when a git or filesystem step fails.
+ */
+function vendorSnapshot(root: string, repo: ReferenceRepo, cloneArgs: readonly string[]) {
   return Effect.acquireUseRelease(
-    makeTempDir(path.dirname(target)),
+    makeTempDir(root, repo),
     Effect.fnUntraced(function* (tempDir) {
       const checkout = path.join(tempDir, "checkout");
 
-      yield* runGit(ref, root, [...cloneArgs, checkout]);
-      const commit = yield* runGit(ref, checkout, ["rev-parse", "HEAD"]);
-      const tree = yield* runGit(ref, checkout, ["rev-parse", "HEAD^{tree}"]);
-      yield* replaceVendoredFiles(checkout, target);
+      yield* runGit(repo, root, [...cloneArgs, checkout]);
+      const commit = yield* runGit(repo, checkout, ["rev-parse", "HEAD"]);
+      const tree = yield* writeTreeWithoutSubmodules(repo, checkout);
+      yield* replaceVendoredFiles(root, repo, checkout);
 
-      return { commit: commit.trim(), tree: tree.trim() };
+      return { commit: commit.trim(), tree };
     }),
     removeTempDir,
   );
 }
 
 /**
- * Clone, stage, verify, and commit the upstream Effect snapshot under `.repos/effect` in the repository at `root`. With `dryRun` it only prints what it would do.
+ * Clone, stage, verify, and commit the snapshot of `repo` in the repository at `root`. With `dryRun` it only prints what it would do.
  *
- * @returns Nothing on success or dry run, `SyncRepoInputError` when the installed Effect version cannot be read, `SyncRepoDirtyError` when the vendored files have local changes, `SyncRepoGitError` when git fails or the staged tree differs from upstream, or `SyncRepoFileSystemError` when the files cannot be replaced.
+ * @returns Nothing on success or dry run, `SyncRepoDirtyError` when the vendored files have local changes, `SyncRepoGitError` when git fails or the staged tree differs from upstream, or `SyncRepoFileSystemError` when the files cannot be replaced.
  */
-export const syncEffect = Effect.fn("syncEffect")(function* (
+const syncRepo = Effect.fn("syncRepo")(function* (
   root: string,
+  repo: ReferenceRepo,
   { dryRun }: { readonly dryRun: boolean },
 ) {
-  const ref = yield* resolveEffectRef(root);
+  const { name, url, ref, prefix } = repo;
 
   const cloneArgs = [
     "clone",
@@ -236,40 +296,40 @@ export const syncEffect = Effect.fn("syncEffect")(function* (
     "--no-tags",
     "--single-branch",
     `--branch=${ref}`,
-    REPO_URL,
+    url,
   ];
 
   if (dryRun) {
     yield* Console.log(
-      `[dry-run] Would sync effect to ${ref} in ${REPO_PREFIX} via: git ${cloneArgs.join(" ")} <temp>`,
+      `[dry-run] Would sync ${name} to ${ref} in ${prefix} via: git ${cloneArgs.join(" ")} <temp>`,
     );
 
     return;
   }
 
-  const localChanges = yield* runGit(ref, root, [
+  const localChanges = yield* runGit(repo, root, [
     "status",
     "--porcelain=v1",
     "--untracked-files=all",
     "--ignored=matching",
     "--",
-    REPO_PREFIX,
+    prefix,
   ]);
 
   if (localChanges.trim() !== "") {
     return yield* new SyncRepoDirtyError({
       operation: "ensureCleanTarget",
       reason: "DirtyTarget",
-      prefix: REPO_PREFIX,
-      message: `Refusing to replace ${REPO_PREFIX} because it has local modifications or untracked files. Commit, stash, or discard changes in ${REPO_PREFIX} and retry \`pnpm sync:repos\`.`,
+      prefix,
+      message: `Refusing to replace ${prefix} because it has local modifications or untracked files. Commit, stash, or discard changes in ${prefix} and retry \`pnpm sync:repos\`.`,
     });
   }
 
-  yield* Console.log(`Syncing effect from ${ref} (shallow clone, no history).`);
-  const upstream = yield* vendorSnapshot(root, ref, cloneArgs);
+  yield* Console.log(`Syncing ${name} from ${ref} (shallow clone, no history).`);
+  const upstream = yield* vendorSnapshot(root, repo, cloneArgs);
 
-  yield* runGit(ref, root, ["add", "--all", "--force", "--", REPO_PREFIX]);
-  const stagedTree = (yield* runGit(ref, root, ["write-tree", `--prefix=${REPO_PREFIX}/`])).trim();
+  yield* runGit(repo, root, ["add", "--all", "--force", "--", prefix]);
+  const stagedTree = (yield* runGit(repo, root, ["write-tree", `--prefix=${prefix}/`])).trim();
 
   if (stagedTree !== upstream.tree) {
     return yield* new SyncRepoGitError({
@@ -278,31 +338,45 @@ export const syncEffect = Effect.fn("syncEffect")(function* (
       command: "write-tree",
       ref,
       exitCode: null,
-      message: `Staged tree for ${REPO_PREFIX} did not match upstream ${ref} (expected ${upstream.tree}, got ${stagedTree}). Inspect git status for ${REPO_PREFIX} and retry \`pnpm sync:repos\`.`,
+      message: `Staged tree for ${prefix} did not match upstream ${ref} without its submodules (expected ${upstream.tree}, got ${stagedTree}). Inspect git status for ${prefix} and retry \`pnpm sync:repos\`.`,
     });
   }
 
-  const staged = yield* runGit(ref, root, ["status", "--porcelain", "--", REPO_PREFIX]);
+  const staged = yield* runGit(repo, root, ["status", "--porcelain", "--", prefix]);
 
   if (staged.trim() === "") {
-    yield* Console.log(`effect is already at ${ref}.`);
+    yield* Console.log(`${name} is already at ${ref}.`);
 
     return;
   }
 
-  yield* runGit(ref, root, [
+  yield* runGit(repo, root, [
     "commit",
     "--quiet",
     "--message",
-    `chore(repos): sync effect to ${ref}\n\nUpstream: ${REPO_URL} ${upstream.commit}`,
+    `chore(repos): sync ${name} to ${ref}\n\nUpstream: ${url} ${upstream.commit}`,
     "--",
-    REPO_PREFIX,
+    prefix,
   ]);
 
-  yield* Console.log(`Committed ${REPO_PREFIX} at ${ref} (${upstream.commit.slice(0, 12)}).`);
+  yield* Console.log(`Committed ${prefix} at ${ref} (${upstream.commit.slice(0, 12)}).`);
 });
 
-const syncRepos = Command.make(
+/**
+ * Vendors each reference repository under `.repos` in the repository at `root`, one commit each. With `dryRun` it only prints what it would do.
+ *
+ * @returns Nothing on success or dry run, `SyncRepoInputError` when the installed Effect version cannot be read, or the first repository's `SyncRepoDirtyError`, `SyncRepoGitError` or `SyncRepoFileSystemError`, which leaves the later ones as they were.
+ */
+export const syncRepos = Effect.fn("syncRepos")(function* (
+  root: string,
+  options: { readonly dryRun: boolean },
+) {
+  for (const repo of yield* resolveReferenceRepos(root)) {
+    yield* syncRepo(root, repo, options);
+  }
+});
+
+const syncReposCommand = Command.make(
   "sync-repos",
   {
     dryRun: Flag.Boolean("dry-run").pipe(
@@ -311,14 +385,16 @@ const syncRepos = Command.make(
       Flag.withoutNegation,
     ),
   },
-  ({ dryRun }) => syncEffect(ROOT, { dryRun }),
+  ({ dryRun }) => syncRepos(ROOT, { dryRun }),
 ).pipe(
-  Command.withDescription("Vendor the source of the installed Effect version in .repos/effect."),
+  Command.withDescription(
+    "Vendor the source of the installed Effect version and the pinned Alchemy version in .repos.",
+  ),
 );
 
 if (import.meta.main) {
   runScript(
-    runCommandLine(syncRepos).pipe(
+    runCommandLine(syncReposCommand).pipe(
       Effect.catchTags({
         SyncRepoInputError: exitWith(1),
         SyncRepoDirtyError: exitWith(1),

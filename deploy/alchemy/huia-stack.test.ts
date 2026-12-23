@@ -1,6 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import * as Alchemist from "alchemy/Alchemist";
-import { Cause, Effect, Exit } from "effect";
+import { Cause, Effect, Exit, Redacted } from "effect";
 import type { Scope } from "effect";
 import { describe } from "vite-plus/test";
 import {
@@ -208,18 +208,23 @@ layer(alchemyTestLayer)((it) => {
       }),
     );
 
-    it.effect("follow a value restored in the Convex dashboard once it is supplied", () =>
+    it.effect("change only when changed on Convex first and then supplied", () =>
       Effect.gen(function* () {
         const { accounts, plan, deploy } = makeSite();
 
         yield* deploy();
         Object.assign(accounts.variables, SUPPLIED);
+        accounts.events.length = 0;
 
         expect(yield* failureOf(deploy())).toContain("Copy the value from the Convex dashboard");
-        expect(accounts.variables).toMatchObject(SUPPLIED);
+        expect(accounts.events).toEqual([]);
 
         yield* deploy(SUPPLIED);
+        expect(accounts.events).toEqual(["update Web"]);
         expect(accounts.variables).toMatchObject(SUPPLIED);
+        expect(accounts.worker).toMatchObject({
+          env: { HUIA_AUTH_PROXY_SECRET: Redacted.make(SUPPLIED.AUTH_PROXY_SECRET) },
+        });
         expect(Alchemist.hasChanges(yield* plan())).toBe(false);
       }),
     );

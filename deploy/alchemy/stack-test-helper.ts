@@ -159,11 +159,9 @@ export function makeStandInAccounts() {
           { url: DEPLOYMENT_URL },
           {
             diff: () =>
-              Effect.sync(() =>
-                accounts.backendVersion === pushedVersion
-                  ? undefined
-                  : { action: "update" as const },
-              ),
+              Effect.sync(() => ({
+                action: accounts.backendVersion === pushedVersion ? "noop" : "update",
+              })),
             reconcile: ({ news }) =>
               Effect.sync(() => {
                 const { env } = z.object({ env: envSchema }).parse(news);

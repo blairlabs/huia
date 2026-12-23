@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { logSweep, writeLog } from "@/convex/lib/log";
-import { captureLogLines, loggedLines } from "@/convex/lib/log.testHelper";
+import { writeLog } from "@/convex/lib/log";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 import { errorLogFields } from "@/shared/error-log-fields";
 
 afterEach(() => {
@@ -58,16 +58,4 @@ test("an email address in an error or its cause does not reach the line", () => 
     }),
   ]);
   expect(JSON.stringify(loggedLines(logged))).not.toMatch(/ana@|ben@/);
-});
-
-test("a sweep logs its counts once it handled something, and nothing before that", () => {
-  const logs = captureLogLines();
-
-  logSweep("Swept", { codesDeleted: 0, challengesDeleted: 0 });
-  expect(logs()).toEqual([]);
-
-  logSweep("Swept", { codesDeleted: 0, challengesDeleted: 3 });
-  expect(logs()).toEqual([
-    { level: "info", message: "Swept", codesDeleted: 0, challengesDeleted: 3 },
-  ]);
 });

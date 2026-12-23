@@ -71,14 +71,15 @@ An unexpected error is logged as `errorNames`, `errorMessages`, `errorCodes` and
 
 The web server, the frontend container, writes each unexpected failure as one JSON line in the same shape as the Convex lines above. Read them with `huia logs`, or with your host's log viewer. Successful requests aren't logged, and neither is a message meant for the person using Huia, such as "Event not found".
 
-| `message`                             | What failed                                                                                                    |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `Page could not be loaded`            | A page's data, so the visitor saw an error page.                                                               |
-| `Page could not be rendered`          | A part of a page. The browser tries that part again.                                                           |
-| `Server route failed`                 | A known failure in a route such as `/events.json` or `/api/auth/$`, often because Convex could not be reached. |
-| `Convex answered with a server error` | Sign-in or a verification code request. The full error is in the Convex logs.                                  |
-| `Request failed`                      | Anything else, usually a bug.                                                                                  |
-| Starts with `MCP` or `The MCP SDK`    | An AI assistant's request.                                                                                     |
+| `message`                                                | What failed                                                                                                    |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `Page could not be loaded`                               | A page's data, so the visitor saw an error page.                                                               |
+| `Page could not be rendered`                             | A part of a page. The browser tries that part again.                                                           |
+| `Server route failed`                                    | A known failure in a route such as `/events.json` or `/api/auth/$`, often because Convex could not be reached. |
+| `Convex answered with a server error`                    | Sign-in or a verification code request. The full error is in the Convex logs.                                  |
+| Starts with `Convex refused a verification code request` | The proxy secrets on the web server and Convex differ, so no visitor can get a code.                           |
+| `Request failed`                                         | Anything else, usually a bug.                                                                                  |
+| Starts with `MCP` or `The MCP SDK`                       | An AI assistant's request.                                                                                     |
 
 Each line has the `route` pattern, such as `/t/$token`, the `method` and the `status`. It never has the full URL, query string, cookies, headers or body. An MCP tool that fails has `status` 200, because MCP reports the error inside a successful response.
 

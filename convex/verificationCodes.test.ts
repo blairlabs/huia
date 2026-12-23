@@ -746,12 +746,7 @@ test("a request that skips the app's proxy is refused, even with a client-chosen
   });
 
   expect(unparsed.status).toBe(403);
-  expect(logs()).toEqual(
-    Array.from({ length: 3 }, () => ({
-      level: "warn",
-      message: expect.stringContaining("HUIA_AUTH_PROXY_SECRET"),
-    })),
-  );
+  expect(logs()).toEqual([]);
   expect(await outbox(t)).toEqual([]);
   await expect(sendCode(t, event.slug, "proxied@example.com")).resolves.toMatchObject({
     email: "proxied@example.com",

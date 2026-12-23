@@ -778,6 +778,8 @@ export const recoverStalledCampaigns = internalMutation({
       )
       .take(RECONCILE_BATCH);
 
+    let campaignsRecovered = 0;
+
     for (const campaign of sending) {
       if (!campaign.activeBatch) continue;
 
@@ -787,12 +789,9 @@ export const recoverStalledCampaigns = internalMutation({
         batch: campaign.activeBatch,
       });
 
-      if (transition.outcome !== "applied") continue;
-
-      writeLog("warn", "Recovering stalled campaign batch", {
-        campaignId: campaign._id,
-        batchNumber: campaign.activeBatch.number,
-      });
+      if (transition.outcome === "applied") campaignsRecovered += 1;
     }
+
+    logSweep("Recovered stalled campaigns", { campaignsRecovered });
   },
 });

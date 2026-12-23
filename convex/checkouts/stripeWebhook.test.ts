@@ -223,12 +223,20 @@ test("a signed owned payment with missing records answers 503 so Stripe retries"
 
 test("a known legacy Checkout whose Event is missing answers 503 so Stripe retries", async () => {
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_fixture");
-  const { t, event } = await setupCheckout();
+  const { t, event, prepared } = await setupCheckout();
   await t.run(async (ctx) => await ctx.db.delete("events", event._id));
 
+  const logs = captureLogLines();
   const response = await t.fetch("/webhooks/stripe", paidWebhookRequest("cs_test_reconcile"));
 
   expect(response.status).toBe(503);
+  expect(logs()).toEqual([
+    expect.objectContaining({
+      level: "error",
+      checkoutId: prepared.checkoutId,
+      stripeSessionId: "cs_test_reconcile",
+    }),
+  ]);
 });
 
 test("a missing webhook secret or secret key answers an empty 500 instead of rejecting payments as forged", async () => {

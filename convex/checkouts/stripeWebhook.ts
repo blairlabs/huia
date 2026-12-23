@@ -172,10 +172,12 @@ export const handleWebhook = internalAction({
               "Stripe webhook is not configured. Restore the missing Stripe secret for the existing webhook endpoint, then check the failed delivery in the Stripe dashboard and resend it if it has not since succeeded.",
               { operation, reason } satisfies LogFields,
             ).pipe(Effect.as({ kind: "not-configured" as const })),
-          StripePaymentNotAppliedError: (error) =>
-            Effect.logError(error.message, {
-              stripeSessionId: error.stripeSessionId,
-            } satisfies LogFields).pipe(Effect.as({ kind: "retry-later" as const })),
+          /** `lifecycle.complete` has already logged a missing Event, with its Checkout. */
+          StripePaymentNotAppliedError: ({ message, reason, stripeSessionId }) =>
+            (reason === "EventMissing"
+              ? Effect.void
+              : Effect.logError(message, { stripeSessionId } satisfies LogFields)
+            ).pipe(Effect.as({ kind: "retry-later" as const })),
           StripeRequestError: (error) =>
             Effect.logError(
               "Stripe webhook could not read from Stripe. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",

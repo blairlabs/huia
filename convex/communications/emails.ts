@@ -8,8 +8,11 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { internalAction } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import type { ConfirmationSendResult } from "@/shared/confirmation-email";
-import { confirmationResendReservationValidator } from "@/convex/lib/emailSendSeed";
-import type { ConfirmationResendReservation } from "@/convex/lib/emailSendSeed";
+import {
+  confirmationResendReservationValidator,
+  emailIdempotencyKey,
+} from "@/convex/lib/emailSendSeed";
+import type { ConfirmationResendReservation, EmailSendSeed } from "@/convex/lib/emailSendSeed";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { getAppUrl } from "@/convex/lib/appUrl";
 import { renderCheckoutRefundEmail } from "@/convex/communications/emails/checkoutRefund";
@@ -78,14 +81,6 @@ export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function
 ): Effect.fn.Return<ConfirmationSendResult, SendEmailWithAttachmentsError, ResendApi> {
   const { accessToken, resend, audit } = args;
 
-  if (!isEmailConfigured()) {
-    return yield* new EmailConfigError({
-      operation: "sendConfirmationEmail",
-      reason: "TransportNotConfigured",
-      message: "Confirmation email could not be sent because email delivery is not configured.",
-    });
-  }
-
   const data = yield* Effect.promise(() =>
     ctx.runQuery(internal.communications.emailData.confirmationData, {
       accessToken,
@@ -93,7 +88,20 @@ export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function
     }),
   );
 
-  if (!data) return { status: "missing" };
+  const seed: EmailSendSeed | null = resend
+    ? { purpose: "confirmation-resend", ...resend }
+    : data && { purpose: "confirmation", ticketId: data.ticketId };
+
+  if (!isEmailConfigured()) {
+    return yield* new EmailConfigError({
+      operation: "sendConfirmationEmail",
+      reason: "TransportNotConfigured",
+      idempotencyKey: seed ? emailIdempotencyKey(seed) : undefined,
+      message: "Confirmation email could not be sent because email delivery is not configured.",
+    });
+  }
+
+  if (!data || !seed) return { status: "missing" };
 
   const appUrl = yield* emailLinkBase({ ticketId: data.ticketId });
   const ticketUrl = `${appUrl}/t/${accessToken}`;
@@ -137,9 +145,7 @@ export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function
       replyTo: data.contactEmail,
       subject: message.subject,
       html: message.html,
-      seed: resend
-        ? { purpose: "confirmation-resend", ...resend }
-        : { purpose: "confirmation", ticketId: data.ticketId },
+      seed,
     },
     calendar === null
       ? []
@@ -180,11 +186,11 @@ const sendConfirmationResultValidator = v.union(
 
 function logConfirmationFailure(error: SendEmailWithAttachmentsError): Effect.Effect<void> {
   const notSent =
-    "Confirmation email could not be sent. Check the logged reason, then resend it from the participant's registration.";
+    "Confirmation email could not be sent. The idempotencyKey names the ticket or resend reservation: check the logged reason, then resend it from that participant's registration.";
 
   return Match.valueTags(error, {
-    EmailConfigError: ({ operation, reason }) =>
-      Effect.logError(notSent, { operation, reason } satisfies LogFields),
+    EmailConfigError: ({ operation, reason, idempotencyKey }) =>
+      Effect.logError(notSent, { operation, reason, idempotencyKey } satisfies LogFields),
     ResendProviderRejectedError: ({ operation, reason, status, idempotencyKey }) =>
       Effect.logError(notSent, { operation, reason, status, idempotencyKey } satisfies LogFields),
     ResendProviderUnavailableError: ({ operation, reason, status, idempotencyKey }) =>

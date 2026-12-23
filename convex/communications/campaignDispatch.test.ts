@@ -192,7 +192,7 @@ test("a stalled batch fails pending deliveries and advances the campaign", async
       campaignId,
       emailsNotSent: 2,
     },
-    { level: "warn", message: "Recovering stalled campaign batch", campaignId, batchNumber: 1 },
+    { level: "info", message: "Recovered stalled campaigns", campaignsRecovered: 1 },
   ]);
 
   const deliveries = await deliveriesFor(t, campaignId);

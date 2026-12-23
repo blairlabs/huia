@@ -332,6 +332,22 @@ test("a confirmation Resend rejects is logged once with its ticket", async () =>
   ]);
 });
 
+test("a confirmation that email delivery isn't configured for is logged once with its ticket", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  const { ticket, sendConfirmation } = await setUp({ startDate: NOV_18 });
+  const logs = captureLogLines();
+
+  await expect(sendConfirmation()).resolves.toEqual({ kind: "not-configured" });
+  expect(logs()).toEqual([
+    expect.objectContaining({
+      level: "error",
+      reason: "TransportNotConfigured",
+      idempotencyKey: `confirmation:${ticket._id}`,
+    }),
+  ]);
+  expect(JSON.stringify(logs())).not.toContain(ticket.accessToken);
+});
+
 test("a confirmation sent without APP_URL is logged, because its ticket link does not work", async () => {
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   vi.stubEnv("RESEND_API_KEY", "re_test");

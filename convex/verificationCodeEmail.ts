@@ -43,7 +43,17 @@ export const deliver = internalAction({
             seed: { purpose: "verification-code", verificationCodeId: args.verificationCodeId },
           }),
         ),
-        Effect.asVoid,
+        Effect.flatMap((sent) =>
+          "suppressed" in sent
+            ? Effect.logInfo(
+                "Verification code email was not sent because the address bounced or marked an earlier email as spam. The visitor needs to use another email address.",
+                {
+                  verificationCodeId: args.verificationCodeId,
+                  reason: sent.suppressed,
+                } satisfies LogFields,
+              )
+            : Effect.void,
+        ),
         Effect.catch(({ operation, reason }) =>
           Effect.logError("Verification code email could not be queued", {
             verificationCodeId: args.verificationCodeId,

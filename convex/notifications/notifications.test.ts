@@ -87,7 +87,7 @@ function resendEvent(
   const created_at = new Date().toISOString();
 
   const data = {
-    email_id: id,
+    email_id: `re_${id}`,
     created_at,
     from: "tickets@events.local",
     to: EMAIL_ADDRESS,
@@ -1858,6 +1858,7 @@ test("a Resend failure event is recorded on the email Notification", async () =>
       level: "error",
       message: expect.stringContaining("Resend accepted an email but could not send it"),
       resendEmailId,
+      resendId: `re_${resendEmailId}`,
       reason: "Mailbox does not exist",
     },
   ]);

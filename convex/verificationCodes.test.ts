@@ -783,6 +783,34 @@ test("a code request refused because email is not configured is logged once, wit
   expect(JSON.stringify(logs())).not.toContain("ana@example.com");
 });
 
+test("a code for a suppressed address gets the usual answer, sends nothing and is logged without the address", async () => {
+  const { t, event } = await setUp();
+
+  await t.run(async (ctx) => {
+    await ctx.db.insert("emailSuppressions", { address: "ana@example.com", reason: "hard_bounce" });
+  });
+
+  const logs = captureLogLines();
+
+  await expect(sendCode(t, event.slug, "ana@example.com")).resolves.toEqual({
+    email: "ana@example.com",
+    verificationRequest: expect.any(String),
+  });
+  expect(await outbox(t)).toEqual([]);
+
+  const codes = await t.run(async (ctx) => await ctx.db.query("verificationCodes").take(5));
+
+  expect(logs()).toEqual([
+    {
+      level: "info",
+      message: expect.stringContaining("Verification code email was not sent"),
+      verificationCodeId: itemAt(codes, 0)._id,
+      reason: "hard_bounce",
+    },
+  ]);
+  expect(JSON.stringify(logs())).not.toContain("ana@example.com");
+});
+
 test("a malformed email gets a 400 refusal, not a server error", async () => {
   const { t, event } = await setUp();
   const headers = new Headers({ "content-type": "application/json" });

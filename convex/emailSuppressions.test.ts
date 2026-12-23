@@ -6,6 +6,7 @@ import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import { emailSuppressionAddress } from "@/convex/lib/emailSuppressions";
+import { captureLogLines } from "@/convex/lib/log.testHelper";
 import {
   insertAdmin,
   insertEvent,
@@ -140,18 +141,51 @@ test("a confirmation resend to a suppressed address reports why and sends nothin
 
   await suppress(t, "ana@example.com", "complaint");
 
+  const logs = captureLogLines();
+
   const result = await t
     .withIdentity({ subject: user.subject })
     .action(api.registrations.resendConfirmation, { registrationId: registration._id });
 
   expect(result).toEqual({ status: "suppressed", reason: "complaint" });
   expect(await outboxEmails(t)).toEqual([]);
+  expect(logs()).toEqual([]);
 });
 
-test("Ticket status and refund emails skip suppressed recipients", async () => {
+test("a first confirmation to a suppressed address is logged with its ticket", async () => {
   const t = convexTest(schema, modules);
 
-  const { accessToken, checkoutId } = await t.run(async (ctx) => {
+  const ticket = await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+    const event = await insertEvent(ctx, { orgId: organization._id });
+
+    return (await insertRegistration(ctx, { event, email: "ana@example.com" })).ticket;
+  });
+
+  await suppress(t, "ana@example.com", "hard_bounce");
+
+  const logs = captureLogLines();
+
+  await t.action(internal.communications.emails.sendScheduledConfirmation, {
+    accessToken: ticket.accessToken,
+  });
+
+  expect(logs()).toEqual([
+    {
+      level: "error",
+      message: expect.stringContaining("Confirmation email was not sent"),
+      ticketId: ticket._id,
+      reason: "hard_bounce",
+    },
+  ]);
+  expect(JSON.stringify(logs())).not.toContain("ana@example.com");
+  expect(await outboxEmails(t)).toEqual([]);
+});
+
+test("Ticket status and refund emails to a suppressed address are skipped and logged", async () => {
+  const t = convexTest(schema, modules);
+
+  const { accessToken, ticketId, checkoutId } = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
     const event = await insertEvent(ctx, { orgId: organization._id });
     const { ticket } = await insertRegistration(ctx, { event, email: "ana@example.com" });
@@ -172,7 +206,11 @@ test("Ticket status and refund emails skip suppressed recipients", async () => {
       updatedAt: now,
     });
 
-    return { accessToken: ticket.accessToken, checkoutId: seededCheckoutId };
+    return {
+      accessToken: ticket.accessToken,
+      ticketId: ticket._id,
+      checkoutId: seededCheckoutId,
+    };
   });
 
   await t.action(internal.communications.emails.sendTicketValidity, {
@@ -189,6 +227,8 @@ test("Ticket status and refund emails skip suppressed recipients", async () => {
 
   await suppress(t, "ana@example.com", "complaint");
 
+  const logs = captureLogLines();
+
   for (const status of ["active", "suspended", "void"] as const) {
     await t.action(internal.communications.emails.sendTicketValidity, {
       accessToken,
@@ -202,6 +242,23 @@ test("Ticket status and refund emails skip suppressed recipients", async () => {
   }
 
   expect(await outboxEmails(t)).toHaveLength(2);
+  expect(logs()).toEqual([
+    ...["active", "suspended", "void"].map((ticketStatus) => ({
+      level: "error",
+      message: expect.stringContaining("Ticket validity email was not sent"),
+      ticketId,
+      ticketStatus,
+      reason: "complaint",
+    })),
+    ...["refunded", "refund_failed"].map((outcome) => ({
+      level: "error",
+      message: expect.stringContaining("Checkout refund email was not sent"),
+      checkoutId,
+      outcome,
+      reason: "complaint",
+    })),
+  ]);
+  expect(JSON.stringify(logs())).not.toContain("ana@example.com");
 });
 
 test("a campaign skips a suppressed participant without reporting a campaign failure", async () => {

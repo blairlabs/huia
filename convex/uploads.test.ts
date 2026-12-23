@@ -138,7 +138,7 @@ test("an expired event image upload keeps storage that is the event banner", asy
   expect(state.storageExists).toBe(true);
 });
 
-test("an expired branding upload keeps its row and clears the pending fields", async () => {
+test("a branding upload keeps its row and clears the pending fields at the instant it expires", async () => {
   const t = convexTest(schema, modules);
 
   const seeded = await t.run(async (ctx) => {
@@ -149,7 +149,7 @@ test("an expired branding upload keeps its row and clears the pending fields", a
       orgId: org._id,
       field: "logo",
       pendingStorageId,
-      pendingExpiresAt: EXPIRED,
+      pendingExpiresAt: NOW,
       updatedAt: EXPIRED,
     });
 
@@ -200,7 +200,7 @@ test("an expired branding upload keeps storage that the organisation already use
   expect(state.storageExists).toBe(true);
 });
 
-test("an expired unclaimed sponsor logo upload is deleted with its storage", async () => {
+test("an unclaimed sponsor logo upload is deleted with its storage at the instant it expires", async () => {
   const t = convexTest(schema, modules);
 
   const seeded = await t.run(async (ctx) => {
@@ -229,7 +229,7 @@ test("an expired unclaimed sponsor logo upload is deleted with its storage", asy
       eventId: event._id,
       templateId,
       pendingStorageId,
-      pendingExpiresAt: EXPIRED,
+      pendingExpiresAt: NOW,
       updatedAt: EXPIRED,
     });
 
@@ -354,64 +354,6 @@ test("a sponsor logo upload keeps storage already claimed by the template", asyn
   expect(
     await t.run(async (ctx) => (await ctx.storage.get(seeded.pendingStorageId)) !== null),
   ).toBe(true);
-});
-
-test("the sweep clears event image, branding and sponsor logo uploads at the instant they expire", async () => {
-  const t = convexTest(schema, modules);
-
-  const pendingStorageIds = await t.run(async (ctx) => {
-    const org = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: org._id });
-    const eventImage = await ctx.storage.store(new Blob(["event-image"]));
-    const branding = await ctx.storage.store(new Blob(["branding"]));
-    const sponsorLogo = await ctx.storage.store(new Blob(["sponsor"]));
-    const expiring = { orgId: org._id, pendingExpiresAt: NOW, updatedAt: EXPIRED };
-
-    const templateId = await ctx.db.insert("badgeTemplates", {
-      eventId: event._id,
-      paperSize: "a4",
-      badge: { widthMm: 80, heightMm: 50 },
-      orgLogoHeightMm: 10,
-      sponsorLogoHeightMm: 8,
-      showLogo: true,
-      showSponsorLogos: true,
-      accentEnabled: true,
-      accentColorSource: "organization",
-      lineGapMm: 2,
-      lines: [],
-      sponsorLogos: [],
-      updatedAt: EXPIRED,
-    });
-
-    await ctx.db.insert("eventImageUploads", {
-      ...expiring,
-      eventId: event._id,
-      pendingStorageId: eventImage,
-    });
-    await ctx.db.insert("orgBrandingUploads", {
-      ...expiring,
-      field: "logo",
-      pendingStorageId: branding,
-    });
-    await ctx.db.insert("badgeSponsorLogoUploads", {
-      ...expiring,
-      eventId: event._id,
-      templateId,
-      pendingStorageId: sponsorLogo,
-    });
-
-    return { eventImage, branding, sponsorLogo };
-  });
-
-  await t.mutation(internal.uploads.sweepStaleUploads, { now: NOW });
-
-  const remaining = await t.run(async (ctx) => ({
-    eventImage: await ctx.storage.get(pendingStorageIds.eventImage),
-    branding: await ctx.storage.get(pendingStorageIds.branding),
-    sponsorLogo: await ctx.storage.get(pendingStorageIds.sponsorLogo),
-  }));
-
-  expect(remaining).toEqual({ eventImage: null, branding: null, sponsorLogo: null });
 });
 
 test("a pending upload that has not expired is left alone", async () => {

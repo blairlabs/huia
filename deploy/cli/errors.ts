@@ -82,6 +82,14 @@ export class TerminalRequiredError extends Data.TaggedError("TerminalRequiredErr
   readonly message: string;
 }> {}
 
+/** The lock on `HUIA_ROOT` could not be taken for `command`. */
+export class ServerLockError extends Data.TaggedError("ServerLockError")<{
+  readonly operation: "acquire";
+  readonly reason: "HeldByAnotherCommand" | "LockFailed";
+  readonly command: "setup" | "update";
+  readonly message: string;
+}> {}
+
 /** A subprocess that could not be started. */
 export class CommandSpawnError extends Data.TaggedError("CommandSpawnError")<{
   readonly operation: "run";
@@ -209,6 +217,7 @@ export type DeployCliError =
   | SettingMissingError
   | SettingInvalidError
   | TerminalRequiredError
+  | ServerLockError
   | CommandError
   | CommandOutputError
   | HttpRequestError

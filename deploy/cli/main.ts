@@ -7,6 +7,7 @@ import { convexCliLayer } from "./convex-cli.ts";
 import { dockerLayer } from "./docker.ts";
 import { providerApiLayer } from "./provider-api.ts";
 import { registryLayer } from "./registry.ts";
+import { serverLockLayer } from "./server-lock.ts";
 
 const services = Layer.mergeAll(
   BunServices.layer,
@@ -17,6 +18,7 @@ const services = Layer.mergeAll(
   cloudflareLayer,
   registryLayer,
   providerApiLayer,
+  serverLockLayer,
 );
 
 BunRuntime.runMain(runHuia.pipe(Effect.provide(services)));

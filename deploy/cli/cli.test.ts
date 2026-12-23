@@ -19,6 +19,7 @@ import {
   tempDirectory,
   writeFile,
 } from "./files-test-helper.ts";
+import { ServerLockError } from "./errors.ts";
 
 const root = await tempDirectory("huia-cli-");
 
@@ -28,13 +29,16 @@ const { runHuia } = await import("./cli.ts");
 
 const { cloudflareTestLayer } = await import("./cloudflare.ts");
 
-const { convexCliLayerWithoutDependencies, convexCliTestLayer } = await import("./convex-cli.ts");
+const { ConvexCli, convexCliLayerWithoutDependencies, convexCliTestLayer } =
+  await import("./convex-cli.ts");
 
 const { Docker, dockerTestLayer, writeServiceFiles } = await import("./docker.ts");
 
 const { providerApiTestLayer } = await import("./provider-api.ts");
 
 const { registryTestLayer } = await import("./registry.ts");
+
+const { ServerLock, serverLockTestLayer } = await import("./server-lock.ts");
 
 beforeEach(async () => {
   await emptyDirectory(root);
@@ -49,12 +53,14 @@ async function huia(
     terminal = true,
     docker = dockerTestLayer,
     convex = convexCliTestLayer,
+    lock = serverLockTestLayer,
     env = {},
   }: {
     input?: string;
     terminal?: boolean;
     docker?: typeof dockerTestLayer;
     convex?: typeof convexCliTestLayer;
+    lock?: typeof serverLockTestLayer;
     env?: Record<string, string>;
   } = {},
 ): Promise<Run> {
@@ -75,6 +81,7 @@ async function huia(
     ),
     docker,
     convex,
+    lock,
     ConfigProvider.layer(ConfigProvider.fromEnv({ env })),
     cloudflareTestLayer,
     providerApiTestLayer,
@@ -404,6 +411,115 @@ test("update to a named release pins it for the service and records it", async (
 
   expect(pinned).toMatch(/^v1\.1\.0@sha256:/);
   expect(await readFile(path.join(root, "huia", ".env"))).toContain(pinned);
+});
+
+const heldLock = Layer.succeed(ServerLock, {
+  acquire: (command) =>
+    Effect.fail(
+      new ServerLockError({
+        operation: "acquire",
+        reason: "HeldByAnotherCommand",
+        command,
+        message: "Another command is running.",
+      }),
+    ),
+});
+
+test.each([["setup"], ["update"]])(
+  "%s changes nothing and exits with status 1 while another command holds the lock",
+  async (command) => {
+    await settings(["CONVEX_DEPLOY_KEY=prod:key"]);
+    await writeFile(path.join(root, "release"), "v1.0.0\n");
+
+    const result = await huia([command], { lock: heldLock });
+
+    expect(result).toMatchObject({ exitCode: 1, stdout: "", terminal: "" });
+    expect(result.stderr).toBe("Another command is running.");
+    expect(await readFile(path.join(root, "release"))).toBe("v1.0.0\n");
+  },
+);
+
+test.each([["logs"], ["version"], ["help"], ["deploy-backend"], ["write-files"]])(
+  "%s runs while another command holds the lock",
+  async (command) => {
+    await writeFile(path.join(root, "release"), "v1.0.0\n");
+
+    const result = await huia([command], { lock: heldLock });
+
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  },
+);
+
+test("setup stops and releases the lock when its terminal closes", async () => {
+  await settings(["CONVEX_DEPLOY_KEY=prod:key", "HUIA_APP_URL=https://events.example.org"]);
+
+  let released = false;
+
+  const lock = Layer.succeed(ServerLock, {
+    acquire: () =>
+      Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          released = true;
+        }),
+      ),
+  });
+
+  const convex = Layer.mock(ConvexCli, {
+    readEnv: () =>
+      Effect.andThen(
+        Effect.sync(() => process.emit("SIGHUP", "SIGHUP")),
+        Effect.never,
+      ),
+  });
+
+  const result = await huia(["setup", "backend"], { convex, lock });
+
+  expect(result).toMatchObject({ exitCode: 130, stderr: "" });
+  expect(released).toBe(true);
+});
+
+test("a terminal that closes during a proxy switch lets the switch finish", async () => {
+  await settings(["HUIA_SITE=cloudflared", "HUIA_APP_URL=https://events.example.org"]);
+  await runFiles(writeServiceFiles("cloudflared"));
+
+  const result = await huia(["setup", "site"], {
+    input: "\nevents.example.org\n",
+    docker: Layer.mock(Docker, {
+      composeDown: () =>
+        Effect.andThen(
+          Effect.sync(() => process.emit("SIGHUP", "SIGHUP")),
+          Effect.sleep("10 millis"),
+        ),
+    }),
+  });
+
+  expect(result.exitCode).toBe(130);
+  expect(await fileExists(path.join(root, "cloudflared"))).toBe(false);
+  expect(await readFile(path.join(root, ".env"))).toContain("HUIA_SITE=caddy");
+});
+
+test("setup and update hold the lock until their last change is made", async () => {
+  await settings(["CONVEX_DEPLOY_KEY=prod:key"]);
+  await writeFile(path.join(root, "release"), "v1.0.0\n");
+
+  const atRelease: Record<string, string> = {};
+
+  const lock = Layer.succeed(ServerLock, {
+    acquire: (command) =>
+      Effect.addFinalizer(() =>
+        Effect.promise(async () => {
+          atRelease[command] = await readFile(
+            path.join(root, command === "setup" ? "progress" : "release"),
+          );
+        }),
+      ),
+  });
+
+  await huia(["setup", "error-tracking"], { input: "n\n", lock });
+  await huia(["update"], { lock });
+
+  expect(atRelease.setup).toBe("error-tracking\n");
+  expect(atRelease.update).toMatch(/^v1\.1\.0@sha256:/);
 });
 
 test("update stops before it deploys the backend when it cannot check a service", async () => {

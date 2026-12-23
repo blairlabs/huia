@@ -34,6 +34,7 @@ export function exitOnFailure<A, R>(
     SettingMissingError: exitWith(1),
     SettingInvalidError: exitWith(1),
     TerminalRequiredError: exitWith(1),
+    ServerLockError: exitWith(1),
     CommandSpawnError: exitWith(1),
     CommandFailedError: exitWith(1),
     CommandOutputError: exitWith(1),

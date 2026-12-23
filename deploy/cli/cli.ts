@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { Config, Console, Effect, Option, Redacted, Result, Stdio } from "effect";
 import type { Terminal } from "effect";
 import { Argument, CliConfig, CliError, Command, Flag, GlobalFlag } from "effect/cli";
@@ -15,6 +16,7 @@ import { isFinished, markFinished } from "./progress.ts";
 import type { ProviderApi } from "./provider-api.ts";
 import { Registry, newerRelease } from "./registry.ts";
 import { imageOf, pullRelease, readRelease, writeRelease } from "./release.ts";
+import { ServerLock } from "./server-lock.ts";
 import { requireSetting, updateServiceEnv } from "./settings.ts";
 import { adminStep } from "./steps/admin.ts";
 import { backendStep, convexStep } from "./steps/backend.ts";
@@ -66,6 +68,19 @@ const requireTerminal = Effect.fn(function* (command: TerminalRequiredError["com
   });
 });
 
+/**
+ * Interrupts when the terminal closes, for example because an SSH session dropped.
+ *
+ * `docker run` forwards that `SIGHUP` to the container but leaves its terminal open, and the kernel ignores a signal that a container's first process does not handle. Without this, `setup` would wait for an answer, holding the lock, with nobody able to give one.
+ */
+const untilTerminalCloses = Effect.callback<never>((resume) => {
+  const interrupt = () => resume(Effect.interrupt);
+
+  process.once("SIGHUP", interrupt);
+
+  return Effect.sync(() => process.off("SIGHUP", interrupt));
+});
+
 const setup = Command.make(
   "setup",
   {
@@ -79,22 +94,29 @@ const setup = Command.make(
       Argument.optional,
     ),
   },
-  Effect.fn(function* ({ step }) {
-    yield* requireTerminal("setup");
+  Effect.fn(
+    function* ({ step }) {
+      yield* requireTerminal("setup");
+      yield* (yield* ServerLock).acquire("setup");
 
-    const only = Option.getOrUndefined(step);
-    const steps = only ? SETUP_STEPS.filter((candidate) => candidate.name === only) : SETUP_STEPS;
+      const only = Option.getOrUndefined(step);
+      const steps = only ? SETUP_STEPS.filter((candidate) => candidate.name === only) : SETUP_STEPS;
 
-    for (const [index, current] of steps.entries()) {
-      if (!only && (yield* isFinished(current.name))) continue;
+      for (const [index, current] of steps.entries()) {
+        if (!only && (yield* isFinished(current.name))) continue;
 
-      yield* Console.log(`\n== ${only ? "" : `${index + 1}/${steps.length} `}${current.title} ==`);
-      yield* current.run;
-      yield* markFinished(current.name);
-    }
+        yield* Console.log(
+          `\n== ${only ? "" : `${index + 1}/${steps.length} `}${current.title} ==`,
+        );
+        yield* current.run;
+        yield* markFinished(current.name);
+      }
 
-    yield* Console.log(only ? `\nFinished ${only}.` : "\nSetup is complete.");
-  }),
+      yield* Console.log(only ? `\nFinished ${only}.` : "\nSetup is complete.");
+    },
+    Effect.scoped,
+    Effect.raceFirst(untilTerminalCloses),
+  ),
 ).pipe(Command.withDescription("Set up this server, continuing from the last finished step."));
 
 const update = Command.make(
@@ -107,6 +129,7 @@ const update = Command.make(
   },
   Effect.fn(function* ({ tag: requested }) {
     yield* requireTerminal("update");
+    yield* (yield* ServerLock).acquire("update");
 
     const current = yield* readRelease();
 
@@ -145,7 +168,7 @@ const update = Command.make(
 
     yield* writeRelease(target);
     yield* Console.log(`Huia is on ${tag}.`);
-  }),
+  }, Effect.scoped),
 ).pipe(Command.withDescription("Move Huia and its backend to a newer release."));
 
 const logs = Command.make(

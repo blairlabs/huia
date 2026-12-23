@@ -121,11 +121,12 @@ const config = defineConfig({
       "effecttsgo/unstable-api-usage": "off",
       "effecttsgo/experimental-api-usage": "off",
       /** Off by default in the checker, but on through the categories above. */
-      "effecttsgo/any-unknown-in-error-context": "off",
-      "effecttsgo/effect-try-without-catch": "off",
       "effecttsgo/strict-effect-provide": "off",
-      /** Off by default in the checker, and turned on because nothing breaks them today. */
+      /** Off by default in the checker. */
+      "effecttsgo/any-unknown-in-error-context": "error",
       "effecttsgo/crypto-random-uuid-in-effect": "error",
+      "effecttsgo/effect-try-without-catch": "error",
+      "effecttsgo/global-date-in-effect": "error",
       "effecttsgo/global-random": "error",
       "effecttsgo/global-random-in-effect": "error",
       "effecttsgo/global-timers-in-effect": "error",

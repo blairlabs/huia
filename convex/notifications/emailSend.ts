@@ -1,6 +1,6 @@
 "use node";
 
-import { Effect, Match, Result } from "effect";
+import { Clock, Effect, Match, Result } from "effect";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "@/convex/_generated/api";
@@ -149,14 +149,18 @@ const sendPendingVerificationEmail = Effect.fn("sendPendingVerificationEmail")(f
   ctx: ActionCtx,
   notificationId: Id<"notifications">,
 ) {
+  const now = yield* Clock.currentTimeMillis;
+
   const data = yield* Effect.promise(() =>
     ctx.runQuery(internal.notifications.emailVerification.verificationEmailData, {
       notificationId,
-      now: Date.now(),
+      now,
     }),
   );
 
   if (!data) return;
+
+  const renderedAt = yield* Clock.currentTimeMillis;
 
   const outcome = yield* sendRenderedNotificationEmail(ctx, {
     notificationId,
@@ -173,7 +177,7 @@ const sendPendingVerificationEmail = Effect.fn("sendPendingVerificationEmail")(f
         brand: data.brand,
         address: data.address,
         code: data.code,
-        expiresInMinutes: Math.max(1, Math.round((data.expiresAt - Date.now()) / 60_000)),
+        expiresInMinutes: Math.max(1, Math.round((data.expiresAt - renderedAt) / 60_000)),
       }),
   }).pipe(Effect.result);
 

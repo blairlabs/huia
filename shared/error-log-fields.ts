@@ -20,11 +20,11 @@ export function errorCauseChain(cause: unknown): Error[] {
   return chain;
 }
 
-/** Longest error message, and longest stack, that a log line keeps. Convex cuts a line at 32,768 bytes, which would break its JSON. */
-const MAX_MESSAGE_LENGTH = 1000;
+const MAX_NAME_LENGTH = 100;
+const MAX_MESSAGE_LENGTH = 500;
 const MAX_STACK_LENGTH = 3000;
 
-/** Longest text that is scrubbed, because the time to search for addresses grows with the square of a long unbroken run. */
+/** Longest text that is scrubbed, so that a huge message costs little time. */
 const MAX_SCRUBBED_LENGTH = 10_000;
 
 function safeText(text: string, maxLength: number): string {
@@ -43,7 +43,9 @@ function stackFrames(error: Error): string {
 function errorCode(error: Error): string | number | null {
   const code = "code" in error ? error.code : null;
 
-  return Predicate.isString(code) || Predicate.isNumber(code) ? code : null;
+  if (Predicate.isString(code)) return safeText(code, MAX_NAME_LENGTH);
+
+  return Predicate.isNumber(code) ? code : null;
 }
 
 /**
@@ -70,7 +72,7 @@ export function errorLogFields(cause: unknown): LogFields {
   const codes = chain.map(errorCode);
 
   return {
-    errorNames: chain.map((error) => error.name),
+    errorNames: chain.map((error) => safeText(error.name, MAX_NAME_LENGTH)),
     errorMessages: chain.map((error) => safeText(error.message, MAX_MESSAGE_LENGTH)),
     errorCodes: codes.some((code) => code !== null) ? codes : undefined,
     errorStacks: chain.map((error) => safeText(stackFrames(error), MAX_STACK_LENGTH)),

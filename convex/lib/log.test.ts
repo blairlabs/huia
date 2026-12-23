@@ -22,6 +22,25 @@ test("writeLog writes one JSON line with the level, message and named fields to 
   ]);
 });
 
+test("a line too long for Convex keeps its IDs and error messages but not its stacks", () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  writeLog("error", "Email could not be cancelled", {
+    deliveryId: "d1",
+    errorMessages: ["Rejected"],
+    errorStacks: ["漢".repeat(12_000)],
+  });
+
+  expect(loggedLines(logged)).toEqual([
+    {
+      level: "error",
+      message: "Email could not be cancelled",
+      deliveryId: "d1",
+      errorMessages: ["Rejected"],
+    },
+  ]);
+});
+
 test("an email address in an error or its cause does not reach the line", () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 

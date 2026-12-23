@@ -4,8 +4,12 @@ const URL_SUFFIX = /((?:https?:\/)?\/[^\s?#]*)[?#]\S*/g;
 const CONVEX_SERVER_ERROR =
   /(\[CONVEX [AMQ]\([^)\s]+\)\](?: \[Request ID: [^\]]+\])? Server Error)[\s\S]*/g;
 
-/** Huia accepts any local part without a space or `@`, so this stops only at characters that usually surround an address. */
-const EMAIL = /[^\s@"`<>()[\]{},:;/\\=]+@[\p{L}\p{M}\p{N}_-]+(?:\.[\p{L}\p{M}\p{N}_-]+)+/gu;
+/**
+ * An email address, whose local part is every character RFC 5322 allows without quotes. The
+ * lookbehind starts a match only where such a run starts, so a long run is scanned once.
+ */
+const EMAIL =
+  /(?<![^\s@"<>()[\],:;\\])[^\s@"<>()[\],:;\\]+@[\p{L}\p{M}\p{N}_-]+(?:\.[\p{L}\p{M}\p{N}_-]+)+/gu;
 
 /** Strips query strings and hash fragments from `url` and masks Ticket paths (`/t/:token`). */
 export function scrubUrl(url: string): string {

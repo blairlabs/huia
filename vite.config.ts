@@ -9,6 +9,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import cloudflare from "@cloudflare/oxlint-config/vite-plus";
 import { strict } from "@effect/tsgo/oxlint-presets";
+import type { Reporter, Vitest } from "vite-plus/test/node";
 
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 const sentryOrg = process.env.SENTRY_ORG;
@@ -32,6 +33,32 @@ function sentryPlugins() {
       applyToEnvironment: (environment: { name: string }) => environment.name === "client",
     }),
   );
+}
+
+/**
+ * How long a test or hook may run. It only has to catch a hang, so it leaves room for a slow machine to load modules inside a test.
+ */
+const HANG_TIMEOUT_MS = 60_000;
+
+/** Ends a failed run with the command that repeats its test order. Vitest prints the seed only at the start, far above the failures, and reports a run that failed only on an unhandled error as `passed`. */
+function shuffleSeedReporter(): Reporter {
+  let vitest: Vitest | undefined;
+
+  return {
+    onInit(instance) {
+      vitest = instance;
+    },
+    onTestRunEnd(_testModules, unhandledErrors, reason) {
+      const failed = reason === "failed" || unhandledErrors.length > 0;
+      const seed = vitest?.getSeed();
+
+      if (!failed || seed == null) return;
+
+      vitest?.logger.error(
+        `Tests ran in the random order of seed ${seed}. To repeat it: pnpm test --sequence.seed=${seed}\n`,
+      );
+    },
+  };
 }
 
 /** Vite+ configuration for formatting, oxlint rules, path aliases, TanStack Start/Nitro/React plugins, and Vitest. */
@@ -834,6 +861,11 @@ const config = defineConfig({
       STRIPE_EMULATOR_STATE_FILE: path.join(tmpdir(), `huia-stripe-emulator-${process.pid}.json`),
     },
     exclude: [...configDefaults.exclude, ".agents/skills/**", ".repos/**"],
+    testTimeout: HANG_TIMEOUT_MS,
+    hookTimeout: HANG_TIMEOUT_MS,
+    sequence: { shuffle: true },
+    retry: 0,
+    reporters: [...configDefaults.reporters, shuffleSeedReporter()],
   },
 });
 

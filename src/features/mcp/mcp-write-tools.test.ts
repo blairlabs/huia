@@ -308,7 +308,7 @@ function usClockTower(city: string, longitude: number) {
 }
 
 describe("MCP write tools", () => {
-  beforeAll(preloadMcpTestModules, 30_000);
+  beforeAll(preloadMcpTestModules);
 
   it("gates write tools by role and scope, declares all annotations and output schemas, and enforces HTTP insufficient_scope", async () => {
     const helper = await createMcpTestHelper();

@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 describe("MCP specific errors", () => {
-  beforeAll(preloadMcpTestModules, 30_000);
+  beforeAll(preloadMcpTestModules);
 
   it("names the missing entity and argument for each eval report §3.3 example", async () => {
     const { admin, registrationId } = await setUp();

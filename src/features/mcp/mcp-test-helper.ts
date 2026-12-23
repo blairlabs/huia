@@ -232,7 +232,7 @@ export async function createMcpTestHelper(): Promise<McpTestHelper> {
   };
 }
 
-/** Connects one throwaway MCP client so the Convex and Better Auth modules that every connection loads lazily are already in memory. Call it from a `beforeAll` with its own timeout: on a slow runner the first load can use up a test's timeout. */
+/** Connects one throwaway MCP client so the Convex and Better Auth modules that every connection loads lazily are already in memory. Call it from a `beforeAll`, so that loading them does not count towards a test's timeout. */
 export async function preloadMcpTestModules(): Promise<void> {
   const helper = await createMcpTestHelper();
   const connection = await helper.connect();

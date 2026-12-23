@@ -101,7 +101,7 @@ afterEach(() => {
 });
 
 describe("MCP HTTP handler", () => {
-  beforeAll(preloadMcpTestModules, 30_000);
+  beforeAll(preloadMcpTestModules);
 
   it("enforces POST-only, Origin validation, 401/403 WWW-Authenticate challenges, and 404 when disabled", async () => {
     const helper = await createMcpTestHelper();

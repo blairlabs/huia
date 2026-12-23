@@ -85,7 +85,7 @@ afterEach(() => {
 });
 
 describe("MCP image tools", () => {
-  beforeAll(preloadMcpTestModules, 30_000);
+  beforeAll(preloadMcpTestModules);
 
   it("gates all 6 image tools by Admin role and manage scope, declares annotations and outputSchema, and returns 403 insufficient_scope for read tokens", async () => {
     const helper = await createMcpTestHelper();

@@ -883,7 +883,7 @@ describe("MCP drift guard", () => {
     const entries = [...MCP_WRITE_TOOL_SHARED_ARGS_BY_TOOL.values()];
 
     await Promise.all(entries.map((entry) => exportedArgs(entry.mutation)));
-  }, 30_000);
+  });
 
   it("builds every MCP write tool's inputs from the shared args of the mutation it calls", async () => {
     const tools = mcpWriteTools();

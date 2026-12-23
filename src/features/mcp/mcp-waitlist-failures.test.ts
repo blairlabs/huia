@@ -86,7 +86,7 @@ afterEach(() => {
 });
 
 describe("Waitlist notification failures", () => {
-  beforeAll(preloadMcpTestModules, 30_000);
+  beforeAll(preloadMcpTestModules);
 
   it.each([
     {

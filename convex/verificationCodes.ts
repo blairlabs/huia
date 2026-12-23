@@ -7,6 +7,7 @@ import { createAltchaChallenge, verifyAltchaPayload } from "@/convex/lib/altcha"
 import type { AltchaPayloadError, AltchaVerificationError } from "@/convex/lib/altcha";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { requirePublicEventBySlug } from "@/convex/lib/events";
+import { logSweep } from "@/convex/lib/log";
 import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
 import { issueVerificationCode, spendVerificationAttempt } from "@/convex/lib/verificationCodes";
 import type { VerificationCodeRateLimitedError } from "@/convex/lib/verificationCodes";
@@ -156,6 +157,11 @@ export const sweepExpired = internalMutation({
       ...codes.map((code) => ctx.db.delete("verificationCodes", code._id)),
       ...challenges.map((challenge) => ctx.db.delete("usedAltchaChallenges", challenge._id)),
     ]);
+
+    logSweep("Deleted expired verification codes and spam-check challenges", {
+      codesDeleted: codes.length,
+      challengesDeleted: challenges.length,
+    });
 
     if (codes.length === SWEEP_BATCH || challenges.length === SWEEP_BATCH) {
       await ctx.scheduler.runAfter(0, internal.verificationCodes.sweepExpired, {});

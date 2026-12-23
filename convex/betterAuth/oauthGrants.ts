@@ -6,6 +6,7 @@ import { internal } from "@/convex/betterAuth/_generated/api";
 import type { Doc } from "@/convex/betterAuth/_generated/dataModel";
 import { internalMutation, mutation, query } from "@/convex/betterAuth/_generated/server";
 import type { MutationCtx, QueryCtx } from "@/convex/betterAuth/_generated/server";
+import { logSweep } from "@/convex/lib/log";
 import { parseJson } from "@/shared/json";
 
 const GRANT_LIST_LIMIT = 50;
@@ -492,6 +493,11 @@ async function sweepExpiredOAuthTokenBatch(ctx: MutationCtx, now: number) {
     ...expiredRefresh.map((row) => ctx.db.delete("oauthRefreshToken", row._id)),
     ...expiredAccess.map((row) => ctx.db.delete("oauthAccessToken", row._id)),
   ]);
+
+  logSweep("Deleted expired OAuth tokens", {
+    refreshTokensDeleted: expiredRefresh.length,
+    accessTokensDeleted: expiredAccess.length,
+  });
 
   if (expiredRefresh.length === TOKEN_SWEEP_BATCH || expiredAccess.length === TOKEN_SWEEP_BATCH) {
     await ctx.scheduler.runAfter(0, internal.oauthGrants.continueSweepingExpiredOAuthTokens, {

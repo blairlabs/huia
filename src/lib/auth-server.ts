@@ -284,6 +284,13 @@ export async function proxyVerificationCodeRequest(
         async () => await fetch(forwarded),
       );
 
+      if (upstream.status === 403) {
+        yield* Effect.logError(
+          "Convex refused a verification code request from this web server. Set HUIA_AUTH_PROXY_SECRET to the same value as AUTH_PROXY_SECRET on Convex.",
+          { route, method: request.method, status: upstream.status } satisfies LogFields,
+        );
+      }
+
       return new Response(upstream.body, {
         status: upstream.status,
         headers: { "content-type": upstream.headers.get("content-type") ?? "application/json" },

@@ -84,8 +84,13 @@ const answerVerificationCodeRequest = Effect.fn("answerVerificationCodeRequest")
 
   const requester = requesterOf(forwardedIp.trim());
 
-  if (!isEmailConfigured())
+  if (!isEmailConfigured()) {
+    yield* Effect.logError(
+      "Refused a verification code request because email delivery is not configured. Set RESEND_API_KEY on Convex.",
+    );
+
     return refused("Email delivery is not configured. Contact the organisation.");
+  }
 
   return yield* issueVerificationCode(ctx, { ...body.data, requester }).pipe(
     Effect.map((issued) => Response.json(issued)),

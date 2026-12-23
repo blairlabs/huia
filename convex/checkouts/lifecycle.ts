@@ -54,7 +54,7 @@ import { DISCOUNT_CODE_REJECTED_MESSAGE } from "@/shared/discount-codes";
 import { verificationCodeSchema } from "@/shared/verification-code";
 import { orgCountry } from "@/shared/phone";
 import { allowlistGate } from "@/convex/lib/allowlist";
-import { writeLog } from "@/convex/lib/log";
+import { logSweep, writeLog } from "@/convex/lib/log";
 
 /** Compares Checkout details with answers sorted by field ID, because Convex stores object keys sorted while a submission lists them in display order. */
 function checkoutFingerprint(input: {
@@ -729,7 +729,15 @@ export const prepare = internalMutation({
 
     const configured = checkStripeConfigured(price.amountCents);
 
-    if (Result.isFailure(configured)) return refusedCheckout(configured.failure);
+    if (Result.isFailure(configured)) {
+      writeLog(
+        "error",
+        "Refused a paid registration because Stripe is not configured. Set STRIPE_SECRET_KEY on Convex.",
+        { eventId: draft.event._id },
+      );
+
+      return refusedCheckout(configured.failure);
+    }
 
     const fingerprint = checkoutFingerprint({
       name: draft.name,
@@ -1056,6 +1064,8 @@ export const sweepExpired = internalMutation({
     for (const checkout of expired) {
       await applyCheckoutEventById(ctx, checkout._id, { type: "checkout-expired", now });
     }
+
+    logSweep("Expired unpaid checkouts", { checkoutsExpired: expired.length });
 
     if (expired.length === SWEEP_BATCH) {
       await ctx.scheduler.runAfter(0, internal.checkouts.lifecycle.sweepExpired, {});

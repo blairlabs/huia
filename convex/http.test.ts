@@ -13,7 +13,7 @@ import { handleResendEventWebhook } from "@/convex/lib/resend";
 import { EmailConfigError, ResendWebhookVerificationError } from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
-import { loggedLines } from "@/convex/lib/log.testHelper";
+import { captureLogLines, loggedLines } from "@/convex/lib/log.testHelper";
 import { clientIpHeaderName } from "@/shared/auth";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -227,7 +227,7 @@ test("every /64 inside one IPv6 /48 shares one sign-in rate-limit bucket", async
 
 test("POST /webhooks/resend returns 500 without leaking detail when RESEND_WEBHOOK_SECRET is missing or invalid", async () => {
   const t = setUp();
-  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const logs = captureLogLines();
 
   vi.stubEnv("RESEND_WEBHOOK_SECRET", "");
 
@@ -238,12 +238,14 @@ test("POST /webhooks/resend returns 500 without leaking detail when RESEND_WEBHO
 
   expect(missingResponse.status).toBe(500);
   expect(await missingResponse.text()).toBe("");
-  expect(loggedLines(logged)).toContainEqual({
-    level: "error",
-    message: "Resend webhook is not configured",
-    operation: "handleResendEventWebhook",
-    reason: "WebhookSecretMissing",
-  });
+  expect(logs()).toEqual([
+    {
+      level: "error",
+      message: "Resend webhook is not configured",
+      operation: "handleResendEventWebhook",
+      reason: "WebhookSecretMissing",
+    },
+  ]);
 
   await t.run(async (ctx) => {
     const missingResult = await handleResendEventWebhook(
@@ -288,9 +290,18 @@ test("POST /webhooks/resend returns 500 without leaking detail when RESEND_WEBHO
   });
 });
 
+function rejectedDelivery(reason: string) {
+  return {
+    level: "warn",
+    message: expect.stringContaining("RESEND_WEBHOOK_SECRET"),
+    reason,
+  };
+}
+
 test("POST /webhooks/resend returns 400 on bad Svix signatures and malformed JSON, and 200 on valid signed events", async () => {
   vi.stubEnv("RESEND_WEBHOOK_SECRET", RESEND_WEBHOOK_SECRET);
   const t = setUp();
+  const logs = captureLogLines();
 
   const unsignedResponse = await t.fetch("/webhooks/resend", {
     method: "POST",
@@ -299,6 +310,7 @@ test("POST /webhooks/resend returns 400 on bad Svix signatures and malformed JSO
 
   expect(unsignedResponse.status).toBe(400);
   expect(await unsignedResponse.text()).toBe("");
+  expect(logs()).toEqual([rejectedDelivery("InvalidSignature")]);
 
   await t.run(async (ctx) => {
     const badSignatureResult = await handleResendEventWebhook(
@@ -336,6 +348,10 @@ test("POST /webhooks/resend returns 400 on bad Svix signatures and malformed JSO
 
   expect(invalidJsonResponse.status).toBe(400);
   expect(await invalidJsonResponse.text()).toBe("");
+  expect(logs()).toEqual([
+    rejectedDelivery("InvalidSignature"),
+    rejectedDelivery("InvalidPayload"),
+  ]);
 
   await t.run(async (ctx) => {
     const invalidJsonResult = await handleResendEventWebhook(

@@ -157,6 +157,32 @@ test("sign-in is unavailable while Convex cannot be reached, and the log names t
   expect(JSON.stringify(serverLogLines(logged))).not.toContain("s3cret");
 });
 
+test("a verification code request that Convex refuses for its proxy secret is one log line that says what to set", async () => {
+  vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+  const refusal = { message: "Request verification codes through the app" };
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(() => Promise.resolve(Response.json(refusal, { status: 403 }))),
+  );
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  const response = await proxyVerificationCodeRequest(codeRequest("{}"), "");
+
+  expect(response.status).toBe(403);
+  await expect(response.json()).resolves.toEqual(refusal);
+  expect(serverLogLines(logged)).toEqual([
+    {
+      level: "error",
+      severity: "ERROR",
+      message: expect.stringContaining("Set HUIA_AUTH_PROXY_SECRET"),
+      route: "/api/verification-code",
+      method: "POST",
+      status: 403,
+    },
+  ]);
+});
+
 test("a 5xx from Convex is passed on unchanged and is one log line with its Request ID and not its body", async () => {
   vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
   const failure = { code: "[Request ID: 18f348237fbd6def] Server Error", trace: "s3cret" };

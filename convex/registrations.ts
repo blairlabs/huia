@@ -49,6 +49,7 @@ import {
 } from "@/convex/lib/checkIn";
 import type { TicketCheckInError } from "@/convex/lib/checkIn";
 import {
+  answerConfirmationResendFailure,
   confirmationFailureMessage,
   confirmationResendFailureMessage,
   reserveConfirmationResend,
@@ -1324,8 +1325,9 @@ export const resendConfirmation = memberAction({
             attendeeName: target.attendeeName,
           }),
         ),
+        Effect.catch(answerConfirmationResendFailure),
       ),
-      (error) => new ConvexError(confirmationResendFailureMessage(error)),
+      casesHandled,
     ),
 });
 
@@ -1394,7 +1396,7 @@ export const reserveVerifiedTicketResend = internalMutation({
   },
 });
 
-/** Failure returned when a reserved Ticket resend could not be emailed; `message` is shown to the Participant. */
+/** Failure returned when a reserved Ticket resend could not be emailed; `message` is shown to the Participant. `sendConfirmation` has already logged a failed send. */
 class VerifiedTicketResendError extends Data.TaggedError("VerifiedTicketResendError")<{
   readonly operation: "sendVerifiedTicketResend";
   readonly reason: "Suppressed" | "TicketMissing" | "NotConfigured" | "Rejected" | "Unavailable";
@@ -1462,8 +1464,10 @@ export const resendTicketWithCode = verifiedSubmissionAction({
   emailArg: "email",
   handler: async (ctx, args): Promise<VerificationCodeRejected | { kind: "sent" }> =>
     await runConvexAction(
-      sendVerifiedTicketResend(ctx, args),
-      (error) => new ConvexError(error.message),
+      sendVerifiedTicketResend(ctx, args).pipe(
+        Effect.catch((cause) => Effect.succeed(new ConvexError(cause.message))),
+      ),
+      casesHandled,
     ),
 });
 

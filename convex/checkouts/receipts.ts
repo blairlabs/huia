@@ -60,14 +60,14 @@ async function publicReceiptUrl(
     StripeClient.pipe(
       Effect.flatMap((stripe) => stripe.receiptUrl(paymentIntentId)),
       Effect.provide(stripeClientLayer),
-      Effect.tapErrorTag(["StripeRequestError", "StripeResponseError"], (error) =>
-        Effect.logError("Could not load a Stripe receipt", stripeFailureFields(error)),
+      Effect.catchTag(["StripeRequestError", "StripeResponseError"], (error) =>
+        Effect.logError("Could not load a Stripe receipt", stripeFailureFields(error)).pipe(
+          Effect.as(receiptRejection(error.reason, messages)),
+        ),
       ),
     ),
     Match.valueTags({
       StripeConfigError: () => new ConvexError(messages.stripeNotConfigured),
-      StripeRequestError: (error) => receiptRejection(error.reason, messages),
-      StripeResponseError: (error) => receiptRejection(error.reason, messages),
     }),
   );
 }

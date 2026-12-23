@@ -114,6 +114,16 @@ test("a typed failure answered with a ConvexError throws it", async () => {
   );
 });
 
+test("a program that answers its own failure with a ConvexError throws it without logging", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const refused = new ConvexError("Lookup was refused");
+
+  await expect(
+    runConvexAction(Effect.fail(missing).pipe(Effect.orElseSucceed(() => refused)), casesHandled),
+  ).rejects.toBe(refused);
+  expect(warn).not.toHaveBeenCalled();
+});
+
 test("a defect rejects unchanged without being answered", async () => {
   const defect = new Error("invariant broken");
   const answer = vi.fn<typeof answerLookup>(answerLookup);

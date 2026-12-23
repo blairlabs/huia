@@ -1,4 +1,4 @@
-import { Effect, Match } from "effect";
+import { Effect } from "effect";
 import { httpRouter } from "convex/server";
 import { httpAction } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
@@ -111,17 +111,20 @@ http.route({
         Effect.promise(() => handleResendEventWebhook(ctx, request)).pipe(
           Effect.flatMap(Effect.fromResult),
           Effect.map(() => new Response(null, { status: 200 })),
-          Effect.tapErrorTag("EmailConfigError", ({ operation, reason }) =>
-            Effect.logError("Resend webhook is not configured", {
-              operation,
-              reason,
-            } satisfies LogFields),
-          ),
+          Effect.catchTags({
+            EmailConfigError: ({ operation, reason }) =>
+              Effect.logError("Resend webhook is not configured", {
+                operation,
+                reason,
+              } satisfies LogFields).pipe(Effect.as(new Response(null, { status: 500 }))),
+            ResendWebhookVerificationError: ({ reason }) =>
+              Effect.logWarning(
+                "Rejected a Resend webhook delivery. If Resend's own deliveries are rejected, inspect them in the Resend dashboard and check RESEND_WEBHOOK_SECRET against the webhook's signing secret.",
+                { reason } satisfies LogFields,
+              ).pipe(Effect.as(new Response(null, { status: 400 }))),
+          }),
         ),
-        Match.valueTags({
-          EmailConfigError: () => new Response(null, { status: 500 }),
-          ResendWebhookVerificationError: () => new Response(null, { status: 400 }),
-        }),
+        casesHandled,
       ),
   ),
 });

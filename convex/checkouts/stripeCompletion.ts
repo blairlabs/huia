@@ -10,7 +10,7 @@ import { writeLog } from "@/convex/lib/log";
 /** Failure returned when a paid Stripe Checkout session belongs to this deployment but its Checkout or Event is missing, so Stripe should redeliver the webhook. */
 export class StripePaymentNotAppliedError extends Data.TaggedError("StripePaymentNotAppliedError")<{
   readonly operation: "completeWebhookPayment";
-  readonly reason: "CheckoutOrEventMissing";
+  readonly reason: "CheckoutMissing" | "EventMissing";
   readonly stripeSessionId: string;
   readonly message: string;
 }> {}
@@ -80,7 +80,7 @@ export async function completeWebhookPayment(
     return Result.fail(
       new StripePaymentNotAppliedError({
         operation: "completeWebhookPayment",
-        reason: "CheckoutOrEventMissing",
+        reason: completed?.kind === "event-missing" ? "EventMissing" : "CheckoutMissing",
         stripeSessionId: session.id,
         message:
           "Stripe payment could not be applied: checkout or event not found. Retry delivery.",

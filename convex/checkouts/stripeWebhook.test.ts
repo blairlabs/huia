@@ -7,6 +7,7 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
+import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -207,6 +208,7 @@ test("a signed owned payment with missing records answers 503 so Stripe retries"
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_fixture");
   vi.stubEnv("CONVEX_CLOUD_URL", "https://this-deployment.convex.cloud");
   const t = convexTest(schema, modules);
+  const logs = captureLogLines();
 
   const response = await t.fetch(
     "/webhooks/stripe",
@@ -214,16 +216,27 @@ test("a signed owned payment with missing records answers 503 so Stripe retries"
   );
 
   expect(response.status).toBe(503);
+  expect(logs()).toEqual([
+    expect.objectContaining({ level: "error", stripeSessionId: "cs_missing_own_payment" }),
+  ]);
 });
 
 test("a known legacy Checkout whose Event is missing answers 503 so Stripe retries", async () => {
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_fixture");
-  const { t, event } = await setupCheckout();
+  const { t, event, prepared } = await setupCheckout();
   await t.run(async (ctx) => await ctx.db.delete("events", event._id));
 
+  const logs = captureLogLines();
   const response = await t.fetch("/webhooks/stripe", paidWebhookRequest("cs_test_reconcile"));
 
   expect(response.status).toBe(503);
+  expect(logs()).toEqual([
+    expect.objectContaining({
+      level: "error",
+      checkoutId: prepared.checkoutId,
+      stripeSessionId: "cs_test_reconcile",
+    }),
+  ]);
 });
 
 test("a missing webhook secret or secret key answers an empty 500 instead of rejecting payments as forged", async () => {
@@ -242,12 +255,20 @@ test("a missing webhook secret or secret key answers an empty 500 instead of rej
   expect(await keyless.text()).toBe("");
 });
 
-test("a bad signature is rejected quietly", async () => {
+test("a bad signature is refused and logged once, without anything the sender wrote", async () => {
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_other");
+  const logs = captureLogLines();
   const t = convexTest(schema, modules);
   const response = await t.fetch("/webhooks/stripe", paidWebhookRequest("cs_forged"));
 
   expect(response.status).toBe(400);
+  expect(logs()).toEqual([
+    {
+      level: "warn",
+      message: expect.stringContaining("STRIPE_WEBHOOK_SECRET"),
+      reason: "InvalidSignature",
+    },
+  ]);
 });
 
 function signedRequest(payload: string): RequestInit {

@@ -14,6 +14,7 @@ import {
   requireOpenAuditOperation,
 } from "@/convex/lib/auditLog";
 import { memberMutation, memberQuery } from "@/convex/lib/functions";
+import { logSweep } from "@/convex/lib/log";
 import { emptyPage, searchableTerm } from "@/convex/lib/tablePages";
 import { auditFilterKind, auditFilterOption } from "@/shared/audit-log";
 import type { QueryCtx } from "@/convex/_generated/server";
@@ -261,6 +262,7 @@ export const sweepExpiredOperations = internalMutation({
       .take(AUDIT_SWEEP_BATCH);
 
     await Promise.all(operations.map(({ _id }) => ctx.db.delete("auditLogOperations", _id)));
+    logSweep("Deleted expired audit operations", { operationsDeleted: operations.length });
 
     if (operations.length === AUDIT_SWEEP_BATCH) {
       await ctx.scheduler.runAfter(0, internal.auditLog.sweepExpiredOperations, {});

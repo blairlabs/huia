@@ -27,6 +27,7 @@ import type {
 import type { NotificationEmailOutcome } from "@/convex/notifications/emailSend";
 import type { Id } from "@/convex/_generated/dataModel";
 import { casesHandled } from "@/shared/defects";
+import type { LogFields } from "@/shared/log-line";
 import {
   buildPushoverNotification,
   buildPushoverTestNotification,
@@ -44,6 +45,7 @@ import {
 } from "@/convex/notifications/notificationConnection";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
+import { writeLog } from "@/convex/lib/log";
 import { storedFingerprint } from "@/convex/notifications/targets";
 import type { NotificationTarget } from "@/convex/notifications/targets";
 import { redactNotificationFailure } from "@/convex/notifications/notificationError";
@@ -214,6 +216,14 @@ export const deliveryContext = internalQuery({
     const org = await ctx.db.get("organizations", notification.orgId);
     const connection = connectionFromNotification(notification);
 
+    if (!connection) {
+      writeLog(
+        "error",
+        "Dropped a notification because its saved connection is no longer valid. Save the connection again in Huia's notification settings.",
+        { notificationId: notification._id, channel: notification.connection.channel },
+      );
+    }
+
     if (!org || !connection || !isNotificationReadyToDeliver(notification)) return null;
 
     return {
@@ -279,8 +289,23 @@ export const deliver = internalAction({
           notificationId: context.notificationId,
           fingerprint: context.fingerprint,
         }),
+        Effect.catch((cause) =>
+          Effect.logError(
+            "Gave up delivering a notification. Check its destination in Huia's notification settings, then send a test message.",
+            {
+              notificationId: context.notificationId,
+              notificationEvent: args.kind,
+              errorTag: cause._tag,
+              operation: cause.operation,
+              reason: cause.reason,
+              status: Predicate.isTagged(cause, "NotificationHttpStatusError")
+                ? cause.status
+                : undefined,
+            } satisfies LogFields,
+          ),
+        ),
       ),
-      () => undefined,
+      casesHandled,
     );
   },
 });

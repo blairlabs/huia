@@ -8,7 +8,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import type { RichTextContent } from "@/shared/rich-text";
 import schema from "@/convex/schema";
 import { nextOutboxStatus } from "@/convex/dev/outbox";
-import { loggedLines } from "@/convex/lib/log.testHelper";
+import { captureLogLines, loggedLines } from "@/convex/lib/log.testHelper";
 import {
   insertEvent,
   insertOrganization,
@@ -182,7 +182,18 @@ test("a stalled batch fails pending deliveries and advances the campaign", async
       }),
   );
 
+  const logs = captureLogLines();
+
   await t.mutation(internal.communications.campaignDispatch.recoverStalledCampaigns, {});
+  expect(logs()).toEqual([
+    {
+      level: "error",
+      message: expect.stringContaining("were not sent before their batch ended"),
+      campaignId,
+      emailsNotSent: 2,
+    },
+    { level: "info", message: "Recovered stalled campaigns", campaignsRecovered: 1 },
+  ]);
 
   const deliveries = await deliveriesFor(t, campaignId);
   expect(deliveries).toHaveLength(2);
@@ -538,6 +549,7 @@ test("sendTest translates prepareTestSend failure variants into ConvexError mess
 
   const asAdmin = t.withIdentity({ subject: fixture.user.subject });
   const body = richTextDoc("Hello {{ name }}");
+  const logs = captureLogLines();
 
   await expect(
     asAdmin.action(api.communications.campaignSend.sendTest, {
@@ -573,6 +585,7 @@ test("sendTest translates prepareTestSend failure variants into ConvexError mess
       testId: crypto.randomUUID(),
     }),
   ).rejects.toThrow("You've sent too many test emails. Try again in a few minutes.");
+  expect(logs()).toEqual([]);
 });
 
 test("sendTest delivers a branded test email to the admin without writing campaign, delivery, notification, or audit records", async () => {
@@ -1101,6 +1114,7 @@ test("sendTest rejects with a clear ConvexError when email delivery is not confi
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   vi.stubEnv("RESEND_API_KEY", "");
   const { t, event, user } = await setUpCampaign(0);
+  const logs = captureLogLines();
 
   await expect(
     t.withIdentity({ subject: user.subject }).action(api.communications.campaignSend.sendTest, {
@@ -1110,6 +1124,74 @@ test("sendTest rejects with a clear ConvexError when email delivery is not confi
       testId: crypto.randomUUID(),
     }),
   ).rejects.toThrow("Email delivery is not configured");
+  expect(logs()).toEqual([
+    expect.objectContaining({ errorTag: "EmailConfigError", operation: "sendCampaignTest" }),
+  ]);
+});
+
+test("a batch that cannot be sent because email is not configured is logged once with its campaign", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "");
+  const { t, campaignId } = await setUpCampaign(2);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+
+  const deliveries = await deliveriesFor(t, campaignId);
+  const logs = captureLogLines();
+
+  await t.action(internal.communications.campaignSend.sendBatch, {
+    campaignId,
+    batchNumber: 1,
+    deliveryIds: deliveries.map((delivery) => delivery._id),
+  });
+
+  expect(logs()).toEqual([
+    {
+      level: "error",
+      message: expect.stringContaining("Set RESEND_API_KEY"),
+      campaignId,
+      emailsNotSent: 2,
+    },
+  ]);
+});
+
+test("a queued delivery whose email record is gone is logged with its campaign, and the sweep logs a count", async () => {
+  const { t, campaignId } = await setUpCampaign(1);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+
+  const delivery = itemAt(await deliveriesFor(t, campaignId), 0);
+
+  await t.run(async (ctx) => {
+    const devOutboxId = await ctx.db.insert("devOutbox", {
+      from: "tickets@events.local",
+      to: "participant0@example.com",
+      subject: "Event update",
+      html: "<p>Update</p>",
+      status: "queued",
+      idempotencyKey: "campaign-delivery:lost",
+    });
+
+    await ctx.db.delete("devOutbox", devOutboxId);
+    await ctx.db.patch("emailDeliveries", delivery._id, { status: "queued", devOutboxId });
+  });
+
+  vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+
+  const logs = captureLogLines();
+
+  await t.mutation(internal.communications.campaignDispatch.reconcileQueuedDeliveries, {});
+  await t.mutation(internal.communications.campaignDispatch.reconcileQueuedDeliveries, {});
+
+  expect(logs()).toEqual([
+    {
+      level: "error",
+      message: expect.stringContaining("its email record is missing"),
+      campaignId,
+      deliveryId: delivery._id,
+    },
+    expect.objectContaining({ level: "info", deliveriesUpdated: 1 }),
+  ]);
 });
 
 test("sendTest retried with the same testId sends one email and spends one rate-limit slot", async () => {

@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { Clock, Effect } from "effect";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import {
-  confirmationResendFailureMessage,
+  answerConfirmationResendFailure,
   sendConfirmationResend,
 } from "@/convex/lib/confirmationResends";
 import { ticketAction } from "@/convex/lib/functions";
@@ -29,8 +29,8 @@ export const resendConfirmation = ticketAction({
         email: ctx.registration.attendeeEmail,
         accessToken: ctx.ticket.accessToken,
         requestId: parseOrThrow(sendAttemptIdSchema, args.requestId),
-      }),
-      (error) => new ConvexError(confirmationResendFailureMessage(error)),
+      }).pipe(Effect.catch(answerConfirmationResendFailure)),
+      casesHandled,
     ),
 });
 

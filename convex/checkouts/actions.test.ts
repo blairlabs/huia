@@ -23,6 +23,7 @@ import type {
 } from "@/convex/checkouts/actions";
 import { StripeClient, StripeRequestError, stripeClientTestLayer } from "@/convex/checkouts/stripe";
 import type { IStripeClient } from "@/convex/checkouts/stripe";
+import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import {
   POLICY_URL_MAX_CHARS,
@@ -555,12 +556,10 @@ const expiryArgs: ExpireSupersededSessionArgs = {
   stripeExpiresAt: Math.floor(new Date("2026-10-29T09:00:00.000Z").getTime() / 1_000),
 };
 
-async function expireSession(t: TestConvexApp, stripe: StripeDouble) {
+async function expireSession(t: TestConvexApp, stripe: StripeDouble, args = expiryArgs) {
   await t.action(
     async (ctx) =>
-      await Effect.runPromise(
-        runSupersededSessionExpiry(ctx, expiryArgs).pipe(Effect.provide(stripe)),
-      ),
+      await Effect.runPromise(runSupersededSessionExpiry(ctx, args).pipe(Effect.provide(stripe))),
   );
 }
 
@@ -571,6 +570,27 @@ test("does not retry expiring a superseded session when Stripe is not configured
   await t.action(internal.checkouts.actions.expireSupersededSession, expiryArgs);
 
   expect(await pendingJobs(t, "expireSupersededSession")).toHaveLength(0);
+});
+
+test("logs what to do when it gives up expiring a superseded session", async () => {
+  const t = convexTest(schema, modules);
+  const logs = captureLogLines();
+
+  await expireSession(
+    t,
+    stripeDouble({ retrieveCheckoutSession: () => stripeFailure("Unavailable") }),
+    { ...expiryArgs, attempt: 4 },
+  );
+
+  expect(await pendingJobs(t, "expireSupersededSession")).toHaveLength(0);
+  expect(logs()).toEqual([
+    expect.objectContaining({
+      level: "error",
+      message: expect.stringContaining("Expire it in the Stripe dashboard"),
+      stripeSessionId: STRIPE_SESSION_ID,
+      attempts: 5,
+    }),
+  ]);
 });
 
 test("retries a superseded session that Stripe could not expire, and gives up on one Stripe rejects", async () => {
@@ -699,12 +719,23 @@ test("payment reconciliation reports missing Stripe configuration and Stripe out
     vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
     vi.stubEnv("STRIPE_API_BASE_URL", `http://127.0.0.1:${port}`);
     vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+
+    const logs = captureLogLines();
+
     await expect(
       unavailable.action(api.checkouts.actions.reconcilePayment, args),
     ).rejects.toMatchObject({
       name: "ConvexError",
       data: "Stripe is unavailable right now. Check the payment status again shortly.",
     });
+    expect(logs()).toEqual([
+      expect.objectContaining({
+        level: "error",
+        message: expect.stringContaining("Could not reconcile a Stripe payment"),
+        stripeSessionId: STRIPE_SESSION_ID,
+        reason: "Unavailable",
+      }),
+    ]);
   } finally {
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
@@ -887,6 +918,7 @@ test("after a Stripe outage the Participant retries with the same code and gets 
 test.each([
   {
     failure: "refuses the request",
+    line: { message: expect.stringContaining("Could not start"), reason: "InvalidRequest" },
     message:
       "Stripe could not open this checkout. Try again, or contact the organisation if the problem continues.",
     reply: {
@@ -898,6 +930,10 @@ test.each([
   },
   {
     failure: "opens a session without a URL",
+    line: {
+      message: expect.stringContaining("without a link"),
+      stripeSessionId: "cs_without_url",
+    },
     message: "Stripe did not return a checkout link. Contact the organisation for help.",
     reply: {
       status: 200,
@@ -911,8 +947,9 @@ test.each([
   },
 ])(
   "when Stripe $failure, the Participant is told how to get help and what a retry requires",
-  async ({ reply, message }) => {
+  async ({ reply, message, line }) => {
     vi.useRealTimers();
+    const logs = captureLogLines();
 
     await withFakeStripe(
       () => reply,
@@ -923,10 +960,51 @@ test.each([
           name: "ConvexError",
           data: message,
         });
+        expect(logs()).toEqual([
+          expect.objectContaining({ level: "error", checkoutId: expect.any(String), ...line }),
+        ]);
       },
     );
   },
 );
+
+test("a Participant whose Stripe session has closed is told so without a log line", async () => {
+  vi.useRealTimers();
+
+  await withFakeStripe(
+    () => ({
+      status: 200,
+      body: JSON.stringify({
+        id: "cs_closed",
+        object: "checkout.session",
+        status: "expired",
+        url: null,
+      }),
+    }),
+    async () => {
+      const { t, submission } = await paidCheckoutSubmission();
+
+      const prepared = await t.mutation(internal.checkouts.lifecycle.prepare, {
+        ...submission,
+        allowlistRevision: null,
+      });
+
+      if (prepared.kind !== "paid") throw new Error("Expected a paid checkout");
+
+      await t.mutation(internal.checkouts.lifecycle.attachSession, {
+        checkoutId: prepared.checkoutId,
+        stripeSessionId: "cs_closed",
+      });
+
+      const logs = captureLogLines();
+
+      await expect(t.action(api.checkouts.actions.createCheckout, submission)).rejects.toThrow(
+        "This checkout is no longer available",
+      );
+      expect(logs()).toEqual([]);
+    },
+  );
+});
 
 test("a blank Stripe secret key is reported as missing configuration when opening a Checkout", async () => {
   vi.useRealTimers();

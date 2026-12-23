@@ -22,7 +22,7 @@ import {
 import type { WaitlistNotificationState } from "@/convex/waitlist";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { personIndexFields } from "@/convex/lib/tablePages";
-import { loggedLines } from "@/convex/lib/log.testHelper";
+import { captureLogLines, loggedLines } from "@/convex/lib/log.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -919,6 +919,36 @@ test("queueWaitlistOpenEmail records EmailConfigError on the Waitlist Entry inst
   expect(entry?.notificationFailure).toEqual({ reason: "email-not-configured" });
   expect(entry?.notificationError).toBeUndefined();
   expect(entry?.notificationQueuedAt).toBeUndefined();
+});
+
+test("sendWaitlistOpen logs once and marks the entry failed when email is not configured", async () => {
+  vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
+  vi.stubEnv("RESEND_API_KEY", "");
+
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  const { entryIds } = await seedOpenWaitlist(t, ["ana@example.com"]);
+  const entryId = itemAt(entryIds, 0);
+
+  await t.run(
+    async (ctx) => await ctx.db.patch("waitlistEntries", entryId, { notificationQueuedAt: 2_000 }),
+  );
+
+  const logs = captureLogLines();
+
+  await t.action(internal.communications.emails.sendWaitlistOpen, {
+    entryId,
+    reason: "registration-opened",
+    notificationQueuedAt: 2_000,
+  });
+
+  expect(logs()).toEqual([
+    { level: "error", message: expect.stringContaining("Set RESEND_API_KEY"), entryId },
+  ]);
+
+  const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));
+
+  expect(entry?.notificationFailure).toEqual({ reason: "email-not-configured" });
 });
 
 test("sendWaitlistOpen marks the entry failed as not queued and rethrows unexpected defects", async () => {

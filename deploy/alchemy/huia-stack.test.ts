@@ -110,8 +110,10 @@ layer(alchemyTestLayer)((it) => {
 
         yield* deploy();
         accounts.variables.JWKS = "";
+        accounts.events.length = 0;
         yield* deploy();
 
+        expect(accounts.events).not.toContain("update Web");
         expect(accounts.variables.JWKS).toBe(JSON.stringify(SIGNING_KEYS));
       }),
     );
@@ -218,7 +220,14 @@ layer(alchemyTestLayer)((it) => {
           "is not the one this site was set up with",
         );
 
+        accounts.events.length = 0;
+        expect(yield* failureOf(deploy({ AUTH_PROXY_SECRET: "x".repeat(32) }))).toContain(
+          "AUTH_PROXY_SECRET is already set for this site",
+        );
+        expect(accounts.events).toEqual([]);
+
         yield* deploy();
+        expect(accounts.events).toEqual(["update_environment_variables"]);
         expect(accounts.variables).toMatchObject(SUPPLIED);
       }),
     );

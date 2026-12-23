@@ -47,7 +47,7 @@ const compareWithConvex = Effect.fnUntraced(function* (
       operation: "compareWithConvex",
       reason: "DiffersFromConvex",
       variable,
-      message: `This site already has a ${variable} on Convex, and this deploy would replace it with another, which would break sign-in. Copy the value from the Convex dashboard into ${variable} in .env, then deploy again.`,
+      message: `${variable} is already set for this site on Convex, and this deploy would replace it with another, which would break sign-in. Copy the value from the Convex dashboard into ${variable} in .env, then deploy again.`,
     });
   }
 
@@ -63,15 +63,23 @@ const compareWithConvex = Effect.fnUntraced(function* (
   return { secret, isStored: Boolean(live) };
 });
 
-/** Lifecycle of `AuthSecret`. Each plan and each save checks Convex first. */
+/**
+ * Lifecycle of `AuthSecret`. Each plan and each save checks Convex first. An update names what stays
+ * the same (`stables`), so that the plan still checks the steps after it.
+ */
 export const authSecretProviderLayer = Provider.succeed(AuthSecret, {
   diff: Effect.fnUntraced(function* ({ news, output }) {
     if (output === undefined || !isResolved(news)) return undefined;
 
     const { secret, isStored } = yield* compareWithConvex(news, output.text);
-    const isSaved = secret && Redacted.value(secret) === Redacted.value(output.text);
 
-    return { action: isStored && isSaved ? "noop" : "update" } as const;
+    if (secret === undefined || Redacted.value(secret) !== Redacted.value(output.text)) {
+      return { action: "update", stables: ["deploymentUrl"] } as const;
+    }
+
+    return isStored
+      ? ({ action: "noop" } as const)
+      : ({ action: "update", stables: ["text", "deploymentUrl"] } as const);
   }),
   reconcile: Effect.fnUntraced(function* ({ news, output }) {
     const { variable, deploymentUrl } = news;

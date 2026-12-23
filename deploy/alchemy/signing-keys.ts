@@ -54,7 +54,7 @@ export const signingKeysProviderLayer = Provider.succeed(SigningKeys, {
 
     const stored = hasSigningKeys(yield* listVariables(yield* teamAccess(news.url)));
 
-    return { action: stored ? "noop" : "update" } as const;
+    return { action: stored ? "noop" : "update", stables: ["url"] } as const;
   }),
   reconcile: Effect.fnUntraced(function* ({ news: { deploymentName, url } }) {
     yield* withShortLivedKey(

@@ -29,7 +29,8 @@ const { runHuia } = await import("./cli.ts");
 
 const { cloudflareTestLayer } = await import("./cloudflare.ts");
 
-const { convexCliLayerWithoutDependencies, convexCliTestLayer } = await import("./convex-cli.ts");
+const { ConvexCli, convexCliLayerWithoutDependencies, convexCliTestLayer } =
+  await import("./convex-cli.ts");
 
 const { Docker, dockerTestLayer, writeServiceFiles } = await import("./docker.ts");
 
@@ -448,6 +449,34 @@ test.each([["logs"], ["version"], ["help"], ["deploy-backend"], ["write-files"]]
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   },
 );
+
+test("setup stops and releases the lock when its terminal closes", async () => {
+  await settings(["CONVEX_DEPLOY_KEY=prod:key", "HUIA_APP_URL=https://events.example.org"]);
+
+  let released = false;
+
+  const lock = Layer.succeed(ServerLock, {
+    acquire: () =>
+      Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          released = true;
+        }),
+      ),
+  });
+
+  const convex = Layer.mock(ConvexCli, {
+    readEnv: () =>
+      Effect.andThen(
+        Effect.sync(() => process.emit("SIGHUP", "SIGHUP")),
+        Effect.never,
+      ),
+  });
+
+  const result = await huia(["setup", "backend"], { convex, lock });
+
+  expect(result).toMatchObject({ exitCode: 130, stderr: "" });
+  expect(released).toBe(true);
+});
 
 test("setup and update hold the lock until their last change is made", async () => {
   await settings(["CONVEX_DEPLOY_KEY=prod:key"]);

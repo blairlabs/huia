@@ -1,3 +1,4 @@
+import { hostname } from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { it } from "@effect/vitest";
@@ -98,6 +99,7 @@ it.live("a refusal names the command that holds the lock, whichever ran before i
     expect(refusal).toBeInstanceOf(ServerLockError);
     expect(refusal).toMatchObject({ reason: "HeldByAnotherCommand" });
     expect(refusal.message).toContain("already being changed by huia update.");
+    expect(refusal.message).toContain(`sudo docker stop ${hostname()}.`);
   }).pipe(Effect.scoped, Effect.provide(services)),
 );
 

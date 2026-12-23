@@ -28,7 +28,7 @@ The script pulls the image, records its digest as the installed release, writes 
 
 `sudo huia setup` asks one question at a time, so run it, and `huia update`, in a terminal. Stop it at any point and run it again; it continues from the last finished step. Name a step to run it again, for example `huia setup stripe`.
 
-Only one `huia setup` or `huia update` can run on a server at a time. A second one stops straight away and says which is running.
+Only one `huia setup` or `huia update` can run on a server at a time. A second one stops straight away and says which is running. If your SSH session drops, `huia setup` stops; run it again to continue.
 
 | Step             | What it does                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

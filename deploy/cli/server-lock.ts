@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { closeSync, openSync } from "node:fs";
+import { hostname } from "node:os";
 import { BunServices } from "@effect/platform-bun";
 import { Context, Effect, FileSystem, Layer } from "effect";
 import type { Scope } from "effect";
@@ -26,10 +27,16 @@ export interface IServerLock {
 /** Effect service for the lock on `HUIA_ROOT`. */
 export class ServerLock extends Context.Service<ServerLock, IServerLock>()("huia/ServerLock") {}
 
+/** Describes the holder that `LOCK_FILE` names as `<command> <container ID>`. Docker gives a container its ID as its host name. */
 function heldMessage(holder: string): string {
-  const running = holder === "" ? "another huia command" : `huia ${holder}`;
+  const [command, container] = holder.split(" ");
 
-  return `This server is already being changed by ${running}. Wait for it to finish, then run your command again. If no terminal is showing it, find its container with sudo docker ps and stop it with sudo docker stop.`;
+  const [running, stop] =
+    command && container
+      ? [`huia ${command}`, `stop it with sudo docker stop ${container}`]
+      : ["another huia command", "find its container with sudo docker ps and stop it"];
+
+  return `This server is already being changed by ${running}. Wait for it to finish, then run your command again. If its terminal is gone, ${stop}.`;
 }
 
 /**
@@ -62,7 +69,7 @@ export const makeServerLock = Effect.gen(function* () {
 
       if (code === 0) {
         return yield* fs
-          .writeFileString(LOCK_FILE, command)
+          .writeFileString(LOCK_FILE, `${command} ${hostname()}`)
           .pipe(Effect.catchTag("PlatformError", failFileAccess("writeFile", LOCK_FILE)));
       }
 

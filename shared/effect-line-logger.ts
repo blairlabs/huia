@@ -16,7 +16,7 @@ const lineLevels: Record<EffectLogLevel.LogLevel, LogLevel> = {
 };
 
 /**
- * Layer of the logger that writes each `Effect.log*` call as one log line through `write`. The compiler
+ * Builds the layer of the logger that writes each `Effect.log*` call as one log line through `write`. The compiler
  * cannot check that call's fields, so an error or a `Cause` is reduced to `errorLogFields`, and a field
  * that is not a `LogValue` is replaced.
  */

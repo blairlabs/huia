@@ -1,12 +1,19 @@
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { QueryClient } from "@tanstack/react-query";
 import { ConvexQueryClient } from "@convex-dev/react-query";
+import { ConvexHttpClient } from "convex/browser";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { convex } from "@/lib/convex";
+import { env } from "@/lib/env";
 import { preloadRouteComponents } from "@/lib/preload-route-components";
 import type { RouterContext } from "@/lib/router-context";
 import type { PublicCover } from "@/components/public/public-cover-styles";
 import { routeTree } from "@/routeTree.gen";
+
+/** Client for server renders that does not copy a Convex function's own log lines into the web server's logs, as `ConvexHttpClient` does by default. */
+function quietConvexHttpClient() {
+  return new ConvexHttpClient(env.VITE_CONVEX_URL, { logger: false });
+}
 
 /**
  * Create a TanStack Router instance wired with a per-request Convex QueryClient, SSR query integration, and client route preloading.
@@ -15,6 +22,8 @@ import { routeTree } from "@/routeTree.gen";
  */
 export function getRouter() {
   const convexQueryClient = new ConvexQueryClient(convex);
+
+  if (import.meta.env.SSR) convexQueryClient.serverHttpClient = quietConvexHttpClient();
 
   const queryClient = new QueryClient({
     defaultOptions: {

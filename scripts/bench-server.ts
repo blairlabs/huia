@@ -4,6 +4,7 @@ import { parseEnv } from "node:util";
 import {
   Clock,
   Config,
+  Console,
   Data,
   Effect,
   Fiber,
@@ -956,7 +957,7 @@ const benchServer = Command.make(
     };
 
     printTable(report, config.idleSeconds);
-    console.log(`\n${JSON.stringify(report)}`);
+    yield* Console.log(`\n${JSON.stringify(report)}`);
   }, Effect.scoped),
 ).pipe(
   Command.withDescription(

@@ -16,8 +16,12 @@ import {
   readServerEnv,
   servesPublicOrigin,
 } from "@/lib/server-env";
+import { convexRequestId, writeServerLog } from "@/lib/server-log";
 import { runServerRoute } from "@/lib/server-runtime";
+import type { RoutedRequest } from "@/lib/server-runtime";
 import { casesHandled } from "@/shared/defects";
+import { parseJson } from "@/shared/json";
+import type { LogFields } from "@/shared/log-line";
 import {
   VERIFICATION_CODE_REQUEST_MAX_BYTES,
   VERIFICATION_CODE_REQUEST_PATH,
@@ -36,7 +40,6 @@ export class ServerConfigError extends Data.TaggedError("ServerConfigError")<{
 class AuthProxyError extends Data.TaggedError("AuthProxyError")<{
   readonly operation: "proxyAuthRequest" | "proxyVerificationCodeRequest";
   readonly reason: "UpstreamUnreachable";
-  readonly path: string;
   readonly message: string;
   readonly cause: unknown;
 }> {}
@@ -81,6 +84,12 @@ export function requireConvexSiteUrl(): Result.Result<string, ServerConfigError>
   );
 }
 
+/** Longest server error from Convex that is searched for its Request ID. */
+const MAX_ERROR_ANSWER_BYTES = 64 * 1024;
+
+/** Longest time the log line of a server error from Convex waits for the rest of that error. */
+const ERROR_ANSWER_DEADLINE_MS = 1000;
+
 type ConvexAuthProxy = ReturnType<typeof convexBetterAuthReactStart>;
 
 let auth: ConvexAuthProxy | undefined;
@@ -102,24 +111,64 @@ function authProxy(): Result.Result<ConvexAuthProxy, ServerConfigError> {
   });
 }
 
+const httpActionFailure = z.object({ code: z.string() });
+
+/**
+ * Reads the Request ID from a copy of the answer Convex gives when an HTTP action throws. Any other
+ * answer has none, and neither does one that is still incomplete at the deadline. The pipe lets the
+ * copy be dropped without waiting for the answer it was copied from.
+ */
+async function failedActionRequestId(answerCopy: Response): Promise<string | undefined> {
+  const piped = answerCopy.body?.pipeThrough(
+    new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>(),
+    { signal: AbortSignal.timeout(ERROR_ANSWER_DEADLINE_MS) },
+  );
+
+  const body = await readCappedBody({ body: piped ?? null }, MAX_ERROR_ANSWER_BYTES);
+  const answer = httpActionFailure.safeParse(Result.getOrNull(Result.flatMap(body, parseJson)));
+
+  return answer.success ? convexRequestId(answer.data.code) : undefined;
+}
+
+/**
+ * Sends a proxied request to Convex, logging a 5xx answer, which the caller passes on unchanged. The
+ * log line is written in the background, so that reading its Request ID never holds up the answer.
+ */
 function sendUpstream(
   operation: AuthProxyError["operation"],
-  request: Request,
+  { request, route }: RoutedRequest,
   send: () => Promise<Response>,
 ): Effect.Effect<Response, AuthProxyError> {
-  const { pathname } = new URL(request.url);
-
   return Effect.tryPromise({
     try: send,
     catch: (cause) =>
       new AuthProxyError({
         operation,
         reason: "UpstreamUnreachable",
-        path: pathname,
-        message: `The Convex deployment did not answer ${pathname}. Check VITE_CONVEX_SITE_URL and that the deployment is running.`,
+        message:
+          "The Convex deployment did not answer. Check VITE_CONVEX_SITE_URL and that the deployment is running.",
         cause,
       }),
-  });
+  }).pipe(
+    Effect.tap((response) => {
+      if (response.status < 500) return Effect.void;
+
+      const answerCopy = response.clone();
+
+      return Effect.promise(async () => await failedActionRequestId(answerCopy)).pipe(
+        Effect.flatMap((requestId) =>
+          Effect.logError("Convex answered with a server error", {
+            route,
+            method: request.method,
+            status: response.status,
+            operation,
+            convexRequestId: requestId,
+          } satisfies LogFields),
+        ),
+        Effect.forkDetach,
+      );
+    }),
+  );
 }
 
 /**
@@ -130,17 +179,20 @@ function sendUpstream(
  * @throws Rejects on a defect; TanStack Start answers with 500.
  */
 export async function proxyAuthRequest(
-  request: Request,
+  routed: RoutedRequest,
   peerAddress: string | undefined,
 ): Promise<Response> {
+  const { request } = routed;
+
   return await runServerRoute(
+    routed,
     Effect.gen(function* () {
       const proxy = yield* Effect.fromResult(authProxy());
       const upstreamRequest = atAppOrigin(request, env.VITE_APP_URL, rawProxySecret(), peerAddress);
 
       const response = yield* sendUpstream(
         "proxyAuthRequest",
-        request,
+        routed,
         async () => await proxy.handler(upstreamRequest),
       );
 
@@ -188,9 +240,11 @@ function refuseVerificationCodeBody(error: RequestBodyError): Response {
  * @throws Rejects on a defect; TanStack Start answers with 500.
  */
 export async function proxyVerificationCodeRequest(
-  request: Request,
+  routed: RoutedRequest,
   peerAddress: string | undefined,
 ): Promise<Response> {
+  const { request, route } = routed;
+
   if (!isFromOrigin(request, env.VITE_APP_URL)) {
     return Response.json(
       {
@@ -204,12 +258,15 @@ export async function proxyVerificationCodeRequest(
   const secret = rawProxySecret();
 
   if (!secret && servesPublicOrigin()) {
-    console.error(MISSING_PROXY_SECRET);
+    const status = 503;
 
-    return Response.json({ message: VERIFICATION_CODES_UNAVAILABLE }, { status: 503 });
+    writeServerLog("error", MISSING_PROXY_SECRET, { route, method: request.method, status });
+
+    return Response.json({ message: VERIFICATION_CODES_UNAVAILABLE }, { status });
   }
 
   return await runServerRoute(
+    routed,
     Effect.gen(function* () {
       const body = yield* Effect.fromResult(
         yield* Effect.promise(
@@ -223,7 +280,7 @@ export async function proxyVerificationCodeRequest(
 
       const upstream = yield* sendUpstream(
         "proxyVerificationCodeRequest",
-        request,
+        routed,
         async () => await fetch(forwarded),
       );
 

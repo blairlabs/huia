@@ -11,7 +11,7 @@ export const Route = createFileRoute("/.well-known/$")({
     handlers: {
       GET: ({ request }) =>
         discoveryPaths.has(new URL(request.url).pathname)
-          ? proxyAuthRequest(request, getRequestIP())
+          ? proxyAuthRequest({ request, route: "/.well-known/$" }, getRequestIP())
           : new Response(null, { status: 404 }),
     },
   },

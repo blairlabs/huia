@@ -6,8 +6,8 @@ import { proxyAuthRequest } from "@/lib/auth-server";
 export const Route = createFileRoute("/api/auth/$")({
   server: {
     handlers: {
-      GET: ({ request }) => proxyAuthRequest(request, getRequestIP()),
-      POST: ({ request }) => proxyAuthRequest(request, getRequestIP()),
+      GET: ({ request }) => proxyAuthRequest({ request, route: "/api/auth/$" }, getRequestIP()),
+      POST: ({ request }) => proxyAuthRequest({ request, route: "/api/auth/$" }, getRequestIP()),
     },
   },
 });

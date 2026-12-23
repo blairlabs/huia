@@ -1,6 +1,7 @@
 import { Data, Effect } from "effect";
 import type { Id } from "@/convex/_generated/dataModel";
 import { tryConvexCall } from "@/lib/convex-refusal";
+import { reportUnexpectedError } from "@/lib/error-tracking";
 import { postToUploadUrl } from "@/lib/upload-storage";
 import type { UploadStorageFailed } from "@/lib/upload-storage";
 
@@ -98,7 +99,7 @@ function fileFailed(
  * @template TResult - Committed result returned to the caller.
  * @param file - Browser `File` to upload.
  * @param workflow - Lifecycle callbacks orchestrating preparation, commit, and rollback cleanup.
- * @returns The committed result from `workflow.commit`, or fails with `UploadFileFailed` when `prepare` or `commit` fails, or `UploadStorageFailed` when the storage `POST` fails. Cleanup failures are logged and do not mask the commit error.
+ * @returns The committed result from `workflow.commit`, or fails with `UploadFileFailed` when `prepare` or `commit` fails, or `UploadStorageFailed` when the storage `POST` fails. Cleanup failures are reported and do not mask the commit error.
  */
 export const uploadFileWithWorkflow = Effect.fnUntraced(function* <TContext, TResult>(
   file: File,
@@ -112,16 +113,7 @@ export const uploadFileWithWorkflow = Effect.fnUntraced(function* <TContext, TRe
   const args = { file, storageId, context: upload.context };
 
   const cleanup = Effect.promise(async () => await workflow.cleanup?.(args)).pipe(
-    Effect.catchDefect((cause) =>
-      Effect.sync(() => {
-        console.error("Upload cleanup failed after commit error", {
-          file: { name: file.name, size: file.size, type: file.type },
-          storageId,
-          context: upload.context,
-          cleanupError: cause,
-        });
-      }),
-    ),
+    Effect.catchDefect((cause) => Effect.sync(() => reportUnexpectedError(cause))),
   );
 
   return yield* Effect.suspend(() => workflow.commit(args)).pipe(

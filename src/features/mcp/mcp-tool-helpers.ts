@@ -6,7 +6,7 @@ import type {
   StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
 import type { PaginationOptions } from "convex/server";
-import { Effect } from "effect";
+import { Effect, Predicate, Result } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { McpIdTable } from "@/convex/mcp";
@@ -17,6 +17,8 @@ import type {
   McpConvexCallFailed,
   McpConvexFailure,
 } from "@/features/mcp/mcp-convex-client";
+import { mcpConvexFailureFields, mcpRequestFields } from "@/features/mcp/mcp-log-fields";
+import { serverErrorFields, writeServerLog } from "@/lib/server-log";
 import { mcpScopeGrants } from "@/shared/mcp";
 import type { McpScope } from "@/shared/mcp";
 import { hasPermission } from "@/shared/permissions";
@@ -246,6 +248,39 @@ function mcpEmittedSchema<Input, Output>(
   };
 }
 
+/** Logs a tool result that does not match its output schema, which the MCP SDK only tells the client about. */
+function loggingInvalidOutput(
+  tool: string,
+  schema: StandardSchemaWithJSON,
+): StandardSchemaWithJSON {
+  const standard = schema["~standard"];
+
+  return {
+    "~standard": {
+      ...standard,
+      async validate(value) {
+        const result = await standard.validate(value);
+
+        if (result.issues) {
+          writeServerLog("error", "MCP tool returned an invalid result", {
+            ...mcpRequestFields(TOOL_ERROR_STATUS),
+            tool,
+            issuePaths: result.issues
+              .slice(0, 5)
+              .map(({ path = [] }) =>
+                path
+                  .map((segment) => String(Predicate.isObject(segment) ? segment.key : segment))
+                  .join("."),
+              ),
+          });
+        }
+
+        return result;
+      },
+    },
+  };
+}
+
 /**
  * Per-request caller identity and Convex access passed to each registered tool handler.
  */
@@ -319,7 +354,7 @@ function missingMcpIdMessage(
   ids: Readonly<Partial<Record<string, McpIdTable>>>,
   values: McpIdArgValues,
   convex: McpConvexCaller,
-): Effect.Effect<string | null> {
+): Effect.Effect<string | null, McpConvexFailure> {
   const lookups = mcpIdLookups(ids, values);
 
   if (lookups.length === 0) return Effect.succeed(null);
@@ -332,26 +367,11 @@ function missingMcpIdMessage(
         ? `${MCP_ID_ENTITIES[missing.table]} not found (${missing.arg}). Check the id and try again.`
         : null,
     ),
-    Effect.catchTag(["McpConvexRejected", "McpConvexCallFailed"], (failure) =>
-      Effect.sync(() => {
-        console.error("MCP missing-id lookup failed", mcpConvexFailureLog(failure));
-
-        return null;
-      }),
-    ),
   );
 }
 
-function mcpConvexFailureLog(failure: McpConvexFailure) {
-  return {
-    errorTag: failure._tag,
-    operation: failure.operation,
-    functionName: failure.functionName,
-    reason: failure.reason,
-    message: failure.message,
-    cause: failure.cause,
-  };
-}
+/** HTTP status of a reply that carries a tool error: MCP reports it inside a successful response. */
+const TOOL_ERROR_STATUS = 200;
 
 type McpToolFailureContext = {
   readonly toolName: string;
@@ -367,17 +387,17 @@ const mcpToolCallFailedMessage = Effect.fnUntraced(function* (
 ) {
   const idArgs = mcpIdArgValuesSchema.safeParse(tool.args);
 
-  const missingId = yield* missingMcpIdMessage(
-    tool.ids,
-    idArgs.success ? idArgs.data : {},
-    tool.convex,
+  const missingId = yield* Effect.result(
+    missingMcpIdMessage(tool.ids, idArgs.success ? idArgs.data : {}, tool.convex),
   );
 
-  if (missingId !== null) return missingId;
+  if (Result.isSuccess(missingId) && missingId.success !== null) return missingId.success;
 
-  console.error("MCP tool Convex call failed", {
+  writeServerLog("error", "MCP tool Convex call failed", {
+    ...mcpRequestFields(TOOL_ERROR_STATUS),
     tool: tool.toolName,
-    ...mcpConvexFailureLog(failed),
+    idLookupReason: Result.isFailure(missingId) ? missingId.failure.reason : undefined,
+    ...mcpConvexFailureFields(failed),
   });
 
   return tool.fallbackError;
@@ -390,7 +410,11 @@ function mcpToolCall(
   return mcpConvexEffect(handle).pipe(
     Effect.catchDefect((cause) =>
       Effect.sync(() => {
-        console.error("MCP tool failed unexpectedly", { tool: tool.toolName, cause });
+        writeServerLog("error", "MCP tool failed unexpectedly", {
+          ...mcpRequestFields(TOOL_ERROR_STATUS),
+          tool: tool.toolName,
+          ...serverErrorFields(cause),
+        });
 
         return mcpToolError(tool.fallbackError);
       }),
@@ -441,7 +465,7 @@ export function defineMcpTool<InputSchema extends z.ZodType & StandardSchemaWith
           inputSchema: mcpEmittedSchema<z.input<InputSchema>, z.output<InputSchema>>(
             config.inputSchema,
           ),
-          outputSchema: mcpEmittedSchema(config.outputSchema),
+          outputSchema: loggingInvalidOutput(config.name, mcpEmittedSchema(config.outputSchema)),
           annotations: config.annotations,
         },
         async (args) =>

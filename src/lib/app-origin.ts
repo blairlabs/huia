@@ -25,12 +25,12 @@ export class RequestBodyError extends Data.TaggedError("RequestBodyError")<{
 }> {}
 
 /**
- * Reads a request body as UTF-8 text up to `maxBytes`, cancelling the stream once the limit is exceeded.
+ * Reads a request or response body as UTF-8 text up to `maxBytes`, cancelling the stream once the limit is exceeded.
  *
  * @returns The body text, or `RequestBodyError` with reason `TooLarge` past `maxBytes` or `ReadFailed` when the stream errors.
  */
 export async function readCappedBody(
-  request: Request,
+  request: Pick<Request, "body">,
   maxBytes: number,
 ): Promise<Result.Result<string, RequestBodyError>> {
   const reader = request.body?.getReader();

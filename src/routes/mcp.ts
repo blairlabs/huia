@@ -7,6 +7,7 @@ import { runServerRoute } from "@/lib/server-runtime";
 
 async function serveMcp({ request }: { request: Request }) {
   return await runServerRoute(
+    { request, route: "/mcp" },
     Effect.flatMap(Effect.fromResult(requireConvexSiteUrl()), (convexSiteUrl) =>
       handleLiveMcpRequest(request, {
         appUrl: env.VITE_APP_URL.replace(/\/+$/, ""),

@@ -25,6 +25,7 @@ import {
   mcpToolSuccess,
   READ_TOOL_ANNOTATIONS,
 } from "@/features/mcp/mcp-tool-helpers";
+import { serverLogLines } from "@/lib/server-log-test-helper";
 import { mcpProtectedResourceMetadataUrl } from "@/shared/mcp";
 
 const MODERN_INITIALIZE = {
@@ -415,14 +416,19 @@ describe("MCP HTTP handler", () => {
 
       expect(response.status).toBe(503);
       expect(response.headers.get("www-authenticate")).toBeNull();
-      expect(logged).toHaveBeenCalledWith("MCP caller context could not be loaded", {
-        errorTag: "McpConvexCallFailed",
-        operation: "query",
-        functionName: "mcp:callerContext",
-        reason: "Unavailable",
-        message: expect.stringContaining("unreachable or answered with a 5xx"),
-        cause: unreachable,
-      });
+      expect(serverLogLines(logged)).toEqual([
+        expect.objectContaining({
+          message: "MCP caller context could not be loaded",
+          route: "/mcp",
+          method: "POST",
+          status: 503,
+          errorTag: "McpConvexCallFailed",
+          operation: "query",
+          functionName: "mcp:callerContext",
+          reason: "Unavailable",
+          errorNames: ["McpConvexCallFailed", "ConvexUnreachable", "Error"],
+        }),
+      ]);
     } finally {
       logged.mockRestore();
     }
@@ -430,7 +436,10 @@ describe("MCP HTTP handler", () => {
 
   it("returns 500 without retry advice when the caller context query fails", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const serverError = new Error("[CONVEX Q(mcp:callerContext)] Server Error");
+
+    const serverError = new Error(
+      "[Request ID: 79f852b8a130fa3d] Server Error\nUncaught Error: s3cret",
+    );
 
     try {
       const response = await handlerWithCaller(
@@ -440,14 +449,19 @@ describe("MCP HTTP handler", () => {
       expect(response.status).toBe(500);
       expect(response.headers.get("www-authenticate")).toBeNull();
       expect(await response.text()).not.toMatch(/try again/i);
-      expect(logged).toHaveBeenCalledWith("MCP caller context could not be loaded", {
-        errorTag: "McpConvexCallFailed",
-        operation: "query",
-        functionName: "mcp:callerContext",
-        reason: "RequestFailed",
-        message: expect.stringContaining("did not return a usable result"),
-        cause: serverError,
-      });
+      expect(serverLogLines(logged)).toEqual([
+        expect.objectContaining({
+          message: "MCP caller context could not be loaded",
+          route: "/mcp",
+          method: "POST",
+          status: 500,
+          errorTag: "McpConvexCallFailed",
+          operation: "query",
+          functionName: "mcp:callerContext",
+          reason: "RequestFailed",
+          convexRequestId: "79f852b8a130fa3d",
+        }),
+      ]);
     } finally {
       logged.mockRestore();
     }

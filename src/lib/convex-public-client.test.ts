@@ -143,3 +143,18 @@ it.effect("the Event feed fails with the query failure when Convex is unreachabl
     });
   }),
 );
+
+it.effect("a query's own log lines are not copied to the web server's logs", () =>
+  Effect.gen(function* () {
+    const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    yield* sitemapFailure(
+      answering(() =>
+        Response.json({ status: "error", errorMessage: "Server Error", logLines: ["[WARN] 'x'"] }),
+      ),
+    );
+
+    expect(logged).not.toHaveBeenCalled();
+    logged.mockRestore();
+  }),
+);

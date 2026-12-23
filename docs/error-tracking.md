@@ -67,6 +67,24 @@ Huia writes each of its own Convex log lines as one JSON object with `level`, `m
 
 An unexpected error is logged as `errorNames`, `errorMessages`, `errorCodes` and `errorStacks`: the first item of each list is the error, and the rest are its causes. Email addresses, Ticket tokens and URL query strings are replaced as in the browser's reports. Convex adds its own line for a function that throws, and Huia can't change that one.
 
+## Web server
+
+The web server, the frontend container, writes each unexpected failure as one JSON line in the same shape as the Convex lines above. Read them with `huia logs`, or with your host's log viewer. Successful requests aren't logged, and neither is a message meant for the person using Huia, such as "Event not found".
+
+| `message`                             | What failed                                                                                                    |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `Page could not be loaded`            | A page's data, so the visitor saw an error page.                                                               |
+| `Page could not be rendered`          | A part of a page. The browser tries that part again.                                                           |
+| `Server route failed`                 | A known failure in a route such as `/events.json` or `/api/auth/$`, often because Convex could not be reached. |
+| `Convex answered with a server error` | Sign-in or a verification code request. The full error is in the Convex logs.                                  |
+| `Request failed`                      | Anything else, usually a bug.                                                                                  |
+| Starts with `MCP` or `The MCP SDK`    | An AI assistant's request.                                                                                     |
+
+Each line has the `route` pattern, such as `/t/$token`, the `method` and the `status`. It never has the full URL, query string, cookies, headers or body. An MCP tool that fails has `status` 200, because MCP reports the error inside a successful response.
+
+- `convexRequestId` is there when a Convex function failed. Search the Convex logs for it to see the full error.
+- `severity` is `ERROR`, `WARNING` or `INFO`, which Google Cloud Run reads. To find failures there, open Logs Explorer and search for `severity>=ERROR AND jsonPayload.route:*`.
+
 ## What reaches Sentry
 
 **From the browser**, for an error that is not a message meant for the person using Huia:
@@ -103,5 +121,5 @@ The backend integration has no scrubbing hook, so set these in Sentry:
 ## Known gaps
 
 - An error thrown before the SDK finishes loading, or after it fails to load, is missed unless React catches it or Huia reports it.
-- Errors in the Start server, such as a failure while rendering a page on the server, are not reported. Check the frontend container's logs.
+- Errors in the web server aren't sent to Sentry, but each one is in the frontend container's logs, as described above. A few failures inside the server's own libraries, such as an error in a page's `head` or an unhandled promise rejection, are printed there as plain text.
 - A wrong `STRIPE_WEBHOOK_SECRET` makes every webhook return 400 without an error report, because anyone can send a request with a bad signature. Stripe emails the account owner when a webhook endpoint keeps failing. Keep those emails on.

@@ -1,6 +1,7 @@
 import { inspect } from "node:util";
 import { Option, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
+import { serverLogLines } from "@/lib/server-log-test-helper";
 
 const APP_URL = "http://localhost:3000";
 const CONVEX_SITE_URL = "https://happy-animal-123.convex.site";
@@ -13,6 +14,7 @@ const { proxyAuthRequest, proxyVerificationCodeRequest, requireConvexSiteUrl, Se
   await import("@/lib/auth-server");
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -25,7 +27,10 @@ function codeRequest(body: BodyInit) {
     duplex: "half",
   };
 
-  return new Request(`${APP_URL}/api/verification-code`, init);
+  return {
+    request: new Request(`${APP_URL}/api/verification-code`, init),
+    route: "/api/verification-code",
+  };
 }
 
 function unreachableConvex() {
@@ -125,12 +130,13 @@ test("Verification codes are unavailable while Convex cannot be reached", async 
   });
 });
 
-test("sign-in is unavailable while Convex cannot be reached", async () => {
+test("sign-in is unavailable while Convex cannot be reached, and the log names the route and not the path", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
   const upstream = unreachableConvex();
 
   const response = await proxyAuthRequest(
-    new Request(`${APP_URL}/api/auth/get-session`),
+    { request: new Request(`${APP_URL}/api/auth/reset-password/s3cret`), route: "/api/auth/$" },
     undefined,
   );
 
@@ -139,6 +145,75 @@ test("sign-in is unavailable while Convex cannot be reached", async () => {
   await expect(response.json()).resolves.toStrictEqual({
     message: "Sign-in isn't available right now. Try again later.",
   });
+  expect(serverLogLines(logged)).toEqual([
+    expect.objectContaining({
+      message: "Server route failed",
+      route: "/api/auth/$",
+      method: "GET",
+      status: 503,
+      errorTag: "AuthProxyError",
+    }),
+  ]);
+  expect(JSON.stringify(serverLogLines(logged))).not.toContain("s3cret");
+});
+
+test("a 5xx from Convex is passed on unchanged and is one log line with its Request ID and not its body", async () => {
+  vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+  const failure = { code: "[Request ID: 18f348237fbd6def] Server Error", trace: "s3cret" };
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(() => Promise.resolve(Response.json(failure, { status: 500 }))),
+  );
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  const response = await proxyVerificationCodeRequest(codeRequest("{}"), "");
+
+  expect(response.status).toBe(500);
+  await expect(response.json()).resolves.toEqual(failure);
+  await vi.waitFor(() => expect(logged).toHaveBeenCalled());
+  expect(serverLogLines(logged)).toEqual([
+    {
+      level: "error",
+      severity: "ERROR",
+      message: "Convex answered with a server error",
+      route: "/api/verification-code",
+      method: "POST",
+      status: 500,
+      operation: "proxyVerificationCodeRequest",
+      convexRequestId: "18f348237fbd6def",
+    },
+  ]);
+});
+
+test("a 5xx from Convex that is too long or never ends is logged without its Request ID, and stops being read with the answer", async () => {
+  vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+
+  for (const chunks of [3, 1]) {
+    const stopped = vi.fn<() => void>();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let sent = 0; sent < chunks; sent += 1) controller.enqueue(new Uint8Array(40 * 1024));
+      },
+      cancel: stopped,
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(() => Promise.resolve(new Response(body, { status: 500 }))),
+    );
+
+    const response = await proxyVerificationCodeRequest(codeRequest("{}"), "");
+
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce(), { timeout: 5000 });
+    expect(serverLogLines(logged)[0]).not.toHaveProperty("convexRequestId");
+
+    await response.body?.cancel();
+    expect(stopped).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  }
 });
 
 test("a proxy secret that cannot name a header fails the server load without printing the secret", async () => {

@@ -10,8 +10,9 @@ import { runServerRoute } from "@/lib/server-runtime";
 export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
-      GET: async () =>
+      GET: async ({ request }) =>
         await runServerRoute(
+          { request, route: "/sitemap.xml" },
           Effect.map(
             Effect.flatMap(ConvexPublicClient, (convex) =>
               convex.query(api.organizations.getSitemap),

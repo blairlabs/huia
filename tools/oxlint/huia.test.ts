@@ -1361,3 +1361,79 @@ vi.fn();
     );
   });
 });
+
+const BARREL_FIXTURES = {
+  "src/features/example/star.ts": `
+export * from "@/shared/color"; // bad
+export type * from "@/shared/limits"; // bad
+export * as phone from "@/shared/phone"; // bad
+export const own = 1;
+`,
+  "shared/star-only.ts": `
+export * from "@/shared/color"; // bad
+`,
+  "convex/lib/named.ts": `
+"use node";
+export { HEX_COLOR } from "@/shared/color"; // bad
+export type { PhoneCountry } from "@/shared/phone";
+`,
+  "src/features/example/imported.ts": `
+import { HEX_COLOR } from "@/shared/color";
+import limits, * as phone from "@/shared/phone";
+export { HEX_COLOR, phone }; // bad
+export default limits;
+`,
+  "src/features/example/index.ts": `export const own = 1; // bad`,
+  "convex/example/index.ts": `export const own = 1; // bad`,
+  "shared/index.tsx": `export const own = 1; // bad`,
+  "src/routes/dashboard/index.tsx": `export const own = 1;`,
+  "src/routes/dashboard/barrel.ts": `export { own } from "@/routes/dashboard/index"; // bad`,
+  "shared/own-code.ts": `
+import { HEX_COLOR } from "@/shared/color";
+export { HEX_COLOR };
+export { isPhoneCountry } from "@/shared/phone";
+export const own = 1;
+`,
+  "shared/own-type.ts": `
+export type { PhoneCountry } from "@/shared/phone";
+export type Own = string;
+`,
+  "src/features/example/own-list.ts": `
+import { HEX_COLOR } from "@/shared/color";
+const own = 1;
+export { HEX_COLOR, own };
+`,
+  "src/features/example/side-effect.ts": `
+import "@/features/example/styles.css";
+`,
+  "src/features/example/index.test.ts": `
+const own = 1;
+`,
+};
+
+describe("no-barrel-file", () => {
+  let barrelWorkDir: string;
+  let barrelDiagnostics: Diagnostic[];
+
+  beforeAll(() => {
+    barrelWorkDir = mkdtempSync(path.join(tmpdir(), "huia-barrel-"));
+    barrelDiagnostics = parseDiagnostics(
+      lintFixtures(barrelWorkDir, BARREL_FIXTURES, [pluginPath], {
+        "huia/no-barrel-file": "error",
+      }),
+    );
+  });
+
+  afterAll(() => {
+    rmSync(barrelWorkDir, { recursive: true, force: true });
+  });
+
+  it.each(Object.entries(BARREL_FIXTURES))(
+    "reports exactly the marked lines of %s",
+    (file, source) => {
+      expect(reportedLinesIn(barrelDiagnostics, file, "huia(no-barrel-file)")).toEqual(
+        markedLinesOf(source),
+      );
+    },
+  );
+});

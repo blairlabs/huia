@@ -1667,6 +1667,85 @@ const noUntypedErrorThrow = {
   },
 };
 
+const INDEX_MODULE = /(?:^|\/)index\.[cm]?[jt]sx?$/u;
+const ROUTES_PATH = /(?:^|\/)src\/routes\//u;
+
+const DEFINING_FILE_FIX =
+  "Delete it and import each name from the file that defines it, so a search for the name leads to its code";
+
+function isReExport(statement, importedNames) {
+  if (statement.type === "ExportDefaultDeclaration") {
+    return (
+      statement.declaration.type === "Identifier" && importedNames.has(statement.declaration.name)
+    );
+  }
+
+  if (statement.type !== "ExportNamedDeclaration" || statement.declaration !== null) return false;
+
+  return (
+    statement.specifiers.length > 0 &&
+    (statement.source !== null ||
+      statement.specifiers.every((specifier) =>
+        importedNames.has(importedSpecifierName(specifier.local)),
+      ))
+  );
+}
+
+function isInertStatement(statement) {
+  return (
+    statement.type === "ImportDeclaration" ||
+    (statement.type === "ExpressionStatement" && typeof statement.directive === "string")
+  );
+}
+
+const noBarrelFile = {
+  meta: {
+    type: "suggestion",
+    docs: {
+      description:
+        "A name is imported from the file that defines it, so no module only re-exports others, uses `export *`, or is an index outside src/routes/.",
+    },
+  },
+  create(context) {
+    const path = posixPath(context);
+
+    return {
+      Program(node) {
+        if (INDEX_MODULE.test(path) && !ROUTES_PATH.test(path)) {
+          context.report({
+            node,
+            loc: { line: 1, column: 0 },
+            message:
+              "Rename this index module after what it defines, and import it by that name. Only src/routes/ has index modules, where the router needs them.",
+          });
+        }
+
+        const importedNames = new Set(
+          node.body.flatMap((statement) =>
+            statement.type === "ImportDeclaration"
+              ? statement.specifiers.map((specifier) => specifier.local.name)
+              : [],
+          ),
+        );
+
+        const code = node.body.filter((statement) => !isInertStatement(statement));
+
+        if (code.length === 0 || !code.every((entry) => isReExport(entry, importedNames))) return;
+        context.report({
+          node: code[0],
+          message: `This file only re-exports other modules. ${DEFINING_FILE_FIX}.`,
+        });
+      },
+      ExportAllDeclaration(node) {
+        context.report({
+          node,
+          message: `\`export *\` hides where each name is defined. ${DEFINING_FILE_FIX}.`,
+        });
+      },
+    };
+  },
+};
+
 /** Oxlint plugin enforcing Huia architectural purity, UI primitive, and anti-comment conventions. */
 export default {
   meta: { name: "huia" },
@@ -1692,5 +1771,6 @@ export default {
     "single-sdk-adapter": singleSdkAdapter,
     "no-mid-stack-process-exit": noMidStackProcessExit,
     "no-untyped-error-throw": noUntypedErrorThrow,
+    "no-barrel-file": noBarrelFile,
   },
 };

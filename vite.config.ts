@@ -315,7 +315,6 @@ const config = defineConfig({
       "import/first": "error",
       "import/no-commonjs": "error",
       "import/no-mutable-exports": "error",
-      "oxc/no-barrel-file": "error",
       "oxc/no-const-enum": "error",
       "promise/no-nesting": "error",
       "promise/param-names": "error",
@@ -441,6 +440,19 @@ const config = defineConfig({
           "no-unreachable": "error",
           "no-unsafe-negation": "error",
           "no-with": "error",
+        },
+      },
+      {
+        files: ["src/**", "convex/**", "shared/**"],
+        rules: {
+          "huia/no-barrel-file": "error",
+        },
+      },
+      {
+        /** The coss components import `cn` from here. */
+        files: ["src/lib/utils.ts"],
+        rules: {
+          "huia/no-barrel-file": "off",
         },
       },
       {

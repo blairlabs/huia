@@ -188,38 +188,37 @@ function readProtectedResponse(
  * scoped, so its connection is closed on every exit, including when its body is never read. The
  * client's own span is off, because it records the URL, which can be a signed image link.
  */
-export const makeProtectedFetch = (transport: ClientMetadataResourceFetch) =>
-  Effect.gen(function* () {
-    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
+export const makeProtectedFetch = Effect.fnUntraced(function* (
+  transport: ClientMetadataResourceFetch,
+) {
+  const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
 
-    return ProtectedFetch.of({
-      request: Effect.fn("ProtectedFetch.request")(function* (request: ProtectedFetchRequest) {
-        const deadline = AbortSignal.timeout(request.timeoutMs);
+  return ProtectedFetch.of({
+    request: Effect.fn("ProtectedFetch.request")(function* (request: ProtectedFetchRequest) {
+      const deadline = AbortSignal.timeout(request.timeoutMs);
 
-        const fail = (error: ProtectedHttpError) =>
-          outboundHttpFailure(error).pipe(
-            Effect.flatMap((failure) =>
-              Effect.fail(protectedFetchFailed(failure, request, deadline)),
-            ),
-          );
+      const fail = (error: ProtectedHttpError) =>
+        outboundHttpFailure(error).pipe(
+          Effect.flatMap((failure) =>
+            Effect.fail(protectedFetchFailed(failure, request, deadline)),
+          ),
+        );
 
-        return yield* client
-          .execute(
-            HttpClientRequest.make(request.method)(request.url, { headers: request.headers }),
-          )
-          .pipe(
-            Effect.flatMap((response) => readProtectedResponse(response, request)),
-            Effect.scoped,
-            Effect.provideService(FetchHttpClient.Fetch, fetchUntil(transport, deadline)),
-            Effect.provideService(HttpClient.TracerDisabledWhen, constTrue),
-            Effect.catchTags({
-              HttpClientError: fail,
-              ResponseBodyTooLargeError: fail,
-            }),
-          );
-      }),
-    });
-  }).pipe(Effect.provide(FetchHttpClient.layer));
+      return yield* client
+        .execute(HttpClientRequest.make(request.method)(request.url, { headers: request.headers }))
+        .pipe(
+          Effect.flatMap((response) => readProtectedResponse(response, request)),
+          Effect.scoped,
+          Effect.provideService(FetchHttpClient.Fetch, fetchUntil(transport, deadline)),
+          Effect.provideService(HttpClient.TracerDisabledWhen, constTrue),
+          Effect.catchTags({
+            HttpClientError: fail,
+            ResponseBodyTooLargeError: fail,
+          }),
+        );
+    }),
+  });
+}, Effect.provide(FetchHttpClient.layer));
 
 /** `ProtectedFetch` Layer on the address-checked, pinned Node transport. */
 export const protectedFetchLayerWithoutDependencies = Layer.effect(

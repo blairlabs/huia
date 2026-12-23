@@ -395,103 +395,99 @@ export function queueEmail(
  * @returns `SendEmailWithAttachmentsResult` on success, `EmailConfigError` when no email transport is configured, `ResendProviderRejectedError` when Resend rejects the email request, or `ResendProviderUnavailableError` when Resend is unreachable, rate-limited, or returns a conflict or server error after retries.
  * @throws Dies with the rejection when a Convex query or mutation it runs rejects.
  */
-export function sendEmailWithAttachments(
+export const sendEmailWithAttachments = Effect.fnUntraced(function* (
   ctx: ActionCtx,
   email: OutgoingEmail,
   attachments: EmailAttachment[],
-): Effect.Effect<SendEmailWithAttachmentsResult, SendEmailWithAttachmentsError, ResendApi> {
-  return Effect.gen(function* () {
-    if (attachments.length === 0) {
-      const queued = yield* queueEmail(ctx, email);
+): Effect.fn.Return<SendEmailWithAttachmentsResult, SendEmailWithAttachmentsError, ResendApi> {
+  if (attachments.length === 0) {
+    const queued = yield* queueEmail(ctx, email);
 
-      return "suppressed" in queued ? queued : { ...queued, handoff: "queued" as const };
-    }
+    return "suppressed" in queued ? queued : { ...queued, handoff: "queued" as const };
+  }
 
-    const prepared = yield* Effect.promise(() => prepareEmail(ctx, email)).pipe(
-      Effect.flatMap(Effect.fromResult),
-    );
+  const prepared = yield* Effect.promise(() => prepareEmail(ctx, email)).pipe(
+    Effect.flatMap(Effect.fromResult),
+  );
 
-    if ("suppressed" in prepared) return prepared;
+  if ("suppressed" in prepared) return prepared;
 
-    switch (prepared.transport) {
-      case "resend":
-        return {
-          resendEmailId: yield* sendManualEmail(ctx, prepared, email, attachments),
-          handoff: "sent" as const,
-        };
-      case "devOutbox":
-        return {
-          ...(yield* Effect.promise(() => captureInDevOutbox(ctx, prepared, email, attachments))),
-          handoff: "sent" as const,
-        };
-      default:
-        return casesHandled(prepared.transport, "Unknown email transport");
-    }
-  });
-}
+  switch (prepared.transport) {
+    case "resend":
+      return {
+        resendEmailId: yield* sendManualEmail(ctx, prepared, email, attachments),
+        handoff: "sent" as const,
+      };
+    case "devOutbox":
+      return {
+        ...(yield* Effect.promise(() => captureInDevOutbox(ctx, prepared, email, attachments))),
+        handoff: "sent" as const,
+      };
+    default:
+      return casesHandled(prepared.transport, "Unknown email transport");
+  }
+});
 
-function sendManualEmail(
+const sendManualEmail = Effect.fnUntraced(function* (
   ctx: ActionCtx,
   prepared: PreparedEmail,
   email: OutgoingEmail,
   attachments: EmailAttachment[],
-): Effect.Effect<EmailId, ResendApiError, ResendApi> {
-  return Effect.gen(function* () {
-    const replyTo = email.replyTo ? [email.replyTo] : undefined;
+): Effect.fn.Return<EmailId, ResendApiError, ResendApi> {
+  const replyTo = email.replyTo ? [email.replyTo] : undefined;
 
-    const claim = yield* Effect.promise(() =>
-      ctx.runMutation(internal.lib.manualEmails.claim, {
-        idempotencyKey: prepared.idempotencyKey,
+  const claim = yield* Effect.promise(() =>
+    ctx.runMutation(internal.lib.manualEmails.claim, {
+      idempotencyKey: prepared.idempotencyKey,
+      from: prepared.from,
+      to: prepared.recipient,
+      replyTo,
+      subject: email.subject,
+    }),
+  );
+
+  if (!claim.needsSend) return claim.resendEmailId;
+
+  const resendApi = yield* ResendApi;
+
+  const resendId = yield* resendApi
+    .sendEmail(
+      {
         from: prepared.from,
-        to: prepared.recipient,
-        replyTo,
+        to: [prepared.recipient],
+        reply_to: replyTo,
         subject: email.subject,
-      }),
-    );
-
-    if (!claim.needsSend) return claim.resendEmailId;
-
-    const resendApi = yield* ResendApi;
-
-    const resendId = yield* resendApi
-      .sendEmail(
-        {
-          from: prepared.from,
-          to: [prepared.recipient],
-          reply_to: replyTo,
-          subject: email.subject,
-          html: email.html,
-          attachments: attachments.map((attachment) => ({
-            filename: attachment.filename,
-            content_type: attachment.contentType,
-            content: base64FromText(attachment.text),
-          })),
-        },
-        prepared.idempotencyKey,
-      )
-      .pipe(
-        Effect.tapError((error) =>
-          Effect.promise(() =>
-            ctx.runMutation(components.resend.lib.updateManualEmail, {
-              emailId: claim.resendEmailId,
-              status: "failed",
-              errorMessage: error.message,
-            }),
-          ),
+        html: email.html,
+        attachments: attachments.map((attachment) => ({
+          filename: attachment.filename,
+          content_type: attachment.contentType,
+          content: base64FromText(attachment.text),
+        })),
+      },
+      prepared.idempotencyKey,
+    )
+    .pipe(
+      Effect.tapError((error) =>
+        Effect.promise(() =>
+          ctx.runMutation(components.resend.lib.updateManualEmail, {
+            emailId: claim.resendEmailId,
+            status: "failed",
+            errorMessage: error.message,
+          }),
         ),
-      );
-
-    yield* Effect.promise(() =>
-      ctx.runMutation(components.resend.lib.updateManualEmail, {
-        emailId: claim.resendEmailId,
-        status: "sent",
-        resendId,
-      }),
+      ),
     );
 
-    return claim.resendEmailId;
-  });
-}
+  yield* Effect.promise(() =>
+    ctx.runMutation(components.resend.lib.updateManualEmail, {
+      emailId: claim.resendEmailId,
+      status: "sent",
+      resendId,
+    }),
+  );
+
+  return claim.resendEmailId;
+});
 
 function base64FromText(text: string): string {
   let binary = "";

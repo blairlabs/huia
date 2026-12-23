@@ -56,29 +56,28 @@ function orReadError(root: string, file: string) {
 }
 
 /** Lists the files under `directory`, skipping any nested directory that defines its own component. */
-const listFiles = (
+const listFiles = Effect.fnUntraced(function* (
   root: string,
   component: string,
   directory: string,
-): Effect.Effect<ReadonlyArray<string>, ConvexModulesReadError, FileSystem.FileSystem> =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const entries = yield* fs.readDirectoryEntries(directory).pipe(orReadError(root, directory));
-    const files: string[] = [];
+): Effect.fn.Return<ReadonlyArray<string>, ConvexModulesReadError, FileSystem.FileSystem> {
+  const fs = yield* FileSystem.FileSystem;
+  const entries = yield* fs.readDirectoryEntries(directory).pipe(orReadError(root, directory));
+  const files: string[] = [];
 
-    if (directory !== component && entries.some(({ name }) => name === "convex.config.ts"))
-      return files;
-
-    for (const { name, type } of entries) {
-      const child = path.join(directory, name);
-
-      if (type === "File") files.push(child);
-
-      if (type === "Directory") files.push(...(yield* listFiles(root, component, child)));
-    }
-
+  if (directory !== component && entries.some(({ name }) => name === "convex.config.ts"))
     return files;
-  });
+
+  for (const { name, type } of entries) {
+    const child = path.join(directory, name);
+
+    if (type === "File") files.push(child);
+
+    if (type === "Directory") files.push(...(yield* listFiles(root, component, child)));
+  }
+
+  return files;
+});
 
 /**
  * Lists the modules Convex generates code for in one component, as `/`-separated paths from `root` without extensions.

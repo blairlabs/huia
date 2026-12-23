@@ -170,48 +170,46 @@ function isCheckNeeded(result: { kind: string }): result is AllowlistCheckNeeded
  * @returns `run`'s result, or an `AllowlistRefusal`; it never fails with a typed error.
  * @throws Dies with the rejection when `run` or a mutation rejects, or with an `AllowlistClient` defect.
  */
-export function runWithAllowlist<Result extends { kind: string }>(
+export const runWithAllowlist = Effect.fnUntraced(function* <Result extends { kind: string }>(
   ctx: ActionCtx,
   run: (allowlistRevision: number | null) => Promise<Result | AllowlistCheckNeeded>,
-): Effect.Effect<Result | AllowlistRefusal, never, AllowlistClient> {
-  return Effect.gen(function* () {
-    const first = yield* Effect.promise(() => run(null));
+): Effect.fn.Return<Result | AllowlistRefusal, never, AllowlistClient> {
+  const first = yield* Effect.promise(() => run(null));
 
-    if (!isCheckNeeded(first)) return first;
+  if (!isCheckNeeded(first)) return first;
 
-    const allowlist = yield* AllowlistClient;
+  const allowlist = yield* AllowlistClient;
 
-    const verdict = yield* allowlist
-      .check(first.endpoint, first.email)
-      .pipe(
-        Effect.catchTag("AllowlistRequestError", (error) =>
-          Effect.succeed(allowlistRequestErrorVerdict(error)),
-        ),
-      );
+  const verdict = yield* allowlist
+    .check(first.endpoint, first.email)
+    .pipe(
+      Effect.catchTag("AllowlistRequestError", (error) =>
+        Effect.succeed(allowlistRequestErrorVerdict(error)),
+      ),
+    );
 
-    if (verdict.kind === "error") {
-      yield* Effect.promise(() =>
-        ctx.runMutation(internal.allowlist.recordCheckFailure, {
-          orgId: first.orgId,
-          error: verdict.error,
-        }),
-      );
+  if (verdict.kind === "error") {
+    yield* Effect.promise(() =>
+      ctx.runMutation(internal.allowlist.recordCheckFailure, {
+        orgId: first.orgId,
+        error: verdict.error,
+      }),
+    );
 
-      return { kind: "allowlist-unavailable" } as const;
-    }
+    return { kind: "allowlist-unavailable" } as const;
+  }
 
-    if (verdict.kind === "not-allowed") {
-      yield* Effect.promise(() =>
-        ctx.runMutation(internal.verificationCodes.spendAttempt, {
-          verificationCodeId: first.verificationCodeId,
-        }),
-      );
+  if (verdict.kind === "not-allowed") {
+    yield* Effect.promise(() =>
+      ctx.runMutation(internal.verificationCodes.spendAttempt, {
+        verificationCodeId: first.verificationCodeId,
+      }),
+    );
 
-      return { kind: "not-allowlisted", email: first.email, ...first.refusal } as const;
-    }
+    return { kind: "not-allowlisted", email: first.email, ...first.refusal } as const;
+  }
 
-    const second = yield* Effect.promise(() => run(first.revision));
+  const second = yield* Effect.promise(() => run(first.revision));
 
-    return isCheckNeeded(second) ? ({ kind: "allowlist-unavailable" } as const) : second;
-  });
-}
+  return isCheckNeeded(second) ? ({ kind: "allowlist-unavailable" } as const) : second;
+});

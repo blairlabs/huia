@@ -1227,6 +1227,27 @@ import { Effect } from "effect";
 export const main = () => Effect.runPromise(program);
 `,
   },
+  "src/effect/effect-fn.ts": {
+    rule: "prefer-effect-fn",
+    source: `
+import { Effect } from "effect";
+function declared(id: string) { // bad
+  return Effect.gen(function* () { return id; });
+}
+const arrow = (id: string) => Effect.gen(function* () { return id; }); // bad
+const piped = () => Effect.gen(function* () {}).pipe(Effect.asVoid); // bad
+const service = {
+  load: () => Effect.gen(function* () {}), // bad
+};
+const converted = Effect.fnUntraced(function* (id: string) { return id; });
+const program = Effect.gen(function* () {});
+function preparesFirst(ids: string[]) {
+  const copy = [...ids];
+  return Effect.gen(function* () { return copy; });
+}
+const inline = Effect.suspend(() => Effect.gen(function* () {}));
+`,
+  },
 };
 
 const EFFECT_RULES = [...new Set(Object.values(EFFECT_FIXTURES).map(({ rule }) => rule))];

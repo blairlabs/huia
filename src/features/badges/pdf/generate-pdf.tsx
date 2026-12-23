@@ -14,27 +14,25 @@ export type BadgePdfGenerationError = BadgeFontError | PdfRendererError;
  *
  * @returns The generated PDF Blob, or fails with `BadgeFontError | PdfRendererError`. A badge that does not fit the sheet is a defect.
  */
-export function generateBadgePdfBlob(props: {
+export const generateBadgePdfBlob = Effect.fnUntraced(function* (props: {
   participants: (BadgeParticipant | undefined)[];
   branding: BadgeBranding;
   config: BadgeConfig;
-}): Effect.Effect<Blob, BadgePdfGenerationError> {
-  return Effect.gen(function* () {
-    const [renderer, documentModule, measure] = yield* Effect.all(
-      [
-        runPdf("loadRenderer", "RendererUnavailable", () => import("@react-pdf/renderer")),
-        runPdf(
-          "loadBadgeDoc",
-          "DocumentUnavailable",
-          () => import("@/features/badges/pdf/badge-document"),
-        ),
-        loadBadgeTextMeasurer(badgeTextRequests(props.config, props.participants)),
-      ],
-      { concurrency: "unbounded" },
-    );
+}): Effect.fn.Return<Blob, BadgePdfGenerationError> {
+  const [renderer, documentModule, measure] = yield* Effect.all(
+    [
+      runPdf("loadRenderer", "RendererUnavailable", () => import("@react-pdf/renderer")),
+      runPdf(
+        "loadBadgeDoc",
+        "DocumentUnavailable",
+        () => import("@/features/badges/pdf/badge-document"),
+      ),
+      loadBadgeTextMeasurer(badgeTextRequests(props.config, props.participants)),
+    ],
+    { concurrency: "unbounded" },
+  );
 
-    const document = documentModule.BadgeSheetDocument({ ...props, measure });
+  const document = documentModule.BadgeSheetDocument({ ...props, measure });
 
-    return yield* runPdf("renderPdf", "RenderFailed", () => renderer.pdf(document).toBlob());
-  });
-}
+  return yield* runPdf("renderPdf", "RenderFailed", () => renderer.pdf(document).toBlob());
+});

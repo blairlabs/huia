@@ -47,34 +47,32 @@ type Sent = {
  * Runs one post on the test clock against a stubbed `fetch` that answers the nth request with
  * `respond(n)`. Whenever the program sleeps, the clock jumps to its wake-up time.
  */
-function send(
+const send = Effect.fnUntraced(function* (
   respond: (call: number) => Promise<Response>,
   post: (http: NotificationHttp["Service"]) => Effect.Effect<void, NotificationHttpError>,
-): Effect.Effect<Sent> {
-  return Effect.gen(function* () {
-    const clock = yield* TestClock.testClockWith(Effect.succeed);
-    const startedAt = clock.currentTimeMillisUnsafe();
-    const calls: number[] = [];
+): Effect.fn.Return<Sent, never, NotificationHttp> {
+  const clock = yield* TestClock.testClockWith(Effect.succeed);
+  const startedAt = clock.currentTimeMillisUnsafe();
+  const calls: number[] = [];
 
-    vi.stubGlobal("fetch", () => {
-      calls.push(clock.currentTimeMillisUnsafe() - startedAt);
+  vi.stubGlobal("fetch", () => {
+    calls.push(clock.currentTimeMillisUnsafe() - startedAt);
 
-      return respond(calls.length);
-    });
+    return respond(calls.length);
+  });
 
-    const fiber = yield* NotificationHttp.use(post).pipe(Effect.result, Effect.forkChild);
+  const fiber = yield* NotificationHttp.use(post).pipe(Effect.result, Effect.forkChild);
 
-    while (fiber.pollUnsafe() === undefined) {
-      yield* clock.withLive(Effect.sleep("1 millis"));
+  while (fiber.pollUnsafe() === undefined) {
+    yield* clock.withLive(Effect.sleep("1 millis"));
 
-      const [next] = clock.stateUnsafe().sleeps;
+    const [next] = clock.stateUnsafe().sleeps;
 
-      if (next) yield* clock.setTime(next[0]);
-    }
+    if (next) yield* clock.setTime(next[0]);
+  }
 
-    return { result: yield* Fiber.join(fiber), calls };
-  }).pipe(Effect.provide(notificationHttpLayer));
-}
+  return { result: yield* Fiber.join(fiber), calls };
+}, Effect.provide(notificationHttpLayer));
 
 function postOnce(provider: NotificationHttpProvider = "Pushover") {
   return (http: NotificationHttp["Service"]) => http.post(PUSHOVER_ENDPOINT, PAYLOAD, provider);

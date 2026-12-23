@@ -88,6 +88,7 @@ const config = defineConfig({
       "anti-slop-effect/no-manual-tag-comparison": "error",
       "anti-slop-effect/no-manual-tagged-construction": "error",
       "anti-slop-effect/no-service-constructor-imports": "error",
+      "anti-slop-effect/prefer-effect-fn": "error",
       "anti-slop-effect/prefer-effect-match": "error",
       /** effect/http and effect/cli are unstable or experimental, and we use them on purpose. */
       "effecttsgo/unstable-api-usage": "off",

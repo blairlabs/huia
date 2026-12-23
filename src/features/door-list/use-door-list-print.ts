@@ -61,46 +61,44 @@ function queryDoorListPage(
   );
 }
 
-function doorListPdf(
+const doorListPdf = Effect.fnUntraced(function* (
   convex: ConvexReactClient,
   event: Doc<"events">,
   timeZone: string,
   { includeEmail, fields }: { includeEmail: boolean; fields: DoorListPdfField[] },
-): Effect.Effect<Blob, DoorListPageRefused | PdfRendererError> {
-  return Effect.gen(function* () {
-    const fieldIds = fields.map((field) => field._id);
-    const participants: DoorListRegistration[] = [];
-    let cursor: string | null = null;
-    let isDone = false;
+): Effect.fn.Return<Blob, DoorListPageRefused | PdfRendererError> {
+  const fieldIds = fields.map((field) => field._id);
+  const participants: DoorListRegistration[] = [];
+  let cursor: string | null = null;
+  let isDone = false;
 
-    while (!isDone) {
-      const result: PaginationResult<DoorListRegistration> = yield* queryDoorListPage(
-        convex,
-        event._id,
-        fieldIds,
-        cursor,
-      );
-
-      participants.push(...result.page);
-      cursor = result.continueCursor;
-      isDone = result.isDone;
-    }
-
-    const { generateDoorListPdfBlob } = yield* Effect.promise(
-      () => import("@/features/door-list/pdf/generate-door-list-pdf"),
+  while (!isDone) {
+    const result: PaginationResult<DoorListRegistration> = yield* queryDoorListPage(
+      convex,
+      event._id,
+      fieldIds,
+      cursor,
     );
 
-    return yield* generateDoorListPdfBlob({
-      eventName: event.name,
-      eventDates: formatEventDates(event, timeZone),
-      generatedAt: formatDateTimeMinute(Date.now(), timeZone),
-      sessions: liveCheckInSessions(event.checkInSessions),
-      fields,
-      includeEmail,
-      participants,
-    });
+    participants.push(...result.page);
+    cursor = result.continueCursor;
+    isDone = result.isDone;
+  }
+
+  const { generateDoorListPdfBlob } = yield* Effect.promise(
+    () => import("@/features/door-list/pdf/generate-door-list-pdf"),
+  );
+
+  return yield* generateDoorListPdfBlob({
+    eventName: event.name,
+    eventDates: formatEventDates(event, timeZone),
+    generatedAt: formatDateTimeMinute(Date.now(), timeZone),
+    sessions: liveCheckInSessions(event.checkInSessions),
+    fields,
+    includeEmail,
+    participants,
   });
-}
+});
 
 /** Generate and print or download an Event's door-list PDF from all pages of Participants, using only live Check-in sessions and skipping requests while a run is in progress. */
 export function useDoorListPrint(event: Doc<"events">) {

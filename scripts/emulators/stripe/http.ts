@@ -1,12 +1,11 @@
 /// <reference types="node" />
 import { randomBytes } from "node:crypto";
-import { Context, Data, Effect, Result } from "effect";
+import { Context, Data, Effect, Predicate, Result } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 import type { Headers, HttpServerRequest } from "effect/http";
 import { casesHandled } from "../../../shared/defects.ts";
 import { parseJson } from "../../../shared/json.ts";
 import type { JsonValue } from "../../../shared/json.ts";
-import { isString } from "../../lib/json.ts";
 
 /** Object map of parsed Stripe request query or form parameters keyed by field name. */
 export type Params = { [key: string]: Param };
@@ -273,7 +272,7 @@ export const parseRequest = Effect.fn("parseRequest")(function* (
 });
 
 function isParams(value: Param | undefined): value is Params {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return Predicate.isObject(value);
 }
 
 /** Traverses `params` along `path` and returns the leaf value if it is a string, otherwise `undefined`. */
@@ -282,7 +281,7 @@ export function str(params: Params | undefined, ...path: string[]): string | und
 
   for (const key of path) node = isParams(node) ? node[key] : undefined;
 
-  return isString(node) ? node : undefined;
+  return Predicate.isString(node) ? node : undefined;
 }
 
 /** Coerces a parameter value into an array, returning `[]` for `undefined` or wrapping a single scalar/object in a one-element array. */

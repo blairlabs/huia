@@ -100,37 +100,35 @@ function fileFailed(
  * @param workflow - Lifecycle callbacks orchestrating preparation, commit, and rollback cleanup.
  * @returns The committed result from `workflow.commit`, or fails with `UploadFileFailed` when `prepare` or `commit` fails, or `UploadStorageFailed` when the storage `POST` fails. Cleanup failures are logged and do not mask the commit error.
  */
-export function uploadFileWithWorkflow<TContext, TResult>(
+export const uploadFileWithWorkflow = Effect.fnUntraced(function* <TContext, TResult>(
   file: File,
   workflow: UploadWorkflow<TContext, TResult>,
-): Effect.Effect<TResult, UploadFileWorkflowError> {
-  return Effect.gen(function* () {
-    const upload = yield* workflow
-      .prepare(file)
-      .pipe(Effect.mapError((failure) => fileFailed(file, "PrepareFailed", failure.cause)));
+): Effect.fn.Return<TResult, UploadFileWorkflowError> {
+  const upload = yield* workflow
+    .prepare(file)
+    .pipe(Effect.mapError((failure) => fileFailed(file, "PrepareFailed", failure.cause)));
 
-    const storageId = yield* postToUploadUrl(file, upload.uploadUrl);
-    const args = { file, storageId, context: upload.context };
+  const storageId = yield* postToUploadUrl(file, upload.uploadUrl);
+  const args = { file, storageId, context: upload.context };
 
-    const cleanup = Effect.promise(async () => await workflow.cleanup?.(args)).pipe(
-      Effect.catchDefect((cause) =>
-        Effect.sync(() => {
-          console.error("Upload cleanup failed after commit error", {
-            file: { name: file.name, size: file.size, type: file.type },
-            storageId,
-            context: upload.context,
-            cleanupError: cause,
-          });
-        }),
-      ),
-    );
+  const cleanup = Effect.promise(async () => await workflow.cleanup?.(args)).pipe(
+    Effect.catchDefect((cause) =>
+      Effect.sync(() => {
+        console.error("Upload cleanup failed after commit error", {
+          file: { name: file.name, size: file.size, type: file.type },
+          storageId,
+          context: upload.context,
+          cleanupError: cause,
+        });
+      }),
+    ),
+  );
 
-    return yield* Effect.suspend(() => workflow.commit(args)).pipe(
-      Effect.onError(() => cleanup),
-      Effect.mapError((failure) => fileFailed(file, "CommitFailed", failure.cause, storageId)),
-    );
-  });
-}
+  return yield* Effect.suspend(() => workflow.commit(args)).pipe(
+    Effect.onError(() => cleanup),
+    Effect.mapError((failure) => fileFailed(file, "CommitFailed", failure.cause, storageId)),
+  );
+});
 
 /**
  * Upload files one at a time through `workflow`, stopping on the first failure with an `UploadFilesSequentiallyError`.
@@ -141,31 +139,29 @@ export function uploadFileWithWorkflow<TContext, TResult>(
  * @param workflow - Lifecycle callbacks invoked once per file.
  * @returns Committed results in the same order as `files`, or fails with `UploadFilesSequentiallyError` carrying the results committed before the first failed file.
  */
-export function uploadFilesSequentially<TContext, TResult>(
+export const uploadFilesSequentially = Effect.fnUntraced(function* <TContext, TResult>(
   files: File[],
   workflow: UploadWorkflow<TContext, TResult>,
-): Effect.Effect<readonly TResult[], UploadFilesSequentiallyError<TResult>> {
-  return Effect.gen(function* () {
-    const results: TResult[] = [];
+): Effect.fn.Return<readonly TResult[], UploadFilesSequentiallyError<TResult>> {
+  const results: TResult[] = [];
 
-    for (const [failedIndex, file] of files.entries()) {
-      const result = yield* uploadFileWithWorkflow(file, workflow).pipe(
-        Effect.mapError(
-          (cause) =>
-            new UploadFilesSequentiallyError({
-              operation: "uploadFilesSequentially",
-              partialResults: results,
-              failedFile: file,
-              failedIndex,
-              message: `Could not upload ${file.name}`,
-              cause,
-            }),
-        ),
-      );
+  for (const [failedIndex, file] of files.entries()) {
+    const result = yield* uploadFileWithWorkflow(file, workflow).pipe(
+      Effect.mapError(
+        (cause) =>
+          new UploadFilesSequentiallyError({
+            operation: "uploadFilesSequentially",
+            partialResults: results,
+            failedFile: file,
+            failedIndex,
+            message: `Could not upload ${file.name}`,
+            cause,
+          }),
+      ),
+    );
 
-      results.push(result);
-    }
+    results.push(result);
+  }
 
-    return results;
-  });
-}
+  return results;
+});

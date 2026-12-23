@@ -9,32 +9,30 @@ import type { PdfRendererError } from "@/lib/pdf-renderer";
  *
  * @returns The generated PDF Blob, or fails with `PdfRendererError`. A badge fonts module that cannot be loaded or registered is a defect.
  */
-export function generateDoorListPdfBlob(
+export const generateDoorListPdfBlob = Effect.fnUntraced(function* (
   props: DoorListPdfDocumentProps,
-): Effect.Effect<Blob, PdfRendererError> {
-  return Effect.gen(function* () {
-    const renderer = yield* runPdf(
-      "loadRenderer",
-      "RendererUnavailable",
-      () => import("@react-pdf/renderer"),
-    );
+): Effect.fn.Return<Blob, PdfRendererError> {
+  const renderer = yield* runPdf(
+    "loadRenderer",
+    "RendererUnavailable",
+    () => import("@react-pdf/renderer"),
+  );
 
-    const { DoorListPdfDocument } = yield* runPdf(
-      "loadDoorListDoc",
-      "DocumentUnavailable",
-      () => import("@/features/door-list/pdf/door-list-document"),
-    );
+  const { DoorListPdfDocument } = yield* runPdf(
+    "loadDoorListDoc",
+    "DocumentUnavailable",
+    () => import("@/features/door-list/pdf/door-list-document"),
+  );
 
-    const { registerBadgeFonts } = yield* Effect.promise(
-      () => import("@/features/badges/pdf/badge-fonts"),
-    );
+  const { registerBadgeFonts } = yield* Effect.promise(
+    () => import("@/features/badges/pdf/badge-fonts"),
+  );
 
-    registerBadgeFonts();
+  registerBadgeFonts();
 
-    const document = (
-      <DoorListPdfDocument {...props} participants={sortDoorListParticipants(props.participants)} />
-    );
+  const document = (
+    <DoorListPdfDocument {...props} participants={sortDoorListParticipants(props.participants)} />
+  );
 
-    return yield* runPdf("renderPdf", "RenderFailed", () => renderer.pdf(document).toBlob());
-  });
-}
+  return yield* runPdf("renderPdf", "RenderFailed", () => renderer.pdf(document).toBlob());
+});

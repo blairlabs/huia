@@ -7,10 +7,8 @@ import { ConvexPublicClient } from "@/lib/convex-public-client";
  *
  * @returns The feed, `null` when no Organisation exists, or fails with `ConvexQueryError` when Convex cannot serve it.
  */
-export function fetchEventFeed(now: number) {
-  return Effect.gen(function* () {
-    const convex = yield* ConvexPublicClient;
+export const fetchEventFeed = Effect.fnUntraced(function* (now: number) {
+  const convex = yield* ConvexPublicClient;
 
-    return yield* convex.query(api.organizations.getEventFeed, { now });
-  });
-}
+  return yield* convex.query(api.organizations.getEventFeed, { now });
+});

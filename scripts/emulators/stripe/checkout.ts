@@ -1,5 +1,4 @@
-import { Console, Effect } from "effect";
-import { isString } from "../../lib/json.ts";
+import { Console, Effect, Predicate } from "effect";
 import {
   html,
   json,
@@ -117,7 +116,7 @@ function createSession(req: EmulatorRequest): Reply {
       metadata: Object.fromEntries(
         Object.entries(obj(body.metadata)).map(([key, value]) => [
           key,
-          isString(value) ? value : JSON.stringify(value),
+          Predicate.isString(value) ? value : JSON.stringify(value),
         ]),
       ),
       mode: "payment",

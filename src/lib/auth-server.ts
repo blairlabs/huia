@@ -16,10 +16,11 @@ import {
   readServerEnv,
   servesPublicOrigin,
 } from "@/lib/server-env";
-import { writeServerLog } from "@/lib/server-log";
+import { convexRequestId, writeServerLog } from "@/lib/server-log";
 import { runServerRoute } from "@/lib/server-runtime";
 import type { RoutedRequest } from "@/lib/server-runtime";
 import { casesHandled } from "@/shared/defects";
+import { parseJson } from "@/shared/json";
 import type { LogFields } from "@/shared/log-line";
 import {
   VERIFICATION_CODE_REQUEST_MAX_BYTES,
@@ -83,6 +84,9 @@ export function requireConvexSiteUrl(): Result.Result<string, ServerConfigError>
   );
 }
 
+/** Longest server error from Convex that is searched for its Request ID. */
+const MAX_ERROR_ANSWER_BYTES = 64 * 1024;
+
 type ConvexAuthProxy = ReturnType<typeof convexBetterAuthReactStart>;
 
 let auth: ConvexAuthProxy | undefined;
@@ -104,6 +108,16 @@ function authProxy(): Result.Result<ConvexAuthProxy, ServerConfigError> {
   });
 }
 
+const httpActionFailure = z.object({ code: z.string() });
+
+/** Reads the Request ID from a copy of the answer Convex gives when an HTTP action throws. Any other answer has none. */
+async function failedActionRequestId(response: Response): Promise<string | undefined> {
+  const body = await readCappedBody(response.clone(), MAX_ERROR_ANSWER_BYTES);
+  const answer = httpActionFailure.safeParse(Result.getOrNull(Result.flatMap(body, parseJson)));
+
+  return answer.success ? convexRequestId(answer.data.code) : undefined;
+}
+
 /** Sends a proxied request to Convex, logging a 5xx answer, which the caller passes on unchanged. */
 function sendUpstream(
   operation: AuthProxyError["operation"],
@@ -121,15 +135,20 @@ function sendUpstream(
         cause,
       }),
   }).pipe(
-    Effect.tap(({ status }) =>
-      status < 500
+    Effect.tap((response) =>
+      response.status < 500
         ? Effect.void
-        : Effect.logError("Convex answered with a server error", {
-            route,
-            method: request.method,
-            status,
-            operation,
-          } satisfies LogFields),
+        : Effect.flatMap(
+            Effect.promise(async () => await failedActionRequestId(response)),
+            (requestId) =>
+              Effect.logError("Convex answered with a server error", {
+                route,
+                method: request.method,
+                status: response.status,
+                operation,
+                convexRequestId: requestId,
+              } satisfies LogFields),
+          ),
     ),
   );
 }

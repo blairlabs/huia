@@ -157,18 +157,20 @@ test("sign-in is unavailable while Convex cannot be reached, and the log names t
   expect(JSON.stringify(serverLogLines(logged))).not.toContain("s3cret");
 });
 
-test("a 5xx from Convex is passed on unchanged and is one log line without its body", async () => {
+test("a 5xx from Convex is passed on unchanged and is one log line with its Request ID and not its body", async () => {
   vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+  const failure = { code: "[Request ID: 18f348237fbd6def] Server Error", trace: "s3cret" };
+
   vi.stubGlobal(
     "fetch",
-    vi.fn<typeof fetch>(() => Promise.resolve(new Response("s3cret", { status: 500 }))),
+    vi.fn<typeof fetch>(() => Promise.resolve(Response.json(failure, { status: 500 }))),
   );
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
   const response = await proxyVerificationCodeRequest(codeRequest("{}"), "");
 
   expect(response.status).toBe(500);
-  await expect(response.text()).resolves.toBe("s3cret");
+  await expect(response.json()).resolves.toEqual(failure);
   expect(serverLogLines(logged)).toEqual([
     {
       level: "error",
@@ -178,6 +180,7 @@ test("a 5xx from Convex is passed on unchanged and is one log line without its b
       method: "POST",
       status: 500,
       operation: "proxyVerificationCodeRequest",
+      convexRequestId: "18f348237fbd6def",
     },
   ]);
 });

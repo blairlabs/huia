@@ -20,6 +20,7 @@ import type {
 } from "@/features/mcp/mcp-convex-client";
 import { createMcpTokenBucketRateLimiter } from "@/features/mcp/mcp-rate-limit";
 import type { McpRateLimiter } from "@/features/mcp/mcp-rate-limit";
+import { mcpConvexFailureFields, mcpRequestFields } from "@/features/mcp/mcp-log-fields";
 import {
   allHuiaMcpTools,
   createHuiaMcpServer,
@@ -27,6 +28,7 @@ import {
   findMissingScopeForToolCalls,
 } from "@/features/mcp/mcp-server";
 import type { AnyMcpToolDefinition, RunMcpEffect } from "@/features/mcp/mcp-tool-helpers";
+import { writeServerLog } from "@/lib/server-log";
 import {
   MCP_ASSISTANTS_OFF_MESSAGE,
   MCP_GRANT_REVOKED_MESSAGE,
@@ -192,28 +194,28 @@ function loadCallerContext(
   return mcpConvexEffect(async () => await convex.query(api.mcp.callerContext, {}));
 }
 
-function logCallerContextFailure(failure: McpConvexFailure): void {
-  console.error("MCP caller context could not be loaded", {
-    errorTag: failure._tag,
-    operation: failure.operation,
-    functionName: failure.functionName,
-    reason: failure.reason,
-    message: failure.message,
-    cause: failure.cause,
+function logCallerContextFailure(failure: McpConvexFailure, status: number): void {
+  writeServerLog("error", "MCP caller context could not be loaded", {
+    ...mcpRequestFields(status),
+    ...mcpConvexFailureFields(failure),
   });
 }
 
 function callerContextUnavailableResponse(failure: McpConvexFailure): Response {
-  logCallerContextFailure(failure);
+  const status = 503;
 
-  return jsonRpcError(503, -32000, "Huia is temporarily unavailable. Try again.");
+  logCallerContextFailure(failure, status);
+
+  return jsonRpcError(status, -32000, "Huia is temporarily unavailable. Try again.");
 }
 
 function callerContextFaultResponse(failure: McpConvexFailure): Response {
-  logCallerContextFailure(failure);
+  const status = 500;
+
+  logCallerContextFailure(failure, status);
 
   return jsonRpcError(
-    500,
+    status,
     -32603,
     "Huia hit a problem on its server and couldn't handle this request. Report it to whoever runs this Huia site.",
   );
@@ -368,6 +370,17 @@ export const createMcpRouteHandler = Effect.fnUntraced(function* (
     Effect.sync(() => dispatchContexts.set(request, context)).pipe(
       Effect.andThen(
         Effect.promise(async () => await modernHandler.fetch(request, { parsedBody })),
+      ),
+      Effect.tap(({ status }) =>
+        Effect.sync(() => {
+          if (status >= 500) {
+            writeServerLog(
+              "error",
+              "The MCP SDK could not serve a request",
+              mcpRequestFields(status),
+            );
+          }
+        }),
       ),
       Effect.ensuring(Effect.sync(() => dispatchContexts.delete(request))),
     );

@@ -16,7 +16,9 @@ import {
   readServerEnv,
   servesPublicOrigin,
 } from "@/lib/server-env";
+import { writeServerLog } from "@/lib/server-log";
 import { runServerRoute } from "@/lib/server-runtime";
+import type { RoutedRequest } from "@/lib/server-runtime";
 import { casesHandled } from "@/shared/defects";
 import {
   VERIFICATION_CODE_REQUEST_MAX_BYTES,
@@ -36,7 +38,6 @@ export class ServerConfigError extends Data.TaggedError("ServerConfigError")<{
 class AuthProxyError extends Data.TaggedError("AuthProxyError")<{
   readonly operation: "proxyAuthRequest" | "proxyVerificationCodeRequest";
   readonly reason: "UpstreamUnreachable";
-  readonly path: string;
   readonly message: string;
   readonly cause: unknown;
 }> {}
@@ -104,19 +105,16 @@ function authProxy(): Result.Result<ConvexAuthProxy, ServerConfigError> {
 
 function sendUpstream(
   operation: AuthProxyError["operation"],
-  request: Request,
   send: () => Promise<Response>,
 ): Effect.Effect<Response, AuthProxyError> {
-  const { pathname } = new URL(request.url);
-
   return Effect.tryPromise({
     try: send,
     catch: (cause) =>
       new AuthProxyError({
         operation,
         reason: "UpstreamUnreachable",
-        path: pathname,
-        message: `The Convex deployment did not answer ${pathname}. Check VITE_CONVEX_SITE_URL and that the deployment is running.`,
+        message:
+          "The Convex deployment did not answer. Check VITE_CONVEX_SITE_URL and that the deployment is running.",
         cause,
       }),
   });
@@ -130,17 +128,19 @@ function sendUpstream(
  * @throws Rejects on a defect; TanStack Start answers with 500.
  */
 export async function proxyAuthRequest(
-  request: Request,
+  routed: RoutedRequest,
   peerAddress: string | undefined,
 ): Promise<Response> {
+  const { request } = routed;
+
   return await runServerRoute(
+    routed,
     Effect.gen(function* () {
       const proxy = yield* Effect.fromResult(authProxy());
       const upstreamRequest = atAppOrigin(request, env.VITE_APP_URL, rawProxySecret(), peerAddress);
 
       const response = yield* sendUpstream(
         "proxyAuthRequest",
-        request,
         async () => await proxy.handler(upstreamRequest),
       );
 
@@ -188,9 +188,11 @@ function refuseVerificationCodeBody(error: RequestBodyError): Response {
  * @throws Rejects on a defect; TanStack Start answers with 500.
  */
 export async function proxyVerificationCodeRequest(
-  request: Request,
+  routed: RoutedRequest,
   peerAddress: string | undefined,
 ): Promise<Response> {
+  const { request, route } = routed;
+
   if (!isFromOrigin(request, env.VITE_APP_URL)) {
     return Response.json(
       {
@@ -204,12 +206,15 @@ export async function proxyVerificationCodeRequest(
   const secret = rawProxySecret();
 
   if (!secret && servesPublicOrigin()) {
-    console.error(MISSING_PROXY_SECRET);
+    const status = 503;
 
-    return Response.json({ message: VERIFICATION_CODES_UNAVAILABLE }, { status: 503 });
+    writeServerLog("error", MISSING_PROXY_SECRET, { route, method: request.method, status });
+
+    return Response.json({ message: VERIFICATION_CODES_UNAVAILABLE }, { status });
   }
 
   return await runServerRoute(
+    routed,
     Effect.gen(function* () {
       const body = yield* Effect.fromResult(
         yield* Effect.promise(
@@ -223,7 +228,6 @@ export async function proxyVerificationCodeRequest(
 
       const upstream = yield* sendUpstream(
         "proxyVerificationCodeRequest",
-        request,
         async () => await fetch(forwarded),
       );
 

@@ -6,7 +6,8 @@ import { proxyVerificationCodeRequest } from "@/lib/auth-server";
 export const Route = createFileRoute("/api/verification-code")({
   server: {
     handlers: {
-      POST: ({ request }) => proxyVerificationCodeRequest(request, getRequestIP()),
+      POST: ({ request }) =>
+        proxyVerificationCodeRequest({ request, route: "/api/verification-code" }, getRequestIP()),
     },
   },
 });

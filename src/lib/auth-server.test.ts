@@ -1,6 +1,7 @@
 import { inspect } from "node:util";
 import { Option, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
+import { serverLogLines } from "@/lib/server-log-test-helper";
 
 const APP_URL = "http://localhost:3000";
 const CONVEX_SITE_URL = "https://happy-animal-123.convex.site";
@@ -13,6 +14,7 @@ const { proxyAuthRequest, proxyVerificationCodeRequest, requireConvexSiteUrl, Se
   await import("@/lib/auth-server");
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -25,7 +27,10 @@ function codeRequest(body: BodyInit) {
     duplex: "half",
   };
 
-  return new Request(`${APP_URL}/api/verification-code`, init);
+  return {
+    request: new Request(`${APP_URL}/api/verification-code`, init),
+    route: "/api/verification-code",
+  };
 }
 
 function unreachableConvex() {
@@ -125,12 +130,13 @@ test("Verification codes are unavailable while Convex cannot be reached", async 
   });
 });
 
-test("sign-in is unavailable while Convex cannot be reached", async () => {
+test("sign-in is unavailable while Convex cannot be reached, and the log names the route and not the path", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
   const upstream = unreachableConvex();
 
   const response = await proxyAuthRequest(
-    new Request(`${APP_URL}/api/auth/get-session`),
+    { request: new Request(`${APP_URL}/api/auth/reset-password/s3cret`), route: "/api/auth/$" },
     undefined,
   );
 
@@ -139,6 +145,16 @@ test("sign-in is unavailable while Convex cannot be reached", async () => {
   await expect(response.json()).resolves.toStrictEqual({
     message: "Sign-in isn't available right now. Try again later.",
   });
+  expect(serverLogLines(logged)).toEqual([
+    expect.objectContaining({
+      message: "Server route failed",
+      route: "/api/auth/$",
+      method: "GET",
+      status: 503,
+      errorTag: "AuthProxyError",
+    }),
+  ]);
+  expect(JSON.stringify(serverLogLines(logged))).not.toContain("s3cret");
 });
 
 test("a proxy secret that cannot name a header fails the server load without printing the secret", async () => {

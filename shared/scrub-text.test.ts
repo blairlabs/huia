@@ -27,6 +27,14 @@ describe("scrubUrl", () => {
 });
 
 describe("scrubText", () => {
+  it("cuts what follows a Convex server error over HTTP, which has no function name", () => {
+    expect(
+      scrubText(
+        '[Request ID: 1a2b] Server Error\nArgumentValidationError: {token: "tok_secret123"}',
+      ),
+    ).toBe("[Request ID: 1a2b] Server Error");
+  });
+
   it("redacts email addresses, Ticket tokens and query strings inside a message", () => {
     expect(
       scrubText(`ada.lovelace+fair@example.co.nz failed at ${ORIGIN}/t/tok_secret123?cs=cs_1 now`),

@@ -126,6 +126,7 @@ const config = defineConfig({
       "effecttsgo/any-unknown-in-error-context": "error",
       "effecttsgo/crypto-random-uuid-in-effect": "error",
       "effecttsgo/effect-try-without-catch": "error",
+      "effecttsgo/global-console-in-effect": "error",
       "effecttsgo/global-date-in-effect": "error",
       "effecttsgo/global-random": "error",
       "effecttsgo/global-random-in-effect": "error",
@@ -360,7 +361,7 @@ const config = defineConfig({
       "import/consistent-type-specifier-style": ["error", "prefer-top-level"],
       /** Digit grouping is deliberate (2_000, 0.003_130_8), and this rule would regroup it. */
       "unicorn/numeric-separators-style": "off",
-      /** Scripts and the deploy CLI print with console. The override for convex/ turns this on. */
+      /** Scripts and the deploy CLI print with console. The overrides for convex/ and src/ turn this on. */
       "eslint/no-console": "off",
       "unicorn/catch-error-name": ["error", { name: "cause", ignore: ["^defect$"] }],
       /** Its message names no fix, and it exempts *Error classes, so it blocks SDK, DOM and Zod checks without enforcing tagged-error dispatch. */
@@ -480,7 +481,6 @@ const config = defineConfig({
         files: ["convex/**/*.ts", "convex/**/*.tsx"],
         rules: {
           "eslint/no-console": "error",
-          "effecttsgo/global-console-in-effect": "error",
           "huia/effect-log-fields": "error",
           "no-restricted-imports": [
             "error",
@@ -617,6 +617,8 @@ const config = defineConfig({
       {
         files: ["src/**/*.ts", "src/**/*.tsx"],
         rules: {
+          "eslint/no-console": "error",
+          "huia/effect-log-fields": "error",
           "huia/render-pure": "error",
           "huia/design-token-colors": "error",
           "react/only-export-components": ["error", { allowConstantExport: true }],
@@ -708,6 +710,13 @@ const config = defineConfig({
               ],
             },
           ],
+        },
+      },
+      {
+        /** The two places that write to the console: the web server's logs, and React errors in the browser. */
+        files: ["src/lib/server-log.ts", "src/lib/error-tracking.ts"],
+        rules: {
+          "eslint/no-console": "off",
         },
       },
       {

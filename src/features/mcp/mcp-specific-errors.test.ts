@@ -5,7 +5,13 @@ import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-t
 import type { ConnectedMcpClient } from "@/features/mcp/mcp-test-helper";
 import { McpConvexCallFailed } from "@/features/mcp/mcp-convex-client";
 import { MAX_PARTICIPANT_FIELDS } from "@/shared/limits";
-import { READ_TOOL_ANNOTATIONS, defineMcpTool, mcpId } from "@/features/mcp/mcp-tool-helpers";
+import {
+  READ_TOOL_ANNOTATIONS,
+  defineMcpTool,
+  mcpId,
+  mcpToolSuccess,
+} from "@/features/mcp/mcp-tool-helpers";
+import { serverLogLines } from "@/lib/server-log-test-helper";
 import { itemAt } from "@/shared/item-at-test-helper";
 
 const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
@@ -61,9 +67,22 @@ const defectTool = defineMcpTool({
   handler: () => Promise.reject(new Error("Internal invariant violated")),
 });
 
+const invalidOutputTool = defineMcpTool({
+  name: "answer_wrongly",
+  title: "Answer wrongly",
+  description: "Returns a result that does not match its output schema.",
+  scope: "read",
+  permission: "org:read",
+  annotations: READ_TOOL_ANNOTATIONS,
+  inputSchema: z.object({}),
+  outputSchema: z.object({ event: z.object({ name: z.string() }) }),
+  fallbackError: "Could not answer.",
+  handler: () => Promise.resolve(mcpToolSuccess({ event: { name: 12 } })),
+});
+
 async function setUp() {
   const helper = await createMcpTestHelper();
-  const admin = await helper.connect({ extraTools: [failingTool, defectTool] });
+  const admin = await helper.connect({ extraTools: [failingTool, defectTool, invalidOutputTool] });
 
   const seeded = await helper.t.run(async (ctx) => {
     const org = await ctx.db.query("organizations").first();
@@ -186,8 +205,9 @@ describe("MCP specific errors", () => {
     }
   });
 
-  it("keeps the fallback for an unexpected failure when every id resolves", async () => {
+  it("keeps the fallback for an unexpected failure when every id resolves, and logs it once", async () => {
     const { admin, eventId } = await setUp();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     try {
       expect(await errorText(admin, "fail_unexpectedly", { eventId })).toBe(
@@ -196,7 +216,43 @@ describe("MCP specific errors", () => {
       expect(await errorText(admin, "fail_unexpectedly", { eventId: MALFORMED_ID })).toBe(
         "Event not found (eventId). Check the id and try again.",
       );
+      expect(serverLogLines(logged)).toEqual([
+        expect.objectContaining({
+          message: "MCP tool Convex call failed",
+          route: "/mcp",
+          method: "POST",
+          status: 200,
+          tool: "fail_unexpectedly",
+          functionName: "events:update",
+          convexRequestId: "1a2b",
+        }),
+      ]);
     } finally {
+      logged.mockRestore();
+      await admin.close();
+    }
+  });
+
+  it("logs a result that does not match the tool's output schema, without its values", async () => {
+    const { admin } = await setUp();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      expect(await errorText(admin, "answer_wrongly", {})).toContain("Output validation error");
+      expect(serverLogLines(logged)).toEqual([
+        {
+          level: "error",
+          severity: "ERROR",
+          message: "MCP tool returned an invalid result",
+          route: "/mcp",
+          method: "POST",
+          status: 200,
+          tool: "answer_wrongly",
+          issuePaths: ["event.name"],
+        },
+      ]);
+    } finally {
+      logged.mockRestore();
       await admin.close();
     }
   });
@@ -209,10 +265,16 @@ describe("MCP specific errors", () => {
       expect(await errorText(admin, "hit_defect", { eventId: MALFORMED_ID })).toBe(
         "Could not survive the defect.",
       );
-      expect(logged).toHaveBeenCalledWith("MCP tool failed unexpectedly", {
-        tool: "hit_defect",
-        cause: new Error("Internal invariant violated"),
-      });
+      expect(serverLogLines(logged)).toEqual([
+        expect.objectContaining({
+          message: "MCP tool failed unexpectedly",
+          route: "/mcp",
+          method: "POST",
+          status: 200,
+          tool: "hit_defect",
+          errorMessages: ["Internal invariant violated"],
+        }),
+      ]);
     } finally {
       logged.mockRestore();
       await admin.close();

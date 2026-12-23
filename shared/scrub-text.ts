@@ -1,8 +1,9 @@
 const TICKET_PATH = /\/t\/[^/?#\s]+/g;
 const URL_SUFFIX = /((?:https?:\/)?\/[^\s?#]*)[?#]\S*/g;
 
+/** A server error as Convex sends it over the WebSocket, or over HTTP without the function name. */
 const CONVEX_SERVER_ERROR =
-  /(\[CONVEX [AMQ]\([^)\s]+\)\](?: \[Request ID: [^\]]+\])? Server Error)[\s\S]*/g;
+  /((?:\[CONVEX [AMQ]\([^)\s]+\)\](?: \[Request ID: [^\]]+\])?|\[Request ID: [^\]]+\]) Server Error)[\s\S]*/g;
 
 /**
  * A run of the characters RFC 5322 allows in an unquoted local part, with the domain when it is an

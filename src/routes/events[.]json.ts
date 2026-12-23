@@ -11,8 +11,9 @@ import { runServerRoute } from "@/lib/server-runtime";
 export const Route = createFileRoute("/events.json")({
   server: {
     handlers: {
-      GET: async () =>
+      GET: async ({ request }) =>
         await runServerRoute(
+          { request, route: "/events.json" },
           Effect.map(fetchEventFeed(Date.now()), (feed) => {
             if (!feed) {
               return Response.json(

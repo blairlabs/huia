@@ -10,10 +10,11 @@ import { runServerRoute } from "@/lib/server-runtime";
 export const Route = createFileRoute("/events.rss")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: async ({ request }) => {
         const now = Date.now();
 
         return await runServerRoute(
+          { request, route: "/events.rss" },
           Effect.map(fetchEventFeed(now), (feed) => {
             if (!feed) return new Response("Not found", { status: 404 });
 

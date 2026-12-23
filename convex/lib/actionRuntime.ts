@@ -1,6 +1,5 @@
 import { ConvexError } from "convex/values";
-import { Array as Arr, Cause, Effect, Layer, Logger, Predicate, Result } from "effect";
-import type { LogLevel as EffectLogLevel } from "effect";
+import { Effect, Layer, Result } from "effect";
 import type { HttpClient } from "effect/http";
 import type { AllowlistClient } from "@/convex/lib/allowlistClient";
 import { allowlistClientLayerWithoutDependencies } from "@/convex/lib/allowlistClient";
@@ -12,9 +11,8 @@ import type { ResendApi } from "@/convex/lib/resendApi";
 import { resendApiLayerWithoutDependencies } from "@/convex/lib/resendApi";
 import type { NotificationHttp } from "@/convex/notifications/notificationHttp";
 import { notificationHttpLayerWithoutDependencies } from "@/convex/notifications/notificationHttp";
-import { errorLogFields } from "@/shared/error-log-fields";
-import { isLogValue } from "@/shared/log-line";
-import type { LogFields, LogLevel, LogValue } from "@/shared/log-line";
+import { lineLoggerLayer } from "@/shared/effect-line-logger";
+import type { LogFields } from "@/shared/log-line";
 
 /**
  * Services every Convex action program may use. A service whose layer cannot fail to build joins
@@ -28,48 +26,13 @@ export type ActionServices =
   | NotificationHttp
   | ResendApi;
 
-const convexLogLevels: Record<EffectLogLevel.LogLevel, LogLevel> = {
-  Fatal: "error",
-  Error: "error",
-  Warn: "warn",
-  Info: "info",
-  Debug: "info",
-  Trace: "info",
-  All: "info",
-  None: "info",
-};
-
-/**
- * Writes each `Effect.log*` call through `writeLog`. The compiler cannot check that call's fields, so
- * an error or a `Cause` is reduced to `errorLogFields`, and a field that is not a `LogValue` is replaced.
- */
-const convexLogger = Logger.make<unknown, void>(({ cause, logLevel, message }) => {
-  const text: string[] = [];
-
-  const fields: Record<string, LogValue> =
-    cause.reasons.length > 0 ? { ...errorLogFields(Cause.squash(cause)) } : {};
-
-  for (const part of Arr.ensure(message)) {
-    if (part instanceof Error) Object.assign(fields, errorLogFields(part));
-    else if (Predicate.isObjectOrArray(part)) {
-      for (const [name, value] of Object.entries<unknown>(part)) {
-        fields[name] = isLogValue(value)
-          ? value
-          : "[not logged: pass primitives, or errorLogFields for an error]";
-      }
-    } else text.push(String(part));
-  }
-
-  writeLog(convexLogLevels[logLevel], text.join(" "), fields);
-});
-
 /** Layer of `ActionServices` and the JSON logger; `Effect.provide` builds it afresh on each run. */
 const actionLayer: Layer.Layer<ActionServices> = Layer.mergeAll(
   placeSearchLayerWithoutDependencies,
   allowlistClientLayerWithoutDependencies,
   notificationHttpLayerWithoutDependencies,
   resendApiLayerWithoutDependencies,
-  Logger.layer([convexLogger]),
+  lineLoggerLayer(writeLog),
 ).pipe(Layer.provideMerge(outboundHttpClientLayer));
 
 /**

@@ -68,7 +68,7 @@ function uploadFailureMessage(cause: Cause.Cause<UploadStorageFailed | EventImag
   return getUserErrorMessage(failure, EVENT_IMAGE_UPLOAD_FAILED);
 }
 
-/** Removes the partial files of a failed upload; a failed removal is logged, reported, and shown unless it repeats `uploadMessage`. */
+/** Removes the partial files of a failed upload; a failed removal is reported, and shown unless it repeats `uploadMessage`. */
 function cleanUpFailedUpload(
   calls: EventImageUploadCalls,
   upload: EventImageUploadArgs,
@@ -77,7 +77,6 @@ function cleanUpFailedUpload(
   return Effect.promise(() => calls.cleanupImageUpload(upload)).pipe(
     Effect.catchDefect((cause) =>
       Effect.sync(() => {
-        console.error("Event image upload cleanup failed", { ...upload, cleanupError: cause });
         reportUnexpectedError(cause);
 
         const notice = eventImageCleanupNotice(

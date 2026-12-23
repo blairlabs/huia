@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { APP_LOCALE } from "@/shared/locale";
 
 /** Milliseconds per minute for converting wall-clock offsets. */
 export const MINUTE_MS = 60_000;
@@ -160,60 +159,83 @@ export function eventLastDaySort(schedule: EventSchedule): number {
   return schedule.endDate ?? schedule.startDate ?? Number.MAX_SAFE_INTEGER;
 }
 
-const dateFormat = new Intl.DateTimeFormat(APP_LOCALE, { dateStyle: "full", timeZone: "UTC" });
+const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
 
-const dateTimeFormat = new Intl.DateTimeFormat(APP_LOCALE, {
-  dateStyle: "full",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 
-function wallClock(day: number, minutes: number | null | undefined): Date {
-  return new Date(day + (minutes ?? 0) * MINUTE_MS);
+function clockText(minutes: number): string {
+  return `${Math.floor(minutes / 60) % 12 || 12}:${padTwoDigits(minutes % 60)}`;
 }
 
-function hidesCurrentYear(part: Intl.DateTimeFormatPart, currentYear: number | undefined): boolean {
-  return part.type === "year" && Number(part.value) === currentYear;
+function dayPeriod(minutes: number): string {
+  return minutes < MINUTES_PER_DAY / 2 ? "am" : "pm";
 }
 
-function stableLiteral(value: string): string {
-  return value.replaceAll(/\s+/gu, " ");
+/**
+ * Formats minutes since local midnight as 12-hour text such as `7:00 pm`. The wording is fixed
+ * because ICU builds disagree on `pm` and `PM`, which makes server and browser text differ.
+ */
+export function formatTimeOfDay(minutes: number): string {
+  return `${clockText(minutes)} ${dayPeriod(minutes)}`;
 }
 
-function dateText(
-  parts: ReadonlyArray<Intl.DateTimeFormatPart>,
-  currentYear: number | undefined,
-): string {
-  let text = "";
+function weekdayAndDay(date: Date): string {
+  return `${WEEKDAY_NAMES[date.getUTCDay()]}, ${date.getUTCDate()}`;
+}
 
-  for (const [index, part] of parts.entries()) {
-    const next = parts[index + 1];
-    const value = part.type === "literal" ? stableLiteral(part.value) : part.value;
+function monthAndYear(date: Date, currentYear: number | undefined): string {
+  const month = MONTH_NAMES[date.getUTCMonth()];
+  const year = date.getUTCFullYear();
 
-    const hidesYear =
-      hidesCurrentYear(part, currentYear) ||
-      (part.type === "literal" &&
-        value.trim() === "" &&
-        next !== undefined &&
-        hidesCurrentYear(next, currentYear));
+  return year === currentYear ? `${month}` : `${month} ${year}`;
+}
 
-    if (!hidesYear) text += value;
+function formatDay(day: number, currentYear: number | undefined): string {
+  const date = new Date(day);
+
+  return `${weekdayAndDay(date)} ${monthAndYear(date, currentYear)}`;
+}
+
+function formatDayRange(start: number, end: number, currentYear: number | undefined): string {
+  const from = new Date(start);
+  const to = new Date(end);
+  let startText = weekdayAndDay(from);
+
+  if (from.getUTCFullYear() !== to.getUTCFullYear()) {
+    startText = formatDay(start, currentYear);
+  } else if (from.getUTCMonth() !== to.getUTCMonth()) {
+    startText += ` ${MONTH_NAMES[from.getUTCMonth()]}`;
   }
 
-  return text;
+  return `${startText} – ${formatDay(end, currentYear)}`;
 }
 
-function formatDay(formatter: Intl.DateTimeFormat, date: Date, currentYear: number | undefined) {
-  return dateText(formatter.formatToParts(date), currentYear);
-}
+function formatTimeRange(startTime: number, endTime: number): string {
+  const startText =
+    dayPeriod(startTime) === dayPeriod(endTime) ? clockText(startTime) : formatTimeOfDay(startTime);
 
-function formatDayRange(
-  formatter: Intl.DateTimeFormat,
-  start: Date,
-  end: Date,
-  currentYear: number | undefined,
-) {
-  return dateText(formatter.formatRangeToParts(start, end), currentYear);
+  return `${startText} – ${formatTimeOfDay(endTime)}`;
 }
 
 /** Formats local dates and times without zone conversion, hides the supplied current year, and treats zero dates as unset. */
@@ -225,28 +247,26 @@ export function formatEventSchedule(
   const start = schedule.startDate || undefined;
   const end = schedule.endDate || undefined;
 
-  if (start === undefined) {
-    return end === undefined ? null : formatDay(dateFormat, new Date(end), currentYear);
-  }
+  if (start === undefined) return end === undefined ? null : formatDay(end, currentYear);
 
   const lastDay = end === undefined || end < start ? start : end;
   const multiDay = lastDay !== start;
 
   if (startTime == null) {
-    return multiDay
-      ? formatDayRange(dateFormat, new Date(start), new Date(lastDay), currentYear)
-      : formatDay(dateFormat, new Date(start), currentYear);
+    return multiDay ? formatDayRange(start, lastDay, currentYear) : formatDay(start, currentYear);
   }
 
-  const startsAt = wallClock(start, startTime);
+  const startDay = formatDay(start, currentYear);
 
-  if (endTime != null && (multiDay || endTime > startTime)) {
-    return formatDayRange(dateTimeFormat, startsAt, wallClock(lastDay, endTime), currentYear);
+  if (!multiDay && endTime != null && endTime > startTime) {
+    return `${startDay}, ${formatTimeRange(startTime, endTime)}`;
   }
 
-  const startText = formatDay(dateTimeFormat, startsAt, currentYear);
+  const startText = `${startDay} at ${formatTimeOfDay(startTime)}`;
 
-  return multiDay
-    ? `${startText} – ${formatDay(dateFormat, new Date(lastDay), currentYear)}`
-    : startText;
+  if (!multiDay) return startText;
+
+  const lastText = formatDay(lastDay, currentYear);
+
+  return `${startText} – ${endTime == null ? lastText : `${lastText} at ${formatTimeOfDay(endTime)}`}`;
 }

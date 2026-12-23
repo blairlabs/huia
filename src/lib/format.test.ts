@@ -1,5 +1,11 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { formatEventDates } from "@/lib/format";
+import {
+  formatCalendarDay,
+  formatDateTime,
+  formatEventDates,
+  formatMonthShort,
+  formatPickerDate,
+} from "@/lib/format";
 import type { EventSchedule } from "@/shared/event-schedule";
 
 const NOV_18 = Date.UTC(2026, 10, 18);
@@ -12,6 +18,7 @@ function shown(schedule: EventSchedule, timeZone: string) {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 test("an event in the organisation's current year hides the year", () => {
@@ -53,4 +60,18 @@ test("a date range keeps the spacing the client and the server both produce", ()
   expect(shown({ startDate: NOV_18, startTime: 1050, endTime: 21 * 60 }, "Pacific/Auckland")).toBe(
     "Wednesday, 18 November, 5:30 – 9:00 pm",
   );
+});
+
+test("the runtime's ICU does not choose the wording of short dates", () => {
+  const formatter: { readonly format: unknown } = Intl.DateTimeFormat.prototype;
+
+  vi.spyOn(formatter, "format", "get").mockReturnValue(() => "ICU wording");
+
+  const instant = Date.UTC(2026, 8, 17, 12, 5);
+
+  expect(formatDateTime(instant, "UTC")).toBe("17 Sept 2026, 12:05 pm");
+  expect(formatDateTime(instant, "Pacific/Auckland")).toBe("18 Sept 2026, 12:05 am");
+  expect(formatCalendarDay(Date.UTC(2026, 8, 17))).toBe("17 Sept");
+  expect(formatMonthShort(new Date(2026, 8, 17))).toBe("Sept");
+  expect(formatPickerDate(new Date(2026, 8, 17))).toBe("17 Sept 2026");
 });

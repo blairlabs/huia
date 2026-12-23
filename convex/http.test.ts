@@ -2,16 +2,19 @@
 import { createHmac, createPublicKey } from "node:crypto";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { register as registerResend } from "@convex-dev/resend/test";
-import { Result } from "effect";
+import type { EmailEvent } from "@convex-dev/resend";
+import { Effect, Result } from "effect";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import { createAuthConfig } from "@/convex/auth.config";
 import { JWKS_CACHE_CONTROL, JWKS_PATH, JWKS_RATE_LIMITED_MESSAGE } from "@/convex/lib/jwks";
-import { handleResendEventWebhook } from "@/convex/lib/resend";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
+import { handleResendEventWebhook, sendEmail, sendEmailWithAttachments } from "@/convex/lib/resend";
 import { EmailConfigError, ResendWebhookVerificationError } from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
+import { insertOrganization } from "@/convex/test/huiaFixtures";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
 import { captureLogLines, loggedLines } from "@/convex/lib/log.testHelper";
 import { clientIpHeaderName } from "@/shared/auth";
@@ -47,6 +50,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 function setUp() {
@@ -456,4 +460,146 @@ test("handleResendEventWebhook propagates unexpected component defects instead o
         ),
     ),
   ).rejects.toThrow("resend");
+});
+
+const ATTACHMENT_EMAIL_RESEND_ID = "re_attachment";
+
+/** Sends an email with an attachment, which the Resend component records without queueing. */
+async function sendAttachmentEmail(t: ReturnType<typeof setUp>) {
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.stubEnv("RESEND_WEBHOOK_SECRET", RESEND_WEBHOOK_SECRET);
+  vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ id: ATTACHMENT_EMAIL_RESEND_ID })));
+
+  const notificationId = await insertEmailNotification(t);
+
+  await t.action(async (ctx) => {
+    const sent = await runConvexAction(
+      sendEmailWithAttachments(
+        ctx,
+        {
+          to: "ana@example.com",
+          replyTo: null,
+          subject: "Ticket",
+          html: "<p>Ticket</p>",
+          seed: { purpose: "notification-test", notificationId, testId: "attachment" },
+        },
+        [{ filename: "event.ics", contentType: "text/calendar", text: "BEGIN:VCALENDAR" }],
+      ).pipe(Effect.result),
+      (error: never) => error,
+    );
+
+    expect(sent).toMatchObject(Result.succeed({ handoff: "sent" }));
+  });
+}
+
+async function insertEmailNotification(t: ReturnType<typeof setUp>) {
+  return await t.run(async (ctx) => {
+    const organization = await insertOrganization(ctx);
+
+    return await ctx.db.insert("notifications", {
+      orgId: organization._id,
+      enabledEvents: [],
+      connection: { channel: "email", address: "ana@example.com" },
+      verification: { kind: "none" },
+      updatedAt: Date.now(),
+    });
+  });
+}
+
+function attachmentEmailEventData() {
+  const timestamp = new Date().toISOString();
+
+  return {
+    created_at: timestamp,
+    email_id: ATTACHMENT_EMAIL_RESEND_ID,
+    from: "tickets@events.local",
+    to: ["ana@example.com"],
+    subject: "Ticket",
+  };
+}
+
+function failedEvent(): EmailEvent {
+  return {
+    type: "email.failed",
+    created_at: new Date().toISOString(),
+    data: { ...attachmentEmailEventData(), failed: { reason: "Domain not verified" } },
+  };
+}
+
+async function deliverResendEvent(t: ReturnType<typeof setUp>, event: EmailEvent) {
+  const body = JSON.stringify(event);
+
+  const response = await t.fetch("/webhooks/resend", {
+    method: "POST",
+    headers: signedResendWebhookHeaders(body),
+    body,
+  });
+
+  expect(response.status).toBe(200);
+
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+}
+
+function sendFailures(logs: ReturnType<typeof captureLogLines>) {
+  return logs().filter((line) => line["reason"] === "Domain not verified");
+}
+
+test("a bounce suppresses the address on a deployment that has never queued an email", async () => {
+  const t = setUp();
+
+  await sendAttachmentEmail(t);
+  await deliverResendEvent(t, {
+    type: "email.bounced",
+    created_at: new Date().toISOString(),
+    data: {
+      ...attachmentEmailEventData(),
+      bounce: { type: "Permanent", subType: "General", message: "Mailbox does not exist" },
+    },
+  });
+
+  expect(await t.run(async (ctx) => await ctx.db.query("emailSuppressions").take(5))).toMatchObject(
+    [{ address: "ana@example.com", reason: "hard_bounce" }],
+  );
+});
+
+test("a failed email is logged once when its webhook is delivered twice, on a deployment that has never queued an email", async () => {
+  const t = setUp();
+  const logs = captureLogLines();
+  const event = failedEvent();
+
+  await sendAttachmentEmail(t);
+  await deliverResendEvent(t, event);
+  await deliverResendEvent(t, event);
+
+  expect(sendFailures(logs)).toHaveLength(1);
+});
+
+test("a failed email is logged once when its webhook is delivered twice, on a deployment that has queued an email", async () => {
+  const t = setUp();
+  const logs = captureLogLines();
+  const event = failedEvent();
+
+  await sendAttachmentEmail(t);
+
+  const notificationId = await insertEmailNotification(t);
+
+  vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ data: [{ id: "re_queued" }] })));
+
+  await t.run(async (ctx) => {
+    const queued = await sendEmail(ctx, {
+      to: "ben@example.com",
+      replyTo: null,
+      subject: "Code",
+      html: "<p>Code</p>",
+      seed: { purpose: "notification-test", notificationId, testId: "queued" },
+    });
+
+    expect(Result.isSuccess(queued)).toBe(true);
+  });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  await deliverResendEvent(t, event);
+  await deliverResendEvent(t, event);
+
+  expect(sendFailures(logs)).toHaveLength(1);
 });

@@ -226,6 +226,7 @@ overrides:
 
 patchedDependencies:
   '@better-auth/oauth-provider@1.7.30': a7133c5fbc8f225e95e645615fd695624971979c323aa1e2d3fbe7d05ae19802
+  '@convex-dev/resend@0.2.10': f309679f0f38ac9530997602bf0fe70ea24b3922538044ee8bb30ed507f8db47
 
 importers:
 
@@ -257,7 +258,7 @@ importers:
         version: 0.1.0(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(convex@1.51.2(react@19.3.1))
       '@convex-dev/resend':
         specifier: ^0.2.10
-        version: 0.2.10(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@standard-schema/spec@1.1.0)(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.51.2(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7))(convex@1.51.2(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)
+        version: 0.2.10(patch_hash=f309679f0f38ac9530997602bf0fe70ea24b3922538044ee8bb30ed507f8db47)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@standard-schema/spec@1.1.0)(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.51.2(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7))(convex@1.51.2(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)
       '@daypicker/react':
         specifier: ^10.0.3
         version: 10.0.3(@types/react@19.3.4)(react@19.3.1)
@@ -6507,7 +6508,7 @@ snapshots:
       '@tanstack/react-query': 5.108.7(@types/react@19.3.4)(react@19.3.1)
       convex: 1.51.2(react@19.3.1)
 
-  '@convex-dev/resend@0.2.10(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@standard-schema/spec@1.1.0)(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.51.2(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7))(convex@1.51.2(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)':
+  '@convex-dev/resend@0.2.10(patch_hash=f309679f0f38ac9530997602bf0fe70ea24b3922538044ee8bb30ed507f8db47)(@react-email/render@2.3.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@standard-schema/spec@1.1.0)(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.51.2(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7))(convex@1.51.2(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)':
     dependencies:
       '@convex-dev/rate-limiter': 0.3.2(convex@1.51.2(react@19.3.1))(react@19.3.1)
       '@convex-dev/workpool': 0.4.16(@standard-schema/spec@1.1.0)(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.51.2(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7))(convex@1.51.2(react@19.3.1))(prettier@3.10.3)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)

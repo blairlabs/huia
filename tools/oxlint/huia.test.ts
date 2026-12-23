@@ -1385,6 +1385,7 @@ export default limits;
 `,
   "src/features/example/index.ts": `export const own = 1; // bad`,
   "convex/example/index.ts": `export const own = 1; // bad`,
+  "shared/example/index.d.ts": `export type Own = string; // bad`,
   "shared/index.tsx": `export const own = 1; // bad`,
   "src/routes/dashboard/index.tsx": `export const own = 1;`,
   "src/routes/dashboard/barrel.ts": `export { own } from "@/routes/dashboard/index"; // bad`,
@@ -1402,6 +1403,10 @@ export type Own = string;
 import { HEX_COLOR } from "@/shared/color";
 const own = 1;
 export { HEX_COLOR, own };
+`,
+  "src/features/example/styled-re-export.ts": `
+import "@/features/example/styles.css";
+export { ExampleMap } from "@/components/ui/map";
 `,
   "src/features/example/side-effect.ts": `
 import "@/features/example/styles.css";

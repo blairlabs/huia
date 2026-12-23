@@ -1667,7 +1667,7 @@ const noUntypedErrorThrow = {
   },
 };
 
-const INDEX_MODULE = /(?:^|\/)index\.[cm]?[jt]sx?$/u;
+const INDEX_MODULE = /(?:^|\/)index\.(?:d\.)?[cm]?[jt]sx?$/u;
 const ROUTES_PATH = /(?:^|\/)src\/routes\//u;
 
 const DEFINING_FILE_FIX =
@@ -1693,7 +1693,7 @@ function isReExport(statement, importedNames) {
 
 function isInertStatement(statement) {
   return (
-    statement.type === "ImportDeclaration" ||
+    (statement.type === "ImportDeclaration" && statement.specifiers.length > 0) ||
     (statement.type === "ExpressionStatement" && typeof statement.directive === "string")
   );
 }

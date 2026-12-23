@@ -44,6 +44,7 @@ import type { AllowlistRefusal } from "@/shared/allowlist";
 import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
 import { Match, Result } from "effect";
 import { sendEmail } from "@/convex/lib/resend";
+import { writeLog } from "@/convex/lib/log";
 import {
   checkVerificationCodeFor,
   consumeVerificationCode,
@@ -835,7 +836,7 @@ export const queueWaitlistOpenEmail = internalMutation({
     });
 
     if (Result.isFailure(sent)) {
-      console.error("Waitlist open email could not be queued", {
+      writeLog("error", "Waitlist open email could not be queued", {
         entryId: entry._id,
         operation: sent.failure.operation,
         reason: sent.failure.reason,

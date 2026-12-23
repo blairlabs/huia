@@ -19,6 +19,8 @@ import { parseOrThrow, validationError } from "@/convex/lib/zodMutations";
 import { campaignBodyError, campaignSubjectSchema } from "@/shared/campaigns";
 import { casesHandled } from "@/shared/defects";
 import { sendAttemptIdSchema } from "@/shared/send-attempt-id";
+import { errorLogFields } from "@/shared/error-log-fields";
+import type { LogFields } from "@/shared/log-line";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
 import { buildTestVariableMap, buildVariableMap, interpolate } from "@/shared/template-variables";
 
@@ -128,10 +130,11 @@ const queueBatchEmails = Effect.fn("queueBatchEmails")(function* (
             result.defect instanceof Error
               ? result.defect
               : new Error("Campaign email batch encountered a defect", { cause: result.defect });
-          console.error("Campaign email could not be queued", {
+          yield* Effect.logError("Campaign email could not be queued", {
+            campaignId,
             deliveryId: recipient.deliveryId,
-            err: result.defect,
-          });
+            ...errorLogFields(result.defect),
+          } satisfies LogFields);
           yield* failDeliveries(ctx, [recipient.deliveryId], "Send failed");
           break;
         default:
@@ -312,22 +315,19 @@ export const sendTest = memberAction({
     if (bodyError) throw validationError(["body"], bodyError);
 
     return await runConvexAction(
-      sendCampaignTest(ctx, { eventId: args.eventId, subject, body: args.body, testId }),
+      sendCampaignTest(ctx, { eventId: args.eventId, subject, body: args.body, testId }).pipe(
+        Effect.tapErrorTag("ResendProviderRejectedError", ({ operation, reason }) =>
+          Effect.logError(
+            "Test campaign email could not be queued. Check the logged reason and the Resend dashboard.",
+            { eventId: args.eventId, operation, reason } satisfies LogFields,
+          ),
+        ),
+      ),
       Match.valueTags({
         CampaignTestRefusedError: (error) => new ConvexError(error.message),
         EmailConfigError: () => new ConvexError(EMAIL_NOT_CONFIGURED_MESSAGE),
-        ResendProviderRejectedError: (error) => {
-          console.error(
-            "Test campaign email could not be queued. Check the logged reason and the Resend dashboard.",
-            {
-              eventId: args.eventId,
-              operation: error.operation,
-              reason: error.reason,
-            },
-          );
-
-          return new ConvexError("Could not send the test email. Try again shortly.");
-        },
+        ResendProviderRejectedError: () =>
+          new ConvexError("Could not send the test email. Try again shortly."),
       }),
     );
   },

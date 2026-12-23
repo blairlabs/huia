@@ -20,6 +20,7 @@ import { findAppUrl } from "@/convex/lib/appUrl";
 import { publicQuery } from "@/convex/lib/functions";
 import { mcpSigningKeys } from "@/convex/lib/mcpSigningKeys";
 import { isLocalDeployment } from "@/convex/lib/localMode";
+import { writeLog } from "@/convex/lib/log";
 import {
   actionClientMetadataTransport,
   createClientMetadataFetch,
@@ -62,8 +63,10 @@ function readMcpSwitch(name: "MCP_DCR" | "MCP_CIMD"): boolean {
   const parsed = mcpSwitch.safeParse(env[name]?.trim() || undefined);
 
   if (!parsed.success) {
-    console.error(
+    writeLog(
+      "error",
       `Ignoring invalid ${name} setting; set ${name} to "on" or "off", or leave it unset.`,
+      { setting: name },
     );
 
     return false;

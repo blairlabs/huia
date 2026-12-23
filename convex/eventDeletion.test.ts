@@ -9,6 +9,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { cancelEmail } from "@/convex/lib/resend";
 import { EmailAlreadySentError, ResendProviderRejectedError } from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 import {
   insertAdmin,
   insertEvent,
@@ -131,9 +132,13 @@ test("deleting an event logs a queued email it could not cancel and keeps deleti
 
   await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
 
-  expect(logged).toHaveBeenCalledWith(
-    "Could not cancel a queued email while deleting an event because its email record was not found. Check the logged component email ID against the Convex Resend component's email queue.",
-    expect.objectContaining({ deliveryId }),
+  expect(loggedLines(logged)).toContainEqual(
+    expect.objectContaining({
+      message:
+        "Could not cancel a queued email while deleting an event because its email record was not found. Check the logged resendEmailId against the Convex Resend component's email queue.",
+      deliveryId,
+      resendEmailId: removedEmailId,
+    }),
   );
   expect(await eventById(t, event._id)).toBeNull();
 

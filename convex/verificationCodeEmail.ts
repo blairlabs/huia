@@ -10,6 +10,7 @@ import {
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { emailBrandValidator } from "@/convex/lib/emailBrand";
 import { queueEmail } from "@/convex/lib/resend";
+import type { LogFields } from "@/shared/log-line";
 import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 
 /** Internal Node action that renders and sends a 6-digit Verification code email for an Event with Organisation Branding and reply-to contact. */
@@ -42,22 +43,17 @@ export const deliver = internalAction({
           }),
         ),
         Effect.asVoid,
+        Effect.tapError(({ operation, reason }) =>
+          Effect.logError("Verification code email could not be queued", {
+            verificationCodeId: args.verificationCodeId,
+            operation,
+            reason,
+          } satisfies LogFields),
+        ),
       ),
       Match.valueTags({
-        EmailConfigError: (error) => {
-          console.error("Verification code email could not be queued", {
-            verificationCodeId: args.verificationCodeId,
-            operation: error.operation,
-            reason: error.reason,
-          });
-        },
-        ResendProviderRejectedError: (error) => {
-          console.error("Verification code email could not be queued", {
-            verificationCodeId: args.verificationCodeId,
-            operation: error.operation,
-            reason: error.reason,
-          });
-        },
+        EmailConfigError: () => {},
+        ResendProviderRejectedError: () => {},
       }),
     );
   },

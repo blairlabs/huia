@@ -8,6 +8,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import type { RichTextContent } from "@/shared/rich-text";
 import schema from "@/convex/schema";
 import { nextOutboxStatus } from "@/convex/dev/outbox";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 import {
   insertEvent,
   insertOrganization,
@@ -983,9 +984,10 @@ test("enqueueDelivery records an expected EmailConfigError on the delivery inste
   });
 
   expect(result).toEqual({ kind: "done" });
-  expect(logged).toHaveBeenCalledWith(
-    "Campaign email could not be queued. Check the logged reason and the Resend dashboard.",
+  expect(loggedLines(logged)).toContainEqual(
     expect.objectContaining({
+      message:
+        "Campaign email could not be queued. Check the logged reason and the Resend dashboard.",
       deliveryId,
       operation: "prepareEmail",
       reason: "TransportNotConfigured",
@@ -1003,7 +1005,7 @@ test("enqueueDelivery records an expected EmailConfigError on the delivery inste
 test("sendBatch isolates an enqueueDelivery defect to its recipient, finishes the batch, and rethrows", async () => {
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   vi.stubEnv("RESEND_API_KEY", "re_test");
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   const { t, event, user } = await setUpCampaign(2);
 
   const { campaignId, failingDeliveryId, healthyDeliveryId } = await t.run(async (ctx) => {
@@ -1075,6 +1077,14 @@ test("sendBatch isolates an enqueueDelivery defect to its recipient, finishes th
       deliveryIds: [failingDeliveryId, healthyDeliveryId],
     }),
   ).rejects.toThrow("resend");
+  expect(loggedLines(logged)).toEqual([
+    expect.objectContaining({
+      message: "Campaign email could not be queued",
+      campaignId,
+      deliveryId: failingDeliveryId,
+      errorMessages: [expect.stringContaining("resend")],
+    }),
+  ]);
 
   expect((await readCampaign(t, campaignId))?.activeBatch).toBeUndefined();
 

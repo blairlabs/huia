@@ -5,7 +5,7 @@ import { Effect, Match } from "effect";
 import { internal } from "@/convex/_generated/api";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { memberAction, ticketAction } from "@/convex/lib/functions";
-import { StripeClient, stripeClientLayer } from "@/convex/checkouts/stripe";
+import { StripeClient, stripeClientLayer, stripeFailureFields } from "@/convex/checkouts/stripe";
 import type { StripeRequestError, StripeResponseError } from "@/convex/checkouts/stripe";
 
 /** Checkout amount in cents and optional PaymentIntent ID needed to fetch a Stripe receipt URL. */
@@ -48,14 +48,6 @@ function receiptRejection(
   );
 }
 
-/** Stripe IDs that let an operator find a failed receipt lookup in the Stripe dashboard. */
-function stripeReceiptFailureFields(error: StripeRequestError | StripeResponseError) {
-  return Match.valueTags(error, {
-    StripeRequestError: ({ resourceId, code, requestId }) => ({ resourceId, code, requestId }),
-    StripeResponseError: ({ resourceId }) => ({ resourceId }),
-  });
-}
-
 async function publicReceiptUrl(
   checkout: CheckoutReceiptFacts,
   messages: ReceiptMessages,
@@ -69,7 +61,7 @@ async function publicReceiptUrl(
       Effect.flatMap((stripe) => stripe.receiptUrl(paymentIntentId)),
       Effect.provide(stripeClientLayer),
       Effect.tapErrorTag(["StripeRequestError", "StripeResponseError"], (error) =>
-        Effect.logError("Could not load a Stripe receipt", stripeReceiptFailureFields(error)),
+        Effect.logError("Could not load a Stripe receipt", stripeFailureFields(error)),
       ),
     ),
     Match.valueTags({

@@ -20,6 +20,7 @@ import {
 } from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
 import { insertOrganization } from "@/convex/test/huiaFixtures";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
@@ -38,10 +39,10 @@ const SAMPLE_ATTACHMENT = {
 
 const loggedWarning = z.object({
   level: z.string(),
-  message: z.tuple([
-    z.string(),
-    z.object({ operation: z.string(), reason: z.string(), status: z.number() }),
-  ]),
+  message: z.string(),
+  operation: z.string(),
+  reason: z.string(),
+  status: z.number(),
 });
 
 const manualEmailUpdateArgs = z.object({ emailId: z.string(), status: z.string() });
@@ -455,15 +456,15 @@ test("sendEmailWithAttachments treats a 2xx with an unreadable or unparseable bo
   expect(fetchMock).toHaveBeenCalledTimes(3);
   expect(warned).toHaveBeenCalledTimes(3);
 
-  const warnings = warned.mock.calls.map(([line]) => loggedWarning.parse(JSON.parse(String(line))));
+  const warnings = loggedLines(warned).map((line) => loggedWarning.parse(line));
 
   expect(warnings).toEqual(
     ["InvalidJson", "UnexpectedPayload", "UnreadableBody"].map((reason) => ({
-      level: "WARN",
-      message: [
-        "Resend accepted the email but its response could not be read",
-        { operation: "postEmailToResend", reason, status: 200 },
-      ],
+      level: "warn",
+      message: "Resend accepted the email but its response could not be read",
+      operation: "postEmailToResend",
+      reason,
+      status: 200,
     })),
   );
 

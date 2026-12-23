@@ -30,6 +30,7 @@ import type { ResendApi } from "@/convex/lib/resendApi";
 import { EmailConfigError } from "@/convex/lib/resendErrors";
 import { emailSuppressionReason } from "@/convex/tables/communications";
 import { casesHandled } from "@/shared/defects";
+import { errorLogFields } from "@/shared/error-log-fields";
 import {
   buildEventIcs,
   eventCalendarDetails,
@@ -38,16 +39,15 @@ import {
   ticketCalendarUid,
 } from "@/shared/event-ics";
 import { eventCalendarLinks } from "@/shared/event-calendar-links";
+import type { LogFields } from "@/shared/log-line";
 import type { WaitlistNotificationFailure } from "@/shared/waitlist-notification-failure";
 
 function logScheduledEmailFailure(
   label: string,
-  context: Record<string, string>,
+  context: LogFields,
   { operation, reason }: SendEmailError,
 ): Effect.Effect<void> {
-  return Effect.sync(() => {
-    console.error(label, { ...context, operation, reason });
-  });
+  return Effect.logError(label, { ...context, operation, reason } satisfies LogFields);
 }
 
 /** Ends a scheduled send whose failure `logScheduledEmailFailure` already logged. */
@@ -174,6 +174,23 @@ const sendConfirmationResultValidator = v.union(
   v.object({ kind: v.literal("unavailable") }),
 );
 
+function logConfirmationFailure(error: SendEmailWithAttachmentsError): Effect.Effect<void> {
+  const notSent =
+    "Confirmation email could not be sent. Check the logged reason, then resend it from the participant's registration.";
+
+  return Match.valueTags(error, {
+    EmailConfigError: ({ operation, reason }) =>
+      Effect.logError(notSent, { operation, reason } satisfies LogFields),
+    ResendProviderRejectedError: ({ operation, reason, status }) =>
+      Effect.logError(notSent, { operation, reason, status } satisfies LogFields),
+    ResendProviderUnavailableError: ({ operation, reason, status, idempotencyKey }) =>
+      Effect.logError(
+        "Confirmation email delivery is unconfirmed because Resend was unavailable. The idempotencyKey names the ticket or resend reservation: check Resend for an email to that participant before resending from their registration.",
+        { operation, reason, status, idempotencyKey } satisfies LogFields,
+      ),
+  });
+}
+
 async function runSendConfirmation(
   ctx: ActionCtx,
   args: {
@@ -197,44 +214,11 @@ async function runSendConfirmation(
             return casesHandled(outcome, "Unknown confirmation send status");
         }
       },
-    ),
+    ).pipe(Effect.tapError(logConfirmationFailure)),
     Match.valueTags({
-      EmailConfigError: (err) => {
-        console.error(
-          "Confirmation email could not be sent. Check the logged reason, then resend it from the participant's registration.",
-          {
-            operation: err.operation,
-            reason: err.reason,
-          },
-        );
-
-        return { kind: "not-configured" as const };
-      },
-      ResendProviderRejectedError: (err) => {
-        console.error(
-          "Confirmation email could not be sent. Check the logged reason, then resend it from the participant's registration.",
-          {
-            operation: err.operation,
-            reason: err.reason,
-            status: err.status,
-          },
-        );
-
-        return { kind: "rejected" as const };
-      },
-      ResendProviderUnavailableError: (err) => {
-        console.error(
-          "Confirmation email delivery is unconfirmed because Resend was unavailable. The idempotencyKey names the ticket or resend reservation: check Resend for an email to that participant before resending from their registration.",
-          {
-            operation: err.operation,
-            reason: err.reason,
-            status: err.status,
-            idempotencyKey: err.idempotencyKey,
-          },
-        );
-
-        return { kind: "unavailable" as const };
-      },
+      EmailConfigError: () => ({ kind: "not-configured" as const }),
+      ResendProviderRejectedError: () => ({ kind: "rejected" as const }),
+      ResendProviderUnavailableError: () => ({ kind: "unavailable" as const }),
     }),
   );
 }
@@ -334,11 +318,12 @@ const sendWaitlistOpenEmail = Effect.fn("sendWaitlistOpenEmail")(function* (
       html,
     });
   }).pipe(
-    Effect.tapDefect((defect) => {
-      console.error("Waitlist open email could not be queued", { entryId, err: defect });
-
-      return markFailed({ reason: "email-not-queued" });
-    }),
+    Effect.tapDefect((defect) =>
+      Effect.logError("Waitlist open email could not be queued", {
+        entryId,
+        ...errorLogFields(defect),
+      } satisfies LogFields).pipe(Effect.andThen(markFailed({ reason: "email-not-queued" }))),
+    ),
   );
 });
 
@@ -398,7 +383,7 @@ const sendTicketValidityEmail = Effect.fn("sendTicketValidityEmail")(function* (
     Effect.tapError((error) =>
       logScheduledEmailFailure(
         "Ticket validity email could not be queued. Tell the participant about their ticket's status directly.",
-        { ticketId: data.ticketId, status: args.status },
+        { ticketId: data.ticketId, ticketStatus: args.status },
         error,
       ),
     ),

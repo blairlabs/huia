@@ -8,6 +8,7 @@ import { internalMutation, internalQuery } from "@/convex/_generated/server";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { getEmailStatus, sendEmail } from "@/convex/lib/resend";
 import type { EmailHandle } from "@/convex/lib/resend";
+import { writeLog } from "@/convex/lib/log";
 import { emailBrandFor } from "@/convex/lib/emailBrand";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import { emailSuppressionAddress, recordEmailSuppression } from "@/convex/lib/emailSuppressions";
@@ -525,9 +526,11 @@ export const enqueueDelivery = internalMutation({
     });
 
     if (Result.isFailure(sent)) {
-      console.error(
+      writeLog(
+        "error",
         "Campaign email could not be queued. Check the logged reason and the Resend dashboard.",
         {
+          campaignId: delivery.campaignId,
           deliveryId: delivery._id,
           operation: sent.failure.operation,
           reason: sent.failure.reason,
@@ -742,9 +745,9 @@ export const recoverStalledCampaigns = internalMutation({
 
       if (transition.outcome !== "applied") continue;
 
-      console.warn("Recovering stalled campaign batch", {
+      writeLog("warn", "Recovering stalled campaign batch", {
         campaignId: campaign._id,
-        batch: campaign.activeBatch.number,
+        batchNumber: campaign.activeBatch.number,
       });
     }
   },

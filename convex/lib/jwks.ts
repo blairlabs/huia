@@ -3,6 +3,8 @@ import type { RateLimitReturns } from "@convex-dev/rate-limiter";
 import { Data, Result } from "effect";
 import { components } from "@/convex/_generated/api";
 import type { ActionCtx } from "@/convex/_generated/server";
+import { writeLog } from "@/convex/lib/log";
+import { errorLogFields } from "@/shared/error-log-fields";
 
 /** HTTP endpoint path serving the deployment's JSON Web Key Set for MCP token verification. */
 export const JWKS_PATH = "/api/auth/convex/jwks";
@@ -44,11 +46,11 @@ async function applyJwksRateLimit(
 /** Applies the deployment-wide JWKS token-bucket rate limit, failing open if the rate-limiter component errors. */
 export async function limitJwksRequest(ctx: ActionCtx): Promise<RateLimitReturns> {
   return Result.getOrElse(await applyJwksRateLimit(ctx), (error) => {
-    console.error(error.message, {
+    writeLog("warn", error.message, {
       errorTag: error._tag,
       operation: error.operation,
       reason: error.reason,
-      cause: error.cause,
+      ...errorLogFields(error.cause),
     });
 
     return { ok: true };

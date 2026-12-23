@@ -360,7 +360,7 @@ const config = defineConfig({
       "import/consistent-type-specifier-style": ["error", "prefer-top-level"],
       /** Digit grouping is deliberate (2_000, 0.003_130_8), and this rule would regroup it. */
       "unicorn/numeric-separators-style": "off",
-      /** console is the log channel: Convex functions log failures to the Convex dashboard, and scripts and the deploy CLI print with it. */
+      /** Scripts and the deploy CLI print with console. The override for convex/ turns this on. */
       "eslint/no-console": "off",
       "unicorn/catch-error-name": ["error", { name: "cause", ignore: ["^defect$"] }],
       /** Its message names no fix, and it exempts *Error classes, so it blocks SDK, DOM and Zod checks without enforcing tagged-error dispatch. */
@@ -479,6 +479,9 @@ const config = defineConfig({
       {
         files: ["convex/**/*.ts", "convex/**/*.tsx"],
         rules: {
+          "eslint/no-console": "error",
+          "effecttsgo/global-console-in-effect": "error",
+          "huia/effect-log-fields": "error",
           "no-restricted-imports": [
             "error",
             {
@@ -491,6 +494,13 @@ const config = defineConfig({
               ],
             },
           ],
+        },
+      },
+      {
+        /** The one place that writes to the Convex logs. */
+        files: ["convex/lib/log.ts"],
+        rules: {
+          "eslint/no-console": "off",
         },
       },
       {

@@ -9,6 +9,7 @@ import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { isEmailConfigured } from "@/convex/lib/resend";
 import { CLIENT_IPV6_SUBNET, clientIpHeaderName } from "@/shared/auth";
 import { convexErrorMessageSchema } from "@/shared/convex-error";
+import { casesHandled } from "@/shared/defects";
 import { verificationCodeRequestSchema } from "@/shared/verification-code";
 
 const NO_TRUSTED_REQUESTER = "no-trusted-ip";
@@ -86,7 +87,12 @@ const answerVerificationCodeRequest = Effect.fn("answerVerificationCodeRequest")
   if (!isEmailConfigured())
     return refused("Email delivery is not configured. Contact the organisation.");
 
-  return Response.json(yield* issueVerificationCode(ctx, { ...body.data, requester }));
+  return yield* issueVerificationCode(ctx, { ...body.data, requester }).pipe(
+    Effect.map((issued) => Response.json(issued)),
+    Effect.catchTag("VerificationCodeRefusedError", (error) =>
+      Effect.succeed(refused(error.message)),
+    ),
+  );
 });
 
 /** Handle a proxied Public page Verification code HTTP request, requiring the trusted client IP header and valid payload, issuing the code, and mapping `ConvexError` messages to HTTP 400 responses. */
@@ -94,7 +100,5 @@ export async function handleVerificationCodeRequest(
   ctx: ActionCtx,
   request: Request,
 ): Promise<Response> {
-  return await runConvexAction(answerVerificationCodeRequest(ctx, request), (error) =>
-    refused(error.message),
-  );
+  return await runConvexAction(answerVerificationCodeRequest(ctx, request), casesHandled);
 }

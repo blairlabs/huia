@@ -28,6 +28,7 @@ const RULES = [
   "tagged-error-class",
   "no-convex-error-in-client-or-shared",
   "no-raw-json-parse",
+  "effect-log-fields",
   "single-sdk-adapter",
   "no-mid-stack-process-exit",
   "no-untyped-error-throw",
@@ -652,6 +653,15 @@ export function parseJson(text: string) {
     rule: "no-raw-json-parse",
     source: `
 const fixture = JSON.parse("{}");
+`,
+  },
+  "convex/emailLogs.ts": {
+    rule: "effect-log-fields",
+    source: `
+import { Effect } from "effect";
+const rejected = Effect.logError("Email could not be sent", { err: cause }); // bad
+const accepted = Effect.logError("Email could not be sent", { deliveryId } satisfies LogFields);
+const helper = Effect.logError("Email could not be sent", stripeFailureFields(error));
 `,
   },
   "src/features/example/sdk-imports.ts": {

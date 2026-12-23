@@ -14,6 +14,7 @@ import {
 } from "@/convex/lib/jwks";
 import { handleVerificationCodeRequest } from "@/convex/lib/verificationCodeRequests";
 import { casesHandled } from "@/shared/defects";
+import type { LogFields } from "@/shared/log-line";
 import { MCP_DISCOVERY_PATHS } from "@/shared/mcp";
 import { STRIPE_WEBHOOK_PATH } from "@/shared/stripe-webhook";
 import type { StripeWebhookOutcome } from "@/convex/checkouts/stripeWebhook";
@@ -110,16 +111,15 @@ http.route({
         Effect.promise(() => handleResendEventWebhook(ctx, request)).pipe(
           Effect.flatMap(Effect.fromResult),
           Effect.map(() => new Response(null, { status: 200 })),
+          Effect.tapErrorTag("EmailConfigError", ({ operation, reason }) =>
+            Effect.logError("Resend webhook is not configured", {
+              operation,
+              reason,
+            } satisfies LogFields),
+          ),
         ),
         Match.valueTags({
-          EmailConfigError: (error) => {
-            console.error("Resend webhook is not configured", {
-              operation: error.operation,
-              reason: error.reason,
-            });
-
-            return new Response(null, { status: 500 });
-          },
+          EmailConfigError: () => new Response(null, { status: 500 }),
           ResendWebhookVerificationError: () => new Response(null, { status: 400 }),
         }),
       ),

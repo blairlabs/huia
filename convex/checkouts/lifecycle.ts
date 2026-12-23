@@ -54,6 +54,7 @@ import { DISCOUNT_CODE_REJECTED_MESSAGE } from "@/shared/discount-codes";
 import { verificationCodeSchema } from "@/shared/verification-code";
 import { orgCountry } from "@/shared/phone";
 import { allowlistGate } from "@/convex/lib/allowlist";
+import { writeLog } from "@/convex/lib/log";
 
 /** Compares Checkout details with answers sorted by field ID, because Convex stores object keys sorted while a submission lists them in display order. */
 function checkoutFingerprint(input: {
@@ -869,9 +870,10 @@ export const complete = internalMutation({
     }
 
     if (!event) {
-      console.error(
+      writeLog(
+        "error",
         "Checkout completed for a missing event, so the payment was not applied. Reconcile the Checkout and its missing Event in Convex before refunding anything in Stripe.",
-        checkout._id,
+        { checkoutId: checkout._id, stripeSessionId },
       );
 
       return { kind: "event-missing" };

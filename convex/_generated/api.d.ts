@@ -84,6 +84,7 @@ import type * as lib_geo from "../lib/geo.js";
 import type * as lib_images from "../lib/images.js";
 import type * as lib_jwks from "../lib/jwks.js";
 import type * as lib_localMode from "../lib/localMode.js";
+import type * as lib_log from "../lib/log.js";
 import type * as lib_manualEmails from "../lib/manualEmails.js";
 import type * as lib_mcpSigningKeys from "../lib/mcpSigningKeys.js";
 import type * as lib_memberships from "../lib/memberships.js";
@@ -248,6 +249,7 @@ declare const fullApi: ApiFromModules<{
   "lib/images": typeof lib_images;
   "lib/jwks": typeof lib_jwks;
   "lib/localMode": typeof lib_localMode;
+  "lib/log": typeof lib_log;
   "lib/manualEmails": typeof lib_manualEmails;
   "lib/mcpSigningKeys": typeof lib_mcpSigningKeys;
   "lib/memberships": typeof lib_memberships;

@@ -15,6 +15,7 @@ import {
   ResendProviderUnavailableError,
 } from "@/convex/lib/resendErrors";
 import { parseJson } from "@/shared/json";
+import type { LogFields } from "@/shared/log-line";
 
 const RESEND_EMAILS_URL = "https://api.resend.com/emails";
 
@@ -232,7 +233,7 @@ function warnUnreadableAcceptedResponse(
     reason,
     status,
     idempotencyKey,
-  }).pipe(Effect.as(undefined));
+  } satisfies LogFields).pipe(Effect.as(undefined));
 }
 
 /** Reads Resend's email ID from an accepted response, or warns and returns `undefined` when it cannot. */

@@ -1,8 +1,11 @@
 import { ConvexError } from "convex/values";
-import { Data, Effect, Struct } from "effect";
+import { Data, Effect } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { PlaceSearch } from "@/convex/lib/placeSearch";
+import { loggedLines } from "@/convex/lib/log.testHelper";
+import { casesHandled } from "@/shared/defects";
+import { errorLogFields } from "@/shared/error-log-fields";
 
 class LookupError extends Data.TaggedError("LookupError")<{
   readonly operation: "lookup";
@@ -42,17 +45,57 @@ test("a typed failure answered with a value returns it and logs only safe fields
   expect(await runConvexAction(Effect.fail(missing), answerLookup)).toBe("fallback");
 
   expect(warn).toHaveBeenCalledOnce();
-  const logged = String(warn.mock.calls[0]?.[0]);
-  const record: unknown = JSON.parse(logged);
+  expect(loggedLines(warn)).toEqual([
+    {
+      level: "warn",
+      message: "Convex action failed",
+      errorTag: "LookupError",
+      operation: "lookup",
+      reason: "Missing",
+      status: 404,
+    },
+  ]);
+});
 
-  expect(record).toMatchObject({
-    level: "WARN",
-    message: [
-      "Convex action failed",
-      Struct.pick(missing, ["_tag", "operation", "reason", "status"]),
-    ],
+test("a program's logs are one flat JSON line each, without the email addresses in an error or its cause", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const informed = vi.spyOn(console, "info").mockImplementation(() => {});
+
+  const rejected = new Error("Rejected ana@example.com", {
+    cause: new Error("550 ben@example.com unknown"),
   });
-  expect(logged).not.toContain("secret-token");
+
+  await runConvexAction(
+    Effect.gen(function* () {
+      yield* Effect.logInfo("Lookup started", { lookupId: "l1" });
+      yield* Effect.logError("Lookup lost", { lookupId: "l1", ...errorLogFields(rejected) });
+      yield* Effect.logError("Lookup lost", rejected);
+      yield* Effect.logError("Lookup lost", { lookupId: "l1", err: rejected });
+    }),
+    casesHandled,
+  );
+
+  const scrubbed = { errorMessages: ["Rejected [email]", "550 [email] unknown"] };
+
+  expect(loggedLines(informed)).toEqual([
+    { level: "info", message: "Lookup started", lookupId: "l1" },
+  ]);
+  expect(loggedLines(logged)).toEqual([
+    expect.objectContaining({
+      level: "error",
+      message: "Lookup lost",
+      lookupId: "l1",
+      ...scrubbed,
+    }),
+    expect.objectContaining({ level: "error", message: "Lookup lost", ...scrubbed }),
+    {
+      level: "error",
+      message: "Lookup lost",
+      lookupId: "l1",
+      err: expect.stringContaining("not logged"),
+    },
+  ]);
+  expect(JSON.stringify(loggedLines(logged))).not.toMatch(/ana@|ben@/);
 });
 
 test("a typed failure answered with a ConvexError throws it", async () => {

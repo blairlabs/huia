@@ -344,8 +344,9 @@ test("an Event that fills while a code is pending shows Full and the code joins 
   ).resolves.toMatchObject({ kind: "joined" });
 });
 
-test("code emails keep to the per-email cooldown and daily cap for each requester", async () => {
+test("code emails keep to the per-email cooldown and daily cap for each requester, and a refusal is not logged", async () => {
   const { t, event } = await setUp();
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
 
   await requestCode(t, event.slug, "ana@example.com");
   await expect(requestCode(t, event.slug, "ana@example.com")).rejects.toThrow(
@@ -362,6 +363,7 @@ test("code emails keep to the per-email cooldown and daily cap for each requeste
     "Too many codes were sent to this email today",
   );
   expect(await outbox(t)).toHaveLength(5);
+  expect(warned).not.toHaveBeenCalled();
 });
 
 test("one email gets at most 20 codes a day, however many requesters ask", async () => {

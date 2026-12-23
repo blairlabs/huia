@@ -15,6 +15,8 @@ import {
 } from "@/convex/notifications/notificationTriggers";
 import { countWaitlistEmailsToQueue, queueWaitlistEmails } from "@/convex/lib/waitlistEmails";
 import { cancelEmail } from "@/convex/lib/resend";
+import { writeLog } from "@/convex/lib/log";
+import { errorLogFields } from "@/shared/error-log-fields";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
 import { eventStatus } from "@/convex/tables/events";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
@@ -127,11 +129,15 @@ async function cancelQueuedDelivery(ctx: MutationCtx, delivery: Doc<"emailDelive
     Match.valueTags(cancelled.failure, {
       EmailAlreadySentError: () => {},
       ResendProviderRejectedError: (error) => {
-        console.error(
-          "Could not cancel a queued email while deleting an event because its email record was not found. Check the logged component email ID against the Convex Resend component's email queue.",
+        writeLog(
+          "error",
+          "Could not cancel a queued email while deleting an event because its email record was not found. Check the logged resendEmailId against the Convex Resend component's email queue.",
           {
             deliveryId: delivery._id,
-            err: error,
+            resendEmailId: error.emailId,
+            operation: error.operation,
+            reason: error.reason,
+            ...errorLogFields(error.cause),
           },
         );
       },

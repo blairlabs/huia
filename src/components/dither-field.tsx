@@ -108,9 +108,9 @@ export function DitherField({
       draw(performance.now());
     });
 
-    const visibilityObserver = new IntersectionObserver(([entry]) => {
+    const visibilityObserver = new IntersectionObserver((entries) => {
       onScreen =
-        entry?.isIntersecting ??
+        entries.at(-1)?.isIntersecting ??
         shouldNeverHappen("Expected IntersectionObserver to report an entry");
     });
 

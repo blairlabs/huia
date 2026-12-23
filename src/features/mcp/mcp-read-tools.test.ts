@@ -89,7 +89,7 @@ afterEach(() => {
 });
 
 describe("MCP read tools", () => {
-  beforeAll(preloadMcpTestModules, 30_000);
+  beforeAll(preloadMcpTestModules);
 
   it("gates tool registration by role and scope, declares all four annotations and outputSchema, and includes live instructions", async () => {
     const helper = await createMcpTestHelper();

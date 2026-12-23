@@ -73,7 +73,7 @@ afterEach(() => {
 });
 
 describe("MCP tools report the emails they queue", () => {
-  beforeAll(preloadMcpTestModules, 30_000);
+  beforeAll(preloadMcpTestModules);
 
   it("set_event_status to open reports the un-notified Waitlist entries it queued", async () => {
     const helper = await createMcpTestHelper();

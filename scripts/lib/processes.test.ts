@@ -111,4 +111,4 @@ test("children that ignore SIGTERM are killed together after five seconds", asyn
 
   expect(code).toBe(0);
   expect(Date.now() - startedAt).toBeLessThan(9000);
-}, 15_000);
+});

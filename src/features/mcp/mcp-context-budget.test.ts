@@ -22,7 +22,7 @@ async function listAdminTools() {
 }
 
 describe("MCP context budget", () => {
-  beforeAll(preloadMcpTestModules, 30_000);
+  beforeAll(preloadMcpTestModules);
 
   it("keeps what an admin agent reads before its first call under the budget", async () => {
     const { tools, instructions } = await listAdminTools();

@@ -404,4 +404,4 @@ echo "$*" >> "${calls}"
   const container = `huia-bench-${child.pid}-1`;
 
   expect(readFileSync(calls, "utf8")).toBe(`run ${container}\nstopped\nrm -f ${container}\n`);
-}, 20_000);
+});

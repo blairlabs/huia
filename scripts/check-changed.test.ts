@@ -24,8 +24,6 @@ const WAIT = { timeout: 20_000, interval: 50 };
 /** Records the group of each step, then leaves a grandchild running, as vitest does with its workers. */
 const HANGING_STEP = 'echo $$ >> "$LOG"; sleep 300 & wait';
 
-vi.setConfig({ testTimeout: 60_000 });
-
 const directories: string[] = [];
 const children: ChildProcess[] = [];
 

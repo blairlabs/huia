@@ -142,7 +142,7 @@ afterEach(() => {
 });
 
 describe("MCP pagination cursors", () => {
-  beforeAll(preloadMcpTestModules, 30_000);
+  beforeAll(preloadMcpTestModules);
 
   it("rejects a garbage cursor on list_participant_fields and list_registrations", async () => {
     const { client, close, eventId } = await seedPagingEvent();

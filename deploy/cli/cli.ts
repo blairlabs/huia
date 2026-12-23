@@ -15,6 +15,7 @@ import { isFinished, markFinished } from "./progress.ts";
 import type { ProviderApi } from "./provider-api.ts";
 import { Registry, newerRelease } from "./registry.ts";
 import { imageOf, pullRelease, readRelease, writeRelease } from "./release.ts";
+import { ServerLock } from "./server-lock.ts";
 import { requireSetting, updateServiceEnv } from "./settings.ts";
 import { adminStep } from "./steps/admin.ts";
 import { backendStep, convexStep } from "./steps/backend.ts";
@@ -81,6 +82,7 @@ const setup = Command.make(
   },
   Effect.fn(function* ({ step }) {
     yield* requireTerminal("setup");
+    yield* (yield* ServerLock).acquire("setup");
 
     const only = Option.getOrUndefined(step);
     const steps = only ? SETUP_STEPS.filter((candidate) => candidate.name === only) : SETUP_STEPS;
@@ -94,7 +96,7 @@ const setup = Command.make(
     }
 
     yield* Console.log(only ? `\nFinished ${only}.` : "\nSetup is complete.");
-  }),
+  }, Effect.scoped),
 ).pipe(Command.withDescription("Set up this server, continuing from the last finished step."));
 
 const update = Command.make(
@@ -107,6 +109,7 @@ const update = Command.make(
   },
   Effect.fn(function* ({ tag: requested }) {
     yield* requireTerminal("update");
+    yield* (yield* ServerLock).acquire("update");
 
     const current = yield* readRelease();
 
@@ -145,7 +148,7 @@ const update = Command.make(
 
     yield* writeRelease(target);
     yield* Console.log(`Huia is on ${tag}.`);
-  }),
+  }, Effect.scoped),
 ).pipe(Command.withDescription("Move Huia and its backend to a newer release."));
 
 const logs = Command.make(

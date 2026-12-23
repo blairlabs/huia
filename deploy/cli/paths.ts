@@ -22,6 +22,9 @@ export const PROGRESS_FILE = path.join(HUIA_ROOT, "progress");
 /** Path to the file under `HUIA_ROOT` pinning the active release tag and digest. */
 export const RELEASE_FILE = path.join(HUIA_ROOT, "release");
 
+/** Path to the file under `HUIA_ROOT` that `ServerLock` locks, holding the name of the last command that locked it. */
+export const LOCK_FILE = path.join(HUIA_ROOT, "lock");
+
 /** Ordered tuple of managed Docker Compose service names. */
 export const SERVICES = ["huia", "caddy", "cloudflared"] as const;
 

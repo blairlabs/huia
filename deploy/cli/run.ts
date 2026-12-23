@@ -14,11 +14,12 @@ import {
 
 const FORCE_KILL_AFTER = "5 seconds";
 
-/** Subprocess options for working directory, extra environment variables, stdin input, and stdout capture. */
+/** Subprocess options for working directory, extra environment variables, stdin as text (`input`) or an open file (`stdinFd`), and stdout capture. */
 export type RunOptions = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   input?: string;
+  stdinFd?: number;
   capture?: boolean;
 };
 
@@ -50,7 +51,7 @@ function failSpawn(command: string) {
 }
 
 /**
- * Spawns a subprocess, inheriting stdin when `input` is omitted, showing its stderr as it arrives, and optionally capturing stdout, which otherwise goes straight to the terminal.
+ * Spawns a subprocess, inheriting stdin when `input` and `stdinFd` are omitted, showing its stderr as it arrives, and optionally capturing stdout, which otherwise goes straight to the terminal.
  *
  * The child stays in this process's group, so it can read the terminal and Ctrl-C reaches it. Interrupting the effect stops it with `SIGTERM`, then `SIGKILL` if it is still running after 5 seconds.
  *
@@ -59,7 +60,7 @@ function failSpawn(command: string) {
 export const run = Effect.fn("run")(function* (
   command: string,
   args: readonly string[],
-  { cwd, env, input, capture = false }: RunOptions = {},
+  { cwd, env, input, stdinFd, capture = false }: RunOptions = {},
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
@@ -71,7 +72,7 @@ export const run = Effect.fn("run")(function* (
         extendEnv: true,
         detached: false,
         forceKillAfter: FORCE_KILL_AFTER,
-        stdin: input === undefined ? "inherit" : Stream.encodeText(Stream.make(input)),
+        stdin: input === undefined ? (stdinFd ?? "inherit") : Stream.encodeText(Stream.make(input)),
         stdout: capture ? "pipe" : "inherit",
         stderr: "pipe",
       }),

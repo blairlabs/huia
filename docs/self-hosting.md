@@ -28,6 +28,8 @@ The script pulls the image, records its digest as the installed release, writes 
 
 `sudo huia setup` asks one question at a time, so run it, and `huia update`, in a terminal. Stop it at any point and run it again; it continues from the last finished step. Name a step to run it again, for example `huia setup stripe`.
 
+Only one `huia setup` or `huia update` can run on a server at a time. A second one stops straight away and says which is running.
+
 | Step             | What it does                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `site`           | Asks how people reach the server. **Domain**: Caddy listens on ports 80 and 443 and gets the certificate. **Cloudflare Tunnel**: for a machine with no open inbound ports. Paste a [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) with Account › Cloudflare Tunnel › Edit, Zone › Zone › Read and Zone › DNS › Edit; setup creates the tunnel and its DNS record and does not keep the token. |
@@ -82,6 +84,7 @@ Sign-in also needs two random values of at least 32 characters on the Convex dep
 ├── .env              settings and the Convex deploy key (mode 600)
 ├── progress          the setup steps already finished
 ├── release           the installed release, as tag@digest
+├── lock              stops two commands changing the server at once; leave it in place
 ├── huia/             compose.yaml and .env for the web container
 ├── caddy/            compose.yaml, Caddyfile, .env and certificates (domain only)
 └── cloudflared/      compose.yaml and .env with the tunnel token (tunnel only)

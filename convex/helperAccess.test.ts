@@ -11,6 +11,7 @@ import {
   insertRegistration,
 } from "@/convex/test/huiaFixtures";
 import { generateTotp, rollingTicketPayload } from "@/convex/lib/totp";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -208,7 +209,7 @@ test("check-in manual lookup returns only name, email, active-session state, and
     },
   ]);
 
-  const [first] = matches;
+  const first = itemAt(matches, 0);
 
   expect("fieldValues" in first).toBe(false);
   expect(first.ticket && "accessToken" in first.ticket).toBe(false);

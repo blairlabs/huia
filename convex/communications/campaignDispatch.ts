@@ -301,7 +301,9 @@ async function settlePendingDeliveries(
     });
   }
 
-  if (pending.length > 0) await notifyCampaignFailureOnce(ctx, pending[0].campaignId);
+  const [firstPending] = pending;
+
+  if (firstPending) await notifyCampaignFailureOnce(ctx, firstPending.campaignId);
 }
 
 async function runCampaignEffect(

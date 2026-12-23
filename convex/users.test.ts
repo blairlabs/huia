@@ -6,6 +6,7 @@ import type { MutationCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -228,8 +229,8 @@ describe("on a local deployment", () => {
     expect(state.users).toHaveLength(1);
     expect(state.memberships).toHaveLength(1);
     expect(state.memberships[0]).toMatchObject({
-      orgId: state.organizations[0]._id,
-      userId: state.users[0]._id,
+      orgId: itemAt(state.organizations, 0)._id,
+      userId: itemAt(state.users, 0)._id,
       status: "active",
     });
   });

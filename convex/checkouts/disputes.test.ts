@@ -10,6 +10,7 @@ import {
   insertRegistration,
   nextSubmissionKey,
 } from "@/convex/test/huiaFixtures";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
@@ -351,7 +352,7 @@ test("a stale dispute status does not replace a later review state", async () =>
     status: "needs_response",
   });
   expect(
-    (await t.run(async (ctx) => await ctx.db.query("paymentDisputes").take(10)))[0].status,
+    itemAt(await t.run(async (ctx) => await ctx.db.query("paymentDisputes").take(10)), 0).status,
   ).toBe("under_review");
 });
 
@@ -361,7 +362,7 @@ test.each(["appeal_needs_response", "appeal_under_review"] as const)(
     const { t, dispute, ticket } = await setupDispute();
     await t.mutation(internal.checkouts.disputes.recordDispute, { ...dispute, status });
     expect(
-      (await t.run(async (ctx) => await ctx.db.query("paymentDisputes").take(10)))[0].status,
+      itemAt(await t.run(async (ctx) => await ctx.db.query("paymentDisputes").take(10)), 0).status,
     ).toBe(status);
     expect(
       (await t.run(async (ctx) => await ctx.db.get("tickets", ticket._id)))?.restriction?.kind,

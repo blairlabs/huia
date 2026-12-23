@@ -23,7 +23,17 @@ import { PUSHOVER_ENDPOINT } from "@/shared/notification-pushover";
 const PAYLOAD: NotificationPayload = {
   username: "Huia",
   allowed_mentions: { parse: [] },
-  embeds: [],
+  embeds: [
+    {
+      author: { name: "Huia" },
+      title: "Test message",
+      description: "Discord is connected to Huia.",
+      color: 0,
+      fields: [],
+      footer: { text: "Huia" },
+      timestamp: "2026-01-01T00:00:00.000Z",
+    },
+  ],
 };
 
 const WEBHOOK_TOKEN = "abcdefghijklmnopqrstuvwxyz0123456789_-";

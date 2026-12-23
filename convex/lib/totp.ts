@@ -27,14 +27,9 @@ async function hotp(secret: string, counter: number): Promise<string> {
   view.setUint32(0, Math.floor(counter / 0x100000000));
   view.setUint32(4, counter >>> 0);
 
-  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, message));
-  const offset = digest[SHA1_LAST_BYTE] & 0x0f;
-
-  const binary =
-    ((digest[offset] & 0x7f) << 24) |
-    ((digest[offset + 1] & 0xff) << 16) |
-    ((digest[offset + 2] & 0xff) << 8) |
-    (digest[offset + 3] & 0xff);
+  const digest = new DataView(await crypto.subtle.sign("HMAC", key, message));
+  const offset = digest.getUint8(SHA1_LAST_BYTE) & 0x0f;
+  const binary = digest.getUint32(offset) & 0x7fffffff;
 
   return String(binary % TOTP_MODULO).padStart(TOTP_DIGITS, "0");
 }

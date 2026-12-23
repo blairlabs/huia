@@ -10,6 +10,7 @@ import {
   insertRegistration,
 } from "@/convex/test/huiaFixtures";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const firstPage = {
   sort: "registered",
@@ -165,7 +166,7 @@ test("30 organisers can list and check in a 200-participant event without losing
   }
 
   for (const [index, participant] of participants.entries()) {
-    const organiser = organisers[index % organisers.length];
+    const organiser = itemAt(organisers, index % organisers.length);
     const client = t.withIdentity({ subject: organiser.user.subject });
     const args = { eventId: event._id, ticketId: participant.ticket._id };
 

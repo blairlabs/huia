@@ -723,9 +723,11 @@ export const removeMany = bulkMemberMutation({
       )
     ).filter((entry) => entry !== null);
 
-    if (entries.length === 0) return;
+    const [firstEntry] = entries;
 
-    const event = await requireEventWithMembership(ctx, entries[0].eventId);
+    if (!firstEntry) return;
+
+    const event = await requireEventWithMembership(ctx, firstEntry.eventId);
 
     for (const entry of entries) {
       if (entry.eventId !== event._id) {
@@ -747,7 +749,7 @@ export const removeMany = bulkMemberMutation({
         orgId: event.orgId,
         kind: "waitlist.entry_deleted",
         event: updated,
-        person: entries.length === 1 ? entries[0].name : undefined,
+        person: entries.length === 1 ? firstEntry.name : undefined,
         count: entries.length,
         url: eventDashboardUrl(event._id, "waitlist"),
       });

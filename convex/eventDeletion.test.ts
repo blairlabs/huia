@@ -9,7 +9,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { cancelEmail } from "@/convex/lib/resend";
 import { EmailAlreadySentError, ResendProviderRejectedError } from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
-import { loggedLines } from "@/convex/test/logs";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 import {
   insertAdmin,
   insertEvent,

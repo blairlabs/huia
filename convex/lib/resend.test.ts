@@ -20,7 +20,7 @@ import {
 } from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
 import { insertOrganization } from "@/convex/test/huiaFixtures";
-import { loggedLines } from "@/convex/test/logs";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 

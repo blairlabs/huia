@@ -33,6 +33,12 @@ describe("scrubText", () => {
     ).toBe(`[email] failed at ${ORIGIN}/t/:token now`);
   });
 
+  it("redacts the whole address when its local part has an apostrophe or an accent", () => {
+    expect(scrubText("No ticket for miria.o'brien@example.com or zoë@example.com")).toBe(
+      "No ticket for [email] or [email]",
+    );
+  });
+
   it("drops query strings from relative URLs inside a message", () => {
     expect(scrubText("Failed to load /auth/callback?code=c0de&state=st4te")).toBe(
       "Failed to load /auth/callback",

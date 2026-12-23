@@ -4,7 +4,8 @@ const URL_SUFFIX = /((?:https?:\/)?\/[^\s?#]*)[?#]\S*/g;
 const CONVEX_SERVER_ERROR =
   /(\[CONVEX [AMQ]\([^)\s]+\)\](?: \[Request ID: [^\]]+\])? Server Error)[\s\S]*/g;
 
-const EMAIL = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
+/** Huia accepts any local part without a space or `@`, so this stops only at characters that usually surround an address. */
+const EMAIL = /[^\s@"`<>()[\]{},:;/\\=]+@[\p{L}\p{M}\p{N}_-]+(?:\.[\p{L}\p{M}\p{N}_-]+)+/gu;
 
 /** Strips query strings and hash fragments from `url` and masks Ticket paths (`/t/:token`). */
 export function scrubUrl(url: string): string {

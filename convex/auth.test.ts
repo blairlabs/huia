@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { configuredMcpRegistration, requireAuthSecret } from "@/convex/auth";
 import { configuredJwks, createAuthConfig } from "@/convex/auth.config";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 
 const customJwtProviderSchema = z.object({
   type: z.literal("customJwt"),
@@ -31,11 +32,13 @@ test("an invalid MCP registration switch disables only that method and reports t
 
   expect(configuredMcpRegistration()).toEqual({ dynamic: true, metadataDocuments: false });
 
-  expect(diagnostics).toHaveBeenCalledTimes(2);
-  expect(diagnostics.mock.calls[0]?.[0]).toContain("MCP_DCR");
-  expect(diagnostics.mock.calls[0]?.[0]).not.toContain("DCR_RAW_VALUE_539");
-  expect(diagnostics.mock.calls[1]?.[0]).toContain("MCP_CIMD");
-  expect(diagnostics.mock.calls[1]?.[0]).not.toContain("CIMD_RAW_VALUE_539");
+  const lines = loggedLines(diagnostics);
+
+  expect(lines).toEqual([
+    expect.objectContaining({ setting: "MCP_DCR", message: expect.stringContaining("MCP_DCR") }),
+    expect.objectContaining({ setting: "MCP_CIMD", message: expect.stringContaining("MCP_CIMD") }),
+  ]);
+  expect(JSON.stringify(lines)).not.toContain("RAW_VALUE_539");
 });
 
 test("MCP registration switches stay on by default and honour on and off", () => {

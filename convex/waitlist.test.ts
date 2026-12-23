@@ -22,7 +22,7 @@ import {
 import type { WaitlistNotificationState } from "@/convex/waitlist";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import { personIndexFields } from "@/convex/lib/tablePages";
-import { loggedLines } from "@/convex/test/logs";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

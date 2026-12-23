@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { Result } from "effect";
 import type { MockInstance } from "vite-plus/test";
 import { z } from "zod";
@@ -9,11 +10,9 @@ const logLine = z
   .object({ level: z.enum(["error", "warn", "info"]), message: z.string() })
   .catchall(z.union([logPrimitive, z.array(logPrimitive)]));
 
-/** Parses each log line written to a spied `console` method, failing when one is not in the shared log shape. */
+/** Parses each log line written to a spied `console` method as Convex stores it, failing when one is not in the shared log shape. */
 export function loggedLines(
   spy: MockInstance<(...data: unknown[]) => void>,
 ): z.infer<typeof logLine>[] {
-  return spy.mock.calls.map(([line]) =>
-    logLine.parse(Result.getOrThrow(parseJson(z.string().parse(line)))),
-  );
+  return spy.mock.calls.map(([line]) => logLine.parse(Result.getOrThrow(parseJson(inspect(line)))));
 }

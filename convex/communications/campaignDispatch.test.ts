@@ -8,7 +8,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import type { RichTextContent } from "@/shared/rich-text";
 import schema from "@/convex/schema";
 import { nextOutboxStatus } from "@/convex/dev/outbox";
-import { loggedLines } from "@/convex/test/logs";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 import {
   insertEvent,
   insertOrganization,

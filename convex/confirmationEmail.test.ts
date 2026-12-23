@@ -12,7 +12,7 @@ import { EmailConfigError } from "@/convex/lib/resendErrors";
 import { icsUtcStamp } from "@/shared/event-ics";
 import schema from "@/convex/schema";
 import { insertEvent, insertOrganization, insertRegistration } from "@/convex/test/huiaFixtures";
-import { loggedLines } from "@/convex/test/logs";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

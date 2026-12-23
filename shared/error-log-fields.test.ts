@@ -30,12 +30,11 @@ test("email addresses, Ticket tokens and query strings are replaced in the messa
   expect(JSON.stringify(fields)).not.toMatch(/ana@|ben@|tok_secret|cs_1/);
 });
 
-test("a cause chain that loops back is cut short", () => {
-  const error = new Error("looped");
+test("a long message is cut and does not push the frames out of the stack", () => {
+  const fields = errorLogFields(new Error(`Rejected value ${"x ".repeat(50_000)}`));
 
-  error.cause = error;
-
-  expect(errorLogFields(error).errorNames).toHaveLength(5);
+  expect(JSON.stringify(fields).length).toBeLessThan(5000);
+  expect(fields.errorStacks).toEqual([expect.stringMatching(/^at /)]);
 });
 
 test("a thrown string is scrubbed and any other thrown value is not logged", () => {

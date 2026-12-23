@@ -13,7 +13,7 @@ import { handleResendEventWebhook } from "@/convex/lib/resend";
 import { EmailConfigError, ResendWebhookVerificationError } from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
-import { loggedLines } from "@/convex/test/logs";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 import { clientIpHeaderName } from "@/shared/auth";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

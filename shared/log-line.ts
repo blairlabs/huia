@@ -26,5 +26,5 @@ export function isLogValue(value: unknown): value is LogValue {
 
 /** Formats one log line: a JSON object with the level, the message and the named fields side by side. Undefined fields are left out. */
 export function formatLogLine(level: LogLevel, message: string, fields: LogFields): string {
-  return JSON.stringify({ level, message, ...fields });
+  return JSON.stringify(Object.assign({ level, message }, fields, { level, message }));
 }

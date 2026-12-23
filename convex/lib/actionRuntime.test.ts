@@ -3,7 +3,7 @@ import { Data, Effect } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { PlaceSearch } from "@/convex/lib/placeSearch";
-import { loggedLines } from "@/convex/test/logs";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 import { casesHandled } from "@/shared/defects";
 import { errorLogFields } from "@/shared/error-log-fields";
 
@@ -95,7 +95,7 @@ test("a program's logs are one flat JSON line each, without the email addresses 
       err: expect.stringContaining("not logged"),
     },
   ]);
-  expect(logged.mock.calls.join(" ")).not.toMatch(/ana@|ben@/);
+  expect(JSON.stringify(loggedLines(logged))).not.toMatch(/ana@|ben@/);
 });
 
 test("a typed failure answered with a ConvexError throws it", async () => {

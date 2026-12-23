@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { writeLog } from "@/convex/lib/log";
-import { loggedLines } from "@/convex/test/logs";
+import { loggedLines } from "@/convex/lib/log.testHelper";
 import { errorLogFields } from "@/shared/error-log-fields";
 
 afterEach(() => {
@@ -38,5 +38,5 @@ test("an email address in an error or its cause does not reach the line", () => 
       errorMessages: ["Rejected [email]", "550 [email] unknown"],
     }),
   ]);
-  expect(String(logged.mock.calls[0]?.[0])).not.toMatch(/ana@|ben@/);
+  expect(JSON.stringify(loggedLines(logged))).not.toMatch(/ana@|ben@/);
 });

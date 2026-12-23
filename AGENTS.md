@@ -19,9 +19,9 @@ Huia is event registration and ticketing for one organisation: each deployment r
 ## Structure
 
 - Code for one domain lives in flat files in `src/features/<domain>/`, even when another feature imports it. Domain-neutral code moves to `src/components/`, `src/hooks/` or `src/lib/` once a second feature needs it.
-- A route file holds its config, its loader and a small component that renders UI from `src/features/`. Feature pages take plain props and never import `Route`.
+- Route files hold route config, loaders and small components; page UI comes from `src/features/`. Feature pages take plain props and never import `Route`.
 - Add no barrel files. In `src/`, `convex/` and `shared/`, an `index` module belongs only in `src/routes/`.
-- Modules that import `@react-pdf/renderer` live in a feature's `pdf/` folder. The function that generates a PDF loads the renderer and the document module through `import()`, as `badges/pdf/generate-pdf.tsx` does; the document module itself uses static imports.
+- Keep PDF code lazy: the function that generates a PDF loads `@react-pdf/renderer` and the document module through `import()`, as `src/features/badges/pdf/generate-pdf.tsx` does. The document module itself uses static imports.
 - Convex function paths in strings (`convex run`, scheduled job names in tests, docs) aren't typechecked: grep for them when you move or rename a function.
 
 ## Effect

@@ -1,18 +1,21 @@
 import { convexTest as createConvexTest } from "convex-test";
-import type { TestConvex, TestConvexForDataModel } from "convex-test";
-import type { GenericDataModel, GenericSchema, SchemaDefinition } from "convex/server";
+import type { TestConvex } from "convex-test";
+import type {
+  GenericDataModel,
+  GenericMutationCtx,
+  GenericSchema,
+  SchemaDefinition,
+} from "convex/server";
 import { afterEach } from "vite-plus/test";
 
 type TestModules = Parameters<ReturnType<typeof createConvexTest>["registerComponent"]>[2];
 
-type RunInTestApp = TestConvexForDataModel<GenericDataModel>["run"];
-
 /** What `convex-test` returns but leaves out of its types: `run` for the component at a path, where the app itself is `""`. */
 type ComponentRunner = {
-  readonly runInComponent: (
+  readonly runInComponent: <Output>(
     componentPath: string,
-    handler: Parameters<RunInTestApp>[0],
-  ) => ReturnType<RunInTestApp>;
+    handler: (ctx: GenericMutationCtx<GenericDataModel>) => Promise<Output>,
+  ) => Promise<Output>;
 };
 
 type DiscardScheduledFunctions = () => Promise<void>;
@@ -45,32 +48,36 @@ export function convexTest<Schema extends GenericSchema>(
 
   const componentPaths = [""];
 
-  async function cancelScheduledFunctions(componentPath: string): Promise<boolean> {
-    let foundUnfinished = false;
+  /** Cancels every function that has not started, and returns how many the test has ever scheduled. */
+  async function cancelPendingFunctions(): Promise<number> {
+    let scheduledCount = 0;
 
-    await app.runInComponent(componentPath, async (ctx) => {
-      for await (const job of ctx.db.system.query("_scheduled_functions")) {
-        if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+    for (const componentPath of componentPaths) {
+      scheduledCount += await app.runInComponent(componentPath, async (ctx) => {
+        let componentCount = 0;
 
-        if (job.state.kind === "pending" || job.state.kind === "inProgress") foundUnfinished = true;
-      }
-    });
+        for await (const job of ctx.db.system.query("_scheduled_functions")) {
+          componentCount += 1;
 
-    return foundUnfinished;
+          if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+        }
+
+        return componentCount;
+      });
+    }
+
+    return scheduledCount;
   }
 
-  /** Repeats because a function that had already started can schedule more. */
+  /** Repeats until the count stops growing, because a function that had already started can schedule more in any component. */
   async function discardScheduledFunctions(): Promise<void> {
-    let foundUnfinished = true;
+    let previousCount = -1;
+    let scheduledCount = await cancelPendingFunctions();
 
-    while (foundUnfinished) {
-      foundUnfinished = false;
-
-      for (const componentPath of componentPaths) {
-        if (await cancelScheduledFunctions(componentPath)) foundUnfinished = true;
-      }
-
+    while (scheduledCount > previousCount) {
+      previousCount = scheduledCount;
       await app.finishInProgressScheduledFunctions();
+      scheduledCount = await cancelPendingFunctions();
     }
   }
 

@@ -108,7 +108,11 @@ const postToDeployment = (
     ),
   );
 
-/** Runs a Convex action without arguments and returns its reply, or fails with `ConvexRequestError`. */
+/**
+ * Runs a Convex action without arguments.
+ *
+ * @returns Its reply, or `ConvexRequestError` when Convex cannot be reached or refuses.
+ */
 export const runAction = (operation: Operation, access: ConvexAccess, functionPath: string) =>
   postToDeployment(operation, access, "/api/action", {
     path: functionPath,
@@ -116,14 +120,22 @@ export const runAction = (operation: Operation, access: ConvexAccess, functionPa
     format: "json",
   });
 
-/** Sets environment variables on a deployment, all or none, or fails with `ConvexRequestError`. */
+/**
+ * Sets environment variables on a deployment in one request.
+ *
+ * @returns Convex's reply, or `ConvexRequestError` when Convex cannot be reached or refuses.
+ */
 export const setVariables = (
   operation: Operation,
   access: ConvexAccess,
   changes: { name: string; value: string }[],
 ) => postToDeployment(operation, access, "/api/v1/update_environment_variables", { changes });
 
-/** Reads a deployment's environment variables, or fails with `ConvexRequestError`. */
+/**
+ * Reads a deployment's environment variables.
+ *
+ * @returns Their values by name, or `ConvexRequestError` when Convex cannot be reached, refuses, or answers unexpectedly.
+ */
 export const listVariables = Effect.fnUntraced(function* ({ url, token }: ConvexAccess) {
   const reply = yield* send(
     "listVariables",
@@ -150,6 +162,8 @@ export const teamAccess = (url: string) =>
 /**
  * Runs `use` with a deploy key that can do only `allowedActions`, and deletes the key afterwards
  * whatever happens. Convex ends the key itself after an hour if that fails.
+ *
+ * @returns What `use` returns, or `ConvexRequestError` when the key cannot be made.
  */
 export const withShortLivedKey = Effect.fnUntraced(function* <A, E, R>(
   deploymentName: string,

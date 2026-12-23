@@ -39,16 +39,6 @@ Huia is event registration and ticketing for one organisation: each deployment r
 - Branch on Convex `kind` unions with a `switch` ending in `casesHandled`.
 - Effect is v4, not the v3 most examples show: read `.repos/effect/LLMS.md` and check APIs against `.repos/effect/packages/effect/src` and its tests. `.repos/` is read-only reference; import from the installed `effect` package, and run `pnpm sync:repos` after changing its version.
 
-## Logging
-
-Every Convex log line is one JSON object: `level`, `message` and named fields.
-
-- Convex actions log inside the program with `Effect.logError`, `logWarning` and `logInfo`, with the fields as one object that `satisfies LogFields`. Queries, mutations and code outside Effect use `writeLog` from `@/convex/lib/log`. Nothing else in `convex/` touches `console`.
-- `error`: someone has to act, or something was lost; say what to do next. `warn`: it failed, but Huia retries or recovers. `info`: a rare event worth knowing about. Don't log a normal refusal, such as a wrong code or a full event.
-- Give every ID a name, the same one in every file: `checkoutId`, `stripeSessionId`, `deliveryId`.
-- Log an unknown error only as `...errorLogFields(cause)` from `@/shared/error-log-fields`, which replaces email addresses and Ticket tokens.
-- Never log an email address, a Participant's name or answers, a Ticket token, a Verification code, a secret or a request body.
-
 ## Workflow
 
 - Run `pnpm check:changed` before a task is complete. Lint with `pnpm lint`, not `vp lint`: the Effect rules load only through `effect-tsgo`.

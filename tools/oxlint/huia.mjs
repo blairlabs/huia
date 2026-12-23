@@ -1389,6 +1389,54 @@ const noRawJsonParse = {
   },
 };
 
+const EFFECT_LOG_METHODS = new Set([
+  "log",
+  "logError",
+  "logWarning",
+  "logInfo",
+  "logDebug",
+  "logFatal",
+  "logTrace",
+]);
+
+const effectLogFields = {
+  meta: {
+    type: "problem",
+    docs: {
+      description:
+        "Fields written in an Effect.log* call satisfy LogFields, because Effect accepts any value there, including a raw error.",
+    },
+  },
+  create(context) {
+    if (TEST_FILE.test(posixPath(context))) return {};
+
+    return {
+      CallExpression(node) {
+        const { callee } = node;
+
+        if (
+          callee.type !== "MemberExpression" ||
+          callee.object.type !== "Identifier" ||
+          callee.object.name !== "Effect" ||
+          !EFFECT_LOG_METHODS.has(memberPropertyName(callee))
+        ) {
+          return;
+        }
+
+        for (const argument of node.arguments) {
+          if (argument.type !== "ObjectExpression") continue;
+
+          context.report({
+            node: argument,
+            message:
+              "Write these log fields as `{ ... } satisfies LogFields`, with LogFields from @/shared/log-line, so that only named primitives reach the log. For an unknown error, spread `...errorLogFields(cause)` from @/shared/error-log-fields.",
+          });
+        }
+      },
+    };
+  },
+};
+
 const SDK_ADAPTERS = [
   { sdk: "stripe", owners: ["convex/checkouts/stripe.ts"] },
   { sdk: "papaparse", owners: ["src/lib/csv.ts"] },
@@ -1640,6 +1688,7 @@ export default {
     "tagged-error-class": taggedErrorClass,
     "no-convex-error-in-client-or-shared": noConvexErrorInClientOrShared,
     "no-raw-json-parse": noRawJsonParse,
+    "effect-log-fields": effectLogFields,
     "single-sdk-adapter": singleSdkAdapter,
     "no-mid-stack-process-exit": noMidStackProcessExit,
     "no-untyped-error-throw": noUntypedErrorThrow,

@@ -481,6 +481,7 @@ const config = defineConfig({
         rules: {
           "eslint/no-console": "error",
           "effecttsgo/global-console-in-effect": "error",
+          "huia/effect-log-fields": "error",
           "no-restricted-imports": [
             "error",
             {

@@ -120,7 +120,10 @@ export async function syncFieldAnswerCountsOnUpdate(
   after: FieldValues,
 ) {
   const deltas = answerCountDeltasFromValues(ctx, before, -1);
-  mergeFieldAnswerDeltas(deltas, answerCountDeltasFromValues(ctx, after, 1));
+
+  for (const [rawFieldId, answer] of Object.entries(after)) {
+    addAnswerDelta(ctx, deltas, rawFieldId, answer.value, 1);
+  }
 
   await applyFieldAnswerCountDeltas(ctx, deltas);
 }

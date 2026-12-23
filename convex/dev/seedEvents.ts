@@ -120,7 +120,9 @@ function meetupRegistrations(): SeedRegistration[] {
     Object.assign({}, person, {
       answers: {
         company: i % 5 === 4 ? "" : cycled(COMPANIES, i),
-        "dietary-requirements": seedOptionAnswer(cycled(DIETARY, i % 7 < 4 ? i % 7 : 0)),
+        "dietary-requirements": seedOptionAnswer(
+          DIETARY[i % 7 < 4 ? i % 7 : 0] ?? shouldNeverHappen("Seed dietary option missing"),
+        ),
         "talk-topics": cycled(TOPICS, i),
         "happy-to-be-photographed": i % 3 !== 1,
       },

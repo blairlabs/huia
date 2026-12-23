@@ -496,20 +496,20 @@ async function seedEvent(
     description: richText(fixture.description),
   });
 
-  const sessions = (fixture.checkInSessions ?? []).map((name) => ({
+  const sessions = fixture.checkInSessions?.map((name) => ({
     id: createCheckInSessionId(),
     name,
     checkedInCount: 0,
   }));
 
-  const [firstSession] = sessions;
-
   await ctx.db.patch("events", eventId, {
     bannerStorageId: images[`event-${fixture.key}`],
     waitlistConfirmationText: fixture.waitlistConfirmationText,
-    ...(firstSession && {
+    ...(sessions && {
       checkInSessions: sessions,
-      activeCheckInSessionId: firstSession.id,
+      activeCheckInSessionId: (
+        sessions[0] ?? shouldNeverHappen(`Seed event ${fixture.key} has an empty session list`)
+      ).id,
     }),
   });
   const event = await ctx.db.get("events", eventId);

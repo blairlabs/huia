@@ -65,7 +65,7 @@ afterAll(async () => {
   expect(runs).toEqual(runsDuringTest);
 });
 
-test("a test can leave scheduled functions behind in the app and its components", async () => {
+test("scheduled functions left in an app or its components do not outlive their test", async () => {
   const canceledApp = convexTest(defineSchema({}), modules);
 
   const canceledJobId = await canceledApp.run(

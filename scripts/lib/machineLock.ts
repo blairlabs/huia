@@ -145,8 +145,11 @@ function isStale(current: HolderState): boolean {
 /** Check the guard's age and remove it in one synchronous step, so the check cannot go out of date while a `FileSystem` result waits to be delivered. */
 function removeStaleGuard(guard: string): Effect.Effect<void> {
   return Effect.sync(() => {
-    const modifiedAt = statSync(guard, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
+    const modifiedAt = statSync(guard, { throwIfNoEntry: false })?.mtimeMs;
 
+    if (modifiedAt === undefined) return;
+
+    // eslint-disable-next-line effecttsgo/global-date-in-effect -- the file system stamps the guard with the real time, which a test clock would not match.
     if (Date.now() - modifiedAt > STALE_GUARD_MS) rmSync(guard, { force: true });
   });
 }

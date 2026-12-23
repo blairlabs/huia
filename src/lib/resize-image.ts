@@ -1,4 +1,4 @@
-import { Data, Effect } from "effect";
+import { Clock, Data, Effect } from "effect";
 import { eventImageSizes } from "@/shared/event-image-widths";
 import { EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
 import { casesHandled } from "@/shared/defects";
@@ -268,6 +268,6 @@ export const resizeImage = Effect.fnUntraced(function* (
 
   return new File([blob], `${stem}.${extension}`, {
     type: blob.type,
-    lastModified: Date.now(),
+    lastModified: yield* Clock.currentTimeMillis,
   });
 });

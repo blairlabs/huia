@@ -5,7 +5,7 @@ import type { FunctionReturnType, PaginationResult } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { PdfRendererError } from "@/lib/pdf-renderer";
-import { Data, Effect, Match, Result } from "effect";
+import { Clock, Data, Effect, Match, Result } from "effect";
 import { printPdfBlob } from "@/lib/print-pdf";
 import type { DoorListPdfField } from "@/features/door-list/pdf/door-list-document";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
@@ -92,7 +92,7 @@ const doorListPdf = Effect.fnUntraced(function* (
   return yield* generateDoorListPdfBlob({
     eventName: event.name,
     eventDates: formatEventDates(event, timeZone),
-    generatedAt: formatDateTimeMinute(Date.now(), timeZone),
+    generatedAt: formatDateTimeMinute(yield* Clock.currentTimeMillis, timeZone),
     sessions: liveCheckInSessions(event.checkInSessions),
     fields,
     includeEmail,

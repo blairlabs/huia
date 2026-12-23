@@ -152,6 +152,27 @@ class McpRequestBodyUnreadable extends Data.TaggedError("McpRequestBodyUnreadabl
   readonly cause: unknown;
 }> {}
 
+/** The MCP SDK rejected closing the server or transport of one legacy request. */
+class McpCloseFailed extends Data.TaggedError("McpCloseFailed")<{
+  readonly operation: "serveLegacyJson";
+  readonly reason: "TransportClose" | "ServerClose";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+function closeMcp(reason: McpCloseFailed["reason"], close: () => Promise<void>) {
+  return Effect.tryPromise({
+    try: close,
+    catch: (cause) =>
+      new McpCloseFailed({
+        operation: "serveLegacyJson",
+        reason,
+        message: `The MCP SDK failed to close a legacy request (${reason})`,
+        cause,
+      }),
+  });
+}
+
 function readMcpRequestBody(request: Request) {
   return Effect.tryPromise({
     try: async () => await readRequestBody(request, MAX_MCP_REQUEST_BODY_BYTES),
@@ -334,8 +355,8 @@ export const createMcpRouteHandler = Effect.fnUntraced(function* (
         Effect.promise(async () => await transport.handleRequest(request, { parsedBody })),
       ({ server, transport }) =>
         Effect.andThen(
-          Effect.ignore(Effect.tryPromise(async () => await transport.close())),
-          Effect.ignore(Effect.tryPromise(async () => await server.close())),
+          Effect.ignore(closeMcp("TransportClose", async () => await transport.close())),
+          Effect.ignore(closeMcp("ServerClose", async () => await server.close())),
         ),
     );
 

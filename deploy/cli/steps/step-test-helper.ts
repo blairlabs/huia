@@ -5,6 +5,7 @@ import type { Terminal } from "effect";
 import type { Prompt } from "effect/cli";
 import type { HttpClient } from "effect/http";
 import { Dns } from "effect/net";
+import type { NetAddress } from "effect/net";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock, TestConsole, TestTerminal } from "effect/testing";
 import { beforeEach, vi } from "vite-plus/test";
@@ -45,7 +46,7 @@ export type StepScenario = {
   /** Runs the real `Cloudflare` and `ProviderApi` on scripted HTTP; without it no host can be reached. */
   readonly http?: (request: Request) => Response;
   /** `Dns` that answers lookups; without it no name exists. */
-  readonly dns?: Layer.Layer<Dns.Dns, unknown>;
+  readonly dns?: Layer.Layer<Dns.Dns, NetAddress.NetAddressError>;
 };
 
 type StepServices =

@@ -129,7 +129,7 @@ function values(outcomes: FrameOutcome[]) {
   );
 }
 
-function failureOf<E>(fiber: Fiber.Fiber<unknown, E>) {
+function failureOf<E>(fiber: Fiber.Fiber<never, E>) {
   return Effect.runPromise(Effect.flip(Fiber.join(fiber)));
 }
 

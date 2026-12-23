@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import {
   confirmationResendFailureMessage,
@@ -55,7 +55,7 @@ export const issueRollingQrPayload = ticketAction({
 
     return await runConvexAction(
       Effect.gen(function* () {
-        const serverTime = Date.now();
+        const serverTime = yield* Clock.currentTimeMillis;
         const activeSession = getActiveCheckInSession(event);
 
         if (isTicketCheckedInForSession(ticket.checkIns, activeSession.id)) {

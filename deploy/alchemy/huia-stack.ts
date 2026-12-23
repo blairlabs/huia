@@ -37,8 +37,9 @@ const ASSET_HEADERS = [
 ].join("\n");
 
 /**
- * Huia on Convex Cloud and Cloudflare Workers. Each step waits for the one before it, so a new web
- * server never runs against an old backend: deployment, functions, signing keys, Worker.
+ * Huia on Convex Cloud and Cloudflare Workers, in this order: deployment, auth secrets, functions,
+ * signing keys, Worker. Each step takes the deployment's URL from the one before it, which makes it
+ * wait, so a new web server never runs against an old backend.
  *
  * The database and the auth secrets are protected: a plan that would delete or replace one is refused
  * before anything changes. `HUIA_DISPOSABLE_STAGE` lifts that for the one stage it names, so a value
@@ -80,22 +81,19 @@ export const huiaStack = Effect.gen(function* () {
   const proxySecret = yield* AuthSecret("ProxySecret", {
     variable: "AUTH_PROXY_SECRET",
     supplied: suppliedProxySecret,
-    deploymentUrl: deployment.url,
+    deploymentUrl: authSecret.deploymentUrl,
   }).pipe(irreplaceable);
 
-  /** Removing the functions would also remove the secrets they hold on Convex. */
   const functions = yield* Convex.Functions("Functions", {
-    deployment: { deploymentName: deployment.deploymentName, url: deployment.url },
+    deployment: { deploymentName: deployment.deploymentName, url: proxySecret.deploymentUrl },
     rootDir: ROOT,
     memo: { include: BACKEND_FILES, lockfile: true },
     env: {
       APP_URL: appUrl,
-      BETTER_AUTH_SECRET: authSecret.text,
-      AUTH_PROXY_SECRET: proxySecret.text,
       ...(resendApiKey ? { RESEND_API_KEY: resendApiKey } : null),
       ...(emailFrom ? { EMAIL_FROM: emailFrom } : null),
     },
-  }).pipe(irreplaceable);
+  });
 
   const signingKeys = yield* SigningKeys("SigningKeys", {
     deploymentName: deployment.deploymentName,

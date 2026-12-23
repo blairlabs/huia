@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { isResolved, Resource } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import { Effect, Redacted } from "effect";
-import { listVariablesAsTeam } from "./convex-requests.ts";
+import { listVariables, setVariable, teamAccess } from "./convex-requests.ts";
 import { AuthSecretError } from "./errors.ts";
 
 type AuthSecretProps = {
@@ -17,48 +17,50 @@ type AuthSecretProps = {
 type AuthSecretResource = Resource<
   "Huia.AuthSecret",
   AuthSecretProps,
-  { readonly text: Redacted.Redacted }
+  { readonly text: Redacted.Redacted; readonly deploymentUrl: string }
 >;
 
 /**
- * A secret that is supplied or generated once, and then never changes. A deploy that would give a
- * running site a different one is refused.
+ * A secret that is supplied or generated once, and then never changes. It stores its own variable on
+ * Convex, so removing the variable means removing this resource, which its removal policy can refuse.
+ *
+ * Its `deploymentUrl` is for what must wait until the secret is stored.
  */
 export const AuthSecret = Resource<AuthSecretResource>("Huia.AuthSecret");
 
 /**
- * Decides a secret's value. The one on Convex is what the site uses, so it wins over Alchemy's saved
- * copy, which a lost state store or a change in the dashboard leaves behind.
+ * Compares a secret with the one on Convex, which is what the site uses. That one wins over Alchemy's
+ * saved copy, because a lost state store or a change in the dashboard leaves them different.
  *
- * @returns The supplied or saved secret, `undefined` when one must be generated, or `AuthSecretError` when a deploy would change the site's own.
+ * @returns The supplied or saved secret, `undefined` when one must be generated, and whether Convex has it already. Fails with `AuthSecretError` when a deploy would change the site's own, or `ConvexRequestError`.
  */
-const keepSiteSecret = Effect.fnUntraced(function* (
+const compareWithConvex = Effect.fnUntraced(function* (
   { variable, supplied, deploymentUrl }: AuthSecretProps,
   saved: Redacted.Redacted | undefined,
 ) {
-  const live = (yield* listVariablesAsTeam(deploymentUrl))[variable];
-  const wanted = supplied ?? saved;
-  const value = wanted && Redacted.value(wanted);
+  const live = (yield* listVariables(yield* teamAccess(deploymentUrl)))[variable];
+  const secret = supplied ?? saved;
+  const text = secret && Redacted.value(secret);
 
-  if (live && live !== value) {
+  if (live && live !== text) {
     return yield* new AuthSecretError({
-      operation: "keepSiteSecret",
+      operation: "compareWithConvex",
       reason: "DiffersFromConvex",
       variable,
       message: `This site already has a ${variable} on Convex, and this deploy would replace it with another, which would break sign-in. Copy the value from the Convex dashboard into ${variable} in .env, then deploy again.`,
     });
   }
 
-  if (!live && saved && Redacted.value(saved) !== value) {
+  if (!live && saved && Redacted.value(saved) !== text) {
     return yield* new AuthSecretError({
-      operation: "keepSiteSecret",
+      operation: "compareWithConvex",
       reason: "DiffersFromSaved",
       variable,
       message: `${variable} in your settings is not the one this site was set up with, and a site cannot change it. Remove it from your settings, then deploy again.`,
     });
   }
 
-  return wanted;
+  return { secret, isStored: Boolean(live) };
 });
 
 /** Lifecycle of `AuthSecret`. Each plan and each save checks Convex first. */
@@ -66,17 +68,27 @@ export const authSecretProviderLayer = Provider.succeed(AuthSecret, {
   diff: Effect.fnUntraced(function* ({ news, output }) {
     if (output === undefined || !isResolved(news)) return undefined;
 
-    const kept = yield* keepSiteSecret(news, output.text);
-    const unchanged = kept && Redacted.value(kept) === Redacted.value(output.text);
+    const { secret, isStored } = yield* compareWithConvex(news, output.text);
+    const isSaved = secret && Redacted.value(secret) === Redacted.value(output.text);
 
-    return { action: unchanged ? "noop" : "update" } as const;
+    return { action: isStored && isSaved ? "noop" : "update" } as const;
   }),
   reconcile: Effect.fnUntraced(function* ({ news, output }) {
-    const kept = yield* keepSiteSecret(news, output?.text);
+    const { variable, deploymentUrl } = news;
+    const { secret, isStored } = yield* compareWithConvex(news, output?.text);
 
-    return {
-      text: kept ?? Redacted.make(yield* Effect.sync(() => randomBytes(32).toString("hex"))),
-    };
+    const text = secret ?? Redacted.make(yield* Effect.sync(() => randomBytes(32).toString("hex")));
+
+    if (!isStored) {
+      yield* setVariable(
+        "storeAuthSecret",
+        yield* teamAccess(deploymentUrl),
+        variable,
+        Redacted.value(text),
+      );
+    }
+
+    return { text, deploymentUrl };
   }),
   delete: () => Effect.void,
 });

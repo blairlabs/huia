@@ -10,7 +10,7 @@ import { ConvexRequestError } from "./errors.ts";
 type Operation = ConvexRequestError["operation"];
 
 /** A Convex deployment, as its URL and a token that may use it. */
-export type ConvexAccess = { readonly url: string; readonly token: Redacted.Redacted };
+type ConvexAccess = { readonly url: string; readonly token: Redacted.Redacted };
 
 const REQUEST_TIMEOUT = "30 seconds";
 
@@ -22,6 +22,7 @@ const TASKS = {
   deleteDeployKey: "delete the short-lived deploy key",
   listVariables: "list the site's environment variables",
   readSigningKeys: "read the site's signing keys",
+  storeAuthSecret: "store an auth secret",
   storeSigningKeys: "store the site's signing keys in JWKS",
 } as const satisfies Record<Operation, string>;
 
@@ -90,8 +91,7 @@ export function parseReply<T>(
       );
 }
 
-/** Sends `body` to `path` on a deployment and returns its JSON, or fails with `ConvexRequestError`. */
-export const postToDeployment = (
+const postToDeployment = (
   operation: Operation,
   { url, token }: ConvexAccess,
   path: string,
@@ -104,6 +104,25 @@ export const postToDeployment = (
       HttpClientRequest.bodyJsonUnsafe(body),
     ),
   );
+
+/** Runs a Convex action without arguments and returns its reply, or fails with `ConvexRequestError`. */
+export const runAction = (operation: Operation, access: ConvexAccess, functionPath: string) =>
+  postToDeployment(operation, access, "/api/action", {
+    path: functionPath,
+    args: {},
+    format: "json",
+  });
+
+/** Sets one environment variable on a deployment, or fails with `ConvexRequestError`. */
+export const setVariable = (
+  operation: Operation,
+  access: ConvexAccess,
+  name: string,
+  value: string,
+) =>
+  postToDeployment(operation, access, "/api/v1/update_environment_variables", {
+    changes: [{ name, value }],
+  });
 
 /** Reads a deployment's environment variables, or fails with `ConvexRequestError`. */
 export const listVariables = Effect.fnUntraced(function* ({ url, token }: ConvexAccess) {
@@ -125,12 +144,9 @@ const teamCredentials = Effect.gen(function* () {
   return { apiBaseUrl, token: token ?? shouldNeverHappen("Alchemy found no Convex token") };
 });
 
-/** Reads a deployment's environment variables with the team token Alchemy deploys with, or fails with `ConvexRequestError`. */
-export const listVariablesAsTeam = Effect.fnUntraced(function* (url: string) {
-  const { token } = yield* teamCredentials;
-
-  return yield* listVariables({ url, token });
-});
+/** Gives access to a deployment with the team token Alchemy deploys with. */
+export const teamAccess = (url: string) =>
+  Effect.map(teamCredentials, ({ token }): ConvexAccess => ({ url, token }));
 
 /**
  * Runs `use` with a deploy key that can do only `allowedActions`, and deletes the key afterwards

@@ -17,7 +17,7 @@ export class SiteSettingsError extends Data.TaggedError("SiteSettingsError")<{
 
 /** An auth secret that a deploy would have replaced on a site that already has one. */
 export class AuthSecretError extends Data.TaggedError("AuthSecretError")<{
-  readonly operation: "keepSiteSecret";
+  readonly operation: "compareWithConvex";
   readonly reason: "DiffersFromSaved" | "DiffersFromConvex";
   readonly variable: string;
   readonly message: string;
@@ -32,6 +32,7 @@ export class ConvexRequestError extends Data.TaggedError("ConvexRequestError")<{
     | "deleteDeployKey"
     | "listVariables"
     | "readSigningKeys"
+    | "storeAuthSecret"
     | "storeSigningKeys";
   readonly reason: "Unreachable" | "Refused" | "UnexpectedAnswer";
   readonly status: number | null;

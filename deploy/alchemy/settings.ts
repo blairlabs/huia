@@ -44,7 +44,8 @@ export const readWorkersDevName = Effect.gen(function* () {
     });
   }
 
-  const configured = yield* Config.String(WORKERS_DEV_SETTING).pipe(Config.withDefault(""));
+  const setting = yield* Config.String(WORKERS_DEV_SETTING).pipe(Config.withDefault(""));
+  const configured = setting.trim();
 
   if (configured !== "" && configured !== account.subdomain) {
     return yield* new SiteSettingsError({

@@ -47,6 +47,8 @@ layer(alchemyTestLayer)((it) => {
         expect(accounts.events).toEqual([
           "create Project",
           "create Backend",
+          "update_environment_variables",
+          "update_environment_variables",
           "push Functions",
           "create_deploy_key",
           "action",
@@ -195,7 +197,6 @@ layer(alchemyTestLayer)((it) => {
 
         yield* deploy();
         Object.assign(accounts.variables, SUPPLIED);
-        accounts.backendVersion += 1;
 
         expect(yield* failureOf(deploy())).toContain("Copy the value from the Convex dashboard");
         expect(accounts.variables).toMatchObject(SUPPLIED);
@@ -206,13 +207,12 @@ layer(alchemyTestLayer)((it) => {
       }),
     );
 
-    it.effect("are put back when they are missing from Convex, but not from the settings", () =>
+    it.effect("are put back from the saved copy when they are missing from Convex", () =>
       Effect.gen(function* () {
         const { accounts, deploy } = makeSite();
 
         yield* deploy(SUPPLIED);
         accounts.variables.BETTER_AUTH_SECRET = "";
-        accounts.backendVersion += 1;
 
         expect(yield* failureOf(deploy({ BETTER_AUTH_SECRET: "x".repeat(32) }))).toContain(
           "is not the one this site was set up with",
@@ -257,7 +257,7 @@ layer(alchemyTestLayer)((it) => {
 
         const failure = yield* failureOf(destroy);
 
-        for (const name of ["Project", "Backend", "AuthSecret", "ProxySecret", "Functions"]) {
+        for (const name of ["Project", "Backend", "AuthSecret", "ProxySecret"]) {
           expect(failure).toContain(`delete '${name}'`);
         }
 

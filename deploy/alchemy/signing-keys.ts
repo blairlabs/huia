@@ -4,9 +4,10 @@ import { Effect } from "effect";
 import { z } from "zod";
 import {
   listVariables,
-  listVariablesAsTeam,
   parseReply,
-  postToDeployment,
+  runAction,
+  setVariable,
+  teamAccess,
   withShortLivedKey,
 } from "./convex-requests.ts";
 
@@ -51,7 +52,7 @@ export const signingKeysProviderLayer = Provider.succeed(SigningKeys, {
   diff: Effect.fnUntraced(function* ({ news, output }) {
     if (!isResolved(news) || news.url !== output?.url) return { action: "update" } as const;
 
-    const stored = hasSigningKeys(yield* listVariablesAsTeam(news.url));
+    const stored = hasSigningKeys(yield* listVariables(yield* teamAccess(news.url)));
 
     return { action: stored ? "noop" : "update" } as const;
   }),
@@ -64,20 +65,11 @@ export const signingKeysProviderLayer = Provider.succeed(SigningKeys, {
 
         if (hasSigningKeys(yield* listVariables(access))) return;
 
-        const reply = yield* postToDeployment("readSigningKeys", access, "/api/action", {
-          path: "authKeys:getLatestJwks",
-          args: {},
-          format: "json",
-        });
+        const reply = yield* runAction("readSigningKeys", access, "authKeys:getLatestJwks");
 
         const { value } = yield* parseReply("readSigningKeys", signingKeysSchema, reply);
 
-        yield* postToDeployment(
-          "storeSigningKeys",
-          access,
-          "/api/v1/update_environment_variables",
-          { changes: [{ name: "JWKS", value: JSON.stringify(value) }] },
-        );
+        yield* setVariable("storeSigningKeys", access, "JWKS", JSON.stringify(value));
       }),
     );
 

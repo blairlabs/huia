@@ -121,5 +121,5 @@ The backend integration has no scrubbing hook, so set these in Sentry:
 ## Known gaps
 
 - An error thrown before the SDK finishes loading, or after it fails to load, is missed unless React catches it or Huia reports it.
-- Errors in the web server aren't sent to Sentry, but each one is in the frontend container's logs, as described above. A few failures inside the server's own libraries, such as an unhandled promise rejection, are printed there as plain text.
+- Errors in the web server aren't sent to Sentry, but each one is in the frontend container's logs, as described above. A few failures inside the server's own libraries, such as an error in a page's `head` or an unhandled promise rejection, are printed there as plain text.
 - A wrong `STRIPE_WEBHOOK_SECRET` makes every webhook return 400 without an error report, because anyone can send a request with a bad signature. Stripe emails the account owner when a webhook endpoint keeps failing. Keep those emails on.

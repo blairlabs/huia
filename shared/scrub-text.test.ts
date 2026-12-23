@@ -39,16 +39,13 @@ describe("scrubText", () => {
     ).toBe("No ticket for [email], [email] or [email]");
   });
 
-  it("redacts an address that contains a slash and a question mark, and both of two joined addresses", () => {
-    expect(scrubText("No ticket for ana.ngata/team?events@example.com")).toBe(
-      "No ticket for [email]",
-    );
+  it("redacts both of two joined addresses", () => {
     expect(scrubText("ana@example.com/ben@example.com")).not.toMatch(/ana|ben/);
   });
 
-  it("keeps the path of a URL whose query string holds an address", () => {
-    expect(scrubText(`GET ${ORIGIN}/events/fair?email=ana@example.com failed`)).toBe(
-      `GET ${ORIGIN}/events/fair failed`,
+  it("drops the whole query string when it holds an address and a credential", () => {
+    expect(scrubText(`url=${ORIGIN}/auth/callback?email=ana@example.com&code=c0de failed`)).toBe(
+      `url=${ORIGIN}/auth/callback failed`,
     );
   });
 

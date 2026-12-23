@@ -4,9 +4,6 @@ const URL_SUFFIX = /((?:https?:\/)?\/[^\s?#]*)[?#]\S*/g;
 const CONVEX_SERVER_ERROR =
   /(\[CONVEX [AMQ]\([^)\s]+\)\](?: \[Request ID: [^\]]+\])? Server Error)[\s\S]*/g;
 
-/** A URL or path that starts a word, unlike a slash inside an email address. */
-const WORD_URL_SUFFIX = /(^|[\s"'(<])((?:https?:\/)?\/[^\s?#]*)[?#]\S*/g;
-
 /**
  * A run of the characters RFC 5322 allows in an unquoted local part, with the domain when it is an
  * email address. Matching the other runs too means a long text is scanned once.
@@ -25,10 +22,9 @@ export function scrubUrl(url: string): string {
 export function scrubText(text: string): string {
   return text
     .replaceAll(CONVEX_SERVER_ERROR, "$1")
-    .replaceAll(WORD_URL_SUFFIX, "$1$2")
+    .replaceAll(URL_SUFFIX, "$1")
+    .replaceAll(TICKET_PATH, "/t/:token")
     .replaceAll(EMAIL_OR_WORD, (word: string, domain?: string) =>
       domain === undefined ? word : "[email]",
-    )
-    .replaceAll(URL_SUFFIX, "$1")
-    .replaceAll(TICKET_PATH, "/t/:token");
+    );
 }

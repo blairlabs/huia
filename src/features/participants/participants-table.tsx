@@ -626,7 +626,9 @@ export function ParticipantsDataTable({
 
   function changeSorting(updater: Updater<SortingState>) {
     const [next] = functionalUpdate(updater, sorting);
-    const nextSort = next ? sortForColumn(next.id) : undefined;
+
+    if (!next) return;
+    const nextSort = sortForColumn(next.id);
 
     if (nextSort) onSearchChange({ sort: nextSort, order: next.desc ? "desc" : "asc" });
   }

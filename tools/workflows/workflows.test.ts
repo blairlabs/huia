@@ -33,8 +33,8 @@ describe("workflow security invariants", () => {
     for (const { name, source } of workflowFiles()) {
       const lines = source.split("\n");
 
-      for (let index = 0; index < lines.length; index += 1) {
-        if (!/uses:\s+(?:actions|useblacksmith)\/checkout@/u.test(lines[index])) continue;
+      for (const [index, line] of lines.entries()) {
+        if (!/uses:\s+(?:actions|useblacksmith)\/checkout@/u.test(line)) continue;
 
         const block = lines.slice(index + 1, index + 6).join("\n");
 

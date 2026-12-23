@@ -1,4 +1,5 @@
 import { hexToOklch } from "@/lib/color";
+import { shouldNeverHappen } from "@/shared/defects";
 
 /** Width in SVG user units of the generated Event cover artwork. */
 export const EVENT_COVER_WIDTH = 320;
@@ -77,6 +78,12 @@ function hashSeed(seed: string): number {
   return hash >>> 0;
 }
 
+function pickOption<T>(options: readonly T[], hash: number): T {
+  return (
+    options[hash % options.length] ?? shouldNeverHappen("Expected a cover option for every hash")
+  );
+}
+
 function coverStroke(accentColor: string | null | undefined, hueShift: number): string {
   if (!accentColor) return `oklch(${STROKE_LIGHTNESS} 0 0)`;
 
@@ -96,8 +103,8 @@ function centredPhase(extent: number, tile: number, centre: number, source: numb
 /** Deterministically derives a cover pattern from the seed, tinting the stroke with the optional accent colour and using neutral grey when absent. */
 export function eventCoverPattern(seed: string, accentColor?: string | null): EventCoverPattern {
   const hash = hashSeed(seed);
-  const family = FAMILIES[hash % FAMILIES.length];
-  const hueShift = HUE_SHIFT_STEPS[(hash >>> 3) % HUE_SHIFT_STEPS.length];
+  const family = pickOption(FAMILIES, hash);
+  const hueShift = pickOption(HUE_SHIFT_STEPS, hash >>> 3);
   const { path, source, tile, centre } = FAMILY_MOTIFS[family];
 
   return {
@@ -110,6 +117,6 @@ export function eventCoverPattern(seed: string, accentColor?: string | null): Ev
     offsetX: centredPhase(EVENT_COVER_WIDTH, tile.x, centre.x, source.x),
     offsetY: centredPhase(EVENT_COVER_HEIGHT, tile.y, centre.y, source.y),
     stroke: coverStroke(accentColor, hueShift),
-    strokeOpacity: STROKE_OPACITIES[(hash >>> 7) % STROKE_OPACITIES.length],
+    strokeOpacity: pickOption(STROKE_OPACITIES, hash >>> 7),
   };
 }

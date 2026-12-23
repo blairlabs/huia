@@ -69,9 +69,9 @@ function readCssColor(el: Element, property: string): NormalizedRgb {
 
   ctx.fillStyle = value;
   ctx.fillRect(0, 0, 1, 1);
-  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  const pixel = new DataView(ctx.getImageData(0, 0, 1, 1).data.buffer);
 
-  return [r / 255, g / 255, b / 255];
+  return [pixel.getUint8(0) / 255, pixel.getUint8(1) / 255, pixel.getUint8(2) / 255];
 }
 
 function cssDurationMs(value: string) {

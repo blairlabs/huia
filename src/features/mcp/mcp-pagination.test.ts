@@ -4,6 +4,7 @@ import { z } from "zod";
 import { insertDiscountCode, insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import { MCP_CURSOR_INVALID_MESSAGE, mcpPageResult } from "@/features/mcp/mcp-tool-helpers";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const pageSchema = z.object({
   items: z.array(z.object({ id: z.string() })),
@@ -32,7 +33,7 @@ async function callError(client: Client, name: string, args: ToolArgs): Promise<
 
   expect(result.isError).toBe(true);
 
-  return textContentSchema.parse(result.content)[0].text;
+  return itemAt(textContentSchema.parse(result.content), 0).text;
 }
 
 async function pageThrough(client: Client, name: string, args: ToolArgs): Promise<Page[]> {

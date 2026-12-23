@@ -7,6 +7,7 @@ import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import type { ReaderOptions } from "zxing-wasm/reader";
 import { Config, Data, Effect, FileSystem, Schema } from "effect";
 import { Command } from "effect/cli";
+import { shouldNeverHappen } from "../shared/defects.ts";
 import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { configErrorMessage } from "./lib/configError.ts";
 import { dieWithErrno } from "./lib/errno.ts";
@@ -132,9 +133,9 @@ function addNoise(frame: Frame, amplitude: number) {
     seed = (seed * 1_664_525 + 1_013_904_223) >>> 0;
     const noise = (seed / 4_294_967_296 - 0.5) * 2 * amplitude;
 
-    for (let channel = 0; channel < 3; channel += 1) {
-      frame.data[index + channel] = Math.max(0, Math.min(255, frame.data[index + channel] + noise));
-    }
+    const rgb = frame.data.subarray(index, index + 3);
+
+    rgb.set(rgb.map((value) => value + noise));
   }
 }
 
@@ -174,9 +175,7 @@ function renderQrFrame(payload: string, options: FrameOptions = {}): Frame {
       const sourceIndex = pixelIndex(symbol.width, sourceX, sourceY);
       const targetIndex = pixelIndex(width, x, y);
 
-      for (let channel = 0; channel < 4; channel += 1) {
-        frame.data[targetIndex + channel] = symbol.data[sourceIndex + channel];
-      }
+      frame.data.set(symbol.data.subarray(sourceIndex, sourceIndex + 4), targetIndex);
     }
   }
 
@@ -244,7 +243,10 @@ async function decodeWithZxing(frame: Frame) {
 }
 
 function percentile(sorted: number[], fraction: number) {
-  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))];
+  return (
+    sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))] ??
+    shouldNeverHappen("Expected at least one timing sample")
+  );
 }
 
 async function measure(decoder: Decoder, frame: Frame, iterations: number) {

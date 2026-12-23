@@ -55,11 +55,11 @@ export interface IConvexCli {
 /** Effect service wrapping the Convex CLI for scripts. */
 export class ConvexCli extends Context.Service<ConvexCli, IConvexCli>()("huia/scripts/ConvexCli") {}
 
-function changedEnvNames(
+function changedEnv(
   current: Record<string, string | undefined>,
   desired: Readonly<Record<string, string>>,
-): string[] {
-  return Object.keys(desired).filter((name) => current[name] !== desired[name]);
+): [name: string, value: string][] {
+  return Object.entries(desired).filter(([name, value]) => current[name] !== value);
 }
 
 function formatDotenvValue(value: string): string | null {
@@ -166,14 +166,14 @@ export const makeConvexCli = Effect.gen(function* () {
     run,
     syncEnv: Effect.fn("ConvexCli.syncEnv")(function* (target, values) {
       const listed = yield* run(target, ["env", "list", "--include-values"], { quiet: true });
-      const changed = changedEnvNames(parseEnv(listed), values);
+      const changed = changedEnv(parseEnv(listed), values);
       const lines: string[] = [];
-      const raw: string[] = [];
+      const raw: [name: string, value: string][] = [];
 
-      for (const name of changed) {
-        const formatted = formatDotenvValue(values[name]);
+      for (const [name, value] of changed) {
+        const formatted = formatDotenvValue(value);
 
-        if (formatted === null) raw.push(name);
+        if (formatted === null) raw.push([name, value]);
         else lines.push(`${name}=${formatted}`);
       }
 
@@ -184,11 +184,11 @@ export const makeConvexCli = Effect.gen(function* () {
         });
       }
 
-      for (const name of raw) {
-        yield* run(target, ["env", "set", name], { input: `${values[name]}\n`, quiet: true });
+      for (const [name, value] of raw) {
+        yield* run(target, ["env", "set", name], { input: `${value}\n`, quiet: true });
       }
 
-      return changed;
+      return changed.map(([name]) => name);
     }),
   });
 });
@@ -209,11 +209,11 @@ export const convexCliTestLayer = Layer.sync(ConvexCli, () => {
     run: () => Effect.succeed(""),
     syncEnv: (_target, values) =>
       Effect.sync(() => {
-        const changed = changedEnvNames(env, values);
+        const changed = changedEnv(env, values);
 
-        for (const name of changed) env[name] = values[name];
+        for (const [name, value] of changed) env[name] = value;
 
-        return changed;
+        return changed.map(([name]) => name);
       }),
   };
 });

@@ -10,6 +10,7 @@ import { PAID_TICKET_PRICE_MESSAGE } from "@/shared/events";
 import { MIN_CHARGE_CENTS } from "@/shared/limits";
 import { PLACE_QUERY_TOO_SHORT_MESSAGE } from "@/shared/place-search";
 import { plainTextToRichText, richTextToPlainText } from "@/shared/rich-text-plain-text";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
   activate_check_in_session: {
@@ -255,7 +256,7 @@ function assertStructuredAndJsonText(result: {
   expect(result.isError).not.toBe(true);
   const content = textContentSchema.parse(result.content);
   expect(result.structuredContent).toBeDefined();
-  expect(JSON.parse(content[0].text)).toEqual(result.structuredContent);
+  expect(JSON.parse(itemAt(content, 0).text)).toEqual(result.structuredContent);
 
   return result.structuredContent;
 }
@@ -263,7 +264,7 @@ function assertStructuredAndJsonText(result: {
 function assertIsErrorText(result: { readonly isError?: boolean; readonly content: unknown }) {
   expect(result.isError).toBe(true);
 
-  return textContentSchema.parse(result.content)[0].text;
+  return itemAt(textContentSchema.parse(result.content), 0).text;
 }
 
 afterEach(() => {

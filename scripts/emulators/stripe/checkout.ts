@@ -1,4 +1,5 @@
 import { Console, Effect, Predicate } from "effect";
+import { shouldNeverHappen } from "../../../shared/defects.ts";
 import {
   html,
   json,
@@ -81,6 +82,10 @@ function createSession(req: EmulatorRequest): Reply {
 
   if (!Array.isArray(lineItems)) return lineItems;
 
+  const [firstItem] = lineItems;
+
+  if (!firstItem) return shouldNeverHappen("Expected at least one parsed line item");
+
   const created = nowSeconds();
   const expiresAt = Number(str(body, "expires_at") ?? created + MAX_EXPIRY_SECONDS);
 
@@ -108,7 +113,7 @@ function createSession(req: EmulatorRequest): Reply {
       cancel_url: str(body, "cancel_url") ?? null,
       client_reference_id: str(body, "client_reference_id") ?? null,
       created,
-      currency: lineItems[0].currency,
+      currency: firstItem.currency,
       customer_details: null,
       customer_email: str(body, "customer_email") ?? null,
       expires_at: expiresAt,

@@ -88,15 +88,12 @@ export function computeUniforms(name: string): Uniforms {
   const hash = hashString(name);
   const rng = mulberry32(hash[0]);
   const [c1, c2] = getColors(hash);
-  const p: number[] = [];
-
-  for (let i = 0; i < 8; i++) p.push(rng());
 
   return {
     S: hash[0] / 4294967296,
     H: deriveHue(hash) / 360,
-    P: [p[0], p[1], p[2], p[3]],
-    Q: [p[4], p[5], p[6], p[7]],
+    P: [rng(), rng(), rng(), rng()],
+    Q: [rng(), rng(), rng(), rng()],
     C1: [c1[0] / 255, c1[1] / 255, c1[2] / 255],
     C2: [c2[0] / 255, c2[1] / 255, c2[2] / 255],
   };

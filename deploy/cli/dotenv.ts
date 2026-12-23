@@ -9,13 +9,11 @@ export function parseDotenv(text: string): Map<string, string> {
   const values = new Map<string, string>();
 
   for (const line of text.split("\n")) {
-    const match = /^([A-Z][A-Z\d_]*)=(.*)$/.exec(line.trim());
+    const [, name, raw] = /^([A-Z][A-Z\d_]*)=(.*)$/.exec(line.trim()) ?? [];
 
-    if (!match) continue;
+    if (name === undefined || raw === undefined) continue;
 
-    const raw = match[2];
-    const quoted = /^'(.*)'$/.exec(raw) ?? /^"(.*)"$/.exec(raw);
-    values.set(match[1], quoted ? quoted[1] : raw);
+    values.set(name, raw.replace(/^(['"])(.*)\1$/, "$2"));
   }
 
   return values;

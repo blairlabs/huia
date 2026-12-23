@@ -7,6 +7,7 @@ import { APP_URL, callerFor } from "@/convex/test/mcpOAuth";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import { asId } from "@/lib/ids";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES, LOGO_MAX_BYTES } from "@/shared/limits";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const EXPECTED_IMAGE_TOOL_ANNOTATIONS = {
   remove_event_image: {
@@ -69,7 +70,7 @@ function assertStructuredAndJsonText(result: {
   expect(result.isError).not.toBe(true);
   const content = textContentSchema.parse(result.content);
   expect(result.structuredContent).toBeDefined();
-  expect(JSON.parse(content[0].text)).toEqual(result.structuredContent);
+  expect(JSON.parse(itemAt(content, 0).text)).toEqual(result.structuredContent);
 
   return result.structuredContent;
 }
@@ -77,7 +78,7 @@ function assertStructuredAndJsonText(result: {
 function assertIsErrorText(result: { readonly isError?: boolean; readonly content: unknown }) {
   expect(result.isError).toBe(true);
 
-  return textContentSchema.parse(result.content)[0].text;
+  return itemAt(textContentSchema.parse(result.content), 0).text;
 }
 
 afterEach(() => {

@@ -10,6 +10,7 @@ import {
   scrubTransition,
   tooltipAnchorX,
 } from "@/features/overview/registrations-scrub";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const days = [2, 0, 5, 9, 1];
 
@@ -30,10 +31,10 @@ test("a fast scrub commits the latest day instead of blending the days it crosse
   const latest = crossed.at(-1) ?? 0;
 
   expect(crossed).toEqual([0, 2, 4, 1]);
-  expect(days[latest]).toBe(0);
-  expect(Number.isInteger(days[latest])).toBe(true);
-  expect(registrationsLabel(days[latest])).toBe("0 registrations");
-  expect(scrubTooltipText(days[latest], "14 Nov")).toBe("0 registrations · 14 Nov");
+  expect(itemAt(days, latest)).toBe(0);
+  expect(Number.isInteger(itemAt(days, latest))).toBe(true);
+  expect(registrationsLabel(itemAt(days, latest))).toBe("0 registrations");
+  expect(scrubTooltipText(itemAt(days, latest), "14 Nov")).toBe("0 registrations · 14 Nov");
   expect(scrubTooltipText(1, "15 Nov")).toBe(`${registrationsLabel(1)} · 15 Nov`);
 });
 

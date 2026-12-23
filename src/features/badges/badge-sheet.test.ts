@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { badgeSheet } from "@/features/badges/badge-sheet";
 import { rectPath } from "@/features/badges/badge-cut-guides";
 import { mmToPt } from "@/shared/badge-geometry";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const CR80 = { widthMm: 86, heightMm: 54 };
 
@@ -27,7 +28,7 @@ function cutLineCoordinates(path: string) {
 
 describe("badge sheet", () => {
   it("butts neighbouring badges together so they share one cut line", () => {
-    const [page] = sheetOf(10).pages;
+    const page = itemAt(sheetOf(10).pages, 0);
     const { xs, ys } = cutLineCoordinates(page.cutGuidePath);
 
     expect(xs.size).toBe(3);
@@ -35,8 +36,11 @@ describe("badge sheet", () => {
   });
 
   it("places badges edge to edge from the centred origin", () => {
-    const [page] = sheetOf(10).pages;
-    const [first, second, third] = page.badges.map((badge) => badge.rect);
+    const page = itemAt(sheetOf(10).pages, 0);
+    const rects = page.badges.map((badge) => badge.rect);
+    const first = itemAt(rects, 0);
+    const second = itemAt(rects, 1);
+    const third = itemAt(rects, 2);
 
     expect(first.x).toBeCloseTo(mmToPt(19), 9);
     expect(first.y).toBeCloseTo(mmToPt(13.5), 9);
@@ -45,7 +49,7 @@ describe("badge sheet", () => {
   });
 
   it("draws every badge outline in one path so shared edges never double up", () => {
-    const [page] = sheetOf(2).pages;
+    const page = itemAt(sheetOf(2).pages, 0);
 
     expect(page.cutGuidePath).toBe(page.badges.map((badge) => rectPath(badge.rect)).join(""));
     expect(page.cutGuidePath.match(/Z/gu)).toHaveLength(2);
@@ -56,7 +60,8 @@ describe("badge sheet", () => {
 
     expect(sheet.perSheet).toBe(10);
     expect(sheet.pages.map((page) => page.badges.length)).toEqual([10, 3]);
-    expect(sheet.pages[1].cutGuidePath.match(/Z/gu)).toHaveLength(3);
-    expect(sheet.pages[1].badges[0].rect).toEqual(sheet.pages[0].badges[0].rect);
+    const lastPage = itemAt(sheet.pages, 1);
+    expect(lastPage.cutGuidePath.match(/Z/gu)).toHaveLength(3);
+    expect(itemAt(lastPage.badges, 0).rect).toEqual(itemAt(itemAt(sheet.pages, 0).badges, 0).rect);
   });
 });

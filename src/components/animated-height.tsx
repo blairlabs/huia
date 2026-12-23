@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { shouldNeverHappen } from "@/shared/defects";
 
 /** Container that observes its content's border-box height and transitions CSS height changes smoothly (disabled under reduced motion). */
 export function AnimatedHeight({ children }: { children: ReactNode }) {
@@ -12,7 +13,10 @@ export function AnimatedHeight({ children }: { children: ReactNode }) {
     if (!content) return;
 
     const observer = new ResizeObserver(([entry]) => {
-      setHeight(entry.borderBoxSize[0].blockSize);
+      setHeight(
+        entry?.borderBoxSize[0]?.blockSize ??
+          shouldNeverHappen("Expected ResizeObserver to report a border box"),
+      );
     });
 
     observer.observe(content);

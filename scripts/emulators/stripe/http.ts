@@ -144,16 +144,12 @@ function parseBracketed(search: URLSearchParams): Params {
     const segments = key.match(/[^[\]]+/g) ?? [key];
 
     if (segments.some((segment) => PROTOTYPE_SEGMENTS.has(segment))) continue;
+    const last = segments.pop();
+
+    if (last === undefined) continue;
     let node = root;
 
-    for (let i = 0; i < segments.length; i++) {
-      const segment = segments[i];
-
-      if (i === segments.length - 1) {
-        node[segment] = value;
-        break;
-      }
-
+    for (const segment of segments) {
       const next = node[segment];
 
       if (Object.hasOwn(node, segment) && isParams(next)) {
@@ -165,6 +161,8 @@ function parseBracketed(search: URLSearchParams): Params {
       node[segment] = child;
       node = child;
     }
+
+    node[last] = value;
   }
 
   const parsed = arrayify(root);

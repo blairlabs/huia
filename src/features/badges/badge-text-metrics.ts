@@ -99,6 +99,8 @@ function stackKey(family: string, weight: BadgeLineFontWeight): string {
   return `${resolveBadgeFontFamily(family)}:${resolveBadgeFontWeight(family, weight)}`;
 }
 
+type FontStack = [primary: Font, ...fallbacks: Font[]];
+
 function hasGlyph(fonts: Font[], codePoint: number): boolean {
   return fonts.some((font) => font.hasGlyphForCodePoint(codePoint));
 }
@@ -178,12 +180,22 @@ export function createBadgeFontLoader(
 
   const loadStack = Effect.fnUntraced(function* (
     request: BadgeTextRequest,
-  ): Effect.fn.Return<Font[], BadgeFontError> {
+  ): Effect.fn.Return<FontStack, BadgeFontError> {
     const weight = resolveBadgeFontWeight(request.fontFamily, request.fontWeight);
 
-    const stack = yield* Effect.forEach(latinFontSources(request.fontFamily, weight), loadFont, {
-      concurrency: "unbounded",
-    });
+    const [primary, ...latinExtended] = yield* Effect.forEach(
+      latinFontSources(request.fontFamily, weight),
+      loadFont,
+      { concurrency: "unbounded" },
+    );
+
+    if (!primary) {
+      return shouldNeverHappen(
+        `Expected a font file for badge font ${request.fontFamily} ${weight}`,
+      );
+    }
+
+    const stack: FontStack = [primary, ...latinExtended];
 
     for (const src of cjkFontSources(weight)) {
       if (!hasUncoveredText(stack, request.texts, CJK_TEXT)) break;
@@ -220,7 +232,7 @@ export function createBadgeFontLoader(
 
     const stacks = new Map(loaded);
 
-    function stackFor(style: BadgeTextStyle): Font[] {
+    function stackFor(style: BadgeTextStyle): FontStack {
       const stack = stacks.get(stackKey(style.fontFamily, style.fontWeight));
 
       if (!stack) {
@@ -239,11 +251,11 @@ export function createBadgeFontLoader(
 
 type FontRun = { font: Font; text: string };
 
-function pickFont(stack: Font[], codePoint: number): Font {
+function pickFont(stack: FontStack, codePoint: number): Font {
   return stack.find((font) => font.hasGlyphForCodePoint(codePoint)) ?? stack[0];
 }
 
-function fontRuns(stack: Font[], text: string): FontRun[] {
+function fontRuns(stack: FontStack, text: string): FontRun[] {
   const runs: FontRun[] = [];
 
   for (const char of text) {
@@ -257,8 +269,8 @@ function fontRuns(stack: Font[], text: string): FontRun[] {
   return runs;
 }
 
-function measureText(stack: Font[], text: string, sizePt: number): BadgeTextMetrics {
-  const primary = stack[0];
+function measureText(stack: FontStack, text: string, sizePt: number): BadgeTextMetrics {
+  const [primary] = stack;
   const runs = fontRuns(stack, text);
   const metricFonts = runs.length > 0 ? runs.map((run) => run.font) : [primary];
   let widthPt = 0;

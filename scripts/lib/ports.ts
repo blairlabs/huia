@@ -2,6 +2,7 @@
 import { createServer } from "node:net";
 import path from "node:path";
 import { Data, Effect, FileSystem, Predicate, Result } from "effect";
+import { shouldNeverHappen } from "../../shared/defects.ts";
 import { parseJson } from "../../shared/json.ts";
 import { failWithErrno } from "./errno.ts";
 
@@ -13,6 +14,15 @@ export type PortRequest = { name: string; preferredPort: number };
 
 /** Readonly map from service names to allocated TCP port numbers. */
 export type Ports = Readonly<Record<string, number>>;
+
+/**
+ * Return the port allocated to `service`.
+ *
+ * @throws {Error} When no port was allocated, because every service gets one before it is used.
+ */
+export function portOf(ports: Ports, service: string): number {
+  return ports[service] ?? shouldNeverHappen(`Expected a port allocated to ${service}`);
+}
 
 /** Failure returned when binding a port to test it fails for a reason other than the port being in use or the address family being unsupported. */
 export class PortProbeError extends Data.TaggedError("PortProbeError")<{

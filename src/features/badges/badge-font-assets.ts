@@ -88,7 +88,7 @@ export function badgeLatinExtendedFontFamily(family: string): string {
 /**
  * Primary badge font definitions with base and Latin Extended files for web and PDF rendering.
  */
-export const BADGE_FONTS: BadgeFontDefinition[] = [
+export const BADGE_FONTS: [BadgeFontDefinition, ...BadgeFontDefinition[]] = [
   {
     family: "Geist",
     weights: { 400: geistRegular, 500: geistMedium, 600: geistSemibold, 700: geistBold },

@@ -8,3 +8,5 @@
 ^\.repos/effect/packages/effect/test/httpapi/HttpApiBuilder\.test\.ts$
 ^\.repos/effect/packages/effect/test/httpapi/HttpApiClient\.test\.ts$
 ^\.repos/effect/packages/sql/pg/test/PgMigrator\.test\.ts$
+# Vendored Alchemy: its tests hold many synthetic connection strings, and which ones TruffleHog reports varies with the network.
+^\.repos/alchemy/

@@ -3,6 +3,8 @@
 @import "@fontsource-variable/geist-mono";
 @import "./font-fallbacks.css";
 
+@source not "../.repos";
+
 @custom-variant dark (&:is(.dark *):not(:is(.light, .light *)));
 
 @keyframes delayed-reveal {

@@ -1,0 +1,5 @@
+version: 2
+
+# Reference source for agents. Huia never installs its dependencies.
+projectIgnorePaths:
+  - "/.repos/"

@@ -7,7 +7,7 @@ import { isStorageInUse } from "@/convex/lib/storageReferences";
 import { deleteEventImageUpload } from "@/convex/lib/eventImages";
 
 /** Lifetime in milliseconds before a staged pending upload expires and becomes eligible for sweep cleanup. */
-export const PENDING_UPLOAD_TTL_MS = 60 * 60 * 1000;
+const PENDING_UPLOAD_TTL_MS = 60 * 60 * 1000;
 
 /**
  * Minimum age in milliseconds before unreferenced `_storage` files are eligible for orphaned storage sweep deletion.
@@ -110,7 +110,7 @@ async function sweepEventImageUploads(ctx: MutationCtx, now: number) {
   const uploads = await ctx.db
     .query("eventImageUploads")
     .withIndex("by_pending_expires_at", (q) =>
-      q.gt("pendingExpiresAt", 0).lt("pendingExpiresAt", now),
+      q.gt("pendingExpiresAt", 0).lte("pendingExpiresAt", now),
     )
     .take(SWEEP_BATCH);
 
@@ -131,7 +131,7 @@ async function sweepOrgBrandingUploads(ctx: MutationCtx, now: number) {
   const uploads = await ctx.db
     .query("orgBrandingUploads")
     .withIndex("by_pending_expires_at", (q) =>
-      q.gt("pendingExpiresAt", 0).lt("pendingExpiresAt", now),
+      q.gt("pendingExpiresAt", 0).lte("pendingExpiresAt", now),
     )
     .take(SWEEP_BATCH);
 
@@ -156,7 +156,7 @@ async function sweepSponsorLogoUploads(ctx: MutationCtx, now: number) {
   const uploads = await ctx.db
     .query("badgeSponsorLogoUploads")
     .withIndex("by_pending_expires_at", (q) =>
-      q.gt("pendingExpiresAt", 0).lt("pendingExpiresAt", now),
+      q.gt("pendingExpiresAt", 0).lte("pendingExpiresAt", now),
     )
     .take(SWEEP_BATCH);
 

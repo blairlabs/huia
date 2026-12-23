@@ -4,7 +4,6 @@ import { expect, test } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
-import { PENDING_UPLOAD_TTL_MS } from "@/convex/uploads";
 import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
 import { EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
 import { itemAt } from "@/shared/item-at-test-helper";
@@ -193,10 +192,18 @@ test("a superseded attempt cannot register or publish, and expiry clears all sta
   await seeded.asAdmin.mutation(image.cleanupImageUpload, first);
   expect(await Promise.all(staged.map(seeded.hasStorage))).toEqual([true, true, true]);
 
-  await seeded.t.mutation(internal.uploads.sweepStaleUploads, {
-    now: Date.now() + PENDING_UPLOAD_TTL_MS + 1,
-  });
+  const upload = await seeded.t.run(
+    async (ctx) => await ctx.db.get("eventImageUploads", second.uploadId),
+  );
 
+  const expiresAt = upload?.pendingExpiresAt;
+
+  if (expiresAt === undefined) throw new Error("Expected the staged upload to have an expiry");
+
+  await seeded.t.mutation(internal.uploads.sweepStaleUploads, { now: expiresAt - 1 });
+  expect(await Promise.all(staged.map(seeded.hasStorage))).toEqual([true, true, true]);
+
+  await seeded.t.mutation(internal.uploads.sweepStaleUploads, { now: expiresAt });
   expect(await Promise.all(staged.map(seeded.hasStorage))).toEqual([false, false, false]);
   expect(await seeded.hasStorage(seeded.original)).toBe(true);
 });

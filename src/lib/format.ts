@@ -3,6 +3,7 @@ import {
   eventDateFromInput,
   eventDateToInput,
   formatEventSchedule,
+  formatTimeOfDay,
   padTwoDigits,
 } from "@/shared/event-schedule";
 import type { EventSchedule } from "@/shared/event-schedule";
@@ -60,28 +61,21 @@ export function isValidEventDateInput(value: string): boolean {
   return day !== undefined && eventDateToInput(day) === value;
 }
 
-const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
-
-function dateTimeFormat(timeZone: string): Intl.DateTimeFormat {
-  const cached = dateTimeFormats.get(timeZone);
-
-  if (cached) return cached;
-
-  const formatter = new Intl.DateTimeFormat(APP_LOCALE, {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone,
-  });
-
-  dateTimeFormats.set(timeZone, formatter);
-
-  return formatter;
-}
-
-/** Formats epoch milliseconds as a medium date and short time in `APP_LOCALE` for the given IANA `timeZone`. */
-export function formatDateTime(ts: number, timeZone: string): string {
-  return dateTimeFormat(timeZone).format(new Date(ts));
-}
+/** Fixed because ICU builds disagree on `Sept` and `Sep`, which makes server and browser text differ. */
+const SHORT_MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sept",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 
 const minuteFormats = new Map<string, Intl.DateTimeFormat>();
 
@@ -105,15 +99,28 @@ function minuteFormat(timeZone: string): Intl.DateTimeFormat {
   return formatter;
 }
 
-/** Formats epoch milliseconds as `YYYY-MM-DD HH:mm` (24-hour) in the given IANA `timeZone`. */
-export function formatDateTimeMinute(ts: number, timeZone: string): string {
-  const parts = new Map(
+function minuteParts(ts: number, timeZone: string) {
+  return new Map(
     minuteFormat(timeZone)
       .formatToParts(ts)
       .map((part) => [part.type, part.value]),
   );
+}
+
+/** Formats epoch milliseconds as `YYYY-MM-DD HH:mm` (24-hour) in the given IANA `timeZone`. */
+export function formatDateTimeMinute(ts: number, timeZone: string): string {
+  const parts = minuteParts(ts, timeZone);
 
   return `${parts.get("year")}-${parts.get("month")}-${parts.get("day")} ${parts.get("hour")}:${parts.get("minute")}`;
+}
+
+/** Formats epoch milliseconds as text such as `1 Sept 2026, 1:05 pm` in the given IANA `timeZone`. */
+export function formatDateTime(ts: number, timeZone: string): string {
+  const parts = minuteParts(ts, timeZone);
+  const month = SHORT_MONTH_NAMES[Number(parts.get("month")) - 1];
+  const time = formatTimeOfDay(Number(parts.get("hour")) * 60 + Number(parts.get("minute")));
+
+  return `${Number(parts.get("day"))} ${month} ${parts.get("year")}, ${time}`;
 }
 
 /** Returns the canonical IANA time zone identifiers listed by the current runtime; accepted aliases such as `UTC` may be absent. */
@@ -121,29 +128,21 @@ export function supportedTimeZones(): string[] {
   return Intl.supportedValuesOf("timeZone");
 }
 
-const monthShortFormat = new Intl.DateTimeFormat(APP_LOCALE, { month: "short" });
-
-/** Formats the abbreviated month name of `date` in `APP_LOCALE`. */
+/** Formats the abbreviated month name of `date` in local time. */
 export function formatMonthShort(date: Date): string {
-  return monthShortFormat.format(date);
+  return `${SHORT_MONTH_NAMES[date.getMonth()]}`;
 }
 
-const calendarDayFormat = new Intl.DateTimeFormat(APP_LOCALE, {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
-
-/** Formats a UTC-midnight timestamp as a numeric day and abbreviated month in `APP_LOCALE` without time-zone shifting. */
+/** Formats a UTC-midnight timestamp as a numeric day and abbreviated month without time-zone shifting. */
 export function formatCalendarDay(day: number): string {
-  return calendarDayFormat.format(day);
+  const date = new Date(day);
+
+  return `${date.getUTCDate()} ${SHORT_MONTH_NAMES[date.getUTCMonth()]}`;
 }
 
-const pickerDateFormat = new Intl.DateTimeFormat(APP_LOCALE, { dateStyle: "medium" });
-
-/** Formats a `Date` using `APP_LOCALE` medium date style for date-picker display. */
+/** Formats a `Date` in local time as text such as `1 Sept 2026` for date-picker display. */
 export function formatPickerDate(date: Date): string {
-  return pickerDateFormat.format(date);
+  return `${date.getDate()} ${formatMonthShort(date)} ${date.getFullYear()}`;
 }
 
 /** Parses a valid `YYYY-MM-DD` string into a local-midnight `Date`, or `undefined` if invalid. */

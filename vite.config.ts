@@ -768,7 +768,7 @@ const config = defineConfig({
         },
       },
       {
-        files: ["src/lib/format.ts"],
+        files: ["src/lib/format.ts", "src/lib/format.test.ts"],
         rules: {
           "no-restricted-globals": "off",
         },

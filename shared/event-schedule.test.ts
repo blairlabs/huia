@@ -98,23 +98,43 @@ test("an end time can be earlier than the start time only on a later day", () =>
   ).toBeUndefined();
 });
 
-test("a date range keeps one space either side of the dash whatever ICU formats it", () => {
+test("the runtime's ICU does not choose the wording", () => {
+  vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts").mockReturnValue([
+    { type: "literal", value: "ICU wording" },
+  ]);
   vi.spyOn(Intl.DateTimeFormat.prototype, "formatRangeToParts").mockReturnValue([
-    { type: "weekday", value: "Wednesday", source: "startRange" },
-    { type: "literal", value: ", ", source: "startRange" },
-    { type: "day", value: "18", source: "startRange" },
-    { type: "literal", value: "\u2009\u2013\u2009", source: "shared" },
-    { type: "weekday", value: "Friday", source: "endRange" },
-    { type: "literal", value: ", ", source: "endRange" },
-    { type: "day", value: "20", source: "endRange" },
-    { type: "literal", value: "\u2009", source: "shared" },
-    { type: "month", value: "November", source: "shared" },
-    { type: "literal", value: "\u2009", source: "shared" },
-    { type: "year", value: "2026", source: "shared" },
+    { type: "literal", value: "ICU wording", source: "shared" },
   ]);
 
   expect(when({ startDate: NOV_18, endDate: NOV_20 }, 2026)).toBe(
     "Wednesday, 18 \u2013 Friday, 20 November",
+  );
+  expect(when({ startDate: NOV_18, startTime: 19 * 60 }, 2026)).toBe(
+    "Wednesday, 18 November at 7:00 pm",
+  );
+  expect(when({ startDate: NOV_18, startTime: 19 * 60, endTime: 21 * 60 + 30 }, 2026)).toBe(
+    "Wednesday, 18 November, 7:00 \u2013 9:30 pm",
+  );
+});
+
+test("a date range within one year names the year once", () => {
+  const SEP_30 = Date.UTC(2026, 8, 30);
+  const OCT_1 = Date.UTC(2026, 9, 1);
+
+  expect(when({ startDate: SEP_30, endDate: OCT_1 })).toBe(
+    "Wednesday, 30 September – Thursday, 1 October 2026",
+  );
+  expect(when({ startDate: SEP_30, endDate: OCT_1 }, 2026)).toBe(
+    "Wednesday, 30 September – Thursday, 1 October",
+  );
+});
+
+test("a time range names am and pm once unless it crosses noon, and noon and midnight read as 12", () => {
+  expect(when({ startDate: NOV_18, startTime: 0, endTime: 11 * 60 + 59 }, 2026)).toBe(
+    "Wednesday, 18 November, 12:00 – 11:59 am",
+  );
+  expect(when({ startDate: NOV_18, startTime: 9 * 60, endTime: 12 * 60 }, 2026)).toBe(
+    "Wednesday, 18 November, 9:00 am – 12:00 pm",
   );
 });
 

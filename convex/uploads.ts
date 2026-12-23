@@ -229,10 +229,12 @@ export const sweepStaleUploads = internalMutation({
   handler: async (ctx, { now: requestedNow }) => {
     const now = requestedNow ?? Date.now();
 
-    const eventImages = await sweepEventImageUploads(ctx, now);
-    const branding = await sweepOrgBrandingUploads(ctx, now);
-    const sponsorLogos = await sweepSponsorLogoUploads(ctx, now);
-    const orphanedFiles = await sweepOrphanedStorage(ctx);
+    const [eventImages, branding, sponsorLogos, orphanedFiles] = [
+      await sweepEventImageUploads(ctx, now),
+      await sweepOrgBrandingUploads(ctx, now),
+      await sweepSponsorLogoUploads(ctx, now),
+      await sweepOrphanedStorage(ctx),
+    ];
 
     logSweep("Cleaned up stale uploads", {
       eventImageUploads: eventImages.swept,

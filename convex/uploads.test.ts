@@ -138,7 +138,7 @@ test("an expired event image upload keeps storage that is the event banner", asy
   expect(state.storageExists).toBe(true);
 });
 
-test("an expired branding upload keeps its row and clears the pending fields", async () => {
+test("a branding upload keeps its row and clears the pending fields at the instant it expires", async () => {
   const t = convexTest(schema, modules);
 
   const seeded = await t.run(async (ctx) => {
@@ -149,7 +149,7 @@ test("an expired branding upload keeps its row and clears the pending fields", a
       orgId: org._id,
       field: "logo",
       pendingStorageId,
-      pendingExpiresAt: EXPIRED,
+      pendingExpiresAt: NOW,
       updatedAt: EXPIRED,
     });
 
@@ -200,7 +200,7 @@ test("an expired branding upload keeps storage that the organisation already use
   expect(state.storageExists).toBe(true);
 });
 
-test("an expired unclaimed sponsor logo upload is deleted with its storage", async () => {
+test("an unclaimed sponsor logo upload is deleted with its storage at the instant it expires", async () => {
   const t = convexTest(schema, modules);
 
   const seeded = await t.run(async (ctx) => {
@@ -229,7 +229,7 @@ test("an expired unclaimed sponsor logo upload is deleted with its storage", asy
       eventId: event._id,
       templateId,
       pendingStorageId,
-      pendingExpiresAt: EXPIRED,
+      pendingExpiresAt: NOW,
       updatedAt: EXPIRED,
     });
 

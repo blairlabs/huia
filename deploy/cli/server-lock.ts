@@ -27,16 +27,19 @@ export interface IServerLock {
 /** Effect service for the lock on `HUIA_ROOT`. */
 export class ServerLock extends Context.Service<ServerLock, IServerLock>()("huia/ServerLock") {}
 
-/** Describes the holder that `LOCK_FILE` names as `<command> <container ID>`. Docker gives a container its ID as its host name. */
+/**
+ * Describes the holder that `LOCK_FILE` names as `<command> <container ID>`. Docker gives a container its ID as its host name.
+ *
+ * Only `setup` waits for answers, so only `setup` can be left waiting without a terminal. `update` finishes by itself, and stopping it could leave the backend ahead of the app.
+ */
 function heldMessage(holder: string): string {
   const [command, container] = holder.split(" ");
+  const running = command ? `huia ${command}` : "another huia command";
+  const message = `This server is already being changed by ${running}. Wait for it to finish, then run your command again.`;
 
-  const [running, stop] =
-    command && container
-      ? [`huia ${command}`, `stop it with sudo docker stop ${container}`]
-      : ["another huia command", "find its container with sudo docker ps and stop it"];
-
-  return `This server is already being changed by ${running}. Wait for it to finish, then run your command again. If its terminal is gone, ${stop}.`;
+  return command === "setup" && container
+    ? `${message} If its terminal is gone, stop it with sudo docker stop ${container}.`
+    : message;
 }
 
 /**

@@ -80,6 +80,7 @@ it.live("a second process is refused until the first is killed with SIGKILL", ()
     expect(exitCode).toBe(1);
     expect(stderr).toContain("already being changed by huia setup.");
     expect(stderr).toContain("then run your command again");
+    expect(stderr).toContain(`stop it with sudo docker stop ${hostname()}.`);
 
     yield* first.kill({ killSignal: "SIGKILL" });
 
@@ -99,7 +100,7 @@ it.live("a refusal names the command that holds the lock, whichever ran before i
     expect(refusal).toBeInstanceOf(ServerLockError);
     expect(refusal).toMatchObject({ reason: "HeldByAnotherCommand" });
     expect(refusal.message).toContain("already being changed by huia update.");
-    expect(refusal.message).toContain(`sudo docker stop ${hostname()}.`);
+    expect(refusal.message).not.toContain("docker stop");
   }).pipe(Effect.scoped, Effect.provide(services)),
 );
 

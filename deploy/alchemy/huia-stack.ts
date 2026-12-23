@@ -83,6 +83,7 @@ export const huiaStack = Effect.gen(function* () {
     deploymentUrl: deployment.url,
   }).pipe(irreplaceable);
 
+  /** Removing the functions would also remove the secrets they hold on Convex. */
   const functions = yield* Convex.Functions("Functions", {
     deployment: { deploymentName: deployment.deploymentName, url: deployment.url },
     rootDir: ROOT,
@@ -94,7 +95,7 @@ export const huiaStack = Effect.gen(function* () {
       ...(resendApiKey ? { RESEND_API_KEY: resendApiKey } : null),
       ...(emailFrom ? { EMAIL_FROM: emailFrom } : null),
     },
-  });
+  }).pipe(irreplaceable);
 
   const signingKeys = yield* SigningKeys("SigningKeys", {
     deploymentName: deployment.deploymentName,

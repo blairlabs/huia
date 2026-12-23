@@ -26,51 +26,56 @@ type AuthSecretResource = Resource<
  */
 export const AuthSecret = Resource<AuthSecretResource>("Huia.AuthSecret");
 
-/** Refuses a supplied secret that is not the one Alchemy saved. An empty setting keeps the saved one. */
-function keepSaved({ variable, supplied }: AuthSecretProps, saved: Redacted.Redacted) {
-  return supplied === undefined || Redacted.value(supplied) === Redacted.value(saved)
-    ? Effect.void
-    : Effect.fail(
-        new AuthSecretError({
-          operation: "keepAuthSecret",
-          reason: "DiffersFromSaved",
-          variable,
-          message: `${variable} in your settings is not the one this site uses, and a running site cannot change it. Remove it from your settings, then deploy again.`,
-        }),
-      );
-}
+/**
+ * Decides a secret's value. The one on Convex is what the site uses, so it wins over Alchemy's saved
+ * copy, which a lost state store or a change in the dashboard leaves behind.
+ *
+ * @returns The supplied or saved secret, `undefined` when one must be generated, or `AuthSecretError` when a deploy would change the site's own.
+ */
+const keepSiteSecret = Effect.fnUntraced(function* (
+  { variable, supplied, deploymentUrl }: AuthSecretProps,
+  saved: Redacted.Redacted | undefined,
+) {
+  const live = (yield* listVariablesAsTeam(deploymentUrl))[variable];
+  const wanted = supplied ?? saved;
+  const value = wanted && Redacted.value(wanted);
 
-/** Lifecycle of `AuthSecret`. It checks Convex before the first save, so a lost state store cannot lead to new secrets on an old site. */
+  if (live && live !== value) {
+    return yield* new AuthSecretError({
+      operation: "keepSiteSecret",
+      reason: "DiffersFromConvex",
+      variable,
+      message: `This site already has a ${variable} on Convex, and this deploy would replace it with another, which would break sign-in. Copy the value from the Convex dashboard into ${variable} in .env, then deploy again.`,
+    });
+  }
+
+  if (!live && saved && Redacted.value(saved) !== value) {
+    return yield* new AuthSecretError({
+      operation: "keepSiteSecret",
+      reason: "DiffersFromSaved",
+      variable,
+      message: `${variable} in your settings is not the one this site was set up with, and a site cannot change it. Remove it from your settings, then deploy again.`,
+    });
+  }
+
+  return wanted;
+});
+
+/** Lifecycle of `AuthSecret`. Each plan and each save checks Convex first. */
 export const authSecretProviderLayer = Provider.succeed(AuthSecret, {
   diff: Effect.fnUntraced(function* ({ news, output }) {
     if (output === undefined || !isResolved(news)) return undefined;
 
-    yield* keepSaved(news, output.text);
+    const kept = yield* keepSiteSecret(news, output.text);
+    const unchanged = kept && Redacted.value(kept) === Redacted.value(output.text);
 
-    return { action: "noop" } as const;
+    return { action: unchanged ? "noop" : "update" } as const;
   }),
   reconcile: Effect.fnUntraced(function* ({ news, output }) {
-    const { variable, supplied, deploymentUrl } = news;
-
-    if (output !== undefined) {
-      yield* keepSaved(news, output.text);
-
-      return output;
-    }
-
-    const live = (yield* listVariablesAsTeam(deploymentUrl))[variable];
-
-    if (live && live !== (supplied && Redacted.value(supplied))) {
-      return yield* new AuthSecretError({
-        operation: "keepAuthSecret",
-        reason: "DiffersFromConvex",
-        variable,
-        message: `This site already has a ${variable} on Convex, and your settings do not have the same value. Copy it from the Convex dashboard into ${variable} in .env, then deploy again. A new value would break sign-in.`,
-      });
-    }
+    const kept = yield* keepSiteSecret(news, output?.text);
 
     return {
-      text: supplied ?? Redacted.make(yield* Effect.sync(() => randomBytes(32).toString("hex"))),
+      text: kept ?? Redacted.make(yield* Effect.sync(() => randomBytes(32).toString("hex"))),
     };
   }),
   delete: () => Effect.void,

@@ -4,7 +4,12 @@ import { Data } from "effect";
 /** A setting, stage or account that Huia cannot be deployed with. Alchemy prints the message alone. */
 export class SiteSettingsError extends Data.TaggedError("SiteSettingsError")<{
   readonly operation: "nameSite" | "readWorkersDevName" | "readAuthSecret";
-  readonly reason: "InvalidStage" | "NoWorkersDevName" | "WeakSecret" | "InvalidCharacters";
+  readonly reason:
+    | "InvalidStage"
+    | "NoWorkersDevName"
+    | "WrongWorkersDevName"
+    | "WeakSecret"
+    | "InvalidCharacters";
   readonly message: string;
 }> {
   readonly [UserFacingError] = true;
@@ -12,7 +17,7 @@ export class SiteSettingsError extends Data.TaggedError("SiteSettingsError")<{
 
 /** An auth secret that a deploy would have replaced on a site that already has one. */
 export class AuthSecretError extends Data.TaggedError("AuthSecretError")<{
-  readonly operation: "keepAuthSecret";
+  readonly operation: "keepSiteSecret";
   readonly reason: "DiffersFromSaved" | "DiffersFromConvex";
   readonly variable: string;
   readonly message: string;

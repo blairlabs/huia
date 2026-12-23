@@ -6,6 +6,9 @@ import { SiteSettingsError } from "./errors.ts";
 
 const STAGE = /^(?=.{1,40}$)[a-z\d]+(?:-[a-z\d]+)*$/;
 
+/** Huia does not need this setting, but Alchemy uses it instead of asking Cloudflare when it is set. */
+const WORKERS_DEV_SETTING = "CLOUDFLARE_WORKERS_SUBDOMAIN";
+
 /**
  * Names a stage's Convex project and Worker, so that several stages fit in the same accounts.
  *
@@ -26,7 +29,7 @@ export function siteName(stage: string): Effect.Effect<string, SiteSettingsError
 /**
  * Asks Cloudflare for the account's `workers.dev` name, without changing anything.
  *
- * @returns The name, or `SiteSettingsError` when the account has none.
+ * @returns The name, `ConfigError`, or `SiteSettingsError` when the account has none, or a setting that Alchemy would believe instead is wrong.
  */
 export const readWorkersDevName = Effect.gen(function* () {
   const provider = yield* Provider.findProvider(Cloudflare.Workers.Subdomain);
@@ -38,6 +41,16 @@ export const readWorkersDevName = Effect.gen(function* () {
       reason: "NoWorkersDevName",
       message:
         "This Cloudflare account has no workers.dev name yet, so the site would have no address. Open Workers & Pages in the Cloudflare dashboard to choose one, then deploy again.",
+    });
+  }
+
+  const configured = yield* Config.String(WORKERS_DEV_SETTING).pipe(Config.withDefault(""));
+
+  if (configured !== "" && configured !== account.subdomain) {
+    return yield* new SiteSettingsError({
+      operation: "readWorkersDevName",
+      reason: "WrongWorkersDevName",
+      message: `${WORKERS_DEV_SETTING} is set, but it is not this Cloudflare account's workers.dev name, ${account.subdomain}. Remove the setting, then deploy again.`,
     });
   }
 

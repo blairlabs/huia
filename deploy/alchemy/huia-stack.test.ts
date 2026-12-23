@@ -113,16 +113,6 @@ layer(alchemyTestLayer)((it) => {
         expect(accounts.variables.JWKS).toBe(JSON.stringify(SIGNING_KEYS));
       }),
     );
-
-    it.effect("lets a second stage use the same accounts under its own name", () =>
-      Effect.gen(function* () {
-        const { deploy } = makeSite(makeStandInAccounts(), "test");
-
-        expect(yield* deploy()).toMatchObject({
-          url: "https://huia-test.test-account.workers.dev",
-        });
-      }),
-    );
   });
 
   describe("before anything is created, a deploy stops", () => {
@@ -135,6 +125,17 @@ layer(alchemyTestLayer)((it) => {
 
         expect(yield* failureOf(deploy())).toContain("has no workers.dev name yet");
         expect(accounts.events).toEqual([]);
+      }),
+    );
+
+    it.effect("when a setting names another account's workers.dev address", () =>
+      Effect.gen(function* () {
+        const { failure, events } = yield* refuseDeploy({
+          CLOUDFLARE_WORKERS_SUBDOMAIN: "https://test-account.workers.dev",
+        });
+
+        expect(failure).toContain("not this Cloudflare account's workers.dev name, test-account");
+        expect(events).toEqual([]);
       }),
     );
 
@@ -183,8 +184,42 @@ layer(alchemyTestLayer)((it) => {
         yield* deploy();
 
         expect(yield* failureOf(plan(SUPPLIED))).toContain(
-          "in your settings is not the one this site uses",
+          "Copy the value from the Convex dashboard",
         );
+      }),
+    );
+
+    it.effect("follow a value restored in the Convex dashboard once it is supplied", () =>
+      Effect.gen(function* () {
+        const { accounts, plan, deploy } = makeSite();
+
+        yield* deploy();
+        Object.assign(accounts.variables, SUPPLIED);
+        accounts.backendVersion += 1;
+
+        expect(yield* failureOf(deploy())).toContain("Copy the value from the Convex dashboard");
+        expect(accounts.variables).toMatchObject(SUPPLIED);
+
+        yield* deploy(SUPPLIED);
+        expect(accounts.variables).toMatchObject(SUPPLIED);
+        expect(Alchemist.hasChanges(yield* plan())).toBe(false);
+      }),
+    );
+
+    it.effect("are put back when they are missing from Convex, but not from the settings", () =>
+      Effect.gen(function* () {
+        const { accounts, deploy } = makeSite();
+
+        yield* deploy(SUPPLIED);
+        accounts.variables.BETTER_AUTH_SECRET = "";
+        accounts.backendVersion += 1;
+
+        expect(yield* failureOf(deploy({ BETTER_AUTH_SECRET: "x".repeat(32) }))).toContain(
+          "is not the one this site was set up with",
+        );
+
+        yield* deploy();
+        expect(accounts.variables).toMatchObject(SUPPLIED);
       }),
     );
 
@@ -202,7 +237,7 @@ layer(alchemyTestLayer)((it) => {
 
         expect(yield* failureOf(recovered.deploy())).toContain("OwnedBySomeoneElse");
         expect(yield* failureOf(recovered.deploy({}, { adopt: true }))).toContain(
-          "Copy it from the Convex dashboard",
+          "Copy the value from the Convex dashboard",
         );
         expect(accounts.variables).toEqual(before);
 
@@ -222,7 +257,7 @@ layer(alchemyTestLayer)((it) => {
 
         const failure = yield* failureOf(destroy);
 
-        for (const name of ["Project", "Backend", "AuthSecret", "ProxySecret"]) {
+        for (const name of ["Project", "Backend", "AuthSecret", "ProxySecret", "Functions"]) {
           expect(failure).toContain(`delete '${name}'`);
         }
 

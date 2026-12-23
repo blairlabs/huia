@@ -17,15 +17,18 @@ test("the server refuses to boot with a proxy secret that cannot name a header",
   );
 });
 
-/** Starts a server at `appUrl` without a proxy secret, and returns the warnings it logs. */
+/** Runs the plugin as Nitro does when a server at `appUrl` starts without a proxy secret, and returns the warnings it logs. */
 async function warningsWithoutSecret(appUrl: string) {
   vi.stubEnv("VITE_APP_URL", appUrl);
   vi.stubEnv("VITE_CONVEX_URL", "https://happy-animal-123.convex.cloud");
   vi.stubEnv("HUIA_AUTH_PROXY_SECRET", "");
   const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const { warnMissingProxySecret } = await import("@/lib/server-env");
+  const { default: plugin } = await import("./server-env-plugin");
 
-  warnMissingProxySecret();
+  await plugin({
+    fetch: () => new Response(),
+    hooks: { hook: () => () => {}, removeHook: () => {}, callHook: () => {} },
+  });
 
   return serverLogLines(warned);
 }

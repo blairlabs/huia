@@ -30,6 +30,7 @@ const VISITOR = "203.0.113.30";
 const SIGN_IN_URL = "https://sign-in.example.org/";
 const REQUEST_ID = "18f348237fbd6def";
 const LOG_TIMEOUT = "5 seconds";
+const ANSWER_TIMEOUT = "10 seconds";
 
 class WorkerCheckError extends Data.TaggedError("WorkerCheckError")<{
   readonly operation: "buildWorker" | "startWorker" | "checkWorker";
@@ -189,36 +190,45 @@ type Expected = {
   readonly body?: string;
 };
 
-/** Requests `pathname` and lists what differs from `expected` or from the security headers. */
-const checkAnswer = Effect.fn("checkAnswer")(function* (
-  url: string,
-  pathname: string,
-  expected: Expected,
-  headers: Readonly<Record<string, string>> = {},
-) {
-  const response = yield* HttpClient.execute(
-    HttpClientRequest.get(`${url}${pathname}`, { headers }),
-  );
+/** Requests `pathname` and lists what differs from `expected` or from the security headers, or that no answer came. */
+const checkAnswer = Effect.fn("checkAnswer")(
+  function* (
+    url: string,
+    pathname: string,
+    expected: Expected,
+    headers: Readonly<Record<string, string>> = {},
+  ) {
+    const response = yield* HttpClient.execute(
+      HttpClientRequest.get(`${url}${pathname}`, { headers }),
+    );
 
-  const body = yield* response.text;
-  const problems: string[] = [];
+    const body = yield* response.text;
+    const problems: string[] = [];
 
-  if (response.status !== expected.status) {
-    problems.push(`${pathname} answered ${response.status}, not ${expected.status}`);
-  }
+    if (response.status !== expected.status) {
+      problems.push(`${pathname} answered ${response.status}, not ${expected.status}`);
+    }
 
-  for (const [name, value] of Object.entries({ ...SECURITY_HEADERS, ...expected.headers })) {
-    const actual = response.headers[name.toLowerCase()];
+    for (const [name, value] of Object.entries({ ...SECURITY_HEADERS, ...expected.headers })) {
+      const actual = response.headers[name.toLowerCase()];
 
-    if (actual !== value) problems.push(`${pathname} has ${name}: ${actual}, not ${value}`);
-  }
+      if (actual !== value) problems.push(`${pathname} has ${name}: ${actual}, not ${value}`);
+    }
 
-  if (expected.body !== undefined && body !== expected.body) {
-    problems.push(`${pathname} answered "${body.slice(0, 100)}", not "${expected.body}"`);
-  }
+    if (expected.body !== undefined && body !== expected.body) {
+      problems.push(`${pathname} answered "${body.slice(0, 100)}", not "${expected.body}"`);
+    }
 
-  return problems;
-}, Effect.orDie);
+    return problems;
+  },
+  Effect.timeout(ANSWER_TIMEOUT),
+  (effect, _url, pathname) => {
+    const noAnswer = ({ message }: { readonly message: string }) =>
+      Effect.succeed([`${pathname} gave no answer: ${message}`]);
+
+    return Effect.catchTags(effect, { HttpClientError: noAnswer, TimeoutError: noAnswer });
+  },
+);
 
 /** Waits for a log line that holds each of `parts`, and reports it when it never comes. */
 const checkLogLine = Effect.fn("checkLogLine")(function* (

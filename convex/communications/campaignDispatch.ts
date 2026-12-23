@@ -648,8 +648,8 @@ export async function recordEmailEvent(ctx: MutationCtx, sent: EmailHandle, even
   if (event.type === "email.failed") {
     writeLog(
       "error",
-      "Resend accepted an email but could not send it. Check the logged reason and the email in the Resend dashboard.",
-      { ...sent, reason: scrubText(event.data.failed.reason) },
+      "Resend accepted an email but could not send it. Check the logged reason and find resendId in the Resend dashboard.",
+      { ...sent, resendId: event.data.email_id, reason: scrubText(event.data.failed.reason) },
     );
   }
 

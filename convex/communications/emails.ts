@@ -28,7 +28,11 @@ import {
   confirmationResendAudit,
 } from "@/convex/lib/confirmationResends";
 import { isEmailConfigured, queueEmail, sendEmailWithAttachments } from "@/convex/lib/resend";
-import type { SendEmailError, SendEmailWithAttachmentsError } from "@/convex/lib/resend";
+import type {
+  SendEmailError,
+  SendEmailResult,
+  SendEmailWithAttachmentsError,
+} from "@/convex/lib/resend";
 import type { ResendApi } from "@/convex/lib/resendApi";
 import { EmailConfigError } from "@/convex/lib/resendErrors";
 import { emailSuppressionReason } from "@/convex/tables/communications";
@@ -51,6 +55,17 @@ function logScheduledEmailFailure(
   { operation, reason }: SendEmailError,
 ): Effect.Effect<void> {
   return Effect.logError(label, { ...context, operation, reason } satisfies LogFields);
+}
+
+/** Logs an email skipped for a Suppressed address, for a send whose outcome nobody sees. */
+function logSuppressedEmail(
+  label: string,
+  context: LogFields,
+  sent: SendEmailResult,
+): Effect.Effect<void> {
+  return "suppressed" in sent
+    ? Effect.logError(label, { ...context, reason: sent.suppressed } satisfies LogFields)
+    : Effect.void;
 }
 
 /** Reads the app's base URL for an email's links. Without one the email still goes out, with links that do not work, so that is logged. */
@@ -161,6 +176,14 @@ export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function
           },
         ],
   );
+
+  if (!resend) {
+    yield* logSuppressedEmail(
+      "Confirmation email was not sent because the address bounced or marked an earlier email as spam. Contact the participant directly about their registration.",
+      { ticketId: data.ticketId },
+      sent,
+    );
+  }
 
   if ("suppressed" in sent) return { status: "suppressed", reason: sent.suppressed };
 
@@ -408,6 +431,13 @@ const sendTicketValidityEmail = Effect.fn("sendTicketValidityEmail")(function* (
       transitionId: args.transitionId,
     },
   }).pipe(
+    Effect.flatMap((sent) =>
+      logSuppressedEmail(
+        "Ticket validity email was not sent because the address bounced or marked an earlier email as spam. Tell the participant about their ticket's status directly.",
+        { ticketId: data.ticketId, ticketStatus: args.status },
+        sent,
+      ),
+    ),
     Effect.catch((cause) =>
       logScheduledEmailFailure(
         "Ticket validity email could not be queued. Tell the participant about their ticket's status directly.",
@@ -451,6 +481,13 @@ const sendCheckoutRefundEmail = Effect.fn("sendCheckoutRefundEmail")(function* (
     ...message,
     seed: { purpose: "checkout-refund", checkoutId, outcome },
   }).pipe(
+    Effect.flatMap((sent) =>
+      logSuppressedEmail(
+        "Checkout refund email was not sent because the address bounced or marked an earlier email as spam. Tell the participant about their refund directly.",
+        { checkoutId, outcome },
+        sent,
+      ),
+    ),
     Effect.catch((cause) =>
       logScheduledEmailFailure(
         "Checkout refund email could not be queued. Tell the participant about their refund directly.",

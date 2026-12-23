@@ -1,7 +1,7 @@
 import { NOTIFICATION_LABEL_MAX_CHARS } from "@/shared/limits";
 /// <reference types="vite/client" />
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import type { TestConvex } from "convex-test";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vite-plus/test";

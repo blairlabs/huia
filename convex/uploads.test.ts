@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";

@@ -2,7 +2,7 @@
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { createChallenge, solveChallenge } from "altcha-lib";
 import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { Result } from "effect";
 import { z } from "zod";

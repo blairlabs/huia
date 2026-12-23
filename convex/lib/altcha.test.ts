@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { createChallenge, solveChallenge } from "altcha-lib";
 import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { Result } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import {

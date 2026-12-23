@@ -1,4 +1,4 @@
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";

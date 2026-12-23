@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { register as registerResend } from "@convex-dev/resend/test";
 import { Effect, Result } from "effect";
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { z } from "zod";
 import { afterEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { components } from "@/convex/_generated/api";

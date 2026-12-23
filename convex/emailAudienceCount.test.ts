@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { expect, test } from "vite-plus/test";
 import schema from "@/convex/schema";
 import { countCampaignAudience } from "@/convex/communications/campaignDispatch";

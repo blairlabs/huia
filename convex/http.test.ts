@@ -4,7 +4,7 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { register as registerResend } from "@convex-dev/resend/test";
 import type { EmailEvent } from "@convex-dev/resend";
 import { Effect, Result } from "effect";
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";

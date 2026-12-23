@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { createServer } from "node:http";
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api, internal } from "@/convex/_generated/api";

@@ -61,6 +61,14 @@ function shuffleSeedReporter(): Reporter {
   };
 }
 
+/** A `convexTest` from the package lets a scheduled function run into the next test. */
+const noDirectConvexTest = {
+  regex: "^convex-test$",
+  allowTypeImports: true,
+  message:
+    'Import convexTest from "@/convex/test/convexTest.testHelper", which ends scheduled functions with their test.',
+};
+
 /** Vite+ configuration for formatting, oxlint rules, path aliases, TanStack Start/Nitro/React plugins, and Vitest. */
 const config = defineConfig({
   fmt: {
@@ -503,9 +511,17 @@ const config = defineConfig({
                   message:
                     'Import through a path alias, not a relative path: "@/convex/..." for convex/, "@/shared/..." for shared/.',
                 },
+                noDirectConvexTest,
               ],
             },
           ],
+        },
+      },
+      {
+        /** The one place that wraps `convexTest` from the package. */
+        files: ["convex/test/convexTest.testHelper.ts"],
+        rules: {
+          "no-restricted-imports": "off",
         },
       },
       {
@@ -837,6 +853,7 @@ const config = defineConfig({
                   message:
                     'Import through a path alias, not a relative path: "@/..." for src/, "@/convex/..." for convex/, "@/shared/..." for shared/.',
                 },
+                noDirectConvexTest,
               ],
             },
           ],

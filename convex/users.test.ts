@@ -1,4 +1,4 @@
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vite-plus/test";
 import { api, components, internal } from "@/convex/_generated/api";

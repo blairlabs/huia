@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { convexTest } from "convex-test";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
 import { components } from "@/convex/_generated/api";

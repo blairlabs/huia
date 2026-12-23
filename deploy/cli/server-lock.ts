@@ -26,11 +26,11 @@ export interface IServerLock {
 /** Effect service for the lock on `HUIA_ROOT`. */
 export class ServerLock extends Context.Service<ServerLock, IServerLock>()("huia/ServerLock") {}
 
-function heldMessage(holder: string, command: ServerLockError["command"]): string {
+function heldMessage(holder: string): string {
   const running =
     holder === "" ? "Another huia command is changing" : `huia ${holder} is already changing`;
 
-  return `${running} this server. Wait for it to finish, then run sudo huia ${command} again. If no terminal is showing it, find its container with sudo docker ps and stop it with sudo docker stop.`;
+  return `${running} this server. Wait for it to finish, then run your command again. If no terminal is showing it, find its container with sudo docker ps and stop it with sudo docker stop.`;
 }
 
 /**
@@ -85,7 +85,7 @@ export const makeServerLock = Effect.gen(function* () {
         operation: "acquire",
         reason: "HeldByAnotherCommand",
         command,
-        message: heldMessage(holder, command),
+        message: heldMessage(holder),
       });
     }),
   });

@@ -78,7 +78,7 @@ it.live("a second process is refused until the first is killed with SIGKILL", ()
 
     expect(exitCode).toBe(1);
     expect(stderr).toContain("huia setup is already changing this server.");
-    expect(stderr).toContain("then run sudo huia setup again");
+    expect(stderr).toContain("then run your command again");
 
     yield* first.kill({ killSignal: "SIGKILL" });
 

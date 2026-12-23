@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
+import { shouldNeverHappen } from "@/shared/defects";
 
 const bayer8 = [
   0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28,
@@ -107,8 +108,10 @@ export function DitherField({
       draw(performance.now());
     });
 
-    const visibilityObserver = new IntersectionObserver((entries) => {
-      for (const entry of entries) onScreen = entry.isIntersecting;
+    const visibilityObserver = new IntersectionObserver(([entry]) => {
+      onScreen =
+        entry?.isIntersecting ??
+        shouldNeverHappen("Expected IntersectionObserver to report an entry");
     });
 
     const themeObserver = new MutationObserver(() => {

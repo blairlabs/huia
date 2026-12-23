@@ -129,13 +129,17 @@ function qrSymbol(payload: string, modulePx: number, dark: number, light: number
 function addNoise(frame: Frame, amplitude: number) {
   let seed = 1_234_567;
 
-  for (let index = 0; index < frame.data.length; index += 4) {
-    seed = (seed * 1_664_525 + 1_013_904_223) >>> 0;
-    const noise = (seed / 4_294_967_296 - 0.5) * 2 * amplitude;
+  let noise = 0;
 
-    const rgb = frame.data.subarray(index, index + 3);
+  for (const [index, value] of frame.data.entries()) {
+    const channel = index % 4;
 
-    rgb.set(rgb.map((value) => value + noise));
+    if (channel === 0) {
+      seed = (seed * 1_664_525 + 1_013_904_223) >>> 0;
+      noise = (seed / 4_294_967_296 - 0.5) * 2 * amplitude;
+    }
+
+    if (channel < 3) frame.data[index] = value + noise;
   }
 }
 

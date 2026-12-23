@@ -1,5 +1,5 @@
 import type { Font } from "fontkit";
-import { Data, Effect } from "effect";
+import { Array as Arr, Data, Effect } from "effect";
 import { splitGraphemes } from "@/lib/format";
 import {
   BADGE_ARABIC_FONT,
@@ -183,19 +183,17 @@ export function createBadgeFontLoader(
   ): Effect.fn.Return<FontStack, BadgeFontError> {
     const weight = resolveBadgeFontWeight(request.fontFamily, request.fontWeight);
 
-    const [primary, ...latinExtended] = yield* Effect.forEach(
-      latinFontSources(request.fontFamily, weight),
-      loadFont,
-      { concurrency: "unbounded" },
-    );
+    const latinSources = latinFontSources(request.fontFamily, weight);
 
-    if (!primary) {
+    if (!Arr.isArrayNonEmpty(latinSources)) {
       return shouldNeverHappen(
         `Expected a font file for badge font ${request.fontFamily} ${weight}`,
       );
     }
 
-    const stack: FontStack = [primary, ...latinExtended];
+    const stack: FontStack = yield* Effect.forEach(latinSources, loadFont, {
+      concurrency: "unbounded",
+    });
 
     for (const src of cjkFontSources(weight)) {
       if (!hasUncoveredText(stack, request.texts, CJK_TEXT)) break;

@@ -71,7 +71,7 @@ const requireTerminal = Effect.fn(function* (command: TerminalRequiredError["com
 /**
  * Interrupts when the terminal closes, for example because an SSH session dropped.
  *
- * `docker run` forwards that `SIGHUP` to the container but leaves its terminal open, and the kernel ignores a signal that a container's first process does not handle. Without this, `setup` would wait for an answer, holding the lock, with nobody able to give one.
+ * `docker run` forwards that `SIGHUP` to the container but leaves its terminal open, and the kernel ignores a signal that a container's first process does not handle. Without this, `setup` would wait for an answer, holding the lock, with nobody able to give one, and `logs` would keep running with nobody reading it.
  */
 const untilTerminalCloses = Effect.callback<never>((resume) => {
   const interrupt = () => resume(Effect.interrupt);
@@ -198,7 +198,7 @@ const logs = Command.make(
     );
 
     yield* Effect.fromResult(Result.all(outcomes));
-  }),
+  }, Effect.raceFirst(untilTerminalCloses)),
 ).pipe(Command.withDescription("Show container logs."));
 
 const version = Command.make(

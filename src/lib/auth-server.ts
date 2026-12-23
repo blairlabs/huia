@@ -87,6 +87,9 @@ export function requireConvexSiteUrl(): Result.Result<string, ServerConfigError>
 /** Longest server error from Convex that is searched for its Request ID. */
 const MAX_ERROR_ANSWER_BYTES = 64 * 1024;
 
+/** Longest time the log line of a server error from Convex waits for the rest of that error. */
+const ERROR_ANSWER_DEADLINE_MS = 1000;
+
 type ConvexAuthProxy = ReturnType<typeof convexBetterAuthReactStart>;
 
 let auth: ConvexAuthProxy | undefined;
@@ -110,9 +113,18 @@ function authProxy(): Result.Result<ConvexAuthProxy, ServerConfigError> {
 
 const httpActionFailure = z.object({ code: z.string() });
 
-/** Reads the Request ID from the answer Convex gives when an HTTP action throws. Any other answer has none. */
+/**
+ * Reads the Request ID from a copy of the answer Convex gives when an HTTP action throws. Any other
+ * answer has none, and neither does one that is still incomplete at the deadline. The pipe lets the
+ * copy be dropped without waiting for the answer it was copied from.
+ */
 async function failedActionRequestId(answerCopy: Response): Promise<string | undefined> {
-  const body = await readCappedBody(answerCopy, MAX_ERROR_ANSWER_BYTES);
+  const piped = answerCopy.body?.pipeThrough(
+    new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>(),
+    { signal: AbortSignal.timeout(ERROR_ANSWER_DEADLINE_MS) },
+  );
+
+  const body = await readCappedBody({ body: piped ?? null }, MAX_ERROR_ANSWER_BYTES);
   const answer = httpActionFailure.safeParse(Result.getOrNull(Result.flatMap(body, parseJson)));
 
   return answer.success ? convexRequestId(answer.data.code) : undefined;
@@ -120,7 +132,7 @@ async function failedActionRequestId(answerCopy: Response): Promise<string | und
 
 /**
  * Sends a proxied request to Convex, logging a 5xx answer, which the caller passes on unchanged. The
- * log line is written in the background: the copy it reads may not end before the answer itself is read.
+ * log line is written in the background, so that reading its Request ID never holds up the answer.
  */
 function sendUpstream(
   operation: AuthProxyError["operation"],

@@ -186,27 +186,34 @@ test("a 5xx from Convex is passed on unchanged and is one log line with its Requ
   ]);
 });
 
-test("a 5xx from Convex too long to search is passed on without waiting for its log line", async () => {
+test("a 5xx from Convex that is too long or never ends is logged without its Request ID, and stops being read with the answer", async () => {
   vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
-  const chunk = new TextEncoder().encode("x".repeat(40 * 1024));
 
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (let sent = 0; sent < 3; sent += 1) controller.enqueue(chunk);
-      controller.close();
-    },
-  });
+  for (const chunks of [3, 1]) {
+    const stopped = vi.fn<() => void>();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(() => Promise.resolve(new Response(body, { status: 500 }))),
-  );
-  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let sent = 0; sent < chunks; sent += 1) controller.enqueue(new Uint8Array(40 * 1024));
+      },
+      cancel: stopped,
+    });
 
-  const response = await proxyVerificationCodeRequest(codeRequest("{}"), "");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(() => Promise.resolve(new Response(body, { status: 500 }))),
+    );
 
-  await expect(response.text()).resolves.toHaveLength(120 * 1024);
-  await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce());
+    const response = await proxyVerificationCodeRequest(codeRequest("{}"), "");
+
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce(), { timeout: 5000 });
+    expect(serverLogLines(logged)[0]).not.toHaveProperty("convexRequestId");
+
+    await response.body?.cancel();
+    expect(stopped).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  }
 });
 
 test("a proxy secret that cannot name a header fails the server load without printing the secret", async () => {

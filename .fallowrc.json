@@ -9,7 +9,6 @@
     "site/**"
   ],
   "ignoreExportsUsedInFile": true,
-  "ignoreBinaries": ["k6"],
   "rules": {
     "unused-files": "error",
     "unused-exports": "error",
@@ -18,7 +17,7 @@
     "circular-dependencies": "error",
     "unresolved-imports": "off"
   },
-  "supportEntry": ["alchemy.run.ts", "traits.ts"],
+  "supportEntry": ["traits.ts"],
   "entry": [
     "health.ts",
     "src/worker.ts",

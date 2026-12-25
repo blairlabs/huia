@@ -69,6 +69,20 @@ const noDirectConvexTest = {
     'Import convexTest from "@/convex/test/convexTest.testHelper", which ends scheduled functions with their test.',
 };
 
+/** Sends `src/` code that formats dates or numbers to the shared formatters. */
+const formatThroughFormatModule =
+  "Format through src/lib/format.ts (APP_LOCALE, shared Intl formatters).";
+
+/** Base UI composes through render props. */
+const noAsChild = { propName: "asChild", message: "Base UI uses render props, not asChild." };
+
+/** Relative imports in `src/`, which must use a path alias. */
+const noRelativeImportInSrc = {
+  regex: String.raw`^\.\.?/`,
+  message:
+    'Import through a path alias, not a relative path: "@/..." for src/, "@/convex/..." for convex/, "@/shared/..." for shared/.',
+};
+
 /** Vite+ configuration for formatting, oxlint rules, path aliases, TanStack Start/Nitro/React plugins, and Vitest. */
 const config = defineConfig({
   fmt: {
@@ -104,7 +118,6 @@ const config = defineConfig({
       "tools/oxlint/anti-slop/**",
     ],
     rules: {
-      "oxc/no-accumulating-spread": "error",
       "quality/no-known-value-widening": "error",
       "anti-slop/no-module-mocking": "error",
       "quality/no-object-parameters": "error",
@@ -131,9 +144,7 @@ const config = defineConfig({
       /** Off by default in the checker, but on through the categories above. */
       "effecttsgo/strict-effect-provide": "off",
       /** Off by default in the checker. */
-      "effecttsgo/any-unknown-in-error-context": "error",
       "effecttsgo/crypto-random-uuid-in-effect": "error",
-      "effecttsgo/effect-try-without-catch": "error",
       "effecttsgo/global-console-in-effect": "error",
       "effecttsgo/global-date-in-effect": "error",
       "effecttsgo/global-random": "error",
@@ -142,7 +153,6 @@ const config = defineConfig({
       "effecttsgo/instance-of-schema": "error",
       "effecttsgo/missing-effect-service-dependency": "error",
       "effecttsgo/process-env-in-effect": "error",
-      "effecttsgo/unsafe-effect-type-assertion": "error",
       "huia/require-suppression-reason": "error",
       "huia/no-comments": "error",
       "huia/tagged-error-class": "error",
@@ -156,21 +166,15 @@ const config = defineConfig({
       "no-await-in-loop": "off",
       "react/react-in-jsx-scope": "off",
       "react/no-unknown-property": "off",
-      "react/refs": "error",
-      "react/set-state-in-effect": "error",
       "import/no-unassigned-import": [
         "error",
         {
           allow: ["**/*.css"],
         },
       ],
-      "react/purity": "error",
-      "react/immutability": "error",
-      "react/no-unstable-nested-components": "error",
       "regexp/no-super-linear-backtracking": "error",
       "regexp/no-dupe-disjunctions": "error",
       "regexp/no-unused-capturing-group": "error",
-      "typescript/no-floating-promises": "error",
       "typescript/no-misused-promises": [
         "error",
         {
@@ -186,7 +190,6 @@ const config = defineConfig({
           considerDefaultExhaustiveForUnions: false,
         },
       ],
-      "typescript/no-unsafe-type-assertion": "error",
       "eslint/no-empty": ["error", { allowEmptyCatch: false }],
       "regexp/confusing-quantifier": "error",
       "regexp/control-character-escape": "error",
@@ -245,11 +248,7 @@ const config = defineConfig({
       "regexp/sort-flags": "error",
       "regexp/strict": "error",
       "regexp/use-ignore-case": "error",
-      "react/rules-of-hooks": "error",
-      "typescript/no-explicit-any": "error",
-      "typescript/ban-ts-comment": "error",
       "import/no-cycle": "error",
-      "typescript/no-deprecated": "error",
       "import/no-duplicates": "error",
       eqeqeq: [
         "error",
@@ -258,7 +257,6 @@ const config = defineConfig({
           null: "ignore",
         },
       ],
-      "typescript/consistent-type-imports": "error",
       "typescript/prefer-nullish-coalescing": [
         "error",
         {
@@ -269,18 +267,12 @@ const config = defineConfig({
           },
         },
       ],
-      "unicorn/prefer-string-replace-all": "error",
-      "typescript/require-await": "error",
-      "typescript/use-unknown-in-catch-callback-variable": "error",
-      "typescript/no-unnecessary-type-assertion": "error",
       "jsx-a11y/no-autofocus": [
         "error",
         {
           ignoreNonDOM: true,
         },
       ],
-      "unicorn/no-array-sort": "error",
-      "typescript/no-non-null-assertion": "error",
       "typescript/consistent-return": "off",
       "typescript/prefer-readonly-parameter-types": "off",
       "typescript/strict-boolean-expressions": "off",
@@ -312,12 +304,8 @@ const config = defineConfig({
       "eslint/no-return-assign": "error",
       "eslint/no-sequences": "error",
       "eslint/no-useless-computed-key": "error",
-      "eslint/no-var": "error",
-      "eslint/object-shorthand": "error",
       "eslint/operator-assignment": "error",
-      "eslint/prefer-const": "error",
       "eslint/prefer-exponentiation-operator": "error",
-      "eslint/prefer-object-has-own": "error",
       "eslint/prefer-template": "error",
       "eslint/yoda": "error",
       "import/first": "error",
@@ -326,7 +314,6 @@ const config = defineConfig({
       "oxc/no-const-enum": "error",
       "promise/no-nesting": "error",
       "promise/param-names": "error",
-      "react/button-has-type": "error",
       "react/jsx-boolean-value": "error",
       "react/jsx-curly-brace-presence": "error",
       "react/jsx-fragments": "error",
@@ -336,11 +323,8 @@ const config = defineConfig({
       "react/self-closing-comp": "error",
       "typescript/consistent-type-assertions": "error",
       "typescript/consistent-type-exports": "error",
-      "typescript/no-empty-object-type": "error",
-      "typescript/no-import-type-side-effects": "error",
       "typescript/no-inferrable-types": "error",
       "typescript/no-namespace": "error",
-      "typescript/no-require-imports": "error",
       "typescript/prefer-find": "error",
       "typescript/prefer-for-of": "error",
       "typescript/prefer-string-starts-ends-with": "error",
@@ -348,9 +332,6 @@ const config = defineConfig({
       "unicorn/no-zero-fractions": "error",
       "unicorn/prefer-includes": "error",
       "unicorn/prefer-negative-index": "error",
-      "unicorn/prefer-node-protocol": "error",
-      "unicorn/prefer-optional-catch-binding": "error",
-      "unicorn/prefer-structured-clone": "error",
       "unicorn/throw-new-error": "error",
       "vitest/consistent-test-it": "error",
       "vitest/no-duplicate-hooks": "error",
@@ -365,7 +346,6 @@ const config = defineConfig({
       "eslint/curly": "off",
       /** Style only: T[] is the codebase majority, and Array<T> adds no type safety. */
       "typescript/array-type": "off",
-      "import/consistent-type-specifier-style": ["error", "prefer-top-level"],
       /** Digit grouping is deliberate (2_000, 0.003_130_8), and this rule would regroup it. */
       "unicorn/numeric-separators-style": "off",
       /** Scripts and the deploy CLI print with console. The overrides for convex/ and src/ turn this on. */
@@ -401,16 +381,8 @@ const config = defineConfig({
     ],
     overrides: [
       {
-        files: [
-          "**/*.ts",
-          "**/*.tsx",
-          "**/*.mts",
-          "**/*.cts",
-          "**/*.js",
-          "**/*.jsx",
-          "**/*.mjs",
-          "**/*.cjs",
-        ],
+        /** Undoes the preset's overrides that turn these off for TypeScript, test and JavaScript files. */
+        files: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
         rules: {
           "typescript/only-throw-error": [
             "error",
@@ -548,7 +520,6 @@ const config = defineConfig({
         files: ["convex/**/*.test.ts"],
         rules: {
           "@convex-dev/no-collect-in-query": "off",
-          "@convex-dev/require-access-control": "off",
         },
       },
       {
@@ -664,62 +635,29 @@ const config = defineConfig({
           "react-you-might-not-need-an-effect/no-pass-live-state-to-parent": "error",
           "react-you-might-not-need-an-effect/no-external-store-subscription": "error",
           "react-you-might-not-need-an-effect/no-initialize-state": "error",
-          "no-restricted-globals": [
-            "error",
-            {
-              name: "Intl",
-              message: "Format through src/lib/format.ts (APP_LOCALE, shared Intl formatters).",
-            },
-          ],
+          "no-restricted-globals": ["error", { name: "Intl", message: formatThroughFormatModule }],
           "no-restricted-properties": [
             "error",
-            {
-              property: "toLocaleString",
-              message: "Format through src/lib/format.ts (APP_LOCALE, shared Intl formatters).",
-            },
-            {
-              property: "toLocaleDateString",
-              message: "Format through src/lib/format.ts (APP_LOCALE, shared Intl formatters).",
-            },
-            {
-              property: "toLocaleTimeString",
-              message: "Format through src/lib/format.ts (APP_LOCALE, shared Intl formatters).",
-            },
+            ...["toLocaleString", "toLocaleDateString", "toLocaleTimeString"].map((property) => ({
+              property,
+              message: formatThroughFormatModule,
+            })),
           ],
           "react/forbid-component-props": [
             "error",
             {
               forbid: [
-                {
-                  propName: "asChild",
-                  message: "Base UI uses render props, not asChild.",
-                },
-                {
-                  propName: "href",
+                noAsChild,
+                ...["href", "to"].map((propName) => ({
+                  propName,
                   disallowedFor: ["Button"],
                   message:
                     "A link styled as a button is <Link className={cn(buttonVariants({}))}>, not <Button>.",
-                },
-                {
-                  propName: "to",
-                  disallowedFor: ["Button"],
-                  message:
-                    "A link styled as a button is <Link className={cn(buttonVariants({}))}>, not <Button>.",
-                },
+                })),
               ],
             },
           ],
-          "react/forbid-dom-props": [
-            "error",
-            {
-              forbid: [
-                {
-                  propName: "asChild",
-                  message: "Base UI uses render props, not asChild.",
-                },
-              ],
-            },
-          ],
+          "react/forbid-dom-props": ["error", { forbid: [noAsChild] }],
           "no-restricted-imports": [
             "error",
             {
@@ -730,11 +668,7 @@ const config = defineConfig({
                   message:
                     'src/ bundles only server-free code: values come from "@/shared/..." and "@/convex/_generated/..." only. Move the server-free part of this module into shared/, or use "import type".',
                 },
-                {
-                  regex: String.raw`^\.\.?/`,
-                  message:
-                    'Import through a path alias, not a relative path: "@/..." for src/, "@/convex/..." for convex/, "@/shared/..." for shared/.',
-                },
+                noRelativeImportInSrc,
               ],
             },
           ],
@@ -794,17 +728,9 @@ const config = defineConfig({
         rules: {
           "react/only-export-components": "off",
           "jsx-a11y/prefer-tag-over-role": "off",
-          "jsx-a11y/click-events-have-key-events": "off",
           "jsx-a11y/no-noninteractive-element-interactions": "off",
-          "jsx-a11y/label-has-associated-control": "off",
           "huia/text-and-row-primitives": "off",
           "huia/no-raw-controls": "off",
-          "huia/no-bespoke-styles": "off",
-        },
-      },
-      {
-        files: ["src/components/text.tsx", "src/components/text-link.tsx"],
-        rules: {
           "huia/no-bespoke-styles": "off",
         },
       },
@@ -847,14 +773,7 @@ const config = defineConfig({
           "no-restricted-imports": [
             "error",
             {
-              patterns: [
-                {
-                  regex: String.raw`^\.\.?/`,
-                  message:
-                    'Import through a path alias, not a relative path: "@/..." for src/, "@/convex/..." for convex/, "@/shared/..." for shared/.',
-                },
-                noDirectConvexTest,
-              ],
+              patterns: [noRelativeImportInSrc, noDirectConvexTest],
             },
           ],
         },

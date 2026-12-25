@@ -542,13 +542,6 @@ const config = defineConfig({
         },
       },
       {
-        /** The one place that writes to the Convex logs. */
-        files: ["convex/lib/log.ts"],
-        rules: {
-          "eslint/no-console": "off",
-        },
-      },
-      {
         files: ["convex/betterAuth/schema.ts"],
         rules: {
           "@convex-dev/no-duplicate-indexes": "off",
@@ -653,8 +646,8 @@ const config = defineConfig({
         },
       },
       {
-        /** The two places that write to the console: the web server's logs, and React errors in the browser. */
-        files: ["src/lib/server-log.ts", "src/lib/error-tracking.ts"],
+        /** React errors in the browser go to the console. */
+        files: ["src/lib/error-tracking.ts"],
         rules: {
           "eslint/no-console": "off",
         },
@@ -711,20 +704,6 @@ const config = defineConfig({
           "huia/text-and-row-primitives": "off",
           "react/forbid-elements": "off",
           "huia/no-bespoke-styles": "off",
-        },
-      },
-      {
-        /** TextLink owns the link underline and focus ring that this rule sends authors to it for. */
-        files: ["src/components/text-link.tsx"],
-        rules: {
-          "huia/no-bespoke-styles": "off",
-        },
-      },
-      {
-        /** The audit log time query uses the index for one of event, actor or action and filters on the others; the rule cannot see that filter behind `auditLogByTime`. */
-        files: ["convex/auditLog.ts"],
-        rules: {
-          "@convex-dev/no-filter-in-query": "off",
         },
       },
       {

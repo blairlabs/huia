@@ -46,17 +46,17 @@ function deadPid(): number {
   return child.pid ?? Number.MAX_SAFE_INTEGER;
 }
 
-/** Runs `program`, an Effect expression using `lock`, `fs` and `acquireMachineLock`, in its own Node process. */
+/** Runs `program`, an Effect expression using `lock`, `fs` and `acquireMachineLock`, in its own Node process, as only a real exit shows what one leaves behind. It loads the file system alone because all of `NodeServices` doubles the start-up time. */
 function runInChild(lock: string, program: string) {
   const script = `
-    import { NodeServices } from "@effect/platform-node";
+    import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
     import { Effect, FileSystem } from "effect";
     import { acquireMachineLock } from "./machineLock.ts";
     const lock = ${JSON.stringify(lock)};
     await Effect.runPromise(
       FileSystem.FileSystem.use((fs) => ${program}).pipe(
         Effect.scoped,
-        Effect.provide(NodeServices.layer),
+        Effect.provide(NodeFileSystem.layer),
       ),
     );
   `;

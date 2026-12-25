@@ -16,19 +16,19 @@ export function ColumnRadioFilter<T extends string>({
   menuLabel,
   value,
   options,
-  labels,
   disabled = false,
   onChange,
 }: {
   menuLabel: string;
   value: T;
   options: readonly FilterOption<T>[];
-  labels: Record<T, string>;
   disabled?: boolean;
   onChange: (value: T) => void;
 }) {
   const isOptionValue = (candidate: string): candidate is T =>
     options.some((option) => option.value === candidate);
+
+  const selectedLabel = options.find((option) => option.value === value)?.label;
 
   return (
     <Menu>
@@ -38,10 +38,10 @@ export function ColumnRadioFilter<T extends string>({
             variant="ghost"
             size="sm"
             disabled={disabled}
-            aria-label={`${menuLabel}: ${labels[value]}`}
+            aria-label={`${menuLabel}: ${selectedLabel}`}
           >
             <FunnelIcon />
-            {labels[value]}
+            {selectedLabel}
           </Button>
         }
       />

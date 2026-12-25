@@ -42,13 +42,6 @@ const ACCESS_FILTER_OPTIONS = [
   { value: "none", label: "No access" },
 ] as const;
 
-const ACCESS_FILTER_LABELS: Record<AccessFilter, string> = {
-  all: "All roles",
-  admin: "Admin",
-  helper: "Helper",
-  none: "No access",
-};
-
 const ROLE_SORT_RANK: Record<AccessRoleChoice, number> = {
   admin: 0,
   helper: 1,
@@ -289,7 +282,6 @@ export function AccessTable({ list, currentUserId }: { list: PeopleList; current
             menuLabel="Role"
             value={accessFilter}
             options={ACCESS_FILTER_OPTIONS}
-            labels={ACCESS_FILTER_LABELS}
             onChange={(value) => {
               setAccessFilter(value);
               setPageIndex(0);

@@ -362,14 +362,6 @@ const statusOptions = [
   { value: "not-checked-in", label: "Not checked in" },
 ] as const;
 
-type StatusFilterValue = (typeof statusOptions)[number]["value"];
-
-const statusLabels: Record<StatusFilterValue, string> = {
-  all: "All",
-  "checked-in": "Checked in",
-  "not-checked-in": "Not checked in",
-};
-
 const SORT_COLUMN_IDS: Record<ParticipantSort, string> = {
   name: "attendeeName",
   email: "attendeeEmail",
@@ -501,7 +493,6 @@ function ParticipantsCheckInFilter({
       menuLabel="Check-in status"
       value={searching ? "all" : (checkIn ?? "all")}
       options={statusOptions}
-      labels={statusLabels}
       disabled={searching}
       onChange={(value) =>
         onSearchChange(

@@ -263,6 +263,14 @@ layer(alchemyTestLayer)((it) => {
       }),
     );
 
+    it.effect("but not when the domain's last label is an encoded international one", () =>
+      Effect.gen(function* () {
+        const output = yield* makeSite().deploy({ HUIA_DOMAIN: "events.xn--q9jyb4c" });
+
+        expect(output).toMatchObject({ url: "https://events.xn--q9jyb4c" });
+      }),
+    );
+
     it.effect("when the Sentry DSN is not a URL", () =>
       Effect.gen(function* () {
         const { failure, events } = yield* refuseDeploy({ VITE_SENTRY_DSN: "key@errors" });

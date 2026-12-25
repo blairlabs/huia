@@ -8,7 +8,8 @@ import { SiteSettingsError } from "./errors.ts";
 
 const STAGE = /^(?=.{1,40}$)[a-z\d]+(?:-[a-z\d]+)*$/;
 
-const DOMAIN = /^(?=.{4,253}$)(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/;
+const DOMAIN =
+  /^(?=.{4,253}$)(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+(?:[a-z]{2,63}|xn--[a-z\d-]{1,59})$/;
 
 /** Huia does not need this setting, but Alchemy uses it instead of asking Cloudflare when it is set. */
 const WORKERS_DEV_SETTING = "CLOUDFLARE_WORKERS_SUBDOMAIN";

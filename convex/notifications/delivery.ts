@@ -243,8 +243,6 @@ export const deliver = internalAction({
     notificationId: v.id("notifications"),
     kind: notificationEventType,
     message: notificationMessageValidator,
-    /** Unused: deliveries retry within the action. Kept for one release so retries already scheduled with an attempt number still validate. */
-    attempt: v.optional(v.number()),
     deliveryId: v.string(),
   },
   handler: async (ctx, args) => {

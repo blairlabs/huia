@@ -41,7 +41,9 @@ import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
 import type { ParticipantsSearch } from "@/features/participants/participants-search";
-import { BulkDeleteParticipantsDialog } from "@/features/participants/bulk-delete-participants-dialog";
+import { BulkDeleteDialog } from "@/components/bulk-delete-dialog";
+import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import { DeleteParticipantDialog } from "@/features/participants/delete-participant-dialog";
 import { EditParticipantDialog } from "@/features/participants/edit-participant-dialog";
@@ -539,6 +541,7 @@ export function ParticipantsDataTable({
 }) {
   const eventId = event._id;
   const convex = useConvex();
+  const removeMany = useMutation(api.registrations.removeMany);
   const timeZone = useOrgTimeZone();
   const { printBadge, printBadges, printingRegistrationId, batchOutput } = useBadgePrint();
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
@@ -761,10 +764,24 @@ export function ParticipantsDataTable({
             handle={importHandle}
             returnFocus={moreTriggerRef}
           />
-          <BulkDeleteParticipantsDialog
-            registrationIds={selection.selectedIds}
+          <BulkDeleteDialog
+            count={selection.selectedIds.length}
+            noun="participant"
+            description="This will permanently delete the selected participants' registrations and tickets. This cannot be undone."
+            confirmLabel="Delete participants"
+            errorLabel="Could not delete participants"
             open={bulkDeleteOpen}
             onOpenChange={setBulkDeleteOpen}
+            onDelete={() =>
+              runClientEffect(
+                runBatched(
+                  convex,
+                  selection.selectedIds,
+                  BULK_ACTION_BATCH_SIZE,
+                  (batch, auditBatchId) => removeMany({ auditBatchId, registrationIds: batch }),
+                ),
+              )
+            }
             onDeleted={selection.clearSelection}
             onPartial={selection.setSelectedIds}
           />

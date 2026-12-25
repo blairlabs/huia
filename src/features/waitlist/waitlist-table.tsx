@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { useConvex } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import { convexQuery } from "@convex-dev/react-query";
 import { functionalUpdate, useTable } from "@tanstack/react-table";
 import type {
@@ -17,6 +17,7 @@ import type { DataTableFeatures } from "@/components/ui/data-table";
 import { DialogCreateHandle } from "@/components/ui/dialog";
 import { Stack } from "@/components/layout";
 import { BulkActionsBar } from "@/components/data-table/bulk-actions-bar";
+import { BulkDeleteDialog } from "@/components/bulk-delete-dialog";
 import { DataTableEmptyState } from "@/components/data-table/data-table-empty-state";
 import { DataTablePage } from "@/components/data-table/data-table-page";
 import { CopyTextButton } from "@/components/copy-text-button";
@@ -31,8 +32,9 @@ import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useCsvExport } from "@/hooks/use-csv-export";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
+import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
+import { runClientEffect } from "@/lib/run-client-effect";
 import type { WaitlistSearch } from "@/features/waitlist/waitlist-search";
-import { BulkDeleteWaitlistEntriesDialog } from "@/features/waitlist/bulk-delete-waitlist-entries-dialog";
 import { DeleteWaitlistEntryDialog } from "@/features/waitlist/delete-waitlist-entry-dialog";
 import { EditWaitlistEntryDialog } from "@/features/waitlist/edit-waitlist-entry-dialog";
 import { ImportWaitlistDialog } from "@/features/waitlist/import-waitlist-dialog";
@@ -154,6 +156,7 @@ export function WaitlistDataTable({
 }) {
   const eventId = event._id;
   const convex = useConvex();
+  const removeMany = useMutation(api.waitlist.removeMany);
   const timeZone = useOrgTimeZone();
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const [importHandle] = useState(DialogCreateHandle);
@@ -287,10 +290,25 @@ export function WaitlistDataTable({
           />
         }
       >
-        <BulkDeleteWaitlistEntriesDialog
-          entryIds={selection.selectedIds}
+        <BulkDeleteDialog
+          count={selection.selectedIds.length}
+          noun="waitlist entry"
+          pluralNoun="waitlist entries"
+          description="This will permanently delete the selected waitlist entries. This cannot be undone."
+          confirmLabel="Delete entries"
+          errorLabel="Could not delete waitlist entries"
           open={bulkDeleteOpen}
           onOpenChange={setBulkDeleteOpen}
+          onDelete={() =>
+            runClientEffect(
+              runBatched(
+                convex,
+                selection.selectedIds,
+                BULK_ACTION_BATCH_SIZE,
+                (batch, auditBatchId) => removeMany({ auditBatchId, entryIds: batch }),
+              ),
+            )
+          }
           onDeleted={selection.clearSelection}
           onPartial={selection.setSelectedIds}
         />

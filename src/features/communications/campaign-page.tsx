@@ -56,11 +56,9 @@ const deliveryStatusConfig: Record<DeliveryStatus, { label: string; variant: Bad
   suppressed: { label: "Suppressed", variant: "warning" },
 };
 
-const deliveryStatuses: readonly DeliveryStatus[] = DELIVERY_STATUSES;
-
 const statusFilterOptions = [
   { value: "", label: "All statuses" },
-  ...deliveryStatuses.map((value) => ({ value, label: deliveryStatusConfig[value].label })),
+  ...DELIVERY_STATUSES.map((value) => ({ value, label: deliveryStatusConfig[value].label })),
 ];
 
 function isDeliveryStatus(value: string): value is DeliveryStatus {
@@ -80,7 +78,7 @@ function Deliveries({
   eventId: Id<"events">;
   campaignId: Id<"emailCampaigns">;
 }) {
-  const [status, setStatus] = useState<DeliveryStatus | undefined>(undefined);
+  const [status, setStatus] = useState<DeliveryStatus>();
 
   const {
     results,

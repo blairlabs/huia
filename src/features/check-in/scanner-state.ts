@@ -79,13 +79,3 @@ export function scannerReducer(state: ScannerState, event: ScannerEvent): Scanne
       return casesHandled(event);
   }
 }
-
-/** Return the user-facing error message for a failed scanner state, or null otherwise. */
-export function scannerError(state: ScannerState): string | null {
-  return "message" in state ? state.message : null;
-}
-
-/** Return false only once the scanner is marked unsupported. */
-export function scannerSupported(state: ScannerState): boolean {
-  return state.kind !== "unsupported";
-}

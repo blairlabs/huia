@@ -3,11 +3,8 @@ import {
   nearestDayIndex,
   pointToPixels,
   registrationsLabel,
-  SCRUB_DURATION_MS,
   SCRUB_MOTION_CLASS,
-  SCRUB_TRANSITION,
   scrubTooltipText,
-  scrubTransition,
   tooltipAnchorX,
 } from "@/features/overview/registrations-scrub";
 import { itemAt } from "@/shared/item-at-test-helper";
@@ -39,10 +36,6 @@ test("a fast scrub commits the latest day instead of blending the days it crosse
 });
 
 test("the cursor eases on transform and snaps when reduced motion is requested", () => {
-  expect(scrubTransition(false)).toBe(SCRUB_TRANSITION);
-  expect(scrubTransition(false)).toBe(`transform ${SCRUB_DURATION_MS}ms var(--ease-out)`);
-  expect(scrubTransition(false).startsWith("transform ")).toBe(true);
-  expect(scrubTransition(true)).toBe("none");
   expect(SCRUB_MOTION_CLASS).toContain("transition-transform");
   expect(SCRUB_MOTION_CLASS).toContain("duration-200");
   expect(SCRUB_MOTION_CLASS).toContain("ease-[var(--ease-out)]");

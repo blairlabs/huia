@@ -1,7 +1,6 @@
 import { useId, useState } from "react";
 import type { MouseEventHandler } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { AnyFormApi } from "@tanstack/react-form";
 import { useAction } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { ArrowLeftIcon } from "lucide-react";
@@ -197,30 +196,6 @@ function focusDiscountCode() {
   requestAnimationFrame(() => {
     document.querySelector<HTMLInputElement>(`#${DISCOUNT_CODE_INPUT_ID}`)?.focus();
   });
-}
-
-function refuseDiscountCode(form: AnyFormApi, message: string) {
-  setDiscountCodeRefusal(form, message);
-  focusDiscountCode();
-}
-
-async function resendCode(
-  form: AnyFormApi,
-  request: () => Promise<Result.Result<void, VerificationCodeRequestFailure>>,
-): Promise<Result.Result<void, VerificationCodeRequestFailure>> {
-  const sent = await request();
-
-  if (Result.isSuccess(sent)) setDiscountCodeRefusal(form, undefined);
-
-  return sent;
-}
-
-function focusRefusedDiscountCode(form: AnyFormApi): boolean {
-  const refused = Boolean(form.getFieldMeta("discountCode")?.errorMap.onServer);
-
-  if (refused) focusDiscountCode();
-
-  return refused;
 }
 
 const NO_ANSWERS: RegistrationFormValues["answers"] = {};
@@ -449,7 +424,11 @@ export function RegistrationForm({
   }
 
   async function registerWithCode(verificationCode: string): Promise<string | null> {
-    if (focusRefusedDiscountCode(form)) return null;
+    if (form.getFieldMeta("discountCode")?.errorMap.onServer) {
+      focusDiscountCode();
+
+      return null;
+    }
 
     setCheckingCode(true);
 
@@ -505,7 +484,8 @@ export function RegistrationForm({
 
           return null;
         case "discount-code-rejected":
-          refuseDiscountCode(form, result.message);
+          setDiscountCodeRefusal(form, result.message);
+          focusDiscountCode();
 
           return null;
         case "code-rejected":
@@ -609,13 +589,15 @@ export function RegistrationForm({
             onResend={async () => {
               if (step.kind !== "code") return Result.void;
 
-              return await resendCode(form, async () =>
-                Result.map(await requestCode(step.email), (sent) => {
-                  setStepState((current) =>
-                    current === step ? { kind: "code", ...sent } : current,
-                  );
-                }),
-              );
+              const sent = Result.map(await requestCode(step.email), (receipt) => {
+                setStepState((current) =>
+                  current === step ? { kind: "code", ...receipt } : current,
+                );
+              });
+
+              if (Result.isSuccess(sent)) setDiscountCodeRefusal(form, undefined);
+
+              return sent;
             }}
             onChangeEmail={() => setStep({ kind: "details" })}
             onJoinedWaitlist={(name) => setStep({ kind: "joined-waitlist", name })}

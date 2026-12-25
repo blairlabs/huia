@@ -1,12 +1,10 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { Heading, Link, render, Text } from "react-email";
-import { z } from "zod";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
 import type { RichTextContent, RichTextNode } from "@/shared/rich-text";
 import { EmailLayout, FooterText, Paragraph } from "@/convex/communications/emails/layout";
-import { safeAbsoluteLinkHref } from "@/shared/rich-text-links";
-import type { RichTextAttrValue } from "@/shared/rich-text-links";
+import { orderedListStart, safeAbsoluteLinkHref } from "@/shared/rich-text-links";
 import { interpolate } from "@/shared/template-variables";
 
 interface BroadcastEmailProps {
@@ -23,14 +21,6 @@ type KeyedNode = {
   isFirst: boolean;
   isLast: boolean;
 };
-
-const orderedListStartSchema = z.number().int().min(2);
-
-function orderedListStart(value: RichTextAttrValue): number | undefined {
-  const parsed = orderedListStartSchema.safeParse(value);
-
-  return parsed.success ? parsed.data : undefined;
-}
 
 function toKeyedNodes(nodes: readonly RichTextNode[] | undefined, prefix: string): KeyedNode[] {
   if (!nodes) return [];

@@ -1,11 +1,9 @@
 import { Fragment } from "react";
-import { Predicate } from "effect";
 import type { ReactNode } from "react";
 import { richTextContentClass } from "@/components/rich-text/rich-text-content";
 import type { RichTextContent } from "@/components/rich-text/rich-text-content";
 import { cn } from "@/lib/utils";
-import { safePublicLinkHref } from "@/shared/rich-text-links";
-import type { RichTextAttrValue } from "@/shared/rich-text-links";
+import { orderedListStart, safePublicLinkHref } from "@/shared/rich-text-links";
 
 type RichTextNode = NonNullable<RichTextContent["content"]>[number];
 
@@ -55,10 +53,6 @@ function renderRichTextNode(node: RichTextNode, key: number): ReactNode {
     default:
       return <Fragment key={key}>{children}</Fragment>;
   }
-}
-
-function orderedListStart(start: RichTextAttrValue): number | undefined {
-  return Predicate.isNumber(start) && Number.isInteger(start) && start >= 2 ? start : undefined;
 }
 
 function PublicHeading({ level, children }: { level: unknown; children: ReactNode }) {

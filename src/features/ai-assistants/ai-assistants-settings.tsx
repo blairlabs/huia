@@ -13,10 +13,8 @@ import { Input } from "@/components/ui/input";
 import { copyText } from "@/lib/clipboard";
 import { env } from "@/lib/env";
 import { toast } from "@/lib/toast";
-import type { useOrg } from "@/lib/use-org";
+import type { Org } from "@/lib/use-org";
 import { aiAssistantsAllowed, mcpResourceUrl } from "@/shared/mcp";
-
-type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
 async function copyMcpUrl(url: string) {
   if (Result.isSuccess(await copyText(url))) toast.success("URL copied");

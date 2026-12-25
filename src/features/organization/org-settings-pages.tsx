@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { Result } from "effect";
 import { api } from "@/convex/_generated/api";
-import type { useOrg } from "@/lib/use-org";
+import type { Org } from "@/lib/use-org";
 import { Text } from "@/components/text";
 import {
   AutoSaveColor,
@@ -33,8 +33,6 @@ import {
 import type { PolicyUrlField } from "@/shared/organizations";
 import { OrganizationLinksSection } from "@/features/organization/organization-links-section";
 import { schemaValidator } from "@/lib/schema-validator";
-
-type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
 const PUBLIC_DESCRIPTION_SAVE_FAILED =
   "Could not save the public description. Edit it and try again.";

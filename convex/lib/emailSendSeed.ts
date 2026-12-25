@@ -29,6 +29,9 @@ export const notificationDeliverySeedValidator = v.union(
   notificationTestSeedValidator,
 );
 
+/** Seed for a live Notification delivery or Notification test email. */
+export type NotificationDeliverySeed = Infer<typeof notificationDeliverySeedValidator>;
+
 const notificationVerificationSeedValidator = v.object({
   purpose: v.literal("notification-verification"),
   notificationId: v.id("notifications"),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { APP_LOCALE } from "@/shared/locale";
 import {
   FALLBACK_COUNTRY,
   formatPhoneInput,
@@ -42,6 +43,12 @@ describe("phoneCountries", () => {
 
     expect(nz).toEqual({ code: "NZ", dialCode: "+64", flag: "🇳🇿", name: "New Zealand" });
     expect(countries.find((country) => country.code === "US")?.dialCode).toBe("+1");
+  });
+
+  it("lists countries alphabetically by name", () => {
+    const names = phoneCountries().map((country) => country.name);
+
+    expect(names).toEqual(names.toSorted(new Intl.Collator(APP_LOCALE).compare));
   });
 });
 

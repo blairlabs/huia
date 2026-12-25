@@ -982,6 +982,15 @@ describe("MCP write tools", () => {
         assertIsErrorText(
           await admin.client.callTool({
             name: "create_participant_field",
+            arguments: { eventId: seeded.eventId, label: "Shirt size", type: "select" },
+          }),
+        ),
+      ).toContain("Add at least one option");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "create_participant_field",
             arguments: {
               eventId: seeded.eventId,
               label: "Shirt size",
@@ -1125,7 +1134,7 @@ describe("MCP write tools", () => {
       expect(importResult.created[0]?.rowNumber).toBe(1);
       expect(importResult.updated).toEqual([]);
 
-      const archivedExtraField = z.object({ id: z.string() }).parse(
+      const archivedExtraField = z.object({ id: z.string(), required: z.literal(true) }).parse(
         assertStructuredAndJsonText(
           await admin.client.callTool({
             name: "create_participant_field",
@@ -1133,7 +1142,7 @@ describe("MCP write tools", () => {
               eventId: seeded.eventId,
               label: "Old note",
               type: "text",
-              required: false,
+              required: true,
             },
           }),
         ),
@@ -1145,6 +1154,37 @@ describe("MCP write tools", () => {
           arguments: { fieldId: archivedExtraField.id },
         }),
       );
+
+      const unsupportedImport = importRegistrationsResultSchema.parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "import_registrations",
+            arguments: {
+              eventId: seeded.eventId,
+              rows: [
+                {
+                  attendeeName: "Archived New",
+                  attendeeEmail: "archived-new@example.com",
+                  answers: { [archivedExtraField.id]: "dropped?" },
+                },
+                {
+                  attendeeName: "Ada Lovelace",
+                  attendeeEmail: "ada-guest@example.com",
+                  answers: { [archivedExtraField.id]: "dropped-upsert?" },
+                },
+              ],
+              sendConfirmationEmails: false,
+            },
+          }),
+        ),
+      );
+
+      expect(unsupportedImport.imported).toBe(0);
+      expect(unsupportedImport.failed).toHaveLength(2);
+      expect(itemAt(unsupportedImport.failed, 0).reason).toContain("archived field");
+      expect(itemAt(unsupportedImport.failed, 1).reason).toContain("archived field");
+      expect(unsupportedImport.created).toEqual([]);
+      expect(unsupportedImport.updated).toEqual([]);
 
       const listedRegs = z
         .object({ items: z.array(z.object({ id: z.string(), attendeeEmail: z.string() })) })
@@ -1963,6 +2003,15 @@ describe("MCP write tools", () => {
 
       expect(
         assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_organization",
+            arguments: { name: "Should Not Save", timeZone: "Invalid/Zone" },
+          }),
+        ),
+      ).toContain("time zone");
+
+      expect(
+        assertIsErrorText(
           await admin.client.callTool({ name: "update_organization", arguments: { name: "" } }),
         ),
       ).toContain("Organisation name is required");
@@ -1986,6 +2035,12 @@ describe("MCP write tools", () => {
           ),
         ).toContain("Pass null to clear this field");
       }
+
+      const orgBefore = await helper.t.run(
+        async (ctx) => await ctx.db.query("organizations").first(),
+      );
+
+      expect(orgBefore?.name).toBe("Organisation");
 
       const updatedOrg = z
         .object({

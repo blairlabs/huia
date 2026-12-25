@@ -596,6 +596,20 @@ test("operation cleanup removes abandoned handles and preserves the audit ledger
   });
 
   expect(page.map(({ action }) => action)).toEqual(["Enabled discount codes"]);
+
+  const matches = await admin.query(api.auditLog.listPage, {
+    filters: { order: "desc", term: discountCodeId },
+    paginationOpts,
+  });
+
+  expect(matches.page).toHaveLength(1);
+
+  const targets = await admin.query(api.auditLog.listTargets, {
+    entryId: itemAt(matches.page, 0)._id,
+    paginationOpts,
+  });
+
+  expect(targets.page.map(({ target }) => target.label)).toEqual(["ABANDONED"]);
 });
 
 test("opposite discount changes cannot be appended to the same operation", async () => {

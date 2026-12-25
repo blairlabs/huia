@@ -153,6 +153,13 @@ test("a token or authorization code from a revoked grant stays refused after the
   const { cookie, clientId, caller: revokedManage, tokens } = await connectAssistant(t);
   const pendingManageCode = await reauthorizationCode(t, cookie, clientId);
 
+  await expect(revokedManage.query(api.oauthGrants.listMine, {})).rejects.toThrow(
+    "Sign in to Huia",
+  );
+  await expect(revokedManage.mutation(api.oauthGrants.revoke, { clientId })).rejects.toThrow(
+    "Sign in to Huia",
+  );
+
   await sessionCaller(t, tokens.access_token).mutation(api.oauthGrants.revoke, { clientId });
 
   const code = await authorizationCode(t, cookie, clientId, "read offline_access");

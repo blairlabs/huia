@@ -96,7 +96,6 @@ const config = defineConfig({
       "**/_generated/**",
       "dist",
       ".vercel",
-      ".output",
       "node_modules",
       ".agents/**",
       ".repos/**",

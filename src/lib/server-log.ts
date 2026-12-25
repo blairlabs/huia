@@ -2,7 +2,7 @@ import { errorCauseChain, errorLogFields } from "@/shared/error-log-fields";
 import { formatLogLine } from "@/shared/log-line";
 import type { LogFields, LogLevel } from "@/shared/log-line";
 
-/** The names Google Cloud reads from a JSON log line's `severity`, so Cloud Run can filter by it. */
+/** Each level's name in a JSON log line's `severity`, which a log search can filter by. */
 const severities = {
   error: "ERROR",
   warn: "WARNING",

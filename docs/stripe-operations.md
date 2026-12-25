@@ -5,7 +5,7 @@ Huia uses one Stripe account for paid Events. Stripe hosts Checkout; Convex rece
 ## Configure the Stripe account
 
 1. Create a restricted API key for the intended Stripe account and environment. Grant Checkout Sessions read and write, PaymentIntents read, Charges read, Disputes read, and Refunds read and write. Refund status checks require read access as well as refund creation.
-2. Set `STRIPE_SECRET_KEY` on the matching Convex deployment, in the Convex dashboard under **Settings › Environment variables**. Keep this key out of the Worker's variables and out of `.env`.
+2. Set `STRIPE_SECRET_KEY` in `.env` and deploy, as [Deploy Huia for your organisation](self-hosting.md#settings) describes, or set it in the Convex dashboard under **Settings › Environment variables**. Use one of the two, never both: a deploy writes its own value over the dashboard's. The key never reaches the Worker.
 3. Check that `APP_URL` is the public HTTPS origin where Huia runs. The deploy sets it. Checkout return links and email links use this value.
 4. Configure `RESEND_API_KEY` and `EMAIL_FROM` for the verified sender, as [Deploy Huia for your organisation](self-hosting.md#email) describes. The local mailbox transport is available only on a local Convex deployment.
 5. Add a snapshot webhook destination at `https://<deployment>.convex.site/webhooks/stripe`. Use the Convex **site** URL, not its cloud API URL or the frontend URL.
@@ -20,7 +20,7 @@ Huia uses one Stripe account for paid Events. Stripe hosts Checkout; Convex rece
    - `charge.dispute.updated`
    - `charge.dispute.closed`
 
-8. Set `STRIPE_WEBHOOK_SECRET` to that destination's signing secret on the same Convex deployment.
+8. Set `STRIPE_WEBHOOK_SECRET` to that destination's signing secret, in the same place as the key.
 9. In Huia, configure a Notification destination and enable **Payment dispute updated**, **Payment refunded**, and **Refund failed**. Notifications reach configured destinations, not every Admin automatically.
 
 Keep the deployment’s canonical URL stable while Checkouts are outstanding. Reconcile those payments before changing it, because the URL identifies the deployment in Session metadata.

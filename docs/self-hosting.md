@@ -27,7 +27,7 @@ pnpm install
 
 ## Connect your accounts
 
-Alchemy keeps the credentials in a profile on your machine, at `~/.alchemy/profiles.json`.
+Alchemy keeps the credentials in a profile on your machine, under `~/.alchemy/`.
 
 ```sh
 pnpm alchemy profile edit --add Cloudflare
@@ -36,7 +36,7 @@ pnpm alchemy profile edit --add Convex
 
 For Cloudflare, sign in through the browser or paste an API token. If you sign in through the browser, turn on **Account API Token Provisioning** on Cloudflare's consent page. For Convex, create a team access token in your team's settings and paste it. Leave the team ID blank.
 
-Where nobody can answer a prompt, such as in CI, set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `CONVEX_ACCESS_TOKEN` instead, and add `--yes` to the deploy command so that Alchemy may create its record. The API token must be able to edit Workers and the account's Secrets Store, where Alchemy keeps the keys to that record.
+Where nobody can answer a prompt, such as in CI, set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `CONVEX_ACCESS_TOKEN` instead, and add `--yes` to the deploy command so that Alchemy may create its record. The API token must be able to edit Workers and the account's Secrets Store, where Alchemy keeps the keys to that record. Give CI the site's [settings](#settings) as well: a deploy without them takes the site's domain away and removes its email, single sign-on and Stripe variables.
 
 Alchemy sends its authors anonymous usage data. Set `DO_NOT_TRACK=1` in the environment to turn that off.
 
@@ -57,7 +57,7 @@ The first deploy:
 
 It ends by printing the site's address and a link to its Convex dashboard. Every later deploy changes only what differs, in the same order, so the site never runs ahead of its backend. Run `pnpm alchemy plan --stage production` to see what a deploy would change without changing the site.
 
-Alchemy records what it deployed in your Cloudflare account, in a Worker named `alchemy-state-huia`, so you can deploy from another machine that has the same accounts connected. The first plan or deploy creates that Worker. To create it as a step of its own, run `pnpm alchemy state bootstrap` first.
+Alchemy records what it deployed in your Cloudflare account, in a Worker named `alchemy-state-huia`, so you can deploy from another machine that has the same accounts connected and the same settings. The first plan or deploy creates that Worker. To create it as a step of its own, run `pnpm alchemy state bootstrap` first.
 
 Then check the site:
 
@@ -85,7 +85,7 @@ The site's address is also `APP_URL` on Convex, which links in emails and Stripe
 
 The deploy owns these Convex variables, so never change them in the Convex dashboard:
 
-- `APP_URL`, and each email, single sign-on and Stripe setting that has a value. A deploy that pushes the backend writes them again, and removes one whose setting you removed. The first deploy that names a variable refuses to replace a value that was already there.
+- `APP_URL`, and each email, single sign-on and Stripe setting that has a value. A deploy that pushes the backend writes them again, and removes one whose setting you removed. The first deploy that names a variable refuses to replace a value that was set on the deployment by hand.
 - `BETTER_AUTH_SECRET`, `AUTH_PROXY_SECRET` and `JWKS` are made once. A deploy stops if an auth secret has changed, and stores `JWKS` again if it is missing.
 
 A deploy leaves every other Convex variable alone. So a setting you would rather keep out of `.env` can be set in the Convex dashboard instead, under **Settings › Environment variables**.
@@ -125,8 +125,6 @@ Huia signs Admins in through any OpenID Connect provider. With Authentik:
 | `OIDC_CLIENT_SECRET` | Client secret. Leave it unset for a public client, which uses PKCE only. |
 | `OIDC_NAME`          | Name on the button, as in "Continue with Authentik". Defaults to "SSO".  |
 
-`AUTHENTIK_ISSUER` and `AUTHENTIK_CLIENT_ID` still work in place of the first two.
-
 The sign-in page then shows a button for the provider. Someone whose verified email matches an Admin signs in as that Admin. Anyone else lands on the holding screen until an Admin grants them access.
 
 ## Stripe payments
@@ -143,7 +141,7 @@ Paid Events take payment through Stripe. Create the restricted key and the webho
 | Read the site logs | The Worker's logs in the Cloudflare dashboard. [Error tracking](error-tracking.md) lists the messages.                    |
 | Read backend logs  | Convex dashboard, **Logs**.                                                                                               |
 
-A deploy pushes the backend before it builds the Worker. `pnpm check:worker` builds the Worker and starts it on your machine without touching the site, so run it first: a release that does not build then changes nothing. If the backend push fails, the site stays on the version it had. If the Worker upload fails after the push, the earlier Worker keeps serving the site against the new backend until you deploy again.
+A deploy pushes the backend before it builds the Worker. `pnpm check:worker` builds the Worker and starts it on your machine without touching the site, so run it first: a release that does not build then changes nothing. If the backend push fails, the site stays on the version it had. Going back fails that way when the newer release stored data the earlier one does not accept. If the Worker upload fails after the push, the earlier Worker keeps serving the site against the new backend until you deploy again.
 
 ### The auth secrets
 

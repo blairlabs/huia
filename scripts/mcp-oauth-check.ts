@@ -185,19 +185,37 @@ const readEnvLocal = Effect.fn("readEnvLocal")(function* (name: string) {
   return line.slice(name.length + 1).trim();
 });
 
-const accessTokenClaims = z.object({
-  iss: z.string(),
-  aud: z.string(),
-  azp: z.string(),
-  iat: z.number(),
-  exp: z.number(),
+const AccessTokenClaims = Schema.Struct({
+  iss: Schema.String,
+  aud: Schema.String,
+  azp: Schema.String,
+  iat: Schema.Finite,
+  exp: Schema.Finite,
 });
 
-const redirectBody = z.object({ redirect: z.boolean().optional(), url: z.string().optional() });
+const decodeAccessTokenClaims = Schema.decodeUnknownResult(AccessTokenClaims);
+
+const SessionTokenBody = Schema.Struct({ token: Schema.String });
+
+const RedirectBody = Schema.Struct({
+  redirect: Schema.optional(Schema.Boolean),
+  url: Schema.optional(Schema.String),
+});
+
+const ConsentBody = Schema.Struct({
+  url: Schema.Trim.check(
+    Schema.makeFilter((url) => URL.canParse(url), { expected: "an absolute URL" }),
+  ),
+});
+
+const RefreshedTokensBody = Schema.Struct({
+  access_token: Schema.String,
+  refresh_token: Schema.String,
+});
 
 function jwtClaims(
   token: string,
-): Result.Result<z.infer<typeof accessTokenClaims>, McpOauthCheckError> {
+): Result.Result<typeof AccessTokenClaims.Type, McpOauthCheckError> {
   const [, payload] = token.split(".");
 
   if (!payload) {
@@ -212,45 +230,44 @@ function jwtClaims(
   }
 
   const parsed = parseJson(Buffer.from(payload, "base64url").toString("utf8"));
-  const claims = Result.isSuccess(parsed) ? accessTokenClaims.safeParse(parsed.success) : undefined;
+  const claims = Result.flatMap(parsed, decodeAccessTokenClaims);
 
-  if (claims?.success !== true) {
+  if (Result.isFailure(claims)) {
     return Result.fail(
       new McpOauthCheckError({
         operation: "jwtClaims",
         reason: "InvalidClaims",
         message:
           "The access token payload is missing the iss, aud, azp, iat or exp claims. Check the authorization server's token claims.",
-        cause: Result.isFailure(parsed) ? parsed.failure : claims?.error,
+        cause: claims.failure,
       }),
     );
   }
 
-  return Result.succeed(claims.data);
+  return Result.succeed(claims.success);
 }
 
 const readBody = Effect.fnUntraced(function* <T>(
   operation: McpOauthCheckError["operation"],
   response: HttpClientResponse.HttpClientResponse,
-  schema: z.ZodType<T>,
+  schema: Schema.ConstraintDecoder<T>,
 ) {
   const text = yield* response.text.pipe(
     Effect.catchTag("HttpClientError", failNoResponse(operation)),
   );
 
-  const parsed = parseJson(text);
-  const body = Result.isSuccess(parsed) ? schema.safeParse(parsed.success) : undefined;
+  const body = Result.flatMap(parseJson(text), Schema.decodeUnknownResult(schema));
 
-  if (body?.success !== true) {
+  if (Result.isFailure(body)) {
     return yield* new McpOauthCheckError({
       operation,
       reason: "UnexpectedBody",
       message: `${operation} got a response (${response.status}) that is not the expected JSON. Check the app's auth endpoints.`,
-      cause: Result.isFailure(parsed) ? parsed.failure : body?.error,
+      cause: body.failure,
     });
   }
 
-  return body.data;
+  return body.success;
 });
 
 function isOk({ status }: HttpClientResponse.HttpClientResponse): boolean {
@@ -352,7 +369,7 @@ const sessionJwt = Effect.fn("sessionJwt")(function* (appUrl: string, cookie: st
     HttpClientRequest.get(`${appUrl}/api/auth/convex/token`, { headers: { cookie } }),
   );
 
-  const { token } = yield* readBody("sessionJwt", response, z.object({ token: z.string() }));
+  const { token } = yield* readBody("sessionJwt", response, SessionTokenBody);
 
   return token;
 });
@@ -362,7 +379,7 @@ const redirectTarget = Effect.fn("redirectTarget")(function* (
 ) {
   if (response.status === 302) return response.headers.location;
 
-  const { redirect, url } = yield* readBody("redirectTarget", response, redirectBody);
+  const { redirect, url } = yield* readBody("redirectTarget", response, RedirectBody);
 
   return redirect ? url : undefined;
 });
@@ -394,7 +411,7 @@ const consent = Effect.fn("consent")(function* (
     }),
   );
 
-  const { url } = yield* readBody("consent", accepted, z.object({ url: z.url() }));
+  const { url } = yield* readBody("consent", accepted, ConsentBody);
 
   yield* check(isOk(accepted), "consent returns the client redirect");
 
@@ -502,11 +519,7 @@ const refresh = Effect.fn("refresh")(function* (
 
   yield* check(isOk(response), "the refresh token is accepted");
 
-  const body = yield* readBody(
-    "refresh",
-    response,
-    z.object({ access_token: z.string(), refresh_token: z.string() }),
-  );
+  const body = yield* readBody("refresh", response, RefreshedTokensBody);
 
   yield* check(body.refresh_token !== tokens.refresh_token, "the refresh token rotates");
 });

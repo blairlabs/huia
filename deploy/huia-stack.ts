@@ -4,7 +4,7 @@ import * as Convex from "@alchemy.run/convex";
 import { RemovalPolicy, Stage } from "alchemy";
 import * as Output from "alchemy/Output";
 import { Config, Effect } from "effect";
-import { SECURITY_HEADERS } from "../../src/lib/web-server.ts";
+import { SECURITY_HEADERS } from "../src/lib/web-server.ts";
 import { AuthSecrets } from "./auth-secrets.ts";
 import {
   readAuthSecret,
@@ -18,7 +18,7 @@ import {
 import { SigningKeys } from "./signing-keys.ts";
 import { WORKER_COMPATIBILITY } from "./worker-compatibility.ts";
 
-const ROOT = path.resolve(import.meta.dirname, "../..");
+const ROOT = path.resolve(import.meta.dirname, "..");
 
 /** Files whose changes push the Convex functions again. */
 const BACKEND_FILES = ["convex/**", "shared/**", "patches/**", "convex.json", "package.json"];

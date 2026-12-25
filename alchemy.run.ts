@@ -2,9 +2,9 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Convex from "@alchemy.run/convex";
 import * as Alchemy from "alchemy";
 import { Effect, Layer } from "effect";
-import { authSecretsProviderLayer } from "./deploy/alchemy/auth-secrets.ts";
-import { huiaStack } from "./deploy/alchemy/huia-stack.ts";
-import { signingKeysProviderLayer } from "./deploy/alchemy/signing-keys.ts";
+import { authSecretsProviderLayer } from "./deploy/auth-secrets.ts";
+import { huiaStack } from "./deploy/huia-stack.ts";
+import { signingKeysProviderLayer } from "./deploy/signing-keys.ts";
 
 /**
  * Deploys Huia with `pnpm alchemy deploy --stage <name>`. All stages in an account share the state

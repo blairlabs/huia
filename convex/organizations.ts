@@ -21,6 +21,7 @@ import {
   updateOrganizationSettingsArgs,
   updateTimeZoneArgs,
 } from "@/shared/organizations";
+import type { PolicyUrlField } from "@/shared/organizations";
 import { validationError } from "@/convex/lib/zodMutations";
 import {
   ICON_MAX_BYTES,
@@ -256,10 +257,10 @@ export const getSitemap = publicQuery({
   },
 });
 
-type BrandingTextArgs = Pick<
-  z.infer<typeof updateOrganizationSettingsArgs>,
-  "name" | "accentColor" | (typeof POLICY_URL_FIELDS)[number]
-> & { publicDescription?: Doc<"organizations">["publicDescription"] };
+type BrandingTextArgs = Partial<
+  Pick<Doc<"organizations">, "name" | "accentColor" | "publicDescription"> &
+    Record<PolicyUrlField, string | null>
+>;
 
 function brandingTextPatch(args: BrandingTextArgs): Partial<Doc<"organizations">> {
   const patch: Partial<Doc<"organizations">> = { updatedAt: Date.now() };

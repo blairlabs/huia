@@ -37,11 +37,13 @@ async function participantFieldKeyRefs(
   }));
 }
 
-/** Returns `doc` when its Event is visible to the caller's Membership, or `null`. */
+/** Awaits `read` and returns its document when that document's Event is visible to the caller's Membership, or `null`. */
 async function getChildWithMembership<D extends { eventId: Id<"events"> }>(
   ctx: QueryCtx & Pick<MemberContext, "org" | "can">,
-  doc: D | null,
+  read: Promise<D | null> | null,
 ): Promise<D | null> {
+  const doc = await read;
+
   return doc && (await getEventWithMembership(ctx, doc.eventId)) ? doc : null;
 }
 
@@ -67,10 +69,7 @@ export const participantFieldKeysForRegistration = memberQuery({
   handler: async (ctx, { registrationId }) => {
     const id = ctx.db.normalizeId("registrations", registrationId);
 
-    const registration = await getChildWithMembership(
-      ctx,
-      id && (await ctx.db.get("registrations", id)),
-    );
+    const registration = await getChildWithMembership(ctx, id && ctx.db.get("registrations", id));
 
     return registration ? await participantFieldKeyRefs(ctx, registration.eventId) : null;
   },
@@ -165,7 +164,7 @@ export const getRegistration = memberQuery({
 
     const registration = await getChildWithMembership(
       ctx,
-      registrationId && (await ctx.db.get("registrations", registrationId)),
+      registrationId && ctx.db.get("registrations", registrationId),
     );
 
     if (!registration) return null;
@@ -206,7 +205,7 @@ export const getWaitlistEntry = memberQuery({
 
     const entry = await getChildWithMembership(
       ctx,
-      entryId && (await ctx.db.get("waitlistEntries", entryId)),
+      entryId && ctx.db.get("waitlistEntries", entryId),
     );
 
     if (!entry) return null;
@@ -268,7 +267,7 @@ export const getDiscountCode = memberQuery({
 
     const code = await getChildWithMembership(
       ctx,
-      discountCodeId && (await ctx.db.get("discountCodes", discountCodeId)),
+      discountCodeId && ctx.db.get("discountCodes", discountCodeId),
     );
 
     if (!code) return null;
@@ -299,7 +298,7 @@ export const getCampaign = memberQuery({
 
     const campaign = await getChildWithMembership(
       ctx,
-      campaignId && (await ctx.db.get("emailCampaigns", campaignId)),
+      campaignId && ctx.db.get("emailCampaigns", campaignId),
     );
 
     if (!campaign) return null;
@@ -334,7 +333,7 @@ export const getParticipantField = memberQuery({
 
     const field = await getChildWithMembership(
       ctx,
-      fieldId && (await ctx.db.get("participantFields", fieldId)),
+      fieldId && ctx.db.get("participantFields", fieldId),
     );
 
     if (!field) return null;

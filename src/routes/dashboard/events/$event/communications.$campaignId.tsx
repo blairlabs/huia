@@ -5,7 +5,7 @@ import { RouteErrorScreen } from "@/components/route-error";
 import { CampaignPage } from "@/features/communications/campaign-page";
 import { eventByIdQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 
 /** Dashboard route displaying a single Campaign's status, content, and delivery details for an Event. */
 export const Route = createFileRoute("/dashboard/events/$event/communications/$campaignId")({

@@ -19,7 +19,7 @@ import {
   startDashboardLoads,
 } from "@/lib/dashboard-load";
 import type { DashboardQueryFn } from "@/lib/dashboard-load";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import type { RouterContext } from "@/lib/router-context";
 import { shouldNeverHappen } from "@/shared/defects";
 import type { CurrentAccess } from "@/shared/permissions";

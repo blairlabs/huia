@@ -1,7 +1,7 @@
 import { afterEach, expect, it, test, vi } from "@effect/vitest";
 import { Clock, Effect, Fiber, Predicate, Result, Tracer } from "effect";
 import { TestClock } from "effect/testing";
-import type { Id } from "@/convex/_generated/dataModel";
+import { asId } from "@/shared/ids";
 import {
   NotificationHttp,
   NotificationHttpStatusError,
@@ -38,9 +38,7 @@ const PAYLOAD: NotificationPayload = {
 const WEBHOOK_TOKEN = "abcdefghijklmnopqrstuvwxyz0123456789_-";
 const DISCORD_URL = `https://discord.com/api/webhooks/123456789012345678/${WEBHOOK_TOKEN}`;
 
-// SAFETY: Notification ids are opaque strings; these helpers never touch the database.
-// eslint-disable-next-line typescript/no-unsafe-type-assertion -- Notification ids are opaque strings; these helpers never touch the database.
-const NOTIFICATION_ID = "notification_1" as Id<"notifications">;
+const NOTIFICATION_ID = asId<"notifications">("notification_1");
 
 afterEach(() => {
   vi.unstubAllGlobals();

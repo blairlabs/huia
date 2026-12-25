@@ -6,7 +6,7 @@ import { BadgesPage } from "@/features/badges/badges-page";
 import { FIRST_TABLE_PAGE, participantsListQuery } from "@/features/events/event-table-queries";
 import { eventByIdQuery, organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 
 /** Dashboard route for designing an Event's Badge Template and printing Participant Badges. */
 export const Route = createFileRoute("/dashboard/events/$event/badges")({

@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { useSelector } from "@tanstack/react-form";
-import type { Id } from "@/convex/_generated/dataModel";
 import { withForm } from "@/components/forms/form";
 import { FloatingFormSubmit } from "@/components/forms/floating-form-submit";
 import { hasUnsavedChanges } from "@/hooks/use-synced-form";
+import { asId } from "@/shared/ids";
 import { badgeConfigIssuesByPath } from "@/shared/badge-config";
 import { DEFAULT_BADGE_CONFIG } from "@/features/badges/badge-types";
 import type {
@@ -23,9 +23,7 @@ import { AccentColourRows } from "@/features/badges/accent-colour-rows";
 export const BadgesCustomizer = withForm({
   defaultValues: DEFAULT_BADGE_CONFIG,
   props: {
-    // SAFETY: The route always supplies the real id; withForm needs a typed placeholder before that.
-    // eslint-disable-next-line typescript/no-unsafe-type-assertion -- withForm needs a typed default before the route provides the id.
-    eventId: "" as Id<"events">,
+    eventId: asId<"events">(""),
     // SAFETY: The route always supplies the real fields; withForm needs a typed placeholder before that.
     fields: [] as ParticipantField[],
     // SAFETY: The route always supplies the real sponsor logos; withForm needs a typed placeholder before that.

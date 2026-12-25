@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 
 import { discountCodeOutputSchema } from "@/features/mcp/mcp-schemas";
 import {

@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import type { RowSelectionState } from "@tanstack/react-table";
 import type { Id, TableNames } from "@/convex/_generated/dataModel";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 
 /** Manage TanStack Table `RowSelectionState` keyed by Convex document IDs (`Id<T>`) across paginated pages, exposing `deselect`, `clearSelection`, and `setSelectedIds`. */
 export function useCrossPageSelection<T extends TableNames>() {

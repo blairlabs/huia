@@ -1,7 +1,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 
 import type { McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import { checkInSessionSchema } from "@/features/mcp/mcp-schemas";

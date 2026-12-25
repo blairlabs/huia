@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { eventFeedXml } from "@/features/organization/event-feed";
 import type { EventFeedInput } from "@/features/organization/event-feed";
 

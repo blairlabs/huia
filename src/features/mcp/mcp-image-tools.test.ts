@@ -5,7 +5,7 @@ import { insertEvent } from "@/convex/test/huiaFixtures";
 import { createPngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
 import { APP_URL, callerFor } from "@/convex/test/mcpOAuth";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES, LOGO_MAX_BYTES } from "@/shared/limits";
 import { itemAt } from "@/shared/item-at-test-helper";
 

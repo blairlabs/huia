@@ -1,7 +1,7 @@
 import { Data, Result } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 
 import { participantFieldOutputSchema, registrationOutputSchema } from "@/features/mcp/mcp-schemas";
 import {

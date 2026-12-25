@@ -3,7 +3,7 @@ import { ConvexError } from "convex/values";
 import { Result } from "effect";
 import { expect, test, vi } from "vite-plus/test";
 import { AuditOperationRefused } from "@/lib/audit-operation";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { chunk } from "@/lib/chunk";
 import { batchedRunProgress, runBatched, runBatchSequence } from "@/lib/run-batched";
 import { runClientEffect } from "@/lib/run-client-effect";

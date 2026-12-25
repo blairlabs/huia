@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { Badge } from "@/components/ui/badge";

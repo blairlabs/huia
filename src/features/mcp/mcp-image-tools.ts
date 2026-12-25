@@ -13,7 +13,7 @@ import type {
   AnyMcpToolDefinition,
   RequiredToolAnnotations,
 } from "@/features/mcp/mcp-tool-helpers";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import {
   imageParseFailureMessage,
   parseBase64Image,

@@ -1,37 +1,31 @@
 import { expect, test } from "vite-plus/test";
-import type { Id, TableNames } from "@/convex/_generated/dataModel";
+import { asId } from "@/shared/ids";
 import { emailIdempotencyKey } from "@/convex/lib/emailSendSeed";
 import type { EmailSendSeed } from "@/convex/lib/emailSendSeed";
 
-function id<Table extends TableNames>(value: string): Id<Table> {
-  // SAFETY: Id is a branded string; the key builder only reads the id as text.
-  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Id is a branded string; the key builder only reads the id as text.
-  return value as Id<Table>;
-}
-
-const notificationId = id<"notifications">("notification_a");
+const notificationId = asId<"notifications">("notification_a");
 
 test("every kind of send gets its own key", () => {
   const seeds: EmailSendSeed[] = [
-    { purpose: "confirmation", ticketId: id<"tickets">("ticket_a") },
+    { purpose: "confirmation", ticketId: asId<"tickets">("ticket_a") },
     {
       purpose: "confirmation-resend",
-      resendId: id<"confirmationResends">("resend_a"),
+      resendId: asId<"confirmationResends">("resend_a"),
       resendNumber: 1,
     },
     {
       purpose: "confirmation-resend",
-      resendId: id<"confirmationResends">("resend_a"),
+      resendId: asId<"confirmationResends">("resend_a"),
       resendNumber: 2,
     },
-    { purpose: "campaign-delivery", deliveryId: id<"emailDeliveries">("delivery_a") },
+    { purpose: "campaign-delivery", deliveryId: asId<"emailDeliveries">("delivery_a") },
     {
       purpose: "verification-code",
-      verificationCodeId: id<"verificationCodes">("verification_code_a"),
+      verificationCodeId: asId<"verificationCodes">("verification_code_a"),
     },
     {
       purpose: "waitlist-open",
-      entryId: id<"waitlistEntries">("entry_a"),
+      entryId: asId<"waitlistEntries">("entry_a"),
       notificationQueuedAt: 1,
     },
     { purpose: "notification", notificationId, deliveryId: "uuid_a" },

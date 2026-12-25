@@ -2,6 +2,7 @@ import { inspect } from "node:util";
 import { Option, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { serverLogLines } from "@/lib/server-log-test-helper";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const APP_URL = "http://localhost:3000";
 const CONVEX_SITE_URL = "https://happy-animal-123.convex.site";
@@ -221,7 +222,7 @@ test("a 5xx from Convex that is too long or never ends is logged without its Req
     { chunks: 1, deadlinePasses: true },
   ]) {
     const deadline = new AbortController();
-    deadlineTimer.mockReturnValue(deadline.signal);
+    deadlineTimer.mockClear().mockReturnValue(deadline.signal);
     const stopped = vi.fn<() => void>();
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -238,6 +239,9 @@ test("a 5xx from Convex that is too long or never ends is logged without its Req
     );
 
     const response = await proxyVerificationCodeRequest(codeRequest("{}"), "");
+
+    await vi.waitFor(() => expect(deadlineTimer).toHaveBeenCalledOnce());
+    expect(itemAt(itemAt(deadlineTimer.mock.calls, 0), 0)).toBeLessThanOrEqual(5000);
 
     if (deadlinePasses) deadline.abort(new DOMException("The deadline passed", "TimeoutError"));
     await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce());

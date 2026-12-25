@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { parseEnv } from "node:util";
 import { createMcpProtectedRequestHandler } from "@better-auth/mcp";
 import { Client, StreamableHTTPClientTransport, auth } from "@modelcontextprotocol/client";
 import type {
@@ -172,9 +173,9 @@ const readEnvLocal = Effect.fn("readEnvLocal")(function* (name: string) {
     ),
   );
 
-  const line = content.split("\n").find((entry) => entry.startsWith(`${name}=`));
+  const value = parseEnv(content)[name];
 
-  if (!line) {
+  if (!value) {
     return yield* new McpOauthCheckError({
       operation: "readEnvLocal",
       reason: "MissingVariable",
@@ -182,7 +183,7 @@ const readEnvLocal = Effect.fn("readEnvLocal")(function* (name: string) {
     });
   }
 
-  return line.slice(name.length + 1).trim();
+  return value;
 });
 
 const AccessTokenClaims = Schema.Struct({

@@ -40,11 +40,14 @@ test.each(["0", "-2", "1.5", "many"])("%s is reported as an invalid variable", (
   });
 });
 
-test("a number of seconds may be a fraction, but not 0 or less", () => {
+test("a number of seconds may be a fraction", () => {
   expect(positiveNumberFromEnv("TIMEOUT", 900, { TIMEOUT: "0.5" })).toEqual(Result.succeed(0.5));
   expect(positiveNumberFromEnv("TIMEOUT", 900, { TIMEOUT: "60" })).toEqual(Result.succeed(60));
+});
 
-  for (const raw of ["0", "-1", "many", "Infinity"]) {
+test.each(["0", "-1", "many", "Infinity", "9007199254740992", "1e20"])(
+  "%s is reported as an invalid number of seconds",
+  (raw) => {
     expect(
       Result.getOrThrow(Result.flip(positiveNumberFromEnv("TIMEOUT", 900, { TIMEOUT: raw }))),
     ).toMatchObject({
@@ -52,5 +55,5 @@ test("a number of seconds may be a fraction, but not 0 or less", () => {
       variable: "TIMEOUT",
       message: `TIMEOUT must be a number greater than 0, not "${raw}". Set it to such a number, or unset it to use the default.`,
     });
-  }
-});
+  },
+);

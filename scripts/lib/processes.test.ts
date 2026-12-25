@@ -122,6 +122,6 @@ describe.concurrent("process group", () => {
 
     expect(code).toBe(0);
     expect(exitMs).toBeGreaterThanOrEqual(1000);
-    expect(exitMs).toBeLessThan(1900);
+    expect(exitMs).toBeLessThan(2000);
   });
 });

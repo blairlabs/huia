@@ -27,7 +27,11 @@ function positiveFromEnv(
   if (raw === undefined || raw === "") return Result.succeed(fallback);
   const value = Number(raw);
 
-  if (whole ? Number.isSafeInteger(value) && value >= 1 : Number.isFinite(value) && value > 0) {
+  const valid = whole
+    ? Number.isSafeInteger(value) && value >= 1
+    : Number.isFinite(value) && value > 0 && value <= Number.MAX_SAFE_INTEGER;
+
+  if (valid) {
     return Result.succeed(value);
   }
 
@@ -36,7 +40,9 @@ function positiveFromEnv(
       operation: whole ? "positiveIntegerFromEnv" : "positiveNumberFromEnv",
       reason: whole ? "NotPositiveInteger" : "NotPositiveNumber",
       variable: name,
-      message: `${name} must be ${whole ? "a whole number of 1 or more" : "a number greater than 0"}, not "${raw}". Set it to such a number, or unset it to use the default.`,
+      message: whole
+        ? `${name} must be a whole number of 1 or more, not "${raw}". Set it to such a number, or unset it to use the default.`
+        : `${name} must be a number greater than 0, not "${raw}". Set it to such a number, or unset it to use the default.`,
     }),
   );
 }

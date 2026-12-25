@@ -584,6 +584,17 @@ test("multi-session table filtering supports AND rules, presets, and pagination"
 
   expect(noSession.page.map((row) => row.attendeeName)).toEqual(["None"]);
 
+  const noSessionNorS2 = await asAdmin.query(api.registrations.listPage, {
+    eventId: event._id,
+    sort: "registered",
+    order: "asc",
+    checkIn: "not-checked-in",
+    sessionCheckIn: { [s2]: "not-checked-in" },
+    paginationOpts,
+  });
+
+  expect(noSessionNorS2.page.map((row) => row.attendeeName)).toEqual(["None"]);
+
   const exported = await asAdmin.query(api.registrations.exportPage, {
     eventId: event._id,
     paginationOpts,

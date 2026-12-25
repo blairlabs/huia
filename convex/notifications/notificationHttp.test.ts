@@ -326,41 +326,58 @@ it.effect("a retried post asks stillWanted after each wait and stops when it ans
   }),
 );
 
-it.effect("a retried post honours a body-only or fractional retry delay", () =>
-  Effect.gen(function* () {
-    const limits: Array<[ResponseInit, string | null, number]> = [
-      [{}, JSON.stringify({ retry_after: 30 }), 30_000],
-      [{}, JSON.stringify({ retry_after: 29.57, message: "slow down" }), 30_000],
-      [{ headers: { "retry-after": "29.57" } }, null, 30_000],
-      [{ headers: { "retry-after": "20" } }, JSON.stringify({ retry_after: 40 }), 20_000],
-    ];
+it.effect(
+  "a retried post honours a header, body-only or fractional retry delay of up to 60 seconds",
+  () =>
+    Effect.gen(function* () {
+      const limits: Array<[ResponseInit, string | null, number]> = [
+        [{}, JSON.stringify({ retry_after: 30 }), 30_000],
+        [{}, JSON.stringify({ retry_after: 29.57, message: "slow down" }), 30_000],
+        [{ headers: { "retry-after": "29.57" } }, null, 30_000],
+        [{ headers: { "retry-after": "20" } }, JSON.stringify({ retry_after: 40 }), 20_000],
+        [{ headers: { "retry-after": "60" } }, null, 60_000],
+      ];
 
-    for (const [init, body, retriedAt] of limits) {
-      const sent = yield* send(
-        (call) =>
-          Promise.resolve(
-            call === 1
-              ? new Response(body, { ...init, status: 429 })
-              : new Response(null, { status: 204 }),
-          ),
-        postWithRetry,
-      );
+      for (const [init, body, retriedAt] of limits) {
+        const sent = yield* send(
+          (call) =>
+            Promise.resolve(
+              call === 1
+                ? new Response(body, { ...init, status: 429 })
+                : new Response(null, { status: 204 }),
+            ),
+          postWithRetry,
+        );
 
-      expect(sent.calls).toEqual([0, retriedAt]);
-    }
-  }),
+        expect(Result.isSuccess(sent.result)).toBe(true);
+        expect(sent.calls).toEqual([0, retriedAt]);
+      }
+    }),
 );
 
-it.effect("a body-only retry delay over 60 seconds is not retried", () =>
-  Effect.gen(function* () {
-    const sent = yield* send(
-      () => Promise.resolve(new Response(JSON.stringify({ retry_after: 60.5 }), { status: 429 })),
-      postWithRetry,
-    );
+it.effect(
+  "a header or body-only retry delay over 60 seconds is not retried and fails as rate-limited",
+  () =>
+    Effect.gen(function* () {
+      const limits: Array<[ResponseInit, string | null]> = [
+        [{}, JSON.stringify({ retry_after: 60.5 })],
+        [{ headers: { "retry-after": "61" } }, null],
+      ];
 
-    expect(sent.calls).toEqual([0]);
-    expect(failureOf(sent)).toMatchObject({ reason: "RateLimited", status: 429 });
-  }),
+      for (const [init, body] of limits) {
+        const sent = yield* send(
+          () => Promise.resolve(new Response(body, { ...init, status: 429 })),
+          postWithRetry,
+        );
+
+        expect(sent.calls).toEqual([0]);
+        expect(failureOf(sent)).toMatchObject({ reason: "RateLimited", status: 429 });
+        expect(notificationFailure(failureOf(sent))).toEqual({
+          reason: "rate-limited",
+          status: 429,
+        });
+      }
+    }),
 );
 
 it.effect(
@@ -417,36 +434,6 @@ it.effect("a failure body that outlasts the attempt keeps its HTTP status", () =
       status: 400,
       detail: null,
     });
-  }),
-);
-
-it.effect("a retried post honours a Retry-After of up to 60 seconds", () =>
-  Effect.gen(function* () {
-    const sent = yield* send(
-      (call) =>
-        Promise.resolve(
-          call === 1
-            ? new Response(null, { status: 429, headers: { "retry-after": "60" } })
-            : new Response(null, { status: 204 }),
-        ),
-      postWithRetry,
-    );
-
-    expect(Result.isSuccess(sent.result)).toBe(true);
-    expect(sent.calls).toEqual([0, 60_000]);
-  }),
-);
-
-it.effect("a Retry-After over 60 seconds is not retried and fails as rate-limited", () =>
-  Effect.gen(function* () {
-    const sent = yield* send(
-      () => Promise.resolve(new Response(null, { status: 429, headers: { "retry-after": "61" } })),
-      postWithRetry,
-    );
-
-    expect(failureOf(sent)).toMatchObject({ reason: "RateLimited", status: 429 });
-    expect(notificationFailure(failureOf(sent))).toEqual({ reason: "rate-limited", status: 429 });
-    expect(sent.calls).toEqual([0]);
   }),
 );
 

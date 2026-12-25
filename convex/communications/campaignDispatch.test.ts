@@ -4,7 +4,7 @@ import { convexTest } from "@/convex/test/convexTest.testHelper";
 import type { TestConvex } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
-import type { Doc } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { RichTextContent } from "@/shared/rich-text";
 import schema from "@/convex/schema";
 import { nextOutboxStatus } from "@/convex/dev/outbox";
@@ -229,7 +229,7 @@ test("dispatch starts a campaign only once", async () => {
   expect(campaign?.batchesStarted).toBe(1);
 });
 
-test("send-now rejects a campaign that is already sending", async () => {
+test("send-now and cancel reject a campaign that is already sending", async () => {
   const { t, campaignId, user } = await setUpCampaign(1);
 
   await t.mutation(internal.communications.campaignDispatch.dispatch, {
@@ -242,6 +242,11 @@ test("send-now rejects a campaign that is already sending", async () => {
       .withIdentity({ subject: user.subject })
       .mutation(api.communications.campaigns.sendScheduledNow, { campaignId }),
   ).rejects.toThrow("Only a scheduled campaign can be sent now");
+  await expect(
+    t
+      .withIdentity({ subject: user.subject })
+      .mutation(api.communications.campaigns.cancelScheduled, { campaignId }),
+  ).rejects.toThrow("Only a scheduled campaign can be cancelled");
 
   const auditsAfterRefusedSend = await t.run(async (ctx) => await ctx.db.query("auditLog").take(1));
 
@@ -269,21 +274,6 @@ test("send-now moves a scheduled campaign to sending", async () => {
       targets: [expect.objectContaining({ id: campaignId })],
     }),
   ]);
-});
-
-test("cancel rejects a campaign that is already sending", async () => {
-  const { t, campaignId, user } = await setUpCampaign(1);
-
-  await t.mutation(internal.communications.campaignDispatch.dispatch, {
-    campaignId,
-    cursor: null,
-  });
-
-  await expect(
-    t
-      .withIdentity({ subject: user.subject })
-      .mutation(api.communications.campaigns.cancelScheduled, { campaignId }),
-  ).rejects.toThrow("Only a scheduled campaign can be cancelled");
 });
 
 test("cancel marks a scheduled campaign canceled", async () => {
@@ -359,27 +349,23 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
     return { org, user, activeEvent, draftEvent };
   });
 
-  await expect(
+  const prepare = (overrides: { eventId?: Id<"events">; orgId?: Id<"organizations"> } = {}) =>
     t.mutation(internal.communications.campaigns.prepareTestSend, {
-      eventId: fixture.draftEvent._id,
+      eventId: fixture.activeEvent._id,
       orgId: fixture.org._id,
       userId: fixture.user._id,
       toAddress: fixture.user.email,
       testId: crypto.randomUUID(),
-    }),
-  ).resolves.toEqual({ kind: "event-not-public" });
+      ...overrides,
+    });
+
+  await expect(prepare({ eventId: fixture.draftEvent._id })).resolves.toEqual({
+    kind: "event-not-public",
+  });
 
   const otherOrgId = await t.run(async (ctx) => (await insertOrganization(ctx))._id);
 
-  await expect(
-    t.mutation(internal.communications.campaigns.prepareTestSend, {
-      eventId: fixture.activeEvent._id,
-      orgId: otherOrgId,
-      userId: fixture.user._id,
-      toAddress: fixture.user.email,
-      testId: crypto.randomUUID(),
-    }),
-  ).resolves.toEqual({ kind: "event-not-found" });
+  await expect(prepare({ orgId: otherOrgId })).resolves.toEqual({ kind: "event-not-found" });
 
   const expectedReady = {
     kind: "ready",
@@ -395,91 +381,32 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
   };
 
   for (let count = 0; count < 3; count += 1) {
-    const prepared = await t.mutation(internal.communications.campaigns.prepareTestSend, {
-      eventId: fixture.activeEvent._id,
-      orgId: fixture.org._id,
-      userId: fixture.user._id,
-      toAddress: fixture.user.email,
-      testId: crypto.randomUUID(),
-    });
-
-    expect(prepared).toEqual(expectedReady);
+    expect(await prepare()).toEqual(expectedReady);
   }
 
   vi.advanceTimersByTime(6 * 60 * 1000);
 
   for (let count = 0; count < 2; count += 1) {
-    const prepared = await t.mutation(internal.communications.campaigns.prepareTestSend, {
-      eventId: fixture.activeEvent._id,
-      orgId: fixture.org._id,
-      userId: fixture.user._id,
-      toAddress: fixture.user.email,
-      testId: crypto.randomUUID(),
-    });
-
-    expect(prepared).toEqual(expectedReady);
+    expect(await prepare()).toEqual(expectedReady);
   }
 
-  await expect(
-    t.mutation(internal.communications.campaigns.prepareTestSend, {
-      eventId: fixture.activeEvent._id,
-      orgId: fixture.org._id,
-      userId: fixture.user._id,
-      toAddress: fixture.user.email,
-      testId: crypto.randomUUID(),
-    }),
-  ).resolves.toEqual({ kind: "rate-limited" });
+  await expect(prepare()).resolves.toEqual({ kind: "rate-limited" });
 
   vi.advanceTimersByTime(3 * 60 * 1000 + 59 * 1000);
 
-  await expect(
-    t.mutation(internal.communications.campaigns.prepareTestSend, {
-      eventId: fixture.activeEvent._id,
-      orgId: fixture.org._id,
-      userId: fixture.user._id,
-      toAddress: fixture.user.email,
-      testId: crypto.randomUUID(),
-    }),
-  ).resolves.toEqual({ kind: "rate-limited" });
+  await expect(prepare()).resolves.toEqual({ kind: "rate-limited" });
 
   vi.advanceTimersByTime(2000);
 
   for (let count = 0; count < 3; count += 1) {
-    const prepared = await t.mutation(internal.communications.campaigns.prepareTestSend, {
-      eventId: fixture.activeEvent._id,
-      orgId: fixture.org._id,
-      userId: fixture.user._id,
-      toAddress: fixture.user.email,
-      testId: crypto.randomUUID(),
-    });
-
-    expect(prepared.kind).toBe("ready");
+    expect((await prepare()).kind).toBe("ready");
   }
 
-  await expect(
-    t.mutation(internal.communications.campaigns.prepareTestSend, {
-      eventId: fixture.activeEvent._id,
-      orgId: fixture.org._id,
-      userId: fixture.user._id,
-      toAddress: fixture.user.email,
-      testId: crypto.randomUUID(),
-    }),
-  ).resolves.toEqual({ kind: "rate-limited" });
+  await expect(prepare()).resolves.toEqual({ kind: "rate-limited" });
 
   vi.advanceTimersByTime(6 * 60 * 1000);
 
-  const afterSecondBatchExpired = await t.mutation(
-    internal.communications.campaigns.prepareTestSend,
-    {
-      eventId: fixture.activeEvent._id,
-      orgId: fixture.org._id,
-      userId: fixture.user._id,
-      toAddress: fixture.user.email,
-      testId: crypto.randomUUID(),
-    },
-  );
-
-  expect(afterSecondBatchExpired.kind).toBe("ready");
+  expect((await prepare()).kind).toBe("ready");
 
   const campaigns = await t.run(async (ctx) => await ctx.db.query("emailCampaigns").collect());
   expect(campaigns).toHaveLength(0);
@@ -491,15 +418,7 @@ test("prepareTestSend allows zero participants, enforces draft gate, checks supp
     });
   });
 
-  const suppressed = await t.mutation(internal.communications.campaigns.prepareTestSend, {
-    eventId: fixture.activeEvent._id,
-    orgId: fixture.org._id,
-    userId: fixture.user._id,
-    toAddress: fixture.user.email,
-    testId: crypto.randomUUID(),
-  });
-
-  expect(suppressed).toEqual({ kind: "suppressed", reason: "hard_bounce" });
+  expect(await prepare()).toEqual({ kind: "suppressed", reason: "hard_bounce" });
 });
 
 test("prepareTestSend returns org-missing without recording a test send when the organisation is deleted", async () => {
@@ -585,6 +504,14 @@ test("sendTest translates prepareTestSend failure variants into ConvexError mess
       testId: crypto.randomUUID(),
     }),
   ).rejects.toThrow("You've sent too many test emails. Try again in a few minutes.");
+  await expect(
+    asAdmin.action(api.communications.campaignSend.sendTest, {
+      eventId: fixture.openEvent._id,
+      subject: "Retry check",
+      body,
+      testId: "retry",
+    }),
+  ).rejects.toThrow("Reload the page and try again.");
   expect(logs()).toEqual([]);
 });
 
@@ -1286,30 +1213,4 @@ test("sendTest with a testId already used for another event sends and spends a s
 
   expect(outbox).toHaveLength(2);
   expect(slots.map((slot) => slot.eventId)).toEqual([fixture.first._id, fixture.second._id]);
-});
-
-test("sendTest refuses a malformed testId", async () => {
-  vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
-  vi.stubEnv("RESEND_API_KEY", "");
-
-  const t = convexTest(schema, modules);
-
-  const fixture = await t.run(async (ctx) => {
-    const org = await insertOrganization(ctx);
-    const { user } = await insertAdmin(ctx, org._id);
-    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
-
-    return { user, event };
-  });
-
-  await expect(
-    t
-      .withIdentity({ subject: fixture.user.subject })
-      .action(api.communications.campaignSend.sendTest, {
-        eventId: fixture.event._id,
-        subject: "Retry check",
-        body: richTextDoc("Hello"),
-        testId: "retry",
-      }),
-  ).rejects.toThrow("Reload the page and try again.");
 });

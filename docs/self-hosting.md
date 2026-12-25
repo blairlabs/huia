@@ -263,7 +263,9 @@ A deploy that would change either secret stops before changing anything.
 
 If the state store is lost, the site keeps running, but the next deploy stops with `OwnedBySomeoneElse`, because Alchemy no longer recognises the site as its own.
 
-First, do this once for all stages: if the Worker `alchemy-state-store` still exists but Alchemy cannot read the store, remove what is left with the `teardown` command under [remove a site](#remove-a-site). This deletes the record of every stage, and of every other Alchemy project that shares the store, so each of those needs recovering too. Then run `pnpm alchemy state bootstrap`.
+An error reading the store does not mean it is lost. If Alchemy says the store is newer than it supports, update Huia's Alchemy instead; if it reports a sign-in or permission error, [connect your accounts](#3-connect-your-accounts) again.
+
+Once you are sure the store is lost for good, do this once for all stages. If the Worker `alchemy-state-store` still exists, first agree with everyone whose Alchemy projects share the store, because removing it deletes every project's record and each will need recovering too. Then remove what is left with `pnpm alchemy state teardown --backend cloudflare`. Finally, run `pnpm alchemy state bootstrap`.
 
 Then, for each stage:
 
@@ -298,14 +300,14 @@ pnpm alchemy destroy --stage test
 
 To tear down the entire setup, destroy every stage first, then:
 
-1. Run `pnpm alchemy state list --recursive`. If it still lists a `Huia` stage, destroy that first: without its record, Alchemy cannot. If it lists another project, skip the next step, because that project's record is in the same store.
-2. Delete the state store and its two keys:
+1. Run `pnpm alchemy state list --recursive`. If it still lists a `Huia` stage, destroy that first: without its record, Alchemy cannot.
+2. Keep the state store if any other project in the account uses Alchemy. Only if you are sure none does, and the last command succeeded and listed nothing, delete the store and its two keys:
 
    ```sh
    pnpm alchemy state teardown --backend cloudflare
    ```
 
-3. Remove the tokens from this machine with `pnpm alchemy profile edit --remove Cloudflare --remove Convex`, then delete them in the Cloudflare and Convex dashboards.
+3. If no other project uses them, remove the tokens from this machine with `pnpm alchemy profile edit --remove Cloudflare --remove Convex`, then delete them in the Cloudflare and Convex dashboards.
 4. Delete what you made by hand: the Resend and Stripe webhooks and API keys, and the application in your identity provider.
 
 ## Deploy from CI

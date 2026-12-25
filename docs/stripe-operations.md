@@ -9,7 +9,7 @@ Huia uses one Stripe account for paid Events. Stripe hosts Checkout; Convex rece
 3. Check that `APP_URL` is the public HTTPS origin where Huia runs. The deploy sets it. Checkout return links and email links use this value.
 4. Configure `RESEND_API_KEY` and `EMAIL_FROM` for the verified sender, as [Deploy Huia for your organisation](self-hosting.md#email) describes. The local mailbox transport is available only on a local Convex deployment.
 5. Add a snapshot webhook destination at `https://<deployment>.convex.site/webhooks/stripe`. Use the Convex **site** URL, not its cloud API URL or the frontend URL.
-6. Set the destination's API version to `2026-10-28.endive`, matching `convex/lib/stripeApiVersion.ts`.
+6. Set the destination's API version to `2026-12-16.endive`, matching `convex/lib/stripeApiVersion.ts`.
 7. Subscribe the destination to these events:
 
    - `checkout.session.completed`

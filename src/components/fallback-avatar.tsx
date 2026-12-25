@@ -131,20 +131,16 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-type FallbackAvatarProps = {
-  name: string;
-  size?: number;
-  animated?: boolean;
-  className?: string;
-};
-
-/** Deterministic WebGL gradient `<canvas>` avatar seeded by `name`, optionally animating on pointer hover when `animated` is true (default `true`) and reduced motion is not preferred. */
+/** Deterministic WebGL gradient `<canvas>` avatar seeded by `name`, animating on pointer hover unless reduced motion is preferred. */
 export function FallbackAvatar({
   name,
   size = 32,
-  animated = true,
   className,
-}: FallbackAvatarProps) {
+}: {
+  name: string;
+  size?: number;
+  className?: string;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef(0);
   const timeRef = useRef(0);
@@ -165,7 +161,7 @@ export function FallbackAvatar({
   function startAnimation() {
     const canvas = canvasRef.current;
 
-    if (!canvas || !animated || prefersReducedMotion()) return;
+    if (!canvas || prefersReducedMotion()) return;
     const startedAt = performance.now() - timeRef.current * 1000;
 
     const step = (now: number) => {

@@ -184,7 +184,7 @@ function hasOnlySupportedHeadings(doc: ProseMirrorNode): boolean {
 }
 
 /** Normalise arbitrary Tiptap `JSONContent` to Huia's supported blocks (paragraphs, h2/h3 headings, bullet/ordered lists) and marks (`bold`, `italic`, `link`), falling back to a single empty paragraph. */
-export function normalizeRichTextForEditor(content: JSONContent): JSONContent {
+function normalizeRichTextForEditor(content: JSONContent): JSONContent {
   const blocks = normalizeBlockNodes(content.content);
 
   return {

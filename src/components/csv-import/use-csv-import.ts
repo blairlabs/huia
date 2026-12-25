@@ -208,12 +208,7 @@ export function useCsvImport<TCsv, TRow>({
   }
 
   return {
-    open: view.open,
-    csv: view.csv,
-    failedRows: view.failedRows,
-    progress: view.progress,
-    importing: view.importing,
-    mapped: view.mapped,
+    ...view,
     handleFile,
     handleImport,
     handleMappingChange,

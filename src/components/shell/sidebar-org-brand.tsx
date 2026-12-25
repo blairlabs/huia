@@ -5,13 +5,13 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui
 import { LineSkeleton } from "@/components/line-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { organizationQuery } from "@/lib/convex-queries";
+import { dashboardHomeForAccess } from "@/components/shell/dashboard-route-guard";
 import { useOrg } from "@/lib/use-org";
 
 /** Sidebar header link showing the Organisation's avatar and name, or a loading skeleton while undefined. */
 export function SidebarOrgBrand() {
-  const { can } = useOrg();
+  const homePath = dashboardHomeForAccess(useOrg().access);
   const { data: org } = useQuery(organizationQuery());
-  const homePath = can("analytics:read") ? "/dashboard" : "/dashboard/events";
 
   if (org === undefined) {
     return (

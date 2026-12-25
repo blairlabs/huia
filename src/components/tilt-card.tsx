@@ -1,23 +1,13 @@
 import { useRef } from "react";
 import type { PointerEvent, ReactNode } from "react";
-import { cssVars } from "@/lib/css-vars";
 import { tiltFromPointer } from "@/lib/tilt";
 import { cn } from "@/lib/utils";
 
 const CAN_TILT = "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
+const TILT_LIMIT_DEG = 8;
 
 /** Interactive card container that tilts toward the mouse pointer and tracks a spotlight via CSS variables when hover, fine pointer, and motion preferences allow. */
-export function TiltCard({
-  children,
-  className,
-  limitDeg = 8,
-  perspective = 1000,
-}: {
-  children: ReactNode;
-  className?: string;
-  limitDeg?: number;
-  perspective?: number;
-}) {
+export function TiltCard({ children, className }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
 
@@ -36,7 +26,7 @@ export function TiltCard({
     const tilt = tiltFromPointer(
       { x: event.clientX, y: event.clientY },
       event.currentTarget.getBoundingClientRect(),
-      limitDeg,
+      TILT_LIMIT_DEG,
     );
 
     schedule((el) => {
@@ -61,7 +51,6 @@ export function TiltCard({
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       onPointerCancel={handlePointerLeave}
-      style={cssVars({ "--tilt-perspective": `${perspective}px` })}
       className={cn("tilt-card", className)}
     >
       <div className="tilt-card-surface relative rounded-[inherit]">

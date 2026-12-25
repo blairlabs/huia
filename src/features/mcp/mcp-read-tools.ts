@@ -65,18 +65,14 @@ const FETCH_TYPES = [
 
 type FetchType = (typeof FETCH_TYPES)[number]["type"];
 
-function allowedFetchTypes(caller: McpCallerContext): [FetchType, ...FetchType[]] {
+function allowedFetchTypes(caller: McpCallerContext): FetchType[] {
   const allowed: FetchType[] = [];
 
   for (const entry of FETCH_TYPES) {
     if (hasPermission(caller.role, entry.permission)) allowed.push(entry.type);
   }
 
-  if (allowed.length === 0) return ["organization"];
-
-  // SAFETY: Non-empty array checked immediately above; TypeScript cannot narrow array.length > 0 to a tuple.
-  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Non-empty tuple after length guard.
-  return allowed as [FetchType, ...FetchType[]];
+  return allowed.length === 0 ? ["organization"] : allowed;
 }
 
 function buildFetchTool(caller: McpCallerContext): AnyMcpToolDefinition {

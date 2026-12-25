@@ -1,6 +1,6 @@
 import { Data, Effect, Schema } from "effect";
 import type { Id } from "@/convex/_generated/dataModel";
-import { asStorageId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 
 const UPLOAD_FAILED = "Upload failed. Try again.";
 const MISSING_STORAGE_ID = "Upload response did not include a storage id. Try again.";
@@ -60,5 +60,5 @@ export const postToUploadUrl = Effect.fnUntraced(function* (
     Effect.mapError((cause) => storageFailed("MissingStorageId", MISSING_STORAGE_ID, cause)),
   );
 
-  return asStorageId(storageId);
+  return asId<"_storage">(storageId);
 });

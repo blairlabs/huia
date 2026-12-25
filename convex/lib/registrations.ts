@@ -423,40 +423,37 @@ export async function confirmRegistration(
     sendConfirmationEmail: true,
   });
 
-  const heldCount = args.fromHold ? Math.max(0, event.heldCount - 1) : event.heldCount;
-
-  await ctx.db.patch("events", event._id, {
+  const counts = {
     registeredCount: event.registeredCount + 1,
-    heldCount,
+    heldCount: args.fromHold ? Math.max(0, event.heldCount - 1) : event.heldCount,
     updatedAt: Date.now(),
-  });
+  };
 
+  await ctx.db.patch("events", event._id, counts);
   await incrementFieldAnswerCountsFromValues(ctx, fieldValues);
 
-  const updated = await ctx.db.get("events", event._id);
+  const updated = { ...event, ...counts };
 
-  if (updated) {
+  await scheduleEventNotification(ctx, {
+    orgId: event.orgId,
+    kind: "registration.created",
+    event: updated,
+    person: args.name,
+    url: eventDashboardUrl(event._id, "participants"),
+  });
+
+  if ((args.amountCents ?? 0) > 0) {
     await scheduleEventNotification(ctx, {
       orgId: event.orgId,
-      kind: "registration.created",
+      kind: "payment.received",
       event: updated,
       person: args.name,
+      amountCents: args.amountCents,
       url: eventDashboardUrl(event._id, "participants"),
     });
-
-    if ((args.amountCents ?? 0) > 0) {
-      await scheduleEventNotification(ctx, {
-        orgId: event.orgId,
-        kind: "payment.received",
-        event: updated,
-        person: args.name,
-        amountCents: args.amountCents,
-        url: eventDashboardUrl(event._id, "participants"),
-      });
-    }
-
-    await notifyCapacityChange(ctx, updated, wasFull);
   }
+
+  await notifyCapacityChange(ctx, updated, wasFull);
 
   return { accessToken, registrationId };
 }

@@ -17,6 +17,10 @@ export const SECRET = "test-secret-test-secret-test-secret-1";
 /** Default Admin credentials used when seeding and signing into MCP OAuth tests. */
 export const ADMIN = { email: "ada@example.com", password: "correct-horse-battery", name: "Ada" };
 
+/** Better Auth's hash of `ADMIN.password`, precomputed because hashing takes about 60 ms. Sign-in still checks the password against it. */
+const ADMIN_PASSWORD_HASH =
+  "b9f6148f7667c22c13fa40333a53a87b:717eaf9847221584f3473458cec05d477d7881c9fe7ce4e70d5e9cd4f2490368dfb2ee9d3149aa094c8e69b469592a3147bb415da4010f1cc8ed3cee6fd15214";
+
 const REDIRECT_URI = "http://127.0.0.1:43123/callback";
 
 const CODE_VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -96,7 +100,11 @@ export async function signIn(
 
 /** Seed the default test Admin account and return its signed-in session cookie pair. */
 export async function signInAdmin(t: TestConvexApp): Promise<string> {
-  await t.action(internal.setup.createAdmin, ADMIN);
+  await t.mutation(internal.setup.saveAdmin, {
+    email: ADMIN.email,
+    name: ADMIN.name,
+    passwordHash: ADMIN_PASSWORD_HASH,
+  });
 
   return await signIn(t);
 }

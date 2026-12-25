@@ -5,7 +5,7 @@ import type { MutationCtx } from "@/convex/_generated/server";
 import { captureMemberAudit } from "@/convex/lib/auditLog";
 import { requireMemberContext } from "@/convex/lib/auth";
 import { memberMutation } from "@/convex/lib/functions";
-import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
+import { requireEventWithMembership } from "@/convex/lib/events";
 import {
   deleteEventImageUpload,
   deleteUnusedEventImage,
@@ -75,7 +75,7 @@ export const generateImageUploadUrl = memberMutation({
   audit: false,
   args: { eventId: v.id("events"), widths: v.union(v.array(v.number()), v.null()) },
   handler: async (ctx, { eventId, widths }) => {
-    const event = await requireEventEditable(ctx, eventId);
+    const event = await requireEventWithMembership(ctx, eventId);
 
     if (widths !== null && !validEventImageWidths(widths)) {
       throw new ConvexError("Invalid event image sizes. Upload the image again.");
@@ -116,7 +116,7 @@ export const registerImageStorage = memberMutation({
   audit: false,
   args: { ...uploadArgs, storageId: v.id("_storage") },
   handler: async (ctx, { eventId, uploadId, storageId }) => {
-    const event = await requireEventEditable(ctx, eventId);
+    const event = await requireEventWithMembership(ctx, eventId);
     const upload = await ctx.db.get("eventImageUploads", uploadId);
 
     if (
@@ -210,7 +210,7 @@ export const setImage = memberMutation({
   audit: { action: "Set event image", table: "events" },
   args: uploadArgs,
   handler: async (ctx, { eventId, uploadId }) => {
-    const event = await requireEventEditable(ctx, eventId);
+    const event = await requireEventWithMembership(ctx, eventId);
     const upload = await ctx.db.get("eventImageUploads", uploadId);
 
     if (!isCurrentUpload(event, upload) || (upload.pendingExpiresAt ?? 0) <= Date.now()) {
@@ -235,7 +235,7 @@ export const cleanupImageUpload = memberMutation({
   audit: false,
   args: uploadArgs,
   handler: async (ctx, { eventId, uploadId }) => {
-    const event = await requireEventEditable(ctx, eventId);
+    const event = await requireEventWithMembership(ctx, eventId);
 
     if (event.imageUploadId !== uploadId) return;
 
@@ -269,7 +269,7 @@ export const commitImageStorage = internalMutation({
     });
 
     const auditedCtx = { ...ctx, ...member, db };
-    const event = await requireEventEditable(auditedCtx, eventId);
+    const event = await requireEventWithMembership(auditedCtx, eventId);
     const file = await registeredEventImageFile(auditedCtx, storageId);
 
     if (!file.contentType || !IMAGE_ALLOWED_TYPES.has(file.contentType)) {
@@ -298,7 +298,7 @@ export const removeImage = memberMutation({
   audit: { action: "Removed event image", table: "events" },
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    const event = await requireEventEditable(ctx, eventId);
+    const event = await requireEventWithMembership(ctx, eventId);
 
     await discardCurrentUpload(ctx, event);
     await ctx.db.patch("events", eventId, {

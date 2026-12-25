@@ -2,7 +2,7 @@ import { v, ConvexError } from "convex/values";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { memberMutation, zMemberMutation } from "@/convex/lib/functions";
-import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
+import { requireEventWithMembership } from "@/convex/lib/events";
 import { deriveEventLifecycle } from "@/shared/event-status";
 import type { EventStatus } from "@/shared/event-status";
 import { CAPPED_LIST_READ_LIMIT } from "@/shared/capped-list";
@@ -285,7 +285,7 @@ export const update = zMemberMutation({
       waitlistConfirmationText,
     },
   ) => {
-    const event = await requireEventEditable(ctx, eventId);
+    const event = await requireEventWithMembership(ctx, eventId);
 
     const patch: Partial<Doc<"events">> = { updatedAt: Date.now() };
 
@@ -445,7 +445,7 @@ export const regeneratePreviewToken = memberMutation({
   audit: { action: "Regenerated event preview link", table: "events" },
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
-    const event = await requireEventEditable(ctx, eventId);
+    const event = await requireEventWithMembership(ctx, eventId);
 
     if (!deriveEventLifecycle(event.status).previewLinkAvailable) {
       throw new ConvexError(

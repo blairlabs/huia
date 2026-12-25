@@ -120,11 +120,3 @@ export function eventCountsAfterDeletes(
     updatedAt: Date.now(),
   };
 }
-
-/** Loads an Event visible to the caller's Membership within a mutation; does not check `events:manage`. */
-export async function requireEventEditable(
-  ctx: MutationCtx & Pick<MemberContext, "org" | "can">,
-  eventId: Id<"events">,
-): Promise<Doc<"events">> {
-  return await requireEventWithMembership(ctx, eventId);
-}

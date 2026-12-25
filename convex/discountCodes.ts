@@ -5,7 +5,7 @@ import { zodToConvex } from "convex-helpers/server/zod4";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import { requireEventEditable, requireEventWithMembership } from "@/convex/lib/events";
+import { requireEventWithMembership } from "@/convex/lib/events";
 import {
   bulkMemberMutation,
   memberMutation,
@@ -212,7 +212,7 @@ async function requireEditableDiscountCode(
   const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
 
   if (!codeDoc) throw new ConvexError("Discount code not found");
-  const event = await requireEventEditable(ctx, codeDoc.eventId);
+  const event = await requireEventWithMembership(ctx, codeDoc.eventId);
 
   return { codeDoc, event };
 }
@@ -223,7 +223,7 @@ export const create = zMemberMutation({
   audit: { action: "Created discount code", table: "discountCodes" },
   args: createDiscountCodeArgs,
   handler: async (ctx, args) => {
-    const event = await requireEventEditable(ctx, args.eventId);
+    const event = await requireEventWithMembership(ctx, args.eventId);
 
     assertDiscountValue(args.type, args.value, event.ticketPriceCents);
     assertValidityWindow(args.validFrom, args.validUntil);
@@ -345,7 +345,7 @@ async function requireEditableDiscountCodes(
 
   if (!firstCode) return { codes: [], event: null };
 
-  const event = await requireEventEditable(ctx, firstCode.eventId);
+  const event = await requireEventWithMembership(ctx, firstCode.eventId);
 
   if (codes.some((codeDoc) => codeDoc.eventId !== event._id)) {
     throw new ConvexError("Discount codes must belong to the same event");

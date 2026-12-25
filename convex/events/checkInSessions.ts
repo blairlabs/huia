@@ -5,7 +5,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
 import type { MutationCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import { requireEventEditable } from "@/convex/lib/events";
+import { requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, zMemberMutation } from "@/convex/lib/functions";
 import { reorderMismatchMessage } from "@/convex/lib/reorder";
 import { validationError } from "@/convex/lib/zodMutations";
@@ -36,7 +36,7 @@ async function requireEventSessionsEditable(
   ctx: MutationCtx & Pick<MemberContext, "can" | "org">,
   eventId: Id<"events">,
 ): Promise<Doc<"events">> {
-  const event = await requireEventEditable(ctx, eventId);
+  const event = await requireEventWithMembership(ctx, eventId);
 
   if (event.deletingAt !== undefined) {
     throw new ConvexError("An event being deleted can't be edited. Choose another event.");

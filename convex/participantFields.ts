@@ -8,11 +8,7 @@ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import type { CommittedTransition, TransitionRejectedError } from "@/convex/lib/commitTransition";
-import {
-  getEventWithMembership,
-  requireEventEditable,
-  requireEventWithMembership,
-} from "@/convex/lib/events";
+import { getEventWithMembership, requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 import { MAX_PARTICIPANT_FIELDS, MAX_PARTICIPANT_FIELDS_TOTAL } from "@/shared/limits";
@@ -204,7 +200,7 @@ export const create = zMemberMutation({
   audit: { action: "Created participant field", table: "participantFields" },
   args: createParticipantFieldArgs,
   handler: async (ctx, { eventId, label, type, required, options, filledBy }) => {
-    await requireEventEditable(ctx, eventId);
+    await requireEventWithMembership(ctx, eventId);
     const existing = await listParticipantFields(ctx, eventId);
 
     assertFieldCapacity(existing);
@@ -436,7 +432,7 @@ async function requireEditableField(
   const field = await ctx.db.get("participantFields", fieldId);
 
   if (!field) throw new ConvexError("Field not found");
-  await requireEventEditable(ctx, field.eventId);
+  await requireEventWithMembership(ctx, field.eventId);
 
   return field;
 }
@@ -494,7 +490,7 @@ export const reorder = memberMutation({
   audit: { action: "Reordered participant fields", table: "participantFields" },
   args: { eventId: v.id("events"), fieldIds: v.array(v.id("participantFields")) },
   handler: async (ctx, { eventId, fieldIds }) => {
-    await requireEventEditable(ctx, eventId);
+    await requireEventWithMembership(ctx, eventId);
     const fields = await listParticipantFields(ctx, eventId);
     const active = fields.filter(isActiveParticipantField);
 

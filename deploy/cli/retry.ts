@@ -1,4 +1,4 @@
-import { Effect, Schedule } from "effect";
+import { Effect } from "effect";
 import { confirm } from "./answers.ts";
 import { HttpRequestError, RetryDeclinedError } from "./errors.ts";
 
@@ -27,9 +27,7 @@ function askToRetry({ host, message }: HttpRequestError) {
  * @returns The first success, the first failure that is not a transient network failure, `RetryDeclinedError` when the user declines (the network message has already been shown), or `QuitError` when the user quits at the question.
  */
 export function retryWhileUnreachable<A, E, R>(attempt: Effect.Effect<A, E, R>) {
-  return Effect.retry(attempt, ($) =>
-    $(Schedule.forever).pipe(
-      Schedule.while(({ input }) => (isUnreachable(input) ? askToRetry(input) : false)),
-    ),
-  );
+  return Effect.retry(attempt, {
+    while: (failure) => (isUnreachable(failure) ? askToRetry(failure) : Effect.succeed(false)),
+  });
 }

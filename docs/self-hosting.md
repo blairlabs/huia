@@ -9,7 +9,7 @@ Follow the steps in order, from the root of the checkout.
 ## Cost
 
 - **Convex:** the free plan is enough for one organisation.
-- **Cloudflare:** use Workers Paid, from $5 a month, for real events. The free plan allows 10 ms of CPU for each request, and an event page uses about 10.5 ms, or 67 to 168 ms when Cloudflare has just started the Worker. The Worker is also 2.8 MB compressed, close to the free plan's 3 MB limit. The free plan is fine for trying Huia.
+- **Cloudflare:** use Workers Paid, from $5 a month, for real events. The free plan allows 10 ms of CPU for each request, and an event page uses about 10.5 ms, or 67 to 168 ms when Cloudflare has just started the Worker. The free plan is fine for trying Huia.
 
 ## 1. Before you start
 
@@ -208,7 +208,7 @@ If the state store is lost, the site keeps running, but the next deploy stops wi
 
 1. Put the settings the site was last deployed with in `.env`.
 2. Copy `BETTER_AUTH_SECRET` and `AUTH_PROXY_SECRET` from the Convex dashboard, under **Settings › Environment variables**, into the same file. Without them the deploy stops and changes nothing.
-3. Run `pnpm alchemy state bootstrap`. If it says that the store has lost its encryption key, decline, remove what is left of the store with the `teardown` command under [remove a site](#remove-a-site), and run it again. That deletes the record of every stage.
+3. If the Worker `alchemy-state-huia` still exists but Alchemy cannot read the store, remove what is left with the `teardown` command under [remove a site](#remove-a-site). That deletes the record of every stage. Then run `pnpm alchemy state bootstrap`.
 4. Run `pnpm alchemy deploy --stage production --adopt`, which takes the existing project, deployment and Worker over again. Use `--adopt` only here.
 5. [Check the site](#check-the-site), then remove both secrets from `.env`.
 

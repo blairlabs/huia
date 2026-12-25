@@ -72,15 +72,13 @@ function failRequest(
 function requestHost({ method, url, headers }: HttpClientRequest.HttpClientRequest) {
   const { host, protocol } = new URL(url);
 
-  return Effect.try({
-    try: () => new Request(url, { method, headers }),
-    catch: () => undefined,
-  }).pipe(
-    Effect.filterOrFail(() => protocol === "http:" || protocol === "https:"),
-    Effect.mapError(() => new Error(`The ${method} request to ${host} could not be built.`)),
-    Effect.orDie,
-    Effect.as(host),
-  );
+  const buildable =
+    (protocol === "http:" || protocol === "https:") &&
+    Result.isSuccess(Result.try(() => new Request(url, { method, headers })));
+
+  return buildable
+    ? Effect.succeed(host)
+    : Effect.die(new Error(`The ${method} request to ${host} could not be built.`));
 }
 
 /**

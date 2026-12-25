@@ -14,7 +14,7 @@
       "name": "Dev",
       "command": "pnpm dev",
       "icon": "play",
-      "previewUrl": "http://localhost:3000"
+      "stopOnSettle": true
     },
     {
       "name": "Seed database",

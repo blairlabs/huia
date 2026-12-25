@@ -29,6 +29,10 @@ const CHECKOUT_TTL_MS = 35 * 60 * 1000;
 
 const NOW = Date.parse("2026-10-28T09:00:00.000Z");
 
+const HOUR = 60 * 60 * 1000;
+
+const DAY = 24 * HOUR;
+
 function counters(overrides: Partial<DiscountCodeCounters> = {}): DiscountCodeCounters {
   return { active: true, usedCount: 0, ...overrides };
 }
@@ -36,7 +40,7 @@ function counters(overrides: Partial<DiscountCodeCounters> = {}): DiscountCodeCo
 beforeEach(() => {
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-10-28T09:00:00.000Z"));
+  vi.setSystemTime(NOW);
 });
 
 afterEach(() => {
@@ -44,49 +48,30 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function setUpEventWithCode(window: { validFrom?: number; validUntil?: number } = {}) {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-
-  const { event, code } = await t.run(async (ctx) => {
-    const organization = await insertOrganization(ctx);
-
-    const seededEvent = await insertEvent(ctx, {
-      orgId: organization._id,
-      ticketPriceCents: 2_500,
-    });
-
-    const seededCode = await insertDiscountCode(ctx, {
-      event: seededEvent,
-      code: "SAVE",
-      maxUses: 1,
-      ...window,
-    });
-
-    return { event: seededEvent, code: seededCode };
-  });
-
-  return { t, event, code };
-}
-
-async function setUpEventWithAdmin() {
+async function setUpEvent(window: { validFrom?: number; validUntil?: number } = {}) {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
 
   const seeded = await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
 
-    const seededEvent = await insertEvent(ctx, {
+    const event = await insertEvent(ctx, {
       orgId: organization._id,
       ticketPriceCents: 2_500,
     });
 
+    const code = await insertDiscountCode(ctx, { event, code: "SAVE", maxUses: 1, ...window });
     const { user } = await insertAdmin(ctx, organization._id);
 
-    return { event: seededEvent, user };
+    return { event, code, user };
   });
 
-  return { t, event: seeded.event, asAdmin: t.withIdentity({ subject: seeded.user.subject }) };
+  return {
+    t,
+    event: seeded.event,
+    code: seeded.code,
+    asAdmin: t.withIdentity({ subject: seeded.user.subject }),
+  };
 }
 
 function prepareCheckout(
@@ -106,7 +91,7 @@ function prepareCheckout(
 }
 
 test("a discount code cannot exceed maxUses when two checkouts race", async () => {
-  const { t, event, code } = await setUpEventWithCode();
+  const { t, event, code } = await setUpEvent();
 
   const first = await prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey());
   expect(first.kind).toBe("paid");
@@ -120,7 +105,7 @@ test("a discount code cannot exceed maxUses when two checkouts race", async () =
 });
 
 test("an expired checkout releases its discount reservation", async () => {
-  const { t, event, code } = await setUpEventWithCode();
+  const { t, event, code } = await setUpEvent();
 
   const first = await prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey());
 
@@ -144,61 +129,42 @@ test("an expired checkout releases its discount reservation", async () => {
   expect(reservedAgain?.usedCount).toBe(1);
 });
 
-test("a discount code cannot be used before its validity window opens", async () => {
-  const { t, event, code } = await setUpEventWithCode({
-    validFrom: Date.parse("2026-10-29T09:00:00.000Z"),
+const rejected = { kind: "discount-code-rejected", message: DISCOUNT_CODE_REJECTED_MESSAGE };
+
+test.each([
+  { when: "before its window opens", window: { validFrom: NOW + DAY }, outcome: rejected },
+  { when: "at its validFrom instant", window: { validFrom: NOW }, outcome: { kind: "paid" } },
+  { when: "after its window closes", window: { validUntil: NOW - DAY }, outcome: rejected },
+  { when: "at its validUntil instant", window: { validUntil: NOW }, outcome: rejected },
+  {
+    when: "inside its window",
+    window: { validFrom: NOW - HOUR, validUntil: NOW + HOUR },
+    outcome: { kind: "paid" },
+  },
+])("a discount code $when gives a $outcome.kind outcome", async ({ window, outcome }) => {
+  const { t, event, code } = await setUpEvent(window);
+  const email = "ana@example.com";
+  const verification = await insertVerificationCode(t, { eventSlug: event.slug, email });
+
+  const prepared = await t.mutation(internal.checkouts.lifecycle.prepare, {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: email,
+    answers: {},
+    discountCode: "SAVE",
+    submissionKey: nextSubmissionKey(),
+    ...verification,
+    allowlistRevision: null,
   });
 
-  await expect(
-    prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey()),
-  ).rejects.toThrow(DISCOUNT_CODE_REJECTED_MESSAGE);
+  expect(prepared).toMatchObject(outcome);
 
   const stored = await t.run(async (ctx) => await ctx.db.get("discountCodes", code._id));
-  expect(stored?.usedCount).toBe(0);
-});
-
-test("a discount code is open at its validFrom instant", async () => {
-  const { t, event } = await setUpEventWithCode({ validFrom: Date.now() });
-
-  const prepared = await prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey());
-
-  expect(prepared.kind).toBe("paid");
-});
-
-test("a discount code cannot be used after its validity window closes", async () => {
-  const { t, event, code } = await setUpEventWithCode({
-    validUntil: Date.parse("2026-10-27T09:00:00.000Z"),
-  });
-
-  await expect(
-    prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey()),
-  ).rejects.toThrow(DISCOUNT_CODE_REJECTED_MESSAGE);
-
-  const stored = await t.run(async (ctx) => await ctx.db.get("discountCodes", code._id));
-  expect(stored?.usedCount).toBe(0);
-});
-
-test("a discount code expires at its validUntil instant", async () => {
-  const { t, event } = await setUpEventWithCode({ validUntil: Date.now() });
-
-  await expect(
-    prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey()),
-  ).rejects.toThrow(DISCOUNT_CODE_REJECTED_MESSAGE);
-});
-
-test("a discount code inside its validity window can be used", async () => {
-  const { t, event } = await setUpEventWithCode({
-    validFrom: Date.parse("2026-10-28T08:00:00.000Z"),
-    validUntil: Date.parse("2026-10-28T10:00:00.000Z"),
-  });
-
-  const prepared = await prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey());
-
-  expect(prepared.kind).toBe("paid");
+  expect(stored?.usedCount).toBe(outcome.kind === "paid" ? 1 : 0);
 });
 
 test("an admin cannot save a validity window that ends before it starts", async () => {
-  const { event, asAdmin } = await setUpEventWithAdmin();
+  const { event, asAdmin } = await setUpEvent();
 
   await expect(
     asAdmin.mutation(api.discountCodes.create, {
@@ -214,7 +180,7 @@ test("an admin cannot save a validity window that ends before it starts", async 
 });
 
 test("an admin cannot save a validity window with timestamps that are not dates", async () => {
-  const { event, asAdmin } = await setUpEventWithAdmin();
+  const { event, asAdmin } = await setUpEvent();
 
   await expect(
     asAdmin.mutation(api.discountCodes.create, {
@@ -240,17 +206,10 @@ test("an admin cannot save a validity window with timestamps that are not dates"
 });
 
 test("updating one edge validates against the stored other edge", async () => {
-  const { t, event, asAdmin } = await setUpEventWithAdmin();
-
-  const code = await t.run(
-    async (ctx) =>
-      await insertDiscountCode(ctx, {
-        event,
-        code: "SAVE",
-        validFrom: Date.parse("2026-11-01T00:00:00.000Z"),
-        validUntil: Date.parse("2026-11-03T00:00:00.000Z"),
-      }),
-  );
+  const { code, asAdmin } = await setUpEvent({
+    validFrom: Date.parse("2026-11-01T00:00:00.000Z"),
+    validUntil: Date.parse("2026-11-03T00:00:00.000Z"),
+  });
 
   await expect(
     asAdmin.mutation(api.discountCodes.update, {
@@ -261,19 +220,12 @@ test("updating one edge validates against the stored other edge", async () => {
 });
 
 test("clearing one edge with null keeps the other edge", async () => {
-  const { t, event, asAdmin } = await setUpEventWithAdmin();
-
   const validUntil = Date.parse("2026-11-03T00:00:00.000Z");
 
-  const code = await t.run(
-    async (ctx) =>
-      await insertDiscountCode(ctx, {
-        event,
-        code: "SAVE",
-        validFrom: Date.parse("2026-11-01T00:00:00.000Z"),
-        validUntil,
-      }),
-  );
+  const { t, code, asAdmin } = await setUpEvent({
+    validFrom: Date.parse("2026-11-01T00:00:00.000Z"),
+    validUntil,
+  });
 
   await asAdmin.mutation(api.discountCodes.update, {
     discountCodeId: code._id,
@@ -354,33 +306,6 @@ test("sweepExpired releases discounts and only reschedules when the batch is ful
   expect(afterShortBatch.scheduled).toHaveLength(1);
 });
 
-test("an admin cannot save a fractional maxUses", async () => {
-  const { event, asAdmin } = await setUpEventWithAdmin();
-
-  await expect(
-    asAdmin.mutation(api.discountCodes.create, {
-      eventId: event._id,
-      code: "SUMMERSALE",
-      type: "percent",
-      value: 20,
-      maxUses: 1.5,
-      active: true,
-    }),
-  ).rejects.toThrow("Max uses must be a whole number of at least 1");
-
-  const codeId = await asAdmin.mutation(api.discountCodes.create, {
-    eventId: event._id,
-    code: "SUMMERSALE",
-    type: "percent",
-    value: 20,
-    active: true,
-  });
-
-  await expect(
-    asAdmin.mutation(api.discountCodes.update, { discountCodeId: codeId, maxUses: 1.5 }),
-  ).rejects.toThrow("Max uses must be a whole number of at least 1");
-});
-
 test("deriveDiscountCodeState names every validity and usage boundary", () => {
   expect(deriveDiscountCodeState(counters(), NOW)).toEqual({ kind: "active" });
   expect(
@@ -418,7 +343,7 @@ test("deriveDiscountCodeState names every validity and usage boundary", () => {
 });
 
 test("a retry of a discounted Checkout reuses its own reserved use", async () => {
-  const { t, event, code } = await setUpEventWithCode();
+  const { t, event, code } = await setUpEvent();
   const submissionKey = nextSubmissionKey();
 
   const first = await prepareCheckout(t, event.slug, "ana@example.com", submissionKey);
@@ -434,7 +359,7 @@ test("a retry of a discounted Checkout reuses its own reserved use", async () =>
 });
 
 test("one Verification code funds at most five failed discount code guesses, all with one message", async () => {
-  const { t, event } = await setUpEventWithCode();
+  const { t, event } = await setUpEvent();
   const now = Date.now();
 
   await t.run(async (ctx) => {
@@ -500,7 +425,7 @@ test("one Verification code funds at most five failed discount code guesses, all
 });
 
 test("a mistyped discount code still lets the same Verification code check out", async () => {
-  const { t, event, code } = await setUpEventWithCode();
+  const { t, event, code } = await setUpEvent();
   const email = "ana@example.com";
   const verification = await insertVerificationCode(t, { eventSlug: event.slug, email });
   const submissionKey = nextSubmissionKey();
@@ -528,7 +453,7 @@ test("a mistyped discount code still lets the same Verification code check out",
 });
 
 test("a late payment is refunded when its released discount use was taken by another Checkout", async () => {
-  const { t, event, code } = await setUpEventWithCode();
+  const { t, event, code } = await setUpEvent();
 
   const late = await prepareCheckout(t, event.slug, "ana@example.com", nextSubmissionKey());
 
@@ -566,7 +491,7 @@ test("a late payment is refunded when its released discount use was taken by ano
 });
 
 test("a full Event gives a correct and a wrong discount code the same result and the same attempt cost", async () => {
-  const { t, event } = await setUpEventWithCode();
+  const { t, event } = await setUpEvent();
 
   await t.run(async (ctx) => {
     await ctx.db.patch("events", event._id, { capacity: 1, registeredCount: 1 });
@@ -605,60 +530,27 @@ test("a full Event gives a correct and a wrong discount code the same result and
   expect(wrong).toEqual(correct);
 });
 
-test("an admin cannot save a code shorter than the minimum length", async () => {
-  const { event, asAdmin } = await setUpEventWithAdmin();
+test.each([
+  { patch: { code: "SAVE10" }, message: "Code must be at least 8 characters" },
+  { patch: { code: "SUMMER SALE" }, message: "Code can only use letters, numbers, - and _" },
+  { patch: { maxUses: 1.5 }, message: "Max uses must be a whole number of at least 1" },
+])("an admin cannot create or update a code to $patch", async ({ patch, message }) => {
+  const { event, asAdmin } = await setUpEvent();
+  const valid = { eventId: event._id, code: "SUMMER-SALE_25", type: "percent", value: 20 } as const;
 
   await expect(
-    asAdmin.mutation(api.discountCodes.create, {
-      eventId: event._id,
-      code: "SAVE10",
-      type: "percent",
-      value: 20,
-      active: true,
-    }),
-  ).rejects.toThrow("Code must be at least 8 characters");
+    asAdmin.mutation(api.discountCodes.create, { ...valid, ...patch, active: true }),
+  ).rejects.toThrow(message);
 
-  const codeId = await asAdmin.mutation(api.discountCodes.create, {
-    eventId: event._id,
-    code: "SUMMERSALE",
-    type: "percent",
-    value: 20,
-    active: true,
-  });
+  const codeId = await asAdmin.mutation(api.discountCodes.create, { ...valid, active: true });
 
   await expect(
-    asAdmin.mutation(api.discountCodes.update, { discountCodeId: codeId, code: "SAVE10" }),
-  ).rejects.toThrow("Code must be at least 8 characters");
-});
-
-test("an admin cannot save a code with characters outside letters, numbers, - and _", async () => {
-  const { event, asAdmin } = await setUpEventWithAdmin();
-
-  await expect(
-    asAdmin.mutation(api.discountCodes.create, {
-      eventId: event._id,
-      code: "mcp space code",
-      type: "percent",
-      value: 20,
-      active: true,
-    }),
-  ).rejects.toThrow("Code can only use letters, numbers, - and _");
-
-  const codeId = await asAdmin.mutation(api.discountCodes.create, {
-    eventId: event._id,
-    code: "SUMMER-SALE_25",
-    type: "percent",
-    value: 20,
-    active: true,
-  });
-
-  await expect(
-    asAdmin.mutation(api.discountCodes.update, { discountCodeId: codeId, code: "SUMMER SALE" }),
-  ).rejects.toThrow("Code can only use letters, numbers, - and _");
+    asAdmin.mutation(api.discountCodes.update, { discountCodeId: codeId, ...patch }),
+  ).rejects.toThrow(message);
 });
 
 test("an admin cannot save a value on a free discount code", async () => {
-  const { t, event, asAdmin } = await setUpEventWithAdmin();
+  const { t, event, asAdmin } = await setUpEvent();
 
   await expect(
     asAdmin.mutation(api.discountCodes.create, {
@@ -680,7 +572,7 @@ test("an admin cannot save a value on a free discount code", async () => {
 });
 
 test("a free discount code saves with value 0, including an amount code changing to free without a value", async () => {
-  const { t, event, asAdmin } = await setUpEventWithAdmin();
+  const { t, event, asAdmin } = await setUpEvent();
 
   const freeId = await asAdmin.mutation(api.discountCodes.create, {
     eventId: event._id,
@@ -708,7 +600,7 @@ test("a free discount code saves with value 0, including an amount code changing
 });
 
 test("reserving a Discount Code use reports reserved, exhausted, and missing codes as values", async () => {
-  const { t, code } = await setUpEventWithCode();
+  const { t, code } = await setUpEvent();
 
   const outcomes = await t.run(async (ctx) => {
     const reserved = await reserveDiscountUse(ctx, code);
@@ -729,7 +621,7 @@ test("reserving a Discount Code use reports reserved, exhausted, and missing cod
 });
 
 test("completing a Checkout that consumes an exhausted Discount Code is a defect", async () => {
-  const { t, event, code } = await setUpEventWithCode();
+  const { t, event, code } = await setUpEvent();
 
   const completion = t.run(async (ctx) => {
     await ctx.db.patch("discountCodes", code._id, { usedCount: 1 });

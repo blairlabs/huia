@@ -375,7 +375,7 @@ test("importing a new registration with answers logs one masked answers row", as
   expect(changes?.some(({ field }) => field.startsWith("Answer: "))).toBe(false);
 });
 
-test("a bulk import appends each successful batch to one entry and finds later records by ID", async () => {
+test("a bulk import appends each batch to one entry, finds later records by ID, and ends with its last batch", async () => {
   const { admin, helper, app, event } = await auditFixture();
 
   const operationId = await admin.mutation(api.auditLog.beginOperation, { batches: 2 });
@@ -425,6 +425,13 @@ test("a bulk import appends each successful batch to one entry and finds later r
   await expect(
     helper.query(api.auditLog.listTargets, { entryId: entry._id, paginationOpts }),
   ).rejects.toThrow("do not have permission");
+  await expect(
+    admin.mutation(api.waitlist.importBatch, {
+      eventId: event._id,
+      auditBatchId: operationId,
+      rows: [{ rowNumber: 1, name: "Cara", email: "cara@example.com" }],
+    }),
+  ).rejects.toThrow("Audit operation is unavailable");
 });
 
 test("date filters apply to searched entries and the audit log requires an admin", async () => {
@@ -498,47 +505,6 @@ test("reading, exporting and printing records leaves the audit log untouched", a
   expect(page.map(({ action }) => action)).toEqual(["Edited registration"]);
   expect(page[0]?.targets[0]?.changes).toEqual([{ field: "Email" }]);
   expect(JSON.stringify(page)).not.toContain("changed@example.com");
-});
-
-test("a grouped bulk action keeps one entry per operation and a single exact record match", async () => {
-  const { admin, app, event } = await auditFixture();
-  const codeIds = await insertDiscountCodes(app, event._id, ["ONE", "TWO"]);
-  const first = itemAt(codeIds, 0);
-  const second = itemAt(codeIds, 1);
-  const auditBatchId = await admin.mutation(api.auditLog.beginOperation, { batches: 2 });
-
-  for (const discountCodeId of [first, second]) {
-    await admin.mutation(api.discountCodes.setActiveMany, {
-      auditBatchId,
-      discountCodeIds: [discountCodeId],
-      active: true,
-    });
-  }
-
-  const { page } = await admin.query(api.auditLog.listPage, {
-    filters: { order: "desc", term: second },
-    paginationOpts,
-  });
-
-  expect(page).toHaveLength(1);
-
-  const [entry] = page;
-
-  if (!entry) throw new Error("Expected a grouped entry");
-
-  const targets = await admin.query(api.auditLog.listTargets, {
-    entryId: entry._id,
-    paginationOpts,
-  });
-
-  expect(targets.page.map(({ target }) => target.label)).toEqual(["ONE", "TWO"]);
-  await expect(
-    admin.mutation(api.discountCodes.setActiveMany, {
-      auditBatchId,
-      discountCodeIds: [first],
-      active: false,
-    }),
-  ).rejects.toThrow("Audit operation is unavailable");
 });
 
 test("a large event duplication keeps child details out of the ledger row", async () => {

@@ -183,7 +183,6 @@ test("the cooldown lifts after ten minutes", async () => {
 });
 
 test("a retried confirmation or resend sends one email", async () => {
-  useLocalEmailTransport();
   const { t, event, first } = await setUpConfirmationResends();
   const accessToken = first.ticket.accessToken;
 
@@ -206,7 +205,6 @@ test("a retried confirmation or resend sends one email", async () => {
 });
 
 test("a corrected email keeps the ticket and its first resend sends a new email", async () => {
-  useLocalEmailTransport();
   const { t, event, first } = await setUpConfirmationResends();
 
   await t.action(api.ticketActions.resendConfirmation, {
@@ -475,7 +473,6 @@ test("a failed confirmation handoff names its reason without addressing a reader
 });
 
 test("a retried ticket page resend with the same request id sends one email and spends one slot", async () => {
-  useLocalEmailTransport();
   const { t, event, first } = await setUpConfirmationResends();
 
   const resend = () =>

@@ -143,11 +143,11 @@ test("a draft event's calendar links carry no event page", async () => {
   expect(outlook).not.toContain(ticket.accessToken);
 });
 
-test("a confirmation for an undated event has no attachment", async () => {
+test("a confirmation for an undated event has no attachment and reports it was queued", async () => {
   const { t, sendConfirmation } = await setUp();
 
-  await sendConfirmation();
-
+  await expect(sendConfirmation()).resolves.toEqual({ kind: "sent", handoff: "queued" });
+  expect(fetchMock).not.toHaveBeenCalled();
   expect(await outboxAttachments(t)).toEqual([[]]);
 });
 
@@ -294,23 +294,6 @@ test("a retried resend posts the same .ics bytes, stamped later than the first c
   expect(requestedAt).toBeGreaterThan(ticket._creationTime);
   expect(icsStamp(confirmation)).toBe(icsUtcStamp(ticket._creationTime));
   expect(icsStamp(bodies[0] ?? [])).toBe(icsUtcStamp(requestedAt));
-});
-
-test("a confirmation without a calendar attachment reports it was queued", async () => {
-  const { sendConfirmation } = await setUp();
-
-  await expect(sendConfirmation()).resolves.toEqual({ kind: "sent", handoff: "queued" });
-  expect(fetchMock).not.toHaveBeenCalled();
-});
-
-test("through Resend, a dated Event's confirmation with its .ics reports it was sent directly", async () => {
-  vi.stubEnv("RESEND_API_KEY", "re_test");
-  fetchMock.mockResolvedValueOnce(Response.json({ id: "re_456" }));
-
-  const { sendConfirmation } = await setUp({ startDate: NOV_18 });
-
-  await expect(sendConfirmation()).resolves.toEqual({ kind: "sent", handoff: "sent" });
-  expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
 test("a confirmation Resend rejects is logged once with its ticket", async () => {

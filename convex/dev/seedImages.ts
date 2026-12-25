@@ -95,20 +95,11 @@ function zlibStored(raw: Uint8Array): Uint8Array {
   return concat(parts);
 }
 
-/** Renders an 8-bit indexed-palette PNG gradient image with concentric glow rings for the given dimensions. */
-export function renderSeedImagePng(
-  image: SeedImage,
-  width: number,
-  height: number,
-): Uint8Array<ArrayBuffer> {
-  const from = parseHex(image.from);
-  const to = parseHex(image.to);
-  const palette = new Uint8Array(PALETTE_SIZE * 3);
+/** Pixel data of a seed image, which depends only on its size: the colours are in the palette. */
+type SeedImagePixels = { header: Uint8Array; data: Uint8Array };
 
-  for (let i = 0; i < PALETTE_SIZE; i++) {
-    palette.set(mix(from, to, i / (PALETTE_SIZE - 1)), i * 3);
-  }
-
+/** Draws the gradient with concentric glow rings that every seed image of these dimensions shares. */
+export function renderSeedImagePixels(width: number, height: number): SeedImagePixels {
   const raw = new Uint8Array((width + 1) * height);
   const cx = width * 0.78;
   const cy = height * 0.3;
@@ -128,11 +119,27 @@ export function renderSeedImagePng(
 
   const header = concat([uint32(width), uint32(height), new Uint8Array([8, 3, 0, 0, 0])]);
 
+  return { header: chunk("IHDR", header), data: chunk("IDAT", zlibStored(raw)) };
+}
+
+/** Encodes an 8-bit indexed-palette PNG that colours `pixels` from `image.from` to `image.to`. */
+export function encodeSeedImagePng(
+  image: SeedImage,
+  pixels: SeedImagePixels,
+): Uint8Array<ArrayBuffer> {
+  const from = parseHex(image.from);
+  const to = parseHex(image.to);
+  const palette = new Uint8Array(PALETTE_SIZE * 3);
+
+  for (let i = 0; i < PALETTE_SIZE; i++) {
+    palette.set(mix(from, to, i / (PALETTE_SIZE - 1)), i * 3);
+  }
+
   return concat([
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", header),
+    pixels.header,
     chunk("PLTE", palette),
-    chunk("IDAT", zlibStored(raw)),
+    pixels.data,
     chunk("IEND", new Uint8Array()),
   ]);
 }

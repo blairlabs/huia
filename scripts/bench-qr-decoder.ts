@@ -250,7 +250,9 @@ function percentile(sorted: number[], fraction: number) {
 }
 
 async function measure(decoder: Decoder, frame: Frame, iterations: number) {
-  for (let iteration = 0; iteration < 12; iteration += 1) await decoder(frame);
+  const warmUps = Math.min(12, iterations);
+
+  for (let iteration = 0; iteration < warmUps; iteration += 1) await decoder(frame);
 
   const samples: number[] = [];
 

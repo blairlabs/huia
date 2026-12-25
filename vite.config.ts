@@ -83,6 +83,33 @@ const noRelativeImportInSrc = {
     'Import through a path alias, not a relative path: "@/..." for src/, "@/convex/..." for convex/, "@/shared/..." for shared/.',
 };
 
+/** Raw elements that a coss primitive in src/components/ui replaces, each with the component to use. */
+const rawControls = Object.entries({
+  button: "<Button> from @/components/ui/button, or buttonVariants on a link",
+  input: "<Input>, <Checkbox>, <Switch>, <RadioGroup> or <NumberField> from @/components/ui",
+  select: "<Select> from @/components/ui/select",
+  textarea: "<Textarea> from @/components/ui/textarea",
+  label: "<Label> from @/components/ui/label",
+  table: "<Table> from @/components/ui/table",
+  thead: "<TableHeader> from @/components/ui/table",
+  tbody: "<TableBody> from @/components/ui/table",
+  tfoot: "<TableFooter> from @/components/ui/table",
+  tr: "<TableRow> from @/components/ui/table",
+  th: "<TableHead> from @/components/ui/table",
+  td: "<TableCell> from @/components/ui/table",
+  caption: "<TableCaption> from @/components/ui/table",
+  dialog: "<Dialog> or <AlertDialog> from @/components/ui",
+  details: "<Accordion> from @/components/ui/accordion",
+  summary: "<AccordionTrigger> from @/components/ui/accordion",
+  progress: "<Progress> from @/components/ui/progress",
+  meter: "<Meter> from @/components/ui/meter",
+  hr: "<Separator> from @/components/ui/separator",
+  kbd: "<Kbd> from @/components/ui/kbd",
+}).map(([element, replacement]) => ({
+  element,
+  message: `Replace the raw <${element}> with ${replacement}. If src/components/ui lacks the primitive, add it from coss with \`pnpm dlx shadcn@latest add @coss/<name>\` rather than styling the element by hand.`,
+}));
+
 /** Vite+ configuration for formatting, oxlint rules, path aliases, TanStack Start/Nitro/React plugins, and Vitest. */
 const config = defineConfig({
   fmt: {
@@ -622,7 +649,7 @@ const config = defineConfig({
           "huia/design-token-colors": "error",
           "react/only-export-components": ["error", { allowConstantExport: true }],
           "huia/text-and-row-primitives": "error",
-          "huia/no-raw-controls": "error",
+          "react/forbid-elements": ["error", { forbid: rawControls }],
           "huia/no-bespoke-styles": "error",
           "huia/ui-library-feedback": "error",
           "huia/icon-alignment": "error",
@@ -692,7 +719,8 @@ const config = defineConfig({
         rules: {
           "@tanstack/router/route-param-names": "error",
           "@tanstack/router/create-route-property-order": "error",
-          "huia/route-max-lines": "error",
+          /** A route file holds createFileRoute and its config; its page body lives in src/features/<domain>/. */
+          "eslint/max-lines": ["error", { max: 160 }],
           "react/only-export-components": "off",
         },
       },
@@ -730,7 +758,7 @@ const config = defineConfig({
           "jsx-a11y/prefer-tag-over-role": "off",
           "jsx-a11y/no-noninteractive-element-interactions": "off",
           "huia/text-and-row-primitives": "off",
-          "huia/no-raw-controls": "off",
+          "react/forbid-elements": "off",
           "huia/no-bespoke-styles": "off",
         },
       },
@@ -757,14 +785,6 @@ const config = defineConfig({
           "typescript/no-unsafe-call": "off",
           "typescript/no-unsafe-member-access": "off",
           "typescript/no-unsafe-return": "off",
-        },
-      },
-      {
-        files: ["tools/oxlint/huia.test.ts"],
-        rules: {
-          "quality/no-known-value-widening": "off",
-          "anti-slop/no-runtime-typeof": "off",
-          "anti-slop/no-unknown-parameters": "off",
         },
       },
       {

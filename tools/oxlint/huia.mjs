@@ -218,6 +218,10 @@ const FUNCTION_BUILDERS_PATH = /(?:^|\/)convex\/lib\/functions\.ts$/u;
 const GUARDED_BUILDERS_FIX =
   'Use a guarded builder from "@/convex/lib/functions" (memberQuery, memberMutation, zMemberMutation, memberAction, userMutation, zUserMutation, authenticatedMutation, ticketQuery, ticketAction, verifiedSubmissionAction, publicQuery, publicMutation, publicAction, localDevQuery or localDevMutation)';
 
+function isFromGeneratedServer(node) {
+  return typeof node.source.value === "string" && GENERATED_SERVER_SOURCE.test(node.source.value);
+}
+
 function importedSpecifierName(node) {
   return node.type === "Identifier" ? node.name : node.value;
 }
@@ -235,14 +239,7 @@ const noRawConvexFunctions = {
 
     return {
       ImportDeclaration(node) {
-        if (isTypeOnlyImport(node)) return;
-
-        if (
-          typeof node.source.value !== "string" ||
-          !GENERATED_SERVER_SOURCE.test(node.source.value)
-        ) {
-          return;
-        }
+        if (isTypeOnlyImport(node) || !isFromGeneratedServer(node)) return;
 
         for (const specifier of node.specifiers) {
           if (specifier.type === "ImportNamespaceSpecifier") {
@@ -266,12 +263,7 @@ const noRawConvexFunctions = {
         }
       },
       ExportNamedDeclaration(node) {
-        if (node.exportKind === "type" || node.source === null) return;
-
-        if (
-          typeof node.source.value !== "string" ||
-          !GENERATED_SERVER_SOURCE.test(node.source.value)
-        ) {
+        if (node.exportKind === "type" || node.source === null || !isFromGeneratedServer(node)) {
           return;
         }
 
@@ -289,14 +281,7 @@ const noRawConvexFunctions = {
         }
       },
       ExportAllDeclaration(node) {
-        if (node.exportKind === "type") return;
-
-        if (
-          typeof node.source.value !== "string" ||
-          !GENERATED_SERVER_SOURCE.test(node.source.value)
-        ) {
-          return;
-        }
+        if (node.exportKind === "type" || !isFromGeneratedServer(node)) return;
 
         context.report({
           node,
@@ -521,42 +506,6 @@ const noComments = {
   },
 };
 
-const ROUTE_MAX_LINES = 160;
-
-function lineCount(text) {
-  const lines = text.split(/\r\n|[\r\n\u2028\u2029]/u);
-
-  if (lines.at(-1) === "") lines.pop();
-
-  return lines.length;
-}
-
-const routeMaxLines = {
-  meta: {
-    type: "suggestion",
-    docs: {
-      description:
-        "A route file holds createFileRoute and its config, not a page body, so it stays at or under 160 lines.",
-    },
-  },
-  create(context) {
-    const { sourceCode } = context;
-
-    return {
-      Program(node) {
-        const count = lineCount(sourceCode.text);
-
-        if (count <= ROUTE_MAX_LINES) return;
-        context.report({
-          node,
-          loc: { line: ROUTE_MAX_LINES + 1, column: 0 },
-          message: `This route file is ${count} lines. Keep it at or under ${ROUTE_MAX_LINES}: move the page body into src/features/<domain>/ and render it from the route.`,
-        });
-      },
-    };
-  },
-};
-
 const TEXT_VARIANTS = [
   { variant: "display", element: "h1", classes: ["text-3xl", "font-semibold", "tracking-tight"] },
   { variant: "title", element: "h1", classes: ["text-2xl", "font-semibold", "tracking-tight"] },
@@ -571,9 +520,7 @@ const ROW_GAPS = new Set(["0", "1", "2", "3", "4", "6", "8"]);
 const ROW_EXCLUDED_CLASSES = ["flex-col", "flex-col-reverse", "justify-center"];
 
 function staticClassNames(openingElement) {
-  const attribute = openingElement.attributes.find(
-    (candidate) => candidate.type === "JSXAttribute" && candidate.name.name === "className",
-  );
+  const attribute = jsxAttribute(openingElement, "className");
 
   if (attribute?.value?.type !== "Literal" || typeof attribute.value.value !== "string") {
     return null;
@@ -675,53 +622,6 @@ const noNumberCoercion = {
         context.report({
           node,
           message: `Parse form input with parseDecimal, parseWholeNumber or parseCents from @/shared/numeric-input. \`${name}\` turns "" into 0 and "1e2" into 100, or returns NaN, instead of a field error.`,
-        });
-      },
-    };
-  },
-};
-
-const RAW_CONTROLS = new Map([
-  ["button", "<Button> from @/components/ui/button, or buttonVariants on a link"],
-  ["input", "<Input>, <Checkbox>, <Switch>, <RadioGroup> or <NumberField> from @/components/ui"],
-  ["select", "<Select> from @/components/ui/select"],
-  ["textarea", "<Textarea> from @/components/ui/textarea"],
-  ["label", "<Label> from @/components/ui/label"],
-  ["table", "<Table> from @/components/ui/table"],
-  ["thead", "<TableHeader> from @/components/ui/table"],
-  ["tbody", "<TableBody> from @/components/ui/table"],
-  ["tfoot", "<TableFooter> from @/components/ui/table"],
-  ["tr", "<TableRow> from @/components/ui/table"],
-  ["th", "<TableHead> from @/components/ui/table"],
-  ["td", "<TableCell> from @/components/ui/table"],
-  ["caption", "<TableCaption> from @/components/ui/table"],
-  ["dialog", "<Dialog> or <AlertDialog> from @/components/ui"],
-  ["details", "<Accordion> from @/components/ui/accordion"],
-  ["summary", "<AccordionTrigger> from @/components/ui/accordion"],
-  ["progress", "<Progress> from @/components/ui/progress"],
-  ["meter", "<Meter> from @/components/ui/meter"],
-  ["hr", "<Separator> from @/components/ui/separator"],
-  ["kbd", "<Kbd> from @/components/ui/kbd"],
-]);
-
-const noRawControls = {
-  meta: {
-    type: "suggestion",
-    docs: {
-      description:
-        "Controls, tables and overlays come from the coss kit in src/components/ui, so they look and behave the same everywhere.",
-    },
-  },
-  create(context) {
-    return {
-      JSXOpeningElement(node) {
-        if (node.name.type !== "JSXIdentifier") return;
-        const replacement = RAW_CONTROLS.get(node.name.name);
-
-        if (replacement === undefined) return;
-        context.report({
-          node,
-          message: `Replace the raw <${node.name.name}> with ${replacement}. If src/components/ui lacks the primitive, add it from coss with \`pnpm dlx shadcn@latest add @coss/<name>\` rather than styling the element by hand.`,
         });
       },
     };
@@ -848,6 +748,12 @@ function jsxAttributeName(node) {
   return node.name.type === "JSXIdentifier" ? node.name.name : null;
 }
 
+function jsxAttribute(openingElement, name) {
+  return openingElement.attributes.find(
+    (attribute) => attribute.type === "JSXAttribute" && jsxAttributeName(attribute) === name,
+  );
+}
+
 function jsxElementName(openingElement) {
   const { name } = openingElement;
 
@@ -943,9 +849,7 @@ function containsChild(child, element) {
 }
 
 function callsVariants(openingElement) {
-  const className = openingElement.attributes.find(
-    (attribute) => attribute.type === "JSXAttribute" && jsxAttributeName(attribute) === "className",
-  );
+  const className = jsxAttribute(openingElement, "className");
 
   if (className?.value?.type !== "JSXExpressionContainer") return false;
   const { expression } = className.value;
@@ -958,9 +862,7 @@ function callsVariants(openingElement) {
 }
 
 function verticalNudge(openingElement) {
-  const className = openingElement.attributes.find(
-    (attribute) => attribute.type === "JSXAttribute" && jsxAttributeName(attribute) === "className",
-  );
+  const className = jsxAttribute(openingElement, "className");
 
   if (className?.value === null || className === undefined) return null;
   const strings = [];
@@ -1021,10 +923,7 @@ const iconAlignment = {
           return;
         }
 
-        const size = node.attributes.find(
-          (attribute) =>
-            attribute.type === "JSXAttribute" && jsxAttributeName(attribute) === "size",
-        );
+        const size = jsxAttribute(node, "size");
 
         if (icons.has(name) && size !== undefined) {
           context.report({
@@ -1082,8 +981,9 @@ const designTokenColors = {
     },
   },
   create(context) {
-    if (!/(?:^|\/)src\//.test(posixPath(context)) || /\.test\.[jt]sx?$/.test(posixPath(context)))
-      return {};
+    const path = posixPath(context);
+
+    if (!/(?:^|\/)src\//u.test(path) || TEST_FILE.test(path)) return {};
 
     function check(node, text) {
       if (typeof text !== "string") return;
@@ -1175,11 +1075,7 @@ function convexErrorBindings(program) {
 }
 
 function isLocallyBound(context, identifier) {
-  for (let scope = context.sourceCode.getScope(identifier); scope; scope = scope.upper) {
-    if ((scope.set.get(identifier.name)?.defs.length ?? 0) > 0) return true;
-  }
-
-  return false;
+  return resolvedDefinition(context, identifier) !== null;
 }
 
 const taggedErrorClass = {
@@ -1757,10 +1653,8 @@ export default {
     "no-raw-convex-functions": noRawConvexFunctions,
     "require-suppression-reason": requireSuppressionReason,
     "no-comments": noComments,
-    "route-max-lines": routeMaxLines,
     "text-and-row-primitives": textAndRowPrimitives,
     "no-number-coercion": noNumberCoercion,
-    "no-raw-controls": noRawControls,
     "no-bespoke-styles": noBespokeStyles,
     "ui-library-feedback": uiLibraryFeedback,
     "icon-alignment": iconAlignment,

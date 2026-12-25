@@ -1829,6 +1829,15 @@ function deliveredEvent(id: EmailId): EmailEvent {
   };
 }
 
+test("a Notification awaiting a code is stored as no verification, and read back as awaiting", () => {
+  const empty = emailVerificationValue({ kind: "awaiting-code" });
+
+  expect(empty).toEqual({ kind: "none" });
+  expect(deriveEmailVerificationState({ verification: empty }, VERIFICATION_NOW)).toEqual({
+    kind: "awaiting-code",
+  });
+});
+
 test("a wrong verification code records an attempt and keeps the code outstanding", () => {
   const sent = transitionEmailVerification(issuedVerificationState(), {
     type: "email-sent",

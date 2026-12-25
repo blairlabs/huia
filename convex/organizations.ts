@@ -35,6 +35,7 @@ import {
   imageTooLargeMessage,
 } from "@/shared/image-bytes";
 import { reorderMismatchMessage } from "@/convex/lib/reorder";
+import { emptyPage } from "@/convex/lib/tablePages";
 import {
   ORGANIZATION_LINK_LIMIT,
   LOGO_MAX_BYTES,
@@ -166,7 +167,7 @@ export const listPublicEvents = publicQuery({
 
     const org = await ctx.db.query("organizations").first();
 
-    if (!org) return { page: [], isDone: true, continueCursor: "" };
+    if (!org) return emptyPage<never>();
 
     const page = await ctx.db
       .query("events")

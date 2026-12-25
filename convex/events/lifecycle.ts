@@ -293,7 +293,7 @@ export const cascadeDelete = internalMutation({
 
     const confirmationResends = await ctx.db
       .query("confirmationResends")
-      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .withIndex("by_event_and_email", (q) => q.eq("eventId", eventId))
       .take(DELETE_BATCH);
 
     await Promise.all(

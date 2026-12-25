@@ -54,7 +54,7 @@ export const updateProfile = zUserMutation({
   },
 });
 
-async function deletePreviousAvatar(ctx: MutationCtx, user: Doc<"users">) {
+async function deleteAvatarFileIfUnused(ctx: MutationCtx, user: Doc<"users">) {
   const storageId = user.avatarStorageId;
 
   if (!storageId) return;
@@ -98,7 +98,7 @@ export const uploadAvatar = userMutation({
       updatedAt: Date.now(),
     });
 
-    await deletePreviousAvatar(ctx, user);
+    await deleteAvatarFileIfUnused(ctx, user);
   },
 });
 
@@ -109,7 +109,7 @@ export const removeAvatar = userMutation({
   handler: async (ctx) => {
     const { user } = ctx;
 
-    await deletePreviousAvatar(ctx, user);
+    await deleteAvatarFileIfUnused(ctx, user);
     await ctx.db.patch("users", user._id, {
       profilePictureUrl: undefined,
       avatarStorageId: undefined,

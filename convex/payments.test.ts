@@ -210,15 +210,17 @@ test("the payments ledger lists, filters, searches and exports checkouts with th
     paginationOpts: FIRST_PAGE,
   });
 
-  expect(emailsAndStates(page)).toEqual([
-    "paid@example.com completed",
-    "pending@example.com pending",
-    "refund@example.com refund-failed",
-    "lapsed@example.com expired",
-  ]);
-  expect(page[0]).toMatchObject({ amountCents: 2_500, disputeStatus: "needs_response" });
+  expect
+    .soft(emailsAndStates(page))
+    .toEqual([
+      "paid@example.com completed",
+      "pending@example.com pending",
+      "refund@example.com refund-failed",
+      "lapsed@example.com expired",
+    ]);
+  expect.soft(page[0]).toMatchObject({ amountCents: 2_500, disputeStatus: "needs_response" });
 
-  for (const [filter, expected] of [
+  const filterCases = [
     ["pending", ["pending@example.com pending"]],
     ["completed", ["paid@example.com completed"]],
     ["expired", ["lapsed@example.com expired"]],
@@ -226,16 +228,24 @@ test("the payments ledger lists, filters, searches and exports checkouts with th
     ["refunded", []],
     ["refund-failed", ["refund@example.com refund-failed"]],
     ["disputed", ["paid@example.com completed"]],
-  ] as const) {
-    const filtered = await asAdmin.query(api.payments.listPage, {
-      eventId: event._id,
-      filter,
-      order: "desc",
-      paginationOpts: FIRST_PAGE,
-    });
+  ] as const;
 
-    expect({ filter, page: emailsAndStates(filtered.page) }).toEqual({ filter, page: expected });
-  }
+  const pagesByFilter = Object.fromEntries(
+    await Promise.all(
+      filterCases.map(async ([filter]) => {
+        const filtered = await asAdmin.query(api.payments.listPage, {
+          eventId: event._id,
+          filter,
+          order: "desc",
+          paginationOpts: FIRST_PAGE,
+        });
+
+        return [filter, emailsAndStates(filtered.page)] as const;
+      }),
+    ),
+  );
+
+  expect.soft(pagesByFilter).toEqual(Object.fromEntries(filterCases));
 
   const searched = await asAdmin.query(api.payments.searchPage, {
     eventId: event._id,
@@ -243,7 +253,7 @@ test("the payments ledger lists, filters, searches and exports checkouts with th
     paginationOpts: FIRST_PAGE,
   });
 
-  expect(emailsAndStates(searched.page)).toEqual(["lapsed@example.com expired"]);
+  expect.soft(emailsAndStates(searched.page)).toEqual(["lapsed@example.com expired"]);
 
   const exported = await asAdmin.query(api.payments.exportPage, {
     eventId: event._id,

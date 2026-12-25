@@ -14,6 +14,7 @@ import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { layer } from "@effect/vitest";
 import { Clock, Deferred, Effect, Exit, Fiber, Scope } from "effect";
+import { TestClock } from "effect/testing";
 import { expect, test } from "vite-plus/test";
 import {
   acquireMachineLock as acquireScopedLock,
@@ -66,19 +67,26 @@ function runInChild(lock: string, program: string) {
   });
 }
 
-layer(NodeServices.layer, { excludeTestServices: true })((it) => {
+/** Waits in real time, as the file system does, until `run` sleeps on the test clock. Returns the time that sleep ends, or `undefined` if `run` finishes instead. */
+const nextAttemptAt = Effect.fnUntraced(function* <A, E>(run: Fiber.Fiber<A, E>) {
+  const clock = yield* TestClock.testClockWith(Effect.succeed);
+
+  while (clock.stateUnsafe().sleeps.length === 0 && run.pollUnsafe() === undefined) {
+    yield* TestClock.withLive(Effect.sleep("1 millis"));
+  }
+
+  return clock.stateUnsafe().sleeps[0]?.[0];
+});
+
+layer(NodeServices.layer, { buildPerTest: true })((it) => {
   it.effect("a second holder waits until the first releases", () =>
     Effect.gen(function* () {
       const lock = lockPath();
       const { release: releaseFirst } = yield* acquireMachineLock(lock, "first", () => {});
       const waits: LockHolder[] = [];
-      const waiting = yield* Deferred.make<void>();
       let acquiredSecond = false;
 
-      const second = yield* acquireMachineLock(lock, "second", (holder) => {
-        waits.push(holder);
-        Deferred.doneUnsafe(waiting, Effect.void);
-      }).pipe(
+      const second = yield* acquireMachineLock(lock, "second", (holder) => waits.push(holder)).pipe(
         Effect.tap(() =>
           Effect.sync(() => {
             acquiredSecond = true;
@@ -87,11 +95,14 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
         Effect.forkChild,
       );
 
-      yield* Deferred.await(waiting);
+      expect(yield* nextAttemptAt(second)).toBe(500);
+      yield* TestClock.adjust(500);
+      expect(yield* nextAttemptAt(second)).toBe(1_000);
       expect(acquiredSecond).toBe(false);
       expect(waits).toEqual([{ pid: process.pid, label: "first" }]);
 
       yield* releaseFirst;
+      yield* TestClock.adjust(500);
       const { release: releaseSecond } = yield* Fiber.join(second);
       expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual({ pid: process.pid, label: "second" });
       yield* releaseSecond;
@@ -140,11 +151,14 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
         Effect.forkChild,
       );
 
-      yield* Effect.sleep("100 millis");
+      expect(yield* nextAttemptAt(next)).toBe(500);
+      yield* TestClock.adjust(500);
+      expect(yield* nextAttemptAt(next)).toBe(1_000);
       expect(acquired).toBe(false);
       expect(JSON.parse(readFileSync(lock, "utf8"))).toMatchObject({ label: "crashed" });
 
       rmSync(`${lock}.reclaim`);
+      yield* TestClock.adjust(500);
       const { release } = yield* Fiber.join(next);
       yield* release;
     }),
@@ -158,10 +172,14 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
         `${lock}.reclaim`,
         JSON.stringify({ pid: deadPid(), label: "crashed reclaimer" }),
       );
-      const oldSeconds = (yield* Clock.currentTimeMillis) / 1000 - 20;
+      const oldSeconds = (yield* TestClock.withLive(Clock.currentTimeMillis)) / 1000 - 20;
       utimesSync(`${lock}.reclaim`, oldSeconds, oldSeconds);
 
-      const { release } = yield* acquireMachineLock(lock, "next", () => {});
+      const next = yield* Effect.forkChild(acquireMachineLock(lock, "next", () => {}));
+
+      expect(yield* nextAttemptAt(next)).toBe(500);
+      yield* TestClock.adjust(500);
+      const { release } = yield* Fiber.join(next);
 
       expect(JSON.parse(readFileSync(lock, "utf8"))).toEqual({ pid: process.pid, label: "next" });
       yield* release;

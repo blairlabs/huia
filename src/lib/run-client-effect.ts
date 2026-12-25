@@ -9,12 +9,13 @@ import { reportUnexpectedError } from "@/lib/error-tracking";
  * `useConvex()`, so it needs no services.
  *
  * @returns The program's success or expected failure.
- * @throws {unknown} A defect or interruption, after reporting it with `reportUnexpectedError`. A
+ * @throws {unknown} A defect or interruption, after passing it to `report`, by default `reportUnexpectedError`. A
  * defect rejects with the value the program died with, so a caller's boundary still sees the
  * original error.
  */
 export async function runClientEffect<A, E>(
   program: Effect.Effect<A, E>,
+  report: (cause: unknown) => void = reportUnexpectedError,
 ): Promise<Result.Result<A, E>> {
   const exit = await Effect.runPromiseExit(Effect.result(program));
 
@@ -22,7 +23,7 @@ export async function runClientEffect<A, E>(
 
   const defect = Cause.squash(exit.cause);
 
-  reportUnexpectedError(defect);
+  report(defect);
 
   throw defect;
 }

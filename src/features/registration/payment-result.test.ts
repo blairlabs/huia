@@ -64,6 +64,15 @@ describe("payment result machine", () => {
     expect(result.outcome).toEqual({ kind: "pending" });
   });
 
+  it("keeps a completed payment after the timeout", () => {
+    const result = run([
+      { type: "status-received", status: { status: "completed", accessToken: "ticket-token" } },
+      { type: "timed-out" },
+    ]);
+
+    expect(result.outcome).toEqual({ kind: "completed-with-token", accessToken: "ticket-token" });
+  });
+
   it.each<CheckoutStatus>([{ status: "expired" }, { status: "not_found" }])(
     "verifies a $status checkout",
     (status) => {

@@ -23,7 +23,7 @@ test("a failure shows its next step and the provider's own text on a second line
   expect(markup).toContain("Pushover said: user key is invalid");
 });
 
-test("a legacy failure without a recorded reason shows the title and a generic next step", () => {
+test("a legacy verification failure without a recorded reason shows the title and a generic next step", () => {
   const markup = renderToStaticMarkup(
     <NotificationFailureAlert
       title="Could not send the verification email."

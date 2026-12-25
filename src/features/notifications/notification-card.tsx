@@ -11,10 +11,7 @@ import {
   notificationFailureDetail,
   notificationFailureMessage,
 } from "@/shared/notification-failure";
-import type {
-  NotificationFailure,
-  NotificationFailureContext,
-} from "@/shared/notification-failure";
+import type { NotificationFailure } from "@/shared/notification-failure";
 import { ActionConfirmationDialog } from "@/components/action-confirmation-dialog";
 import { Stack, Row } from "@/components/layout";
 import { Text } from "@/components/text";
@@ -106,12 +103,7 @@ function deliveryFailureTitle(attemptedAt: number | null, timeZone: string): str
   return `Last delivery attempt ${formatDateTime(attemptedAt, timeZone)} failed.`;
 }
 
-const LEGACY_FAILURE_STEPS = {
-  delivery: "Send a test message to check the connection.",
-  verification: "Resend the code.",
-} satisfies Record<NotificationFailureContext, string>;
-
-/** Alert for a failed Notification delivery or verification email: the reason with its next step, and the provider's redacted text on a second line, or `title` and a generic next step for a legacy failure without a recorded reason. */
+/** Alert for a failed Notification delivery or verification email: the reason with its next step, and the provider's redacted text on a second line, or `title` and a generic next step for a legacy verification failure without a recorded reason. */
 export function NotificationFailureAlert({
   title,
   failure,
@@ -119,10 +111,11 @@ export function NotificationFailureAlert({
   context,
 }: {
   title: string;
-  failure: NotificationFailure | null;
   channel: NotificationChannel;
-  context: NotificationFailureContext;
-}) {
+} & (
+  | { context: "delivery"; failure: NotificationFailure }
+  | { context: "verification"; failure: NotificationFailure | null }
+)) {
   const detail = failure === null ? null : notificationFailureDetail(failure, channel);
 
   return (
@@ -131,7 +124,7 @@ export function NotificationFailureAlert({
         <span>
           {title}{" "}
           {failure === null
-            ? LEGACY_FAILURE_STEPS[context]
+            ? "Resend the code."
             : notificationFailureMessage(failure, channel, context)}
         </span>
         {detail === null ? null : <Text variant="caption">{detail}</Text>}
@@ -203,7 +196,7 @@ function DeliveryStatus({
       return (
         <NotificationFailureAlert
           title={deliveryFailureTitle(delivery.attemptedAt, timeZone)}
-          failure={"legacyError" in delivery.failure ? null : delivery.failure}
+          failure={delivery.failure}
           channel={channel}
           context="delivery"
         />

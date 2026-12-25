@@ -46,7 +46,6 @@ import { Route as DashboardEventsEventIndexRouteImport } from './routes/dashboar
 import { Route as DashboardEventsEventBadgesRouteImport } from './routes/dashboard/events/$event/badges'
 import { Route as DashboardEventsEventCheckInRouteImport } from './routes/dashboard/events/$event/check-in'
 import { Route as DashboardEventsEventCommunicationsRouteImport } from './routes/dashboard/events/$event/communications'
-import { Route as DashboardEventsEventDiscountsRouteImport } from './routes/dashboard/events/$event/discounts'
 import { Route as DashboardEventsEventParticipantsRouteImport } from './routes/dashboard/events/$event/participants'
 import { Route as DashboardEventsEventPaymentsRouteImport } from './routes/dashboard/events/$event/payments'
 import { Route as DashboardEventsEventSettingsRouteImport } from './routes/dashboard/events/$event/settings'
@@ -261,12 +260,6 @@ const DashboardEventsEventCommunicationsRoute =
     path: '/events/$event/communications',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
-const DashboardEventsEventDiscountsRoute =
-  DashboardEventsEventDiscountsRouteImport.update({
-    id: '/events/$event/discounts',
-    path: '/events/$event/discounts',
-    getParentRoute: () => DashboardRouteRoute,
-  } as any)
 const DashboardEventsEventParticipantsRoute =
   DashboardEventsEventParticipantsRouteImport.update({
     id: '/events/$event/participants',
@@ -404,7 +397,6 @@ export interface FileRoutesByFullPath {
   '/dashboard/events/$event/badges': typeof DashboardEventsEventBadgesRoute
   '/dashboard/events/$event/check-in': typeof DashboardEventsEventCheckInRoute
   '/dashboard/events/$event/communications': typeof DashboardEventsEventCommunicationsRouteWithChildren
-  '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
   '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
   '/dashboard/events/$event/payments': typeof DashboardEventsEventPaymentsRoute
   '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRouteWithChildren
@@ -455,7 +447,6 @@ export interface FileRoutesByTo {
   '/events/$event/success': typeof PublicEventsEventSuccessRoute
   '/dashboard/events/$event/badges': typeof DashboardEventsEventBadgesRoute
   '/dashboard/events/$event/check-in': typeof DashboardEventsEventCheckInRoute
-  '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
   '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
   '/dashboard/events/$event/payments': typeof DashboardEventsEventPaymentsRoute
   '/dashboard/events/$event/waitlist': typeof DashboardEventsEventWaitlistRoute
@@ -512,7 +503,6 @@ export interface FileRoutesById {
   '/dashboard/events/$event/badges': typeof DashboardEventsEventBadgesRoute
   '/dashboard/events/$event/check-in': typeof DashboardEventsEventCheckInRoute
   '/dashboard/events/$event/communications': typeof DashboardEventsEventCommunicationsRouteWithChildren
-  '/dashboard/events/$event/discounts': typeof DashboardEventsEventDiscountsRoute
   '/dashboard/events/$event/participants': typeof DashboardEventsEventParticipantsRoute
   '/dashboard/events/$event/payments': typeof DashboardEventsEventPaymentsRoute
   '/dashboard/events/$event/settings': typeof DashboardEventsEventSettingsRouteWithChildren
@@ -569,7 +559,6 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/badges'
     | '/dashboard/events/$event/check-in'
     | '/dashboard/events/$event/communications'
-    | '/dashboard/events/$event/discounts'
     | '/dashboard/events/$event/participants'
     | '/dashboard/events/$event/payments'
     | '/dashboard/events/$event/settings'
@@ -620,7 +609,6 @@ export interface FileRouteTypes {
     | '/events/$event/success'
     | '/dashboard/events/$event/badges'
     | '/dashboard/events/$event/check-in'
-    | '/dashboard/events/$event/discounts'
     | '/dashboard/events/$event/participants'
     | '/dashboard/events/$event/payments'
     | '/dashboard/events/$event/waitlist'
@@ -676,7 +664,6 @@ export interface FileRouteTypes {
     | '/dashboard/events/$event/badges'
     | '/dashboard/events/$event/check-in'
     | '/dashboard/events/$event/communications'
-    | '/dashboard/events/$event/discounts'
     | '/dashboard/events/$event/participants'
     | '/dashboard/events/$event/payments'
     | '/dashboard/events/$event/settings'
@@ -975,13 +962,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardEventsEventCommunicationsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/events/$event/discounts': {
-      id: '/dashboard/events/$event/discounts'
-      path: '/events/$event/discounts'
-      fullPath: '/dashboard/events/$event/discounts'
-      preLoaderRoute: typeof DashboardEventsEventDiscountsRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
     '/dashboard/events/$event/participants': {
       id: '/dashboard/events/$event/participants'
       path: '/events/$event/participants'
@@ -1216,7 +1196,6 @@ interface DashboardRouteRouteChildren {
   DashboardEventsEventBadgesRoute: typeof DashboardEventsEventBadgesRoute
   DashboardEventsEventCheckInRoute: typeof DashboardEventsEventCheckInRoute
   DashboardEventsEventCommunicationsRoute: typeof DashboardEventsEventCommunicationsRouteWithChildren
-  DashboardEventsEventDiscountsRoute: typeof DashboardEventsEventDiscountsRoute
   DashboardEventsEventParticipantsRoute: typeof DashboardEventsEventParticipantsRoute
   DashboardEventsEventPaymentsRoute: typeof DashboardEventsEventPaymentsRoute
   DashboardEventsEventSettingsRoute: typeof DashboardEventsEventSettingsRouteWithChildren
@@ -1233,7 +1212,6 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardEventsEventCheckInRoute: DashboardEventsEventCheckInRoute,
   DashboardEventsEventCommunicationsRoute:
     DashboardEventsEventCommunicationsRouteWithChildren,
-  DashboardEventsEventDiscountsRoute: DashboardEventsEventDiscountsRoute,
   DashboardEventsEventParticipantsRoute: DashboardEventsEventParticipantsRoute,
   DashboardEventsEventPaymentsRoute: DashboardEventsEventPaymentsRoute,
   DashboardEventsEventSettingsRoute:

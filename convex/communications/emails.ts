@@ -300,7 +300,7 @@ const sendWaitlistOpenEmail = Effect.fn("sendWaitlistOpenEmail")(
     args: {
       entryId: Id<"waitlistEntries">;
       reason: Infer<typeof waitlistEmailReason>;
-      notificationQueuedAt?: number;
+      notificationQueuedAt: number;
     },
   ): Effect.fn.Return<void> {
     const { entryId, reason, notificationQueuedAt } = args;
@@ -381,7 +381,7 @@ export const sendWaitlistOpen = internalAction({
   args: {
     entryId: v.id("waitlistEntries"),
     reason: waitlistEmailReason,
-    notificationQueuedAt: v.optional(v.number()),
+    notificationQueuedAt: v.number(),
   },
   handler: async (ctx, args) => {
     await runConvexAction(sendWaitlistOpenEmail(ctx, args), casesHandled);

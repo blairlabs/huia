@@ -784,7 +784,7 @@ test("a stale send job cannot release or fail a newer queue", async () => {
   expect(entry?.notificationFailure).toBeUndefined();
 });
 
-test("a send job scheduled before queue tokens releases its entry when the Event has closed", async () => {
+test("a send job releases its entry when the Event has closed", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
   const { event, entryIds } = await seedOpenWaitlist(t, ["ana@example.com"]);
@@ -798,6 +798,7 @@ test("a send job scheduled before queue tokens releases its entry when the Event
   await t.action(internal.communications.emails.sendWaitlistOpen, {
     entryId,
     reason: "registration-opened",
+    notificationQueuedAt: 2_000,
   });
 
   const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", entryId));

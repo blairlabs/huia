@@ -433,6 +433,7 @@ test("a waitlist display name cannot add a second mailbox to the To value", asyn
   await t.action(internal.communications.emails.sendWaitlistOpen, {
     entryId,
     reason: "spot-opened",
+    notificationQueuedAt: 1000,
   });
 
   expect((await outboxEmails(t)).map((message) => message.to)).toEqual([

@@ -243,8 +243,6 @@ export const deliver = internalAction({
     notificationId: v.id("notifications"),
     kind: notificationEventType,
     message: notificationMessageValidator,
-    /** Unused: deliveries retry within the action. Kept for one release so retries already scheduled with an attempt number still validate. */
-    attempt: v.optional(v.number()),
     deliveryId: v.string(),
   },
   handler: async (ctx, args) => {
@@ -325,7 +323,7 @@ export const recordDelivery = internalMutation({
     fingerprint: v.string(),
     outcome: notificationDeliveryOutcomeValidator,
     testSendId: v.optional(v.id("notificationTestSends")),
-    attemptedAt: v.optional(v.number()),
+    attemptedAt: v.number(),
   },
   handler: async (ctx, args) => {
     if (args.testSendId !== undefined) {
@@ -341,7 +339,7 @@ export const recordDelivery = internalMutation({
 
     if (!notification || storedFingerprint(notification) !== args.fingerprint) return;
 
-    const at = args.attemptedAt ?? Date.now();
+    const at = args.attemptedAt;
 
     if (notification.lastAttemptAt !== undefined && notification.lastAttemptAt > at) {
       if (args.outcome.kind === "delivered" && at > (notification.lastSuccessAt ?? 0)) {

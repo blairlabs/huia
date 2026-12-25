@@ -1,4 +1,5 @@
 import { Result } from "effect";
+import type { Effect } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
   ImageResizeFailed,
@@ -32,16 +33,45 @@ function successValue<A, E>(result: Result.Result<A, E>): A {
   return result.success;
 }
 
-function failureValue<A, E>(result: Result.Result<A, E>): E {
+async function failureOf<A>(program: Effect.Effect<A, ImageResizeFailed>) {
+  const result = await runClientEffect(program);
+
   if (Result.isSuccess(result)) throw new TypeError("Expected a failed Result");
+  expect(result.failure).toBeInstanceOf(ImageResizeFailed);
+  expect(result.failure._tag).toBe("ImageResizeFailed");
 
   return result.failure;
 }
 
-function uploaderMessage(failure: ImageResizeFailed): string {
+/** Expects `failure` to show the person `message`, which differs from its diagnostic message. */
+function expectUploaderMessage(failure: ImageResizeFailed, message: string) {
   if (failure.reason === "Canvas") throw new TypeError("Canvas failures are defects");
 
-  return imageResizeFailureMessage(failure.operation, failure.reason);
+  const shown = imageResizeFailureMessage(failure.operation, failure.reason);
+
+  expect(shown).toBe(message);
+  expect(failure.message).not.toBe(shown);
+}
+
+/** Stubs a decodable 10×10 bitmap and a canvas whose context and encoder come from `canvas`. */
+function stubCanvas(canvas: { drawImage: () => void; convertToBlob?: () => Promise<Blob> }) {
+  const close = vi.fn<() => void>();
+
+  vi.stubGlobal(
+    "OffscreenCanvas",
+    class {
+      getContext() {
+        return { drawImage: canvas.drawImage };
+      }
+
+      convertToBlob() {
+        return canvas.convertToBlob?.() ?? Promise.reject(new Error("not stubbed"));
+      }
+    },
+  );
+  vi.stubGlobal("createImageBitmap", () => Promise.resolve({ width: 10, height: 10, close }));
+
+  return close;
 }
 
 afterEach(() => {
@@ -73,17 +103,10 @@ test("resizeImage returns ImageResizeFailed when a file exceeds RESIZE_IMAGE_MAX
     type: "image/png",
   });
 
-  const failure = failureValue(await runClientEffect(resizeImage(oversized)));
+  const failure = await failureOf(resizeImage(oversized));
 
-  expect(failure).toBeInstanceOf(ImageResizeFailed);
-  expect(failure._tag).toBe("ImageResizeFailed");
-
-  if (!(failure instanceof ImageResizeFailed)) throw new TypeError("Expected ImageResizeFailed");
-
-  expect(failure.reason).toBe("TooLarge");
-  expect(failure.operation).toBe("resizeImage");
-  expect(uploaderMessage(failure)).toBe("Image must be under 5 MB. Use a smaller image.");
-  expect(failure.message).not.toBe(uploaderMessage(failure));
+  expect(failure).toMatchObject({ reason: "TooLarge", operation: "resizeImage" });
+  expectUploaderMessage(failure, "Image must be under 5 MB. Use a smaller image.");
 });
 
 test("resizeEventImage returns ImageResizeFailed when a file exceeds EVENT_IMAGE_MAX_BYTES", async () => {
@@ -91,16 +114,10 @@ test("resizeEventImage returns ImageResizeFailed when a file exceeds EVENT_IMAGE
     type: "image/png",
   });
 
-  const failure = failureValue(await runClientEffect(resizeEventImage(oversized)));
+  const failure = await failureOf(resizeEventImage(oversized));
 
-  expect(failure).toBeInstanceOf(ImageResizeFailed);
-
-  if (!(failure instanceof ImageResizeFailed)) throw new TypeError("Expected ImageResizeFailed");
-
-  expect(failure.reason).toBe("TooLarge");
-  expect(failure.operation).toBe("resizeEventImage");
-  expect(uploaderMessage(failure)).toBe("Image must be under 4 MB. Use a smaller image.");
-  expect(failure.message).not.toBe(uploaderMessage(failure));
+  expect(failure).toMatchObject({ reason: "TooLarge", operation: "resizeEventImage" });
+  expectUploaderMessage(failure, "Image must be under 4 MB. Use a smaller image.");
 });
 
 test("a decode failure preserves the DOMException cause", async () => {
@@ -108,19 +125,11 @@ test("a decode failure preserves the DOMException cause", async () => {
 
   vi.stubGlobal("createImageBitmap", () => Promise.reject(cause));
 
-  const failure = failureValue(
-    await runClientEffect(resizeImage(imageFile(STILL_PNG, "image/png"))),
-  );
+  const failure = await failureOf(resizeImage(imageFile(STILL_PNG, "image/png")));
 
-  expect(failure).toBeInstanceOf(ImageResizeFailed);
-
-  if (!(failure instanceof ImageResizeFailed)) throw new TypeError("Expected ImageResizeFailed");
-
-  expect(failure.operation).toBe("resizeImage");
-  expect(failure.reason).toBe("Unreadable");
+  expect(failure).toMatchObject({ operation: "resizeImage", reason: "Unreadable" });
   expect(failure.cause).toBe(cause);
-  expect(uploaderMessage(failure)).toBe("This image could not be read. Use another image.");
-  expect(failure.message).not.toBe(uploaderMessage(failure));
+  expectUploaderMessage(failure, "This image could not be read. Use another image.");
 });
 
 test("a file read failure while detecting animation returns ImageResizeFailed", async () => {
@@ -128,43 +137,18 @@ test("a file read failure while detecting animation returns ImageResizeFailed", 
 
   vi.spyOn(Blob.prototype, "arrayBuffer").mockRejectedValueOnce(cause);
 
-  const failure = failureValue(
-    await runClientEffect(isAnimatedEventImage(imageFile(STILL_PNG, "image/png"))),
-  );
+  const failure = await failureOf(isAnimatedEventImage(imageFile(STILL_PNG, "image/png")));
 
-  expect(failure).toBeInstanceOf(ImageResizeFailed);
-
-  if (!(failure instanceof ImageResizeFailed)) throw new TypeError("Expected ImageResizeFailed");
-
-  expect(failure.operation).toBe("isAnimatedEventImage");
-  expect(failure.reason).toBe("ReadFailed");
+  expect(failure).toMatchObject({ operation: "isAnimatedEventImage", reason: "ReadFailed" });
   expect(failure.cause).toBe(cause);
 });
 
 test("a canvas draw defect rejects resizeImage and closes the bitmap", async () => {
-  const close = vi.fn<() => void>();
-  const bitmap = { width: 10, height: 10, close };
-
-  class FakeOffscreenCanvas {
-    readonly width: number;
-    readonly height: number;
-
-    constructor(width: number, height: number) {
-      this.width = width;
-      this.height = height;
-    }
-
-    getContext() {
-      return {
-        drawImage() {
-          throw new Error("draw failed");
-        },
-      };
-    }
-  }
-
-  vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas);
-  vi.stubGlobal("createImageBitmap", () => Promise.resolve(bitmap));
+  const close = stubCanvas({
+    drawImage() {
+      throw new Error("draw failed");
+    },
+  });
 
   await expect(runClientEffect(resizeImage(imageFile(STILL_PNG, "image/png")))).rejects.toThrow(
     "draw failed",
@@ -174,46 +158,18 @@ test("a canvas draw defect rejects resizeImage and closes the bitmap", async () 
 
 test("a canvas conversion failure returns ImageResizeFailed and closes the bitmap", async () => {
   const cause = new DOMException("conversion failed", "InvalidStateError");
-  const close = vi.fn<() => void>();
-  const bitmap = { width: 10, height: 10, close };
 
-  class FakeOffscreenCanvas {
-    readonly width: number;
-    readonly height: number;
+  const close = stubCanvas({
+    drawImage: () => undefined,
+    convertToBlob: () => Promise.reject(cause),
+  });
 
-    constructor(width: number, height: number) {
-      this.width = width;
-      this.height = height;
-    }
+  const failure = await failureOf(resizeEventImage(imageFile(STILL_PNG, "image/png")));
 
-    getContext() {
-      return { drawImage: vi.fn<() => void>() };
-    }
-
-    convertToBlob() {
-      return Promise.reject(cause);
-    }
-  }
-
-  vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas);
-  vi.stubGlobal("createImageBitmap", () => Promise.resolve(bitmap));
-
-  const failure = failureValue(
-    await runClientEffect(resizeEventImage(imageFile(STILL_PNG, "image/png"))),
-  );
-
-  expect(failure).toBeInstanceOf(ImageResizeFailed);
   expect(close).toHaveBeenCalledTimes(1);
-
-  if (!(failure instanceof ImageResizeFailed)) throw new TypeError("Expected ImageResizeFailed");
-
-  expect(failure.operation).toBe("resizeEventImage");
-  expect(failure.reason).toBe("Encode");
+  expect(failure).toMatchObject({ operation: "resizeEventImage", reason: "Encode" });
   expect(failure.cause).toBe(cause);
-  expect(uploaderMessage(failure)).toBe(
-    "This image could not be saved as WebP. Use another image.",
-  );
-  expect(failure.message).not.toBe(uploaderMessage(failure));
+  expectUploaderMessage(failure, "This image could not be saved as WebP. Use another image.");
 });
 
 test("a browser without createImageBitmap rejects resizeImage instead of calling the image unreadable", async () => {

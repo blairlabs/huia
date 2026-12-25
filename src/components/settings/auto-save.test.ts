@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { initialSaveState, runSave, saveReducer } from "@/components/settings/auto-save-state";
 import { toastManager } from "@/components/ui/toast";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("saveReducer", () => {
   it("shows a save in flight", () => {
@@ -9,12 +13,6 @@ describe("saveReducer", () => {
       pending: 1,
       failed: false,
     });
-  });
-
-  it("shows saved once a lone save succeeds", () => {
-    const saving = saveReducer(initialSaveState(), { type: "save-started" });
-
-    expect(saveReducer(saving, { type: "save-succeeded" })).toEqual({ kind: "saved" });
   });
 
   it("shows failed once a lone save fails", () => {
@@ -55,43 +53,20 @@ describe("saveReducer", () => {
     expect(saveReducer(savingAgain, { type: "save-succeeded" })).toEqual({ kind: "saved" });
   });
 
-  it("turns a returned callback failure into one error toast and a failed save", async () => {
-    const add = vi.spyOn(toastManager, "add").mockReturnValue("toast-id");
-
-    try {
-      const result = await runSave(
-        () => Promise.resolve({ ok: false, message: "Could not upload" } as const),
-        { errorLabel: "Fallback" },
-      );
-
-      expect(result).toEqual({ ok: false, message: "Could not upload" });
-      expect(add).toHaveBeenCalledTimes(1);
-      expect(add).toHaveBeenCalledWith({ title: "Could not upload", type: "error" });
-    } finally {
-      add.mockRestore();
-    }
-  });
-
-  it("reports a returned failure's cause once and toasts its message once without a rejection", async () => {
+  it("reports a returned failure's cause once and toasts its message, not the fallback label, once without a rejection", async () => {
     const add = vi.spyOn(toastManager, "add").mockReturnValue("toast-id");
     const report = vi.fn<(cause: unknown) => void>();
     const cause = new Error("Upload response did not include a storage id");
 
-    try {
-      const result = await runSave(
-        () => Promise.resolve({ ok: false, message: "Could not upload logo", cause } as const),
-        { errorLabel: "Could not upload logo" },
-        report,
-      );
+    const result = await runSave(
+      () => Promise.resolve({ ok: false, message: "Could not upload logo", cause } as const),
+      { errorLabel: "Fallback" },
+      report,
+    );
 
-      expect(result).toEqual({ ok: false, message: "Could not upload logo", cause });
-      expect(report).toHaveBeenCalledTimes(1);
-      expect(report).toHaveBeenCalledWith(cause);
-      expect(add).toHaveBeenCalledTimes(1);
-      expect(add).toHaveBeenCalledWith({ title: "Could not upload logo", type: "error" });
-    } finally {
-      add.mockRestore();
-    }
+    expect(result).toEqual({ ok: false, message: "Could not upload logo", cause });
+    expect(report).toHaveBeenCalledExactlyOnceWith(cause);
+    expect(add).toHaveBeenCalledExactlyOnceWith({ title: "Could not upload logo", type: "error" });
   });
 
   it("reports a rejection once and toasts its fallback label once", async () => {
@@ -99,20 +74,14 @@ describe("saveReducer", () => {
     const report = vi.fn<(cause: unknown) => void>();
     const cause = new Error("Canvas 2D context unavailable");
 
-    try {
-      const result = await runSave(
-        () => Promise.reject(cause),
-        { errorLabel: "Could not upload icon" },
-        report,
-      );
+    const result = await runSave(
+      () => Promise.reject(cause),
+      { errorLabel: "Could not upload icon" },
+      report,
+    );
 
-      expect(result).toEqual({ ok: false, message: "Could not upload icon" });
-      expect(report).toHaveBeenCalledTimes(1);
-      expect(report).toHaveBeenCalledWith(cause);
-      expect(add).toHaveBeenCalledTimes(1);
-      expect(add).toHaveBeenCalledWith({ title: "Could not upload icon", type: "error" });
-    } finally {
-      add.mockRestore();
-    }
+    expect(result).toEqual({ ok: false, message: "Could not upload icon" });
+    expect(report).toHaveBeenCalledExactlyOnceWith(cause);
+    expect(add).toHaveBeenCalledExactlyOnceWith({ title: "Could not upload icon", type: "error" });
   });
 });

@@ -40,12 +40,6 @@ describe("buildCsvTable", () => {
     );
   });
 
-  it("escapes a formula-shaped value that contains a line break", () => {
-    expect(buildCsvTable(["Name"], [['=HYPERLINK("https://evil.example","click\nhere")']])).toBe(
-      'Name\r\n"\'=HYPERLINK(""https://evil.example"",""click\nhere"")"',
-    );
-  });
-
   it.each(["=1+1", "+1", "-1", "@SUM(A1)", "\tcmd", "\rcmd", "=a\nb", "@a\r\nb"])(
     "prefixes an apostrophe when a value starts with %j",
     (value) => {

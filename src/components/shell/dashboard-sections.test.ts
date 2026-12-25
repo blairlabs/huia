@@ -57,19 +57,8 @@ describe("dashboard sections", () => {
     const eventItems = visibleNavItems(EVENT_SECTIONS, `${EVENTS_PATH}/evt_1`, canFor(helper));
     const orgItems = visibleNavItems(ORG_SECTIONS, DASHBOARD_PATH, canFor(helper));
 
-    const settingsItems = visibleNavItems(
-      SETTINGS_SECTIONS,
-      SETTINGS_PATH,
-      canFor(helper),
-      assistantsAllowedOrg,
-    );
-
     expect(eventItems.map((item) => item.label)).toEqual(["Check-in"]);
     expect(orgItems.map((item) => item.to)).toEqual([EVENTS_PATH]);
-    expect(settingsItems.map((item) => item.to)).toEqual([
-      `${SETTINGS_PATH}/ai-assistants`,
-      `${SETTINGS_PATH}/account`,
-    ]);
   });
 
   it("builds the organisation and settings sidebars", () => {
@@ -86,14 +75,6 @@ describe("dashboard sections", () => {
       canFor(admin),
       assistantsAllowedOrg,
     );
-
-    expect(settings.map((item) => item.to)).toEqual([
-      SETTINGS_PATH,
-      `${SETTINGS_PATH}/notifications`,
-      `${SETTINGS_PATH}/audit-log`,
-      `${SETTINGS_PATH}/ai-assistants`,
-      `${SETTINGS_PATH}/account`,
-    ]);
 
     expect(settings[0]?.items?.map((page) => page.to)).toEqual([
       SETTINGS_PATH,

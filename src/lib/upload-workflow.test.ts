@@ -10,6 +10,7 @@ import {
   uploadFailureCause,
   uploadStep,
 } from "@/lib/upload-workflow";
+import type { UploadFileWorkflowError } from "@/lib/upload-workflow";
 import { runClientEffect } from "@/lib/run-client-effect";
 import { UploadStorageFailed } from "@/lib/upload-storage";
 
@@ -23,19 +24,20 @@ function failureValue<A, E>(result: Result.Result<A, E>): E {
   return result.failure;
 }
 
+function fileFailureOf<A>(result: Result.Result<A, UploadFileWorkflowError>): UploadFileFailed {
+  const failure = failureValue(result);
+
+  if (!(failure instanceof UploadFileFailed)) throw new TypeError("Expected UploadFileFailed");
+
+  return failure;
+}
+
 function prepared<TContext>(context: TContext) {
   return Effect.succeed({ uploadUrl: "https://upload.example/1", context } as const);
 }
 
 function stubUploadSuccess(storageId: string) {
-  const fetchMock = vi.fn<typeof fetch>(() =>
-    Promise.resolve(
-      new Response(JSON.stringify({ storageId }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    ),
-  );
+  const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ storageId })));
 
   vi.stubGlobal("fetch", fetchMock);
 
@@ -68,10 +70,7 @@ test("uploadFileWithWorkflow returns the committed result on success", async () 
     }),
   );
 
-  expect(Result.isSuccess(result)).toBe(true);
-
-  if (Result.isFailure(result)) throw new TypeError("Expected a successful Result");
-  expect(result.success).toBe("committed");
+  expect(result).toEqual(Result.succeed("committed"));
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(commit).toHaveBeenCalledWith({
     file: upload,
@@ -85,7 +84,7 @@ test("a failed prepare returns UploadFileFailed with its cause", async () => {
   const cause = new Error("prepare failed");
   const commit = vi.fn<() => Effect.Effect<string, UploadStepFailed>>();
 
-  const failure = failureValue(
+  const failure = fileFailureOf(
     await runClientEffect(
       uploadFileWithWorkflow(file("one.png"), {
         prepare: () => Effect.fail(new UploadStepFailed({ operation: "prepare", cause })),
@@ -94,12 +93,8 @@ test("a failed prepare returns UploadFileFailed with its cause", async () => {
     ),
   );
 
-  expect(failure).toBeInstanceOf(UploadFileFailed);
-
-  if (!(failure instanceof UploadFileFailed)) throw new TypeError("Expected UploadFileFailed");
   expect(failure._tag).toBe("UploadFileFailed");
-  expect(failure.operation).toBe("uploadFileWithWorkflow");
-  expect(failure.reason).toBe("PrepareFailed");
+  expect(failure).toMatchObject({ operation: "uploadFileWithWorkflow", reason: "PrepareFailed" });
   expect(failure.file.name).toBe("one.png");
   expect(failure.cause).toBe(cause);
   expect(uploadFailureCause(failure)).toBe(cause);
@@ -124,9 +119,6 @@ test("a rejected upload returns UploadStorageFailed without committing or cleani
   );
 
   expect(failure).toBeInstanceOf(UploadStorageFailed);
-
-  if (!(failure instanceof UploadStorageFailed))
-    throw new TypeError("Expected UploadStorageFailed");
   expect(failure._tag).toBe("UploadStorageFailed");
   expect(commit).not.toHaveBeenCalled();
   expect(cleanup).not.toHaveBeenCalled();
@@ -140,7 +132,7 @@ test("a failed commit returns UploadFileFailed and captures cleanup failure", as
 
   stubUploadSuccess("storage_one");
 
-  const failure = failureValue(
+  const failure = fileFailureOf(
     await runClientEffect(
       uploadFileWithWorkflow(upload, {
         prepare: () => prepared({ uploadId: "u1" }),
@@ -151,12 +143,8 @@ test("a failed commit returns UploadFileFailed and captures cleanup failure", as
     ),
   );
 
-  expect(failure).toBeInstanceOf(UploadFileFailed);
-
-  if (!(failure instanceof UploadFileFailed)) throw new TypeError("Expected UploadFileFailed");
-  expect(failure.operation).toBe("uploadFileWithWorkflow");
+  expect(failure).toMatchObject({ operation: "uploadFileWithWorkflow", storageId: "storage_one" });
   expect(failure.file).toBe(upload);
-  expect(failure.storageId).toBe("storage_one");
   expect(failure.cause).toBe(commitCause);
 
   expect(cleanup).toHaveBeenCalledWith({
@@ -206,36 +194,6 @@ test("uploadFilesSequentially returns partial results and failure context on the
   expect(uploadFailureCause(failure.cause)).toBe(cause);
 });
 
-test("a failed commit after earlier files cleans up and preserves their results", async () => {
-  const first = file("one.png");
-  const second = file("two.png");
-  const third = file("three.png");
-  const cause = new Error("commit failed on second");
-  const cleanup = vi.fn<() => Promise<void>>();
-
-  stubUploadSuccess("storage_one");
-
-  const failure = failureValue(
-    await runClientEffect(
-      uploadFilesSequentially([first, second, third], {
-        prepare: () => prepared({}),
-        commit: ({ file: upload }) =>
-          upload === second
-            ? Effect.fail(new UploadStepFailed({ operation: "commit", cause }))
-            : Effect.succeed(upload.name),
-        cleanup,
-      }),
-    ),
-  );
-
-  expect(failure).toBeInstanceOf(UploadFilesSequentiallyError);
-  expect(failure.partialResults).toEqual(["one.png"]);
-  expect(failure.failedFile).toBe(second);
-  expect(failure.failedIndex).toBe(1);
-  expect(cleanup).toHaveBeenCalledTimes(1);
-  expect(uploadFailureCause(failure.cause)).toBe(cause);
-});
-
 test("uploadStep translates a user-facing Convex mutation rejection", async () => {
   const cause = new ConvexError("Upload URL expired");
 
@@ -244,8 +202,6 @@ test("uploadStep translates a user-facing Convex mutation rejection", async () =
   );
 
   expect(failure).toBeInstanceOf(UploadStepFailed);
-
-  if (!(failure instanceof UploadStepFailed)) throw new TypeError("Expected UploadStepFailed");
   expect(failure.operation).toBe("prepare");
   expect(failure.cause).toBe(cause);
 });

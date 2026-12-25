@@ -1,6 +1,6 @@
 # Deploy Huia for your organisation
 
-Huia runs on two hosted services. [Convex Cloud](https://www.convex.dev) holds the data and runs the backend, and a [Cloudflare Worker](https://workers.cloudflare.com) serves the site. One command deploys both from a checkout of this repository, with [Alchemy](https://alchemy.run). There is no server to look after, and no Docker image: Cloudflare and Convex Cloud are the only supported way to run Huia.
+Huia runs on two hosted services. [Convex Cloud](https://www.convex.dev) holds the data and runs the backend, and a [Cloudflare Worker](https://workers.cloudflare.com) serves the site. One command deploys both from a checkout of this repository, with [Alchemy](https://alchemy.run).
 
 Follow the steps in order, from the root of the checkout.
 
@@ -27,15 +27,10 @@ Choose a **stage**, the name of one site: `production` for the real one, `test` 
 ```sh
 git clone https://github.com/blairlabs/huia.git
 cd huia
-git tag --sort=-v:refname | head -1
-```
-
-Check out the tag that prints. If it is `v0.1.24`, which cannot be deployed this way, stay on `main`. Then:
-
-```sh
 pnpm install
-ls alchemy.run.ts
 ```
+
+Deploy from `main`, the branch this checks out.
 
 Alchemy sends its authors anonymous usage data. To turn that off on this machine, do it before you run Alchemy for the first time:
 
@@ -51,13 +46,13 @@ Create two tokens.
 
 **Cloudflare:** a custom API token with only these permissions, limited to the one account and, for a domain, its zone:
 
-| Permission                       | Needed for                                                                         |
-| -------------------------------- | ---------------------------------------------------------------------------------- |
-| Account › Workers Scripts › Edit | The site's Worker, its address and its domain.                                     |
-| Account › Secrets Store › Edit   | The two keys to Alchemy's record. Read is not enough, because a Worker binds them. |
-| Zone › Zone › Read               | Only with `HUIA_DOMAIN`: finding the domain's zone. No DNS permission is needed.   |
+| Permission                       | Needed for                                                           |
+| -------------------------------- | -------------------------------------------------------------------- |
+| Account › Workers Scripts › Edit | The site's Worker, its address and its domain.                       |
+| Account › Secrets Store › Edit   | The two keys to Alchemy's record. Edit, because a Worker binds them. |
+| Zone › Zone › Read               | Only with `HUIA_DOMAIN`: finding the domain's zone.                  |
 
-**Convex:** a team access token, from your team's settings. It reaches every project in the team, and a narrower project token is refused because the first deploy creates the project. To limit what it reaches, give Huia a Convex team of its own. The token belongs to the person who created it.
+**Convex:** a team access token, from your team's settings. Choose a team token rather than a project token, because the first deploy creates the project. It reaches every project in the team. To limit what it reaches, give Huia a Convex team of its own. The token belongs to the person who created it.
 
 Then run these in your own terminal and paste the tokens when asked:
 
@@ -69,7 +64,7 @@ pnpm alchemy profile show
 
 For Cloudflare, choose **API Token or API Key**, then **API Token**. The account ID is in the dashboard under **Workers & Pages › Account details**. For Convex, leave the team ID blank. The last command shows both providers connected. Alchemy keeps the tokens in a profile on this machine, under `~/.alchemy/`.
 
-Alchemy recommends signing in to Cloudflare through the browser instead. That asks for far more than Huia needs: its first choice, **All Scopes**, covers everything on offer, including editing DNS. If you use it, choose **Basic Scopes**.
+You can also sign in to Cloudflare through the browser: choose **OAuth**, then **Basic Scopes**. The first choice, **All Scopes**, grants far more than Huia needs, including editing DNS.
 
 ## 4. Create the state store
 
@@ -77,7 +72,7 @@ Alchemy recommends signing in to Cloudflare through the browser instead. That as
 pnpm alchemy state bootstrap
 ```
 
-It ends by saying that the state store is ready. The store is Alchemy's record of what it deployed: a Worker named `alchemy-state-huia` in your Cloudflare account, and two keys in the account's Secrets Store. All stages share it. Without this step, the first `plan` or `deploy` creates it, so a `plan` would not be the read-only command it looks like.
+It ends by saying that the state store is ready. The store is Alchemy's record of what it deployed: a Worker named `alchemy-state-huia` in your Cloudflare account, and two keys in the account's Secrets Store. All stages share it. Create it before the first `plan`, which otherwise does so itself.
 
 ## 5. Deploy
 
@@ -107,7 +102,7 @@ It answers `200` and `ok`, with `x-frame-options: DENY` among the headers. That 
 
 ## 6. Create the first admin
 
-Nobody can create an account on the sign-in page. Open the Convex dashboard link that the deploy printed, choose **Functions**, find `setup:createAdmin`, and run it with:
+Create the first Admin from the Convex dashboard. Open the Convex dashboard link that the deploy printed, choose **Functions**, find `setup:createAdmin`, and run it with:
 
 ```json
 { "name": "Ada Lovelace", "email": "ada@example.org", "password": "at least 12 characters" }
@@ -176,25 +171,26 @@ Paid Events take payment through Stripe. Create the restricted key and the webho
 
 ## Update and go back
 
-To update, check out the newer tag, then build it on your machine before you touch the site:
+To update, note the version the site runs, get the latest one, and build it on your machine before you touch the site:
 
 ```sh
-git fetch --tags
-git checkout <tag>
+git rev-parse HEAD
+git checkout main
+git pull
 pnpm install
 pnpm check:worker
 pnpm alchemy state bootstrap
 pnpm alchemy deploy --stage production
 ```
 
-`pnpm check:worker` matters because a deploy pushes the backend before it builds the Worker. A release that does not build then changes nothing. `state bootstrap` brings the state store up to date when the release has a newer Alchemy, and otherwise changes nothing. Finish by [checking the site](#check-the-site).
+`pnpm check:worker` matters because a deploy pushes the backend before it builds the Worker. A version that does not build then changes nothing. `state bootstrap` brings the state store up to date when the version has a newer Alchemy, and otherwise changes nothing. Finish by [checking the site](#check-the-site).
 
-To go back, do the same with the earlier tag. Two things can refuse it, and both leave the site on the version it had:
+To go back, run `git checkout <commit>` with the commit you noted, then the same commands from `pnpm install`. Two things can refuse it, and both leave the site on the version it had:
 
-- The newer release stored data the earlier one does not accept, so the backend push fails.
-- The newer release updated the state store, and the earlier one's Alchemy will not use it.
+- The newer version stored data the earlier one does not accept, so the backend push fails.
+- The newer version updated the state store, and the earlier one's Alchemy will not use it.
 
-Then fix the problem in a newer release instead. If the Worker upload fails after the push, the earlier Worker keeps serving the site against the new backend until you deploy again.
+Then return to `main` and update once the problem is fixed there. If the Worker upload fails after the push, the earlier Worker keeps serving the site against the new backend until you deploy again.
 
 The Worker's logs are in the Cloudflare dashboard, and [error tracking](error-tracking.md) lists the messages. The backend's are in the Convex dashboard under **Logs**.
 
@@ -242,7 +238,7 @@ pnpm alchemy destroy --stage test
 To remove everything, destroy every stage, then:
 
 1. Run `pnpm alchemy state list --recursive`. Continue only when it lists nothing: without its record, Alchemy cannot destroy a stage.
-2. Delete the state store and its two keys, which no `destroy` does:
+2. Delete the state store and its two keys:
 
    ```sh
    pnpm alchemy state teardown --backend cloudflare --name alchemy-state-huia

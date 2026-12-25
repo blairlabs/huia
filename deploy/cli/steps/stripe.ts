@@ -93,14 +93,6 @@ export function canKeepWebhook(
   return existing.some((endpoint) => endpoint.id === savedId && endpoint.status === "enabled");
 }
 
-/** Returns all webhook endpoints from `existing` whose `id` differs from `activeId`. */
-export function supersededWebhooks<T extends { id: string }>(
-  existing: readonly T[],
-  activeId: string,
-): T[] {
-  return existing.filter((endpoint) => endpoint.id !== activeId);
-}
-
 /**
  * Prompts for a Stripe restricted key (skipping when blank), syncs the Convex Stripe secrets and webhook endpoint, and deletes superseded endpoints.
  *
@@ -152,7 +144,7 @@ Use a test-mode key to try Huia first. Leave it blank to skip; run huia setup st
       )
     : yield* replaceWebhook(key, deployKey, webhookUrl);
 
-  for (const endpoint of supersededWebhooks(existing, activeId)) {
+  for (const endpoint of existing.filter(({ id }) => id !== activeId)) {
     yield* stripe(key, "DELETE", `/webhook_endpoints/${endpoint.id}`, z.object({}).loose());
   }
 

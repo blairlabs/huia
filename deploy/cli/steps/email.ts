@@ -1,4 +1,4 @@
-import { Console, Effect, Redacted } from "effect";
+import { Console, Effect, Redacted, Schedule } from "effect";
 import { Prompt } from "effect/cli";
 import type { HttpMethod } from "effect/http";
 import { z } from "zod";
@@ -12,7 +12,7 @@ const RESEND_KEYS_URL = "https://resend.com/api-keys";
 
 const RESEND_API = "https://api.resend.com";
 
-const POLL_MS = 15_000;
+const POLL_INTERVAL = "15 seconds";
 
 const recordSchema = z.object({
   type: z.string(),
@@ -94,22 +94,23 @@ const waitUntilVerified = Effect.fn(function* (key: Redacted.Redacted, domainId:
     yield* Prompt.String({ message: "When the records are in place, press Enter to continue" });
     yield* resend(key, "POST", `/domains/${domainId}/verify`, z.object({}).loose());
 
-    for (;;) {
-      const domain = yield* resend(key, "GET", `/domains/${domainId}`, domainSchema);
+    const domain = yield* resend(key, "GET", `/domains/${domainId}`, domainSchema).pipe(
+      Effect.repeat({
+        schedule: Schedule.spaced(POLL_INTERVAL),
+        while: ({ status }) =>
+          status === "pending" || status === "not_started"
+            ? Effect.as(
+                Console.log(`Domain status: ${status}. Checking again in 15 seconds…`),
+                true,
+              )
+            : false,
+      }),
+    );
 
-      if (domain.status === "verified") return;
+    if (domain.status === "verified") return;
 
-      if (domain.status !== "pending" && domain.status !== "not_started") {
-        yield* Console.log(
-          `Resend reports ${domain.status}. Check the records below, then try again.`,
-        );
-        yield* printRecords(domain);
-        break;
-      }
-
-      yield* Console.log(`Domain status: ${domain.status}. Checking again in 15 seconds…`);
-      yield* Effect.sleep(POLL_MS);
-    }
+    yield* Console.log(`Resend reports ${domain.status}. Check the records below, then try again.`);
+    yield* printRecords(domain);
   }
 });
 

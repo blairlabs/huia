@@ -1,5 +1,4 @@
 /// <reference types="node" />
-import { stripVTControlCharacters } from "node:util";
 import { Effect, Match, Predicate, Result, Stream } from "effect";
 import type { PlatformError } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -167,9 +166,4 @@ export function parseCommandOutput<T>(
       cause: parsed.error,
     }),
   );
-}
-
-/** Strips ANSI and VT control sequences from `text`. */
-export function stripAnsi(text: string): string {
-  return stripVTControlCharacters(text);
 }

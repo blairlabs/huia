@@ -69,7 +69,7 @@ function releaseParts(tag: string): number[] | null {
 }
 
 /** Compares two `vMAJOR.MINOR.PATCH` release tags numerically, ordering invalid tags before valid ones. */
-export function compareReleases(a: string, b: string): number {
+function compareReleases(a: string, b: string): number {
   const left = releaseParts(a) ?? [];
   const right = releaseParts(b) ?? [];
 

@@ -1,11 +1,11 @@
 /// <reference types="node" />
 import { randomBytes } from "node:crypto";
+import { stripVTControlCharacters } from "node:util";
 import { Config, Console, Effect, Redacted } from "effect";
 import { Prompt } from "effect/cli";
 import { MIN_AUTH_SECRET_LENGTH } from "../../../shared/auth.ts";
 import { ConvexCli } from "../convex-cli.ts";
 import { ConvexSetupError } from "../errors.ts";
-import { stripAnsi } from "../run.ts";
 import { readSetting, requireSetting, updateSettings } from "../settings.ts";
 
 const CONVEX_SIGN_UP_URL = "https://dashboard.convex.dev";
@@ -41,7 +41,10 @@ const createProject = Effect.gen(function* () {
 
   const convex = yield* ConvexCli;
   const result = yield* convex.run(["project", "create", name]);
-  const created = /Created project (\S+) in team (\S+?),/.exec(stripAnsi(result.stderr));
+
+  const created = /Created project (\S+) in team (\S+?),/.exec(
+    stripVTControlCharacters(result.stderr),
+  );
 
   if (result.code !== 0 || !created) {
     return yield* convexFailure(

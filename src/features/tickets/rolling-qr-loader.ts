@@ -1,27 +1,12 @@
-import { Data, Effect } from "effect";
+import { Effect } from "effect";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { reportUnexpectedError } from "@/lib/error-tracking";
-import { untilAborted } from "@/lib/run-client-effect";
+import { clientRequest, untilAborted } from "@/lib/run-client-effect";
 import { transitionRollingQr } from "@/features/tickets/rolling-qr";
-import type { RollingQrState, RollingQrTransition } from "@/features/tickets/rolling-qr";
+import type { RollingQrState } from "@/features/tickets/rolling-qr";
 
 type RollingQrPayload = FunctionReturnType<typeof api.ticketActions.issueRollingQrPayload>;
-
-/** Expected failure when the Rolling QR payload request rejects. */
-class RollingQrLoadError extends Data.TaggedError("RollingQrLoadError")<{
-  readonly operation: "loadRollingQrTransition";
-  readonly cause: unknown;
-}> {}
-
-function loadRollingQrTransition(
-  loadPayload: () => Promise<RollingQrPayload>,
-): Effect.Effect<RollingQrTransition, RollingQrLoadError> {
-  return Effect.tryPromise({
-    try: loadPayload,
-    catch: (cause) => new RollingQrLoadError({ operation: "loadRollingQrTransition", cause }),
-  }).pipe(Effect.map((payload) => transitionRollingQr({ type: "payload-received", ...payload })));
-}
 
 /**
  * Keeps a Ticket's Rolling QR code fresh until `signal` aborts: loads a payload, shows the state
@@ -39,8 +24,9 @@ export function refreshRollingQr(
 ): Effect.Effect<void> {
   const refreshLoop = Effect.gen(function* () {
     for (;;) {
-      const transition = yield* loadRollingQrTransition(loadPayload).pipe(
-        Effect.catchTag("RollingQrLoadError", (failure) =>
+      const transition = yield* clientRequest(loadPayload).pipe(
+        Effect.map((payload) => transitionRollingQr({ type: "payload-received", ...payload })),
+        Effect.catchTag("ClientRequestFailed", (failure) =>
           Effect.sync(() => {
             reportUnexpectedError(failure.cause);
 

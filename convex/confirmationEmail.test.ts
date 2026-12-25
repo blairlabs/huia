@@ -13,7 +13,11 @@ import { EmailConfigError } from "@/convex/lib/resendErrors";
 import { casesHandled } from "@/shared/defects";
 import { icsUtcStamp } from "@/shared/event-ics";
 import schema from "@/convex/schema";
-import { insertEvent, insertOrganization, insertRegistration } from "@/convex/test/huiaFixtures";
+import {
+  insertEvent,
+  insertOrganization,
+  insertRegistration,
+} from "@/convex/test/huiaFixtures.testHelper";
 import { captureLogLines, loggedLines } from "@/convex/lib/log.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

@@ -10,7 +10,7 @@ import { internal } from "@/convex/_generated/api";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import type { Id } from "@/convex/_generated/dataModel";
 import { StripeClient, stripeClientTestLayer } from "@/convex/checkouts/stripe";
 import { processStripeWebhook } from "@/convex/checkouts/stripeWebhook";
@@ -19,7 +19,7 @@ import {
   insertOrganization,
   nextSubmissionKey,
   prepareVerified,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 

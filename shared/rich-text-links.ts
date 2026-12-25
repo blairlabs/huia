@@ -6,6 +6,7 @@ export type RichTextAttrValue = NonNullable<RichTextNode["attrs"]>[string] | und
 
 const ALLOWED_ABSOLUTE_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 const stringSchema = z.string();
+const orderedListStartSchema = z.number().int().min(2);
 
 /** Normalises an absolute HTTP, HTTPS, or mailto link and returns `null` for other values. */
 export function safeAbsoluteLinkHref(href: RichTextAttrValue): string | null {
@@ -39,4 +40,9 @@ export function safePublicLinkHref(href: RichTextAttrValue): string | null {
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
 
   return safeAbsoluteLinkHref(trimmed);
+}
+
+/** Returns the `start` of an ordered list that begins above 1, or `undefined` for other values, including integers above `Number.MAX_SAFE_INTEGER`. */
+export function orderedListStart(start: RichTextAttrValue): number | undefined {
+  return orderedListStartSchema.safeParse(start).data;
 }

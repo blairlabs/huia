@@ -6,8 +6,12 @@ import { POLICY_URL_MAX_CHARS } from "@/shared/limits";
 import { organizationLinkInputSchema } from "@/shared/organization-links";
 import { FALLBACK_COUNTRY } from "@/shared/phone";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
-import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import {
+  insertAdmin,
+  insertEvent,
+  insertOrganization,
+} from "@/convex/test/huiaFixtures.testHelper";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

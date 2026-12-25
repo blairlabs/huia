@@ -269,11 +269,7 @@ export async function insertExpiredCheckout(
   return requireInserted(await ctx.db.get("checkoutSessions", id), "checkout session");
 }
 
-/** Fixed 6-digit Verification code inserted by test verification helpers. */
-export const TEST_VERIFICATION_CODE = "246810";
-
-/** Prefix used to build unique Verification code request tokens in tests. */
-export const TEST_VERIFICATION_REQUEST = "test-verification-request";
+const TEST_VERIFICATION_CODE = "246810";
 
 /**
  * Seed a Verification code for an Event fixture and return the plaintext code and request token.
@@ -284,7 +280,7 @@ export async function insertVerificationCode(
   t: TestConvexApp,
   target: { eventSlug: string; email: string },
 ): Promise<{ verificationCode: string; verificationRequest: string }> {
-  const verificationRequest = `${TEST_VERIFICATION_REQUEST}-${nextFixtureKey("request")}`;
+  const verificationRequest = nextFixtureKey("verification-request");
 
   await t.run(async (ctx) => {
     const event = await ctx.db

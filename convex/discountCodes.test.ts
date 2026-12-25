@@ -19,9 +19,9 @@ import {
   insertVerificationCode,
   nextSubmissionKey,
   prepareVerified,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 import { VERIFICATION_CODE_REJECTION_MESSAGES } from "@/shared/verification-code";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

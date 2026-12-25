@@ -3,7 +3,7 @@ import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { internal } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth";
+import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

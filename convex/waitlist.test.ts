@@ -13,14 +13,14 @@ import {
   insertOrganization,
   insertRegistration,
   joinWaitlistVerified,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 import {
   deriveWaitlistNotificationState,
   NOTIFICATION_BATCH_LIMIT,
   transitionWaitlistNotification,
 } from "@/convex/waitlist";
 import type { WaitlistNotificationState } from "@/convex/waitlist";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import { captureLogLines, loggedLines } from "@/convex/lib/log.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";

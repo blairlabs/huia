@@ -21,6 +21,7 @@ import {
   updateOrganizationSettingsArgs,
   updateTimeZoneArgs,
 } from "@/shared/organizations";
+import type { PolicyUrlField } from "@/shared/organizations";
 import { validationError } from "@/convex/lib/zodMutations";
 import {
   ICON_MAX_BYTES,
@@ -35,6 +36,7 @@ import {
   imageTooLargeMessage,
 } from "@/shared/image-bytes";
 import { reorderMismatchMessage } from "@/convex/lib/reorder";
+import { emptyPage } from "@/convex/lib/tablePages";
 import {
   ORGANIZATION_LINK_LIMIT,
   LOGO_MAX_BYTES,
@@ -166,7 +168,7 @@ export const listPublicEvents = publicQuery({
 
     const org = await ctx.db.query("organizations").first();
 
-    if (!org) return { page: [], isDone: true, continueCursor: "" };
+    if (!org) return emptyPage<never>();
 
     const page = await ctx.db
       .query("events")
@@ -255,10 +257,10 @@ export const getSitemap = publicQuery({
   },
 });
 
-type BrandingTextArgs = Pick<
-  z.infer<typeof updateOrganizationSettingsArgs>,
-  "name" | "accentColor" | (typeof POLICY_URL_FIELDS)[number]
-> & { publicDescription?: Doc<"organizations">["publicDescription"] };
+type BrandingTextArgs = Partial<
+  Pick<Doc<"organizations">, "name" | "accentColor" | "publicDescription"> &
+    Record<PolicyUrlField, string | null>
+>;
 
 function brandingTextPatch(args: BrandingTextArgs): Partial<Doc<"organizations">> {
   const patch: Partial<Doc<"organizations">> = { updatedAt: Date.now() };

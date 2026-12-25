@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { personIndexFields } from "@/convex/lib/tablePages";
-import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
+import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import type { McpTestHelper } from "@/features/mcp/mcp-test-helper";
 

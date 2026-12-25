@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  cameraFailureForName,
-  scannerReducer,
-  initialScannerState,
-} from "@/features/check-in/scanner-state";
+import { cameraFailureForName, scannerReducer } from "@/features/check-in/scanner-state";
 import type { ScannerFailure } from "@/features/check-in/scanner-state";
 
 const DENIED = "Camera access was denied. Use manual lookup instead.";
@@ -30,19 +26,19 @@ describe("cameraFailureForName", () => {
 
 describe("scannerReducer", () => {
   it("moves from starting to scanning once the stream plays", () => {
-    expect(scannerReducer(initialScannerState(), { type: "stream-started" })).toEqual({
+    expect(scannerReducer({ kind: "starting" }, { type: "stream-started" })).toEqual({
       kind: "scanning",
     });
   });
 
   it("reports a started camera as supported", () => {
-    const state = scannerReducer(initialScannerState(), { type: "stream-started" });
+    const state = scannerReducer({ kind: "starting" }, { type: "stream-started" });
 
     expect(scannerReducer(state, { type: "camera-unsupported" })).toEqual({ kind: "unsupported" });
   });
 
   it("keeps a failure out of the scanning state", () => {
-    const scanning = scannerReducer(initialScannerState(), { type: "stream-started" });
+    const scanning = scannerReducer({ kind: "starting" }, { type: "stream-started" });
 
     const failure: ScannerFailure = {
       kind: "in-use",
@@ -56,7 +52,7 @@ describe("scannerReducer", () => {
   });
 
   it("reports a decoder failure while scanning", () => {
-    const scanning = scannerReducer(initialScannerState(), { type: "stream-started" });
+    const scanning = scannerReducer({ kind: "starting" }, { type: "stream-started" });
 
     expect(scannerReducer(scanning, { type: "decoder-failed" })).toEqual({
       kind: "decoder",
@@ -65,7 +61,7 @@ describe("scannerReducer", () => {
   });
 
   it("ignores a camera error after the scanner is unsupported", () => {
-    const state = scannerReducer(initialScannerState(), { type: "camera-unsupported" });
+    const state = scannerReducer({ kind: "starting" }, { type: "camera-unsupported" });
 
     expect(
       scannerReducer(state, {

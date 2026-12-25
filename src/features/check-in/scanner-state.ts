@@ -22,11 +22,6 @@ export type ScannerEvent =
   | { type: "camera-failed"; failure: ScannerFailure }
   | { type: "decoder-failed" };
 
-/** Create the scanner state before camera startup or support has been determined. */
-export function initialScannerState(): ScannerState {
-  return { kind: "starting" };
-}
-
 /** Map a media `DOMException` name to a scanner failure state and message. */
 export function cameraFailureForName(name: string): ScannerFailure {
   switch (name) {

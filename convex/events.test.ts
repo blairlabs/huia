@@ -4,7 +4,11 @@ import { expect, onTestFinished, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
-import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
+import {
+  insertAdmin,
+  insertEvent,
+  insertOrganization,
+} from "@/convex/test/huiaFixtures.testHelper";
 import { SLUG_MAX_LENGTH } from "@/convex/lib/slug";
 import {
   EVENT_STATUSES,
@@ -14,7 +18,7 @@ import {
   nextEventStatuses,
 } from "@/shared/event-status";
 import type { EventLifecycleEvent, EventStatus } from "@/shared/event-status";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

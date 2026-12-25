@@ -2,7 +2,11 @@ import { expect, test } from "vite-plus/test";
 import type { RichTextContent, RichTextNode } from "@/shared/rich-text";
 import { campaignBodyError } from "@/shared/campaigns";
 import { CAMPAIGN_BODY_MAX_CHARS } from "@/shared/limits";
-import { safeAbsoluteLinkHref, safePublicLinkHref } from "@/shared/rich-text-links";
+import {
+  orderedListStart,
+  safeAbsoluteLinkHref,
+  safePublicLinkHref,
+} from "@/shared/rich-text-links";
 import { buildTestVariableMap } from "@/shared/template-variables";
 
 test("safeAbsoluteLinkHref allows only absolute http, https, and mailto URLs", () => {
@@ -15,6 +19,17 @@ test("safeAbsoluteLinkHref allows only absolute http, https, and mailto URLs", (
   expect(safeAbsoluteLinkHref("javascript:alert(1)")).toBeNull();
   expect(safeAbsoluteLinkHref("https://example.com/has space")).toBeNull();
   expect(safeAbsoluteLinkHref("")).toBeNull();
+});
+
+test.each([
+  [2, 2],
+  [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
+  [2 ** 53, undefined],
+  [1, undefined],
+  [2.5, undefined],
+  ["2", undefined],
+])("orderedListStart reads %j as %j", (start, expected) => {
+  expect(orderedListStart(start)).toBe(expected);
 });
 
 test("safePublicLinkHref additionally allows root-relative paths", () => {

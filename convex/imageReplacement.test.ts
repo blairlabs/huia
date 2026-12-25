@@ -9,7 +9,7 @@ import {
   insertEvent,
   insertMember,
   insertOrganization,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 import { TINY_JPEG, TINY_PNG } from "@/shared/image-test-fixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

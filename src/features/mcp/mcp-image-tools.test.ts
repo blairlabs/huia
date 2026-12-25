@@ -1,9 +1,9 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { insertEvent } from "@/convex/test/huiaFixtures";
+import { insertEvent } from "@/convex/test/huiaFixtures.testHelper";
 import { createPngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
-import { APP_URL, callerFor } from "@/convex/test/mcpOAuth";
+import { APP_URL, callerFor } from "@/convex/test/mcpOAuth.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import { asId } from "@/shared/ids";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES, LOGO_MAX_BYTES } from "@/shared/limits";

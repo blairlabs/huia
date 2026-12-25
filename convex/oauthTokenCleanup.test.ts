@@ -7,10 +7,10 @@ import { z } from "zod";
 import { components, internal } from "@/convex/_generated/api";
 import crons from "@/convex/crons";
 import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth";
-import { insertOrganization } from "@/convex/test/huiaFixtures";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
-import { MCP_TEST_ENV } from "@/convex/test/mcpOAuth";
+import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
+import { insertOrganization } from "@/convex/test/huiaFixtures.testHelper";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
+import { MCP_TEST_ENV } from "@/convex/test/mcpOAuth.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

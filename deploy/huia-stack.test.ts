@@ -72,8 +72,7 @@ layer(alchemyTestLayer)((it) => {
 
     it.effect("serves a site with its own domain there alone", () =>
       Effect.gen(function* () {
-        const standIns = makeStandInAccounts();
-        const { accounts, deploy } = makeSite(standIns);
+        const { accounts, deploy } = makeSite();
 
         accounts.workersDevName = undefined;
 

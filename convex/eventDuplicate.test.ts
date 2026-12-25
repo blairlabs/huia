@@ -11,7 +11,7 @@ import {
   insertExpiredCheckout,
   insertOrganization,
   insertRegistration,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 import { personIndexFields } from "@/convex/lib/tablePages";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

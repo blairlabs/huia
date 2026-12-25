@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
-import { APP_URL } from "@/convex/test/mcpOAuth";
+import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures.testHelper";
+import { APP_URL } from "@/convex/test/mcpOAuth.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import { DISCOUNT_CODE_PATTERN, DISCOUNT_VALUE_MESSAGE } from "@/shared/discount-codes";
 import { googleCalendarUrl } from "@/shared/event-calendar-links";

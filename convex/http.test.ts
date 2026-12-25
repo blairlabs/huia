@@ -14,8 +14,8 @@ import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { handleResendEventWebhook, sendEmail, sendEmailWithAttachments } from "@/convex/lib/resend";
 import { EmailConfigError, ResendWebhookVerificationError } from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
-import { insertOrganization } from "@/convex/test/huiaFixtures";
-import { registerBetterAuth } from "@/convex/test/betterAuth";
+import { insertOrganization } from "@/convex/test/huiaFixtures.testHelper";
+import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 import { captureLogLines, loggedLines } from "@/convex/lib/log.testHelper";
 import { clientIpHeaderName } from "@/shared/auth";
 

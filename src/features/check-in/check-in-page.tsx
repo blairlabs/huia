@@ -6,7 +6,7 @@ import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { Result } from "effect";
 import { toast, toastError } from "@/lib/toast";
-import { runClientEffect } from "@/lib/run-client-effect";
+import { clientRequest, runClientEffect } from "@/lib/run-client-effect";
 import { PrinterIcon, SearchIcon, UserSearchIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -19,7 +19,6 @@ import { ContentPage } from "@/components/content-page";
 import { CopyTextButton } from "@/components/copy-text-button";
 import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Text } from "@/components/text";
-import { checkInMutation } from "@/features/check-in/check-in-mutation";
 import { ActiveSessionControl } from "@/features/check-in/active-session-select";
 import { DoorListButton } from "@/features/door-list/door-list-button";
 import { UndoCheckInDialog } from "@/features/check-in/undo-check-in-dialog";
@@ -211,7 +210,7 @@ type CheckInResult = FunctionReturnType<typeof api.tickets.checkInByTicketId>;
 
 /** Runs a check-in mutation and toasts its outcome, or the reason it failed. */
 async function checkInAndToast(call: () => Promise<CheckInResult>) {
-  const outcome = await runClientEffect(checkInMutation("checkIn", call));
+  const outcome = await runClientEffect(clientRequest(call));
 
   Result.match(outcome, {
     onSuccess: (result) => {

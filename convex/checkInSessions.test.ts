@@ -14,7 +14,7 @@ import {
   insertOrganization,
   insertRegistration,
   nextSubmissionKey,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 import { MAX_CHECK_IN_SESSIONS } from "@/shared/limits";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

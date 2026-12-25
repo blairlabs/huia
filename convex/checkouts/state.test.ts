@@ -9,7 +9,7 @@ import {
   insertExpiredCheckout,
   insertOrganization,
   insertRegistration,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 import { TICKET_HANDOFF_WINDOW_MS } from "@/shared/limits";
 import {
   assertCheckoutInvariants,

@@ -13,7 +13,7 @@ import { emailBrandFor, emailBrandValidator } from "@/convex/lib/emailBrand";
 import { findEmailSuppression } from "@/convex/lib/emailSuppressions";
 import { getEventWithMembership, requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, memberQuery, zMemberMutation } from "@/convex/lib/functions";
-import { assertTablePageSize, paginateToExactEnd } from "@/convex/lib/tablePages";
+import { assertTablePageSize, emptyPage, paginateToExactEnd } from "@/convex/lib/tablePages";
 import schema from "@/convex/schema";
 import { isPublicEventStatus } from "@/shared/event-status";
 import { listActiveParticipantFields } from "@/convex/lib/participantFields";
@@ -182,7 +182,7 @@ export const listDeliveries = memberQuery({
   handler: async (ctx, { eventId, campaignId, status, paginationOpts }) => {
     const campaign = await getCampaignForEventWithMembership(ctx, eventId, campaignId);
 
-    if (!campaign) return { page: [], isDone: true, continueCursor: "" };
+    if (!campaign) return emptyPage<never>();
 
     const deliveries =
       status === undefined

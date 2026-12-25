@@ -3,7 +3,7 @@ import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { personIndexFields } from "@/convex/lib/tablePages";
-import { insertEvent } from "@/convex/test/huiaFixtures";
+import { insertEvent } from "@/convex/test/huiaFixtures.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import type { ConnectedMcpClient, McpTestHelper } from "@/features/mcp/mcp-test-helper";
 import { buildWaitlistCsv } from "@/features/waitlist/waitlist-csv";

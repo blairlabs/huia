@@ -1125,6 +1125,27 @@ describe("MCP write tools", () => {
       expect(importResult.created[0]?.rowNumber).toBe(1);
       expect(importResult.updated).toEqual([]);
 
+      const archivedExtraField = z.object({ id: z.string() }).parse(
+        assertStructuredAndJsonText(
+          await admin.client.callTool({
+            name: "create_participant_field",
+            arguments: {
+              eventId: seeded.eventId,
+              label: "Old note",
+              type: "text",
+              required: false,
+            },
+          }),
+        ),
+      );
+
+      assertStructuredAndJsonText(
+        await admin.client.callTool({
+          name: "archive_participant_field",
+          arguments: { fieldId: archivedExtraField.id },
+        }),
+      );
+
       const listedRegs = z
         .object({ items: z.array(z.object({ id: z.string(), attendeeEmail: z.string() })) })
         .parse(
@@ -1181,6 +1202,18 @@ describe("MCP write tools", () => {
           }),
         ),
       ).toContain("either checkedIn or sessionCheckIns");
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "update_registration",
+            arguments: {
+              registrationId: adaRegId,
+              answers: { [archivedExtraField.id]: "cannot add" },
+            },
+          }),
+        ),
+      ).toContain("Cannot add an answer to an archived field");
 
       const resent = z.object({ registrationId: z.string(), status: z.literal("queued") }).parse(
         assertStructuredAndJsonText(
@@ -1868,6 +1901,21 @@ describe("MCP write tools", () => {
       );
 
       expect(repeatCheckIn.alreadyCheckedIn).toBe(true);
+
+      expect(
+        assertIsErrorText(
+          await helperManage.client.callTool({
+            name: "check_in",
+            arguments: {
+              eventId: seeded.openEventId,
+              ticketId: seeded.ticketId,
+              expectedSessionId: "wrong-session",
+            },
+          }),
+        ),
+      ).toBe(
+        `The active check-in session is now "Session 1" (id ${seeded.activeSessionId}). Try again.`,
+      );
 
       const undone = z.object({ ticketId: z.string(), undone: z.boolean() }).parse(
         assertStructuredAndJsonText(

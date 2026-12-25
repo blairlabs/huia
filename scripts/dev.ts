@@ -83,7 +83,7 @@ const runServices = Effect.fnUntraced(function* () {
   const services = isLocal ? [appService, ...emulatorServices] : [appService];
   const { ports, viteEnv, changed } = yield* prepareDev(target, services);
 
-  const group = yield* acquireProcessGroup;
+  const group = yield* acquireProcessGroup();
   yield* group.log(
     "dev",
     isLocal ? "local Convex backend" : `Convex deployment ${target.deployment}`,

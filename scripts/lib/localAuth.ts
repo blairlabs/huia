@@ -154,12 +154,11 @@ function buildSeed(local: LocalAuthState | undefined) {
 
   if (local?.seeded !== true) {
     for (const user of Object.values(seedUsers)) {
-      const [givenName, familyName] = [user.firstName, user.lastName];
       accounts.set(user.subject, {
         subject: user.subject,
         email: user.email,
-        givenName,
-        familyName,
+        givenName: user.firstName,
+        familyName: user.lastName,
       });
     }
   }

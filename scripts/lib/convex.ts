@@ -6,6 +6,7 @@ import { Config, Console, Data, Effect, FileSystem, Option, Predicate, Result } 
 import { parseJson } from "../../shared/json.ts";
 import type { JsonValue } from "../../shared/json.ts";
 import { dieWithErrno, failWithErrno } from "./errno.ts";
+import { isNetworkFailure } from "./fetchFailure.ts";
 import { isRecord } from "./json.ts";
 import { isPortFree } from "./ports.ts";
 import { loopbackUrl } from "./urls.ts";
@@ -189,7 +190,7 @@ export const readLocalConvexSiteUrl = Effect.fn("readLocalConvexSiteUrl")(functi
  * Check whether the backend answering on the config's cloud port accepts the config's admin key.
  *
  * @returns `false` when the port refuses, drops or does not speak HTTP, or when the key is rejected.
- * @throws {unknown} Any fetch failure that is not undici's network failure (a `TypeError` with a `cause`), as a defect such as an unsendable header.
+ * @throws {unknown} Any fetch failure that `isNetworkFailure` does not count, as a defect such as an unsendable header.
  */
 export const isOwnBackend = Effect.fn("isOwnBackend")((config: LocalBackendConfig) =>
   Effect.promise((signal) =>
@@ -199,7 +200,7 @@ export const isOwnBackend = Effect.fn("isOwnBackend")((config: LocalBackendConfi
     }).then(
       (response) => response.ok,
       (cause: unknown) => {
-        if (cause instanceof TypeError && cause.cause !== undefined) return false;
+        if (isNetworkFailure(cause)) return false;
         throw cause;
       },
     ),

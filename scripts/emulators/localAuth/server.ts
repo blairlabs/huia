@@ -19,6 +19,7 @@ import { LOCAL_AUTH_CLIENT_ID } from "../../../shared/local-auth.ts";
 import { exitWith, runCommandLine, runScript } from "../../lib/cli.ts";
 import { emulatorRouter, serveEmulator } from "../../lib/emulatorServer.ts";
 import { failWithErrno } from "../../lib/errno.ts";
+import { escapeHtml } from "../../lib/html.ts";
 import { isRecord } from "../../lib/json.ts";
 import { loopbackUrl } from "../../lib/urls.ts";
 
@@ -236,14 +237,6 @@ function makeTokenSigner({ url, origin, privateKey }: Issuer) {
   return { jwk: { kty, n, e, kid: keyId, use: "sig", alg: "RS256" }, signIdToken };
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
 function initials(account: Account): string {
   return `${account.givenName[0] ?? ""}${account.familyName[0] ?? ""}`.toUpperCase() || "?";
 }
@@ -328,9 +321,9 @@ function methodNotAllowed(allow: string) {
   return HttpServerResponse.empty({ status: 405, headers: { Allow: allow } });
 }
 
-const readForm = Effect.fnUntraced(function* (request: HttpServerRequest.HttpServerRequest) {
-  return new URLSearchParams(yield* request.text);
-});
+function readForm(request: HttpServerRequest.HttpServerRequest) {
+  return Effect.map(request.text, (text) => new URLSearchParams(text));
+}
 
 function isAllowedRedirect(uri: string): boolean {
   if (!URL.canParse(uri)) return false;

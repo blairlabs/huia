@@ -13,6 +13,7 @@ import {
   Option,
   Predicate,
   Result,
+  Schedule,
   Schema,
   Stream,
 } from "effect";
@@ -558,20 +559,21 @@ export const waitFor = Effect.fn("waitFor")(function* (
   pathname: string,
   timeoutMs: number = START_TIMEOUT_MS,
 ) {
-  const deadline = (yield* Clock.currentTimeMillis) + timeoutMs;
-
-  while ((yield* Clock.currentTimeMillis) < deadline) {
-    if (yield* answersOk(server, pathname)) return;
-
-    yield* failIfExited(server);
-    yield* Effect.sleep("20 millis");
-  }
-
-  return yield* new BenchServerError({
-    operation: "waitFor",
-    reason: "Timeout",
-    message: `Nothing answered on ${server.url} within ${timeoutMs} ms.`,
-  });
+  yield* answersOk(server, pathname).pipe(
+    Effect.tap((ok) => (ok ? Effect.void : failIfExited(server))),
+    Effect.repeat({ until: (ok) => ok, schedule: Schedule.spaced("20 millis") }),
+    Effect.timeoutOrElse({
+      duration: timeoutMs,
+      orElse: () =>
+        Effect.fail(
+          new BenchServerError({
+            operation: "waitFor",
+            reason: "Timeout",
+            message: `Nothing answered on ${server.url} within ${timeoutMs} ms.`,
+          }),
+        ),
+    }),
+  );
 });
 
 const readyPid = Effect.fnUntraced(function* (server: Server) {

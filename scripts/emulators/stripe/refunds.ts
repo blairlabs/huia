@@ -1,12 +1,9 @@
 /// <reference types="node" />
 import { Effect } from "effect";
-import { json, nowSeconds, randomId, route, stripeError, str } from "./http.ts";
+import { invalid, json, nowSeconds, randomId, route, stripeError, str } from "./http.ts";
 import type { EmulatorRequest, Reply } from "./http.ts";
 import { save, state, withIdempotency } from "./store.ts";
 import type { StoredRefund } from "./store.ts";
-
-const invalid = (message: string, param?: string) =>
-  stripeError("v1", 400, { message, param, code: param ? "parameter_invalid" : undefined });
 
 function createRefund(req: EmulatorRequest): Reply {
   const paymentIntent = str(req.body, "payment_intent");

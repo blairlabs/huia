@@ -3,6 +3,7 @@ import { expect, test } from "vite-plus/test";
 import {
   defaultConcurrency,
   positiveIntegerFromEnv,
+  positiveNumberFromEnv,
   InvalidEnvIntegerError,
 } from "./stepBudget.ts";
 
@@ -37,4 +38,19 @@ test.each(["0", "-2", "1.5", "many"])("%s is reported as an invalid variable", (
     variable: "BUDGET",
     message: `BUDGET must be a whole number of 1 or more, not "${raw}". Set it to such a number, or unset it to use the default.`,
   });
+});
+
+test("a number of seconds may be a fraction, but not 0 or less", () => {
+  expect(positiveNumberFromEnv("TIMEOUT", 900, { TIMEOUT: "0.5" })).toEqual(Result.succeed(0.5));
+  expect(positiveNumberFromEnv("TIMEOUT", 900, { TIMEOUT: "60" })).toEqual(Result.succeed(60));
+
+  for (const raw of ["0", "-1", "many", "Infinity"]) {
+    expect(
+      Result.getOrThrow(Result.flip(positiveNumberFromEnv("TIMEOUT", 900, { TIMEOUT: raw }))),
+    ).toMatchObject({
+      reason: "NotPositiveNumber",
+      variable: "TIMEOUT",
+      message: `TIMEOUT must be a number greater than 0, not "${raw}". Set it to such a number, or unset it to use the default.`,
+    });
+  }
 });

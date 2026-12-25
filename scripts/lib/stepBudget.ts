@@ -8,13 +8,38 @@ export function defaultConcurrency(cores: number, availableBytes: number): numbe
   return Math.max(1, Math.min(Math.floor(cores / 2), Math.floor(availableBytes / (6 * GiB))));
 }
 
-/** Failure returned when an environment variable that must hold a positive whole number holds something else. */
+/** Failure returned when an environment variable that must hold a positive number holds something else. */
 export class InvalidEnvIntegerError extends Data.TaggedError("InvalidEnvIntegerError")<{
-  readonly operation: "positiveIntegerFromEnv";
-  readonly reason: "NotPositiveInteger";
+  readonly operation: "positiveIntegerFromEnv" | "positiveNumberFromEnv";
+  readonly reason: "NotPositiveInteger" | "NotPositiveNumber";
   readonly variable: string;
   readonly message: string;
 }> {}
+
+function positiveFromEnv(
+  name: string,
+  fallback: number,
+  env: NodeJS.ProcessEnv,
+  whole: boolean,
+): Result.Result<number, InvalidEnvIntegerError> {
+  const raw = env[name];
+
+  if (raw === undefined || raw === "") return Result.succeed(fallback);
+  const value = Number(raw);
+
+  if (whole ? Number.isSafeInteger(value) && value >= 1 : Number.isFinite(value) && value > 0) {
+    return Result.succeed(value);
+  }
+
+  return Result.fail(
+    new InvalidEnvIntegerError({
+      operation: whole ? "positiveIntegerFromEnv" : "positiveNumberFromEnv",
+      reason: whole ? "NotPositiveInteger" : "NotPositiveNumber",
+      variable: name,
+      message: `${name} must be ${whole ? "a whole number of 1 or more" : "a number greater than 0"}, not "${raw}". Set it to such a number, or unset it to use the default.`,
+    }),
+  );
+}
 
 /**
  * Read a positive safe integer from `env[name]`.
@@ -26,21 +51,18 @@ export function positiveIntegerFromEnv(
   fallback: number,
   env: NodeJS.ProcessEnv = process.env,
 ): Result.Result<number, InvalidEnvIntegerError> {
-  const raw = env[name];
+  return positiveFromEnv(name, fallback, env, true);
+}
 
-  if (raw === undefined || raw === "") return Result.succeed(fallback);
-  const value = Number(raw);
-
-  if (!Number.isSafeInteger(value) || value < 1) {
-    return Result.fail(
-      new InvalidEnvIntegerError({
-        operation: "positiveIntegerFromEnv",
-        reason: "NotPositiveInteger",
-        variable: name,
-        message: `${name} must be a whole number of 1 or more, not "${raw}". Set it to such a number, or unset it to use the default.`,
-      }),
-    );
-  }
-
-  return Result.succeed(value);
+/**
+ * Read a finite number greater than 0, such as a fraction of a second, from `env[name]`.
+ *
+ * @returns The number, `fallback` when the variable is unset or empty, or `InvalidEnvIntegerError` when it is not such a number.
+ */
+export function positiveNumberFromEnv(
+  name: string,
+  fallback: number,
+  env: NodeJS.ProcessEnv = process.env,
+): Result.Result<number, InvalidEnvIntegerError> {
+  return positiveFromEnv(name, fallback, env, false);
 }

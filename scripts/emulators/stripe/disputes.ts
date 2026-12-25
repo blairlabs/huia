@@ -30,7 +30,7 @@ export const disputeRoutes = [
 
         const dispute: StoredDispute = {
           id,
-          object: "dispute" as const,
+          object: "dispute",
           payment_intent: session.payment_intent,
           charge: `ch_${session.payment_intent}`,
           amount: session.amount_total,

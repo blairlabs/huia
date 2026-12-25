@@ -12,7 +12,11 @@ import { checkConvexGeneratedModules } from "./lib/convexGeneratedModules.ts";
 import { errnoCode, failWithErrno } from "./lib/errno.ts";
 import { acquireMachineLock } from "./lib/machineLock.ts";
 import { runCommand } from "./lib/runCommand.ts";
-import { defaultConcurrency, positiveIntegerFromEnv } from "./lib/stepBudget.ts";
+import {
+  defaultConcurrency,
+  positiveIntegerFromEnv,
+  positiveNumberFromEnv,
+} from "./lib/stepBudget.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CODE = /\.[cm]?[jt]sx?$/u;
@@ -472,7 +476,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
   if (convexFileAddedOrDeleted) yield* checkConvexGeneratedModules(ROOT);
 
   const timeoutSeconds = yield* Effect.fromResult(
-    positiveIntegerFromEnv("CHECK_CHANGED_TIMEOUT", 900),
+    positiveNumberFromEnv("CHECK_CHANGED_TIMEOUT", 900),
   );
 
   yield* Console.log(`check:changed: ${files.length} files since ${shortBase}`);

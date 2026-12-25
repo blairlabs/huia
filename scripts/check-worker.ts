@@ -67,8 +67,8 @@ const buildWorker = Effect.fn("buildWorker")(
       .map((file) => ({ name: file.path, esModule: Buffer.from(file.content).toString() }));
   },
   Effect.catchTags({
-    BundleError: (cause) => buildFailed(cause),
-    PlatformError: (cause) => buildFailed(cause),
+    BundleError: buildFailed,
+    PlatformError: buildFailed,
   }),
 );
 
@@ -124,8 +124,8 @@ const startWorker = Effect.fn("startWorker")(
     return loopbackUrl(http);
   },
   Effect.catchTags({
-    ConfigError: (cause) => startFailed(cause),
-    SystemError: (cause) => startFailed(cause),
+    ConfigError: startFailed,
+    SystemError: startFailed,
   }),
 );
 

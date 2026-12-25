@@ -265,7 +265,7 @@ describe.concurrent("check:changed", () => {
   });
 });
 
-/** These pass only if steps start within a real-time window: steps must overlap within 0.2 s, and a step must print before a 1 s timeout. So they run alone, not beside other runs of the script. */
+/** These pass only if steps start within a real-time window: steps must overlap within 0.2 s, and a step must print before a 0.5 s timeout. So they run alone, not beside other runs of the script. */
 describe("check:changed, timed runs", () => {
   it("a failed step exits 1, shows its output, lets the others finish within CHECK_CHANGED_CONCURRENCY and is not cached", async () => {
     const repo = createRepo(
@@ -309,11 +309,11 @@ case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac
     const repo = createRepo(`printf partial; ${HANGING_STEP}`);
     repo.write("NOTES.md", "one\n");
 
-    const result = await repo.run(["HEAD"], { CHECK_CHANGED_TIMEOUT: "1" });
+    const result = await repo.run(["HEAD"], { CHECK_CHANGED_TIMEOUT: "0.5" });
 
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("[format (1 files)] partial\n");
-    expect(result.stdout).toContain("> format (1 files)  TIMEOUT  killed after 1s");
+    expect(result.stdout).toContain("> format (1 files)  TIMEOUT  killed after 0.5s");
     expect(result.stdout).toContain("Raise CHECK_CHANGED_TIMEOUT");
     expect(repo.logged().filter(groupIsRunning)).toEqual([]);
   });

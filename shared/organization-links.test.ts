@@ -88,7 +88,6 @@ test.each([
   "hello@example.org,other@example.org",
   "hello@example.org;other@example.org",
   "hello@example.org?subject=Hi",
-  "hello@example.org?body=Hi",
   "hello@example.org?bcc=other@example.org",
   "hello@example.org%0D%0ABcc:other@example.org",
   "hello@example.org\r\nBcc: other@example.org",

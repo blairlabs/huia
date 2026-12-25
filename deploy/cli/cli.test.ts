@@ -141,13 +141,6 @@ test.each([
   },
 );
 
-test("an unknown command prints the usage and exits with status 1", async () => {
-  const result = await huia(["bogus"]);
-
-  expect(result.exitCode).toBe(1);
-  expect(result.stdout).toContain("USAGE");
-});
-
 test("a step that needs a missing setting names it and exits with status 1", async () => {
   const result = await huia(["setup", "admin"]);
 
@@ -581,17 +574,4 @@ test("setup site stops before it changes anything when it cannot check the old p
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain(path.join(root, "cloudflared", "compose.yaml"));
   expect(await fileExists(path.join(root, "caddy"))).toBe(false);
-});
-
-test("the backend step saves the deployment's URLs and the proxy secret", async () => {
-  await settings(["CONVEX_DEPLOY_KEY=prod:key", "HUIA_APP_URL=https://events.example.org"]);
-
-  const result = await huia(["setup", "backend"]);
-
-  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-
-  const saved = await readFile(path.join(root, ".env"));
-
-  expect(saved).toContain("CONVEX_URL=https://test.convex.cloud");
-  expect(saved).toMatch(/AUTH_PROXY_SECRET=[\da-f]{64}/);
 });

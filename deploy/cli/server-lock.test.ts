@@ -53,9 +53,6 @@ const startSetupProcess = Effect.gen(function* () {
   );
 });
 
-const outputOf = (stream: ChildProcessSpawner.ChildProcessHandle["stdout"]) =>
-  Stream.mkString(Stream.decodeText(stream));
-
 /** Waits until `holder` prints that it has the lock; the test times out if it never does. */
 const untilLocked = (holder: ChildProcessSpawner.ChildProcessHandle) =>
   holder.stdout.pipe(
@@ -65,28 +62,21 @@ const untilLocked = (holder: ChildProcessSpawner.ChildProcessHandle) =>
     Stream.runCollect,
   );
 
-it.live("a second process is refused until the first is killed with SIGKILL", () =>
+it.live("another process is refused until the first is killed with SIGKILL", () =>
   Effect.gen(function* () {
     const first = yield* startSetupProcess;
 
     expect(yield* untilLocked(first)).toEqual(["locked"]);
 
-    const refused = yield* startSetupProcess;
+    const refusal = yield* Effect.flip(Effect.scoped(acquire("update")));
 
-    const [stderr, exitCode] = yield* Effect.all([outputOf(refused.stderr), refused.exitCode], {
-      concurrency: "unbounded",
-    });
-
-    expect(exitCode).toBe(1);
-    expect(stderr).toContain("already being changed by huia setup.");
-    expect(stderr).toContain("then run your command again");
-    expect(stderr).toContain(`stop it with sudo docker stop ${hostname()}.`);
+    expect(refusal).toMatchObject({ reason: "HeldByAnotherCommand" });
+    expect(refusal.message).toContain("already being changed by huia setup.");
+    expect(refusal.message).toContain("then run your command again");
+    expect(refusal.message).toContain(`stop it with sudo docker stop ${hostname()}.`);
 
     yield* first.kill({ killSignal: "SIGKILL" });
-
-    const next = yield* startSetupProcess;
-
-    expect(yield* untilLocked(next)).toEqual(["locked"]);
+    yield* Effect.scoped(acquire("update"));
   }).pipe(Effect.scoped, Effect.provide(services)),
 );
 

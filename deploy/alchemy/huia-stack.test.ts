@@ -140,8 +140,7 @@ layer(alchemyTestLayer)((it) => {
   describe("before anything is created, a deploy stops", () => {
     it.effect("when the Cloudflare account has no workers.dev name", () =>
       Effect.gen(function* () {
-        const standIns = makeStandInAccounts();
-        const { accounts, deploy } = makeSite(standIns);
+        const { accounts, deploy } = makeSite();
 
         accounts.workersDevName = undefined;
 

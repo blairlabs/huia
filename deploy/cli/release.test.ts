@@ -1,15 +1,10 @@
 import path from "node:path";
+import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer } from "effect";
-import { beforeEach, expect, test, vi } from "vite-plus/test";
+import { beforeEach, test, vi } from "vite-plus/test";
 import { recordCommands } from "./commands-test-helper.ts";
 import { CommandOutputError, ReleaseError } from "./errors.ts";
-import {
-  emptyDirectory,
-  fileMode,
-  readFile,
-  runFiles,
-  tempDirectory,
-} from "./files-test-helper.ts";
+import { emptyDirectory, filesLayer, tempDirectory } from "./files-test-helper.ts";
 
 const root = await tempDirectory("huia-release-");
 
@@ -31,34 +26,41 @@ test("a release pinned by digest keeps its tag for display", () => {
   expect(parseRelease("v1.2.3")).toEqual({ tag: "v1.2.3", ref: "v1.2.3" });
 });
 
-test("a server with no recorded release is told to run the installer", async () => {
-  expect(await runFiles(Effect.flip(readRelease()))).toMatchObject({
-    operation: "readRelease",
-    reason: "NotRecorded",
-  });
-});
+it.effect("a server with no recorded release is told to run the installer", () =>
+  Effect.gen(function* () {
+    expect(yield* Effect.flip(readRelease())).toMatchObject({
+      operation: "readRelease",
+      reason: "NotRecorded",
+    });
+  }).pipe(Effect.provide(filesLayer)),
+);
 
-test("a recorded release reads back from a private file", async () => {
-  const file = path.join(root, "release");
+it.effect("a recorded release reads back from a private file", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = path.join(root, "release");
 
-  await runFiles(writeRelease({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" }));
+    yield* writeRelease({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" });
 
-  expect(await runFiles(readRelease())).toEqual({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" });
-  expect(await readFile(file)).toBe("v1.2.3@sha256:abc\n");
-  expect(await fileMode(file)).toBe(0o600);
-});
+    expect(yield* readRelease()).toEqual({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" });
+    expect(yield* fs.readFileString(file)).toBe("v1.2.3@sha256:abc\n");
+    expect((yield* fs.stat(file)).mode & 0o777).toBe(0o600);
+  }).pipe(Effect.provide(filesLayer)),
+);
 
-test("recording a release in a missing directory reports the file and that it does not exist", async () => {
-  await runFiles(FileSystem.FileSystem.use((fs) => fs.remove(root, { recursive: true })));
+it.effect(
+  "recording a release in a missing directory reports the file and that it does not exist",
+  () =>
+    Effect.gen(function* () {
+      yield* FileSystem.FileSystem.use((fs) => fs.remove(root, { recursive: true }));
 
-  expect(await runFiles(Effect.flip(writeRelease({ tag: "v1.2.3", ref: "v1.2.3" })))).toMatchObject(
-    {
-      operation: "writeFile",
-      reason: "NotFound",
-      file: path.join(root, "release"),
-    },
-  );
-});
+      expect(yield* Effect.flip(writeRelease({ tag: "v1.2.3", ref: "v1.2.3" }))).toMatchObject({
+        operation: "writeFile",
+        reason: "NotFound",
+        file: path.join(root, "release"),
+      });
+    }).pipe(Effect.provide(filesLayer)),
+);
 
 function pulling(inspectOutput: string) {
   const { layer, spawned } = recordCommands(({ args }) =>
@@ -70,41 +72,49 @@ function pulling(inspectOutput: string) {
   return { spawned, pull: pullRelease("v1.2.3").pipe(Effect.provide(dockerLayer)) };
 }
 
-test("a pulled image is pinned by the digest Docker reports", async () => {
-  const { pull, spawned } = pulling('["ghcr.io/blairlabs/huia@sha256:abc"]');
+it.effect("a pulled image is pinned by the digest Docker reports", () =>
+  Effect.gen(function* () {
+    const { pull, spawned } = pulling('["ghcr.io/blairlabs/huia@sha256:abc"]');
 
-  expect(await Effect.runPromise(pull)).toEqual({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" });
-  expect(spawned.map(({ args }) => args.join(" "))).toEqual([
-    "pull ghcr.io/blairlabs/huia:v1.2.3",
-    "image inspect --format {{json .RepoDigests}} ghcr.io/blairlabs/huia:v1.2.3",
-  ]);
-});
+    expect(yield* pull).toEqual({ tag: "v1.2.3", ref: "v1.2.3@sha256:abc" });
+    expect(spawned.map(({ args }) => args.join(" "))).toEqual([
+      "pull ghcr.io/blairlabs/huia:v1.2.3",
+      "image inspect --format {{json .RepoDigests}} ghcr.io/blairlabs/huia:v1.2.3",
+    ]);
+  }),
+);
 
-test("an image with no digest reports which image and how to proceed", async () => {
-  const failure = await Effect.runPromise(Effect.flip(pulling("[]").pull));
+it.effect("an image with no digest reports which image and how to proceed", () =>
+  Effect.gen(function* () {
+    const failure = yield* Effect.flip(pulling("[]").pull);
 
-  expect(failure).toBeInstanceOf(ReleaseError);
-  expect(failure).toMatchObject({ reason: "DigestMissing" });
-  expect(failure.message).toContain("docker image rm ghcr.io/blairlabs/huia:v1.2.3");
-  expect(failure.message).not.toContain("published");
-});
+    expect(failure).toBeInstanceOf(ReleaseError);
+    expect(failure).toMatchObject({ reason: "DigestMissing" });
+    expect(failure.message).toContain("docker image rm ghcr.io/blairlabs/huia:v1.2.3");
+    expect(failure.message).not.toContain("published");
+  }),
+);
 
-test("inspect output that is not JSON is reported as unusable command output", async () => {
-  const failure = await Effect.runPromise(Effect.flip(pulling("<html>").pull));
+it.effect("inspect output that is not JSON is reported as unusable command output", () =>
+  Effect.gen(function* () {
+    const failure = yield* Effect.flip(pulling("<html>").pull);
 
-  expect(failure).toBeInstanceOf(CommandOutputError);
-  expect(failure).toMatchObject({
-    reason: "InvalidJson",
-    command: "docker image inspect",
-  });
-});
+    expect(failure).toBeInstanceOf(CommandOutputError);
+    expect(failure).toMatchObject({
+      reason: "InvalidJson",
+      command: "docker image inspect",
+    });
+  }),
+);
 
-test("inspect output of the wrong shape is reported as unusable command output", async () => {
-  const failure = await Effect.runPromise(Effect.flip(pulling('{"RepoDigests": []}').pull));
+it.effect("inspect output of the wrong shape is reported as unusable command output", () =>
+  Effect.gen(function* () {
+    const failure = yield* Effect.flip(pulling('{"RepoDigests": []}').pull);
 
-  expect(failure).toMatchObject({
-    reason: "UnexpectedShape",
-  });
-  expect(failure.message).toContain("Check that Docker is working");
-  expect(failure.message).not.toContain("backend");
-});
+    expect(failure).toMatchObject({
+      reason: "UnexpectedShape",
+    });
+    expect(failure.message).toContain("Check that Docker is working");
+    expect(failure.message).not.toContain("backend");
+  }),
+);

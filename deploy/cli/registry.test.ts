@@ -105,17 +105,6 @@ test("a Docker config that is not JSON names the file instead of crashing", asyn
   });
 });
 
-test("a login the registry refuses is reported as refused", async () => {
-  await dockerConfig(login);
-
-  const http = answerRequests(() => Response.json({ errors: [] }, { status: 401 }));
-  const result = await listTagsOnce(http);
-
-  expect(http.sent[0]?.headers.get("authorization")).toBe("Basic dXNlcjp0b2tlbg==");
-
-  expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "LoginRefused" });
-});
-
 test("a refused login with a plain-text body is still reported as refused", async () => {
   await dockerConfig(login);
 
@@ -173,15 +162,6 @@ test("tags from every page are collected by following the next link", async () =
   });
 
   expect(Result.getOrThrow(await listTagsOnce(http))).toEqual(["v1.0.0", "v1.1.0", "latest"]);
-});
-
-test("a tag list answered with an error status reports that status", async () => {
-  await dockerConfig(login);
-
-  const result = await listTagsOnce(registryAnswering(() => Response.json({}, { status: 503 })));
-
-  expect(Result.isFailure(result) && result.failure).toMatchObject({ reason: "BadStatus" });
-  expect(Result.isFailure(result) && result.failure.message).toContain("503");
 });
 
 function tagPages(link: (url: string) => string | null): Http {

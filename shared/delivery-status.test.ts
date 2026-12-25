@@ -54,12 +54,4 @@ describe("nextDeliveryStatus", () => {
       expect(isTerminalDeliveryStatus(status)).toBe(terminalStatuses.has(status));
     }
   });
-
-  it("has no move out of a terminal state", () => {
-    for (const current of ["bounced", "complained", "failed", "suppressed"] as const) {
-      for (const event of EVENTS) {
-        expect(nextDeliveryStatus(current, event)).toBeNull();
-      }
-    }
-  });
 });

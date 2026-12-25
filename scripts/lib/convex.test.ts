@@ -6,7 +6,8 @@ import type { Server as TcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
-import { ConfigProvider, Effect, FileSystem, Predicate } from "effect";
+import { layer } from "@effect/vitest";
+import { Cause, ConfigProvider, Effect, Exit, FileSystem, Predicate } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
   ConvexLocalConfigError,
@@ -25,10 +26,6 @@ afterEach(() => {
 
   for (const server of servers.splice(0)) server.close();
 });
-
-function run<A, E>(program: Effect.Effect<A, E, FileSystem.FileSystem>): Promise<A> {
-  return Effect.runPromise(Effect.provide(program, NodeServices.layer));
-}
 
 function configFile(content?: string): string {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "convex-config-")), "config.json");
@@ -77,114 +74,144 @@ test("cloud Convex inherits the Antigravity temp path", () => {
   expect(convexProcessEnv({ kind: "cloud", deployment: "dev:huia" }).TMPDIR).toBe(antigravityTemp);
 });
 
-test.each([
-  ["dev:from-env", "dev:from-env"],
-  ["", "dev:from-file"],
-])(
-  "CONVEX_DEPLOYMENT=%s targets %s when .env.local names dev:from-file",
-  async (value, deployment) => {
-    const target = await run(
-      readConvexTarget().pipe(
-        Effect.provideService(
-          ConfigProvider.ConfigProvider,
-          ConfigProvider.fromEnv({ env: { CONVEX_DEPLOYMENT: value } }),
-        ),
-        Effect.provide(
-          FileSystem.layerNoop({
-            exists: () => Effect.succeed(true),
-            readFileString: () => Effect.succeed("CONVEX_DEPLOYMENT=dev:from-file\n"),
-          }),
-        ),
-      ),
-    );
+layer(NodeServices.layer, { excludeTestServices: true })((it) => {
+  it.effect.each([
+    ["dev:from-env", "dev:from-env"],
+    ["", "dev:from-file"],
+  ] as const)(
+    "CONVEX_DEPLOYMENT=%s targets %s when .env.local names dev:from-file",
+    ([value, deployment]) =>
+      Effect.gen(function* () {
+        const target = yield* readConvexTarget().pipe(
+          Effect.provideService(
+            ConfigProvider.ConfigProvider,
+            ConfigProvider.fromEnv({ env: { CONVEX_DEPLOYMENT: value } }),
+          ),
+          Effect.provide(
+            FileSystem.layerNoop({
+              exists: () => Effect.succeed(true),
+              readFileString: () => Effect.succeed("CONVEX_DEPLOYMENT=dev:from-file\n"),
+            }),
+          ),
+        );
 
-    expect(target).toEqual({ kind: "cloud", deployment });
-  },
-);
-
-test("a missing backend config means no local backend", async () => {
-  expect(await run(readLocalConvexSiteUrl(configFile()))).toBeUndefined();
-});
-
-test("a backend config without the expected ports is ignored", async () => {
-  const file = configFile(JSON.stringify({ ports: { cloud: "3210" }, adminKey: "key" }));
-
-  expect(await run(readLocalConvexSiteUrl(file))).toBeUndefined();
-});
-
-test("the site URL comes from the backend config's site port", async () => {
-  const file = configFile(JSON.stringify({ ports: { cloud: 3210, site: 3211 }, adminKey: "key" }));
-
-  expect(await run(readLocalConvexSiteUrl(file))).toBe("http://127.0.0.1:3211");
-});
-
-test("a backend config that is not JSON is reported with its path", async () => {
-  const file = configFile("{not json");
-
-  const failure = await run(Effect.flip(readLocalConvexSiteUrl(file)));
-
-  expect(failure).toBeInstanceOf(ConvexLocalConfigError);
-  expect(failure).toMatchObject({
-    operation: "readLocalBackendConfig",
-    reason: "InvalidJson",
-    path: file,
-  });
-});
-
-test("a backend config that cannot be read is reported with its error code", async () => {
-  const file = configFile();
-  mkdirSync(file);
-
-  const failure = await run(Effect.flip(readLocalConvexSiteUrl(file)));
-
-  expect(failure).toBeInstanceOf(ConvexLocalConfigError);
-  expect(failure).toMatchObject({ reason: "ReadFailed", path: file, errorCode: "EISDIR" });
-});
-
-test("a backend that accepts the admin key is this checkout's own", async () => {
-  const cloud = await listen(200);
-
-  expect(await run(isOwnBackend({ ports: { cloud, site: cloud + 1 }, adminKey: "key" }))).toBe(
-    true,
+        expect(target).toEqual({ kind: "cloud", deployment });
+      }),
   );
-});
 
-test("a backend that rejects the admin key belongs to another checkout", async () => {
-  const cloud = await listen(401);
-
-  expect(await run(isOwnBackend({ ports: { cloud, site: cloud + 1 }, adminKey: "key" }))).toBe(
-    false,
+  it.effect("a missing backend config means no local backend", () =>
+    Effect.gen(function* () {
+      expect(yield* readLocalConvexSiteUrl(configFile())).toBeUndefined();
+    }),
   );
-});
 
-test("a port nobody listens on is not this checkout's backend", async () => {
-  const cloud = await listen(200);
-  servers.pop()?.close();
+  it.effect("a backend config without the expected ports is ignored", () =>
+    Effect.gen(function* () {
+      const file = configFile(JSON.stringify({ ports: { cloud: "3210" }, adminKey: "key" }));
 
-  expect(await run(isOwnBackend({ ports: { cloud, site: cloud + 1 }, adminKey: "key" }))).toBe(
-    false,
+      expect(yield* readLocalConvexSiteUrl(file)).toBeUndefined();
+    }),
   );
-});
 
-test("a port held by something that does not speak HTTP is not this checkout's backend", async () => {
-  const cloud = await new Promise<number>((resolve) => {
-    const server = createTcpServer((socket) => {
-      socket.end("SSH-2.0-OpenSSH_9.6\r\n");
-    });
+  it.effect("the site URL comes from the backend config's site port", () =>
+    Effect.gen(function* () {
+      const file = configFile(
+        JSON.stringify({ ports: { cloud: 3210, site: 3211 }, adminKey: "key" }),
+      );
 
-    servers.push(server);
-    server.listen(0, "127.0.0.1", () => resolve(portOf(server)));
-  });
-
-  expect(await run(isOwnBackend({ ports: { cloud, site: cloud + 1 }, adminKey: "key" }))).toBe(
-    false,
+      expect(yield* readLocalConvexSiteUrl(file)).toBe("http://127.0.0.1:3211");
+    }),
   );
-});
 
-test("an admin key that cannot be sent as a header is a defect", async () => {
-  const cloud = await listen(200);
+  it.effect("a backend config that is not JSON is reported with its path", () =>
+    Effect.gen(function* () {
+      const file = configFile("{not json");
 
-  await expect(
-    run(isOwnBackend({ ports: { cloud, site: cloud + 1 }, adminKey: "bad\nkey" })),
-  ).rejects.toBeInstanceOf(TypeError);
+      const failure = yield* Effect.flip(readLocalConvexSiteUrl(file));
+
+      expect(failure).toBeInstanceOf(ConvexLocalConfigError);
+      expect(failure).toMatchObject({
+        operation: "readLocalBackendConfig",
+        reason: "InvalidJson",
+        path: file,
+      });
+    }),
+  );
+
+  it.effect("a backend config that cannot be read is reported with its error code", () =>
+    Effect.gen(function* () {
+      const file = configFile();
+      mkdirSync(file);
+
+      const failure = yield* Effect.flip(readLocalConvexSiteUrl(file));
+
+      expect(failure).toBeInstanceOf(ConvexLocalConfigError);
+      expect(failure).toMatchObject({ reason: "ReadFailed", path: file, errorCode: "EISDIR" });
+    }),
+  );
+
+  it.effect("a backend that accepts the admin key is this checkout's own", () =>
+    Effect.gen(function* () {
+      const cloud = yield* Effect.promise(() => listen(200));
+
+      expect(yield* isOwnBackend({ ports: { cloud, site: cloud + 1 }, adminKey: "key" })).toBe(
+        true,
+      );
+    }),
+  );
+
+  it.effect("a backend that rejects the admin key belongs to another checkout", () =>
+    Effect.gen(function* () {
+      const cloud = yield* Effect.promise(() => listen(401));
+
+      expect(yield* isOwnBackend({ ports: { cloud, site: cloud + 1 }, adminKey: "key" })).toBe(
+        false,
+      );
+    }),
+  );
+
+  it.effect("a port nobody listens on is not this checkout's backend", () =>
+    Effect.gen(function* () {
+      const cloud = yield* Effect.promise(() => listen(200));
+      servers.pop()?.close();
+
+      expect(yield* isOwnBackend({ ports: { cloud, site: cloud + 1 }, adminKey: "key" })).toBe(
+        false,
+      );
+    }),
+  );
+
+  it.effect(
+    "a port held by something that does not speak HTTP is not this checkout's backend",
+    () =>
+      Effect.gen(function* () {
+        const cloud = yield* Effect.promise(
+          () =>
+            new Promise<number>((resolve) => {
+              const server = createTcpServer((socket) => {
+                socket.end("SSH-2.0-OpenSSH_9.6\r\n");
+              });
+
+              servers.push(server);
+              server.listen(0, "127.0.0.1", () => resolve(portOf(server)));
+            }),
+        );
+
+        expect(yield* isOwnBackend({ ports: { cloud, site: cloud + 1 }, adminKey: "key" })).toBe(
+          false,
+        );
+      }),
+  );
+
+  it.effect("an admin key that cannot be sent as a header is a defect", () =>
+    Effect.gen(function* () {
+      const cloud = yield* Effect.promise(() => listen(200));
+
+      const exit = yield* Effect.exit(
+        isOwnBackend({ ports: { cloud, site: cloud + 1 }, adminKey: "bad\nkey" }),
+      );
+
+      expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBeInstanceOf(TypeError);
+    }),
+  );
 });

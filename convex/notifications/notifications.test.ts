@@ -2,6 +2,7 @@ import { NOTIFICATION_LABEL_MAX_CHARS } from "@/shared/limits";
 /// <reference types="vite/client" />
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
 import { convexTest } from "@/convex/test/convexTest.testHelper";
+import { emailId } from "@/convex/test/resend.testHelper";
 import type { TestConvex } from "convex-test";
 import type { FunctionArgs } from "convex/server";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
@@ -71,12 +72,6 @@ const REPLACEMENT_DISCORD_URL = DISCORD_URL.replace("123456789012345678", "98765
 
 const PUSHOVER_APP_TOKEN = "a".repeat(30);
 const PUSHOVER_USER_KEY = "u".repeat(30);
-
-function emailId(value: string): EmailId {
-  // SAFETY: Resend's EmailId is a branded string; the test only needs the component's wire shape.
-  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Resend's EmailId is a branded string; the test only needs the component's wire shape.
-  return value as EmailId;
-}
 
 function resendEvent(
   type: "email.failed" | "email.bounced" | "email.complained",

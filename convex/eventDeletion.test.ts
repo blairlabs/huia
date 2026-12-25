@@ -3,6 +3,7 @@ import type { EmailId } from "@convex-dev/resend";
 import * as resendTest from "@convex-dev/resend/test";
 import { Result } from "effect";
 import { convexTest } from "@/convex/test/convexTest.testHelper";
+import { emailId } from "@/convex/test/resend.testHelper";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -21,12 +22,6 @@ import {
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
 type TestApp = ReturnType<typeof setUpApp>;
-
-function emailId(value: string): EmailId {
-  // SAFETY: Resend's EmailId is a branded string; the test only needs the component's wire shape.
-  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Resend's EmailId is a branded string; the test only needs the component's wire shape.
-  return value as EmailId;
-}
 
 function setUpApp() {
   const t = convexTest(schema, modules);

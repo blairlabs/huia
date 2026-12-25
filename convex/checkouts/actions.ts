@@ -550,59 +550,60 @@ async function retryOverflowRefund(
 export const runOverflowRefund: (
   ctx: ActionCtx,
   args: OverflowRefundArgs,
-) => Effect.Effect<void, never, StripeClient> = Effect.fn("runOverflowRefund")(function* (
-  ctx: ActionCtx,
-  args: OverflowRefundArgs,
-) {
-  const stripe = yield* StripeClient;
+) => Effect.Effect<void, never, StripeClient> = Effect.fn("runOverflowRefund")(
+  function* (ctx: ActionCtx, args: OverflowRefundArgs) {
+    const stripe = yield* StripeClient;
 
-  const created = yield* Effect.result(
-    Effect.gen(function* () {
-      const session = yield* stripe.retrieveCheckoutSession(args.stripeSessionId);
-      const paymentIntentId = stripeObjectId(session.payment_intent);
+    const created = yield* Effect.result(
+      Effect.gen(function* () {
+        const session = yield* stripe.retrieveCheckoutSession(args.stripeSessionId);
+        const paymentIntentId = stripeObjectId(session.payment_intent);
 
-      if (!paymentIntentId) return undefined;
+        if (!paymentIntentId) return undefined;
 
-      return yield* stripe.createRefund(paymentIntentId, `overflow-refund-${args.checkoutId}`);
-    }),
-  );
+        return yield* stripe.createRefund(paymentIntentId, `overflow-refund-${args.checkoutId}`);
+      }),
+    );
 
-  if (Result.isSuccess(created)) {
-    const refund = created.success;
+    if (Result.isSuccess(created)) {
+      const refund = created.success;
 
-    if (refund) {
-      return yield* Effect.promise(() => recordRefundStatus(ctx, args.checkoutId, refund, 0));
+      if (refund) {
+        return yield* Effect.promise(() => recordRefundStatus(ctx, args.checkoutId, refund, 0));
+      }
+
+      yield* Effect.logError(
+        "Cannot refund an overflow payment without a PaymentIntent. Find the payment for this Checkout session in the Stripe dashboard and refund it there.",
+      );
+
+      return yield* markRefundFailed(ctx, args.checkoutId);
     }
 
-    yield* Effect.logError(
-      "Cannot refund an overflow payment without a PaymentIntent. Find the payment for this Checkout session in the Stripe dashboard and refund it there.",
-    );
+    const failure = created.failure;
 
-    return yield* markRefundFailed(ctx, args.checkoutId);
-  }
+    if (failure.code === "charge_already_refunded") {
+      return yield* Effect.promise(
+        async (): Promise<null> =>
+          await ctx.runMutation(internal.checkouts.lifecycle.markRefunded, {
+            checkoutId: args.checkoutId,
+          }),
+      ).pipe(Effect.asVoid);
+    }
 
-  const failure = created.failure;
+    if (failure.reason === "InvalidRequest") {
+      yield* Effect.logError(
+        'Giving up refunding an overflow payment. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
+        stripeFailureFields(failure),
+      );
 
-  if (failure.code === "charge_already_refunded") {
-    return yield* Effect.promise(
-      async (): Promise<null> =>
-        await ctx.runMutation(internal.checkouts.lifecycle.markRefunded, {
-          checkoutId: args.checkoutId,
-        }),
-    ).pipe(Effect.asVoid);
-  }
+      return yield* markRefundFailed(ctx, args.checkoutId);
+    }
 
-  if (failure.reason === "InvalidRequest") {
-    yield* Effect.logError(
-      'Giving up refunding an overflow payment. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
-      stripeFailureFields(failure),
-    );
-
-    return yield* markRefundFailed(ctx, args.checkoutId);
-  }
-
-  yield* Effect.promise(() => retryOverflowRefund(ctx, args, failure));
-});
+    yield* Effect.promise(() => retryOverflowRefund(ctx, args, failure));
+  },
+  (program, _ctx, { checkoutId, stripeSessionId }) =>
+    program.pipe(annotateLogFields({ checkoutId, stripeSessionId })),
+);
 
 /**
  * Internal action that runs `runOverflowRefund` against the configured Stripe client, marking the
@@ -618,13 +619,13 @@ export const refundOverflowPayment = internalAction({
         Effect.catchTag("StripeConfigError", (error) =>
           Effect.logError(
             'Cannot refund an overflow payment because STRIPE_SECRET_KEY is not configured. Set it, then follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
-            { reason: error.reason } satisfies LogFields,
+            {
+              checkoutId: args.checkoutId,
+              stripeSessionId: args.stripeSessionId,
+              reason: error.reason,
+            } satisfies LogFields,
           ).pipe(Effect.andThen(() => markRefundFailed(ctx, args.checkoutId))),
         ),
-        annotateLogFields({
-          checkoutId: args.checkoutId,
-          stripeSessionId: args.stripeSessionId,
-        }),
       ),
       (failure) => casesHandled(failure, "Unhandled Stripe action failure"),
     ),

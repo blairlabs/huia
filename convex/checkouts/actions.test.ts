@@ -393,6 +393,7 @@ test("records a refund Stripe already made and gives up on a refund Stripe rejec
 
 test("marks a refund failed when the Checkout session has no PaymentIntent", async () => {
   const { t, checkoutId } = await setUpRefundedCheckout();
+  const logs = captureLogLines();
 
   await t.action(
     async (ctx) =>
@@ -404,6 +405,15 @@ test("marks a refund failed when the Checkout session has no PaymentIntent", asy
   );
 
   expect(refundOutcome(await readCheckout(t, checkoutId))).toBe("failed");
+
+  expect(logs()).toEqual([
+    expect.objectContaining({
+      level: "error",
+      message: expect.stringContaining("without a PaymentIntent"),
+      checkoutId,
+      stripeSessionId: STRIPE_SESSION_ID,
+    }),
+  ]);
 });
 
 test("a defect while refunding propagates instead of being retried as a Stripe failure", async () => {

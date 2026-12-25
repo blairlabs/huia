@@ -197,7 +197,7 @@ const startPaidCheckout = Effect.fn("startPaidCheckout")(function* (
   if (!session.url) {
     yield* Effect.logError(
       "Stripe opened a Checkout without a link to it. Look up the session in the Stripe dashboard.",
-      { checkoutId: prep.checkoutId, stripeSessionId: session.id } satisfies LogFields,
+      { stripeSessionId: session.id } satisfies LogFields,
     );
 
     return yield* checkoutUnavailable(prep, "SessionUrlMissing", session.id);
@@ -266,7 +266,7 @@ export const createCheckout = verifiedSubmissionAction({
           StripeRequestError: (error) =>
             Effect.logError(
               "Could not start a Stripe Checkout. If a Stripe request ID was logged, look it up in the Stripe dashboard; otherwise check Stripe's status and this deployment's connection to Stripe.",
-              { checkoutId: prep.checkoutId, ...stripeFailureFields(error) } satisfies LogFields,
+              stripeFailureFields(error),
             ).pipe(
               Effect.as(
                 new ConvexError<string>(
@@ -275,6 +275,7 @@ export const createCheckout = verifiedSubmissionAction({
               ),
             ),
         }),
+        annotateLogFields({ checkoutId: prep.checkoutId }),
       ),
       Match.valueTags({
         StripeConfigError: () =>
@@ -305,16 +306,16 @@ const expireOpenSession = Effect.fnUntraced(function* (
 
   if (session.status !== "open") return session;
 
-  return yield* stripe.expireCheckoutSession(stripeSessionId).pipe(
-    Effect.catchTag("StripeRequestError", (error) =>
-      Effect.logWarning("Could not expire superseded Stripe session", {
-        stripeSessionId,
-        ...stripeFailureFields(error),
-      } satisfies LogFields).pipe(
-        Effect.andThen(() => stripe.retrieveCheckoutSession(stripeSessionId)),
+  return yield* stripe
+    .expireCheckoutSession(stripeSessionId)
+    .pipe(
+      Effect.catchTag("StripeRequestError", (error) =>
+        Effect.logWarning(
+          "Could not expire superseded Stripe session",
+          stripeFailureFields(error),
+        ).pipe(Effect.andThen(() => stripe.retrieveCheckoutSession(stripeSessionId))),
       ),
-    ),
-  );
+    );
 });
 
 async function retrySessionExpiry(
@@ -354,39 +355,36 @@ async function retrySessionExpiry(
 export const runSupersededSessionExpiry: (
   ctx: ActionCtx,
   args: ExpireSupersededSessionArgs,
-) => Effect.Effect<void, never, StripeClient> = Effect.fn("runSupersededSessionExpiry")(function* (
-  ctx: ActionCtx,
-  args: ExpireSupersededSessionArgs,
-) {
-  const stripe = yield* StripeClient;
-  const expired = yield* Effect.result(expireOpenSession(stripe, args.stripeSessionId));
+) => Effect.Effect<void, never, StripeClient> = Effect.fn("runSupersededSessionExpiry")(
+  function* (ctx: ActionCtx, args: ExpireSupersededSessionArgs) {
+    const stripe = yield* StripeClient;
+    const expired = yield* Effect.result(expireOpenSession(stripe, args.stripeSessionId));
 
-  if (Result.isFailure(expired)) {
-    if (expired.failure.reason === "InvalidRequest") {
-      yield* Effect.logError(
-        "Not retrying superseded Stripe session expiry. Check the session in the Stripe dashboard and expire it there if it is still open.",
-        {
-          stripeSessionId: args.stripeSessionId,
-          ...stripeFailureFields(expired.failure),
-        } satisfies LogFields,
-      );
+    if (Result.isFailure(expired)) {
+      if (expired.failure.reason === "InvalidRequest") {
+        yield* Effect.logError(
+          "Not retrying superseded Stripe session expiry. Check the session in the Stripe dashboard and expire it there if it is still open.",
+          stripeFailureFields(expired.failure),
+        );
 
-      return;
+        return;
+      }
+
+      const failure = stripeFailureFields(expired.failure);
+
+      return yield* Effect.promise(() => retrySessionExpiry(ctx, args, failure));
     }
 
-    const failure = stripeFailureFields(expired.failure);
+    const session = expired.success;
 
-    return yield* Effect.promise(() => retrySessionExpiry(ctx, args, failure));
-  }
+    yield* Effect.promise(() => completePaidSession(ctx, session));
 
-  const session = expired.success;
+    if (session.status !== "open") return;
 
-  yield* Effect.promise(() => completePaidSession(ctx, session));
-
-  if (session.status !== "open") return;
-
-  yield* Effect.promise(() => retrySessionExpiry(ctx, args, { reason: "SessionStillOpen" }));
-});
+    yield* Effect.promise(() => retrySessionExpiry(ctx, args, { reason: "SessionStillOpen" }));
+  },
+  (program, _ctx, { stripeSessionId }) => program.pipe(annotateLogFields({ stripeSessionId })),
+);
 
 /**
  * Internal action that runs `runSupersededSessionExpiry` against the configured Stripe client. A
@@ -639,43 +637,39 @@ export const refundOverflowPayment = internalAction({
 export const runRefundStatusCheck: (
   ctx: ActionCtx,
   args: RefundStatusArgs,
-) => Effect.Effect<void, never, StripeClient> = Effect.fn("runRefundStatusCheck")(function* (
-  ctx: ActionCtx,
-  args: RefundStatusArgs,
-) {
-  const stripe = yield* StripeClient;
-  const refund = yield* Effect.result(stripe.retrieveRefund(args.refundId));
+) => Effect.Effect<void, never, StripeClient> = Effect.fn("runRefundStatusCheck")(
+  function* (ctx: ActionCtx, args: RefundStatusArgs) {
+    const stripe = yield* StripeClient;
+    const refund = yield* Effect.result(stripe.retrieveRefund(args.refundId));
 
-  if (Result.isSuccess(refund)) {
-    const settled = refund.success;
+    if (Result.isSuccess(refund)) {
+      const settled = refund.success;
 
-    return yield* Effect.promise(() =>
-      recordRefundStatus(ctx, args.checkoutId, settled, args.attempt),
+      return yield* Effect.promise(() =>
+        recordRefundStatus(ctx, args.checkoutId, settled, args.attempt),
+      );
+    }
+
+    if (refund.failure.reason === "InvalidRequest") {
+      yield* Effect.logError(
+        'Cannot check an overflow refund. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
+        stripeFailureFields(refund.failure),
+      );
+
+      return yield* markRefundFailed(ctx, args.checkoutId);
+    }
+
+    yield* Effect.logWarning(
+      "Could not check an overflow refund status",
+      stripeFailureFields(refund.failure),
     );
-  }
-
-  if (refund.failure.reason === "InvalidRequest") {
-    yield* Effect.logError(
-      'Cannot check an overflow refund. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
-      {
-        checkoutId: args.checkoutId,
-        stripeRefundId: args.refundId,
-        ...stripeFailureFields(refund.failure),
-      } satisfies LogFields,
+    yield* Effect.promise(() =>
+      scheduleRefundCheck(ctx, args.checkoutId, args.refundId, args.attempt),
     );
-
-    return yield* markRefundFailed(ctx, args.checkoutId);
-  }
-
-  yield* Effect.logWarning("Could not check an overflow refund status", {
-    checkoutId: args.checkoutId,
-    stripeRefundId: args.refundId,
-    ...stripeFailureFields(refund.failure),
-  } satisfies LogFields);
-  yield* Effect.promise(() =>
-    scheduleRefundCheck(ctx, args.checkoutId, args.refundId, args.attempt),
-  );
-});
+  },
+  (program, _ctx, { checkoutId, refundId }) =>
+    program.pipe(annotateLogFields({ checkoutId, stripeRefundId: refundId })),
+);
 
 /**
  * Internal action that runs `runRefundStatusCheck` against the configured Stripe client. A missing

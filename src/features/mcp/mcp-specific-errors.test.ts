@@ -319,6 +319,33 @@ describe("MCP specific errors", () => {
     }
   });
 
+  it("refuses an update that names no field to change", async () => {
+    const { admin, registrationId } = await setUp();
+
+    try {
+      const refusals = {
+        discountCode: await errorText(admin, "update_discount_code", { discountCodeId: "code" }),
+        organization: await errorText(admin, "update_organization", {}),
+        participantField: await errorText(admin, "update_participant_field", {
+          fieldId: "field",
+          optionsRevision: 0,
+        }),
+        registration: await errorText(admin, "update_registration", { registrationId }),
+        waitlistEntry: await errorText(admin, "update_waitlist_entry", { entryId: "entry" }),
+      };
+
+      expect(refusals).toEqual({
+        discountCode: "Provide at least one discount code field to update.",
+        organization: "Provide at least one organisation field to update.",
+        participantField: "Provide at least one participant field property to update.",
+        registration: "Provide at least one registration field to update.",
+        waitlistEntry: "Provide name or email to update.",
+      });
+    } finally {
+      await admin.close();
+    }
+  });
+
   it("refuses to page the targets of an audit entry that has none to page", async () => {
     const { admin, eventId } = await setUp();
 

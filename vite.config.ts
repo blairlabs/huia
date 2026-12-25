@@ -478,7 +478,7 @@ const config = defineConfig({
           "@convex-dev/require-access-control": [
             "error",
             {
-              pattern: String.raw`^(require|assertLocalDeployment|isLocalDeployment|getMembership|getCurrent(User|Membership)|get\w*WithMembership)`,
+              pattern: String.raw`^(require|assertLocalDeployment|isLocalDeployment|getCurrent(User|Membership)|get\w*WithMembership)`,
             },
           ],
           "huia/single-email-path": "error",
@@ -521,13 +521,6 @@ const config = defineConfig({
         files: ["convex/test/convexTest.testHelper.ts"],
         rules: {
           "no-restricted-imports": "off",
-        },
-      },
-      {
-        /** The one place that writes to the Convex logs. */
-        files: ["convex/lib/log.ts"],
-        rules: {
-          "eslint/no-console": "off",
         },
       },
       {
@@ -591,7 +584,6 @@ const config = defineConfig({
           "scripts/emulators/stripe/http.test.ts",
           "scripts/emulators/stripe/reset.test.ts",
           "scripts/lib/convex.test.ts",
-          "scripts/lib/machineLock.test.ts",
           "scripts/lib/ports.test.ts",
           "scripts/screenshots.test.ts",
           "scripts/sync-repos.test.ts",
@@ -605,11 +597,13 @@ const config = defineConfig({
       },
       {
         files: [
+          "convex/checkouts/stripe.test.ts",
           "convex/checkouts/stripeWebhook.test.ts",
           "deploy/cli/run.test.ts",
           "scripts/lib/convexCli.test.ts",
           "scripts/lib/convexGeneratedModules.test.ts",
           "scripts/lib/localAuth.test.ts",
+          "src/features/badges/badge-layout.test.ts",
           "src/features/mcp/mcp-http-handler.test.ts",
           "src/features/verification/use-verification-code-request.test.ts",
         ],
@@ -619,10 +613,8 @@ const config = defineConfig({
       },
       {
         files: [
-          "convex/checkouts/stripe.test.ts",
           "convex/protectedFetch.test.ts",
           "scripts/lib/infisical.test.ts",
-          "src/features/badges/badge-layout.test.ts",
           "src/lib/print-pdf.test.ts",
         ],
         rules: {
@@ -632,7 +624,6 @@ const config = defineConfig({
       {
         files: [
           "convex/checkouts/actions.test.ts",
-          "deploy/cli/release.test.ts",
           "scripts/lib/runCommand.test.ts",
           "src/features/check-in/qr-decoder-cascade.test.ts",
         ],
@@ -702,8 +693,8 @@ const config = defineConfig({
         },
       },
       {
-        /** The two places that write to the console: the web server's logs, and React errors in the browser. */
-        files: ["src/lib/server-log.ts", "src/lib/error-tracking.ts"],
+        /** React errors in the browser go to the console. */
+        files: ["src/lib/error-tracking.ts"],
         rules: {
           "eslint/no-console": "off",
         },
@@ -760,19 +751,6 @@ const config = defineConfig({
           "huia/text-and-row-primitives": "off",
           "react/forbid-elements": "off",
           "huia/no-bespoke-styles": "off",
-        },
-      },
-      {
-        /** TextLink owns the link underline and focus ring that this rule sends authors to it for. */
-        files: ["src/components/text-link.tsx"],
-        rules: {
-          "huia/no-bespoke-styles": "off",
-        },
-      },
-      {
-        files: ["convex/auditLog.ts"],
-        rules: {
-          "@convex-dev/no-filter-in-query": "off",
         },
       },
       {

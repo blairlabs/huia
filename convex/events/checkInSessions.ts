@@ -96,22 +96,16 @@ function decrementDeletingSession(
   sessionRemoved: number,
   deletingAt: number,
 ): Doc<"events">["checkInSessions"] {
-  const next: Doc<"events">["checkInSessions"] = [];
-
-  for (const session of sessions) {
-    if (session.id === sessionId) {
-      next.push({
-        id: session.id,
-        name: session.name,
-        checkedInCount: Math.max(0, session.checkedInCount - sessionRemoved),
-        deletingAt: session.deletingAt ?? deletingAt,
-      });
-    } else {
-      next.push(session);
-    }
-  }
-
-  return next;
+  return sessions.map((session) =>
+    session.id === sessionId
+      ? {
+          id: session.id,
+          name: session.name,
+          checkedInCount: Math.max(0, session.checkedInCount - sessionRemoved),
+          deletingAt: session.deletingAt ?? deletingAt,
+        }
+      : session,
+  );
 }
 
 /** Appends a new Check-in session to an editable Event (up to `MAX_CHECK_IN_SESSIONS`) with a unique name and returns its ID. */

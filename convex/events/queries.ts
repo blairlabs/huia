@@ -2,7 +2,7 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { paginator } from "convex-helpers/server/pagination";
 import { zodToConvex } from "convex-helpers/server/zod4";
-import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { Doc } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { memberQuery, publicQuery } from "@/convex/lib/functions";
 import { getEventWithMembership, getPublicEventBySlug } from "@/convex/lib/events";
@@ -21,16 +21,6 @@ import { OVERVIEW_WORKING_SET_LIMIT, selectOverviewWorkingSet } from "@/convex/l
 import { sortOrderSchema } from "@/shared/table-page";
 import { todayInTimeZone } from "@/shared/time-zone";
 import { toPublicOrg } from "@/convex/organizations";
-
-async function eventImagePreview(
-  ctx: QueryCtx,
-  storageId: Id<"_storage"> | undefined,
-  alt: string,
-) {
-  const image = await imageStoragePreview(ctx, storageId, alt, "Event image");
-
-  return { imageUrl: image.url, imagePreview: image.preview };
-}
 
 /** Lists up to the capped read limit of Events for the member's Organisation, excluding Drafts and `previewToken` unless `events:read-drafts` is granted. */
 export const listForOrg = memberQuery({
@@ -184,11 +174,9 @@ export const getById = memberQuery({
     if (!event) return null;
 
     const visibleEvent = ctx.can("events:read-drafts") ? event : withoutPreviewToken(event);
+    const image = await imageStoragePreview(ctx, event.bannerStorageId, event.name, "Event image");
 
-    return {
-      ...visibleEvent,
-      ...(await eventImagePreview(ctx, event.bannerStorageId, event.name)),
-    };
+    return { ...visibleEvent, imageUrl: image.url, imagePreview: image.preview };
   },
 });
 

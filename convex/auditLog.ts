@@ -1,6 +1,5 @@
 import { internal } from "@/convex/_generated/api";
 import { internalMutation } from "@/convex/_generated/server";
-import type { MemberContext } from "@/convex/lib/auth";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import type { Infer } from "convex/values";
@@ -33,8 +32,6 @@ type AuditCriteria = Omit<Infer<typeof filters>, "actor" | "event"> & {
   actor?: Id<"users">;
   event?: Id<"events">;
 };
-
-const pageArgs = { filters, paginationOpts: paginationOptsValidator };
 
 function auditLogByTime(
   ctx: QueryCtx,
@@ -78,11 +75,8 @@ function auditLogByTime(
   );
 }
 
-function auditLogPage(
-  ctx: QueryCtx,
-  orgId: Doc<"organizations">["_id"],
-  { actor, action, event, term, from, until, order }: AuditCriteria,
-) {
+function auditLogPage(ctx: QueryCtx, orgId: Id<"organizations">, criteria: AuditCriteria) {
+  const { actor, action, event, term, from, until, order } = criteria;
   const search = term ? searchableTerm(term.slice(0, 256)) : null;
 
   if (search && from === undefined && until === undefined) {
@@ -99,14 +93,7 @@ function auditLogPage(
     });
   }
 
-  return auditLogByTime(ctx, orgId, {
-    actor,
-    action,
-    event,
-    from,
-    until,
-    order,
-  })
+  return auditLogByTime(ctx, orgId, criteria)
     .order(order)
     .filter((q) =>
       q.and(
@@ -153,66 +140,57 @@ async function entriesForRecord(
   return { ...hits, page };
 }
 
-type AuditPageArgs = {
-  filters: Infer<typeof filters>;
-  paginationOpts: Infer<typeof paginationOptsValidator>;
-};
-
-async function readAuditPage(ctx: QueryCtx & MemberContext, args: AuditPageArgs) {
-  if (args.paginationOpts.numItems > 500) throw new ConvexError("Page size is too large");
-
-  const paginationOpts = {
-    ...args.paginationOpts,
-    maximumRowsRead: 1000,
-    maximumBytesRead: 2_000_000,
-  };
-
-  const actor = args.filters.actor ? ctx.db.normalizeId("users", args.filters.actor) : null;
-  const event = args.filters.event ? ctx.db.normalizeId("events", args.filters.event) : null;
-
-  if ((args.filters.actor && !actor) || (args.filters.event && !event)) {
-    return emptyPage<Doc<"auditLog">>();
-  }
-
-  const criteria = { ...args.filters, actor: actor ?? undefined, event: event ?? undefined };
-  const from = criteria.from ?? 0;
-
-  if (criteria.until !== undefined && from >= criteria.until) {
-    return emptyPage<Doc<"auditLog">>();
-  }
-
-  const recordId = args.filters.term?.trim();
-
-  if (recordId && isAuditRecordId(ctx, recordId)) {
-    return await entriesForRecord(ctx, ctx.org._id, recordId, criteria, paginationOpts);
-  }
-
-  const result = await auditLogPage(ctx, ctx.org._id, criteria).paginate(paginationOpts);
-
-  const search = searchableTerm(criteria.term?.slice(0, 256) ?? "");
-
-  if (!search) return result;
-
-  const words = search.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-
-  return {
-    ...result,
-    page: result.page.filter(({ searchText }) => {
-      const indexed = searchText.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-
-      return words.every((word) => indexed.some((token) => token.startsWith(word)));
-    }),
-  };
-}
-
-const auditPageResult = paginationResultValidator(schema.doc("auditLog"));
-
 /** Return a paginated page of audit log entries for the organisation matching the given filters, record ID, or search term. */
 export const listPage = memberQuery({
-  args: pageArgs,
-  returns: auditPageResult,
+  args: { filters, paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(schema.doc("auditLog")),
   permission: "audit-log:read",
-  handler: async (ctx, args) => await readAuditPage(ctx, args),
+  handler: async (ctx, args) => {
+    if (args.paginationOpts.numItems > 500) throw new ConvexError("Page size is too large");
+
+    const paginationOpts = {
+      ...args.paginationOpts,
+      maximumRowsRead: 1000,
+      maximumBytesRead: 2_000_000,
+    };
+
+    const actor = args.filters.actor ? ctx.db.normalizeId("users", args.filters.actor) : null;
+    const event = args.filters.event ? ctx.db.normalizeId("events", args.filters.event) : null;
+
+    if ((args.filters.actor && !actor) || (args.filters.event && !event)) {
+      return emptyPage<Doc<"auditLog">>();
+    }
+
+    const criteria = { ...args.filters, actor: actor ?? undefined, event: event ?? undefined };
+    const from = criteria.from ?? 0;
+
+    if (criteria.until !== undefined && from >= criteria.until) {
+      return emptyPage<Doc<"auditLog">>();
+    }
+
+    const recordId = args.filters.term?.trim();
+
+    if (recordId && isAuditRecordId(ctx, recordId)) {
+      return await entriesForRecord(ctx, ctx.org._id, recordId, criteria, paginationOpts);
+    }
+
+    const result = await auditLogPage(ctx, ctx.org._id, criteria).paginate(paginationOpts);
+
+    const search = searchableTerm(criteria.term?.slice(0, 256) ?? "");
+
+    if (!search) return result;
+
+    const words = search.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+    return {
+      ...result,
+      page: result.page.filter(({ searchText }) => {
+        const indexed = searchText.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+        return words.every((word) => indexed.some((token) => token.startsWith(word)));
+      }),
+    };
+  },
 });
 
 /** Open a multi-batch audit operation for the current member so `batches` mutations can share one audit log entry. */
@@ -318,11 +296,9 @@ export const listTargets = memberQuery({
 
     if (paginationOpts.numItems > 500) throw new ConvexError("Page size is too large");
 
-    const rows = await ctx.db
+    return await ctx.db
       .query("auditLogTargets")
       .withIndex("by_entry", (q) => q.eq("entryId", entryId))
       .paginate({ ...paginationOpts, maximumBytesRead: 2_000_000 });
-
-    return rows;
   },
 });

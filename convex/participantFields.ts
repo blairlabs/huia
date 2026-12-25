@@ -88,14 +88,10 @@ function activeFieldCount(fields: Doc<"participantFields">[]): number {
   return fields.filter(isActiveParticipantField).length;
 }
 
-function assertActiveFieldCapacity(fields: Doc<"participantFields">[]): void {
+function assertFieldCapacity(fields: Doc<"participantFields">[]): void {
   if (activeFieldCount(fields) >= MAX_PARTICIPANT_FIELDS) {
     throw new ConvexError(ACTIVE_FIELD_LIMIT_MESSAGE);
   }
-}
-
-function assertFieldCapacity(fields: Doc<"participantFields">[]): void {
-  assertActiveFieldCapacity(fields);
 
   if (fields.length >= MAX_PARTICIPANT_FIELDS_TOTAL) {
     throw new ConvexError(
@@ -239,11 +235,7 @@ export const update = zMemberMutation({
   audit: { action: "Edited participant field", table: "participantFields" },
   args: updateParticipantFieldArgs,
   handler: async (ctx, { fieldId, ...rest }) => {
-    const field = await ctx.db.get("participantFields", fieldId);
-
-    if (!field) throw new ConvexError("Field not found");
-    await requireEventEditable(ctx, field.eventId);
-
+    const field = await requireEditableField(ctx, fieldId);
     const nextType = rest.type ?? field.type;
     const hasAnswers = await fieldAnswerLock(ctx, field.eventId);
 
@@ -330,13 +322,7 @@ function mergeOptions(
       takeOptionByLabel(removedActive, option.label) ??
       takeOptionByLabel(reusableTombstones, option.label);
 
-    if (restored) {
-      kept.push({ id: restored.id, label: option.label });
-
-      continue;
-    }
-
-    kept.push({ id: option.id, label: option.label });
+    kept.push({ id: restored?.id ?? option.id, label: option.label });
   }
 
   const now = Date.now();

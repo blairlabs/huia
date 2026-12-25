@@ -4,6 +4,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import type { QueryCtx } from "@/convex/_generated/server";
 import { loadCampaignDetail } from "@/convex/communications/campaigns";
 import { getOrganization } from "@/convex/lib/auth";
+import type { MemberContext } from "@/convex/lib/auth";
 import { eventImageUrl } from "@/convex/lib/eventImages";
 import { getEventWithMembership } from "@/convex/lib/events";
 import { memberQuery, publicQuery } from "@/convex/lib/functions";
@@ -36,6 +37,14 @@ async function participantFieldKeyRefs(
   }));
 }
 
+/** Returns `doc` when its Event is visible to the caller's Membership, or `null`. */
+async function getChildWithMembership<D extends { eventId: Id<"events"> }>(
+  ctx: QueryCtx & Pick<MemberContext, "org" | "can">,
+  doc: D | null,
+): Promise<D | null> {
+  return doc && (await getEventWithMembership(ctx, doc.eventId)) ? doc : null;
+}
+
 /** List an Event's Participant Field key references for MCP callers, or return null if the Event is missing or hidden from the caller's role. */
 export const participantFieldKeysForEvent = memberQuery({
   permission: "participants:read",
@@ -57,13 +66,13 @@ export const participantFieldKeysForRegistration = memberQuery({
   args: { registrationId: v.string() },
   handler: async (ctx, { registrationId }) => {
     const id = ctx.db.normalizeId("registrations", registrationId);
-    const registration = id ? await ctx.db.get("registrations", id) : null;
 
-    if (!registration) return null;
+    const registration = await getChildWithMembership(
+      ctx,
+      id && (await ctx.db.get("registrations", id)),
+    );
 
-    const event = await getEventWithMembership(ctx, registration.eventId);
-
-    return event ? await participantFieldKeyRefs(ctx, event._id) : null;
+    return registration ? await participantFieldKeyRefs(ctx, registration.eventId) : null;
   },
 });
 
@@ -154,15 +163,12 @@ export const getRegistration = memberQuery({
   handler: async (ctx, { id }) => {
     const registrationId = ctx.db.normalizeId("registrations", id);
 
-    if (!registrationId) return null;
-
-    const registration = await ctx.db.get("registrations", registrationId);
+    const registration = await getChildWithMembership(
+      ctx,
+      registrationId && (await ctx.db.get("registrations", registrationId)),
+    );
 
     if (!registration) return null;
-
-    const event = await getEventWithMembership(ctx, registration.eventId);
-
-    if (!event) return null;
 
     const [ticket, fields] = await Promise.all([
       ticketForRegistration(ctx, registration._id),
@@ -198,15 +204,12 @@ export const getWaitlistEntry = memberQuery({
   handler: async (ctx, { id }) => {
     const entryId = ctx.db.normalizeId("waitlistEntries", id);
 
-    if (!entryId) return null;
-
-    const entry = await ctx.db.get("waitlistEntries", entryId);
+    const entry = await getChildWithMembership(
+      ctx,
+      entryId && (await ctx.db.get("waitlistEntries", entryId)),
+    );
 
     if (!entry) return null;
-
-    const event = await getEventWithMembership(ctx, entry.eventId);
-
-    if (!event) return null;
 
     return waitlistEntrySnapshot(entry);
   },
@@ -263,15 +266,12 @@ export const getDiscountCode = memberQuery({
   handler: async (ctx, { id }) => {
     const discountCodeId = ctx.db.normalizeId("discountCodes", id);
 
-    if (!discountCodeId) return null;
-
-    const code = await ctx.db.get("discountCodes", discountCodeId);
+    const code = await getChildWithMembership(
+      ctx,
+      discountCodeId && (await ctx.db.get("discountCodes", discountCodeId)),
+    );
 
     if (!code) return null;
-
-    const event = await getEventWithMembership(ctx, code.eventId);
-
-    if (!event) return null;
 
     return {
       id: code._id,
@@ -297,15 +297,12 @@ export const getCampaign = memberQuery({
   handler: async (ctx, { id }) => {
     const campaignId = ctx.db.normalizeId("emailCampaigns", id);
 
-    if (!campaignId) return null;
-
-    const campaign = await ctx.db.get("emailCampaigns", campaignId);
+    const campaign = await getChildWithMembership(
+      ctx,
+      campaignId && (await ctx.db.get("emailCampaigns", campaignId)),
+    );
 
     if (!campaign) return null;
-
-    const event = await getEventWithMembership(ctx, campaign.eventId);
-
-    if (!event) return null;
 
     const detail = await loadCampaignDetail(ctx, campaign);
 
@@ -335,15 +332,12 @@ export const getParticipantField = memberQuery({
   handler: async (ctx, { id }) => {
     const fieldId = ctx.db.normalizeId("participantFields", id);
 
-    if (!fieldId) return null;
-
-    const field = await ctx.db.get("participantFields", fieldId);
+    const field = await getChildWithMembership(
+      ctx,
+      fieldId && (await ctx.db.get("participantFields", fieldId)),
+    );
 
     if (!field) return null;
-
-    const event = await getEventWithMembership(ctx, field.eventId);
-
-    if (!event) return null;
 
     const hasAnswers = await fieldAnswerLock(ctx, field.eventId);
 

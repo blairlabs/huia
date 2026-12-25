@@ -109,27 +109,12 @@ export type DiscountUseReservation =
   | { kind: "missing" }
   | { kind: "exhausted" };
 
-/** Increments `usedCount` for a Discount Code and triggers a depletion Notification once `maxUses` is reached, or returns `missing` or `exhausted` without writing. */
+/** Re-reads a Discount Code and reserves one use via `reserveDiscountUseById`. */
 export async function reserveDiscountUse(
   ctx: MutationCtx,
   codeDoc: Doc<"discountCodes">,
 ): Promise<DiscountUseReservation> {
-  const fresh = await ctx.db.get("discountCodes", codeDoc._id);
-
-  if (!fresh) return { kind: "missing" };
-
-  if (isDiscountCodeExhausted(fresh)) return { kind: "exhausted" };
-
-  await ctx.db.patch("discountCodes", fresh._id, {
-    usedCount: fresh.usedCount + 1,
-    updatedAt: Date.now(),
-  });
-
-  if (fresh.maxUses !== undefined && fresh.usedCount + 1 >= fresh.maxUses) {
-    await notifyDiscountDepleted(ctx, fresh._id);
-  }
-
-  return { kind: "reserved" };
+  return await reserveDiscountUseById(ctx, codeDoc._id);
 }
 
 /** Returns whether the Discount Code exists and has reached its `maxUses` cap; returns `false` if deleted. */
@@ -142,7 +127,7 @@ export async function isDiscountCodeExhaustedById(
   return codeDoc !== null && isDiscountCodeExhausted(codeDoc);
 }
 
-/** Loads a Discount Code by ID and reserves one use via `reserveDiscountUse`, returning `missing` when it was deleted. */
+/** Increments `usedCount` for a Discount Code and triggers a depletion Notification once `maxUses` is reached, or returns `missing` or `exhausted` without writing. */
 export async function reserveDiscountUseById(
   ctx: MutationCtx,
   discountCodeId: Id<"discountCodes">,
@@ -151,7 +136,18 @@ export async function reserveDiscountUseById(
 
   if (!codeDoc) return { kind: "missing" };
 
-  return await reserveDiscountUse(ctx, codeDoc);
+  if (isDiscountCodeExhausted(codeDoc)) return { kind: "exhausted" };
+
+  await ctx.db.patch("discountCodes", codeDoc._id, {
+    usedCount: codeDoc.usedCount + 1,
+    updatedAt: Date.now(),
+  });
+
+  if (codeDoc.maxUses !== undefined && codeDoc.usedCount + 1 >= codeDoc.maxUses) {
+    await notifyDiscountDepleted(ctx, codeDoc);
+  }
+
+  return { kind: "reserved" };
 }
 
 /** Decrements `usedCount` by one for a Discount Code when its document exists and `usedCount` is positive. */
@@ -209,6 +205,18 @@ export const listPage = memberQuery({
   },
 });
 
+async function requireEditableDiscountCode(
+  ctx: MutationCtx & Pick<MemberContext, "org" | "can">,
+  discountCodeId: Id<"discountCodes">,
+) {
+  const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
+
+  if (!codeDoc) throw new ConvexError("Discount code not found");
+  const event = await requireEventEditable(ctx, codeDoc.eventId);
+
+  return { codeDoc, event };
+}
+
 /** Creates a Discount Code for an editable Event after validating its value, validity window, and per-Event code uniqueness. */
 export const create = zMemberMutation({
   permission: "discounts:manage",
@@ -248,10 +256,7 @@ export const update = zMemberMutation({
   audit: { action: "Edited discount code", table: "discountCodes" },
   args: updateDiscountCodeArgs,
   handler: async (ctx, { discountCodeId, maxUses, validFrom, validUntil, ...rest }) => {
-    const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
-
-    if (!codeDoc) throw new ConvexError("Discount code not found");
-    const event = await requireEventEditable(ctx, codeDoc.eventId);
+    const { codeDoc, event } = await requireEditableDiscountCode(ctx, discountCodeId);
 
     const nextType = rest.type ?? codeDoc.type;
     const nextValue = nextType === "free" ? (rest.value ?? 0) : (rest.value ?? codeDoc.value);
@@ -313,10 +318,7 @@ export const remove = memberMutation({
   audit: { action: "Removed discount code", table: "discountCodes" },
   args: { discountCodeId: v.id("discountCodes") },
   handler: async (ctx, { discountCodeId }) => {
-    const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
-
-    if (!codeDoc) throw new ConvexError("Discount code not found");
-    await requireEventEditable(ctx, codeDoc.eventId);
+    await requireEditableDiscountCode(ctx, discountCodeId);
     await ctx.db.delete("discountCodes", discountCodeId);
   },
 });
@@ -326,7 +328,7 @@ const BULK_MUTATION_LIMIT = 100;
 async function requireEditableDiscountCodes(
   ctx: MutationCtx & Pick<MemberContext, "org" | "can">,
   discountCodeIds: Id<"discountCodes">[],
-): Promise<Doc<"discountCodes">[]> {
+): Promise<{ codes: Doc<"discountCodes">[]; event: Doc<"events"> | null }> {
   if (discountCodeIds.length > BULK_MUTATION_LIMIT) {
     throw new ConvexError(`Cannot update more than ${BULK_MUTATION_LIMIT} discount codes at once`);
   }
@@ -341,16 +343,15 @@ async function requireEditableDiscountCodes(
 
   const [firstCode] = codes;
 
-  if (!firstCode) return [];
+  if (!firstCode) return { codes: [], event: null };
 
-  const eventId = firstCode.eventId;
-  await requireEventEditable(ctx, eventId);
+  const event = await requireEventEditable(ctx, firstCode.eventId);
 
-  if (codes.some((codeDoc) => codeDoc.eventId !== eventId)) {
+  if (codes.some((codeDoc) => codeDoc.eventId !== event._id)) {
     throw new ConvexError("Discount codes must belong to the same event");
   }
 
-  return codes;
+  return { codes, event };
 }
 
 /** Deletes up to 100 Discount Codes belonging to the same editable Event. */
@@ -359,7 +360,7 @@ export const removeMany = bulkMemberMutation({
   audit: { action: "Removed discount codes", table: "discountCodes" },
   args: { discountCodeIds: v.array(v.id("discountCodes")) },
   handler: async (ctx, { discountCodeIds }) => {
-    const codes = await requireEditableDiscountCodes(ctx, discountCodeIds);
+    const { codes } = await requireEditableDiscountCodes(ctx, discountCodeIds);
 
     for (const codeDoc of codes) await ctx.db.delete("discountCodes", codeDoc._id);
   },
@@ -378,26 +379,22 @@ export const setActiveMany = bulkMemberMutation({
   },
   handler: async (ctx, { discountCodeIds, active }) => {
     const now = Date.now();
-    const codes = await requireEditableDiscountCodes(ctx, discountCodeIds);
+    const { codes, event } = await requireEditableDiscountCodes(ctx, discountCodeIds);
 
     for (const codeDoc of codes)
       await ctx.db.patch("discountCodes", codeDoc._id, { active, updatedAt: now });
 
     const [firstCode] = codes;
 
-    if (firstCode) {
-      const event = await ctx.db.get("events", firstCode.eventId);
-
-      if (event) {
-        await scheduleEventNotification(ctx, {
-          orgId: event.orgId,
-          kind: "discount_code.updated",
-          event,
-          discount: { code: firstCode.code, maxUses: firstCode.maxUses },
-          count: codes.length,
-          url: eventDashboardUrl(event._id, "settings", "?tab=pricing"),
-        });
-      }
+    if (event && firstCode) {
+      await scheduleEventNotification(ctx, {
+        orgId: event.orgId,
+        kind: "discount_code.updated",
+        event,
+        discount: { code: firstCode.code, maxUses: firstCode.maxUses },
+        count: codes.length,
+        url: eventDashboardUrl(event._id, "settings", "?tab=pricing"),
+      });
     }
   },
 });
@@ -408,10 +405,7 @@ export const toggleActive = memberMutation({
   audit: { action: "Changed discount code availability", table: "discountCodes" },
   args: { discountCodeId: v.id("discountCodes"), active: v.boolean() },
   handler: async (ctx, { discountCodeId, active }) => {
-    const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
-
-    if (!codeDoc) throw new ConvexError("Discount code not found");
-    const event = await requireEventEditable(ctx, codeDoc.eventId);
+    const { codeDoc, event } = await requireEditableDiscountCode(ctx, discountCodeId);
     await ctx.db.patch("discountCodes", discountCodeId, { active, updatedAt: Date.now() });
 
     await scheduleEventNotification(ctx, {
@@ -427,12 +421,8 @@ export const toggleActive = memberMutation({
 
 async function notifyDiscountDepleted(
   ctx: MutationCtx,
-  discountCodeId: Id<"discountCodes">,
+  codeDoc: Doc<"discountCodes">,
 ): Promise<void> {
-  const codeDoc = await ctx.db.get("discountCodes", discountCodeId);
-
-  if (!codeDoc) return;
-
   const event = await ctx.db.get("events", codeDoc.eventId);
 
   if (!event) return;

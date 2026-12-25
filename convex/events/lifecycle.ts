@@ -56,21 +56,27 @@ export const setStatus = memberMutation({
     const publishes =
       transition.event === "publish-to-waitlist" || transition.event === "publish-open";
 
-    await ctx.db.patch("events", eventId, {
+    const patch = {
       ...eventStatusFields(transition.to, event.previewToken),
       publishedAt: publishes ? now : event.publishedAt,
       updatedAt: now,
-    });
+    };
 
-    const updated = await ctx.db.get("events", eventId);
+    await ctx.db.patch("events", eventId, patch);
 
-    if (!updated) return { emailsQueued: 0 };
-
-    const emailsQueued =
-      transition.to === "open" ? await countWaitlistEmailsToQueue(ctx, updated) : 0;
+    const updated = { ...event, ...patch };
+    let emailsQueued = 0;
 
     if (transition.to === "open") {
+      emailsQueued = await countWaitlistEmailsToQueue(ctx, updated);
       await queueWaitlistEmails(ctx, updated, "registration-opened");
+      await scheduleEventNotification(ctx, {
+        orgId: updated.orgId,
+        kind: "event.registration_opened",
+        event: updated,
+        previousStatus: transition.from,
+        url: eventDashboardUrl(eventId, "settings"),
+      });
     }
 
     if (transition.to === "closed") {
@@ -78,16 +84,6 @@ export const setStatus = memberMutation({
         orgId: updated.orgId,
         kind: "event.closed",
         event: updated,
-        url: eventDashboardUrl(eventId, "settings"),
-      });
-    }
-
-    if (transition.to === "open") {
-      await scheduleEventNotification(ctx, {
-        orgId: updated.orgId,
-        kind: "event.registration_opened",
-        event: updated,
-        previousStatus: transition.from,
         url: eventDashboardUrl(eventId, "settings"),
       });
     }
@@ -165,14 +161,12 @@ export const cascadeDelete = internalMutation({
 
     await Promise.all(regs.map((reg) => ctx.db.delete("registrations", reg._id)));
 
-    if (event) {
-      await countRegistrationDays(
-        ctx,
-        event.orgId,
-        regs.map((reg) => reg.createdDay),
-        -1,
-      );
-    }
+    await countRegistrationDays(
+      ctx,
+      event.orgId,
+      regs.map((reg) => reg.createdDay),
+      -1,
+    );
 
     const tickets = await ctx.db
       .query("tickets")
@@ -327,6 +321,6 @@ export const cascadeDelete = internalMutation({
 
     await ctx.db.delete("events", eventId);
 
-    if (event) await deleteUnusedEventImage(ctx, event);
+    await deleteUnusedEventImage(ctx, event);
   },
 });

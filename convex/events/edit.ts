@@ -111,7 +111,7 @@ export async function insertEvent(
 ): Promise<Id<"events">> {
   const now = Date.now();
 
-  const eventId = await ctx.db.insert("events", {
+  return await ctx.db.insert("events", {
     ...fields,
     ...eventStatusFields(status),
     publishedAt: status === "draft" ? undefined : now,
@@ -128,8 +128,6 @@ export async function insertEvent(
     lastDaySort: eventLastDaySort(fields),
     updatedAt: now,
   });
-
-  return eventId;
 }
 
 /** Creates a new Draft Event for the member's Organisation from a name. */
@@ -425,10 +423,7 @@ export const update = zMemberMutation({
 
     await ctx.db.patch("events", eventId, patch);
 
-    const updated = await ctx.db.get("events", eventId);
-
-    if (!updated) return;
-
+    const updated = { ...event, ...patch };
     const meaningfulChange = Object.keys(patch).some((key) => key !== "updatedAt");
 
     if (meaningfulChange) {

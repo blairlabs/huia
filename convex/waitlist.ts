@@ -364,24 +364,21 @@ export const completeJoin = zInternalMutation({
       updatedAt: now,
     });
 
-    await ctx.db.patch("events", event._id, { waitlistCount: event.waitlistCount + 1 });
+    const counts = { waitlistCount: event.waitlistCount + 1 };
+    await ctx.db.patch("events", event._id, counts);
     await consumeVerificationCode(ctx, check.verificationCodeId, {
       flow: "waitlist-join",
       entryId,
       alreadyJoined: false,
     });
 
-    const updated = await ctx.db.get("events", event._id);
-
-    if (updated) {
-      await scheduleEventNotification(ctx, {
-        orgId: event.orgId,
-        kind: "waitlist.joined",
-        event: updated,
-        person: name,
-        url: eventDashboardUrl(event._id, "waitlist"),
-      });
-    }
+    await scheduleEventNotification(ctx, {
+      orgId: event.orgId,
+      kind: "waitlist.joined",
+      event: { ...event, ...counts },
+      person: name,
+      url: eventDashboardUrl(event._id, "waitlist"),
+    });
 
     return { kind: "joined" as const, entryId, alreadyJoined: false };
   },
@@ -609,25 +606,23 @@ export const importBatch = bulkMemberMutation({
     let queued = new Set<Id<"waitlistEntries">>();
 
     if (imported > 0) {
-      await ctx.db.patch("events", event._id, { waitlistCount: event.waitlistCount + imported });
+      const counts = { waitlistCount: event.waitlistCount + imported };
+      await ctx.db.patch("events", event._id, counts);
+      const updated = { ...event, ...counts };
 
-      const updated = await ctx.db.get("events", event._id);
-
-      if (updated) {
-        queued = await queueEntryEmails(
-          ctx,
-          updated,
-          created.map((row) => row.waitlistEntryId),
-          "registration-opened",
-        );
-        await scheduleEventNotification(ctx, {
-          orgId: event.orgId,
-          kind: "waitlist.imported",
-          event: updated,
-          count: imported,
-          url: eventDashboardUrl(event._id, "waitlist"),
-        });
-      }
+      queued = await queueEntryEmails(
+        ctx,
+        updated,
+        created.map((row) => row.waitlistEntryId),
+        "registration-opened",
+      );
+      await scheduleEventNotification(ctx, {
+        orgId: event.orgId,
+        kind: "waitlist.imported",
+        event: updated,
+        count: imported,
+        url: eventDashboardUrl(event._id, "waitlist"),
+      });
     }
 
     return {
@@ -685,22 +680,20 @@ export const remove = memberMutation({
   handler: async (ctx, { entryId }) => {
     const { entry, event } = await requireOrganiserForEntry(ctx, entryId);
     await ctx.db.delete("waitlistEntries", entryId);
-    await ctx.db.patch("events", event._id, {
+
+    const counts = {
       waitlistCount: Math.max(0, event.waitlistCount - 1),
       updatedAt: Date.now(),
+    };
+
+    await ctx.db.patch("events", event._id, counts);
+    await scheduleEventNotification(ctx, {
+      orgId: event.orgId,
+      kind: "waitlist.entry_deleted",
+      event: { ...event, ...counts },
+      person: entry.name,
+      url: eventDashboardUrl(event._id, "waitlist"),
     });
-
-    const updated = await ctx.db.get("events", event._id);
-
-    if (updated) {
-      await scheduleEventNotification(ctx, {
-        orgId: event.orgId,
-        kind: "waitlist.entry_deleted",
-        event: updated,
-        person: entry.name,
-        url: eventDashboardUrl(event._id, "waitlist"),
-      });
-    }
   },
 });
 
@@ -738,23 +731,20 @@ export const removeMany = bulkMemberMutation({
       await ctx.db.delete("waitlistEntries", entry._id);
     }
 
-    await ctx.db.patch("events", event._id, {
+    const counts = {
       waitlistCount: Math.max(0, event.waitlistCount - entries.length),
       updatedAt: Date.now(),
+    };
+
+    await ctx.db.patch("events", event._id, counts);
+    await scheduleEventNotification(ctx, {
+      orgId: event.orgId,
+      kind: "waitlist.entry_deleted",
+      event: { ...event, ...counts },
+      person: entries.length === 1 ? firstEntry.name : undefined,
+      count: entries.length,
+      url: eventDashboardUrl(event._id, "waitlist"),
     });
-
-    const updated = await ctx.db.get("events", event._id);
-
-    if (updated) {
-      await scheduleEventNotification(ctx, {
-        orgId: event.orgId,
-        kind: "waitlist.entry_deleted",
-        event: updated,
-        person: entries.length === 1 ? firstEntry.name : undefined,
-        count: entries.length,
-        url: eventDashboardUrl(event._id, "waitlist"),
-      });
-    }
   },
 });
 

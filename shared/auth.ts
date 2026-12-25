@@ -19,6 +19,13 @@ export const PROXY_SECRET_HEADER = "x-huia-proxy-secret";
 /** IPv6 prefix length in bits used to group clients for sign-in and Verification code rate limits. */
 export const CLIENT_IPV6_SUBNET = 48;
 
+const HEADER_NAME_TOKEN = /^[\w!#$%&'*+.^`|~-]+$/u;
+
+/** Checks that `value` can be part of an HTTP header name, as the auth proxy secret must be. */
+export function isHeaderNameToken(value: string): boolean {
+  return HEADER_NAME_TOKEN.test(value);
+}
+
 /** Returns the app-to-backend client IP header name, suffixed with the proxy secret when non-empty. */
 export function clientIpHeaderName(proxySecret: string | undefined): string {
   return proxySecret ? `${CLIENT_IP_HEADER}-${proxySecret}` : CLIENT_IP_HEADER;

@@ -350,13 +350,10 @@ async function retrySessionExpiry(
  * succeeded before expiry, and retries with backoff while Stripe is unavailable or the session
  * stays open.
  */
-export const runSupersededSessionExpiry: (
+export const runSupersededSessionExpiry = Effect.fn("runSupersededSessionExpiry")(function* (
   ctx: ActionCtx,
   args: ExpireSupersededSessionArgs,
-) => Effect.Effect<void, never, StripeClient> = Effect.fn("runSupersededSessionExpiry")(function* (
-  ctx: ActionCtx,
-  args: ExpireSupersededSessionArgs,
-) {
+): Effect.fn.Return<void, never, StripeClient> {
   const stripe = yield* StripeClient;
   const expired = yield* Effect.result(expireOpenSession(stripe, args.stripeSessionId));
 
@@ -548,13 +545,10 @@ async function retryOverflowRefund(
  * Issues an idempotent Stripe refund for an unfulfillable paid Checkout, retrying while Stripe is
  * unavailable and updating the Checkout to refunded or refund-failed.
  */
-export const runOverflowRefund: (
+export const runOverflowRefund = Effect.fn("runOverflowRefund")(function* (
   ctx: ActionCtx,
   args: OverflowRefundArgs,
-) => Effect.Effect<void, never, StripeClient> = Effect.fn("runOverflowRefund")(function* (
-  ctx: ActionCtx,
-  args: OverflowRefundArgs,
-) {
+): Effect.fn.Return<void, never, StripeClient> {
   const stripe = yield* StripeClient;
 
   const created = yield* Effect.result(
@@ -640,13 +634,10 @@ export const refundOverflowPayment = internalAction({
  * Polls Stripe for a pending overflow refund's status, recording settlement or failure on the
  * Checkout and rescheduling checks while still pending.
  */
-export const runRefundStatusCheck: (
+export const runRefundStatusCheck = Effect.fn("runRefundStatusCheck")(function* (
   ctx: ActionCtx,
   args: RefundStatusArgs,
-) => Effect.Effect<void, never, StripeClient> = Effect.fn("runRefundStatusCheck")(function* (
-  ctx: ActionCtx,
-  args: RefundStatusArgs,
-) {
+): Effect.fn.Return<void, never, StripeClient> {
   const stripe = yield* StripeClient;
   const refund = yield* Effect.result(stripe.retrieveRefund(args.refundId));
 

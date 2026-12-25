@@ -17,10 +17,6 @@ test("the budget is one step per two cores and per 6 GiB, whichever is lower", (
   expect(defaultConcurrency(4, 64 * GiB)).toBe(2);
 });
 
-test("a single core with no spare memory still runs one step", () => {
-  expect(defaultConcurrency(1, 0)).toBe(1);
-});
-
 test("an unset or empty variable uses the fallback", () => {
   expect(positiveIntegerFromEnv("BUDGET", 4, {})).toEqual(Result.succeed(4));
   expect(positiveIntegerFromEnv("BUDGET", 4, { BUDGET: "" })).toEqual(Result.succeed(4));

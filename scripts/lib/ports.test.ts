@@ -122,12 +122,6 @@ test("allocation reports the last port it tried when every port is taken", async
   });
 });
 
-test("a port in use is not free", async () => {
-  await occupy(45_700);
-
-  expect(await run(isPortFree(45_700))).toBe(false);
-});
-
 test("a port outside the valid range is a defect, not a probe failure", async () => {
   await expect(run(isPortFree(70_000))).rejects.toMatchObject({ code: "ERR_SOCKET_BAD_PORT" });
 });

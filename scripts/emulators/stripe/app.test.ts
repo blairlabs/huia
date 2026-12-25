@@ -1,6 +1,7 @@
 import { NodeHttpServer } from "@effect/platform-node";
 import { Deferred, Effect, FileSystem, Layer, Predicate } from "effect";
 import { HttpClient, HttpClientResponse, HttpServer } from "effect/http";
+import { TestClock } from "effect/testing";
 import { expect, test } from "vite-plus/test";
 import { shouldNeverHappen } from "../../../shared/defects.ts";
 import { isRecord } from "../../lib/json.ts";
@@ -154,8 +155,13 @@ test("a webhook is retried until accepted after the client that triggered it dis
     Layer.provide(Layer.merge(Layer.succeed(HttpClient.HttpClient, backend), localConvex)),
   );
 
+  /** The retry waits on the test clock; the requests take real time. */
+  const retryWaiting = TestClock.testClockWith((clock) =>
+    Effect.sync(() => clock.stateUnsafe().sleeps.length > 0),
+  );
+
   await withEmulator(
-    webhooks,
+    Layer.merge(webhooks, TestClock.layer()),
     Effect.fnUntraced(function* (send) {
       const id = yield* createSession(send);
       // eslint-disable-next-line effecttsgo/abort-controller-in-effect -- stands in for the browser, which disconnects while the server's fiber keeps running.
@@ -168,6 +174,10 @@ test("a webhook is retried until accepted after the client that triggered it dis
       client.abort();
       yield* send("GET", "/");
       yield* Deferred.succeed(disconnected, undefined);
+
+      while (!(yield* retryWaiting)) yield* TestClock.withLive(Effect.sleep("1 millis"));
+
+      yield* TestClock.adjust("1 second");
       yield* Deferred.await(accepted);
     }),
   );

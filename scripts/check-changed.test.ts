@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import {
   chmodSync,
@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { afterAll, describe, expect, it, vi } from "vite-plus/test";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PACKAGES = ["effect", "@effect"] as const;
@@ -24,19 +24,19 @@ const WAIT = { timeout: 20_000, interval: 50 };
 /** Records the group of each step, then leaves a grandchild running, as vitest does with its workers. */
 const HANGING_STEP = 'echo $$ >> "$LOG"; sleep 300 & wait';
 
-const directories: string[] = [];
+/** Each test runs the script in its own repository and lock directory, so they run at once. */
+const FIXTURES = mkdtempSync(path.join(tmpdir(), "check-changed-"));
 const children: ChildProcess[] = [];
 
-afterEach(() => {
-  for (const child of children.splice(0)) child.kill("SIGKILL");
+afterAll(() => {
+  for (const child of children) child.kill("SIGKILL");
 
-  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true });
+  rmSync(FIXTURES, { recursive: true });
 });
 
 /** Copies the script into its own repository, with its own temporary directory for the lock, so no test meets a real run. Inherited `GIT_*` variables are dropped, because a Git hook sets `GIT_DIR` to the caller's repository. */
 function createRepo(pnpm: string) {
-  const root = mkdtempSync(path.join(tmpdir(), "check-changed-"));
-  directories.push(root);
+  const root = mkdtempSync(path.join(FIXTURES, "case-"));
   const repo = path.join(root, "repo");
   const bin = path.join(root, "bin");
   const temp = path.join(root, "tmp");
@@ -93,41 +93,54 @@ function createRepo(pnpm: string) {
 
   const script = path.join(repo, "scripts/check-changed.ts");
 
+  const start = (args: readonly string[] = ["HEAD"], overrides: NodeJS.ProcessEnv = {}) => {
+    const child = spawn(process.execPath, [script, ...args], {
+      env: { ...env, ...overrides },
+      stdio: "pipe",
+    });
+
+    children.push(child);
+    let stdout = "";
+    let stderr = "";
+    let output = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk;
+      output += chunk;
+    });
+
+    child.stderr.on("data", (chunk: string) => {
+      stderr += chunk;
+      output += chunk;
+    });
+
+    const exited = new Promise<number | null>((resolve) => {
+      child.on("close", (code) => resolve(code));
+    });
+
+    return {
+      child,
+      exited,
+      output: () => output,
+      result: async () => ({ status: await exited, stdout, stderr }),
+    };
+  };
+
   return {
     root: repo,
     temp,
     lock: path.join(temp, "huia-check-changed.lock"),
+    cached: () => existsSync(path.join(repo, "node_modules/.cache/check-changed.json")),
     write: (file: string, content: string) => writeFileSync(path.join(repo, file), content),
     logged: () =>
       readFileSync(log, "utf8")
         .split("\n")
         .filter((line) => line !== ""),
-    run: (args: readonly string[] = ["HEAD"], overrides: NodeJS.ProcessEnv = {}) => {
-      const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...args], {
-        encoding: "utf8",
-        env: { ...env, ...overrides },
-      });
-
-      return { status, stdout, stderr };
-    },
-    start: () => {
-      const child = spawn(process.execPath, [script, "HEAD"], { env, stdio: "pipe" });
-      children.push(child);
-      let output = "";
-
-      const record = (chunk: Buffer) => {
-        output += chunk.toString();
-      };
-
-      child.stdout.on("data", record);
-      child.stderr.on("data", record);
-
-      const exited = new Promise<number | null>((resolve) => {
-        child.on("close", (code) => resolve(code));
-      });
-
-      return { child, exited, output: () => output };
-    },
+    run: (args?: readonly string[], overrides?: NodeJS.ProcessEnv) =>
+      start(args, overrides).result(),
+    start,
   };
 }
 
@@ -139,169 +152,158 @@ function groupIsRunning(group: string): boolean {
     .some(([pgid, state]) => pgid === group && !state?.startsWith("Z"));
 }
 
-test("a passing run is cached until a file changes", () => {
-  const repo = createRepo('echo "$3 $4" >> "$LOG"');
-  repo.write("NOTES.md", "one\n");
+describe.concurrent("check:changed", () => {
+  it("a passing run is cached until a file changes", async () => {
+    const repo = createRepo('echo "$3 $4" >> "$LOG"');
+    repo.write("NOTES.md", "one\n");
 
-  const first = repo.run();
+    const first = await repo.run();
 
-  expect(first).toMatchObject({ status: 0, stderr: "" });
-  expect(first.stdout).toContain("check:changed: 1 files since ");
-  expect(first.stdout).toMatch(/^> format \(1 files\) {2}pass {2}\d+\.\ds$/mu);
-  expect(first.stdout).toContain("  skipped  tests: no code or config changed");
-  expect(repo.logged()).toEqual(["vp fmt"]);
+    expect(first).toMatchObject({ status: 0, stderr: "" });
+    expect(first.stdout).toContain("check:changed: 1 files since ");
+    expect(first.stdout).toMatch(/^> format \(1 files\) {2}pass {2}\d+\.\ds$/mu);
+    expect(first.stdout).toContain("  skipped  tests: no code or config changed");
+    expect(repo.logged()).toEqual(["vp fmt"]);
+    expect(repo.cached()).toBe(true);
 
-  const second = repo.run();
+    const second = await repo.run();
 
-  expect(second.status).toBe(0);
-  expect(second.stdout).toMatch(
-    /^Nothing changed since the last passing run\.\n\ncheck:changed summary\n/u,
-  );
-  expect(repo.logged()).toHaveLength(1);
+    expect(second.status).toBe(0);
+    expect(second.stdout).toMatch(
+      /^Nothing changed since the last passing run\.\n\ncheck:changed summary\n/u,
+    );
+    expect(repo.logged()).toHaveLength(1);
 
-  repo.write("NOTES.md", "two\n");
+    repo.write("NOTES.md", "two\n");
 
-  expect(repo.run().stdout).toContain("> format (1 files)  pass");
-  expect(repo.logged()).toHaveLength(2);
-});
-
-test("a failed step exits 1, shows its output, lets the others finish and is not cached", () => {
-  const repo = createRepo(
-    `case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac`,
-  );
-
-  repo.write("example.ts", "export const value = 1;\n");
-
-  const result = repo.run();
-
-  expect(result.status).toBe(1);
-  expect(result.stdout).toMatch(/^\[lint and typecheck .*\] one$/mu);
-  expect(result.stdout).toMatch(/^\[lint and typecheck .*\] two$/mu);
-
-  const summary = result.stdout.slice(result.stdout.indexOf("check:changed summary"));
-
-  expect(summary.match(/^ {2}(?:pass|FAIL|TIMEOUT) {2}\w+/gmu)).toEqual([
-    "  pass  format",
-    "  FAIL  lint",
-    "  pass  test",
-    "  pass  typecheck",
-    "  pass  react",
-    "  pass  fallow",
-  ]);
-  expect(repo.run().stdout).not.toContain("Nothing changed");
-});
-
-test("CHECK_CHANGED_CONCURRENCY limits how many steps run at once", () => {
-  const repo = createRepo('echo start >> "$LOG"; sleep 0.2; echo end >> "$LOG"');
-  repo.write("example.ts", "export const value = 1;\n");
-
-  expect(repo.run().status).toBe(0);
-
-  let running = 0;
-  let peak = 0;
-
-  for (const line of repo.logged()) {
-    running += line === "start" ? 1 : -1;
-    peak = Math.max(peak, running);
-  }
-
-  expect(repo.logged()).toHaveLength(12);
-  expect(peak).toBe(2);
-});
-
-test("a step that runs too long is killed with everything it started", () => {
-  const repo = createRepo(`printf partial; ${HANGING_STEP}`);
-  repo.write("NOTES.md", "one\n");
-
-  const result = repo.run(["HEAD"], { CHECK_CHANGED_TIMEOUT: "1" });
-
-  expect(result.status).toBe(1);
-  expect(result.stdout).toContain("[format (1 files)] partial\n");
-  expect(result.stdout).toContain("> format (1 files)  TIMEOUT  killed after 1s");
-  expect(result.stdout).toContain("Raise CHECK_CHANGED_TIMEOUT");
-  expect(repo.logged().filter(groupIsRunning)).toEqual([]);
-});
-
-test.each([
-  ["SIGINT", 130],
-  ["SIGTERM", 143],
-  ["SIGHUP", 129],
-] as const)("%s stops every step, frees the lock and exits %i", async (signal, code) => {
-  const repo = createRepo(HANGING_STEP);
-  repo.write("example.ts", "export const value = 1;\n");
-  const run = repo.start();
-  await vi.waitFor(() => expect(repo.logged()).toHaveLength(2), WAIT);
-
-  expect(repo.logged().filter(groupIsRunning)).toHaveLength(2);
-  expect(existsSync(repo.lock)).toBe(true);
-
-  run.child.kill(signal);
-
-  expect(await run.exited).toBe(code);
-  expect(repo.logged()).toHaveLength(2);
-  expect(repo.logged().filter(groupIsRunning)).toEqual([]);
-  expect(readdirSync(repo.temp)).toEqual([]);
-});
-
-test("a run waits for the one holding the lock, then checks", async () => {
-  const repo = createRepo("exit 0");
-  repo.write("NOTES.md", "one\n");
-  writeFileSync(repo.lock, JSON.stringify({ pid: process.pid, label: "/other/worktree" }));
-
-  const run = repo.start();
-  await vi.waitFor(() => expect(run.output()).toContain("waiting for the run in"), WAIT);
-
-  expect(run.output()).toContain(
-    `check:changed: waiting for the run in /other/worktree (pid ${process.pid}); two at once exhaust memory.\n`,
-  );
-  expect(run.output()).not.toContain("> format");
-
-  rmSync(repo.lock);
-
-  expect(await run.exited).toBe(0);
-  expect(run.output()).toContain("> format (1 files)  pass");
-  expect(existsSync(repo.lock)).toBe(false);
-});
-
-test("a failed run writes all its output before it exits, even to a slow reader", async () => {
-  const repo = createRepo("yes 'a line of output that fills the pipe' | head -n 20000; exit 1");
-  repo.write("NOTES.md", "one\n");
-  const run = repo.start();
-
-  run.child.stdout?.pause();
-  await new Promise((resolve) => {
-    setTimeout(resolve, 1500);
+    expect((await repo.run()).stdout).toContain("> format (1 files)  pass");
+    expect(repo.logged()).toHaveLength(2);
   });
-  run.child.stdout?.resume();
 
-  expect(await run.exited).toBe(1);
-  expect(run.output()).toContain("  FAIL  format (1 files)");
-});
+  it("a failed step exits 1, shows its output, lets the others finish within CHECK_CHANGED_CONCURRENCY and is not cached", async () => {
+    const repo = createRepo(
+      `echo start >> "$LOG"; sleep 0.2; echo end >> "$LOG"
+case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac`,
+    );
 
-test("a directory replaced by a file is checked without its deleted files", () => {
-  const repo = createRepo('echo "$*" >> "$LOG"');
-  rmSync(path.join(repo.root, "docs"), { recursive: true });
-  repo.write("docs", "now a file\n");
+    repo.write("example.ts", "export const value = 1;\n");
 
-  const result = repo.run();
+    const result = await repo.run();
 
-  expect(result).toMatchObject({ status: 0, stderr: "" });
-  expect(repo.logged()).toEqual(["--silent exec fallow dead-code"]);
-});
+    expect(result.status).toBe(1);
+    expect(result.stdout).toMatch(/^\[lint and typecheck .*\] one$/mu);
+    expect(result.stdout).toMatch(/^\[lint and typecheck .*\] two$/mu);
 
-test("a ref with no merge base says how to continue", () => {
-  expect(createRepo("exit 0").run(["nope"])).toEqual({
-    status: 1,
-    stdout: "",
-    stderr:
-      "check:changed: no merge base with nope. Run `git fetch origin`, or pass a ref: pnpm check:changed <ref>.\n",
+    const summary = result.stdout.slice(result.stdout.indexOf("check:changed summary"));
+
+    expect(summary.match(/^ {2}(?:pass|FAIL|TIMEOUT) {2}\w+/gmu)).toEqual([
+      "  pass  format",
+      "  FAIL  lint",
+      "  pass  test",
+      "  pass  typecheck",
+      "  pass  react",
+      "  pass  fallow",
+    ]);
+    expect(repo.cached()).toBe(false);
+
+    let running = 0;
+    let peak = 0;
+
+    for (const line of repo.logged()) {
+      running += line === "start" ? 1 : -1;
+      peak = Math.max(peak, running);
+    }
+
+    expect(repo.logged()).toHaveLength(12);
+    expect(peak).toBe(2);
   });
-});
 
-test.each([["--bogus"], ["extra"]])("%s is a usage error", (argument) => {
-  const result = createRepo("exit 0").run(["HEAD", argument]);
+  it("a step that runs too long is killed with everything it started", async () => {
+    const repo = createRepo(`printf partial; ${HANGING_STEP}`);
+    repo.write("NOTES.md", "one\n");
 
-  expect(result.status).toBe(1);
-  expect(result.stdout).toContain("check-changed [flags] [<ref>]");
-  expect(result.stderr).toContain(argument);
+    const result = await repo.run(["HEAD"], { CHECK_CHANGED_TIMEOUT: "1" });
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("[format (1 files)] partial\n");
+    expect(result.stdout).toContain("> format (1 files)  TIMEOUT  killed after 1s");
+    expect(result.stdout).toContain("Raise CHECK_CHANGED_TIMEOUT");
+    expect(repo.logged().filter(groupIsRunning)).toEqual([]);
+  });
+
+  it.each([
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+    ["SIGHUP", 129],
+  ] as const)("%s stops every step, frees the lock and exits %i", async (signal, code) => {
+    const repo = createRepo(HANGING_STEP);
+    repo.write("example.ts", "export const value = 1;\n");
+    const run = repo.start();
+    await vi.waitFor(() => expect(repo.logged()).toHaveLength(2), WAIT);
+
+    expect(repo.logged().filter(groupIsRunning)).toHaveLength(2);
+    expect(existsSync(repo.lock)).toBe(true);
+
+    run.child.kill(signal);
+
+    expect(await run.exited).toBe(code);
+    expect(repo.logged()).toHaveLength(2);
+    expect(repo.logged().filter(groupIsRunning)).toEqual([]);
+    expect(readdirSync(repo.temp)).toEqual([]);
+  });
+
+  it("a run waits for the one holding the lock, then checks", async () => {
+    const repo = createRepo("exit 0");
+    repo.write("NOTES.md", "one\n");
+    writeFileSync(repo.lock, JSON.stringify({ pid: process.pid, label: "/other/worktree" }));
+
+    const run = repo.start();
+    await vi.waitFor(() => expect(run.output()).toContain("waiting for the run in"), WAIT);
+
+    expect(run.output()).toContain(
+      `check:changed: waiting for the run in /other/worktree (pid ${process.pid}); two at once exhaust memory.\n`,
+    );
+    expect(run.output()).not.toContain("> format");
+
+    rmSync(repo.lock);
+
+    expect(await run.exited).toBe(0);
+    expect(run.output()).toContain("> format (1 files)  pass");
+    expect(existsSync(repo.lock)).toBe(false);
+  });
+
+  it("a failed run writes all its output before it exits, even to a slow reader", async () => {
+    const repo = createRepo("yes 'a line of output that fills the pipe' | head -n 20000; exit 1");
+    repo.write("NOTES.md", "one\n");
+    const run = repo.start();
+
+    run.child.stdout.pause();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1500);
+    });
+    run.child.stdout.resume();
+
+    expect(await run.exited).toBe(1);
+    expect(run.output()).toContain("  FAIL  format (1 files)");
+  });
+
+  it("a directory replaced by a file is checked without its deleted files", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"');
+    rmSync(path.join(repo.root, "docs"), { recursive: true });
+    repo.write("docs", "now a file\n");
+
+    const result = await repo.run();
+
+    expect(result).toMatchObject({ status: 0, stderr: "" });
+    expect(repo.logged()).toEqual(["--silent exec fallow dead-code"]);
+  });
+
+  it("a ref with no merge base says how to continue", async () => {
+    expect(await createRepo("exit 0").run(["nope"])).toEqual({
+      status: 1,
+      stdout: "",
+      stderr:
+        "check:changed: no merge base with nope. Run `git fetch origin`, or pass a ref: pnpm check:changed <ref>.\n",
+    });
+  });
 });

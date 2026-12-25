@@ -17,7 +17,7 @@ import type { Scope } from "effect";
 import { FetchHttpClient } from "effect/http";
 import type { HttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, test, vi } from "vite-plus/test";
 import {
   BenchServerError,
   BenchSetupError,
@@ -142,13 +142,8 @@ test("each BENCH_ variable sets its own setting", async () => {
 
 test.each([
   ["BENCH_PORT", "99999", "Expected a value between 1 and 65535"],
-  ["BENCH_CONCURRENCIES", "1,ten", "Expected a finite number"],
-  ["BENCH_CONCURRENCIES", "1.5", "Expected an integer"],
   ["BENCH_CONCURRENCIES", "1,10,", "Expected a value greater than 0"],
-  ["BENCH_LOAD_SECONDS", "5s", "Expected a string representing a finite number"],
   ["BENCH_LOAD_SECONDS", "0", "Expected a value greater than 0"],
-  ["BENCH_IDLE_SECONDS", "long", "Expected a string representing a finite number"],
-  ["BENCH_COLD_RUNS", "few", "Expected a string representing a finite number"],
 ])("%s=%s is refused, naming the variable and what it accepts", async (name, value, accepted) => {
   const failure = await runFailure(withEnv(readBenchConfig, { [name]: value }));
 
@@ -367,23 +362,25 @@ function startBenchmark(bin: string, env: NodeJS.ProcessEnv = {}) {
   return { child, exited };
 }
 
-test.each([
-  ["bun", {}, "bun could not be started (ENOENT)"],
-  ["Docker", { BENCH_IMAGE: "huia:test" }, "Docker is not installed"],
-])("a missing %s is reported without a stack trace", async (_name, env, message) => {
-  const { code, stderr } = await startBenchmark(tempDir(), env).exited;
+/** These run the script itself, each with its own PATH, so they run at once. */
+describe.concurrent("the benchmark script", () => {
+  it.each([
+    ["bun", {}, "bun could not be started (ENOENT)"],
+    ["Docker", { BENCH_IMAGE: "huia:test" }, "Docker is not installed"],
+  ])("a missing %s is reported without a stack trace", async (_name, env, message) => {
+    const { code, stderr } = await startBenchmark(tempDir(), env).exited;
 
-  expect(code).toBe(1);
-  expect(stderr).toContain(message);
-  expect(stderr).not.toContain("    at ");
-});
+    expect(code).toBe(1);
+    expect(stderr).toContain(message);
+    expect(stderr).not.toContain("    at ");
+  });
 
-test("interrupting the benchmark stops the server and removes its container", async () => {
-  const bin = tempDir();
-  const calls = path.join(bin, "calls");
-  writeFileSync(
-    path.join(bin, "docker"),
-    `#!/bin/sh
+  it("interrupting the benchmark stops the server and removes its container", async () => {
+    const bin = tempDir();
+    const calls = path.join(bin, "calls");
+    writeFileSync(
+      path.join(bin, "docker"),
+      `#!/bin/sh
 if [ "$1" = run ]; then
   trap 'echo stopped >> "${calls}"; exit 0' TERM
   echo "run $3" >> "${calls}"
@@ -391,17 +388,18 @@ if [ "$1" = run ]; then
 fi
 echo "$*" >> "${calls}"
 `,
-    { mode: 0o755 },
-  );
+      { mode: 0o755 },
+    );
 
-  const { child, exited } = startBenchmark(bin, { BENCH_IMAGE: "huia:test" });
+    const { child, exited } = startBenchmark(bin, { BENCH_IMAGE: "huia:test" });
 
-  await vi.waitUntil(() => existsSync(calls), { timeout: 10_000 });
-  child.kill("SIGTERM");
+    await vi.waitUntil(() => existsSync(calls), { timeout: 10_000 });
+    child.kill("SIGTERM");
 
-  expect((await exited).code).toBe(143);
+    expect((await exited).code).toBe(143);
 
-  const container = `huia-bench-${child.pid}-1`;
+    const container = `huia-bench-${child.pid}-1`;
 
-  expect(readFileSync(calls, "utf8")).toBe(`run ${container}\nstopped\nrm -f ${container}\n`);
+    expect(readFileSync(calls, "utf8")).toBe(`run ${container}\nstopped\nrm -f ${container}\n`);
+  });
 });

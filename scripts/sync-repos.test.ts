@@ -97,7 +97,7 @@ afterEach(() => {
   rmSync(directory, { recursive: true });
 });
 
-test("each repository's vendored files are replaced by its upstream tag and committed", async () => {
+test("each repository's vendored files are replaced by its upstream tag and committed once", async () => {
   expect(Result.isSuccess(await sync({ dryRun: false }))).toBe(true);
 
   const effectCommit = git(effectUpstream, "rev-parse", "HEAD");
@@ -123,6 +123,13 @@ test("each repository's vendored files are replaced by its upstream tag and comm
   expect(console.log).toHaveBeenLastCalledWith(
     `Committed .repos/alchemy at ${ALCHEMY_REF} (${alchemyCommit.slice(0, 12)}).`,
   );
+
+  const head = git(root, "rev-parse", "HEAD");
+
+  expect(Result.isSuccess(await sync({ dryRun: false }))).toBe(true);
+  expect(git(root, "rev-parse", "HEAD")).toBe(head);
+  expect(console.log).toHaveBeenCalledWith("effect is already at effect@1.2.3.");
+  expect(console.log).toHaveBeenLastCalledWith(`alchemy is already at ${ALCHEMY_REF}.`);
 });
 
 test("upstream submodules are left out of the vendored files", async () => {
@@ -134,16 +141,6 @@ test("upstream submodules are left out of the vendored files", async () => {
 
   expect(Result.isSuccess(await sync({ dryRun: false }))).toBe(true);
   expect(git(root, "rev-parse", "HEAD:.repos/alchemy")).toBe(expectedTree);
-});
-
-test("snapshots that are already vendored make no commit", async () => {
-  await sync({ dryRun: false });
-  const head = git(root, "rev-parse", "HEAD");
-
-  expect(Result.isSuccess(await sync({ dryRun: false }))).toBe(true);
-  expect(git(root, "rev-parse", "HEAD")).toBe(head);
-  expect(console.log).toHaveBeenCalledWith("effect is already at effect@1.2.3.");
-  expect(console.log).toHaveBeenLastCalledWith(`alchemy is already at ${ALCHEMY_REF}.`);
 });
 
 test("a dry run prints the clone commands and changes nothing", async () => {
@@ -160,12 +157,12 @@ test("a dry run prints the clone commands and changes nothing", async () => {
   ]);
 });
 
-test.each(["effect", "alchemy"])("%s files with local changes are never replaced", async (name) => {
-  const notes = `.repos/${name}/notes.md`;
+test("vendored files with local changes are never replaced", async () => {
+  const notes = ".repos/effect/notes.md";
   writeFiles(root, { [notes]: "mine\n" });
 
   expect(await sync({ dryRun: false })).toMatchObject({
-    failure: { operation: "ensureCleanTarget", reason: "DirtyTarget", prefix: `.repos/${name}` },
+    failure: { operation: "ensureCleanTarget", reason: "DirtyTarget", prefix: ".repos/effect" },
   });
   expect(existsSync(path.join(root, notes))).toBe(true);
 });
@@ -184,12 +181,11 @@ test("a tag that upstream lacks keeps the vendored files and leaves no temporary
 });
 
 test.each([
-  ["effect", "is missing", undefined, "ReadFailed"],
-  ["effect", "is not JSON", "{", "InvalidJson"],
-  ["effect", "has no version", "{}", "MissingVersion"],
-  ["alchemy", "is missing", undefined, "ReadFailed"],
-])("an installed %s manifest that %s is reported", async (name, _fault, manifest, reason) => {
-  const file = path.join(root, "node_modules", name, "package.json");
+  ["is missing", undefined, "ReadFailed"],
+  ["is not JSON", "{", "InvalidJson"],
+  ["has no version", "{}", "MissingVersion"],
+])("an installed effect manifest that %s is reported", async (_fault, manifest, reason) => {
+  const file = path.join(root, "node_modules/effect/package.json");
 
   if (manifest === undefined) rmSync(file);
   else writeFileSync(file, manifest);

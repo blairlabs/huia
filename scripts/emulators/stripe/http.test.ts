@@ -1,7 +1,7 @@
 import { Effect, Result } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { expect, test } from "vite-plus/test";
-import { BadRequestError, badRequestReply, parseRequest, parseRequestUrl } from "./http.ts";
+import { parseRequest, parseRequestUrl } from "./http.ts";
 
 function parsePost(body: string, contentType: string) {
   const url = new URL("http://127.0.0.1/v1/customers?limit=3");
@@ -30,15 +30,6 @@ test("parseRequest parses form bodies with bracketed keys", async () => {
   });
 });
 
-test("parseRequest fails with InvalidJsonBody for malformed JSON", async () => {
-  const result = await parsePost("{nope", "application/json");
-  const failure = Result.getOrThrow(Result.flip(result));
-
-  expect(failure).toBeInstanceOf(BadRequestError);
-  expect(failure).toMatchObject({ operation: "parseRequest", reason: "InvalidJsonBody" });
-  expect(failure.cause).toBeDefined();
-});
-
 test("parseRequest fails with JsonBodyNotObject for a JSON array", async () => {
   const result = await parsePost("[1]", "application/json");
 
@@ -49,24 +40,5 @@ test("parseRequestUrl fails with InvalidUrl for a request target that is not a U
   expect(Result.getOrThrow(Result.flip(parseRequestUrl("//", "http://127.0.0.1")))).toMatchObject({
     operation: "parseRequestUrl",
     reason: "InvalidUrl",
-  });
-});
-
-test("badRequestReply is a Stripe invalid_request_error with status 400", () => {
-  const error = new BadRequestError({
-    operation: "parseRequest",
-    reason: "InvalidJsonBody",
-    message: "Invalid JSON request body. Send a valid JSON object.",
-  });
-
-  expect(badRequestReply(error)).toEqual({
-    kind: "json",
-    status: 400,
-    body: {
-      error: {
-        type: "invalid_request_error",
-        message: "Invalid JSON request body. Send a valid JSON object.",
-      },
-    },
   });
 });

@@ -1,13 +1,16 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 
+const FIXTURES = mkdtempSync(path.join(tmpdir(), "process-group-"));
 const parents: ReturnType<typeof spawn>[] = [];
 
-afterEach(() => {
-  for (const parent of parents.splice(0)) parent.kill("SIGKILL");
+afterAll(() => {
+  for (const parent of parents) parent.kill("SIGKILL");
+
+  rmSync(FIXTURES, { recursive: true });
 });
 
 const moduleUrl = (file: string) => JSON.stringify(path.join(import.meta.dirname, file));
@@ -17,7 +20,7 @@ async function runGroup(
   children: Readonly<Record<string, string>>,
   stop?: { readonly at: string; readonly signal: NodeJS.Signals },
 ) {
-  const script = path.join(mkdtempSync(path.join(tmpdir(), "process-group-")), "script.ts");
+  const script = path.join(mkdtempSync(path.join(FIXTURES, "case-")), "script.ts");
   const effect = JSON.stringify(import.meta.resolve("effect"));
 
   writeFileSync(
@@ -62,53 +65,56 @@ runScript(
   return { code, output };
 }
 
-test.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)(
-  "%s stops every child and its descendants and exits 0",
-  async (signal) => {
-    const { code, output } = await runGroup(
-      { app: "sleep 60 & echo child $!; wait" },
-      { at: "child ", signal },
-    );
+/** Each test runs its own script, so they run at once and the five-second one sets the pace. */
+describe.concurrent("process group", () => {
+  it.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)(
+    "%s stops every child and its descendants and exits 0",
+    async (signal) => {
+      const { code, output } = await runGroup(
+        { app: "sleep 60 & echo child $!; wait" },
+        { at: "child ", signal },
+      );
 
-    const descendant = Number(/child (\d+)/.exec(output)?.[1]);
+      const descendant = Number(/child (\d+)/.exec(output)?.[1]);
 
-    expect(code).toBe(0);
-    expect(output).toMatch(/^app │ child \d+\n$/);
-    expect(() => process.kill(descendant, 0)).toThrow("ESRCH");
-  },
-);
-
-test("a child that fails stops the others and exits 1", async () => {
-  const { code, output } = await runGroup({ app: "sleep 60", api: "exit 3" });
-
-  expect(code).toBe(1);
-  expect(output).toBe("api │ exited (code 3)\n");
-});
-
-test("a child that finishes cleanly stops the others and exits 0", async () => {
-  const { code, output } = await runGroup({ app: "sleep 60", api: "exit 0" });
-
-  expect(code).toBe(0);
-  expect(output).toBe("api │ exited (code 0)\n");
-});
-
-test("a child that cannot start is named and exits 1", async () => {
-  const { code, output } = await runGroup({ app: "sleep 60", api: "/nope/missing" });
-
-  expect(code).toBe(1);
-  expect(output).toContain("api │ failed to start: ");
-  expect(output).toContain("/nope/missing");
-});
-
-test("children that ignore SIGTERM are killed together after five seconds", async () => {
-  const stubborn = "trap '' TERM; echo up; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 1; done";
-  const startedAt = Date.now();
-
-  const { code } = await runGroup(
-    { app: stubborn, api: `sleep 0.5; ${stubborn}` },
-    { at: "api │ up", signal: "SIGTERM" },
+      expect(code).toBe(0);
+      expect(output).toMatch(/^app │ child \d+\n$/);
+      expect(() => process.kill(descendant, 0)).toThrow("ESRCH");
+    },
   );
 
-  expect(code).toBe(0);
-  expect(Date.now() - startedAt).toBeLessThan(9000);
+  it("a child that fails stops the others and exits 1", async () => {
+    const { code, output } = await runGroup({ app: "sleep 60", api: "exit 3" });
+
+    expect(code).toBe(1);
+    expect(output).toBe("api │ exited (code 3)\n");
+  });
+
+  it("a child that finishes cleanly stops the others and exits 0", async () => {
+    const { code, output } = await runGroup({ app: "sleep 60", api: "exit 0" });
+
+    expect(code).toBe(0);
+    expect(output).toBe("api │ exited (code 0)\n");
+  });
+
+  it("a child that cannot start is named and exits 1", async () => {
+    const { code, output } = await runGroup({ app: "sleep 60", api: "/nope/missing" });
+
+    expect(code).toBe(1);
+    expect(output).toContain("api │ failed to start: ");
+    expect(output).toContain("/nope/missing");
+  });
+
+  it("children that ignore SIGTERM are killed together after five seconds", async () => {
+    const stubborn = "trap '' TERM; echo up; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 1; done";
+    const startedAt = Date.now();
+
+    const { code } = await runGroup(
+      { app: stubborn, api: `sleep 0.5; ${stubborn}` },
+      { at: "api │ up", signal: "SIGTERM" },
+    );
+
+    expect(code).toBe(0);
+    expect(Date.now() - startedAt).toBeLessThan(9000);
+  });
 });

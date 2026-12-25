@@ -15,8 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Row } from "@/components/layout";
 import { Text } from "@/components/text";
 import { toast, toastError } from "@/lib/toast";
-import { runClientEffect } from "@/lib/run-client-effect";
-import { checkInMutation } from "@/features/check-in/check-in-mutation";
+import { clientRequest, runClientEffect } from "@/lib/run-client-effect";
 import { liveCheckInSessions } from "@/shared/check-in-sessions";
 import type { CheckInSession } from "@/shared/check-in-sessions";
 
@@ -48,7 +47,7 @@ function ActiveSessionSelect({
     setSwitching(true);
 
     const outcome = await runClientEffect(
-      checkInMutation("setActiveSession", () => setActive({ eventId, sessionId: next.id })).pipe(
+      clientRequest(() => setActive({ eventId, sessionId: next.id })).pipe(
         Effect.ensuring(Effect.sync(() => setSwitching(false))),
       ),
     );

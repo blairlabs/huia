@@ -18,7 +18,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import { reportUnexpectedError } from "@/lib/error-tracking";
 import { formatEventDates } from "@/lib/format";
-import { runClientEffect } from "@/lib/run-client-effect";
+import { clientRequest, runClientEffect } from "@/lib/run-client-effect";
 import { clearCheckoutAttempt } from "@/features/registration/checkout-attempt";
 import {
   initialPaymentResultState,
@@ -26,7 +26,6 @@ import {
   reducePaymentResult,
 } from "@/features/registration/payment-result";
 import type { SettledPaymentOutcome } from "@/features/registration/payment-result";
-import { requestPaymentReconciliation } from "@/features/registration/payment-reconciliation";
 import { publicEventQuery } from "@/features/public-event/use-public-event";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import { AddToCalendarMenu } from "@/components/add-to-calendar-menu";
@@ -234,7 +233,7 @@ function usePaymentResult(event: string, stripeSessionId: string | undefined) {
     setChecking(true);
 
     const reconciled = await runClientEffect(
-      requestPaymentReconciliation(() => reconcilePayment({ stripeSessionId })),
+      clientRequest(() => reconcilePayment({ stripeSessionId })),
     );
 
     if (Result.isFailure(reconciled)) {

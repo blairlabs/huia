@@ -40,7 +40,7 @@ function appUrl(ports: Ports): string {
   return localUrl(portOf(ports, "app"));
 }
 
-/** Dev service definition for the Huia Vite/Nitro app server and its dev mailbox link. */
+/** Dev service definition for the Huia Vite app server and its dev mailbox link. */
 export const appService: DevService = {
   name: "app",
   preferredPort: 3000,

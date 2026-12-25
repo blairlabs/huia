@@ -17,8 +17,8 @@ function withSecurityHeaders(response: Response): Response {
 }
 
 /**
- * Builds the Cloudflare Worker that answers requests with `serve`. It does what Nitro does on Bun:
- * answers `/health`, adds the security headers, and gives each request its visitor's address and `waitUntil`.
+ * Builds the Cloudflare Worker that answers requests with `serve`. It answers `/health`, adds the
+ * security headers, and gives each request its visitor's address and `waitUntil`.
  *
  * Cloudflare sets `cf-connecting-ip` itself and replaces one a visitor sends, so it stands in for the
  * socket address that a Worker cannot see.

@@ -21,7 +21,7 @@ trustPolicy: no-downgrade
 # html-to-text (through react-email) still asks for domutils 3, which has two high-severity
 # denial-of-service advisories patched in 4.1.0. Remove once it accepts domutils 4.
 # Auth uses Convex, not Drizzle; omit the unused schema CLI and its esbuild binary, and the Cloudflare
-# packages that Alchemy, a dev dependency, would otherwise add to the image through Drizzle's optional peers.
+# packages that Alchemy, a dev dependency, would otherwise add to a production install through Drizzle's optional peers.
 overrides:
   better-auth>drizzle-kit: "-"
   drizzle-orm>@cloudflare/workers-types: "-"

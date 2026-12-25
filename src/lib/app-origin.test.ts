@@ -64,28 +64,18 @@ test("the client IP travels under a header name only the proxy knows", () => {
     "x-huia-client-ip-guess": "10.0.0.2",
   };
 
-  const viaCaddy = atAppOrigin(
+  const proxied = atAppOrigin(
     new Request("http://huia:3000/api/auth/sign-in/email", {
-      headers: { ...forged, "x-forwarded-for": "198.51.100.7" },
+      headers: { ...forged, "x-forwarded-for": "203.0.113.9" },
     }),
     APP_URL,
     "s3cret",
-    "10.0.0.5",
+    "198.51.100.7",
   );
 
-  const viaTunnel = atAppOrigin(
-    new Request("http://huia:3000/api/auth/sign-in/email", {
-      headers: { ...forged, "cf-connecting-ip": "203.0.113.9" },
-    }),
-    APP_URL,
-    "s3cret",
-    "10.0.0.5",
-  );
-
-  expect(viaCaddy.headers.get("x-huia-client-ip-s3cret")).toBe("198.51.100.7");
-  expect(viaTunnel.headers.get("x-huia-client-ip-s3cret")).toBe("203.0.113.9");
-  expect(viaCaddy.headers.get("x-huia-client-ip")).toBeNull();
-  expect(viaCaddy.headers.get("x-huia-client-ip-guess")).toBeNull();
+  expect(proxied.headers.get("x-huia-client-ip-s3cret")).toBe("198.51.100.7");
+  expect(proxied.headers.get("x-huia-client-ip")).toBeNull();
+  expect(proxied.headers.get("x-huia-client-ip-guess")).toBeNull();
 });
 
 test("a forwarded Verification code request carries only the body and the proxy-only client IP", async () => {
@@ -94,7 +84,7 @@ test("a forwarded Verification code request carries only the body and the proxy-
     headers: {
       cookie: "better-auth.session=secret",
       "x-huia-client-ip": "10.0.0.1",
-      "x-forwarded-for": "198.51.100.7",
+      "x-forwarded-for": "203.0.113.9",
     },
   });
 
@@ -103,7 +93,7 @@ test("a forwarded Verification code request carries only the body and the proxy-
     "https://deployment.convex.site/api/verification-code",
     '{"email":"ana@example.com"}',
     "s3cret",
-    "10.0.0.5",
+    "198.51.100.7",
   );
 
   expect(forwarded.url).toBe("https://deployment.convex.site/api/verification-code");
@@ -234,7 +224,7 @@ test("a sign-in that arrived through Cloudflare reaches Convex without proxy hea
 
   const received = await captureUpstreamHeaders((convexSiteUrl) =>
     convexBetterAuthReactStart({ convexUrl: "http://127.0.0.1:1", convexSiteUrl }).handler(
-      atAppOrigin(request, APP_URL, "s3cret", "10.0.0.5"),
+      atAppOrigin(request, APP_URL, "s3cret", "203.0.113.30"),
     ),
   );
 
@@ -260,7 +250,7 @@ test("a Verification code request that arrived through Cloudflare reaches Convex
         `${convexSiteUrl}/api/verification-code`,
         "{}",
         "s3cret",
-        "10.0.0.5",
+        "203.0.113.30",
       ),
     ),
   );

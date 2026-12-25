@@ -305,7 +305,7 @@ const checkWorker = Command.make(
         operation: "checkWorker",
         reason: "WrongBehaviour",
         message: [
-          "The Worker built, but does not behave like the Bun server:",
+          "The Worker built, but does not behave as it should:",
           ...problems.map((problem) => `- ${problem}`),
           "Check src/worker.ts, src/lib/worker-handler.ts and the plugins in vite.config.ts.",
         ].join("\n"),

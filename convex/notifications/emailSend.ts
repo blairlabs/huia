@@ -106,13 +106,6 @@ const notificationEmailOutcomeValidator = v.union(
 /** Outcome of `sendNotificationEmail`. */
 export type NotificationEmailOutcome = Infer<typeof notificationEmailOutcomeValidator>;
 
-const notificationEmailTarget = {
-  notificationId: v.id("notifications"),
-  fingerprint: v.string(),
-  address: v.string(),
-  brand: emailBrandValidator,
-};
-
 function notificationEmailFailureOutcome(
   error: NotificationEmailError | NotificationEmailSuppressedError,
 ): NotificationEmailOutcome {
@@ -134,7 +127,10 @@ function notificationEmailFailureOutcome(
  */
 export const sendNotificationEmail = internalAction({
   args: {
-    ...notificationEmailTarget,
+    notificationId: v.id("notifications"),
+    fingerprint: v.string(),
+    address: v.string(),
+    brand: emailBrandValidator,
     content: notificationContentValidator,
     seed: notificationDeliverySeedValidator,
   },

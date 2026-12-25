@@ -64,6 +64,20 @@ function connectionOrThrow(input: NotificationConnectionInput) {
   return validation.connection;
 }
 
+async function requireOrgNotification(
+  ctx: MutationCtx,
+  orgId: Id<"organizations">,
+  notificationId: Id<"notifications">,
+) {
+  const notification = await ctx.db.get("notifications", notificationId);
+
+  if (!notification || notification.orgId !== orgId) {
+    throw new ConvexError(NOTIFICATION_NOT_FOUND_MESSAGE);
+  }
+
+  return notification;
+}
+
 function clientNotification(notification: Doc<"notifications">) {
   return {
     ...notification,
@@ -152,11 +166,7 @@ export const update = zMemberMutation({
   args: updateNotificationArgs,
   handler: async (ctx, args) => {
     const { org } = ctx;
-    const existing = await ctx.db.get("notifications", args.notificationId);
-
-    if (!existing || existing.orgId !== org._id)
-      throw new ConvexError(NOTIFICATION_NOT_FOUND_MESSAGE);
-
+    const existing = await requireOrgNotification(ctx, org._id, args.notificationId);
     const connection = connectionOrThrow(args);
     const { enabledEvents } = args;
     const label = args.label || undefined;
@@ -200,11 +210,7 @@ async function emailNotificationForAdmin(
   orgId: Id<"organizations">,
   notificationId: Id<"notifications">,
 ) {
-  const notification = await ctx.db.get("notifications", notificationId);
-
-  if (!notification || notification.orgId !== orgId) {
-    throw new ConvexError(NOTIFICATION_NOT_FOUND_MESSAGE);
-  }
+  const notification = await requireOrgNotification(ctx, orgId, notificationId);
 
   if (notification.connection.channel !== "email") {
     throw new ConvexError(
@@ -276,10 +282,7 @@ export const remove = memberMutation({
   audit: { action: "Removed notification", table: "notifications" },
   args: { notificationId: v.id("notifications") },
   handler: async (ctx, args) => {
-    const existing = await ctx.db.get("notifications", args.notificationId);
-
-    if (!existing || existing.orgId !== ctx.org._id)
-      throw new ConvexError(NOTIFICATION_NOT_FOUND_MESSAGE);
+    const existing = await requireOrgNotification(ctx, ctx.org._id, args.notificationId);
 
     await ctx.db.delete("notifications", existing._id);
   },

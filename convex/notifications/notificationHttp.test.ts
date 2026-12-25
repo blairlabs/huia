@@ -10,7 +10,6 @@ import {
   notificationEmailSuppressedError,
   notificationFailure,
   notificationHttpLayer,
-  notificationHttpTestLayer,
 } from "@/convex/notifications/notificationHttp";
 import type {
   NotificationDeliveryError,
@@ -522,22 +521,6 @@ it.effect("an unparsed endpoint is a defect that leaves out the URL", () =>
     expect(exit._tag).toBe("Failure");
     expect(String(exit)).toContain("Outbound request could not be built");
     expect(String(exit)).not.toContain(WEBHOOK_TOKEN);
-    expect(fetchMock).not.toHaveBeenCalled();
-  }),
-);
-
-it.effect("notificationHttpTestLayer accepts every payload without calling fetch", () =>
-  Effect.gen(function* () {
-    const fetchMock = vi.fn<typeof fetch>();
-    vi.stubGlobal("fetch", fetchMock);
-
-    yield* NotificationHttp.use((http) =>
-      Effect.andThen(
-        postOnce()(http),
-        http.postWithRetry(DISCORD_URL, PAYLOAD, "Discord", Effect.succeed(true)),
-      ),
-    ).pipe(Effect.provide(notificationHttpTestLayer));
-
     expect(fetchMock).not.toHaveBeenCalled();
   }),
 );

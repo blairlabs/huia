@@ -182,12 +182,8 @@ export const get = localDevQuery({
   handler: async (ctx, { id }) => await ctx.db.get("devOutbox", id),
 });
 
-function clearBatch(ctx: MutationCtx): Promise<boolean> {
-  return deleteTableBatch(ctx, "devOutbox");
-}
-
 async function clearOutbox(ctx: MutationCtx) {
-  if (!(await clearBatch(ctx))) {
+  if (!(await deleteTableBatch(ctx, "devOutbox"))) {
     await ctx.scheduler.runAfter(0, internal.dev.outbox.clearRemaining, {});
   }
 }

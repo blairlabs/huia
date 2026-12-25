@@ -7,7 +7,7 @@ import { zodToConvex } from "convex-helpers/server/zod4";
 import { internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
-import type { QueryCtx } from "@/convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
 import { emailBrandFor, emailBrandValidator } from "@/convex/lib/emailBrand";
 import { findEmailSuppression } from "@/convex/lib/emailSuppressions";
@@ -53,12 +53,6 @@ async function getCampaignForEventWithMembership(
   if (!campaign || campaign.eventId !== eventId) return null;
 
   return campaign;
-}
-
-function cappedList<T>(rows: T[]) {
-  const hasMore = rows.length > LIST_LIMIT;
-
-  return { items: hasMore ? rows.slice(0, LIST_LIMIT) : rows, hasMore };
 }
 
 function campaignSummary(campaign: Doc<"emailCampaigns">) {
@@ -119,11 +113,9 @@ export const listForEvent = memberQuery({
       .order("desc")
       .take(LIST_LIMIT + 1);
 
-    const capped = cappedList(rows);
-
     return {
-      hasMore: capped.hasMore,
-      items: capped.items.map(campaignSummary),
+      hasMore: rows.length > LIST_LIMIT,
+      items: rows.slice(0, LIST_LIMIT).map(campaignSummary),
     };
   },
 });
@@ -267,7 +259,8 @@ export const createAndSend = zMemberMutation({
     }));
 
     const now = Date.now();
-    const isScheduled = args.scheduledFor !== undefined;
+    const { scheduledFor } = args;
+    const isScheduled = scheduledFor !== undefined;
 
     const emailsQueued = isScheduled ? 0 : await countCampaignAudience(ctx, event);
 
@@ -276,7 +269,7 @@ export const createAndSend = zMemberMutation({
       subject,
       fields,
       status: initialCampaignState(isScheduled).kind,
-      scheduledFor: isScheduled ? args.scheduledFor : undefined,
+      scheduledFor,
       createdByUserId: ctx.user._id,
       recipientCount: emailsQueued,
       dispatchedCount: 0,
@@ -290,9 +283,14 @@ export const createAndSend = zMemberMutation({
       body,
     });
 
-    if (isScheduled && args.scheduledFor !== undefined) {
+    if (scheduledFor === undefined) {
+      await ctx.scheduler.runAfter(0, internal.communications.campaignDispatch.dispatch, {
+        campaignId,
+        cursor: null,
+      });
+    } else {
       const dispatchFunctionId = await ctx.scheduler.runAt(
-        args.scheduledFor,
+        scheduledFor,
         internal.communications.campaignDispatch.dispatch,
         { campaignId, cursor: null },
       );
@@ -305,11 +303,6 @@ export const createAndSend = zMemberMutation({
         event,
         campaign: { subject, recipientCount: 0 },
         url: eventDashboardUrl(event._id, "communications"),
-      });
-    } else {
-      await ctx.scheduler.runAfter(0, internal.communications.campaignDispatch.dispatch, {
-        campaignId,
-        cursor: null,
       });
     }
 
@@ -407,6 +400,31 @@ export const prepareTestSend = internalMutation({
 });
 
 /**
+ * Load a Campaign the member can manage and apply their request to send it now or cancel it.
+ *
+ * @throws {ConvexError} When the Campaign is missing or no longer scheduled.
+ */
+async function changeScheduledCampaign(
+  ctx: MutationCtx & Pick<MemberContext, "org" | "can">,
+  campaignId: Id<"emailCampaigns">,
+  type: "send-requested" | "cancellation-requested",
+): Promise<void> {
+  const campaign = await ctx.db.get("emailCampaigns", campaignId);
+
+  if (!campaign)
+    throw new ConvexError("Email not found. Reload the page and check it still exists.");
+  await requireEventWithMembership(ctx, campaign.eventId);
+
+  const requested = await requestCampaignChange(ctx, campaign, { type, now: Date.now() });
+
+  if (Result.isFailure(requested)) {
+    throw Match.valueTags(requested.failure, {
+      TransitionRejectedError: (rejected) => new ConvexError(rejected.reason),
+    });
+  }
+}
+
+/**
  * Immediately start dispatching a scheduled Campaign and cancel its pending scheduled job.
  *
  * @throws {ConvexError} When the Campaign is missing or no longer scheduled, so no audit entry is recorded.
@@ -416,22 +434,7 @@ export const sendScheduledNow = memberMutation({
   audit: { action: "Requested campaign send", table: "emailCampaigns" },
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
-    const campaign = await ctx.db.get("emailCampaigns", campaignId);
-
-    if (!campaign)
-      throw new ConvexError("Email not found. Reload the page and check it still exists.");
-    await requireEventWithMembership(ctx, campaign.eventId);
-
-    const requested = await requestCampaignChange(ctx, campaign, {
-      type: "send-requested",
-      now: Date.now(),
-    });
-
-    if (Result.isFailure(requested)) {
-      throw Match.valueTags(requested.failure, {
-        TransitionRejectedError: (rejected) => new ConvexError(rejected.reason),
-      });
-    }
+    await changeScheduledCampaign(ctx, campaignId, "send-requested");
   },
 });
 
@@ -445,21 +448,6 @@ export const cancelScheduled = memberMutation({
   audit: { action: "Cancelled campaign", table: "emailCampaigns" },
   args: { campaignId: v.id("emailCampaigns") },
   handler: async (ctx, { campaignId }) => {
-    const campaign = await ctx.db.get("emailCampaigns", campaignId);
-
-    if (!campaign)
-      throw new ConvexError("Email not found. Reload the page and check it still exists.");
-    await requireEventWithMembership(ctx, campaign.eventId);
-
-    const requested = await requestCampaignChange(ctx, campaign, {
-      type: "cancellation-requested",
-      now: Date.now(),
-    });
-
-    if (Result.isFailure(requested)) {
-      throw Match.valueTags(requested.failure, {
-        TransitionRejectedError: (rejected) => new ConvexError(rejected.reason),
-      });
-    }
+    await changeScheduledCampaign(ctx, campaignId, "cancellation-requested");
   },
 });

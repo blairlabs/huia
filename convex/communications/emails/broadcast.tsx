@@ -33,7 +33,7 @@ function orderedListStart(value: RichTextAttrValue): number | undefined {
 }
 
 function toKeyedNodes(nodes: readonly RichTextNode[] | undefined, prefix: string): KeyedNode[] {
-  if (!nodes || nodes.length === 0) return [];
+  if (!nodes) return [];
 
   return nodes.map((node, position) => ({
     id: `${prefix}.${node.type}.${position}`,
@@ -129,24 +129,13 @@ function renderBlockNode(
     case "heading": {
       const inline = renderInlineNodes(node.content, vars, id);
       const topMargin = isFirstBlock ? "" : "mt-5";
-
-      if (node.attrs?.level === 2) {
-        return (
-          <Heading
-            key={id}
-            as="h2"
-            className={`m-0 ${topMargin} mb-2 text-lg font-semibold text-foreground`}
-          >
-            {inline}
-          </Heading>
-        );
-      }
+      const isLevel2 = node.attrs?.level === 2;
 
       return (
         <Heading
           key={id}
-          as="h3"
-          className={`m-0 ${topMargin} mb-2 text-base font-semibold text-foreground`}
+          as={isLevel2 ? "h2" : "h3"}
+          className={`m-0 ${topMargin} mb-2 ${isLevel2 ? "text-lg" : "text-base"} font-semibold text-foreground`}
         >
           {inline}
         </Heading>

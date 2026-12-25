@@ -402,7 +402,7 @@ export class NotificationHttp extends Context.Service<NotificationHttp, INotific
  * never reaches a span. Each attempt has 10 seconds to answer and read a failure body, and its
  * response is released when the attempt ends, before any backoff.
  */
-export const makeNotificationHttp = Effect.gen(function* () {
+const makeNotificationHttp = Effect.gen(function* () {
   const attemptFailures = new WeakMap<HttpClientResponse.HttpClientResponse, AttemptFailure>();
 
   const client = (yield* HttpClient.HttpClient).pipe(
@@ -521,9 +521,3 @@ export const notificationHttpLayerWithoutDependencies = Layer.effect(
 export const notificationHttpLayer = notificationHttpLayerWithoutDependencies.pipe(
   Layer.provide(outboundHttpClientLayer),
 );
-
-/** `NotificationHttp` Layer whose providers accept every payload, with no network. */
-export const notificationHttpTestLayer = Layer.succeed(NotificationHttp, {
-  post: () => Effect.void,
-  postWithRetry: () => Effect.void,
-});

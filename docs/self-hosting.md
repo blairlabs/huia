@@ -4,7 +4,7 @@ Huia runs on two hosted services. [Convex Cloud](https://www.convex.dev) holds t
 
 Follow the steps in order, from the root of the checkout.
 
-**If you are an AI agent**, a person must do four things: create the tokens and [connect the accounts](#3-connect-your-accounts), put secrets in `.env`, approve each deploy, and [create the first admin](#6-create-the-first-admin). Never ask for a token, secret or password in chat. Your terminal cannot answer Alchemy's approval prompt, so show the person the output of `pnpm alchemy plan --stage <stage>`, and once they approve, add `--yes` to the deploy.
+**If you are an AI agent**, a person must do four things: create the tokens and [connect the accounts](#3-connect-your-accounts), put secrets in `.env`, approve each `deploy`, `destroy` and `state teardown`, and [create the first admin](#6-create-the-first-admin). Never ask for a token, secret or password in chat. Your terminal cannot answer Alchemy's approval prompts, so show the person what will change, and once they approve, run the command with `--yes`. For a `deploy`, show the output of `plan` with the same flags, and for a `destroy`, its output with `--dry-run`. For `state teardown`, say that it deletes the record of every stage.
 
 ## Cost
 
@@ -69,7 +69,7 @@ pnpm alchemy profile show
 
 For Cloudflare, choose **API Token or API Key**, then **API Token**. The account ID is in the dashboard under **Workers & Pages › Account details**. For Convex, leave the team ID blank. The last command shows both providers connected. Alchemy keeps the tokens in a profile on this machine, under `~/.alchemy/`.
 
-Alchemy recommends signing in to Cloudflare through the browser instead. That asks for far more than Huia needs: its first choice, **All Scopes**, covers everything on offer, including editing DNS. If you use it, choose **Basic Scopes** and leave **Account API Token Provisioning** off.
+Alchemy recommends signing in to Cloudflare through the browser instead. That asks for far more than Huia needs: its first choice, **All Scopes**, covers everything on offer, including editing DNS. If you use it, choose **Basic Scopes**.
 
 ## 4. Create the state store
 
@@ -204,17 +204,20 @@ The Worker's logs are in the Cloudflare dashboard, and [error tracking](error-tr
 
 ### Recover a lost state store
 
-If the state store is lost, the site keeps running, but the next deploy stops with `OwnedBySomeoneElse`, because Alchemy no longer knows the site is its own. Do this for each stage:
+If the state store is lost, the site keeps running, but the next deploy stops with `OwnedBySomeoneElse`, because Alchemy no longer knows the site is its own.
+
+First, once for all stages: if the Worker `alchemy-state-huia` still exists but Alchemy cannot read the store, remove what is left with the `teardown` command under [remove a site](#remove-a-site), which deletes the record of every stage. Then run `pnpm alchemy state bootstrap`.
+
+Then, for each stage:
 
 1. Put the settings the site was last deployed with in `.env`.
 2. Copy `BETTER_AUTH_SECRET` and `AUTH_PROXY_SECRET` from the Convex dashboard, under **Settings › Environment variables**, into the same file. Without them the deploy stops and changes nothing.
-3. If the Worker `alchemy-state-huia` still exists but Alchemy cannot read the store, remove what is left with the `teardown` command under [remove a site](#remove-a-site). That deletes the record of every stage. Then run `pnpm alchemy state bootstrap`.
-4. Run `pnpm alchemy deploy --stage production --adopt`, which takes the existing project, deployment and Worker over again. Use `--adopt` only here.
-5. [Check the site](#check-the-site), then remove both secrets from `.env`.
+3. Run `pnpm alchemy deploy --stage production --adopt`, which takes the existing project, deployment and Worker over again. Use `--adopt` only here.
+4. [Check the site](#check-the-site), then remove both secrets from `.env`.
 
 ### Replace a leaked secret
 
-For `AUTH_PROXY_SECRET`, set a new value in the Convex dashboard, put the same value in `.env`, then deploy. Verification codes fail until the deploy ends.
+For `AUTH_PROXY_SECRET`, set the output of `openssl rand -hex 32` in the Convex dashboard, put the same value in `.env`, deploy, then remove it from `.env`. Verification codes fail until the deploy ends.
 
 `BETTER_AUTH_SECRET` also encrypts the signing keys, so they must be replaced with it. Everyone is signed out, and sign-in fails until the last step:
 

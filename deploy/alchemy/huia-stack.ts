@@ -6,7 +6,14 @@ import * as Output from "alchemy/Output";
 import { Config, Effect } from "effect";
 import { SECURITY_HEADERS } from "../../src/lib/web-server.ts";
 import { AuthSecrets } from "./auth-secrets.ts";
-import { optionalSetting, readAuthSecret, readWorkersDevName, siteName } from "./settings.ts";
+import {
+  optionalSetting,
+  readAuthSecret,
+  readDomain,
+  readSentryDsn,
+  readWorkersDevName,
+  siteName,
+} from "./settings.ts";
 import { SigningKeys } from "./signing-keys.ts";
 import { WORKER_COMPATIBILITY } from "./worker-compatibility.ts";
 
@@ -41,6 +48,8 @@ const ASSET_HEADERS = [
  * signing keys, Worker. Each step waits because it takes something from the one before it, so a new
  * web server never runs against an old backend.
  *
+ * The site's address is `HUIA_DOMAIN`, or the Worker's `workers.dev` address without it.
+ *
  * The database and the auth secrets are protected: a plan that would delete or replace one is refused
  * before anything changes. `HUIA_DISPOSABLE_STAGE` lifts that for the one stage it names, so a value
  * left in `.env` cannot expose another stage.
@@ -63,7 +72,9 @@ export const huiaStack = Effect.gen(function* () {
     Config.withDefault(""),
   );
 
-  const appUrl = `https://${name}.${yield* readWorkersDevName}.workers.dev`;
+  const sentryDsn = yield* readSentryDsn;
+  const domain = yield* readDomain;
+  const appUrl = `https://${domain ?? `${name}.${yield* readWorkersDevName}.workers.dev`}`;
 
   const disposable = disposableStage === stage;
   const irreplaceable = disposable ? RemovalPolicy.destroy() : RemovalPolicy.protect();
@@ -102,7 +113,9 @@ export const huiaStack = Effect.gen(function* () {
     rootDir: ROOT,
     memo: { include: WEB_FILES, lockfile: true },
     compatibility: WORKER_COMPATIBILITY,
-    workersDev: { enabled: true, previewsEnabled: false },
+    /** A site with its own domain answers only there, because `APP_URL` names one address. */
+    ...(domain === undefined ? null : { domain }),
+    workersDev: { enabled: domain === undefined, previewsEnabled: false },
     assets: { headers: ASSET_HEADERS },
     /** Cloudflare's own request logs hold full URLs, and a ticket URL is a credential. */
     observability: { enabled: true, logs: { enabled: true, invocationLogs: false } },
@@ -111,6 +124,7 @@ export const huiaStack = Effect.gen(function* () {
       VITE_CONVEX_URL: signingKeys.url,
       VITE_CONVEX_SITE_URL: deployment.siteUrl,
       HUIA_AUTH_PROXY_SECRET: authSecrets.secrets.AUTH_PROXY_SECRET,
+      ...(sentryDsn === undefined ? null : { VITE_SENTRY_DSN: sentryDsn }),
     },
   });
 

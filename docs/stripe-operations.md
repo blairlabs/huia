@@ -1,15 +1,13 @@
 # Stripe setup and payment recovery
 
-Huia uses one Stripe account for paid Events. Stripe hosts Checkout; Convex receives payment and dispute webhooks. The frontend image and the Convex backend are separate deployments.
+Huia uses one Stripe account for paid Events. Stripe hosts Checkout; Convex receives payment and dispute webhooks.
 
 ## Configure the Stripe account
 
-`huia setup stripe` does steps 2 and 5 to 8 for you: paste a restricted key that also has Webhook Endpoints write access, and it creates the destination, replaces any other destination at that URL, and saves the key, signing secret and destination ID on Convex. Do the steps below by hand for a deployment set up another way.
-
 1. Create a restricted API key for the intended Stripe account and environment. Grant Checkout Sessions read and write, PaymentIntents read, Charges read, Disputes read, and Refunds read and write. Refund status checks require read access as well as refund creation.
-2. Set `STRIPE_SECRET_KEY` on the matching Convex deployment. Keep this key out of frontend variables and container build arguments.
-3. Set `APP_URL` to the public HTTPS origin where Huia runs. Checkout return links and email links use this value.
-4. Configure `RESEND_API_KEY` and `EMAIL_FROM` for the verified sender. The local mailbox transport is available only on a local Convex deployment.
+2. Set `STRIPE_SECRET_KEY` on the matching Convex deployment, in the Convex dashboard under **Settings › Environment variables**. Keep this key out of the Worker's variables and out of `.env`.
+3. Check that `APP_URL` is the public HTTPS origin where Huia runs. The deploy sets it. Checkout return links and email links use this value.
+4. Configure `RESEND_API_KEY` and `EMAIL_FROM` for the verified sender, as [Deploy Huia for your organisation](self-hosting.md#email) describes. The local mailbox transport is available only on a local Convex deployment.
 5. Add a snapshot webhook destination at `https://<deployment>.convex.site/webhooks/stripe`. Use the Convex **site** URL, not its cloud API URL or the frontend URL.
 6. Set the destination's API version to `2026-10-28.endive`, matching `convex/lib/stripeApiVersion.ts`.
 7. Subscribe the destination to these events:
@@ -41,8 +39,8 @@ These are Stripe payment receipts, not itemised GST invoices. The Organisation r
 
 ## Verify a release
 
-1. Run `pnpm check:changed` and `pnpm build` before release.
-2. Deploy the reviewed Convex backend and frontend image to the intended environment. The image publishing workflow builds the frontend image; it does not deploy Convex functions or configure Stripe webhooks.
+1. Run `pnpm check:changed` and `pnpm check:worker` before release.
+2. Deploy the release to the intended stage with `pnpm alchemy deploy --stage <stage>`. A deploy pushes the Convex backend and the Worker; it does not configure Stripe webhooks.
 3. Verify that the Stripe destination has all seven subscriptions and the matching API version and signing secret. An existing destination needs the dispute subscriptions added explicitly.
 4. In a Stripe sandbox, complete a paid Registration. Confirm that Huia issues one Ticket and confirmation email, exposes the receipt from the Ticket page and Payments table, and acknowledges a repeated webhook without creating another Registration.
 5. Test a delayed payment method. A completed Session can remain unpaid while the payment processes; Huia must keep that payment pending.

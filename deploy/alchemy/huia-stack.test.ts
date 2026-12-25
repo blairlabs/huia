@@ -70,6 +70,49 @@ layer(alchemyTestLayer)((it) => {
       }),
     );
 
+    it.effect("serves a site with its own domain there alone", () =>
+      Effect.gen(function* () {
+        const standIns = makeStandInAccounts();
+        const { accounts, deploy } = makeSite(standIns);
+
+        accounts.workersDevName = undefined;
+
+        const output = yield* deploy({ HUIA_DOMAIN: " Events.Example.org " });
+
+        expect(output).toMatchObject({ url: "https://events.example.org" });
+        expect(accounts.variables).toMatchObject({ APP_URL: "https://events.example.org" });
+        expect(accounts.workerEnv).toMatchObject({ VITE_APP_URL: "https://events.example.org" });
+        expect(accounts.worker).toMatchObject({
+          domain: "events.example.org",
+          workersDev: { enabled: false, previewsEnabled: false },
+        });
+      }),
+    );
+
+    it.effect(
+      "leaves the domain to Cloudflare and error reporting off without their settings",
+      () =>
+        Effect.gen(function* () {
+          const { accounts, deploy } = makeSite();
+
+          yield* deploy();
+
+          expect(accounts.worker).not.toHaveProperty("domain");
+          expect(accounts.workerEnv).not.toHaveProperty("VITE_SENTRY_DSN");
+        }),
+    );
+
+    it.effect("gives the Worker the Sentry DSN", () =>
+      Effect.gen(function* () {
+        const dsn = "https://key@errors.example.org/1";
+        const { accounts, deploy } = makeSite();
+
+        yield* deploy({ VITE_SENTRY_DSN: dsn });
+
+        expect(accounts.workerEnv).toMatchObject({ VITE_SENTRY_DSN: dsn });
+      }),
+    );
+
     it.effect("changes nothing when it runs again", () =>
       Effect.gen(function* () {
         const { accounts, plan, deploy } = makeSite();
@@ -166,6 +209,26 @@ layer(alchemyTestLayer)((it) => {
         const { failure, events } = yield* refuseDeploy({}, "live_james");
 
         expect(failure).toContain('The stage "live_james" cannot be part');
+        expect(events).toEqual([]);
+      }),
+    );
+
+    it.effect("when the domain is not a hostname", () =>
+      Effect.gen(function* () {
+        const { failure, events } = yield* refuseDeploy({
+          HUIA_DOMAIN: "https://events.example.org/",
+        });
+
+        expect(failure).toContain('HUIA_DOMAIN is "https://events.example.org/"');
+        expect(events).toEqual([]);
+      }),
+    );
+
+    it.effect("when the Sentry DSN is not a URL", () =>
+      Effect.gen(function* () {
+        const { failure, events } = yield* refuseDeploy({ VITE_SENTRY_DSN: "key@errors" });
+
+        expect(failure).toContain("VITE_SENTRY_DSN is not a URL");
         expect(events).toEqual([]);
       }),
     );

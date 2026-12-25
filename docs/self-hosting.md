@@ -1,48 +1,92 @@
-# Run Huia on your own server
+# Deploy Huia for your organisation
 
-You need a Linux machine with Docker support, 1 GB of memory, and either a domain you can point at it or a domain on Cloudflare. A $5 VPS is enough. Huia keeps its data in [Convex Cloud](https://www.convex.dev), so the server holds no database.
+Huia runs on two hosted services. [Convex Cloud](https://www.convex.dev) holds the data and runs the backend, and a [Cloudflare Worker](https://workers.cloudflare.com) serves the site. One command deploys both from a checkout of this repository, with [Alchemy](https://alchemy.run). There is no server to look after.
 
-## Install
+## Before you start
 
-The image is private while Huia is in beta, so the server logs in to GitHub's registry first.
+You need:
 
-1. Create a classic GitHub token with the `read:packages` and `repo` scopes: [new token](https://github.com/settings/tokens/new?scopes=read:packages,repo&description=Huia%20server).
-2. Copy [`deploy/install.sh`](../deploy/install.sh) to the server. If Docker is missing, the script installs it from Docker's apt repository on Debian or Ubuntu, after checking the repository key against Docker's published fingerprint. On any other distribution, [install Docker Engine](https://docs.docker.com/engine/install/) first.
-3. Log in to GitHub's registry:
+- Node.js 24 or later and pnpm.
+- A Convex team. The free plan is enough for one organisation.
+- A Cloudflare account. To use your own domain, such as `events.example.org`, its zone must be on that account. Without a domain the site gets a `workers.dev` address, and the account needs a `workers.dev` name: open **Workers & Pages** in the Cloudflare dashboard once to choose it.
 
-   ```sh
-   sudo docker login ghcr.io -u <your GitHub username>
-   ```
+Get the release you want to run:
 
-   Paste the token as the password. If Docker is not installed yet, run the script in the next step once, let it install Docker, and log in when it asks.
+```sh
+git clone https://github.com/blairlabs/huia.git
+cd huia
+git checkout v0.1.9
+pnpm install
+```
 
-4. Run the script with the release you want:
+## Connect your accounts
 
-   ```sh
-   sudo bash install.sh v0.1.0
-   ```
+Alchemy keeps the credentials in a profile on your machine, at `~/.alchemy/profiles.json`.
 
-The script pulls the image, records its digest as the installed release, writes `/usr/local/bin/huia`, and starts `huia setup`. Run `huia` with `sudo`, because it drives Docker. The server never clones this repository: the command, the Compose files and the backend code all come from the image. The image carries its own Bun runtime, so the server needs nothing beyond Docker to run it.
+```sh
+pnpm alchemy profile edit --add Cloudflare
+pnpm alchemy profile edit --add Convex
+```
 
-## Setup
+For Cloudflare, sign in through the browser or paste an API token. If you sign in through the browser, turn on **Account API Token Provisioning** on Cloudflare's consent page. For Convex, create a team access token in your team's settings and paste it. Leave the team ID blank.
 
-`sudo huia setup` asks one question at a time, so run it, and `huia update`, in a terminal. Stop it at any point and run it again; it continues from the last finished step. Name a step to run it again, for example `huia setup stripe`.
+Where nobody can answer a prompt, such as in CI, set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `CONVEX_ACCESS_TOKEN` instead.
 
-Only one `huia setup` or `huia update` can run on a server at a time. A second one stops straight away and says which is running. If your SSH session drops, `huia setup` stops; run it again to continue.
+## Deploy
 
-| Step             | What it does                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `site`           | Asks how people reach the server. **Domain**: Caddy listens on ports 80 and 443 and gets the certificate. **Cloudflare Tunnel**: for a machine with no open inbound ports. Paste a [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) with Account › Cloudflare Tunnel › Edit, Zone › Zone › Read and Zone › DNS › Edit; setup creates the tunnel and its DNS record and does not keep the token. |
-| `convex`         | Signs in to Convex with a device code ([create an account](https://dashboard.convex.dev) if you have none), creates a project and its production deployment, and saves a deploy key.                                                                                                                                                                                                                                  |
-| `backend`        | Sets `APP_URL` and a random `BETTER_AUTH_SECRET` on Convex, then deploys the backend from the image.                                                                                                                                                                                                                                                                                                                  |
-| `admin`          | Creates the first Admin with an email and password. The password is not stored on the server.                                                                                                                                                                                                                                                                                                                         |
-| `start`          | Starts Huia and Caddy or the tunnel, then waits until the site loads over HTTPS. With a domain, it first checks that the A record points at this machine.                                                                                                                                                                                                                                                             |
-| `sign-in`        | Optional. Connects an OpenID Connect provider such as Authentik. See below.                                                                                                                                                                                                                                                                                                                                           |
-| `stripe`         | Optional. Paste a [restricted key](https://dashboard.stripe.com/apikeys/create) with the permissions setup prints. Setup creates the webhook at the API version and events in [Stripe operations](stripe-operations.md).                                                                                                                                                                                              |
-| `email`          | Optional. Paste a [Resend API key](https://resend.com/api-keys) with full access and a sender address. Setup adds the domain, prints its DNS records and waits until Resend verifies them.                                                                                                                                                                                                                            |
-| `error-tracking` | Optional. Explains what the browser sends, then turns on reporting. See [error tracking](error-tracking.md).                                                                                                                                                                                                                                                                                                          |
+```sh
+pnpm alchemy deploy --stage production
+```
 
-Nobody can create an account on the sign-in page. Admins are the person setup creates, and people an Admin grants on **Access** after they sign in with single sign-on.
+A stage is one site. Its name is part of the Convex project and the Worker, both called `huia-<stage>`, and of the `workers.dev` address. Use up to 40 lowercase letters, digits and single hyphens.
+
+The first deploy:
+
+1. Creates the Convex project and its production deployment.
+2. Generates `BETTER_AUTH_SECRET` and `AUTH_PROXY_SECRET` and stores them on Convex.
+3. Pushes the backend, then stores its signing keys in `JWKS`.
+4. Builds the site and uploads it as a Worker.
+
+It ends by printing the site's address and a link to its Convex dashboard. Every later deploy changes only what differs, in the same order, so the site never runs ahead of its backend. Run `pnpm alchemy plan --stage production` to see what a deploy would change without changing anything.
+
+Alchemy records what it deployed in your Cloudflare account, in a Worker named `alchemy-state-huia`, so you can deploy from another machine that has the same accounts connected.
+
+### Settings
+
+Every setting is optional. Put them in `.env` at the root of the checkout, or in the environment, then deploy.
+
+| Setting                 | Purpose                                                                                                                                              |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HUIA_DOMAIN`           | The site's own hostname, such as `events.example.org`. Cloudflare adds the DNS record and certificate. The `workers.dev` address is then turned off. |
+| `RESEND_API_KEY`        | Sends email through [Resend](https://resend.com). See [email](#email).                                                                               |
+| `EMAIL_FROM`            | The sender, such as `Example Club <events@mail.example.org>`.                                                                                        |
+| `VITE_SENTRY_DSN`       | Turns on browser error reporting. See [error tracking](error-tracking.md).                                                                           |
+| `BETTER_AUTH_SECRET`    | Only to [restore a site's own secret](#the-auth-secrets). Leave it unset to have one generated.                                                      |
+| `AUTH_PROXY_SECRET`     | As above.                                                                                                                                            |
+| `HUIA_DISPOSABLE_STAGE` | The one stage that may be destroyed. See [remove a test site](#remove-a-test-site).                                                                  |
+
+The site's address is also `APP_URL` on Convex, which links in emails and Stripe Checkout use. Keep it the same while Checkouts are outstanding.
+
+The deploy sets `APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM` on Convex, and refuses to overwrite a different value that someone set there by hand. Change those three through the settings. Every other Convex variable is yours to set in the Convex dashboard, and a deploy leaves it alone.
+
+## Create the first admin
+
+Nobody can create an account on the sign-in page. Open the Convex dashboard link that the deploy printed, choose **Functions**, find `setup:createAdmin`, and run it with:
+
+```json
+{ "name": "Ada Lovelace", "email": "ada@example.org", "password": "at least 12 characters" }
+```
+
+That person signs in with the email and password. Running it again for the same email sets a new password. Every other Admin is someone an Admin grants on **Access** after they sign in with single sign-on.
+
+## Email
+
+Huia sends confirmations, tickets, campaigns and verification codes through Resend.
+
+1. In Resend, add the domain you will send from and add the DNS records it shows. Wait until Resend verifies them.
+2. Create an API key with full access.
+3. Set `RESEND_API_KEY` and `EMAIL_FROM`, then deploy.
+4. So that campaigns show delivery status, add a webhook in Resend for the `email.*` events at `https://<deployment>.convex.site/webhooks/resend`, and set `RESEND_WEBHOOK_SECRET` to its signing secret in the Convex dashboard, under **Settings › Environment variables**.
 
 ## Single sign-on
 
@@ -51,11 +95,7 @@ Huia signs Admins in through any OpenID Connect provider. With Authentik:
 1. In Authentik, create an **OAuth2/OpenID Provider** ([guide](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/)) and an application that uses it.
 2. Set the redirect URI to `https://<your hostname>/api/auth/callback/oidc` and keep the `openid`, `profile` and `email` scopes.
 3. Make Authentik send `email_verified: true` for addresses you trust ([how](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address)). By default it sends `false`, and Huia never links an unverified email to an Admin.
-4. Run `sudo huia setup sign-in` and enter the provider's issuer URL, such as `https://sso.example.org/application/o/huia/`, its client ID, and its client secret.
-
-The sign-in page then shows a button for the provider. Someone whose verified email matches an Admin signs in as that Admin. Anyone else lands on the holding screen until an Admin grants them access.
-
-These Convex environment variables hold the settings, so you can also set them with `npx convex env set`:
+4. Set these in the Convex dashboard, under **Settings › Environment variables**:
 
 | Variable             | Purpose                                                                  |
 | -------------------- | ------------------------------------------------------------------------ |
@@ -66,44 +106,34 @@ These Convex environment variables hold the settings, so you can also set them w
 
 `AUTHENTIK_ISSUER` and `AUTHENTIK_CLIENT_ID` still work in place of the first two.
 
-Sign-in also needs two random values of at least 32 characters on the Convex deployment: `BETTER_AUTH_SECRET`, which signs sessions, and `AUTH_PROXY_SECRET`, which the web container also gets as `HUIA_AUTH_PROXY_SECRET` so Convex can trust the client address it forwards to rate-limit sign-in and Verification code emails. `huia setup` sets both. On a deployment set up by hand, run `openssl rand -hex 32 | npx convex env set BETTER_AUTH_SECRET`, do the same for `AUTH_PROXY_SECRET`, and give the container the same proxy value. Without them, sign-in refuses to start. If the container's `HUIA_AUTH_PROXY_SECRET` is missing or doesn't match, Convex refuses every Verification code request, so public registration, waitlist and checkout stop working until it matches.
+The sign-in page then shows a button for the provider. Someone whose verified email matches an Admin signs in as that Admin. Anyone else lands on the holding screen until an Admin grants them access.
+
+## Stripe payments
+
+Paid Events take payment through Stripe. Create the restricted key and the webhook destination by hand, as [Stripe operations](stripe-operations.md) describes, and set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in the Convex dashboard.
 
 ## Day to day
 
-| Command             | Does                                                                                                                                                        |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `huia version`      | Shows the installed release and whether a newer one exists.                                                                                                 |
-| `huia update [tag]` | Pulls the release, deploys its backend, and only then moves the container to it. If the backend deploy fails, the site keeps running the release it was on. |
-| `huia logs`         | Shows the last 100 lines of each container's log and follows it. Name a service (`huia`, `caddy` or `cloudflared`), and use `--tail <n>` or `--no-follow`.  |
-| `huia setup <step>` | Runs one setup step again, for example to change the Stripe key.                                                                                            |
+| To                 | Do                                                                                                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Update Huia        | `git fetch --tags`, `git checkout <tag>`, `pnpm install`, then deploy. If the backend push fails, the site stays on the version it had. |
+| Change a setting   | Edit `.env`, then deploy.                                                                                                               |
+| Read the site logs | The Worker's logs in the Cloudflare dashboard. [Error tracking](error-tracking.md) lists the messages.                                  |
+| Read backend logs  | Convex dashboard, **Logs**.                                                                                                             |
 
-## What is on the server
+### The auth secrets
 
-```text
-/srv/huia
-├── .env              settings and the Convex deploy key (mode 600)
-├── progress          the setup steps already finished
-├── release           the installed release, as tag@digest
-├── lock              stops two commands changing the server at once; leave it in place
-├── huia/             compose.yaml and .env for the web container
-├── caddy/            compose.yaml, Caddyfile, .env and certificates (domain only)
-└── cloudflared/      compose.yaml and .env with the tunnel token (tunnel only)
+`BETTER_AUTH_SECRET` signs sessions. `AUTH_PROXY_SECRET` lets Convex trust the visitor address the Worker forwards, which rate-limits sign-in and Verification code emails; the Worker gets the same value as `HUIA_AUTH_PROXY_SECRET`. A site keeps both for life, and a deploy that would change either stops before it changes anything.
+
+If Alchemy's record of the site is lost, copy both values from the Convex dashboard into `.env` and run `pnpm alchemy deploy --stage production --adopt`.
+
+### Remove a test site
+
+A deploy refuses to delete or replace the Convex project, its deployment or the auth secrets. To remove a site you tried Huia with, name its stage as disposable, deploy once, then destroy it:
+
+```sh
+HUIA_DISPOSABLE_STAGE=test pnpm alchemy deploy --stage test
+pnpm alchemy destroy --stage test
 ```
 
-Each directory is a Compose project on a shared `proxy` network. If you already run Caddy and a tunnel in that layout, copy `deploy/huia` into your own infrastructure repository instead and route traffic to `huia:3000`. Sign-in and Verification code limits count each visitor by address. Huia reads `X-Forwarded-For` only when the connection comes from a private, loopback or Cloud Run front-end (`169.254.0.0/16`) address, and then takes its last entry as the delivering address. It reads `CF-Connecting-IP` when that delivering address is private or loopback, and otherwise only when the request carries an `x-huia-proxy-secret` header equal to the container's `HUIA_AUTH_PROXY_SECRET`. Without it, the delivering address counts, so a forged header from a direct visitor has no effect.
-
-A proxy on a public address, such as a Cloudflare Worker in front of the container, must send that header on every request with the same secret as `HUIA_AUTH_PROXY_SECRET`. When it doesn't, or the value differs, `CF-Connecting-IP` is ignored and every visitor shares the proxy's address in the sign-in and Verification code limits, so one busy visitor uses up the allowance for everyone.
-
-The bundled Caddyfile still strips `CF-Connecting-IP` with `header_up -Cf-Connecting-Ip`, and a Cloudflare tunnel should route straight to `huia:3000`, as the bundled tunnel does.
-
-## Container environment
-
-The image reads these when it starts, so one image serves every deployment.
-
-| Variable                 | Purpose                                                              |
-| ------------------------ | -------------------------------------------------------------------- |
-| `VITE_APP_URL`           | The public HTTPS origin, such as `https://events.example.org`.       |
-| `VITE_CONVEX_URL`        | The deployment's `.convex.cloud` URL.                                |
-| `VITE_CONVEX_SITE_URL`   | The deployment's `.convex.site` URL. Sign-in requests are sent here. |
-| `VITE_SENTRY_DSN`        | Optional. Turns on browser error reporting.                          |
-| `HUIA_AUTH_PROXY_SECRET` | Must match `AUTH_PROXY_SECRET` on Convex. Never sent to the browser. |
+This deletes the stage's data. `HUIA_DISPOSABLE_STAGE` names one stage, so a value left in `.env` cannot expose another.

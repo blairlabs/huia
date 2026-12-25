@@ -19,9 +19,6 @@ jobs:
     if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     timeout-minutes: 15
-    permissions:
-      contents: read
-      packages: read
     steps:
       - name: Checkout repository
         uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1
@@ -98,19 +95,3 @@ jobs:
         run: pnpm audit --prod --audit-level high
       - if: ${{ !cancelled() }}
         run: pnpm -C site audit --prod --audit-level high
-      - name: Log in to GHCR
-        if: ${{ !cancelled() }}
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Resolve the image published from main
-        id: image
-        if: ${{ !cancelled() }}
-        run: echo "ref=ghcr.io/blairlabs/huia:sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Scan published image for vulnerabilities
-        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
-        uses: ./.github/actions/trivy-image
-        with:
-          image: ${{ steps.image.outputs.ref }}

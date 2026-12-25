@@ -581,13 +581,6 @@ const config = defineConfig({
           "convex/confirmationEmail.test.ts",
           "convex/confirmationResend.test.ts",
           "convex/lib/resend.test.ts",
-          "deploy/cli/cli.test.ts",
-          "deploy/cli/cloudflare.test.ts",
-          "deploy/cli/convex-cli.test.ts",
-          "deploy/cli/convex.test.ts",
-          "deploy/cli/docker.test.ts",
-          "deploy/cli/provider-api.test.ts",
-          "deploy/cli/registry.test.ts",
           "scripts/bench-server.test.ts",
           "scripts/emulators/stripe/app.test.ts",
           "scripts/emulators/stripe/http.test.ts",
@@ -608,7 +601,6 @@ const config = defineConfig({
       {
         files: [
           "convex/checkouts/stripeWebhook.test.ts",
-          "deploy/cli/run.test.ts",
           "scripts/lib/convexCli.test.ts",
           "scripts/lib/convexGeneratedModules.test.ts",
           "scripts/lib/localAuth.test.ts",
@@ -634,7 +626,6 @@ const config = defineConfig({
       {
         files: [
           "convex/checkouts/actions.test.ts",
-          "deploy/cli/release.test.ts",
           "scripts/lib/runCommand.test.ts",
           "src/features/check-in/qr-decoder-cascade.test.ts",
         ],

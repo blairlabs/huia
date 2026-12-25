@@ -1,11 +1,14 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Provider from "alchemy/Provider";
 import { Config, Effect, Option, Redacted } from "effect";
+import { z } from "zod";
 import { MIN_AUTH_SECRET_LENGTH, isHeaderNameToken } from "../../shared/auth.ts";
 import type { AuthSecretName } from "./auth-secrets.ts";
 import { SiteSettingsError } from "./errors.ts";
 
 const STAGE = /^(?=.{1,40}$)[a-z\d]+(?:-[a-z\d]+)*$/;
+
+const DOMAIN = /^(?=.{4,253}$)(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/;
 
 /** Huia does not need this setting, but Alchemy uses it instead of asking Cloudflare when it is set. */
 const WORKERS_DEV_SETTING = "CLOUDFLARE_WORKERS_SUBDOMAIN";
@@ -26,6 +29,53 @@ export function siteName(stage: string): Effect.Effect<string, SiteSettingsError
         }),
       );
 }
+
+/**
+ * Reads `HUIA_DOMAIN`, the site's own hostname. Cloudflare can attach it only when it is in a zone
+ * on the deploying account.
+ *
+ * @returns The hostname, `undefined` when it is empty, `ConfigError`, or `SiteSettingsError` when it is not a hostname.
+ */
+export const readDomain = Effect.gen(function* () {
+  const setting = yield* Config.String("HUIA_DOMAIN").pipe(Config.withDefault(""));
+  const domain = setting.trim().toLowerCase();
+
+  if (domain === "") return undefined;
+
+  if (!DOMAIN.test(domain)) {
+    return yield* new SiteSettingsError({
+      operation: "readDomain",
+      reason: "InvalidDomain",
+      message: `HUIA_DOMAIN is "${setting}", which is not a hostname. Use a name in one of this Cloudflare account's zones, such as events.example.org, without https:// or a path.`,
+    });
+  }
+
+  return domain;
+});
+
+/**
+ * Reads `VITE_SENTRY_DSN`, which turns on browser error reporting. It is checked here because the
+ * Worker refuses to start with one that is not a URL.
+ *
+ * @returns The DSN, `undefined` when it is empty, `ConfigError`, or `SiteSettingsError` when it is not a URL.
+ */
+export const readSentryDsn = Effect.gen(function* () {
+  const setting = yield* Config.String("VITE_SENTRY_DSN").pipe(Config.withDefault(""));
+  const dsn = setting.trim();
+
+  if (dsn === "") return undefined;
+
+  if (!z.url({ protocol: /^https?$/ }).safeParse(dsn).success) {
+    return yield* new SiteSettingsError({
+      operation: "readSentryDsn",
+      reason: "InvalidSentryDsn",
+      message:
+        "VITE_SENTRY_DSN is not a URL. Paste the DSN from your Sentry project, or remove it to leave error reporting off.",
+    });
+  }
+
+  return dsn;
+});
 
 /**
  * Asks Cloudflare for the account's `workers.dev` name, without changing anything.

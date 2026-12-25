@@ -48,7 +48,6 @@ type Env = {
   readonly RESEND_WEBHOOK_SECRET: string | undefined;
   readonly STRIPE_API_BASE_URL: string | undefined;
   readonly STRIPE_SECRET_KEY: string | undefined;
-  readonly STRIPE_WEBHOOK_ID: string | undefined;
   readonly STRIPE_WEBHOOK_SECRET: string | undefined;
 };
 

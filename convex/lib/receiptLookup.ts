@@ -6,10 +6,8 @@ export async function completedCheckoutForRegistration(
   ctx: QueryCtx,
   registrationId: Id<"registrations">,
 ) {
-  const [checkout] = await ctx.db
+  return await ctx.db
     .query("checkoutSessions")
     .withIndex("by_completed_registration", (q) => q.eq("detail.registrationId", registrationId))
-    .take(1);
-
-  return checkout ?? null;
+    .first();
 }

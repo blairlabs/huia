@@ -4,11 +4,7 @@ import type { HttpClientResponse } from "effect/http";
 import { z } from "zod";
 import { env } from "@/convex/_generated/server";
 import type { OutboundHttpFailure } from "@/convex/lib/outboundHttp";
-import {
-  outboundHttpClientLayer,
-  outboundHttpFailure,
-  readCappedText,
-} from "@/convex/lib/outboundHttp";
+import { outboundHttpFailure, readCappedText } from "@/convex/lib/outboundHttp";
 import {
   EmailConfigError,
   ResendProviderRejectedError,
@@ -283,62 +279,57 @@ export interface IResendApi {
 export class ResendApi extends Context.Service<ResendApi, IResendApi>()("huia/ResendApi") {}
 
 /**
- * Builds the `ResendApi` service on `HttpClient`. A missing `RESEND_API_KEY` does not fail the
- * build: it is each send's `EmailConfigError`, so the layer can join every action's layer. Each send
- * is scoped, so every attempt's response is released when the send ends.
+ * `ResendApi` Layer on `HttpClient`. A missing `RESEND_API_KEY` does not fail the build: it is each
+ * send's `EmailConfigError`, so the layer can join every action's layer. Each send is scoped, so
+ * every attempt's response is released when the send ends.
  */
-export const makeResendApi = Effect.gen(function* () {
-  const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
+export const resendApiLayerWithoutDependencies = Layer.effect(
+  ResendApi,
+  Effect.gen(function* () {
+    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
 
-  const apiKey = yield* Effect.sync(() =>
-    env.RESEND_API_KEY ? Redacted.make(env.RESEND_API_KEY) : undefined,
-  );
+    const apiKey = yield* Effect.sync(() =>
+      env.RESEND_API_KEY ? Redacted.make(env.RESEND_API_KEY) : undefined,
+    );
 
-  return ResendApi.of({
-    sendEmail: Effect.fn("ResendApi.sendEmail")(function* (
-      payload: ResendEmailPayload,
-      idempotencyKey: string,
-    ) {
-      if (apiKey === undefined) {
-        return yield* new EmailConfigError({
-          operation: "postEmailToResend",
-          reason: "TransportNotConfigured",
-          message:
-            "Email could not be sent because email delivery is not configured. Configure email delivery and retry.",
-        });
-      }
+    return ResendApi.of({
+      sendEmail: Effect.fn("ResendApi.sendEmail")(function* (
+        payload: ResendEmailPayload,
+        idempotencyKey: string,
+      ) {
+        if (apiKey === undefined) {
+          return yield* new EmailConfigError({
+            operation: "postEmailToResend",
+            reason: "TransportNotConfigured",
+            message:
+              "Email could not be sent because email delivery is not configured. Configure email delivery and retry.",
+          });
+        }
 
-      const request = HttpClientRequest.post(RESEND_EMAILS_URL).pipe(
-        HttpClientRequest.bearerToken(apiKey),
-        HttpClientRequest.setHeader("Idempotency-Key", idempotencyKey),
-        HttpClientRequest.bodyJsonUnsafe(payload),
-      );
+        const request = HttpClientRequest.post(RESEND_EMAILS_URL).pipe(
+          HttpClientRequest.bearerToken(apiKey),
+          HttpClientRequest.setHeader("Idempotency-Key", idempotencyKey),
+          HttpClientRequest.bodyJsonUnsafe(payload),
+        );
 
-      const response = yield* client.pipe(
-        HttpClient.transformResponse(
-          Effect.flatMap((sent) => classifyResendResponse(sent, idempotencyKey)),
-        ),
-        HttpClient.retryTransient({
-          retryOn: "errors-only",
-          times: RESEND_SEND_ATTEMPTS - 1,
-          schedule: Schedule.exponential(RESEND_RETRY_BASE),
-          while: isRetryableStatusError,
-        }),
-        (resend) => resend.execute(request),
-        Effect.catchTag("HttpClientError", (error) => failUnavailable(error, idempotencyKey)),
-      );
+        const response = yield* client.pipe(
+          HttpClient.transformResponse(
+            Effect.flatMap((sent) => classifyResendResponse(sent, idempotencyKey)),
+          ),
+          HttpClient.retryTransient({
+            retryOn: "errors-only",
+            times: RESEND_SEND_ATTEMPTS - 1,
+            schedule: Schedule.exponential(RESEND_RETRY_BASE),
+            while: isRetryableStatusError,
+          }),
+          (resend) => resend.execute(request),
+          Effect.catchTag("HttpClientError", (error) => failUnavailable(error, idempotencyKey)),
+        );
 
-      return yield* acceptedResendEmailId(response, idempotencyKey);
-    }, Effect.scoped),
-  });
-});
-
-/** `ResendApi` Layer built by `makeResendApi`; it needs an `HttpClient`. */
-export const resendApiLayerWithoutDependencies = Layer.effect(ResendApi, makeResendApi);
-
-/** Production `ResendApi` Layer on the outbound `HttpClient`. */
-export const resendApiLayer = resendApiLayerWithoutDependencies.pipe(
-  Layer.provide(outboundHttpClientLayer),
+        return yield* acceptedResendEmailId(response, idempotencyKey);
+      }, Effect.scoped),
+    });
+  }),
 );
 
 /** `ResendApi` Layer that accepts every email with no network, answering an email ID made from its idempotency key. */

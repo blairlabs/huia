@@ -189,19 +189,6 @@ export async function requireOrganization(
   return org;
 }
 
-/** Returns the authenticated caller's active Membership in `orgId` for `access`, or `null` if unavailable. */
-export async function getMembership(
-  ctx: QueryCtx | MutationCtx,
-  orgId: Id<"organizations">,
-  access: McpScope,
-): Promise<Doc<"memberships"> | null> {
-  const user = await getCurrentUser(ctx, access);
-
-  if (!user) return null;
-
-  return await getActiveMembershipForUser(ctx, orgId, user._id);
-}
-
 /** Returns `userId`'s Membership in `orgId` only when its status is `"active"`, or `null` otherwise. */
 export async function getActiveMembershipForUser(
   ctx: QueryCtx | MutationCtx,
@@ -227,7 +214,9 @@ export async function getCurrentMembership(
 
   if (!org) return null;
 
-  return await getMembership(ctx, org._id, access);
+  const user = await getCurrentUser(ctx, access);
+
+  return user ? await getActiveMembershipForUser(ctx, org._id, user._id) : null;
 }
 
 /** Authenticated caller context with Organisation, user, and active Membership, plus MCP metadata when invoked by an AI assistant. */

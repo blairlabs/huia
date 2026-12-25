@@ -2,16 +2,8 @@ import { Context, Data, Effect, Layer } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import type { HttpClientError, HttpClientResponse } from "effect/http";
 import type { AllowlistEndpoint } from "@/convex/lib/allowlist";
-import {
-  outboundHttpClientLayer,
-  outboundHttpFailure,
-  readCappedText,
-} from "@/convex/lib/outboundHttp";
-import type {
-  OutboundHttpError,
-  OutboundHttpFailure,
-  ResponseBodyTooLargeError,
-} from "@/convex/lib/outboundHttp";
+import { outboundHttpFailure, readCappedText } from "@/convex/lib/outboundHttp";
+import type { OutboundHttpError, ResponseBodyTooLargeError } from "@/convex/lib/outboundHttp";
 import { ALLOWLIST_TIMEOUT_MS, allowlistVerdictFromResponse } from "@/shared/allowlist";
 import type { AllowlistVerdict } from "@/shared/allowlist";
 import { casesHandled, shouldNeverHappen } from "@/shared/defects";
@@ -31,25 +23,21 @@ function failAllowlistRequest(
   error: OutboundHttpError,
 ): Effect.Effect<never, AllowlistRequestError> {
   return outboundHttpFailure(error).pipe(
-    Effect.flatMap((failure) => allowlistRequestFailed(failure)),
-  );
-}
+    Effect.flatMap((failure) => {
+      if (failure.reason === "HttpStatus") {
+        return Effect.sync(() =>
+          shouldNeverHappen("Allowlist requests read every status, so none is rejected"),
+        );
+      }
 
-function allowlistRequestFailed(
-  failure: OutboundHttpFailure,
-): Effect.Effect<never, AllowlistRequestError> {
-  if (failure.reason === "HttpStatus") {
-    return Effect.sync(() =>
-      shouldNeverHappen("Allowlist requests read every status, so none is rejected"),
-    );
-  }
-
-  return Effect.fail(
-    new AllowlistRequestError({
-      operation: "requestAllowlist",
-      reason: failure.reason,
-      message: `Allowlist request failed (${failure.reason}).`,
-      ...("cause" in failure ? { cause: failure.cause } : null),
+      return Effect.fail(
+        new AllowlistRequestError({
+          operation: "requestAllowlist",
+          reason: failure.reason,
+          message: `Allowlist request failed (${failure.reason}).`,
+          ...("cause" in failure ? { cause: failure.cause } : null),
+        }),
+      );
     }),
   );
 }
@@ -113,48 +101,36 @@ export class AllowlistClient extends Context.Service<AllowlistClient, IAllowlist
 ) {}
 
 /**
- * Builds the `AllowlistClient` service on `HttpClient`. Redirects are not followed, the timeout
- * covers the body read, and each request is scoped so its response is released on every exit.
+ * `AllowlistClient` Layer on `HttpClient`. Redirects are not followed, the timeout covers the body
+ * read, and each request is scoped so its response is released on every exit.
  */
-export const makeAllowlistClient = Effect.gen(function* () {
-  const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
-
-  return AllowlistClient.of({
-    check: Effect.fn("AllowlistClient.check")(function* (
-      endpoint: AllowlistEndpoint,
-      email: string,
-    ) {
-      return yield* client
-        .execute(
-          HttpClientRequest.post(endpoint.url).pipe(
-            HttpClientRequest.bearerToken(endpoint.secret),
-            HttpClientRequest.bodyJsonUnsafe({ email }),
-          ),
-        )
-        .pipe(
-          Effect.flatMap(readVerdict),
-          Effect.scoped,
-          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-          Effect.timeout(ALLOWLIST_TIMEOUT_MS),
-          Effect.catchTags({
-            HttpClientError: failAllowlistRequest,
-            ResponseBodyTooLargeError: failAllowlistRequest,
-            TimeoutError: failAllowlistRequest,
-          }),
-        );
-    }),
-  });
-});
-
-/** `AllowlistClient` Layer built by `makeAllowlistClient`; it needs an `HttpClient`. */
 export const allowlistClientLayerWithoutDependencies = Layer.effect(
   AllowlistClient,
-  makeAllowlistClient,
-);
+  Effect.gen(function* () {
+    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
 
-/** Production `AllowlistClient` Layer on the outbound `HttpClient`. */
-export const allowlistClientLayer = allowlistClientLayerWithoutDependencies.pipe(
-  Layer.provide(outboundHttpClientLayer),
+    return AllowlistClient.of({
+      check: Effect.fn("AllowlistClient.check")(function* (
+        endpoint: AllowlistEndpoint,
+        email: string,
+      ) {
+        return yield* client
+          .execute(
+            HttpClientRequest.post(endpoint.url).pipe(
+              HttpClientRequest.bearerToken(endpoint.secret),
+              HttpClientRequest.bodyJsonUnsafe({ email }),
+            ),
+          )
+          .pipe(
+            Effect.flatMap(readVerdict),
+            Effect.scoped,
+            Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+            Effect.timeout(ALLOWLIST_TIMEOUT_MS),
+            Effect.catch(failAllowlistRequest),
+          );
+      }),
+    });
+  }),
 );
 
 /** Domain whose emails the test `AllowlistClient` refuses. */

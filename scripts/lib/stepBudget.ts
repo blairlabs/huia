@@ -9,7 +9,7 @@ export function defaultConcurrency(cores: number, availableBytes: number): numbe
 }
 
 /** Failure returned when an environment variable that must hold a positive number holds something else. */
-export class InvalidEnvIntegerError extends Data.TaggedError("InvalidEnvIntegerError")<{
+export class InvalidEnvNumberError extends Data.TaggedError("InvalidEnvNumberError")<{
   readonly operation: "positiveIntegerFromEnv" | "positiveNumberFromEnv";
   readonly reason: "NotPositiveInteger" | "NotPositiveNumber";
   readonly variable: string;
@@ -21,7 +21,7 @@ function positiveFromEnv(
   fallback: number,
   env: NodeJS.ProcessEnv,
   whole: boolean,
-): Result.Result<number, InvalidEnvIntegerError> {
+): Result.Result<number, InvalidEnvNumberError> {
   const raw = env[name];
 
   if (raw === undefined || raw === "") return Result.succeed(fallback);
@@ -36,7 +36,7 @@ function positiveFromEnv(
   }
 
   return Result.fail(
-    new InvalidEnvIntegerError({
+    new InvalidEnvNumberError({
       operation: whole ? "positiveIntegerFromEnv" : "positiveNumberFromEnv",
       reason: whole ? "NotPositiveInteger" : "NotPositiveNumber",
       variable: name,
@@ -50,25 +50,25 @@ function positiveFromEnv(
 /**
  * Read a positive safe integer from `env[name]`.
  *
- * @returns The integer, `fallback` when the variable is unset or empty, or `InvalidEnvIntegerError` when it is not a whole number of 1 or more.
+ * @returns The integer, `fallback` when the variable is unset or empty, or `InvalidEnvNumberError` when it is not a whole number of 1 or more.
  */
 export function positiveIntegerFromEnv(
   name: string,
   fallback: number,
   env: NodeJS.ProcessEnv = process.env,
-): Result.Result<number, InvalidEnvIntegerError> {
+): Result.Result<number, InvalidEnvNumberError> {
   return positiveFromEnv(name, fallback, env, true);
 }
 
 /**
  * Read a finite number greater than 0, such as a fraction of a second, from `env[name]`.
  *
- * @returns The number, `fallback` when the variable is unset or empty, or `InvalidEnvIntegerError` when it is not such a number.
+ * @returns The number, `fallback` when the variable is unset or empty, or `InvalidEnvNumberError` when it is not such a number.
  */
 export function positiveNumberFromEnv(
   name: string,
   fallback: number,
   env: NodeJS.ProcessEnv = process.env,
-): Result.Result<number, InvalidEnvIntegerError> {
+): Result.Result<number, InvalidEnvNumberError> {
   return positiveFromEnv(name, fallback, env, false);
 }

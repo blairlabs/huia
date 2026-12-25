@@ -4,7 +4,7 @@ import {
   defaultConcurrency,
   positiveIntegerFromEnv,
   positiveNumberFromEnv,
-  InvalidEnvIntegerError,
+  InvalidEnvNumberError,
 } from "./stepBudget.ts";
 
 const GiB = 1024 ** 3;
@@ -32,7 +32,7 @@ test.each(["0", "-2", "1.5", "many"])("%s is reported as an invalid variable", (
     Result.flip(positiveIntegerFromEnv("BUDGET", 4, { BUDGET: raw })),
   );
 
-  expect(failure).toBeInstanceOf(InvalidEnvIntegerError);
+  expect(failure).toBeInstanceOf(InvalidEnvNumberError);
   expect(failure).toMatchObject({
     reason: "NotPositiveInteger",
     variable: "BUDGET",

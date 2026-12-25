@@ -346,7 +346,7 @@ type CheckPlan = {
 /**
  * Run the planned steps, print their summary and cache a pass. The caller holds the machine lock until this returns.
  *
- * @returns Nothing when every step passed, `CliExit` when one did not, or `InvalidEnvIntegerError` when `CHECK_CHANGED_CONCURRENCY` is invalid.
+ * @returns Nothing when every step passed, `CliExit` when one did not, or `InvalidEnvNumberError` when `CHECK_CHANGED_CONCURRENCY` is invalid.
  */
 const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
   base,
@@ -623,7 +623,7 @@ runScript(
       CheckInputError: exitWithFailure,
       ConvexModulesOutOfDateError: exitWithFailure,
       ConvexModulesReadError: exitWithFailure,
-      InvalidEnvIntegerError: exitWithFailure,
+      InvalidEnvNumberError: exitWithFailure,
       LockReadError: exitWithFailure,
       LockWriteError: exitWithFailure,
     }),

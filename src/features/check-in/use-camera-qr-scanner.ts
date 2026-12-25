@@ -3,11 +3,7 @@ import type { RefObject } from "react";
 import { Data, Deferred, Effect, Exit, Fiber, Match, Result } from "effect";
 import type { Scope } from "effect";
 import type * as ZxingReader from "zxing-wasm/reader";
-import {
-  cameraFailureForName,
-  scannerReducer,
-  initialScannerState,
-} from "@/features/check-in/scanner-state";
+import { cameraFailureForName, scannerReducer } from "@/features/check-in/scanner-state";
 import type { ScannerEvent } from "@/features/check-in/scanner-state";
 import { QrDecoderError, applyWorkerResponse } from "@/features/check-in/qr-decoder-protocol";
 import type {
@@ -638,7 +634,7 @@ function scannerEventForFailure(failure: CameraQrScannerFailure): ScannerEvent {
 /** Attach a camera stream (preferring the rear camera) to `videoRef` and report support and errors; `onScan` receives decoded QR values, suppressing repeats of the last emitted value within 2500 ms. */
 export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [state, dispatch] = useReducer(scannerReducer, initialScannerState());
+  const [state, dispatch] = useReducer(scannerReducer, { kind: "starting" });
   const lastScanRef = useRef<{ value: string; at: number } | null>(null);
   const onScanRef = useRef(onScan);
 

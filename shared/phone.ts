@@ -1,13 +1,12 @@
 import {
   AsYouType,
-  getCountries,
   getCountryCallingCode,
   isSupportedCountry,
   parsePhoneNumberFromString,
   validatePhoneNumberLength,
 } from "libphonenumber-js";
 import type { CountryCode } from "libphonenumber-js";
-import { APP_LOCALE } from "@/shared/locale";
+import { PHONE_COUNTRY_NAMES } from "@/shared/phone-country-names";
 
 /** Default country when no supported Organisation or input country is available. */
 export const FALLBACK_COUNTRY = "NZ";
@@ -18,17 +17,8 @@ export type PhoneAnswerInput = { country: string; text: string };
 /** Stored E.164 number with the parsed country, or the selected country if none can be inferred. */
 export type PhoneAnswer = { country: string; e164: string };
 
-/** Country picker option with a localised name, flag, and dialling code including `+`. */
+/** Country picker option with an English name, flag, and dialling code including `+`. */
 export type PhoneCountry = { code: string; name: string; dialCode: string; flag: string };
-
-const regionNames = new Intl.DisplayNames([APP_LOCALE], { type: "region" });
-
-const countryNames = new Intl.Collator(APP_LOCALE);
-
-/** Returns the localised name of a supported phone country, or the code if no name is available. */
-export function phoneCountryName(code: CountryCode): string {
-  return regionNames.of(code) ?? code;
-}
 
 function regionalIndicator(char: string): string {
   return String.fromCodePoint(0x1_f1_e6 + char.charCodeAt(0) - "A".charCodeAt(0));
@@ -40,16 +30,13 @@ function phoneCountryFlag(code: string): string {
 
 let countries: readonly PhoneCountry[] | undefined;
 
-/** Returns the cached picker options for supported countries, sorted by localised name. */
+/** Returns the cached picker options for supported countries, in the fixed order of `PHONE_COUNTRY_NAMES`. */
 export function phoneCountries(): readonly PhoneCountry[] {
-  countries ??= getCountries()
-    .map((code) => ({
-      code,
-      name: phoneCountryName(code),
-      dialCode: `+${getCountryCallingCode(code)}`,
-      flag: phoneCountryFlag(code),
-    }))
-    .toSorted((left, right) => countryNames.compare(left.name, right.name));
+  countries ??= Object.entries(PHONE_COUNTRY_NAMES).flatMap(([code, name]) =>
+    isPhoneCountry(code)
+      ? [{ code, name, dialCode: `+${getCountryCallingCode(code)}`, flag: phoneCountryFlag(code) }]
+      : [],
+  );
 
   return countries;
 }
@@ -104,7 +91,7 @@ export function phoneAnswerError(
 
   if (!isPhoneCountry(value.country)) return `${label} needs a supported country`;
 
-  const country = phoneCountryName(value.country);
+  const country = PHONE_COUNTRY_NAMES[value.country];
 
   const parsed = parsePhoneNumberFromString(text, {
     defaultCountry: value.country,

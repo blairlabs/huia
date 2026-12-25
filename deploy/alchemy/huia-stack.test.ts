@@ -118,6 +118,29 @@ layer(alchemyTestLayer)((it) => {
       }),
     );
 
+    it.effect("gives Convex the email, single sign-on and Stripe settings that have a value", () =>
+      Effect.gen(function* () {
+        const settings = {
+          RESEND_API_KEY: "re_test",
+          EMAIL_FROM: "Example Club <events@mail.example.org>",
+          RESEND_WEBHOOK_SECRET: "whsec_resend",
+          OIDC_ISSUER: "https://sso.example.org/application/o/huia/",
+          OIDC_CLIENT_ID: "huia",
+          OIDC_CLIENT_SECRET: "oidc-secret",
+          STRIPE_SECRET_KEY: "rk_test_1",
+          STRIPE_WEBHOOK_SECRET: "whsec_stripe",
+        };
+
+        const { accounts, deploy } = makeSite();
+
+        yield* deploy({ ...settings, OIDC_NAME: " " });
+
+        expect(accounts.variables).toMatchObject(settings);
+        expect(accounts.variables).not.toHaveProperty("OIDC_NAME");
+        expect(accounts.workerEnv).not.toHaveProperty("STRIPE_SECRET_KEY");
+      }),
+    );
+
     it.effect("gives the Worker the Sentry DSN", () =>
       Effect.gen(function* () {
         const dsn = "https://key@errors.example.org/1";

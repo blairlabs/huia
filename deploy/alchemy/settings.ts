@@ -110,12 +110,43 @@ export const readWorkersDevName = Effect.gen(function* () {
 });
 
 /** Reads an optional setting, treating an empty one as unset. */
-export function optionalSetting(name: string) {
+function optionalSetting(name: string) {
   return Config.option(Config.Redacted(name)).pipe(
     Config.map(Option.filter((value) => Redacted.value(value).trim() !== "")),
     Config.map(Option.getOrUndefined),
   );
 }
+
+/** Convex variables whose values are settings of the same name: email, single sign-on and Stripe. */
+const BACKEND_SETTINGS = [
+  "RESEND_API_KEY",
+  "EMAIL_FROM",
+  "RESEND_WEBHOOK_SECRET",
+  "OIDC_ISSUER",
+  "OIDC_CLIENT_ID",
+  "OIDC_CLIENT_SECRET",
+  "OIDC_NAME",
+  "STRIPE_SECRET_KEY",
+  "STRIPE_WEBHOOK_SECRET",
+] as const;
+
+/**
+ * Reads the settings that become Convex variables. A deploy sets each one that has a value, and
+ * removes one it set earlier whose setting is gone.
+ *
+ * @returns The settings that have a value, by name, or `ConfigError`.
+ */
+export const readBackendSettings = Effect.gen(function* () {
+  const settings: [string, Redacted.Redacted][] = [];
+
+  for (const name of BACKEND_SETTINGS) {
+    const value = yield* optionalSetting(name);
+
+    if (value !== undefined) settings.push([name, value]);
+  }
+
+  return Object.fromEntries(settings);
+});
 
 /**
  * Reads an auth secret from the settings. It is checked here because a site cannot change its

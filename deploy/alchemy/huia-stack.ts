@@ -7,8 +7,8 @@ import { Config, Effect } from "effect";
 import { SECURITY_HEADERS } from "../../src/lib/web-server.ts";
 import { AuthSecrets } from "./auth-secrets.ts";
 import {
-  optionalSetting,
   readAuthSecret,
+  readBackendSettings,
   readDomain,
   readSentryDsn,
   readWorkersDevName,
@@ -65,8 +65,7 @@ export const huiaStack = Effect.gen(function* () {
     AUTH_PROXY_SECRET: yield* readAuthSecret("AUTH_PROXY_SECRET"),
   };
 
-  const resendApiKey = yield* optionalSetting("RESEND_API_KEY");
-  const emailFrom = yield* optionalSetting("EMAIL_FROM");
+  const backendSettings = yield* readBackendSettings;
 
   const disposableStage = yield* Config.String("HUIA_DISPOSABLE_STAGE").pipe(
     Config.withDefault(""),
@@ -95,11 +94,7 @@ export const huiaStack = Effect.gen(function* () {
     deployment: authSecrets,
     rootDir: ROOT,
     memo: { include: BACKEND_FILES, lockfile: true },
-    env: {
-      APP_URL: appUrl,
-      ...(resendApiKey ? { RESEND_API_KEY: resendApiKey } : null),
-      ...(emailFrom ? { EMAIL_FROM: emailFrom } : null),
-    },
+    env: { APP_URL: appUrl, ...backendSettings },
   });
 
   const signingKeys = yield* SigningKeys("SigningKeys", {

@@ -1954,26 +1954,12 @@ test("delivery health is derived from the last attempt and success", () => {
     attemptedAt: 20,
     deliveredAt: 10,
   });
-  expect(deriveNotificationDeliveryState({ lastError: "Could not reach" })).toEqual({
-    kind: "failing",
-    failure: { legacyError: "Could not reach" },
-    attemptedAt: null,
-    deliveredAt: null,
-  });
-});
-
-test("a legacy failure recorded only as text survives being written back unchanged", () => {
-  const legacy = { lastAttemptAt: 20, lastSuccessAt: 10, lastError: "Could not reach" };
-  const written = notificationDeliveryFields(deriveNotificationDeliveryState(legacy));
-
-  expect(written).toEqual({ ...legacy, lastFailure: undefined });
-  expect(deriveNotificationDeliveryState(written)).toEqual(deriveNotificationDeliveryState(legacy));
 });
 
 test("a delivered attempt clears the failure and a connection change forgets the history", () => {
   const failing = deriveNotificationDeliveryState({
     lastAttemptAt: 20,
-    lastError: "Could not reach",
+    lastFailure: { reason: "rate-limited", status: 429 },
   });
 
   expect(
@@ -1988,7 +1974,6 @@ test("a delivered attempt clears the failure and a connection change forgets the
     lastAttemptAt: 25,
     lastSuccessAt: undefined,
     lastFailure: { reason: "unreachable" },
-    lastError: undefined,
   });
 
   const delivered = transitionNotificationDelivery(failing, { type: "delivered", at: 30 });
@@ -1997,7 +1982,6 @@ test("a delivered attempt clears the failure and a connection change forgets the
     lastAttemptAt: 30,
     lastSuccessAt: 30,
     lastFailure: undefined,
-    lastError: undefined,
   });
 
   expect(
@@ -2008,7 +1992,6 @@ test("a delivered attempt clears the failure and a connection change forgets the
     lastAttemptAt: undefined,
     lastSuccessAt: undefined,
     lastFailure: undefined,
-    lastError: undefined,
   });
 
   expect(
@@ -2430,7 +2413,6 @@ test("a long Pushover rejection records its detail redacted and capped, and its 
     status: 400,
     detail: `${"x".repeat(270)} [Pushover user key] is invalid`.slice(0, 300),
   });
-  expect(notification?.lastError).toBeUndefined();
 
   const rows = await t.run(async (ctx) => await ctx.db.query("notificationTestSends").collect());
 

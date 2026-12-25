@@ -93,8 +93,6 @@ export const notificationTables = {
     lastAttemptAt: v.optional(v.number()),
     lastSuccessAt: v.optional(v.number()),
     lastFailure: v.optional(notificationFailureValidator),
-    /** Legacy failure text, no longer written; drop once live documents are cleared. */
-    lastError: v.optional(v.string()),
     updatedAt: v.number(),
   }).index("by_orgId", ["orgId"]),
 

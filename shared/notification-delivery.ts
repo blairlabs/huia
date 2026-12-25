@@ -5,11 +5,8 @@ import type { NotificationFailure } from "@/shared/notification-failure";
 /** Stored health fields for one Notification, with absent values left unset. */
 export type NotificationDeliverySource = Pick<
   Doc<"notifications">,
-  "lastAttemptAt" | "lastSuccessAt" | "lastFailure" | "lastError"
+  "lastAttemptAt" | "lastSuccessAt" | "lastFailure"
 >;
-
-/** Failure recorded before failures were stored as data, kept as its text so it round-trips to `lastError`. */
-export type LegacyNotificationFailure = { legacyError: string };
 
 /** Health of one Notification connection, retaining the last success even while failing. */
 export type NotificationDeliveryState =
@@ -17,7 +14,7 @@ export type NotificationDeliveryState =
   | { kind: "delivered"; deliveredAt: number }
   | {
       kind: "failing";
-      failure: NotificationFailure | LegacyNotificationFailure;
+      failure: NotificationFailure;
       attemptedAt: number | null;
       deliveredAt: number | null;
     };
@@ -37,14 +34,10 @@ export type NotificationDeliveryFields = {
 export function deriveNotificationDeliveryState(
   source: NotificationDeliverySource,
 ): NotificationDeliveryState {
-  const failure =
-    source.lastFailure ??
-    (source.lastError === undefined ? undefined : { legacyError: source.lastError });
-
-  if (failure !== undefined) {
+  if (source.lastFailure !== undefined) {
     return {
       kind: "failing",
-      failure,
+      failure: source.lastFailure,
       attemptedAt: source.lastAttemptAt ?? null,
       deliveredAt: source.lastSuccessAt ?? null,
     };
@@ -79,7 +72,7 @@ export function transitionNotificationDelivery(
   }
 }
 
-/** Sets both timestamps to the success time on delivery, writes a legacy failure back to `lastError`, and clears stale fields with `undefined`. */
+/** Sets both timestamps to the success time on delivery, and clears stale fields with `undefined`. */
 export function notificationDeliveryFields(
   health: NotificationDeliveryState,
 ): NotificationDeliveryFields {
@@ -89,22 +82,18 @@ export function notificationDeliveryFields(
         lastAttemptAt: undefined,
         lastSuccessAt: undefined,
         lastFailure: undefined,
-        lastError: undefined,
       };
     case "delivered":
       return {
         lastAttemptAt: health.deliveredAt,
         lastSuccessAt: health.deliveredAt,
         lastFailure: undefined,
-        lastError: undefined,
       };
     case "failing":
       return {
         lastAttemptAt: health.attemptedAt ?? undefined,
         lastSuccessAt: health.deliveredAt ?? undefined,
-        ...("legacyError" in health.failure
-          ? { lastFailure: undefined, lastError: health.failure.legacyError }
-          : { lastFailure: health.failure, lastError: undefined }),
+        lastFailure: health.failure,
       };
     default:
       return casesHandled(health);

@@ -132,16 +132,3 @@ export const allowlistClientLayerWithoutDependencies = Layer.effect(
     });
   }),
 );
-
-/** Domain whose emails the test `AllowlistClient` refuses. */
-const TEST_REFUSED_DOMAIN = "@refused.example";
-
-/** `AllowlistClient` Layer that allows every email except those at `refused.example`, with no network. */
-export const allowlistClientTestLayer = Layer.succeed(AllowlistClient, {
-  check: (_endpoint, email) =>
-    Effect.succeed(
-      email.toLowerCase().endsWith(TEST_REFUSED_DOMAIN)
-        ? { kind: "not-allowed" }
-        : { kind: "allowed" },
-    ),
-});

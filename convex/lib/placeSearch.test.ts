@@ -2,12 +2,7 @@ import { afterEach, expect, it, vi } from "@effect/vitest";
 import { Effect } from "effect";
 import { PhotonResponseError } from "@/convex/lib/geo";
 import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
-import {
-  PhotonRequestError,
-  PlaceSearch,
-  placeSearchLayer,
-  placeSearchTestLayer,
-} from "@/convex/lib/placeSearch";
+import { PhotonRequestError, PlaceSearch, placeSearchLayer } from "@/convex/lib/placeSearch";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -145,23 +140,5 @@ it.effect("Photon is asked for JSON with Huia's User-Agent and no trace headers"
     expect(headers.get("accept")).toBe("application/json");
     expect(headers.has("traceparent")).toBe(false);
     expect(headers.has("b3")).toBe(false);
-  }),
-);
-
-it.effect("the test layer matches Locations without the network", () =>
-  Effect.gen(function* () {
-    const fetch = vi.fn<typeof globalThis.fetch>();
-    vi.stubGlobal("fetch", fetch);
-
-    const places = yield* PlaceSearch.pipe(
-      Effect.flatMap((placeSearch) => placeSearch.search("auckland")),
-      Effect.provide(placeSearchTestLayer),
-    );
-
-    expect(places.map((place) => place.label)).toEqual([
-      "Engineering 405, Auckland",
-      "Auckland Domain, Auckland",
-    ]);
-    expect(fetch).not.toHaveBeenCalled();
   }),
 );

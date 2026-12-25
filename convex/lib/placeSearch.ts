@@ -47,29 +47,6 @@ function failPhotonRequest(error: OutboundHttpError): Effect.Effect<never, Photo
   );
 }
 
-/** Locations the test `PlaceSearch` knows, in Photon's ranking order. */
-const testPlaces: readonly PlaceCandidate[] = [
-  {
-    label: "Engineering 405, Auckland",
-    latitude: -36.8525,
-    longitude: 174.7693,
-    countryCode: "NZ",
-  },
-  { label: "Te Papa, Wellington", latitude: -41.2905, longitude: 174.782, countryCode: "NZ" },
-  {
-    label: "Auckland Domain, Auckland",
-    latitude: -36.8606,
-    longitude: 174.7772,
-    countryCode: "NZ",
-  },
-  {
-    label: "Sydney Opera House, Sydney",
-    latitude: -33.8568,
-    longitude: 151.2153,
-    countryCode: "AU",
-  },
-];
-
 /** Location search against the Photon geocoder. */
 export interface IPlaceSearch {
   /**
@@ -119,12 +96,3 @@ export const placeSearchLayerWithoutDependencies = Layer.effect(
 export const placeSearchLayer = placeSearchLayerWithoutDependencies.pipe(
   Layer.provide(outboundHttpClientLayer),
 );
-
-/** `PlaceSearch` Layer that matches the query against a fixed list of Locations, case-insensitively, with no network. */
-export const placeSearchTestLayer = Layer.succeed(PlaceSearch, {
-  search: (query) => {
-    const needle = query.toLowerCase();
-
-    return Effect.succeed(testPlaces.filter((place) => place.label.toLowerCase().includes(needle)));
-  },
-});

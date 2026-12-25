@@ -19,14 +19,11 @@
   },
   "supportEntry": ["traits.ts"],
   "entry": [
-    "health.ts",
     "src/worker.ts",
-    "nitro.config.ts",
     "src/components/ui/*.tsx",
     "src/features/badges/pdf/badge-document.tsx",
     "scripts/emulators/stripe/server.ts",
-    "scripts/emulators/localAuth/server.ts",
-    "deploy/cli/main.ts"
+    "scripts/emulators/localAuth/server.ts"
   ],
   "overrides": [
     {

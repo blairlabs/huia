@@ -3,7 +3,7 @@ import { ConvexError, v } from "convex/values";
 import { Effect, Match, Result } from "effect";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
-import { env, internalAction, internalMutation, internalQuery } from "@/convex/_generated/server";
+import { internalAction, internalMutation } from "@/convex/_generated/server";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { normalizeEmail, setCredentialPassword, upsertAuthUser } from "@/convex/lib/authUsers";
 import { grantAdminMembership } from "@/convex/lib/memberships";
@@ -76,11 +76,4 @@ export const saveAdmin = internalMutation({
 
     return null;
   },
-});
-
-/** Internal query returning the deployment's Convex cloud and site URLs from environment variables. */
-export const deploymentUrls = internalQuery({
-  args: {},
-  returns: v.object({ cloudUrl: v.string(), siteUrl: v.string() }),
-  handler: () => ({ cloudUrl: env.CONVEX_CLOUD_URL, siteUrl: env.CONVEX_SITE_URL }),
 });

@@ -1,4 +1,4 @@
-/** Headers on every answer Huia's web server gives, on Bun and on Cloudflare, so that no other site can frame a page. */
+/** Headers on every answer Huia's web server gives, so that no other site can frame a page. */
 export const SECURITY_HEADERS = {
   "Content-Security-Policy": "frame-ancestors 'none'",
   "X-Frame-Options": "DENY",

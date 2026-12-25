@@ -16,14 +16,14 @@ declare global {
 function pickPublicEnv(source: Partial<Record<string, string | undefined>>): PublicEnv {
   return Object.fromEntries(
     PUBLIC_ENV_NAMES.flatMap((name) => {
-      const value = source[name];
+      const value = source[name]?.trim();
 
       return value ? [[name, value]] : [];
     }),
   );
 }
 
-/** Reads allowlisted `VITE_*` variables, letting runtime values (`process.env` on SSR, `globalThis.__HUIA_ENV__` in the browser) override build-time `import.meta.env`. */
+/** Reads allowlisted `VITE_*` variables, trimmed and without the blank ones, letting runtime values (`process.env` on SSR, `globalThis.__HUIA_ENV__` in the browser) override build-time `import.meta.env`. */
 export function readPublicEnv(): PublicEnv {
   const runtime = import.meta.env.SSR
     ? pickPublicEnv(process.env)

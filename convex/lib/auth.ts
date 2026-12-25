@@ -183,8 +183,11 @@ export async function requireOrganization(
 ): Promise<Doc<"organizations">> {
   const org = await getOrganization(ctx);
 
-  if (!org)
-    throw new ConvexError("Organisation is not set up. Run `huia setup admin` to create it.");
+  if (!org) {
+    throw new ConvexError(
+      "Organisation is not set up. Run setup:createAdmin on the Convex deployment to create it.",
+    );
+  }
 
   return org;
 }

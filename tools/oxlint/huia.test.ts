@@ -750,7 +750,7 @@ import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
 import "altcha"; // bad
 `,
   },
-  "deploy/cli/steps/example.ts": {
+  "scripts/lib/example.ts": {
     rule: "huia/no-mid-stack-process-exit",
     source: `
 process.exit(1); // bad
@@ -760,12 +760,6 @@ process.exitCode = 1;
 function shadowed(process: { exit: (code: number) => void }) {
   process.exit(0);
 }
-`,
-  },
-  "scripts/lib/example.ts": {
-    rule: "huia/no-mid-stack-process-exit",
-    source: `
-process.exit(1); // bad
 `,
   },
   "scripts/lib/imported-exit.ts": {
@@ -786,12 +780,6 @@ argv.slice(2);
 function shadowed(exit: (code: number) => void) {
   exit(0);
 }
-`,
-  },
-  "deploy/cli/main.ts": {
-    rule: "huia/no-mid-stack-process-exit",
-    source: `
-process.exit(1);
 `,
   },
   "scripts/lib/cli.ts": {

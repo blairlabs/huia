@@ -32,7 +32,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 - Convex actions: Effect programs run through `runConvexAction`, one `Context.Service` per third-party API, outbound HTTP on `effect/http`.
 - Server routes and the MCP HTTP handler: a `ManagedRuntime` and one edge runner mapping tagged errors to a `Response`.
 - React client: workflows may be Effect programs run through `runClientEffect`, which hands React a `Result`; never during render.
-- Deploy CLI: an Effect program on `@effect/platform-bun` with `effect/cli`; `deploy/cli/exit.ts` maps tags to exit codes.
+- Deployment: one Alchemy stack, `alchemy.run.ts` and `deploy/alchemy/`, is the only supported way to deploy. A failure the deployer can fix is a tagged error marked `UserFacingError`, so Alchemy prints its message alone.
 - Scripts: Effect programs on `@effect/platform-node`, with `effect/cli` where they take arguments. `scripts/lib/cli.ts` runs them; each script maps its failure tags to exit codes with `exitWith`.
 - Tests: new tests of Effect programs use `it.effect` from `@effect/vitest`, which starts its clock at 0, or `it.live` where the program needs the real clock.
 - Branch on Convex `kind` unions with a `switch` ending in `casesHandled`.

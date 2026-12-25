@@ -129,7 +129,7 @@ jobs:
         run: |
           shellcheck --version
           "$RUNNER_TEMP/actionlint" -color
-          shellcheck scripts/setup-worktree.sh scripts/verify-release-commit.sh .githooks/pre-commit .githooks/commit-msg deploy/install.sh
+          shellcheck scripts/setup-worktree.sh .githooks/pre-commit .githooks/commit-msg
       - name: Audit workflows with zizmor
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: |
@@ -143,24 +143,6 @@ jobs:
               "$RUNNER_TEMP/zizmor.json"
             exit 1
           fi
-      - name: Validate compose files
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          for compose_file in deploy/*/compose.yaml; do
-            dir=$(dirname "$compose_file")
-            cp "$dir/.env.example" "$dir/.env"
-            sed -i 's/^\(HUIA_TAG\|TUNNEL_TOKEN\)=$/\1=ci/' "$dir/.env"
-            echo "Checking $compose_file"
-            docker compose --project-directory "$dir" -f "$compose_file" config --quiet
-          done
-      - name: Validate the Caddyfile
-        if: ${{ !cancelled() }}
-        run: |
-          image=$(sed -n 's/^ *image: *//p' deploy/caddy/compose.yaml)
-          docker run --rm -e HUIA_DOMAIN=events.example.org \
-            -v "$PWD/deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" \
-            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - if: ${{ !cancelled() }}
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - if: ${{ !cancelled() }}

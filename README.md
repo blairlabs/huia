@@ -22,7 +22,7 @@ pnpm dev
 pnpm db:seed
 ```
 
-To run it for your organisation, see [Run Huia on your own server](docs/self-hosting.md).
+To run it for your organisation, see [Deploy Huia for your organisation](docs/self-hosting.md).
 
 ## Why
 
@@ -34,7 +34,7 @@ Price mattered most. Even with sponsors, we charged students about $40 a ticket.
 
 Every registration meant a lot to us. These were students giving up a weekend for an academic debate event, and some drove an hour to get there.
 
-Huia puts it all in one place that anyone on the team can use. It runs on a $5 server. Beyond that, each ticket costs [Stripe's card fee](https://stripe.com/nz/pricing), and email costs cents.
+Huia puts it all in one place that anyone on the team can use. It runs on Convex and Cloudflare, with no server to look after. Each ticket costs [Stripe's card fee](https://stripe.com/nz/pricing), and email costs cents.
 
 ## What it does
 

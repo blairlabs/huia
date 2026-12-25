@@ -8,7 +8,6 @@ dist-ssr
 !.env.example
 .tanstack
 .wrangler
-.output
 .vinxi
 __unconfig*
 todos.json

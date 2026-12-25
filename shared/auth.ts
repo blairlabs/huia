@@ -13,9 +13,6 @@ export const MIN_AUTH_SECRET_LENGTH = 32;
 /** Base header name for the client IP sent from the app to the backend. */
 export const CLIENT_IP_HEADER = "x-huia-client-ip";
 
-/** Incoming proxy header whose matching secret allows trusting Cloudflare's client IP on a public delivery path. */
-export const PROXY_SECRET_HEADER = "x-huia-proxy-secret";
-
 /** IPv6 prefix length in bits used to group clients for sign-in and Verification code rate limits. */
 export const CLIENT_IPV6_SUBNET = 48;
 

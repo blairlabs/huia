@@ -49,10 +49,10 @@ function pageOf(cursor: string | null) {
   return { numItems: TABLE_PAGE_SIZE, cursor };
 }
 
-test("every Registration of an Event past 500 is reachable one page at a time", async () => {
+test("every Registration of an Event is reachable one page at a time", async () => {
   const t = convexTest(schema, modules);
   const { event, admin } = await setUp(t);
-  const total = 520;
+  const total = 2 * TABLE_PAGE_SIZE + 20;
 
   const registrationIds = await t.run(async (ctx) => {
     const ids = [];

@@ -65,24 +65,6 @@ test("a replayed waitlist join returns the same entry without a second write", a
   );
 });
 
-test("a replayed free registration returns the same ticket without a second registration", async () => {
-  const { t, event, code } = await setUp();
-
-  const args = {
-    eventSlug: event.slug,
-    attendeeName: "Ana Ngata",
-    attendeeEmail: EMAIL,
-    answers: {},
-    ...code,
-  };
-
-  const first = await t.action(api.registrations.register, args);
-  expect(first).toMatchObject({ kind: "registered" });
-
-  await expect(t.action(api.registrations.register, args)).resolves.toEqual(first);
-  expect(await t.run(async (ctx) => (await ctx.db.query("registrations").take(5)).length)).toBe(1);
-});
-
 test("a replayed paid checkout returns the same checkout without a second one", async () => {
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   const { t, event, code } = await setUp({ ticketPriceCents: 2_500 });

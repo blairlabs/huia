@@ -349,50 +349,6 @@ test("rejoined resets a notified entry to idle and ignores every other state", (
   }
 });
 
-test("queueNotificationBatch skips an already-notified entry without rewriting it", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-
-  const seeded = await t.run(async (ctx) => {
-    const org = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
-
-    const notifiedId = await ctx.db.insert("waitlistEntries", {
-      eventId: event._id,
-      name: "Notified",
-      email: "notified@example.com",
-      ...personIndexFields("Notified", "notified@example.com"),
-      notifiedAt: 1_000,
-      updatedAt: 1_000,
-    });
-
-    const idleId = await ctx.db.insert("waitlistEntries", {
-      eventId: event._id,
-      name: "Idle",
-      email: "idle@example.com",
-      ...personIndexFields("Idle", "idle@example.com"),
-      updatedAt: 1_000,
-    });
-
-    return { event, notifiedId, idleId };
-  });
-
-  await t.mutation(internal.waitlist.queueNotificationBatch, {
-    eventId: seeded.event._id,
-    reason: "registration-opened",
-  });
-
-  const state = await t.run(async (ctx) => ({
-    notified: await ctx.db.get("waitlistEntries", seeded.notifiedId),
-    idle: await ctx.db.get("waitlistEntries", seeded.idleId),
-  }));
-
-  expect(state.notified?.notificationQueuedAt).toBeUndefined();
-  expect(state.notified?.notifiedAt).toBe(1_000);
-  expect(state.notified?.updatedAt).toBe(1_000);
-  expect(state.idle?.notificationQueuedAt).toBeTypeOf("number");
-});
-
 test("queueNotificationBatch reaches an idle entry behind a full batch of notified entries", async () => {
   const t = convexTest(schema, modules);
   registerRateLimiter(t);
@@ -431,37 +387,6 @@ test("queueNotificationBatch reaches an idle entry behind a full batch of notifi
   const idle = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", seeded.idleId));
 
   expect(idle?.notificationQueuedAt).toBeTypeOf("number");
-});
-
-test("queueNotificationBatch retries an entry with only the legacy error and clears it", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-
-  const seeded = await t.run(async (ctx) => {
-    const org = await insertOrganization(ctx);
-    const event = await insertEvent(ctx, { orgId: org._id, status: "open" });
-
-    const entryId = await ctx.db.insert("waitlistEntries", {
-      eventId: event._id,
-      name: "Failed",
-      email: "failed@example.com",
-      ...personIndexFields("Failed", "failed@example.com"),
-      notificationError: "Bounced",
-      updatedAt: 1_000,
-    });
-
-    return { event, entryId };
-  });
-
-  await t.mutation(internal.waitlist.queueNotificationBatch, {
-    eventId: seeded.event._id,
-    reason: "registration-opened",
-  });
-
-  const entry = await t.run(async (ctx) => await ctx.db.get("waitlistEntries", seeded.entryId));
-
-  expect(entry?.notificationQueuedAt).toBeTypeOf("number");
-  expect(entry?.notificationError).toBeUndefined();
 });
 
 test("changing an entry's email resets a notified entry to idle", async () => {

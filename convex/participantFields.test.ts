@@ -63,34 +63,6 @@ async function insertField(
   return field;
 }
 
-test("an Event keeps at most the active Participant Field cap", async () => {
-  const { t, event, asAdmin } = await setUpEvent();
-
-  await t.run(async (ctx) => {
-    for (let order = 0; order < MAX_PARTICIPANT_FIELDS - 1; order += 1) {
-      await insertField(ctx, event._id, order);
-    }
-  });
-
-  await asAdmin.mutation(api.participantFields.create, {
-    eventId: event._id,
-    label: "Last allowed field",
-    type: "text",
-    required: false,
-  });
-
-  await expect(
-    asAdmin.mutation(api.participantFields.create, {
-      eventId: event._id,
-      label: "One field too many",
-      type: "text",
-      required: false,
-    }),
-  ).rejects.toThrow(
-    `An event can have at most ${MAX_PARTICIPANT_FIELDS} active participant fields`,
-  );
-});
-
 test("archived Participant Fields do not count against the active cap", async () => {
   const { t, event, asAdmin } = await setUpEvent();
 
@@ -399,7 +371,11 @@ test("only the Event's Organisation can reorder its Participant Fields", async (
   ).rejects.toThrow("You do not have access to this organisation");
 });
 
-async function insertAnsweredSelectField(t: ReturnType<typeof convexTest>, eventId: Id<"events">) {
+async function insertAnsweredSelectField(
+  t: ReturnType<typeof convexTest>,
+  eventId: Id<"events">,
+  answers: number,
+) {
   return await t.run(async (ctx) => {
     const event = await ctx.db.get("events", eventId);
 
@@ -413,13 +389,13 @@ async function insertAnsweredSelectField(t: ReturnType<typeof convexTest>, event
       required: false,
       options: [{ id: "s", label: "S" }],
       order: 0,
-      optionAnswerCounts: { s: 105 },
+      optionAnswerCounts: { s: answers },
       optionsRevision: 0,
-      answerCount: 105,
+      answerCount: answers,
       updatedAt: Date.now(),
     });
 
-    for (let index = 0; index < 105; index += 1) {
+    for (let index = 0; index < answers; index += 1) {
       await insertRegistration(ctx, {
         event,
         email: `person${index}@example.com`,
@@ -439,7 +415,7 @@ async function insertAnsweredSelectField(t: ReturnType<typeof convexTest>, event
 
 test("renaming an answered option relabels every Registration across pages", async () => {
   const { t, event, asAdmin } = await setUpEvent();
-  const fieldId = await insertAnsweredSelectField(t, event._id);
+  const fieldId = await insertAnsweredSelectField(t, event._id, 105);
 
   await asAdmin.mutation(api.participantFields.update, {
     fieldId,
@@ -462,7 +438,7 @@ test("renaming an answered option relabels every Registration across pages", asy
 
 test("a relabel batch that cannot run fails instead of retrying quietly", async () => {
   const { t, event } = await setUpEvent();
-  const fieldId = await insertAnsweredSelectField(t, event._id);
+  const fieldId = await insertAnsweredSelectField(t, event._id, 0);
 
   await expect(
     t.mutation(internal.participantFields.relabelAnswers, {

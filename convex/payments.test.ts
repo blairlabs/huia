@@ -201,7 +201,7 @@ test("the participants export carries the amount paid and the discount code used
   ]);
 });
 
-test("the payments ledger lists every checkout newest first with its state", async () => {
+test("the payments ledger lists, filters, searches and exports checkouts with their state", async () => {
   const { event, asAdmin } = await seedLedger();
 
   const { page } = await asAdmin.query(api.payments.listPage, {
@@ -217,51 +217,41 @@ test("the payments ledger lists every checkout newest first with its state", asy
     "lapsed@example.com expired",
   ]);
   expect(page[0]).toMatchObject({ amountCents: 2_500, disputeStatus: "needs_response" });
-});
 
-test.each([
-  { filter: "pending", expected: ["pending@example.com pending"] },
-  { filter: "completed", expected: ["paid@example.com completed"] },
-  { filter: "expired", expected: ["lapsed@example.com expired"] },
-  { filter: "refunding", expected: [] },
-  { filter: "refunded", expected: [] },
-  { filter: "refund-failed", expected: ["refund@example.com refund-failed"] },
-  { filter: "disputed", expected: ["paid@example.com completed"] },
-] as const)("the $filter filter lists only matching payments", async ({ filter, expected }) => {
-  const { event, asAdmin } = await seedLedger();
+  for (const [filter, expected] of [
+    ["pending", ["pending@example.com pending"]],
+    ["completed", ["paid@example.com completed"]],
+    ["expired", ["lapsed@example.com expired"]],
+    ["refunding", []],
+    ["refunded", []],
+    ["refund-failed", ["refund@example.com refund-failed"]],
+    ["disputed", ["paid@example.com completed"]],
+  ] as const) {
+    const filtered = await asAdmin.query(api.payments.listPage, {
+      eventId: event._id,
+      filter,
+      order: "desc",
+      paginationOpts: FIRST_PAGE,
+    });
 
-  const { page } = await asAdmin.query(api.payments.listPage, {
-    eventId: event._id,
-    filter,
-    order: "desc",
-    paginationOpts: FIRST_PAGE,
-  });
+    expect({ filter, page: emailsAndStates(filtered.page) }).toEqual({ filter, page: expected });
+  }
 
-  expect(emailsAndStates(page)).toEqual(expected);
-});
-
-test("payments search by name or email", async () => {
-  const { event, asAdmin } = await seedLedger();
-
-  const { page } = await asAdmin.query(api.payments.searchPage, {
+  const searched = await asAdmin.query(api.payments.searchPage, {
     eventId: event._id,
     term: "lapsed",
     paginationOpts: FIRST_PAGE,
   });
 
-  expect(emailsAndStates(page)).toEqual(["lapsed@example.com expired"]);
-});
+  expect(emailsAndStates(searched.page)).toEqual(["lapsed@example.com expired"]);
 
-test("the payments export follows the status filter", async () => {
-  const { event, asAdmin } = await seedLedger();
-
-  const { page } = await asAdmin.query(api.payments.exportPage, {
+  const exported = await asAdmin.query(api.payments.exportPage, {
     eventId: event._id,
     filter: "completed",
     paginationOpts: FIRST_PAGE,
   });
 
-  expect(emailsAndStates(page)).toEqual(["paid@example.com completed"]);
+  expect(emailsAndStates(exported.page)).toEqual(["paid@example.com completed"]);
 });
 
 test("a helper cannot read the payments ledger", async () => {

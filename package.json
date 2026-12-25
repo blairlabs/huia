@@ -76,7 +76,7 @@
     "effect": "^4.2.1",
     "fontkit": "^3.1.1",
     "isbot": "^5.2.6",
-    "libphonenumber-js": "^1.13.18",
+    "libphonenumber-js": "^1.13.19",
     "lucide-react": "^1.93.0",
     "maplibre-gl": "^6.22.0",
     "papaparse": "^5.7.2",

@@ -260,6 +260,11 @@ layer(alchemyTestLayer)((it) => {
 
         expect(failure).toContain('HUIA_DOMAIN is "https://events.example.org/"');
         expect(events).toEqual([]);
+
+        const hyphenated = yield* refuseDeploy({ HUIA_DOMAIN: "events.xn--q9jyb4c-" });
+
+        expect(hyphenated.failure).toContain('HUIA_DOMAIN is "events.xn--q9jyb4c-"');
+        expect(hyphenated.events).toEqual([]);
       }),
     );
 

@@ -8,7 +8,8 @@ export class SiteSettingsError extends Data.TaggedError("SiteSettingsError")<{
     | "readDomain"
     | "readWorkersDevName"
     | "readAuthSecret"
-    | "readSentryDsn";
+    | "readSentryDsn"
+    | "readOtlpTracesUrl";
   readonly reason:
     | "InvalidStage"
     | "InvalidDomain"
@@ -16,7 +17,8 @@ export class SiteSettingsError extends Data.TaggedError("SiteSettingsError")<{
     | "WrongWorkersDevName"
     | "WeakSecret"
     | "InvalidCharacters"
-    | "InvalidSentryDsn";
+    | "InvalidSentryDsn"
+    | "InvalidOtlpTracesUrl";
   readonly message: string;
 }> {
   readonly [UserFacingError] = true;

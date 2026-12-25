@@ -118,6 +118,16 @@ layer(alchemyTestLayer)((it) => {
       }),
     );
 
+    it.effect("leaves tracing off without a traces endpoint", () =>
+      Effect.gen(function* () {
+        const { accounts, deploy } = makeSite();
+
+        yield* deploy();
+
+        expect(accounts.workerEnv).not.toHaveProperty("HUIA_OTLP_TRACES_URL");
+      }),
+    );
+
     it.effect("gives Convex the email, single sign-on and Stripe settings that have a value", () =>
       Effect.gen(function* () {
         const settings = {
@@ -149,6 +159,17 @@ layer(alchemyTestLayer)((it) => {
         yield* deploy({ VITE_SENTRY_DSN: dsn });
 
         expect(accounts.workerEnv).toMatchObject({ VITE_SENTRY_DSN: dsn });
+      }),
+    );
+
+    it.effect("gives the Worker the traces endpoint", () =>
+      Effect.gen(function* () {
+        const url = "https://otel.example.org/v1/traces";
+        const { accounts, deploy } = makeSite();
+
+        yield* deploy({ HUIA_OTLP_TRACES_URL: url });
+
+        expect(accounts.workerEnv).toMatchObject({ HUIA_OTLP_TRACES_URL: url });
       }),
     );
 
@@ -281,6 +302,15 @@ layer(alchemyTestLayer)((it) => {
         const { failure, events } = yield* refuseDeploy({ VITE_SENTRY_DSN: "key@errors" });
 
         expect(failure).toContain("VITE_SENTRY_DSN is not a URL");
+        expect(events).toEqual([]);
+      }),
+    );
+
+    it.effect("when the traces endpoint is not a URL", () =>
+      Effect.gen(function* () {
+        const { failure, events } = yield* refuseDeploy({ HUIA_OTLP_TRACES_URL: "otel:4318" });
+
+        expect(failure).toContain("HUIA_OTLP_TRACES_URL is not a URL");
         expect(events).toEqual([]);
       }),
     );

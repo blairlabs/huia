@@ -27,6 +27,7 @@ import { runWithAllowlist } from "@/convex/lib/allowlist";
 import type { AllowlistRefusal } from "@/shared/allowlist";
 
 import { casesHandled } from "@/shared/defects";
+import { annotateLogFields } from "@/shared/effect-line-logger";
 import type { LogFields } from "@/shared/log-line";
 import { REFUND_POLICY_CUSTOM_TEXT_PREFIX } from "@/shared/limits";
 import { MAX_PENDING_CHECKOUTS_PER_EMAIL } from "@/convex/lib/capacity";
@@ -577,7 +578,6 @@ export const runOverflowRefund: (
 
     yield* Effect.logError(
       "Cannot refund an overflow payment without a PaymentIntent. Find the payment for this Checkout session in the Stripe dashboard and refund it there.",
-      { checkoutId: args.checkoutId, stripeSessionId: args.stripeSessionId } satisfies LogFields,
     );
 
     return yield* markRefundFailed(ctx, args.checkoutId);
@@ -597,11 +597,7 @@ export const runOverflowRefund: (
   if (failure.reason === "InvalidRequest") {
     yield* Effect.logError(
       'Giving up refunding an overflow payment. Follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
-      {
-        checkoutId: args.checkoutId,
-        stripeSessionId: args.stripeSessionId,
-        ...stripeFailureFields(failure),
-      } satisfies LogFields,
+      stripeFailureFields(failure),
     );
 
     return yield* markRefundFailed(ctx, args.checkoutId);
@@ -624,13 +620,13 @@ export const refundOverflowPayment = internalAction({
         Effect.catchTag("StripeConfigError", (error) =>
           Effect.logError(
             'Cannot refund an overflow payment because STRIPE_SECRET_KEY is not configured. Set it, then follow "Recover a failed refund" in docs/stripe-operations.md, and record it with checkouts/lifecycle:markRefunded only once Stripe confirms the full amount was refunded.',
-            {
-              checkoutId: args.checkoutId,
-              stripeSessionId: args.stripeSessionId,
-              reason: error.reason,
-            } satisfies LogFields,
+            { reason: error.reason } satisfies LogFields,
           ).pipe(Effect.andThen(() => markRefundFailed(ctx, args.checkoutId))),
         ),
+        annotateLogFields({
+          checkoutId: args.checkoutId,
+          stripeSessionId: args.stripeSessionId,
+        }),
       ),
       (failure) => casesHandled(failure, "Unhandled Stripe action failure"),
     ),

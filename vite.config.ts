@@ -584,7 +584,6 @@ const config = defineConfig({
           "scripts/emulators/stripe/reset.test.ts",
           "scripts/lib/convex.test.ts",
           "scripts/lib/machineLock.test.ts",
-          "scripts/lib/ports.test.ts",
           "scripts/screenshots.test.ts",
           "scripts/sync-repos.test.ts",
           "src/features/badges/pdf/generate-pdf.test.ts",

@@ -763,6 +763,13 @@ const config = defineConfig({
         },
       },
       {
+        /** TextLink owns the link underline and focus ring that this rule sends authors to it for. */
+        files: ["src/components/text-link.tsx"],
+        rules: {
+          "huia/no-bespoke-styles": "off",
+        },
+      },
+      {
         files: ["convex/auditLog.ts"],
         rules: {
           "@convex-dev/no-filter-in-query": "off",

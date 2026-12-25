@@ -1,3 +1,4 @@
+import { it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { seedUsers } from "../../convex/dev/seedFixtures.ts";
@@ -19,10 +20,10 @@ function convexPrinting(stdout: string) {
   ).pipe(Layer.provide(convexCliTestLayer));
 }
 
-async function seededSubjects(
+const seededSubjects = Effect.fnUntraced(function* (
   target: ConvexTarget,
   convexLayer: Layer.Layer<ConvexCli>,
-): Promise<string[]> {
+) {
   let seed = "";
 
   const files = FileSystem.layerNoop({
@@ -33,56 +34,60 @@ async function seededSubjects(
       }),
   });
 
-  await Effect.runPromise(
-    Effect.provide(
-      localAuthService.prepare?.(target) ?? Effect.void,
-      Layer.merge(convexLayer, files),
-    ),
+  yield* Effect.provide(
+    localAuthService.prepare?.(target) ?? Effect.void,
+    Layer.merge(convexLayer, files),
   );
 
   return Array.from(seed.matchAll(/"subject": "([^"]+)"/g), (match) => itemAt(match, 1));
-}
-
-test("an unseeded backend's users are added to the fixtures in the emulator's seed", async () => {
-  const output = JSON.stringify({ users: [{ subject: "s1", email: "a@example.com" }] });
-
-  expect(await seededSubjects({ kind: "local" }, convexPrinting(output))).toEqual([
-    ...fixtureSubjects,
-    "s1",
-  ]);
 });
 
-test("a seeded backend's users replace the fixtures in the emulator's seed", async () => {
-  const output = JSON.stringify({
-    seeded: true,
-    users: [{ subject: "s1", email: "a@example.com" }],
-  });
+it.live("an unseeded backend's users are added to the fixtures in the emulator's seed", () =>
+  Effect.gen(function* () {
+    const output = JSON.stringify({ users: [{ subject: "s1", email: "a@example.com" }] });
 
-  expect(await seededSubjects({ kind: "local" }, convexPrinting(output))).toEqual(["s1"]);
-});
+    expect(yield* seededSubjects({ kind: "local" }, convexPrinting(output))).toEqual([
+      ...fixtureSubjects,
+      "s1",
+    ]);
+  }),
+);
 
-test("users that cannot be read leave the fixtures seeded, with a warning", async () => {
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+it.live("a seeded backend's users replace the fixtures in the emulator's seed", () =>
+  Effect.gen(function* () {
+    const output = JSON.stringify({
+      seeded: true,
+      users: [{ subject: "s1", email: "a@example.com" }],
+    });
 
-  expect(await seededSubjects({ kind: "local" }, convexCliTestLayer)).toEqual(fixtureSubjects);
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining("seeding fixtures only for now"));
-});
+    expect(yield* seededSubjects({ kind: "local" }, convexPrinting(output))).toEqual(["s1"]);
+  }),
+);
 
-test("a seed file that cannot be written is reported", async () => {
-  const failure = await Effect.runPromise(
-    Effect.flip(
+it.live("users that cannot be read leave the fixtures seeded, with a warning", () =>
+  Effect.gen(function* () {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(yield* seededSubjects({ kind: "local" }, convexCliTestLayer)).toEqual(fixtureSubjects);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("seeding fixtures only for now"));
+  }),
+);
+
+it.live("a seed file that cannot be written is reported", () =>
+  Effect.gen(function* () {
+    const failure = yield* Effect.flip(
       localAuthService.prepare?.({ kind: "cloud", deployment: "dev:huia" }) ??
         Effect.die("no prepare step"),
     ).pipe(
       Effect.provide(
         Layer.merge(convexCliTestLayer, FileSystem.layerNoop({ makeDirectory: () => Effect.void })),
       ),
-    ),
-  );
+    );
 
-  expect(failure).toBeInstanceOf(LocalAuthSeedError);
-  expect(failure).toMatchObject({ operation: "writeSeed", reason: "WriteFailed" });
-});
+    expect(failure).toBeInstanceOf(LocalAuthSeedError);
+    expect(failure).toMatchObject({ operation: "writeSeed", reason: "WriteFailed" });
+  }),
+);
 
 test("seeded users are read from the convex output", () => {
   const output = JSON.stringify({

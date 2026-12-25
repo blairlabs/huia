@@ -1,11 +1,10 @@
 "use node";
 
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
-import { Context, Data, Effect, Layer } from "effect";
+import { Context, Data, Effect, Layer, Option, Schema } from "effect";
 import { constTrue } from "effect/Function";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import type { Headers, HttpClientError, HttpClientResponse } from "effect/http";
-import { z } from "zod";
 import {
   outboundHttpFailure,
   readCappedBytes,
@@ -58,7 +57,7 @@ export class ProtectedFetchError extends Data.TaggedError("ProtectedFetchError")
   readonly cause?: unknown;
 }> {}
 
-const coded = z.object({ code: z.string() });
+const decodeCoded = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }));
 
 /** Names why the transport refused or failed a request, or `null` for any other network failure. */
 function transportFailureReason(
@@ -110,7 +109,7 @@ function protectedFetchFailed(
         failure.reason === "ReadBody" && deadline.aborted ? deadline.reason : failure.cause;
 
       const error = cause instanceof Error ? cause : null;
-      const code = coded.safeParse(cause).data?.code ?? null;
+      const code = Option.getOrNull(decodeCoded(cause))?.code ?? null;
       const message = error?.message ?? "The HTTPS fetch failed";
 
       return new ProtectedFetchError({

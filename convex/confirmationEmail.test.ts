@@ -1,14 +1,16 @@
 /// <reference types="vite/client" />
 import { register as registerResend } from "@convex-dev/resend/test";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { z } from "zod";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { components, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { sendConfirmationEmail } from "@/convex/communications/emails";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { resendApiTestLayer } from "@/convex/lib/resendApi";
 import { EmailConfigError } from "@/convex/lib/resendErrors";
+import { casesHandled } from "@/shared/defects";
 import { icsUtcStamp } from "@/shared/event-ics";
 import schema from "@/convex/schema";
 import { insertEvent, insertOrganization, insertRegistration } from "@/convex/test/huiaFixtures";
@@ -375,12 +377,15 @@ test("sendConfirmation returns typed kind outcomes for missing, suppressed, unco
   await expect(sendConfirmation()).resolves.toEqual({ kind: "not-configured" });
 
   await t.action(async (ctx) => {
-    const unconfiguredError = await Effect.runPromise(
+    const unconfigured = await runConvexAction(
       sendConfirmationEmail(ctx, { accessToken: ticket.accessToken }).pipe(
-        Effect.flip,
+        Effect.result,
         Effect.provide(resendApiTestLayer),
       ),
+      casesHandled,
     );
+
+    const unconfiguredError = Result.isFailure(unconfigured) ? unconfigured.failure : null;
 
     expect(unconfiguredError).toBeInstanceOf(EmailConfigError);
     expect(unconfiguredError).toMatchObject({

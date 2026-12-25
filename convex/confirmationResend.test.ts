@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { ActionCtx } from "@/convex/_generated/server";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import {
@@ -12,6 +13,7 @@ import {
   sendConfirmationResend,
 } from "@/convex/lib/confirmationResends";
 import type { ConfirmationResendRefusal } from "@/convex/lib/confirmationResends";
+import { casesHandled } from "@/shared/defects";
 import { CONFIRMATION_RESEND_COOLDOWN_MS, CONFIRMATION_RESEND_WINDOW_MS } from "@/shared/limits";
 import { Effect, Match, Result } from "effect";
 import {
@@ -449,7 +451,7 @@ test("a failed confirmation handoff names its reason without addressing a reader
       kinds.map(async (kind) => {
         const runAction: ActionCtx["runAction"] = () => Promise.resolve({ kind });
 
-        const sent = await Effect.runPromise(
+        const sent = await runConvexAction(
           sendConfirmationResend(
             { ...ctx, runAction },
             {
@@ -458,6 +460,7 @@ test("a failed confirmation handoff names its reason without addressing a reader
               accessToken: first.ticket.accessToken,
             },
           ).pipe(Effect.result),
+          casesHandled,
         );
 
         return Result.isFailure(sent) ? sent.failure.message : null;

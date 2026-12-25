@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import type { JSONValue } from "@modelcontextprotocol/server";
-import { z } from "zod";
+import { Option, Schema } from "effect";
 import type { McpCallerContext, McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import { buildImageMcpTools } from "@/features/mcp/mcp-image-tools";
 import { buildMcpServerInstructions } from "@/features/mcp/mcp-instructions";
@@ -59,10 +59,12 @@ export function createHuiaMcpServer(
   return server;
 }
 
-const toolCallEnvelopeSchema = z.object({
-  method: z.literal("tools/call"),
-  params: z.object({ name: z.string() }),
-});
+const decodeToolCallEnvelope = Schema.decodeUnknownOption(
+  Schema.Struct({
+    method: Schema.Literal("tools/call"),
+    params: Schema.Struct({ name: Schema.String }),
+  }),
+);
 
 /**
  * Collect the tool names from `tools/call` envelopes in a JSON-RPC payload or batch, ignoring other messages.
@@ -72,9 +74,9 @@ export function extractRequestedToolNames(payload: JSONValue): string[] {
   const names: string[] = [];
 
   for (const item of items) {
-    const envelope = toolCallEnvelopeSchema.safeParse(item);
+    const envelope = decodeToolCallEnvelope(item);
 
-    if (envelope.success) names.push(envelope.data.params.name);
+    if (Option.isSome(envelope)) names.push(envelope.value.params.name);
   }
 
   return names;

@@ -1,10 +1,6 @@
-import { Effect, Result } from "effect";
-import { afterEach, expect, test, vi } from "vite-plus/test";
-import { rasterizeToPng as rasterizeToPngEffect } from "@/features/badges/rasterize-image";
-
-function rasterizeToPng(url: string) {
-  return Effect.runPromise(Effect.result(rasterizeToPngEffect(url)));
-}
+import { afterEach, expect, it, vi } from "@effect/vitest";
+import { Cause, Effect, Exit, Result } from "effect";
+import { rasterizeToPng } from "@/features/badges/rasterize-image";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -69,99 +65,111 @@ function stubBrowser(createImage: () => object, createCanvas: () => object) {
   vi.stubGlobal("document", { createElement: () => createCanvas() });
 }
 
-test("rasterizes a logo once and caches the successful result", async () => {
-  let created = 0;
-  stubBrowser(
-    () => {
-      created += 1;
+it.effect("rasterizes a logo once and caches the successful result", () =>
+  Effect.gen(function* () {
+    let created = 0;
+    stubBrowser(
+      () => {
+        created += 1;
 
-      return fakeImage(() => "load");
-    },
-    () => fakeCanvas({ drawImage: () => {} }),
-  );
-  const first = await rasterizeToPng("https://example.org/success.png");
-  const second = await rasterizeToPng("https://example.org/success.png");
+        return fakeImage(() => "load");
+      },
+      () => fakeCanvas({ drawImage: () => {} }),
+    );
+    const first = yield* Effect.result(rasterizeToPng("https://example.org/success.png"));
+    const second = yield* Effect.result(rasterizeToPng("https://example.org/success.png"));
 
-  expect(Result.isSuccess(first)).toBe(true);
-  expect(first).toEqual(second);
-  expect(created).toBe(1);
-  expect(Result.getOrThrow(first)).toEqual({
-    src: "data:image/png;base64,abc",
-    widthPx: 120,
-    heightPx: 80,
-  });
-});
+    expect(Result.isSuccess(first)).toBe(true);
+    expect(first).toEqual(second);
+    expect(created).toBe(1);
+    expect(Result.getOrThrow(first)).toEqual({
+      src: "data:image/png;base64,abc",
+      widthPx: 120,
+      heightPx: 80,
+    });
+  }),
+);
 
-test("an image load failure returns a typed error without erasing the event cause", async () => {
-  stubBrowser(
-    () => fakeImage(() => "error"),
-    () => fakeCanvas({ drawImage: () => {} }),
-  );
-  const result = await rasterizeToPng("https://example.org/missing.png");
-  const failure = failureOf(result);
+it.effect("an image load failure returns a typed error without erasing the event cause", () =>
+  Effect.gen(function* () {
+    stubBrowser(
+      () => fakeImage(() => "error"),
+      () => fakeCanvas({ drawImage: () => {} }),
+    );
+    const result = yield* Effect.result(rasterizeToPng("https://example.org/missing.png"));
+    const failure = failureOf(result);
 
-  expect(failure._tag).toBe("ImageRasterizationError");
-  expect(failure).toMatchObject({
-    operation: "rasterizeToPng",
-    reason: "ImageUnreachable",
-    url: "https://example.org/missing.png",
-  });
-  expect(failure.cause).toBeInstanceOf(Event);
-});
+    expect(failure._tag).toBe("ImageRasterizationError");
+    expect(failure).toMatchObject({
+      operation: "rasterizeToPng",
+      reason: "ImageUnreachable",
+      url: "https://example.org/missing.png",
+    });
+    expect(failure.cause).toBeInstanceOf(Event);
+  }),
+);
 
-test("a missing canvas context returns a typed canvas-unavailable error", async () => {
-  stubBrowser(
-    () => fakeImage(() => "load"),
-    () => fakeCanvas(null),
-  );
-  const result = await rasterizeToPng("https://example.org/no-canvas.png");
-  const failure = failureOf(result);
+it.effect("a missing canvas context returns a typed canvas-unavailable error", () =>
+  Effect.gen(function* () {
+    stubBrowser(
+      () => fakeImage(() => "load"),
+      () => fakeCanvas(null),
+    );
+    const result = yield* Effect.result(rasterizeToPng("https://example.org/no-canvas.png"));
+    const failure = failureOf(result);
 
-  expect(failure).toMatchObject({
-    operation: "rasterizeToPng",
-    reason: "CanvasUnavailable",
-    url: "https://example.org/no-canvas.png",
-  });
-});
+    expect(failure).toMatchObject({
+      operation: "rasterizeToPng",
+      reason: "CanvasUnavailable",
+      url: "https://example.org/no-canvas.png",
+    });
+  }),
+);
 
-test("a canvas draw failure returns a typed error keeping the underlying cause", async () => {
-  const cause = new Error("tainted canvas");
-  stubBrowser(
-    () => fakeImage(() => "load"),
-    () =>
-      fakeCanvas({
-        drawImage: () => {
-          throw cause;
-        },
-      }),
-  );
-  const result = await rasterizeToPng("https://example.org/draw.png");
-  const failure = failureOf(result);
+it.effect("a canvas draw failure returns a typed error keeping the underlying cause", () =>
+  Effect.gen(function* () {
+    const cause = new Error("tainted canvas");
+    stubBrowser(
+      () => fakeImage(() => "load"),
+      () =>
+        fakeCanvas({
+          drawImage: () => {
+            throw cause;
+          },
+        }),
+    );
+    const result = yield* Effect.result(rasterizeToPng("https://example.org/draw.png"));
+    const failure = failureOf(result);
 
-  expect(failure).toMatchObject({
-    operation: "rasterizeToPng",
-    reason: "CanvasFailed",
-    url: "https://example.org/draw.png",
-    cause,
-  });
-});
+    expect(failure).toMatchObject({
+      operation: "rasterizeToPng",
+      reason: "CanvasFailed",
+      url: "https://example.org/draw.png",
+      cause,
+    });
+  }),
+);
 
-test("a canvas setup defect after an asynchronous image load rejects and allows a retry", async () => {
-  const defect = new Error("canvas factory exploded");
-  const url = "https://example.org/async-defect.png";
-  let attempts = 0;
+it.effect("a canvas setup defect after an asynchronous image load rejects and allows a retry", () =>
+  Effect.gen(function* () {
+    const defect = new Error("canvas factory exploded");
+    const url = "https://example.org/async-defect.png";
+    let attempts = 0;
 
-  stubBrowser(
-    () => fakeImage(() => "load"),
-    () => {
-      attempts += 1;
+    stubBrowser(
+      () => fakeImage(() => "load"),
+      () => {
+        attempts += 1;
 
-      if (attempts === 1) throw defect;
+        if (attempts === 1) throw defect;
 
-      return fakeCanvas({ drawImage: () => {} });
-    },
-  );
+        return fakeCanvas({ drawImage: () => {} });
+      },
+    );
 
-  await expect(rasterizeToPng(url)).rejects.toBe(defect);
-  expect(Result.isSuccess(await rasterizeToPng(url))).toBe(true);
-});
+    const exit = yield* Effect.exit(rasterizeToPng(url));
+
+    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(defect);
+    expect(Result.isSuccess(yield* Effect.result(rasterizeToPng(url)))).toBe(true);
+  }),
+);

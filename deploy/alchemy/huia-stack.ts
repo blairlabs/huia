@@ -10,6 +10,7 @@ import {
   readAuthSecret,
   readBackendSettings,
   readDomain,
+  readOtlpTracesUrl,
   readSentryDsn,
   readWorkersDevName,
   siteName,
@@ -72,6 +73,7 @@ export const huiaStack = Effect.gen(function* () {
   );
 
   const sentryDsn = yield* readSentryDsn;
+  const otlpTracesUrl = yield* readOtlpTracesUrl;
   const domain = yield* readDomain;
   const appUrl = `https://${domain ?? `${name}.${yield* readWorkersDevName}.workers.dev`}`;
 
@@ -123,6 +125,7 @@ export const huiaStack = Effect.gen(function* () {
       VITE_CONVEX_SITE_URL: deployment.siteUrl,
       HUIA_AUTH_PROXY_SECRET: authSecrets.secrets.AUTH_PROXY_SECRET,
       ...(sentryDsn === undefined ? null : { VITE_SENTRY_DSN: sentryDsn }),
+      ...(otlpTracesUrl === undefined ? null : { HUIA_OTLP_TRACES_URL: otlpTracesUrl }),
     },
   });
 

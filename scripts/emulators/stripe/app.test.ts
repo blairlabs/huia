@@ -1,8 +1,9 @@
 import { NodeHttpServer } from "@effect/platform-node";
+import { it } from "@effect/vitest";
 import { Deferred, Effect, FileSystem, Layer, Predicate } from "effect";
 import { HttpClient, HttpClientResponse, HttpServer } from "effect/http";
 import { TestClock } from "effect/testing";
-import { expect, test } from "vite-plus/test";
+import { expect } from "vite-plus/test";
 import { shouldNeverHappen } from "../../../shared/defects.ts";
 import { isRecord } from "../../lib/json.ts";
 import { serveStripeEmulator } from "./app.ts";
@@ -15,28 +16,25 @@ type SendInit = Omit<RequestInit, "headers"> & { headers?: Record<string, string
 type Send = (method: string, path: string, init?: SendInit) => Effect.Effect<Response>;
 
 /** Serves the emulator with `webhooks` on a free port while `use` sends it requests. */
-function withEmulator(
-  webhooks: Layer.Layer<CheckoutWebhooks>,
-  use: (send: Send) => Effect.Effect<void>,
-) {
-  return Effect.runPromise(
-    Effect.gen(function* () {
-      yield* serveStripeEmulator("http://127.0.0.1");
-      const origin = yield* HttpServer.addressFormattedWith(Effect.succeed);
+const withEmulator = Effect.fnUntraced(
+  function* (_webhooks: Layer.Layer<CheckoutWebhooks>, use: (send: Send) => Effect.Effect<void>) {
+    yield* serveStripeEmulator("http://127.0.0.1");
+    const origin = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
-      yield* use((method, path, init) =>
-        Effect.promise(() =>
-          fetch(`${origin}${path}`, {
-            method,
-            redirect: "manual",
-            ...init,
-            headers: { authorization: `Bearer ${STRIPE_EMULATOR_SECRET_KEY}`, ...init?.headers },
-          }),
-        ),
-      );
-    }).pipe(Effect.scoped, Effect.provide(Layer.merge(NodeHttpServer.layerTest, webhooks))),
-  );
-}
+    yield* use((method, path, init) =>
+      Effect.promise(() =>
+        fetch(`${origin}${path}`, {
+          method,
+          redirect: "manual",
+          ...init,
+          headers: { authorization: `Bearer ${STRIPE_EMULATOR_SECRET_KEY}`, ...init?.headers },
+        }),
+      ),
+    );
+  },
+  Effect.scoped,
+  (served, webhooks) => Effect.provide(served, Layer.merge(NodeHttpServer.layerTest, webhooks)),
+);
 
 const json = (response: Response): Effect.Effect<unknown> => Effect.promise(() => response.json());
 
@@ -59,7 +57,7 @@ const createSession = Effect.fnUntraced(function* (send: Send, headers?: Record<
     : shouldNeverHappen("The emulator did not create a Checkout Session");
 });
 
-test("a Checkout Session can be paid, read back and disputed", () =>
+it.live("a Checkout Session can be paid, read back and disputed", () =>
   withEmulator(
     checkoutWebhooksTestLayer,
     Effect.fnUntraced(function* (send) {
@@ -84,9 +82,10 @@ test("a Checkout Session can be paid, read back and disputed", () =>
         status: "won",
       });
     }),
-  ));
+  ),
+);
 
-test("an Idempotency-Key replays the first Checkout Session", () =>
+it.live("an Idempotency-Key replays the first Checkout Session", () =>
   withEmulator(
     checkoutWebhooksTestLayer,
     Effect.fnUntraced(function* (send) {
@@ -94,9 +93,10 @@ test("an Idempotency-Key replays the first Checkout Session", () =>
 
       expect(yield* createSession(send, headers)).toBe(yield* createSession(send, headers));
     }),
-  ));
+  ),
+);
 
-test("only exact paths reach a route", () =>
+it.live("only exact paths reach a route", () =>
   withEmulator(
     checkoutWebhooksTestLayer,
     Effect.fnUntraced(function* (send) {
@@ -118,72 +118,75 @@ test("only exact paths reach a route", () =>
         });
       }
     }),
-  ));
+  ),
+);
 
-test("a webhook is retried until accepted after the client that triggered it disconnects", async () => {
-  const signatures: (string | undefined)[] = [];
-  const started = Deferred.makeUnsafe<void>();
-  const disconnected = Deferred.makeUnsafe<void>();
-  const accepted = Deferred.makeUnsafe<void>();
+it.live("a webhook is retried until accepted after the client that triggered it disconnects", () =>
+  Effect.gen(function* () {
+    const signatures: (string | undefined)[] = [];
+    const started = Deferred.makeUnsafe<void>();
+    const disconnected = Deferred.makeUnsafe<void>();
+    const accepted = Deferred.makeUnsafe<void>();
 
-  const backend = HttpClient.make((request) =>
-    Effect.gen(function* () {
-      signatures.push(request.headers["stripe-signature"]);
-      const isFirst = signatures.length === 1;
+    const backend = HttpClient.make((request) =>
+      Effect.gen(function* () {
+        signatures.push(request.headers["stripe-signature"]);
+        const isFirst = signatures.length === 1;
 
-      if (isFirst) {
-        yield* Deferred.succeed(started, undefined);
-        yield* Deferred.await(disconnected);
-      } else {
-        yield* Deferred.succeed(accepted, undefined);
-      }
+        if (isFirst) {
+          yield* Deferred.succeed(started, undefined);
+          yield* Deferred.await(disconnected);
+        } else {
+          yield* Deferred.succeed(accepted, undefined);
+        }
 
-      return HttpClientResponse.fromWeb(
-        request,
-        new Response(null, { status: isFirst ? 500 : 200 }),
-      );
-    }),
-  );
+        return HttpClientResponse.fromWeb(
+          request,
+          new Response(null, { status: isFirst ? 500 : 200 }),
+        );
+      }),
+    );
 
-  const localConvex = FileSystem.layerNoop({
-    exists: () => Effect.succeed(true),
-    readFileString: () =>
-      Effect.succeed(JSON.stringify({ ports: { cloud: 3210, site: 3211 }, adminKey: "key" })),
-  });
+    const localConvex = FileSystem.layerNoop({
+      exists: () => Effect.succeed(true),
+      readFileString: () =>
+        Effect.succeed(JSON.stringify({ ports: { cloud: 3210, site: 3211 }, adminKey: "key" })),
+    });
 
-  const webhooks = checkoutWebhooksLayerWithoutDependencies.pipe(
-    Layer.provide(Layer.merge(Layer.succeed(HttpClient.HttpClient, backend), localConvex)),
-  );
+    const webhooks = checkoutWebhooksLayerWithoutDependencies.pipe(
+      Layer.provide(Layer.merge(Layer.succeed(HttpClient.HttpClient, backend), localConvex)),
+    );
 
-  /** The retry waits on the test clock; the requests take real time. */
-  const retryWaiting = TestClock.testClockWith((clock) =>
-    Effect.sync(() => clock.stateUnsafe().sleeps.length > 0),
-  );
+    /** The retry waits on the test clock; the requests take real time. */
+    const retryWaiting = TestClock.testClockWith((clock) =>
+      Effect.sync(() => clock.stateUnsafe().sleeps.length > 0),
+    );
 
-  await withEmulator(
-    Layer.merge(webhooks, TestClock.layer()),
-    Effect.fnUntraced(function* (send) {
-      const id = yield* createSession(send);
-      // eslint-disable-next-line effecttsgo/abort-controller-in-effect -- stands in for the browser, which disconnects while the server's fiber keeps running.
-      const client = new AbortController();
+    yield* withEmulator(
+      Layer.merge(webhooks, TestClock.layer()),
+      Effect.fnUntraced(function* (send) {
+        const id = yield* createSession(send);
+        // eslint-disable-next-line effecttsgo/abort-controller-in-effect -- stands in for the browser, which disconnects while the server's fiber keeps running.
+        const client = new AbortController();
 
-      yield* Effect.forkChild(
-        Effect.exit(send("POST", `/checkout/${id}/pay`, { signal: client.signal })),
-      );
-      yield* Deferred.await(started);
-      client.abort();
-      yield* send("GET", "/");
-      yield* Deferred.succeed(disconnected, undefined);
+        yield* Effect.forkChild(
+          Effect.exit(send("POST", `/checkout/${id}/pay`, { signal: client.signal })),
+        );
+        yield* Deferred.await(started);
+        client.abort();
+        yield* send("GET", "/");
+        yield* Deferred.succeed(disconnected, undefined);
 
-      while (!(yield* retryWaiting)) yield* TestClock.withLive(Effect.sleep("1 millis"));
+        while (!(yield* retryWaiting)) yield* TestClock.withLive(Effect.sleep("1 millis"));
 
-      yield* TestClock.adjust("1 second");
-      yield* Deferred.await(accepted);
-    }),
-  );
+        yield* TestClock.adjust("1 second");
+        yield* Deferred.await(accepted);
+      }),
+    );
 
-  expect(signatures).toEqual([
-    expect.stringMatching(/^t=\d+,v1=[0-9a-f]{64}$/),
-    expect.stringMatching(/^t=\d+,v1=[0-9a-f]{64}$/),
-  ]);
-});
+    expect(signatures).toEqual([
+      expect.stringMatching(/^t=\d+,v1=[0-9a-f]{64}$/),
+      expect.stringMatching(/^t=\d+,v1=[0-9a-f]{64}$/),
+    ]);
+  }),
+);

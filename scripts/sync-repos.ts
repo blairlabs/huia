@@ -1,8 +1,7 @@
 /// <reference types="node" />
 import path from "node:path";
-import { Console, Data, Effect, Exit, FileSystem, Result } from "effect";
+import { Console, Data, Effect, Exit, FileSystem, Result, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import { z } from "zod";
 import { parseJson } from "../shared/json.ts";
 import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
 import { failWithErrno } from "./lib/errno.ts";
@@ -20,9 +19,9 @@ type ReferenceRepo = {
   readonly prefix: string;
 };
 
-const packageVersionSchema = z.object({
-  version: z.string().min(1),
-});
+const decodePackageVersion = Schema.decodeUnknownEffect(
+  Schema.Struct({ version: Schema.NonEmptyString }),
+);
 
 class SyncRepoInputError extends Data.TaggedError("SyncRepoInputError")<{
   readonly operation: "resolveRef";
@@ -85,11 +84,12 @@ const readInstalledVersion = Effect.fnUntraced(function* (root: string, packageN
   const json = parseJson(raw);
 
   if (Result.isFailure(json)) return yield* inputFailure("InvalidJson", json.failure);
-  const parsed = packageVersionSchema.safeParse(json.success);
 
-  if (!parsed.success) return yield* inputFailure("MissingVersion", parsed.error);
+  const { version } = yield* decodePackageVersion(json.success).pipe(
+    Effect.catchTag("SchemaError", (error) => Effect.fail(inputFailure("MissingVersion", error))),
+  );
 
-  return parsed.data.version;
+  return version;
 });
 
 /**

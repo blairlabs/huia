@@ -5,6 +5,7 @@ import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { PlaceSearch } from "@/convex/lib/placeSearch";
 import { loggedLines } from "@/convex/lib/log.testHelper";
 import { casesHandled } from "@/shared/defects";
+import { annotateLogFields } from "@/shared/effect-line-logger";
 import { errorLogFields } from "@/shared/error-log-fields";
 
 class LookupError extends Data.TaggedError("LookupError")<{
@@ -158,4 +159,35 @@ test("programs get PlaceSearch from the action layer", async () => {
   );
 
   expect(places).toEqual([]);
+});
+
+test("annotated fields join every line the program logs, and a call's own field wins", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+  await runConvexAction(
+    Effect.gen(function* () {
+      yield* Effect.logWarning("First step failed", { reason: "Timeout" });
+      yield* Effect.logWarning("Second step failed", { checkoutId: "override" });
+    }).pipe(
+      Effect.as("done"),
+      annotateLogFields({ checkoutId: "checkout_1", stripeSessionId: "cs_1" }),
+    ),
+    answerLookup,
+  );
+
+  expect(loggedLines(warn)).toEqual([
+    {
+      level: "warn",
+      message: "First step failed",
+      checkoutId: "checkout_1",
+      stripeSessionId: "cs_1",
+      reason: "Timeout",
+    },
+    {
+      level: "warn",
+      message: "Second step failed",
+      checkoutId: "override",
+      stripeSessionId: "cs_1",
+    },
+  ]);
 });

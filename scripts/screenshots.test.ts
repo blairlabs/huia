@@ -1,8 +1,9 @@
 import { createServer } from "node:http";
 import type { Server } from "node:http";
+import { layer } from "@effect/vitest";
 import { Cause, Effect, Exit, Predicate } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect } from "vite-plus/test";
 import { answers } from "./screenshots.ts";
 
 const servers: Server[] = [];
@@ -12,7 +13,7 @@ afterEach(() => {
 });
 
 function ask(url: string) {
-  return Effect.runPromiseExit(answers(url).pipe(Effect.provide(FetchHttpClient.layer)));
+  return Effect.exit(answers(url));
 }
 
 function listen(status: number): Promise<number> {
@@ -26,23 +27,37 @@ function listen(status: number): Promise<number> {
   });
 }
 
-test("a server that answers with a success status is answering", async () => {
-  expect(await ask(`http://127.0.0.1:${await listen(200)}/`)).toEqual(Exit.succeed(true));
-});
+layer(FetchHttpClient.layer, { excludeTestServices: true })((it) => {
+  it.effect("a server that answers with a success status is answering", () =>
+    Effect.gen(function* () {
+      expect(yield* ask(`http://127.0.0.1:${yield* Effect.promise(() => listen(200))}/`)).toEqual(
+        Exit.succeed(true),
+      );
+    }),
+  );
 
-test("a server that answers with an error status is not ready", async () => {
-  expect(await ask(`http://127.0.0.1:${await listen(503)}/`)).toEqual(Exit.succeed(false));
-});
+  it.effect("a server that answers with an error status is not ready", () =>
+    Effect.gen(function* () {
+      expect(yield* ask(`http://127.0.0.1:${yield* Effect.promise(() => listen(503))}/`)).toEqual(
+        Exit.succeed(false),
+      );
+    }),
+  );
 
-test("a port nobody listens on is not answering", async () => {
-  const port = await listen(200);
-  servers.pop()?.close();
+  it.effect("a port nobody listens on is not answering", () =>
+    Effect.gen(function* () {
+      const port = yield* Effect.promise(() => listen(200));
+      servers.pop()?.close();
 
-  expect(await ask(`http://127.0.0.1:${port}/`)).toEqual(Exit.succeed(false));
-});
+      expect(yield* ask(`http://127.0.0.1:${port}/`)).toEqual(Exit.succeed(false));
+    }),
+  );
 
-test("a URL that cannot be parsed is a defect, not a missing server", async () => {
-  const exit = await ask("http://127.0.0.1:99999/");
+  it.effect("a URL that cannot be parsed is a defect, not a missing server", () =>
+    Effect.gen(function* () {
+      const exit = yield* ask("http://127.0.0.1:99999/");
 
-  expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+      expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+    }),
+  );
 });

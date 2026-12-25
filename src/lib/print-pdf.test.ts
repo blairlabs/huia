@@ -1,11 +1,17 @@
-import { Effect, Result } from "effect";
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "@effect/vitest";
+import { Effect, Fiber, Result } from "effect";
+import { TestClock } from "effect/testing";
 import { PdfPrintError, printPdfBlob } from "@/lib/print-pdf";
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+/** Fakes only the timer that removes the iframe: the Effect scheduler needs the real `setImmediate`. */
+function fakeIframeCleanupTimer() {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+}
 
 function stubBrowser(print: () => void, { loads = true } = {}) {
   const events: string[] = [];
@@ -45,51 +51,59 @@ function stubBrowser(print: () => void, { loads = true } = {}) {
   return events;
 }
 
-test("prints once the iframe loads, then removes it after a second", async () => {
-  vi.useFakeTimers();
-  const events = stubBrowser(() => events.push("print"));
+it.effect("prints once the iframe loads, then removes it after a second", () =>
+  Effect.gen(function* () {
+    fakeIframeCleanupTimer();
+    const events = stubBrowser(() => events.push("print"));
 
-  const result = await Effect.runPromise(Effect.result(printPdfBlob(new Blob(["pdf"]))));
+    const result = yield* Effect.result(printPdfBlob(new Blob(["pdf"])));
 
-  expect(result).toEqual(Result.succeed(undefined));
-  expect(events).toEqual(["src blob:pdf", "append", "focus", "print"]);
+    expect(result).toEqual(Result.succeed(undefined));
+    expect(events).toEqual(["src blob:pdf", "append", "focus", "print"]);
 
-  vi.advanceTimersByTime(1000);
-  expect(events.slice(4)).toEqual(["revoke blob:pdf", "remove"]);
-});
+    vi.advanceTimersByTime(1000);
+    expect(events.slice(4)).toEqual(["revoke blob:pdf", "remove"]);
+  }),
+);
 
-test("a print the browser refuses fails with PdfPrintError and still cleans up", async () => {
-  vi.useFakeTimers();
-  const cause = new Error("print blocked");
+it.effect("a print the browser refuses fails with PdfPrintError and still cleans up", () =>
+  Effect.gen(function* () {
+    fakeIframeCleanupTimer();
+    const cause = new Error("print blocked");
 
-  const events = stubBrowser(() => {
-    throw cause;
-  });
+    const events = stubBrowser(() => {
+      throw cause;
+    });
 
-  const result = await Effect.runPromise(Effect.result(printPdfBlob(new Blob(["pdf"]))));
+    const result = yield* Effect.result(printPdfBlob(new Blob(["pdf"])));
 
-  expect(result).toEqual(
-    Result.fail(new PdfPrintError({ operation: "printPdfBlob", reason: "PrintFailed", cause })),
-  );
+    expect(result).toEqual(
+      Result.fail(new PdfPrintError({ operation: "printPdfBlob", reason: "PrintFailed", cause })),
+    );
 
-  vi.advanceTimersByTime(1000);
-  expect(events).toContain("remove");
-  expect(events).toContain("revoke blob:pdf");
-});
+    vi.advanceTimersByTime(1000);
+    expect(events).toContain("remove");
+    expect(events).toContain("revoke blob:pdf");
+  }),
+);
 
-test("an iframe that never loads fails with PdfPrintError after 30 seconds and cleans up", async () => {
-  vi.useFakeTimers();
-  const events = stubBrowser(() => events.push("print"), { loads: false });
+it.effect(
+  "an iframe that never loads fails with PdfPrintError after 30 seconds and cleans up",
+  () =>
+    Effect.gen(function* () {
+      fakeIframeCleanupTimer();
+      const events = stubBrowser(() => events.push("print"), { loads: false });
 
-  const pending = Effect.runPromise(Effect.result(printPdfBlob(new Blob(["pdf"]))));
-  await vi.advanceTimersByTimeAsync(30_000);
+      const pending = yield* Effect.forkChild(Effect.result(printPdfBlob(new Blob(["pdf"]))));
+      yield* TestClock.adjust("30 seconds");
 
-  expect(await pending).toEqual(
-    Result.fail(new PdfPrintError({ operation: "printPdfBlob", reason: "LoadTimedOut" })),
-  );
-  expect(events).not.toContain("print");
+      expect(yield* Fiber.join(pending)).toEqual(
+        Result.fail(new PdfPrintError({ operation: "printPdfBlob", reason: "LoadTimedOut" })),
+      );
+      expect(events).not.toContain("print");
 
-  vi.advanceTimersByTime(1000);
-  expect(events).toContain("remove");
-  expect(events).toContain("revoke blob:pdf");
-});
+      vi.advanceTimersByTime(1000);
+      expect(events).toContain("remove");
+      expect(events).toContain("revoke blob:pdf");
+    }),
+);

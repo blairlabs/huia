@@ -12,8 +12,9 @@ import { signingKeysProviderLayer } from "./deploy/alchemy/signing-keys.ts";
  *
  * Every setting is optional, and comes from the environment or `.env`: `HUIA_DOMAIN` (the site's own
  * hostname), the email, single sign-on and Stripe settings that become Convex variables,
- * `VITE_SENTRY_DSN`, `BETTER_AUTH_SECRET` and `AUTH_PROXY_SECRET` (to restore a site's own), and
- * `HUIA_DISPOSABLE_STAGE` (a stage that may be destroyed). `docs/self-hosting.md` describes each.
+ * `VITE_SENTRY_DSN`, `HUIA_OTLP_TRACES_URL`, `BETTER_AUTH_SECRET` and `AUTH_PROXY_SECRET` (to
+ * restore a site's own), and `HUIA_DISPOSABLE_STAGE` (a stage that may be destroyed).
+ * `docs/self-hosting.md` describes each.
  *
  * Alchemy accepts only `ConfigError` from a stack, so a refused setting dies here, and Alchemy prints
  * its message.

@@ -7,8 +7,7 @@ import {
   WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
 import type { JSONValue, McpRequestContext } from "@modelcontextprotocol/server";
-import { Data, Effect, Match, Result } from "effect";
-import { z } from "zod";
+import { Data, Effect, Match, Option, Result, Schema } from "effect";
 import { api } from "@/convex/_generated/api";
 import { createHttpMcpConvexCaller, mcpConvexEffect } from "@/features/mcp/mcp-convex-client";
 import type {
@@ -71,7 +70,9 @@ type RequestDispatchContext = {
   readonly convex: McpConvexCaller;
 };
 
-const tokenSubjectSchema = z.object({ sub: z.string().min(1) });
+const decodeTokenSubject = Schema.decodeUnknownOption(
+  Schema.Struct({ sub: Schema.NonEmptyString }),
+);
 
 function jsonRpcError(
   status: number,
@@ -277,9 +278,9 @@ export function createBetterAuthMcpVerifier(options: {
         dpop: { signingAlgorithms: [] },
       },
       async (verifiedRequest, claims) => {
-        const parsed = tokenSubjectSchema.safeParse(claims);
+        const subject = decodeTokenSubject(claims);
 
-        if (!parsed.success) {
+        if (Option.isNone(subject)) {
           return invalidTokenResponse(
             options.appUrl,
             "Access token is missing subject. Sign in again to get a new access token.",
@@ -288,7 +289,7 @@ export function createBetterAuthMcpVerifier(options: {
 
         return await onVerified(verifiedRequest, {
           token: extractBearerToken(verifiedRequest),
-          subject: parsed.data.sub,
+          subject: subject.value.sub,
         });
       },
     );

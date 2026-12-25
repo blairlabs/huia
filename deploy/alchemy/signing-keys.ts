@@ -1,7 +1,6 @@
 import { isResolved, Resource } from "alchemy";
 import * as Provider from "alchemy/Provider";
-import { Effect } from "effect";
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 import {
   listVariables,
   parseReply,
@@ -36,9 +35,14 @@ const KEY_ACTIONS = [
   "deployment:functions:runInternalActions",
 ];
 
-const signingKeysSchema = z.object({
-  status: z.literal("success"),
-  value: z.array(z.looseObject({ id: z.string() })).min(1),
+/** Keeps every field of a key, because the whole key is stored. */
+const SigningKeysReply = Schema.Struct({
+  status: Schema.Literal("success"),
+  value: Schema.Array(
+    Schema.StructWithRest(Schema.Struct({ id: Schema.String }), [
+      Schema.Record(Schema.String, Schema.Unknown),
+    ]),
+  ).check(Schema.isMinLength(1)),
 });
 
 function hasSigningKeys(variables: Readonly<Record<string, string>>): boolean {
@@ -69,7 +73,7 @@ export const signingKeysProviderLayer = Provider.succeed(SigningKeys, {
 
         const reply = yield* runAction("readSigningKeys", access, "authKeys:getLatestJwks");
 
-        const { value } = yield* parseReply("readSigningKeys", signingKeysSchema, reply);
+        const { value } = yield* parseReply("readSigningKeys", SigningKeysReply, reply);
 
         yield* setVariables("storeSigningKeys", access, [
           { name: "JWKS", value: JSON.stringify(value) },

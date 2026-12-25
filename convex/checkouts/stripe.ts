@@ -1,6 +1,5 @@
 import { Stripe } from "stripe";
-import { Context, Data, Effect, Layer, Match, Redacted, Result } from "effect";
-import { z } from "zod";
+import { Context, Data, Effect, Layer, Match, Predicate, Redacted, Result, Schema } from "effect";
 import { env } from "@/convex/_generated/server";
 import { parseEmulatorUrl } from "@/convex/lib/emulatorUrl";
 import { isLocalDeployment } from "@/convex/lib/localMode";
@@ -109,31 +108,35 @@ function webhookSecretMissing(): StripeConfigError {
   });
 }
 
-const paymentIntentReceiptSchema = z.object({
-  latest_charge: z.union([
-    z.object({ receipt_url: z.string().nullable() }).transform((charge) => charge.receipt_url),
-    z.string().transform(() => null),
-    z.null().transform(() => null),
-  ]),
-});
+const decodePaymentIntentReceipt = Schema.decodeUnknownResult(
+  Schema.Struct({
+    latest_charge: Schema.Union([
+      Schema.Struct({ receipt_url: Schema.NullOr(Schema.String) }),
+      Schema.String,
+      Schema.Null,
+    ]),
+  }),
+);
 
 function receiptUrlFromPaymentIntent(
   paymentIntentId: string,
   paymentIntent: Stripe.PaymentIntent,
 ): Result.Result<string | null, StripeResponseError> {
-  const parsed = paymentIntentReceiptSchema.safeParse(paymentIntent);
-
-  if (parsed.success) return Result.succeed(parsed.data.latest_charge);
-
-  return Result.fail(
-    new StripeResponseError({
-      operation: "receiptUrl",
-      reason: "UnexpectedShape",
-      resourceId: paymentIntentId,
-      message:
-        "Stripe returned a PaymentIntent without a readable latest charge, so its receipt URL is unknown.",
-      cause: parsed.error,
-    }),
+  return decodePaymentIntentReceipt(paymentIntent).pipe(
+    Result.map(({ latest_charge: charge }) =>
+      charge === null || Predicate.isString(charge) ? null : charge.receipt_url,
+    ),
+    Result.mapError(
+      (cause) =>
+        new StripeResponseError({
+          operation: "receiptUrl",
+          reason: "UnexpectedShape",
+          resourceId: paymentIntentId,
+          message:
+            "Stripe returned a PaymentIntent without a readable latest charge, so its receipt URL is unknown.",
+          cause,
+        }),
+    ),
   );
 }
 

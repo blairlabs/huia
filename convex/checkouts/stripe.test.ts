@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
-import { Effect, Result } from "effect";
-import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { it } from "@effect/vitest";
+import { Cause, Effect, Exit } from "effect";
+import { afterEach, beforeEach, expect, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
   StripeClient,
@@ -143,96 +144,105 @@ afterEach(async () => {
   });
 });
 
-async function receiptUrl(paymentIntentId: string) {
-  return await Effect.runPromise(
-    StripeClient.pipe(
-      Effect.flatMap((stripe) => stripe.receiptUrl(paymentIntentId)),
-      Effect.provide(stripeClientLayer),
-      Effect.result,
-    ),
+function receiptUrl(paymentIntentId: string) {
+  return StripeClient.pipe(
+    Effect.flatMap((stripe) => stripe.receiptUrl(paymentIntentId)),
+    Effect.provide(stripeClientLayer),
   );
 }
 
-async function receiptFailure(paymentIntentId: string) {
-  const result = await receiptUrl(paymentIntentId);
-
-  return Result.isFailure(result) ? result.failure : null;
-}
-
-test("a paid PaymentIntent returns the receipt URL of its latest charge", async () => {
-  expect(await receiptUrl("pi_paid")).toEqual(
-    Result.succeed("https://pay.stripe.com/receipts/test"),
-  );
-});
-
-test("Stripe rejections come back as typed request errors with Stripe's code and request ID", async () => {
-  const missing = await receiptFailure("pi_missing");
-
-  expect(missing).toBeInstanceOf(StripeRequestError);
-  expect(missing).toMatchObject({
-    operation: "receiptUrl",
-    reason: "InvalidRequest",
-    resourceId: "pi_missing",
-    code: "resource_missing",
-    requestId: "req_fixture",
-  });
-
-  const down = await receiptFailure("pi_down");
-
-  expect(down).toBeInstanceOf(StripeRequestError);
-  expect(down).toMatchObject({ reason: "Unavailable", resourceId: "pi_down" });
-});
-
-test("a PaymentIntent with an unreadable latest charge is a typed response error", async () => {
-  const odd = await receiptFailure("pi_odd");
-
-  expect(odd).toBeInstanceOf(StripeResponseError);
-  expect(odd).toMatchObject({
-    operation: "receiptUrl",
-    reason: "UnexpectedShape",
-    resourceId: "pi_odd",
-  });
-});
-
-test("a missing secret key fails the Stripe client with a typed config error", async () => {
-  vi.stubEnv("STRIPE_SECRET_KEY", " ");
-
-  const unconfigured = await receiptFailure("pi_paid");
-
-  expect(unconfigured).toBeInstanceOf(StripeConfigError);
-  expect(unconfigured).toMatchObject({
-    operation: "createStripeClient",
-    reason: "SecretKeyMissing",
-  });
-});
-
-async function retrieveDispute(disputeId: string) {
-  return await Effect.runPromise(
-    StripeClient.pipe(
-      Effect.flatMap((stripe) => stripe.retrieveDispute(disputeId)),
-      Effect.provide(stripeClientLayer),
-    ),
+function retrieveDispute(disputeId: string) {
+  return StripeClient.pipe(
+    Effect.flatMap((stripe) => stripe.retrieveDispute(disputeId)),
+    Effect.provide(stripeClientLayer),
   );
 }
 
-test("a dispute keeps its own PaymentIntent, else takes its expanded charge's, and a missing charge leaves none", async () => {
-  expect(await retrieveDispute("dp_charge_only")).toEqual({
-    id: "dp_charge_only",
-    status: "needs_response",
-    amountCents: 2_500,
-    paymentIntentId: "pi_from_charge",
-  });
-  expect(await retrieveDispute("dp_own_payment_intent")).toMatchObject({
-    paymentIntentId: "pi_own",
-  });
-  expect(await retrieveDispute("dp_null_charge")).toMatchObject({
-    id: "dp_null_charge",
-    paymentIntentId: undefined,
-  });
-});
+it.live("a paid PaymentIntent returns the receipt URL of its latest charge", () =>
+  Effect.gen(function* () {
+    expect(yield* receiptUrl("pi_paid")).toBe("https://pay.stripe.com/receipts/test");
+  }),
+);
 
-test("an invalid emulator URL in a local deployment stops the Stripe client with a defect naming the variable", async () => {
-  vi.stubEnv("STRIPE_API_BASE_URL", "127.0.0.1:12111");
+it.live(
+  "Stripe rejections come back as typed request errors with Stripe's code and request ID",
+  () =>
+    Effect.gen(function* () {
+      const missing = yield* Effect.flip(receiptUrl("pi_missing"));
 
-  await expect(receiptUrl("pi_paid")).rejects.toThrow("STRIPE_API_BASE_URL is not a valid URL");
-});
+      expect(missing).toBeInstanceOf(StripeRequestError);
+      expect(missing).toMatchObject({
+        operation: "receiptUrl",
+        reason: "InvalidRequest",
+        resourceId: "pi_missing",
+        code: "resource_missing",
+        requestId: "req_fixture",
+      });
+
+      const down = yield* Effect.flip(receiptUrl("pi_down"));
+
+      expect(down).toBeInstanceOf(StripeRequestError);
+      expect(down).toMatchObject({ reason: "Unavailable", resourceId: "pi_down" });
+    }),
+);
+
+it.live("a PaymentIntent with an unreadable latest charge is a typed response error", () =>
+  Effect.gen(function* () {
+    const odd = yield* Effect.flip(receiptUrl("pi_odd"));
+
+    expect(odd).toBeInstanceOf(StripeResponseError);
+    expect(odd).toMatchObject({
+      operation: "receiptUrl",
+      reason: "UnexpectedShape",
+      resourceId: "pi_odd",
+    });
+  }),
+);
+
+it.live("a missing secret key fails the Stripe client with a typed config error", () =>
+  Effect.gen(function* () {
+    vi.stubEnv("STRIPE_SECRET_KEY", " ");
+
+    const unconfigured = yield* Effect.flip(receiptUrl("pi_paid"));
+
+    expect(unconfigured).toBeInstanceOf(StripeConfigError);
+    expect(unconfigured).toMatchObject({
+      operation: "createStripeClient",
+      reason: "SecretKeyMissing",
+    });
+  }),
+);
+
+it.live(
+  "a dispute keeps its own PaymentIntent, else takes its expanded charge's, and a missing charge leaves none",
+  () =>
+    Effect.gen(function* () {
+      expect(yield* retrieveDispute("dp_charge_only")).toEqual({
+        id: "dp_charge_only",
+        status: "needs_response",
+        amountCents: 2_500,
+        paymentIntentId: "pi_from_charge",
+      });
+      expect(yield* retrieveDispute("dp_own_payment_intent")).toMatchObject({
+        paymentIntentId: "pi_own",
+      });
+      expect(yield* retrieveDispute("dp_null_charge")).toMatchObject({
+        id: "dp_null_charge",
+        paymentIntentId: undefined,
+      });
+    }),
+);
+
+it.live(
+  "an invalid emulator URL in a local deployment stops the Stripe client with a defect naming the variable",
+  () =>
+    Effect.gen(function* () {
+      vi.stubEnv("STRIPE_API_BASE_URL", "127.0.0.1:12111");
+
+      const exit = yield* receiptUrl("pi_paid").pipe(Effect.result, Effect.exit);
+
+      expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+        message: expect.stringContaining("STRIPE_API_BASE_URL is not a valid URL"),
+      });
+    }),
+);

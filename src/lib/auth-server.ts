@@ -1,5 +1,5 @@
 import { convexBetterAuthReactStart } from "@convex-dev/better-auth/react-start";
-import { Data, Effect, Fiber, Match, Option, Redacted, Result } from "effect";
+import { Data, Effect, Fiber, Match, Option, Redacted, Result, Schema } from "effect";
 import { z } from "zod";
 import {
   asNavigationRedirect,
@@ -109,7 +109,7 @@ function authProxy(): Result.Result<ConvexAuthProxy, ServerConfigError> {
   });
 }
 
-const httpActionFailure = z.object({ code: z.string() });
+const decodeHttpActionFailure = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }));
 
 /**
  * Reads the Request ID from a copy of the answer Convex gives when an HTTP action throws. Any other
@@ -123,9 +123,9 @@ async function failedActionRequestId(answerCopy: Response): Promise<string | und
   );
 
   const body = await readCappedBody({ body: piped ?? null }, MAX_ERROR_ANSWER_BYTES);
-  const answer = httpActionFailure.safeParse(Result.getOrNull(Result.flatMap(body, parseJson)));
+  const answer = decodeHttpActionFailure(Result.getOrNull(Result.flatMap(body, parseJson)));
 
-  return answer.success ? convexRequestId(answer.data.code) : undefined;
+  return Option.isSome(answer) ? convexRequestId(answer.value.code) : undefined;
 }
 
 /** Keeps the server running until `fiber` ends: Cloudflare stops what a request left running once its answer is sent. */

@@ -20,6 +20,7 @@ import type { RichTextContent } from "@/shared/rich-text";
 import { parseOrThrow, validationError } from "@/convex/lib/zodMutations";
 import { campaignBodyError, campaignSubjectSchema } from "@/shared/campaigns";
 import { casesHandled } from "@/shared/defects";
+import { annotateLogFields } from "@/shared/effect-line-logger";
 import { sendAttemptIdSchema } from "@/shared/send-attempt-id";
 import { errorLogFields } from "@/shared/error-log-fields";
 import type { LogFields } from "@/shared/log-line";
@@ -85,72 +86,74 @@ function queueRecipientEmail(ctx: ActionCtx, data: BatchSendData, recipient: Rec
  *
  * @throws Dies with the first recipient's defect after trying every recipient, or with the rejection when loading the batch or failing a delivery rejects.
  */
-const queueBatchEmails = Effect.fn("queueBatchEmails")(function* (
-  ctx: ActionCtx,
-  campaignId: Id<"emailCampaigns">,
-  deliveryIds: Id<"emailDeliveries">[],
-) {
-  if (!isEmailConfigured()) {
-    yield* Effect.logError(
-      "Campaign emails were not sent because email delivery is not configured. Set RESEND_API_KEY on Convex.",
-      { campaignId, emailsNotSent: deliveryIds.length } satisfies LogFields,
-    );
+const queueBatchEmails = Effect.fn("queueBatchEmails")(
+  function* (
+    ctx: ActionCtx,
+    campaignId: Id<"emailCampaigns">,
+    deliveryIds: Id<"emailDeliveries">[],
+  ) {
+    if (!isEmailConfigured()) {
+      yield* Effect.logError(
+        "Campaign emails were not sent because email delivery is not configured. Set RESEND_API_KEY on Convex.",
+        { emailsNotSent: deliveryIds.length } satisfies LogFields,
+      );
 
-    return yield* failDeliveries(ctx, deliveryIds, "Email delivery is not configured");
-  }
-
-  let firstDefect: Error | undefined;
-  let remaining = deliveryIds;
-
-  for (let round = 0; round < MAX_RENDER_ROUNDS && remaining.length > 0; round += 1) {
-    const batch = remaining;
-
-    const data = yield* Effect.promise(() =>
-      ctx.runQuery(internal.communications.campaignDispatch.batchSendData, {
-        campaignId,
-        deliveryIds: batch,
-      }),
-    );
-
-    if (!data) {
-      yield* failDeliveries(ctx, remaining, "Event no longer available");
-
-      break;
+      return yield* failDeliveries(ctx, deliveryIds, "Email delivery is not configured");
     }
 
-    const stale: Id<"emailDeliveries">[] = [];
+    let firstDefect: Error | undefined;
+    let remaining = deliveryIds;
 
-    for (const recipient of data.recipients) {
-      const result = yield* queueRecipientEmail(ctx, data, recipient);
+    for (let round = 0; round < MAX_RENDER_ROUNDS && remaining.length > 0; round += 1) {
+      const batch = remaining;
 
-      switch (result.kind) {
-        case "stale":
-          stale.push(recipient.deliveryId);
-          break;
-        case "done":
-          break;
-        case "defect":
-          firstDefect ??=
-            result.defect instanceof Error
-              ? result.defect
-              : new Error("Campaign email batch encountered a defect", { cause: result.defect });
-          yield* Effect.logError("Campaign email could not be queued", {
-            campaignId,
-            deliveryId: recipient.deliveryId,
-            ...errorLogFields(result.defect),
-          } satisfies LogFields);
-          yield* failDeliveries(ctx, [recipient.deliveryId], "Send failed");
-          break;
-        default:
-          casesHandled(result);
+      const data = yield* Effect.promise(() =>
+        ctx.runQuery(internal.communications.campaignDispatch.batchSendData, {
+          campaignId,
+          deliveryIds: batch,
+        }),
+      );
+
+      if (!data) {
+        yield* failDeliveries(ctx, remaining, "Event no longer available");
+
+        break;
       }
+
+      const stale: Id<"emailDeliveries">[] = [];
+
+      for (const recipient of data.recipients) {
+        const result = yield* queueRecipientEmail(ctx, data, recipient);
+
+        switch (result.kind) {
+          case "stale":
+            stale.push(recipient.deliveryId);
+            break;
+          case "done":
+            break;
+          case "defect":
+            firstDefect ??=
+              result.defect instanceof Error
+                ? result.defect
+                : new Error("Campaign email batch encountered a defect", { cause: result.defect });
+            yield* Effect.logError("Campaign email could not be queued", {
+              deliveryId: recipient.deliveryId,
+              ...errorLogFields(result.defect),
+            } satisfies LogFields);
+            yield* failDeliveries(ctx, [recipient.deliveryId], "Send failed");
+            break;
+          default:
+            casesHandled(result);
+        }
+      }
+
+      remaining = stale;
     }
 
-    remaining = stale;
-  }
-
-  if (firstDefect !== undefined) return yield* Effect.die(firstDefect);
-});
+    if (firstDefect !== undefined) return yield* Effect.die(firstDefect);
+  },
+  (program, _ctx, campaignId) => program.pipe(annotateLogFields({ campaignId })),
+);
 
 /**
  * Render and enqueue a batch of Campaign emails, retrying up to three rounds when a Participant's email changes mid-flight and always finishing the batch.

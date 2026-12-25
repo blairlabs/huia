@@ -15,7 +15,7 @@ import { seedEvents } from "@/convex/dev/seedEvents";
 import type { SeedCampaign, SeedEvent } from "@/convex/dev/seedEvents";
 import { SEED_USER_KEYS, seedOrg, seedMemberships, seedUsers } from "@/convex/dev/seedFixtures";
 import type { SeedImage } from "@/convex/dev/seedFixtures";
-import { renderSeedImagePng } from "@/convex/dev/seedImages";
+import { encodeSeedImagePng, renderSeedImagePixels } from "@/convex/dev/seedImages";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { assertLocalDeployment } from "@/convex/lib/localMode";
 import { upsertAuthUser } from "@/convex/lib/authUsers";
@@ -71,11 +71,11 @@ function richText(paragraphs: readonly string[]) {
   };
 }
 
-function imageSpecs(): { key: string; image: SeedImage; size: readonly [number, number] }[] {
-  const orgImages = [{ key: "org-logo", image: seedOrg.logo, size: IMAGE_SIZES.logo }];
+function imageSpecs(): { key: string; image: SeedImage; size: keyof typeof IMAGE_SIZES }[] {
+  const orgImages = [{ key: "org-logo", image: seedOrg.logo, size: "logo" as const }];
 
   const eventImages = seedEvents.flatMap((event) =>
-    event.cover ? [{ key: `event-${event.key}`, image: event.cover, size: IMAGE_SIZES.cover }] : [],
+    event.cover ? [{ key: `event-${event.key}`, image: event.cover, size: "cover" as const }] : [],
   );
 
   return [...orgImages, ...eventImages];
@@ -677,8 +677,13 @@ const seedDataset = Effect.fn("seedDataset")(function* (
 
   const images: ImageIds = {};
 
+  const pixels = {
+    logo: renderSeedImagePixels(...IMAGE_SIZES.logo),
+    cover: renderSeedImagePixels(...IMAGE_SIZES.cover),
+  };
+
   for (const { key, image, size } of imageSpecs()) {
-    const png = renderSeedImagePng(image, size[0], size[1]);
+    const png = encodeSeedImagePng(image, pixels[size]);
 
     images[key] = yield* Effect.promise(() =>
       ctx.storage.store(new Blob([png], { type: "image/png" })),

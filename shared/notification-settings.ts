@@ -9,7 +9,7 @@ import {
   normalizeNotificationEvents,
   notificationEventTypeSchema,
 } from "@/shared/notification-events";
-import { parsePushoverAppToken, parsePushoverUserKey } from "@/shared/notification-pushover";
+import { parsePushoverCredential } from "@/shared/notification-pushover";
 import { casesHandled } from "@/shared/defects";
 
 /** Validate the delivery service selected for a single Notification. */
@@ -52,13 +52,13 @@ export function validateNotificationConnection(
     }
 
     case "pushover": {
-      const appToken = parsePushoverAppToken(input.appToken ?? "");
+      const appToken = parsePushoverCredential(input.appToken ?? "");
 
       if (!appToken) {
         return { ok: false, field: "appToken", error: "Enter a Pushover application token" };
       }
 
-      const userKey = parsePushoverUserKey(input.userKey ?? "");
+      const userKey = parsePushoverCredential(input.userKey ?? "");
 
       if (!userKey) return { ok: false, field: "userKey", error: "Enter a Pushover user key" };
 

@@ -42,8 +42,7 @@ import {
 import {
   buildPushoverNotification,
   PUSHOVER_ENDPOINT,
-  parsePushoverAppToken,
-  parsePushoverUserKey,
+  parsePushoverCredential,
 } from "@/shared/notification-pushover";
 import type { PushoverMessage } from "@/shared/notification-pushover";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
@@ -477,11 +476,11 @@ test("parseDiscordWebhookUrl rejects non-Discord and non-webhook URLs", () => {
 });
 
 test("Pushover credentials must be 30 alphanumeric characters", () => {
-  expect(parsePushoverAppToken(` ${PUSHOVER_APP_TOKEN} `)).toBe(PUSHOVER_APP_TOKEN);
-  expect(parsePushoverUserKey(PUSHOVER_USER_KEY)).toBe(PUSHOVER_USER_KEY);
-  expect(parsePushoverAppToken("short")).toBeNull();
-  expect(parsePushoverUserKey("u".repeat(31))).toBeNull();
-  expect(parsePushoverAppToken("has-a-dash-in-the-middle-123456")).toBeNull();
+  expect(parsePushoverCredential(` ${PUSHOVER_APP_TOKEN} `)).toBe(PUSHOVER_APP_TOKEN);
+  expect(parsePushoverCredential(PUSHOVER_USER_KEY)).toBe(PUSHOVER_USER_KEY);
+  expect(parsePushoverCredential("short")).toBeNull();
+  expect(parsePushoverCredential("u".repeat(31))).toBeNull();
+  expect(parsePushoverCredential("has-a-dash-in-the-middle-123456")).toBeNull();
 });
 
 test("an admin can create a Discord Notification in canonical event order", async () => {

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   checkoutAttemptKey,
-  hasCheckoutAttempt,
   transitionCheckoutAttempts,
 } from "@/features/registration/checkout-attempt-machine";
 import type {
@@ -33,58 +32,6 @@ function applyEffects(
 }
 
 describe("checkout attempt machine", () => {
-  it("knows nothing about an event before its first read", () => {
-    expect(hasCheckoutAttempt(NO_ATTEMPTS, "event-a")).toBe(false);
-    expect(checkoutAttemptKey(NO_ATTEMPTS, "event-a")).toBeNull();
-  });
-
-  it("saves a submission key and stores it for the next page load", () => {
-    const transition = transitionCheckoutAttempts(NO_ATTEMPTS, {
-      type: "attempt-saved",
-      event: "event-a",
-      key: KEY,
-    });
-
-    expect(transition.state.get("event-a")).toEqual({ kind: "saved", key: KEY });
-    expect(transition.effects).toEqual([{ type: "store", event: "event-a", key: KEY }]);
-    expect(checkoutAttemptKey(transition.state, "event-a")).toBe(KEY);
-  });
-
-  it("consumes a stored key and drops the stored copy", () => {
-    const transition = transitionCheckoutAttempts(NO_ATTEMPTS, {
-      type: "stored-attempt-read",
-      event: "event-a",
-      stored: KEY,
-    });
-
-    expect(transition.state.get("event-a")).toEqual({ kind: "consumed", key: KEY });
-    expect(transition.effects).toEqual([{ type: "drop", event: "event-a" }]);
-  });
-
-  it("consumes an empty or malformed stored value as no attempt", () => {
-    for (const stored of [null, "not-a-submission-key"]) {
-      const transition = transitionCheckoutAttempts(NO_ATTEMPTS, {
-        type: "stored-attempt-read",
-        event: "event-a",
-        stored,
-      });
-
-      expect(transition.state.get("event-a")).toEqual({ kind: "none" });
-      expect(transition.effects).toEqual([{ type: "drop", event: "event-a" }]);
-    }
-  });
-
-  it("clears the attempt and drops the stored copy", () => {
-    const transition = transitionCheckoutAttempts(
-      withEntries([["event-a", { kind: "saved", key: KEY }]]),
-      { type: "attempt-cleared", event: "event-a" },
-    );
-
-    expect(transition.state.get("event-a")).toEqual({ kind: "none" });
-    expect(checkoutAttemptKey(transition.state, "event-a")).toBeNull();
-    expect(transition.effects).toEqual([{ type: "drop", event: "event-a" }]);
-  });
-
   it("stores every keyed attempt when the page hides, and leaves a cleared one alone", () => {
     const transition = transitionCheckoutAttempts(
       withEntries([

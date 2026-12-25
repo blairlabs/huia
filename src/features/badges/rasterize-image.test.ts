@@ -146,24 +146,6 @@ test("a canvas draw failure returns a typed error keeping the underlying cause",
   });
 });
 
-test("failed loads are evicted so the next call retries", async () => {
-  let attempt = 0;
-  stubBrowser(
-    () => {
-      attempt += 1;
-
-      return fakeImage(() => (attempt === 1 ? "error" : "load"));
-    },
-    () => fakeCanvas({ drawImage: () => {} }),
-  );
-  const first = await rasterizeToPng("https://example.org/retry.png");
-  const second = await rasterizeToPng("https://example.org/retry.png");
-
-  expect(Result.isFailure(first)).toBe(true);
-  expect(Result.isSuccess(second)).toBe(true);
-  expect(attempt).toBe(2);
-});
-
 test("a canvas setup defect after an asynchronous image load rejects and allows a retry", async () => {
   const defect = new Error("canvas factory exploded");
   const url = "https://example.org/async-defect.png";

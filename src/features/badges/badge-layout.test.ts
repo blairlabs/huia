@@ -66,6 +66,20 @@ async function layoutFor(
   };
 }
 
+async function fontsLoadedFor(text: string) {
+  const loaded: string[] = [];
+
+  const loadEffect = createBadgeFontLoader((src) => {
+    loaded.push(src);
+
+    return readFontBytes(src);
+  });
+
+  await Effect.runPromise(loadEffect([{ fontFamily: "Geist", fontWeight: 400, texts: [text] }]));
+
+  return loaded;
+}
+
 function capTop(layout: BadgeLayout, measure: BadgeTextMeasurer["measure"], index: number): number {
   const text = itemAt(layout.texts, index);
 
@@ -130,43 +144,20 @@ describe("badge layout", () => {
     expect(itemAt(layout.texts, 0).text).toBe("Ana Williams");
   });
 
-  it("only downloads the CJK fonts for CJK text", async () => {
-    const loaded: string[] = [];
+  it("only downloads the CJK or Arabic fonts for text in that script", async () => {
+    expect((await fontsLoadedFor("Zoë 🎉 Smith")).some((src) => src.includes("noto-sans"))).toBe(
+      false,
+    );
+    expect(
+      (await fontsLoadedFor("山田太郎")).filter((src) => src.includes("noto-sans")),
+    ).toHaveLength(1);
 
-    const loadEffect = createBadgeFontLoader((src) => {
-      loaded.push(src);
+    const arabic = await fontsLoadedFor("محمد");
 
-      return readFontBytes(src);
-    });
-
-    const load = (requests: Parameters<typeof loadEffect>[0]) =>
-      Effect.runPromise(loadEffect(requests));
-
-    await load([{ fontFamily: "Geist", fontWeight: 400, texts: ["Zoë 🎉 Smith"] }]);
-    expect(loaded.some((src) => src.includes("noto-sans"))).toBe(false);
-
-    await load([{ fontFamily: "Geist", fontWeight: 400, texts: ["山田太郎"] }]);
-    expect(loaded.filter((src) => src.includes("noto-sans"))).toHaveLength(1);
-  });
-
-  it("loads the Arabic font only for Arabic text", async () => {
-    const loaded: string[] = [];
-
-    const loadEffect = createBadgeFontLoader((src) => {
-      loaded.push(src);
-
-      return readFontBytes(src);
-    });
-
-    const load = (requests: Parameters<typeof loadEffect>[0]) =>
-      Effect.runPromise(loadEffect(requests));
-
-    await load([{ fontFamily: "Geist", fontWeight: 400, texts: ["محمد"] }]);
-
-    expect(loaded.filter((src) => src.includes("noto-sans-arabic"))).toHaveLength(1);
-    expect(loaded.filter((src) => src.includes("noto-sans-sc"))).toHaveLength(0);
-    expect(loaded.filter((src) => src.includes("noto-sans-jp"))).toHaveLength(0);
-    expect(loaded.filter((src) => src.includes("noto-sans-kr"))).toHaveLength(0);
+    expect(arabic.filter((src) => src.includes("noto-sans-arabic"))).toHaveLength(1);
+    expect(arabic.filter((src) => src.includes("noto-sans-sc"))).toHaveLength(0);
+    expect(arabic.filter((src) => src.includes("noto-sans-jp"))).toHaveLength(0);
+    expect(arabic.filter((src) => src.includes("noto-sans-kr"))).toHaveLength(0);
   });
 
   it("keeps Arabic names in a single-badge layout", async () => {

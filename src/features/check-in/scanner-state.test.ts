@@ -6,51 +6,25 @@ import {
 } from "@/features/check-in/scanner-state";
 import type { ScannerFailure } from "@/features/check-in/scanner-state";
 
+const DENIED = "Camera access was denied. Use manual lookup instead.";
+const NO_CAMERA = "No usable camera was found. Use manual lookup instead.";
+const FAILED = "The camera could not be started. Use manual lookup instead.";
+
 describe("cameraFailureForName", () => {
-  it("maps a denied permission", () => {
-    expect(cameraFailureForName("NotAllowedError")).toEqual({
-      kind: "denied",
-      message: "Camera access was denied. Use manual lookup instead.",
-    });
-  });
-
-  it("maps a blocked camera", () => {
-    expect(cameraFailureForName("SecurityError")).toEqual({
-      kind: "denied",
-      message: "Camera access was denied. Use manual lookup instead.",
-    });
-  });
-
-  it("maps a missing camera", () => {
-    expect(cameraFailureForName("NotFoundError")).toEqual({
-      kind: "no-camera",
-      message: "No usable camera was found. Use manual lookup instead.",
-    });
-  });
-
-  it("maps an unsatisfiable camera request", () => {
-    expect(cameraFailureForName("OverconstrainedError")).toEqual({
-      kind: "no-camera",
-      message: "No usable camera was found. Use manual lookup instead.",
-    });
-  });
-
-  it("maps a camera held by another app", () => {
-    expect(cameraFailureForName("NotReadableError")).toEqual({
-      kind: "in-use",
-      message: "The camera is in use elsewhere or not responding. Use manual lookup instead.",
-    });
-  });
-
-  it("falls back for other failures", () => {
-    expect(cameraFailureForName("AbortError")).toEqual({
-      kind: "failed",
-      message: "The camera could not be started. Use manual lookup instead.",
-    });
-    expect(cameraFailureForName("")).toEqual({
-      kind: "failed",
-      message: "The camera could not be started. Use manual lookup instead.",
-    });
+  it.each([
+    ["NotAllowedError", "denied", DENIED],
+    ["SecurityError", "denied", DENIED],
+    ["NotFoundError", "no-camera", NO_CAMERA],
+    ["OverconstrainedError", "no-camera", NO_CAMERA],
+    [
+      "NotReadableError",
+      "in-use",
+      "The camera is in use elsewhere or not responding. Use manual lookup instead.",
+    ],
+    ["AbortError", "failed", FAILED],
+    ["", "failed", FAILED],
+  ])("maps %j to a %s failure", (name, kind, message) => {
+    expect(cameraFailureForName(name)).toEqual({ kind, message });
   });
 });
 

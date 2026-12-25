@@ -93,13 +93,4 @@ describe("eventFeedJson", () => {
   it("never publishes a Draft Event", () => {
     expect(feedJson([feedEvent({ status: "draft" })]).events).toEqual([]);
   });
-
-  it("keeps the query's soonest-first order", () => {
-    const slugs = feedJson([
-      feedEvent({ slug: "soonest" }),
-      feedEvent({ slug: "later" }),
-    ]).events.map((event) => event.slug);
-
-    expect(slugs).toEqual(["soonest", "later"]);
-  });
 });

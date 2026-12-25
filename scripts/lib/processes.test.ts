@@ -15,7 +15,7 @@ afterAll(() => {
 
 const moduleUrl = (file: string) => JSON.stringify(path.join(import.meta.dirname, file));
 
-/** Runs a script whose process group holds one shell child per entry of `children`, and signals the script once `stopAt` is printed. */
+/** Runs a script whose process group holds one shell child per entry of `children`, and signals the script once `stop.at` is printed. `exitMs` is how long the script took to exit after that signal. */
 async function runGroup(
   children: Readonly<Record<string, string>>,
   stop?: { readonly at: string; readonly signal: NodeJS.Signals },
@@ -50,19 +50,23 @@ runScript(
   const parent = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "inherit"] });
   parents.push(parent);
   let output = "";
+  let signalledAt = 0;
 
   parent.stdout.on("data", (chunk: Buffer) => {
     const waiting = stop !== undefined && !output.includes(stop.at);
     output += chunk.toString();
 
-    if (waiting && output.includes(stop.at)) parent.kill(stop.signal);
+    if (waiting && output.includes(stop.at)) {
+      signalledAt = performance.now();
+      parent.kill(stop.signal);
+    }
   });
 
   const code = await new Promise<number | null>((resolve) => {
     parent.on("close", (exitCode) => resolve(exitCode));
   });
 
-  return { code, output };
+  return { code, output, exitMs: performance.now() - signalledAt };
 }
 
 /** Each test runs its own script, so they run at once and the five-second one sets the pace. */
@@ -107,14 +111,13 @@ describe.concurrent("process group", () => {
 
   it("children that ignore SIGTERM are killed together after five seconds", async () => {
     const stubborn = "trap '' TERM; echo up; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 1; done";
-    const startedAt = Date.now();
 
-    const { code } = await runGroup(
+    const { code, exitMs } = await runGroup(
       { app: stubborn, api: `sleep 0.5; ${stubborn}` },
       { at: "api │ up", signal: "SIGTERM" },
     );
 
     expect(code).toBe(0);
-    expect(Date.now() - startedAt).toBeLessThan(9000);
+    expect(exitMs).toBeLessThan(7000);
   });
 });

@@ -180,6 +180,93 @@ describe.concurrent("check:changed", () => {
     expect(repo.logged()).toHaveLength(2);
   });
 
+  it.each([
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+    ["SIGHUP", 129],
+  ] as const)("%s stops every step, frees the lock and exits %i", async (signal, code) => {
+    const repo = createRepo(HANGING_STEP);
+    repo.write("example.ts", "export const value = 1;\n");
+    const run = repo.start();
+    await vi.waitFor(() => expect(repo.logged()).toHaveLength(2), WAIT);
+
+    expect(repo.logged().filter(groupIsRunning)).toHaveLength(2);
+    expect(existsSync(repo.lock)).toBe(true);
+
+    run.child.kill(signal);
+
+    expect(await run.exited).toBe(code);
+    expect(repo.logged()).toHaveLength(2);
+    expect(repo.logged().filter(groupIsRunning)).toEqual([]);
+    expect(readdirSync(repo.temp)).toEqual([]);
+  });
+
+  it("a run waits for the one holding the lock, then checks", async () => {
+    const repo = createRepo("exit 0");
+    repo.write("NOTES.md", "one\n");
+    writeFileSync(repo.lock, JSON.stringify({ pid: process.pid, label: "/other/worktree" }));
+
+    const run = repo.start();
+    await vi.waitFor(() => expect(run.output()).toContain("waiting for the run in"), WAIT);
+
+    expect(run.output()).toContain(
+      `check:changed: waiting for the run in /other/worktree (pid ${process.pid}); two at once exhaust memory.\n`,
+    );
+    expect(run.output()).not.toContain("> format");
+
+    rmSync(repo.lock);
+
+    expect(await run.exited).toBe(0);
+    expect(run.output()).toContain("> format (1 files)  pass");
+    expect(existsSync(repo.lock)).toBe(false);
+  });
+
+  it("a failed run writes all its output before it exits, even to a slow reader", async () => {
+    const repo = createRepo(
+      `yes 'a line of output that fills the pipe' | head -n 20000; echo done >> "$LOG"; exit 1`,
+    );
+
+    repo.write("NOTES.md", "one\n");
+    const run = repo.start();
+    run.child.stdout.pause();
+
+    /** On Linux, Node writes to a pipe synchronously, so a run whose reader is paused blocks instead of exiting with output queued, and the step cannot finish until reading resumes. */
+    if (process.platform !== "linux") {
+      await vi.waitUntil(() => repo.logged().includes("done"), WAIT);
+    }
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1000);
+    });
+    run.child.stdout.resume();
+
+    expect(await run.exited).toBe(1);
+    expect(run.output()).toContain("  FAIL  format (1 files)");
+  });
+
+  it("a directory replaced by a file is checked without its deleted files", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"');
+    rmSync(path.join(repo.root, "docs"), { recursive: true });
+    repo.write("docs", "now a file\n");
+
+    const result = await repo.run();
+
+    expect(result).toMatchObject({ status: 0, stderr: "" });
+    expect(repo.logged()).toEqual(["--silent exec fallow dead-code"]);
+  });
+
+  it("a ref with no merge base says how to continue", async () => {
+    expect(await createRepo("exit 0").run(["nope"])).toEqual({
+      status: 1,
+      stdout: "",
+      stderr:
+        "check:changed: no merge base with nope. Run `git fetch origin`, or pass a ref: pnpm check:changed <ref>.\n",
+    });
+  });
+});
+
+/** These pass only if steps start within a real-time window: steps must overlap within 0.2 s, and a step must print before a 1 s timeout. So they run alone, not beside other runs of the script. */
+describe("check:changed, timed runs", () => {
   it("a failed step exits 1, shows its output, lets the others finish within CHECK_CHANGED_CONCURRENCY and is not cached", async () => {
     const repo = createRepo(
       `echo start >> "$LOG"; sleep 0.2; echo end >> "$LOG"
@@ -229,81 +316,5 @@ case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac
     expect(result.stdout).toContain("> format (1 files)  TIMEOUT  killed after 1s");
     expect(result.stdout).toContain("Raise CHECK_CHANGED_TIMEOUT");
     expect(repo.logged().filter(groupIsRunning)).toEqual([]);
-  });
-
-  it.each([
-    ["SIGINT", 130],
-    ["SIGTERM", 143],
-    ["SIGHUP", 129],
-  ] as const)("%s stops every step, frees the lock and exits %i", async (signal, code) => {
-    const repo = createRepo(HANGING_STEP);
-    repo.write("example.ts", "export const value = 1;\n");
-    const run = repo.start();
-    await vi.waitFor(() => expect(repo.logged()).toHaveLength(2), WAIT);
-
-    expect(repo.logged().filter(groupIsRunning)).toHaveLength(2);
-    expect(existsSync(repo.lock)).toBe(true);
-
-    run.child.kill(signal);
-
-    expect(await run.exited).toBe(code);
-    expect(repo.logged()).toHaveLength(2);
-    expect(repo.logged().filter(groupIsRunning)).toEqual([]);
-    expect(readdirSync(repo.temp)).toEqual([]);
-  });
-
-  it("a run waits for the one holding the lock, then checks", async () => {
-    const repo = createRepo("exit 0");
-    repo.write("NOTES.md", "one\n");
-    writeFileSync(repo.lock, JSON.stringify({ pid: process.pid, label: "/other/worktree" }));
-
-    const run = repo.start();
-    await vi.waitFor(() => expect(run.output()).toContain("waiting for the run in"), WAIT);
-
-    expect(run.output()).toContain(
-      `check:changed: waiting for the run in /other/worktree (pid ${process.pid}); two at once exhaust memory.\n`,
-    );
-    expect(run.output()).not.toContain("> format");
-
-    rmSync(repo.lock);
-
-    expect(await run.exited).toBe(0);
-    expect(run.output()).toContain("> format (1 files)  pass");
-    expect(existsSync(repo.lock)).toBe(false);
-  });
-
-  it("a failed run writes all its output before it exits, even to a slow reader", async () => {
-    const repo = createRepo("yes 'a line of output that fills the pipe' | head -n 20000; exit 1");
-    repo.write("NOTES.md", "one\n");
-    const run = repo.start();
-
-    run.child.stdout.pause();
-    await new Promise((resolve) => {
-      setTimeout(resolve, 1500);
-    });
-    run.child.stdout.resume();
-
-    expect(await run.exited).toBe(1);
-    expect(run.output()).toContain("  FAIL  format (1 files)");
-  });
-
-  it("a directory replaced by a file is checked without its deleted files", async () => {
-    const repo = createRepo('echo "$*" >> "$LOG"');
-    rmSync(path.join(repo.root, "docs"), { recursive: true });
-    repo.write("docs", "now a file\n");
-
-    const result = await repo.run();
-
-    expect(result).toMatchObject({ status: 0, stderr: "" });
-    expect(repo.logged()).toEqual(["--silent exec fallow dead-code"]);
-  });
-
-  it("a ref with no merge base says how to continue", async () => {
-    expect(await createRepo("exit 0").run(["nope"])).toEqual({
-      status: 1,
-      stdout: "",
-      stderr:
-        "check:changed: no merge base with nope. Run `git fetch origin`, or pass a ref: pnpm check:changed <ref>.\n",
-    });
   });
 });

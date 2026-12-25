@@ -59,6 +59,14 @@ async function appAnswering(answer: RequestListener): Promise<string> {
 
 /** Each test runs the script against its own app, so they run at once. */
 describe.concurrent("mcp-oauth-check", () => {
+  it("exits 1 with usage when arguments are missing", async () => {
+    const outcome = await run([]);
+
+    expect(outcome.code).toBe(1);
+    expect(outcome.stdout).toContain("mcp-oauth-check [flags] <app-url> <email> <password>");
+    expect(outcome.stderr).toContain("Missing required argument");
+  });
+
   it("an empty password is a usage error, not a sign-in attempt", async () => {
     const outcome = await run(["http://127.0.0.1:1", "a@example.com", ""]);
 

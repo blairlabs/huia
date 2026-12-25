@@ -142,6 +142,7 @@ test("each BENCH_ variable sets its own setting", async () => {
 
 test.each([
   ["BENCH_PORT", "99999", "Expected a value between 1 and 65535"],
+  ["BENCH_CONCURRENCIES", "1.5", "Expected an integer"],
   ["BENCH_CONCURRENCIES", "1,10,", "Expected a value greater than 0"],
   ["BENCH_LOAD_SECONDS", "0", "Expected a value greater than 0"],
 ])("%s=%s is refused, naming the variable and what it accepts", async (name, value, accepted) => {

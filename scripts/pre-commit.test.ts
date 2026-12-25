@@ -86,11 +86,21 @@ function createRepo(fakePnpm = recordPnpmCall) {
 }
 
 describe(".githooks/pre-commit", () => {
-  it("exits cleanly without running pnpm when only Astro, generated and vendored files are staged", () => {
+  it("exits cleanly without running pnpm when only Astro and generated files are staged", () => {
     const { writeAndStage, runHook, pnpmCalls } = createRepo();
     writeAndStage("site/src/pages/index.astro", "---\n---\n<h1>Huia</h1>\n");
     writeAndStage("convex/_generated/api.d.ts", "export {};\n");
     writeAndStage("src/routeTree.gen.ts", "export {};\n");
+
+    const result = runHook();
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(pnpmCalls()).toEqual([]);
+  });
+
+  it("ignores vendored files under .repos", () => {
+    const { writeAndStage, runHook, pnpmCalls } = createRepo();
     writeAndStage(".repos/effect/packages/effect/src/Result.ts", "export const x = 1;\n");
 
     const result = runHook();

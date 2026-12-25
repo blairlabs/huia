@@ -323,7 +323,7 @@ export const recordDelivery = internalMutation({
     fingerprint: v.string(),
     outcome: notificationDeliveryOutcomeValidator,
     testSendId: v.optional(v.id("notificationTestSends")),
-    attemptedAt: v.optional(v.number()),
+    attemptedAt: v.number(),
   },
   handler: async (ctx, args) => {
     if (args.testSendId !== undefined) {
@@ -339,7 +339,7 @@ export const recordDelivery = internalMutation({
 
     if (!notification || storedFingerprint(notification) !== args.fingerprint) return;
 
-    const at = args.attemptedAt ?? Date.now();
+    const at = args.attemptedAt;
 
     if (notification.lastAttemptAt !== undefined && notification.lastAttemptAt > at) {
       if (args.outcome.kind === "delivered" && at > (notification.lastSuccessAt ?? 0)) {

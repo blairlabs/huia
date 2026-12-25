@@ -841,6 +841,7 @@ test("a result from a replaced URL does not overwrite the new status", async () 
     notificationId: saved._id,
     fingerprint: notificationFingerprint({ channel: "discord", webhookUrl: DISCORD_URL }),
     outcome: { kind: "delivered" },
+    attemptedAt: 1_000,
   });
 
   const afterStale = await t.run(async (ctx) => await ctx.db.get("notifications", saved._id));
@@ -854,6 +855,7 @@ test("a result from a replaced URL does not overwrite the new status", async () 
       webhookUrl: REPLACEMENT_DISCORD_URL,
     }),
     outcome: { kind: "delivered" },
+    attemptedAt: 1_000,
   });
 
   const afterCurrent = await t.run(async (ctx) => await ctx.db.get("notifications", saved._id));

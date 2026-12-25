@@ -1,5 +1,5 @@
+import { afterEach, expect, it, test, vi } from "@effect/vitest";
 import { Effect, Fiber, Option, Result } from "effect";
-import { afterEach, expect, test, vi } from "vite-plus/test";
 import type { AltchaHandle } from "@/features/verification/altcha-widget";
 import { SpamCheckError } from "@/features/verification/spam-check-error";
 import { runClientEffect } from "@/lib/run-client-effect";
@@ -158,27 +158,31 @@ test("a success whose body cannot be read fails as an unexpected response with i
   expect(failure).toMatchObject({ reason: "UnexpectedResponse", status: 200, cause });
 });
 
-test("interrupting a request aborts it and resets the spam check", async () => {
-  const altcha = solvedAltcha();
-  const aborted = Promise.withResolvers<void>();
+it.effect("interrupting a request aborts it and resets the spam check", () =>
+  Effect.gen(function* () {
+    const altcha = solvedAltcha();
+    const aborted = Promise.withResolvers<void>();
 
-  const app = vi.fn<typeof fetch>(
-    async (_input, init) =>
-      await new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => {
-          aborted.resolve();
-          reject(new Error("aborted"));
-        });
-      }),
-  );
+    const app = vi.fn<typeof fetch>(
+      async (_input, init) =>
+        await new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            aborted.resolve();
+            reject(new Error("aborted"));
+          });
+        }),
+    );
 
-  vi.stubGlobal("fetch", app);
+    vi.stubGlobal("fetch", app);
 
-  const fiber = Effect.runFork(requestVerificationCode(altcha, "launch", "ana@example.com"));
+    const fiber = yield* Effect.forkChild(
+      requestVerificationCode(altcha, "launch", "ana@example.com"),
+    );
 
-  await vi.waitFor(() => expect(app).toHaveBeenCalledOnce());
-  await Effect.runPromise(Fiber.interrupt(fiber));
-  await aborted.promise;
+    yield* Effect.promise(() => vi.waitFor(() => expect(app).toHaveBeenCalledOnce()));
+    yield* Fiber.interrupt(fiber);
+    yield* Effect.promise(() => aborted.promise);
 
-  expect(altcha.reset).toHaveBeenCalledOnce();
-});
+    expect(altcha.reset).toHaveBeenCalledOnce();
+  }),
+);

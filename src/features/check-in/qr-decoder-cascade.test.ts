@@ -1,5 +1,5 @@
+import { expect, it } from "@effect/vitest";
 import { Effect, Fiber, Result } from "effect";
-import { afterEach, expect, test } from "vite-plus/test";
 import { openQrDecoderCascade } from "@/features/check-in/qr-decoder-cascade";
 import type {
   DecoderFailureHandler,
@@ -28,14 +28,19 @@ const crashedWorker = new QrDecoderError({
   message: "The QR decoder worker crashed. Scanning falls back to the main thread.",
 });
 
-const runningScans: Fiber.Fiber<unknown, unknown>[] = [];
+/** Lets a scan run until it ends or waits for more frames. */
+const settle = Effect.promise(
+  () =>
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    }),
+);
 
-afterEach(async () => {
-  await Effect.runPromise(Fiber.interruptAll(runningScans.splice(0)));
-});
-
-/** Opens a cascade over test decoders and scans `frames` in order, one per decoder call. */
-function scanWith(behaviours: Partial<Record<Level, LevelBehaviour>>, frames: string[]) {
+/** Opens a cascade over test decoders and scans `frames` in order, one per decoder call, until the test ends. */
+const scanWith = Effect.fnUntraced(function* (
+  behaviours: Partial<Record<Level, LevelBehaviour>>,
+  frames: string[],
+) {
   const reports: unknown[] = [];
   const created: Level[] = [];
   const released: Level[] = [];
@@ -98,8 +103,7 @@ function scanWith(behaviours: Partial<Record<Level, LevelBehaviour>>, frames: st
     }),
   );
 
-  const fiber = Effect.runFork(program);
-  runningScans.push(fiber);
+  const fiber = yield* Effect.forkScoped(program, { startImmediately: true });
 
   return {
     fiber,
@@ -107,18 +111,13 @@ function scanWith(behaviours: Partial<Record<Level, LevelBehaviour>>, frames: st
     created,
     released,
     outcomes,
-    /** Lets the program run until it ends or waits for more frames. */
-    settle: () =>
-      new Promise<void>((resolve) => {
-        setTimeout(resolve, 0);
-      }),
     failLevel: (name: Level, failure: QrDecoderError) => {
       const handler = failureHandlers.get(name) ?? shouldNeverHappen(`${name} was never created`);
 
       handler(failure);
     },
   };
-}
+});
 
 function values(outcomes: FrameOutcome[]) {
   return outcomes.map((outcome) =>
@@ -130,129 +129,159 @@ function values(outcomes: FrameOutcome[]) {
 }
 
 function failureOf<E>(fiber: Fiber.Fiber<never, E>) {
-  return Effect.runPromise(Effect.flip(Fiber.join(fiber)));
+  return Effect.flip(Fiber.join(fiber));
 }
 
-test("decoded frames pass through the first decoder without reports or fallbacks", async () => {
-  const scan = scanWith({}, ["frame-1", "frame-2"]);
+it.effect("decoded frames pass through the first decoder without reports or fallbacks", () =>
+  Effect.gen(function* () {
+    const scan = yield* scanWith({}, ["frame-1", "frame-2"]);
 
-  await scan.settle();
+    yield* settle;
 
-  expect(values(scan.outcomes)).toEqual(["worker:frame-1", "worker:frame-2"]);
-  expect(scan.reports).toEqual([]);
-  expect(scan.created).toEqual(["worker"]);
-});
+    expect(values(scan.outcomes)).toEqual(["worker:frame-1", "worker:frame-2"]);
+    expect(scan.reports).toEqual([]);
+    expect(scan.created).toEqual(["worker"]);
+  }),
+);
 
-test("no supported decoder fails with NoneSupported", async () => {
-  const scan = scanWith(
-    {
-      worker: { kind: "unsupported" },
-      mainThread: { kind: "unsupported" },
-      native: { kind: "unsupported" },
-    },
-    ["frame"],
-  );
+it.effect("no supported decoder fails with NoneSupported", () =>
+  Effect.gen(function* () {
+    const scan = yield* scanWith(
+      {
+        worker: { kind: "unsupported" },
+        mainThread: { kind: "unsupported" },
+        native: { kind: "unsupported" },
+      },
+      ["frame"],
+    );
 
-  expect((await failureOf(scan.fiber)).reason).toBe("NoneSupported");
-  expect(scan.outcomes).toEqual([]);
-});
+    expect((yield* failureOf(scan.fiber)).reason).toBe("NoneSupported");
+    expect(scan.outcomes).toEqual([]);
+  }),
+);
 
-test("a first decoder whose constructor throws a defect is reported and skipped instead of throwing", async () => {
-  const defect = new Error("BarcodeDetector polyfill exploded");
-  const scan = scanWith({ worker: { kind: "throws-on-create", error: defect } }, ["frame"]);
+it.effect(
+  "a first decoder whose constructor throws a defect is reported and skipped instead of throwing",
+  () =>
+    Effect.gen(function* () {
+      const defect = new Error("BarcodeDetector polyfill exploded");
 
-  await scan.settle();
+      const scan = yield* scanWith({ worker: { kind: "throws-on-create", error: defect } }, [
+        "frame",
+      ]);
 
-  expect(values(scan.outcomes)).toEqual(["mainThread:frame"]);
-  expect(scan.reports).toEqual([defect]);
-  expect(scan.created).toEqual(["mainThread"]);
-});
+      yield* settle;
 
-test("a fallback decoder whose constructor throws a defect is reported and the next decoder takes over", async () => {
-  const defect = new Error("BarcodeDetector polyfill exploded");
+      expect(values(scan.outcomes)).toEqual(["mainThread:frame"]);
+      expect(scan.reports).toEqual([defect]);
+      expect(scan.created).toEqual(["mainThread"]);
+    }),
+);
 
-  const scan = scanWith(
-    {
-      worker: { kind: "fails-on-create", failure: crashedWorker },
-      mainThread: { kind: "throws-on-create", error: defect },
-    },
-    ["frame"],
-  );
+it.effect(
+  "a fallback decoder whose constructor throws a defect is reported and the next decoder takes over",
+  () =>
+    Effect.gen(function* () {
+      const defect = new Error("BarcodeDetector polyfill exploded");
 
-  await scan.settle();
+      const scan = yield* scanWith(
+        {
+          worker: { kind: "fails-on-create", failure: crashedWorker },
+          mainThread: { kind: "throws-on-create", error: defect },
+        },
+        ["frame"],
+      );
 
-  expect(values(scan.outcomes)).toEqual(["native:frame"]);
-  expect(scan.reports).toEqual([crashedWorker, defect]);
-  expect(scan.created).toEqual(["worker", "native"]);
-  expect(scan.released).toEqual(["worker"]);
-});
+      yield* settle;
 
-test("when every remaining constructor throws, the cascade fails with AllFailed", async () => {
-  const defect = new Error("constructor exploded");
+      expect(values(scan.outcomes)).toEqual(["native:frame"]);
+      expect(scan.reports).toEqual([crashedWorker, defect]);
+      expect(scan.created).toEqual(["worker", "native"]);
+      expect(scan.released).toEqual(["worker"]);
+    }),
+);
 
-  const scan = scanWith(
-    {
-      worker: { kind: "fails-on-create", failure: crashedWorker },
-      mainThread: { kind: "throws-on-create", error: defect },
-      native: { kind: "throws-on-create", error: defect },
-    },
-    ["frame"],
-  );
+it.effect("when every remaining constructor throws, the cascade fails with AllFailed", () =>
+  Effect.gen(function* () {
+    const defect = new Error("constructor exploded");
 
-  expect((await failureOf(scan.fiber)).reason).toBe("AllFailed");
-  expect(scan.reports).toEqual([crashedWorker, defect, defect]);
-  expect(scan.released).toEqual(["worker"]);
-});
+    const scan = yield* scanWith(
+      {
+        worker: { kind: "fails-on-create", failure: crashedWorker },
+        mainThread: { kind: "throws-on-create", error: defect },
+        native: { kind: "throws-on-create", error: defect },
+      },
+      ["frame"],
+    );
 
-test("a decoder whose detect throws on its first frame is reported and replaced by the next decoder on the next frame", async () => {
-  const canvasDefect = new RangeError("Out of memory at ImageData creation");
+    expect((yield* failureOf(scan.fiber)).reason).toBe("AllFailed");
+    expect(scan.reports).toEqual([crashedWorker, defect, defect]);
+    expect(scan.released).toEqual(["worker"]);
+  }),
+);
 
-  const scan = scanWith(
-    {
-      worker: { kind: "throws-on-detect", error: canvasDefect },
-      mainThread: { kind: "detects-with", detect: () => Effect.die(canvasDefect) },
-    },
-    ["frame-1", "frame-2", "frame-3"],
-  );
+it.effect(
+  "a decoder whose detect throws on its first frame is reported and replaced by the next decoder on the next frame",
+  () =>
+    Effect.gen(function* () {
+      const canvasDefect = new RangeError("Out of memory at ImageData creation");
 
-  await scan.settle();
+      const scan = yield* scanWith(
+        {
+          worker: { kind: "throws-on-detect", error: canvasDefect },
+          mainThread: { kind: "detects-with", detect: () => Effect.die(canvasDefect) },
+        },
+        ["frame-1", "frame-2", "frame-3"],
+      );
 
-  expect(values(scan.outcomes)).toEqual(["native:frame-3"]);
-  expect(scan.reports).toEqual([canvasDefect, canvasDefect]);
-  expect(scan.created).toEqual(["worker", "mainThread", "native"]);
-  expect(scan.released).toEqual(["worker", "mainThread"]);
-});
+      yield* settle;
 
-test("a last decoder whose detect throws ends the cascade with AllFailed and one report per decoder", async () => {
-  const canvasDefect = new RangeError("Out of memory at ImageData creation");
+      expect(values(scan.outcomes)).toEqual(["native:frame-3"]);
+      expect(scan.reports).toEqual([canvasDefect, canvasDefect]);
+      expect(scan.created).toEqual(["worker", "mainThread", "native"]);
+      expect(scan.released).toEqual(["worker", "mainThread"]);
+    }),
+);
 
-  const scan = scanWith(
-    {
-      worker: { kind: "throws-on-detect", error: canvasDefect },
-      mainThread: { kind: "throws-on-detect", error: canvasDefect },
-      native: { kind: "throws-on-detect", error: canvasDefect },
-    },
-    ["frame-1", "frame-2", "frame-3", "frame-4"],
-  );
+it.effect(
+  "a last decoder whose detect throws ends the cascade with AllFailed and one report per decoder",
+  () =>
+    Effect.gen(function* () {
+      const canvasDefect = new RangeError("Out of memory at ImageData creation");
 
-  expect((await failureOf(scan.fiber)).reason).toBe("AllFailed");
-  expect(scan.outcomes).toEqual([]);
-  expect(scan.reports).toEqual([canvasDefect, canvasDefect, canvasDefect]);
-  expect(scan.released).toEqual(["worker", "mainThread", "native"]);
-});
+      const scan = yield* scanWith(
+        {
+          worker: { kind: "throws-on-detect", error: canvasDefect },
+          mainThread: { kind: "throws-on-detect", error: canvasDefect },
+          native: { kind: "throws-on-detect", error: canvasDefect },
+        },
+        ["frame-1", "frame-2", "frame-3", "frame-4"],
+      );
 
-test("interrupting the cascade mid-frame releases the open decoder, and a later failure is neither reported nor followed by a fallback", async () => {
-  const scan = scanWith({ worker: { kind: "detects-with", detect: () => Effect.never } }, [
-    "frame",
-  ]);
+      expect((yield* failureOf(scan.fiber)).reason).toBe("AllFailed");
+      expect(scan.outcomes).toEqual([]);
+      expect(scan.reports).toEqual([canvasDefect, canvasDefect, canvasDefect]);
+      expect(scan.released).toEqual(["worker", "mainThread", "native"]);
+    }),
+);
 
-  await scan.settle();
-  await Effect.runPromise(Fiber.interrupt(scan.fiber));
-  scan.failLevel("worker", crashedWorker);
-  await scan.settle();
+it.effect(
+  "interrupting the cascade mid-frame releases the open decoder, and a later failure is neither reported nor followed by a fallback",
+  () =>
+    Effect.gen(function* () {
+      const scan = yield* scanWith(
+        { worker: { kind: "detects-with", detect: () => Effect.never } },
+        ["frame"],
+      );
 
-  expect(scan.outcomes).toEqual([]);
-  expect(scan.reports).toEqual([]);
-  expect(scan.created).toEqual(["worker"]);
-  expect(scan.released).toEqual(["worker"]);
-});
+      yield* settle;
+      yield* Fiber.interrupt(scan.fiber);
+      scan.failLevel("worker", crashedWorker);
+      yield* settle;
+
+      expect(scan.outcomes).toEqual([]);
+      expect(scan.reports).toEqual([]);
+      expect(scan.created).toEqual(["worker"]);
+      expect(scan.released).toEqual(["worker"]);
+    }),
+);

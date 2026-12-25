@@ -1,5 +1,6 @@
 import { Data, Result } from "effect";
 import { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
+import { constantTimeStringEqual } from "@/shared/constant-time-string-equal";
 
 export { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
 
@@ -48,7 +49,7 @@ export async function verifyTotp(secret: string, otp: string, now: number): Prom
   for (let offset = -TOTP_TOLERANCE_STEPS; offset <= TOTP_TOLERANCE_STEPS; offset += 1) {
     const expected = await hotp(secret, currentCounter + offset);
 
-    if (expected === otp) return true;
+    if (constantTimeStringEqual(otp, expected)) return true;
   }
 
   return false;

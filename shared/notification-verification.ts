@@ -2,6 +2,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { applied, ignored, rejected } from "@/shared/state-machine";
 import type { TransitionResult } from "@/shared/state-machine";
 import { casesHandled } from "@/shared/defects";
+import { constantTimeStringEqual } from "@/shared/constant-time-string-equal";
 import type { NotificationFailure } from "@/shared/notification-failure";
 
 /** Code lifetime in milliseconds from issuance, not from delivery of the verification email. */
@@ -287,7 +288,7 @@ function enterCode(
     return rejected(state, "expired");
   }
 
-  if (entered === state.code.code) {
+  if (constantTimeStringEqual(entered, state.code.code)) {
     return applied({ kind: "verified", verifiedAt: now });
   }
 

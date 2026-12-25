@@ -3,6 +3,7 @@ import type { Infer } from "convex/values";
 import { Data, Result } from "effect";
 import { components } from "@/convex/_generated/api";
 import { sha256Hex } from "@/convex/lib/sha256";
+import { constantTimeStringEqual } from "@/shared/constant-time-string-equal";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import {
@@ -221,7 +222,7 @@ export async function checkVerificationCode(
 
   if (stored.failedAttempts >= VERIFICATION_CODE_MAX_FAILED_ATTEMPTS) return rejected("locked-out");
 
-  if ((await hashVerificationCode(attempt)) !== stored.codeHash) {
+  if (!constantTimeStringEqual(await hashVerificationCode(attempt), stored.codeHash)) {
     return rejected((await recordFailedAttempt(ctx, stored)) ? "locked-out" : "wrong-code");
   }
 

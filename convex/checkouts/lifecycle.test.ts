@@ -127,7 +127,7 @@ test("a paid checkout carries the organisation refund policy link, or none when 
   expect(withoutPolicy.prepared.refundPolicyUrl).toBeNull();
 });
 
-test("a paid checkout completed twice, by the success page and the webhook, registers once and stores the PaymentIntent", async () => {
+test("a paid checkout completed twice registers once and stores the PaymentIntent", async () => {
   const { t, event, prepared } = await preparePaidCheckout("ana@example.com");
 
   await t.mutation(internal.checkouts.lifecycle.attachSession, {

@@ -390,11 +390,11 @@ test("sendEmailWithAttachments treats a 2xx with an unreadable or unparseable bo
 });
 
 test("sendEmailWithAttachments retries a stalled 409 body and records a stalled 202 body as sent", async () => {
-  let requests = 0;
+  const requestedAt: number[] = [];
 
   const server = createServer((_request, response) => {
-    requests++;
-    response.writeHead(requests === 1 ? 409 : 202, { "retry-after": "0.001" });
+    requestedAt.push(Date.now());
+    response.writeHead(requestedAt.length === 1 ? 409 : 202, { "retry-after": "0.001" });
     response.write("{");
   });
 
@@ -432,7 +432,12 @@ test("sendEmailWithAttachments retries a stalled 409 body and records a stalled 
   );
 
   expect(result).toMatchObject(Result.succeed({ handoff: "sent" }));
-  expect(requests).toBe(2);
+  expect(requestedAt).toHaveLength(2);
+
+  const retriedAfterMs = itemAt(requestedAt, 1) - itemAt(requestedAt, 0);
+
+  expect(retriedAfterMs).toBeGreaterThanOrEqual(2_000);
+  expect(retriedAfterMs).toBeLessThanOrEqual(3_000);
 
   const claims = await t.run(async (ctx) => await ctx.db.query("manualEmails").take(5));
   expect(claims).toHaveLength(1);

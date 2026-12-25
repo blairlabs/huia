@@ -41,7 +41,9 @@ import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
 import type { ParticipantsSearch } from "@/features/participants/participants-search";
-import { BulkDeleteParticipantsDialog } from "@/features/participants/bulk-delete-participants-dialog";
+import { BulkDeleteDialog } from "@/components/bulk-delete-dialog";
+import { BULK_ACTION_BATCH_SIZE, runBatched } from "@/lib/run-batched";
+import { runClientEffect } from "@/lib/run-client-effect";
 import { emailSuppressionMessage } from "@/shared/email-suppression";
 import { DeleteParticipantDialog } from "@/features/participants/delete-participant-dialog";
 import { EditParticipantDialog } from "@/features/participants/edit-participant-dialog";
@@ -287,17 +289,16 @@ const ticketValidityColumn: ColumnDef<DataTableFeatures, Registration> = {
   cell: ({ row }) => <TicketStatusBadge restriction={row.original.ticket?.restriction} />,
 };
 
+function CheckInCell({ checkedIn }: { checkedIn: boolean | undefined }) {
+  return checkedIn ? <Badge variant="success">Checked in</Badge> : <Text variant="muted">—</Text>;
+}
+
 const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "checkIn",
   meta: { label: "Check-in", loadingClassName: "w-12" },
   header: "Check-in",
   enableSorting: false,
-  cell: ({ row }) =>
-    row.original.ticket?.hasCheckIn ? (
-      <Badge variant="success">Checked in</Badge>
-    ) : (
-      <Text variant="muted">—</Text>
-    ),
+  cell: ({ row }) => <CheckInCell checkedIn={row.original.ticket?.hasCheckIn} />,
 };
 
 function buildCheckInColumns(
@@ -313,12 +314,11 @@ function buildCheckInColumns(
       meta: { label },
       header: label,
       enableSorting: false,
-      cell: ({ row }) =>
-        isTicketCheckedInForSession(row.original.ticket?.checkIns, session.id) ? (
-          <Badge variant="success">Checked in</Badge>
-        ) : (
-          <Text variant="muted">—</Text>
-        ),
+      cell: ({ row }) => (
+        <CheckInCell
+          checkedIn={isTicketCheckedInForSession(row.original.ticket?.checkIns, session.id)}
+        />
+      ),
     };
   });
 }
@@ -363,14 +363,6 @@ const statusOptions = [
   { value: "checked-in", label: "Checked in" },
   { value: "not-checked-in", label: "Not checked in" },
 ] as const;
-
-type StatusFilterValue = (typeof statusOptions)[number]["value"];
-
-const statusLabels: Record<StatusFilterValue, string> = {
-  all: "All",
-  "checked-in": "Checked in",
-  "not-checked-in": "Not checked in",
-};
 
 const SORT_COLUMN_IDS: Record<ParticipantSort, string> = {
   name: "attendeeName",
@@ -503,7 +495,6 @@ function ParticipantsCheckInFilter({
       menuLabel="Check-in status"
       value={searching ? "all" : (checkIn ?? "all")}
       options={statusOptions}
-      labels={statusLabels}
       disabled={searching}
       onChange={(value) =>
         onSearchChange(
@@ -550,6 +541,7 @@ export function ParticipantsDataTable({
 }) {
   const eventId = event._id;
   const convex = useConvex();
+  const removeMany = useMutation(api.registrations.removeMany);
   const timeZone = useOrgTimeZone();
   const { printBadge, printBadges, printingRegistrationId, batchOutput } = useBadgePrint();
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
@@ -772,10 +764,24 @@ export function ParticipantsDataTable({
             handle={importHandle}
             returnFocus={moreTriggerRef}
           />
-          <BulkDeleteParticipantsDialog
-            registrationIds={selection.selectedIds}
+          <BulkDeleteDialog
+            count={selection.selectedIds.length}
+            noun="participant"
+            description="This will permanently delete the selected participants' registrations and tickets. This cannot be undone."
+            confirmLabel="Delete participants"
+            errorLabel="Could not delete participants"
             open={bulkDeleteOpen}
             onOpenChange={setBulkDeleteOpen}
+            onDelete={() =>
+              runClientEffect(
+                runBatched(
+                  convex,
+                  selection.selectedIds,
+                  BULK_ACTION_BATCH_SIZE,
+                  (batch, auditBatchId) => removeMany({ auditBatchId, registrationIds: batch }),
+                ),
+              )
+            }
             onDeleted={selection.clearSelection}
             onPartial={selection.setSelectedIds}
           />

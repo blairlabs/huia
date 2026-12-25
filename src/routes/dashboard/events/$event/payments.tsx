@@ -7,7 +7,7 @@ import { paymentsSearchSchema } from "@/features/payments/payments-search";
 import type { PaymentsSearch } from "@/features/payments/payments-search";
 import { eventByIdQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { useEvent } from "@/lib/use-event";
 
 /** Dashboard route displaying an Event's searchable Checkouts and payment statuses. */

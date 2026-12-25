@@ -6,8 +6,8 @@ import { STRIPE_EMULATOR_SECRET_KEY } from "./config.ts";
 import { disputeRoutes } from "./disputes.ts";
 import {
   CurrentEmulatorRequest,
-  badRequestReply,
   html,
+  invalid,
   parseRequest,
   parseRequestUrl,
   route,
@@ -114,7 +114,7 @@ export const serveStripeEmulator = Effect.fn("serveStripeEmulator")(function* (o
     return response;
   }).pipe(
     Effect.catchTags({
-      BadRequestError: (error) => Effect.succeed(toResponse(badRequestReply(error))),
+      BadRequestError: ({ message }) => Effect.succeed(toResponse(invalid(message))),
       HttpServerError: serverError,
     }),
     Effect.catchDefect(serverError),

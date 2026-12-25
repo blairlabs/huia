@@ -97,35 +97,16 @@ function PhoneField({ label, description, required, id, ...props }: PhoneFieldPr
   );
 }
 
-type TextareaFieldProps = BaseFieldProps & { endAddon?: React.ReactNode } & Omit<
+type TextareaFieldProps = BaseFieldProps &
+  Omit<
     React.ComponentProps<typeof Textarea>,
     "name" | "value" | "onBlur" | "onChange" | "aria-invalid"
   >;
 
-/** Form multiline text area bound to the active field context, with an optional block-end addon. */
-function TextareaField({
-  label,
-  description,
-  required,
-  id,
-  endAddon,
-  ...props
-}: TextareaFieldProps) {
+/** Form multiline text area bound to the active field context. */
+function TextareaField({ label, description, required, id, ...props }: TextareaFieldProps) {
   const { field, isInvalid } = useFieldState<string>();
   const fieldId = id ?? field.name;
-
-  const control = (
-    <Textarea
-      id={fieldId}
-      name={field.name}
-      value={field.state.value ?? ""}
-      onBlur={field.handleBlur}
-      onChange={(e) => field.handleChange(e.target.value)}
-      aria-invalid={isInvalid || undefined}
-      {...props}
-      unstyled={endAddon ? true : props.unstyled}
-    />
-  );
 
   return (
     <FieldShell
@@ -136,16 +117,15 @@ function TextareaField({
       isInvalid={isInvalid}
       errors={field.state.meta.errors}
     >
-      {endAddon ? (
-        <InputGroup>
-          {control}
-          <InputGroupAddon align="block-end" className="justify-end">
-            {endAddon}
-          </InputGroupAddon>
-        </InputGroup>
-      ) : (
-        control
-      )}
+      <Textarea
+        id={fieldId}
+        name={field.name}
+        value={field.state.value ?? ""}
+        onBlur={field.handleBlur}
+        onChange={(e) => field.handleChange(e.target.value)}
+        aria-invalid={isInvalid || undefined}
+        {...props}
+      />
     </FieldShell>
   );
 }

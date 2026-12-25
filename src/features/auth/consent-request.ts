@@ -1,4 +1,3 @@
-import { Data, Result } from "effect";
 import { MCP_SCOPES } from "@/shared/mcp";
 import type { McpScope } from "@/shared/mcp";
 
@@ -17,39 +16,18 @@ function isMcpScope(scope: string): scope is McpScope {
   return MCP_SCOPES.some((known) => known === scope);
 }
 
-/** Expected failure when a consent request's redirect URI is not a URL. */
-class RedirectUriError extends Data.TaggedError("RedirectUriError")<{
-  readonly operation: "parseRedirectUri";
-  readonly reason: "InvalidUrl";
-  readonly message: string;
-  readonly cause: unknown;
-}> {}
-
-function parseRedirectUri(url: string): Result.Result<URL, RedirectUriError> {
-  try {
-    return Result.succeed(new URL(url));
-  } catch (cause) {
-    if (!(cause instanceof TypeError)) throw cause;
-
-    return Result.fail(
-      new RedirectUriError({
-        operation: "parseRedirectUri",
-        reason: "InvalidUrl",
-        message: "The consent request's redirect URI is not a URL, so no host is shown.",
-        cause,
-      }),
-    );
-  }
-}
-
 function hostOf(url: string | null): string | null {
   if (!url) return null;
 
-  const parsed = parseRedirectUri(url);
+  try {
+    const parsed = new URL(url);
 
-  if (Result.isFailure(parsed)) return null;
+    return parsed.host || parsed.protocol.replace(/:$/, "") || null;
+  } catch (cause) {
+    if (cause instanceof TypeError) return null;
 
-  return parsed.success.host || parsed.success.protocol.replace(/:$/, "") || null;
+    throw cause;
+  }
 }
 
 /**

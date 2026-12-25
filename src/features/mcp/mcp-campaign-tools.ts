@@ -1,14 +1,9 @@
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 
 import { campaignDetailOutputSchema } from "@/features/mcp/mcp-schemas";
-import {
-  defineMcpTool,
-  mcpToolError,
-  mcpToolSuccess,
-  mcpId,
-} from "@/features/mcp/mcp-tool-helpers";
+import { defineMcpTool, mcpId, mcpRecordResult } from "@/features/mcp/mcp-tool-helpers";
 import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import {
   emailsQueuedOutputSchemaDescribed,
@@ -60,9 +55,7 @@ const sendCampaignTool = defineMcpTool({
 
     const campaign = await convex.query(api.mcp.getCampaign, { id: campaignId });
 
-    return campaign
-      ? mcpToolSuccess({ ...campaign, emailsQueued })
-      : mcpToolError("Campaign not found. Check the id with list_campaigns.");
+    return mcpRecordResult("campaign", campaign && { ...campaign, emailsQueued });
   },
 });
 
@@ -85,11 +78,7 @@ const cancelScheduledCampaignTool = defineMcpTool({
       campaignId: asId<"emailCampaigns">(campaignId),
     });
 
-    const campaign = await convex.query(api.mcp.getCampaign, { id: campaignId });
-
-    return campaign
-      ? mcpToolSuccess(campaign)
-      : mcpToolError("Campaign not found. Check the id with list_campaigns.");
+    return mcpRecordResult("campaign", await convex.query(api.mcp.getCampaign, { id: campaignId }));
   },
 });
 

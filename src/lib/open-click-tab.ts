@@ -8,22 +8,6 @@ export class OpenClickTabError extends Data.TaggedError("OpenClickTabError")<{
   readonly cause?: unknown;
 }> {}
 
-function openReceiptTab(): Result.Result<Window, OpenClickTabError> {
-  const tab = window.open("", "_blank");
-
-  if (!tab) {
-    return Result.fail(
-      new OpenClickTabError({
-        operation: "openUrlInClickTab",
-        reason: "PopupBlocked",
-        message: "window.open returned no tab",
-      }),
-    );
-  }
-
-  return Result.succeed(tab);
-}
-
 /**
  * Opens a blank tab synchronously during a user click and navigates it to the URL returned by
  * `loadUrl`, closing the tab on failure.
@@ -36,11 +20,17 @@ function openReceiptTab(): Result.Result<Window, OpenClickTabError> {
 export async function openUrlInClickTab(
   loadUrl: () => Promise<string | null>,
 ): Promise<Result.Result<void, OpenClickTabError>> {
-  const openedTab = openReceiptTab();
+  const tab = window.open("", "_blank");
 
-  if (Result.isFailure(openedTab)) return Result.fail(openedTab.failure);
-
-  const tab = openedTab.success;
+  if (!tab) {
+    return Result.fail(
+      new OpenClickTabError({
+        operation: "openUrlInClickTab",
+        reason: "PopupBlocked",
+        message: "window.open returned no tab",
+      }),
+    );
+  }
 
   try {
     tab.opener = null;
@@ -66,7 +56,7 @@ export async function openUrlInClickTab(
 
     tab.location.href = url;
 
-    return Result.succeed(undefined);
+    return Result.void;
   } catch (cause) {
     tab.close();
 

@@ -26,11 +26,9 @@ const tones = {
 export function TrendBadge({
   comparison,
   period,
-  className,
 }: {
   comparison: PeriodComparison;
   period: string;
-  className?: string;
 }) {
   const { direction, text } = trendCopy(comparison, period);
   const Icon = icons[direction];
@@ -38,11 +36,7 @@ export function TrendBadge({
   return (
     <IconText
       icon={<Icon />}
-      className={cn(
-        "inline-flex gap-1.5 text-sm font-medium tabular-nums",
-        tones[direction],
-        className,
-      )}
+      className={cn("inline-flex gap-1.5 text-sm font-medium tabular-nums", tones[direction])}
     >
       {text}
     </IconText>

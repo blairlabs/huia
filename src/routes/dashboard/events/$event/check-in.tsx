@@ -3,7 +3,7 @@ import { RouteErrorScreen } from "@/components/route-error";
 import { CheckInPage } from "@/features/check-in/check-in-page";
 import { eventByIdQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 
 /** Dashboard route for performing and undoing Ticket Check-in across an Event's Check-in sessions. */
 export const Route = createFileRoute("/dashboard/events/$event/check-in")({

@@ -210,26 +210,21 @@ export const makeProtectedFetch = Effect.fnUntraced(function* (
           Effect.scoped,
           Effect.provideService(FetchHttpClient.Fetch, fetchUntil(transport, deadline)),
           Effect.provideService(HttpClient.TracerDisabledWhen, constTrue),
-          Effect.catchTags({
-            HttpClientError: fail,
-            ResponseBodyTooLargeError: fail,
-          }),
+          Effect.catch(fail),
         );
     }),
   });
 }, Effect.provide(FetchHttpClient.layer));
 
-/** `ProtectedFetch` Layer on the address-checked, pinned Node transport. */
-export const protectedFetchLayerWithoutDependencies = Layer.effect(
+/**
+ * Production `ProtectedFetch` Layer on the address-checked, pinned Node transport. Programs provide
+ * it themselves: `runConvexAction` also serves Convex's default runtime, which cannot load the Node
+ * transport.
+ */
+export const protectedFetchLayer = Layer.effect(
   ProtectedFetch,
   makeProtectedFetch(fetchProtectedHttpsResource),
 );
-
-/**
- * Production `ProtectedFetch` Layer. Programs provide it themselves: `runConvexAction` also serves
- * Convex's default runtime, which cannot load the Node transport.
- */
-export const protectedFetchLayer = protectedFetchLayerWithoutDependencies;
 
 /** `ProtectedFetch` Layer that serves one OAuth client metadata document and answers 404 for any other URL, with no network. */
 export const protectedFetchTestLayer = Layer.effect(

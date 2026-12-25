@@ -203,15 +203,12 @@ function LinkToolbarControl({
 }
 
 function buildEditorAttributes(opts: {
-  id?: string;
   ariaLabelledBy?: string;
   ariaDescribedBy?: string;
   invalid: boolean;
   required: boolean;
 }) {
   const entries: [string, string][] = [["class", proseClass]];
-
-  if (opts.id) entries.push(["id", opts.id]);
 
   if (opts.ariaLabelledBy) entries.push(["aria-labelledby", opts.ariaLabelledBy]);
 
@@ -229,11 +226,9 @@ export function RichTextEditor({
   ref,
   value,
   onChange,
-  onBlur,
   disabled = false,
   invalid = false,
   required = false,
-  id,
   "aria-labelledby": ariaLabelledBy,
   "aria-describedby": ariaDescribedBy,
   toolbarEnd,
@@ -241,11 +236,9 @@ export function RichTextEditor({
   ref?: Ref<RichTextEditorHandle>;
   value?: JSONContent;
   onChange: (json: JSONContent) => void;
-  onBlur?: () => void;
   disabled?: boolean;
   invalid?: boolean;
   required?: boolean;
-  id?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
   toolbarEnd?: ReactNode;
@@ -258,14 +251,13 @@ export function RichTextEditor({
     content: initialContent ?? "",
     editable: !disabled,
     editorProps: {
-      attributes: buildEditorAttributes({ id, ariaLabelledBy, ariaDescribedBy, invalid, required }),
+      attributes: buildEditorAttributes({ ariaLabelledBy, ariaDescribedBy, invalid, required }),
     },
     onUpdate: ({ editor: e }) => {
       const next = e.getJSON();
       lastEmittedRef.current = next;
       onChange(next);
     },
-    onBlur: () => onBlur?.(),
     immediatelyRender: false,
   });
 
@@ -298,7 +290,6 @@ export function RichTextEditor({
     editor?.setOptions({
       editorProps: {
         attributes: buildEditorAttributes({
-          id,
           ariaLabelledBy,
           ariaDescribedBy,
           invalid,
@@ -306,7 +297,7 @@ export function RichTextEditor({
         }),
       },
     });
-  }, [ariaDescribedBy, ariaLabelledBy, editor, id, invalid, required]);
+  }, [ariaDescribedBy, ariaLabelledBy, editor, invalid, required]);
 
   const active = useEditorState({
     editor,

@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
-import type { EmailEvent, EmailId } from "@convex-dev/resend";
+import type { EmailEvent } from "@convex-dev/resend";
 import { convexTest } from "@/convex/test/convexTest.testHelper";
+import { emailId } from "@/convex/test/resend.testHelper";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -29,12 +30,6 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });
-
-function emailId(value: string): EmailId {
-  // SAFETY: Resend's EmailId is a branded string; the test only needs the component's wire shape.
-  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Resend's EmailId is a branded string; the test only needs the component's wire shape.
-  return value as EmailId;
-}
 
 function eventData(to: string | string[]) {
   const timestamp = new Date().toISOString();

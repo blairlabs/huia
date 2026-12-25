@@ -107,9 +107,7 @@ function FilterPickerOptions({
         filter={null}
         value={value ?? null}
         inputValue={typedTerm}
-        onValueChange={(next) => {
-          onChange(next);
-        }}
+        onValueChange={(next) => onChange(next)}
         onInputValueChange={(next, details) => {
           if (details.reason === "input-change") onInputChange(next);
         }}
@@ -137,13 +135,7 @@ function FilterPickerOptions({
         </ComboboxList>
       </Combobox>
       {value ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            onChange(null);
-          }}
-        >
+        <Button variant="ghost" size="sm" onClick={() => onChange(null)}>
           Clear {label.toLowerCase()}
         </Button>
       ) : null}

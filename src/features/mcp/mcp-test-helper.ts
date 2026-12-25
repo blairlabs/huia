@@ -47,24 +47,8 @@ const HELPER_USER = {
 
 let jwksTestSequence = 0;
 
-/** Stubs every MCP test environment variable for the current test; callers restore them with `vi.unstubAllEnvs`. */
-export function stubMcpTestEnv(): void {
-  for (const [name, value] of Object.entries(MCP_TEST_ENV)) {
-    vi.stubEnv(name, value);
-  }
-}
-
-/** Creates a fresh Convex test app with the project schema, Convex modules, Better Auth, and the rate-limiter component registered. */
-export function createMcpConvexTestApp(): TestConvexApp {
-  const t = convexTest(schema, convexModules);
-  registerBetterAuth(t, betterAuthModules);
-  registerRateLimiter(t);
-
-  return t;
-}
-
 /** Adapts an identity-bound Convex test app or `withIdentity` client to the classified MCP caller interface without changing authentication. */
-export function toMcpConvexCaller(
+function toMcpConvexCaller(
   identity: Pick<TestConvexApp, "query" | "mutation" | "action">,
 ): McpConvexCaller {
   // SAFETY: TestConvex accepts every public FunctionReference and its FunctionArgs; TypeScript cannot simplify TestConvex's deferred conditional rest-args signature when assigned to McpConvexCaller.
@@ -72,20 +56,17 @@ export function toMcpConvexCaller(
   return classifyMcpConvexCaller(identity as McpConvexCaller);
 }
 
-/** In-memory connected MCP client returned by `McpTestHelper.connect`, including its OAuth credentials, session cookie, and `close` to release the in-memory transport and server. */
+/** In-memory connected MCP client returned by `McpTestHelper.connect`, including its OAuth credentials and `close` to release the in-memory transport and server. */
 export type ConnectedMcpClient = {
   readonly client: Client;
   readonly clientId: string;
   readonly accessToken: string;
-  readonly refreshToken: string;
-  readonly cookie: string;
   readonly close: () => Promise<void>;
 };
 
 /** Test fixture with a fresh Convex app, an Admin cookie, an in-memory `connect` helper (default Admin with read, manage and offline_access scope), and an HTTP route handler factory. */
 export type McpTestHelper = {
   readonly t: TestConvexApp;
-  readonly appUrl: string;
   readonly adminCookie: string;
   readonly connect: (options?: {
     readonly role?: MembershipRole;
@@ -127,8 +108,13 @@ async function ensureHelperCookie(t: TestConvexApp): Promise<string> {
 
 /** Stubs the MCP environment, creates a fresh Convex test app with an Admin session, and returns a helper that lazily creates the Helper session on first use. */
 export async function createMcpTestHelper(): Promise<McpTestHelper> {
-  stubMcpTestEnv();
-  const t = createMcpConvexTestApp();
+  for (const [name, value] of Object.entries(MCP_TEST_ENV)) {
+    vi.stubEnv(name, value);
+  }
+
+  const t = convexTest(schema, convexModules);
+  registerBetterAuth(t, betterAuthModules);
+  registerRateLimiter(t);
   const adminCookie = await signInAdmin(t);
   let helperCookie: string | undefined;
 
@@ -139,17 +125,16 @@ export async function createMcpTestHelper(): Promise<McpTestHelper> {
     const code = await authorizationCode(t, cookie, clientId, scope);
     const tokens = await exchangeCode(t, clientId, code);
 
-    return { cookie, clientId, tokens };
+    return { clientId, tokens };
   }
 
   return {
     t,
-    appUrl: APP_URL,
     adminCookie,
     async connect(options = {}) {
       const role = options.role ?? "admin";
       const scope = options.scope ?? "read manage offline_access";
-      const { cookie, clientId, tokens } = await issueTokens(role, scope);
+      const { clientId, tokens } = await issueTokens(role, scope);
       const convex = toMcpConvexCaller(callerFor(t, tokens.access_token));
       const caller = await convex.query(api.mcp.callerContext, {});
       const server = createHuiaMcpServer(caller, convex, Effect.runPromise, options.extraTools);
@@ -163,8 +148,6 @@ export async function createMcpTestHelper(): Promise<McpTestHelper> {
         client,
         clientId,
         accessToken: tokens.access_token,
-        refreshToken: tokens.refresh_token,
-        cookie,
         close: async () => {
           await client.close();
           await server.close();

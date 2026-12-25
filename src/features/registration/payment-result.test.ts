@@ -6,6 +6,7 @@ import {
   reducePaymentResult,
 } from "@/features/registration/payment-result";
 import type {
+  CheckoutStatus,
   PaymentResultState,
   PaymentResultEvent,
 } from "@/features/registration/payment-result";
@@ -63,35 +64,25 @@ describe("payment result machine", () => {
     expect(result.outcome).toEqual({ kind: "pending" });
   });
 
-  it("keeps a completed payment after the timeout", () => {
-    const result = run([
-      { type: "status-received", status: { status: "completed", accessToken: "ticket-token" } },
-      { type: "timed-out" },
-    ]);
+  it.each<[string, CheckoutStatus, PaymentResultState["outcome"]]>([
+    [
+      "completed",
+      { status: "completed", accessToken: "ticket-token" },
+      { kind: "completed-with-token", accessToken: "ticket-token" },
+    ],
+    ["refunded", { status: "refunded" }, { kind: "refunded" }],
+  ])("keeps a %s payment after the timeout", (_settled, status, outcome) => {
+    const result = run([{ type: "status-received", status }, { type: "timed-out" }]);
 
-    expect(result.outcome).toEqual({ kind: "completed-with-token", accessToken: "ticket-token" });
+    expect(result.outcome).toEqual(outcome);
   });
 
-  it("keeps a refunded payment after the timeout", () => {
-    const result = run([
-      { type: "status-received", status: { status: "refunded" } },
-      { type: "timed-out" },
-    ]);
-
-    expect(result.outcome).toEqual({ kind: "refunded" });
-  });
-
-  it("verifies a locally expired checkout", () => {
-    expect(run([{ type: "status-received", status: { status: "expired" } }]).outcome).toEqual({
-      kind: "pending",
-    });
-  });
-
-  it("verifies an unknown checkout", () => {
-    expect(run([{ type: "status-received", status: { status: "not_found" } }]).outcome).toEqual({
-      kind: "pending",
-    });
-  });
+  it.each<CheckoutStatus>([{ status: "expired" }, { status: "not_found" }])(
+    "verifies a $status checkout",
+    (status) => {
+      expect(run([{ type: "status-received", status }]).outcome).toEqual({ kind: "pending" });
+    },
+  );
 
   it("shows the refund once the event filled up", () => {
     expect(run([{ type: "status-received", status: { status: "refunded" } }]).outcome).toEqual({

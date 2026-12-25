@@ -2,7 +2,7 @@ import { disputeStatusLabels } from "@/shared/payment-disputes";
 import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { v } from "convex/values";
-import type { Infer, ObjectType } from "convex/values";
+import type { Infer } from "convex/values";
 import { formatPrice } from "@/shared/money";
 import type { EventStatus } from "@/shared/event-status";
 import { formatEventSchedule } from "@/shared/event-schedule";
@@ -11,7 +11,7 @@ import { safeText, truncate } from "@/shared/notification-content";
 import type { NotificationEventType } from "@/shared/notification-events";
 import { membershipRoleLabel } from "@/shared/permissions";
 import type { MembershipRole } from "@/shared/permissions";
-import { notificationDeliverySeedValidator } from "@/convex/lib/emailSendSeed";
+import type { NotificationDeliverySeed } from "@/convex/lib/emailSendSeed";
 import { casesHandled } from "@/shared/defects";
 
 const SUMMARY_LIMIT = 1_024;
@@ -44,13 +44,8 @@ export const notificationContentValidator = v.union(
 /** Discriminated union of Notification delivery payloads: either a formatted message or a test notification. */
 export type NotificationContent = Infer<typeof notificationContentValidator>;
 
-/** Convex validator fields for scheduling an internal Notification delivery request. */
-export const notificationDeliveryRequestValidator = {
-  seed: notificationDeliverySeedValidator,
-};
-
 /** Arguments passed to internal Notification delivery actions, carrying the delivery seed. */
-export type NotificationDeliveryRequest = ObjectType<typeof notificationDeliveryRequestValidator>;
+export type NotificationDeliveryRequest = { seed: NotificationDeliverySeed };
 
 /** Safe Notification message payload containing a title, optional person name, summary, structured fields, optional URL, and timestamp. */
 export type NotificationMessage = Infer<typeof notificationMessageValidator>;
@@ -152,15 +147,11 @@ function spaceAvailableFields(event: NotificationEventSummary): NotificationMess
   ];
 }
 
-function personName(facts: NotificationFacts): string | undefined {
-  return facts.person ? safeText(facts.person, PERSON_LIMIT) : undefined;
-}
-
 /** Builds a channel-agnostic, safe Notification message from domain facts, truncating text fields to channel limits and defaulting the timestamp to now. */
 export function buildNotificationMessage(facts: NotificationFacts): NotificationMessage {
   const timestamp = facts.timestamp ?? Date.now();
   const event = facts.event;
-  const person = personName(facts);
+  const person = facts.person ? safeText(facts.person, PERSON_LIMIT) : undefined;
   const count = facts.count ?? 1;
   const amount = facts.amountCents === undefined ? "" : formatPrice(facts.amountCents);
   let title: string;

@@ -1,11 +1,10 @@
 /// <reference types="node" />
 import { Console, Deferred, Effect, Match, Predicate, Scope, Stream } from "effect";
-import type { PlatformError } from "effect";
+import type { Duration, PlatformError } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { CliExit } from "./cli.ts";
 
 const COLORS = [34, 35, 36, 33, 32, 31];
-const FORCE_KILL_AFTER = "5 seconds";
 const useColor = process.stdout.isTTY;
 
 function colorIndexFor(name: string): number {
@@ -28,11 +27,13 @@ export type ProcessSpec = {
 /**
  * Starts child processes that stop together, with their output logged under aligned name prefixes.
  *
- * Closing the scope stops the exit watchers, then the children, then their output, because scopes close in reverse order. It sends every child's process group `SIGTERM` at once, then `SIGKILL` to those still running after 5 seconds. From here on a signal is the normal way to stop the script, so `process.exitCode` is recorded for `exitWithRecordedCode`: `0`, or `1` once a child fails.
+ * Closing the scope stops the exit watchers, then the children, then their output, because scopes close in reverse order. It sends every child's process group `SIGTERM` at once, then `SIGKILL` to those still running after `forceKillAfter`. From here on a signal is the normal way to stop the script, so `process.exitCode` is recorded for `exitWithRecordedCode`: `0`, or `1` once a child fails.
  *
  * @returns `log`, `start`, and `stopped`, which waits for the first child to exit and fails with `CliExit` unless that child exited with code `0`.
  */
-export const acquireProcessGroup = Effect.gen(function* () {
+export const acquireProcessGroup = Effect.fnUntraced(function* (
+  forceKillAfter: Duration.Input = "5 seconds",
+) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const scope = yield* Effect.scope;
   const outputScope = yield* Scope.fork(scope);
@@ -98,7 +99,7 @@ export const acquireProcessGroup = Effect.gen(function* () {
             cwd,
             env: useColor ? { FORCE_COLOR: "1", ...env } : env,
             detached: true,
-            forceKillAfter: FORCE_KILL_AFTER,
+            forceKillAfter,
             stdin: "ignore",
           }),
         )

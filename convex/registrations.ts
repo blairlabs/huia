@@ -519,13 +519,7 @@ const registrationPageConfig = {
   ) => {
     const event = await getEventWithMembership(ctx, eventId);
 
-    if (!event) {
-      return {
-        page: [],
-        isDone: true,
-        continueCursor: "",
-      };
-    }
+    if (!event) return emptyPage<Doc<"registrations">>();
 
     if (paginationOpts.numItems > EXPORT_PAGE_LIMIT) {
       throw new ConvexError(`Cannot export more than ${EXPORT_PAGE_LIMIT} registrations at once`);
@@ -952,28 +946,28 @@ export const importBatch = bulkMemberMutation({
     const imported = successfulCandidates.length;
 
     if (imported > 0) {
-      const wasFull = isEventFull(countedEvent ?? event);
+      const latestEvent = countedEvent ?? event;
+      const wasFull = isEventFull(latestEvent);
 
-      await ctx.db.patch("events", event._id, {
-        registeredCount:
-          event.registeredCount + successfulCandidates.filter((candidate) => !candidate.reg).length,
+      const counts = {
+        registeredCount: event.registeredCount + created.length,
         updatedAt: Date.now(),
-      });
+      };
+
+      await ctx.db.patch("events", event._id, counts);
       await applyFieldAnswerCountDeltas(ctx, fieldDeltas);
 
-      const updatedEvent = await ctx.db.get("events", event._id);
+      const updatedEvent = { ...latestEvent, ...counts };
 
-      if (updatedEvent) {
-        await scheduleEventNotification(ctx, {
-          orgId: event.orgId,
-          kind: "registration.imported",
-          event: updatedEvent,
-          count: imported,
-          url: eventDashboardUrl(event._id, "participants"),
-        });
+      await scheduleEventNotification(ctx, {
+        orgId: event.orgId,
+        kind: "registration.imported",
+        event: updatedEvent,
+        count: imported,
+        url: eventDashboardUrl(event._id, "participants"),
+      });
 
-        await notifyCapacityChange(ctx, updatedEvent, wasFull);
-      }
+      await notifyCapacityChange(ctx, updatedEvent, wasFull);
     }
 
     return {
@@ -1002,30 +996,27 @@ export const remove = memberMutation({
     }
 
     await countRegistrationDays(ctx, event.orgId, [reg.createdDay], -1);
-    await ctx.db.patch(
-      "events",
-      event._id,
-      eventCountsAfterDeletes(event, {
-        registrations: reg.capacityReleasedAt === undefined ? 1 : 0,
-        releasedRegistrations: reg.capacityReleasedAt === undefined ? 0 : 1,
-        checkedIn: checkedInSessions.length > 0 ? 1 : 0,
-        sessionCheckIns,
-      }),
-    );
 
-    const updated = await ctx.db.get("events", event._id);
+    const counts = eventCountsAfterDeletes(event, {
+      registrations: reg.capacityReleasedAt === undefined ? 1 : 0,
+      releasedRegistrations: reg.capacityReleasedAt === undefined ? 0 : 1,
+      checkedIn: checkedInSessions.length > 0 ? 1 : 0,
+      sessionCheckIns,
+    });
 
-    if (updated) {
-      await scheduleEventNotification(ctx, {
-        orgId: event.orgId,
-        kind: "registration.deleted",
-        event: updated,
-        person: reg.attendeeName,
-        url: eventDashboardUrl(event._id, "participants"),
-      });
+    await ctx.db.patch("events", event._id, counts);
 
-      await notifyCapacityChange(ctx, updated, wasFull);
-    }
+    const updated = { ...event, ...counts };
+
+    await scheduleEventNotification(ctx, {
+      orgId: event.orgId,
+      kind: "registration.deleted",
+      event: updated,
+      person: reg.attendeeName,
+      url: eventDashboardUrl(event._id, "participants"),
+    });
+
+    await notifyCapacityChange(ctx, updated, wasFull);
   },
 });
 
@@ -1081,32 +1072,28 @@ export const removeMany = bulkMemberMutation({
       -1,
     );
 
-    await ctx.db.patch(
-      "events",
-      event._id,
-      eventCountsAfterDeletes(event, {
-        registrations: registrations.filter((reg) => reg.capacityReleasedAt === undefined).length,
-        releasedRegistrations: registrations.filter((reg) => reg.capacityReleasedAt !== undefined)
-          .length,
-        checkedIn: checkedInDeleted,
-        sessionCheckIns,
-      }),
-    );
+    const counts = eventCountsAfterDeletes(event, {
+      registrations: registrations.filter((reg) => reg.capacityReleasedAt === undefined).length,
+      releasedRegistrations: registrations.filter((reg) => reg.capacityReleasedAt !== undefined)
+        .length,
+      checkedIn: checkedInDeleted,
+      sessionCheckIns,
+    });
 
-    const updated = await ctx.db.get("events", event._id);
+    await ctx.db.patch("events", event._id, counts);
 
-    if (updated) {
-      await scheduleEventNotification(ctx, {
-        orgId: event.orgId,
-        kind: "registration.deleted",
-        event: updated,
-        person: registrations.length === 1 ? firstRegistration.attendeeName : undefined,
-        count: registrations.length,
-        url: eventDashboardUrl(event._id, "participants"),
-      });
+    const updated = { ...event, ...counts };
 
-      await notifyCapacityChange(ctx, updated, wasFull);
-    }
+    await scheduleEventNotification(ctx, {
+      orgId: event.orgId,
+      kind: "registration.deleted",
+      event: updated,
+      person: registrations.length === 1 ? firstRegistration.attendeeName : undefined,
+      count: registrations.length,
+      url: eventDashboardUrl(event._id, "participants"),
+    });
+
+    await notifyCapacityChange(ctx, updated, wasFull);
   },
 });
 
@@ -1120,10 +1107,7 @@ export const update = zMemberMutation({
   audit: { action: "Edited registration", table: ["registrations", "tickets"] },
   args: updateRegistrationArgs,
   handler: async (ctx, args) => {
-    const { reg, event, membership } = await requireOrganiserForRegistration(
-      ctx,
-      args.registrationId,
-    );
+    const { reg, event } = await requireOrganiserForRegistration(ctx, args.registrationId);
 
     const name = args.attendeeName ?? reg.attendeeName;
     const email = args.attendeeEmail ?? reg.attendeeEmail;
@@ -1229,7 +1213,7 @@ export const update = zMemberMutation({
 
         if (desired !== alreadyCheckedIn) {
           const changed: Result.Result<unknown, TicketCheckInError> = desired
-            ? await checkInTicket(ctx, freshTicket, freshEvent, membership._id, {
+            ? await checkInTicket(ctx, freshTicket, freshEvent, ctx.membership._id, {
                 sessionId: session.id,
                 now,
               })
@@ -1249,7 +1233,7 @@ export const update = zMemberMutation({
 
       if (args.checkedIn !== alreadyCheckedIn) {
         const changed: Result.Result<unknown, TicketCheckInError> = args.checkedIn
-          ? await checkInTicket(ctx, ticket, event, membership._id, {
+          ? await checkInTicket(ctx, ticket, event, ctx.membership._id, {
               sessionId: targetSessionId,
               now,
             })
@@ -1472,7 +1456,7 @@ export const resendTicketWithCode = verifiedSubmissionAction({
 });
 
 async function requireOrganiserForRegistration(
-  ctx: (QueryCtx | MutationCtx) & Pick<MemberContext, "org" | "can" | "membership">,
+  ctx: (QueryCtx | MutationCtx) & Pick<MemberContext, "org" | "can">,
   registrationId: Id<"registrations">,
 ) {
   const reg = await ctx.db.get("registrations", registrationId);
@@ -1480,7 +1464,7 @@ async function requireOrganiserForRegistration(
   if (!reg) throw new ConvexError("Registration not found");
   const event = await requireEventWithMembership(ctx, reg.eventId);
 
-  return { reg, event, membership: ctx.membership };
+  return { reg, event };
 }
 
 async function registrationPayment(ctx: QueryCtx, registrationId: Id<"registrations">) {
@@ -1526,29 +1510,19 @@ function filteredTicketStream(
   requiresCheckedIn: boolean,
 ) {
   const index = ticketFilterIndex(checkIn, requiresCheckedIn);
+  const tickets = stream(ctx.db, schema).query("tickets");
 
   switch (index) {
     case "has_true":
-      return stream(ctx.db, schema)
-        .query("tickets")
-        .withIndex("by_event_and_has_check_in", (q) =>
-          q.eq("eventId", eventId).eq("hasCheckIn", true),
-        )
-        .order(order);
-
     case "has_false":
-      return stream(ctx.db, schema)
-        .query("tickets")
+      return tickets
         .withIndex("by_event_and_has_check_in", (q) =>
-          q.eq("eventId", eventId).eq("hasCheckIn", false),
+          q.eq("eventId", eventId).eq("hasCheckIn", index === "has_true"),
         )
         .order(order);
 
     case "all":
-      return stream(ctx.db, schema)
-        .query("tickets")
-        .withIndex("by_event", (q) => q.eq("eventId", eventId))
-        .order(order);
+      return tickets.withIndex("by_event", (q) => q.eq("eventId", eventId)).order(order);
 
     default:
       return casesHandled(index);

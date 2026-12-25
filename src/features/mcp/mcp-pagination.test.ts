@@ -1,8 +1,8 @@
 import type { Client } from "@modelcontextprotocol/client";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { insertDiscountCode, insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
-import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
+import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
 import { MCP_CURSOR_INVALID_MESSAGE, mcpPageResult } from "@/features/mcp/mcp-tool-helpers";
 import { itemAt } from "@/shared/item-at-test-helper";
 
@@ -138,145 +138,117 @@ async function seedPagingEvent() {
   return { client: connection.client, close: connection.close, eventId };
 }
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe("MCP pagination cursors", () => {
-  beforeAll(preloadMcpTestModules);
+  let client: Client;
+  let eventId: string;
+  let close: () => Promise<void>;
+
+  /** Every test here only reads, so one seeded Event serves them all. */
+  beforeAll(async () => {
+    ({ client, close, eventId } = await seedPagingEvent());
+  });
+
+  afterAll(async () => {
+    await close();
+    vi.unstubAllEnvs();
+  });
 
   it("rejects a garbage cursor on list_participant_fields and list_registrations", async () => {
-    const { client, close, eventId } = await seedPagingEvent();
-
-    try {
-      for (const name of ["list_participant_fields", "list_registrations"]) {
-        expect(await callError(client, name, { eventId, cursor: "garbage" })).toBe(
-          MCP_CURSOR_INVALID_MESSAGE,
-        );
-      }
-    } finally {
-      await close();
+    for (const name of ["list_participant_fields", "list_registrations"]) {
+      expect(await callError(client, name, { eventId, cursor: "garbage" })).toBe(
+        MCP_CURSOR_INVALID_MESSAGE,
+      );
     }
   });
 
   it("rejects a cursor reused with a different order or includeArchived", async () => {
-    const { client, close, eventId } = await seedPagingEvent();
+    const ascPage = await callPage(client, "list_registrations", {
+      eventId,
+      order: "asc",
+      limit: 1,
+    });
 
-    try {
-      const ascPage = await callPage(client, "list_registrations", {
+    expect(ascPage.nextCursor).not.toBeNull();
+
+    expect(
+      await callError(client, "list_registrations", {
         eventId,
-        order: "asc",
+        order: "desc",
         limit: 1,
-      });
+        cursor: ascPage.nextCursor,
+      }),
+    ).toBe(MCP_CURSOR_INVALID_MESSAGE);
 
-      expect(ascPage.nextCursor).not.toBeNull();
+    const fieldsPage = await callPage(client, "list_participant_fields", { eventId, limit: 1 });
 
-      expect(
-        await callError(client, "list_registrations", {
-          eventId,
-          order: "desc",
-          limit: 1,
-          cursor: ascPage.nextCursor,
-        }),
-      ).toBe(MCP_CURSOR_INVALID_MESSAGE);
-
-      const fieldsPage = await callPage(client, "list_participant_fields", { eventId, limit: 1 });
-
-      expect(
-        await callError(client, "list_participant_fields", {
-          eventId,
-          includeArchived: false,
-          limit: 1,
-          cursor: fieldsPage.nextCursor,
-        }),
-      ).toBe(MCP_CURSOR_INVALID_MESSAGE);
-    } finally {
-      await close();
-    }
+    expect(
+      await callError(client, "list_participant_fields", {
+        eventId,
+        includeArchived: false,
+        limit: 1,
+        cursor: fieldsPage.nextCursor,
+      }),
+    ).toBe(MCP_CURSOR_INVALID_MESSAGE);
   });
 
   it("rejects a tampered Convex cursor and a cursor from another tool", async () => {
-    const { client, close, eventId } = await seedPagingEvent();
+    const fieldsPage = await callPage(client, "list_participant_fields", { eventId, limit: 1 });
+    const hash = fieldsPage.nextCursor?.split(".")[0];
 
-    try {
-      const fieldsPage = await callPage(client, "list_participant_fields", { eventId, limit: 1 });
-      const hash = fieldsPage.nextCursor?.split(".")[0];
+    expect(
+      await callError(client, "list_participant_fields", {
+        eventId,
+        limit: 1,
+        cursor: `${hash}.abc`,
+      }),
+    ).toBe(MCP_CURSOR_INVALID_MESSAGE);
 
-      expect(
-        await callError(client, "list_participant_fields", {
-          eventId,
-          limit: 1,
-          cursor: `${hash}.abc`,
-        }),
-      ).toBe(MCP_CURSOR_INVALID_MESSAGE);
+    const codesPage = await callPage(client, "list_discount_codes", { eventId, limit: 1 });
 
-      const codesPage = await callPage(client, "list_discount_codes", { eventId, limit: 1 });
+    expect(codesPage.nextCursor).not.toBeNull();
 
-      expect(codesPage.nextCursor).not.toBeNull();
-
-      expect(
-        await callError(client, "list_campaigns", {
-          eventId,
-          limit: 1,
-          cursor: codesPage.nextCursor,
-        }),
-      ).toBe(MCP_CURSOR_INVALID_MESSAGE);
-    } finally {
-      await close();
-    }
+    expect(
+      await callError(client, "list_campaigns", {
+        eventId,
+        limit: 1,
+        cursor: codesPage.nextCursor,
+      }),
+    ).toBe(MCP_CURSOR_INVALID_MESSAGE);
   });
 
   it("continues with a different limit or a default passed explicitly", async () => {
-    const { client, close, eventId } = await seedPagingEvent();
+    const firstPage = await callPage(client, "list_registrations", { eventId, limit: 1 });
 
-    try {
-      const firstPage = await callPage(client, "list_registrations", { eventId, limit: 1 });
+    const restPage = await callPage(client, "list_registrations", {
+      eventId,
+      sort: "registered",
+      order: "desc",
+      limit: 2,
+      cursor: firstPage.nextCursor,
+    });
 
-      const restPage = await callPage(client, "list_registrations", {
-        eventId,
-        sort: "registered",
-        order: "desc",
-        limit: 2,
-        cursor: firstPage.nextCursor,
-      });
-
-      expect(restPage.items).toHaveLength(2);
-      expect(restPage.isDone).toBe(true);
-    } finally {
-      await close();
-    }
+    expect(restPage.items).toHaveLength(2);
+    expect(restPage.isDone).toBe(true);
   });
 
   it("pages through three items in exactly three pages", async () => {
-    const { client, close, eventId } = await seedPagingEvent();
+    for (const name of ["list_registrations", "list_participant_fields", "list_waitlist"]) {
+      const pages = await pageThrough(client, name, { eventId });
 
-    try {
-      for (const name of ["list_registrations", "list_participant_fields", "list_waitlist"]) {
-        const pages = await pageThrough(client, name, { eventId });
-
-        expect(pages.map((page) => page.items.length)).toEqual([1, 1, 1]);
-        expect(new Set(pages.flatMap((page) => page.items.map((item) => item.id))).size).toBe(3);
-        expect(pages.map((page) => page.isDone)).toEqual([false, false, true]);
-        expect(pages.at(-1)?.nextCursor).toBeNull();
-      }
-    } finally {
-      await close();
+      expect(pages.map((page) => page.items.length)).toEqual([1, 1, 1]);
+      expect(new Set(pages.flatMap((page) => page.items.map((item) => item.id))).size).toBe(3);
+      expect(pages.map((page) => page.isDone)).toEqual([false, false, true]);
+      expect(pages.at(-1)?.nextCursor).toBeNull();
     }
   });
 
   it("ends a search with two matches on the second page", async () => {
-    const { client, close, eventId } = await seedPagingEvent();
+    for (const name of ["search_registrations", "list_waitlist", "list_checkouts"]) {
+      const pages = await pageThrough(client, name, { eventId, query: "Sam" });
 
-    try {
-      for (const name of ["search_registrations", "list_waitlist", "list_checkouts"]) {
-        const pages = await pageThrough(client, name, { eventId, query: "Sam" });
-
-        expect(pages.map((page) => page.items.length)).toEqual([1, 1]);
-        expect(pages.map((page) => page.isDone)).toEqual([false, true]);
-        expect(pages.at(-1)?.nextCursor).toBeNull();
-      }
-    } finally {
-      await close();
+      expect(pages.map((page) => page.items.length)).toEqual([1, 1]);
+      expect(pages.map((page) => page.isDone)).toEqual([false, true]);
+      expect(pages.at(-1)?.nextCursor).toBeNull();
     }
   });
 

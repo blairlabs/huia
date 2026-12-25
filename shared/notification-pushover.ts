@@ -32,21 +32,11 @@ export type PushoverMessage = {
   url_title?: string;
 };
 
-/** Trim either credential and return it only if it has the required 30 ASCII alphanumeric characters. */
+/** Trims a Pushover application token or user key and returns it only if it has the required 30 ASCII alphanumeric characters, without checking it with Pushover. */
 export function parsePushoverCredential(value: string): string | null {
   const trimmed = value.trim();
 
   return PUSHOVER_CREDENTIAL.test(trimmed) ? trimmed : null;
-}
-
-/** Return the trimmed application token or null for invalid syntax, without checking it with Pushover. */
-export function parsePushoverAppToken(value: string): string | null {
-  return parsePushoverCredential(value);
-}
-
-/** Return the trimmed destination key or null for invalid syntax, without checking it with Pushover. */
-export function parsePushoverUserKey(value: string): string | null {
-  return parsePushoverCredential(value);
 }
 
 function messageBody(message: NotificationMessage): string {

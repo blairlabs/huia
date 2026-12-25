@@ -33,7 +33,7 @@ import { formatDateTime } from "@/lib/format";
 import { centsToPrice, formatPrice, NZD_INPUT_FORMAT } from "@/shared/money";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import type { CappedList } from "@/shared/capped-list";
-import { BulkDeleteDiscountCodesDialog } from "@/features/discount-codes/bulk-delete-discount-codes-dialog";
+import { BulkDeleteDialog } from "@/components/bulk-delete-dialog";
 import { DeleteDiscountCodeDialog } from "@/features/discount-codes/delete-discount-code-dialog";
 import {
   discountCodeFormSchema,
@@ -256,16 +256,6 @@ function ActionsCell({
   );
 }
 
-function ActiveCell({
-  code,
-  onToggle,
-}: {
-  code: DiscountCode;
-  onToggle: (discountCodeId: Id<"discountCodes">, active: boolean) => void;
-}) {
-  return <Switch checked={code.active} onCheckedChange={(active) => onToggle(code._id, active)} />;
-}
-
 function buildColumns(
   eventId: Id<"events">,
   ticketPriceCents: number,
@@ -306,7 +296,12 @@ function buildColumns(
       accessorKey: "active",
       meta: { label: "Active", className: "w-24" },
       header: "Active",
-      cell: ({ row }) => <ActiveCell code={row.original} onToggle={onToggleActive} />,
+      cell: ({ row }) => (
+        <Switch
+          checked={row.original.active}
+          onCheckedChange={(active) => onToggleActive(row.original._id, active)}
+        />
+      ),
     },
     {
       id: "actions",
@@ -333,6 +328,7 @@ export function DiscountCodesDataTable({
   const convex = useConvex();
   const toggleActive = useMutation(api.discountCodes.toggleActive);
   const setActiveMany = useMutation(api.discountCodes.setActiveMany);
+  const removeMany = useMutation(api.discountCodes.removeMany);
   const timeZone = useOrgTimeZone();
   const [createOpen, setCreateOpen] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
@@ -468,10 +464,21 @@ export function DiscountCodesDataTable({
         open={createOpen}
         onOpenChange={setCreateOpen}
       />
-      <BulkDeleteDiscountCodesDialog
-        discountCodeIds={selectedIds}
+      <BulkDeleteDialog
+        count={selectedIds.length}
+        noun="discount code"
+        description="This will permanently delete the selected discount codes. This cannot be undone."
+        confirmLabel="Delete codes"
+        errorLabel="Could not delete discounts"
         open={bulkDeleteOpen}
         onOpenChange={setBulkDeleteOpen}
+        onDelete={() =>
+          runClientEffect(
+            runBatched(convex, selectedIds, BULK_ACTION_BATCH_SIZE, (batch, auditBatchId) =>
+              removeMany({ auditBatchId, discountCodeIds: batch }),
+            ),
+          )
+        }
         onDeleted={clearSelection}
         onPartial={setSelectedIds}
       />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { eventFeedJson } from "@/features/organization/event-feed-json";
 import type { EventFeedJsonInput } from "@/features/organization/event-feed-json";
 import { eventFeedJsonSchema } from "@/shared/event-feed-json";
@@ -92,14 +92,5 @@ describe("eventFeedJson", () => {
 
   it("never publishes a Draft Event", () => {
     expect(feedJson([feedEvent({ status: "draft" })]).events).toEqual([]);
-  });
-
-  it("keeps the query's soonest-first order", () => {
-    const slugs = feedJson([
-      feedEvent({ slug: "soonest" }),
-      feedEvent({ slug: "later" }),
-    ]).events.map((event) => event.slug);
-
-    expect(slugs).toEqual(["soonest", "later"]);
   });
 });

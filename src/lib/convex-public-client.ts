@@ -58,43 +58,34 @@ export class ConvexPublicClient extends Context.Service<ConvexPublicClient, ICon
 ) {}
 
 function convexQueryError(functionName: string, cause: unknown): ConvexQueryError {
+  const failure = (reason: ConvexQueryError["reason"], message: string) =>
+    new ConvexQueryError({ operation: "query", reason, functionName, message, cause });
+
   if (cause instanceof ConvexError) {
-    return new ConvexQueryError({
-      operation: "query",
-      reason: "Rejected",
-      functionName,
-      message: `Convex rejected the ${functionName} query. Check the query's arguments and the deployment logs.`,
-      cause,
-    });
+    return failure(
+      "Rejected",
+      `Convex rejected the ${functionName} query. Check the query's arguments and the deployment logs.`,
+    );
   }
 
   if (isConvexUnavailable(cause)) {
-    return new ConvexQueryError({
-      operation: "query",
-      reason: "Unavailable",
-      functionName,
-      message: `Convex could not run the ${functionName} query. Check that VITE_CONVEX_URL points at a running deployment, then retry.`,
-      cause,
-    });
+    return failure(
+      "Unavailable",
+      `Convex could not run the ${functionName} query. Check that VITE_CONVEX_URL points at a running deployment, then retry.`,
+    );
   }
 
   if (cause instanceof ConvexHttpStatus) {
-    return new ConvexQueryError({
-      operation: "query",
-      reason: "Rejected",
-      functionName,
-      message: `Convex refused the ${functionName} query with HTTP ${cause.status}. Check that VITE_CONVEX_URL names an existing deployment, and the deployment logs.`,
-      cause,
-    });
+    return failure(
+      "Rejected",
+      `Convex refused the ${functionName} query with HTTP ${cause.status}. Check that VITE_CONVEX_URL names an existing deployment, and the deployment logs.`,
+    );
   }
 
-  return new ConvexQueryError({
-    operation: "query",
-    reason: "Rejected",
-    functionName,
-    message: `The ${functionName} query did not return a usable result from Convex. Check the deployment logs for the function.`,
-    cause,
-  });
+  return failure(
+    "Rejected",
+    `The ${functionName} query did not return a usable result from Convex. Check the deployment logs for the function.`,
+  );
 }
 
 /**
@@ -112,20 +103,17 @@ export const makeConvexPublicClient = (fetchConvex: typeof globalThis.fetch) =>
     return ConvexPublicClient.of({
       query: <Query extends PublicQuery>(query: Query, ...args: OptionalRestArgs<Query>) =>
         Effect.tryPromise({
-          try: async () => await client.query(query, ...args),
+          try: () => client.query(query, ...args),
           catch: (cause) => convexQueryError(getFunctionName(query), cause),
         }),
     });
   });
 
-/** `ConvexPublicClient` Layer built by `makeConvexPublicClient`; it has no Effect service dependencies. It looks up the global `fetch` on each request, as `ConvexHttpClient` does by default. */
-export const convexPublicClientLayerWithoutDependencies = Layer.effect(
+/** Production `ConvexPublicClient` Layer. It looks up the global `fetch` on each request, as `ConvexHttpClient` does by default. */
+export const convexPublicClientLayer = Layer.effect(
   ConvexPublicClient,
   makeConvexPublicClient(async (input, init) => await globalThis.fetch(input, init)),
 );
-
-/** Production `ConvexPublicClient` Layer. */
-export const convexPublicClientLayer = convexPublicClientLayerWithoutDependencies;
 
 /** `ConvexPublicClient` Layer for a deployment that cannot be reached: every query fails as `Unavailable` without a network call. */
 export const convexPublicClientTestLayer = Layer.succeed(

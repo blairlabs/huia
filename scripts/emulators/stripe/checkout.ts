@@ -2,6 +2,7 @@ import { Console, Effect, Predicate } from "effect";
 import { shouldNeverHappen } from "../../../shared/defects.ts";
 import {
   html,
+  invalid,
   json,
   list,
   nowSeconds,
@@ -13,24 +14,14 @@ import {
   stripeError,
 } from "./http.ts";
 import type { EmulatorRequest, Params, Reply, RouteHandler } from "./http.ts";
-import { escapeHtml, formatAmount, page } from "./pages.ts";
+import { escapeHtml } from "../../lib/html.ts";
+import { formatAmount, page } from "./pages.ts";
 import { save, state, withIdempotency } from "./store.ts";
-import type { LineItem, StoredCheckoutSession } from "./store.ts";
+import type { LineItem, StoredCheckoutSession, StoredPaymentIntent } from "./store.ts";
 import { CheckoutWebhooks } from "./webhooks.ts";
 
 const MIN_EXPIRY_SECONDS = 30 * 60;
 const MAX_EXPIRY_SECONDS = 24 * 60 * 60;
-
-const invalid = (message: string, param?: string) =>
-  stripeError("v1", 400, { message, param, code: param ? "parameter_invalid" : undefined });
-
-function noSuchSession(id: string): Reply {
-  return stripeError("v1", 404, {
-    code: "resource_missing",
-    param: "session",
-    message: `No such checkout.session: '${id}'`,
-  });
-}
 
 function parseLineItems(body: Params): LineItem[] | Reply {
   const items = list(body.line_items);
@@ -142,9 +133,39 @@ function createSession(req: EmulatorRequest): Reply {
 function retrieveSession(id: string): Reply {
   const stored = state.checkoutSessions[id];
 
-  if (!stored) return noSuchSession(id);
+  if (stored) return json(stored.session);
 
-  return json(stored.session);
+  return stripeError("v1", 404, {
+    code: "resource_missing",
+    param: "session",
+    message: `No such checkout.session: '${id}'`,
+  });
+}
+
+/** The succeeded PaymentIntent `id` that pays `session`, with a new charge whose receipt is served from `origin`. */
+function succeededPaymentIntent(
+  id: string,
+  session: StoredCheckoutSession["session"],
+  origin: string,
+): StoredPaymentIntent {
+  const chargeId = randomId("ch", 24);
+
+  return {
+    id,
+    object: "payment_intent",
+    amount: session.amount_total,
+    currency: session.currency,
+    status: "succeeded",
+    latest_charge: {
+      id: chargeId,
+      object: "charge",
+      amount: session.amount_total,
+      currency: session.currency,
+      payment_intent: id,
+      receipt_url: `${origin}/receipts/${chargeId}`,
+      status: "succeeded",
+    },
+  };
 }
 
 const expire = Effect.fnUntraced(function* (stored: StoredCheckoutSession) {
@@ -173,29 +194,13 @@ const pay = Effect.fnUntraced(function* (
   const webhooks = yield* CheckoutWebhooks;
   const { session } = stored;
   const paymentIntentId = randomId("pi", 24);
-  const chargeId = randomId("ch", 24);
 
   session.status = "complete";
   session.payment_status = "paid";
   session.payment_intent = paymentIntentId;
   session.customer_details = { email: session.customer_email, name: null };
   session.url = null;
-  state.paymentIntents[paymentIntentId] = {
-    id: paymentIntentId,
-    object: "payment_intent",
-    amount: session.amount_total,
-    currency: session.currency,
-    status: "succeeded",
-    latest_charge: {
-      id: chargeId,
-      object: "charge",
-      amount: session.amount_total,
-      currency: session.currency,
-      payment_intent: paymentIntentId,
-      receipt_url: `${origin}/receipts/${chargeId}`,
-      status: "succeeded",
-    },
-  };
+  state.paymentIntents[paymentIntentId] = succeededPaymentIntent(paymentIntentId, session, origin);
   save();
   yield* Console.log(`checkout ${session.id} paid`);
 
@@ -279,24 +284,7 @@ function retrievePaymentIntent(id: string, origin: string): Reply {
       });
     }
 
-    const chargeId = randomId("ch", 24);
-
-    paymentIntent = {
-      id,
-      object: "payment_intent",
-      amount: stored.session.amount_total,
-      currency: stored.session.currency,
-      status: "succeeded",
-      latest_charge: {
-        id: chargeId,
-        object: "charge",
-        amount: stored.session.amount_total,
-        currency: stored.session.currency,
-        payment_intent: id,
-        receipt_url: `${origin}/receipts/${chargeId}`,
-        status: "succeeded",
-      },
-    };
+    paymentIntent = succeededPaymentIntent(id, stored.session, origin);
     state.paymentIntents[id] = paymentIntent;
   }
 

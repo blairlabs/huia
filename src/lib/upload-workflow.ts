@@ -18,20 +18,17 @@ export type UploadCommitArgs<TContext> = {
   context: TContext;
 };
 
-/** Arguments passed to `cleanup` when `commit` fails after the file was already stored. */
-export type UploadCleanupArgs<TContext> = UploadCommitArgs<TContext>;
-
 /** Failure returned by a workflow step callback when its adapter operation fails. */
 export class UploadStepFailed extends Data.TaggedError("UploadStepFailed")<{
   readonly operation: "prepare" | "commit";
   readonly cause: unknown;
 }> {}
 
-/** Three-stage upload contract (`prepare`, `commit`, and optional best-effort `cleanup` on commit failure). */
+/** Three-stage upload contract (`prepare`, `commit`, and optional best-effort `cleanup`, given the commit's arguments, when `commit` fails after the file was stored). */
 export type UploadWorkflow<TContext, TResult> = {
   prepare: (file: File) => Effect.Effect<UploadPrepareResult<TContext>, UploadStepFailed>;
   commit: (args: UploadCommitArgs<TContext>) => Effect.Effect<TResult, UploadStepFailed>;
-  cleanup?: (args: UploadCleanupArgs<TContext>) => Promise<void>;
+  cleanup?: (args: UploadCommitArgs<TContext>) => Promise<void>;
 };
 
 /**
@@ -95,10 +92,6 @@ function fileFailed(
 /**
  * Execute a single file upload through `prepare`, storage `POST`, and `commit`, running optional `cleanup` if `commit` rejects.
  *
- * @template TContext - Workflow-defined context passed from `prepare` to `commit` and `cleanup`.
- * @template TResult - Committed result returned to the caller.
- * @param file - Browser `File` to upload.
- * @param workflow - Lifecycle callbacks orchestrating preparation, commit, and rollback cleanup.
  * @returns The committed result from `workflow.commit`, or fails with `UploadFileFailed` when `prepare` or `commit` fails, or `UploadStorageFailed` when the storage `POST` fails. Cleanup failures are reported and do not mask the commit error.
  */
 export const uploadFileWithWorkflow = Effect.fnUntraced(function* <TContext, TResult>(
@@ -125,10 +118,6 @@ export const uploadFileWithWorkflow = Effect.fnUntraced(function* <TContext, TRe
 /**
  * Upload files one at a time through `workflow`, stopping on the first failure with an `UploadFilesSequentiallyError`.
  *
- * @template TContext - Workflow-defined context shared across each file's lifecycle stages.
- * @template TResult - Committed result type per file.
- * @param files - Ordered list of files to upload sequentially.
- * @param workflow - Lifecycle callbacks invoked once per file.
  * @returns Committed results in the same order as `files`, or fails with `UploadFilesSequentiallyError` carrying the results committed before the first failed file.
  */
 export const uploadFilesSequentially = Effect.fnUntraced(function* <TContext, TResult>(

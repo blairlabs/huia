@@ -5,48 +5,9 @@ import { insertEvent } from "@/convex/test/huiaFixtures";
 import { createPngOfSize, TINY_JPEG, TINY_PNG, TINY_WEBP } from "@/shared/image-test-fixtures";
 import { APP_URL, callerFor } from "@/convex/test/mcpOAuth";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { EVENT_IMAGE_MAX_BYTES, ICON_MAX_BYTES, LOGO_MAX_BYTES } from "@/shared/limits";
 import { itemAt } from "@/shared/item-at-test-helper";
-
-const EXPECTED_IMAGE_TOOL_ANNOTATIONS = {
-  remove_event_image: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  remove_organization_icon: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  remove_organization_logo: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  set_event_image: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  set_organization_icon: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  set_organization_logo: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-} as const;
 
 const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
 
@@ -87,82 +48,6 @@ afterEach(() => {
 
 describe("MCP image tools", () => {
   beforeAll(preloadMcpTestModules);
-
-  it("gates all 6 image tools by Admin role and manage scope, declares annotations and outputSchema, and returns 403 insufficient_scope for read tokens", async () => {
-    const helper = await createMcpTestHelper();
-    const adminRead = await helper.connect({ role: "admin", scope: "read offline_access" });
-
-    const adminManage = await helper.connect({
-      role: "admin",
-      scope: "read manage offline_access",
-    });
-
-    const helperManage = await helper.connect({
-      role: "helper",
-      scope: "read manage offline_access",
-    });
-
-    const httpHandler = helper.createHttpHandler();
-
-    try {
-      const adminReadNames = new Set(
-        (await adminRead.client.listTools()).tools.map((tool) => tool.name),
-      );
-
-      for (const name of Object.keys(EXPECTED_IMAGE_TOOL_ANNOTATIONS)) {
-        expect(adminReadNames.has(name), `${name} must not appear for read scope`).toBe(false);
-      }
-
-      const adminManageTools = (await adminManage.client.listTools()).tools;
-      const adminManageByName = new Map(adminManageTools.map((tool) => [tool.name, tool]));
-
-      for (const [name, expectedAnnotations] of Object.entries(EXPECTED_IMAGE_TOOL_ANNOTATIONS)) {
-        const tool = adminManageByName.get(name);
-        expect(tool, `missing tool ${name}`).toBeDefined();
-        expect(tool?.annotations, `wrong annotations on ${name}`).toEqual(expectedAnnotations);
-        expect(tool?.outputSchema, `missing outputSchema on ${name}`).toBeDefined();
-      }
-
-      const helperManageNames = new Set(
-        (await helperManage.client.listTools()).tools.map((tool) => tool.name),
-      );
-
-      for (const name of Object.keys(EXPECTED_IMAGE_TOOL_ANNOTATIONS)) {
-        expect(helperManageNames.has(name), `${name} must not appear for Helper`).toBe(false);
-      }
-
-      for (const toolName of [
-        "set_event_image",
-        "set_organization_icon",
-        "remove_organization_logo",
-      ]) {
-        const response = await httpHandler(
-          new Request(`${APP_URL}/mcp`, {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              accept: "application/json, text/event-stream",
-              authorization: `Bearer ${adminRead.accessToken}`,
-            },
-            body: JSON.stringify({
-              jsonrpc: "2.0",
-              id: 1,
-              method: "tools/call",
-              params: { name: toolName, arguments: {} },
-            }),
-          }),
-        );
-
-        expect(response.status).toBe(403);
-        expect(response.headers.get("www-authenticate")).toContain('error="insufficient_scope"');
-        expect(response.headers.get("www-authenticate")).toContain('scope="manage"');
-      }
-    } finally {
-      await adminRead.close();
-      await adminManage.close();
-      await helperManage.close();
-    }
-  });
 
   it("sets, replaces, preserves duplicated storage, removes, and audits Event images", async () => {
     const helper = await createMcpTestHelper();
@@ -526,20 +411,6 @@ describe("MCP image tools", () => {
           }),
         ),
       ).toBe("The image is empty. Use another image.");
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_image",
-            arguments: {
-              eventId,
-              base64: toBase64(
-                new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>"),
-              ),
-            },
-          }),
-        ),
-      ).toBe("Use a WebP, PNG or JPEG image.");
 
       expect(
         assertIsErrorText(

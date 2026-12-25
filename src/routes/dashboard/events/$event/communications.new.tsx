@@ -11,7 +11,7 @@ import { Text } from "@/components/text";
 import { ComposeForm } from "@/features/communications/compose-form";
 import { eventByIdQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 

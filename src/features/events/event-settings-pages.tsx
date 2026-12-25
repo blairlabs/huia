@@ -1,4 +1,4 @@
-import { useReducer, useState } from "react";
+import { useState } from "react";
 import { Result } from "effect";
 import { useMutation } from "convex/react";
 import { convexQuery } from "@convex-dev/react-query";
@@ -41,13 +41,7 @@ import { EventLocationField } from "@/features/events/event-location-field";
 import { DeleteEventDialog } from "@/features/events/delete-event-dialog";
 import { EventPreviewLink } from "@/features/events/event-preview-link";
 import { ParticipantFieldsManager } from "@/features/events/participant-fields-manager";
-import {
-  eventStatusEditorCanSave,
-  eventStatusEditorOptions,
-  eventStatusEditorReducer,
-  eventStatusLabel,
-  initialEventStatusEditorState,
-} from "@/features/events/event-status";
+import { eventStatusLabel } from "@/features/events/event-status";
 import {
   eventDateFromInput,
   eventDateToInput,
@@ -64,7 +58,7 @@ import { EVENT_IMAGE_UPLOAD_FAILED } from "@/features/events/event-image-cleanup
 import { eventImageUploadFailure, uploadEventImage } from "@/features/events/event-image-upload";
 import { runClientEffect } from "@/lib/run-client-effect";
 import type { EventDoc } from "@/lib/convex-queries";
-import { deriveEventLifecycle } from "@/shared/event-status";
+import { deriveEventLifecycle, nextEventStatuses } from "@/shared/event-status";
 import { EVENT_IMAGE_MAX_BYTES, MAX_EVENT_CAPACITY, MIN_CHARGE_CENTS } from "@/shared/limits";
 import {
   capacityLimitSchema,
@@ -316,31 +310,28 @@ function EventStatusControl({
 }) {
   const setStatus = useMutation(api.events.lifecycle.setStatus);
 
-  const [state, dispatch] = useReducer(
-    eventStatusEditorReducer,
-    event.status,
-    initialEventStatusEditorState,
-  );
+  const [selectedStatus, setSelectedStatus] = useState(event.status);
+  const [saving, setSaving] = useState(false);
 
-  const options = eventStatusEditorOptions(state).map((value) => ({
+  const options = [event.status, ...nextEventStatuses(event.status)].map((value) => ({
     value,
     label: eventStatusLabel(value),
   }));
 
-  const canSave = canManageEvent && eventStatusEditorCanSave(state);
+  const canSave = canManageEvent && !saving && selectedStatus !== event.status;
 
   async function saveStatus() {
     if (!canSave) return;
 
-    dispatch({ type: "save-started" });
+    setSaving(true);
 
     try {
-      await setStatus({ eventId: event._id, from: event.status, status: state.selectedStatus });
+      await setStatus({ eventId: event._id, from: event.status, status: selectedStatus });
       toast.success("Event status updated");
     } catch (cause) {
       toastError(cause, "Could not update event status. Try again.");
     } finally {
-      dispatch({ type: "save-finished" });
+      setSaving(false);
     }
   }
 
@@ -348,12 +339,12 @@ function EventStatusControl({
     <div className="flex w-full gap-2">
       <Select
         items={options}
-        value={state.selectedStatus}
-        disabled={!canManageEvent || state.saving}
+        value={selectedStatus}
+        disabled={!canManageEvent || saving}
         onValueChange={(value) => {
           const next = options.find((option) => option.value === value);
 
-          if (next) dispatch({ type: "option-picked", status: next.value });
+          if (next) setSelectedStatus(next.value);
         }}
       >
         <SelectTrigger id="event-status" size="sm" className="min-w-0 flex-1">
@@ -368,7 +359,7 @@ function EventStatusControl({
         </SelectPopup>
       </Select>
       <Button size="sm" onClick={() => void saveStatus()} disabled={!canSave}>
-        {state.saving ? "Updating…" : "Update"}
+        {saving ? "Updating…" : "Update"}
       </Button>
     </div>
   );

@@ -1,9 +1,3 @@
-/** Duration of the chart scrub marker transform animation in milliseconds. */
-export const SCRUB_DURATION_MS = 200;
-
-/** CSS transition for the scrub marker transform when motion is allowed. */
-export const SCRUB_TRANSITION = `transform ${SCRUB_DURATION_MS}ms var(--ease-out)`;
-
 /** Tailwind classes for the chart scrub marker's transform transition, disabled under reduced motion. */
 export const SCRUB_MOTION_CLASS =
   "transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none";
@@ -16,11 +10,6 @@ export function nearestDayIndex(share: number, count: number): number {
   if (count <= 1) return 0;
 
   return Math.max(0, Math.min(count - 1, Math.round(share * (count - 1))));
-}
-
-/** Returns the marker transform transition, or `none` when reduced motion is requested. */
-export function scrubTransition(reducedMotion: boolean): string {
-  return reducedMotion ? "none" : SCRUB_TRANSITION;
 }
 
 /** Scales a point from the chart's viewBox into container pixels, returning zero for a zero-sized view axis. */

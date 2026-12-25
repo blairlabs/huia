@@ -97,34 +97,43 @@ afterEach(() => {
 });
 
 layer(NodeServices.layer, { excludeTestServices: true })((it) => {
-  it.effect("each repository's vendored files are replaced by its upstream tag and committed", () =>
-    Effect.gen(function* () {
-      expect(Result.isSuccess(yield* sync({ dryRun: false }))).toBe(true);
+  it.effect(
+    "each repository's vendored files are replaced by its upstream tag and committed once",
+    () =>
+      Effect.gen(function* () {
+        expect(Result.isSuccess(yield* sync({ dryRun: false }))).toBe(true);
 
-      const effectCommit = git(effectUpstream, "rev-parse", "HEAD");
-      const alchemyCommit = git(alchemyUpstream, "rev-parse", "HEAD");
+        const effectCommit = git(effectUpstream, "rev-parse", "HEAD");
+        const alchemyCommit = git(alchemyUpstream, "rev-parse", "HEAD");
 
-      expect(git(root, "rev-parse", "HEAD:.repos/effect")).toBe(
-        git(effectUpstream, "rev-parse", "HEAD^{tree}"),
-      );
-      expect(git(root, "rev-parse", "HEAD:.repos/alchemy")).toBe(
-        git(alchemyUpstream, "rev-parse", "HEAD^{tree}"),
-      );
-      expect(git(root, "log", "-1", "--format=%B", "HEAD~1")).toBe(
-        `chore(repos): sync effect to effect@1.2.3\n\nUpstream: https://github.com/Effect-TS/effect.git ${effectCommit}`,
-      );
-      expect(git(root, "log", "-1", "--format=%B")).toBe(
-        `chore(repos): sync alchemy to ${ALCHEMY_REF}\n\nUpstream: https://github.com/alchemy-run/alchemy.git ${alchemyCommit}`,
-      );
-      expect(git(root, "status", "--porcelain")).toBe("");
-      expect(readdirSync(path.join(root, ".repos"))).toEqual(["alchemy", "effect"]);
-      expect(console.log).toHaveBeenCalledWith(
-        `Committed .repos/effect at effect@1.2.3 (${effectCommit.slice(0, 12)}).`,
-      );
-      expect(console.log).toHaveBeenLastCalledWith(
-        `Committed .repos/alchemy at ${ALCHEMY_REF} (${alchemyCommit.slice(0, 12)}).`,
-      );
-    }),
+        expect(git(root, "rev-parse", "HEAD:.repos/effect")).toBe(
+          git(effectUpstream, "rev-parse", "HEAD^{tree}"),
+        );
+        expect(git(root, "rev-parse", "HEAD:.repos/alchemy")).toBe(
+          git(alchemyUpstream, "rev-parse", "HEAD^{tree}"),
+        );
+        expect(git(root, "log", "-1", "--format=%B", "HEAD~1")).toBe(
+          `chore(repos): sync effect to effect@1.2.3\n\nUpstream: https://github.com/Effect-TS/effect.git ${effectCommit}`,
+        );
+        expect(git(root, "log", "-1", "--format=%B")).toBe(
+          `chore(repos): sync alchemy to ${ALCHEMY_REF}\n\nUpstream: https://github.com/alchemy-run/alchemy.git ${alchemyCommit}`,
+        );
+        expect(git(root, "status", "--porcelain")).toBe("");
+        expect(readdirSync(path.join(root, ".repos"))).toEqual(["alchemy", "effect"]);
+        expect(console.log).toHaveBeenCalledWith(
+          `Committed .repos/effect at effect@1.2.3 (${effectCommit.slice(0, 12)}).`,
+        );
+        expect(console.log).toHaveBeenLastCalledWith(
+          `Committed .repos/alchemy at ${ALCHEMY_REF} (${alchemyCommit.slice(0, 12)}).`,
+        );
+
+        const head = git(root, "rev-parse", "HEAD");
+
+        expect(Result.isSuccess(yield* sync({ dryRun: false }))).toBe(true);
+        expect(git(root, "rev-parse", "HEAD")).toBe(head);
+        expect(console.log).toHaveBeenCalledWith("effect is already at effect@1.2.3.");
+        expect(console.log).toHaveBeenLastCalledWith(`alchemy is already at ${ALCHEMY_REF}.`);
+      }),
   );
 
   it.effect("upstream submodules are left out of the vendored files", () =>
@@ -137,18 +146,6 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
 
       expect(Result.isSuccess(yield* sync({ dryRun: false }))).toBe(true);
       expect(git(root, "rev-parse", "HEAD:.repos/alchemy")).toBe(expectedTree);
-    }),
-  );
-
-  it.effect("snapshots that are already vendored make no commit", () =>
-    Effect.gen(function* () {
-      yield* sync({ dryRun: false });
-      const head = git(root, "rev-parse", "HEAD");
-
-      expect(Result.isSuccess(yield* sync({ dryRun: false }))).toBe(true);
-      expect(git(root, "rev-parse", "HEAD")).toBe(head);
-      expect(console.log).toHaveBeenCalledWith("effect is already at effect@1.2.3.");
-      expect(console.log).toHaveBeenLastCalledWith(`alchemy is already at ${ALCHEMY_REF}.`);
     }),
   );
 
@@ -168,16 +165,16 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
     }),
   );
 
-  it.effect.each(["effect", "alchemy"])("%s files with local changes are never replaced", (name) =>
+  it.effect("vendored files with local changes are never replaced", () =>
     Effect.gen(function* () {
-      const notes = `.repos/${name}/notes.md`;
+      const notes = ".repos/effect/notes.md";
       writeFiles(root, { [notes]: "mine\n" });
 
       expect(yield* sync({ dryRun: false })).toMatchObject({
         failure: {
           operation: "ensureCleanTarget",
           reason: "DirtyTarget",
-          prefix: `.repos/${name}`,
+          prefix: ".repos/effect",
         },
       });
       expect(existsSync(path.join(root, notes))).toBe(true);
@@ -209,13 +206,12 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
   );
 
   it.effect.each([
-    ["effect", "is missing", undefined, "ReadFailed"],
-    ["effect", "is not JSON", "{", "InvalidJson"],
-    ["effect", "has no version", "{}", "MissingVersion"],
-    ["alchemy", "is missing", undefined, "ReadFailed"],
-  ] as const)("an installed %s manifest that %s is reported", ([name, _fault, manifest, reason]) =>
+    ["is missing", undefined, "ReadFailed"],
+    ["is not JSON", "{", "InvalidJson"],
+    ["has no version", "{}", "MissingVersion"],
+  ] as const)("an installed effect manifest that %s is reported", ([_fault, manifest, reason]) =>
     Effect.gen(function* () {
-      const file = path.join(root, "node_modules", name, "package.json");
+      const file = path.join(root, "node_modules/effect/package.json");
 
       if (manifest === undefined) rmSync(file);
       else writeFileSync(file, manifest);

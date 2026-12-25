@@ -1,4 +1,3 @@
-import { ConvexError } from "convex/values";
 import { z } from "zod";
 
 const CONVEX_ERROR_MARKER = "Uncaught ConvexError:";
@@ -59,30 +58,20 @@ export function extractConvexErrorMessage(text: string): string | null {
 
 const errorPayloadSchema = z.object({
   data: z.unknown().optional(),
-  message: z.string().optional(),
+  message: z.string().optional().catch(undefined),
 });
 
 /** Prefer structured Convex error data over a marked message, returning null if neither yields usable text. */
 export function convexErrorMessage(cause: unknown): string | null {
-  if (cause instanceof ConvexError) {
-    const parsed = convexErrorMessageSchema.safeParse(cause.data);
-
-    if (parsed.success) return parsed.data;
-  }
-
   const payload = errorPayloadSchema.safeParse(cause);
 
-  if (payload.success) {
-    const parsedData = convexErrorMessageSchema.safeParse(payload.data.data);
+  if (!payload.success) return null;
 
-    if (parsedData.success) return parsedData.data;
+  const parsedData = convexErrorMessageSchema.safeParse(payload.data.data);
 
-    if (payload.data.message !== undefined) {
-      const extracted = extractConvexErrorMessage(payload.data.message)?.trim();
+  if (parsedData.success) return parsedData.data;
 
-      if (extracted) return extracted;
-    }
-  }
+  const { message } = payload.data;
 
-  return null;
+  return (message !== undefined && extractConvexErrorMessage(message)?.trim()) || null;
 }

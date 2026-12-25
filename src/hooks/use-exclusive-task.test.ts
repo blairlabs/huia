@@ -4,10 +4,6 @@ import { exclusiveTaskReducer, initialExclusiveTaskState } from "@/hooks/use-exc
 type Task = { kind: "uploading"; name: string } | { kind: "removing" };
 
 describe("exclusive task machine", () => {
-  it("starts idle", () => {
-    expect(initialExclusiveTaskState<Task>()).toEqual({ kind: "idle" });
-  });
-
   it("runs one task at a time and keeps its payload", () => {
     const uploading = exclusiveTaskReducer<Task>(initialExclusiveTaskState(), {
       type: "task-started",

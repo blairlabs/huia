@@ -209,12 +209,7 @@ export const recordDispute = internalMutation({
     const registrationId =
       checkout.detail.kind === "completed" ? checkout.detail.registrationId : null;
 
-    const ticket = registrationId
-      ? await ctx.db
-          .query("tickets")
-          .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
-          .unique()
-      : null;
+    const ticket = registrationId ? await ticketForRegistration(ctx, registrationId) : null;
 
     if (ticket && event && ticket.restriction?.kind !== "void") {
       const restriction = {

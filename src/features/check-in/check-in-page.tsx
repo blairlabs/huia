@@ -66,10 +66,7 @@ function ManualLookupRow({
 }) {
   const [undoOpen, setUndoOpen] = useState(false);
 
-  const [undoTarget, setUndoTarget] = useState<UndoCheckInTarget>({
-    sessionName: multiSession && activeSession ? activeSession.name : undefined,
-    expectedSessionId: activeSession?.id,
-  });
+  const [undoTarget, setUndoTarget] = useState<UndoCheckInTarget>({});
 
   const isCheckedIn = reg.ticket?.activeSessionCheckedIn === true;
 

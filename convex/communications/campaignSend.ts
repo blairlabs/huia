@@ -2,6 +2,7 @@
 
 import { Data, Effect, Match } from "effect";
 import { ConvexError, v } from "convex/values";
+import type { FunctionReturnType } from "convex/server";
 import { internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { internalAction } from "@/convex/_generated/server";
@@ -26,20 +27,11 @@ import type { LogFields } from "@/shared/log-line";
 import type { EmailSuppressionReason } from "@/shared/email-suppression";
 import { buildTestVariableMap, buildVariableMap, interpolate } from "@/shared/template-variables";
 
-type BatchSendData = NonNullable<Awaited<ReturnType<typeof loadBatch>>>;
+type BatchSendData = NonNullable<
+  FunctionReturnType<typeof internal.communications.campaignDispatch.batchSendData>
+>;
 
 type Recipient = BatchSendData["recipients"][number];
-
-async function loadBatch(
-  ctx: ActionCtx,
-  campaignId: Id<"emailCampaigns">,
-  deliveryIds: Id<"emailDeliveries">[],
-) {
-  return await ctx.runQuery(internal.communications.campaignDispatch.batchSendData, {
-    campaignId,
-    deliveryIds,
-  });
-}
 
 async function renderRecipient(data: BatchSendData, recipient: Recipient) {
   const vars = buildVariableMap(recipient.registration, data.fields);
@@ -114,7 +106,13 @@ const queueBatchEmails = Effect.fn("queueBatchEmails")(
 
     for (let round = 0; round < MAX_RENDER_ROUNDS && remaining.length > 0; round += 1) {
       const batch = remaining;
-      const data = yield* Effect.promise(() => loadBatch(ctx, campaignId, batch));
+
+      const data = yield* Effect.promise(() =>
+        ctx.runQuery(internal.communications.campaignDispatch.batchSendData, {
+          campaignId,
+          deliveryIds: batch,
+        }),
+      );
 
       if (!data) {
         yield* failDeliveries(ctx, remaining, "Event no longer available");

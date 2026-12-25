@@ -293,14 +293,10 @@ async function settlePendingDeliveries(
   let emailsNotSent = 0;
 
   for (const [index, delivery] of pending.entries()) {
-    const failedStatus = nextDeliveryStatus(delivery.status, "failed");
-
-    if (failedStatus === null) continue;
-
     const missingRegistration = registrations?.[index] === null && missingRegistrationError;
 
     await ctx.db.patch("emailDeliveries", delivery._id, {
-      status: failedStatus,
+      status: "failed",
       error: missingRegistration || failure.error,
       updatedAt: now,
     });
@@ -387,7 +383,7 @@ async function commitCampaignEvent(
  *
  * @throws {Error} A defect if the Campaign refuses the event; dispatch events are never refused.
  */
-export async function applyCampaignEvent(
+async function applyCampaignEvent(
   ctx: MutationCtx,
   campaign: Doc<"emailCampaigns">,
   event: Exclude<CampaignEvent, CampaignChangeRequest>,
@@ -513,22 +509,13 @@ export const enqueueDelivery = internalMutation({
 
     if (queuedStatus === null) return { kind: "done" as const };
 
-    const now = Date.now();
-
     const registration = await ctx.db.get("registrations", delivery.registrationId);
 
     if (!registration) {
-      const failedStatus = nextDeliveryStatus(delivery.status, "failed");
-
-      if (failedStatus !== null) {
-        await ctx.db.patch("emailDeliveries", delivery._id, {
-          status: failedStatus,
-          error: "Participant no longer registered",
-          updatedAt: now,
-        });
-      }
-
-      await notifyCampaignFailureOnce(ctx, delivery.campaignId);
+      await applyDeliveryUpdate(ctx, delivery, {
+        event: "failed",
+        error: "Participant no longer registered",
+      });
 
       return { kind: "done" as const };
     }
@@ -555,25 +542,18 @@ export const enqueueDelivery = internalMutation({
         },
       );
 
-      const failedStatus = nextDeliveryStatus(delivery.status, "failed");
-
-      if (failedStatus !== null) {
-        const errorMessage = Match.valueTags(sent.failure, {
+      await applyDeliveryUpdate(ctx, delivery, {
+        event: "failed",
+        error: Match.valueTags(sent.failure, {
           EmailConfigError: () => "Email delivery is not configured",
           ResendProviderRejectedError: () => "Send failed",
-        });
-
-        await ctx.db.patch("emailDeliveries", delivery._id, {
-          status: failedStatus,
-          error: errorMessage,
-          updatedAt: now,
-        });
-      }
-
-      await notifyCampaignFailureOnce(ctx, delivery.campaignId);
+        }),
+      });
 
       return { kind: "done" as const };
     }
+
+    const now = Date.now();
 
     if ("suppressed" in sent.success) {
       await ctx.db.patch("emailDeliveries", delivery._id, {

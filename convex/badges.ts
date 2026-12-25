@@ -23,8 +23,6 @@ const MAX_SPONSOR_LOGOS = 10;
 
 type SponsorLogoInput = Doc<"badgeTemplates">["sponsorLogos"][number];
 
-type SponsorLogoWithUrl = SponsorLogoInput & { url: string };
-
 function normalizeSponsorLogos(logos: SponsorLogoInput[]) {
   if (logos.length > MAX_SPONSOR_LOGOS) {
     throw new ConvexError(`You can add at most ${MAX_SPONSOR_LOGOS} sponsor logos`);
@@ -72,7 +70,7 @@ async function loadTemplateWithSponsorUrls(ctx: QueryCtx, eventId: Id<"events">)
         return url ? { ...logo, url } : null;
       }),
     )
-  ).filter((logo): logo is SponsorLogoWithUrl => logo !== null);
+  ).filter((logo) => logo !== null);
 
   return { ...template, sponsorLogos };
 }
@@ -194,6 +192,19 @@ async function requireTemplateForMutation(
   return { template, orgId: event.orgId };
 }
 
+function isUnclaimedTemplateUpload(
+  upload: Doc<"badgeSponsorLogoUploads"> | null,
+  eventId: Id<"events">,
+  template: Doc<"badgeTemplates">,
+): upload is Doc<"badgeSponsorLogoUploads"> {
+  return (
+    upload !== null &&
+    upload.eventId === eventId &&
+    upload.templateId === template._id &&
+    upload.claimedStorageId === undefined
+  );
+}
+
 /** Create an expiring Sponsor logo upload record for an Event's Badge Template and return its Convex upload URL and ID. */
 export const generateSponsorUploadUrl = memberMutation({
   permission: "badges:manage",
@@ -232,12 +243,7 @@ export const registerSponsorLogoStorage = memberMutation({
     const { template } = await requireTemplateForMutation(ctx, eventId);
     const upload = await ctx.db.get("badgeSponsorLogoUploads", uploadId);
 
-    if (
-      !upload ||
-      upload.eventId !== eventId ||
-      upload.templateId !== template._id ||
-      upload.claimedStorageId !== undefined
-    ) {
+    if (!isUnclaimedTemplateUpload(upload, eventId, template)) {
       throw new ConvexError("Sponsor logo upload is not valid for this template");
     }
 
@@ -282,15 +288,9 @@ export const addSponsorLogo = memberMutation({
     const upload = await ctx.db.get("badgeSponsorLogoUploads", uploadId);
 
     if (
-      !upload ||
-      upload.eventId !== eventId ||
-      upload.templateId !== template._id ||
-      upload.claimedStorageId !== undefined
+      !isUnclaimedTemplateUpload(upload, eventId, template) ||
+      upload.pendingStorageId !== storageId
     ) {
-      throw new ConvexError("Sponsor logo upload is not valid for this template");
-    }
-
-    if (upload.pendingStorageId !== storageId) {
       throw new ConvexError("Sponsor logo upload is not valid for this template");
     }
 
@@ -336,16 +336,13 @@ export const cleanupSponsorLogoUpload = memberMutation({
     const upload = await ctx.db.get("badgeSponsorLogoUploads", uploadId);
 
     if (
-      !upload ||
-      upload.eventId !== eventId ||
-      upload.templateId !== template._id ||
-      upload.claimedStorageId !== undefined
+      !isUnclaimedTemplateUpload(upload, eventId, template) ||
+      upload.pendingStorageId !== storageId
     ) {
       return;
     }
 
-    if (!upload.pendingStorageId || upload.pendingStorageId !== storageId) return;
-    await ctx.storage.delete(upload.pendingStorageId);
+    await ctx.storage.delete(storageId);
     await ctx.db.patch("badgeSponsorLogoUploads", uploadId, {
       pendingStorageId: undefined,
       pendingExpiresAt: undefined,

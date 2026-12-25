@@ -19,6 +19,7 @@ import {
   prepareVerified,
 } from "@/convex/test/huiaFixtures";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 
@@ -115,48 +116,18 @@ async function scheduledJobs(t: TestConvexApp, name: string) {
   );
 }
 
-test("a paid checkout creates exactly one registration and one ticket", async () => {
-  const { t, event, prepared } = await preparePaidCheckout("ana@example.com");
-
-  await t.mutation(internal.checkouts.lifecycle.attachSession, {
-    checkoutId: prepared.checkoutId,
-    stripeSessionId: "cs_test_paid",
-  });
-
-  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
-    stripeSessionId: "cs_test_paid",
-  });
-
-  expect(accessTokenOf(completed)).toBeTruthy();
-
-  const state = await t.run(async (ctx) => ({
-    registrations: await ctx.db.query("registrations").collect(),
-    tickets: await ctx.db.query("tickets").collect(),
-    event: await ctx.db.get("events", event._id),
-  }));
-
-  expect(state.registrations).toHaveLength(1);
-  expect(state.registrations[0]?.attendeeEmail).toBe("ana@example.com");
-  expect(state.tickets).toHaveLength(1);
-  expect(state.tickets[0]?.accessToken).toBe(accessTokenOf(completed));
-  expect(state.event?.registeredCount).toBe(1);
-});
-
-test("a paid checkout carries the organisation refund policy link", async () => {
-  const { prepared } = await preparePaidCheckout("ana@example.com", {
+test("a paid checkout carries the organisation refund policy link, or none when it sets none", async () => {
+  const withPolicy = await preparePaidCheckout("ana@example.com", {
     refundPolicyUrl: "https://example.com/refunds",
   });
 
-  expect(prepared.refundPolicyUrl).toBe("https://example.com/refunds");
+  const withoutPolicy = await preparePaidCheckout("ana@example.com");
+
+  expect(withPolicy.prepared.refundPolicyUrl).toBe("https://example.com/refunds");
+  expect(withoutPolicy.prepared.refundPolicyUrl).toBeNull();
 });
 
-test("a paid checkout has no refund policy link when the organisation sets none", async () => {
-  const { prepared } = await preparePaidCheckout("ana@example.com");
-
-  expect(prepared.refundPolicyUrl).toBeNull();
-});
-
-test("a replayed webhook returns the original ticket without registering twice", async () => {
+test("a paid checkout completed twice registers once and stores the PaymentIntent", async () => {
   const { t, event, prepared } = await preparePaidCheckout("ana@example.com");
 
   await t.mutation(internal.checkouts.lifecycle.attachSession, {
@@ -164,66 +135,49 @@ test("a replayed webhook returns the original ticket without registering twice",
     stripeSessionId: "cs_test_replayed",
   });
 
-  const first = await t.mutation(internal.checkouts.lifecycle.complete, {
-    stripeSessionId: "cs_test_replayed",
-  });
+  const args = { stripeSessionId: "cs_test_replayed", stripePaymentIntentId: "pi_test_replayed" };
+  const first = await t.mutation(internal.checkouts.lifecycle.complete, args);
+  const replay = await t.mutation(internal.checkouts.lifecycle.complete, args);
 
-  const replay = await t.mutation(internal.checkouts.lifecycle.complete, {
-    stripeSessionId: "cs_test_replayed",
-  });
-
-  expect(accessTokenOf(replay)).toBe(accessTokenOf(first));
+  expect(accessTokenOf(first)).toBeTruthy();
+  expect(replay).toEqual(first);
 
   const state = await t.run(async (ctx) => ({
     registrations: await ctx.db.query("registrations").collect(),
     tickets: await ctx.db.query("tickets").collect(),
     event: await ctx.db.get("events", event._id),
+    checkout: await ctx.db.get("checkoutSessions", prepared.checkoutId),
   }));
 
   expect(state.registrations).toHaveLength(1);
+  expect(itemAt(state.registrations, 0).attendeeEmail).toBe("ana@example.com");
   expect(state.tickets).toHaveLength(1);
+  expect(itemAt(state.tickets, 0).accessToken).toBe(accessTokenOf(first));
   expect(state.event?.registeredCount).toBe(1);
+  expect(state.checkout?.stripePaymentIntentId).toBe("pi_test_replayed");
 });
 
-test("the success page hands over the Ticket while the Checkout is recent", async () => {
+test("the success page hands over the Ticket until the handoff window closes", async () => {
   const { t, prepared } = await preparePaidCheckout("ana@example.com");
 
   await t.mutation(internal.checkouts.lifecycle.attachSession, {
     checkoutId: prepared.checkoutId,
-    stripeSessionId: "cs_test_handoff_open",
+    stripeSessionId: "cs_test_handoff",
   });
 
   const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
-    stripeSessionId: "cs_test_handoff_open",
+    stripeSessionId: "cs_test_handoff",
   });
 
-  const status = await t.query(api.checkouts.lifecycle.statusBySession, {
-    stripeSessionId: "cs_test_handoff_open",
-  });
+  const status = () =>
+    t.query(api.checkouts.lifecycle.statusBySession, { stripeSessionId: "cs_test_handoff" });
 
-  expect(status).toEqual({ status: "completed", accessToken: accessTokenOf(completed) });
-});
-
-test("the Stripe session id stops returning the Ticket once the handoff window closes", async () => {
-  const { t, prepared } = await preparePaidCheckout("ana@example.com");
-
-  await t.mutation(internal.checkouts.lifecycle.attachSession, {
-    checkoutId: prepared.checkoutId,
-    stripeSessionId: "cs_test_handoff_closed",
-  });
-
-  await t.mutation(internal.checkouts.lifecycle.complete, {
-    stripeSessionId: "cs_test_handoff_closed",
-  });
+  expect(await status()).toEqual({ status: "completed", accessToken: accessTokenOf(completed) });
 
   vi.advanceTimersByTime(TICKET_HANDOFF_WINDOW_MS + 1);
   await t.finishInProgressScheduledFunctions();
 
-  const status = await t.query(api.checkouts.lifecycle.statusBySession, {
-    stripeSessionId: "cs_test_handoff_closed",
-  });
-
-  expect(status).toEqual({ status: "completed" });
+  expect(await status()).toEqual({ status: "completed" });
 });
 
 test("a competing attempt inside the attach lease is refused", async () => {

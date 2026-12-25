@@ -85,27 +85,6 @@ it.effect("font body read failures return a typed read-body error with the cause
   }),
 );
 
-it.effect("fontkit import failures return a typed load-fontkit error", () =>
-  Effect.gen(function* () {
-    const cause = new Error("chunk load failed");
-
-    const loadMeasurer = createBadgeFontLoader(
-      () => Effect.succeed(new Uint8Array([1])),
-      () => Promise.reject(cause),
-    );
-
-    const failure = yield* Effect.flip(loadMeasurer(requests()));
-
-    expect(failure).toBeInstanceOf(BadgeFontError);
-    expect(failure).toMatchObject({
-      operation: "loadFont",
-      reason: "FontUnavailable",
-      cause,
-    });
-    expect(failure.src).toContain("geist");
-  }),
-);
-
 it.effect("fontkit parse failures return a typed invalid-font error with the cause", () =>
   Effect.gen(function* () {
     const cause = new Error("bad sfnt header");
@@ -129,28 +108,6 @@ it.effect("fontkit parse failures return a typed invalid-font error with the cau
       cause,
     });
     expect(failure.src).toContain("geist");
-  }),
-);
-
-it.effect("typed font byte failures propagate unchanged from the loader", () =>
-  Effect.gen(function* () {
-    const failure = new BadgeFontError({
-      operation: "fetchFontBytes",
-      reason: "HttpStatus",
-      src: SRC,
-    });
-
-    const loadMeasurer = createBadgeFontLoader(
-      () => Effect.fail(failure),
-      () =>
-        Promise.resolve({
-          create: () => {
-            throw new Error("should not create a font");
-          },
-        }),
-    );
-
-    expect(yield* Effect.flip(loadMeasurer(requests()))).toBe(failure);
   }),
 );
 

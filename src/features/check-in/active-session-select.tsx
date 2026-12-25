@@ -21,7 +21,7 @@ import { liveCheckInSessions } from "@/shared/check-in-sessions";
 import type { CheckInSession } from "@/shared/check-in-sessions";
 
 /** Switch the Event's active Check-in session among live sessions, disabled when fewer than two exist or while a switch is pending. */
-export function ActiveSessionSelect({
+function ActiveSessionSelect({
   id,
   eventId,
   sessions,

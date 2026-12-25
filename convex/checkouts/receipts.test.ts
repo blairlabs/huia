@@ -72,11 +72,12 @@ function receiptRejection(message: string) {
   return { name: "ConvexError", data: message };
 }
 
-test("free or incomplete checkouts return no receipt without needing Stripe", async () => {
+test("without Stripe configured, free or incomplete checkouts return no receipt and a paid one reports it", async () => {
   vi.stubEnv("STRIPE_SECRET_KEY", "");
   const t = convexTest(schema, modules);
   const free = await insertPaidTicket(t, { amountCents: 0, stripePaymentIntentId: "pi_free" });
   const unpaid = await insertPaidTicket(t, { amountCents: 2_500 });
+  const paid = await insertPaidTicket(t, { amountCents: 2_500, stripePaymentIntentId: "pi_paid" });
 
   await expect(
     t.action(api.checkouts.receipts.receiptUrlForTicket, { accessToken: free.accessToken }),
@@ -84,12 +85,6 @@ test("free or incomplete checkouts return no receipt without needing Stripe", as
   await expect(
     t.action(api.checkouts.receipts.receiptUrlForTicket, { accessToken: unpaid.accessToken }),
   ).resolves.toBeNull();
-});
-
-test("a paid receipt without Stripe configured reports that Stripe is not configured", async () => {
-  vi.stubEnv("STRIPE_SECRET_KEY", "");
-  const t = convexTest(schema, modules);
-  const paid = await insertPaidTicket(t, { amountCents: 2_500, stripePaymentIntentId: "pi_paid" });
 
   await expect(
     t.action(api.checkouts.receipts.receiptUrlForTicket, { accessToken: paid.accessToken }),

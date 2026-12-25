@@ -214,7 +214,7 @@ it.live("a missing secret key fails the Stripe client with a typed config error"
 );
 
 it.live(
-  "a dispute without its own PaymentIntent takes the PaymentIntent of its expanded charge",
+  "a dispute keeps its own PaymentIntent, else takes its expanded charge's, and a missing charge leaves none",
   () =>
     Effect.gen(function* () {
       expect(yield* retrieveDispute("dp_charge_only")).toEqual({
@@ -223,19 +223,14 @@ it.live(
         amountCents: 2_500,
         paymentIntentId: "pi_from_charge",
       });
+      expect(yield* retrieveDispute("dp_own_payment_intent")).toMatchObject({
+        paymentIntentId: "pi_own",
+      });
+      expect(yield* retrieveDispute("dp_null_charge")).toMatchObject({
+        id: "dp_null_charge",
+        paymentIntentId: undefined,
+      });
     }),
-);
-
-it.live("a dispute keeps its own PaymentIntent, and a missing charge leaves no PaymentIntent", () =>
-  Effect.gen(function* () {
-    expect(yield* retrieveDispute("dp_own_payment_intent")).toMatchObject({
-      paymentIntentId: "pi_own",
-    });
-    expect(yield* retrieveDispute("dp_null_charge")).toMatchObject({
-      id: "dp_null_charge",
-      paymentIntentId: undefined,
-    });
-  }),
 );
 
 it.live(

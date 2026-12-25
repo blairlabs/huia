@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { Result } from "effect";
 import { api } from "@/convex/_generated/api";
-import type { useOrg } from "@/lib/use-org";
+import type { Org } from "@/lib/use-org";
 import { Text } from "@/components/text";
 import {
   AutoSaveColor,
@@ -33,8 +33,6 @@ import {
 import type { PolicyUrlField } from "@/shared/organizations";
 import { OrganizationLinksSection } from "@/features/organization/organization-links-section";
 import { schemaValidator } from "@/lib/schema-validator";
-
-type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;
 
 const PUBLIC_DESCRIPTION_SAVE_FAILED =
   "Could not save the public description. Edit it and try again.";
@@ -206,61 +204,23 @@ export function OrgBrandingSettings({ org, isAdmin }: { org: Org; isAdmin: boole
   );
 }
 
-type OrgLink = {
-  key: PolicyUrlField;
-  label: string;
-  errorName: string;
-  placeholder: string;
-  validate: (value: string) => string | undefined;
-};
-
 const POLICY_URL_PLACEHOLDERS: Record<PolicyUrlField, string> = {
   termsUrl: "https://docs.example.com/terms",
   privacyUrl: "https://docs.example.com/privacy",
   refundPolicyUrl: "https://docs.example.com/refunds",
 };
 
-const policyLinks: ReadonlyArray<OrgLink> = POLICY_URL_FIELDS.map((key) => ({
+const policyLinks = POLICY_URL_FIELDS.map((key) => ({
   key,
   label: POLICY_URL_LABELS[key],
-  errorName: POLICY_URL_LABELS[key].toLowerCase(),
   placeholder: POLICY_URL_PLACEHOLDERS[key],
   validate: schemaValidator(policyUrlSchema(key)),
 }));
 
-function OrgLinkRows({
-  org,
-  links,
-  isAdmin,
-}: {
-  org: Org;
-  links: ReadonlyArray<OrgLink>;
-  isAdmin: boolean;
-}) {
-  const update = useMutation(api.organizations.updateBranding);
-
-  return (
-    <SettingsGroup>
-      {links.map((link) => (
-        <SettingsRow key={link.key} label={link.label} htmlFor={`link-${link.key}`}>
-          <AutoSaveInput
-            id={`link-${link.key}`}
-            type="url"
-            placeholder={link.placeholder}
-            value={org[link.key] ?? ""}
-            disabled={!isAdmin}
-            validate={link.validate}
-            errorLabel={`Could not save the ${link.errorName} link. Try again.`}
-            onSave={(url) => update({ [link.key]: url || null })}
-          />
-        </SettingsRow>
-      ))}
-    </SettingsGroup>
-  );
-}
-
 /** Organisation settings for public Organisation links and the three policy URL fields, editable only for Admins. */
 export function OrgLinkSettings({ org, isAdmin }: { org: Org; isAdmin: boolean }) {
+  const update = useMutation(api.organizations.updateBranding);
+
   return (
     <OrgSettingsPage
       title="Links"
@@ -270,7 +230,22 @@ export function OrgLinkSettings({ org, isAdmin }: { org: Org; isAdmin: boolean }
       <OrganizationLinksSection links={org.links} isAdmin={isAdmin} />
 
       <SettingsSection title="Policies">
-        <OrgLinkRows org={org} links={policyLinks} isAdmin={isAdmin} />
+        <SettingsGroup>
+          {policyLinks.map((link) => (
+            <SettingsRow key={link.key} label={link.label} htmlFor={`link-${link.key}`}>
+              <AutoSaveInput
+                id={`link-${link.key}`}
+                type="url"
+                placeholder={link.placeholder}
+                value={org[link.key] ?? ""}
+                disabled={!isAdmin}
+                validate={link.validate}
+                errorLabel={`Could not save the ${link.label.toLowerCase()} link. Try again.`}
+                onSave={(url) => update({ [link.key]: url || null })}
+              />
+            </SettingsRow>
+          ))}
+        </SettingsGroup>
       </SettingsSection>
     </OrgSettingsPage>
   );

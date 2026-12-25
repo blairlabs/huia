@@ -109,12 +109,8 @@ function assertIdentifierBounded(value: string): void {
   }
 }
 
-function readArg(args: Record<string, Value | undefined>, field: string): Value | undefined {
-  return args[field];
-}
-
 function readBoundedIdentifier(args: Record<string, Value | undefined>, field: string): string {
-  const value = readArg(args, field);
+  const value = args[field];
 
   if (!Predicate.isString(value))
     throw new ConvexError(`Invalid ${field}. Reload the page and try again.`);
@@ -312,21 +308,8 @@ export function publicQuery<ArgsValidator extends PropertyValidators, ReturnValu
   ArgsArrayToObject<[ObjectType<ArgsValidator>]>,
   Promise<ReturnValue>
 > {
-  const argsValidator = v.object(config.args);
-
-  if (config.returns === undefined) {
-    return query({
-      args: argsValidator,
-      handler: async (ctx, args) => {
-        assertPublicStringArgsBounded(args);
-
-        return await config.handler(ctx, args);
-      },
-    });
-  }
-
   return query({
-    args: argsValidator,
+    args: v.object(config.args),
     returns: config.returns,
     handler: async (ctx, args) => {
       assertPublicStringArgsBounded(args);
@@ -372,21 +355,8 @@ export function publicMutation<ArgsValidator extends PropertyValidators, ReturnV
   ArgsArrayToObject<[ObjectType<ArgsValidator>]>,
   Promise<ReturnValue>
 > {
-  const argsValidator = v.object(config.args);
-
-  if (config.returns === undefined) {
-    return mutation({
-      args: argsValidator,
-      handler: async (ctx, args) => {
-        assertPublicStringArgsBounded(args);
-
-        return await config.handler(ctx, args);
-      },
-    });
-  }
-
   return mutation({
-    args: argsValidator,
+    args: v.object(config.args),
     returns: config.returns,
     handler: async (ctx, args) => {
       assertPublicStringArgsBounded(args);
@@ -429,21 +399,8 @@ export function publicAction<ArgsValidator extends PropertyValidators, ReturnVal
   ArgsArrayToObject<[ObjectType<ArgsValidator>]>,
   Promise<ReturnValue>
 > {
-  const argsValidator = v.object(config.args);
-
-  if (config.returns === undefined) {
-    return action({
-      args: argsValidator,
-      handler: async (ctx, args) => {
-        assertPublicStringArgsBounded(args);
-
-        return await config.handler(ctx, args);
-      },
-    });
-  }
-
   return action({
-    args: argsValidator,
+    args: v.object(config.args),
     returns: config.returns,
     handler: async (ctx, args) => {
       assertPublicStringArgsBounded(args);
@@ -518,7 +475,7 @@ export function verifiedSubmissionAction<
       const verificationCode = readBoundedIdentifier(args, "verificationCode");
       const verificationRequest = readBoundedIdentifier(args, "verificationRequest");
 
-      const rawEmail = readArg(args, config.emailArg);
+      const rawEmail = args[config.emailArg];
 
       if (!Predicate.isString(rawEmail)) {
         throw validationError([config.emailArg], "Enter a valid email address.");

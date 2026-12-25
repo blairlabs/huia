@@ -39,7 +39,7 @@ import { resetIfUnedited, useSyncedForm } from "@/hooks/use-synced-form";
 import type { OrgDoc } from "@/lib/convex-queries";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { countRegistrations } from "@/shared/seats";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 import { parseValidated } from "@/lib/schema-validator";

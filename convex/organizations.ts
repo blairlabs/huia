@@ -89,15 +89,13 @@ async function requirePendingBrandingStorage(
   return upload;
 }
 
-/** Enriches an organisation document with resolved icon and logo storage URLs and preview metadata. */
-export async function withBrandingUrls(ctx: QueryCtx, org: Doc<"organizations">) {
+async function brandingImages(ctx: QueryCtx, org: Doc<"organizations">) {
   const [icon, logo] = await Promise.all([
     imageStoragePreview(ctx, org.iconStorageId, `${org.name} icon`, "Organisation icon"),
     imageStoragePreview(ctx, org.logoStorageId, `${org.name} logo`, "Organisation logo"),
   ]);
 
   return {
-    ...org,
     iconUrl: icon.url,
     logoUrl: logo.url,
     iconPreview: icon.preview,
@@ -107,11 +105,6 @@ export async function withBrandingUrls(ctx: QueryCtx, org: Doc<"organizations">)
 
 /** Projects an organisation document into the safe public payload shown on the Organisation page and Public pages, with resolved Branding URLs and defaulted Country. */
 export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
-  const [icon, logo] = await Promise.all([
-    imageStoragePreview(ctx, org.iconStorageId, `${org.name} icon`, "Organisation icon"),
-    imageStoragePreview(ctx, org.logoStorageId, `${org.name} logo`, "Organisation logo"),
-  ]);
-
   return {
     _id: org._id,
     name: org.name,
@@ -123,23 +116,15 @@ export async function toPublicOrg(ctx: QueryCtx, org: Doc<"organizations">) {
     privacyUrl: org.privacyUrl,
     refundPolicyUrl: org.refundPolicyUrl,
     links: org.links,
-    iconUrl: icon.url,
-    logoUrl: logo.url,
-    iconPreview: icon.preview,
-    logoPreview: logo.preview,
+    ...(await brandingImages(ctx, org)),
   };
-}
-
-/** Resolves the public storage URL for the organisation's icon, or returns `null` when no icon is set. */
-export async function getIconUrl(ctx: QueryCtx, org: Doc<"organizations">) {
-  return org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null;
 }
 
 /** Returns the current member's organisation record enriched with Branding URLs and previews. */
 export const get = memberQuery({
   permission: "org:read",
   args: {},
-  handler: async (ctx) => await withBrandingUrls(ctx, ctx.org),
+  handler: async (ctx) => ({ ...ctx.org, ...(await brandingImages(ctx, ctx.org)) }),
 });
 
 /** Returns the public Organisation page payload without requiring authentication, or `null` if no organisation exists. */
@@ -270,6 +255,35 @@ export const getSitemap = publicQuery({
   },
 });
 
+type BrandingTextArgs = Pick<
+  z.infer<typeof updateOrganizationSettingsArgs>,
+  "name" | "accentColor" | (typeof POLICY_URL_FIELDS)[number]
+> & { publicDescription?: Doc<"organizations">["publicDescription"] };
+
+function brandingTextPatch(args: BrandingTextArgs): Partial<Doc<"organizations">> {
+  const patch: Partial<Doc<"organizations">> = { updatedAt: Date.now() };
+
+  if (args.name !== undefined) patch.name = args.name;
+
+  if (args.accentColor !== undefined) patch.accentColor = args.accentColor;
+
+  if (args.publicDescription !== undefined) {
+    const descriptionError = publicDescriptionError(args.publicDescription);
+
+    if (descriptionError) throw validationError(["publicDescription"], descriptionError);
+
+    patch.publicDescription = args.publicDescription;
+  }
+
+  for (const field of POLICY_URL_FIELDS) {
+    const value = args[field];
+
+    if (value !== undefined) patch[field] = value ?? undefined;
+  }
+
+  return patch;
+}
+
 /**
  * Updates the organisation's name, accent colour, public description, Policy links, and pending Branding image uploads, deleting replaced icon or logo files from storage.
  *
@@ -279,64 +293,40 @@ export const updateBranding = zMemberMutation({
   permission: "org:manage",
   audit: { action: "Edited organisation branding", table: "organizations" },
   args: updateOrganizationArgs.extend({ publicDescription: richTextContentSchema.optional() }),
-  handler: async (ctx, { publicDescription, ...rest }) => {
+  handler: async (ctx, args) => {
     const { org } = ctx;
+    const patch = brandingTextPatch(args);
 
-    const patch: Partial<Doc<"organizations">> = { updatedAt: Date.now() };
-
-    if (rest.name !== undefined) patch.name = rest.name;
-
-    if (rest.accentColor !== undefined) patch.accentColor = rest.accentColor;
-
-    if (publicDescription !== undefined) {
-      const descriptionError = publicDescriptionError(publicDescription);
-
-      if (descriptionError) throw validationError(["publicDescription"], descriptionError);
-
-      patch.publicDescription = publicDescription;
-    }
-
-    for (const field of POLICY_URL_FIELDS) {
-      const value = rest[field];
-
-      if (value !== undefined) patch[field] = value ?? undefined;
-    }
-
-    const current =
-      rest.iconStorageId !== undefined || rest.logoStorageId !== undefined
-        ? await ctx.db.get("organizations", org._id)
-        : null;
-
-    if (rest.iconStorageId !== undefined) {
-      const upload = await requirePendingBrandingStorage(ctx, org._id, "icon", rest.iconStorageId);
-      await requireValidImageStorage(ctx, rest.iconStorageId, ICON_MAX_BYTES);
-      patch.iconStorageId = rest.iconStorageId;
+    if (args.iconStorageId !== undefined) {
+      const upload = await requirePendingBrandingStorage(ctx, org._id, "icon", args.iconStorageId);
+      await requireValidImageStorage(ctx, args.iconStorageId, ICON_MAX_BYTES);
+      patch.iconStorageId = args.iconStorageId;
       await ctx.db.delete("orgBrandingUploads", upload._id);
     }
 
-    if (rest.logoStorageId !== undefined) {
-      const upload = await requirePendingBrandingStorage(ctx, org._id, "logo", rest.logoStorageId);
-      await requireValidImageStorage(ctx, rest.logoStorageId, LOGO_MAX_BYTES);
-      patch.logoStorageId = rest.logoStorageId;
+    if (args.logoStorageId !== undefined) {
+      const upload = await requirePendingBrandingStorage(ctx, org._id, "logo", args.logoStorageId);
+      await requireValidImageStorage(ctx, args.logoStorageId, LOGO_MAX_BYTES);
+      patch.logoStorageId = args.logoStorageId;
       await ctx.db.delete("orgBrandingUploads", upload._id);
     }
 
     await ctx.db.patch("organizations", org._id, patch);
 
     if (
-      rest.iconStorageId !== undefined &&
-      current?.iconStorageId &&
-      current.iconStorageId !== rest.iconStorageId
+      args.iconStorageId !== undefined &&
+      org.iconStorageId &&
+      org.iconStorageId !== args.iconStorageId
     ) {
-      await ctx.storage.delete(current.iconStorageId);
+      await ctx.storage.delete(org.iconStorageId);
     }
 
     if (
-      rest.logoStorageId !== undefined &&
-      current?.logoStorageId &&
-      current.logoStorageId !== rest.logoStorageId
+      args.logoStorageId !== undefined &&
+      org.logoStorageId &&
+      org.logoStorageId !== args.logoStorageId
     ) {
-      await ctx.storage.delete(current.logoStorageId);
+      await ctx.storage.delete(org.logoStorageId);
     }
   },
 });
@@ -401,26 +391,8 @@ export const updateSettings = zMemberMutation({
     publicDescription: richTextContentSchema.optional(),
   }),
   returns: z.null(),
-  handler: async (ctx, { publicDescription, timeZone, country, links, ...rest }) => {
-    const patch: Partial<Doc<"organizations">> = { updatedAt: Date.now() };
-
-    if (rest.name !== undefined) patch.name = rest.name;
-
-    if (rest.accentColor !== undefined) patch.accentColor = rest.accentColor;
-
-    if (publicDescription !== undefined) {
-      const descriptionError = publicDescriptionError(publicDescription);
-
-      if (descriptionError) throw validationError(["publicDescription"], descriptionError);
-
-      patch.publicDescription = publicDescription;
-    }
-
-    for (const field of POLICY_URL_FIELDS) {
-      const value = rest[field];
-
-      if (value !== undefined) patch[field] = value ?? undefined;
-    }
+  handler: async (ctx, { timeZone, country, links, ...rest }) => {
+    const patch = brandingTextPatch(rest);
 
     if (timeZone !== undefined) patch.timeZone = timeZone;
 

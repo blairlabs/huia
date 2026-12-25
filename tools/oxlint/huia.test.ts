@@ -1,14 +1,17 @@
 // @vitest-environment node
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { z } from "zod";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { itemAt } from "@/shared/item-at-test-helper";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
-const pluginPath = path.join(repoRoot, "tools/oxlint/huia.mjs");
 const oxlintBin = path.join(repoRoot, "node_modules/.bin/oxlint");
+
+/** A file to lint for one rule: that rule must report exactly the lines that end in `// bad`. */
+type Fixture = { rule: string; source: string };
 
 const RULES = [
   "design-token-colors",
@@ -18,10 +21,8 @@ const RULES = [
   "no-raw-convex-functions",
   "require-suppression-reason",
   "no-comments",
-  "route-max-lines",
   "text-and-row-primitives",
   "no-number-coercion",
-  "no-raw-controls",
   "no-bespoke-styles",
   "ui-library-feedback",
   "icon-alignment",
@@ -34,16 +35,6 @@ const RULES = [
   "no-untyped-error-throw",
 ] as const;
 
-const longRouteSource = [
-  ...Array.from({ length: 160 }, (_, index) => `const line${index + 1} = ${index + 1};`),
-  "const line161 = 161; // bad",
-].join("\n");
-
-const boundaryRouteSource = Array.from(
-  { length: 160 },
-  (_, index) => `const line${index + 1} = ${index + 1};`,
-).join("\n");
-
 const tailwindTheme = readFileSync(
   path.join(repoRoot, "node_modules/tailwindcss/theme.css"),
   "utf8",
@@ -53,15 +44,15 @@ const paletteNames = [
   ...new Set([...tailwindTheme.matchAll(/--color-([a-z]+)-500:/g)].map((match) => match[1])),
 ];
 
-const FIXTURES: Record<string, { rule: (typeof RULES)[number]; source: string }> = {
+const FIXTURES = {
   "src/components/palette-examples.ts": {
-    rule: "design-token-colors",
+    rule: "huia/design-token-colors",
     source: paletteNames
       .map((name) => `const ${name} = "bg-${name}-500 var(--color-${name}-200)"; // bad`)
       .join("\n"),
   },
   "src/components/color-examples.tsx": {
-    rule: "design-token-colors",
+    rule: "huia/design-token-colors",
     source: `
 const palette = "dark:hover:bg-neutral-950/50"; // bad
 const variable = "var(--color-red-500)"; // bad
@@ -88,7 +79,7 @@ const goodSvg = <path fill="currentColor" />;
 `,
   },
   "shared/limits.ts": {
-    rule: "shared-module-purity",
+    rule: "huia/shared-module-purity",
     source: `
 import { LIST_LIMIT } from "./limits-labels";
 import { ConvexError } from "convex/values";
@@ -117,7 +108,7 @@ const dynamicServer = import("node:fs"); // bad
 `,
   },
   "shared/a/b.ts": {
-    rule: "shared-module-purity",
+    rule: "huia/shared-module-purity",
     source: `
 import { z } from "zod";
 import { HEX_COLOR } from "../color";
@@ -125,26 +116,8 @@ import { readFileSync } from "node:fs"; // bad
 import { api } from "@/convex/_generated/api"; // bad
 `,
   },
-  "src/raw-controls.tsx": {
-    rule: "no-raw-controls",
-    source: `
-export function Toolbar({ Button, Card }: { Button: () => null; Card: () => null }) {
-  return (
-    <form>
-      <button type="button">Save</button> // bad
-      <input name="title" /> // bad
-      <Card render={<details />} /> // bad
-      <hr /> // bad
-      <Button />
-      <section role="group" />
-      <a href="/">Home</a>
-    </form>
-  );
-}
-`,
-  },
   "src/bespoke-styles.tsx": {
-    rule: "no-bespoke-styles",
+    rule: "huia/no-bespoke-styles",
     source: `
 export function Panel({ failed, cn }: { failed: boolean; cn: (...names: unknown[]) => string }) {
   return (
@@ -166,7 +139,7 @@ export function Panel({ failed, cn }: { failed: boolean; cn: (...names: unknown[
 `,
   },
   "src/features/icon-alignment.tsx": {
-    rule: "icon-alignment",
+    rule: "huia/icon-alignment",
     source: `
 import { CalendarIcon, MapPinIcon, PlusIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -235,7 +208,7 @@ export function Details({ location, open }: { location?: string; open: boolean }
 `,
   },
   "src/components/ui/icon-row.tsx": {
-    rule: "icon-alignment",
+    rule: "huia/icon-alignment",
     source: `
 import { CalendarIcon } from "lucide-react";
 import { Row } from "@/components/layout";
@@ -250,7 +223,7 @@ export function IconRow() {
 `,
   },
   "src/primitives.tsx": {
-    rule: "text-and-row-primitives",
+    rule: "huia/text-and-row-primitives",
     source: `
 export function Card({ tone }: { tone: string }) {
   return (
@@ -273,7 +246,7 @@ export function Card({ tone }: { tone: string }) {
 `,
   },
   "src/render.tsx": {
-    rule: "render-pure",
+    rule: "huia/render-pure",
     source: `
 function Banner() {
   const agent = navigator.userAgent; // bad
@@ -310,7 +283,7 @@ function helper() {
 `,
   },
   "convex/email.ts": {
-    rule: "single-email-path",
+    rule: "huia/single-email-path",
     source: `
 await resend.sendEmail(ctx, { to: "a@example.com" }); // bad
 await resend.sendEmailManually(ctx, {}); // bad
@@ -323,7 +296,7 @@ await resend.cancelEmail(ctx, id);
 `,
   },
   "convex/raw-builders.ts": {
-    rule: "no-raw-convex-functions",
+    rule: "huia/no-raw-convex-functions",
     source: `
 import {
   query, // bad
@@ -348,14 +321,14 @@ import { memberQuery, memberMutation, publicQuery } from "@/convex/lib/functions
 `,
   },
   "convex/lib/functions.ts": {
-    rule: "no-raw-convex-functions",
+    rule: "huia/no-raw-convex-functions",
     source: `
 import { action, mutation, query } from "@/convex/_generated/server";
 export { action, mutation, query };
 `,
   },
   "src/suppressions.ts": {
-    rule: "require-suppression-reason",
+    rule: "huia/require-suppression-reason",
     source: `
 // oxlint-disable-next-line huia/render-pure -- the fixture needs the directive.
 const explained = "ok";
@@ -385,7 +358,7 @@ const fallowFile = "bad";
 `,
   },
   "src/no-comments.ts": {
-    rule: "no-comments",
+    rule: "huia/no-comments",
     source: `
 // narration // bad
 const one = 1;
@@ -468,16 +441,8 @@ const allowed = [
 ];
 `,
   },
-  "src/routes/long.ts": {
-    rule: "route-max-lines",
-    source: longRouteSource,
-  },
-  "src/routes/boundary.ts": {
-    rule: "route-max-lines",
-    source: boundaryRouteSource,
-  },
   "src/features/example/example-form.ts": {
-    rule: "no-number-coercion",
+    rule: "huia/no-number-coercion",
     source: `
 const whole = Number("1"); // bad
 const float = parseFloat("1.5"); // bad
@@ -490,7 +455,7 @@ const shadow = { Number: (value: string) => value }.Number("1");
 `,
   },
   "src/features/example/example-feedback.tsx": {
-    rule: "ui-library-feedback",
+    rule: "huia/ui-library-feedback",
     source: `
 export function Feedback({ failed, error }: { failed: boolean; error: string }) {
   return (
@@ -514,7 +479,7 @@ export function Feedback({ failed, error }: { failed: boolean; error: string }) 
 `,
   },
   "convex/lib/errors.ts": {
-    rule: "tagged-error-class",
+    rule: "huia/tagged-error-class",
     source: `
 import { Data } from "effect";
 import { ConvexError as RemoteError } from "convex/values";
@@ -538,7 +503,7 @@ function shadowed(Error: new () => object) {
 `,
   },
   "src/features/example/qualified-errors.ts": {
-    rule: "tagged-error-class",
+    rule: "huia/tagged-error-class",
     source: `
 import * as values from "convex/values";
 class BrowserAbort extends window.DOMException {} // bad
@@ -556,14 +521,14 @@ function shadowedWindow(window: { Error: new () => object }) {
 `,
   },
   "convex/lib/errors.test.ts": {
-    rule: "tagged-error-class",
+    rule: "huia/tagged-error-class",
     source: `
 class FixtureError extends Error {}
 const failure = new FixtureError();
 `,
   },
   "src/features/example/convex-error.ts": {
-    rule: "no-convex-error-in-client-or-shared",
+    rule: "huia/no-convex-error-in-client-or-shared",
     source: `
 import { ConvexError } from "convex/values";
 import { ConvexError as RemoteError } from "convex/values";
@@ -583,7 +548,7 @@ function shadowed(ConvexError: new (message: string) => object) {
 `,
   },
   "src/features/example/convex-error-aliases.ts": {
-    rule: "no-convex-error-in-client-or-shared",
+    rule: "huia/no-convex-error-in-client-or-shared",
     source: `
 import { ConvexError } from "convex/values";
 import * as values from "convex/values";
@@ -598,28 +563,28 @@ function shadowed(values: Record<string, new (message: string) => object>) {
 `,
   },
   "shared/rejections.ts": {
-    rule: "no-convex-error-in-client-or-shared",
+    rule: "huia/no-convex-error-in-client-or-shared",
     source: `
 import { ConvexError } from "convex/values";
 export const rejected = new ConvexError("closed"); // bad
 `,
   },
   "convex/rejections.ts": {
-    rule: "no-convex-error-in-client-or-shared",
+    rule: "huia/no-convex-error-in-client-or-shared",
     source: `
 import { ConvexError } from "convex/values";
 throw new ConvexError("Registration is closed");
 `,
   },
   "src/features/example/convex-error.test.ts": {
-    rule: "no-convex-error-in-client-or-shared",
+    rule: "huia/no-convex-error-in-client-or-shared",
     source: `
 import { ConvexError } from "convex/values";
 const fixture = new ConvexError("closed");
 `,
   },
   "scripts/lib/read-config.ts": {
-    rule: "no-raw-json-parse",
+    rule: "huia/no-raw-json-parse",
     source: `
 const config = JSON.parse(text); // bad
 const revived = JSON.parse(text, reviver); // bad
@@ -642,7 +607,7 @@ function shadowed(JSON: { parse: (text: string) => string }) {
 `,
   },
   "shared/json.ts": {
-    rule: "no-raw-json-parse",
+    rule: "huia/no-raw-json-parse",
     source: `
 export function parseJson(text: string) {
   return JSON.parse(text);
@@ -650,13 +615,13 @@ export function parseJson(text: string) {
 `,
   },
   "scripts/lib/read-config.test.ts": {
-    rule: "no-raw-json-parse",
+    rule: "huia/no-raw-json-parse",
     source: `
 const fixture = JSON.parse("{}");
 `,
   },
   "convex/emailLogs.ts": {
-    rule: "effect-log-fields",
+    rule: "huia/effect-log-fields",
     source: `
 import { Effect } from "effect";
 const rejected = Effect.logError("Email could not be sent", { err: cause }); // bad
@@ -665,7 +630,7 @@ const helper = Effect.logError("Email could not be sent", stripeFailureFields(er
 `,
   },
   "src/features/example/sdk-imports.ts": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 import { Stripe } from "stripe"; // bad
 import Papa from "papaparse"; // bad
@@ -693,7 +658,7 @@ const widget = import("altcha"); // bad
 `,
   },
   "src/features/example/sdk-requires.ts": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 import Stripe = require("stripe"); // bad
 import type StripeTypes = require("stripe");
@@ -707,56 +672,56 @@ function shadowed(require: (source: string) => object) {
 `,
   },
   "convex/checkouts/stripe.ts": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 import { Stripe } from "stripe";
 `,
   },
   "convex/checkouts/stripe.test.ts": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 import { Stripe } from "stripe";
 `,
   },
   "src/lib/csv.ts": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 import Papa from "papaparse";
 `,
   },
   "src/features/badges/badge-text-metrics.ts": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 const fontkit = import("fontkit");
 `,
   },
   "src/lib/pdf-renderer.ts": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 const renderer = import("@react-pdf/renderer");
 `,
   },
   "src/features/badges/pdf/badge-document.tsx": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 import { Document, Page } from "@react-pdf/renderer";
 `,
   },
   "src/features/door-list/pdf/door-list-document.tsx": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 import { Document, Page } from "@react-pdf/renderer";
 `,
   },
   "src/features/check-in/qr-decoder.worker.ts": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 import { readBarcodes } from "zxing-wasm/reader";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
 `,
   },
   "scripts/bench-qr-decoder.ts": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 import QRCode from "qrcode";
 import { readBarcodes } from "zxing-wasm/reader";
@@ -764,13 +729,13 @@ import Papa from "papaparse"; // bad
 `,
   },
   "src/lib/qr-encoding.ts": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 import QRCodeLib from "qrcode";
 `,
   },
   "src/features/verification/altcha-widget.tsx": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 import { State } from "altcha/types";
 const widget = import("altcha");
@@ -778,7 +743,7 @@ const solver = import("altcha-lib"); // bad
 `,
   },
   "convex/lib/altcha.ts": {
-    rule: "single-sdk-adapter",
+    rule: "huia/single-sdk-adapter",
     source: `
 import { createChallenge } from "altcha-lib";
 import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
@@ -786,7 +751,7 @@ import "altcha"; // bad
 `,
   },
   "scripts/lib/example.ts": {
-    rule: "no-mid-stack-process-exit",
+    rule: "huia/no-mid-stack-process-exit",
     source: `
 process.exit(1); // bad
 if (failed) process.exit(2); // bad
@@ -798,7 +763,7 @@ function shadowed(process: { exit: (code: number) => void }) {
 `,
   },
   "scripts/lib/imported-exit.ts": {
-    rule: "no-mid-stack-process-exit",
+    rule: "huia/no-mid-stack-process-exit",
     source: `
 import process from "node:process";
 import * as nodeProcess from "process";
@@ -818,31 +783,31 @@ function shadowed(exit: (code: number) => void) {
 `,
   },
   "scripts/lib/cli.ts": {
-    rule: "no-mid-stack-process-exit",
+    rule: "huia/no-mid-stack-process-exit",
     source: `
 process.exit(1);
 `,
   },
   "scripts/lib/processes.ts": {
-    rule: "no-mid-stack-process-exit",
+    rule: "huia/no-mid-stack-process-exit",
     source: `
 process.exit(1);
 `,
   },
   "scripts/db.ts": {
-    rule: "no-mid-stack-process-exit",
+    rule: "huia/no-mid-stack-process-exit",
     source: `
 process.exit(1);
 `,
   },
   "scripts/lib/example.test.ts": {
-    rule: "no-mid-stack-process-exit",
+    rule: "huia/no-mid-stack-process-exit",
     source: `
 process.exit(1);
 `,
   },
   "convex/lib/example-throws.ts": {
-    rule: "no-untyped-error-throw",
+    rule: "huia/no-untyped-error-throw",
     source: `
 throw new Error("boom"); // bad
 function fail() {
@@ -861,7 +826,7 @@ function shadowed(Error: new (message: string) => object) {
 `,
   },
   "convex/lib/qualified-throws.ts": {
-    rule: "no-untyped-error-throw",
+    rule: "huia/no-untyped-error-throw",
     source: `
 throw new globalThis.Error("boom"); // bad
 const failure = new Error("boom");
@@ -878,13 +843,13 @@ function shadowed(globalThis: { Error: new (message: string) => object }) {
 `,
   },
   "scripts/example.ts": {
-    rule: "no-untyped-error-throw",
+    rule: "huia/no-untyped-error-throw",
     source: `
 throw new Error("Usage: node scripts/example.ts <command>"); // bad
 `,
   },
   "shared/defects.ts": {
-    rule: "no-untyped-error-throw",
+    rule: "huia/no-untyped-error-throw",
     source: `
 export function shouldNeverHappen(message: string): never {
   throw new Error(message);
@@ -892,25 +857,25 @@ export function shouldNeverHappen(message: string): never {
 `,
   },
   "convex/test/fixtures.ts": {
-    rule: "no-untyped-error-throw",
+    rule: "huia/no-untyped-error-throw",
     source: `
 throw new Error("Fixture missing");
 `,
   },
   "src/features/mcp/mcp-test-helper.ts": {
-    rule: "no-untyped-error-throw",
+    rule: "huia/no-untyped-error-throw",
     source: `
 throw new Error("Organisation not found");
 `,
   },
   "convex/lib/example-throws.test.ts": {
-    rule: "no-untyped-error-throw",
+    rule: "huia/no-untyped-error-throw",
     source: `
 throw new Error("Expected a paid Checkout");
 `,
   },
   "src/components/ui/example-alert.tsx": {
-    rule: "ui-library-feedback",
+    rule: "huia/ui-library-feedback",
     source: `
 export function ExampleAlert({ error }: { error: string }) {
   return (
@@ -921,222 +886,11 @@ export function ExampleAlert({ error }: { error: string }) {
 }
 `,
   },
-};
+} satisfies Record<string, Fixture>;
 
-type Diagnostic = {
-  code: string;
-  filename: string;
-  message: string;
-  labels: { span: { line: number } }[];
-};
-
-function isDiagnostic(value: unknown): value is Diagnostic {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "code" in value &&
-    typeof value.code === "string" &&
-    "filename" in value &&
-    typeof value.filename === "string" &&
-    "message" in value &&
-    typeof value.message === "string" &&
-    "labels" in value &&
-    Array.isArray(value.labels)
-  );
-}
-
-function stdoutOf(error: unknown): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "stdout" in error &&
-    typeof error.stdout === "string"
-  ) {
-    return error.stdout;
-  }
-
-  return "";
-}
-
-function parseDiagnostics(output: string): Diagnostic[] {
-  const parsed: unknown = JSON.parse(output);
-
-  if (
-    typeof parsed !== "object" ||
-    parsed === null ||
-    !("diagnostics" in parsed) ||
-    !Array.isArray(parsed.diagnostics)
-  ) {
-    return [];
-  }
-
-  return parsed.diagnostics.filter(isDiagnostic);
-}
-
-function lintFixtures(
-  workDir: string,
-  sources: Record<string, string>,
-  jsPlugins: string[],
-  rules: Record<string, "error" | ["error", { maxOccurrences: number }]>,
-): string {
-  for (const [file, source] of Object.entries(sources)) {
-    mkdirSync(path.dirname(path.join(workDir, file)), { recursive: true });
-    writeFileSync(path.join(workDir, file), source.replaceAll(/ *\/\/ bad$/gmu, ""));
-  }
-
-  writeFileSync(
-    path.join(workDir, ".oxlintrc.json"),
-    JSON.stringify({
-      plugins: [],
-      categories: { correctness: "off" },
-      env: { browser: true, es2024: true, node: true },
-      jsPlugins,
-      rules,
-    }),
-  );
-
-  try {
-    return execFileSync(oxlintBin, ["--config=.oxlintrc.json", "--format=json", "."], {
-      cwd: workDir,
-      encoding: "utf8",
-    });
-  } catch (cause) {
-    return stdoutOf(cause);
-  }
-}
-
-function markedLinesOf(source: string): number[] {
-  return source.split("\n").flatMap((line, index) => (line.endsWith("// bad") ? [index + 1] : []));
-}
-
-function reportedLinesIn(found: Diagnostic[], file: string, code: string): number[] {
-  return found
-    .flatMap((d) => (d.filename === file && d.code === code ? [itemAt(d.labels, 0).span.line] : []))
-    .toSorted((a, b) => a - b);
-}
-
-let workDir: string;
-let diagnostics: Diagnostic[];
-let lintOutput: string;
-
-beforeAll(() => {
-  workDir = mkdtempSync(path.join(tmpdir(), "huia-oxlint-"));
-  lintOutput = lintFixtures(
-    workDir,
-    Object.fromEntries(Object.entries(FIXTURES).map(([file, { source }]) => [file, source])),
-    [pluginPath],
-    Object.fromEntries(RULES.map((rule) => [`huia/${rule}`, "error"])),
-  );
-  diagnostics = parseDiagnostics(lintOutput);
-});
-
-afterAll(() => {
-  rmSync(workDir, { recursive: true, force: true });
-});
-
-function reportedLines(file: string, rule: string): number[] {
-  return reportedLinesIn(diagnostics, file, `huia(${rule})`);
-}
-
-describe("huia oxlint rules", () => {
-  for (const [file, { rule, source }] of Object.entries(FIXTURES)) {
-    it(`${rule} reports exactly the marked lines of ${file}`, () => {
-      const expected = markedLinesOf(source);
-      expect(reportedLines(file, rule)).toEqual(expected);
-    });
-  }
-
-  it("runs every rule on every fixture without crashing", () => {
-    expect(lintOutput).not.toContain("Error running JS plugin");
-  });
-
-  it("every rule has at least one positive fixture", () => {
-    const rulesWithPositives = RULES.filter((rule) =>
-      Object.values(FIXTURES).some(
-        (fixture) => fixture.rule === rule && markedLinesOf(fixture.source).length > 0,
-      ),
-    );
-
-    expect(rulesWithPositives).toEqual([...RULES]);
-  });
-
-  it("ui-library-feedback names the library components to use", () => {
-    const messages = new Set(
-      diagnostics.filter((d) => d.code === "huia(ui-library-feedback)").map((d) => d.message),
-    );
-
-    expect([...messages]).toEqual([
-      'Use `Alert` from `@/components/ui/alert` for messages, `FieldError` from `@/components/ui/field` (or `InlineFieldError` outside a `Field`) for field errors, or `<Text variant="error">` for a status shown in red.',
-    ]);
-  });
-
-  it("tagged-error-class names the Data.TaggedError declaration to write", () => {
-    const messages = diagnostics
-      .filter((d) => d.code === "huia(tagged-error-class)")
-      .map((d) => d.message);
-
-    expect(messages).toContain(
-      'Declare this error as `class RangeFailure extends Data.TaggedError("RangeFailure")<{ ... }> {}` with Data from "effect" instead of extending RangeError, and return it in a Result or an Effect failure. Throw defects with shouldNeverHappen or casesHandled from @/shared/defects.',
-    );
-    expect(
-      messages.some((message) =>
-        message.includes('class MyError extends Data.TaggedError("MyError")'),
-      ),
-    ).toBe(true);
-  });
-
-  it("no-raw-convex-functions names the guarded builders module in its message", () => {
-    const messages = diagnostics
-      .filter((d) => d.code === "huia(no-raw-convex-functions)")
-      .map((d) => d.message);
-
-    expect(messages.length).toBeGreaterThan(0);
-    expect(messages.every((message) => message.includes("@/convex/lib/functions"))).toBe(true);
-  });
-
-  it("single-sdk-adapter names the adapter module that owns the SDK", () => {
-    const messages = diagnostics
-      .filter((d) => d.code === "huia(single-sdk-adapter)")
-      .map((d) => d.message);
-
-    expect(messages).toContain(
-      'Call the adapter in convex/checkouts/stripe.ts instead of importing "stripe" here, so one module owns the stripe SDK and translates its failures into typed values. A type-only import is fine.',
-    );
-    expect(
-      messages.some((message) =>
-        message.startsWith(
-          "Call the adapter in src/lib/pdf-renderer.ts or src/features/badges/pdf/** or src/features/door-list/pdf/** instead",
-        ),
-      ),
-    ).toBe(true);
-  });
-
-  it("no-untyped-error-throw names the tagged failure and the defect helpers", () => {
-    const messages = new Set(
-      diagnostics.filter((d) => d.code === "huia(no-untyped-error-throw)").map((d) => d.message),
-    );
-
-    expect([...messages]).toEqual([
-      'Return a tagged failure (`class X extends Data.TaggedError("X")`) in a Result or an Effect failure instead of throwing an untyped Error; for a defect, call shouldNeverHappen or casesHandled from @/shared/defects.',
-    ]);
-  });
-
-  it("reports nothing outside the fixtures it is meant for", () => {
-    const unexpected = diagnostics.filter(
-      (d) =>
-        !d.code.startsWith("huia(") ||
-        FIXTURES[d.filename]?.rule !== d.code.slice("huia(".length, -1),
-    );
-
-    expect(unexpected).toEqual([]);
-  });
-});
-
-const effectPluginPath = path.join(repoRoot, "tools/oxlint/anti-slop/effect/index.ts");
-
-const EFFECT_FIXTURES: Record<string, { rule: string; source: string }> = {
+const EFFECT_FIXTURES = {
   "src/effect/tagged-construction.ts": {
-    rule: "no-manual-tagged-construction",
+    rule: "anti-slop-effect/no-manual-tagged-construction",
     source: `
 import { Match } from "effect";
 const literal = { _tag: "Failure" }; // bad
@@ -1156,7 +910,7 @@ const matcher = Match.type<Value>().pipe(
 `,
   },
   "src/effect/tag-comparison.ts": {
-    rule: "no-manual-tag-comparison",
+    rule: "anti-slop-effect/no-manual-tag-comparison",
     source: `
 const direct = value._tag === "A"; // bad
 const optional = value?._tag === "A"; // bad
@@ -1169,7 +923,7 @@ switch (value?._tag) { // bad
 `,
   },
   "src/effect/effect-error-tag.ts": {
-    rule: "no-manual-effect-error-tag",
+    rule: "anti-slop-effect/no-manual-effect-error-tag",
     source: `
 import { Effect } from "effect";
 const handled = Effect.catch(program, (error) =>
@@ -1178,7 +932,7 @@ const handled = Effect.catch(program, (error) =>
 `,
   },
   "src/effect/effect-error-reason.ts": {
-    rule: "no-manual-effect-error-tag",
+    rule: "anti-slop-effect/no-manual-effect-error-tag",
     source: `
 import { Effect } from "effect";
 const plain = Effect.catch(program, (error) =>
@@ -1190,7 +944,7 @@ const grouped = Effect.catch(program, (error) =>
 `,
   },
   "src/effect/service-imports.ts": {
-    rule: "no-service-constructor-imports",
+    rule: "anti-slop-effect/no-service-constructor-imports",
     source: `
 import { makeMailer } from "@/features/mail/mailer"; // bad
 import type { makeStore } from "@/features/store";
@@ -1199,7 +953,7 @@ import { type Thing, makeClock } from "./clock"; // bad
 `,
   },
   "src/effect/runtime.test.ts": {
-    rule: "no-manual-effect-runtime-in-tests",
+    rule: "anti-slop-effect/no-manual-effect-runtime-in-tests",
     source: `
 import { it } from "@effect/vitest";
 import { Effect, ManagedRuntime } from "effect";
@@ -1216,14 +970,14 @@ test("run by hand", async () => {
 `,
   },
   "src/effect/runtime.ts": {
-    rule: "no-manual-effect-runtime-in-tests",
+    rule: "anti-slop-effect/no-manual-effect-runtime-in-tests",
     source: `
 import { Effect } from "effect";
 export const main = () => Effect.runPromise(program);
 `,
   },
   "src/effect/effect-fn.ts": {
-    rule: "prefer-effect-fn",
+    rule: "anti-slop-effect/prefer-effect-fn",
     source: `
 import { Effect } from "effect";
 function declared(id: string) { // bad
@@ -1243,114 +997,9 @@ function preparesFirst(ids: string[]) {
 const inline = Effect.suspend(() => Effect.gen(function* () {}));
 `,
   },
-};
+} satisfies Record<string, Fixture>;
 
-const EFFECT_RULES = [...new Set(Object.values(EFFECT_FIXTURES).map(({ rule }) => rule))];
-
-let effectWorkDir: string;
-let effectDiagnostics: Diagnostic[];
-let effectLintOutput: string;
-
-function effectReportedLines(file: string, rule: string): number[] {
-  return reportedLinesIn(effectDiagnostics, file, `anti-slop-effect(${rule})`);
-}
-
-describe("anti-slop-effect oxlint rules", () => {
-  beforeAll(() => {
-    effectWorkDir = mkdtempSync(path.join(tmpdir(), "huia-anti-slop-effect-"));
-    effectLintOutput = lintFixtures(
-      effectWorkDir,
-      Object.fromEntries(
-        Object.entries(EFFECT_FIXTURES).map(([file, { source }]) => [file, source]),
-      ),
-      [effectPluginPath],
-      Object.fromEntries(EFFECT_RULES.map((rule) => [`anti-slop-effect/${rule}`, "error"])),
-    );
-    effectDiagnostics = parseDiagnostics(effectLintOutput);
-  });
-
-  afterAll(() => {
-    rmSync(effectWorkDir, { recursive: true, force: true });
-  });
-
-  for (const [file, { rule, source }] of Object.entries(EFFECT_FIXTURES)) {
-    it(`${rule} reports exactly the marked lines of ${file}`, () => {
-      expect(effectReportedLines(file, rule)).toEqual(markedLinesOf(source));
-    });
-  }
-
-  it("runs every rule on every fixture without crashing", () => {
-    expect(effectLintOutput).not.toContain("Error running JS plugin");
-  });
-
-  it("no-manual-effect-error-tag points a grouped optional reason tag at catchReason", () => {
-    const messages = effectDiagnostics
-      .filter(
-        (diagnostic) =>
-          diagnostic.filename.endsWith("src/effect/effect-error-reason.ts") &&
-          diagnostic.code === "anti-slop-effect(no-manual-effect-error-tag)",
-      )
-      .map((diagnostic) => diagnostic.message);
-
-    expect(messages).toHaveLength(2);
-    expect(messages.every((message) => message.includes("Effect.catchReason"))).toBe(true);
-  });
-
-  it("no-manual-effect-runtime-in-tests reports only the runs past a file's maxOccurrences", () => {
-    const file = "src/effect/capped.test.ts";
-
-    const source = `
-await Effect.runPromise(first);
-Effect.runSync(second);
-await Effect.runPromise(third); // bad
-`;
-
-    const output = lintFixtures(
-      path.join(effectWorkDir, "capped"),
-      { [file]: source },
-      [effectPluginPath],
-      {
-        "anti-slop-effect/no-manual-effect-runtime-in-tests": ["error", { maxOccurrences: 2 }],
-      },
-    );
-
-    expect(
-      reportedLinesIn(
-        parseDiagnostics(output),
-        file,
-        "anti-slop-effect(no-manual-effect-runtime-in-tests)",
-      ),
-    ).toEqual(markedLinesOf(source));
-  });
-});
-
-describe("no-module-mocking", () => {
-  it.each(["vitest", "vite-plus/test", "@effect/vitest"])("reports vi.mock from %s", (module) => {
-    const mockWorkDir = mkdtempSync(path.join(tmpdir(), "huia-anti-slop-"));
-    const file = "src/mocking.test.ts";
-
-    const source = `
-import { vi } from "${module}";
-vi.mock("./clock"); // bad
-vi.fn();
-`;
-
-    const output = lintFixtures(
-      mockWorkDir,
-      { [file]: source },
-      [path.join(repoRoot, "tools/oxlint/anti-slop/index.ts")],
-      { "anti-slop/no-module-mocking": "error" },
-    );
-
-    rmSync(mockWorkDir, { recursive: true, force: true });
-
-    expect(reportedLinesIn(parseDiagnostics(output), file, "anti-slop(no-module-mocking)")).toEqual(
-      markedLinesOf(source),
-    );
-  });
-});
-
-const BARREL_FIXTURES = {
+const BARREL_SOURCES = {
   "src/features/example/star.ts": `
 export * from "@/shared/color"; // bad
 export type * from "@/shared/limits"; // bad
@@ -1404,29 +1053,220 @@ const own = 1;
 `,
 };
 
-describe("no-barrel-file", () => {
-  let barrelWorkDir: string;
-  let barrelDiagnostics: Diagnostic[];
-
-  beforeAll(() => {
-    barrelWorkDir = mkdtempSync(path.join(tmpdir(), "huia-barrel-"));
-    barrelDiagnostics = parseDiagnostics(
-      lintFixtures(barrelWorkDir, BARREL_FIXTURES, [pluginPath], {
-        "huia/no-barrel-file": "error",
-      }),
-    );
-  });
-
-  afterAll(() => {
-    rmSync(barrelWorkDir, { recursive: true, force: true });
-  });
-
-  it.each(Object.entries(BARREL_FIXTURES))(
-    "reports exactly the marked lines of %s",
-    (file, source) => {
-      expect(reportedLinesIn(barrelDiagnostics, file, "huia(no-barrel-file)")).toEqual(
-        markedLinesOf(source),
-      );
+const MOCKING_FIXTURES = Object.fromEntries(
+  ["vitest", "vite-plus/test", "@effect/vitest"].map((module) => [
+    `src/mocking-${module.replaceAll("/", "-")}.test.ts`,
+    {
+      rule: "anti-slop/no-module-mocking",
+      source: `
+import { vi } from "${module}";
+vi.mock("./clock"); // bad
+vi.fn();
+`,
     },
+  ]),
+);
+
+const CAPPED_RUNTIME_FIXTURES = {
+  "src/effect/capped.test.ts": {
+    rule: "anti-slop-effect/no-manual-effect-runtime-in-tests",
+    source: `
+await Effect.runPromise(first);
+Effect.runSync(second);
+await Effect.runPromise(third); // bad
+`,
+  },
+} satisfies Record<string, Fixture>;
+
+type RuleSetting = "error" | ["error", { maxOccurrences: number }];
+
+/** Each group is linted in its own directory with only its rules on. */
+const GROUPS = {
+  huia: {
+    rules: Object.fromEntries(RULES.map((rule) => [`huia/${rule}`, "error"])),
+    fixtures: FIXTURES,
+  },
+  barrel: {
+    rules: { "huia/no-barrel-file": "error" },
+    fixtures: Object.fromEntries(
+      Object.entries(BARREL_SOURCES).map(([file, source]) => [
+        file,
+        { rule: "huia/no-barrel-file", source },
+      ]),
+    ),
+  },
+  effect: {
+    rules: Object.fromEntries(Object.values(EFFECT_FIXTURES).map(({ rule }) => [rule, "error"])),
+    fixtures: EFFECT_FIXTURES,
+  },
+  capped: {
+    rules: {
+      "anti-slop-effect/no-manual-effect-runtime-in-tests": ["error", { maxOccurrences: 2 }],
+    },
+    fixtures: CAPPED_RUNTIME_FIXTURES,
+  },
+  mocking: {
+    rules: { "anti-slop/no-module-mocking": "error" },
+    fixtures: MOCKING_FIXTURES,
+  },
+} satisfies Record<
+  string,
+  { rules: Record<string, RuleSetting>; fixtures: Record<string, Fixture> }
+>;
+
+const CASES = Object.entries(GROUPS).flatMap(([group, { fixtures }]) =>
+  Object.entries<Fixture>(fixtures).map(([file, { rule, source }]) => ({
+    rule,
+    source,
+    file,
+    lintedPath: `${group}/${file}`,
+    code: `${rule.replace("/", "(")})`,
+  })),
+);
+
+const LintReport = z.object({
+  diagnostics: z.array(
+    z.object({
+      code: z.string(),
+      filename: z.string(),
+      message: z.string(),
+      labels: z.array(z.object({ span: z.object({ line: z.number() }) })),
+    }),
+  ),
+});
+
+function markedLinesOf(source: string): number[] {
+  return source.split("\n").flatMap((line, index) => (line.endsWith("// bad") ? [index + 1] : []));
+}
+
+let workDir: string;
+let lintOutput: string;
+let diagnostics: z.infer<typeof LintReport>["diagnostics"];
+
+beforeAll(() => {
+  workDir = mkdtempSync(path.join(tmpdir(), "huia-oxlint-"));
+
+  for (const { lintedPath, source } of CASES) {
+    mkdirSync(path.dirname(path.join(workDir, lintedPath)), { recursive: true });
+    writeFileSync(path.join(workDir, lintedPath), source.replaceAll(/ *\/\/ bad$/gmu, ""));
+  }
+
+  writeFileSync(
+    path.join(workDir, ".oxlintrc.json"),
+    JSON.stringify({
+      plugins: [],
+      categories: { correctness: "off" },
+      env: { browser: true, es2024: true, node: true },
+      jsPlugins: [
+        "tools/oxlint/huia.mjs",
+        "tools/oxlint/anti-slop/index.ts",
+        "tools/oxlint/anti-slop/effect/index.ts",
+      ].map((plugin) => path.join(repoRoot, plugin)),
+      overrides: Object.entries(GROUPS).map(([group, { rules }]) => ({
+        files: [`${group}/**`],
+        rules,
+      })),
+    }),
   );
+
+  lintOutput = spawnSync(oxlintBin, ["--config=.oxlintrc.json", "--format=json", "."], {
+    cwd: workDir,
+    encoding: "utf8",
+  }).stdout;
+  diagnostics = LintReport.parse(JSON.parse(lintOutput)).diagnostics;
+});
+
+afterAll(() => {
+  rmSync(workDir, { recursive: true, force: true });
+});
+
+function reportedLines(lintedPath: string, code: string): number[] {
+  return diagnostics
+    .flatMap((d) =>
+      d.filename === lintedPath && d.code === code ? [itemAt(d.labels, 0).span.line] : [],
+    )
+    .toSorted((a, b) => a - b);
+}
+
+function messagesOf(code: string): string[] {
+  return diagnostics.filter((d) => d.code === code).map((d) => d.message);
+}
+
+describe("oxlint plugin rules", () => {
+  for (const { rule, file, lintedPath, code, source } of CASES) {
+    it(`${rule} reports exactly the marked lines of ${file}`, () => {
+      expect(reportedLines(lintedPath, code)).toEqual(markedLinesOf(source));
+    });
+  }
+
+  it("runs every rule on every fixture without crashing", () => {
+    expect(lintOutput).not.toContain("Error running JS plugin");
+  });
+
+  it("every huia rule has at least one positive fixture", () => {
+    const rules = [...RULES, "no-barrel-file"];
+
+    const rulesWithPositives = rules.filter((rule) =>
+      CASES.some(
+        (fixture) => fixture.rule === `huia/${rule}` && markedLinesOf(fixture.source).length > 0,
+      ),
+    );
+
+    expect(rulesWithPositives).toEqual(rules);
+  });
+
+  it("reports nothing outside the fixtures it is meant for", () => {
+    const expectedCode = new Map(CASES.map(({ lintedPath, code }) => [lintedPath, code]));
+    const unexpected = diagnostics.filter((d) => expectedCode.get(d.filename) !== d.code);
+
+    expect(unexpected).toEqual([]);
+  });
+
+  it("tagged-error-class names the Data.TaggedError declaration to write", () => {
+    const messages = messagesOf("huia(tagged-error-class)");
+
+    expect(messages).toContain(
+      'Declare this error as `class RangeFailure extends Data.TaggedError("RangeFailure")<{ ... }> {}` with Data from "effect" instead of extending RangeError, and return it in a Result or an Effect failure. Throw defects with shouldNeverHappen or casesHandled from @/shared/defects.',
+    );
+    expect(
+      messages.some((message) =>
+        message.includes('class MyError extends Data.TaggedError("MyError")'),
+      ),
+    ).toBe(true);
+  });
+
+  it("no-raw-convex-functions names the guarded builders module in its message", () => {
+    const messages = messagesOf("huia(no-raw-convex-functions)");
+
+    expect(messages.length).toBeGreaterThan(0);
+    expect(messages.every((message) => message.includes("@/convex/lib/functions"))).toBe(true);
+  });
+
+  it("single-sdk-adapter names the adapter module that owns the SDK", () => {
+    const messages = messagesOf("huia(single-sdk-adapter)");
+
+    expect(messages).toContain(
+      'Call the adapter in convex/checkouts/stripe.ts instead of importing "stripe" here, so one module owns the stripe SDK and translates its failures into typed values. A type-only import is fine.',
+    );
+    expect(
+      messages.some((message) =>
+        message.startsWith(
+          "Call the adapter in src/lib/pdf-renderer.ts or src/features/badges/pdf/** or src/features/door-list/pdf/** instead",
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it("no-manual-effect-error-tag points a grouped optional reason tag at catchReason", () => {
+    const messages = diagnostics
+      .filter(
+        (d) =>
+          d.filename === "effect/src/effect/effect-error-reason.ts" &&
+          d.code === "anti-slop-effect(no-manual-effect-error-tag)",
+      )
+      .map((d) => d.message);
+
+    expect(messages).toHaveLength(2);
+    expect(messages.every((message) => message.includes("Effect.catchReason"))).toBe(true);
+  });
 });

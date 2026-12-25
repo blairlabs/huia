@@ -10,6 +10,7 @@ const bayer8 = [
 ].map((value) => (value + 0.5) / 64);
 
 const FRAME_MS = 50;
+const PIXEL_SIZE = 3;
 
 function resolveRgb(color: string): readonly [number, number, number] {
   const canvas = document.createElement("canvas");
@@ -30,13 +31,11 @@ function resolveRgb(color: string): readonly [number, number, number] {
 export function DitherField({
   className,
   style,
-  pixel = 3,
   focusX = 0.75,
   focusY = 0.85,
 }: {
   className?: string;
   style?: CSSProperties;
-  pixel?: number;
   focusX?: number;
   focusY?: number;
 }) {
@@ -57,8 +56,8 @@ export function DitherField({
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
 
-      canvas.width = Math.max(1, Math.ceil(rect.width / pixel));
-      canvas.height = Math.max(1, Math.ceil(rect.height / pixel));
+      canvas.width = Math.max(1, Math.ceil(rect.width / PIXEL_SIZE));
+      canvas.height = Math.max(1, Math.ceil(rect.height / PIXEL_SIZE));
       image = context.createImageData(canvas.width, canvas.height);
     };
 
@@ -136,7 +135,7 @@ export function DitherField({
       visibilityObserver.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [pixel, focusX, focusY]);
+  }, [focusX, focusY]);
 
   return (
     <canvas

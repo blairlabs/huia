@@ -104,27 +104,30 @@ export const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 type ErrorDetails = { type?: string; code?: string; message: string; param?: string };
 
-type StripeErrorBody = { type: string; code?: string; param?: string; message: string };
-
 /** Builds a Stripe-formatted JSON error `Reply` for `"v1"` or `"v2"` API responses, defaulting `type` to `"invalid_request_error"`. */
-export function stripeError(mode: ApiMode, status: number, details: ErrorDetails): Reply {
-  const type = details.type ?? "invalid_request_error";
+export function stripeError(
+  mode: ApiMode,
+  status: number,
+  { type = "invalid_request_error", code, message, param }: ErrorDetails,
+): Reply {
+  if (mode === "v2") return json({ error: { type, code: code ?? type, message } }, status);
 
-  const error: StripeErrorBody = {
-    type,
-    message: details.message,
-  };
+  return json(
+    {
+      error: {
+        type,
+        message,
+        ...(code === undefined ? null : { code }),
+        ...(param === undefined ? null : { param }),
+      },
+    },
+    status,
+  );
+}
 
-  if (details.code !== undefined) error.code = details.code;
-
-  if (details.param !== undefined) error.param = details.param;
-
-  const body: JsonValue =
-    mode === "v2"
-      ? { error: { type: error.type, code: error.code ?? type, message: error.message } }
-      : { error };
-
-  return json(body, status);
+/** Builds Stripe's `400 invalid_request_error` reply, marking `param` as the invalid parameter when given. */
+export function invalid(message: string, param?: string): Reply {
+  return stripeError("v1", 400, { message, param, code: param ? "parameter_invalid" : undefined });
 }
 
 function arrayify(value: Param): Param {
@@ -177,11 +180,6 @@ export class BadRequestError extends Data.TaggedError("BadRequestError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
-
-/** Builds the Stripe-style `400 invalid_request_error` reply for a request that failed to parse. */
-export function badRequestReply(error: BadRequestError): Reply {
-  return stripeError("v1", 400, { message: error.message });
-}
 
 function parseBody(raw: string, isJson: boolean): Result.Result<Params, BadRequestError> {
   if (raw === "") return Result.succeed({});

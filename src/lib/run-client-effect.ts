@@ -26,3 +26,16 @@ export async function runClientEffect<A, E>(
 
   throw defect;
 }
+
+/** Completes when `signal` aborts, at once if it already has; race a client workflow against it to stop the workflow on abort. */
+export function untilAborted(signal: AbortSignal): Effect.Effect<void> {
+  return Effect.callback<void>((resume) => {
+    const onAbort = () => resume(Effect.void);
+
+    if (signal.aborted) return onAbort();
+
+    signal.addEventListener("abort", onAbort, { once: true });
+
+    return Effect.sync(() => signal.removeEventListener("abort", onAbort));
+  });
+}

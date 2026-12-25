@@ -1,9 +1,11 @@
 import { Fragment } from "react";
+import { Predicate } from "effect";
 import type { ReactNode } from "react";
 import { richTextContentClass } from "@/components/rich-text/rich-text-content";
 import type { RichTextContent } from "@/components/rich-text/rich-text-content";
 import { cn } from "@/lib/utils";
 import { safePublicLinkHref } from "@/shared/rich-text-links";
+import type { RichTextAttrValue } from "@/shared/rich-text-links";
 
 type RichTextNode = NonNullable<RichTextContent["content"]>[number];
 
@@ -55,23 +57,8 @@ function renderRichTextNode(node: RichTextNode, key: number): ReactNode {
   }
 }
 
-type AttributeValue =
-  | string
-  | number
-  | boolean
-  | null
-  | undefined
-  | AttributeValue[]
-  | { [key: string]: AttributeValue };
-
-function orderedListStart(start: AttributeValue): number | undefined {
-  if (!isListStart(start)) return undefined;
-
-  return start;
-}
-
-function isListStart(value: AttributeValue): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 2;
+function orderedListStart(start: RichTextAttrValue): number | undefined {
+  return Predicate.isNumber(start) && Number.isInteger(start) && start >= 2 ? start : undefined;
 }
 
 function PublicHeading({ level, children }: { level: unknown; children: ReactNode }) {

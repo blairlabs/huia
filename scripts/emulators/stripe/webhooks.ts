@@ -4,7 +4,8 @@ import { Console, Context, Effect, Fiber, FileSystem, Layer } from "effect";
 import { FetchHttpClient, HttpBody, HttpClient } from "effect/http";
 import { NodeServices } from "@effect/platform-node";
 import { readLocalConvexSiteUrl } from "../../lib/convex.ts";
-import { STRIPE_API_VERSION, STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET } from "./config.ts";
+import { STRIPE_API_VERSION } from "../../../convex/lib/stripeApiVersion.ts";
+import { STRIPE_EMULATOR_CHECKOUT_WEBHOOK_SECRET } from "./config.ts";
 import { nowSeconds, randomId } from "./http.ts";
 import type { Params } from "./http.ts";
 

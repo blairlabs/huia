@@ -32,3 +32,6 @@ export function useOrg() {
     isAdmin,
   };
 }
+
+/** The Organisation record `useOrg` returns once it has loaded. */
+export type Org = NonNullable<ReturnType<typeof useOrg>["org"]>;

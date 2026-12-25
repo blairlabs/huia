@@ -9,7 +9,8 @@ import {
 import { safeAbsoluteLinkHref } from "@/shared/rich-text-links";
 
 const MAX_CAMPAIGN_NODE_DEPTH = 13;
-const headingLevelSchema = z.number().int();
+const UNSUPPORTED_FORMATTING = "Message contains unsupported formatting";
+const TOO_DEEP = "Message has too many nested lists";
 
 /** Trims the Campaign subject before checking that it is non-empty and within the length limit. */
 export const campaignSubjectSchema = z
@@ -45,16 +46,16 @@ function validateInlineNodes(
   depth: number,
   counts: CampaignBodyCounts,
 ): string | undefined {
-  if (depth > MAX_CAMPAIGN_NODE_DEPTH) return "Message has too many nested lists";
+  if (depth > MAX_CAMPAIGN_NODE_DEPTH) return TOO_DEEP;
 
   for (const node of nodes) {
-    if (node.content !== undefined) return "Message contains unsupported formatting";
+    if (node.content !== undefined) return UNSUPPORTED_FORMATTING;
 
-    if (!hasValidInlineMarks(node.marks)) return "Message contains unsupported formatting";
+    if (!hasValidInlineMarks(node.marks)) return UNSUPPORTED_FORMATTING;
 
     if (node.type === "text") {
       if (node.text === undefined || node.text.length === 0) {
-        return "Message contains unsupported formatting";
+        return UNSUPPORTED_FORMATTING;
       }
 
       counts.visibleChars += node.text.length;
@@ -67,12 +68,12 @@ function validateInlineNodes(
     }
 
     if (node.type === "hardBreak") {
-      if (node.text !== undefined) return "Message contains unsupported formatting";
+      if (node.text !== undefined) return UNSUPPORTED_FORMATTING;
 
       continue;
     }
 
-    return "Message contains unsupported formatting";
+    return UNSUPPORTED_FORMATTING;
   }
 
   return undefined;
@@ -83,33 +84,24 @@ function validateBlockNodes(
   depth: number,
   counts: CampaignBodyCounts,
 ): string | undefined {
-  if (depth > MAX_CAMPAIGN_NODE_DEPTH) return "Message has too many nested lists";
+  if (depth > MAX_CAMPAIGN_NODE_DEPTH) return TOO_DEEP;
 
   for (const node of nodes) {
     if (node.text !== undefined || node.marks !== undefined) {
-      return "Message contains unsupported formatting";
+      return UNSUPPORTED_FORMATTING;
     }
 
     if (depth >= MAX_CAMPAIGN_NODE_DEPTH && node.content !== undefined) {
-      return "Message has too many nested lists";
+      return TOO_DEEP;
     }
 
     switch (node.type) {
-      case "paragraph": {
-        if (node.content) {
-          const err = validateInlineNodes(node.content, depth + 1, counts);
-
-          if (err) return err;
-        }
-
-        break;
-      }
-
+      case "paragraph":
       case "heading": {
-        const level = headingLevelSchema.safeParse(node.attrs?.level);
+        const level = node.attrs?.level;
 
-        if (!level.success || (level.data !== 2 && level.data !== 3)) {
-          return "Message contains unsupported formatting";
+        if (node.type === "heading" && level !== 2 && level !== 3) {
+          return UNSUPPORTED_FORMATTING;
         }
 
         if (node.content) {
@@ -124,22 +116,22 @@ function validateBlockNodes(
       case "bulletList":
       case "orderedList": {
         if (!node.content || node.content.length === 0) {
-          return "Message contains unsupported formatting";
+          return UNSUPPORTED_FORMATTING;
         }
 
         for (const item of node.content) {
-          if (item.type !== "listItem") return "Message contains unsupported formatting";
+          if (item.type !== "listItem") return UNSUPPORTED_FORMATTING;
 
           if (item.text !== undefined || item.marks !== undefined) {
-            return "Message contains unsupported formatting";
+            return UNSUPPORTED_FORMATTING;
           }
 
           if (depth + 1 >= MAX_CAMPAIGN_NODE_DEPTH && item.content !== undefined) {
-            return "Message has too many nested lists";
+            return TOO_DEEP;
           }
 
           if (!item.content || item.content.length === 0 || item.content[0]?.type !== "paragraph") {
-            return "Message contains unsupported formatting";
+            return UNSUPPORTED_FORMATTING;
           }
 
           const err = validateBlockNodes(item.content, depth + 2, counts);
@@ -151,7 +143,7 @@ function validateBlockNodes(
       }
 
       default:
-        return "Message contains unsupported formatting";
+        return UNSUPPORTED_FORMATTING;
     }
   }
 

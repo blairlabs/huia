@@ -5,9 +5,7 @@ import type { Scope } from "effect";
 import type * as ZxingReader from "zxing-wasm/reader";
 import {
   cameraFailureForName,
-  scannerError,
   scannerReducer,
-  scannerSupported,
   initialScannerState,
 } from "@/features/check-in/scanner-state";
 import type { ScannerEvent } from "@/features/check-in/scanner-state";
@@ -30,7 +28,7 @@ import {
   locateZxingReaderWasm,
 } from "@/features/check-in/qr-zxing-shared";
 import { reportUnexpectedError } from "@/lib/error-tracking";
-import { runClientEffect } from "@/lib/run-client-effect";
+import { runClientEffect, untilAborted } from "@/lib/run-client-effect";
 import { casesHandled } from "@/shared/defects";
 
 type BarcodeDetectorInstance = {
@@ -52,11 +50,7 @@ type VideoFrameCallbackApi = {
   cancelVideoFrameCallback: (handle: number) => void;
 };
 
-type UseCameraQrScannerOptions = {
-  onScan: (value: string) => void;
-  duplicateCooldownMs?: number;
-};
-
+const DUPLICATE_SCAN_COOLDOWN_MS = 2500;
 const MAX_SCAN_SIZE = 1280;
 const MAIN_THREAD_SCAN_INTERVAL_MS = 200;
 
@@ -641,21 +635,8 @@ function scannerEventForFailure(failure: CameraQrScannerFailure): ScannerEvent {
   });
 }
 
-function whenAborted(signal: AbortSignal): Effect.Effect<void> {
-  return Effect.callback<void>((resume) => {
-    const handleAbort = () => resume(Effect.void);
-
-    signal.addEventListener("abort", handleAbort, { once: true });
-
-    return Effect.sync(() => signal.removeEventListener("abort", handleAbort));
-  });
-}
-
-/** Attach a camera stream (preferring the rear camera) to `videoRef` and report support and errors; `onScan` receives decoded QR values, suppressing repeats of the last emitted value within the cooldown (2500 ms by default). */
-export function useCameraQrScanner({
-  onScan,
-  duplicateCooldownMs = 2500,
-}: UseCameraQrScannerOptions) {
+/** Attach a camera stream (preferring the rear camera) to `videoRef` and report support and errors; `onScan` receives decoded QR values, suppressing repeats of the last emitted value within 2500 ms. */
+export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [state, dispatch] = useReducer(scannerReducer, initialScannerState());
   const lastScanRef = useRef<{ value: string; at: number } | null>(null);
@@ -666,8 +647,6 @@ export function useCameraQrScanner({
   }, [onScan]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-
     if (!navigator.mediaDevices?.getUserMedia) {
       dispatch({ type: "camera-unsupported" });
 
@@ -678,7 +657,7 @@ export function useCameraQrScanner({
       const now = Date.now();
       const lastScan = lastScanRef.current;
 
-      if (lastScan && lastScan.value === value && now - lastScan.at <= duplicateCooldownMs) {
+      if (lastScan && lastScan.value === value && now - lastScan.at <= DUPLICATE_SCAN_COOLDOWN_MS) {
         return false;
       }
 
@@ -704,7 +683,7 @@ export function useCameraQrScanner({
 
     async function scanUntilUnmounted() {
       const outcome = await runClientEffect(
-        Effect.raceFirst(scanner, whenAborted(unmounted.signal)),
+        Effect.raceFirst(scanner, untilAborted(unmounted.signal)),
       );
 
       if (Result.isFailure(outcome)) dispatch(scannerEventForFailure(outcome.failure));
@@ -717,7 +696,11 @@ export function useCameraQrScanner({
 
       if (video) video.srcObject = null;
     };
-  }, [duplicateCooldownMs]);
+  }, []);
 
-  return { error: scannerError(state), supported: scannerSupported(state), videoRef };
+  return {
+    error: "message" in state ? state.message : null,
+    supported: state.kind !== "unsupported",
+    videoRef,
+  };
 }

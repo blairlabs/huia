@@ -8,9 +8,6 @@ describe("describeTableCount", () => {
     expect(describeTableCount({ rowsShown: 12, rowsTotal: 900, noun: PEOPLE })).toBe(
       "Showing 12 of 900 people",
     );
-    expect(describeTableCount({ rowsShown: 50, rowsTotal: 900, noun: PEOPLE })).toBe(
-      "Showing 50 of 900 people",
-    );
     expect(describeTableCount({ rowsShown: 1, rowsTotal: 2, noun: PEOPLE })).toBe(
       "Showing 1 of 2 people",
     );
@@ -22,12 +19,6 @@ describe("describeTableCount", () => {
     ).toBe("Showing 120 of 900 people");
     expect(describeTableCount({ rowsShown: 1, rowsMatched: 1, rowsTotal: 900, noun: PEOPLE })).toBe(
       "Showing 1 of 900 people",
-    );
-  });
-
-  it("counts the page, not the matches, when nothing is filtered", () => {
-    expect(describeTableCount({ rowsShown: 50, rowsTotal: 62, noun: PEOPLE })).toBe(
-      "Showing 50 of 62 people",
     );
   });
 

@@ -188,10 +188,6 @@ function renderQrFrame(payload: string, options: FrameOptions = {}): Frame {
   return frame;
 }
 
-function blankFrame(): Frame {
-  return fillFrame(640, 480, 180);
-}
-
 function benchmarkCases(): BenchmarkCase[] {
   return [
     {
@@ -228,7 +224,7 @@ function benchmarkCases(): BenchmarkCase[] {
     },
     {
       name: "blank frame",
-      frame: blankFrame(),
+      frame: fillFrame(640, 480, 180),
       expected: null,
     },
   ];

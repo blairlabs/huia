@@ -16,11 +16,6 @@
         "rules": ["react-doctor/async-defer-await"],
       },
       {
-        // The status goes to allowlistVerdictFromResponse, which treats every non-2xx as an error.
-        "files": ["convex/lib/allowlist.ts"],
-        "rules": ["react-doctor/no-fetch-response-used-without-status-check"],
-      },
-      {
         // Map renders its children only once the client-side MapLibre instance exists, so MapMarker never renders on the server.
         "files": ["src/components/ui/map.tsx"],
         "rules": ["react-doctor/no-unguarded-browser-global-in-render-or-hook-init"],

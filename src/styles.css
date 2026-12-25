@@ -421,7 +421,7 @@
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .tilt-card {
-    perspective: var(--tilt-perspective);
+    perspective: 1000px;
   }
 
   .tilt-card-surface {

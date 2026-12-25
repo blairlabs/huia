@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Id } from "@/convex/_generated/dataModel";
+import { asId } from "@/shared/ids";
 import { participantAnswerError, resolveAnswerString } from "@/shared/participant-answers";
 import type { AnswerFieldForValidation } from "@/shared/participant-answers";
-
-function participantFieldId(value: string): Id<"participantFields"> {
-  // SAFETY: Id is a branded string; the validator only echoes the field into error paths.
-  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Id is a branded string; the validator only echoes the field into error paths.
-  return value as Id<"participantFields">;
-}
 
 type ResolvableAnswerField = Pick<AnswerFieldForValidation, "type" | "options">;
 
@@ -112,7 +106,7 @@ describe("participantAnswerError", () => {
   const options = Array.from({ length: 12 }, (_, i) => ({ id: `o${i}`, label: `Option ${i + 1}` }));
 
   const selectField: AnswerFieldForValidation = {
-    _id: participantFieldId("f"),
+    _id: asId<"participantFields">("f"),
     label: "Shirt size",
     type: "select",
     required: false,

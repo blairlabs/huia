@@ -24,9 +24,5 @@ export function isRefusedProtectedFetchAddress(address: string): boolean {
 
 /** Return `true` if any address in `addresses` is refused by `isRefusedProtectedFetchAddress`. */
 export function containsRefusedProtectedFetchAddress(addresses: readonly string[]): boolean {
-  for (const address of addresses) {
-    if (isRefusedProtectedFetchAddress(address)) return true;
-  }
-
-  return false;
+  return addresses.some(isRefusedProtectedFetchAddress);
 }

@@ -37,10 +37,8 @@ export function DevMailboxPage() {
   const { data: emails } = useQuery(convexQuery(api.dev.outbox.list));
   const timeZone = useOrgTimeZone();
   const [selectedId, setSelectedId] = useState<Id<"devOutbox"> | null>(null);
-  const isLoading = emails === undefined;
-  const isNotFound = emails === null;
 
-  if (isNotFound) throw notFound();
+  if (emails === null) throw notFound();
 
   const selected = emails?.find((email) => email._id === selectedId) ?? emails?.[0] ?? null;
 
@@ -53,7 +51,7 @@ export function DevMailboxPage() {
         <Text as="span">{emails ? `${emails.length} captured` : null}</Text>
         <ClearMailboxButton disabled={!emails || emails.length === 0} />
       </header>
-      {isLoading ? <MailboxSkeleton /> : null}
+      {emails === undefined ? <MailboxSkeleton /> : null}
       {emails?.length === 0 ? (
         <EmptyState
           icon={InboxIcon}

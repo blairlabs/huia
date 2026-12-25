@@ -102,7 +102,7 @@ export function SignInScreen({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
-        {options?.oidc ? (
+        {options.oidc ? (
           <>
             <Button size="lg" onClick={() => void signInWithOidc()}>
               Continue with {options.oidc.name}
@@ -141,7 +141,7 @@ export function SignInScreen({
             </Field>
             <BaseSubmitButton
               size="lg"
-              variant={options?.oidc ? "outline" : "default"}
+              variant={options.oidc ? "outline" : "default"}
               pending={pending}
               pendingLabel="Signing in…"
             >

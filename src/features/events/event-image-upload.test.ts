@@ -5,7 +5,8 @@ import { EVENT_IMAGE_UPLOAD_FAILED } from "@/features/events/event-image-cleanup
 import { eventImageUploadFailure, uploadEventImage } from "@/features/events/event-image-upload";
 import type { EventImageUploadCalls } from "@/features/events/event-image-upload";
 import { CONNECTION_FAILED_MESSAGE } from "@/lib/connection";
-import { asId, asStorageId } from "@/lib/ids";
+import { asStorageId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { runClientEffect } from "@/lib/run-client-effect";
 
 const eventId = asId<"events">("event_1");

@@ -47,29 +47,6 @@ function failPhotonRequest(error: OutboundHttpError): Effect.Effect<never, Photo
   );
 }
 
-/** Locations the test `PlaceSearch` knows, in Photon's ranking order. */
-const testPlaces: readonly PlaceCandidate[] = [
-  {
-    label: "Engineering 405, Auckland",
-    latitude: -36.8525,
-    longitude: 174.7693,
-    countryCode: "NZ",
-  },
-  { label: "Te Papa, Wellington", latitude: -41.2905, longitude: 174.782, countryCode: "NZ" },
-  {
-    label: "Auckland Domain, Auckland",
-    latitude: -36.8606,
-    longitude: 174.7772,
-    countryCode: "NZ",
-  },
-  {
-    label: "Sydney Opera House, Sydney",
-    latitude: -33.8568,
-    longitude: 151.2153,
-    countryCode: "AU",
-  },
-];
-
 /** Location search against the Photon geocoder. */
 export interface IPlaceSearch {
   /**
@@ -86,49 +63,36 @@ export interface IPlaceSearch {
 export class PlaceSearch extends Context.Service<PlaceSearch, IPlaceSearch>()("huia/PlaceSearch") {}
 
 /**
- * Builds the `PlaceSearch` service that calls Photon over `HttpClient` with an 8-second timeout
- * covering the body read. Each request is scoped, so its response is released on every exit,
- * including a rejected status whose body is never read.
+ * `PlaceSearch` Layer that calls Photon over `HttpClient` with an 8-second timeout covering the
+ * body read. Each request is scoped, so its response is released on every exit, including a
+ * rejected status whose body is never read.
  */
-export const makePlaceSearch = Effect.gen(function* () {
-  const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
+export const placeSearchLayerWithoutDependencies = Layer.effect(
+  PlaceSearch,
+  Effect.gen(function* () {
+    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
 
-  return PlaceSearch.of({
-    search: Effect.fn("PlaceSearch.search")(function* (query: string) {
-      const body = yield* client
-        .execute(
-          HttpClientRequest.get(buildPlaceSearchUrl(query)).pipe(HttpClientRequest.acceptJson),
-        )
-        .pipe(
-          Effect.flatMap(HttpClientResponse.filterStatusOk),
-          Effect.flatMap((response) => readCappedText(response, MAX_BODY_BYTES)),
-          Effect.scoped,
-          Effect.timeout(REQUEST_TIMEOUT),
-          Effect.catchTags({
-            HttpClientError: failPhotonRequest,
-            ResponseBodyTooLargeError: failPhotonRequest,
-            TimeoutError: failPhotonRequest,
-          }),
-        );
+    return PlaceSearch.of({
+      search: Effect.fn("PlaceSearch.search")(function* (query: string) {
+        const body = yield* client
+          .execute(
+            HttpClientRequest.get(buildPlaceSearchUrl(query)).pipe(HttpClientRequest.acceptJson),
+          )
+          .pipe(
+            Effect.flatMap(HttpClientResponse.filterStatusOk),
+            Effect.flatMap((response) => readCappedText(response, MAX_BODY_BYTES)),
+            Effect.scoped,
+            Effect.timeout(REQUEST_TIMEOUT),
+            Effect.catch(failPhotonRequest),
+          );
 
-      return yield* Effect.fromResult(parsePlaceResults(body));
-    }),
-  });
-});
-
-/** `PlaceSearch` Layer built by `makePlaceSearch`; it needs an `HttpClient`. */
-export const placeSearchLayerWithoutDependencies = Layer.effect(PlaceSearch, makePlaceSearch);
+        return yield* Effect.fromResult(parsePlaceResults(body));
+      }),
+    });
+  }),
+);
 
 /** Production `PlaceSearch` Layer on the outbound `HttpClient`. */
 export const placeSearchLayer = placeSearchLayerWithoutDependencies.pipe(
   Layer.provide(outboundHttpClientLayer),
 );
-
-/** `PlaceSearch` Layer that matches the query against a fixed list of Locations, case-insensitively, with no network. */
-export const placeSearchTestLayer = Layer.succeed(PlaceSearch, {
-  search: (query) => {
-    const needle = query.toLowerCase();
-
-    return Effect.succeed(testPlaces.filter((place) => place.label.toLowerCase().includes(needle)));
-  },
-});

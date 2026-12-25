@@ -38,18 +38,6 @@ describe("discountCodeFormSchema", () => {
     expect(issuesFor({ code: generateDiscountCode() })).toEqual([]);
   });
 
-  it("shows a field error for a fractional maxUses", () => {
-    expect(issuesFor({ maxUses: "1.5" })).toEqual([
-      { path: ["maxUses"], message: "Max uses must be a whole number of at least 1" },
-    ]);
-  });
-
-  it("shows a field error for a maxUses below 1", () => {
-    expect(issuesFor({ maxUses: "0" })).toEqual([
-      { path: ["maxUses"], message: "Max uses must be a whole number of at least 1" },
-    ]);
-  });
-
   it("parses the form into the create mutation's arguments", () => {
     expect(
       discountCodeFormSchema(TICKET_PRICE_CENTS).parse({
@@ -106,7 +94,7 @@ describe("discountCodeFormSchema", () => {
     expect(issuesFor({ type: "percent", value })).toEqual([{ path: ["value"], message }]);
   });
 
-  it.each(["-", "-1", "1e2"])("shows a field error for the maxUses %j", (maxUses) => {
+  it.each(["1.5", "0", "-", "-1", "1e2"])("shows a field error for the maxUses %j", (maxUses) => {
     expect(issuesFor({ maxUses })).toEqual([
       { path: ["maxUses"], message: "Max uses must be a whole number of at least 1" },
     ]);

@@ -86,23 +86,6 @@ test("setup creates an admin who can sign in, and nobody else becomes one", asyn
   ).resolves.toEqual({ kind: "none" });
 });
 
-test("running setup again for the same email resets the password and keeps one admin", async () => {
-  const t = convexTest(schema, modules);
-  registerBetterAuth(t, authModules);
-
-  const admin = { email: "ada@example.com", name: "Ada", password: "first-password-1" };
-  await t.action(internal.setup.createAdmin, admin);
-  await t.action(internal.setup.createAdmin, { ...admin, password: "second-password-2" });
-
-  const state = await t.run(async (ctx) => ({
-    users: await ctx.db.query("users").take(2),
-    memberships: await ctx.db.query("memberships").take(2),
-  }));
-
-  expect(state.users).toHaveLength(1);
-  expect(state.memberships).toHaveLength(1);
-});
-
 async function signInWithPassword(t: TestConvexApp, email: string, password: string) {
   return await t.fetch("/api/auth/sign-in/email", {
     method: "POST",
@@ -134,7 +117,7 @@ describe("resetting the admin password", () => {
     vi.unstubAllEnvs();
   });
 
-  it("signs out every existing session of that admin", async () => {
+  it("keeps one admin and signs out every existing session of that admin", async () => {
     const t = convexTest(schema, modules);
     registerBetterAuth(t, authModules);
 
@@ -154,6 +137,14 @@ describe("resetting the admin password", () => {
     await t.action(internal.setup.createAdmin, { ...admin, password: "second-password-2" });
 
     expect(await sessionFor(t, cookie)).toBeNull();
+
+    const state = await t.run(async (ctx) => ({
+      users: await ctx.db.query("users").take(2),
+      memberships: await ctx.db.query("memberships").take(2),
+    }));
+
+    expect(state.users).toHaveLength(1);
+    expect(state.memberships).toHaveLength(1);
     expect((await signInWithPassword(t, admin.email, admin.password)).status).toBe(401);
     expect((await signInWithPassword(t, admin.email, "second-password-2")).status).toBe(200);
   });

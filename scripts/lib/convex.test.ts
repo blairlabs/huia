@@ -41,9 +41,9 @@ function portOf(server: Server | TcpServer): number {
   return Predicate.isObject(address) && Predicate.isNumber(address.port) ? address.port : 0;
 }
 
-function listen(status: number): Promise<number> {
+function listen(status: number, headers: Record<string, string> = {}): Promise<number> {
   return new Promise((resolve) => {
-    const server = createServer((_req, res) => res.writeHead(status).end("{}"));
+    const server = createServer((_req, res) => res.writeHead(status, headers).end("{}"));
     servers.push(server);
     server.listen(0, "127.0.0.1", () => resolve(portOf(server)));
   });
@@ -196,6 +196,18 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
               server.listen(0, "127.0.0.1", () => resolve(portOf(server)));
             }),
         );
+
+        expect(yield* isOwnBackend({ ports: { cloud, site: cloud + 1 }, adminKey: "key" })).toBe(
+          false,
+        );
+      }),
+  );
+
+  it.effect(
+    "a port held by a server that redirects to a malformed URL is not this checkout's backend",
+    () =>
+      Effect.gen(function* () {
+        const cloud = yield* Effect.promise(() => listen(302, { location: "http://[invalid" }));
 
         expect(yield* isOwnBackend({ ports: { cloud, site: cloud + 1 }, adminKey: "key" })).toBe(
           false,

@@ -1,11 +1,11 @@
 import { useCallback } from "react";
 import { useConvex } from "convex/react";
 import type { ConvexReactClient } from "convex/react";
-import type { FunctionReturnType, PaginationResult } from "convex/server";
+import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
-import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { Doc } from "@/convex/_generated/dataModel";
 import type { PdfRendererError } from "@/lib/pdf-renderer";
-import { Clock, Data, Effect, Match, Result } from "effect";
+import { Clock, Effect, Match, Result } from "effect";
 import { printPdfBlob } from "@/lib/print-pdf";
 import type { DoorListPdfField } from "@/features/door-list/pdf/door-list-document";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
@@ -13,7 +13,8 @@ import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { downloadBlob } from "@/lib/download";
 import { formatDateTimeMinute, formatEventDates } from "@/lib/format";
 import { toast } from "@/lib/toast";
-import { tryConvexCall } from "@/lib/convex-refusal";
+import { fetchExportPages } from "@/lib/export-fetch";
+import type { ExportFetchRefused } from "@/lib/export-fetch";
 import { getUserErrorMessage } from "@/lib/errors";
 import { runClientEffect } from "@/lib/run-client-effect";
 import { liveCheckInSessions } from "@/shared/check-in-sessions";
@@ -30,60 +31,25 @@ type DoorListRegistration = FunctionReturnType<
   typeof api.registrations.doorListPage
 >["page"][number];
 
-/** Convex refused a door-list page with a user-facing error. */
-class DoorListPageRefused extends Data.TaggedError("DoorListPageRefused")<{
-  readonly operation: "loadDoorListPage";
-  readonly reason: "ConvexRefused";
-  readonly eventId: Id<"events">;
-  readonly cause: unknown;
-}> {}
-
-function queryDoorListPage(
-  convex: ConvexReactClient,
-  eventId: Id<"events">,
-  fieldIds: Id<"participantFields">[],
-  cursor: string | null,
-): Effect.Effect<PaginationResult<DoorListRegistration>, DoorListPageRefused> {
-  return tryConvexCall(
-    () =>
-      convex.query(api.registrations.doorListPage, {
-        eventId,
-        fieldIds,
-        paginationOpts: { numItems: DOOR_LIST_PAGE_SIZE, cursor },
-      }),
-    (cause) =>
-      new DoorListPageRefused({
-        operation: "loadDoorListPage",
-        reason: "ConvexRefused",
-        eventId,
-        cause,
-      }),
-  );
-}
-
 const doorListPdf = Effect.fnUntraced(function* (
   convex: ConvexReactClient,
   event: Doc<"events">,
   timeZone: string,
   { includeEmail, fields }: { includeEmail: boolean; fields: DoorListPdfField[] },
-): Effect.fn.Return<Blob, DoorListPageRefused | PdfRendererError> {
+): Effect.fn.Return<Blob, ExportFetchRefused | PdfRendererError> {
   const fieldIds = fields.map((field) => field._id);
   const participants: DoorListRegistration[] = [];
-  let cursor: string | null = null;
-  let isDone = false;
 
-  while (!isDone) {
-    const result: PaginationResult<DoorListRegistration> = yield* queryDoorListPage(
-      convex,
-      event._id,
-      fieldIds,
-      cursor,
-    );
-
-    participants.push(...result.page);
-    cursor = result.continueCursor;
-    isDone = result.isDone;
-  }
+  yield* fetchExportPages(
+    (paginationOpts) =>
+      convex.query(api.registrations.doorListPage, {
+        eventId: event._id,
+        fieldIds,
+        paginationOpts,
+      }),
+    DOOR_LIST_PAGE_SIZE,
+    (page) => participants.push(...page),
+  );
 
   const { generateDoorListPdfBlob } = yield* Effect.promise(
     () => import("@/features/door-list/pdf/generate-door-list-pdf"),
@@ -138,7 +104,7 @@ export function useDoorListPrint(event: Doc<"events">) {
           if (Result.isFailure(handedOff))
             return toast.error(
               Match.valueTags(handedOff.failure, {
-                DoorListPageRefused: (refused) => getUserErrorMessage(refused.cause, fallback),
+                ExportFetchRefused: (refused) => getUserErrorMessage(refused.cause, fallback),
                 PdfRendererError: () => fallback,
                 PdfPrintError: () => fallback,
               }),

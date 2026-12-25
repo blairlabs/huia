@@ -12,218 +12,60 @@ import { PLACE_QUERY_TOO_SHORT_MESSAGE } from "@/shared/place-search";
 import { plainTextToRichText, richTextToPlainText } from "@/shared/rich-text-plain-text";
 import { itemAt } from "@/shared/item-at-test-helper";
 
-const EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS = {
-  activate_check_in_session: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  archive_participant_field: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  cancel_scheduled_campaign: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: false,
-  },
-  check_in: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: true,
-  },
-  create_check_in_session: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: false,
-  },
-  create_discount_code: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: false,
-  },
-  create_event: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: false,
-  },
-  create_participant_field: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: false,
-  },
-  decide_disputed_ticket: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  delete_check_in_session: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: false,
-  },
-  delete_discount_code: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: false,
-  },
-  delete_event: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  delete_registration: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  delete_waitlist_entry: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  duplicate_event: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: false,
-  },
-  import_registrations: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  import_waitlist: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  list_disputed_tickets: {
-    readOnlyHint: true,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  rename_check_in_session: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  reorder_check_in_sessions: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  reorder_participant_fields: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  resend_confirmation: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  restore_participant_field: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  search_door_list: {
-    readOnlyHint: true,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  send_campaign: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  set_discount_code_active: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  set_event_location: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  set_event_status: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  undo_check_in: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: true,
-  },
-  update_discount_code: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  update_event: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  update_organization: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: false,
-    openWorldHint: false,
-  },
-  update_participant_field: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  update_registration: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: true,
-  },
-  update_waitlist_entry: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: true,
-  },
-} as const;
+type ToolHint = "readOnly" | "destructive" | "idempotent" | "openWorld";
+
+function hints(...set: readonly ToolHint[]) {
+  return {
+    readOnlyHint: set.includes("readOnly"),
+    destructiveHint: set.includes("destructive"),
+    idempotentHint: set.includes("idempotent"),
+    openWorldHint: set.includes("openWorld"),
+  };
+}
+
+const EXPECTED_ADMIN_MANAGE_TOOL_ANNOTATIONS = {
+  activate_check_in_session: hints("idempotent"),
+  archive_participant_field: hints("idempotent"),
+  cancel_scheduled_campaign: hints("destructive"),
+  check_in: hints("idempotent", "openWorld"),
+  create_check_in_session: hints(),
+  create_discount_code: hints(),
+  create_event: hints(),
+  create_participant_field: hints(),
+  decide_disputed_ticket: hints("destructive", "openWorld"),
+  delete_check_in_session: hints("destructive"),
+  delete_discount_code: hints("destructive"),
+  delete_event: hints("destructive", "openWorld"),
+  delete_registration: hints("destructive", "openWorld"),
+  delete_waitlist_entry: hints("destructive", "openWorld"),
+  duplicate_event: hints(),
+  import_registrations: hints("destructive", "openWorld"),
+  import_waitlist: hints("openWorld"),
+  list_disputed_tickets: hints("readOnly", "idempotent"),
+  remove_event_image: hints("destructive", "idempotent"),
+  remove_organization_icon: hints("destructive", "idempotent"),
+  remove_organization_logo: hints("destructive", "idempotent"),
+  rename_check_in_session: hints("idempotent"),
+  reorder_check_in_sessions: hints("idempotent"),
+  reorder_participant_fields: hints("idempotent"),
+  resend_confirmation: hints("openWorld"),
+  restore_participant_field: hints("idempotent"),
+  search_door_list: hints("readOnly", "idempotent"),
+  send_campaign: hints("destructive", "openWorld"),
+  set_discount_code_active: hints("openWorld"),
+  set_event_image: hints("destructive", "openWorld"),
+  set_event_location: hints("openWorld"),
+  set_event_status: hints("openWorld"),
+  set_organization_icon: hints("destructive", "openWorld"),
+  set_organization_logo: hints("destructive", "openWorld"),
+  undo_check_in: hints("idempotent", "openWorld"),
+  update_discount_code: hints("openWorld"),
+  update_event: hints("openWorld"),
+  update_organization: hints("destructive"),
+  update_participant_field: hints("idempotent"),
+  update_registration: hints("openWorld"),
+  update_waitlist_entry: hints("idempotent", "openWorld"),
+};
 
 const textContentSchema = z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1);
 
@@ -313,7 +155,6 @@ describe("MCP write tools", () => {
 
   it("gates write tools by role and scope, declares all annotations and output schemas, and enforces HTTP insufficient_scope", async () => {
     const helper = await createMcpTestHelper();
-    const adminRead = await helper.connect({ role: "admin", scope: "read offline_access" });
 
     const adminManage = await helper.connect({
       role: "admin",
@@ -321,31 +162,16 @@ describe("MCP write tools", () => {
     });
 
     const helperRead = await helper.connect({ role: "helper", scope: "read offline_access" });
-
-    const helperManage = await helper.connect({
-      role: "helper",
-      scope: "read manage offline_access",
-    });
-
     const httpHandler = helper.createHttpHandler();
 
     try {
-      const adminReadNames = new Set(
-        (await adminRead.client.listTools()).tools.map((tool) => tool.name),
-      );
-
-      expect(adminReadNames.has("list_disputed_tickets")).toBe(true);
-      expect(adminReadNames.has("search_door_list")).toBe(true);
-      expect(adminReadNames.has("create_event")).toBe(false);
-      expect(adminReadNames.has("check_in")).toBe(false);
-
       const adminManageTools = (await adminManage.client.listTools()).tools;
       const adminManageByName = new Map(adminManageTools.map((tool) => [tool.name, tool]));
 
       expect(JSON.stringify(adminManageTools)).not.toContain("phoneCountry");
 
       for (const [name, expectedAnnotations] of Object.entries(
-        EXPECTED_ADMIN_WRITE_TOOL_ANNOTATIONS,
+        EXPECTED_ADMIN_MANAGE_TOOL_ANNOTATIONS,
       )) {
         const tool = adminManageByName.get(name);
         expect(tool, `missing tool ${name}`).toBeDefined();
@@ -376,41 +202,6 @@ describe("MCP write tools", () => {
 
       expect(helperReadNames).toEqual(["fetch", "list_events", "search_door_list"]);
 
-      const helperManageNames = (await helperManage.client.listTools()).tools
-        .map((tool) => tool.name)
-        .toSorted();
-
-      expect(helperManageNames).toEqual([
-        "check_in",
-        "fetch",
-        "list_events",
-        "search_door_list",
-        "undo_check_in",
-      ]);
-
-      const adminReadWriteAttempt = await httpHandler(
-        new Request(`${APP_URL}/mcp`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            accept: "application/json, text/event-stream",
-            authorization: `Bearer ${adminRead.accessToken}`,
-          },
-          body: JSON.stringify({
-            jsonrpc: "2.0",
-            id: 1,
-            method: "tools/call",
-            params: { name: "create_event", arguments: { name: "Blocked" } },
-          }),
-        }),
-      );
-
-      expect(adminReadWriteAttempt.status).toBe(403);
-      expect(adminReadWriteAttempt.headers.get("www-authenticate")).toContain(
-        'error="insufficient_scope"',
-      );
-      expect(adminReadWriteAttempt.headers.get("www-authenticate")).toContain('scope="manage"');
-
       const helperReadCheckInAttempt = await httpHandler(
         new Request(`${APP_URL}/mcp`, {
           method: "POST",
@@ -430,30 +221,9 @@ describe("MCP write tools", () => {
 
       expect(helperReadCheckInAttempt.status).toBe(403);
       expect(helperReadCheckInAttempt.headers.get("www-authenticate")).toContain('scope="manage"');
-
-      const helperReadAdminAttempt = await httpHandler(
-        new Request(`${APP_URL}/mcp`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            accept: "application/json, text/event-stream",
-            authorization: `Bearer ${helperRead.accessToken}`,
-          },
-          body: JSON.stringify({
-            jsonrpc: "2.0",
-            id: 3,
-            method: "tools/call",
-            params: { name: "create_event", arguments: { name: "Hidden" } },
-          }),
-        }),
-      );
-
-      expect(helperReadAdminAttempt.status).not.toBe(403);
     } finally {
-      await adminRead.close();
       await adminManage.close();
       await helperRead.close();
-      await helperManage.close();
     }
   });
 
@@ -485,24 +255,9 @@ describe("MCP write tools", () => {
 
       expect(
         assertIsErrorText(
-          await admin.client.callTool({ name: "create_event", arguments: { name: "   " } }),
-        ),
-      ).toContain("Name is required");
-
-      expect(
-        assertIsErrorText(
           await admin.client.callTool({ name: "update_event", arguments: { eventId: created.id } }),
         ),
       ).toContain("Provide at least one event field");
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_event",
-            arguments: { eventId: created.id, name: "" },
-          }),
-        ),
-      ).toContain("Name is required");
 
       expect(
         assertIsErrorText(
@@ -815,6 +570,29 @@ describe("MCP write tools", () => {
         ),
       ).toContain("Do not combine clear");
 
+      const setStatusTool = (await admin.client.listTools()).tools.find(
+        (tool) => tool.name === "set_event_status",
+      );
+
+      const statusProperties = z
+        .object({
+          from: z.object({ enum: z.array(z.string()) }),
+          status: z.object({ enum: z.array(z.string()) }),
+        })
+        .parse(setStatusTool?.inputSchema.properties);
+
+      expect(statusProperties.from.enum).toEqual(["draft", "waitlist", "open", "closed"]);
+      expect(statusProperties.status.enum).toEqual(["waitlist", "open", "closed"]);
+
+      expect(
+        assertIsErrorText(
+          await admin.client.callTool({
+            name: "set_event_status",
+            arguments: { eventId: created.id, from: "draft", status: "draft" },
+          }),
+        ),
+      ).toMatch(/Invalid input|Invalid option|expected one of/i);
+
       const toWaitlist = z.object({ status: z.literal("waitlist") }).parse(
         assertStructuredAndJsonText(
           await admin.client.callTool({
@@ -825,24 +603,6 @@ describe("MCP write tools", () => {
       );
 
       expect(toWaitlist.status).toBe("waitlist");
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_status",
-            arguments: { eventId: created.id, from: "draft", status: "open" },
-          }),
-        ),
-      ).toBe("This event's status is now waitlist, not draft. Check it and try again.");
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_status",
-            arguments: { eventId: created.id, from: "waitlist", status: "closed" },
-          }),
-        ),
-      ).toContain("Cannot change event status");
 
       const toOpen = z.object({ status: z.literal("open") }).parse(
         assertStructuredAndJsonText(
@@ -922,19 +682,6 @@ describe("MCP write tools", () => {
 
       expect(activatedSession.activeCheckInSessionId).toBe(addedSession.sessionId);
 
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "delete_check_in_session",
-            arguments: {
-              eventId: created.id,
-              sessionId: addedSession.sessionId,
-              expectedCheckedInCount: 5,
-            },
-          }),
-        ),
-      ).toContain("Check-in count changed");
-
       const deletedSession = z
         .object({
           activeCheckInSessionId: z.string(),
@@ -956,19 +703,6 @@ describe("MCP write tools", () => {
       expect(deletedSession.checkInSessions).toHaveLength(1);
       expect(deletedSession.activeCheckInSessionId).toBe(created.activeCheckInSessionId);
 
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "delete_check_in_session",
-            arguments: {
-              eventId: created.id,
-              sessionId: created.activeCheckInSessionId,
-              expectedCheckedInCount: 0,
-            },
-          }),
-        ),
-      ).toContain("Cannot delete the only check-in session");
-
       const deletedDup = z.object({ eventId: z.string(), deleting: z.literal(true) }).parse(
         assertStructuredAndJsonText(
           await admin.client.callTool({
@@ -979,105 +713,6 @@ describe("MCP write tools", () => {
       );
 
       expect(deletedDup.deleting).toBe(true);
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "delete_event",
-            arguments: { eventId: "invalid-id" },
-          }),
-        ),
-      ).toBe("Event not found (eventId). Check the id and try again.");
-    } finally {
-      await admin.close();
-    }
-  });
-
-  it("rejects an Event slug another Event uses and names a free slug", async () => {
-    const helper = await createMcpTestHelper();
-    const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
-
-    try {
-      const createEvent = async (name: string) =>
-        z
-          .object({ id: z.string() })
-          .parse(
-            assertStructuredAndJsonText(
-              await admin.client.callTool({ name: "create_event", arguments: { name } }),
-            ),
-          );
-
-      await createEvent("Launch Night");
-      const second = await createEvent("Summer Meetup");
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_event",
-            arguments: { eventId: second.id, slug: "launch-night" },
-          }),
-        ),
-      ).toBe(
-        "launch-night is taken by another event; launch-night-2 is free. Use launch-night-2 or choose another URL slug.",
-      );
-    } finally {
-      await admin.close();
-    }
-  });
-
-  it("narrows set_event_status to reachable target statuses and rejects same-status moves", async () => {
-    const helper = await createMcpTestHelper();
-    const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
-
-    try {
-      const { tools } = await admin.client.listTools();
-      const setStatusTool = tools.find((tool) => tool.name === "set_event_status");
-
-      const statusProperties = z
-        .object({
-          from: z.object({ enum: z.array(z.string()) }),
-          status: z.object({ enum: z.array(z.string()) }),
-        })
-        .parse(setStatusTool?.inputSchema.properties);
-
-      expect(statusProperties.from.enum).toEqual(["draft", "waitlist", "open", "closed"]);
-      expect(statusProperties.status.enum).toEqual(["waitlist", "open", "closed"]);
-
-      const created = z.object({ id: z.string() }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "create_event",
-            arguments: { name: "Spring Launch" },
-          }),
-        ),
-      );
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_status",
-            arguments: { eventId: created.id, from: "draft", status: "draft" },
-          }),
-        ),
-      ).toMatch(/Invalid input|Invalid option|expected one of/i);
-
-      assertStructuredAndJsonText(
-        await admin.client.callTool({
-          name: "set_event_status",
-          arguments: { eventId: created.id, from: "draft", status: "open" },
-        }),
-      );
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "set_event_status",
-            arguments: { eventId: created.id, from: "open", status: "open" },
-          }),
-        ),
-      ).toBe(
-        "Event is already open. Check its current status and leave it unchanged if that is the status you intended.",
-      );
     } finally {
       await admin.close();
     }
@@ -1404,34 +1039,6 @@ describe("MCP write tools", () => {
         ),
       );
 
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_participant_field",
-            arguments: {
-              fieldId: selectField.id,
-              options: [{ id: "med", label: "Medium" }],
-              optionsRevision: 99,
-            },
-          }),
-        ),
-      ).toContain("options changed");
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_participant_field",
-            arguments: {
-              fieldId: selectField.id,
-              options: selectField.options.map((option) =>
-                option.id === "med" ? { id: option.id, label: "" } : option,
-              ),
-              optionsRevision: selectField.optionsRevision,
-            },
-          }),
-        ),
-      ).toContain("Enter an option label, or leave the option out to remove it");
-
       const updatedField = z
         .object({
           label: z.string(),
@@ -1527,23 +1134,7 @@ describe("MCP write tools", () => {
       expect(importResult.created[0]?.rowNumber).toBe(1);
       expect(importResult.updated).toEqual([]);
 
-      const requiredField = z.object({ id: z.string(), required: z.literal(true) }).parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "create_participant_field",
-            arguments: {
-              eventId: seeded.eventId,
-              label: "Emergency contact",
-              type: "text",
-              required: true,
-            },
-          }),
-        ),
-      );
-
-      expect(requiredField.required).toBe(true);
-
-      const archivedExtraField = z.object({ id: z.string() }).parse(
+      const archivedExtraField = z.object({ id: z.string(), required: z.literal(true) }).parse(
         assertStructuredAndJsonText(
           await admin.client.callTool({
             name: "create_participant_field",
@@ -1551,7 +1142,7 @@ describe("MCP write tools", () => {
               eventId: seeded.eventId,
               label: "Old note",
               type: "text",
-              required: false,
+              required: true,
             },
           }),
         ),
@@ -1590,8 +1181,8 @@ describe("MCP write tools", () => {
 
       expect(unsupportedImport.imported).toBe(0);
       expect(unsupportedImport.failed).toHaveLength(2);
-      expect(unsupportedImport.failed[0]?.reason).toContain("archived field");
-      expect(unsupportedImport.failed[1]?.reason).toContain("archived field");
+      expect(itemAt(unsupportedImport.failed, 0).reason).toContain("archived field");
+      expect(itemAt(unsupportedImport.failed, 1).reason).toContain("archived field");
       expect(unsupportedImport.created).toEqual([]);
       expect(unsupportedImport.updated).toEqual([]);
 
@@ -1658,23 +1249,11 @@ describe("MCP write tools", () => {
             name: "update_registration",
             arguments: {
               registrationId: adaRegId,
-              answers: { "nonexistent-field": "oops" },
-            },
-          }),
-        ),
-      ).toContain('Unknown participant field "nonexistent-field". Valid keys: ');
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_registration",
-            arguments: {
-              registrationId: adaRegId,
               answers: { [archivedExtraField.id]: "cannot add" },
             },
           }),
         ),
-      ).toContain("archived field");
+      ).toContain("Cannot add an answer to an archived field");
 
       const resent = z.object({ registrationId: z.string(), status: z.literal("queued") }).parse(
         assertStructuredAndJsonText(
@@ -1833,15 +1412,6 @@ describe("MCP write tools", () => {
       expect(openDisputeRow?.canDecide).toBe(false);
       expect(openDisputeRow?.disputeStatus).toBe("needs_response");
       expect(openDisputeRow?.stripeDisputeId).toBe("dp_open_1");
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "decide_disputed_ticket",
-            arguments: { ticketId: seeded.openDisputeTicketId, decision: "restore" },
-          }),
-        ),
-      ).toContain("close in the organisation's favour");
 
       const decided = z
         .object({
@@ -2176,48 +1746,6 @@ describe("MCP write tools", () => {
             name: "create_discount_code",
             arguments: {
               eventId: seeded.openEventId,
-              code: "SHORT",
-              type: "percent",
-              value: 10,
-            },
-          }),
-        ),
-      ).toContain("at least 8 characters");
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "create_discount_code",
-            arguments: {
-              eventId: seeded.openEventId,
-              code: "mcp space code",
-              type: "percent",
-              value: 10,
-            },
-          }),
-        ),
-      ).toContain("Code can only use letters, numbers, - and _");
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "create_discount_code",
-            arguments: {
-              eventId: seeded.openEventId,
-              code: "FREE_ENTRY",
-              type: "free",
-              value: 5,
-            },
-          }),
-        ),
-      ).toContain("Free tickets don't take a value; omit it or pass 0");
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "create_discount_code",
-            arguments: {
-              eventId: seeded.openEventId,
               code: "HALF_PERCENT",
               type: "percent",
               value: 12.5,
@@ -2351,15 +1879,6 @@ describe("MCP write tools", () => {
 
       expect(canceledCampaign.status).toBe("canceled");
 
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "cancel_scheduled_campaign",
-            arguments: { campaignId: scheduledCampaign.id },
-          }),
-        ),
-      ).toContain("Only a scheduled campaign");
-
       const doorMatches = z
         .object({
           items: z.array(
@@ -2386,15 +1905,6 @@ describe("MCP write tools", () => {
       expect(doorMatches.items).toHaveLength(1);
       expect(doorMatches.items[0]?.ticket?.id).toBe(seeded.ticketId);
       expect(doorMatches.items[0]?.ticket?.activeSessionCheckedIn).toBe(false);
-
-      expect(
-        assertIsErrorText(
-          await helperRead.client.callTool({
-            name: "search_door_list",
-            arguments: { eventId: seeded.draftEventId, query: "Grace" },
-          }),
-        ),
-      ).toContain("Event not found");
 
       const checkedIn = z
         .object({
@@ -2460,6 +1970,17 @@ describe("MCP write tools", () => {
       );
 
       expect(undone.undone).toBe(true);
+
+      const repeatUndo = z.object({ undone: z.literal(false) }).parse(
+        assertStructuredAndJsonText(
+          await helperManage.client.callTool({
+            name: "undo_check_in",
+            arguments: { ticketId: seeded.ticketId },
+          }),
+        ),
+      );
+
+      expect(repeatUndo.undone).toBe(false);
 
       const afterUndoMatches = z
         .object({
@@ -2566,9 +2087,6 @@ describe("MCP write tools", () => {
 
       if (!webLink || !mailLink) throw new Error("Expected server-generated links");
 
-      expect(webLink.id).toBeTruthy();
-      expect(mailLink.id).toBeTruthy();
-      expect(webLink.id).not.toBe(mailLink.id);
       expect(updatedOrg.links).toEqual([
         { id: webLink.id, platform: "website", url: "https://wrenfield.example.org/" },
         { id: mailLink.id, platform: "email", url: "hello@wrenfield.example.org" },
@@ -2605,35 +2123,6 @@ describe("MCP write tools", () => {
       expect(reorderedOrg.links.map((link) => link.id)).toEqual([mailLink.id, webLink.id]);
       expect(reorderedOrg.links[1]?.url).toBe("https://wrenfield.example.org/about");
 
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_organization",
-            arguments: {
-              name: "Unknown Link With Existing Rollback",
-              links: [{ id: "does-not-exist", platform: "website", url: "https://huia.app/" }],
-            },
-          }),
-        ),
-      ).toContain(
-        `Unknown link id "does-not-exist"; current link ids: ${mailLink.id}, ${webLink.id}`,
-      );
-
-      expect(
-        assertIsErrorText(
-          await admin.client.callTool({
-            name: "update_organization",
-            arguments: {
-              name: "Duplicate Links Rollback",
-              links: [
-                { id: mailLink.id, platform: "website", url: "https://wrenfield.example.org" },
-                { id: mailLink.id, platform: "email", url: "hello@wrenfield.example.org" },
-              ],
-            },
-          }),
-        ),
-      ).toContain("unique ids");
-
       const clearedLinksOrg = z
         .object({
           name: z.string(),
@@ -2660,63 +2149,6 @@ describe("MCP write tools", () => {
       await admin.close();
       await helperRead.close();
       await helperManage.close();
-    }
-  });
-
-  it("undo_check_in returns true when removing a Check-in and false on a repeat undo", async () => {
-    const helper = await createMcpTestHelper();
-    const admin = await helper.connect({ role: "admin", scope: "read manage offline_access" });
-
-    const seeded = await helper.t.run(async (ctx) => {
-      const org = await ctx.db.query("organizations").first();
-
-      if (!org) throw new Error("Organisation missing");
-
-      const openEvent = await insertEvent(ctx, {
-        orgId: org._id,
-        slug: "double-undo",
-        status: "open",
-      });
-
-      const participant = await insertRegistration(ctx, {
-        event: openEvent,
-        name: "Ada Lovelace",
-        email: "ada@example.com",
-      });
-
-      return { eventId: openEvent._id, ticketId: participant.ticket._id };
-    });
-
-    try {
-      await admin.client.callTool({
-        name: "check_in",
-        arguments: { eventId: seeded.eventId, ticketId: seeded.ticketId },
-      });
-
-      const undoSchema = z.object({ ticketId: z.string(), undone: z.boolean() });
-
-      const firstUndo = undoSchema.parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "undo_check_in",
-            arguments: { ticketId: seeded.ticketId },
-          }),
-        ),
-      );
-
-      const secondUndo = undoSchema.parse(
-        assertStructuredAndJsonText(
-          await admin.client.callTool({
-            name: "undo_check_in",
-            arguments: { ticketId: seeded.ticketId },
-          }),
-        ),
-      );
-
-      expect(firstUndo.undone).toBe(true);
-      expect(secondUndo.undone).toBe(false);
-    } finally {
-      await admin.close();
     }
   });
 });

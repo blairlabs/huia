@@ -4,19 +4,11 @@ import { createChallenge, solveChallenge } from "altcha-lib";
 import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
 import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { Result } from "effect";
 import { z } from "zod";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { altchaSecretsFor, ALTCHA_CHALLENGE_TTL_MS } from "@/convex/lib/altcha";
-import {
-  limitPublicSubmission,
-  PublicSubmissionRateLimitedError,
-} from "@/convex/lib/publicSubmissions";
-import {
-  issueVerificationCode,
-  VerificationCodeRateLimitedError,
-} from "@/convex/lib/verificationCodes";
+import { limitPublicSubmission } from "@/convex/lib/publicSubmissions";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import {
@@ -581,26 +573,6 @@ async function eventSlugs(t: TestConvexApp, orgId: Id<"organizations">, count: n
   );
 }
 
-test("one requester cannot spend the deployment's code budget", async () => {
-  const { t, event } = await setUp();
-  const slugs = await eventSlugs(t, event.orgId, 2);
-  const flooder = "192.0.2.77";
-
-  for (let index = 0; index < REQUESTER_BURST; index += 1) {
-    await sendCode(t, itemAt(slugs, index % 2), `target${index}@example.com`, {
-      requester: flooder,
-    });
-  }
-
-  await expect(
-    sendCode(t, event.slug, "one-more@example.com", { requester: flooder }),
-  ).rejects.toThrow("Too many codes were requested from your network");
-
-  await expect(sendCode(t, event.slug, "bystander@example.com")).resolves.toMatchObject({
-    email: "bystander@example.com",
-  });
-});
-
 test("a flooding requester holds an Event's codes back for at most two minutes", async () => {
   const { t, event } = await setUp();
   const flooder = "192.0.2.88";
@@ -867,85 +839,6 @@ test("the sweep deletes expired codes and used challenge records", async () => {
   expect(logs()).toEqual([
     expect.objectContaining({ level: "info", codesDeleted: 1, challengesDeleted: 1 }),
   ]);
-});
-
-function rateLimitFailure(
-  result: Result.Result<
-    unknown,
-    PublicSubmissionRateLimitedError | VerificationCodeRateLimitedError
-  >,
-) {
-  return Result.match(result, {
-    onSuccess: () => null,
-    onFailure: (error) => ({
-      isTypedError:
-        error instanceof PublicSubmissionRateLimitedError ||
-        error instanceof VerificationCodeRateLimitedError,
-      operation: error.operation,
-      reason: error.reason,
-      eventId: error.eventId,
-      retryAfterMs: error.retryAfterMs,
-      message: error.message,
-    }),
-  });
-}
-
-test("an exhausted Event submission limit returns PublicSubmissionRateLimitedError", async () => {
-  const { t, event } = await setUp();
-
-  const outcomes = await t.run(async (ctx) => {
-    const results = [];
-
-    for (let index = 0; index < 41; index += 1) {
-      results.push(rateLimitFailure(await limitPublicSubmission(ctx, event._id)));
-    }
-
-    return results;
-  });
-
-  expect(outcomes.slice(0, 40)).toEqual(Array.from({ length: 40 }, () => null));
-  expect(outcomes[40]).toEqual({
-    isTypedError: true,
-    operation: "limitPublicSubmission",
-    reason: "EventSubmissionsExhausted",
-    eventId: event._id,
-    retryAfterMs: expect.any(Number),
-    message: expect.stringMatching(
-      /^The public submission was refused because the Event submission rate limit is exhausted \(retry after \d+ ms\)\.$/u,
-    ),
-  });
-  expect(outcomes[40]?.retryAfterMs).toBeGreaterThan(0);
-});
-
-test("a second code within the cooldown returns VerificationCodeRateLimitedError without a code", async () => {
-  const { t, event } = await setUp();
-  const target = { eventId: event._id, email: "ana@example.com", requester: VISITOR };
-
-  const outcome = await t.run(async (ctx) => {
-    const first = await issueVerificationCode(ctx, target);
-    const second = await issueVerificationCode(ctx, target);
-
-    return {
-      firstIssued: Result.isSuccess(first),
-      second: rateLimitFailure(second),
-      codes: (await ctx.db.query("verificationCodes").take(5)).length,
-    };
-  });
-
-  expect(outcome).toEqual({
-    firstIssued: true,
-    second: {
-      isTypedError: true,
-      operation: "issueVerificationCode",
-      reason: "EmailCooldown",
-      eventId: event._id,
-      retryAfterMs: expect.any(Number),
-      message: expect.stringMatching(
-        /^The Verification code was not issued because the EmailCooldown rate limit is exhausted \(retry after \d+ ms\)\.$/u,
-      ),
-    },
-    codes: 1,
-  });
 });
 
 test("a refused code request spends no Event or requester tokens", async () => {

@@ -1,28 +1,9 @@
-import type { ReactNode } from "react";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { Container, Stack } from "@/components/layout";
 import { TextLink } from "@/components/text-link";
 import { EVENT_FEED_PATH } from "@/lib/seo";
-import { cn } from "@/lib/utils";
 
 type PolicyOrg = Pick<Doc<"organizations">, "termsUrl" | "privacyUrl" | "refundPolicyUrl">;
-
-/** External policy link opening in a new tab (`target="_blank"`, `rel="noreferrer"`). */
-export function PolicyLink({
-  href,
-  className,
-  children,
-}: {
-  href: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <TextLink href={href} target="_blank" rel="noreferrer" className={cn("text-sm", className)}>
-      {children}
-    </TextLink>
-  );
-}
 
 /** Footer displaying the Organisation's configured Policy links and an optional RSS Event feed link, returning `null` when neither is present. */
 export function PolicyFooter({
@@ -49,9 +30,15 @@ export function PolicyFooter({
         className="items-start text-muted-foreground sm:flex-row sm:items-center sm:gap-4"
       >
         {links.map((link) => (
-          <PolicyLink key={link.href} href={link.href}>
+          <TextLink
+            key={link.href}
+            href={link.href}
+            target="_blank"
+            rel="noreferrer"
+            className="text-sm"
+          >
             {link.label}
-          </PolicyLink>
+          </TextLink>
         ))}
         {showEventFeed ? (
           <TextLink href={EVENT_FEED_PATH} className="text-sm sm:ml-auto">

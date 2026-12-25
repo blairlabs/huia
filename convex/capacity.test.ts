@@ -14,6 +14,7 @@ import {
   insertAdmin,
   insertDiscountCode,
   insertEvent,
+  insertExpiredCheckout,
   insertOrganization,
   insertRegistration,
   nextSubmissionKey,
@@ -353,26 +354,11 @@ test("lapsed holds are reclaimed before declaring the Event full", async () => {
   const { t, event } = await setUpEvent({ capacity: 1 });
 
   const checkoutId = await t.run(async (ctx) => {
-    const now = Date.now();
+    const checkout = await insertExpiredCheckout(ctx, { event, seatHeld: true });
 
-    const id = await ctx.db.insert("checkoutSessions", {
-      eventId: event._id,
-      attendeeName: "Lapsed Participant",
-      attendeeEmail: "lapsed@example.com",
-      fieldValues: {},
-      amountCents: 2_500,
-      searchText: "",
-      status: "pending",
-      detail: { kind: "pending", seatHeld: true, discountReserved: false },
-      submissionKey: nextSubmissionKey(),
-      stripeExpiresAt: Math.floor((now - 60_000) / 1_000),
-      expiresAt: now - 60_000,
-      updatedAt: now - 60_000,
-    });
+    await ctx.db.patch("events", event._id, { heldCount: 1, updatedAt: Date.now() });
 
-    await ctx.db.patch("events", event._id, { heldCount: 1, updatedAt: now });
-
-    return id;
+    return checkout._id;
   });
 
   const registered = await registerVerified(t, {
@@ -481,41 +467,6 @@ test("a 100%-off discount cannot register past capacity", async () => {
       submissionKey: nextSubmissionKey(),
     }),
   ).rejects.toThrow("This event is full");
-});
-
-test("a live hold cannot oversell an Event already filled by Registrations", async () => {
-  const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
-
-  const checkoutId = await t.run(async (ctx) => {
-    await insertRegistration(ctx, { event, email: "seat@example.com" });
-
-    const checkout = await insertPendingCheckout(ctx, event, {
-      stripeSessionId: "cs_live_hold",
-      seatHeld: true,
-    });
-
-    await ctx.db.patch("events", event._id, { heldCount: 1, updatedAt: Date.now() });
-
-    return checkout._id;
-  });
-
-  const completed = await t.mutation(internal.checkouts.lifecycle.complete, {
-    stripeSessionId: "cs_live_hold",
-  });
-
-  expect(completed).toEqual({ kind: "refunded" });
-
-  const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
-    checkout: await ctx.db.get("checkoutSessions", checkoutId),
-    registrations: await ctx.db.query("registrations").collect(),
-  }));
-
-  expect(state.checkout?.status).toBe("refunded");
-  expect(state.registrations).toHaveLength(1);
-  expect(state.event?.registeredCount).toBe(1);
-  expect(state.event?.heldCount).toBe(0);
-  expect(await pendingRefundJobs(t)).toHaveLength(1);
 });
 
 test("raising an unlimited Event to a limit leaves live unheld checkouts to compete", async () => {
@@ -792,7 +743,7 @@ test("the refund-failure count ignores successful refunds and clears a later suc
   expect(after).toEqual({ refunds: [], capped: false });
 });
 
-test("an overflow refund releases the Seat hold and the reserved Discount Code use", async () => {
+test("a live hold on a full Event is refunded, releasing the Seat hold and the reserved Discount Code use", async () => {
   const { t, event } = await setUpEvent({ capacity: 1, ticketPriceCents: 2_500 });
 
   const { codeId, checkoutId } = await t.run(async (ctx) => {
@@ -826,10 +777,13 @@ test("an overflow refund releases the Seat hold and the reserved Discount Code u
     event: await ctx.db.get("events", event._id),
     checkout: await ctx.db.get("checkoutSessions", checkoutId),
     code: await ctx.db.get("discountCodes", codeId),
+    registrations: await ctx.db.query("registrations").collect(),
   }));
 
   expect(state.checkout?.status).toBe("refunded");
   expect(state.checkout?.detail).toEqual({ kind: "refunded", refund: { kind: "pending" } });
+  expect(state.registrations).toHaveLength(1);
+  expect(state.event?.registeredCount).toBe(1);
   expect(state.event?.heldCount).toBe(0);
   expect(state.code?.usedCount).toBe(0);
   expect(await pendingRefundJobs(t)).toHaveLength(1);

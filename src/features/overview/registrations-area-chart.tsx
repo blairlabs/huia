@@ -18,11 +18,11 @@ import {
   SCRUB_LAYER_CLASS,
   SCRUB_MOTION_CLASS,
   scrubTooltipText,
-  scrubTransition,
   tooltipAnchorX,
 } from "@/features/overview/registrations-scrub";
 
 const WIDTH = 640;
+const HEIGHT = 168;
 const PAD_TOP = 28;
 
 type ChartBox = { width: number; height: number; inset: number };
@@ -89,19 +89,13 @@ function usePrefersReducedMotion(): boolean {
 }
 
 /** Renders the registrations area chart with pointer scrubbing and an accessible table of daily counts. */
-export function RegistrationsAreaChart({
-  days,
-  height = 168,
-}: {
-  days: ReadonlyArray<RegistrationDay>;
-  height?: number;
-}) {
+export function RegistrationsAreaChart({ days }: { days: ReadonlyArray<RegistrationDay> }) {
   const gradientId = useId();
   const [chartRef, box] = useChartBox();
   const reduced = usePrefersReducedMotion();
   const [hovered, setHovered] = useState<number | null>(null);
   const max = Math.max(1, ...days.map((row) => row.count));
-  const plotHeight = height - PAD_TOP;
+  const plotHeight = HEIGHT - PAD_TOP;
 
   const points = days.map(
     (row, index) =>
@@ -118,10 +112,10 @@ export function RegistrationsAreaChart({
   const pixels =
     markerPoint === undefined || box.width === 0
       ? null
-      : pointToPixels(markerPoint, { width: WIDTH, height }, box);
+      : pointToPixels(markerPoint, { width: WIDTH, height: HEIGHT }, box);
 
   const total = days.reduce((sum, row) => sum + row.count, 0);
-  const motion = reduced ? scrubTransition(true) : undefined;
+  const motion = reduced ? "none" : undefined;
 
   function place(event: PointerEvent<HTMLDivElement>) {
     if (days.length === 0) return;
@@ -186,7 +180,7 @@ export function RegistrationsAreaChart({
         onLostPointerCapture={() => setHovered(null)}
       >
         <svg
-          viewBox={`0 0 ${WIDTH} ${height}`}
+          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           preserveAspectRatio="none"
           className="block h-28 w-full overflow-visible text-foreground @2xl:h-42"
           aria-hidden="true"
@@ -197,7 +191,7 @@ export function RegistrationsAreaChart({
               <stop offset="100%" stopColor="currentColor" stopOpacity={0} />
             </linearGradient>
           </defs>
-          <path d={`${line} L${WIDTH},${height} L0,${height} Z`} fill={`url(#${gradientId})`} />
+          <path d={`${line} L${WIDTH},${HEIGHT} L0,${HEIGHT} Z`} fill={`url(#${gradientId})`} />
           <path
             d={line}
             fill="none"
@@ -212,7 +206,7 @@ export function RegistrationsAreaChart({
             <span
               className={`pointer-events-none absolute bottom-0 left-0 w-px bg-foreground/35 ${SCRUB_LAYER_CLASS}`}
               style={{
-                top: `${(PAD_TOP / height) * 100}%`,
+                top: `${(PAD_TOP / HEIGHT) * 100}%`,
                 transform: `translate3d(${pixels.x - 0.5}px, 0, 0)`,
                 transition: motion,
               }}

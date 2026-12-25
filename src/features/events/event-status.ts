@@ -1,7 +1,6 @@
 import type { BadgeProps } from "@/components/ui/badge";
 import { eventLastDaySort } from "@/shared/event-schedule";
 import type { EventSchedule } from "@/shared/event-schedule";
-import { nextEventStatuses } from "@/shared/event-status";
 import type { EventStatus, PublishTarget } from "@/shared/event-status";
 import { casesHandled } from "@/shared/defects";
 
@@ -49,55 +48,4 @@ export function publishDate(schedule: EventSchedule, today: number): PublishDate
 /** Preferred status when first publishing an Event: Open for upcoming Events, otherwise Waitlist. */
 export function suggestedPublishTarget(date: PublishDate): PublishTarget {
   return date === "upcoming" ? "open" : "waitlist";
-}
-
-/** State of the Event status picker, tracking the saved status, selected option, and in-flight save. */
-export type EventStatusEditorState = {
-  readonly savedStatus: EventStatus;
-  readonly selectedStatus: EventStatus;
-  readonly saving: boolean;
-};
-
-/** Actions accepted by the Event status editor reducer. */
-export type EventStatusEditorEvent =
-  | { readonly type: "option-picked"; readonly status: EventStatus }
-  | { readonly type: "save-started" }
-  | { readonly type: "save-finished" };
-
-/** Starts the status editor with `savedStatus` selected and no save in progress. */
-export function initialEventStatusEditorState(savedStatus: EventStatus): EventStatusEditorState {
-  return { savedStatus, selectedStatus: savedStatus, saving: false };
-}
-
-/** Selectable statuses for the editor: the saved status followed by legal next statuses. */
-export function eventStatusEditorOptions(state: EventStatusEditorState): readonly EventStatus[] {
-  return [state.savedStatus, ...nextEventStatuses(state.savedStatus)];
-}
-
-/** Reports whether the selected status is a different, legal next status and no save is in progress. */
-export function eventStatusEditorCanSave(state: EventStatusEditorState): boolean {
-  return (
-    !state.saving &&
-    state.selectedStatus !== state.savedStatus &&
-    nextEventStatuses(state.savedStatus).includes(state.selectedStatus)
-  );
-}
-
-/** Applies an editor action, ignoring illegal status picks and save actions that are not currently allowed. */
-export function eventStatusEditorReducer(
-  state: EventStatusEditorState,
-  event: EventStatusEditorEvent,
-): EventStatusEditorState {
-  switch (event.type) {
-    case "option-picked":
-      return eventStatusEditorOptions(state).includes(event.status)
-        ? { ...state, selectedStatus: event.status }
-        : state;
-    case "save-started":
-      return eventStatusEditorCanSave(state) ? { ...state, saving: true } : state;
-    case "save-finished":
-      return state.saving ? { ...state, saving: false } : state;
-    default:
-      return casesHandled(event);
-  }
 }

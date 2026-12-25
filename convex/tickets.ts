@@ -11,10 +11,8 @@ import {
   ticketCheckInRefusalMessage,
   undoTicketCheckIn,
 } from "@/convex/lib/checkIn";
-import type { TicketCheckInResult } from "@/convex/lib/checkIn";
 import { completedCheckoutForRegistration } from "@/convex/lib/receiptLookup";
 import { getActiveCheckInSession, ticketCheckInForSession } from "@/shared/check-in-sessions";
-import { getIconUrl } from "@/convex/organizations";
 import { eventSchedule } from "@/shared/event-schedule";
 import { isPublicEventStatus } from "@/shared/event-status";
 import { parseRollingTicketPayload, verifyTotp } from "@/convex/lib/totp";
@@ -62,7 +60,7 @@ export const getByAccessToken = ticketQuery({
         timeZone: org.timeZone,
         accentColor: org.accentColor,
         links: org.links,
-        iconUrl: await getIconUrl(ctx, org),
+        iconUrl: org.iconStorageId ? await ctx.storage.getUrl(org.iconStorageId) : null,
       },
       restriction: ticket.restriction?.kind ?? null,
       checkedInAt: activeCheckIn ? activeCheckIn.at : null,
@@ -101,16 +99,6 @@ async function requireMemberEventForRollingPayload(
   return { ticket, event };
 }
 
-function checkInResponse(outcome: TicketCheckInResult) {
-  return {
-    alreadyCheckedIn: outcome.kind === "already-checked-in",
-    checkedInAt: outcome.checkedInAt,
-    sessionId: outcome.sessionId,
-    sessionName: outcome.sessionName,
-    isMultiSession: outcome.isMultiSession,
-  };
-}
-
 function assertExpectedActiveSession(
   event: Pick<Doc<"events">, "activeCheckInSessionId" | "checkInSessions">,
   expectedSessionId: string | undefined,
@@ -122,6 +110,30 @@ function assertExpectedActiveSession(
       `The active check-in session is now "${active.name}" (id ${active.id}). Try again.`,
     );
   }
+}
+
+async function checkInForActiveSession(
+  ctx: MutationCtx & Pick<MemberContext, "membership">,
+  ticket: Doc<"tickets">,
+  event: Doc<"events">,
+  expectedSessionId: string | undefined,
+) {
+  assertExpectedActiveSession(event, expectedSessionId);
+  const checkedIn = await checkInTicket(ctx, ticket, event, ctx.membership._id);
+
+  if (Result.isFailure(checkedIn)) {
+    throw new ConvexError(ticketCheckInRefusalMessage(checkedIn.failure));
+  }
+
+  const outcome = checkedIn.success;
+
+  return {
+    alreadyCheckedIn: outcome.kind === "already-checked-in",
+    checkedInAt: outcome.checkedInAt,
+    sessionId: outcome.sessionId,
+    sessionName: outcome.sessionName,
+    isMultiSession: outcome.isMultiSession,
+  };
 }
 
 /**
@@ -139,14 +151,8 @@ export const checkInWithRollingQr = memberMutation({
   },
   handler: async (ctx, { eventId, payload, expectedSessionId }) => {
     const { ticket, event } = await requireMemberEventForRollingPayload(ctx, eventId, payload);
-    assertExpectedActiveSession(event, expectedSessionId);
-    const checkedIn = await checkInTicket(ctx, ticket, event, ctx.membership._id);
 
-    if (Result.isFailure(checkedIn)) {
-      throw new ConvexError(ticketCheckInRefusalMessage(checkedIn.failure));
-    }
-
-    return checkInResponse(checkedIn.success);
+    return await checkInForActiveSession(ctx, ticket, event, expectedSessionId);
   },
 });
 
@@ -171,14 +177,8 @@ export const checkInByTicketId = memberMutation({
     if (ticket.eventId !== eventId) throw new ConvexError("Ticket is for another event");
 
     const event = await requireEventWithMembership(ctx, ticket.eventId);
-    assertExpectedActiveSession(event, expectedSessionId);
-    const checkedIn = await checkInTicket(ctx, ticket, event, ctx.membership._id);
 
-    if (Result.isFailure(checkedIn)) {
-      throw new ConvexError(ticketCheckInRefusalMessage(checkedIn.failure));
-    }
-
-    return checkInResponse(checkedIn.success);
+    return await checkInForActiveSession(ctx, ticket, event, expectedSessionId);
   },
 });
 

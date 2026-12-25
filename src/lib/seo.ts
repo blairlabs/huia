@@ -40,24 +40,12 @@ export const PUBLIC_CORS_HEADERS = { "Access-Control-Allow-Origin": "*" } as con
 /** Robots meta entry instructing crawlers not to index or follow private, auth, or preview routes. */
 export const NOINDEX_META = { name: "robots", content: "noindex, nofollow" } as const;
 
-/**
- * Join an application base URL and a route path, stripping any trailing slash from `appUrl`.
- *
- * @param appUrl - Base origin URL.
- * @param path - Leading-slash route or asset path to append.
- * @returns Absolute URL string.
- */
+/** Joins an application base URL and a leading-slash path, stripping any trailing slash from `appUrl`. */
 export function absoluteAppUrl(appUrl: string, path: string): string {
   return `${appUrl.replace(/\/$/, "")}${path}`;
 }
 
-/**
- * Build Open Graph, Twitter Card, canonical, Event feed, and optional JSON-LD head tags for a public page.
- *
- * @param appUrl - Base application URL used for canonical and Event feed links.
- * @param input - Page metadata; empty `description`, `imageUrl`, or `jsonLd` values are omitted.
- * @returns Complete `PageHead` descriptor for TanStack Router.
- */
+/** Builds Open Graph, Twitter Card, canonical, Event feed, and optional JSON-LD head tags for a public page, omitting empty `description`, `imageUrl` and `jsonLd`. */
 export function publicPageHead(appUrl: string, input: PublicPageHeadInput): PageHead {
   const url = absoluteAppUrl(appUrl, input.path);
 
@@ -106,13 +94,7 @@ export function publicPageHead(appUrl: string, input: PublicPageHeadInput): Page
 /** URL path and Unix-millisecond modification timestamp for one XML sitemap entry. */
 export type SitemapEntry = { readonly path: string; readonly updatedAt: number };
 
-/**
- * Serialise public site paths into an XML sitemap document.
- *
- * @param appUrl - Base application URL prepended to each entry's `path`.
- * @param entries - Sitemap entries with `updatedAt` timestamps in Unix milliseconds.
- * @returns UTF-8 XML sitemap string ending with a trailing newline.
- */
+/** Serialises public site paths into an XML sitemap document ending with a newline. */
 export function sitemapXml(appUrl: string, entries: readonly SitemapEntry[]): string {
   const urls = entries.map(
     (entry) =>
@@ -130,12 +112,7 @@ export function sitemapXml(appUrl: string, entries: readonly SitemapEntry[]): st
 
 const ROBOTS_DISALLOWED_PATHS = ["/dashboard", "/t/", "/dev/", "/auth/"];
 
-/**
- * Build the `robots.txt` body disallowing dashboard, Ticket, dev, and auth routes and advertising `/sitemap.xml`.
- *
- * @param appUrl - Base application URL used to build the absolute `Sitemap` directive.
- * @returns Plain-text `robots.txt` contents ending with a trailing newline.
- */
+/** Builds the `robots.txt` body disallowing dashboard, Ticket, dev, and auth routes and advertising the absolute `/sitemap.xml`. */
 export function robotsTxt(appUrl: string): string {
   return [
     "User-agent: *",

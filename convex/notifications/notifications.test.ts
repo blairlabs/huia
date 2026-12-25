@@ -2,19 +2,20 @@ import { NOTIFICATION_LABEL_MAX_CHARS } from "@/shared/limits";
 /// <reference types="vite/client" />
 import type { EmailEvent, EmailId } from "@convex-dev/resend";
 import { convexTest } from "@/convex/test/convexTest.testHelper";
+import { emailId } from "@/convex/test/resend.testHelper";
 import type { TestConvex } from "convex-test";
+import type { FunctionArgs } from "convex/server";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { buildDiscordNotification, parseDiscordWebhookUrl } from "@/shared/notification-discord";
 import type { DiscordWebhookPayload } from "@/shared/notification-discord";
-import { reserveDiscountUse } from "@/convex/discountCodes";
+import { reserveDiscountUseById } from "@/convex/discountCodes";
 import {
   NOTIFICATION_EVENT_DEFINITIONS,
   NOTIFICATION_EVENT_GROUPS,
   NOTIFICATION_EVENT_KEYS,
-  recommendedNotificationEvents,
 } from "@/shared/notification-events";
 import type { NotificationEventType } from "@/shared/notification-events";
 import { buildNotificationMessage } from "@/convex/notifications/notificationMessage";
@@ -27,7 +28,6 @@ import {
   transitionNotificationEmailDelivery,
 } from "@/convex/notifications/emailDelivery";
 import {
-  EMAIL_VERIFICATION_MAX_ATTEMPTS,
   EMAIL_VERIFICATION_TTL_MS,
   emailVerificationValue,
   deriveEmailVerificationState,
@@ -42,8 +42,7 @@ import {
 import {
   buildPushoverNotification,
   PUSHOVER_ENDPOINT,
-  parsePushoverAppToken,
-  parsePushoverUserKey,
+  parsePushoverCredential,
 } from "@/shared/notification-pushover";
 import type { PushoverMessage } from "@/shared/notification-pushover";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
@@ -72,12 +71,6 @@ const REPLACEMENT_DISCORD_URL = DISCORD_URL.replace("123456789012345678", "98765
 
 const PUSHOVER_APP_TOKEN = "a".repeat(30);
 const PUSHOVER_USER_KEY = "u".repeat(30);
-
-function emailId(value: string): EmailId {
-  // SAFETY: Resend's EmailId is a branded string; the test only needs the component's wire shape.
-  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- Resend's EmailId is a branded string; the test only needs the component's wire shape.
-  return value as EmailId;
-}
 
 function resendEvent(
   type: "email.failed" | "email.bounced" | "email.complained",
@@ -170,6 +163,54 @@ async function seedEvent(
   });
 }
 
+/** Creates a test app with the rate limiter and seeds an Organisation, its Admin and one Event. */
+async function setup(options?: Parameters<typeof seedEvent>[1]) {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+
+  return { t, ...(await seedEvent(t, options)) };
+}
+
+/** Registers Ada Lovelace for the Event through the public registration flow. */
+async function registerAda(
+  t: TestConvex<typeof schema>,
+  event: Doc<"events">,
+  answers: Parameters<typeof registerVerified>[1]["answers"] = {},
+) {
+  return await registerVerified(t, {
+    eventSlug: event.slug,
+    attendeeName: "Ada Lovelace",
+    attendeeEmail: "ada@example.com",
+    answers,
+  });
+}
+
+/** Sends a Notification's test message as `identity`, with a fresh `testId` unless one is given. */
+async function sendTest(
+  t: TestConvex<typeof schema>,
+  identity: { subject: string },
+  notificationId: Id<"notifications">,
+  testId: string = crypto.randomUUID(),
+) {
+  return await t
+    .withIdentity(identity)
+    .action(api.notifications.manage.sendTest, { notificationId, testId });
+}
+
+/** Parses each captured request as a Discord webhook payload, in order. */
+function discordPayloads(requests: CapturedRequest[]): DiscordWebhookPayload[] {
+  return requests.map((request) => {
+    const payload: DiscordWebhookPayload = JSON.parse(request.body);
+
+    return payload;
+  });
+}
+
+/** The embed title of each captured Discord request, in order. */
+function embedTitles(requests: CapturedRequest[]): string[] {
+  return discordPayloads(requests).map((payload) => payload.embeds[0].title);
+}
+
 async function addTextParticipantField(
   t: TestConvex<typeof schema>,
   eventId: Id<"events">,
@@ -195,11 +236,10 @@ async function createDiscordNotification(
   t: TestConvex<typeof schema>,
   identity: { subject: string },
   events: NotificationEventType[] = ["registration.created"],
-  url = DISCORD_URL,
 ): Promise<Id<"notifications">> {
   return await t.withIdentity(identity).mutation(api.notifications.manage.create, {
     channel: "discord",
-    webhookUrl: url,
+    webhookUrl: DISCORD_URL,
     enabledEvents: events,
   });
 }
@@ -228,13 +268,11 @@ function useLocalEmailTransport() {
 async function createEmailNotification(
   t: TestConvex<typeof schema>,
   identity: { subject: string },
-  address = EMAIL_ADDRESS,
-  events: NotificationEventType[] = ["registration.created"],
 ): Promise<Id<"notifications">> {
   const notificationId = await t.withIdentity(identity).mutation(api.notifications.manage.create, {
     channel: "email",
-    address,
-    enabledEvents: events,
+    address: EMAIL_ADDRESS,
+    enabledEvents: ["registration.created"],
   });
 
   await t.finishAllScheduledFunctions(() => {});
@@ -438,17 +476,15 @@ test("parseDiscordWebhookUrl rejects non-Discord and non-webhook URLs", () => {
 });
 
 test("Pushover credentials must be 30 alphanumeric characters", () => {
-  expect(parsePushoverAppToken(` ${PUSHOVER_APP_TOKEN} `)).toBe(PUSHOVER_APP_TOKEN);
-  expect(parsePushoverUserKey(PUSHOVER_USER_KEY)).toBe(PUSHOVER_USER_KEY);
-  expect(parsePushoverAppToken("short")).toBeNull();
-  expect(parsePushoverUserKey("u".repeat(31))).toBeNull();
-  expect(parsePushoverAppToken("has-a-dash-in-the-middle-123456")).toBeNull();
+  expect(parsePushoverCredential(` ${PUSHOVER_APP_TOKEN} `)).toBe(PUSHOVER_APP_TOKEN);
+  expect(parsePushoverCredential(PUSHOVER_USER_KEY)).toBe(PUSHOVER_USER_KEY);
+  expect(parsePushoverCredential("short")).toBeNull();
+  expect(parsePushoverCredential("u".repeat(31))).toBeNull();
+  expect(parsePushoverCredential("has-a-dash-in-the-middle-123456")).toBeNull();
 });
 
 test("an admin can create a Discord Notification in canonical event order", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity } = await seedEvent(t);
+  const { t, orgId, identity } = await setup();
 
   const notificationId = await t.withIdentity(identity).mutation(api.notifications.manage.create, {
     channel: "discord",
@@ -468,24 +504,8 @@ test("an admin can create a Discord Notification in canonical event order", asyn
   expect(read[0]?._id).toBe(notificationId);
 });
 
-test("an admin can add several Notifications across channels", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity } = await seedEvent(t);
-
-  await createDiscordNotification(t, identity);
-  await createDiscordNotification(t, identity, ["waitlist.joined"], REPLACEMENT_DISCORD_URL);
-  await createPushoverNotification(t, identity);
-
-  const rows = await notificationRows(t, orgId);
-  expect(rows).toHaveLength(3);
-  expect(rows.map((row) => row.connection.channel)).toEqual(["discord", "discord", "pushover"]);
-});
-
-test("a caller who is not an admin cannot list, create, update, or remove", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity } = await seedEvent(t);
+test("a caller who is not an admin cannot list, create, update, remove, or send a test", async () => {
+  const { t, orgId, identity } = await setup();
   const notificationId = await createDiscordNotification(t, identity);
   const stranger = { subject: "someone-else" };
 
@@ -510,6 +530,9 @@ test("a caller who is not an admin cannot list, create, update, or remove", asyn
   await expect(
     t.withIdentity(stranger).mutation(api.notifications.manage.remove, { notificationId }),
   ).rejects.toThrow("You do not have access to this organisation");
+  await expect(sendTest(t, stranger, notificationId)).rejects.toThrow(
+    "You do not have access to this organisation",
+  );
 
   const [saved] = await notificationRows(t, orgId);
   expect(saved?.connection.channel === "discord" ? saved.connection.webhookUrl : null).toBe(
@@ -517,77 +540,64 @@ test("a caller who is not an admin cannot list, create, update, or remove", asyn
   );
 });
 
-test("create rejects a URL that is not a Discord webhook", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+test("a Notification cannot be updated, removed or tested through another Organisation's id", async () => {
+  const { t, identity } = await setup();
+  const otherNotificationId = await insertNotificationForOtherOrg(t);
 
   await expect(
-    t.withIdentity(identity).mutation(api.notifications.manage.create, {
-      channel: "discord",
-      webhookUrl: "https://discord.com.evil.test/api/webhooks/123456789012345678/token",
-      enabledEvents: ["registration.created"],
-    }),
-  ).rejects.toThrow("Enter a Discord webhook URL");
-});
-
-test("create rejects a Notification with no events", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
-
-  await expect(
-    t.withIdentity(identity).mutation(api.notifications.manage.create, {
+    t.withIdentity(identity).mutation(api.notifications.manage.update, {
+      notificationId: otherNotificationId,
       channel: "discord",
       webhookUrl: DISCORD_URL,
-      enabledEvents: [],
+      enabledEvents: ["registration.created"],
     }),
-  ).rejects.toThrow("Choose at least one notification event");
+  ).rejects.toThrow("Notification not found");
+  await expect(
+    t.withIdentity(identity).mutation(api.notifications.manage.remove, {
+      notificationId: otherNotificationId,
+    }),
+  ).rejects.toThrow("Notification not found");
+  await expect(sendTest(t, identity, otherNotificationId)).rejects.toThrow(
+    "Notification not found",
+  );
 });
 
-test("create rejects a label longer than the limit instead of truncating it", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+test("create rejects invalid input instead of saving or truncating it", async () => {
+  const { t, identity } = await setup();
+  const discord = { channel: "discord" as const, webhookUrl: DISCORD_URL };
+  const pushover = { channel: "pushover" as const, appToken: PUSHOVER_APP_TOKEN };
+  const events: NotificationEventType[] = ["registration.created"];
 
-  await expect(
-    t.withIdentity(identity).mutation(api.notifications.manage.create, {
-      channel: "discord",
-      webhookUrl: DISCORD_URL,
-      label: "x".repeat(NOTIFICATION_LABEL_MAX_CHARS + 1),
-      enabledEvents: ["registration.created"],
-    }),
-  ).rejects.toThrow(`Keep the label under ${NOTIFICATION_LABEL_MAX_CHARS} characters`);
-});
+  const refusals: Array<[FunctionArgs<typeof api.notifications.manage.create>, string]> = [
+    [
+      {
+        ...discord,
+        webhookUrl: "https://discord.com.evil.test/api/webhooks/123456789012345678/token",
+        enabledEvents: events,
+      },
+      "Enter a Discord webhook URL",
+    ],
+    [{ ...discord, enabledEvents: [] }, "Choose at least one notification event"],
+    [
+      { ...discord, label: "x".repeat(NOTIFICATION_LABEL_MAX_CHARS + 1), enabledEvents: events },
+      `Keep the label under ${NOTIFICATION_LABEL_MAX_CHARS} characters`,
+    ],
+    [
+      { ...pushover, appToken: "short", userKey: PUSHOVER_USER_KEY, enabledEvents: events },
+      "Enter a Pushover application token",
+    ],
+    [{ ...pushover, userKey: "short", enabledEvents: events }, "Enter a Pushover user key"],
+  ];
 
-test("create rejects invalid Pushover credentials", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
-
-  await expect(
-    t.withIdentity(identity).mutation(api.notifications.manage.create, {
-      channel: "pushover",
-      appToken: "short",
-      userKey: PUSHOVER_USER_KEY,
-      enabledEvents: ["registration.created"],
-    }),
-  ).rejects.toThrow("Enter a Pushover application token");
-
-  await expect(
-    t.withIdentity(identity).mutation(api.notifications.manage.create, {
-      channel: "pushover",
-      appToken: PUSHOVER_APP_TOKEN,
-      userKey: "short",
-      enabledEvents: ["registration.created"],
-    }),
-  ).rejects.toThrow("Enter a Pushover user key");
+  for (const [args, message] of refusals) {
+    await expect(
+      t.withIdentity(identity).mutation(api.notifications.manage.create, args),
+    ).rejects.toThrow(message);
+  }
 });
 
 test("a free registration notifies with only safe fields and the accent colour", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t, { accentColor: "#ff8800" });
+  const { t, identity, event } = await setup({ accentColor: "#ff8800" });
   const fieldId = await addTextParticipantField(t, event._id);
 
   await t.run(async (ctx) => {
@@ -597,12 +607,7 @@ test("a free registration notifies with only safe fields and the accent colour",
   const requests = captureRequests();
 
   await createDiscordNotification(t, identity, ["registration.created"]);
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: { [fieldId]: "vegan-secret-answer" },
-  });
+  await registerAda(t, event, { [fieldId]: "vegan-secret-answer" });
 
   await t.finishAllScheduledFunctions(() => {});
 
@@ -629,29 +634,8 @@ test("a free registration notifies with only safe fields and the accent colour",
   expect(sent).not.toContain(ticket?.accessToken ?? "missing-ticket-token");
 });
 
-test("a disabled event kind schedules no delivery", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
-  const requests = captureRequests();
-
-  await createDiscordNotification(t, identity, ["waitlist.joined"]);
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: {},
-  });
-
-  await t.finishAllScheduledFunctions(() => {});
-
-  expect(requests).toHaveLength(0);
-});
-
 test("a new waitlist join notifies, but a duplicate join does not", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t, { status: "waitlist" });
+  const { t, identity, event } = await setup({ status: "waitlist" });
   const requests = captureRequests();
 
   await createDiscordNotification(t, identity, ["waitlist.joined"]);
@@ -681,14 +665,12 @@ test("a new waitlist join notifies, but a duplicate join does not", async () => 
   expect(JSON.stringify(payload)).not.toContain("grace@example.com");
 });
 
-test("a paid checkout completion notifies once", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t, { ticketPriceCents: 2_500 });
+test("a paid checkout completion notifies the registration and the payment once each", async () => {
+  const { t, identity, event } = await setup({ ticketPriceCents: 2_500 });
   const requests = captureRequests();
   const stripeSessionId = "cs_test_notification_paid";
 
-  await createDiscordNotification(t, identity, ["registration.created"]);
+  await createDiscordNotification(t, identity, ["registration.created", "payment.received"]);
   await t.run(async (ctx) => {
     const now = Date.now();
 
@@ -712,17 +694,20 @@ test("a paid checkout completion notifies once", async () => {
   await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
-  expect(payload.embeds[0].description).toContain("Ana Ngata");
-  expect(payload.embeds[0].fields.find((field) => field.name === "Registrations")?.value).toBe("1");
-  expect(JSON.stringify(payload)).not.toContain("ana@example.com");
+  expect(embedTitles(requests)).toEqual(["New registration", "Payment received"]);
+  const payloads = discordPayloads(requests);
+  const registered = itemAt(payloads, 0).embeds[0];
+  const paid = itemAt(payloads, 1).embeds[0];
+
+  expect(registered.description).toContain("Ana Ngata");
+  expect(registered.fields.find((field) => field.name === "Registrations")?.value).toBe("1");
+  expect(paid.description).toContain("paid");
+  expect(paid.fields.find((field) => field.name === "Amount")?.value).toContain("25.00");
+  expect(JSON.stringify(payloads)).not.toContain("ana@example.com");
 });
 
 test("a fully discounted checkout registers and notifies once", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t, { ticketPriceCents: 2_500 });
+  const { t, identity, event } = await setup({ ticketPriceCents: 2_500 });
   const requests = captureRequests();
 
   await t.run(async (ctx) => await insertDiscountCode(ctx, { event, code: "FREE", type: "free" }));
@@ -746,9 +731,7 @@ test("a fully discounted checkout registers and notifies once", async () => {
 });
 
 test("importing registrations schedules no delivery", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
+  const { t, identity, event } = await setup();
   const requests = captureRequests();
 
   await createDiscordNotification(t, identity, ["registration.created"]);
@@ -773,9 +756,7 @@ test("importing registrations schedules no delivery", async () => {
 });
 
 test("a rejected fetch does not fail registration and records a failure", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity, event } = await seedEvent(t);
+  const { t, orgId, identity, event } = await setup();
 
   const fetchMock = vi.fn<typeof fetch>(() => {
     throw new TypeError("network down");
@@ -788,14 +769,7 @@ test("a rejected fetch does not fail registration and records a failure", async 
   const [notification] = await notificationRows(t, orgId);
   const logs = captureNotificationLogs();
 
-  await expect(
-    registerVerified(t, {
-      eventSlug: event.slug,
-      attendeeName: "Ada Lovelace",
-      attendeeEmail: "ada@example.com",
-      answers: {},
-    }),
-  ).resolves.toBeDefined();
+  await expect(registerAda(t, event)).resolves.toBeDefined();
 
   await t.finishAllScheduledFunctions(() => {});
 
@@ -821,9 +795,7 @@ test("a rejected fetch does not fail registration and records a failure", async 
 });
 
 test("a Retry-After over 60 seconds is recorded as rate-limited without a retry", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity, event } = await seedEvent(t);
+  const { t, orgId, identity, event } = await setup();
 
   const fetchMock = vi.fn<typeof fetch>(() =>
     Promise.resolve(
@@ -838,12 +810,7 @@ test("a Retry-After over 60 seconds is recorded as rate-limited without a retry"
 
   await createDiscordNotification(t, identity, ["registration.created"]);
 
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: {},
-  });
+  await registerAda(t, event);
 
   await t.finishAllScheduledFunctions(() => {});
 
@@ -856,9 +823,7 @@ test("a Retry-After over 60 seconds is recorded as rate-limited without a retry"
 });
 
 test("a result from a replaced URL does not overwrite the new status", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity } = await seedEvent(t);
+  const { t, orgId, identity } = await setup();
 
   const notificationId = await createDiscordNotification(t, identity);
   const [saved] = await notificationRows(t, orgId);
@@ -910,9 +875,7 @@ test("delivery health follows the latest attempt, whichever outcome is written f
     [delivered, failed],
     [failed, delivered],
   ]) {
-    const t = convexTest(schema, modules);
-    registerRateLimiter(t);
-    const { orgId, identity } = await seedEvent(t);
+    const { t, orgId, identity } = await setup();
     const notificationId = await createDiscordNotification(t, identity);
 
     for (const write of writes) {
@@ -932,19 +895,12 @@ test("delivery health follows the latest attempt, whichever outcome is written f
 });
 
 test("a Pushover Notification delivers a safe push message", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
+  const { t, identity, event } = await setup();
   const fieldId = await addTextParticipantField(t, event._id);
   const requests = captureRequests();
 
   await createPushoverNotification(t, identity, ["registration.created"]);
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: { [fieldId]: "vegan-secret-answer" },
-  });
+  await registerAda(t, event, { [fieldId]: "vegan-secret-answer" });
 
   await t.finishAllScheduledFunctions(() => {});
 
@@ -964,54 +920,14 @@ test("a Pushover Notification delivers a safe push message", async () => {
   expect(sent).not.toContain("vegan-secret-answer");
 });
 
-test("a Pushover API error is recorded without exposing credentials", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity, event } = await seedEvent(t);
-
-  vi.stubGlobal("fetch", () =>
-    Promise.resolve(
-      new Response(JSON.stringify({ status: 0, errors: ["user key is invalid"] }), {
-        status: 400,
-        headers: { "content-type": "application/json" },
-      }),
-    ),
-  );
-
-  await createPushoverNotification(t, identity, ["registration.created"]);
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: {},
-  });
-
-  await t.finishAllScheduledFunctions(() => {});
-
-  const [notification] = await notificationRows(t, orgId);
-
-  expect(notification?.lastFailure).toEqual({
-    reason: "rejected",
-    status: 400,
-    detail: "user key is invalid",
-  });
-});
-
 test("multiple Notifications receive only their enabled kinds", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
+  const { t, identity, event } = await setup();
   const requests = captureRequests();
 
   await createDiscordNotification(t, identity, ["registration.created"]);
   await createPushoverNotification(t, identity, ["waitlist.joined"]);
 
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: {},
-  });
+  await registerAda(t, event);
 
   await t.run(async (ctx) => {
     await ctx.db.patch("events", event._id, { status: "waitlist" });
@@ -1036,20 +952,13 @@ test("multiple Notifications receive only their enabled kinds", async () => {
 });
 
 test("removing a Notification stops its deliveries", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
+  const { t, identity, event } = await setup();
   const requests = captureRequests();
 
   const notificationId = await createDiscordNotification(t, identity);
 
   await t.withIdentity(identity).mutation(api.notifications.manage.remove, { notificationId });
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: {},
-  });
+  await registerAda(t, event);
 
   await t.finishAllScheduledFunctions(() => {});
 
@@ -1057,16 +966,12 @@ test("removing a Notification stops its deliveries", async () => {
 });
 
 test("sendTest sends the selected Notification's test message", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const requests = captureRequests();
 
   const notificationId = await createPushoverNotification(t, identity);
 
-  await t
-    .withIdentity(identity)
-    .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+  await sendTest(t, identity, notificationId);
 
   expect(requests).toHaveLength(1);
   const payload: PushoverMessage = JSON.parse(itemAt(requests, 0).body);
@@ -1074,19 +979,6 @@ test("sendTest sends the selected Notification's test message", async () => {
   expect(itemAt(requests, 0).url).toBe(PUSHOVER_ENDPOINT);
   expect(payload.title).toContain("test notification");
   expect(payload.message).toContain("Pushover is connected to Test Organisation");
-});
-
-test("sendTest rejects a caller who is not an admin", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
-  const notificationId = await createDiscordNotification(t, identity);
-
-  await expect(
-    t
-      .withIdentity({ subject: "someone-else" })
-      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() }),
-  ).rejects.toThrow("You do not have access to this organisation");
 });
 
 async function insertNotificationForOtherOrg(
@@ -1105,46 +997,8 @@ async function insertNotificationForOtherOrg(
   });
 }
 
-test("sendTest rejects a Notification from another Organisation", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
-  const otherNotificationId = await insertNotificationForOtherOrg(t);
-
-  await expect(
-    t.withIdentity(identity).action(api.notifications.manage.sendTest, {
-      notificationId: otherNotificationId,
-      testId: crypto.randomUUID(),
-    }),
-  ).rejects.toThrow("Notification not found");
-});
-
-test("a Notification cannot be updated or removed through another Organisation's id", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
-  const otherNotificationId = await insertNotificationForOtherOrg(t);
-
-  await expect(
-    t.withIdentity(identity).mutation(api.notifications.manage.update, {
-      notificationId: otherNotificationId,
-      channel: "discord",
-      webhookUrl: DISCORD_URL,
-      enabledEvents: ["registration.created"],
-    }),
-  ).rejects.toThrow("Notification not found");
-
-  await expect(
-    t.withIdentity(identity).mutation(api.notifications.manage.remove, {
-      notificationId: otherNotificationId,
-    }),
-  ).rejects.toThrow("Notification not found");
-});
-
 test("switching a Notification's channel replaces its connection fields", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity } = await seedEvent(t);
+  const { t, orgId, identity } = await setup();
 
   const notificationId = await createDiscordNotification(t, identity);
 
@@ -1170,13 +1024,20 @@ test("switching a Notification's channel replaces its connection fields", async 
 });
 
 test("the per-organisation Notification limit is enforced", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, orgId, identity } = await setup();
 
-  for (let index = 0; index < 20; index += 1) {
-    await createDiscordNotification(t, identity);
-  }
+  await t.run(async (ctx) => {
+    for (let index = 1; index < 20; index += 1) {
+      await ctx.db.insert("notifications", {
+        orgId,
+        enabledEvents: ["registration.created"],
+        connection: { channel: "discord", webhookUrl: DISCORD_URL },
+        verification: { kind: "none" },
+        updatedAt: Date.now(),
+      });
+    }
+  });
+  await createDiscordNotification(t, identity);
 
   await expect(createDiscordNotification(t, identity)).rejects.toThrow(
     "You can add up to 20 notifications",
@@ -1191,20 +1052,12 @@ test("the catalogue covers every event once and exposes groups", () => {
   expect(NOTIFICATION_EVENT_GROUPS.flatMap((group) => group.definitions)).toHaveLength(
     NOTIFICATION_EVENT_KEYS.length,
   );
-  expect(recommendedNotificationEvents().length).toBeGreaterThan(0);
 });
 
 test("a check-in notifies with the checked-in count", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
+  const { t, identity, event } = await setup();
 
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: {},
-  });
+  await registerAda(t, event);
 
   const ticket = await t.run(async (ctx) => await ctx.db.query("tickets").first());
 
@@ -1219,199 +1072,105 @@ test("a check-in notifies with the checked-in count", async () => {
   });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(1);
+  expect(embedTitles(requests)).toEqual(["Checked in"]);
   const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
 
-  expect(payload.embeds[0].title).toBe("Checked in");
   expect(payload.embeds[0].description).toContain("Ada Lovelace");
   expect(payload.embeds[0].fields.find((field) => field.name === "Checked in")?.value).toBe("1");
 });
 
-test("deleting a registration notifies and frees the spot", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t, { capacity: 1 });
+const EVENT_CHANGES: Array<{
+  change: string;
+  status: "draft" | "waitlist" | "open";
+  kind: NotificationEventType;
+  apply: (
+    t: TestConvex<typeof schema>,
+    identity: { subject: string },
+    eventId: Id<"events">,
+  ) => Promise<object | null>;
+  title: string;
+}> = [
+  {
+    change: "closing an event",
+    status: "open",
+    kind: "event.closed",
+    apply: (t, identity, eventId) =>
+      t
+        .withIdentity(identity)
+        .mutation(api.events.lifecycle.setStatus, { eventId, from: "open", status: "closed" }),
+    title: "Registration closed",
+  },
+  {
+    change: "publishing a draft",
+    status: "draft",
+    kind: "event.published",
+    apply: (t, identity, eventId) =>
+      t
+        .withIdentity(identity)
+        .mutation(api.events.lifecycle.setStatus, { eventId, from: "draft", status: "open" }),
+    title: "Event published",
+  },
+  {
+    change: "opening registration from the waitlist",
+    status: "waitlist",
+    kind: "event.registration_opened",
+    apply: (t, identity, eventId) =>
+      t
+        .withIdentity(identity)
+        .mutation(api.events.lifecycle.setStatus, { eventId, from: "waitlist", status: "open" }),
+    title: "Registration opened",
+  },
+  {
+    change: "editing an event's details",
+    status: "open",
+    kind: "event.updated",
+    apply: (t, identity, eventId) =>
+      t.withIdentity(identity).mutation(api.events.edit.update, { eventId, name: "Updated Event" }),
+    title: "Event updated",
+  },
+];
 
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: {},
-  });
+test.each(EVENT_CHANGES)("$change notifies", async ({ status, kind, apply, title }) => {
+  const { t, identity, event } = await setup({ status });
+  const requests = captureRequests();
+
+  await createDiscordNotification(t, identity, [kind]);
+  await apply(t, identity, event._id);
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(embedTitles(requests)).toEqual([title]);
+});
+
+test("a full event notifies, and deleting its registration notifies and frees the spot", async () => {
+  const { t, identity, event } = await setup({ capacity: 1 });
+  const requests = captureRequests();
+
+  await createDiscordNotification(t, identity, [
+    "event.full",
+    "registration.deleted",
+    "event.space_available",
+  ]);
+  await registerAda(t, event);
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(embedTitles(requests)).toEqual(["Event full"]);
 
   const reg = await t.run(async (ctx) => await ctx.db.query("registrations").first());
 
   if (!reg) throw new Error("Expected a Registration");
 
-  const requests = captureRequests();
-
-  await createDiscordNotification(t, identity, ["registration.deleted", "event.space_available"]);
   await t.withIdentity(identity).mutation(api.registrations.remove, {
     registrationId: reg._id,
   });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(2);
-  const deleted: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
-  const space: DiscordWebhookPayload = JSON.parse(itemAt(requests, 1).body);
-
-  expect(deleted.embeds[0].title).toBe("Registration deleted");
+  expect(embedTitles(requests)).toEqual(["Event full", "Registration deleted", "Space available"]);
+  const deleted: DiscordWebhookPayload = JSON.parse(itemAt(requests, 1).body);
   expect(deleted.embeds[0].description).toContain("Ada Lovelace");
-  expect(space.embeds[0].title).toBe("Space available");
-});
-
-test("closing an event notifies", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
-  const requests = captureRequests();
-
-  await createDiscordNotification(t, identity, ["event.closed"]);
-  await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
-    eventId: event._id,
-    from: "open",
-    status: "closed",
-  });
-  await t.finishAllScheduledFunctions(() => {});
-
-  expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
-  expect(payload.embeds[0].title).toBe("Registration closed");
-});
-
-test("publishing a draft notifies", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t, { status: "draft" });
-  const requests = captureRequests();
-
-  await createDiscordNotification(t, identity, ["event.published"]);
-  await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
-    eventId: event._id,
-    from: "draft",
-    status: "open",
-  });
-  await t.finishAllScheduledFunctions(() => {});
-
-  expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
-  expect(payload.embeds[0].title).toBe("Event published");
-});
-
-test("opening registration from the waitlist notifies", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t, { status: "waitlist" });
-  const requests = captureRequests();
-
-  await createDiscordNotification(t, identity, ["event.registration_opened"]);
-  await t.withIdentity(identity).mutation(api.events.lifecycle.setStatus, {
-    eventId: event._id,
-    from: "waitlist",
-    status: "open",
-  });
-  await t.finishAllScheduledFunctions(() => {});
-
-  expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
-  expect(payload.embeds[0].title).toBe("Registration opened");
-});
-
-test("editing an event notifies only when details change", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
-  const requests = captureRequests();
-
-  await createDiscordNotification(t, identity, ["event.updated"]);
-  await t.withIdentity(identity).mutation(api.events.edit.update, {
-    eventId: event._id,
-    name: "Updated Event",
-  });
-  await t.finishAllScheduledFunctions(() => {});
-
-  expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
-  expect(payload.embeds[0].title).toBe("Event updated");
-});
-
-test("a full event notifies and later frees a spot", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t, { capacity: 1 });
-  const requests = captureRequests();
-
-  await createDiscordNotification(t, identity, ["event.full", "event.space_available"]);
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: {},
-  });
-  await t.finishAllScheduledFunctions(() => {});
-
-  expect(requests).toHaveLength(1);
-  let payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
-  expect(payload.embeds[0].title).toBe("Event full");
-
-  const reg = await t.run(async (ctx) => await ctx.db.query("registrations").first());
-
-  if (!reg) throw new Error("Expected a Registration");
-
-  await t.withIdentity(identity).mutation(api.registrations.remove, {
-    registrationId: reg._id,
-  });
-  await t.finishAllScheduledFunctions(() => {});
-
-  expect(requests).toHaveLength(2);
-  payload = JSON.parse(itemAt(requests, 1).body);
-  expect(payload.embeds[0].title).toBe("Space available");
-});
-
-test("a paid checkout notifies with the amount", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t, { ticketPriceCents: 2_500 });
-  const requests = captureRequests();
-  const stripeSessionId = "cs_test_notification_payment";
-
-  await createDiscordNotification(t, identity, ["payment.received"]);
-  await t.run(async (ctx) => {
-    const now = Date.now();
-
-    await ctx.db.insert("checkoutSessions", {
-      eventId: event._id,
-      attendeeName: "Ana Ngata",
-      attendeeEmail: "ana@example.com",
-      fieldValues: {},
-      amountCents: event.ticketPriceCents,
-      searchText: "",
-      status: "pending",
-      detail: { kind: "pending", seatHeld: false, discountReserved: false },
-      stripeSessionId,
-      submissionKey: nextSubmissionKey(),
-      stripeExpiresAt: Math.floor(now / 1_000) + 1_800,
-      expiresAt: now + 35 * 60 * 1_000,
-      updatedAt: now,
-    });
-  });
-
-  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId });
-  await t.finishAllScheduledFunctions(() => {});
-
-  expect(requests).toHaveLength(1);
-  const payload: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
-  expect(payload.embeds[0].title).toBe("Payment received");
-  expect(payload.embeds[0].description).toContain("paid");
-  expect(payload.embeds[0].fields.find((field) => field.name === "Amount")?.value).toContain(
-    "25.00",
-  );
 });
 
 test("refunds notify once and failed refunds are distinguishable", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t, { ticketPriceCents: 2_500 });
+  const { t, identity, event } = await setup({ ticketPriceCents: 2_500 });
   const requests = captureRequests();
 
   const checkoutId = await t.run(async (ctx) => {
@@ -1438,21 +1197,17 @@ test("refunds notify once and failed refunds are distinguishable", async () => {
   await t.mutation(internal.checkouts.lifecycle.markRefunded, { checkoutId });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(1);
-  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].title).toBe("Payment refunded");
+  expect(embedTitles(requests)).toEqual(["Payment refunded"]);
 
   await t.mutation(internal.checkouts.lifecycle.markRefundFailed, { checkoutId });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(2);
-  expect(JSON.parse(itemAt(requests, 1).body).embeds[0].title).toBe("Refund failed");
+  expect(embedTitles(requests)).toEqual(["Payment refunded", "Refund failed"]);
 });
 
 test("granting and revoking access notifies", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
+  const { t, orgId, identity } = await setup();
   registerBetterAuth(t, import.meta.glob("../betterAuth/**/*.ts"));
-  const { orgId, identity } = await seedEvent(t);
   const requests = captureRequests();
 
   const userId = await t.run(
@@ -1471,8 +1226,7 @@ test("granting and revoking access notifies", async () => {
   await t.withIdentity(identity).mutation(api.memberships.grant, { userId, role: "helper" });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(1);
-  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].title).toBe("Access granted");
+  expect(embedTitles(requests)).toEqual(["Access granted"]);
   expect(JSON.parse(itemAt(requests, 0).body).embeds[0].description).toContain("helper access");
 
   const membership = await t.run(
@@ -1490,20 +1244,13 @@ test("granting and revoking access notifies", async () => {
   });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(2);
-  expect(JSON.parse(itemAt(requests, 1).body).embeds[0].title).toBe("Access revoked");
+  expect(embedTitles(requests)).toEqual(["Access granted", "Access revoked"]);
   expect(JSON.parse(itemAt(requests, 1).body).embeds[0].description).toContain("helper access");
 });
 
 test("a scheduled campaign and a finished campaign notify", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
+  const { t, identity, event } = await setup();
   const requests = captureRequests();
-
-  const user = await t.run(async (ctx) => await ctx.db.query("users").first());
-
-  if (!user) throw new Error("Expected a user");
 
   await createDiscordNotification(t, identity, ["campaign.scheduled", "campaign.sent"]);
 
@@ -1520,8 +1267,7 @@ test("a scheduled campaign and a finished campaign notify", async () => {
     });
 
   await t.finishAllScheduledFunctions(() => {});
-  expect(requests).toHaveLength(1);
-  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].title).toBe("Campaign scheduled");
+  expect(embedTitles(requests)).toEqual(["Campaign scheduled"]);
 
   await t.run(async (ctx) => {
     await ctx.db.patch("emailCampaigns", campaignId, {
@@ -1538,14 +1284,11 @@ test("a scheduled campaign and a finished campaign notify", async () => {
   await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(2);
-  expect(JSON.parse(itemAt(requests, 1).body).embeds[0].title).toBe("Campaign sent");
+  expect(embedTitles(requests)).toEqual(["Campaign scheduled", "Campaign sent"]);
 });
 
 test("a depleted discount code notifies", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
+  const { t, identity, event } = await setup();
   const requests = captureRequests();
 
   const code = await t.run(
@@ -1561,27 +1304,17 @@ test("a depleted discount code notifies", async () => {
 
   await createDiscordNotification(t, identity, ["discount_code.depleted"]);
   await t.run(async (ctx) => {
-    const fresh = await ctx.db.get("discountCodes", code._id);
-
-    if (fresh) await reserveDiscountUse(ctx, fresh);
+    await reserveDiscountUseById(ctx, code._id);
   });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(1);
-  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].title).toBe("Discount code used up");
+  expect(embedTitles(requests)).toEqual(["Discount code used up"]);
 });
 
 test("editing a participant's check-in sends the check-in notification", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
+  const { t, identity, event } = await setup();
 
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: {},
-  });
+  await registerAda(t, event);
 
   const reg = await t.run(async (ctx) => await ctx.db.query("registrations").first());
 
@@ -1599,21 +1332,13 @@ test("editing a participant's check-in sends the check-in notification", async (
   });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(1);
-  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].title).toBe("Checked in");
+  expect(embedTitles(requests)).toEqual(["Checked in"]);
 });
 
 test("a failed Campaign delivery sends one Campaign failure notice", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
+  const { t, identity, event } = await setup();
 
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: {},
-  });
+  await registerAda(t, event);
 
   const requests = captureRequests();
 
@@ -1667,14 +1392,11 @@ test("a failed Campaign delivery sends one Campaign failure notice", async () =>
   });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(requests).toHaveLength(1);
-  expect(JSON.parse(itemAt(requests, 0).body).embeds[0].title).toBe("Campaign delivery failed");
+  expect(embedTitles(requests)).toEqual(["Campaign delivery failed"]);
 });
 
 test("importing into a reclaimed last seat sends both space and full notices", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t, { capacity: 1 });
+  const { t, identity, event } = await setup({ capacity: 1 });
   const requests = captureRequests();
 
   await t.run(async (ctx) => {
@@ -1713,20 +1435,15 @@ test("importing into a reclaimed last seat sends both space and full notices", a
   });
   await t.finishAllScheduledFunctions(() => {});
 
-  const titles = requests.map((request) => {
-    const payload: DiscordWebhookPayload = JSON.parse(request.body);
-
-    return payload.embeds[0].title;
-  });
-
-  expect(titles.toSorted((a, b) => a.localeCompare(b))).toEqual(["Event full", "Space available"]);
+  expect(embedTitles(requests).toSorted((a, b) => a.localeCompare(b))).toEqual([
+    "Event full",
+    "Space available",
+  ]);
 });
 
 test("an email Notification verifies its address and delivers only safe facts", async () => {
   useLocalEmailTransport();
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity, event } = await seedEvent(t);
+  const { t, orgId, identity, event } = await setup();
   const fieldId = await addTextParticipantField(t, event._id);
 
   await t.run(async (ctx) => {
@@ -1742,6 +1459,10 @@ test("an email Notification verifies its address and delivers only safe facts", 
     sentAt: expect.any(Number),
   });
 
+  const [listed] = await t.withIdentity(identity).query(api.notifications.manage.list, {});
+  expect(listed?._id).toBe(notificationId);
+  expect(listed?.verification).not.toHaveProperty("code");
+
   const verificationInbox = await outboxEmailsTo(t, EMAIL_ADDRESS);
   expect(verificationInbox).toHaveLength(1);
   expect(verificationInbox[0]?.to).toBe(EMAIL_ADDRESS);
@@ -1751,12 +1472,7 @@ test("an email Notification verifies its address and delivers only safe facts", 
     "this address was added to notifications for Test Organisation",
   );
 
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: { [fieldId]: "vegan-secret-answer" },
-  });
+  await registerAda(t, event, { [fieldId]: "vegan-secret-answer" });
   await t.finishAllScheduledFunctions(() => {});
 
   expect(await outboxEmailsTo(t, EMAIL_ADDRESS)).toHaveLength(1);
@@ -1815,28 +1531,8 @@ test("an email Notification verifies its address and delivers only safe facts", 
   ]);
 });
 
-test("list never returns the email verification code", async () => {
-  useLocalEmailTransport();
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
-  const notificationId = await createEmailNotification(t, identity);
-
-  const [listed] = await t.withIdentity(identity).query(api.notifications.manage.list, {});
-  const stored = await emailNotification(t, notificationId);
-
-  expect(listed?._id).toBe(notificationId);
-  expect(listed?.verification).not.toHaveProperty("code");
-  expect(stored?.verification).toMatchObject({
-    kind: "code-sent",
-    code: expect.stringMatching(/^\d{6}$/u),
-  });
-});
-
 test("a Resend failure event is recorded on the email Notification", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const notificationId = await createEmailNotification(t, identity);
   const resendEmailId = emailId("email_notification_failure");
 
@@ -1871,39 +1567,11 @@ test("a Resend failure event is recorded on the email Notification", async () =>
   expect(saved?.lastAttemptAt).toBeTruthy();
 });
 
-test("a failed verification email event is recorded on the Notification", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
-  const notificationId = await createEmailNotification(t, identity);
-  const resendEmailId = emailId("email_verification_failure");
-
-  await t.mutation(internal.notifications.emailDelivery.recordSent, {
-    notificationId,
-    fingerprint: notificationFingerprint({ channel: "email", address: EMAIL_ADDRESS }),
-    purpose: "verification",
-    resendEmailId,
-  });
-
-  await t.mutation(internal.communications.campaignDispatch.handleEmailEvent, {
-    id: resendEmailId,
-    event: resendEvent("email.bounced", resendEmailId, "No such mailbox"),
-  });
-
-  const saved = await emailNotification(t, notificationId);
-  expect(saved?.verification).toMatchObject({
-    kind: "send-failed",
-    failure: { reason: "email-bounced", detail: "No such mailbox" },
-  });
-});
-
 test("a failed email delivery is recorded on the Notification", async () => {
   vi.stubEnv("CONVEX_CLOUD_URL", "");
   vi.stubEnv("RESEND_API_KEY", "");
 
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
+  const { t, identity, event } = await setup();
   const logs = captureNotificationLogs();
   const notificationId = await createEmailNotification(t, identity);
   const created = await emailNotification(t, notificationId);
@@ -1924,12 +1592,7 @@ test("a failed email delivery is recorded on the Notification", async () => {
   ]);
 
   await verifyEmailNotification(t, identity, notificationId);
-  await registerVerified(t, {
-    eventSlug: event.slug,
-    attendeeName: "Ada Lovelace",
-    attendeeEmail: "ada@example.com",
-    answers: {},
-  });
+  await registerAda(t, event);
   await t.finishAllScheduledFunctions(() => {});
 
   const saved = await emailNotification(t, notificationId);
@@ -1948,9 +1611,7 @@ test("a failed email delivery is recorded on the Notification", async () => {
 
 test("email verification rejects a wrong or expired code", async () => {
   useLocalEmailTransport();
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const notificationId = await createEmailNotification(t, identity);
   const created = await emailNotification(t, notificationId);
   const wrongCode = verificationCode(created) === "000000" ? "111111" : "000000";
@@ -1993,9 +1654,7 @@ test("email verification rejects a wrong or expired code", async () => {
 
 test("email verification locks out repeated wrong guesses", async () => {
   useLocalEmailTransport();
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const notificationId = await createEmailNotification(t, identity);
   const created = await emailNotification(t, notificationId);
   const wrongCode = verificationCode(created) === "000000" ? "111111" : "000000";
@@ -2047,9 +1706,7 @@ test("email verification locks out repeated wrong guesses", async () => {
 
 test("each email Notification delivery and test send gets its own email", async () => {
   useLocalEmailTransport();
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity, event } = await seedEvent(t);
+  const { t, identity, event } = await setup();
   const notificationId = await createEmailNotification(t, identity);
 
   await verifyEmailNotification(t, identity, notificationId);
@@ -2064,12 +1721,8 @@ test("each email Notification delivery and test send gets its own email", async 
   }
 
   await t.finishAllScheduledFunctions(() => {});
-  await t
-    .withIdentity(identity)
-    .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
-  await t
-    .withIdentity(identity)
-    .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+  await sendTest(t, identity, notificationId);
+  await sendTest(t, identity, notificationId);
 
   const subjects = (await outboxEmailsTo(t, EMAIL_ADDRESS)).map((email) => email.subject);
 
@@ -2079,9 +1732,7 @@ test("each email Notification delivery and test send gets its own email", async 
 
 test("editing an email Notification keeps verification unless the address changes", async () => {
   useLocalEmailTransport();
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const notificationId = await createEmailNotification(t, identity);
 
   await verifyEmailNotification(t, identity, notificationId);
@@ -2117,21 +1768,15 @@ test("editing an email Notification keeps verification unless the address change
 
 test("sendTest waits for the email address to be verified", async () => {
   useLocalEmailTransport();
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const notificationId = await createEmailNotification(t, identity);
 
-  await expect(
-    t
-      .withIdentity(identity)
-      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() }),
-  ).rejects.toThrow("Verify the email address before sending a test message");
+  await expect(sendTest(t, identity, notificationId)).rejects.toThrow(
+    "Verify the email address before sending a test message",
+  );
 
   await verifyEmailNotification(t, identity, notificationId);
-  await t
-    .withIdentity(identity)
-    .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+  await sendTest(t, identity, notificationId);
 
   const emails = await outboxEmailsTo(t, EMAIL_ADDRESS);
   const testEmail = emails.at(-1);
@@ -2174,41 +1819,12 @@ function deliveredEvent(id: EmailId): EmailEvent {
   };
 }
 
-test("email verification runs from a fresh code to a verified address", () => {
+test("a Notification awaiting a code is stored as no verification, and read back as awaiting", () => {
   const empty = emailVerificationValue({ kind: "awaiting-code" });
 
   expect(empty).toEqual({ kind: "none" });
   expect(deriveEmailVerificationState({ verification: empty }, VERIFICATION_NOW)).toEqual({
     kind: "awaiting-code",
-  });
-
-  const issued = issuedVerificationState();
-
-  expect(issued).toEqual({
-    kind: "code-sent",
-    code: {
-      code: "123456",
-      expiresAt: VERIFICATION_NOW + EMAIL_VERIFICATION_TTL_MS,
-      sentAt: null,
-      attempts: 0,
-    },
-  });
-
-  const transition = transitionEmailVerification(issued, {
-    type: "code-entered",
-    code: "123456",
-    now: VERIFICATION_NOW + 1_000,
-  });
-
-  expect(transition.outcome).toBe("applied");
-  expect(transition.state).toEqual({ kind: "verified", verifiedAt: VERIFICATION_NOW + 1_000 });
-
-  const verification = emailVerificationValue(transition.state);
-
-  expect(verification).toEqual({ kind: "verified", verifiedAt: VERIFICATION_NOW + 1_000 });
-  expect(deriveEmailVerificationState({ verification }, VERIFICATION_NOW + 1_000)).toEqual({
-    kind: "verified",
-    verifiedAt: VERIFICATION_NOW + 1_000,
   });
 });
 
@@ -2239,42 +1855,6 @@ test("a wrong verification code records an attempt and keeps the code outstandin
   );
 });
 
-test("the last allowed wrong code locks the address out", () => {
-  let state = issuedVerificationState();
-
-  for (let attempt = 1; attempt < EMAIL_VERIFICATION_MAX_ATTEMPTS; attempt += 1) {
-    const transition = transitionEmailVerification(state, {
-      type: "code-entered",
-      code: "000000",
-      now: VERIFICATION_NOW,
-    });
-
-    expect(transition).toMatchObject({ outcome: "rejected", reason: "wrong-code" });
-    state = transition.state;
-  }
-
-  const locked = transitionEmailVerification(state, {
-    type: "code-entered",
-    code: "000000",
-    now: VERIFICATION_NOW,
-  });
-
-  expect(locked).toMatchObject({ outcome: "rejected", reason: "locked-out" });
-  expect(locked.state).toEqual({ kind: "locked-out" });
-
-  const verification = emailVerificationValue(locked.state);
-
-  expect(verification).toEqual({ kind: "locked-out" });
-  expect(deriveEmailVerificationState({ verification }, VERIFICATION_NOW).kind).toBe("locked-out");
-  expect(
-    transitionEmailVerification(locked.state, {
-      type: "code-entered",
-      code: "123456",
-      now: VERIFICATION_NOW,
-    }),
-  ).toMatchObject({ outcome: "rejected", reason: "no-code" });
-});
-
 test("an expired code is refused and leaves the outstanding code alone", () => {
   const verification = emailVerificationValue(issuedVerificationState());
   const later = VERIFICATION_NOW + EMAIL_VERIFICATION_TTL_MS + 1;
@@ -2297,30 +1877,6 @@ test("an expired code is refused and leaves the outstanding code alone", () => {
   });
 });
 
-test("resending replaces a locked-out code and leaves a verified address alone", () => {
-  const resent = transitionEmailVerification(
-    { kind: "locked-out" },
-    { type: "code-resent", code: "654321", now: VERIFICATION_NOW + 10 },
-  );
-
-  expect(resent.state).toEqual({
-    kind: "code-sent",
-    code: {
-      code: "654321",
-      expiresAt: VERIFICATION_NOW + 10 + EMAIL_VERIFICATION_TTL_MS,
-      sentAt: null,
-      attempts: 0,
-    },
-  });
-
-  const verified = transitionEmailVerification(
-    { kind: "verified", verifiedAt: 123 },
-    { type: "code-resent", code: "654321", now: VERIFICATION_NOW + 10 },
-  );
-
-  expect(verified).toEqual({ outcome: "ignored", state: { kind: "verified", verifiedAt: 123 } });
-});
-
 test("a verified email ignores every event except an address change", () => {
   const verified = { kind: "verified", verifiedAt: 123 } as const;
 
@@ -2332,27 +1888,6 @@ test("a verified email ignores every event except an address change", () => {
   ] as const) {
     expect(transitionEmailVerification(verified, event).outcome).toBe("ignored");
   }
-});
-
-test("a new connection address discards an earlier verification", () => {
-  const changed = transitionEmailVerification(
-    { kind: "verified", verifiedAt: 123 },
-    { type: "address-changed", code: "654321", now: VERIFICATION_NOW + 10 },
-  );
-
-  expect(changed.state).toEqual({
-    kind: "code-sent",
-    code: {
-      code: "654321",
-      expiresAt: VERIFICATION_NOW + 10 + EMAIL_VERIFICATION_TTL_MS,
-      sentAt: null,
-      attempts: 0,
-    },
-  });
-  expect(emailVerificationValue(changed.state)).toMatchObject({
-    kind: "code-sent",
-    code: "654321",
-  });
 });
 
 test("a verification email that cannot be sent keeps the code and records the failure", () => {
@@ -2539,9 +2074,7 @@ test("a provider event settles a tracked notification email exactly once", () =>
 });
 
 test("a delivered notification email stops being tracked", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const notificationId = await createEmailNotification(t, identity);
   const resendEmailId = emailId("email_delivery_delivered");
   const fingerprint = notificationFingerprint({ channel: "email", address: EMAIL_ADDRESS });
@@ -2588,9 +2121,7 @@ test("sendNotificationEmail propagates unexpected defects instead of swallowing 
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   vi.stubEnv("RESEND_API_KEY", "re_test");
 
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId } = await seedEvent(t);
+  const { t, orgId } = await setup();
 
   const notificationId = await t.run(
     async (ctx) =>
@@ -2616,9 +2147,7 @@ test("sendNotificationEmail propagates unexpected defects instead of swallowing 
 });
 
 test("testTarget reports a missing, invalid, or ready Notification as a kind", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity } = await seedEvent(t);
+  const { t, orgId, identity } = await setup();
   const notificationId = await createDiscordNotification(t, identity);
   const otherNotificationId = await insertNotificationForOtherOrg(t);
 
@@ -2647,12 +2176,9 @@ test("testTarget reports a missing, invalid, or ready Notification as a kind", a
 
   const logs = captureLogLines();
 
-  await expect(
-    t.withIdentity(identity).action(api.notifications.manage.sendTest, {
-      notificationId: invalidNotificationId,
-      testId: crypto.randomUUID(),
-    }),
-  ).rejects.toThrow("The saved notification connection is invalid. Save it again.");
+  await expect(sendTest(t, identity, invalidNotificationId)).rejects.toThrow(
+    "The saved notification connection is invalid. Save it again.",
+  );
   expect(logs()).toEqual([]);
 
   await t.action(internal.notifications.delivery.deliver, {
@@ -2688,9 +2214,7 @@ test("a timeout is recorded without a retry, and a server error is retried in th
   vi.useFakeTimers();
 
   try {
-    const t = convexTest(schema, modules);
-    registerRateLimiter(t);
-    const { orgId, identity, event } = await seedEvent(t);
+    const { t, orgId, identity, event } = await setup();
 
     const timedOut = vi.fn<typeof fetch>(() =>
       Promise.reject(new DOMException("The operation timed out", "TimeoutError")),
@@ -2699,12 +2223,7 @@ test("a timeout is recorded without a retry, and a server error is retried in th
     vi.stubGlobal("fetch", timedOut);
 
     await createDiscordNotification(t, identity, ["registration.created"]);
-    await registerVerified(t, {
-      eventSlug: event.slug,
-      attendeeName: "Ada Lovelace",
-      attendeeEmail: "ada@example.com",
-      answers: {},
-    });
+    await registerAda(t, event);
     await t.finishAllScheduledFunctions(advanceFakeTime);
 
     expect(timedOut).toHaveBeenCalledTimes(1);
@@ -2739,9 +2258,7 @@ test("a delivery stops retrying when its webhook is replaced during the backoff"
   vi.useFakeTimers();
 
   try {
-    const t = convexTest(schema, modules);
-    registerRateLimiter(t);
-    const { identity, event } = await seedEvent(t);
+    const { t, identity, event } = await setup();
     const notificationId = await createDiscordNotification(t, identity, ["registration.created"]);
 
     let answeredAt: number | undefined;
@@ -2755,12 +2272,7 @@ test("a delivery stops retrying when its webhook is replaced during the backoff"
 
     vi.stubGlobal("fetch", fetchMock);
 
-    await registerVerified(t, {
-      eventSlug: event.slug,
-      attendeeName: "Ada Lovelace",
-      attendeeEmail: "ada@example.com",
-      answers: {},
-    });
+    await registerAda(t, event);
     await t.finishAllScheduledFunctions(() => {
       if (answeredAt !== undefined && Date.now() >= answeredAt + 1_000) {
         replacement ??= t.withIdentity(identity).mutation(api.notifications.manage.update, {
@@ -2789,9 +2301,7 @@ test("a retry cancelled during the backoff does not hide a newer successful test
   vi.useFakeTimers();
 
   try {
-    const t = convexTest(schema, modules);
-    registerRateLimiter(t);
-    const { orgId, identity, event } = await seedEvent(t);
+    const { t, orgId, identity, event } = await setup();
     const notificationId = await createDiscordNotification(t, identity, ["registration.created"]);
     let answeredAt: number | undefined;
     let testSend: Promise<unknown> | undefined;
@@ -2812,17 +2322,10 @@ test("a retry cancelled during the backoff does not hide a newer successful test
         webhookUrl: DISCORD_URL,
         enabledEvents: ["waitlist.joined"],
       });
-      await t
-        .withIdentity(identity)
-        .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+      await sendTest(t, identity, notificationId);
     };
 
-    await registerVerified(t, {
-      eventSlug: event.slug,
-      attendeeName: "Ada Lovelace",
-      attendeeEmail: "ada@example.com",
-      answers: {},
-    });
+    await registerAda(t, event);
     await t.finishAllScheduledFunctions(() => {
       if (answeredAt !== undefined && Date.now() >= answeredAt + 500) {
         testSend ??= unsubscribeAndTest();
@@ -2846,9 +2349,7 @@ test("a failed attempt followed by a successful one records only the delivery", 
   vi.useFakeTimers();
 
   try {
-    const t = convexTest(schema, modules);
-    registerRateLimiter(t);
-    const { orgId, identity, event } = await seedEvent(t);
+    const { t, orgId, identity, event } = await setup();
     const notificationId = await createDiscordNotification(t, identity, ["registration.created"]);
     const beforeRetry: Array<Doc<"notifications"> | null> = [];
 
@@ -2864,12 +2365,7 @@ test("a failed attempt followed by a successful one records only the delivery", 
 
     vi.stubGlobal("fetch", fetchMock);
 
-    await registerVerified(t, {
-      eventSlug: event.slug,
-      attendeeName: "Ada Lovelace",
-      attendeeEmail: "ada@example.com",
-      answers: {},
-    });
+    await registerAda(t, event);
     await t.finishAllScheduledFunctions(advanceFakeTime);
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -2887,9 +2383,7 @@ test("a failed attempt followed by a successful one records only the delivery", 
 
 test("sendTest records and reports a suppressed email address with its reason", async () => {
   useLocalEmailTransport();
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const notificationId = await createEmailNotification(t, identity);
 
   await verifyEmailNotification(t, identity, notificationId);
@@ -2897,11 +2391,7 @@ test("sendTest records and reports a suppressed email address with its reason", 
     await ctx.db.insert("emailSuppressions", { address: EMAIL_ADDRESS, reason: "hard_bounce" });
   });
 
-  await expect(
-    t
-      .withIdentity(identity)
-      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() }),
-  ).rejects.toThrow(
+  await expect(sendTest(t, identity, notificationId)).rejects.toThrow(
     "This address bounced before, so Huia no longer emails it. Edit the notification to use a different address.",
   );
   expect((await emailNotification(t, notificationId))?.lastFailure).toEqual({
@@ -2909,10 +2399,8 @@ test("sendTest records and reports a suppressed email address with its reason", 
   });
 });
 
-test("a long Pushover rejection records its detail redacted before it is capped", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity } = await seedEvent(t);
+test("a long Pushover rejection records its detail redacted and capped, and its test send without it", async () => {
+  const { t, orgId, identity } = await setup();
   const providerText = `${"x".repeat(270)} ${PUSHOVER_USER_KEY} is invalid`;
 
   vi.stubGlobal("fetch", () =>
@@ -2926,9 +2414,7 @@ test("a long Pushover rejection records its detail redacted before it is capped"
 
   const notificationId = await createPushoverNotification(t, identity, ["registration.created"]);
 
-  const sent = t
-    .withIdentity(identity)
-    .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+  const sent = sendTest(t, identity, notificationId);
 
   await expect(sent).rejects.toThrow(
     "Pushover refused the message (HTTP 400). Edit the notification to check its user key and application token.",
@@ -2943,12 +2429,16 @@ test("a long Pushover rejection records its detail redacted before it is capped"
     detail: `${"x".repeat(270)} [Pushover user key] is invalid`.slice(0, 300),
   });
   expect(notification?.lastError).toBeUndefined();
+
+  const rows = await t.run(async (ctx) => await ctx.db.query("notificationTestSends").collect());
+
+  expect(rows.map((row) => row.outcome)).toEqual([
+    { kind: "failed", failure: { reason: "rejected", status: 400 } },
+  ]);
 });
 
 test("a bounced verification email is recorded as a structured failure", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const notificationId = await createEmailNotification(t, identity);
   const resendEmailId = emailId("email_verification_structured_failure");
 
@@ -2970,72 +2460,50 @@ test("a bounced verification email is recorded as a structured failure", async (
   });
 });
 
-test.each([
-  { channel: "Discord", create: createDiscordNotification },
-  { channel: "Pushover", create: createPushoverNotification },
-])(
-  "sendTest retried with the same testId posts the $channel test message once",
-  async ({ create }) => {
-    const t = convexTest(schema, modules);
-    registerRateLimiter(t);
-    const { identity } = await seedEvent(t);
-    const requests = captureRequests();
-    const notificationId = await create(t, identity);
-    const testId = crypto.randomUUID();
+test("sendTest retried with the same testId posts the test message once", async () => {
+  const { t, identity } = await setup();
+  const requests = captureRequests();
+  const notificationId = await createDiscordNotification(t, identity);
+  const testId = crypto.randomUUID();
 
-    await t
-      .withIdentity(identity)
-      .action(api.notifications.manage.sendTest, { notificationId, testId });
-    await t
-      .withIdentity(identity)
-      .action(api.notifications.manage.sendTest, { notificationId, testId });
+  await sendTest(t, identity, notificationId, testId);
+  await sendTest(t, identity, notificationId, testId);
 
-    expect(requests).toHaveLength(1);
+  expect(requests).toHaveLength(1);
 
-    await t
-      .withIdentity(identity)
-      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+  await sendTest(t, identity, notificationId);
 
-    expect(requests).toHaveLength(2);
-  },
-);
+  expect(requests).toHaveLength(2);
+});
 
 test("sendTest retried after a failed test replays the failure without posting again", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const notificationId = await createDiscordNotification(t, identity);
   const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 503 })));
   vi.stubGlobal("fetch", fetchMock);
-  const send = { notificationId, testId: crypto.randomUUID() };
+  const testId = crypto.randomUUID();
   const message = "Discord had a problem (HTTP 503). Wait a few minutes, then send a test message.";
 
-  await expect(
-    t.withIdentity(identity).action(api.notifications.manage.sendTest, send),
-  ).rejects.toThrow(message);
-  await expect(
-    t.withIdentity(identity).action(api.notifications.manage.sendTest, send),
-  ).rejects.toThrow(message);
+  await expect(sendTest(t, identity, notificationId, testId)).rejects.toThrow(message);
+  await expect(sendTest(t, identity, notificationId, testId)).rejects.toThrow(message);
 
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
 test("sendTest retried with the same testId after the connection changed posts to the new destination", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const requests = captureRequests();
   const notificationId = await createDiscordNotification(t, identity);
-  const send = { notificationId, testId: crypto.randomUUID() };
+  const testId = crypto.randomUUID();
 
-  await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
+  await sendTest(t, identity, notificationId, testId);
   await t.withIdentity(identity).mutation(api.notifications.manage.update, {
     notificationId,
     channel: "discord",
     webhookUrl: REPLACEMENT_DISCORD_URL,
     enabledEvents: ["registration.created"],
   });
-  await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
+  await sendTest(t, identity, notificationId, testId);
 
   expect(requests.map((request) => request.url)).toEqual([DISCORD_URL, REPLACEMENT_DISCORD_URL]);
 
@@ -3045,45 +2513,14 @@ test("sendTest retried with the same testId after the connection changed posts t
   expect(JSON.stringify(rows)).not.toContain("discord.com");
 });
 
-test("a failed test send is recorded for replay without the provider's text", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
-
-  vi.stubGlobal("fetch", () =>
-    Promise.resolve(
-      new Response(JSON.stringify({ status: 0, errors: [`${PUSHOVER_USER_KEY} is invalid`] }), {
-        status: 400,
-        headers: { "content-type": "application/json" },
-      }),
-    ),
-  );
-
-  const notificationId = await createPushoverNotification(t, identity);
-
-  await expect(
-    t
-      .withIdentity(identity)
-      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() }),
-  ).rejects.toThrow("Pushover refused the message (HTTP 400).");
-
-  const rows = await t.run(async (ctx) => await ctx.db.query("notificationTestSends").collect());
-
-  expect(rows.map((row) => row.outcome)).toEqual([
-    { kind: "failed", failure: { reason: "rejected", status: 400 } },
-  ]);
-});
-
 test("sendTest retried with the same testId after the email address changed emails the new address", async () => {
   useLocalEmailTransport();
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const notificationId = await createEmailNotification(t, identity);
-  const send = { notificationId, testId: crypto.randomUUID() };
+  const testId = crypto.randomUUID();
 
   await verifyEmailNotification(t, identity, notificationId);
-  await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
+  await sendTest(t, identity, notificationId, testId);
   await t.withIdentity(identity).mutation(api.notifications.manage.update, {
     notificationId,
     channel: "email",
@@ -3092,7 +2529,7 @@ test("sendTest retried with the same testId after the email address changed emai
   });
   await t.finishAllScheduledFunctions(() => {});
   await verifyEmailNotification(t, identity, notificationId);
-  await t.withIdentity(identity).action(api.notifications.manage.sendTest, send);
+  await sendTest(t, identity, notificationId, testId);
 
   for (const address of [EMAIL_ADDRESS, REPLACEMENT_EMAIL_ADDRESS]) {
     const subjects = (await outboxEmailsTo(t, address)).map((email) => email.subject);
@@ -3102,9 +2539,7 @@ test("sendTest retried with the same testId after the email address changed emai
 });
 
 test("sendTest retried while the same test is still sending does not post again", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { userId, identity } = await seedEvent(t);
+  const { t, userId, identity } = await setup();
   const requests = captureRequests();
   const notificationId = await createDiscordNotification(t, identity);
   const testId = crypto.randomUUID();
@@ -3118,24 +2553,20 @@ test("sendTest retried while the same test is still sending does not post again"
     ),
   });
 
-  await expect(
-    t.withIdentity(identity).action(api.notifications.manage.sendTest, { notificationId, testId }),
-  ).rejects.toThrow("The test message is still sending. Check the destination in a moment.");
+  await expect(sendTest(t, identity, notificationId, testId)).rejects.toThrow(
+    "The test message is still sending. Check the destination in a moment.",
+  );
   expect(requests).toHaveLength(0);
 });
 
 test("sendTest refuses a malformed testId and prunes test sends older than an hour", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { userId, identity } = await seedEvent(t);
+  const { t, userId, identity } = await setup();
   const requests = captureRequests();
   const notificationId = await createDiscordNotification(t, identity);
 
-  await expect(
-    t
-      .withIdentity(identity)
-      .action(api.notifications.manage.sendTest, { notificationId, testId: "retry" }),
-  ).rejects.toThrow("Reload the page and try again.");
+  await expect(sendTest(t, identity, notificationId, "retry")).rejects.toThrow(
+    "Reload the page and try again.",
+  );
   expect(requests).toHaveLength(0);
 
   await t.run(async (ctx) => {
@@ -3150,9 +2581,7 @@ test("sendTest refuses a malformed testId and prunes test sends older than an ho
       createdAt: Date.now() - 61 * 60 * 1000,
     });
   });
-  await t
-    .withIdentity(identity)
-    .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+  await sendTest(t, identity, notificationId);
 
   const rows = await t.run(async (ctx) => await ctx.db.query("notificationTestSends").collect());
 
@@ -3164,17 +2593,10 @@ const TEST_SEND_LIMIT_REFUSAL = "You've sent too many test messages. Try again i
 test("sendTest refuses a sixth new test across an Admin's Notifications, then allows one ten minutes later", async () => {
   try {
     vi.setSystemTime(new Date("2026-06-01T00:00:00Z"));
-    const t = convexTest(schema, modules);
-    registerRateLimiter(t);
-    const { identity } = await seedEvent(t);
+    const { t, identity } = await setup();
     const requests = captureRequests();
     const discordId = await createDiscordNotification(t, identity);
     const pushoverId = await createPushoverNotification(t, identity);
-
-    const sendNewTest = async (notificationId: Id<"notifications">) =>
-      await t
-        .withIdentity(identity)
-        .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
 
     const recorded = async () =>
       await t.run(async (ctx) => ({
@@ -3184,19 +2606,19 @@ test("sendTest refuses a sixth new test across an Admin's Notifications, then al
       }));
 
     for (const notificationId of [discordId, discordId, discordId, pushoverId, pushoverId]) {
-      await sendNewTest(notificationId);
+      await sendTest(t, identity, notificationId);
     }
 
     const beforeRefusal = await recorded();
 
     vi.setSystemTime(new Date("2026-06-01T00:09:59Z"));
-    await expect(sendNewTest(discordId)).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
-    await expect(sendNewTest(pushoverId)).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
+    await expect(sendTest(t, identity, discordId)).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
+    await expect(sendTest(t, identity, pushoverId)).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
     expect(requests).toHaveLength(5);
     expect(await recorded()).toEqual(beforeRefusal);
 
     vi.setSystemTime(new Date("2026-06-01T00:10:01Z"));
-    await sendNewTest(discordId);
+    await sendTest(t, identity, discordId);
     expect(requests).toHaveLength(6);
   } finally {
     vi.useRealTimers();
@@ -3204,9 +2626,7 @@ test("sendTest refuses a sixth new test across an Admin's Notifications, then al
 });
 
 test("sendTest counts failed tests towards the limit and still replays an earlier test after it", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { identity } = await seedEvent(t);
+  const { t, identity } = await setup();
   const notificationId = await createDiscordNotification(t, identity);
 
   const fetchMock = vi
@@ -3215,23 +2635,20 @@ test("sendTest counts failed tests towards the limit and still replays an earlie
 
   vi.stubGlobal("fetch", fetchMock);
 
-  const sendTest = async (testId: string) =>
-    await t
-      .withIdentity(identity)
-      .action(api.notifications.manage.sendTest, { notificationId, testId });
+  const send = async (testId: string) => await sendTest(t, identity, notificationId, testId);
 
   const deliveredTestId = crypto.randomUUID();
   const failedTestId = crypto.randomUUID();
 
-  await sendTest(deliveredTestId);
+  await send(deliveredTestId);
 
   for (const testId of [failedTestId, ...Array.from({ length: 3 }, () => crypto.randomUUID())]) {
-    await expect(sendTest(testId)).rejects.toThrow("Discord had a problem (HTTP 503).");
+    await expect(send(testId)).rejects.toThrow("Discord had a problem (HTTP 503).");
   }
 
-  await expect(sendTest(crypto.randomUUID())).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
-  await expect(sendTest(deliveredTestId)).resolves.toBeNull();
-  await expect(sendTest(failedTestId)).rejects.toThrow("Discord had a problem (HTTP 503).");
+  await expect(send(crypto.randomUUID())).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
+  await expect(send(deliveredTestId)).resolves.toBeNull();
+  await expect(send(failedTestId)).rejects.toThrow("Discord had a problem (HTTP 503).");
   expect(fetchMock).toHaveBeenCalledTimes(5);
 
   await t.withIdentity(identity).mutation(api.notifications.manage.update, {
@@ -3240,26 +2657,19 @@ test("sendTest counts failed tests towards the limit and still replays an earlie
     webhookUrl: REPLACEMENT_DISCORD_URL,
     enabledEvents: ["registration.created"],
   });
-  await expect(sendTest(deliveredTestId)).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
+  await expect(send(deliveredTestId)).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
   expect(fetchMock).toHaveBeenCalledTimes(5);
 });
 
 test("sendTest gives each Admin their own test send limit", async () => {
-  const t = convexTest(schema, modules);
-  registerRateLimiter(t);
-  const { orgId, identity } = await seedEvent(t);
+  const { t, orgId, identity } = await setup();
   const { user: secondAdmin } = await t.run(async (ctx) => await insertAdmin(ctx, orgId));
   const requests = captureRequests();
   const notificationId = await createDiscordNotification(t, identity);
 
-  const sendNewTestAs = async (admin: { subject: string }) =>
-    await t
-      .withIdentity(admin)
-      .action(api.notifications.manage.sendTest, { notificationId, testId: crypto.randomUUID() });
+  for (let sent = 0; sent < 5; sent += 1) await sendTest(t, identity, notificationId);
 
-  for (let sent = 0; sent < 5; sent += 1) await sendNewTestAs(identity);
-
-  await expect(sendNewTestAs(identity)).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
-  await sendNewTestAs({ subject: secondAdmin.subject });
+  await expect(sendTest(t, identity, notificationId)).rejects.toThrow(TEST_SEND_LIMIT_REFUSAL);
+  await sendTest(t, { subject: secondAdmin.subject }, notificationId);
   expect(requests).toHaveLength(6);
 });

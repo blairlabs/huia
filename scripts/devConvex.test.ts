@@ -2,13 +2,13 @@ import { spawn, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const cleanups: (() => void)[] = [];
 
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
+afterAll(() => {
+  for (const cleanup of cleanups) cleanup();
 });
 
 /** Stands in for the Convex CLI: it starts a child that outlives it, and stops that child only on SIGINT. */
@@ -46,40 +46,43 @@ function createCheckout(): string {
   return checkout;
 }
 
-test.each([
-  ["SIGINT", 130],
-  ["SIGTERM", 1],
-  ["SIGHUP", 1],
-] as const)("%s leaves no backend running and exits %i", async (signal, expected) => {
-  const script = path.join(createCheckout(), "scripts/devConvex.ts");
+/** Each signal runs in its own checkout, so they run at once. */
+describe.concurrent("devConvex", () => {
+  it.each([
+    ["SIGINT", 130],
+    ["SIGTERM", 1],
+    ["SIGHUP", 1],
+  ] as const)("%s leaves no backend running and exits %i", async (signal, expected) => {
+    const script = path.join(createCheckout(), "scripts/devConvex.ts");
 
-  const parent = spawn(process.execPath, [script, "--once", "--typecheck", "disable"], {
-    stdio: ["ignore", "pipe", "inherit"],
+    const parent = spawn(process.execPath, [script, "--once", "--typecheck", "disable"], {
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+
+    cleanups.push(() => parent.kill("SIGKILL"));
+    let output = "";
+    let backend = 0;
+
+    cleanups.push(() => {
+      if (backend !== 0) spawnSync("kill", ["-KILL", String(backend)]);
+    });
+
+    parent.stdout.on("data", (chunk: Buffer) => {
+      output += chunk.toString();
+      const started = /backend (\d+)\n/.exec(output);
+
+      if (!started || backend !== 0) return;
+      backend = Number(started[1]);
+      parent.kill(signal);
+    });
+
+    const code = await new Promise<number | null>((resolve) => {
+      parent.on("exit", (exitCode) => resolve(exitCode));
+    });
+
+    expect(output).toContain("args dev --once --typecheck disable\n");
+    expect(code).toBe(expected);
+    expect(backend).toBeGreaterThan(0);
+    expect(() => process.kill(backend, 0)).toThrow("ESRCH");
   });
-
-  cleanups.push(() => parent.kill("SIGKILL"));
-  let output = "";
-  let backend = 0;
-
-  cleanups.push(() => {
-    if (backend !== 0) spawnSync("kill", ["-KILL", String(backend)]);
-  });
-
-  parent.stdout.on("data", (chunk: Buffer) => {
-    output += chunk.toString();
-    const started = /backend (\d+)\n/.exec(output);
-
-    if (!started || backend !== 0) return;
-    backend = Number(started[1]);
-    parent.kill(signal);
-  });
-
-  const code = await new Promise<number | null>((resolve) => {
-    parent.on("exit", (exitCode) => resolve(exitCode));
-  });
-
-  expect(output).toContain("args dev --once --typecheck disable\n");
-  expect(code).toBe(expected);
-  expect(backend).toBeGreaterThan(0);
-  expect(() => process.kill(backend, 0)).toThrow("ESRCH");
 });

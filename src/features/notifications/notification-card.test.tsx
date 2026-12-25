@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vite-plus/test";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import {
   NotificationFailureAlert,
   NotificationVerificationStatus,

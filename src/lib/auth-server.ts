@@ -95,9 +95,6 @@ type ConvexAuthProxy = ReturnType<typeof convexBetterAuthReactStart>;
 
 let auth: ConvexAuthProxy | undefined;
 
-const VERIFICATION_CODES_UNAVAILABLE =
-  "Verification codes aren't available right now. Try again later.";
-
 function rawProxySecret(): string | undefined {
   return Option.getOrUndefined(Option.map(authProxySecret, Redacted.value));
 }
@@ -211,9 +208,16 @@ export async function proxyAuthRequest(
     }),
     (error) =>
       Match.valueTags(error, {
-        ServerConfigError: () => signInUnavailable(),
-        AuthProxyError: () => signInUnavailable(),
+        ServerConfigError: signInUnavailable,
+        AuthProxyError: signInUnavailable,
       }),
+  );
+}
+
+function verificationCodesUnavailable(): Response {
+  return Response.json(
+    { message: "Verification codes aren't available right now. Try again later." },
+    { status: 503 },
   );
 }
 
@@ -269,11 +273,9 @@ export async function proxyVerificationCodeRequest(
   const secret = rawProxySecret();
 
   if (!secret && servesPublicOrigin()) {
-    const status = 503;
+    writeServerLog("error", MISSING_PROXY_SECRET, { route, method: request.method, status: 503 });
 
-    writeServerLog("error", MISSING_PROXY_SECRET, { route, method: request.method, status });
-
-    return Response.json({ message: VERIFICATION_CODES_UNAVAILABLE }, { status });
+    return verificationCodesUnavailable();
   }
 
   return await runServerRoute(
@@ -310,10 +312,8 @@ export async function proxyVerificationCodeRequest(
     (error) =>
       Match.valueTags(error, {
         RequestBodyError: refuseVerificationCodeBody,
-        ServerConfigError: () =>
-          Response.json({ message: VERIFICATION_CODES_UNAVAILABLE }, { status: 503 }),
-        AuthProxyError: () =>
-          Response.json({ message: VERIFICATION_CODES_UNAVAILABLE }, { status: 503 }),
+        ServerConfigError: verificationCodesUnavailable,
+        AuthProxyError: verificationCodesUnavailable,
       }),
   );
 }

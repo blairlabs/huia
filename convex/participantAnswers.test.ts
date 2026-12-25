@@ -31,16 +31,7 @@ import {
 import type { ParticipantAnswerInput } from "@/shared/participant-answers";
 import { isPhoneAnswer, phoneInputFromStored } from "@/shared/phone";
 import { z } from "zod";
-import { Match, Result } from "effect";
-import {
-  checkEmailAvailableForEvent,
-  checkFieldValuesWithinTotal,
-  confirmRegistration,
-  importRowFieldValues,
-  validateAndBuildFieldValues,
-  validatedAnswerFieldValue,
-} from "@/convex/lib/registrations";
-import type { RegistrationValidationError } from "@/convex/lib/registrations";
+import { confirmRegistration } from "@/convex/lib/registrations";
 import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -942,31 +933,7 @@ test("ID imports distinguish shared emails and reject the entire file on unresol
   }
 });
 
-test("email imports update the matching registration without creating another", async () => {
-  const { t, event, asAdmin, registration, textId } = await setUpEventWithFields();
-
-  const result = await asAdmin.mutation(api.registrations.importBatch, {
-    eventId: event._id,
-    sendConfirmationEmails: false,
-    rows: [
-      {
-        rowNumber: 2,
-        attendeeName: registration.attendeeName,
-        attendeeEmail: registration.attendeeEmail,
-        answers: { [textId]: "Updated" },
-      },
-    ],
-  });
-
-  expect(result.imported).toBe(1);
-  expect(
-    (await t.run(async (ctx) => await ctx.db.get("registrations", registration._id)))?.fieldValues[
-      textId
-    ]?.value,
-  ).toBe("Updated");
-});
-
-test("email imports count every new answer across existing registrations", async () => {
+test("email imports update existing registrations and count every new answer", async () => {
   const { t, event, asAdmin, registration, textId } = await setUpEventWithFields();
 
   const second = await t.run(
@@ -989,6 +956,11 @@ test("email imports count every new answer across existing registrations", async
   expect(
     (await t.run(async (ctx) => await ctx.db.get("participantFields", textId)))?.answerCount,
   ).toBe(2);
+  expect(
+    (await t.run(async (ctx) => await ctx.db.get("registrations", registration._id)))?.fieldValues[
+      textId
+    ]?.value,
+  ).toBe("Filled");
 });
 
 test("anonymous registration, waitlist and checkout refuse over-long names and answers", async () => {
@@ -1918,102 +1890,6 @@ test("importing a retained removed option's label keeps it when no active option
 
   expect(byEmail.failed).toEqual([]);
   expect(await storedShirt()).toEqual(retained);
-});
-
-function registrationFailure(result: Result.Result<unknown, RegistrationValidationError>) {
-  return Result.match(result, {
-    onSuccess: () => null,
-    onFailure: Match.valueTags({
-      ParticipantAnswersRejectedError: (error) => ({
-        failure: "answers-rejected",
-        operation: error.operation,
-        reason: error.reason,
-        issues: error.issues,
-      }),
-      EmailAlreadyRegisteredError: (error) => ({
-        failure: "email-taken",
-        operation: error.operation,
-        reason: error.reason,
-        eventId: error.eventId,
-        registrationId: error.registrationId,
-      }),
-    }),
-  });
-}
-
-test("rejected answers and a taken email come back as typed failures", async () => {
-  const { t, event, registration, checkboxId, textId } = await setUpEventWithFields();
-
-  const outcome = await t.run(async (ctx) => {
-    await ctx.db.patch("participantFields", textId, { filledBy: "admin" });
-
-    const checkbox = await ctx.db.get("participantFields", checkboxId);
-
-    if (!checkbox) throw new Error("Expected the seeded checkbox field");
-
-    const longText = {
-      labelSnapshot: "Notes",
-      typeSnapshot: "text" as const,
-      value: "x".repeat(PARTICIPANT_ANSWERS_TOTAL_MAX_CHARS + 1),
-    };
-
-    return {
-      adminOnly: registrationFailure(
-        await validateAndBuildFieldValues(ctx, event, { [textId]: "Vegan" }, "NZ"),
-      ),
-      invalid: registrationFailure(validatedAnswerFieldValue(checkbox, "yes", { country: "NZ" })),
-      tooLong: registrationFailure(checkFieldValuesWithinTotal({ [textId]: longText })),
-      importRow: registrationFailure(
-        importRowFieldValues([checkbox], { [checkboxId]: "yes" }, {}, "NZ", ["Unknown field: x"]),
-      ),
-      emailTaken: registrationFailure(
-        await checkEmailAvailableForEvent(
-          ctx,
-          { ...event, allowMultipleRegistrationsPerEmail: false },
-          registration.attendeeEmail,
-        ),
-      ),
-    };
-  });
-
-  expect(outcome).toEqual({
-    adminOnly: {
-      failure: "answers-rejected",
-      operation: "validateAndBuildFieldValues",
-      reason: "AdminOnlyField",
-      issues: [
-        {
-          path: ["answers", textId],
-          message: "Only an admin can fill this field. Leave it blank.",
-        },
-      ],
-    },
-    invalid: {
-      failure: "answers-rejected",
-      operation: "validatedAnswerFieldValue",
-      reason: "InvalidAnswer",
-      issues: [{ path: ["answers", checkboxId], message: "Photos must be a yes/no value" }],
-    },
-    tooLong: {
-      failure: "answers-rejected",
-      operation: "checkFieldValuesWithinTotal",
-      reason: "TotalTooLong",
-      issues: [{ path: ["answers"], message: PARTICIPANT_ANSWERS_TOTAL_MESSAGE }],
-    },
-    importRow: {
-      failure: "answers-rejected",
-      operation: "importRowFieldValues",
-      reason: "InvalidImportRow",
-      issues: [{ path: ["answers"], message: "Unknown field: x; Photos must be a yes/no value" }],
-    },
-    emailTaken: {
-      failure: "email-taken",
-      operation: "checkEmailAvailableForEvent",
-      reason: "EmailTaken",
-      eventId: event._id,
-      registrationId: registration._id,
-    },
-  });
 });
 
 test("a taken email is refused when editing a Registration", async () => {

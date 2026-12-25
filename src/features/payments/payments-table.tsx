@@ -55,8 +55,6 @@ const filterOptions = [
   ...paymentFilterSchema.options.map((value) => ({ value, label: paymentFilterLabels[value] })),
 ] satisfies { value: FilterValue; label: string }[];
 
-const filterLabels: Record<FilterValue, string> = { all: "All", ...paymentFilterLabels };
-
 const SEARCH_SORT_REASON = "Search results are in order of relevance";
 
 function buildColumns(
@@ -278,7 +276,6 @@ export function PaymentsDataTable({
               menuLabel="Status"
               value={searching ? "all" : (search.filter ?? "all")}
               options={filterOptions}
-              labels={filterLabels}
               disabled={searching}
               onChange={(value) => onSearchChange({ filter: value === "all" ? undefined : value })}
             />

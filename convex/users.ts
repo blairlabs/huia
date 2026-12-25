@@ -1,7 +1,7 @@
 import { HOUR, RateLimiter } from "@convex-dev/rate-limiter";
 import { ConvexError, v } from "convex/values";
 import { components } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
+import type { Doc } from "@/convex/_generated/dataModel";
 import type { MutationCtx } from "@/convex/_generated/server";
 import { getCurrentUser } from "@/convex/lib/auth";
 import {
@@ -12,7 +12,6 @@ import {
 } from "@/convex/lib/functions";
 import { ICON_MAX_BYTES } from "@/convex/lib/images";
 import { isStorageInUse } from "@/convex/lib/storageReferences";
-import type { StorageReferenceExclusion } from "@/convex/lib/storageReferences";
 import { applyIdentity } from "@/convex/lib/users";
 import { imageParseFailureMessage, parseImageBytes } from "@/shared/image-bytes";
 import { updateProfileArgs } from "@/shared/users";
@@ -55,17 +54,13 @@ export const updateProfile = zUserMutation({
   },
 });
 
-async function deleteAvatarStorageIfUnused(
-  ctx: MutationCtx,
-  storageId: Id<"_storage">,
-  exclusion: StorageReferenceExclusion,
-) {
-  if (await isStorageInUse(ctx, storageId, exclusion)) return;
-  await ctx.storage.delete(storageId);
-}
+async function deleteAvatarFileIfUnused(ctx: MutationCtx, user: Doc<"users">) {
+  const storageId = user.avatarStorageId;
 
-function ownAvatar(userId: Id<"users">): StorageReferenceExclusion {
-  return { kind: "userAvatar", userId };
+  if (!storageId) return;
+
+  if (await isStorageInUse(ctx, storageId, { kind: "userAvatar", userId: user._id })) return;
+  await ctx.storage.delete(storageId);
 }
 
 /**
@@ -103,9 +98,7 @@ export const uploadAvatar = userMutation({
       updatedAt: Date.now(),
     });
 
-    if (user.avatarStorageId) {
-      await deleteAvatarStorageIfUnused(ctx, user.avatarStorageId, ownAvatar(user._id));
-    }
+    await deleteAvatarFileIfUnused(ctx, user);
   },
 });
 
@@ -116,10 +109,7 @@ export const removeAvatar = userMutation({
   handler: async (ctx) => {
     const { user } = ctx;
 
-    if (user.avatarStorageId) {
-      await deleteAvatarStorageIfUnused(ctx, user.avatarStorageId, ownAvatar(user._id));
-    }
-
+    await deleteAvatarFileIfUnused(ctx, user);
     await ctx.db.patch("users", user._id, {
       profilePictureUrl: undefined,
       avatarStorageId: undefined,

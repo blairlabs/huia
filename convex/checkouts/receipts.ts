@@ -14,10 +14,6 @@ type CheckoutReceiptFacts = {
   stripePaymentIntentId: string | null;
 };
 
-function receiptPaymentIntentId(checkout: CheckoutReceiptFacts): string | null {
-  return checkout.amountCents > 0 ? checkout.stripePaymentIntentId : null;
-}
-
 /** Rejection copy for one reader of a receipt lookup. */
 type ReceiptMessages = {
   stripeNotConfigured: string;
@@ -41,10 +37,9 @@ function receiptRejection(
   messages: ReceiptMessages,
 ): ConvexError<string> {
   return new ConvexError(
-    Match.value(reason).pipe(
-      Match.when("Unavailable", () => "Stripe is unavailable right now. Try again shortly."),
-      Match.orElse(() => messages.receiptUnavailable),
-    ),
+    reason === "Unavailable"
+      ? "Stripe is unavailable right now. Try again shortly."
+      : messages.receiptUnavailable,
   );
 }
 
@@ -52,7 +47,7 @@ async function publicReceiptUrl(
   checkout: CheckoutReceiptFacts,
   messages: ReceiptMessages,
 ): Promise<string | null> {
-  const paymentIntentId = receiptPaymentIntentId(checkout);
+  const paymentIntentId = checkout.amountCents > 0 ? checkout.stripePaymentIntentId : null;
 
   if (!paymentIntentId) return null;
 

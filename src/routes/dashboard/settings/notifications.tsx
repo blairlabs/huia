@@ -1,6 +1,4 @@
-import { Outlet, createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 
-/** Layout route rendering nested Notification settings pages. */
-export const Route = createFileRoute("/dashboard/settings/notifications")({
-  component: () => <Outlet />,
-});
+/** Layout route grouping nested Notification settings pages; with no component it renders their `<Outlet />`. */
+export const Route = createFileRoute("/dashboard/settings/notifications")({});

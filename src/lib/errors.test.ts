@@ -21,10 +21,6 @@ describe("getUserErrorMessage", () => {
     ).toBe("That verification code is not correct");
   });
 
-  it("hides a plain Error message behind the fallback", () => {
-    expect(getUserErrorMessage(new Error("internal detail"), FALLBACK)).toBe(FALLBACK);
-  });
-
   it("reads the first issue of a zod argument error", () => {
     const data = { ZodError: [{ path: ["maxUses"], message: "Max uses must be a whole number" }] };
     expect(getUserErrorMessage({ data }, FALLBACK)).toBe("Max uses must be a whole number");

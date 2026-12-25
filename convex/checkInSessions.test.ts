@@ -933,57 +933,6 @@ test("editing participant details without sessionCheckIns preserves concurrent d
   );
 });
 
-test("sparse session filters return nonterminal empty pages and reach later matches via continueCursor", async () => {
-  const { t, event, admin, asAdmin } = await setUpMultiSession();
-  const s1 = event.activeCheckInSessionId;
-
-  const s2 = await asAdmin.mutation(api.events.checkInSessions.create, {
-    eventId: event._id,
-    name: "Session 2",
-  });
-
-  await t.run(async (ctx) => {
-    for (let index = 0; index < 6; index += 1) {
-      const { ticket } = await insertRegistration(ctx, { event, name: `Row ${index}` });
-
-      await ctx.db.patch("tickets", ticket._id, {
-        checkIns:
-          index === 5
-            ? { [s2]: { at: 2000, by: admin.membership._id } }
-            : { [s1]: { at: 1000 + index, by: admin.membership._id } },
-        hasCheckIn: true,
-      });
-    }
-  });
-
-  const seen: string[] = [];
-  let cursor: string | null = null;
-  let emptyNonTerminalPages = 0;
-
-  for (let page = 0; page < 10; page += 1) {
-    const result: FunctionReturnType<typeof api.registrations.listPage> = await asAdmin.query(
-      api.registrations.listPage,
-      {
-        eventId: event._id,
-        sort: "registered",
-        order: "asc",
-        sessionCheckIn: { [s2]: "checked-in" },
-        paginationOpts: { numItems: 2, cursor, maximumRowsRead: 2 },
-      },
-    );
-
-    if (result.page.length === 0 && !result.isDone) emptyNonTerminalPages += 1;
-
-    seen.push(...result.page.map((row) => row.attendeeName));
-
-    if (result.isDone) break;
-    cursor = result.continueCursor;
-  }
-
-  expect(emptyNonTerminalPages).toBeGreaterThanOrEqual(2);
-  expect(seen).toEqual(["Row 5"]);
-});
-
 test("listPage restarts pagination cleanly when a filtered session is deleted mid-pagination", async () => {
   const { t, event, asAdmin } = await setUpMultiSession();
 
@@ -1055,7 +1004,7 @@ test("listPage restarts pagination cleanly when a filtered session is deleted mi
   ).rejects.toThrow("Cursor ranges are not supported");
 });
 
-test("sparse session filters omit split metadata and advance cleanly across read limits without gaps or duplicates", async () => {
+test("sparse session filters return empty nonterminal pages without split metadata, gaps or duplicates", async () => {
   const { t, event, admin, asAdmin } = await setUpMultiSession();
   const s1 = event.activeCheckInSessionId;
 
@@ -1072,9 +1021,7 @@ test("sparse session filters omit split metadata and advance cleanly across read
         [s1]: { at: 1000 + index, by: admin.membership._id },
       };
 
-      if (index === 0 || index === 3 || index === 7) {
-        checkIns[s2] = { at: 2000 + index, by: admin.membership._id };
-      }
+      if (index === 0 || index === 7) checkIns[s2] = { at: 2000 + index, by: admin.membership._id };
 
       await ctx.db.patch("tickets", ticket._id, { checkIns, hasCheckIn: true });
     }
@@ -1082,6 +1029,7 @@ test("sparse session filters omit split metadata and advance cleanly across read
 
   const collected: string[] = [];
   let cursor: string | null = null;
+  let emptyNonTerminalPages = 0;
 
   for (let step = 0; step < 10; step += 1) {
     const page: FunctionReturnType<typeof api.registrations.listPage> = await asAdmin.query(
@@ -1091,19 +1039,23 @@ test("sparse session filters omit split metadata and advance cleanly across read
         sort: "registered",
         order: "asc",
         sessionCheckIn: { [s2]: "checked-in" },
-        paginationOpts: { numItems: 10, cursor, maximumRowsRead: 3 },
+        paginationOpts: { numItems: 10, cursor, maximumRowsRead: 2 },
       },
     );
 
     expect(page.pageStatus).toBeUndefined();
     expect(page.splitCursor).toBeUndefined();
+
+    if (page.page.length === 0 && !page.isDone) emptyNonTerminalPages += 1;
+
     collected.push(...page.page.map((row) => row.attendeeName));
 
     if (page.isDone) break;
     cursor = page.continueCursor;
   }
 
-  expect(collected).toEqual(["Sparse 0", "Sparse 3", "Sparse 7"]);
+  expect(emptyNonTerminalPages).toBeGreaterThanOrEqual(2);
+  expect(collected).toEqual(["Sparse 0", "Sparse 7"]);
 });
 
 function longSessionName(prefix: string): string {
@@ -1119,7 +1071,7 @@ test("audit log still records renaming and deleting sessions beyond 300 characte
     name: longSessionName("Alpha"),
   });
 
-  const s2 = await asAdmin.mutation(api.events.checkInSessions.create, {
+  await asAdmin.mutation(api.events.checkInSessions.create, {
     eventId: event._id,
     name: longSessionName("Bravo"),
   });
@@ -1167,6 +1119,4 @@ test("audit log still records renaming and deleting sessions beyond 300 characte
     before: longSessionName("Echo"),
     after: renamedFifth,
   });
-
-  expect(s2).toBeTruthy();
 });

@@ -3,7 +3,7 @@ import type { NotificationConnection } from "@/shared/notification-settings";
 import { isEmailVerified } from "@/shared/notification-verification";
 import { parseDiscordWebhookUrl } from "@/shared/notification-discord";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
-import { parsePushoverAppToken, parsePushoverUserKey } from "@/shared/notification-pushover";
+import { parsePushoverCredential } from "@/shared/notification-pushover";
 import { casesHandled } from "@/shared/defects";
 
 /** Re-parse and validate a stored Notification's channel connection details, returning null if any field is invalid. */
@@ -18,8 +18,8 @@ export function connectionFromNotification(
     }
 
     case "pushover": {
-      const appToken = parsePushoverAppToken(notification.connection.appToken);
-      const userKey = parsePushoverUserKey(notification.connection.userKey);
+      const appToken = parsePushoverCredential(notification.connection.appToken);
+      const userKey = parsePushoverCredential(notification.connection.userKey);
 
       return appToken && userKey ? { channel: "pushover", appToken, userKey } : null;
     }

@@ -14,14 +14,10 @@ async function changeHeldCount(
 
   const wasFull = isEventFull(event);
 
-  await ctx.db.patch("events", event._id, {
-    heldCount: event.heldCount + delta,
-    updatedAt: Date.now(),
-  });
+  const counts = { heldCount: event.heldCount + delta, updatedAt: Date.now() };
 
-  const updated = await ctx.db.get("events", event._id);
-
-  if (updated) await notifyCapacityChange(ctx, updated, wasFull);
+  await ctx.db.patch("events", event._id, counts);
+  await notifyCapacityChange(ctx, { ...event, ...counts }, wasFull);
 }
 
 /**

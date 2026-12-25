@@ -1,16 +1,13 @@
-import { eventSchedule, MINUTE_MS } from "@/shared/event-schedule";
+import { eventSchedule, MINUTE_MS, padTwoDigits } from "@/shared/event-schedule";
 import type { EventSchedule } from "@/shared/event-schedule";
+import { filenameSlug } from "@/shared/pdf-filename";
 import { zonedWallClockToInstant } from "@/shared/time-zone";
-
-function pad(value: number): string {
-  return String(value).padStart(2, "0");
-}
 
 /** Formats the UTC calendar day from epoch milliseconds, without zero-padding the year. */
 export function icsDate(ts: number): string {
   const d = new Date(ts);
 
-  return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
+  return `${d.getUTCFullYear()}${padTwoDigits(d.getUTCMonth() + 1)}${padTwoDigits(d.getUTCDate())}`;
 }
 
 function addUtcDays(ts: number, days: number): number {
@@ -32,7 +29,7 @@ function escapeIcsText(value: string): string {
 export function icsUtcStamp(ts: number): string {
   const d = new Date(ts);
 
-  return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
+  return `${icsDate(ts)}T${padTwoDigits(d.getUTCHours())}${padTwoDigits(d.getUTCMinutes())}${padTwoDigits(d.getUTCSeconds())}Z`;
 }
 
 /** Media type for UTF-8 calendar downloads and email attachments. */
@@ -124,13 +121,7 @@ export function buildEventIcs(input: EventIcsInput): string {
 
 /** Names a calendar download from the Event name, falling back to `event.ics` when no ASCII letters or digits remain. */
 export function icsFilename(eventName: string): string {
-  const slug =
-    eventName
-      .toLowerCase()
-      .replaceAll(/[^a-z0-9]+/g, "-")
-      .replaceAll(/^-+|-+$/g, "") || "event";
-
-  return `${slug}.ics`;
+  return `${filenameSlug(eventName) || "event"}.ics`;
 }
 
 /** Event data for calendar preparation, including Events that do not yet have a start date. */

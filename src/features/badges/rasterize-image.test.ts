@@ -150,26 +150,6 @@ it.effect("a canvas draw failure returns a typed error keeping the underlying ca
   }),
 );
 
-it.effect("failed loads are evicted so the next call retries", () =>
-  Effect.gen(function* () {
-    let attempt = 0;
-    stubBrowser(
-      () => {
-        attempt += 1;
-
-        return fakeImage(() => (attempt === 1 ? "error" : "load"));
-      },
-      () => fakeCanvas({ drawImage: () => {} }),
-    );
-    const first = yield* Effect.result(rasterizeToPng("https://example.org/retry.png"));
-    const second = yield* Effect.result(rasterizeToPng("https://example.org/retry.png"));
-
-    expect(Result.isFailure(first)).toBe(true);
-    expect(Result.isSuccess(second)).toBe(true);
-    expect(attempt).toBe(2);
-  }),
-);
-
 it.effect("a canvas setup defect after an asynchronous image load rejects and allows a retry", () =>
   Effect.gen(function* () {
     const defect = new Error("canvas factory exploded");

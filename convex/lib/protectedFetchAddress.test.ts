@@ -4,8 +4,13 @@ import {
   isRefusedProtectedFetchAddress,
 } from "@/convex/lib/protectedFetchAddress";
 
-test("the protected fetch address policy refuses every 2001::/23 special-purpose block", () => {
+test("the protected fetch address policy refuses every 2001::/23 special-purpose block and the other special-purpose addresses", () => {
   for (const address of [
+    "::1",
+    "10.0.0.1",
+    "169.254.169.254",
+    "2001:db8::1",
+    "fe80::1",
     "2001:1::1",
     "2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff",
     "2001:10::1",
@@ -28,12 +33,6 @@ test("the protected fetch address policy keeps public addresses outside 2001::/2
     "cdn.example.com",
   ]) {
     expect(isRefusedProtectedFetchAddress(address)).toBe(false);
-  }
-});
-
-test("the protected fetch address policy keeps the existing special-purpose refusals", () => {
-  for (const address of ["::1", "10.0.0.1", "169.254.169.254", "2001:db8::1", "fe80::1"]) {
-    expect(isRefusedProtectedFetchAddress(address)).toBe(true);
   }
 });
 

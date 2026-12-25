@@ -62,6 +62,20 @@ const layoutFor = Effect.fnUntraced(function* (
   };
 });
 
+const fontsLoadedFor = Effect.fnUntraced(function* (text: string) {
+  const loaded: string[] = [];
+
+  const load = createBadgeFontLoader((src) => {
+    loaded.push(src);
+
+    return readFontBytes(src);
+  });
+
+  yield* load([{ fontFamily: "Geist", fontWeight: 400, texts: [text] }]);
+
+  return loaded;
+});
+
 function capTop(layout: BadgeLayout, measure: BadgeTextMeasurer["measure"], index: number): number {
   const text = itemAt(layout.texts, index);
 
@@ -138,40 +152,21 @@ describe("badge layout", () => {
     }),
   );
 
-  it.effect("only downloads the CJK fonts for CJK text", () =>
+  it.effect("only downloads the CJK or Arabic fonts for text in that script", () =>
     Effect.gen(function* () {
-      const loaded: string[] = [];
+      expect((yield* fontsLoadedFor("Zoë 🎉 Smith")).some((src) => src.includes("noto-sans"))).toBe(
+        false,
+      );
+      expect(
+        (yield* fontsLoadedFor("山田太郎")).filter((src) => src.includes("noto-sans")),
+      ).toHaveLength(1);
 
-      const load = createBadgeFontLoader((src) => {
-        loaded.push(src);
+      const arabic = yield* fontsLoadedFor("محمد");
 
-        return readFontBytes(src);
-      });
-
-      yield* load([{ fontFamily: "Geist", fontWeight: 400, texts: ["Zoë 🎉 Smith"] }]);
-      expect(loaded.some((src) => src.includes("noto-sans"))).toBe(false);
-
-      yield* load([{ fontFamily: "Geist", fontWeight: 400, texts: ["山田太郎"] }]);
-      expect(loaded.filter((src) => src.includes("noto-sans"))).toHaveLength(1);
-    }),
-  );
-
-  it.effect("loads the Arabic font only for Arabic text", () =>
-    Effect.gen(function* () {
-      const loaded: string[] = [];
-
-      const load = createBadgeFontLoader((src) => {
-        loaded.push(src);
-
-        return readFontBytes(src);
-      });
-
-      yield* load([{ fontFamily: "Geist", fontWeight: 400, texts: ["محمد"] }]);
-
-      expect(loaded.filter((src) => src.includes("noto-sans-arabic"))).toHaveLength(1);
-      expect(loaded.filter((src) => src.includes("noto-sans-sc"))).toHaveLength(0);
-      expect(loaded.filter((src) => src.includes("noto-sans-jp"))).toHaveLength(0);
-      expect(loaded.filter((src) => src.includes("noto-sans-kr"))).toHaveLength(0);
+      expect(arabic.filter((src) => src.includes("noto-sans-arabic"))).toHaveLength(1);
+      expect(arabic.filter((src) => src.includes("noto-sans-sc"))).toHaveLength(0);
+      expect(arabic.filter((src) => src.includes("noto-sans-jp"))).toHaveLength(0);
+      expect(arabic.filter((src) => src.includes("noto-sans-kr"))).toHaveLength(0);
     }),
   );
 

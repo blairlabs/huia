@@ -5,7 +5,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { internalMutation } from "@/convex/_generated/server";
 import type { MutationCtx } from "@/convex/_generated/server";
 import type { MemberContext } from "@/convex/lib/auth";
-import { requireEventEditable } from "@/convex/lib/events";
+import { requireEventWithMembership } from "@/convex/lib/events";
 import { memberMutation, zMemberMutation } from "@/convex/lib/functions";
 import { reorderMismatchMessage } from "@/convex/lib/reorder";
 import { validationError } from "@/convex/lib/zodMutations";
@@ -36,7 +36,7 @@ async function requireEventSessionsEditable(
   ctx: MutationCtx & Pick<MemberContext, "can" | "org">,
   eventId: Id<"events">,
 ): Promise<Doc<"events">> {
-  const event = await requireEventEditable(ctx, eventId);
+  const event = await requireEventWithMembership(ctx, eventId);
 
   if (event.deletingAt !== undefined) {
     throw new ConvexError("An event being deleted can't be edited. Choose another event.");
@@ -96,22 +96,16 @@ function decrementDeletingSession(
   sessionRemoved: number,
   deletingAt: number,
 ): Doc<"events">["checkInSessions"] {
-  const next: Doc<"events">["checkInSessions"] = [];
-
-  for (const session of sessions) {
-    if (session.id === sessionId) {
-      next.push({
-        id: session.id,
-        name: session.name,
-        checkedInCount: Math.max(0, session.checkedInCount - sessionRemoved),
-        deletingAt: session.deletingAt ?? deletingAt,
-      });
-    } else {
-      next.push(session);
-    }
-  }
-
-  return next;
+  return sessions.map((session) =>
+    session.id === sessionId
+      ? {
+          id: session.id,
+          name: session.name,
+          checkedInCount: Math.max(0, session.checkedInCount - sessionRemoved),
+          deletingAt: session.deletingAt ?? deletingAt,
+        }
+      : session,
+  );
 }
 
 /** Appends a new Check-in session to an editable Event (up to `MAX_CHECK_IN_SESSIONS`) with a unique name and returns its ID. */

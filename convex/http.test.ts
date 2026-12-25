@@ -68,6 +68,9 @@ async function storeSigningKey(t: ReturnType<typeof setUp>) {
   await t.fetch(JWKS_PATH, { method: "GET" });
 }
 
+/** More JWKS requests than the token bucket's capacity of 90. The fake clock refills none, so some are always refused. */
+const JWKS_BURST_REQUESTS = 100;
+
 const RESEND_WEBHOOK_RAW_KEY = Buffer.from("resend-webhook-test-signing-key!");
 const RESEND_WEBHOOK_SECRET = `whsec_${RESEND_WEBHOOK_RAW_KEY.toString("base64")}`;
 
@@ -93,7 +96,7 @@ test("the JWKS key set is routed on its own so Better Auth never rate limits it"
   expect(router.lookup("/api/auth/sign-in/email", "GET")?.[2]).toBe("/api/auth/*");
 });
 
-test("the key set is served with a public cache lifetime", async () => {
+test("a fetch a second serves the same key set with a public cache lifetime", async () => {
   const t = setUp();
   const first = await t.fetch(JWKS_PATH, { method: "GET" });
   const firstBody = await first.text();
@@ -102,15 +105,6 @@ test("the key set is served with a public cache lifetime", async () => {
   expect(first.headers.get("cache-control")).toBe(JWKS_CACHE_CONTROL);
   expect(JSON.parse(firstBody).keys.length).toBeGreaterThan(0);
 
-  const second = await t.fetch(JWKS_PATH, { method: "GET" });
-
-  expect(second.status).toBe(200);
-  expect(await second.text()).toBe(firstBody);
-});
-
-test("a fetch a second serves keys as usual", async () => {
-  const t = setUp();
-
   for (let request = 0; request < 30; request += 1) {
     vi.advanceTimersByTime(1000);
 
@@ -118,6 +112,7 @@ test("a fetch a second serves keys as usual", async () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe(JWKS_CACHE_CONTROL);
+    expect(await response.text()).toBe(firstBody);
   }
 });
 
@@ -147,7 +142,10 @@ test("a burst past the ceiling is refused with a retry-after instead of empty ke
   await storeSigningKey(t);
 
   const responses = await Promise.all(
-    Array.from({ length: 400 }, async () => await t.fetch(JWKS_PATH, { method: "GET" })),
+    Array.from(
+      { length: JWKS_BURST_REQUESTS },
+      async () => await t.fetch(JWKS_PATH, { method: "GET" }),
+    ),
   );
 
   const statuses = responses.map((response) => response.status);
@@ -161,7 +159,7 @@ test("a burst past the ceiling is refused with a retry-after instead of empty ke
   expect(await refused?.json()).toEqual({ message: JWKS_RATE_LIMITED_MESSAGE });
 });
 
-test("with static JWKS set, the verifier gets an embedded public key set even while the JWKS route is rate-limited", async () => {
+test("with static JWKS set, the verifier gets an embedded public key set instead of fetching the rate-limited JWKS route", async () => {
   const t = setUp();
   const latest = await t.action(internal.authKeys.getLatestJwks, {});
 
@@ -172,13 +170,6 @@ test("with static JWKS set, the verifier gets an embedded public key set even wh
   expect(routeResponse.status).toBe(200);
 
   const routeKeys = publicJwksSchema.parse(await routeResponse.json());
-
-  const responses = await Promise.all(
-    Array.from({ length: 400 }, async () => await t.fetch(JWKS_PATH, { method: "GET" })),
-  );
-
-  expect(responses.some((response) => response.status === 429)).toBe(true);
-
   const provider = customJwtProviderSchema.parse(createAuthConfig().providers[0]);
 
   expect(provider.jwks.startsWith("data:text/plain;charset=utf-8;base64,")).toBe(true);

@@ -34,14 +34,6 @@ export async function scheduleHoldRelease(
   await ctx.scheduler.runAt(at, internal.checkouts.lifecycle.releaseIfLapsed, { checkoutId });
 }
 
-/** Schedule immediate expiry of a superseded Stripe Checkout session. */
-export async function scheduleStripeSessionExpiry(
-  ctx: MutationCtx,
-  args: { stripeSessionId: string; stripeExpiresAt: number },
-): Promise<void> {
-  await ctx.scheduler.runAfter(0, internal.checkouts.actions.expireSupersededSession, args);
-}
-
 async function notifyRefund(
   ctx: MutationCtx,
   checkout: Doc<"checkoutSessions">,
@@ -108,7 +100,7 @@ async function runEffect(
 
       return;
     case "expireStripeSession":
-      await scheduleStripeSessionExpiry(ctx, {
+      await ctx.scheduler.runAfter(0, internal.checkouts.actions.expireSupersededSession, {
         stripeSessionId: effect.stripeSessionId,
         stripeExpiresAt: checkout.stripeExpiresAt,
       });

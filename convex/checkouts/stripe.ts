@@ -314,164 +314,155 @@ function readSecret(value: string | undefined): Redacted.Redacted | undefined {
 }
 
 /**
- * Builds the `StripeClient` from `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
+ * Production `StripeClient` Layer, built from `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
  *
- * @returns The client, or fails with `StripeConfigError` when `STRIPE_SECRET_KEY` is missing or blank.
+ * @returns Fails to build with `StripeConfigError` when `STRIPE_SECRET_KEY` is missing or blank.
  * @throws {Error} Dies with a defect naming `STRIPE_API_BASE_URL` when a local deployment sets it to an invalid URL.
  */
-export const makeStripeClient = Effect.gen(function* () {
-  const secretKey = readSecret(env.STRIPE_SECRET_KEY);
-  const webhookSecret = readSecret(env.STRIPE_WEBHOOK_SECRET);
+export const stripeClientLayer = Layer.effect(
+  StripeClient,
+  Effect.gen(function* () {
+    const secretKey = readSecret(env.STRIPE_SECRET_KEY);
+    const webhookSecret = readSecret(env.STRIPE_WEBHOOK_SECRET);
 
-  if (!secretKey) {
-    return yield* new StripeConfigError({
-      operation: "createStripeClient",
-      reason: "SecretKeyMissing",
-      message: "STRIPE_SECRET_KEY is not configured.",
-    });
-  }
+    if (!secretKey) {
+      return yield* new StripeConfigError({
+        operation: "createStripeClient",
+        reason: "SecretKeyMissing",
+        message: "STRIPE_SECRET_KEY is not configured.",
+      });
+    }
 
-  const stripe = createStripeSdk(secretKey);
+    const stripe = createStripeSdk(secretKey);
 
-  return StripeClient.of({
-    verifyWebhookEvent: Effect.fn("StripeClient.verifyWebhookEvent")(function* (
-      payload: string,
-      signature: string,
-    ) {
-      if (!webhookSecret) return yield* webhookSecretMissing();
+    return StripeClient.of({
+      verifyWebhookEvent: Effect.fn("StripeClient.verifyWebhookEvent")(function* (
+        payload: string,
+        signature: string,
+      ) {
+        if (!webhookSecret) return yield* webhookSecretMissing();
 
-      return yield* Effect.tryPromise({
-        try: async () =>
-          await stripe.webhooks.constructEventAsync(
-            payload,
-            signature,
-            Redacted.value(webhookSecret),
-          ),
-        catch: (cause) => {
-          if (cause instanceof SyntaxError) {
+        return yield* Effect.tryPromise({
+          try: async () =>
+            await stripe.webhooks.constructEventAsync(
+              payload,
+              signature,
+              Redacted.value(webhookSecret),
+            ),
+          catch: (cause) => {
+            if (cause instanceof SyntaxError) {
+              return new StripeWebhookVerificationError({
+                operation: "verifyWebhookEvent",
+                reason: "InvalidPayload",
+                message: "Stripe webhook body passed signature verification but is not JSON.",
+                cause,
+              });
+            }
+
+            if (!(cause instanceof Stripe.errors.StripeSignatureVerificationError)) throw cause;
+
             return new StripeWebhookVerificationError({
               operation: "verifyWebhookEvent",
-              reason: "InvalidPayload",
-              message: "Stripe webhook body passed signature verification but is not JSON.",
+              reason: "InvalidSignature",
+              message: "Stripe webhook signature did not verify against STRIPE_WEBHOOK_SECRET.",
               cause,
             });
-          }
+          },
+        });
+      }),
+      receiptUrl: Effect.fn("StripeClient.receiptUrl")(function* (paymentIntentId: string) {
+        const paymentIntent = yield* stripeRequest(
+          "receiptUrl",
+          paymentIntentId,
+          async () =>
+            await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] }),
+        );
 
-          if (!(cause instanceof Stripe.errors.StripeSignatureVerificationError)) throw cause;
+        return yield* Effect.fromResult(
+          receiptUrlFromPaymentIntent(paymentIntentId, paymentIntent),
+        );
+      }),
+      retrieveDispute: Effect.fn("StripeClient.retrieveDispute")(function* (disputeId: string) {
+        const dispute = yield* stripeRequest(
+          "retrieveDispute",
+          disputeId,
+          async () => await stripe.disputes.retrieve(disputeId, { expand: ["charge"] }),
+        );
 
-          return new StripeWebhookVerificationError({
-            operation: "verifyWebhookEvent",
-            reason: "InvalidSignature",
-            message: "Stripe webhook signature did not verify against STRIPE_WEBHOOK_SECRET.",
-            cause,
-          });
-        },
-      });
-    }),
-    receiptUrl: Effect.fn("StripeClient.receiptUrl")(function* (paymentIntentId: string) {
-      const paymentIntent = yield* stripeRequest(
-        "receiptUrl",
-        paymentIntentId,
-        async () =>
-          await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] }),
-      );
+        return {
+          id: dispute.id,
+          status: dispute.status,
+          amountCents: dispute.amount,
+          paymentIntentId:
+            stripeObjectId(dispute.payment_intent) ?? chargePaymentIntentId(dispute.charge),
+        };
+      }),
+      findCheckoutSession: Effect.fn("StripeClient.findCheckoutSession")(function* (
+        paymentIntentId: string,
+      ) {
+        const sessions = yield* stripeRequest(
+          "findCheckoutSession",
+          paymentIntentId,
+          async () =>
+            await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 }),
+        );
 
-      return yield* Effect.fromResult(receiptUrlFromPaymentIntent(paymentIntentId, paymentIntent));
-    }),
-    retrieveDispute: Effect.fn("StripeClient.retrieveDispute")(function* (disputeId: string) {
-      const dispute = yield* stripeRequest(
-        "retrieveDispute",
-        disputeId,
-        async () => await stripe.disputes.retrieve(disputeId, { expand: ["charge"] }),
-      );
+        return sessions.data[0];
+      }),
+      retrieveCheckoutSession: (stripeSessionId) =>
+        stripeRequest(
+          "retrieveCheckoutSession",
+          stripeSessionId,
+          async () => await stripe.checkout.sessions.retrieve(stripeSessionId),
+        ),
+      createRefund: Effect.fn("StripeClient.createRefund")(function* (
+        paymentIntentId: string,
+        idempotencyKey: string,
+      ) {
+        const refund = yield* stripeRequest(
+          "createRefund",
+          paymentIntentId,
+          async () =>
+            await stripe.refunds.create({ payment_intent: paymentIntentId }, { idempotencyKey }),
+        );
 
-      return {
-        id: dispute.id,
-        status: dispute.status,
-        amountCents: dispute.amount,
-        paymentIntentId:
-          stripeObjectId(dispute.payment_intent) ?? chargePaymentIntentId(dispute.charge),
-      };
-    }),
-    findCheckoutSession: Effect.fn("StripeClient.findCheckoutSession")(function* (
-      paymentIntentId: string,
-    ) {
-      const sessions = yield* stripeRequest(
-        "findCheckoutSession",
-        paymentIntentId,
-        async () =>
-          await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 }),
-      );
+        return { id: refund.id, status: refund.status };
+      }),
+      retrieveRefund: Effect.fn("StripeClient.retrieveRefund")(function* (refundId: string) {
+        const refund = yield* stripeRequest(
+          "retrieveRefund",
+          refundId,
+          async () => await stripe.refunds.retrieve(refundId),
+        );
 
-      return sessions.data[0];
-    }),
-    retrieveCheckoutSession: (stripeSessionId) =>
-      stripeRequest(
-        "retrieveCheckoutSession",
-        stripeSessionId,
-        async () => await stripe.checkout.sessions.retrieve(stripeSessionId),
-      ),
-    createRefund: Effect.fn("StripeClient.createRefund")(function* (
-      paymentIntentId: string,
-      idempotencyKey: string,
-    ) {
-      const refund = yield* stripeRequest(
-        "createRefund",
-        paymentIntentId,
-        async () =>
-          await stripe.refunds.create({ payment_intent: paymentIntentId }, { idempotencyKey }),
-      );
+        return { id: refund.id, status: refund.status };
+      }),
+      expireCheckoutSession: (stripeSessionId) =>
+        stripeRequest(
+          "expireCheckoutSession",
+          stripeSessionId,
+          async () => await stripe.checkout.sessions.expire(stripeSessionId),
+        ),
+      paymentIntentStatus: Effect.fn("StripeClient.paymentIntentStatus")(function* (
+        paymentIntentId: string,
+      ) {
+        const paymentIntent = yield* stripeRequest(
+          "paymentIntentStatus",
+          paymentIntentId,
+          async () => await stripe.paymentIntents.retrieve(paymentIntentId),
+        );
 
-      return { id: refund.id, status: refund.status };
-    }),
-    retrieveRefund: Effect.fn("StripeClient.retrieveRefund")(function* (refundId: string) {
-      const refund = yield* stripeRequest(
-        "retrieveRefund",
-        refundId,
-        async () => await stripe.refunds.retrieve(refundId),
-      );
-
-      return { id: refund.id, status: refund.status };
-    }),
-    expireCheckoutSession: (stripeSessionId) =>
-      stripeRequest(
-        "expireCheckoutSession",
-        stripeSessionId,
-        async () => await stripe.checkout.sessions.expire(stripeSessionId),
-      ),
-    paymentIntentStatus: Effect.fn("StripeClient.paymentIntentStatus")(function* (
-      paymentIntentId: string,
-    ) {
-      const paymentIntent = yield* stripeRequest(
-        "paymentIntentStatus",
-        paymentIntentId,
-        async () => await stripe.paymentIntents.retrieve(paymentIntentId),
-      );
-
-      return paymentIntent.status;
-    }),
-    createCheckoutSession: (params, idempotencyKey) =>
-      stripeRequest(
-        "createCheckoutSession",
-        idempotencyKey,
-        async () => await stripe.checkout.sessions.create(params, { idempotencyKey }),
-      ),
-  });
-});
-
-/**
- * `StripeClient` Layer built by `makeStripeClient`; it has no Effect service dependencies.
- *
- * @returns Fails to build with `StripeConfigError` when `STRIPE_SECRET_KEY` is missing or blank.
- */
-export const stripeClientLayerWithoutDependencies = Layer.effect(StripeClient, makeStripeClient);
-
-/**
- * Production `StripeClient` Layer.
- *
- * @returns Fails to build with `StripeConfigError` when `STRIPE_SECRET_KEY` is missing or blank.
- */
-export const stripeClientLayer = stripeClientLayerWithoutDependencies;
+        return paymentIntent.status;
+      }),
+      createCheckoutSession: (params, idempotencyKey) =>
+        stripeRequest(
+          "createCheckoutSession",
+          idempotencyKey,
+          async () => await stripe.checkout.sessions.create(params, { idempotencyKey }),
+        ),
+    });
+  }),
+);
 
 function missingStripeObject(operation: StripeOperation, resourceId: string): StripeRequestError {
   return new StripeRequestError({

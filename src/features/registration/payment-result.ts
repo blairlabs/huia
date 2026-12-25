@@ -60,7 +60,7 @@ export function reducePaymentResult(
     case "reference-missing":
       return { outcome: { kind: "missing-reference" }, timedOut: false };
     case "timed-out":
-      return timeout(result);
+      return { ...result, timedOut: true };
     case "status-received":
       return receiveStatus(result, event.status);
     default:
@@ -71,10 +71,6 @@ export function reducePaymentResult(
 /** Whether the outcome represents a completed Checkout, with either a ticket token or the confirmation email. */
 export function isCompletedPaymentOutcome(outcome: PaymentOutcome): boolean {
   return outcome.kind === "completed-with-token" || outcome.kind === "completed-emailed";
-}
-
-function timeout(result: PaymentResultState): PaymentResultState {
-  return { ...result, timedOut: true };
 }
 
 function receiveStatus(result: PaymentResultState, status: CheckoutStatus): PaymentResultState {
@@ -103,7 +99,6 @@ function outcomeForCheckoutStatus(status: CheckoutStatus): PaymentOutcome {
     case "unavailable":
       return { kind: "unavailable" };
     case "pending":
-      return { kind: "pending" };
     case "expired":
     case "not_found":
       return { kind: "pending" };

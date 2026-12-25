@@ -123,14 +123,14 @@ function failNoResponse(operation: McpOauthCheckError["operation"]) {
     );
 }
 
-const sendRequest = Effect.fnUntraced(function* (
+function sendRequest(
   operation: McpOauthCheckError["operation"],
   request: HttpClientRequest.HttpClientRequest,
 ) {
-  return yield* HttpClient.execute(request).pipe(
+  return HttpClient.execute(request).pipe(
     Effect.catchTag("HttpClientError", failNoResponse(operation)),
   );
-});
+}
 
 function rejectionMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
@@ -572,33 +572,21 @@ function writeOutcome(
 const checkMcpEndpointGuards = Effect.fn("checkMcpEndpointGuards")(function* (appUrl: string) {
   const ping = HttpBody.jsonUnsafe({ jsonrpc: "2.0", id: 1, method: "ping" });
 
-  const getRes = yield* sendRequest(
-    "checkMcpEndpointGuards",
-    HttpClientRequest.get(`${appUrl}/mcp`),
-  );
+  const refusals = [
+    ["GET", "/mcp", 405],
+    ["DELETE", "/mcp", 405],
+    ["OPTIONS", "/mcp", 405],
+    ["GET", "/sse", 404],
+  ] as const;
 
-  yield* check(getRes.status === 405, `GET /mcp returns 405 (got ${getRes.status})`);
+  for (const [method, path, expected] of refusals) {
+    const { status } = yield* sendRequest(
+      "checkMcpEndpointGuards",
+      HttpClientRequest.make(method)(`${appUrl}${path}`),
+    );
 
-  const deleteRes = yield* sendRequest(
-    "checkMcpEndpointGuards",
-    HttpClientRequest.delete(`${appUrl}/mcp`),
-  );
-
-  yield* check(deleteRes.status === 405, `DELETE /mcp returns 405 (got ${deleteRes.status})`);
-
-  const optionsRes = yield* sendRequest(
-    "checkMcpEndpointGuards",
-    HttpClientRequest.options(`${appUrl}/mcp`),
-  );
-
-  yield* check(optionsRes.status === 405, `OPTIONS /mcp returns 405 (got ${optionsRes.status})`);
-
-  const sseRes = yield* sendRequest(
-    "checkMcpEndpointGuards",
-    HttpClientRequest.get(`${appUrl}/sse`),
-  );
-
-  yield* check(sseRes.status === 404, `GET /sse returns 404 (got ${sseRes.status})`);
+    yield* check(status === expected, `${method} ${path} returns ${expected} (got ${status})`);
+  }
 
   const badOrigin = yield* sendRequest(
     "checkMcpEndpointGuards",

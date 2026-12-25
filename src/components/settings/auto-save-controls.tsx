@@ -48,24 +48,23 @@ type InputProps = Omit<
   "value" | "onChange" | "onBlur" | "onKeyDown" | "aria-invalid"
 >;
 
-/** Text input bound to the auto-save context that trims by default, commits on blur or Enter, and reverts on Escape. */
+/** Text input bound to the auto-save context that trims, commits on blur or Enter, and reverts on Escape. */
 export function AutoSaveInput({
   value,
   onSave,
   errorLabel,
   validate,
-  trim = true,
   prefix,
   className,
   ...props
-}: InputProps & FieldSaveOptions<string> & { value: string; trim?: boolean; prefix?: string }) {
+}: InputProps & FieldSaveOptions<string> & { value: string; prefix?: string }) {
   const errorId = useId();
 
   const { draft, error, change, commit, revert } = useCommitOnBlur(value, {
     onSave,
     errorLabel,
     validate,
-    normalize: trim ? (next) => next.trim() : undefined,
+    normalize: (next) => next.trim(),
   });
 
   const inputProps = {
@@ -148,8 +147,6 @@ export function AutoSaveNumber({
   step,
   format,
   placeholder,
-  disabled,
-  "aria-label": ariaLabel,
 }: FieldSaveOptions<number | null> & {
   id?: string;
   value: number | null;
@@ -158,8 +155,6 @@ export function AutoSaveNumber({
   step?: number;
   format?: Intl.NumberFormatOptions;
   placeholder?: string;
-  disabled?: boolean;
-  "aria-label"?: string;
 }) {
   const errorId = useId();
 
@@ -182,13 +177,11 @@ export function AutoSaveNumber({
         max={max}
         step={step}
         format={format}
-        disabled={disabled}
       >
         <NumberFieldGroup>
           <NumberFieldDecrement />
           <NumberFieldInput
             placeholder={placeholder}
-            aria-label={ariaLabel}
             onKeyDown={(event) => {
               if (event.key === "Enter") event.currentTarget.blur();
             }}
@@ -231,13 +224,11 @@ export function AutoSaveSelect<TValue extends string>({
   onSave,
   errorLabel,
   disabled,
-  placeholder = "Select…",
 }: FieldSaveOptions<TValue> & {
   id?: string;
   value: TValue;
   options: ReadonlyArray<{ value: TValue; label: string }>;
   disabled?: boolean;
-  placeholder?: string;
 }) {
   const { current, change } = useOptimisticSave(value, { onSave, errorLabel });
 
@@ -253,7 +244,7 @@ export function AutoSaveSelect<TValue extends string>({
       }}
     >
       <SelectTrigger id={id} size="sm" className="w-full">
-        <SelectValue placeholder={placeholder} />
+        <SelectValue placeholder="Select…" />
       </SelectTrigger>
       <SelectPopup align="end">
         {options.map((option) => (
@@ -274,8 +265,7 @@ export function AutoSaveDate({
   errorLabel,
   validate,
   min,
-  disabled,
-}: FieldSaveOptions<string> & { id?: string; value: string; min?: string; disabled?: boolean }) {
+}: FieldSaveOptions<string> & { id?: string; value: string; min?: string }) {
   const errorId = useId();
 
   const { draft, error, change, commit } = useCommitOnBlur(value, {
@@ -291,7 +281,6 @@ export function AutoSaveDate({
         size="sm"
         value={draft}
         min={min}
-        disabled={disabled}
         invalid={Boolean(error)}
         onValueChange={(next) => {
           change(next);

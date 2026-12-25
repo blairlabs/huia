@@ -3,7 +3,7 @@ import { PageLoading } from "@/components/page-loading";
 import { RouteErrorScreen } from "@/components/route-error";
 import { eventByIdQuery, organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 

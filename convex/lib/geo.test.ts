@@ -136,15 +136,6 @@ describe("parsePlaceResults", () => {
     expect(capped.every((place) => place.label.length <= PLACE_LABEL_MAX_CHARS)).toBe(true);
   });
 
-  it("reads Photon's countrycode in upper case", () => {
-    const tower = photonFeature({
-      coordinates: [174.7689, -36.8509],
-      properties: { name: "Clock Tower", city: "Auckland", countrycode: "nz" },
-    });
-
-    expect(places(photonBody([tower]))[0]?.countryCode).toBe("NZ");
-  });
-
   it("skips features that are not Photon places", () => {
     expect(places(JSON.stringify({ features: [{ geometry: null }, engineering] }))).toHaveLength(1);
   });

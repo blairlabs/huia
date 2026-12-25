@@ -1,12 +1,8 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
 
 const MCP_CONTEXT_BUDGET_CHARS = 23_300;
 const MCP_INSTRUCTIONS_MAX_CHARS = 1024;
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 async function listAdminTools() {
   const helper = await createMcpTestHelper();
@@ -22,10 +18,18 @@ async function listAdminTools() {
 }
 
 describe("MCP context budget", () => {
-  beforeAll(preloadMcpTestModules);
+  let listed: Awaited<ReturnType<typeof listAdminTools>>;
 
-  it("keeps what an admin agent reads before its first call under the budget", async () => {
-    const { tools, instructions } = await listAdminTools();
+  beforeAll(async () => {
+    listed = await listAdminTools();
+  });
+
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps what an admin agent reads before its first call under the budget", () => {
+    const { tools, instructions } = listed;
     const descriptions = tools.reduce((sum, tool) => sum + (tool.description ?? "").length, 0);
 
     const inputSchemas = tools.reduce(
@@ -48,8 +52,8 @@ describe("MCP context budget", () => {
     ).toBeLessThanOrEqual(MCP_CONTEXT_BUDGET_CHARS);
   });
 
-  it("emits input and output schemas without the dialect, the safe-integer bound or minLength on ids", async () => {
-    const { tools } = await listAdminTools();
+  it("emits input and output schemas without the dialect, the safe-integer bound or minLength on ids", () => {
+    const { tools } = listed;
     const emitted = JSON.stringify(tools.map((tool) => tool.inputSchema));
     const emittedOutput = JSON.stringify(tools.map((tool) => tool.outputSchema));
     const updateEvent = tools.find((tool) => tool.name === "update_event")?.inputSchema;

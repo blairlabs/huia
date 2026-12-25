@@ -40,7 +40,7 @@ function missingColumnsMessage(error: WaitlistCsvColumnsMissing): string {
 }
 
 /** Translates a CSV import failure into the message shown in the import dialog. */
-export function csvImportFailureMessage(error: CsvImportError): string {
+function csvImportFailureMessage(error: CsvImportError): string {
   return Match.valueTags(error, {
     CsvUnreadable: () => "Could not read CSV. Choose the file again.",
     CsvMalformed: malformedCsvMessage,

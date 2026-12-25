@@ -204,11 +204,6 @@ export function isEmailConfigured(): boolean {
   return emailTransport() !== null;
 }
 
-/** Return the configured sender address, defaulting to the local development address when unset. */
-export function getEmailFromAddress(): string {
-  return env.EMAIL_FROM ?? "tickets@events.local";
-}
-
 function formatRecipient(name: string | undefined, address: string): string {
   const displayName = name?.replaceAll(/\p{Cc}/gu, " ").trim();
 
@@ -273,7 +268,7 @@ async function prepareEmail(
 
   return Result.succeed({
     transport,
-    from: getEmailFromAddress(),
+    from: env.EMAIL_FROM ?? "tickets@events.local",
     recipient: formatRecipient(email.toName, email.to),
     idempotencyKey: emailIdempotencyKey(email.seed),
   });

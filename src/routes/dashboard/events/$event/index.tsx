@@ -10,7 +10,7 @@ import { EventStats, RefundFailuresAlert } from "@/features/events/event-overvie
 import { RouteErrorScreen } from "@/components/route-error";
 import { eventByIdQuery, organizationQuery } from "@/lib/convex-queries";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { useEvent } from "@/lib/use-event";
 import { useOrg } from "@/lib/use-org";
 import { env } from "@/lib/env";

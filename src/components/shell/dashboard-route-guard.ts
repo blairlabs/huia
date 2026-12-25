@@ -23,7 +23,9 @@ function normalizePathname(pathname: string): string {
 }
 
 /** Return the default landing route for the caller's Membership access (`/dashboard` when `analytics:read` is granted, otherwise `/dashboard/events`). */
-export function dashboardHomeForAccess(access: CurrentAccess): "/dashboard" | "/dashboard/events" {
+export function dashboardHomeForAccess(
+  access: CurrentAccess | undefined,
+): "/dashboard" | "/dashboard/events" {
   return accessHasPermission(access, "analytics:read") ? "/dashboard" : "/dashboard/events";
 }
 

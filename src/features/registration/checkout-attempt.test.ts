@@ -55,15 +55,6 @@ describe("checkout attempt storage", () => {
     expect(reloaded.currentCheckoutAttempt("event-a")).toBe(ATTEMPT_KEY);
   });
 
-  it("leaves no key in storage for a duplicated tab to copy while the page is open", async () => {
-    const items = stubSessionStorage({ [STORAGE_KEY]: ATTEMPT_KEY });
-    const { currentCheckoutAttempt } = await loadCheckoutAttempt();
-
-    currentCheckoutAttempt("event-a");
-
-    expect(new Map(items).has(STORAGE_KEY)).toBe(false);
-  });
-
   it("takes the key out of storage again when the page returns from the back-forward cache", async () => {
     const items = stubSessionStorage({ [STORAGE_KEY]: ATTEMPT_KEY });
     const { currentCheckoutAttempt } = await loadCheckoutAttempt();

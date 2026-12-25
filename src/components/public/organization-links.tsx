@@ -75,12 +75,12 @@ function OrganizationLinkItem({
 }
 
 /** Wrapped row of icon-button Organisation links with tooltips, returning `null` when `org.links` is empty. */
-export function OrganizationLinks({ org, className }: { org: LinkOrg; className?: string }) {
+export function OrganizationLinks({ org }: { org: LinkOrg }) {
   if (org.links.length === 0) return null;
 
   return (
     <TooltipProvider>
-      <Row gap={2} className={cn("flex-wrap", className)}>
+      <Row gap={2} className="flex-wrap">
         {labelOrganizationLinks(org.links).map(({ link, label, tooltip }) => (
           <OrganizationLinkItem key={link.id} link={link} label={label} tooltip={tooltip} />
         ))}

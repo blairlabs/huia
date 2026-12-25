@@ -21,7 +21,6 @@ type DatePickerProps = {
   min?: string;
   disabled?: boolean;
   invalid?: boolean;
-  placeholder?: string;
   size?: "sm" | "default";
 };
 
@@ -34,7 +33,6 @@ export function DatePicker({
   min,
   disabled,
   invalid,
-  placeholder = "Pick a date",
   size = "default",
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
@@ -57,7 +55,7 @@ export function DatePicker({
         render={<SelectButton size={size} data-placeholder={selected ? undefined : ""} />}
       >
         <IconText icon={<CalendarIcon className="opacity-80" />}>
-          {selected ? formatPickerDate(selected) : placeholder}
+          {selected ? formatPickerDate(selected) : "Pick a date"}
         </IconText>
       </PopoverTrigger>
       <PopoverPopup align="start" className="w-auto">
@@ -197,7 +195,7 @@ export function DateTimePicker({
   min,
   disabled,
   invalid,
-}: Omit<DatePickerProps, "placeholder">) {
+}: DatePickerProps) {
   const { date, time } = splitDateTime(value);
   const minDate = min ? splitDateTime(min).date : undefined;
 

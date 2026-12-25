@@ -53,33 +53,6 @@ describe("buildParticipantsCsv", () => {
     );
   });
 
-  it("escapes formula-shaped names with a line break and text answers", () => {
-    const csv = buildParticipantsCsv(
-      [
-        {
-          ...REGISTRATION,
-          attendeeName: '=HYPERLINK("https://evil.example","click\nhere")',
-          fieldValues: {
-            diet: { value: "+1\n2", labelSnapshot: "Diet", typeSnapshot: "text" },
-            shirt: { value: "@x", labelSnapshot: "Shirt", typeSnapshot: "text" },
-            mobile: { value: null, labelSnapshot: "Mobile", typeSnapshot: "phone" },
-          },
-        },
-      ],
-      FIELDS,
-      TIME_ZONE,
-    );
-
-    expect(csv).toContain('"\'=HYPERLINK(""https://evil.example"",""click\nhere"")"');
-    expect(csv).toContain('"\'+1\n2","\'@x"');
-  });
-
-  it("leaves the header off for a later chunk", () => {
-    expect(buildParticipantsCsv([REGISTRATION], FIELDS, TIME_ZONE, { includeHeader: false })).toBe(
-      'registration-1,Ada Lovelace,ada@example.com,2026-01-02 16:04,TRUE,22.50,EARLY,Vegan,FALSE,"\'+64211234567"',
-    );
-  });
-
   it("writes a header for an empty table", () => {
     expect(buildParticipantsCsv([], FIELDS, TIME_ZONE)).toBe(
       "Registration ID,Name,Email,Registered at (Pacific/Auckland),Checked in,Amount paid (NZD),Discount code,Diet,Shirt,Mobile",

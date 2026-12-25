@@ -6,24 +6,20 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { AutoSaveProvider, SaveStatus } from "@/components/settings/auto-save";
 
-/** Page shell for settings screens that provides AutoSaveProvider, a header with optional SaveStatus, and an optional notice banner. */
+/** Page shell for settings screens that provides AutoSaveProvider, a header with SaveStatus unless `autoSave` is false, and an optional notice banner. */
 export function SettingsPage({
   title,
   description,
   autoSave = true,
-  action,
   notice,
   children,
 }: {
   title: string;
   description?: ReactNode;
   autoSave?: boolean;
-  action?: ReactNode;
   notice?: ReactNode;
   children: ReactNode;
 }) {
-  const headerAction = action ?? (autoSave ? <SaveStatus /> : null);
-
   return (
     <AutoSaveProvider>
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-0 py-2 sm:px-2 sm:py-4">
@@ -35,7 +31,11 @@ export function SettingsPage({
               </Text>
               {description ? <Text variant="muted">{description}</Text> : null}
             </div>
-            {headerAction ? <div className="shrink-0">{headerAction}</div> : null}
+            {autoSave ? (
+              <div className="shrink-0">
+                <SaveStatus />
+              </div>
+            ) : null}
           </div>
           {notice}
         </div>

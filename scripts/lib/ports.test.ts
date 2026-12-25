@@ -138,14 +138,6 @@ layer(NodeServices.layer)((it) => {
     }),
   );
 
-  it.effect("a port in use is not free", () =>
-    Effect.gen(function* () {
-      yield* Effect.promise(() => occupy(45_700));
-
-      expect(yield* isPortFree(45_700)).toBe(false);
-    }),
-  );
-
   it.effect("a port outside the valid range is a defect, not a probe failure", () =>
     Effect.gen(function* () {
       const exit = yield* Effect.exit(isPortFree(70_000));

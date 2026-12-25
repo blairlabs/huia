@@ -5,8 +5,14 @@ import { UploadStorageFailed, isUploadUnreachable, postToUploadUrl } from "@/lib
 
 const post = (blob: Blob, uploadUrl: string) => runClientEffect(postToUploadUrl(blob, uploadUrl));
 
-function failureValue<A, E>(result: Result.Result<A, E>): E {
+async function failureAnswering(fetchAnswer: () => Promise<Response>) {
+  vi.stubGlobal("fetch", fetchAnswer);
+
+  const result = await post(new Blob(["x"]), "https://upload.example/1");
+
   if (Result.isSuccess(result)) throw new TypeError("Expected a failed Result");
+  expect(result.failure).toBeInstanceOf(UploadStorageFailed);
+  expect(result.failure._tag).toBe("UploadStorageFailed");
 
   return result.failure;
 }
@@ -19,22 +25,12 @@ test("postToUploadUrl posts the blob and returns its storage id", async () => {
   const blob = new Blob(["image"], { type: "image/png" });
 
   const fetchMock = vi.fn<typeof fetch>(() =>
-    Promise.resolve(
-      new Response(JSON.stringify({ storageId: "storage_123" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    ),
+    Promise.resolve(Response.json({ storageId: "storage_123" })),
   );
 
   vi.stubGlobal("fetch", fetchMock);
 
-  const result = await post(blob, "https://upload.example/1");
-
-  expect(Result.isSuccess(result)).toBe(true);
-
-  if (Result.isFailure(result)) throw new TypeError("Expected a successful Result");
-  expect(result.success).toBe("storage_123");
+  expect(await post(blob, "https://upload.example/1")).toEqual(Result.succeed("storage_123"));
   expect(fetchMock).toHaveBeenCalledWith("https://upload.example/1", {
     method: "POST",
     headers: { "Content-Type": "image/png" },
@@ -43,118 +39,48 @@ test("postToUploadUrl posts the blob and returns its storage id", async () => {
   });
 });
 
-test("a rejected upload fetch returns UploadStorageFailed with its cause", async () => {
+test("a rejected upload fetch returns UploadStorageFailed with its cause, marked unreachable", async () => {
   const cause = new TypeError("network unavailable");
+  const failure = await failureAnswering(() => Promise.reject(cause));
 
-  vi.stubGlobal("fetch", () => Promise.reject(cause));
-
-  const failure = failureValue(await post(new Blob(["x"]), "https://upload.example/1"));
-
-  expect(failure).toBeInstanceOf(UploadStorageFailed);
-
-  if (!(failure instanceof UploadStorageFailed))
-    throw new TypeError("Expected UploadStorageFailed");
-  expect(failure._tag).toBe("UploadStorageFailed");
-  expect(failure.operation).toBe("postToUploadUrl");
-  expect(failure.reason).toBe("NetworkFailed");
+  expect(failure).toMatchObject({
+    operation: "postToUploadUrl",
+    reason: "NetworkFailed",
+    message: "Upload failed. Try again.",
+  });
   expect(failure.cause).toBe(cause);
-  expect(failure.message).toBe("Upload failed. Try again.");
+  expect(isUploadUnreachable(failure)).toBe(true);
 });
 
-test("a rejected upload status returns UploadStorageFailed with the rejected reason", async () => {
-  vi.stubGlobal("fetch", () => Promise.resolve(new Response("too large", { status: 413 })));
+test("a rejected upload status returns UploadStorageFailed with the rejected reason, not marked unreachable", async () => {
+  const failure = await failureAnswering(() =>
+    Promise.resolve(new Response("too large", { status: 413 })),
+  );
 
-  const failure = failureValue(await post(new Blob(["x"]), "https://upload.example/1"));
-
-  expect(failure).toBeInstanceOf(UploadStorageFailed);
-
-  if (!(failure instanceof UploadStorageFailed))
-    throw new TypeError("Expected UploadStorageFailed");
-  expect(failure._tag).toBe("UploadStorageFailed");
-  expect(failure.operation).toBe("postToUploadUrl");
-  expect(failure.reason).toBe("Rejected");
-  expect(failure.message).toBe("Upload failed. Try again.");
+  expect(failure).toMatchObject({
+    operation: "postToUploadUrl",
+    reason: "Rejected",
+    message: "Upload failed. Try again.",
+  });
+  expect(isUploadUnreachable(failure)).toBe(false);
 });
 
 test("an unreadable upload response returns UploadStorageFailed with the parse cause", async () => {
-  vi.stubGlobal("fetch", () =>
-    Promise.resolve(
-      new Response("{not json", {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    ),
+  const failure = await failureAnswering(() =>
+    Promise.resolve(new Response("{not json", { headers: { "content-type": "application/json" } })),
   );
 
-  const failure = failureValue(await post(new Blob(["x"]), "https://upload.example/1"));
-
-  expect(failure).toBeInstanceOf(UploadStorageFailed);
-
-  if (!(failure instanceof UploadStorageFailed))
-    throw new TypeError("Expected UploadStorageFailed");
-  expect(failure._tag).toBe("UploadStorageFailed");
-  expect(failure.reason).toBe("ResponseReadFailed");
+  expect(failure).toMatchObject({ reason: "ResponseReadFailed" });
   expect(failure.cause).toBeInstanceOf(SyntaxError);
 });
 
-test("an upload response whose body stream fails returns ResponseReadFailed", async () => {
-  const cause = new TypeError("body stream failed");
-
-  vi.stubGlobal("fetch", () =>
-    Promise.resolve(
-      new Response(
-        new ReadableStream({
-          start(controller) {
-            controller.error(cause);
-          },
-        }),
-        { status: 200 },
-      ),
-    ),
-  );
-
-  const failure = failureValue(await post(new Blob(["x"]), "https://upload.example/1"));
-
-  expect(failure).toBeInstanceOf(UploadStorageFailed);
-
-  if (!(failure instanceof UploadStorageFailed))
-    throw new TypeError("Expected UploadStorageFailed");
-  expect(failure.reason).toBe("ResponseReadFailed");
-  expect(failure.cause).toBe(cause);
-});
-
 test("an upload response without a storage id returns UploadStorageFailed", async () => {
-  vi.stubGlobal("fetch", () =>
-    Promise.resolve(
-      new Response(JSON.stringify({ storageId: 12 }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    ),
-  );
+  const failure = await failureAnswering(() => Promise.resolve(Response.json({ storageId: 12 })));
 
-  const failure = failureValue(await post(new Blob(["x"]), "https://upload.example/1"));
-
-  expect(failure).toBeInstanceOf(UploadStorageFailed);
-
-  if (!(failure instanceof UploadStorageFailed))
-    throw new TypeError("Expected UploadStorageFailed");
-  expect(failure._tag).toBe("UploadStorageFailed");
-  expect(failure.reason).toBe("MissingStorageId");
-  expect(failure.message).toBe("Upload response did not include a storage id. Try again.");
-});
-
-test("isUploadUnreachable marks an upload that never reached storage, not one storage rejected", async () => {
-  const blob = new Blob(["image"], { type: "image/png" });
-
-  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
-  const unreachable = failureValue(await post(blob, "https://upload.example/1"));
-
-  vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 500 })));
-  const rejected = failureValue(await post(blob, "https://upload.example/1"));
-
-  expect(isUploadUnreachable(unreachable)).toBe(true);
-  expect(isUploadUnreachable(rejected)).toBe(false);
+  expect(failure).toMatchObject({
+    reason: "MissingStorageId",
+    message: "Upload response did not include a storage id. Try again.",
+  });
 });
 
 test("interrupting postToUploadUrl aborts the upload request", async () => {

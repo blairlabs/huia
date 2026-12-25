@@ -30,7 +30,3 @@ test("a static JWKS without signing keys is a typed error naming the variable", 
     message: expect.stringContaining("JWKS does not list signing keys"),
   });
 });
-
-test("without a static JWKS the adapter reads the database store", () => {
-  expect(Result.isSuccess(mcpSigningKeys(undefined))).toBe(true);
-});

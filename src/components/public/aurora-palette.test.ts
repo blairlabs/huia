@@ -62,6 +62,9 @@ describe("silkVeilPalette", () => {
   ] as const)(
     "maintains accessible foreground and muted text contrast across all 360 hues in $mode mode",
     ({ base, fg, muted }) => {
+      let lowestBody = Infinity;
+      let lowestMuted = Infinity;
+
       for (let hue = 0; hue < 360; hue += 1) {
         for (const chroma of [0, 0.06, 0.15, 0.25, 0.35]) {
           const accent = oklchToSrgb({ l: 0.62, c: chroma, h: hue });
@@ -70,11 +73,14 @@ describe("silkVeilPalette", () => {
           for (const tint of [palette.tintA, palette.tintB, palette.tintC]) {
             const peakHex = rgbToHexFromNormalized(mixRgb(base, tint, palette.strength));
 
-            expect(contrastRatio(fg, peakHex)).toBeGreaterThanOrEqual(MIN_BODY_CONTRAST);
-            expect(contrastRatio(muted, peakHex)).toBeGreaterThanOrEqual(MIN_MUTED_CONTRAST);
+            lowestBody = Math.min(lowestBody, contrastRatio(fg, peakHex));
+            lowestMuted = Math.min(lowestMuted, contrastRatio(muted, peakHex));
           }
         }
       }
+
+      expect(lowestBody).toBeGreaterThanOrEqual(MIN_BODY_CONTRAST);
+      expect(lowestMuted).toBeGreaterThanOrEqual(MIN_MUTED_CONTRAST);
     },
   );
 

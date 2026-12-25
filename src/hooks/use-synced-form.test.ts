@@ -1,26 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
-import { formSyncState, hasUnsavedChanges, shouldResetForm } from "@/hooks/use-synced-form";
-
-describe("formSyncState", () => {
-  it("is pristine when the form still holds its default values", () => {
-    expect(formSyncState(true, false)).toBe("pristine");
-  });
-
-  it("is dirty once the form holds edited values", () => {
-    expect(formSyncState(false, false)).toBe("dirty");
-  });
-
-  it("is entity-changed when the saved entity moved on, even with edits", () => {
-    expect(formSyncState(false, true)).toBe("entity-changed");
-    expect(formSyncState(true, true)).toBe("entity-changed");
-  });
-});
+import { hasUnsavedChanges, shouldResetForm } from "@/hooks/use-synced-form";
 
 describe("shouldResetForm", () => {
-  it("resets pristine and entity-changed forms but keeps dirty edits", () => {
-    expect(shouldResetForm("pristine")).toBe(true);
-    expect(shouldResetForm("entity-changed")).toBe(true);
-    expect(shouldResetForm("dirty")).toBe(false);
+  it("resets an unedited form but keeps edits to the same record", () => {
+    expect(shouldResetForm(true, false)).toBe(true);
+    expect(shouldResetForm(false, false)).toBe(false);
+  });
+
+  it("resets after a switch to another record, even with edits", () => {
+    expect(shouldResetForm(false, true)).toBe(true);
+    expect(shouldResetForm(true, true)).toBe(true);
   });
 });
 

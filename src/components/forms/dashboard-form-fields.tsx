@@ -25,7 +25,6 @@ type NumberInputFieldProps = BaseFieldProps & {
   step?: number;
   format?: Intl.NumberFormatOptions;
   placeholder?: string;
-  disabled?: boolean;
 };
 
 function numberFromInput(value: string): number | null {
@@ -77,7 +76,7 @@ export function NumberInputField({
   );
 }
 
-type DateFieldProps = BaseFieldProps & { min?: string; disabled?: boolean };
+type DateFieldProps = BaseFieldProps & { min?: string };
 
 /** TanStack Form date-and-time field wrapping `DateTimePicker` with `FieldShell` label, description, and validation error rendering. */
 export function DateTimeField({ label, description, required, id, ...props }: DateFieldProps) {

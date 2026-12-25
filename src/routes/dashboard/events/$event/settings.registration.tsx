@@ -4,7 +4,7 @@ import { api } from "@/convex/_generated/api";
 import { RouteErrorScreen } from "@/components/route-error";
 import { EventRegistrationSettings } from "@/features/events/event-settings-pages";
 import { loadDashboardRoute } from "@/lib/dashboard-load";
-import { asId } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { useEvent } from "@/lib/use-event";
 
 /** Dashboard Event settings route for configuring Participant Fields and Registration rules. */

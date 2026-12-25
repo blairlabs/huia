@@ -2,6 +2,7 @@ import { inspect } from "node:util";
 import { Option, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { serverLogLines } from "@/lib/server-log-test-helper";
+import { itemAt } from "@/shared/item-at-test-helper";
 
 const APP_URL = "http://localhost:3000";
 const CONVEX_SITE_URL = "https://happy-animal-123.convex.site";
@@ -214,8 +215,14 @@ test("a 5xx from Convex is passed on unchanged and is one log line with its Requ
 
 test("a 5xx from Convex that is too long or never ends is logged without its Request ID, and stops being read with the answer", async () => {
   vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+  const deadlineTimer = vi.spyOn(AbortSignal, "timeout");
 
-  for (const chunks of [3, 1]) {
+  for (const { chunks, deadlinePasses } of [
+    { chunks: 3, deadlinePasses: false },
+    { chunks: 1, deadlinePasses: true },
+  ]) {
+    const deadline = new AbortController();
+    deadlineTimer.mockClear().mockReturnValue(deadline.signal);
     const stopped = vi.fn<() => void>();
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -233,7 +240,11 @@ test("a 5xx from Convex that is too long or never ends is logged without its Req
 
     const response = await proxyVerificationCodeRequest(codeRequest("{}"), "");
 
-    await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce(), { timeout: 5000 });
+    await vi.waitFor(() => expect(deadlineTimer).toHaveBeenCalledOnce());
+    expect(itemAt(itemAt(deadlineTimer.mock.calls, 0), 0)).toBeLessThanOrEqual(5000);
+
+    if (deadlinePasses) deadline.abort(new DOMException("The deadline passed", "TimeoutError"));
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce());
     expect(serverLogLines(logged)[0]).not.toHaveProperty("convexRequestId");
 
     await response.body?.cancel();

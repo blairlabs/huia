@@ -18,6 +18,7 @@ import type {
   McpConvexFailure,
 } from "@/features/mcp/mcp-convex-client";
 import { mcpConvexFailureFields, mcpRequestFields } from "@/features/mcp/mcp-log-fields";
+import { organizationOutputFromDoc } from "@/features/mcp/mcp-schemas";
 import { serverErrorFields, writeServerLog } from "@/lib/server-log";
 import { mcpScopeGrants } from "@/shared/mcp";
 import type { McpScope } from "@/shared/mcp";
@@ -202,6 +203,40 @@ export function mcpToolError(message: string): CallToolResult {
     isError: true,
     content: [{ type: "text", text: message }],
   };
+}
+
+const MCP_NOT_FOUND_MESSAGES = {
+  event: "Event not found. Check the id with list_events.",
+  registration: "Registration not found. Check the id with list_registrations.",
+  waitlist_entry: "Waitlist entry not found. Check the id with list_waitlist.",
+  checkout: "Checkout not found. Check the id with list_checkouts.",
+  discount_code: "Discount code not found. Check the id with list_discount_codes.",
+  campaign: "Campaign not found. Check the id with list_campaigns.",
+  participant_field: "Participant field not found. Check the id with list_participant_fields.",
+} as const;
+
+/** Kind of record a tool reads back, named as the `fetch` tool's `type`. */
+export type McpRecordKind = keyof typeof MCP_NOT_FOUND_MESSAGES;
+
+/**
+ * Return an MCP tool error saying the record was not found and which list tool shows valid ids.
+ */
+export function mcpNotFoundError(kind: McpRecordKind): CallToolResult {
+  return mcpToolError(MCP_NOT_FOUND_MESSAGES[kind]);
+}
+
+/**
+ * Return the record as a successful tool result, or the not-found error for its kind when it is null.
+ */
+export function mcpRecordResult(kind: McpRecordKind, record: JSONObject | null): CallToolResult {
+  return record ? mcpToolSuccess(record) : mcpNotFoundError(kind);
+}
+
+/**
+ * Read the Organisation and return it as a successful tool result.
+ */
+export async function mcpOrganizationResult(convex: McpConvexCaller): Promise<CallToolResult> {
+  return mcpToolSuccess(organizationOutputFromDoc(await convex.query(api.organizations.get, {})));
 }
 
 /**

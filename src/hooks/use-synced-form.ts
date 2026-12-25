@@ -5,24 +5,14 @@ type SyncableForm<T> = {
   state: { isDefaultValue: boolean };
 };
 
-/** Whether a form still matches its loaded values, has unsaved user edits, or switched to a different record. */
-export type FormSyncState = "pristine" | "dirty" | "entity-changed";
-
-/** Classifies a form's sync state, treating a switched record as taking precedence over local edits. */
-export function formSyncState(isDefaultValue: boolean, entityChanged: boolean): FormSyncState {
-  if (entityChanged) return "entity-changed";
-
-  return isDefaultValue ? "pristine" : "dirty";
-}
-
 /** Reports whether incoming server state should reset the form: always after a record switch, otherwise only when it has no unsaved edits. */
-export function shouldResetForm(state: FormSyncState) {
-  return state !== "dirty";
+export function shouldResetForm(isDefaultValue: boolean, entityChanged: boolean): boolean {
+  return entityChanged || isDefaultValue;
 }
 
 /** Reports whether the form currently differs from its default baseline values. */
 export function hasUnsavedChanges(state: { isDefaultValue: boolean }) {
-  return formSyncState(state.isDefaultValue, false) === "dirty";
+  return !state.isDefaultValue;
 }
 
 /** Checks whether a submit action may proceed given whether unsaved edits are required. */
@@ -54,7 +44,7 @@ export function useSyncedForm<T>(
     entityRef.current = entityId;
 
     // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler -- The saved entity arrives from a live query, so the reset has no event handler to hook.
-    if (shouldResetForm(formSyncState(form.state.isDefaultValue, entityChanged))) {
+    if (shouldResetForm(form.state.isDefaultValue, entityChanged)) {
       // eslint-disable-next-line react-you-might-not-need-an-effect/no-pass-data-to-parent -- The saved entity is the parent's value, not local state.
       form.reset(buildDraftForReset());
     }

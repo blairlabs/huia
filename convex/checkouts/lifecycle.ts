@@ -10,7 +10,7 @@ import { participantAnswers } from "@/convex/tables/events";
 import {
   findDiscountCode,
   isDiscountCodeExhaustedById,
-  reserveDiscountUse,
+  reserveDiscountUseById,
   resolveDiscount,
 } from "@/convex/discountCodes";
 import {
@@ -36,6 +36,7 @@ import {
   findConflictingRegistration,
   confirmRegistration,
   registrationRejection,
+  ticketForRegistration,
   validateAndBuildFieldValues,
 } from "@/convex/lib/registrations";
 import type { FieldValues } from "@/convex/lib/registrations";
@@ -119,12 +120,7 @@ async function completedAttemptAccessToken(
 
   if (!registrationId) return null;
 
-  const ticket = await ctx.db
-    .query("tickets")
-    .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
-    .unique();
-
-  return ticket?.accessToken ?? null;
+  return (await ticketForRegistration(ctx, registrationId))?.accessToken ?? null;
 }
 
 const CHECKOUT_TTL_MS = 35 * 60 * 1000;
@@ -384,12 +380,6 @@ async function resolveCheckoutPrice(
   };
 }
 
-function checkStripeConfigured(amountCents: number): Result.Result<void, CheckoutRefusedError> {
-  return amountCents > 0 && !env.STRIPE_SECRET_KEY
-    ? checkoutRefused("StripeNotConfigured")
-    : Result.succeed(undefined);
-}
-
 /**
  * Reserves the resolved Discount Code use after earlier writes in the same transaction. An
  * exhausted code throws to roll those writes back, because `resolveDiscount` already accepted it.
@@ -398,7 +388,7 @@ async function reserveResolvedDiscount(
   ctx: MutationCtx,
   codeDoc: Doc<"discountCodes">,
 ): Promise<void> {
-  if ((await reserveDiscountUse(ctx, codeDoc)).kind === "exhausted") {
+  if ((await reserveDiscountUseById(ctx, codeDoc._id)).kind === "exhausted") {
     throw new ConvexError(DISCOUNT_CODE_REJECTED_MESSAGE);
   }
 }
@@ -569,9 +559,10 @@ async function createPaidCheckout(
     updatedAt: now,
   });
 
-  if (seatHeld) await holdSeat(ctx, draft.event._id);
-
-  if (seatHeld) await scheduleHoldRelease(ctx, checkoutId, expiresAt);
+  if (seatHeld) {
+    await holdSeat(ctx, draft.event._id);
+    await scheduleHoldRelease(ctx, checkoutId, expiresAt);
+  }
 
   return {
     checkoutId,
@@ -727,16 +718,14 @@ export const prepare = internalMutation({
       );
     }
 
-    const configured = checkStripeConfigured(price.amountCents);
-
-    if (Result.isFailure(configured)) {
+    if (price.amountCents > 0 && !env.STRIPE_SECRET_KEY) {
       writeLog(
         "error",
         "Refused a paid registration because Stripe is not configured. Set STRIPE_SECRET_KEY on Convex.",
         { eventId: draft.event._id },
       );
 
-      return refusedCheckout(configured.failure);
+      return { kind: "checkout-refused" as const, reason: "StripeNotConfigured" as const };
     }
 
     const fingerprint = checkoutFingerprint({
@@ -857,12 +846,7 @@ export const complete = internalMutation({
     if (state.kind === "refunded") return { kind: "refunded" };
 
     if (state.kind === "completed") {
-      const registrationId = state.registrationId;
-
-      const ticket = await ctx.db
-        .query("tickets")
-        .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
-        .unique();
+      const ticket = await ticketForRegistration(ctx, state.registrationId);
 
       return ticket
         ? { kind: "registered", accessToken: ticket.accessToken }
@@ -1091,12 +1075,7 @@ export const statusBySession = publicQuery({
       : {};
 
     if (state.kind === "completed") {
-      const registrationId = state.registrationId;
-
-      const ticket = await ctx.db
-        .query("tickets")
-        .withIndex("by_registration", (q) => q.eq("registrationId", registrationId))
-        .unique();
+      const ticket = await ticketForRegistration(ctx, state.registrationId);
 
       if (!ticket) return { status: "unavailable" as const, ...contact };
 

@@ -12,7 +12,11 @@ import { checkConvexGeneratedModules } from "./lib/convexGeneratedModules.ts";
 import { errnoCode, failWithErrno } from "./lib/errno.ts";
 import { acquireMachineLock } from "./lib/machineLock.ts";
 import { runCommand } from "./lib/runCommand.ts";
-import { defaultConcurrency, positiveIntegerFromEnv } from "./lib/stepBudget.ts";
+import {
+  defaultConcurrency,
+  positiveIntegerFromEnv,
+  positiveNumberFromEnv,
+} from "./lib/stepBudget.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CODE = /\.[cm]?[jt]sx?$/u;
@@ -342,7 +346,7 @@ type CheckPlan = {
 /**
  * Run the planned steps, print their summary and cache a pass. The caller holds the machine lock until this returns.
  *
- * @returns Nothing when every step passed, `CliExit` when one did not, or `InvalidEnvIntegerError` when `CHECK_CHANGED_CONCURRENCY` is invalid.
+ * @returns Nothing when every step passed, `CliExit` when one did not, or `InvalidEnvNumberError` when `CHECK_CHANGED_CONCURRENCY` is invalid.
  */
 const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
   base,
@@ -472,7 +476,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
   if (convexFileAddedOrDeleted) yield* checkConvexGeneratedModules(ROOT);
 
   const timeoutSeconds = yield* Effect.fromResult(
-    positiveIntegerFromEnv("CHECK_CHANGED_TIMEOUT", 900),
+    positiveNumberFromEnv("CHECK_CHANGED_TIMEOUT", 900),
   );
 
   yield* Console.log(`check:changed: ${files.length} files since ${shortBase}`);
@@ -619,7 +623,7 @@ runScript(
       CheckInputError: exitWithFailure,
       ConvexModulesOutOfDateError: exitWithFailure,
       ConvexModulesReadError: exitWithFailure,
-      InvalidEnvIntegerError: exitWithFailure,
+      InvalidEnvNumberError: exitWithFailure,
       LockReadError: exitWithFailure,
       LockWriteError: exitWithFailure,
     }),

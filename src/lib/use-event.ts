@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { asId, useRouteParams } from "@/lib/ids";
+import { useRouteParams } from "@/lib/ids";
+import { asId } from "@/shared/ids";
 import { eventByIdQuery } from "@/lib/convex-queries";
 import { shouldNeverHappen } from "@/shared/defects";
 

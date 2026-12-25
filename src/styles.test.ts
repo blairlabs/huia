@@ -5,17 +5,17 @@ import { describe, expect, it } from "vite-plus/test";
 
 const styles = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 
+const tailwindTheme = readFileSync(
+  new URL("../node_modules/tailwindcss/theme.css", import.meta.url),
+  "utf8",
+);
+
+const compiler = await compile(
+  `${tailwindTheme}\n${styles.replaceAll(/^@import .*;$/gm, "")}\n@tailwind utilities;`,
+);
+
 describe("Huia colour theme", () => {
-  it("removes Tailwind palette utilities while retaining semantic and black/white utilities", async () => {
-    const tailwindTheme = readFileSync(
-      new URL("../node_modules/tailwindcss/theme.css", import.meta.url),
-      "utf8",
-    );
-
-    const compiler = await compile(
-      `${tailwindTheme}\n${styles.replaceAll(/^@import .*;$/gm, "")}\n@tailwind utilities;`,
-    );
-
+  it("removes Tailwind palette utilities while retaining semantic and black/white utilities", () => {
     const paletteNames = [
       ...new Set([...tailwindTheme.matchAll(/--color-([a-z]+)-500:/g)].map((match) => match[1])),
     ];
@@ -48,16 +48,7 @@ describe("Huia colour theme", () => {
     expect(styles).toContain("--hero: oklch(14.5% 0 none)");
   });
 
-  it("compiles delayed-reveal, shell-pending, and shell-reveal utilities", async () => {
-    const tailwindTheme = readFileSync(
-      new URL("../node_modules/tailwindcss/theme.css", import.meta.url),
-      "utf8",
-    );
-
-    const compiler = await compile(
-      `${tailwindTheme}\n${styles.replaceAll(/^@import .*;$/gm, "")}\n@tailwind utilities;`,
-    );
-
+  it("compiles delayed-reveal, shell-pending, and shell-reveal utilities", () => {
     const css = compiler.build(["delayed-reveal", "shell-pending", "shell-reveal"]);
 
     expect(css).toContain(".delayed-reveal");

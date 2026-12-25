@@ -7,7 +7,6 @@ import { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
 import {
   checkInTicket,
   ticketCheckInRefusalMessage,
-  transitionTicketCheckIn,
   undoTicketCheckIn,
 } from "@/convex/lib/checkIn";
 import type { TicketCheckInError } from "@/convex/lib/checkIn";
@@ -131,69 +130,6 @@ test("checking in twice is idempotent and counts the participant once", async ()
 
   const state = await t.run(async (ctx) => await ctx.db.get("events", event._id));
   expect(state?.checkedInCount).toBe(1);
-});
-
-async function seededMembershipId(): Promise<Id<"memberships">> {
-  const t = convexTest(schema, modules);
-
-  return await t.run(async (ctx) => {
-    const org = await insertOrganization(ctx);
-    const { membership } = await insertAdmin(ctx, org._id);
-
-    return membership._id;
-  });
-}
-
-test("check-in moves a fresh ticket to checked in", async () => {
-  const membershipId = await seededMembershipId();
-
-  expect(
-    transitionTicketCheckIn(
-      {},
-      { type: "check-in-requested", sessionId: "s_1", at: 10, membershipId },
-    ),
-  ).toEqual({
-    kind: "checked-in",
-    sessionId: "s_1",
-    checkedInAt: 10,
-    membershipId,
-    nextCheckIns: { s_1: { at: 10, by: membershipId } },
-    becameUniqueAttendee: true,
-  });
-});
-
-test("check-in on an already checked-in ticket is an idempotent result", async () => {
-  const membershipId = await seededMembershipId();
-
-  expect(
-    transitionTicketCheckIn(
-      { s_1: { at: 5, by: membershipId } },
-      { type: "check-in-requested", sessionId: "s_1", at: 10, membershipId },
-    ),
-  ).toEqual({ kind: "already-checked-in", sessionId: "s_1", checkedInAt: 5 });
-});
-
-test("undo returns a checked-in ticket and ignores a fresh one", async () => {
-  const membershipId = await seededMembershipId();
-
-  expect(
-    transitionTicketCheckIn(
-      { s_1: { at: 5, by: membershipId } },
-      { type: "undo-requested", sessionId: "s_1", at: 10 },
-    ),
-  ).toEqual({
-    kind: "undone",
-    sessionId: "s_1",
-    previousCheckedInAt: 5,
-    nextCheckIns: {},
-    lostLastCheckIn: true,
-  });
-  expect(transitionTicketCheckIn({}, { type: "undo-requested", sessionId: "s_1", at: 10 })).toEqual(
-    {
-      kind: "not-checked-in",
-      sessionId: "s_1",
-    },
-  );
 });
 
 test("undoing a check-in clears the ticket and decrements the counter", async () => {

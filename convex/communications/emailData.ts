@@ -45,15 +45,14 @@ export const confirmationData = internalQuery({
 
 /** Load pending Waitlist Entry, Event, and Organisation Branding data when the entry is still queued to be notified and the Event accepts Waitlist emails, returning `null` otherwise. */
 export const waitlistOpenData = internalQuery({
-  args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.optional(v.number()) },
+  args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.number() },
   handler: async (ctx, { entryId, notificationQueuedAt }) => {
     const entry = await ctx.db.get("waitlistEntries", entryId);
 
     if (
       !entry ||
       entry.notifiedAt !== undefined ||
-      entry.notificationQueuedAt === undefined ||
-      entry.notificationQueuedAt !== (notificationQueuedAt ?? entry.notificationQueuedAt)
+      entry.notificationQueuedAt !== notificationQueuedAt
     ) {
       return null;
     }

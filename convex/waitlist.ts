@@ -889,18 +889,18 @@ export const markNotificationFailed = internalMutation({
   },
 });
 
-/** Release a queued Waitlist Entry notification back to `idle` when its queued timestamp matches (defaulting to the stored `notificationQueuedAt`). */
+/** Release a queued Waitlist Entry notification back to `idle` when its queued timestamp matches. */
 export const releaseQueuedNotification = internalMutation({
-  args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.optional(v.number()) },
+  args: { entryId: v.id("waitlistEntries"), notificationQueuedAt: v.number() },
   handler: async (ctx, { entryId, notificationQueuedAt }) => {
     const entry = await ctx.db.get("waitlistEntries", entryId);
 
-    if (entry?.notificationQueuedAt === undefined) return;
+    if (!entry) return;
 
     await applyWaitlistNotificationEvent(ctx, entry, {
       type: "queue-released",
       at: Date.now(),
-      queuedAt: notificationQueuedAt ?? entry.notificationQueuedAt,
+      queuedAt: notificationQueuedAt,
     });
   },
 });

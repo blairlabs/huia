@@ -9,8 +9,6 @@ import {
 import type { EventSchedule } from "@/shared/event-schedule";
 import { dateTimeFormatPerZone, todayInTimeZone } from "@/shared/time-zone";
 
-export { splitGraphemes } from "@/shared/locale";
-
 const eventDateTexts = new Map<string, string>();
 
 const EVENT_DATE_TEXTS_LIMIT = 512;

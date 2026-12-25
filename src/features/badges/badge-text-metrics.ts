@@ -1,6 +1,6 @@
 import type { Font } from "fontkit";
 import { Array as Arr, Data, Effect } from "effect";
-import { splitGraphemes } from "@/lib/format";
+import { splitGraphemes } from "@/shared/locale";
 import {
   BADGE_ARABIC_FONT,
   BADGE_CJK_FONTS,

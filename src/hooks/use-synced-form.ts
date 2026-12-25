@@ -22,7 +22,7 @@ export function shouldResetForm(state: FormSyncState) {
 
 /** Reports whether the form currently differs from its default baseline values. */
 export function hasUnsavedChanges(state: { isDefaultValue: boolean }) {
-  return formSyncState(state.isDefaultValue, false) === "dirty";
+  return !state.isDefaultValue;
 }
 
 /** Checks whether a submit action may proceed given whether unsaved edits are required. */

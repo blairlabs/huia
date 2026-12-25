@@ -15,7 +15,6 @@ import {
   NOTIFICATION_EVENT_DEFINITIONS,
   NOTIFICATION_EVENT_GROUPS,
   NOTIFICATION_EVENT_KEYS,
-  recommendedNotificationEvents,
 } from "@/shared/notification-events";
 import type { NotificationEventType } from "@/shared/notification-events";
 import { buildNotificationMessage } from "@/convex/notifications/notificationMessage";
@@ -1059,7 +1058,6 @@ test("the catalogue covers every event once and exposes groups", () => {
   expect(NOTIFICATION_EVENT_GROUPS.flatMap((group) => group.definitions)).toHaveLength(
     NOTIFICATION_EVENT_KEYS.length,
   );
-  expect(recommendedNotificationEvents().length).toBeGreaterThan(0);
 });
 
 test("a check-in notifies with the checked-in count", async () => {

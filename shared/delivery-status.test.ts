@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  DELIVERY_STATUSES,
-  isTerminalDeliveryStatus,
-  nextDeliveryStatus,
-} from "@/shared/delivery-status";
+import { DELIVERY_STATUSES, nextDeliveryStatus } from "@/shared/delivery-status";
 import type { DeliveryEvent, DeliveryStatus } from "@/shared/delivery-status";
 
 const EVENTS: readonly DeliveryEvent[] = [
@@ -39,19 +35,6 @@ describe("nextDeliveryStatus", () => {
       for (const event of EVENTS) {
         expect(nextDeliveryStatus(current, event)).toBe(expectedNext(current, event));
       }
-    }
-  });
-
-  it("treats bounced, complained, failed and suppressed as terminal", () => {
-    const terminalStatuses: ReadonlySet<DeliveryStatus> = new Set([
-      "bounced",
-      "complained",
-      "failed",
-      "suppressed",
-    ]);
-
-    for (const status of DELIVERY_STATUSES) {
-      expect(isTerminalDeliveryStatus(status)).toBe(terminalStatuses.has(status));
     }
   });
 });

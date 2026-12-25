@@ -48,6 +48,8 @@ export type EmailVerificationState =
   | { kind: "locked-out" }
   | { kind: "verified"; verifiedAt: number };
 
+type StateWithCode = Extract<EmailVerificationState, { code: EmailVerificationCode }>;
+
 /** Inputs to the verification state machine, with newly issued codes and epoch-millisecond times supplied by the caller. */
 export type EmailVerificationEvent =
   | { type: "address-changed"; code: string; now: number }
@@ -159,7 +161,6 @@ export function emailVerificationValue(state: EmailVerificationState): StoredVer
     case "locked-out":
       return { kind: "locked-out" };
     case "code-sent":
-      return codeSentValue(state.code);
     case "expired":
       return codeSentValue(state.code);
     case "send-failed":
@@ -248,10 +249,7 @@ function transitionWithoutCode(
 }
 
 function transitionWithCode(
-  state:
-    | { kind: "code-sent"; code: EmailVerificationCode }
-    | { kind: "expired"; code: EmailVerificationCode }
-    | { kind: "send-failed"; code: EmailVerificationCode; failure: NotificationFailure | null },
+  state: StateWithCode,
   event: Exclude<EmailVerificationEvent, { type: "address-changed" }>,
 ): EmailVerificationTransition {
   switch (event.type) {
@@ -276,10 +274,7 @@ function transitionWithCode(
 }
 
 function enterCode(
-  state:
-    | { kind: "code-sent"; code: EmailVerificationCode }
-    | { kind: "expired"; code: EmailVerificationCode }
-    | { kind: "send-failed"; code: EmailVerificationCode; failure: NotificationFailure | null },
+  state: StateWithCode,
   entered: string,
   now: number,
 ): EmailVerificationTransition {

@@ -63,8 +63,3 @@ const deliveryMachine = defineStatusMachine<DeliveryStatus, DeliveryEvent>({
 
 /** Returns the next delivery status, or `null` when the event would not advance the current state. */
 export const nextDeliveryStatus = deliveryMachine.next;
-
-/** Checks for a state that accepts no further updates, which does not include `delivered`. */
-export function isTerminalDeliveryStatus(status: DeliveryStatus): boolean {
-  return deliveryMachine.isTerminal(status);
-}

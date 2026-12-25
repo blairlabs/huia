@@ -3,24 +3,33 @@ import { z } from "zod";
 /** Fallback when the Organisation's time zone is unset or unrecognised. */
 export const DEFAULT_TIME_ZONE = "Pacific/Auckland";
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
+/** Memoises one `Intl.DateTimeFormat` per time zone, since building one is slow; the getter throws a `RangeError` for an unrecognised zone. */
+export function dateTimeFormatPerZone(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): (timeZone: string) => Intl.DateTimeFormat {
+  const formats = new Map<string, Intl.DateTimeFormat>();
 
-function formatterFor(timeZone: string): Intl.DateTimeFormat {
-  const cached = formatters.get(timeZone);
+  function formatFor(timeZone: string): Intl.DateTimeFormat {
+    const cached = formats.get(timeZone);
 
-  if (cached) return cached;
+    if (cached) return cached;
 
-  const formatter = new Intl.DateTimeFormat("en-NZ", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
+    const format = new Intl.DateTimeFormat(locale, { ...options, timeZone });
 
-  formatters.set(timeZone, formatter);
+    formats.set(timeZone, format);
 
-  return formatter;
+    return format;
+  }
+
+  return formatFor;
 }
+
+const formatterFor = dateTimeFormatPerZone("en-NZ", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 
 /** Checks whether the runtime recognises a non-empty time zone identifier as supplied. */
 export function isValidTimeZone(timeZone: string): boolean {
@@ -60,28 +69,15 @@ export function todayInTimeZone(timeZone: string, now: number = Date.now()): num
   return Date.UTC(year, month - 1, day);
 }
 
-const offsetFormatters = new Map<string, Intl.DateTimeFormat>();
-
-function offsetFormatterFor(timeZone: string): Intl.DateTimeFormat {
-  const cached = offsetFormatters.get(timeZone);
-
-  if (cached) return cached;
-
-  const formatter = new Intl.DateTimeFormat("en-NZ", {
-    timeZone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "numeric",
-    second: "numeric",
-  });
-
-  offsetFormatters.set(timeZone, formatter);
-
-  return formatter;
-}
+const offsetFormatterFor = dateTimeFormatPerZone("en-NZ", {
+  hourCycle: "h23",
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "numeric",
+  second: "numeric",
+});
 
 function zoneOffsetAt(timeZone: string, instant: number): number {
   const parts: Partial<Record<Intl.DateTimeFormatPartTypes, number>> = {};

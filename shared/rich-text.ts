@@ -2,8 +2,7 @@ import { v } from "convex/values";
 import type { Infer, Validator } from "convex/values";
 import { convexToZod } from "convex-helpers/server/zod4";
 import { z } from "zod";
-
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+import type { JsonValue } from "@/shared/json";
 
 type RichTextAttrs = Record<string, JsonValue>;
 

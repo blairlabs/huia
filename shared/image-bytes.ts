@@ -68,9 +68,7 @@ const WEBP_FORMAT_SIGNATURE = [0x57, 0x45, 0x42, 0x50] as const;
 const STRICT_BASE64_PATTERN = /^[a-z0-9+/]+={0,2}$/i;
 
 /** HTTP Accept header value for fetching remote images in supported formats. */
-const IMAGE_ACCEPT_HEADER = "image/webp,image/png,image/jpeg";
-
-export { IMAGE_ACCEPT_HEADER };
+export const IMAGE_ACCEPT_HEADER = "image/webp,image/png,image/jpeg";
 
 /** Displays bytes as MB for whole binary megabytes and as rounded binary KB otherwise. */
 export function formatImageByteLimit(maxBytes: number): string {

@@ -1,4 +1,4 @@
-import { APP_LOCALE } from "@/shared/locale";
+import { APP_LOCALE, splitGraphemes } from "@/shared/locale";
 import { isSelectAnswer, selectAnswerLabel } from "@/shared/participant-answers";
 import type { ParticipantAnswerValue } from "@/shared/participant-answers";
 import type { ParticipantFieldOption } from "@/shared/participant-fields";
@@ -42,10 +42,6 @@ const SESSION_LABEL_MM_PER_CHAR = 1.4;
 const SESSION_LABEL_SINGLE_LINE_CHARS = 12;
 const SESSION_LABEL_MAX_LINES = 3;
 const SESSION_CELL_PADDING_MM = 3;
-
-const doorListGraphemeSegmenter = new Intl.Segmenter(APP_LOCALE, {
-  granularity: "grapheme",
-});
 
 const doorListCollator = new Intl.Collator(APP_LOCALE, {
   sensitivity: "base",
@@ -93,16 +89,12 @@ function columnsMm(
 const WIDE_GRAPHEME =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u;
 
-function graphemes(text: string): string[] {
-  return Array.from(doorListGraphemeSegmenter.segment(text), (segment) => segment.segment);
-}
-
 function graphemeWidthUnits(grapheme: string): number {
   return WIDE_GRAPHEME.test(grapheme) ? 2 : 1;
 }
 
 function textWidthUnits(text: string): number {
-  return graphemes(text).reduce((units, grapheme) => units + graphemeWidthUnits(grapheme), 0);
+  return splitGraphemes(text).reduce((units, grapheme) => units + graphemeWidthUnits(grapheme), 0);
 }
 
 function namedSessionMm(sessionNames: string[]): number | null {
@@ -259,7 +251,7 @@ export function wrapDoorListCellText(text: string, widthMm: number): string {
       const lines = [""];
       let lineUnits = 0;
 
-      for (const grapheme of graphemes(part)) {
+      for (const grapheme of splitGraphemes(part)) {
         const units = graphemeWidthUnits(grapheme);
 
         if (lineUnits + units > maxUnits && lineUnits > 0) {

@@ -1,3 +1,7 @@
+import { oklchToHex } from "@/lib/color";
+import { hexToRgb } from "@/shared/color";
+import type { Rgb } from "@/shared/color";
+
 /** Returns the deterministic seed string used to render a person's fallback avatar. */
 export function personAvatarSeed(person: { _id: string }): string {
   return person._id;
@@ -42,35 +46,13 @@ function deriveHue(hash: [number, number]): number {
   return bytes.reduce((a, b) => a + b, 0) % 360;
 }
 
-function gamma(v: number): number {
-  return v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
-}
-
-function oklchToRgb(L: number, C: number, H: number): [number, number, number] {
-  const hRad = (H * Math.PI) / 180;
-  const a = C * Math.cos(hRad);
-  const b = C * Math.sin(hRad);
-  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
-  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
-  const s_ = L - 0.0894841775 * a - 1.291485548 * b;
-  const l = l_ * l_ * l_;
-  const m = m_ * m_ * m_;
-  const s = s_ * s_ * s_;
-  const R = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
-  const G = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
-  const B = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
-
-  return [
-    Math.round(Math.max(0, Math.min(1, gamma(R))) * 255),
-    Math.round(Math.max(0, Math.min(1, gamma(G))) * 255),
-    Math.round(Math.max(0, Math.min(1, gamma(B))) * 255),
-  ];
-}
-
-function getColors(hash: [number, number]): [[number, number, number], [number, number, number]] {
+function getColors(hash: [number, number]): [Rgb, Rgb] {
   const hue = deriveHue(hash);
 
-  return [oklchToRgb(0.8, 0.18, hue), oklchToRgb(0.45, 0.18, hue)];
+  return [
+    hexToRgb(oklchToHex({ l: 0.8, c: 0.18, h: hue })),
+    hexToRgb(oklchToHex({ l: 0.45, c: 0.18, h: hue })),
+  ];
 }
 
 /** Shader uniforms (`S`, `H`, `P`, `Q`, and sRGB colours `C1`, `C2` normalised to 0–1) for a generative fallback avatar. */
@@ -94,7 +76,7 @@ export function computeUniforms(name: string): Uniforms {
     H: deriveHue(hash) / 360,
     P: [rng(), rng(), rng(), rng()],
     Q: [rng(), rng(), rng(), rng()],
-    C1: [c1[0] / 255, c1[1] / 255, c1[2] / 255],
-    C2: [c2[0] / 255, c2[1] / 255, c2[2] / 255],
+    C1: [c1.r / 255, c1.g / 255, c1.b / 255],
+    C2: [c2.r / 255, c2.g / 255, c2.b / 255],
   };
 }

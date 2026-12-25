@@ -164,19 +164,7 @@ export function answerHasValue(value: AnyParticipantAnswer): boolean {
 
 /** Check emptiness without validating the type; `false` is empty only for checkbox fields. */
 export function isAnswerEmpty(raw: AnyParticipantAnswer, fieldType: ParticipantFieldType): boolean {
-  if (raw === undefined || raw === null) return true;
-
-  if (raw === false) return fieldType === "checkbox";
-
-  if (raw === true) return false;
-
-  if (isPhoneAnswer(raw) || isPhoneAnswerInput(raw)) return phoneAnswerText(raw) === "";
-
-  if (isSelectLabelInput(raw)) return raw.unmatchedLabel.trim() === "";
-
-  if (isSelectAnswer(raw)) return raw.optionId === "";
-
-  return raw.trim() === "";
+  return raw === false ? fieldType === "checkbox" : !answerHasValue(raw);
 }
 
 const MAX_OPTION_LABELS_IN_ERROR = 10;

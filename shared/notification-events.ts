@@ -308,17 +308,6 @@ export function notificationEventLabel(kind: NotificationEventType): string {
   return notificationEventDefinition(kind).label;
 }
 
-/** Return a fresh selection of catalogue-recommended event keys in canonical order. */
-export function recommendedNotificationEvents(): NotificationEventType[] {
-  const events: NotificationEventType[] = [];
-
-  for (const definition of NOTIFICATION_EVENT_DEFINITIONS) {
-    if (definition.recommended) events.push(definition.kind);
-  }
-
-  return events;
-}
-
 /** Remove duplicate selections and return the remaining keys in catalogue order. */
 export function normalizeNotificationEvents(
   values: readonly NotificationEventType[],

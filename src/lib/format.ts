@@ -7,7 +7,9 @@ import {
   padTwoDigits,
 } from "@/shared/event-schedule";
 import type { EventSchedule } from "@/shared/event-schedule";
-import { todayInTimeZone } from "@/shared/time-zone";
+import { dateTimeFormatPerZone, todayInTimeZone } from "@/shared/time-zone";
+
+export { splitGraphemes } from "@/shared/locale";
 
 const eventDateTexts = new Map<string, string>();
 
@@ -41,9 +43,7 @@ export function formatEventDates(schedule: EventSchedule, timeZone: string): str
 
 /** Formats a `Date` in local wall-clock time as `YYYY-MM-DDTHH:mm` for `datetime-local` inputs. */
 export function formatDateTimeInputValue(date: Date): string {
-  return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}-${padTwoDigits(date.getDate())}T${padTwoDigits(
-    date.getHours(),
-  )}:${padTwoDigits(date.getMinutes())}`;
+  return `${localDateToDateInput(date)}T${padTwoDigits(date.getHours())}:${padTwoDigits(date.getMinutes())}`;
 }
 
 /** Parses a date-time input string into epoch milliseconds, returning `undefined` for blank or unparseable input. */
@@ -77,27 +77,14 @@ const SHORT_MONTH_NAMES = [
   "Dec",
 ];
 
-const minuteFormats = new Map<string, Intl.DateTimeFormat>();
-
-function minuteFormat(timeZone: string): Intl.DateTimeFormat {
-  const cached = minuteFormats.get(timeZone);
-
-  if (cached) return cached;
-
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone,
-  });
-
-  minuteFormats.set(timeZone, formatter);
-
-  return formatter;
-}
+const minuteFormat = dateTimeFormatPerZone("en-GB", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 
 function minuteParts(ts: number, timeZone: string) {
   return new Map(
@@ -158,13 +145,6 @@ export function dateInputToLocalDate(value: string): Date | undefined {
 /** Formats a `Date` in local calendar components as `YYYY-MM-DD`. */
 export function localDateToDateInput(date: Date): string {
   return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}-${padTwoDigits(date.getDate())}`;
-}
-
-const graphemeSegmenter = new Intl.Segmenter(APP_LOCALE, { granularity: "grapheme" });
-
-/** Splits `text` into user-perceived grapheme clusters using `APP_LOCALE`. */
-export function splitGraphemes(text: string): string[] {
-  return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
 }
 
 const browserDateFormat = new Intl.DateTimeFormat(APP_LOCALE);

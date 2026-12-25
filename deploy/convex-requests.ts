@@ -1,9 +1,9 @@
 import * as Convex from "@alchemy.run/convex";
 import { Clock, Effect, Redacted, Result, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
-import { shouldNeverHappen } from "../../shared/defects.ts";
-import { parseJson } from "../../shared/json.ts";
-import type { JsonValue } from "../../shared/json.ts";
+import { shouldNeverHappen } from "../shared/defects.ts";
+import { parseJson } from "../shared/json.ts";
+import type { JsonValue } from "../shared/json.ts";
 import { ConvexRequestError } from "./errors.ts";
 
 type Operation = ConvexRequestError["operation"];

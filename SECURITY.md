@@ -33,7 +33,7 @@ In scope for Huia:
 - Signature and payload checks on the Stripe and Resend webhooks.
 - Ticket access tokens, rolling QR code validation, and check-in state changes.
 - Sensitive data leaking into browser or backend error reporting, notifications, or file uploads.
-- Privilege escalation, secret handling, or unsafe defaults in the Alchemy stack, `alchemy.run.ts` and `deploy/alchemy/`.
+- Privilege escalation, secret handling, or unsafe defaults in the Alchemy stack, `alchemy.run.ts` and `deploy/`.
 
 Out of scope:
 

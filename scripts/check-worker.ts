@@ -13,7 +13,7 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
-import { WORKER_COMPATIBILITY } from "../deploy/alchemy/worker-compatibility.ts";
+import { WORKER_COMPATIBILITY } from "../deploy/worker-compatibility.ts";
 import { clientIpHeaderName } from "../shared/auth.ts";
 import { HEALTH_PATH, SECURITY_HEADERS } from "../src/lib/web-server.ts";
 import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";

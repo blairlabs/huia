@@ -2,7 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Provider from "alchemy/Provider";
 import { Config, Effect, Option, Redacted } from "effect";
 import { z } from "zod";
-import { MIN_AUTH_SECRET_LENGTH, isHeaderNameToken } from "../../shared/auth.ts";
+import { MIN_AUTH_SECRET_LENGTH, isHeaderNameToken } from "../shared/auth.ts";
 import type { AuthSecretName } from "./auth-secrets.ts";
 import { SiteSettingsError } from "./errors.ts";
 

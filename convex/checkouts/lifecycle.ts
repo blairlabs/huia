@@ -10,7 +10,7 @@ import { participantAnswers } from "@/convex/tables/events";
 import {
   findDiscountCode,
   isDiscountCodeExhaustedById,
-  reserveDiscountUse,
+  reserveDiscountUseById,
   resolveDiscount,
 } from "@/convex/discountCodes";
 import {
@@ -388,7 +388,7 @@ async function reserveResolvedDiscount(
   ctx: MutationCtx,
   codeDoc: Doc<"discountCodes">,
 ): Promise<void> {
-  if ((await reserveDiscountUse(ctx, codeDoc)).kind === "exhausted") {
+  if ((await reserveDiscountUseById(ctx, codeDoc._id)).kind === "exhausted") {
     throw new ConvexError(DISCOUNT_CODE_REJECTED_MESSAGE);
   }
 }

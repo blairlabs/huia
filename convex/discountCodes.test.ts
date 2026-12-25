@@ -6,7 +6,7 @@ import { api, internal } from "@/convex/_generated/api";
 import { DISCOUNT_CODE_REJECTED_MESSAGE, deriveDiscountCodeState } from "@/shared/discount-codes";
 import type { DiscountCodeCounters } from "@/shared/discount-codes";
 import schema from "@/convex/schema";
-import { reserveDiscountUse } from "@/convex/discountCodes";
+import { reserveDiscountUseById } from "@/convex/discountCodes";
 import { applyCheckoutEvent } from "@/convex/checkouts/transitions";
 import { hashVerificationRequest } from "@/convex/lib/verificationCodes";
 import {
@@ -603,13 +603,13 @@ test("reserving a Discount Code use reports reserved, exhausted, and missing cod
   const { t, code } = await setUpEvent();
 
   const outcomes = await t.run(async (ctx) => {
-    const reserved = await reserveDiscountUse(ctx, code);
-    const exhausted = await reserveDiscountUse(ctx, code);
+    const reserved = await reserveDiscountUseById(ctx, code._id);
+    const exhausted = await reserveDiscountUseById(ctx, code._id);
     const usedCount = (await ctx.db.get("discountCodes", code._id))?.usedCount;
 
     await ctx.db.delete("discountCodes", code._id);
 
-    return { reserved, exhausted, usedCount, missing: await reserveDiscountUse(ctx, code) };
+    return { reserved, exhausted, usedCount, missing: await reserveDiscountUseById(ctx, code._id) };
   });
 
   expect(outcomes).toEqual({

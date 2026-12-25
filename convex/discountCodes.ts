@@ -109,14 +109,6 @@ export type DiscountUseReservation =
   | { kind: "missing" }
   | { kind: "exhausted" };
 
-/** Re-reads a Discount Code and reserves one use via `reserveDiscountUseById`. */
-export async function reserveDiscountUse(
-  ctx: MutationCtx,
-  codeDoc: Doc<"discountCodes">,
-): Promise<DiscountUseReservation> {
-  return await reserveDiscountUseById(ctx, codeDoc._id);
-}
-
 /** Returns whether the Discount Code exists and has reached its `maxUses` cap; returns `false` if deleted. */
 export async function isDiscountCodeExhaustedById(
   ctx: QueryCtx,

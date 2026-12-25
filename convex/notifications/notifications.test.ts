@@ -10,7 +10,7 @@ import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { buildDiscordNotification, parseDiscordWebhookUrl } from "@/shared/notification-discord";
 import type { DiscordWebhookPayload } from "@/shared/notification-discord";
-import { reserveDiscountUse } from "@/convex/discountCodes";
+import { reserveDiscountUseById } from "@/convex/discountCodes";
 import {
   NOTIFICATION_EVENT_DEFINITIONS,
   NOTIFICATION_EVENT_GROUPS,
@@ -1310,9 +1310,7 @@ test("a depleted discount code notifies", async () => {
 
   await createDiscordNotification(t, identity, ["discount_code.depleted"]);
   await t.run(async (ctx) => {
-    const fresh = await ctx.db.get("discountCodes", code._id);
-
-    if (fresh) await reserveDiscountUse(ctx, fresh);
+    await reserveDiscountUseById(ctx, code._id);
   });
   await t.finishAllScheduledFunctions(() => {});
 

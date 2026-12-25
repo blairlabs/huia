@@ -7,6 +7,7 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
@@ -323,37 +324,41 @@ function signedDisputeEvent(disputeId: string) {
 
 test("a dispute with no PaymentIntent on it or its charge is still recorded", async () => {
   const t = convexTest(schema, modules);
-  const emptyAccount = Effect.runSync(StripeClient.pipe(Effect.provide(stripeClientTestLayer)));
 
-  const stripe = Layer.succeed(
+  const stripe = Layer.effect(
     StripeClient,
-    StripeClient.of({
-      ...emptyAccount,
-      verifyWebhookEvent: (payload, signature) =>
-        Effect.promise(
-          async () =>
-            await new Stripe("sk_test_fixture").webhooks.constructEventAsync(
-              payload,
-              signature,
-              "whsec_fixture",
-            ),
-        ),
-      retrieveDispute: (id) =>
-        Effect.succeed({
-          id,
-          status: "needs_response",
-          amountCents: 2_500,
-          paymentIntentId: undefined,
-        }),
-    }),
-  );
+    Effect.map(StripeClient, (emptyAccount) =>
+      StripeClient.of({
+        ...emptyAccount,
+        verifyWebhookEvent: (payload, signature) =>
+          Effect.promise(
+            async () =>
+              await new Stripe("sk_test_fixture").webhooks.constructEventAsync(
+                payload,
+                signature,
+                "whsec_fixture",
+              ),
+          ),
+        retrieveDispute: (id) =>
+          Effect.succeed({
+            id,
+            status: "needs_response",
+            amountCents: 2_500,
+            paymentIntentId: undefined,
+          }),
+      }),
+    ),
+  ).pipe(Layer.provide(stripeClientTestLayer));
 
   const { payload, signature } = signedDisputeEvent("dp_chargeless");
 
   await t.action(
     async (ctx) =>
-      await Effect.runPromise(
+      await runConvexAction(
         processStripeWebhook(ctx, payload, signature).pipe(Effect.provide(stripe)),
+        (error) => {
+          throw error;
+        },
       ),
   );
 

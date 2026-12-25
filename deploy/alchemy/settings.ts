@@ -54,6 +54,10 @@ export const readDomain = Effect.gen(function* () {
   return domain;
 });
 
+function isHttpUrl(text: string): boolean {
+  return z.url({ protocol: /^https?$/ }).safeParse(text).success;
+}
+
 /**
  * Reads `VITE_SENTRY_DSN`, which turns on browser error reporting. It is checked here because the
  * Worker refuses to start with one that is not a URL.
@@ -66,7 +70,7 @@ export const readSentryDsn = Effect.gen(function* () {
 
   if (dsn === "") return undefined;
 
-  if (!z.url({ protocol: /^https?$/ }).safeParse(dsn).success) {
+  if (!isHttpUrl(dsn)) {
     return yield* new SiteSettingsError({
       operation: "readSentryDsn",
       reason: "InvalidSentryDsn",
@@ -76,6 +80,29 @@ export const readSentryDsn = Effect.gen(function* () {
   }
 
   return dsn;
+});
+
+/**
+ * Reads `HUIA_OTLP_TRACES_URL`, the OTLP/HTTP endpoint the Worker sends its traces to.
+ *
+ * @returns The endpoint, `undefined` when it is empty, `ConfigError`, or `SiteSettingsError` when it is not a URL.
+ */
+export const readOtlpTracesUrl = Effect.gen(function* () {
+  const setting = yield* Config.String("HUIA_OTLP_TRACES_URL").pipe(Config.withDefault(""));
+  const url = setting.trim();
+
+  if (url === "") return undefined;
+
+  if (!isHttpUrl(url)) {
+    return yield* new SiteSettingsError({
+      operation: "readOtlpTracesUrl",
+      reason: "InvalidOtlpTracesUrl",
+      message:
+        "HUIA_OTLP_TRACES_URL is not a URL. Use your collector's OTLP/HTTP traces endpoint, such as https://otel.example.org/v1/traces, or remove it to leave tracing off.",
+    });
+  }
+
+  return url;
 });
 
 /**

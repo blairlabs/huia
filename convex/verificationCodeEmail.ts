@@ -11,6 +11,7 @@ import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { emailBrandValidator } from "@/convex/lib/emailBrand";
 import { queueEmail } from "@/convex/lib/resend";
 import { casesHandled } from "@/shared/defects";
+import { annotateLogFields } from "@/shared/effect-line-logger";
 import type { LogFields } from "@/shared/log-line";
 import { VERIFICATION_CODE_TTL_MS } from "@/shared/verification-code";
 
@@ -47,20 +48,17 @@ export const deliver = internalAction({
           "suppressed" in sent
             ? Effect.logInfo(
                 "Verification code email was not sent because the address bounced or marked an earlier email as spam. The visitor needs to use another email address.",
-                {
-                  verificationCodeId: args.verificationCodeId,
-                  reason: sent.suppressed,
-                } satisfies LogFields,
+                { reason: sent.suppressed } satisfies LogFields,
               )
             : Effect.void,
         ),
         Effect.catch(({ operation, reason }) =>
           Effect.logError("Verification code email could not be queued", {
-            verificationCodeId: args.verificationCodeId,
             operation,
             reason,
           } satisfies LogFields),
         ),
+        annotateLogFields({ verificationCodeId: args.verificationCodeId }),
       ),
       casesHandled,
     );

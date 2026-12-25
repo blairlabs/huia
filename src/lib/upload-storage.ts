@@ -1,10 +1,13 @@
-import { Data, Effect } from "effect";
-import { z } from "zod";
+import { Data, Effect, Schema } from "effect";
 import type { Id } from "@/convex/_generated/dataModel";
 import { asStorageId } from "@/lib/ids";
 
 const UPLOAD_FAILED = "Upload failed. Try again.";
 const MISSING_STORAGE_ID = "Upload response did not include a storage id. Try again.";
+
+const decodeUploadResponse = Schema.decodeUnknownEffect(
+  Schema.Struct({ storageId: Schema.String }),
+);
 
 /** Failure returned when uploading bytes to Convex storage fails. */
 export class UploadStorageFailed extends Data.TaggedError("UploadStorageFailed")<{
@@ -53,10 +56,9 @@ export const postToUploadUrl = Effect.fnUntraced(function* (
     catch: (cause) => storageFailed("ResponseReadFailed", MISSING_STORAGE_ID, cause),
   });
 
-  const parsed = z.object({ storageId: z.string() }).safeParse(body);
+  const { storageId } = yield* decodeUploadResponse(body).pipe(
+    Effect.mapError((cause) => storageFailed("MissingStorageId", MISSING_STORAGE_ID, cause)),
+  );
 
-  if (!parsed.success)
-    return yield* storageFailed("MissingStorageId", MISSING_STORAGE_ID, parsed.error);
-
-  return asStorageId(parsed.data.storageId);
+  return asStorageId(storageId);
 });

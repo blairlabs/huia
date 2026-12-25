@@ -1,8 +1,8 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { JSONObject } from "@modelcontextprotocol/server";
 import { ConvexError } from "convex/values";
-import { Effect } from "effect";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "@effect/vitest";
+import { Cause, Effect, Exit } from "effect";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import {
@@ -71,19 +71,24 @@ function rejectingCaller(cause: Error): McpConvexCaller {
   };
 }
 
-function handlerWithCaller(convex: McpConvexCaller): (request: Request) => Promise<Response> {
-  const handler = Effect.runSync(
-    createMcpRouteHandler({
-      appUrl: APP_URL,
-      isAvailable: async () => await Promise.resolve(true),
-      createVerifiedHandler: (onVerified) => async (request) =>
-        await onVerified(request, { token: "valid-token", subject: "user-1" }),
-      createCaller: () => convex,
-    }),
-  );
+/** Serves one legacy initialize request through a handler whose Convex calls go to `convex`. */
+const initializeWithCaller = Effect.fnUntraced(function* (convex: McpConvexCaller) {
+  const handler = yield* createMcpRouteHandler({
+    appUrl: APP_URL,
+    isAvailable: async () => await Promise.resolve(true),
+    createVerifiedHandler: (onVerified) => async (request) =>
+      await onVerified(request, { token: "valid-token", subject: "user-1" }),
+    createCaller: () => convex,
+  });
 
-  return async (request) => await Effect.runPromise(handler(request));
-}
+  return yield* handler(mcpPost(LEGACY_INITIALIZE));
+});
+
+/** Silences and records `console.error` until the test ends. */
+const recordConsoleError = Effect.acquireRelease(
+  Effect.sync(() => vi.spyOn(console, "error").mockImplementation(() => {})),
+  (logged) => Effect.sync(() => logged.mockRestore()),
+);
 
 function mcpPost(body: JSONObject, headers: Record<string, string> = {}): Request {
   return new Request(`${APP_URL}/mcp`, {
@@ -405,14 +410,14 @@ describe("MCP HTTP handler", () => {
     clock += 60_000;
   });
 
-  it("returns 503 instead of 401 when Convex cannot be reached", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const unreachable = new ConvexUnreachable({ cause: new Error("Convex connection reset") });
+  it.effect("returns 503 instead of 401 when Convex cannot be reached", () =>
+    Effect.gen(function* () {
+      const logged = yield* recordConsoleError;
+      const unreachable = new ConvexUnreachable({ cause: new Error("Convex connection reset") });
 
-    try {
-      const response = await handlerWithCaller(
+      const response = yield* initializeWithCaller(
         classifyMcpConvexCaller(rejectingCaller(unreachable)),
-      )(mcpPost(LEGACY_INITIALIZE));
+      );
 
       expect(response.status).toBe(503);
       expect(response.headers.get("www-authenticate")).toBeNull();
@@ -429,26 +434,24 @@ describe("MCP HTTP handler", () => {
           errorNames: ["McpConvexCallFailed", "ConvexUnreachable", "Error"],
         }),
       ]);
-    } finally {
-      logged.mockRestore();
-    }
-  });
+    }),
+  );
 
-  it("returns 500 without retry advice when the caller context query fails", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  it.effect("returns 500 without retry advice when the caller context query fails", () =>
+    Effect.gen(function* () {
+      const logged = yield* recordConsoleError;
 
-    const serverError = new Error(
-      "[Request ID: 79f852b8a130fa3d] Server Error\nUncaught Error: s3cret",
-    );
+      const serverError = new Error(
+        "[Request ID: 79f852b8a130fa3d] Server Error\nUncaught Error: s3cret",
+      );
 
-    try {
-      const response = await handlerWithCaller(
+      const response = yield* initializeWithCaller(
         classifyMcpConvexCaller(rejectingCaller(serverError)),
-      )(mcpPost(LEGACY_INITIALIZE));
+      );
 
       expect(response.status).toBe(500);
       expect(response.headers.get("www-authenticate")).toBeNull();
-      expect(await response.text()).not.toMatch(/try again/i);
+      expect(yield* Effect.promise(() => response.text())).not.toMatch(/try again/i);
       expect(serverLogLines(logged)).toEqual([
         expect.objectContaining({
           message: "MCP caller context could not be loaded",
@@ -462,34 +465,34 @@ describe("MCP HTTP handler", () => {
           convexRequestId: "79f852b8a130fa3d",
         }),
       ]);
-    } finally {
-      logged.mockRestore();
-    }
-  });
+    }),
+  );
 
-  it("returns 500 without retry advice for an unrecognised Convex rejection of the caller context", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  it.effect(
+    "returns 500 without retry advice for an unrecognised Convex rejection of the caller context",
+    () =>
+      Effect.gen(function* () {
+        const logged = yield* recordConsoleError;
 
-    try {
-      const response = await handlerWithCaller(
-        classifyMcpConvexCaller(rejectingCaller(new ConvexError("Organisation is not set up"))),
-      )(mcpPost(LEGACY_INITIALIZE));
+        const response = yield* initializeWithCaller(
+          classifyMcpConvexCaller(rejectingCaller(new ConvexError("Organisation is not set up"))),
+        );
 
-      expect(response.status).toBe(500);
-      expect(await response.text()).not.toMatch(/try again/i);
-      expect(logged).toHaveBeenCalledOnce();
-    } finally {
-      logged.mockRestore();
-    }
-  });
+        expect(response.status).toBe(500);
+        expect(yield* Effect.promise(() => response.text())).not.toMatch(/try again/i);
+        expect(logged).toHaveBeenCalledOnce();
+      }),
+  );
 
-  it("lets a defect loading the caller context propagate", async () => {
-    const defect = new Error("Internal invariant violated");
+  it.effect("lets a defect loading the caller context propagate", () =>
+    Effect.gen(function* () {
+      const defect = new Error("Internal invariant violated");
 
-    await expect(
-      handlerWithCaller(rejectingCaller(defect))(mcpPost(LEGACY_INITIALIZE)),
-    ).rejects.toBe(defect);
-  });
+      const exit = yield* Effect.exit(initializeWithCaller(rejectingCaller(defect)));
+
+      expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(defect);
+    }),
+  );
 
   it("normalizes a trailing slash in appUrl when verifying tokens and building metadata challenges", async () => {
     const helper = await createMcpTestHelper();

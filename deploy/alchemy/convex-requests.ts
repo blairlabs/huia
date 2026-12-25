@@ -1,7 +1,6 @@
 import * as Convex from "@alchemy.run/convex";
-import { Clock, Effect, Redacted, Result } from "effect";
+import { Clock, Effect, Redacted, Result, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
-import { z } from "zod";
 import { shouldNeverHappen } from "../../shared/defects.ts";
 import { parseJson } from "../../shared/json.ts";
 import type { JsonValue } from "../../shared/json.ts";
@@ -29,9 +28,11 @@ const TASKS = {
   storeSigningKeys: "store the site's signing keys in JWKS",
 } as const satisfies Record<Operation, string>;
 
-const deployKeySchema = z.object({ deployKey: z.string().min(1) });
+const DeployKeyReply = Schema.Struct({ deployKey: Schema.NonEmptyString });
 
-const variablesSchema = z.object({ environmentVariables: z.record(z.string(), z.string()) });
+const VariablesReply = Schema.Struct({
+  environmentVariables: Schema.Record(Schema.String, Schema.String),
+});
 
 function unreachable(operation: Operation) {
   return () =>
@@ -77,21 +78,20 @@ const send = Effect.fnUntraced(
  */
 export function parseReply<T>(
   operation: Operation,
-  schema: z.ZodType<T>,
+  schema: Schema.ConstraintDecoder<T>,
   reply: JsonValue | undefined,
 ): Effect.Effect<T, ConvexRequestError> {
-  const parsed = schema.safeParse(reply);
-
-  return parsed.success
-    ? Effect.succeed(parsed.data)
-    : Effect.fail(
+  return Schema.decodeEffect(schema)(reply).pipe(
+    Effect.mapError(
+      () =>
         new ConvexRequestError({
           operation,
           reason: "UnexpectedAnswer",
           status: 200,
           message: `Convex gave an unexpected answer when asked to ${TASKS[operation]}. Check the deployment's logs, then deploy again.`,
         }),
-      );
+    ),
+  );
 }
 
 const postToDeployment = (
@@ -144,7 +144,7 @@ export const listVariables = Effect.fnUntraced(function* ({ url, token }: Convex
     ),
   );
 
-  const { environmentVariables } = yield* parseReply("listVariables", variablesSchema, reply);
+  const { environmentVariables } = yield* parseReply("listVariables", VariablesReply, reply);
 
   return environmentVariables;
 });
@@ -190,7 +190,7 @@ export const withShortLivedKey = Effect.fnUntraced(function* <A, E, R>(
       allowedActions,
       expiresAt: now + KEY_LIFETIME_MS,
     }).pipe(
-      Effect.flatMap((reply) => parseReply("createDeployKey", deployKeySchema, reply)),
+      Effect.flatMap((reply) => parseReply("createDeployKey", DeployKeyReply, reply)),
       Effect.map(({ deployKey }) => Redacted.make(deployKey)),
     ),
     use,

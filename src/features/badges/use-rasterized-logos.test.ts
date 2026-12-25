@@ -1,10 +1,6 @@
-import { Effect } from "effect";
-import { afterEach, expect, test, vi } from "vite-plus/test";
-import { rasterizeLogoSet as rasterizeLogoSetEffect } from "@/features/badges/use-rasterized-logos";
-
-function rasterizeLogoSet(orgLogoUrl: string | null, sponsorLogoUrls: string[]) {
-  return Effect.runPromise(rasterizeLogoSetEffect(orgLogoUrl, sponsorLogoUrls));
-}
+import { afterEach, expect, it, vi } from "@effect/vitest";
+import { Cause, Effect, Exit } from "effect";
+import { rasterizeLogoSet } from "@/features/badges/use-rasterized-logos";
 
 const PNG = { src: "data:image/png;base64,abc", widthPx: 120, heightPx: 80 };
 
@@ -45,36 +41,44 @@ function stubBrowser(outcomeFor: (url: string) => "load" | "error", onImageCreat
   });
 }
 
-test("drops only logos with typed rasterization failures", async () => {
-  stubBrowser((url) => (url.includes("sponsor") ? "error" : "load"));
+it.effect("drops only logos with typed rasterization failures", () =>
+  Effect.gen(function* () {
+    stubBrowser((url) => (url.includes("sponsor") ? "error" : "load"));
 
-  const logos = await rasterizeLogoSet("https://example.org/org.png", [
-    "https://example.org/org.png",
-    "https://example.org/sponsor.png",
-  ]);
+    const logos = yield* rasterizeLogoSet("https://example.org/org.png", [
+      "https://example.org/org.png",
+      "https://example.org/sponsor.png",
+    ]);
 
-  expect(logos).toEqual({ orgLogo: PNG, sponsorLogos: [PNG] });
-});
+    expect(logos).toEqual({ orgLogo: PNG, sponsorLogos: [PNG] });
+  }),
+);
 
-test("missing logo URLs stay null or absent without rasterizing", async () => {
-  let calls = 0;
-  stubBrowser(
-    () => "load",
-    () => {
-      calls += 1;
-    },
-  );
+it.effect("missing logo URLs stay null or absent without rasterizing", () =>
+  Effect.gen(function* () {
+    let calls = 0;
+    stubBrowser(
+      () => "load",
+      () => {
+        calls += 1;
+      },
+    );
 
-  expect(await rasterizeLogoSet(null, [])).toEqual({ orgLogo: null, sponsorLogos: [] });
-  expect(calls).toBe(0);
-});
+    expect(yield* rasterizeLogoSet(null, [])).toEqual({ orgLogo: null, sponsorLogos: [] });
+    expect(calls).toBe(0);
+  }),
+);
 
-test("unexpected defects from the rasterizer propagate to the caller", async () => {
-  const defect = new Error("unexpected painter failure");
+it.effect("unexpected defects from the rasterizer propagate to the caller", () =>
+  Effect.gen(function* () {
+    const defect = new Error("unexpected painter failure");
 
-  vi.stubGlobal("Image", function ImageStub() {
-    throw defect;
-  });
+    vi.stubGlobal("Image", function ImageStub() {
+      throw defect;
+    });
 
-  await expect(rasterizeLogoSet("https://example.org/defect.png", [])).rejects.toBe(defect);
-});
+    const exit = yield* Effect.exit(rasterizeLogoSet("https://example.org/defect.png", []));
+
+    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(defect);
+  }),
+);

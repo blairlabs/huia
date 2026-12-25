@@ -37,6 +37,7 @@ import type { ResendApi } from "@/convex/lib/resendApi";
 import { EmailConfigError } from "@/convex/lib/resendErrors";
 import { emailSuppressionReason } from "@/convex/tables/communications";
 import { casesHandled } from "@/shared/defects";
+import { annotateLogFields } from "@/shared/effect-line-logger";
 import { errorLogFields } from "@/shared/error-log-fields";
 import {
   buildEventIcs,
@@ -51,30 +52,25 @@ import type { WaitlistNotificationFailure } from "@/shared/waitlist-notification
 
 function logScheduledEmailFailure(
   label: string,
-  context: LogFields,
   { operation, reason }: SendEmailError,
 ): Effect.Effect<void> {
-  return Effect.logError(label, { ...context, operation, reason } satisfies LogFields);
+  return Effect.logError(label, { operation, reason } satisfies LogFields);
 }
 
 /** Logs an email skipped for a Suppressed address, for a send whose outcome nobody sees. */
-function logSuppressedEmail(
-  label: string,
-  context: LogFields,
-  sent: SendEmailResult,
-): Effect.Effect<void> {
+function logSuppressedEmail(label: string, sent: SendEmailResult): Effect.Effect<void> {
   return "suppressed" in sent
-    ? Effect.logError(label, { ...context, reason: sent.suppressed } satisfies LogFields)
+    ? Effect.logError(label, { reason: sent.suppressed } satisfies LogFields)
     : Effect.void;
 }
 
 /** Reads the app's base URL for an email's links. Without one the email still goes out, with links that do not work, so that is logged. */
-function emailLinkBase(context: LogFields): Effect.Effect<string> {
+function emailLinkBase(): Effect.Effect<string> {
   return Effect.fromResult(getAppUrl()).pipe(
     Effect.catch(({ reason }) =>
       Effect.logError(
         "The links in an email do not work because APP_URL is not set. Set it on Convex to the app's public URL.",
-        { ...context, reason } satisfies LogFields,
+        { reason } satisfies LogFields,
       ).pipe(Effect.as("")),
     ),
   );
@@ -118,7 +114,7 @@ export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function
 
   if (!data || !seed) return { status: "missing" };
 
-  const appUrl = yield* emailLinkBase({ ticketId: data.ticketId });
+  const appUrl = yield* emailLinkBase().pipe(annotateLogFields({ ticketId: data.ticketId }));
   const ticketUrl = `${appUrl}/t/${accessToken}`;
 
   const calendar = data.restriction
@@ -180,9 +176,8 @@ export const sendConfirmationEmail = Effect.fn("sendConfirmationEmail")(function
   if (!resend) {
     yield* logSuppressedEmail(
       "Confirmation email was not sent because the address bounced or marked an earlier email as spam. Contact the participant directly about their registration.",
-      { ticketId: data.ticketId },
       sent,
-    );
+    ).pipe(annotateLogFields({ ticketId: data.ticketId }));
   }
 
   if ("suppressed" in sent) return { status: "suppressed", reason: sent.suppressed };
@@ -299,82 +294,83 @@ export const sendScheduledConfirmation = internalAction({
   },
 });
 
-const sendWaitlistOpenEmail = Effect.fn("sendWaitlistOpenEmail")(function* (
-  ctx: ActionCtx,
-  args: {
-    entryId: Id<"waitlistEntries">;
-    reason: Infer<typeof waitlistEmailReason>;
-    notificationQueuedAt?: number;
-  },
-): Effect.fn.Return<void> {
-  const { entryId, reason, notificationQueuedAt } = args;
+const sendWaitlistOpenEmail = Effect.fn("sendWaitlistOpenEmail")(
+  function* (
+    ctx: ActionCtx,
+    args: {
+      entryId: Id<"waitlistEntries">;
+      reason: Infer<typeof waitlistEmailReason>;
+      notificationQueuedAt?: number;
+    },
+  ): Effect.fn.Return<void> {
+    const { entryId, reason, notificationQueuedAt } = args;
 
-  const data = yield* Effect.promise(() =>
-    ctx.runQuery(internal.communications.emailData.waitlistOpenData, {
-      entryId,
-      notificationQueuedAt,
-    }),
-  );
-
-  if (!data) {
-    yield* Effect.promise(() =>
-      ctx.runMutation(internal.waitlist.releaseQueuedNotification, {
+    const data = yield* Effect.promise(() =>
+      ctx.runQuery(internal.communications.emailData.waitlistOpenData, {
         entryId,
         notificationQueuedAt,
       }),
     );
 
-    return;
-  }
+    if (!data) {
+      yield* Effect.promise(() =>
+        ctx.runMutation(internal.waitlist.releaseQueuedNotification, {
+          entryId,
+          notificationQueuedAt,
+        }),
+      );
 
-  const markFailed = (failure: WaitlistNotificationFailure) =>
-    Effect.promise(() =>
-      ctx.runMutation(internal.waitlist.markNotificationFailed, {
+      return;
+    }
+
+    const markFailed = (failure: WaitlistNotificationFailure) =>
+      Effect.promise(() =>
+        ctx.runMutation(internal.waitlist.markNotificationFailed, {
+          entryId,
+          notificationQueuedAt: data.notificationQueuedAt,
+          failure,
+        }),
+      );
+
+    if (!isEmailConfigured()) {
+      yield* Effect.logError(
+        "Waitlist open email was not sent because email delivery is not configured. Set RESEND_API_KEY on Convex.",
+      );
+      yield* markFailed({ reason: "email-not-configured" });
+
+      return;
+    }
+
+    const appUrl = yield* emailLinkBase();
+
+    yield* Effect.promise(async () => {
+      const html = await renderWaitlistOpenEmail({
+        reason,
+        recipientName: data.recipientName,
+        eventName: data.eventName,
+        brand: data.brand,
+        registrationUrl: `${appUrl}/events/${data.eventSlug}/register`,
+      });
+
+      await ctx.runMutation(internal.waitlist.queueWaitlistOpenEmail, {
         entryId,
+        email: data.recipientEmail,
         notificationQueuedAt: data.notificationQueuedAt,
-        failure,
-      }),
+        recipientName: data.recipientName,
+        replyTo: data.contactEmail,
+        subject: waitlistOpenEmailSubject(reason, data.eventName),
+        html,
+      });
+    }).pipe(
+      Effect.tapDefect((defect) =>
+        Effect.logError("Waitlist open email could not be queued", errorLogFields(defect)).pipe(
+          Effect.andThen(markFailed({ reason: "email-not-queued" })),
+        ),
+      ),
     );
-
-  if (!isEmailConfigured()) {
-    yield* Effect.logError(
-      "Waitlist open email was not sent because email delivery is not configured. Set RESEND_API_KEY on Convex.",
-      { entryId } satisfies LogFields,
-    );
-    yield* markFailed({ reason: "email-not-configured" });
-
-    return;
-  }
-
-  const appUrl = yield* emailLinkBase({ entryId });
-
-  yield* Effect.promise(async () => {
-    const html = await renderWaitlistOpenEmail({
-      reason,
-      recipientName: data.recipientName,
-      eventName: data.eventName,
-      brand: data.brand,
-      registrationUrl: `${appUrl}/events/${data.eventSlug}/register`,
-    });
-
-    await ctx.runMutation(internal.waitlist.queueWaitlistOpenEmail, {
-      entryId,
-      email: data.recipientEmail,
-      notificationQueuedAt: data.notificationQueuedAt,
-      recipientName: data.recipientName,
-      replyTo: data.contactEmail,
-      subject: waitlistOpenEmailSubject(reason, data.eventName),
-      html,
-    });
-  }).pipe(
-    Effect.tapDefect((defect) =>
-      Effect.logError("Waitlist open email could not be queued", {
-        entryId,
-        ...errorLogFields(defect),
-      } satisfies LogFields).pipe(Effect.andThen(markFailed({ reason: "email-not-queued" }))),
-    ),
-  );
-});
+  },
+  (program, _ctx, { entryId }) => program.pipe(annotateLogFields({ entryId })),
+);
 
 /**
  * Render and queue a Waitlist opening email for `entryId`, releasing or failing the queued notification if the entry is stale or email delivery is unavailable.
@@ -410,7 +406,7 @@ const sendTicketValidityEmail = Effect.fn("sendTicketValidityEmail")(function* (
 
   if (!data) return null;
 
-  const appUrl = yield* emailLinkBase({ ticketId: data.ticketId });
+  const appUrl = yield* emailLinkBase().pipe(annotateLogFields({ ticketId: data.ticketId }));
 
   const message = yield* Effect.promise(() =>
     renderTicketValidityEmail({
@@ -434,17 +430,16 @@ const sendTicketValidityEmail = Effect.fn("sendTicketValidityEmail")(function* (
     Effect.flatMap((sent) =>
       logSuppressedEmail(
         "Ticket validity email was not sent because the address bounced or marked an earlier email as spam. Tell the participant about their ticket's status directly.",
-        { ticketId: data.ticketId, ticketStatus: args.status },
         sent,
       ),
     ),
     Effect.catch((cause) =>
       logScheduledEmailFailure(
         "Ticket validity email could not be queued. Tell the participant about their ticket's status directly.",
-        { ticketId: data.ticketId, ticketStatus: args.status },
         cause,
       ),
     ),
+    annotateLogFields({ ticketId: data.ticketId, ticketStatus: args.status }),
   );
 
   return null;
@@ -484,17 +479,16 @@ const sendCheckoutRefundEmail = Effect.fn("sendCheckoutRefundEmail")(function* (
     Effect.flatMap((sent) =>
       logSuppressedEmail(
         "Checkout refund email was not sent because the address bounced or marked an earlier email as spam. Tell the participant about their refund directly.",
-        { checkoutId, outcome },
         sent,
       ),
     ),
     Effect.catch((cause) =>
       logScheduledEmailFailure(
         "Checkout refund email could not be queued. Tell the participant about their refund directly.",
-        { checkoutId, outcome },
         cause,
       ),
     ),
+    annotateLogFields({ checkoutId, outcome }),
   );
 
   return null;

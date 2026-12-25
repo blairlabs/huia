@@ -1,5 +1,4 @@
-import { Data, Result } from "effect";
-import { z } from "zod";
+import { Data, Option, Result, Schema } from "effect";
 import { clientIp } from "@/lib/client-ip";
 import { clientIpHeaderName } from "@/shared/auth";
 
@@ -126,7 +125,9 @@ export function atAppOrigin(
   });
 }
 
-const navigationRedirectReply = z.object({ redirect: z.literal(true), url: z.string() });
+const decodeNavigationRedirect = Schema.decodeUnknownOption(
+  Schema.Struct({ redirect: Schema.Literal(true), url: Schema.String }),
+);
 
 const AUTH_PATH = "/api/auth/";
 
@@ -144,20 +145,20 @@ export async function asNavigationRedirect(
 
   if (!response.headers.get("content-type")?.includes("application/json")) return response;
 
-  const reply = navigationRedirectReply.safeParse(
+  const reply = decodeNavigationRedirect(
     await response
       .clone()
       .json()
       .catch(() => null),
   );
 
-  if (!reply.success) return response;
+  if (Option.isNone(reply)) return response;
 
   const headers = new Headers(response.headers);
 
   headers.delete("content-type");
   headers.delete("content-length");
-  headers.set("location", reply.data.url);
+  headers.set("location", reply.value.url);
 
   return new Response(null, { status: 302, headers });
 }

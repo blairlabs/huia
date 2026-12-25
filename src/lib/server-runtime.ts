@@ -1,16 +1,31 @@
 import { Effect, Layer, ManagedRuntime } from "effect";
+import { FetchHttpClient } from "effect/http";
+import { OtlpExporter } from "effect/observability";
 import { convexPublicClientLayer } from "@/lib/convex-public-client";
 import type { ConvexPublicClient } from "@/lib/convex-public-client";
+import type { HostedRequest } from "@/lib/hosted-request";
+import { readServerEnv } from "@/lib/server-env";
 import { serverErrorFields, writeServerLog } from "@/lib/server-log";
 import { lineLoggerLayer } from "@/shared/effect-line-logger";
+import { tracingLayer } from "@/shared/effect-tracing";
 import type { LogFields } from "@/shared/log-line";
 
+const tracesUrl = readServerEnv("HUIA_OTLP_TRACES_URL");
+
 const serverRuntime = ManagedRuntime.make(
-  Layer.merge(convexPublicClientLayer, lineLoggerLayer(writeServerLog)),
+  Layer.mergeAll(
+    convexPublicClientLayer,
+    lineLoggerLayer(writeServerLog),
+    tracingLayer({ url: tracesUrl, serviceName: "huia-web" }).pipe(
+      Layer.provide(FetchHttpClient.layer),
+    ),
+  ),
 );
 
+const flushSpans = Effect.flatMap(OtlpExporter.Flusher, ({ flush }) => flush);
+
 /** A request with the pattern of the route that serves it, such as `/api/auth/$`, which names it in the logs. */
-export type RoutedRequest = { readonly request: Request; readonly route: string };
+export type RoutedRequest = { readonly request: HostedRequest; readonly route: string };
 
 /** Shape of a typed failure a server route's program may end with. */
 type RouteFailure = {
@@ -32,7 +47,7 @@ export async function runServerRoute<E extends RouteFailure>(
   program: Effect.Effect<Response, E, ConvexPublicClient>,
   respond: (error: E) => Response,
 ): Promise<Response> {
-  return await serverRuntime.runPromise(
+  const answer = await serverRuntime.runPromise(
     program.pipe(
       Effect.catch((cause) => {
         const response = respond(cause);
@@ -50,6 +65,11 @@ export async function runServerRoute<E extends RouteFailure>(
           ...serverErrorFields(cause),
         } satisfies LogFields).pipe(Effect.as(response));
       }),
+      Effect.withSpan(`${request.method} ${route}`, { kind: "server" }),
     ),
   );
+
+  if (tracesUrl !== undefined) request.waitUntil?.(serverRuntime.runPromise(flushSpans));
+
+  return answer;
 }

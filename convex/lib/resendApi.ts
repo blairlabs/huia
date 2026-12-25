@@ -1,7 +1,16 @@
-import { Context, Effect, Layer, Predicate, Redacted, Result, Schedule } from "effect";
+import {
+  Context,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Redacted,
+  Result,
+  Schedule,
+  Schema,
+} from "effect";
 import { HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
 import type { HttpClientResponse } from "effect/http";
-import { z } from "zod";
 import { env } from "@/convex/_generated/server";
 import type { OutboundHttpFailure } from "@/convex/lib/outboundHttp";
 import {
@@ -51,9 +60,11 @@ export type ResendApiError =
  */
 type ResendResponseBody = Result.Result<string, OutboundHttpFailure>;
 
-const resendSendResponse = z.object({ id: z.string() });
+const decodeResendSendResponse = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String }));
 
-const resendInvalidIdempotentRequest = z.object({ name: z.literal("invalid_idempotent_request") });
+const decodeInvalidIdempotentRequest = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ name: Schema.Literal("invalid_idempotent_request") })),
+);
 
 function readResendResponseBody(
   response: HttpClientResponse.HttpClientResponse,
@@ -71,14 +82,7 @@ function bodyCause(body: ResendResponseBody): string | OutboundHttpFailure {
 }
 
 function isInvalidIdempotentRequest(body: ResendResponseBody): boolean {
-  if (Result.isFailure(body)) return false;
-
-  const parsedJson = parseJson(body.success);
-
-  return (
-    Result.isSuccess(parsedJson) &&
-    resendInvalidIdempotentRequest.safeParse(parsedJson.success).success
-  );
+  return Result.isSuccess(body) && Option.isSome(decodeInvalidIdempotentRequest(body.success));
 }
 
 function isRetryableResendStatus(status: number): boolean {
@@ -253,13 +257,13 @@ function acceptedResendEmailId(
         return warnUnreadableAcceptedResponse("InvalidJson", response.status, idempotencyKey);
       }
 
-      const parsedResponse = resendSendResponse.safeParse(parsedJson.success);
+      const sent = decodeResendSendResponse(parsedJson.success);
 
-      if (!parsedResponse.success) {
+      if (Option.isNone(sent)) {
         return warnUnreadableAcceptedResponse("UnexpectedPayload", response.status, idempotencyKey);
       }
 
-      return Effect.succeed(parsedResponse.data.id);
+      return Effect.succeed(sent.value.id);
     }),
   );
 }

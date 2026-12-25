@@ -1,5 +1,4 @@
-import { Data, Result } from "effect";
-import { z } from "zod";
+import { Data, Option, Result, Schema } from "effect";
 import type { Coordinates } from "@/shared/coordinates";
 import {
   PLACE_CANDIDATE_LIMIT,
@@ -86,13 +85,13 @@ export function buildPlaceSearchUrl(query: string): string {
   return `${PHOTON_SEARCH_URL}?${params.toString()}`;
 }
 
-const optionalText = z.string().nullish();
+const optionalText = Schema.optional(Schema.NullOr(Schema.String));
 
-const photonPlace = z.object({
-  geometry: z.object({
-    coordinates: z.tuple([z.number(), z.number()]),
+const PhotonPlace = Schema.Struct({
+  geometry: Schema.Struct({
+    coordinates: Schema.Tuple([Schema.Finite, Schema.Finite]),
   }),
-  properties: z.object({
+  properties: Schema.Struct({
     name: optionalText,
     housenumber: optionalText,
     street: optionalText,
@@ -107,13 +106,17 @@ const photonPlace = z.object({
   }),
 });
 
-const photonFeatureCollection = z.object({
-  features: z.array(z.json()),
+const PhotonFeatureCollection = Schema.Struct({
+  features: Schema.Array(Schema.Json),
 });
 
-type PhotonProperties = z.infer<typeof photonPlace>["properties"];
+const decodePhotonPlace = Schema.decodeUnknownOption(PhotonPlace);
 
-type PhotonFeature = z.infer<typeof photonFeatureCollection>["features"][number];
+const decodePhotonFeatureCollection = Schema.decodeUnknownResult(PhotonFeatureCollection);
+
+type PhotonProperties = (typeof PhotonPlace.Type)["properties"];
+
+type PhotonFeature = (typeof PhotonFeatureCollection.Type)["features"][number];
 
 function collapseConsecutive(parts: string[]): string[] {
   const collapsed: string[] = [];
@@ -156,19 +159,20 @@ function placeLabel(properties: PhotonProperties): string {
 }
 
 function toPlaceResult(feature: PhotonFeature) {
-  const parsed = photonPlace.safeParse(feature);
+  const place = decodePhotonPlace(feature);
 
-  if (!parsed.success) return null;
+  if (Option.isNone(place)) return null;
 
-  const [longitude, latitude] = parsed.data.geometry.coordinates;
+  const { geometry, properties } = place.value;
+  const [longitude, latitude] = geometry.coordinates;
 
   if (!isValidCoordinates(latitude, longitude)) return null;
 
-  const label = placeLabel(parsed.data.properties).slice(0, PLACE_LABEL_MAX_CHARS).trim();
+  const label = placeLabel(properties).slice(0, PLACE_LABEL_MAX_CHARS).trim();
 
   if (label === "") return null;
 
-  const countryCode = parsed.data.properties.countrycode?.trim().toUpperCase() || null;
+  const countryCode = properties.countrycode?.trim().toUpperCase() || null;
 
   return { latitude, longitude, label, countryCode };
 }
@@ -188,7 +192,9 @@ export class PhotonResponseError extends Data.TaggedError("PhotonResponseError")
   readonly cause: unknown;
 }> {}
 
-function photonFeatures(body: string): Result.Result<PhotonFeature[], PhotonResponseError> {
+function photonFeatures(
+  body: string,
+): Result.Result<readonly PhotonFeature[], PhotonResponseError> {
   const json = Result.mapError(
     parseJson(body),
     (cause) =>
@@ -200,20 +206,20 @@ function photonFeatures(body: string): Result.Result<PhotonFeature[], PhotonResp
       }),
   );
 
-  return Result.flatMap(json, (payload) => {
-    const parsed = photonFeatureCollection.safeParse(payload);
-
-    if (parsed.success) return Result.succeed(parsed.data.features);
-
-    return Result.fail(
-      new PhotonResponseError({
-        operation: "parsePlaceResults",
-        reason: "InvalidShape",
-        message: "Photon returned JSON that is not a feature collection.",
-        cause: parsed.error,
-      }),
-    );
-  });
+  return Result.flatMap(json, (payload) =>
+    decodePhotonFeatureCollection(payload).pipe(
+      Result.map(({ features }) => features),
+      Result.mapError(
+        (cause) =>
+          new PhotonResponseError({
+            operation: "parsePlaceResults",
+            reason: "InvalidShape",
+            message: "Photon returned JSON that is not a feature collection.",
+            cause,
+          }),
+      ),
+    ),
+  );
 }
 
 /**

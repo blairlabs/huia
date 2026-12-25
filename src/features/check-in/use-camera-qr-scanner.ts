@@ -28,7 +28,7 @@ import {
   locateZxingReaderWasm,
 } from "@/features/check-in/qr-zxing-shared";
 import { reportUnexpectedError } from "@/lib/error-tracking";
-import { runClientEffect } from "@/lib/run-client-effect";
+import { runClientEffect, untilAborted } from "@/lib/run-client-effect";
 import { casesHandled } from "@/shared/defects";
 
 type BarcodeDetectorInstance = {
@@ -635,16 +635,6 @@ function scannerEventForFailure(failure: CameraQrScannerFailure): ScannerEvent {
   });
 }
 
-function whenAborted(signal: AbortSignal): Effect.Effect<void> {
-  return Effect.callback<void>((resume) => {
-    const handleAbort = () => resume(Effect.void);
-
-    signal.addEventListener("abort", handleAbort, { once: true });
-
-    return Effect.sync(() => signal.removeEventListener("abort", handleAbort));
-  });
-}
-
 /** Attach a camera stream (preferring the rear camera) to `videoRef` and report support and errors; `onScan` receives decoded QR values, suppressing repeats of the last emitted value within 2500 ms. */
 export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -693,7 +683,7 @@ export function useCameraQrScanner({ onScan }: { onScan: (value: string) => void
 
     async function scanUntilUnmounted() {
       const outcome = await runClientEffect(
-        Effect.raceFirst(scanner, whenAborted(unmounted.signal)),
+        Effect.raceFirst(scanner, untilAborted(unmounted.signal)),
       );
 
       if (Result.isFailure(outcome)) dispatch(scannerEventForFailure(outcome.failure));

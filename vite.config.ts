@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { configDefaults, defineConfig, lazyPlugins } from "vite-plus";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
-import { nitro } from "nitro/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
@@ -69,7 +68,7 @@ const noDirectConvexTest = {
     'Import convexTest from "@/convex/test/convexTest.testHelper", which ends scheduled functions with their test.',
 };
 
-/** Vite+ configuration for formatting, oxlint rules, path aliases, TanStack Start/Nitro/React plugins, and Vitest. */
+/** Vite+ configuration for formatting, oxlint rules, path aliases, TanStack Start/React plugins, and Vitest. */
 const config = defineConfig({
   fmt: {
     ignorePatterns: [
@@ -97,7 +96,6 @@ const config = defineConfig({
       "**/_generated/**",
       "dist",
       ".vercel",
-      ".output",
       "node_modules",
       ".agents/**",
       ".repos/**",
@@ -581,14 +579,6 @@ const config = defineConfig({
           "convex/confirmationEmail.test.ts",
           "convex/confirmationResend.test.ts",
           "convex/lib/resend.test.ts",
-          "deploy/cli/cli.test.ts",
-          "deploy/cli/cloudflare.test.ts",
-          "deploy/cli/convex-cli.test.ts",
-          "deploy/cli/convex.test.ts",
-          "deploy/cli/docker.test.ts",
-          "deploy/cli/provider-api.test.ts",
-          "deploy/cli/registry.test.ts",
-          "scripts/bench-server.test.ts",
           "scripts/emulators/stripe/app.test.ts",
           "scripts/emulators/stripe/http.test.ts",
           "scripts/emulators/stripe/reset.test.ts",
@@ -608,7 +598,6 @@ const config = defineConfig({
       {
         files: [
           "convex/checkouts/stripeWebhook.test.ts",
-          "deploy/cli/run.test.ts",
           "scripts/lib/convexCli.test.ts",
           "scripts/lib/convexGeneratedModules.test.ts",
           "scripts/lib/localAuth.test.ts",
@@ -634,7 +623,6 @@ const config = defineConfig({
       {
         files: [
           "convex/checkouts/actions.test.ts",
-          "deploy/cli/release.test.ts",
           "scripts/lib/runCommand.test.ts",
           "src/features/check-in/qr-decoder-cascade.test.ts",
         ],
@@ -898,14 +886,7 @@ const config = defineConfig({
   server: { watch: { ignored: ["**/.repos/**"] } },
   build: { sourcemap: false },
   environments: uploadSourcemaps ? { client: { build: { sourcemap: "hidden" } } } : {},
-  plugins: lazyPlugins(() => [
-    tailwindcss(),
-    tanstackStart(),
-    /** Alchemy sets this while it builds the Cloudflare Worker, whose entry is `src/worker.ts`. */
-    ...(process.env.ALCHEMY_CLOUDFLARE_VITE_INJECTED === "1" ? [] : [nitro()]),
-    viteReact(),
-    ...sentryPlugins(),
-  ]),
+  plugins: lazyPlugins(() => [tailwindcss(), tanstackStart(), viteReact(), ...sentryPlugins()]),
   test: {
     environment: "edge-runtime",
     env: {

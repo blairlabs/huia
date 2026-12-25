@@ -70,6 +70,88 @@ layer(alchemyTestLayer)((it) => {
       }),
     );
 
+    it.effect("serves a site with its own domain there alone", () =>
+      Effect.gen(function* () {
+        const standIns = makeStandInAccounts();
+        const { accounts, deploy } = makeSite(standIns);
+
+        accounts.workersDevName = undefined;
+
+        const output = yield* deploy({ HUIA_DOMAIN: " Events.Example.org " });
+
+        expect(output).toMatchObject({ url: "https://events.example.org" });
+        expect(accounts.variables).toMatchObject({ APP_URL: "https://events.example.org" });
+        expect(accounts.workerEnv).toMatchObject({ VITE_APP_URL: "https://events.example.org" });
+        expect(accounts.worker).toMatchObject({
+          domain: "events.example.org",
+          workersDev: { enabled: false, previewsEnabled: false },
+        });
+      }),
+    );
+
+    it.effect("detaches the domain and goes back to workers.dev when the setting is removed", () =>
+      Effect.gen(function* () {
+        const { accounts, deploy } = makeSite();
+
+        yield* deploy({ HUIA_DOMAIN: "events.example.org" });
+        accounts.events.length = 0;
+        yield* deploy();
+
+        expect(accounts.events).toEqual(["update Web"]);
+        expect(accounts.worker).toMatchObject({
+          domain: null,
+          workersDev: { enabled: true, previewsEnabled: false },
+        });
+        expect(accounts.workerEnv).toMatchObject({
+          VITE_APP_URL: "https://huia-production.test-account.workers.dev",
+        });
+      }),
+    );
+
+    it.effect("leaves error reporting off without a Sentry DSN", () =>
+      Effect.gen(function* () {
+        const { accounts, deploy } = makeSite();
+
+        yield* deploy();
+
+        expect(accounts.workerEnv).not.toHaveProperty("VITE_SENTRY_DSN");
+      }),
+    );
+
+    it.effect("gives Convex the email, single sign-on and Stripe settings that have a value", () =>
+      Effect.gen(function* () {
+        const settings = {
+          RESEND_API_KEY: "re_test",
+          EMAIL_FROM: "Example Club <events@mail.example.org>",
+          RESEND_WEBHOOK_SECRET: "whsec_resend",
+          OIDC_ISSUER: "https://sso.example.org/application/o/huia/",
+          OIDC_CLIENT_ID: "huia",
+          OIDC_CLIENT_SECRET: "oidc-secret",
+          STRIPE_SECRET_KEY: "rk_test_1",
+          STRIPE_WEBHOOK_SECRET: "whsec_stripe",
+        };
+
+        const { accounts, deploy } = makeSite();
+
+        yield* deploy({ ...settings, OIDC_NAME: " " });
+
+        expect(accounts.variables).toMatchObject(settings);
+        expect(accounts.variables).not.toHaveProperty("OIDC_NAME");
+        expect(accounts.workerEnv).not.toHaveProperty("STRIPE_SECRET_KEY");
+      }),
+    );
+
+    it.effect("gives the Worker the Sentry DSN", () =>
+      Effect.gen(function* () {
+        const dsn = "https://key@errors.example.org/1";
+        const { accounts, deploy } = makeSite();
+
+        yield* deploy({ VITE_SENTRY_DSN: dsn });
+
+        expect(accounts.workerEnv).toMatchObject({ VITE_SENTRY_DSN: dsn });
+      }),
+    );
+
     it.effect("changes nothing when it runs again", () =>
       Effect.gen(function* () {
         const { accounts, plan, deploy } = makeSite();
@@ -166,6 +248,39 @@ layer(alchemyTestLayer)((it) => {
         const { failure, events } = yield* refuseDeploy({}, "live_james");
 
         expect(failure).toContain('The stage "live_james" cannot be part');
+        expect(events).toEqual([]);
+      }),
+    );
+
+    it.effect("when the domain is not a hostname", () =>
+      Effect.gen(function* () {
+        const { failure, events } = yield* refuseDeploy({
+          HUIA_DOMAIN: "https://events.example.org/",
+        });
+
+        expect(failure).toContain('HUIA_DOMAIN is "https://events.example.org/"');
+        expect(events).toEqual([]);
+
+        const hyphenated = yield* refuseDeploy({ HUIA_DOMAIN: "events.xn--q9jyb4c-" });
+
+        expect(hyphenated.failure).toContain('HUIA_DOMAIN is "events.xn--q9jyb4c-"');
+        expect(hyphenated.events).toEqual([]);
+      }),
+    );
+
+    it.effect("but not when the domain's last label is an encoded international one", () =>
+      Effect.gen(function* () {
+        const output = yield* makeSite().deploy({ HUIA_DOMAIN: "events.xn--q9jyb4c" });
+
+        expect(output).toMatchObject({ url: "https://events.xn--q9jyb4c" });
+      }),
+    );
+
+    it.effect("when the Sentry DSN is not a URL", () =>
+      Effect.gen(function* () {
+        const { failure, events } = yield* refuseDeploy({ VITE_SENTRY_DSN: "key@errors" });
+
+        expect(failure).toContain("VITE_SENTRY_DSN is not a URL");
         expect(events).toEqual([]);
       }),
     );

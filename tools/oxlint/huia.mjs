@@ -1576,17 +1576,11 @@ function isProcessExit(context, callee) {
   );
 }
 
-const PROCESS_EXIT_SCOPES = [
-  {
-    scope: /(?:^|\/)deploy\/cli\//u,
-    entrypoints: [/(?:^|\/)deploy\/cli\/main\.ts$/u],
-    fix: "Return a tagged failure to deploy/cli/main.ts, which maps it to an exit code",
-  },
-  {
-    scope: /(?:^|\/)scripts\/lib\//u,
-    entrypoints: [/(?:^|\/)scripts\/lib\/cli\.ts$/u, /(?:^|\/)scripts\/lib\/processes\.ts$/u],
-    fix: "Return a tagged failure to the script's entrypoint, which maps it to an exit code with exitWith from scripts/lib/cli.ts",
-  },
+const PROCESS_EXIT_SCOPE = /(?:^|\/)scripts\/lib\//u;
+
+const PROCESS_EXIT_ENTRYPOINTS = [
+  /(?:^|\/)scripts\/lib\/cli\.ts$/u,
+  /(?:^|\/)scripts\/lib\/processes\.ts$/u,
 ];
 
 const noMidStackProcessExit = {
@@ -1599,12 +1593,11 @@ const noMidStackProcessExit = {
   },
   create(context) {
     const path = posixPath(context);
-    const exitScope = PROCESS_EXIT_SCOPES.find(({ scope }) => scope.test(path));
 
     if (
-      exitScope === undefined ||
+      !PROCESS_EXIT_SCOPE.test(path) ||
       TEST_FILE.test(path) ||
-      exitScope.entrypoints.some((entrypoint) => entrypoint.test(path))
+      PROCESS_EXIT_ENTRYPOINTS.some((entrypoint) => entrypoint.test(path))
     ) {
       return {};
     }
@@ -1614,7 +1607,8 @@ const noMidStackProcessExit = {
         if (!isProcessExit(context, node.callee)) return;
         context.report({
           node,
-          message: `${exitScope.fix}, instead of calling process.exit here: exiting mid-stack skips the caller's cleanup and ends the test run.`,
+          message:
+            "Return a tagged failure to the script's entrypoint, which maps it to an exit code with exitWith from scripts/lib/cli.ts, instead of calling process.exit here: exiting mid-stack skips the caller's cleanup and ends the test run.",
         });
       },
     };

@@ -5,7 +5,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-test("the server renders the container's settings for the browser", () => {
+test("the server renders its settings for the browser", () => {
   vi.stubEnv("VITE_APP_URL", "https://events.example.org");
   vi.stubEnv("CONVEX_DEPLOY_KEY", "prod:secret");
 
@@ -13,6 +13,16 @@ test("the server renders the container's settings for the browser", () => {
 
   expect(script).toContain('"VITE_APP_URL":"https://events.example.org"');
   expect(script).not.toContain("prod:secret");
+});
+
+test("a setting that is only spaces counts as unset", () => {
+  vi.stubEnv("VITE_APP_URL", " https://events.example.org ");
+  vi.stubEnv("VITE_SENTRY_DSN", "  ");
+
+  const script = publicEnvScript();
+
+  expect(script).toContain('"VITE_APP_URL":"https://events.example.org"');
+  expect(script).not.toContain("VITE_SENTRY_DSN");
 });
 
 test("the rendered settings cannot close the script tag", () => {

@@ -13,7 +13,6 @@
     "e2e:mcp-oauth": "node scripts/mcp-oauth-check.ts",
     "build": "vp build .",
     "preview": "vp preview",
-    "start": "bun .output/server/index.mjs",
     "lint": "effect-tsgo vp lint --deny-warnings --report-unused-disable-directives-severity=error",
     "format": "vp fmt . '!**/_generated/**' '!**/routeTree.gen.ts'",
     "check": "pnpm lint && pnpm format --check",
@@ -30,7 +29,6 @@
     "doctor": "react-doctor",
     "screenshots": "node scripts/screenshots.ts",
     "sync:repos": "node scripts/sync-repos.ts",
-    "bench:server": "node scripts/bench-server.ts",
     "bench:qr": "node scripts/bench-qr-decoder.ts"
   },
   "dependencies": {
@@ -47,7 +45,6 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "@effect/platform-bun": "^4.2.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource/geist": "^5.3.1",
     "@fontsource/geist-mono": "^5.3.1",
@@ -123,7 +120,6 @@
     "eslint-plugin-regexp": "3.3.3",
     "fallow": "^3.58.0",
     "jsqr": "1.4.0",
-    "nitro": "3.0.261211-rc",
     "oxlint": "1.98.0",
     "playwright-core": "1.66.0",
     "react-doctor": "0.9.23",

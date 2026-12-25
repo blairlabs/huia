@@ -15,10 +15,10 @@ afterAll(() => {
 
 const moduleUrl = (file: string) => JSON.stringify(path.join(import.meta.dirname, file));
 
-/** Runs a script whose process group holds one shell child per entry of `children`, and signals the script once `stop.at` is printed. `forceKillAfterMs` replaces the group's default wait before `SIGKILL`. `exitMs` is how long the script took to exit after that signal. */
+/** Runs a script whose process group holds one shell child per entry of `children`, and signals the script once every line in `stop.at` is printed. `forceKillAfterMs` replaces the group's default wait before `SIGKILL`. `exitMs` is how long the script took to exit after that signal. */
 async function runGroup(
   children: Readonly<Record<string, string>>,
-  stop?: { readonly at: string; readonly signal: NodeJS.Signals },
+  stop?: { readonly at: string | readonly string[]; readonly signal: NodeJS.Signals },
   forceKillAfterMs?: number,
 ) {
   const script = path.join(mkdtempSync(path.join(FIXTURES, "case-")), "script.ts");
@@ -53,11 +53,14 @@ runScript(
   let output = "";
   let signalledAt = 0;
 
+  const printedAll = (lines: string | readonly string[]) =>
+    [lines].flat().every((line) => output.includes(line));
+
   parent.stdout.on("data", (chunk: Buffer) => {
-    const waiting = stop !== undefined && !output.includes(stop.at);
+    const waiting = stop !== undefined && !printedAll(stop.at);
     output += chunk.toString();
 
-    if (waiting && output.includes(stop.at)) {
+    if (waiting && printedAll(stop.at)) {
       signalledAt = performance.now();
       parent.kill(stop.signal);
     }
@@ -110,18 +113,21 @@ describe.concurrent("process group", () => {
     expect(output).toContain("/nope/missing");
   });
 
-  /** Killed one after the other, the two children would take at least two waits. */
+  /**
+   * Four children ignore `SIGTERM`, and the signal waits until each has printed `up` after installing its trap. Killed together they exit after one 1000 ms wait plus teardown, which includes the spawner's wait of up to a second for the group to empty after `SIGKILL`; killed one after the other they would take four waits, at least 4000 ms. The 3500 ms bound leaves 2.5 s above the wait for teardown on a loaded machine and stays 500 ms below that sequential minimum.
+   */
   it("children that ignore SIGTERM are killed together after the force-kill wait", async () => {
     const stubborn = "trap '' TERM; echo up; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 1; done";
+    const names = ["app", "api", "web", "job"];
 
     const { code, exitMs } = await runGroup(
-      { app: stubborn, api: `sleep 0.5; ${stubborn}` },
-      { at: "api │ up", signal: "SIGTERM" },
+      Object.fromEntries(names.map((name) => [name, stubborn])),
+      { at: names.map((name) => `${name} │ up`), signal: "SIGTERM" },
       1000,
     );
 
     expect(code).toBe(0);
     expect(exitMs).toBeGreaterThanOrEqual(1000);
-    expect(exitMs).toBeLessThan(2000);
+    expect(exitMs).toBeLessThan(3500);
   });
 });

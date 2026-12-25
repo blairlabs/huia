@@ -69,6 +69,20 @@ const noDirectConvexTest = {
     'Import convexTest from "@/convex/test/convexTest.testHelper", which ends scheduled functions with their test.',
 };
 
+/** Relative imports in `convex/`, which must use a path alias. */
+const noRelativeImportInConvex = {
+  regex: String.raw`^\.\.?/`,
+  message:
+    'Import through a path alias, not a relative path: "@/convex/..." for convex/, "@/shared/..." for shared/.',
+};
+
+/** `asId` casts a string to an `Id` without checking it, which only Convex tests may do. */
+const noUncheckedIdInConvex = {
+  regex: String.raw`^@/shared/ids(?:\.ts)?$`,
+  message:
+    'asId skips id validation. Validate the argument with v.id("table"), or check a string that arrives another way with ctx.db.normalizeId("table", value).',
+};
+
 /** Sends `src/` code that formats dates or numbers to the shared formatters. */
 const formatThroughFormatModule =
   "Format through src/lib/format.ts (APP_LOCALE, shared Intl formatters).";
@@ -503,16 +517,22 @@ const config = defineConfig({
           "huia/effect-log-fields": "error",
           "no-restricted-imports": [
             "error",
-            {
-              patterns: [
-                {
-                  regex: String.raw`^\.\.?/`,
-                  message:
-                    'Import through a path alias, not a relative path: "@/convex/..." for convex/, "@/shared/..." for shared/.',
-                },
-                noDirectConvexTest,
-              ],
-            },
+            { patterns: [noRelativeImportInConvex, noDirectConvexTest, noUncheckedIdInConvex] },
+          ],
+        },
+      },
+      {
+        /** Tests build ids for fixtures with `asId`. */
+        files: [
+          "convex/**/*.test.ts",
+          "convex/**/*.test.tsx",
+          "convex/**/*.testHelper.ts",
+          "convex/test/**",
+        ],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            { patterns: [noRelativeImportInConvex, noDirectConvexTest] },
           ],
         },
       },

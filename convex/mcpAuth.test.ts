@@ -7,9 +7,9 @@ import { api, components, internal } from "@/convex/_generated/api";
 import { createAuthConfig } from "@/convex/auth.config";
 import { JWKS_PATH } from "@/convex/lib/jwks";
 import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth";
-import { insertAdmin, insertOrganization } from "@/convex/test/huiaFixtures";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
+import { insertAdmin, insertOrganization } from "@/convex/test/huiaFixtures.testHelper";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import {
   APP_URL,
   CLIENT_METADATA,
@@ -17,7 +17,7 @@ import {
   MCP_TEST_ENV,
   claimsOf,
   connectAssistant,
-} from "@/convex/test/mcpOAuth";
+} from "@/convex/test/mcpOAuth.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

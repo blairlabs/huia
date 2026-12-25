@@ -4,7 +4,7 @@ import { expect, onTestFinished, test, vi } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
 import { insertEvent } from "@/convex/events/edit";
-import { insertAdmin, insertOrganization } from "@/convex/test/huiaFixtures";
+import { insertAdmin, insertOrganization } from "@/convex/test/huiaFixtures.testHelper";
 import { insertRegistrationWithTicket } from "@/convex/lib/registrations";
 import { LIST_LIMIT } from "@/shared/limits";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";

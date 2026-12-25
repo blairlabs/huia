@@ -7,8 +7,8 @@ import { Effect } from "effect";
 import { vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import {
   APP_URL,
   MCP_TEST_ENV,
@@ -19,7 +19,7 @@ import {
   registerClient,
   signIn,
   signInAdmin,
-} from "@/convex/test/mcpOAuth";
+} from "@/convex/test/mcpOAuth.testHelper";
 import { classifyMcpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import type { McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import {

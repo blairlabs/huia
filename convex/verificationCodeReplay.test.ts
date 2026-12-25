@@ -11,7 +11,7 @@ import {
   insertRegistration,
   insertVerificationCode,
   nextSubmissionKey,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 import {
   VERIFICATION_CODE_REJECTION_MESSAGES,
   VERIFICATION_CODE_TTL_MS,

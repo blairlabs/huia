@@ -9,7 +9,7 @@ import {
   insertHelper,
   insertOrganization,
   insertRegistration,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 import { generateTotp, rollingTicketPayload } from "@/convex/lib/totp";
 import { itemAt } from "@/shared/item-at-test-helper";
 

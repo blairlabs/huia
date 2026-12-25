@@ -8,7 +8,7 @@ import {
   insertEvent,
   insertOrganization,
   insertRegistration,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
 import { itemAt } from "@/shared/item-at-test-helper";
 

@@ -16,7 +16,7 @@ import {
   insertOrganization,
   insertRegistration,
   insertVerificationCode,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);
 

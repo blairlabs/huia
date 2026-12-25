@@ -46,7 +46,7 @@ import {
 } from "@/shared/notification-pushover";
 import type { PushoverMessage } from "@/shared/notification-pushover";
 import { parseNotificationEmailAddress } from "@/shared/notification-email";
-import { registerBetterAuth } from "@/convex/test/betterAuth";
+import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
 import { sha256Hex } from "@/convex/lib/sha256";
@@ -59,7 +59,7 @@ import {
   registerVerified,
   joinWaitlistVerified,
   prepareVerified,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);

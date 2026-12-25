@@ -5,14 +5,14 @@ import { captureLogLines } from "@/convex/lib/log.testHelper";
 import { api, internal } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth";
+import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 import {
   insertAdmin,
   insertEvent,
   insertHelper,
   insertOrganization,
   insertRegistration,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

@@ -4,7 +4,11 @@ import { expect, test } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
-import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
+import {
+  insertAdmin,
+  insertEvent,
+  insertOrganization,
+} from "@/convex/test/huiaFixtures.testHelper";
 import { EVENT_IMAGE_MAX_BYTES } from "@/shared/limits";
 import { itemAt } from "@/shared/item-at-test-helper";
 

@@ -1,7 +1,11 @@
 import type { Client } from "@modelcontextprotocol/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { insertDiscountCode, insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
+import {
+  insertDiscountCode,
+  insertEvent,
+  insertRegistration,
+} from "@/convex/test/huiaFixtures.testHelper";
 import { createMcpTestHelper } from "@/features/mcp/mcp-test-helper";
 import { MCP_CURSOR_INVALID_MESSAGE, mcpPageResult } from "@/features/mcp/mcp-tool-helpers";
 import { itemAt } from "@/shared/item-at-test-helper";

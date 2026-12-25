@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures";
+import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import type { ConnectedMcpClient } from "@/features/mcp/mcp-test-helper";
 import { McpConvexCallFailed } from "@/features/mcp/mcp-convex-client";

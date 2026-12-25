@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { MCP_SESSION_ONLY_PERMISSIONS } from "@/convex/lib/auth";
 import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth";
+import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 import {
   insertAdmin,
   insertEvent,
@@ -14,9 +14,9 @@ import {
   insertOrganization,
   insertRegistration,
   richTextDoc,
-} from "@/convex/test/huiaFixtures";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
-import { APP_URL } from "@/convex/test/mcpOAuth";
+} from "@/convex/test/huiaFixtures.testHelper";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
+import { APP_URL } from "@/convex/test/mcpOAuth.testHelper";
 import { MCP_SESSION_ONLY_MESSAGE, mcpIssuerUrl } from "@/shared/mcp";
 import { hasPermission } from "@/shared/permissions";
 import type { Permission } from "@/shared/permissions";

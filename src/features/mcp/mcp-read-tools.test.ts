@@ -1,7 +1,11 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { insertEvent, insertRegistration, richTextDoc } from "@/convex/test/huiaFixtures";
+import {
+  insertEvent,
+  insertRegistration,
+  richTextDoc,
+} from "@/convex/test/huiaFixtures.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import {
   defineMcpTool,

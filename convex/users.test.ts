@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, test, vi } from "vite-plus
 import { api, components, internal } from "@/convex/_generated/api";
 import type { MutationCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);

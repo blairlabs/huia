@@ -4,8 +4,12 @@ import { expect, test } from "vite-plus/test";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth";
-import { insertAdmin, insertHelper, insertOrganization } from "@/convex/test/huiaFixtures";
+import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
+import {
+  insertAdmin,
+  insertHelper,
+  insertOrganization,
+} from "@/convex/test/huiaFixtures.testHelper";
 import {
   deriveMembershipState,
   grantMembership,

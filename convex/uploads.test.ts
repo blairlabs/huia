@@ -10,7 +10,11 @@ import { imageStorageRejectionMessage, validateImageStorage } from "@/convex/lib
 import type { ImageStorageError } from "@/convex/lib/images";
 import { Match, Result } from "effect";
 import { casesHandled } from "@/shared/defects";
-import { insertAdmin, insertEvent, insertOrganization } from "@/convex/test/huiaFixtures";
+import {
+  insertAdmin,
+  insertEvent,
+  insertOrganization,
+} from "@/convex/test/huiaFixtures.testHelper";
 import { createPngOfSize, TINY_PNG } from "@/shared/image-test-fixtures";
 import { ICON_MAX_BYTES } from "@/shared/limits";
 import {

@@ -19,7 +19,7 @@ import {
   ResendProviderUnavailableError,
 } from "@/convex/lib/resendErrors";
 import schema from "@/convex/schema";
-import { insertOrganization } from "@/convex/test/huiaFixtures";
+import { insertOrganization } from "@/convex/test/huiaFixtures.testHelper";
 import { loggedLines } from "@/convex/lib/log.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
 

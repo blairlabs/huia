@@ -14,8 +14,8 @@ import {
   nextSubmissionKey,
   registerVerified,
   prepareVerified,
-} from "@/convex/test/huiaFixtures";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import {
   MAX_PARTICIPANT_FIELD_OPTIONS_TOTAL,
   PARTICIPANT_ANSWER_MAX_CHARS,

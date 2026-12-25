@@ -1,7 +1,7 @@
 import { Result } from "effect";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import { clientIpHeaderName } from "@/shared/auth";
 import { parseJson } from "@/shared/json";
 

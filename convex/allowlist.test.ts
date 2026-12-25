@@ -13,8 +13,8 @@ import {
   insertRegistration,
   insertVerificationCode,
   nextSubmissionKey,
-} from "@/convex/test/huiaFixtures";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import { VERIFICATION_CODE_MAX_FAILED_ATTEMPTS } from "@/shared/verification-code";
 import { ALLOWLIST_TIMEOUT_MS, DEFAULT_ALLOWLIST_REFUSAL_MESSAGE } from "@/shared/allowlist";
 import { personIndexFields } from "@/convex/lib/tablePages";

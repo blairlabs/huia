@@ -5,8 +5,12 @@ import schema from "@/convex/schema";
 import { countCampaignAudience } from "@/convex/communications/campaignDispatch";
 import { countWaitlistEmailsToQueue } from "@/convex/lib/waitlistEmails";
 import { personIndexFields } from "@/convex/lib/tablePages";
-import { insertEvent, insertOrganization, insertRegistration } from "@/convex/test/huiaFixtures";
-import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import {
+  insertEvent,
+  insertOrganization,
+  insertRegistration,
+} from "@/convex/test/huiaFixtures.testHelper";
+import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 const COUNT_LIMIT = 2;

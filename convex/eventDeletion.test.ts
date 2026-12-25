@@ -17,7 +17,7 @@ import {
   insertOrganization,
   insertRegistration,
   richTextDoc,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 

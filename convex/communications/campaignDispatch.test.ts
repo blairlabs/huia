@@ -16,7 +16,7 @@ import {
   insertAdmin,
   insertRegistration,
   richTextDoc,
-} from "@/convex/test/huiaFixtures";
+} from "@/convex/test/huiaFixtures.testHelper";
 import { buildVariableMap } from "@/shared/template-variables";
 import { itemAt } from "@/shared/item-at-test-helper";
 

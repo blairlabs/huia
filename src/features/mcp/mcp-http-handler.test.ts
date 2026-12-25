@@ -13,7 +13,7 @@ import {
   consentQuery,
   exchangeCode,
   registerClient,
-} from "@/convex/test/mcpOAuth";
+} from "@/convex/test/mcpOAuth.testHelper";
 import { classifyMcpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import { ConvexUnreachable } from "@/lib/convex-fetch-failures";
 import type { McpConvexCaller } from "@/features/mcp/mcp-convex-client";

@@ -4,7 +4,7 @@ import { Result } from "effect";
 import { expect, test } from "vite-plus/test";
 import { components } from "@/convex/_generated/api";
 import { UnverifiedSsoEmailError, upsertAuthUser } from "@/convex/lib/authUsers";
-import { registerBetterAuth } from "@/convex/test/betterAuth";
+import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 import schema from "@/convex/schema";
 
 const modules = import.meta.glob(["/convex/**/*.ts", "!/convex/**/*.test.ts"]);

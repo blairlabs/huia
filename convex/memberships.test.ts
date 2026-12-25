@@ -73,6 +73,45 @@ test("membership states derive from the record", () => {
   });
 });
 
+test("grant activates, switches roles, or ignores matching active memberships", () => {
+  expect(
+    transitionMembership({ kind: "none" }, { type: "grant-requested", role: "helper" }),
+  ).toEqual({
+    kind: "granted",
+    role: "helper",
+    from: { kind: "none" },
+  });
+  expect(
+    transitionMembership(
+      { kind: "inactive", role: "helper" },
+      { type: "grant-requested", role: "admin" },
+    ),
+  ).toEqual({
+    kind: "granted",
+    role: "admin",
+    from: { kind: "inactive", role: "helper" },
+  });
+  expect(
+    transitionMembership(
+      { kind: "active", role: "helper" },
+      { type: "grant-requested", role: "admin" },
+    ),
+  ).toEqual({
+    kind: "role-changed",
+    fromRole: "helper",
+    toRole: "admin",
+  });
+  expect(
+    transitionMembership(
+      { kind: "active", role: "admin" },
+      { type: "grant-requested", role: "admin" },
+    ),
+  ).toEqual({
+    kind: "already-has-role",
+    role: "admin",
+  });
+});
+
 test("revoke deactivates an active membership and leaves any other alone", () => {
   expect(
     transitionMembership({ kind: "active", role: "helper" }, { type: "revoke-requested" }),

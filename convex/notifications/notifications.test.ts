@@ -540,7 +540,7 @@ test("a caller who is not an admin cannot list, create, update, remove, or send 
   );
 });
 
-test("a Notification cannot be updated, removed or tested through another Organisation's id", async () => {
+test("a Notification cannot be updated, removed, tested or verified through another Organisation's id", async () => {
   const { t, identity } = await setup();
   const otherNotificationId = await insertNotificationForOtherOrg(t);
 
@@ -560,6 +560,17 @@ test("a Notification cannot be updated, removed or tested through another Organi
   await expect(sendTest(t, identity, otherNotificationId)).rejects.toThrow(
     "Notification not found",
   );
+  await expect(
+    t.withIdentity(identity).mutation(api.notifications.manage.verifyEmail, {
+      notificationId: otherNotificationId,
+      code: "123456",
+    }),
+  ).rejects.toThrow("Notification not found");
+  await expect(
+    t.withIdentity(identity).mutation(api.notifications.manage.resendEmailVerification, {
+      notificationId: otherNotificationId,
+    }),
+  ).rejects.toThrow("Notification not found");
 });
 
 test("create rejects invalid input instead of saving or truncating it", async () => {
@@ -665,6 +676,58 @@ test("a new waitlist join notifies, but a duplicate join does not", async () => 
   expect(JSON.stringify(payload)).not.toContain("grace@example.com");
 });
 
+test("importing, removing and bulk removing Waitlist entries each notify once", async () => {
+  const { t, identity, event } = await setup({ status: "waitlist" });
+  const asAdmin = t.withIdentity(identity);
+  const requests = captureRequests();
+
+  await createDiscordNotification(t, identity, ["waitlist.imported", "waitlist.entry_deleted"]);
+
+  const { created } = await asAdmin.mutation(api.waitlist.importBatch, {
+    eventId: event._id,
+    rows: ["Grace Hopper", "Ana Ngata", "Bea Tane"].map((name, index) => ({
+      rowNumber: index + 1,
+      name,
+      email: `entry${index}@example.com`,
+    })),
+  });
+
+  await t.finishAllScheduledFunctions(() => {});
+
+  const [firstId, ...otherIds] = created.map((row) => row.waitlistEntryId);
+
+  if (!firstId) throw new Error("Expected an imported Waitlist entry");
+
+  await asAdmin.mutation(api.waitlist.remove, { entryId: firstId });
+  await t.finishAllScheduledFunctions(() => {});
+  await asAdmin.mutation(api.waitlist.removeMany, { entryIds: otherIds });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(
+    discordPayloads(requests).map(({ embeds: [embed] }) => ({
+      title: embed.title,
+      description: embed.description,
+      waitlist: embed.fields.find((field) => field.name === "Waitlist")?.value,
+    })),
+  ).toEqual([
+    {
+      title: "Waitlist entries imported",
+      description: expect.stringContaining("3 waitlist entries imported."),
+      waitlist: "3",
+    },
+    {
+      title: "Waitlist entry deleted",
+      description: expect.stringContaining("Grace Hopper"),
+      waitlist: "2",
+    },
+    {
+      title: "Waitlist entry deleted",
+      description: expect.stringContaining("2 waitlist entries were deleted."),
+      waitlist: "0",
+    },
+  ]);
+});
+
 test("a paid checkout completion notifies the registration and the payment once each", async () => {
   const { t, identity, event } = await setup({ ticketPriceCents: 2_500 });
   const requests = captureRequests();
@@ -704,6 +767,46 @@ test("a paid checkout completion notifies the registration and the payment once 
   expect(paid.description).toContain("paid");
   expect(paid.fields.find((field) => field.name === "Amount")?.value).toContain("25.00");
   expect(JSON.stringify(payloads)).not.toContain("ana@example.com");
+});
+
+test("completing a checkout moves its Seat hold to a registration without a capacity notice", async () => {
+  const { t, identity, event } = await setup({ capacity: 2, ticketPriceCents: 2_500 });
+  const requests = captureRequests();
+  const stripeSessionId = "cs_test_notification_held";
+
+  await createDiscordNotification(t, identity, [
+    "registration.created",
+    "event.full",
+    "event.space_available",
+  ]);
+  await t.run(async (ctx) => {
+    const now = Date.now();
+
+    await ctx.db.patch("events", event._id, { heldCount: 1 });
+    await ctx.db.insert("checkoutSessions", {
+      eventId: event._id,
+      attendeeName: "Ana Ngata",
+      attendeeEmail: "ana@example.com",
+      fieldValues: {},
+      amountCents: event.ticketPriceCents,
+      searchText: "",
+      status: "pending",
+      detail: { kind: "pending", seatHeld: true, discountReserved: false },
+      stripeSessionId,
+      submissionKey: nextSubmissionKey(),
+      stripeExpiresAt: Math.floor(now / 1_000) + 1_800,
+      expiresAt: now + 35 * 60 * 1_000,
+      updatedAt: now,
+    });
+  });
+
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId });
+  await t.finishAllScheduledFunctions(() => {});
+
+  const confirmed = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+
+  expect(confirmed).toMatchObject({ registeredCount: 1, heldCount: 0 });
+  expect(embedTitles(requests)).toEqual(["New registration"]);
 });
 
 test("a fully discounted checkout registers and notifies once", async () => {
@@ -1311,6 +1414,27 @@ test("a depleted discount code notifies", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(embedTitles(requests)).toEqual(["Discount code used up"]);
+});
+
+test("changing several discount codes' availability at once sends one update notice", async () => {
+  const { t, identity, event } = await setup();
+  const requests = captureRequests();
+
+  const discountCodeIds = await t.run(async (ctx) => [
+    (await insertDiscountCode(ctx, { event }))._id,
+    (await insertDiscountCode(ctx, { event }))._id,
+  ]);
+
+  await createDiscordNotification(t, identity, ["discount_code.updated"]);
+  await t
+    .withIdentity(identity)
+    .mutation(api.discountCodes.setActiveMany, { discountCodeIds, active: false });
+  await t.finishAllScheduledFunctions(() => {});
+
+  expect(embedTitles(requests)).toEqual(["Discount code updated"]);
+  expect(itemAt(discordPayloads(requests), 0).embeds[0].description).toContain(
+    "2 discount codes were updated.",
+  );
 });
 
 test("editing a participant's check-in sends the check-in notification", async () => {

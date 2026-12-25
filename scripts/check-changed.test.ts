@@ -230,10 +230,7 @@ describe.concurrent("check:changed", () => {
     const run = repo.start();
     run.child.stdout.pause();
 
-    /** On Linux, Node writes to a pipe synchronously, so a run whose reader is paused blocks instead of exiting with output queued, and the step cannot finish until reading resumes. */
-    if (process.platform !== "linux") {
-      await vi.waitUntil(() => repo.logged().includes("done"), WAIT);
-    }
+    await vi.waitUntil(() => repo.logged().includes("done"), WAIT);
 
     await new Promise((resolve) => {
       setTimeout(resolve, 1000);

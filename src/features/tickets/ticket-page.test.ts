@@ -23,3 +23,10 @@ test("a suppressed ticket resend explains why the address was not emailed", () =
     message: "Email not sent: this address bounced permanently",
   });
 });
+
+test("an unknown ticket resend status is a defect", () => {
+  expect(() =>
+    // @ts-expect-error -- Simulate a status this build does not know, from a newer deployment.
+    confirmationResendNotice({ status: "queued" }, "ada@example.com"),
+  ).toThrow("Unhandled union case");
+});

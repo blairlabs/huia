@@ -19,6 +19,7 @@ import {
   insertRegistration,
 } from "@/convex/test/huiaFixtures";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
+import { TINY_PNG } from "@/shared/image-test-fixtures";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
 
@@ -251,6 +252,26 @@ test("a ticket links to its event page and organisation links only while the eve
   expect(publishedTicket?.event.slug).toBe("workshop");
   expect(publishedTicket?.org.links).toEqual([instagram]);
   expect(draftTicket?.event.slug).toBeNull();
+});
+
+test("a ticket carries the organisation icon's URL once an icon is set", async () => {
+  const { t, event, ticket } = await setUpTicket();
+  const { accessToken } = ticket;
+
+  const withoutIcon = await t.query(api.tickets.getByAccessToken, { accessToken });
+
+  const iconUrl = await t.run(async (ctx) => {
+    const iconStorageId = await ctx.storage.store(new Blob([TINY_PNG], { type: "image/png" }));
+    await ctx.db.patch("organizations", event.orgId, { iconStorageId });
+
+    return await ctx.storage.getUrl(iconStorageId);
+  });
+
+  const withIcon = await t.query(api.tickets.getByAccessToken, { accessToken });
+
+  expect(withoutIcon?.org.iconUrl).toBeNull();
+  expect(iconUrl).toEqual(expect.any(String));
+  expect(withIcon?.org.iconUrl).toBe(iconUrl);
 });
 
 async function restrictTicket(

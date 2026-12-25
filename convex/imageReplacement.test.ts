@@ -71,6 +71,51 @@ test.each(["icon", "logo"] as const)(
   },
 );
 
+test.each(["icon", "logo"] as const)(
+  "a new organisation %s replaces the existing image and deletes its file",
+  async (field) => {
+    const t = convexTest(schema, modules);
+    const storageField = field === "icon" ? "iconStorageId" : "logoStorageId";
+
+    const seeded = await t.run(async (ctx) => {
+      const org = await insertOrganization(ctx);
+      const { user } = await insertAdmin(ctx, org._id);
+      const original = await ctx.storage.store(new Blob([TINY_PNG], { type: "image/png" }));
+      const replacement = await ctx.storage.store(new Blob([TINY_JPEG], { type: "image/jpeg" }));
+      await ctx.db.patch("organizations", org._id, { [storageField]: original });
+
+      return { orgId: org._id, subject: user.subject, original, replacement };
+    });
+
+    const asAdmin = t.withIdentity({ subject: seeded.subject });
+
+    const { uploadId } = await asAdmin.mutation(api.organizations.generateBrandingUploadUrl, {
+      field,
+    });
+
+    await asAdmin.mutation(api.organizations.registerBrandingStorage, {
+      uploadId,
+      field,
+      storageId: seeded.replacement,
+    });
+    await asAdmin.mutation(api.organizations.updateBranding, {
+      [storageField]: seeded.replacement,
+    });
+
+    const state = await t.run(async (ctx) => ({
+      storedId: (await ctx.db.get("organizations", seeded.orgId))?.[storageField],
+      originalExists: Boolean(await ctx.storage.get(seeded.original)),
+      replacementExists: Boolean(await ctx.storage.get(seeded.replacement)),
+    }));
+
+    expect(state).toEqual({
+      storedId: seeded.replacement,
+      originalExists: false,
+      replacementExists: true,
+    });
+  },
+);
+
 async function seedUserWithAvatar(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);

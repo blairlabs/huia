@@ -937,6 +937,48 @@ test("enqueueDelivery records an expected EmailConfigError on the delivery inste
   });
 });
 
+test("enqueueDelivery fails the deliveries of deleted registrations and sends one Campaign failure notice", async () => {
+  const { t, event, campaignId } = await setUpCampaign(2);
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, { campaignId, cursor: null });
+  const deliveries = await deliveriesFor(t, campaignId);
+
+  await t.run(async (ctx) => {
+    await ctx.db.insert("notifications", {
+      orgId: event.orgId,
+      enabledEvents: ["campaign.failed"],
+      connection: { channel: "discord", webhookUrl: "https://discord.com/api/webhooks/1/token" },
+      verification: { kind: "none" },
+      updatedAt: Date.now(),
+    });
+
+    for (const delivery of deliveries)
+      await ctx.db.delete("registrations", delivery.registrationId);
+  });
+
+  for (const delivery of deliveries) {
+    await t.mutation(internal.communications.campaignDispatch.enqueueDelivery, {
+      deliveryId: delivery._id,
+      toAddress: delivery.toAddress,
+      subject: "Event update",
+      html: "<p>Update</p>",
+      replyTo: null,
+    });
+  }
+
+  const failed = { status: "failed", error: "Participant no longer registered" };
+
+  expect(await deliveriesFor(t, campaignId)).toMatchObject([failed, failed]);
+
+  const notices = await t.run(async (ctx) =>
+    (await ctx.db.system.query("_scheduled_functions").take(100)).filter((job) =>
+      job.name.endsWith("delivery:deliver"),
+    ),
+  );
+
+  expect(notices).toMatchObject([{ args: [{ kind: "campaign.failed" }] }]);
+});
+
 test("sendBatch isolates an enqueueDelivery defect to its recipient, finishes the batch, and rethrows", async () => {
   vi.stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   vi.stubEnv("RESEND_API_KEY", "re_test");

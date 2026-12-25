@@ -206,22 +206,6 @@ test("a missing secret key fails the Stripe client with a typed config error", a
   });
 });
 
-test("a dispute without its own PaymentIntent takes the PaymentIntent of its expanded charge", async () => {
-  const dispute = await Effect.runPromise(
-    StripeClient.pipe(
-      Effect.flatMap((stripe) => stripe.retrieveDispute("dp_charge_only")),
-      Effect.provide(stripeClientLayer),
-    ),
-  );
-
-  expect(dispute).toEqual({
-    id: "dp_charge_only",
-    status: "needs_response",
-    amountCents: 2_500,
-    paymentIntentId: "pi_from_charge",
-  });
-});
-
 async function retrieveDispute(disputeId: string) {
   return await Effect.runPromise(
     StripeClient.pipe(
@@ -231,7 +215,13 @@ async function retrieveDispute(disputeId: string) {
   );
 }
 
-test("a dispute keeps its own PaymentIntent, and a missing charge leaves no PaymentIntent", async () => {
+test("a dispute keeps its own PaymentIntent, else takes its expanded charge's, and a missing charge leaves none", async () => {
+  expect(await retrieveDispute("dp_charge_only")).toEqual({
+    id: "dp_charge_only",
+    status: "needs_response",
+    amountCents: 2_500,
+    paymentIntentId: "pi_from_charge",
+  });
   expect(await retrieveDispute("dp_own_payment_intent")).toMatchObject({
     paymentIntentId: "pi_own",
   });

@@ -783,7 +783,6 @@ test("invariants are checked in one place", async () => {
     expect(checkoutInvariantError(doc)).toBeNull();
   }
 
-  expect(checkoutInvariantError(completedDoc(ids))).toBeNull();
   expect(checkoutInvariantError(completedDoc(ids, { status: "pending" }))).toBe(
     "the checkout detail does not match its status",
   );

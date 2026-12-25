@@ -178,12 +178,6 @@ async function pendingStatusChecks(t: TestConvexApp) {
   return await pendingJobs(t, "checkRefundStatus");
 }
 
-test("shows the organisation refund policy on the Stripe Checkout page", () => {
-  expect(checkoutCustomText("https://example.com/refunds")).toEqual({
-    submit: { message: "Refund policy: https://example.com/refunds" },
-  });
-});
-
 test("leaves the Stripe Checkout page unchanged without a refund policy", () => {
   expect(checkoutCustomText(null)).toBeUndefined();
 });

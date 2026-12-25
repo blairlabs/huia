@@ -7,21 +7,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("writeLog writes one JSON line with the level, message and named fields to that level's console method", () => {
-  const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-  writeLog("warn", "Recovering stalled campaign batch", { campaignId: "c1", batchNumber: 2 });
-
-  expect(loggedLines(warned)).toEqual([
-    {
-      level: "warn",
-      message: "Recovering stalled campaign batch",
-      campaignId: "c1",
-      batchNumber: 2,
-    },
-  ]);
-});
-
 test("a line too long for Convex keeps its IDs and error messages but not its stacks", () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 

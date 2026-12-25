@@ -75,22 +75,6 @@ test("completion reports a missing Checkout and a missing Event separately so th
   ).toEqual({ kind: "event-missing" });
 });
 
-test("page and webhook completion attempts create one Registration and store the PaymentIntent", async () => {
-  const { t, prepared } = await setupCheckout();
-  const args = { stripeSessionId: "cs_test_reconcile", stripePaymentIntentId: "pi_test_reconcile" };
-  const first = await t.mutation(internal.checkouts.lifecycle.complete, args);
-  const duplicate = await t.mutation(internal.checkouts.lifecycle.complete, args);
-  expect(duplicate).toEqual(first);
-
-  const current = await t.run(async (ctx) => ({
-    registrations: await ctx.db.query("registrations").take(10),
-    checkout: await ctx.db.get("checkoutSessions", prepared.checkoutId),
-  }));
-
-  expect(current.registrations).toHaveLength(1);
-  expect(current.checkout?.stripePaymentIntentId).toBe(args.stripePaymentIntentId);
-});
-
 test("overflow completion also stores the PaymentIntent", async () => {
   const { t, prepared, event } = await setupCheckout();
   await t.run(

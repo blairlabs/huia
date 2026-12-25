@@ -5,12 +5,14 @@ import { asId } from "@/lib/ids";
 import { discountCodeOutputSchema } from "@/features/mcp/mcp-schemas";
 import {
   defineMcpTool,
+  mcpId,
+  mcpRecordResult,
   mcpToolError,
   mcpToolSuccess,
-  mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import {
+  hasFieldToUpdate,
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_ANNOTATIONS,
@@ -56,11 +58,10 @@ const createDiscountCodeTool = defineMcpTool({
       active,
     });
 
-    const created = await convex.query(api.mcp.getDiscountCode, { id: discountCodeId });
-
-    return created
-      ? mcpToolSuccess(created)
-      : mcpToolError("Discount code not found. Check the id with list_discount_codes.");
+    return mcpRecordResult(
+      "discount_code",
+      await convex.query(api.mcp.getDiscountCode, { id: discountCodeId }),
+    );
   },
 });
 
@@ -87,39 +88,20 @@ const updateDiscountCodeTool = defineMcpTool({
   fallbackError:
     "Could not update the discount code. It may have changed; check list_discount_codes before trying again.",
   ids: { discountCodeId: "discountCodes" },
-  handler: async (
-    { discountCodeId, code, type, value, maxUses, validFrom, validUntil, active },
-    { convex },
-  ) => {
-    const hasChanges =
-      code !== undefined ||
-      type !== undefined ||
-      value !== undefined ||
-      maxUses !== undefined ||
-      validFrom !== undefined ||
-      validUntil !== undefined ||
-      active !== undefined;
-
-    if (!hasChanges) {
+  handler: async ({ discountCodeId, ...changes }, { convex }) => {
+    if (!hasFieldToUpdate(Object.values(changes))) {
       return mcpToolError("Provide at least one discount code field to update.");
     }
 
     await convex.mutation(api.discountCodes.update, {
       discountCodeId: asId<"discountCodes">(discountCodeId),
-      code,
-      type,
-      value,
-      maxUses,
-      validFrom,
-      validUntil,
-      active,
+      ...changes,
     });
 
-    const updated = await convex.query(api.mcp.getDiscountCode, { id: discountCodeId });
-
-    return updated
-      ? mcpToolSuccess(updated)
-      : mcpToolError("Discount code not found. Check the id with list_discount_codes.");
+    return mcpRecordResult(
+      "discount_code",
+      await convex.query(api.mcp.getDiscountCode, { id: discountCodeId }),
+    );
   },
 });
 
@@ -144,11 +126,10 @@ const setDiscountCodeActiveTool = defineMcpTool({
       active,
     });
 
-    const updated = await convex.query(api.mcp.getDiscountCode, { id: discountCodeId });
-
-    return updated
-      ? mcpToolSuccess(updated)
-      : mcpToolError("Discount code not found. Check the id with list_discount_codes.");
+    return mcpRecordResult(
+      "discount_code",
+      await convex.query(api.mcp.getDiscountCode, { id: discountCodeId }),
+    );
   },
 });
 

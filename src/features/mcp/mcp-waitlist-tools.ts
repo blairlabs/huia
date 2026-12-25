@@ -5,9 +5,10 @@ import { asId } from "@/lib/ids";
 import { waitlistEntryOutputSchema } from "@/features/mcp/mcp-schemas";
 import {
   defineMcpTool,
+  mcpId,
+  mcpRecordResult,
   mcpToolError,
   mcpToolSuccess,
-  mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import {
@@ -86,9 +87,7 @@ const updateWaitlistEntryTool = defineMcpTool({
       email,
     });
 
-    return entry
-      ? mcpToolSuccess({ ...entry, emailsQueued })
-      : mcpToolError("Waitlist entry not found. Check the id with list_waitlist.");
+    return mcpRecordResult("waitlist_entry", entry && { ...entry, emailsQueued });
   },
 });
 

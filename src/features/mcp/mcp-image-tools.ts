@@ -1,16 +1,13 @@
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import {
-  eventDetailOutputSchema,
-  organizationOutputFromDoc,
-  organizationOutputSchema,
-} from "@/features/mcp/mcp-schemas";
+import { eventDetailOutputSchema, organizationOutputSchema } from "@/features/mcp/mcp-schemas";
 import {
   defineMcpTool,
-  mcpToolError,
-  mcpToolSuccess,
-  optionalStringInput,
   mcpId,
+  mcpOrganizationResult,
+  mcpRecordResult,
+  mcpToolError,
+  optionalStringInput,
 } from "@/features/mcp/mcp-tool-helpers";
 import type {
   AnyMcpToolDefinition,
@@ -115,11 +112,7 @@ const setEventImageTool = defineMcpTool({
       source: parsed.source,
     });
 
-    const event = await convex.query(api.mcp.getEvent, { id: eventId });
-
-    return event
-      ? mcpToolSuccess(event)
-      : mcpToolError("Event not found. Check the id with list_events.");
+    return mcpRecordResult("event", await convex.query(api.mcp.getEvent, { id: eventId }));
   },
 });
 
@@ -141,11 +134,7 @@ const removeEventImageTool = defineMcpTool({
       eventId: asId<"events">(eventId),
     });
 
-    const event = await convex.query(api.mcp.getEvent, { id: eventId });
-
-    return event
-      ? mcpToolSuccess(event)
-      : mcpToolError("Event not found. Check the id with list_events.");
+    return mcpRecordResult("event", await convex.query(api.mcp.getEvent, { id: eventId }));
   },
 });
 
@@ -173,9 +162,7 @@ const setOrganizationIconTool = defineMcpTool({
 
     await convex.action(api.mcpImages.setOrganizationIcon, { source: parsed.source });
 
-    const org = await convex.query(api.organizations.get, {});
-
-    return mcpToolSuccess(organizationOutputFromDoc(org));
+    return await mcpOrganizationResult(convex);
   },
 });
 
@@ -192,9 +179,7 @@ const removeOrganizationIconTool = defineMcpTool({
   handler: async (_args, { convex }) => {
     await convex.mutation(api.organizations.removeIcon, {});
 
-    const org = await convex.query(api.organizations.get, {});
-
-    return mcpToolSuccess(organizationOutputFromDoc(org));
+    return await mcpOrganizationResult(convex);
   },
 });
 
@@ -222,9 +207,7 @@ const setOrganizationLogoTool = defineMcpTool({
 
     await convex.action(api.mcpImages.setOrganizationLogo, { source: parsed.source });
 
-    const org = await convex.query(api.organizations.get, {});
-
-    return mcpToolSuccess(organizationOutputFromDoc(org));
+    return await mcpOrganizationResult(convex);
   },
 });
 
@@ -241,9 +224,7 @@ const removeOrganizationLogoTool = defineMcpTool({
   handler: async (_args, { convex }) => {
     await convex.mutation(api.organizations.removeLogo, {});
 
-    const org = await convex.query(api.organizations.get, {});
-
-    return mcpToolSuccess(organizationOutputFromDoc(org));
+    return await mcpOrganizationResult(convex);
   },
 });
 

@@ -1,3 +1,4 @@
+import type { JSONObject } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { McpCallerContext } from "@/features/mcp/mcp-convex-client";
@@ -26,7 +27,9 @@ import {
   defineMcpTool,
   emptyStringAsUndefined,
   mcpPageResult,
+  mcpNotFoundError,
   mcpPaginationInputFields,
+  mcpRecordResult,
   mcpToolError,
   mcpToolSuccess,
   optionalStringInput,
@@ -121,55 +124,21 @@ function buildFetchTool(caller: McpCallerContext): AnyMcpToolDefinition {
       if (!id)
         return mcpToolError(`Provide an id to fetch ${type === "event" ? "an" : "a"} ${type}.`);
 
+      const found = (item: JSONObject | null) => mcpRecordResult(type, item && { type, item });
+
       switch (type) {
-        case "event": {
-          const event = await convex.query(api.mcp.getEvent, { id });
-
-          return event
-            ? mcpToolSuccess({ type, item: event })
-            : mcpToolError("Event not found. Check the id with list_events.");
-        }
-
-        case "registration": {
-          const registration = await convex.query(api.mcp.getRegistration, { id });
-
-          return registration
-            ? mcpToolSuccess({ type, item: registration })
-            : mcpToolError("Registration not found. Check the id with list_registrations.");
-        }
-
-        case "waitlist_entry": {
-          const entry = await convex.query(api.mcp.getWaitlistEntry, { id });
-
-          return entry
-            ? mcpToolSuccess({ type, item: entry })
-            : mcpToolError("Waitlist entry not found. Check the id with list_waitlist.");
-        }
-
-        case "checkout": {
-          const checkout = await convex.query(api.mcp.getCheckout, { id });
-
-          return checkout
-            ? mcpToolSuccess({ type, item: checkout })
-            : mcpToolError("Checkout not found. Check the id with list_checkouts.");
-        }
-
-        case "discount_code": {
-          const discountCode = await convex.query(api.mcp.getDiscountCode, { id });
-
-          return discountCode
-            ? mcpToolSuccess({ type, item: discountCode })
-            : mcpToolError("Discount code not found. Check the id with list_discount_codes.");
-        }
-
-        case "campaign": {
-          const campaign = await convex.query(api.mcp.getCampaign, { id });
-
-          return campaign
-            ? mcpToolSuccess({ type, item: campaign })
-            : mcpToolError("Campaign not found. Check the id with list_campaigns.");
-        }
-
+        case "event":
+          return found(await convex.query(api.mcp.getEvent, { id }));
+        case "registration":
+          return found(await convex.query(api.mcp.getRegistration, { id }));
+        case "waitlist_entry":
+          return found(await convex.query(api.mcp.getWaitlistEntry, { id }));
+        case "checkout":
+          return found(await convex.query(api.mcp.getCheckout, { id }));
+        case "discount_code":
+          return found(await convex.query(api.mcp.getDiscountCode, { id }));
+        case "campaign":
+          return found(await convex.query(api.mcp.getCampaign, { id }));
         default:
           return casesHandled(type);
       }
@@ -496,7 +465,7 @@ const getEventAnalyticsTool = defineMcpTool({
       eventId: asId<"events">(eventId),
     });
 
-    if (!stats) return mcpToolError("Event not found. Check the id with list_events.");
+    if (!stats) return mcpNotFoundError("event");
 
     return mcpToolSuccess({
       eventId,

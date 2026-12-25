@@ -188,12 +188,6 @@ function readMcpRequestBody(request: Request) {
   });
 }
 
-function loadCallerContext(
-  convex: McpConvexCaller,
-): Effect.Effect<McpCallerContext, McpConvexFailure> {
-  return mcpConvexEffect(async () => await convex.query(api.mcp.callerContext, {}));
-}
-
 function logCallerContextFailure(failure: McpConvexFailure, status: number): void {
   writeServerLog("error", "MCP caller context could not be loaded", {
     ...mcpRequestFields(status),
@@ -400,7 +394,10 @@ export const createMcpRouteHandler = Effect.fnUntraced(function* (
     }
 
     const convex = deps.createCaller(token);
-    const loaded = yield* Effect.result(loadCallerContext(convex));
+
+    const loaded = yield* Effect.result(
+      mcpConvexEffect(async () => await convex.query(api.mcp.callerContext, {})),
+    );
 
     if (Result.isFailure(loaded)) return callerContextFailureResponse(deps.appUrl, loaded.failure);
 

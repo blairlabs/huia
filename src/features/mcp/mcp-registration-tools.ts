@@ -6,12 +6,15 @@ import { asId } from "@/lib/ids";
 import { participantFieldOutputSchema, registrationOutputSchema } from "@/features/mcp/mcp-schemas";
 import {
   defineMcpTool,
+  mcpId,
+  mcpNotFoundError,
+  mcpRecordResult,
   mcpToolError,
   mcpToolSuccess,
-  mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import {
+  hasFieldToUpdate,
   importRegistrationsResultOutputSchema,
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   WRITE_CREATE_ANNOTATIONS,
@@ -192,11 +195,10 @@ const createParticipantFieldTool = defineMcpTool({
       options: normalizeFieldOptions(options),
     });
 
-    const field = await convex.query(api.mcp.getParticipantField, { id: fieldId });
-
-    return field
-      ? mcpToolSuccess(field)
-      : mcpToolError("Participant field not found. Check the id with list_participant_fields.");
+    return mcpRecordResult(
+      "participant_field",
+      await convex.query(api.mcp.getParticipantField, { id: fieldId }),
+    );
   },
 });
 
@@ -226,36 +228,22 @@ const updateParticipantFieldTool = defineMcpTool({
   fallbackError:
     "Could not update the participant field. It may have changed; check its options and optionsRevision with list_participant_fields before trying again.",
   ids: { fieldId: "participantFields" },
-  handler: async (
-    { fieldId, label, type, required, filledBy, options, optionsRevision },
-    { convex },
-  ) => {
-    const hasChanges =
-      label !== undefined ||
-      type !== undefined ||
-      required !== undefined ||
-      filledBy !== undefined ||
-      options !== undefined;
-
-    if (!hasChanges) {
+  handler: async ({ fieldId, optionsRevision, ...changes }, { convex }) => {
+    if (!hasFieldToUpdate(Object.values(changes))) {
       return mcpToolError("Provide at least one participant field property to update.");
     }
 
     await convex.mutation(api.participantFields.update, {
       fieldId: asId<"participantFields">(fieldId),
-      label,
-      type,
-      required,
-      filledBy,
-      options: normalizeFieldOptions(options),
+      ...changes,
+      options: normalizeFieldOptions(changes.options),
       optionsRevision,
     });
 
-    const field = await convex.query(api.mcp.getParticipantField, { id: fieldId });
-
-    return field
-      ? mcpToolSuccess(field)
-      : mcpToolError("Participant field not found. Check the id with list_participant_fields.");
+    return mcpRecordResult(
+      "participant_field",
+      await convex.query(api.mcp.getParticipantField, { id: fieldId }),
+    );
   },
 });
 
@@ -278,11 +266,10 @@ const archiveParticipantFieldTool = defineMcpTool({
       fieldId: asId<"participantFields">(fieldId),
     });
 
-    const field = await convex.query(api.mcp.getParticipantField, { id: fieldId });
-
-    return field
-      ? mcpToolSuccess(field)
-      : mcpToolError("Participant field not found. Check the id with list_participant_fields.");
+    return mcpRecordResult(
+      "participant_field",
+      await convex.query(api.mcp.getParticipantField, { id: fieldId }),
+    );
   },
 });
 
@@ -304,11 +291,10 @@ const restoreParticipantFieldTool = defineMcpTool({
       fieldId: asId<"participantFields">(fieldId),
     });
 
-    const field = await convex.query(api.mcp.getParticipantField, { id: fieldId });
-
-    return field
-      ? mcpToolSuccess(field)
-      : mcpToolError("Participant field not found. Check the id with list_participant_fields.");
+    return mcpRecordResult(
+      "participant_field",
+      await convex.query(api.mcp.getParticipantField, { id: fieldId }),
+    );
   },
 });
 
@@ -440,22 +426,14 @@ const updateRegistrationTool = defineMcpTool({
   fallbackError:
     "Could not update the registration. It may have changed; fetch the registration before trying again.",
   ids: { registrationId: "registrations" },
-  handler: async (
-    { registrationId, attendeeName, attendeeEmail, answers, checkedIn, sessionCheckIns },
-    { convex },
-  ) => {
+  handler: async ({ registrationId, ...changes }, { convex }) => {
+    const { answers, checkedIn, sessionCheckIns } = changes;
+
     if (checkedIn !== undefined && sessionCheckIns !== undefined) {
       return mcpToolError("Provide either checkedIn or sessionCheckIns, not both.");
     }
 
-    const hasChanges =
-      attendeeName !== undefined ||
-      attendeeEmail !== undefined ||
-      answers !== undefined ||
-      checkedIn !== undefined ||
-      sessionCheckIns !== undefined;
-
-    if (!hasChanges) {
+    if (!hasFieldToUpdate(Object.values(changes))) {
       return mcpToolError("Provide at least one registration field to update.");
     }
 
@@ -473,19 +451,15 @@ const updateRegistrationTool = defineMcpTool({
 
     await convex.mutation(api.registrations.update, {
       registrationId: asId<"registrations">(registrationId),
-      attendeeName,
-      attendeeEmail,
+      ...changes,
       answers: answersById?.success,
       partialAnswers: true,
-      checkedIn,
-      sessionCheckIns,
     });
 
-    const updated = await convex.query(api.mcp.getRegistration, { id: registrationId });
-
-    return updated
-      ? mcpToolSuccess(updated)
-      : mcpToolError("Registration not found. Check the id with list_registrations.");
+    return mcpRecordResult(
+      "registration",
+      await convex.query(api.mcp.getRegistration, { id: registrationId }),
+    );
   },
 });
 
@@ -544,7 +518,7 @@ const resendConfirmationTool = defineMcpTool({
       case "suppressed":
         return mcpToolError(emailSuppressionMessage(result.reason));
       case "missing":
-        return mcpToolError("Registration not found. Check the id with list_registrations.");
+        return mcpNotFoundError("registration");
       default:
         return casesHandled(result);
     }

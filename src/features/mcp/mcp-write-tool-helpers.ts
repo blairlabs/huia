@@ -8,6 +8,13 @@ export const EMPTY_STRING_CLEARS_MESSAGE =
   "Pass null to clear this field, or omit it to leave it unchanged";
 
 /**
+ * Report whether an update tool was given any field to change, from its argument values: omitted fields are `undefined`, while `null` clears a field.
+ */
+export function hasFieldToUpdate(values: readonly unknown[]): boolean {
+  return values.some((value) => value !== undefined);
+}
+
+/**
  * MCP annotations for tools that create a new record and cannot be retried idempotently.
  */
 export const WRITE_CREATE_ANNOTATIONS: RequiredToolAnnotations = {

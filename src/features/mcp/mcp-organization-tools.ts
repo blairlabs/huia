@@ -1,10 +1,15 @@
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
-import { organizationOutputFromDoc, organizationOutputSchema } from "@/features/mcp/mcp-schemas";
-import { defineMcpTool, mcpToolError, mcpToolSuccess } from "@/features/mcp/mcp-tool-helpers";
+import { organizationOutputSchema } from "@/features/mcp/mcp-schemas";
+import {
+  defineMcpTool,
+  mcpOrganizationResult,
+  mcpToolError,
+} from "@/features/mcp/mcp-tool-helpers";
 import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import {
   EMPTY_STRING_CLEARS_MESSAGE,
+  hasFieldToUpdate,
   WRITE_DELETE_ANNOTATIONS,
 } from "@/features/mcp/mcp-write-tool-helpers";
 import { updateOrganizationSettingsArgs } from "@/shared/organizations";
@@ -53,53 +58,20 @@ const updateOrganizationTool = defineMcpTool({
   outputSchema: organizationOutputSchema,
   fallbackError:
     "Could not update the organisation. It may have changed; fetch the organisation before trying again.",
-  handler: async (
-    {
-      name,
-      publicDescription,
-      timeZone,
-      country,
-      accentColor,
-      termsUrl,
-      privacyUrl,
-      refundPolicyUrl,
-      links,
-    },
-    { convex },
-  ) => {
-    const hasChanges =
-      name !== undefined ||
-      publicDescription !== undefined ||
-      accentColor !== undefined ||
-      termsUrl !== undefined ||
-      privacyUrl !== undefined ||
-      refundPolicyUrl !== undefined ||
-      timeZone !== undefined ||
-      country !== undefined ||
-      links !== undefined;
-
-    if (!hasChanges) {
+  handler: async (changes, { convex }) => {
+    if (!hasFieldToUpdate(Object.values(changes))) {
       return mcpToolError("Provide at least one organisation field to update.");
     }
 
-    const richPublicDescription =
-      publicDescription === undefined ? undefined : plainTextToRichText(publicDescription ?? "");
+    const { publicDescription } = changes;
 
     await convex.mutation(api.organizations.updateSettings, {
-      name,
-      publicDescription: richPublicDescription,
-      accentColor,
-      termsUrl,
-      privacyUrl,
-      refundPolicyUrl,
-      timeZone,
-      country,
-      links,
+      ...changes,
+      publicDescription:
+        publicDescription === undefined ? undefined : plainTextToRichText(publicDescription ?? ""),
     });
 
-    const updated = await convex.query(api.organizations.get, {});
-
-    return mcpToolSuccess(organizationOutputFromDoc(updated));
+    return await mcpOrganizationResult(convex);
   },
 });
 

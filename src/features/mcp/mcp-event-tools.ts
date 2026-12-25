@@ -6,13 +6,15 @@ import { asId } from "@/lib/ids";
 import { eventDetailOutputSchema, eventStatusSchema } from "@/features/mcp/mcp-schemas";
 import {
   defineMcpTool,
+  mcpId,
+  mcpRecordResult,
   mcpToolError,
   mcpToolSuccess,
-  mcpId,
 } from "@/features/mcp/mcp-tool-helpers";
 import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import {
   EMPTY_STRING_CLEARS_MESSAGE,
+  hasFieldToUpdate,
   WRITE_ACTION_OPEN_WORLD_ANNOTATIONS,
   WRITE_CREATE_ANNOTATIONS,
   WRITE_DELETE_OPEN_WORLD_ANNOTATIONS,
@@ -84,11 +86,8 @@ const createEventTool = defineMcpTool({
     "Could not create the event. It may have been created; check list_events before trying again.",
   handler: async ({ name }, { convex }) => {
     const eventId = await convex.mutation(api.events.edit.create, { name });
-    const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    return event
-      ? mcpToolSuccess(event)
-      : mcpToolError("Event not found. Check the id with list_events.");
+    return mcpRecordResult("event", await convex.query(api.mcp.getEvent, { id: eventId }));
   },
 });
 
@@ -144,66 +143,20 @@ const updateEventTool = defineMcpTool({
   fallbackError:
     "Could not update the event. It may have changed; fetch the event before trying again.",
   ids: { eventId: "events" },
-  handler: async (
-    {
-      eventId,
-      name,
-      description,
-      slug,
-      startDate,
-      endDate,
-      startTime,
-      endTime,
-      contactEmail,
-      ticketPriceCents,
-      allowMultipleRegistrationsPerEmail,
-      allowlistOnly,
-      capacity,
-      waitlistConfirmationText,
-    },
-    { convex },
-  ) => {
-    const hasChanges =
-      name !== undefined ||
-      description !== undefined ||
-      slug !== undefined ||
-      startDate !== undefined ||
-      endDate !== undefined ||
-      startTime !== undefined ||
-      endTime !== undefined ||
-      contactEmail !== undefined ||
-      ticketPriceCents !== undefined ||
-      allowMultipleRegistrationsPerEmail !== undefined ||
-      allowlistOnly !== undefined ||
-      capacity !== undefined ||
-      waitlistConfirmationText !== undefined;
-
-    if (!hasChanges) {
+  handler: async ({ eventId, ...changes }, { convex }) => {
+    if (!hasFieldToUpdate(Object.values(changes))) {
       return mcpToolError("Provide at least one event field to update.");
     }
 
+    const { description } = changes;
+
     await convex.mutation(api.events.edit.update, {
       eventId: asId<"events">(eventId),
-      name,
+      ...changes,
       description: description === undefined ? undefined : plainTextToRichText(description ?? ""),
-      slug,
-      startDate,
-      endDate,
-      startTime,
-      endTime,
-      contactEmail,
-      ticketPriceCents,
-      allowMultipleRegistrationsPerEmail,
-      allowlistOnly,
-      capacity,
-      waitlistConfirmationText,
     });
 
-    const event = await convex.query(api.mcp.getEvent, { id: eventId });
-
-    return event
-      ? mcpToolSuccess(event)
-      : mcpToolError("Event not found. Check the id with list_events.");
+    return mcpRecordResult("event", await convex.query(api.mcp.getEvent, { id: eventId }));
   },
 });
 
@@ -229,11 +182,7 @@ const duplicateEventTool = defineMcpTool({
       name,
     });
 
-    const event = await convex.query(api.mcp.getEvent, { id: duplicatedId });
-
-    return event
-      ? mcpToolSuccess(event)
-      : mcpToolError("Event not found. Check the id with list_events.");
+    return mcpRecordResult("event", await convex.query(api.mcp.getEvent, { id: duplicatedId }));
   },
 });
 
@@ -267,9 +216,7 @@ const setEventStatusTool = defineMcpTool({
 
     const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-    return event
-      ? mcpToolSuccess({ ...event, emailsQueued })
-      : mcpToolError("Event not found. Check the id with list_events.");
+    return mcpRecordResult("event", event && { ...event, emailsQueued });
   },
 });
 
@@ -365,9 +312,7 @@ const setEventLocationTool = defineMcpTool({
 
       const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-      return event
-        ? mcpToolSuccess({ event, matchedPlace: null, alternatives: [] })
-        : mcpToolError("Event not found. Check the id with list_events.");
+      return mcpRecordResult("event", event && { event, matchedPlace: null, alternatives: [] });
     }
 
     if (query !== undefined) {
@@ -404,9 +349,7 @@ const setEventLocationTool = defineMcpTool({
 
       const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-      return event
-        ? mcpToolSuccess({ event, matchedPlace: chosen, alternatives })
-        : mcpToolError("Event not found. Check the id with list_events.");
+      return mcpRecordResult("event", event && { event, matchedPlace: chosen, alternatives });
     }
 
     if (location !== undefined) {
@@ -423,9 +366,7 @@ const setEventLocationTool = defineMcpTool({
 
       const event = await convex.query(api.mcp.getEvent, { id: eventId });
 
-      return event
-        ? mcpToolSuccess({ event, matchedPlace: null, alternatives: [] })
-        : mcpToolError("Event not found. Check the id with list_events.");
+      return mcpRecordResult("event", event && { event, matchedPlace: null, alternatives: [] });
     }
 
     return mcpToolError(

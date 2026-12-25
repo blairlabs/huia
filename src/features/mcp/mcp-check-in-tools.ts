@@ -1,11 +1,13 @@
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { asId } from "@/lib/ids";
 
+import type { McpConvexCaller } from "@/features/mcp/mcp-convex-client";
 import { checkInSessionSchema } from "@/features/mcp/mcp-schemas";
 import {
   defineMcpTool,
-  mcpToolError,
+  mcpNotFoundError,
   mcpToolSuccess,
   optionalStringInput,
   READ_TOOL_ANNOTATIONS,
@@ -40,6 +42,24 @@ const doorListMatchOutputSchema = z.object({
     .nullable(),
 });
 
+/** Read the Event back and return its Check-in sessions, naming `sessionId` when the tool acted on one session. */
+async function checkInSessionsResult(
+  convex: McpConvexCaller,
+  eventId: string,
+  sessionId?: string,
+): Promise<CallToolResult> {
+  const event = await convex.query(api.mcp.getEvent, { id: eventId });
+
+  if (!event) return mcpNotFoundError("event");
+
+  return mcpToolSuccess({
+    eventId,
+    ...(sessionId === undefined ? null : { sessionId }),
+    activeCheckInSessionId: event.activeCheckInSessionId,
+    checkInSessions: event.checkInSessions,
+  });
+}
+
 const createCheckInSessionTool = defineMcpTool({
   name: "create_check_in_session",
   title: "Create check-in session",
@@ -61,16 +81,7 @@ const createCheckInSessionTool = defineMcpTool({
       name,
     });
 
-    const event = await convex.query(api.mcp.getEvent, { id: eventId });
-
-    if (!event) return mcpToolError("Event not found. Check the id with list_events.");
-
-    return mcpToolSuccess({
-      eventId,
-      sessionId,
-      activeCheckInSessionId: event.activeCheckInSessionId,
-      checkInSessions: event.checkInSessions,
-    });
+    return await checkInSessionsResult(convex, eventId, sessionId);
   },
 });
 
@@ -96,16 +107,7 @@ const renameCheckInSessionTool = defineMcpTool({
       name,
     });
 
-    const event = await convex.query(api.mcp.getEvent, { id: eventId });
-
-    if (!event) return mcpToolError("Event not found. Check the id with list_events.");
-
-    return mcpToolSuccess({
-      eventId,
-      sessionId,
-      activeCheckInSessionId: event.activeCheckInSessionId,
-      checkInSessions: event.checkInSessions,
-    });
+    return await checkInSessionsResult(convex, eventId, sessionId);
   },
 });
 
@@ -129,15 +131,7 @@ const reorderCheckInSessionsTool = defineMcpTool({
       sessionIds,
     });
 
-    const event = await convex.query(api.mcp.getEvent, { id: eventId });
-
-    if (!event) return mcpToolError("Event not found. Check the id with list_events.");
-
-    return mcpToolSuccess({
-      eventId,
-      activeCheckInSessionId: event.activeCheckInSessionId,
-      checkInSessions: event.checkInSessions,
-    });
+    return await checkInSessionsResult(convex, eventId);
   },
 });
 
@@ -161,15 +155,7 @@ const activateCheckInSessionTool = defineMcpTool({
       sessionId,
     });
 
-    const event = await convex.query(api.mcp.getEvent, { id: eventId });
-
-    if (!event) return mcpToolError("Event not found. Check the id with list_events.");
-
-    return mcpToolSuccess({
-      eventId,
-      activeCheckInSessionId: event.activeCheckInSessionId,
-      checkInSessions: event.checkInSessions,
-    });
+    return await checkInSessionsResult(convex, eventId);
   },
 });
 
@@ -202,16 +188,7 @@ const deleteCheckInSessionTool = defineMcpTool({
       expectedCheckedInCount,
     });
 
-    const event = await convex.query(api.mcp.getEvent, { id: eventId });
-
-    if (!event) return mcpToolError("Event not found. Check the id with list_events.");
-
-    return mcpToolSuccess({
-      eventId,
-      sessionId,
-      activeCheckInSessionId: event.activeCheckInSessionId,
-      checkInSessions: event.checkInSessions,
-    });
+    return await checkInSessionsResult(convex, eventId, sessionId);
   },
 });
 

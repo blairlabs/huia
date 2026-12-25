@@ -23,8 +23,10 @@ import type {
 } from "@/convex/checkouts/actions";
 import { StripeClient, StripeRequestError, stripeClientTestLayer } from "@/convex/checkouts/stripe";
 import type { IStripeClient } from "@/convex/checkouts/stripe";
+import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { captureLogLines } from "@/convex/lib/log.testHelper";
 import schema from "@/convex/schema";
+import { casesHandled } from "@/shared/defects";
 import {
   POLICY_URL_MAX_CHARS,
   REFUND_POLICY_CUSTOM_TEXT_PREFIX,
@@ -80,21 +82,21 @@ function checkoutSession(
   return event.data.object;
 }
 
-const emptyAccount = Effect.runSync(StripeClient.pipe(Effect.provide(stripeClientTestLayer)));
-
 type StripeDouble = Layer.Layer<StripeClient>;
 
 function stripeDouble(overrides: Partial<IStripeClient> = {}): StripeDouble {
-  return Layer.succeed(
+  return Layer.effect(
     StripeClient,
-    StripeClient.of({
-      ...emptyAccount,
-      retrieveCheckoutSession: () => Effect.succeed(checkoutSession("pi_overflow")),
-      createRefund: () => Effect.succeed({ id: "re_overflow", status: "succeeded" }),
-      retrieveRefund: () => Effect.succeed({ id: "re_overflow", status: "succeeded" }),
-      ...overrides,
-    }),
-  );
+    Effect.map(StripeClient, (emptyAccount) =>
+      StripeClient.of({
+        ...emptyAccount,
+        retrieveCheckoutSession: () => Effect.succeed(checkoutSession("pi_overflow")),
+        createRefund: () => Effect.succeed({ id: "re_overflow", status: "succeeded" }),
+        retrieveRefund: () => Effect.succeed({ id: "re_overflow", status: "succeeded" }),
+        ...overrides,
+      }),
+    ),
+  ).pipe(Layer.provide(stripeClientTestLayer));
 }
 
 function stripeFailure(
@@ -115,11 +117,11 @@ function stripeFailure(
 }
 
 async function runOverflowRefund(ctx: ActionCtx, stripe: StripeDouble, args: OverflowRefundArgs) {
-  await Effect.runPromise(overflowRefund(ctx, args).pipe(Effect.provide(stripe)));
+  await runConvexAction(overflowRefund(ctx, args).pipe(Effect.provide(stripe)), casesHandled);
 }
 
 async function runRefundStatusCheck(ctx: ActionCtx, stripe: StripeDouble, args: RefundStatusArgs) {
-  await Effect.runPromise(refundStatusCheck(ctx, args).pipe(Effect.provide(stripe)));
+  await runConvexAction(refundStatusCheck(ctx, args).pipe(Effect.provide(stripe)), casesHandled);
 }
 
 async function setUpRefundedCheckout() {
@@ -481,6 +483,7 @@ test("gives up on a refund still pending after the last status check", async () 
 
 test("keeps checking a pending refund through a transient Stripe error", async () => {
   const { t, checkoutId } = await setUpRefundedCheckout();
+  const logs = captureLogLines();
 
   await t.action(
     async (ctx) =>
@@ -496,6 +499,18 @@ test("keeps checking a pending refund through a transient Stripe error", async (
 
   expect(refundOutcome(checkout)).toBe("pending");
   expect(next?.args).toEqual({ checkoutId, refundId: "re_pending", attempt: 2 });
+  expect(logs()).toEqual([
+    {
+      level: "warn",
+      message: "Could not check an overflow refund status",
+      checkoutId,
+      stripeRefundId: "re_pending",
+      operation: "createRefund",
+      reason: "Unavailable",
+      resourceId: "pi_overflow",
+      stripeRequestId: "req_fixture",
+    },
+  ]);
 });
 
 test("retries a refund through transient Stripe errors, then records the failure", async () => {
@@ -559,7 +574,10 @@ const expiryArgs: ExpireSupersededSessionArgs = {
 async function expireSession(t: TestConvexApp, stripe: StripeDouble, args = expiryArgs) {
   await t.action(
     async (ctx) =>
-      await Effect.runPromise(runSupersededSessionExpiry(ctx, args).pipe(Effect.provide(stripe))),
+      await runConvexAction(
+        runSupersededSessionExpiry(ctx, args).pipe(Effect.provide(stripe)),
+        casesHandled,
+      ),
   );
 }
 
@@ -610,6 +628,7 @@ test("retries a superseded session that Stripe could not expire, and gives up on
   });
 
   const rejected = convexTest(schema, modules);
+  const logs = captureLogLines();
 
   await expireSession(
     rejected,
@@ -617,6 +636,17 @@ test("retries a superseded session that Stripe could not expire, and gives up on
   );
 
   expect(await pendingJobs(rejected, "expireSupersededSession")).toHaveLength(0);
+  expect(logs()).toEqual([
+    {
+      level: "error",
+      message: expect.stringContaining("Not retrying superseded Stripe session expiry"),
+      stripeSessionId: STRIPE_SESSION_ID,
+      operation: "createRefund",
+      reason: "InvalidRequest",
+      resourceId: "pi_overflow",
+      stripeRequestId: "req_fixture",
+    },
+  ]);
 });
 
 test("a superseded session paid before Stripe could expire it completes the Checkout without a retry", async () => {

@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
+import { it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { beforeEach, expect, test, vi } from "vite-plus/test";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
@@ -117,25 +118,23 @@ async function fetchMetadata(fetcher: ClientMetadataResourceFetch) {
   );
 }
 
-async function requestFailure(
+function requestFailure(
   request: Partial<ProtectedFetchRequest>,
   layer: Layer.Layer<ProtectedFetch>,
 ) {
-  return await Effect.runPromise(
-    ProtectedFetch.pipe(
-      Effect.flatMap((protectedFetch) =>
-        protectedFetch.request({
-          url: "https://client.example/metadata.json",
-          method: "GET",
-          headers: {},
-          maxBytes: EVENT_IMAGE_MAX_BYTES,
-          timeoutMs: 5000,
-          ...request,
-        }),
-      ),
-      Effect.flip,
-      Effect.provide(layer),
+  return ProtectedFetch.pipe(
+    Effect.flatMap((protectedFetch) =>
+      protectedFetch.request({
+        url: "https://client.example/metadata.json",
+        method: "GET",
+        headers: {},
+        maxBytes: EVENT_IMAGE_MAX_BYTES,
+        timeoutMs: 5000,
+        ...request,
+      }),
     ),
+    Effect.flip,
+    Effect.provide(layer),
   );
 }
 
@@ -169,17 +168,19 @@ test.each([
   ).rejects.toThrow(expectedError);
 });
 
-test.each([
+it.live.each([
   ["the prefix outside the ORCHID blocks", "https://[2001:1::1]/image.png"],
   ["the ORCHIDv1 block", "https://[2001:10::1]/image.png"],
   ["the ORCHIDv2 block", "https://[2001:20::1]/image.png"],
-])("the protected fetcher refuses 2001::/23 (%s) before any request", async (_label, url) => {
-  expect(await requestFailure({ url }, protectedFetchLayer)).toMatchObject({
-    reason: "AddressRefused",
-    message: "metadata hostname must resolve only to public-routable addresses",
-    code: null,
-  });
-});
+])("the protected fetcher refuses 2001::/23 (%s) before any request", ([, url]) =>
+  Effect.gen(function* () {
+    expect(yield* requestFailure({ url }, protectedFetchLayer)).toMatchObject({
+      reason: "AddressRefused",
+      message: "metadata hostname must resolve only to public-routable addresses",
+      code: null,
+    });
+  }),
+);
 
 test("fetchProtectedImage accepts PNG, JPEG, WebP, and application/octet-stream with valid magic bytes", async () => {
   for (const [bytes, headerType, expectedType] of [
@@ -325,7 +326,7 @@ test("fetchProtectedImage tells the agent to use another image when the body is 
   ).rejects.toThrow(/^The image is empty\. Use another image\.$/);
 });
 
-test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte caps at ICON_MAX_BYTES and EVENT_IMAGE_MAX_BYTES", async () => {
+test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte caps at ICON_MAX_BYTES", async () => {
   const exactIcon = await downloadImage({
     url: "https://cdn.example.com/icon.png",
     maxBytes: ICON_MAX_BYTES,
@@ -391,14 +392,18 @@ test("fetchProtectedImage enforces Content-Length fast-reject and streaming byte
   ).rejects.toThrow("Organisation icon must be under 512 KB. Use a smaller image.");
 
   expect(overflowing.state.cancelled).toBe(true);
-
-  const oversizedEventImage = await requestFailure(
-    {},
-    protectedFetchLayerOver(() => new Response(createPngOfSize(EVENT_IMAGE_MAX_BYTES + 1))),
-  );
-
-  expect(oversizedEventImage).toMatchObject({ reason: "TooLarge" });
 });
+
+it.live("the protected fetcher refuses a body over EVENT_IMAGE_MAX_BYTES", () =>
+  Effect.gen(function* () {
+    const oversizedEventImage = yield* requestFailure(
+      {},
+      protectedFetchLayerOver(() => new Response(createPngOfSize(EVENT_IMAGE_MAX_BYTES + 1))),
+    );
+
+    expect(oversizedEventImage).toMatchObject({ reason: "TooLarge" });
+  }),
+);
 
 test("fetchProtectedImage requests identity encoding and rejects non-identity Content-Encoding before reading the body", async () => {
   const seenHeaders: Headers[] = [];
@@ -520,37 +525,41 @@ test("a not-modified client metadata response keeps its headers and has no body"
   });
 });
 
-test("a request the transport aborts at the deadline keeps the code CIMD reads as transient", async () => {
-  const failure = await requestFailure(
-    { timeoutMs: 40 },
-    protectedFetchLayerOver(
-      async (_input, init) =>
-        await new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => {
-            reject(
-              Object.assign(new Error("metadata request aborted"), {
-                code: "ERR_CIMD_REQUEST_ABORTED",
-              }),
-            );
-          });
-        }),
-    ),
-  );
+it.live(
+  "a request the transport aborts at the deadline keeps the code CIMD reads as transient",
+  () =>
+    Effect.gen(function* () {
+      const failure = yield* requestFailure(
+        { timeoutMs: 40 },
+        protectedFetchLayerOver(
+          async (_input, init) =>
+            await new Promise((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () => {
+                reject(
+                  Object.assign(new Error("metadata request aborted"), {
+                    code: "ERR_CIMD_REQUEST_ABORTED",
+                  }),
+                );
+              });
+            }),
+        ),
+      );
 
-  expect(failure).toMatchObject({ reason: "Timeout", code: "ERR_CIMD_REQUEST_ABORTED" });
-  expect(clientMetadataFetchFailure(failure)).toEqual({
-    kind: "error",
-    message: "metadata request aborted",
-    code: "ERR_CIMD_REQUEST_ABORTED",
-  });
-});
+      expect(failure).toMatchObject({ reason: "Timeout", code: "ERR_CIMD_REQUEST_ABORTED" });
+      expect(clientMetadataFetchFailure(failure)).toEqual({
+        kind: "error",
+        message: "metadata request aborted",
+        code: "ERR_CIMD_REQUEST_ABORTED",
+      });
+    }),
+);
 
-test("the transport gets the URL unchanged and only the caller's headers", async () => {
-  const url = "https://cdn.example.com/a.png?sig=a%20b+c&flag&t=~";
-  const seen: { url: string; headers: [string, string][] }[] = [];
+it.live("the transport gets the URL unchanged and only the caller's headers", () =>
+  Effect.gen(function* () {
+    const url = "https://cdn.example.com/a.png?sig=a%20b+c&flag&t=~";
+    const seen: { url: string; headers: [string, string][] }[] = [];
 
-  await Effect.runPromise(
-    ProtectedFetch.pipe(
+    yield* ProtectedFetch.pipe(
       Effect.flatMap((protectedFetch) =>
         protectedFetch.request({
           url,
@@ -568,26 +577,26 @@ test("the transport gets the URL unchanged and only the caller's headers", async
           return new Response("ok");
         }),
       ),
-    ),
-  );
+    );
 
-  expect(seen).toEqual([{ url, headers: [["accept", "application/json"]] }]);
-});
+    expect(seen).toEqual([{ url, headers: [["accept", "application/json"]] }]);
+  }),
+);
 
-test("the test layer serves its client metadata document without the network", async () => {
-  const result = await Effect.runPromise(
-    fetchClientMetadata({
+it.live("the test layer serves its client metadata document without the network", () =>
+  Effect.gen(function* () {
+    const result = yield* fetchClientMetadata({
       url: "https://client.example/oauth/client.json",
       method: "GET",
       headers: [],
-    }).pipe(Effect.provide(protectedFetchTestLayer)),
-  );
+    }).pipe(Effect.provide(protectedFetchTestLayer));
 
-  expect(result).toEqual({
-    kind: "response",
-    status: 200,
-    headers: [{ name: "content-type", value: "application/json" }],
-    body: new TextEncoder().encode('{"client_id":"https://client.example/oauth/client.json"}')
-      .buffer,
-  });
-});
+    expect(result).toEqual({
+      kind: "response",
+      status: 200,
+      headers: [{ name: "content-type", value: "application/json" }],
+      body: new TextEncoder().encode('{"client_id":"https://client.example/oauth/client.json"}')
+        .buffer,
+    });
+  }),
+);

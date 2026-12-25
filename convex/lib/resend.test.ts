@@ -636,10 +636,13 @@ test("sendEmailWithAttachments records the email ID ResendApi answers as sent", 
 
   const result = await t.action(
     async (ctx) =>
-      await Effect.runPromise(
+      await runConvexAction(
         sendEmailWithAttachments(ctx, sampleOutgoingEmail(notificationId, "att_layer"), [
           SAMPLE_ATTACHMENT,
         ]).pipe(Effect.provide(resendApiTestLayer)),
+        (error) => {
+          throw error;
+        },
       ),
   );
 

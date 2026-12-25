@@ -70,10 +70,10 @@ async function seedOriginal(t: TestApp) {
   return await t.run(async (ctx) => {
     const organization = await insertOrganization(ctx);
     const event = await insertEvent(ctx, { orgId: organization._id, status: "open" });
-    const { user, membership } = await insertAdmin(ctx, organization._id);
-    const { registration, ticket } = await insertRegistration(ctx, { event });
+    const { user } = await insertAdmin(ctx, organization._id);
+    const { registration } = await insertRegistration(ctx, { event });
 
-    const activeFieldId = await ctx.db.insert("participantFields", {
+    await ctx.db.insert("participantFields", {
       eventId: event._id,
       key: "shirt-size",
       label: "Shirt size",
@@ -93,7 +93,7 @@ async function seedOriginal(t: TestApp) {
 
     const archivedAt = Date.now() - 1_000;
 
-    const archivedFieldId = await ctx.db.insert("participantFields", {
+    await ctx.db.insert("participantFields", {
       eventId: event._id,
       key: "dietary-needs",
       label: "Dietary needs",
@@ -107,7 +107,7 @@ async function seedOriginal(t: TestApp) {
       updatedAt: Date.now(),
     });
 
-    const activeDiscount = await insertDiscountCode(ctx, {
+    await insertDiscountCode(ctx, {
       event,
       code: "EARLYBIRD",
       type: "percent",
@@ -129,7 +129,7 @@ async function seedOriginal(t: TestApp) {
     const bannerStorageId = await ctx.storage.store(new Blob(["banner"]));
     const sponsorStorageId = await ctx.storage.store(new Blob(["sponsor"]));
 
-    const templateId = await ctx.db.insert("badgeTemplates", {
+    await ctx.db.insert("badgeTemplates", {
       eventId: event._id,
       paperSize: "a4",
       badge: { widthMm: 80, heightMm: 50 },
@@ -156,7 +156,7 @@ async function seedOriginal(t: TestApp) {
       updatedAt: Date.now(),
     });
 
-    const waitlistEntryId = await ctx.db.insert("waitlistEntries", {
+    await ctx.db.insert("waitlistEntries", {
       eventId: event._id,
       name: "Waitlisted Person",
       email: "waitlist@example.com",
@@ -217,23 +217,7 @@ async function seedOriginal(t: TestApp) {
       heldCount: 5,
     });
 
-    return {
-      organization,
-      event,
-      user,
-      membership,
-      registration,
-      ticket,
-      activeFieldId,
-      archivedFieldId,
-      activeDiscount,
-      inactiveDiscount,
-      templateId,
-      waitlistEntryId,
-      campaignId,
-      bannerStorageId,
-      sponsorStorageId,
-    };
+    return { event, user, bannerStorageId, sponsorStorageId };
   });
 }
 

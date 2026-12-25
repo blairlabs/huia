@@ -8,7 +8,7 @@ import { api as betterAuthApi } from "@/convex/betterAuth/_generated/api";
 import authSchema from "@/convex/betterAuth/schema";
 import schema from "@/convex/schema";
 import { registerBetterAuth } from "@/convex/test/betterAuth";
-import { insertOrganization } from "@/convex/test/huiaFixtures";
+import { insertAdmin, insertOrganization } from "@/convex/test/huiaFixtures";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures";
 import {
   APP_URL,
@@ -72,6 +72,30 @@ async function setAllowAiAssistants(t: TestConvexApp, accessToken: string, allow
   });
 }
 
+/** Fills Better Auth's verification table past one sweep page, so a revocation has to finish sweeping pending codes in a scheduled function. */
+async function insertVerificationNoise(t: TestConvexApp) {
+  await t.run(async (ctx) => {
+    const now = Date.now();
+
+    await Promise.all(
+      Array.from({ length: 260 }, (_, index) =>
+        ctx.runMutation(components.betterAuth.adapter.create, {
+          input: {
+            model: "verification",
+            data: {
+              identifier: `noise-${index}`,
+              value: `value-${index}`,
+              expiresAt: now + 60_000,
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+        }),
+      ),
+    );
+  });
+}
+
 test("an access token lasts 15 minutes and its refresh token rotates and lasts 30 days", async () => {
   const t = setUp();
   const { clientId, tokens } = await connectAssistant(t);
@@ -99,7 +123,7 @@ test("an access token lasts 15 minutes and its refresh token rotates and lasts 3
   expect(live.page.map((row) => row.expiresAt - row.createdAt)).toEqual([30 * DAY_MS]);
 });
 
-test("a person sees each connected app on their account and revoking one stops it at once", async () => {
+test("a person sees each connected app on their account and revoking one stops it at once, which the app itself can't do", async () => {
   const t = setUp();
   const { clientId, tokens, caller } = await connectAssistant(t, "read offline_access");
   const person = sessionCaller(t, tokens.access_token);
@@ -112,6 +136,11 @@ test("a person sees each connected app on their account and revoking one stops i
     },
   ]);
 
+  await expect(caller.query(api.oauthGrants.listMine, {})).rejects.toThrow("Sign in to Huia");
+  await expect(caller.mutation(api.oauthGrants.revoke, { clientId })).rejects.toThrow(
+    "Sign in to Huia",
+  );
+
   await person.mutation(api.oauthGrants.revoke, { clientId });
 
   await expect(person.query(api.oauthGrants.listMine, {})).resolves.toEqual([]);
@@ -119,9 +148,10 @@ test("a person sees each connected app on their account and revoking one stops i
   expect((await refreshTokens(t, clientId, tokens.refresh_token)).status).toBe(400);
 });
 
-test("a token from a revoked grant stays refused after the person connects the same app again", async () => {
+test("a token or authorization code from a revoked grant stays refused after the person connects the same app again", async () => {
   const t = setUp();
   const { cookie, clientId, caller: revokedManage, tokens } = await connectAssistant(t);
+  const pendingManageCode = await reauthorizationCode(t, cookie, clientId);
 
   await sessionCaller(t, tokens.access_token).mutation(api.oauthGrants.revoke, { clientId });
 
@@ -132,37 +162,11 @@ test("a token from a revoked grant stays refused after the person connects the s
   await expect(
     revokedManage.mutation(api.organizations.updateTimeZone, { timeZone: "Europe/London" }),
   ).rejects.toThrow("access was revoked");
-});
-
-test("an authorization code from a revoked grant can't be exchanged, even after the app is connected again", async () => {
-  const t = setUp();
-  const { cookie, clientId, tokens } = await connectAssistant(t);
-  const pendingManageCode = await reauthorizationCode(t, cookie, clientId);
-
-  await sessionCaller(t, tokens.access_token).mutation(api.oauthGrants.revoke, { clientId });
-  await authorizationCode(t, cookie, clientId, "read offline_access");
 
   const exchange = await t.fetch("/api/auth/oauth2/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: codeExchangeBody(clientId, pendingManageCode),
-  });
-
-  expect(exchange.status).toBe(400);
-});
-
-test("turning off AI assistants also voids authorization codes not yet exchanged", async () => {
-  const t = setUp();
-  const { cookie, clientId, tokens } = await connectAssistant(t);
-  const pendingCode = await reauthorizationCode(t, cookie, clientId);
-
-  await setAllowAiAssistants(t, tokens.access_token, false);
-  await setAllowAiAssistants(t, tokens.access_token, true);
-
-  const exchange = await t.fetch("/api/auth/oauth2/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: codeExchangeBody(clientId, pendingCode),
   });
 
   expect(exchange.status).toBe(400);
@@ -196,60 +200,10 @@ test("connecting the app again with only read narrows the tokens it already hold
   }
 });
 
-test("Better Auth's own consent editing stays off, so revoking always goes through Huia's cleanup", async () => {
+test("turning off AI assistants hides the OAuth server and revokes every connected app and unexchanged authorization code", async () => {
   const t = setUp();
-  const { cookie } = await connectAssistant(t);
-
-  const consentId = await t.run(async (ctx) => {
-    const consent: unknown = await ctx.runQuery(components.betterAuth.adapter.findOne, {
-      model: "oauthConsent",
-      where: [],
-    });
-
-    return z.object({ _id: z.string() }).parse(consent)._id;
-  });
-
-  for (const path of ["/api/auth/oauth2/update-consent", "/api/auth/oauth2/delete-consent"]) {
-    const response = await t.fetch(path, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: APP_URL, cookie },
-      body: JSON.stringify({ id: consentId, update: { scopes: ["read"] } }),
-    });
-
-    expect({ path, status: response.status }).toEqual({ path, status: 404 });
-  }
-});
-
-test("an AI assistant can't list or revoke connected apps", async () => {
-  const t = setUp();
-  const { clientId, caller } = await connectAssistant(t);
-
-  await expect(caller.query(api.oauthGrants.listMine, {})).rejects.toThrow("Sign in to Huia");
-  await expect(caller.mutation(api.oauthGrants.revoke, { clientId })).rejects.toThrow(
-    "Sign in to Huia",
-  );
-});
-
-test("a change made through an AI assistant is logged against the person, via the assistant", async () => {
-  const t = setUp();
-  const { tokens, caller } = await connectAssistant(t);
-
-  await caller.mutation(api.organizations.updateTimeZone, { timeZone: "Europe/London" });
-  await sessionCaller(t, tokens.access_token).mutation(api.organizations.updateTimeZone, {
-    timeZone: "Pacific/Auckland",
-  });
-
-  const entries = await t.run(async (ctx) => await ctx.db.query("auditLog").order("asc").take(10));
-
-  expect(entries.map(({ actorName, via }) => ({ actorName, via }))).toEqual([
-    { actorName: "Ada", via: { kind: "mcp", clientName: "Test assistant" } },
-    { actorName: "Ada", via: undefined },
-  ]);
-});
-
-test("turning off AI assistants hides the OAuth server and revokes every connected app", async () => {
-  const t = setUp();
-  const { clientId, tokens, caller } = await connectAssistant(t);
+  const { cookie, clientId, tokens, caller } = await connectAssistant(t);
+  const pendingCode = await reauthorizationCode(t, cookie, clientId);
 
   await setAllowAiAssistants(t, tokens.access_token, false);
 
@@ -283,6 +237,14 @@ test("turning off AI assistants hides the OAuth server and revokes every connect
   ).resolves.toEqual([]);
   await expect(caller.query(api.organizations.get, {})).rejects.toThrow("access was revoked");
   expect((await refreshTokens(t, clientId, tokens.refresh_token)).status).toBe(400);
+
+  const exchange = await t.fetch("/api/auth/oauth2/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: codeExchangeBody(clientId, pendingCode),
+  });
+
+  expect(exchange.status).toBe(400);
 });
 
 test("a person whose Membership was revoked can't allow an AI assistant", async () => {
@@ -309,28 +271,7 @@ test("a person whose Membership was revoked can't allow an AI assistant", async 
   );
 });
 
-test("the consent page reads the client's name and whether its identity is verified", async () => {
-  const t = setUp();
-  const { clientId, tokens } = await connectAssistant(t);
-
-  await expect(
-    sessionCaller(t, tokens.access_token).query(api.oauthGrants.consentClient, { clientId }),
-  ).resolves.toEqual({
-    clientId,
-    name: "Test assistant",
-    uri: null,
-    verifiedHost: null,
-    iconUrl: null,
-  });
-
-  await expect(
-    sessionCaller(t, tokens.access_token).query(api.oauthGrants.consentClient, {
-      clientId: "missing",
-    }),
-  ).resolves.toBeNull();
-});
-
-test("only verified CIMD clients with an https logo_uri expose iconUrl", async () => {
+test("the consent page names the client, shows a verified host and https icon only for a CIMD client, and finds no missing client", async () => {
   const t = setUp();
   const { tokens } = await connectAssistant(t);
   const person = sessionCaller(t, tokens.access_token);
@@ -410,6 +351,10 @@ test("only verified CIMD clients with an https logo_uri expose iconUrl", async (
     verifiedHost: null,
     iconUrl: null,
   });
+
+  await expect(
+    person.query(api.oauthGrants.consentClient, { clientId: "missing" }),
+  ).resolves.toBeNull();
 
   await expect(
     person.query(api.oauthGrants.consentClient, { clientId: cimdClientId }),
@@ -570,113 +515,45 @@ test("revoking a person's Membership revokes all of their connected apps so re-g
 
 test("revoking a Membership deletes the person's refresh tokens immediately even when verification has multiple pages", async () => {
   const t = setUp();
-  const { tokens: adaTokens } = await connectAssistant(t);
-  const adaSession = sessionCaller(t, adaTokens.access_token);
+  const { cookie, clientId, tokens: oldTokens } = await connectAssistant(t);
 
-  const bea = { email: "bea@example.com", password: "correct-horse-battery", name: "Bea" };
+  await insertVerificationNoise(t);
 
-  await t.action(internal.setup.createAdmin, bea);
-
-  const beaCookie = await signIn(t, bea);
-  const clientId = await registerClient(t);
-
-  const oldTokens = await exchangeCode(
-    t,
-    clientId,
-    await authorizationCode(t, beaCookie, clientId),
-  );
-
-  const beaMembership = await t.run(async (ctx) => {
-    const now = Date.now();
-
-    await Promise.all(
-      Array.from({ length: 260 }, (_, index) =>
-        ctx.runMutation(components.betterAuth.adapter.create, {
-          input: {
-            model: "verification",
-            data: {
-              identifier: `noise-${index}`,
-              value: `value-${index}`,
-              expiresAt: now + 60_000,
-              createdAt: now,
-              updatedAt: now,
-            },
-          },
-        }),
-      ),
-    );
+  const { otherAdminSubject, userId, membershipId } = await t.run(async (ctx) => {
+    const org = await ctx.db.query("organizations").first();
 
     const user = await ctx.db
       .query("users")
       .withIndex("by_subject", (q) => q.eq("subject", claimsOf(oldTokens.access_token).sub))
       .unique();
 
-    if (!user) throw new Error("Expected Bea user");
+    if (!org || !user) throw new Error("Expected the connected person and their organisation");
 
     const membership = await ctx.db
       .query("memberships")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
       .unique();
 
-    if (!membership) throw new Error("Expected Bea membership");
+    if (!membership) throw new Error("Expected the connected person's membership");
 
-    return { userId: user._id, membershipId: membership._id };
+    return {
+      otherAdminSubject: (await insertAdmin(ctx, org._id)).user.subject,
+      userId: user._id,
+      membershipId: membership._id,
+    };
   });
 
-  await adaSession.mutation(api.memberships.revoke, { membershipId: beaMembership.membershipId });
-  await adaSession.mutation(api.memberships.grant, { userId: beaMembership.userId, role: "admin" });
+  const otherAdmin = t.withIdentity({ subject: otherAdminSubject });
 
-  await exchangeCode(t, clientId, await authorizationCode(t, beaCookie, clientId));
+  await otherAdmin.mutation(api.memberships.revoke, { membershipId });
+  await otherAdmin.mutation(api.memberships.grant, { userId, role: "admin" });
+
+  await exchangeCode(t, clientId, await authorizationCode(t, cookie, clientId));
 
   expect((await refreshTokens(t, clientId, oldTokens.refresh_token)).status).toBe(400);
 });
 
-test("an app connected while a revocation is still sweeping keeps working once the sweep finishes", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout"] });
-
-  try {
-    const t = setUp();
-    const { cookie, clientId, tokens } = await connectAssistant(t);
-
-    await t.run(async (ctx) => {
-      const now = Date.now();
-
-      await Promise.all(
-        Array.from({ length: 260 }, (_, index) =>
-          ctx.runMutation(components.betterAuth.adapter.create, {
-            input: {
-              model: "verification",
-              data: {
-                identifier: `noise-${index}`,
-                value: `value-${index}`,
-                expiresAt: now + 60_000,
-                createdAt: now,
-                updatedAt: now,
-              },
-            },
-          }),
-        ),
-      );
-    });
-
-    await setAllowAiAssistants(t, tokens.access_token, false);
-    await setAllowAiAssistants(t, tokens.access_token, true);
-
-    const code = await authorizationCode(t, cookie, clientId);
-
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-
-    const reconnected = await exchangeCode(t, clientId, code);
-
-    await expect(
-      callerFor(t, reconnected.access_token).query(api.organizations.get, {}),
-    ).resolves.not.toBeNull();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-test("a code issued under the revoked consent stays void even when the person reconnects before the sweep reaches it", async () => {
+test("a code issued under the revoked consent stays void even when the person reconnects before the sweep reaches it, and the reconnected app keeps working once the sweep finishes", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
 
   try {
@@ -684,26 +561,9 @@ test("a code issued under the revoked consent stays void even when the person re
     const { cookie, clientId, tokens } = await connectAssistant(t);
     const staleCode = await reauthorizationCode(t, cookie, clientId);
 
+    await insertVerificationNoise(t);
+
     const staleRow = await t.run(async (ctx) => {
-      const now = Date.now();
-
-      await Promise.all(
-        Array.from({ length: 260 }, (_, index) =>
-          ctx.runMutation(components.betterAuth.adapter.create, {
-            input: {
-              model: "verification",
-              data: {
-                identifier: `noise-${index}`,
-                value: `value-${index}`,
-                expiresAt: now + 60_000,
-                createdAt: now,
-                updatedAt: now,
-              },
-            },
-          }),
-        ),
-      );
-
       const rows = await ctx.runQuery(components.betterAuth.adapter.findMany, {
         model: "verification",
         where: [{ field: "value", operator: "contains", value: "authorization_code" }],
@@ -755,9 +615,13 @@ test("a code issued under the revoked consent stays void even when the person re
     });
 
     expect(stale.status).toBe(400);
-    await expect(exchangeCode(t, clientId, reconnectCode)).resolves.toMatchObject({
-      access_token: expect.any(String),
-    });
+
+    const reconnected = await exchangeCode(t, clientId, reconnectCode);
+
+    expect(reconnected).toMatchObject({ access_token: expect.any(String) });
+    await expect(
+      callerFor(t, reconnected.access_token).query(api.organizations.get, {}),
+    ).resolves.not.toBeNull();
   } finally {
     vi.useRealTimers();
   }

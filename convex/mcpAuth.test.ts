@@ -3,7 +3,7 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { api, internal } from "@/convex/_generated/api";
+import { api, components, internal } from "@/convex/_generated/api";
 import { createAuthConfig } from "@/convex/auth.config";
 import { JWKS_PATH } from "@/convex/lib/jwks";
 import schema from "@/convex/schema";
@@ -15,12 +15,8 @@ import {
   CLIENT_METADATA,
   CONVEX_SITE_URL,
   MCP_TEST_ENV,
-  authorizationCode,
   claimsOf,
   connectAssistant,
-  exchangeCode,
-  registerClient,
-  signInAdmin,
 } from "@/convex/test/mcpOAuth";
 
 const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
@@ -108,10 +104,8 @@ test("an MCP client discovers the authorization server from the protected resour
 
 test("an MCP access token carries only the MCP provider's issuer and audience, and a session JWT only the session provider's", async () => {
   const t = setUp();
-  const cookie = await signInAdmin(t);
-  const clientId = await registerClient(t);
-  const code = await authorizationCode(t, cookie, clientId);
-  const token = (await exchangeCode(t, clientId, code)).access_token;
+  const { cookie, tokens } = await connectAssistant(t);
+  const token = tokens.access_token;
   const session = await sessionJwt(t, cookie);
 
   expect(createAuthConfig().providers).toHaveLength(2);
@@ -129,10 +123,7 @@ test("with a static JWKS, MCP access tokens are signed with the static key, not 
   vi.stubEnv("JWKS", JSON.stringify([staticKey]));
   await t.action(internal.authKeys.rotateKeys, {});
 
-  const cookie = await signInAdmin(t);
-  const clientId = await registerClient(t);
-  const code = await authorizationCode(t, cookie, clientId);
-  const token = (await exchangeCode(t, clientId, code)).access_token;
+  const token = (await connectAssistant(t)).tokens.access_token;
 
   expect(keyIdOf(token)).toBe(staticKey?.id);
   expect(await servedKeyIds(t)).toEqual([staticKey?.id]);
@@ -173,31 +164,38 @@ test.each([
   expect(await response.json()).toMatchObject({ error: "invalid_client_metadata" });
 });
 
-test("a signed-in person can't create or edit OAuth clients, which could set a back-channel logout URL", async () => {
+test("a signed-in person can't reach the Better Auth routes Huia keeps off: client editing (it could set a back-channel logout URL), the JWT plugin's session token, and consent editing (it would skip Huia's revocation cleanup)", async () => {
   const t = setUp();
-  const cookie = await signInAdmin(t);
+  const { cookie } = await connectAssistant(t);
 
-  for (const path of ["/api/auth/oauth2/create-client", "/api/auth/oauth2/update-client"]) {
+  const consentId = await t.run(async (ctx) => {
+    const consent: unknown = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "oauthConsent",
+      where: [],
+    });
+
+    return z.object({ _id: z.string() }).parse(consent)._id;
+  });
+
+  expect((await t.fetch("/api/auth/token", { headers: { cookie } })).status).toBe(404);
+
+  const client = { ...CLIENT_METADATA, backchannel_logout_uri: "https://client.example/logout" };
+  const consentEdit = { id: consentId, update: { scopes: ["read"] } };
+
+  for (const [path, body] of [
+    ["/api/auth/oauth2/create-client", client],
+    ["/api/auth/oauth2/update-client", client],
+    ["/api/auth/oauth2/update-consent", consentEdit],
+    ["/api/auth/oauth2/delete-consent", consentEdit],
+  ] as const) {
     const response = await t.fetch(path, {
       method: "POST",
       headers: { "content-type": "application/json", origin: APP_URL, cookie },
-      body: JSON.stringify({
-        ...CLIENT_METADATA,
-        backchannel_logout_uri: "https://client.example/logout",
-      }),
+      body: JSON.stringify(body),
     });
 
-    expect(response.status).toBe(404);
+    expect({ path, status: response.status }).toEqual({ path, status: 404 });
   }
-});
-
-test("the JWT plugin's session token route stays off", async () => {
-  const t = setUp();
-  const cookie = await signInAdmin(t);
-
-  const response = await t.fetch("/api/auth/token", { headers: { cookie } });
-
-  expect(response.status).toBe(404);
 });
 
 test("without an app URL outside local mode, Convex trusts only session JWTs", () => {
@@ -233,9 +231,9 @@ test("an MCP token granted read can read through a member query but can't change
   ).rejects.toThrow("only given read access");
 });
 
-test("an MCP token granted manage can read and change what the person's role allows", async () => {
+test("an MCP token granted manage can read and change what the person's role allows, and the change is logged against the person via the assistant", async () => {
   const t = setUp();
-  const { caller } = await connectAssistant(t, "manage offline_access");
+  const { caller, tokens } = await connectAssistant(t, "manage offline_access");
 
   await expect(caller.query(api.organizations.get, {})).resolves.toMatchObject({});
   await caller.mutation(api.organizations.updateTimeZone, { timeZone: "Europe/London" });
@@ -243,6 +241,17 @@ test("an MCP token granted manage can read and change what the person's role all
   const org = await t.run(async (ctx) => await ctx.db.query("organizations").first());
 
   expect(org?.timeZone).toBe("Europe/London");
+
+  await t
+    .withIdentity({ issuer: CONVEX_SITE_URL, subject: claimsOf(tokens.access_token).sub })
+    .mutation(api.organizations.updateTimeZone, { timeZone: "Pacific/Auckland" });
+
+  const entries = await t.run(async (ctx) => await ctx.db.query("auditLog").order("asc").take(10));
+
+  expect(entries.map(({ actorName, via }) => ({ actorName, via }))).toEqual([
+    { actorName: "Ada", via: { kind: "mcp", clientName: "Test assistant" } },
+    { actorName: "Ada", via: undefined },
+  ]);
 });
 
 test("a DPoP-bound MCP token is refused, because Convex can't check the proof of possession", async () => {

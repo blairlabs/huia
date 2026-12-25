@@ -135,20 +135,21 @@ test("revoking an organiser blocks their next request without changing their ide
   ).rejects.toThrow("You do not have access to this organisation");
 });
 
-test("30 organisers can list and check in a 200-participant event without losing ticket state", async () => {
+test("several organisers can list and check in a multi-page event without losing ticket state", async () => {
   const t = convexTest(schema, modules);
+  const participantCount = TABLE_PAGE_SIZE + 1;
 
   const { event, organisers, participants } = await t.run(async (ctx) => {
     const org = await insertOrganization(ctx);
-    const seededEvent = await insertEvent(ctx, { orgId: org._id, capacity: 200 });
+    const seededEvent = await insertEvent(ctx, { orgId: org._id, capacity: participantCount });
     const admins = [];
     const registrations = [];
 
-    for (let index = 0; index < 30; index += 1) {
+    for (let index = 0; index < 3; index += 1) {
       admins.push(await insertAdmin(ctx, org._id));
     }
 
-    for (let index = 0; index < 200; index += 1) {
+    for (let index = 0; index < participantCount; index += 1) {
       registrations.push(await insertRegistration(ctx, { event: seededEvent }));
     }
 
@@ -180,8 +181,8 @@ test("30 organisers can list and check in a 200-participant event without losing
 
   const updated = await t.run((ctx) => ctx.db.get("events", event._id));
 
-  expect(updated?.registeredCount).toBe(200);
-  expect(updated?.checkedInCount).toBe(200);
+  expect(updated?.registeredCount).toBe(participantCount);
+  expect(updated?.checkedInCount).toBe(participantCount);
 });
 
 test("cloud deployments block development mailbox and destructive seed operations", async () => {

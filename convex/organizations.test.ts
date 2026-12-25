@@ -100,7 +100,7 @@ test("updateTimeZone refuses a caller who is not a member", async () => {
   expect(org?.timeZone).toBe("Pacific/Auckland");
 });
 
-test("an admin can save and clear the organisation refund policy link", async () => {
+test("an admin can save and clear the organisation refund policy link, and the public page shows it", async () => {
   const t = convexTest(schema, modules);
   const { orgId, identity } = await seedOrgWithAdmin(t);
 
@@ -110,6 +110,9 @@ test("an admin can save and clear the organisation refund policy link", async ()
 
   const saved = await t.run((ctx) => ctx.db.get("organizations", orgId));
   expect(saved?.refundPolicyUrl).toBe("https://example.com/refunds");
+  expect((await t.query(api.organizations.getPublicPage))?.org.refundPolicyUrl).toBe(
+    "https://example.com/refunds",
+  );
 
   await t.withIdentity(identity).mutation(api.organizations.updateBranding, {
     refundPolicyUrl: null,
@@ -138,19 +141,6 @@ test("updateBranding rejects a refund policy link too long for Stripe Checkout",
   await expect(
     t.withIdentity(identity).mutation(api.organizations.updateBranding, { refundPolicyUrl }),
   ).rejects.toThrow(`Refund policy link must be ${POLICY_URL_MAX_CHARS} characters or fewer`);
-});
-
-test("the public organisation page exposes the refund policy link", async () => {
-  const t = convexTest(schema, modules);
-  const { identity } = await seedOrgWithAdmin(t);
-
-  await t.withIdentity(identity).mutation(api.organizations.updateBranding, {
-    refundPolicyUrl: "https://example.com/refunds",
-  });
-
-  const page = await t.query(api.organizations.getPublicPage);
-
-  expect(page?.org.refundPolicyUrl).toBe("https://example.com/refunds");
 });
 
 test("admins can add, edit and delete organisation links independently", async () => {

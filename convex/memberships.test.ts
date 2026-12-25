@@ -73,45 +73,6 @@ test("membership states derive from the record", () => {
   });
 });
 
-test("grant activates, switches roles, or ignores matching active memberships", () => {
-  expect(
-    transitionMembership({ kind: "none" }, { type: "grant-requested", role: "helper" }),
-  ).toEqual({
-    kind: "granted",
-    role: "helper",
-    from: { kind: "none" },
-  });
-  expect(
-    transitionMembership(
-      { kind: "inactive", role: "helper" },
-      { type: "grant-requested", role: "admin" },
-    ),
-  ).toEqual({
-    kind: "granted",
-    role: "admin",
-    from: { kind: "inactive", role: "helper" },
-  });
-  expect(
-    transitionMembership(
-      { kind: "active", role: "helper" },
-      { type: "grant-requested", role: "admin" },
-    ),
-  ).toEqual({
-    kind: "role-changed",
-    fromRole: "helper",
-    toRole: "admin",
-  });
-  expect(
-    transitionMembership(
-      { kind: "active", role: "admin" },
-      { type: "grant-requested", role: "admin" },
-    ),
-  ).toEqual({
-    kind: "already-has-role",
-    role: "admin",
-  });
-});
-
 test("revoke deactivates an active membership and leaves any other alone", () => {
   expect(
     transitionMembership({ kind: "active", role: "helper" }, { type: "revoke-requested" }),
@@ -166,19 +127,6 @@ test("granting the same active role again leaves one active membership", async (
 
   expect(memberships).toHaveLength(1);
   expect(memberships[0]).toMatchObject({ status: "active", role: "admin" });
-});
-
-test("revoke deactivates a membership", async () => {
-  const { t, org, memberId, asAdmin } = await setUpMemberships();
-
-  await asAdmin.mutation(api.memberships.grant, { userId: memberId, role: "admin" });
-  const granted = await membershipFor(t, org._id, memberId);
-
-  if (!granted) throw new Error("Expected a granted membership");
-
-  await asAdmin.mutation(api.memberships.revoke, { membershipId: granted._id });
-
-  expect(await membershipFor(t, org._id, memberId)).toMatchObject({ status: "inactive" });
 });
 
 test("re-granting a revoked membership reactivates the same row with the new role", async () => {
@@ -264,7 +212,7 @@ test("demoting or revoking the last admin returns LastActiveAdminError without w
   });
 });
 
-test("revoking an inactive membership is a no-op", async () => {
+test("revoke deactivates a membership, and revoking it again is a no-op", async () => {
   const { t, org, memberId, asAdmin } = await setUpMemberships();
 
   await asAdmin.mutation(api.memberships.grant, { userId: memberId, role: "admin" });
@@ -273,6 +221,9 @@ test("revoking an inactive membership is a no-op", async () => {
   if (!granted) throw new Error("Expected a granted membership");
 
   await asAdmin.mutation(api.memberships.revoke, { membershipId: granted._id });
+
+  expect(await membershipFor(t, org._id, memberId)).toMatchObject({ status: "inactive" });
+
   await asAdmin.mutation(api.memberships.revoke, { membershipId: granted._id });
 
   expect(await membershipFor(t, org._id, memberId)).toMatchObject({ status: "inactive" });

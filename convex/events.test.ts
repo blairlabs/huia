@@ -35,6 +35,8 @@ const TOWN_HALL = {
 const START_DATE = Date.UTC(2026, 10, 18);
 const END_DATE = Date.UTC(2026, 10, 20);
 const DAY_MS = 24 * 60 * 60 * 1000;
+const SEVEN_PM = 19 * 60;
+const TWO_AM = 2 * 60;
 
 async function setUpEvent(status: Doc<"events">["status"] = "open") {
   const t = convexTest(schema, modules);
@@ -207,17 +209,12 @@ test("a name is trimmed before it is saved", async () => {
   expect(updated?.name).toBe("Autumn Meetup");
 });
 
-test("a blank name is rejected", async () => {
+test("update, create and duplicate reject a blank name", async () => {
   const { event, asAdmin } = await setUpEvent();
 
   await expect(
     asAdmin.mutation(api.events.edit.update, { eventId: event._id, name: "   " }),
   ).rejects.toThrow("Name is required");
-});
-
-test("create and duplicate reject a blank name", async () => {
-  const { event, asAdmin } = await setUpEvent();
-
   await expect(asAdmin.mutation(api.events.edit.create, { name: "   " })).rejects.toThrow(
     "Name is required",
   );
@@ -345,18 +342,6 @@ test("a contact email is trimmed before it is saved", async () => {
   expect(updated?.contactEmail).toBe("hello@example.com");
 });
 
-test("an end date before the start date is rejected", async () => {
-  const { event, asAdmin } = await setUpEvent();
-
-  await expect(
-    asAdmin.mutation(api.events.edit.update, {
-      eventId: event._id,
-      startDate: END_DATE,
-      endDate: START_DATE,
-    }),
-  ).rejects.toThrow("End date can't be before the start date");
-});
-
 test("moving only the end date before the start date is rejected", async () => {
   const { t, event, asAdmin } = await setUpEvent();
 
@@ -397,16 +382,21 @@ test("clearing the end date keeps the event on its start date", async () => {
   expect(updated?.lastDaySort).toBe(START_DATE);
 });
 
-test("clearing the start date keeps the event on its end date", async () => {
+test("clearing the start date clears its times and keeps the event on its end date", async () => {
   const { t, event, asAdmin } = await setUpEvent();
 
-  await seedEventFields(t, event._id, { startDate: START_DATE, endDate: END_DATE });
+  await seedEventFields(t, event._id, {
+    startDate: START_DATE,
+    endDate: END_DATE,
+    startTime: SEVEN_PM,
+  });
 
   await asAdmin.mutation(api.events.edit.update, { eventId: event._id, startDate: null });
 
   const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
 
   expect(updated?.startDate).toBeUndefined();
+  expect(updated?.startTime).toBeUndefined();
   expect(updated?.endDate).toBe(END_DATE);
   expect(updated?.lastDaySort).toBe(END_DATE);
 });
@@ -428,9 +418,6 @@ test("clearing both dates removes the event from dated listings", async () => {
   expect(updated?.endDate).toBeUndefined();
   expect(updated?.lastDaySort).toBe(Number.MAX_SAFE_INTEGER);
 });
-
-const SEVEN_PM = 19 * 60;
-const TWO_AM = 2 * 60;
 
 test("a timed Event can end after midnight on a later day", async () => {
   const { t, event, asAdmin } = await setUpEvent();
@@ -486,18 +473,6 @@ test("clearing the start time makes the Event all-day again", async () => {
   expect(updated?.endTime).toBeUndefined();
 });
 
-test("clearing the start date clears its times", async () => {
-  const { t, event, asAdmin } = await setUpEvent();
-
-  await seedEventFields(t, event._id, { startDate: START_DATE, startTime: SEVEN_PM });
-
-  await asAdmin.mutation(api.events.edit.update, { eventId: event._id, startDate: null });
-
-  const updated = await asAdmin.query(api.events.queries.getById, { eventId: event._id });
-
-  expect(updated?.startTime).toBeUndefined();
-});
-
 test("clearing the contact email removes it", async () => {
   const { t, event, asAdmin } = await setUpEvent();
 
@@ -527,13 +502,16 @@ test("a preview link returns a draft event's public page", async () => {
   expect(preview?.event).not.toHaveProperty("activeCheckInSessionId");
 });
 
-test("a new draft gets a working preview link without regeneration", async () => {
+test("a new Event starts as a private Draft with a working preview link", async () => {
   const { t, asAdmin } = await setUpEvent("draft");
 
   const eventId = await asAdmin.mutation(api.events.edit.create, { name: "Fresh Draft" });
   const created = await asAdmin.query(api.events.queries.getById, { eventId });
 
   if (!created?.previewToken) throw new Error("Expected a new draft to have a preview token");
+
+  expect(created.status).toBe("draft");
+  expect(created.isPublic).toBe(false);
 
   const preview = await t.query(api.events.queries.getPreview, {
     eventSlug: created.slug,
@@ -542,19 +520,6 @@ test("a new draft gets a working preview link without regeneration", async () =>
 
   expect(preview?.event.name).toBe("Fresh Draft");
   expect(preview?.event.status).toBe("draft");
-});
-
-test("an invalid preview token returns nothing", async () => {
-  const { t, event, asAdmin } = await setUpEvent("draft");
-
-  await asAdmin.mutation(api.events.edit.regeneratePreviewToken, { eventId: event._id });
-
-  const preview = await t.query(api.events.queries.getPreview, {
-    eventSlug: event.slug,
-    token: "not-the-preview-token",
-  });
-
-  expect(preview).toBeNull();
 });
 
 test("a preview token only unlocks its own event", async () => {
@@ -596,25 +561,6 @@ test("regenerating a preview link replaces the previous token", async () => {
   expect(
     await t.query(api.events.queries.getPreview, { eventSlug: event.slug, token: second }),
   ).not.toBeNull();
-});
-
-test("publishing an event turns off its preview link", async () => {
-  const { t, event, asAdmin } = await setUpEvent("draft");
-
-  const token = await asAdmin.mutation(api.events.edit.regeneratePreviewToken, {
-    eventId: event._id,
-  });
-
-  await asAdmin.mutation(api.events.lifecycle.setStatus, {
-    eventId: event._id,
-    from: "draft",
-    status: "open",
-  });
-
-  const stored = await t.run(async (ctx) => await ctx.db.get("events", event._id));
-
-  expect(stored?.previewToken).toBeUndefined();
-  expect(await t.query(api.events.queries.getPreview, { eventSlug: event.slug, token })).toBeNull();
 });
 
 test("only an admin can generate a preview link", async () => {
@@ -661,12 +607,6 @@ test("every status pair the transition table omits is illegal", () => {
   }
 });
 
-test("the status machine marks a move to the same status as unchanged", () => {
-  for (const status of EVENT_STATUSES) {
-    expect(eventStatusTransition(status, status)).toEqual({ kind: "unchanged", status });
-  }
-});
-
 test("the status editor offers the current status and the ones it can move to", () => {
   expect(nextEventStatuses("draft")).toEqual(["waitlist", "open"]);
   expect(nextEventStatuses("waitlist")).toEqual(["open"]);
@@ -688,19 +628,6 @@ test("the lifecycle derives public visibility and the preview link from the stat
       previewLinkAvailable: false,
     });
   }
-});
-
-test("a new Event starts as a Draft with a preview link and no public visibility", async () => {
-  const { t, asAdmin } = await setUpEvent("draft");
-
-  const eventId = await asAdmin.mutation(api.events.edit.create, { name: "Fresh Draft" });
-  const created = await t.run(async (ctx) => await ctx.db.get("events", eventId));
-
-  if (!created) throw new Error("Expected the new event to exist");
-
-  expect(created.status).toBe("draft");
-  expect(created.isPublic).toBe(false);
-  expect(created.previewToken).toBeTruthy();
 });
 
 test("setting the status an Event already has fails and leaves it untouched", async () => {
@@ -793,20 +720,6 @@ test("a status change made from a status the Event has since left is rejected", 
 
   expect(stored?.status).toBe("waitlist");
   expect(stored?.updatedAt).toBe(event.updatedAt);
-});
-
-test("a status change made from the Event's current status applies", async () => {
-  const { t, event, asAdmin } = await setUpEvent("waitlist");
-
-  await asAdmin.mutation(api.events.lifecycle.setStatus, {
-    eventId: event._id,
-    from: "waitlist",
-    status: "open",
-  });
-
-  const stored = await t.run(async (ctx) => await ctx.db.get("events", event._id));
-
-  expect(stored?.status).toBe("open");
 });
 
 test("a stored Event whose visibility disagrees with its status is rejected", async () => {

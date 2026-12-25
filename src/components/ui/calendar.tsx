@@ -57,21 +57,39 @@ function CalendarChevron({
   return <ChevronsUpDownIcon className={className} aria-hidden="true" />;
 }
 
-/** Styled `DayPicker` calendar wrapper with outside days enabled, custom chevrons, and short month dropdown labels. */
+type CalendarClassNames = NonNullable<React.ComponentProps<typeof DayPicker>["classNames"]>;
+
+/** Adds the caller's classes to each styled part, and keeps their classes for the parts the calendar leaves unstyled. */
+function mergeCalendarClassNames(callerClassNames: CalendarClassNames = {}): CalendarClassNames {
+  const caller: Record<string, string | undefined> = callerClassNames;
+  const merged = { ...caller };
+
+  for (const [part, base] of Object.entries(calendarClassNames)) {
+    const added = caller[part];
+
+    merged[part] = added ? cn(base, added) : base;
+  }
+
+  return merged;
+}
+
+/** Styled `DayPicker` calendar wrapper with a fixed six-week height, outside days enabled, custom chevrons, and short month dropdown labels. */
 export function Calendar(props: React.ComponentProps<typeof DayPicker>): React.ReactElement {
   return (
     <DayPicker
+      fixedWeeks
       showOutsideDays
       {...props}
       className={cn(
         "w-fit [--cell-size:--spacing(10)] sm:[--cell-size:--spacing(9)]",
         props.className,
       )}
-      classNames={calendarClassNames}
+      classNames={mergeCalendarClassNames(props.classNames)}
       components={{ Chevron: CalendarChevron, ...props.components }}
       data-slot="calendar"
       formatters={{
-        formatMonthDropdown: formatMonthShort,
+        ...props.formatters,
+        formatMonthDropdown: props.formatters?.formatMonthDropdown ?? formatMonthShort,
       }}
     />
   );

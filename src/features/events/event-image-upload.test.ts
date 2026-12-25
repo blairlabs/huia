@@ -5,13 +5,12 @@ import { EVENT_IMAGE_UPLOAD_FAILED } from "@/features/events/event-image-cleanup
 import { eventImageUploadFailure, uploadEventImage } from "@/features/events/event-image-upload";
 import type { EventImageUploadCalls } from "@/features/events/event-image-upload";
 import { CONNECTION_FAILED_MESSAGE } from "@/lib/connection";
-import { asStorageId } from "@/lib/ids";
 import { asId } from "@/shared/ids";
 import { runClientEffect } from "@/lib/run-client-effect";
 
 const eventId = asId<"events">("event_1");
 const uploadId = asId<"eventImageUploads">("upload_1");
-const storageId = asStorageId("storage_1");
+const storageId = asId<"_storage">("storage_1");
 
 function imageFile() {
   return new File(["image"], "poster.png", { type: "image/png" });

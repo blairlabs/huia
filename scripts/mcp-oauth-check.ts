@@ -9,12 +9,12 @@ import type {
   StoredOAuthTokens,
 } from "@modelcontextprotocol/client";
 import { ConvexHttpClient } from "convex/browser";
-import { makeFunctionReference } from "convex/server";
 import { Console, Data, Effect, FileSystem, Option, Result, Schema, Stdio } from "effect";
 import { Argument, Command } from "effect/cli";
 import { Cookies, FetchHttpClient, HttpBody, HttpClient, HttpClientRequest } from "effect/http";
 import type { HttpClientError, HttpClientResponse } from "effect/http";
 import { z } from "zod";
+import { api } from "../convex/_generated/api.js";
 import { createPngOfSize } from "../shared/image-test-fixtures.ts";
 import { parseJson } from "../shared/json.ts";
 import type { JsonValue } from "../shared/json.ts";
@@ -38,20 +38,6 @@ const SCOPES: Record<Registration, string> = {
   dcr: "read offline_access",
   cimd: "read manage offline_access",
 };
-
-const currentUser = makeFunctionReference<"query", Record<string, never>, { _id: string } | null>(
-  "users:current",
-);
-
-const currentOrganization = makeFunctionReference<
-  "query",
-  Record<string, never>,
-  { name: string; timeZone: string }
->("organizations:get");
-
-const updateTimeZone = makeFunctionReference<"mutation", { timeZone: string }, null>(
-  "organizations:updateTimeZone",
-);
 
 /** Failure returned when a setup or I/O step of the OAuth check cannot complete, as opposed to a `FailedCheckError`. */
 class McpOauthCheckError extends Data.TaggedError("McpOauthCheckError")<{
@@ -442,11 +428,11 @@ const identityFor = Effect.fn("identityFor")(function* (convexUrl: string, token
   const client = yield* convexClientFor(convexUrl, token);
 
   const user = yield* callLibrary("identityFor", "Convex query users:current", () =>
-    client.query(currentUser, {}),
+    client.query(api.users.current, {}),
   );
 
   const org = yield* callLibrary("identityFor", "Convex query organizations:get", () =>
-    client.query(currentOrganization, {}),
+    client.query(api.organizations.get, {}),
   );
 
   return { userId: user?._id ?? null, orgName: org.name, timeZone: org.timeZone };
@@ -553,7 +539,7 @@ function writeOutcome(
   timeZone: string,
 ): Effect.Effect<"allowed" | "refused", McpOauthCheckError> {
   return Effect.tryPromise({
-    try: () => client.mutation(updateTimeZone, { timeZone }),
+    try: () => client.mutation(api.organizations.updateTimeZone, { timeZone }),
     catch: (cause) =>
       new McpOauthCheckError({
         operation: "writeOutcome",

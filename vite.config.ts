@@ -782,7 +782,11 @@ const config = defineConfig({
     ],
   },
   ssr: { noExternal: ["@convex-dev/better-auth"] },
-  server: { watch: { ignored: ["**/.repos/**"] } },
+  server: {
+    /** Vite's CORS middleware answers every `OPTIONS` request itself. With it off, Huia's routes answer in dev as they do on the deployed Worker. */
+    cors: false,
+    watch: { ignored: ["**/.repos/**"] },
+  },
   build: { sourcemap: false },
   environments: uploadSourcemaps ? { client: { build: { sourcemap: "hidden" } } } : {},
   plugins: lazyPlugins(() => [tailwindcss(), tanstackStart(), viteReact(), ...sentryPlugins()]),

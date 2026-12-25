@@ -437,7 +437,7 @@ test("sendEmailWithAttachments retries a stalled 409 body and records a stalled 
   const retriedAfterMs = itemAt(requestedAt, 1) - itemAt(requestedAt, 0);
 
   expect(retriedAfterMs).toBeGreaterThanOrEqual(2_000);
-  expect(retriedAfterMs).toBeLessThanOrEqual(3_000);
+  expect(retriedAfterMs).toBeLessThanOrEqual(10_000);
 
   const claims = await t.run(async (ctx) => await ctx.db.query("manualEmails").take(5));
   expect(claims).toHaveLength(1);

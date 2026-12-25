@@ -7,8 +7,9 @@ import { huiaStack } from "./deploy/huia-stack.ts";
 import { signingKeysProviderLayer } from "./deploy/signing-keys.ts";
 
 /**
- * Deploys Huia with `pnpm alchemy deploy --stage <name>`. All stages in an account share the state
- * store, whose name no stage's Worker can have.
+ * Deploys Huia with `pnpm alchemy deploy --stage <name>`. All stages share the account's default
+ * Alchemy state store, `alchemy-state-store`, with any other Alchemy projects there. No stage's
+ * Worker can have that name.
  *
  * Every setting is optional, and comes from the environment or `.env`: `HUIA_DOMAIN` (the site's own
  * hostname), the email, single sign-on and Stripe settings that become Convex variables,
@@ -25,7 +26,7 @@ export default Alchemy.Stack(
     providers: Layer.mergeAll(authSecretsProviderLayer, signingKeysProviderLayer).pipe(
       Layer.provideMerge(Layer.merge(Cloudflare.providers(), Convex.providers())),
     ),
-    state: Cloudflare.state({ workerName: "alchemy-state-huia" }),
+    state: Cloudflare.state(),
   },
   huiaStack.pipe(Effect.catchTag("SiteSettingsError", Effect.die)),
 );

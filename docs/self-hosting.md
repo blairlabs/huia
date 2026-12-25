@@ -8,7 +8,7 @@ flowchart LR
 
     subgraph Cloudflare["Cloudflare account"]
         Worker["Cloudflare Worker (site)"]
-        State["State store (alchemy-state-huia)"]
+        State["State store (alchemy-state-store)"]
     end
 
     Convex["Convex Cloud (data and backend)"]
@@ -95,7 +95,7 @@ You can also sign in to Cloudflare through the browser instead of creating a tok
 
 ## 4. Create the state store
 
-Alchemy keeps its record of what it deployed in a shared state store inside your Cloudflare account: a Worker named `alchemy-state-huia` and two keys in the account's Secrets Store. All stages share this store.
+Alchemy keeps its record of what it deployed in a shared state store inside your Cloudflare account: a Worker named `alchemy-state-store` and two keys in the account's Secrets Store. All stages share this store, and so does any other project in the account that uses Alchemy's default store.
 
 Create it before your first `plan` (which otherwise does so itself):
 
@@ -221,7 +221,7 @@ pnpm alchemy deploy --stage production
 Two commands here guard against avoidable failures:
 
 - `pnpm check:worker` builds the Worker on your machine first. Because a deploy pushes the backend before it builds the Worker, catching a build failure locally means nothing on the live site changes.
-- `state bootstrap` brings the state store up to date when the new version has a newer Alchemy, and otherwise changes nothing.
+- `state bootstrap` brings the state store up to date when the new version has a newer Alchemy, and otherwise changes nothing. If other Alchemy projects share the store, they may then need a newer Alchemy too.
 
 Finish by [checking the site](#check-the-site).
 
@@ -263,7 +263,9 @@ A deploy that would change either secret stops before changing anything.
 
 If the state store is lost, the site keeps running, but the next deploy stops with `OwnedBySomeoneElse`, because Alchemy no longer recognises the site as its own.
 
-First, do this once for all stages: if the Worker `alchemy-state-huia` still exists but Alchemy cannot read the store, remove what is left with the `teardown` command under [remove a site](#remove-a-site), which deletes the record of every stage. Then run `pnpm alchemy state bootstrap`.
+An error reading the store does not mean it is lost. If Alchemy says the store is newer than it supports, update Huia's Alchemy instead; if it reports a sign-in or permission error, [connect your accounts](#3-connect-your-accounts) again.
+
+Once you are sure the store is lost for good, do this once for all stages. If the Worker `alchemy-state-store` still exists, first agree with everyone whose Alchemy projects share the store, because removing it deletes every project's record and each will need recovering too. Then remove what is left with `pnpm alchemy state teardown --backend cloudflare`. Finally, run `pnpm alchemy state bootstrap`.
 
 Then, for each stage:
 
@@ -298,14 +300,14 @@ pnpm alchemy destroy --stage test
 
 To tear down the entire setup, destroy every stage first, then:
 
-1. Run `pnpm alchemy state list --recursive`. Continue only when it lists nothing: without its record, Alchemy cannot destroy a stage.
-2. Delete the state store and its two keys:
+1. Run `pnpm alchemy state list --recursive`. If it still lists a `Huia` stage, destroy that first: without its record, Alchemy cannot.
+2. Keep the state store if any other project in the account uses Alchemy. Only if you are sure none does, and the last command succeeded and listed nothing, delete the store and its two keys:
 
    ```sh
-   pnpm alchemy state teardown --backend cloudflare --name alchemy-state-huia
+   pnpm alchemy state teardown --backend cloudflare
    ```
 
-3. Remove the tokens from this machine with `pnpm alchemy profile edit --remove Cloudflare --remove Convex`, then delete them in the Cloudflare and Convex dashboards.
+3. If no other project uses them, remove the tokens from this machine with `pnpm alchemy profile edit --remove Cloudflare --remove Convex`, then delete them in the Cloudflare and Convex dashboards.
 4. Delete what you made by hand: the Resend and Stripe webhooks and API keys, and the application in your identity provider.
 
 ## Deploy from CI
@@ -329,4 +331,4 @@ An agent's terminal cannot answer Alchemy's approval prompts, so have it show yo
 
 - For a `deploy`, ask for the output of `plan` with the same flags.
 - For a `destroy`, ask for its output with `--dry-run`.
-- For a `state teardown`, remember that it deletes the record of every stage.
+- For a `state teardown`, ask for the output of `pnpm alchemy state list --recursive`, and remember that it deletes the record of every stage and of every other Alchemy project that shares the store.

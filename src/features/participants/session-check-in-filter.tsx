@@ -21,6 +21,12 @@ const SESSION_RULE_OPTIONS: ReadonlyArray<SegmentedChoiceOption<SessionRuleOptio
   { value: "not-checked-in", label: "Not checked in" },
 ];
 
+const PRESET_OPTIONS: ReadonlyArray<{ value: "all" | CheckInFilter; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "checked-in", label: "Any session" },
+  { value: "not-checked-in", label: "None" },
+];
+
 function filterTriggerLabel(
   sessions: readonly CheckInSession[],
   checkIn: CheckInFilter | undefined,
@@ -120,30 +126,22 @@ export function SessionCheckInFilterPopover({
 
           <Stack gap={2}>
             <Row gap={2} className="flex-wrap">
-              <Button
-                variant={preset === "all" ? "secondary" : "outline"}
-                size="xs"
-                aria-pressed={preset === "all"}
-                onClick={() => onChange({ checkIn: undefined, sessionCheckIn: undefined })}
-              >
-                All
-              </Button>
-              <Button
-                variant={preset === "checked-in" ? "secondary" : "outline"}
-                size="xs"
-                aria-pressed={preset === "checked-in"}
-                onClick={() => onChange({ checkIn: "checked-in", sessionCheckIn: undefined })}
-              >
-                Any session
-              </Button>
-              <Button
-                variant={preset === "not-checked-in" ? "secondary" : "outline"}
-                size="xs"
-                aria-pressed={preset === "not-checked-in"}
-                onClick={() => onChange({ checkIn: "not-checked-in", sessionCheckIn: undefined })}
-              >
-                None
-              </Button>
+              {PRESET_OPTIONS.map((option) => (
+                <Button
+                  key={option.value}
+                  variant={preset === option.value ? "secondary" : "outline"}
+                  size="xs"
+                  aria-pressed={preset === option.value}
+                  onClick={() =>
+                    onChange({
+                      checkIn: option.value === "all" ? undefined : option.value,
+                      sessionCheckIn: undefined,
+                    })
+                  }
+                >
+                  {option.label}
+                </Button>
+              ))}
             </Row>
           </Stack>
 

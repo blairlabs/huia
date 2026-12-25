@@ -287,17 +287,16 @@ const ticketValidityColumn: ColumnDef<DataTableFeatures, Registration> = {
   cell: ({ row }) => <TicketStatusBadge restriction={row.original.ticket?.restriction} />,
 };
 
+function CheckInCell({ checkedIn }: { checkedIn: boolean | undefined }) {
+  return checkedIn ? <Badge variant="success">Checked in</Badge> : <Text variant="muted">—</Text>;
+}
+
 const checkInColumn: ColumnDef<DataTableFeatures, Registration> = {
   id: "checkIn",
   meta: { label: "Check-in", loadingClassName: "w-12" },
   header: "Check-in",
   enableSorting: false,
-  cell: ({ row }) =>
-    row.original.ticket?.hasCheckIn ? (
-      <Badge variant="success">Checked in</Badge>
-    ) : (
-      <Text variant="muted">—</Text>
-    ),
+  cell: ({ row }) => <CheckInCell checkedIn={row.original.ticket?.hasCheckIn} />,
 };
 
 function buildCheckInColumns(
@@ -313,12 +312,11 @@ function buildCheckInColumns(
       meta: { label },
       header: label,
       enableSorting: false,
-      cell: ({ row }) =>
-        isTicketCheckedInForSession(row.original.ticket?.checkIns, session.id) ? (
-          <Badge variant="success">Checked in</Badge>
-        ) : (
-          <Text variant="muted">—</Text>
-        ),
+      cell: ({ row }) => (
+        <CheckInCell
+          checkedIn={isTicketCheckedInForSession(row.original.ticket?.checkIns, session.id)}
+        />
+      ),
     };
   });
 }

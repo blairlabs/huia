@@ -5,6 +5,7 @@ import { richTextContentClass } from "@/components/rich-text/rich-text-content";
 import type { RichTextContent } from "@/components/rich-text/rich-text-content";
 import { cn } from "@/lib/utils";
 import { safePublicLinkHref } from "@/shared/rich-text-links";
+import type { RichTextAttrValue } from "@/shared/rich-text-links";
 
 type RichTextNode = NonNullable<RichTextContent["content"]>[number];
 
@@ -56,9 +57,7 @@ function renderRichTextNode(node: RichTextNode, key: number): ReactNode {
   }
 }
 
-function orderedListStart(
-  start: NonNullable<RichTextNode["attrs"]>[string] | undefined,
-): number | undefined {
+function orderedListStart(start: RichTextAttrValue): number | undefined {
   return Predicate.isNumber(start) && Number.isInteger(start) && start >= 2 ? start : undefined;
 }
 

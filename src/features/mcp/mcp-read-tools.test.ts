@@ -940,15 +940,6 @@ describe("MCP read tools", () => {
       ].toSorted();
 
       expect(allTargetLabels).toEqual(["Alice Lovelace", "Bob Builder"]);
-
-      const invalidEventErr = assertIsErrorText(
-        await adminConn.client.callTool({
-          name: "list_registrations",
-          arguments: { eventId: "not-a-valid-event-id" },
-        }),
-      );
-
-      expect(invalidEventErr).toBe("Event not found (eventId). Check the id and try again.");
     } finally {
       await adminConn.close();
       await helperConn.close();

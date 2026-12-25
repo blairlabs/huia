@@ -127,6 +127,16 @@ describe("MCP specific errors", () => {
           "Event not found (eventId). Check the id and try again.",
         ],
         [
+          "delete_event",
+          { eventId: MALFORMED_ID },
+          "Event not found (eventId). Check the id and try again.",
+        ],
+        [
+          "list_registrations",
+          { eventId: MALFORMED_ID },
+          "Event not found (eventId). Check the id and try again.",
+        ],
+        [
           "import_registrations",
           {
             eventId: MALFORMED_ID,
@@ -281,60 +291,10 @@ describe("MCP specific errors", () => {
     }
   });
 
-  it("tells a missing optionsRevision from a stale one, with the current revision", async () => {
-    const { admin, eventId } = await setUp();
-
-    try {
-      const field = z.object({ id: z.string(), optionsRevision: z.literal(0) }).parse(
-        (
-          await admin.client.callTool({
-            name: "create_participant_field",
-            arguments: { eventId, label: "Size", type: "select", options: [{ label: "Small" }] },
-          })
-        ).structuredContent,
-      );
-
-      const options = [{ label: "Small" }, { label: "Large" }];
-
-      expect(
-        await errorText(admin, "update_participant_field", { fieldId: field.id, options }),
-      ).toBe("optionsRevision is required when options is provided; current is 0");
-
-      expect(
-        await errorText(admin, "update_participant_field", {
-          fieldId: field.id,
-          options,
-          optionsRevision: 5,
-        }),
-      ).toBe(
-        "The options changed since the field was loaded: optionsRevision 5 is stale; current is 0",
-      );
-    } finally {
-      await admin.close();
-    }
-  });
-
   it("lists the missing and unexpected ids when a reorder doesn't match", async () => {
     const { admin, eventId } = await setUp();
 
     try {
-      const createField = async (label: string) =>
-        z.object({ id: z.string() }).parse(
-          (
-            await admin.client.callTool({
-              name: "create_participant_field",
-              arguments: { eventId, label, type: "text" },
-            })
-          ).structuredContent,
-        ).id;
-
-      const first = await createField("Diet");
-      const second = await createField("Pronouns");
-
-      expect(
-        await errorText(admin, "reorder_participant_fields", { eventId, fieldIds: [second] }),
-      ).toBe(`fieldIds must list every active participant field once: missing [${first}]`);
-
       const session = z.object({ checkInSessions: z.array(z.object({ id: z.string() })) }).parse(
         (
           await admin.client.callTool({

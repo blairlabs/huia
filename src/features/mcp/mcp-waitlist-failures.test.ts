@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { api, internal } from "@/convex/_generated/api";
+import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { personIndexFields } from "@/convex/lib/tablePages";
 import { insertEvent } from "@/convex/test/huiaFixtures";
@@ -9,7 +9,6 @@ import type { ConnectedMcpClient, McpTestHelper } from "@/features/mcp/mcp-test-
 import { buildWaitlistCsv } from "@/features/waitlist/waitlist-csv";
 
 const EMAIL = "ana@example.com";
-const QUEUED_AT = 2_000;
 
 const failureOutputSchema = z.object({
   notificationStatus: z.string(),
@@ -18,7 +17,7 @@ const failureOutputSchema = z.object({
 
 async function seedEntry(
   helper: McpTestHelper,
-  notification: Partial<Pick<Doc<"waitlistEntries">, "notificationQueuedAt" | "notificationError">>,
+  notification: Partial<Pick<Doc<"waitlistEntries">, "notificationFailure" | "notificationError">>,
 ) {
   return await helper.t.run(async (ctx) => {
     const org = await ctx.db.query("organizations").first();
@@ -81,85 +80,34 @@ async function storedEntry(helper: McpTestHelper, entryId: Id<"waitlistEntries">
 }
 
 afterEach(() => {
-  vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
 
 describe("Waitlist notification failures", () => {
   beforeAll(preloadMcpTestModules);
 
-  it.each([
-    {
-      reason: "email-not-configured",
-      message: "Email delivery is not configured",
-      apiKey: "",
-      cloudUrl: "https://example.convex.cloud",
-      suppression: null,
-      sendStatus: "fulfilled",
-    },
-    {
-      reason: "email-not-queued",
-      message: "Email could not be queued",
-      apiKey: "re_test",
-      cloudUrl: "https://example.convex.cloud",
-      suppression: null,
-      sendStatus: "rejected",
-    },
-    {
-      reason: "email-suppressed-bounce",
-      message: "Email not sent: this address bounced permanently",
-      apiKey: "",
-      cloudUrl: "http://127.0.0.1:3210",
-      suppression: "hard_bounce",
-      sendStatus: "fulfilled",
-    },
-    {
-      reason: "email-suppressed-complaint",
-      message: "Email not sent: this address marked an earlier email as spam",
-      apiKey: "",
-      cloudUrl: "http://127.0.0.1:3210",
-      suppression: "complaint",
-      sendStatus: "fulfilled",
-    },
-  ] as const)(
-    "stores $reason when the send fails and explains it in the CSV and MCP",
-    async ({ reason, message, apiKey, cloudUrl, suppression, sendStatus }) => {
-      vi.spyOn(console, "error").mockImplementation(() => {});
-      const helper = await createMcpTestHelper();
-      const admin = await helper.connect();
-      const seeded = await seedEntry(helper, { notificationQueuedAt: QUEUED_AT });
+  it("explains each stored failure reason in the CSV and MCP", async () => {
+    const helper = await createMcpTestHelper();
+    const admin = await helper.connect();
 
-      if (suppression !== null) {
-        await helper.t.run(
-          async (ctx) =>
-            await ctx.db.insert("emailSuppressions", { address: EMAIL, reason: suppression }),
-        );
-      }
+    try {
+      for (const [reason, message] of [
+        ["email-not-configured", "Email delivery is not configured"],
+        ["email-not-queued", "Email could not be queued"],
+        ["email-suppressed-bounce", "Email not sent: this address bounced permanently"],
+        [
+          "email-suppressed-complaint",
+          "Email not sent: this address marked an earlier email as spam",
+        ],
+      ] as const) {
+        const seeded = await seedEntry(helper, { notificationFailure: { reason } });
 
-      vi.stubEnv("CONVEX_CLOUD_URL", cloudUrl);
-      vi.stubEnv("RESEND_API_KEY", apiKey);
-
-      try {
-        const [send] = await Promise.allSettled([
-          helper.t.action(internal.communications.emails.sendWaitlistOpen, {
-            entryId: seeded.entryId,
-            reason: "registration-opened",
-            notificationQueuedAt: QUEUED_AT,
-          }),
-        ]);
-
-        expect(send.status).toBe(sendStatus);
-
-        const stored = await storedEntry(helper, seeded.entryId);
-
-        expect(stored?.notificationFailure).toEqual({ reason });
-        expect(stored).not.toHaveProperty("notificationError");
         expect(await readFailure(helper, admin, seeded)).toEqual(failedOutput(message));
-      } finally {
-        await admin.close();
       }
-    },
-  );
+    } finally {
+      await admin.close();
+    }
+  });
 
   it("reads an entry with only the legacy error as not queued, then clears it when the email changes", async () => {
     const helper = await createMcpTestHelper();

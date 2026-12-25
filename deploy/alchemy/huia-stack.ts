@@ -113,8 +113,11 @@ export const huiaStack = Effect.gen(function* () {
     rootDir: ROOT,
     memo: { include: WEB_FILES, lockfile: true },
     compatibility: WORKER_COMPATIBILITY,
-    /** A site with its own domain answers only there, because `APP_URL` names one address. */
-    ...(domain === undefined ? null : { domain }),
+    /**
+     * The site answers at one address, because `APP_URL` names one. Without a domain this is `null`,
+     * which detaches one set earlier: Alchemy leaves a domain attached when the prop is only left out.
+     */
+    domain: domain ?? null,
     workersDev: { enabled: domain === undefined, previewsEnabled: false },
     assets: { headers: ASSET_HEADERS },
     /** Cloudflare's own request logs hold full URLs, and a ticket URL is a credential. */

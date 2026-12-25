@@ -89,17 +89,33 @@ layer(alchemyTestLayer)((it) => {
       }),
     );
 
-    it.effect(
-      "leaves the domain to Cloudflare and error reporting off without their settings",
-      () =>
-        Effect.gen(function* () {
-          const { accounts, deploy } = makeSite();
+    it.effect("detaches the domain and goes back to workers.dev when the setting is removed", () =>
+      Effect.gen(function* () {
+        const { accounts, deploy } = makeSite();
 
-          yield* deploy();
+        yield* deploy({ HUIA_DOMAIN: "events.example.org" });
+        accounts.events.length = 0;
+        yield* deploy();
 
-          expect(accounts.worker).not.toHaveProperty("domain");
-          expect(accounts.workerEnv).not.toHaveProperty("VITE_SENTRY_DSN");
-        }),
+        expect(accounts.events).toEqual(["update Web"]);
+        expect(accounts.worker).toMatchObject({
+          domain: null,
+          workersDev: { enabled: true, previewsEnabled: false },
+        });
+        expect(accounts.workerEnv).toMatchObject({
+          VITE_APP_URL: "https://huia-production.test-account.workers.dev",
+        });
+      }),
+    );
+
+    it.effect("leaves error reporting off without a Sentry DSN", () =>
+      Effect.gen(function* () {
+        const { accounts, deploy } = makeSite();
+
+        yield* deploy();
+
+        expect(accounts.workerEnv).not.toHaveProperty("VITE_SENTRY_DSN");
+      }),
     );
 
     it.effect("gives the Worker the Sentry DSN", () =>

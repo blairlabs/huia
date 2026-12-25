@@ -8,14 +8,14 @@ You need:
 
 - Node.js 24 or later and pnpm.
 - A Convex team. The free plan is enough for one organisation.
-- A Cloudflare account. To use your own domain, such as `events.example.org`, its zone must be on that account. Without a domain the site gets a `workers.dev` address, and the account needs a `workers.dev` name: open **Workers & Pages** in the Cloudflare dashboard once to choose it.
+- A Cloudflare account with a `workers.dev` name: open **Workers & Pages** in the Cloudflare dashboard once to choose it. Alchemy's own record of the site is served there, and so is the site unless you give it a domain. To use your own domain, such as `events.example.org`, its zone must be on that account.
 
-Get the release you want to run:
+Get the release you want to run. The first release with this deployment is the one after `v0.1.9`:
 
 ```sh
 git clone https://github.com/blairlabs/huia.git
 cd huia
-git checkout v0.1.9
+git checkout <tag>
 pnpm install
 ```
 
@@ -30,7 +30,7 @@ pnpm alchemy profile edit --add Convex
 
 For Cloudflare, sign in through the browser or paste an API token. If you sign in through the browser, turn on **Account API Token Provisioning** on Cloudflare's consent page. For Convex, create a team access token in your team's settings and paste it. Leave the team ID blank.
 
-Where nobody can answer a prompt, such as in CI, set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `CONVEX_ACCESS_TOKEN` instead.
+Where nobody can answer a prompt, such as in CI, set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `CONVEX_ACCESS_TOKEN` instead, and add `--yes` to the deploy command so that Alchemy may create its record. The API token must be able to edit Workers and the account's Secrets Store, where Alchemy keeps the keys to that record.
 
 ## Deploy
 
@@ -47,9 +47,9 @@ The first deploy:
 3. Pushes the backend, then stores its signing keys in `JWKS`.
 4. Builds the site and uploads it as a Worker.
 
-It ends by printing the site's address and a link to its Convex dashboard. Every later deploy changes only what differs, in the same order, so the site never runs ahead of its backend. Run `pnpm alchemy plan --stage production` to see what a deploy would change without changing anything.
+It ends by printing the site's address and a link to its Convex dashboard. Every later deploy changes only what differs, in the same order, so the site never runs ahead of its backend. Run `pnpm alchemy plan --stage production` to see what a deploy would change without changing the site.
 
-Alchemy records what it deployed in your Cloudflare account, in a Worker named `alchemy-state-huia`, so you can deploy from another machine that has the same accounts connected.
+Alchemy records what it deployed in your Cloudflare account, in a Worker named `alchemy-state-huia`, so you can deploy from another machine that has the same accounts connected. The first plan or deploy creates that Worker.
 
 ### Settings
 
@@ -67,7 +67,12 @@ Every setting is optional. Put them in `.env` at the root of the checkout, or in
 
 The site's address is also `APP_URL` on Convex, which links in emails and Stripe Checkout use. Keep it the same while Checkouts are outstanding.
 
-The deploy sets `APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM` on Convex, and refuses to overwrite a different value that someone set there by hand. Change those three through the settings. Every other Convex variable is yours to set in the Convex dashboard, and a deploy leaves it alone.
+The deploy owns six Convex variables, so never change them in the Convex dashboard:
+
+- `APP_URL`, `RESEND_API_KEY` and `EMAIL_FROM` come from the settings. A deploy that pushes the backend writes them again, and the first one refuses to replace a value that was already there.
+- `BETTER_AUTH_SECRET`, `AUTH_PROXY_SECRET` and `JWKS` are made once. A deploy stops if an auth secret has changed, and stores `JWKS` again if it is missing.
+
+Every other Convex variable is yours to set in the Convex dashboard, and a deploy leaves it alone.
 
 ## Create the first admin
 

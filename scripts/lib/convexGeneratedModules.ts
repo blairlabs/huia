@@ -155,6 +155,6 @@ export const checkConvexGeneratedModules = Effect.fn("checkConvexGeneratedModule
     reason: "ModulesDiffer",
     missing,
     extra,
-    message: `Convex generated code is out of date: ${differences.join("; ")}. Run \`pnpm exec convex codegen\` and commit the result.`,
+    message: `Convex generated code is out of date: ${differences.join("; ")}. Run \`pnpm exec convex codegen\` and commit the result, or name a test-only file \`*.testHelper.ts\` or \`*.test.ts\`.`,
   });
 });

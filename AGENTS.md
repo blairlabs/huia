@@ -21,6 +21,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 
 - Code for one domain lives in flat files in `src/features/<domain>/`, even when another feature imports it. Domain-neutral code moves to `src/components/`, `src/hooks/` or `src/lib/` once a second feature needs it.
 - Route files hold route config, loaders and small components; page UI comes from `src/features/`. Feature pages take plain props and never import `Route`.
+- Name a helper in `convex/test/` `*.testHelper.ts`: Convex deploys a file with a single-dot name as a module.
 - Keep PDF code lazy: the function that generates a PDF loads `@react-pdf/renderer` and the document module through `import()`, as `src/features/badges/pdf/generate-pdf.tsx` does. The document module itself uses static imports.
 - Convex function paths in strings (`convex run`, scheduled job names in tests, docs) aren't typechecked: grep for them when you move or rename a function.
 

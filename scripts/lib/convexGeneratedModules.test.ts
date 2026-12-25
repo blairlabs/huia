@@ -85,7 +85,7 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
           missing: ["convex/lib/slugs"],
           extra: ["convex/lib/slug"],
           message:
-            "Convex generated code is out of date: missing convex/lib/slugs; still lists convex/lib/slug. Run `pnpm exec convex codegen` and commit the result.",
+            "Convex generated code is out of date: missing convex/lib/slugs; still lists convex/lib/slug. Run `pnpm exec convex codegen` and commit the result, or name a test-only file `*.testHelper.ts` or `*.test.ts`.",
         });
       }),
   );

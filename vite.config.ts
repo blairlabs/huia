@@ -535,6 +535,16 @@ const config = defineConfig({
         },
       },
       {
+        /** Convex deploys any other TypeScript file here as a module and lists it in the generated `api`, whose types the fixtures use. */
+        files: ["convex/test/**"],
+        rules: {
+          "vitest/consistent-test-filename": [
+            "error",
+            { allTestPattern: ".*", pattern: String.raw`\.(testHelper|test)\.tsx?$` },
+          ],
+        },
+      },
+      {
         /** The one place that wraps `convexTest` from the package. */
         files: ["convex/test/convexTest.testHelper.ts"],
         rules: {

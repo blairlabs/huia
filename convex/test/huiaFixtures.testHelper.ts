@@ -333,6 +333,27 @@ export async function insertExpiredCheckout(
   return requireInserted(await ctx.db.get("checkoutSessions", id), "checkout session");
 }
 
+/** Insert a test Payment dispute (defaults to one awaiting a response, with no Checkout) and return it. */
+export async function insertPaymentDispute(
+  ctx: MutationCtx,
+  args: Partial<
+    Pick<
+      Doc<"paymentDisputes">,
+      "stripeDisputeId" | "checkoutId" | "status" | "amountCents" | "updatedAt"
+    >
+  > = {},
+): Promise<Doc<"paymentDisputes">> {
+  const id = await ctx.db.insert("paymentDisputes", {
+    stripeDisputeId: args.stripeDisputeId ?? nextFixtureKey("dp"),
+    checkoutId: args.checkoutId,
+    status: args.status ?? "needs_response",
+    amountCents: args.amountCents ?? 2_500,
+    updatedAt: args.updatedAt ?? Date.now(),
+  });
+
+  return requireInserted(await ctx.db.get("paymentDisputes", id), "payment dispute");
+}
+
 const TEST_VERIFICATION_CODE = "246810";
 
 /**

@@ -1,6 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { insertEvent, insertRegistration } from "@/convex/test/huiaFixtures.testHelper";
+import {
+  insertEvent,
+  insertPaymentDispute,
+  insertRegistration,
+} from "@/convex/test/huiaFixtures.testHelper";
 import { APP_URL } from "@/convex/test/mcpOAuth.testHelper";
 import { createMcpTestHelper, preloadMcpTestModules } from "@/features/mcp/mcp-test-helper";
 import { DISCOUNT_CODE_PATTERN, DISCOUNT_VALUE_MESSAGE } from "@/shared/discount-codes";
@@ -770,19 +774,14 @@ describe("MCP write tools", () => {
         updatedAt: Date.now(),
       });
 
-      await ctx.db.insert("paymentDisputes", {
+      await insertPaymentDispute(ctx, {
         stripeDisputeId: "dp_open_1",
         checkoutId: openCheckoutId,
-        status: "needs_response",
-        amountCents: 2_500,
-        updatedAt: Date.now(),
       });
 
-      const secondaryWonDisputeId = await ctx.db.insert("paymentDisputes", {
-        stripeDisputeId: "dp_won_secondary",
+      const { _id: secondaryWonDisputeId } = await insertPaymentDispute(ctx, {
         checkoutId: openCheckoutId,
         status: "won",
-        amountCents: 2_500,
         updatedAt: Date.now() + 1,
       });
 
@@ -817,11 +816,9 @@ describe("MCP write tools", () => {
         updatedAt: Date.now() + 1,
       });
 
-      const wonDisputeId = await ctx.db.insert("paymentDisputes", {
-        stripeDisputeId: "dp_won_1",
+      const { _id: wonDisputeId } = await insertPaymentDispute(ctx, {
         checkoutId: wonCheckoutId,
         status: "won",
-        amountCents: 2_500,
         updatedAt: Date.now() + 1,
       });
 

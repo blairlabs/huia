@@ -4,6 +4,7 @@ import { api } from "@/convex/_generated/api";
 import {
   insertCampaign,
   insertEvent,
+  insertPaymentDispute,
   insertRegistration,
   richTextDoc,
 } from "@/convex/test/huiaFixtures.testHelper";
@@ -303,13 +304,7 @@ describe("MCP read tools", () => {
         updatedAt: Date.now(),
       });
 
-      await ctx.db.insert("paymentDisputes", {
-        stripeDisputeId: "dp_test_1",
-        checkoutId: checkout2Id,
-        status: "needs_response",
-        amountCents: 2_000,
-        updatedAt: Date.now(),
-      });
+      await insertPaymentDispute(ctx, { checkoutId: checkout2Id, amountCents: 2_000 });
 
       const discount1Id = await ctx.db.insert("discountCodes", {
         eventId: openEvent._id,

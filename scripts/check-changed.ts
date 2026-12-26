@@ -31,6 +31,10 @@ const FORMAT_IGNORED =
 
 const ANTI_SLOP_TSCONFIG = "tools/oxlint/tsconfig.anti-slop.json";
 const CACHE = path.join(ROOT, "node_modules/.cache/check-changed.json");
+
+/** Whether a parent already holds the machine lock, so this run checks at once instead of waiting for its own parent. */
+const LOCK_HELD = process.env[MACHINE_LOCK_HELD_ENV] !== undefined;
+
 const REPO_FILES_PATHSPEC = ["--", ".", ":(exclude).repos"] as const;
 
 type Step = { name: string; args: ReadonlyArray<string> };
@@ -595,11 +599,13 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
     });
   }
 
-  yield* acquireMachineLock(MACHINE_LOCK_PATH, `check:changed in ${ROOT}`, (holder) => {
-    console.log(
-      `check:changed: waiting for ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
-    );
-  });
+  if (!LOCK_HELD) {
+    yield* acquireMachineLock(MACHINE_LOCK_PATH, `check:changed in ${ROOT}`, (holder) => {
+      console.log(
+        `check:changed: waiting for ${holder.label} (pid ${holder.pid}); two at once exhaust memory.`,
+      );
+    });
+  }
 
   yield* runPlannedSteps({ base, files, key, steps, skipped, timeoutSeconds });
 }, Effect.scoped);

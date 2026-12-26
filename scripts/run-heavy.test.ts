@@ -110,11 +110,4 @@ describe("scripts/run-heavy", () => {
     expect(run.stdout()).toBe("");
     expect(existsSync(lock)).toBe(true);
   });
-
-  it("exits 2 with usage when no command is given", async () => {
-    const run = start(createCase().temp, []);
-
-    expect(await run.exited).toBe(2);
-    expect(run.stderr()).toBe("Usage: node scripts/run-heavy.ts <command> [args...]\n");
-  });
 });

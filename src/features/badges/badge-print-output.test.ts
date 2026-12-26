@@ -7,6 +7,7 @@ import {
 import { DEFAULT_BADGE_CONFIG } from "@/features/badges/badge-types";
 import type { BadgeParticipant } from "@/features/badges/badge-types";
 import { sheetGrid } from "@/shared/badge-geometry";
+import { interpolate } from "@/shared/template-variables";
 
 const CR80_ON_A4 = { paperSize: "a4" as const, badge: { widthMm: 86, heightMm: 54 } };
 
@@ -45,6 +46,12 @@ describe("batchBadgeConfig", () => {
       paperSize: DEFAULT_BADGE_CONFIG.paperSize,
       badge: DEFAULT_BADGE_CONFIG.badge,
     });
+  });
+
+  it("prints only Participant values, never literal text, when no Badge Template is saved", () => {
+    const literalText = batchBadgeConfig(null).lines.map((line) => interpolate(line.template, {}));
+
+    expect(literalText.join("")).toBe("");
   });
 });
 

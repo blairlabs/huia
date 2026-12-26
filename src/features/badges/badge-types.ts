@@ -94,16 +94,6 @@ export const DEFAULT_BADGE_CONFIG: BadgeConfig = {
       textColor: "#333333",
       order: 1,
     },
-    {
-      id: "year",
-      template: "Event 2026",
-      position: "bottom",
-      fontFamily: DEFAULT_BADGE_FONT_FAMILY,
-      fontSizePt: 14,
-      fontWeight: 400,
-      textColor: "#000000",
-      order: 2,
-    },
   ],
 };
 

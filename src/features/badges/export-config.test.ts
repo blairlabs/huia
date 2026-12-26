@@ -29,7 +29,7 @@ describe("normalizeBadgeExportConfig", () => {
       heightMm: 150,
     });
     expect(config.accentColorOverride).toBe("#aabbcc");
-    expect(config.lines.map((line) => line.textColor)).toEqual(["#abcdef", "#abcdef", "#abcdef"]);
+    expect(config.lines.map((line) => line.textColor)).toEqual(["#abcdef", "#abcdef"]);
   });
 
   it("throws a defect for a colour that schema validation should have rejected", () => {

@@ -52,9 +52,7 @@ jobs:
         with:
           node-version: 26
           cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            site/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:worker
       - name: Check Convex generated code is up to date

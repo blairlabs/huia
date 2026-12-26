@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { act, createContext, use, useState } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 import { convexQuery, ConvexQueryClient } from "@convex-dev/react-query";
@@ -11,6 +12,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { flexRender } from "@tanstack/react-table";
+import { createRoot } from "react-dom/client";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -44,6 +46,9 @@ import { shouldNeverHappen } from "@/shared/defects";
 import { asId } from "@/shared/ids";
 import { itemAt } from "@/shared/item-at-test-helper";
 import { TABLE_PAGE_SIZE } from "@/shared/table-page";
+
+/** Imports `DataTable` with the row production uses: the stale row check would refresh a handler that holds an old value. */
+vi.hoisted(() => vi.stubEnv("DEV", false));
 
 /**
  * Mounts each `DataTable` caller for real. Whenever a value its cells show changes, the row's render inputs change too,
@@ -247,15 +252,8 @@ async function settleQueries() {
   );
 }
 
-/**
- * Mounts `Table` with `props` as an Event's page, with a query client that holds `results` and leaves every other
- * query loading.
- */
-async function mountTable<P>(
-  Table: (props: P) => ReactNode,
-  props: P,
-  results: readonly (readonly [QueryKey, QueryData])[],
-) {
+/** An Event page's router, Convex client and query client that holds `results` and leaves every other query loading. */
+async function loadProviders(results: readonly (readonly [QueryKey, QueryData])[]) {
   vi.stubGlobal("scrollTo", () => {});
   const convex = new ConvexReactClient("https://example.convex.cloud");
   const root = createRootRoute();
@@ -286,17 +284,8 @@ async function mountTable<P>(
 
   for (const [queryKey, data] of results) queryClient.setQueryData(queryKey, data);
 
-  let setProps: (props: P) => void = setPropsBeforeMount;
-
-  const mounted = renderHook(
-    () => {
-      const [current, set] = useState(props);
-
-      setProps = set;
-
-      return Table(current);
-    },
-    ({ children }: PropsWithChildren) => (
+  function Providers({ children }: PropsWithChildren) {
+    return (
       <QueryClientProvider client={queryClient}>
         <ConvexProvider client={convex}>
           <RouteContent value={children}>
@@ -304,8 +293,30 @@ async function mountTable<P>(
           </RouteContent>
         </ConvexProvider>
       </QueryClientProvider>
-    ),
-  );
+    );
+  }
+
+  return { convex, queryClient, Providers };
+}
+
+/**
+ * Mounts `Table` with `props` as an Event's page, with `loadProviders(results)`, without rendering its elements.
+ */
+async function mountTable<P>(
+  Table: (props: P) => ReactNode,
+  props: P,
+  results: readonly (readonly [QueryKey, QueryData])[],
+) {
+  const { convex, queryClient, Providers } = await loadProviders(results);
+  let setProps: (props: P) => void = setPropsBeforeMount;
+
+  const mounted = renderHook(() => {
+    const [current, set] = useState(props);
+
+    setProps = set;
+
+    return Table(current);
+  }, Providers);
 
   await settleQueries();
 
@@ -637,6 +648,179 @@ describe("discount codes table", () => {
         }),
       ),
     ).toEqual(FIRST_ONLY);
+
+    await table.unmount();
+  });
+});
+
+async function click(element: Element | null | undefined) {
+  if (!element) shouldNeverHappen("Expected an element to click");
+
+  act(() => {
+    element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await settleQueries();
+}
+
+/** Renders `Table` into the page, with `loadProviders(results)`. */
+async function renderTable<P extends object>(
+  Table: (props: P) => ReactNode,
+  props: P,
+  results: readonly (readonly [QueryKey, QueryData])[],
+) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { convex, Providers } = await loadProviders(results);
+  const container = document.createElement("div");
+
+  document.body.append(container);
+  const root = createRoot(container);
+
+  const render = async (next: P) => {
+    act(() => {
+      root.render(
+        <Providers>
+          <Table {...next} />
+        </Providers>,
+      );
+    });
+    await settleQueries();
+  };
+
+  await render(props);
+
+  const row = (position: number) =>
+    itemAt([...container.querySelectorAll<HTMLTableRowElement>("tbody tr")], position);
+
+  return {
+    row,
+    render,
+    /** Opens a row's menu and chooses `label`. */
+    chooseAction: async (position: number, label: string) => {
+      await click(row(position).querySelector('[aria-label="Actions"]'));
+      await click(
+        [...document.querySelectorAll('[role="menuitem"]')].find(
+          (item) => item.textContent === label,
+        ),
+      );
+    },
+    unmount: async () => {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+      await convex.close();
+    },
+  };
+}
+
+function auditEntryWithRecord(index: number): Doc<"auditLog"> {
+  return {
+    ...auditEntry(index),
+    targets: [{ id: `record-${index}`, label: `Record ${index}`, changes: [] }],
+  };
+}
+
+describe("handlers in rows the table skipped", () => {
+  const selectable = [
+    {
+      name: "participants",
+      render: () =>
+        renderTable(
+          ParticipantsDataTable,
+          {
+            event: EVENT,
+            fields: [FIELD],
+            fieldsLoading: false,
+            search: {},
+            onSearchChange: () => {},
+          },
+          [
+            [
+              participantsListQuery(EVENT._id, FIRST_PAGE).queryKey,
+              page([registration(0), registration(1)]),
+            ],
+          ],
+        ),
+    },
+    {
+      name: "waitlist",
+      render: () =>
+        renderTable(WaitlistDataTable, { event: EVENT, search: {}, onSearchChange: () => {} }, [
+          [
+            waitlistListQuery(EVENT._id, FIRST_PAGE).queryKey,
+            page([waitlistEntry(0), waitlistEntry(1)]),
+          ],
+        ]),
+    },
+    {
+      name: "payments",
+      render: () =>
+        renderTable(PaymentsDataTable, { event: EVENT, search: {}, onSearchChange: () => {} }, [
+          [paymentsListQuery(EVENT._id, FIRST_PAGE).queryKey, page([payment(0), payment(1)])],
+        ]),
+    },
+    {
+      name: "discount codes",
+      render: () =>
+        renderTable(
+          DiscountCodesDataTable,
+          {
+            eventId: EVENT._id,
+            ticketPriceCents: 2000,
+            list: { rows: [discountCode(0), discountCode(1)], total: 2, truncated: false },
+          },
+          [],
+        ),
+    },
+  ];
+
+  it.each(selectable)(
+    "$name: selecting a skipped row keeps the current selection",
+    async (table) => {
+      const { row, unmount } = await table.render();
+
+      await click(row(1).querySelector('[aria-label="Select row"]'));
+      await click(row(0).querySelector('[aria-label="Select row"]'));
+
+      expect([row(0).dataset.state, row(1).dataset.state]).toEqual(["selected", "selected"]);
+
+      await unmount();
+    },
+  );
+
+  it("access: Edit opens with the current person and user", async () => {
+    const list = { rows: [person(0), person(1)], total: 2, truncated: false };
+    const table = await renderTable(AccessTable, { list, currentUserId: "user-1" }, []);
+
+    await table.render({ list, currentUserId: "user-0" });
+
+    const other = { ...person(1), user: { ...person(1).user, name: "Ana" } };
+
+    await table.render({
+      list: { ...list, rows: [itemAt(list.rows, 0), other] },
+      currentUserId: "user-0",
+    });
+    await table.chooseAction(0, "Edit");
+
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Person 0You");
+
+    await table.unmount();
+  });
+
+  it("audit log: Details closes the entry that is open now", async () => {
+    const table = await renderTable(AuditLogTable, { timeZone: "UTC" }, [
+      [
+        auditLogListQuery({ order: "desc" }, FIRST_PAGE).queryKey,
+        page([auditEntryWithRecord(0), auditEntryWithRecord(1)]),
+      ],
+    ]);
+
+    const details = () => table.row(0).querySelector("[aria-expanded]");
+
+    await click(details());
+    expect(details()?.getAttribute("aria-expanded")).toBe("true");
+    await click(details());
+    expect(details()?.getAttribute("aria-expanded")).toBe("false");
 
     await table.unmount();
   });

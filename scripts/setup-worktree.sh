@@ -17,9 +17,12 @@ fi
 # Trait definitions stay out of Git, so a new worktree starts with none.
 # Copy them from the main checkout, keeping any the worktree already has.
 main_checkout="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-if [ "$main_checkout" != "$PWD" ] && compgen -G "$main_checkout/.agents/traits/*.md" >/dev/null; then
+shopt -s nullglob
+main_traits=("$main_checkout"/.agents/traits/*.md)
+shopt -u nullglob
+if [ "$main_checkout" != "$PWD" ] && [ "${#main_traits[@]}" -gt 0 ]; then
   mkdir -p .agents/traits
-  for trait in "$main_checkout"/.agents/traits/*.md; do
+  for trait in "${main_traits[@]}"; do
     [ -e ".agents/traits/${trait##*/}" ] || cp "$trait" .agents/traits/
   done
 fi

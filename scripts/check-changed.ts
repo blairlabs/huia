@@ -367,9 +367,41 @@ const writeReactDoctorFiles = Effect.fn("writeReactDoctorFiles")(function* (
 });
 
 /**
- * Choose the test step. Every test runs when `runAll` is set: config can change any test, a deleted file can break a test no longer connected to it, and a new Convex module reaches tests through `import.meta.glob`. Otherwise only the tests that import a changed file run, with each changed file's sibling test and, when a script changed, every script test.
+ * Find the tests that name a changed file: by its path for code, which a test reads as `convex/betterAuth/schema.ts`, and by its file name otherwise, which a test reads relative to itself as `../../styles.css`.
  *
- * @returns The step, or `CheckInputError` when git cannot list the script tests.
+ * @returns The test files, none when `git grep` exits 1 because nothing matches, or `CheckInputError` when git cannot search them.
+ */
+const testsNaming = Effect.fn("testsNaming")(function* (files: ReadonlyArray<string>) {
+  if (files.length === 0) return [];
+
+  const args = [
+    "grep",
+    "-l",
+    "-F",
+    ...files.flatMap((file) => ["-e", CODE.test(file) ? file : path.posix.basename(file)]),
+    "--",
+    "*.test.ts",
+    "*.test.tsx",
+    ":(exclude).repos",
+  ];
+
+  const { code, stdout } = yield* runCommand("git", args, { cwd: ROOT }).pipe(
+    Effect.catchTag("CommandSpawnError", (error) =>
+      Effect.fail(gitFailure(args, undefined, error)),
+    ),
+  );
+
+  if (code === 1) return [];
+
+  if (code !== 0) return yield* gitFailure(args, undefined);
+
+  return stdout.split("\n").filter((line) => line !== "");
+});
+
+/**
+ * Choose the test step. Every test runs when `runAll` is set: config can change any test, a deleted file can break a test no longer connected to it, and a new Convex module reaches tests through `import.meta.glob`. Otherwise only the tests that import a changed file run, with each changed file's sibling test, every test that names a changed file (they read it from disk, as `src/styles.test.ts` reads the stylesheet) and, when a script changed, every script test.
+ *
+ * @returns The step, or `CheckInputError` when git cannot list or search the tests.
  */
 const planTests = Effect.fn("planTests")(function* ({
   present,
@@ -392,17 +424,21 @@ const planTests = Effect.fn("planTests")(function* ({
   const code = present.filter((file) => CODE.test(file));
 
   const siblings = yield* Effect.filter(
-    code
+    present
       .filter((file) => !TEST_FILE.test(file))
-      .flatMap((file) => [".test.ts", ".test.tsx"].map((suffix) => file.replace(CODE, suffix))),
+      .flatMap((file) =>
+        [".test.ts", ".test.tsx"].map((suffix) => file.replace(/\.[^./]+$/u, suffix)),
+      ),
     (file) => fs.exists(path.join(ROOT, file)).pipe(Effect.orElseSucceed(() => false)),
   );
+
+  const readers = yield* testsNaming(present);
 
   const scriptTests = code.some((file) => SCRIPT_TESTS.test(file))
     ? (yield* gitLines("ls-files", "--", "scripts", "tools")).filter((file) => TEST_FILE.test(file))
     : [];
 
-  const files = [...new Set([...code, ...siblings, ...scriptTests])].toSorted();
+  const files = [...new Set([...code, ...siblings, ...readers, ...scriptTests])].toSorted();
 
   const step: Step = {
     name: `test (tests related to ${code.length} changed files)`,

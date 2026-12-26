@@ -35,8 +35,8 @@ afterAll(() => {
   rmSync(FIXTURES, { recursive: true });
 });
 
-/** Copies the script into its own repository, with its own temporary directory for the lock, so no test meets a real run. Inherited `GIT_*` variables are dropped, because a Git hook sets `GIT_DIR` to the caller's repository. */
-function createRepo(pnpm: string) {
+/** Copies the script, and any `base` files, into its own repository, with its own temporary directory for the lock, so no test meets a real run. Inherited `GIT_*` variables are dropped, because a Git hook sets `GIT_DIR` to the caller's repository. */
+function createRepo(pnpm: string, base: Readonly<Record<string, string>> = {}) {
   const root = mkdtempSync(path.join(FIXTURES, "case-"));
   const repo = path.join(root, "repo");
   const bin = path.join(root, "bin");
@@ -61,6 +61,11 @@ function createRepo(pnpm: string) {
   writeFileSync(path.join(bin, "pnpm"), `#!/bin/sh\n${pnpm}\n`);
   chmodSync(path.join(bin, "pnpm"), 0o755);
   writeFileSync(log, "");
+
+  for (const [file, content] of Object.entries(base)) {
+    mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    writeFileSync(path.join(repo, file), content);
+  }
 
   const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"));
 
@@ -299,7 +304,7 @@ describe.concurrent("check:changed", () => {
     expect(repo.logged()).toEqual(["--silent exec fallow dead-code"]);
   });
 
-  it("a changed module runs only the tests related to it", async () => {
+  it("a changed module runs only the tests that import or name it, as check-changed.test.ts names shared/json.ts", async () => {
     const repo = createRepo('echo "$*" >> "$LOG"');
     repo.write("shared/json.ts", `${readFileSync(path.join(ROOT, "shared/json.ts"), "utf8")}\n`);
 
@@ -308,7 +313,24 @@ describe.concurrent("check:changed", () => {
     expect(result).toMatchObject({ status: 0, stderr: "" });
     expect(result.stdout).toContain("> test (tests related to 1 changed files)  pass");
     expect(repo.logged()).toContain(
-      "--silent exec vp test related --run --passWithNoTests shared/json.ts",
+      "--silent exec vp test related --run --passWithNoTests scripts/check-changed.test.ts shared/json.ts",
+    );
+  });
+
+  it("a changed stylesheet runs its sibling test and every test that reads it", async () => {
+    const repo = createRepo('echo "$*" >> "$LOG"', {
+      "src/styles.css": ".a {}\n",
+      "src/styles.test.ts": "export {};\n",
+      "src/theme.test.ts": 'export const read = "../styles.css";\n',
+      "src/other.test.ts": "export {};\n",
+    });
+
+    repo.write("src/styles.css", ".b {}\n");
+    repo.write("shared/json.ts", `${readFileSync(path.join(ROOT, "shared/json.ts"), "utf8")}\n`);
+
+    expect(await repo.run()).toMatchObject({ status: 0, stderr: "" });
+    expect(repo.logged()).toContain(
+      "--silent exec vp test related --run --passWithNoTests scripts/check-changed.test.ts shared/json.ts src/styles.test.ts src/theme.test.ts",
     );
   });
 

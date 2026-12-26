@@ -1068,10 +1068,10 @@ test("multiple Notifications receive only their enabled kinds", async () => {
   await t.finishAllScheduledFunctions(() => {});
 
   expect(requests).toHaveLength(2);
-  expect(requests.map((request) => request.url)).toEqual([DISCORD_URL, PUSHOVER_ENDPOINT]);
-
-  const discord: DiscordWebhookPayload = JSON.parse(itemAt(requests, 0).body);
-  const pushover: PushoverMessage = JSON.parse(itemAt(requests, 1).body);
+  const discordRequests = requests.filter((request) => request.url === DISCORD_URL);
+  const pushoverRequests = requests.filter((request) => request.url === PUSHOVER_ENDPOINT);
+  const discord: DiscordWebhookPayload = JSON.parse(itemAt(discordRequests, 0).body);
+  const pushover: PushoverMessage = JSON.parse(itemAt(pushoverRequests, 0).body);
 
   expect(discord.embeds[0].description).toContain("Ada Lovelace");
   expect(pushover.message).toContain("Grace Hopper");

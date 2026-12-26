@@ -118,7 +118,7 @@ export const getEvent = memberQuery({
 
     if (!event) return null;
 
-    const checkIns = await readCheckInCounts(ctx, event);
+    const checkIns = await readCheckInCounts(ctx, event._id);
 
     return {
       id: event._id,

@@ -15,7 +15,7 @@ export const forEvent = memberQuery({
     if (!event) return null;
 
     const registrations = countRegistrations(event);
-    const { checkedInCount: checkedIn } = await readCheckInCounts(ctx, event);
+    const { checkedInCount: checkedIn } = await readCheckInCounts(ctx, event._id);
 
     return {
       registrations,

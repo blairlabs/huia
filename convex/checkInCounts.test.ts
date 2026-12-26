@@ -81,7 +81,7 @@ async function storedAndCounted(t: TestConvexApp, eventId: Id<"events">) {
     if (!event) throw new Error("Event missing");
 
     return {
-      stored: await readCheckInCounts(ctx, event),
+      stored: await readCheckInCounts(ctx, event._id),
       counted: await countedFromTickets(ctx, event),
     };
   });
@@ -176,7 +176,7 @@ test("Check-ins spread over shards, never write the Event, and stay exact throug
   expect(leftover).toEqual([]);
 });
 
-test("an Event whose Check-in counts were stored on it before sharding keeps them exact", async () => {
+test("an Event whose Check-in counts were stored on it before sharding keeps them exact, and no query returns the stored base", async () => {
   const { t, event, registrations, admin, asAdmin } = await setUp();
   const sessionId = event.activeCheckInSessionId;
   const [legacyFirst, legacySecond, fresh] = registrations;
@@ -215,6 +215,24 @@ test("an Event whose Check-in counts were stored on it before sharding keeps the
     checkedInCount: 1,
     sessionCheckedInCounts: { [sessionId]: 1 },
   });
+
+  const [listed, page, fetched] = await Promise.all([
+    asAdmin.query(api.events.queries.listForOrg, {}),
+    asAdmin.query(api.events.queries.listPage, {
+      order: "desc",
+      paginationOpts: { numItems: 10, cursor: null },
+    }),
+    asAdmin.query(api.events.queries.getById, { eventId: event._id }),
+  ]);
+
+  const listedEvent = itemAt(listed.rows, 0);
+
+  expect("checkedInCount" in listedEvent).toBe(false);
+  expect("checkedInCount" in itemAt(listedEvent.checkInSessions, 0)).toBe(false);
+  expect(itemAt(page.page, 0).checkedInCount).toBe(1);
+  expect("checkedInCount" in itemAt(itemAt(page.page, 0).checkInSessions, 0)).toBe(false);
+  expect(fetched && "checkedInCount" in fetched).toBe(false);
+  expect(fetched && "checkedInCount" in itemAt(fetched.checkInSessions, 0)).toBe(false);
 });
 
 test("deleting an Event deletes its Check-in count shards", async () => {

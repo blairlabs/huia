@@ -1,0 +1,74 @@
+slow4g_cpu4 main /dashboard run0 ttfb=168 htmlEnd=199 hyd=4364 content=5409 fcp=5640 lcp=5640 final=/dashboard cc=- auth=get-session[4336-4650] convex/token[4662-4977] convex/token[4995-5283]
+slow4g_cpu4 v1 /dashboard run0 ttfb=243 htmlEnd=273 hyd=4421 content=4829 fcp=5064 lcp=5064 final=/dashboard cc=private, no-store auth=get-session[4388-4638]
+slow4g_cpu4 v2 /dashboard run0 ttfb=157 htmlEnd=507 hyd=4325 content=4806 fcp=5036 lcp=5036 final=/dashboard cc=private, no-store auth=get-session[4298-4727] convex/token[4484-4952]
+slow4g_cpu4 main /dashboard run1 ttfb=156 htmlEnd=189 hyd=4340 content=6028 fcp=6296 lcp=6296 final=/dashboard cc=- auth=get-session[4316-4787] convex/token[4803-5274] convex/token[5301-6056]
+slow4g_cpu4 v1 /dashboard run1 ttfb=285 htmlEnd=311 hyd=4439 content=4881 fcp=5096 lcp=5096 final=/dashboard cc=private, no-store auth=get-session[4444-4661]
+slow4g_cpu4 v2 /dashboard run1 ttfb=154 htmlEnd=234 hyd=4305 content=4705 fcp=4940 lcp=4940 final=/dashboard cc=private, no-store auth=get-session[4277-4489] convex/token[4470-4692]
+slow4g_cpu4 main /dashboard run2 ttfb=153 htmlEnd=184 hyd=4260 content=4962 fcp=5188 lcp=5188 final=/dashboard cc=- auth=get-session[4242-4466] convex/token[4476-4645] convex/token[4655-4871]
+slow4g_cpu4 v1 /dashboard run2 ttfb=206 htmlEnd=236 hyd=4353 content=4767 fcp=4984 lcp=4984 final=/dashboard cc=private, no-store auth=get-session[4327-4526]
+slow4g_cpu4 v2 /dashboard run2 ttfb=154 htmlEnd=439 hyd=4356 content=4850 fcp=5060 lcp=5060 final=/dashboard cc=private, no-store auth=get-session[4322-4847] convex/token[4515-5485]
+slow4g_cpu4 main /dashboard run3 ttfb=153 htmlEnd=183 hyd=4309 content=5381 fcp=5592 lcp=5592 final=/dashboard cc=- auth=get-session[4287-4592] convex/token[4606-4892] convex/token[4919-5283]
+slow4g_cpu4 v1 /dashboard run3 ttfb=330 htmlEnd=354 hyd=4489 content=4978 fcp=5220 lcp=5220 final=/dashboard cc=private, no-store auth=get-session[4462-4766]
+slow4g_cpu4 v2 /dashboard run3 ttfb=154 htmlEnd=393 hyd=4328 content=4787 fcp=5016 lcp=5016 final=/dashboard cc=private, no-store auth=get-session[4300-4533] convex/token[4486-4909]
+slow4g_cpu4 main /dashboard run4 ttfb=154 htmlEnd=184 hyd=4301 content=5168 fcp=5396 lcp=5396 final=/dashboard cc=- auth=get-session[4281-4563] convex/token[4575-4780] convex/token[4807-5081]
+slow4g_cpu4 v1 /dashboard run4 ttfb=254 htmlEnd=281 hyd=4421 content=4871 fcp=5108 lcp=5108 final=/dashboard cc=private, no-store auth=get-session[4390-4983]
+slow4g_cpu4 v2 /dashboard run4 ttfb=156 htmlEnd=258 hyd=4326 content=4738 fcp=4980 lcp=4980 final=/dashboard cc=private, no-store auth=get-session[4293-4518] convex/token[4485-5291]
+slow4g_cpu4 main /dashboard/events run0 ttfb=155 htmlEnd=183 hyd=4250 content=4993 fcp=5216 lcp=5216 final=/dashboard/events cc=- auth=get-session[4227-4503] convex/token[4515-4766] convex/token[4791-5201]
+slow4g_cpu4 v1 /dashboard/events run0 ttfb=780 htmlEnd=807 hyd=4967 content=5399 fcp=5620 lcp=5620 final=/dashboard/events cc=private, no-store auth=get-session[4932-5411]
+slow4g_cpu4 v2 /dashboard/events run0 ttfb=154 htmlEnd=264 hyd=4276 content=4733 fcp=4960 lcp=4960 final=/dashboard/events cc=private, no-store auth=get-session[4246-4510] convex/token[4454-5186]
+slow4g_cpu4 main /dashboard/events run1 ttfb=155 htmlEnd=190 hyd=4275 content=5271 fcp=5496 lcp=5496 final=/dashboard/events cc=- auth=get-session[4280-4578] convex/token[4591-5005] convex/token[5033-5485]
+slow4g_cpu4 v1 /dashboard/events run1 ttfb=418 htmlEnd=446 hyd=4512 content=4879 fcp=5092 lcp=5092 final=/dashboard/events cc=private, no-store auth=get-session[4490-4775]
+slow4g_cpu4 v2 /dashboard/events run1 ttfb=155 htmlEnd=288 hyd=4246 content=4592 fcp=4796 lcp=4796 final=/dashboard/events cc=private, no-store auth=get-session[4250-4452] convex/token[4417-4623]
+slow4g_cpu4 main /dashboard/events run2 ttfb=154 htmlEnd=182 hyd=4258 content=5190 fcp=5412 lcp=5412 final=/dashboard/events cc=- auth=get-session[4238-4609] convex/token[4622-4998] convex/token[5008-5201]
+slow4g_cpu4 v1 /dashboard/events run2 ttfb=180 htmlEnd=205 hyd=4256 content=4567 fcp=4772 lcp=4772 final=/dashboard/events cc=private, no-store auth=get-session[4233-4398]
+slow4g_cpu4 v2 /dashboard/events run2 ttfb=152 htmlEnd=188 hyd=4228 content=4556 fcp=4776 lcp=4776 final=/dashboard/events cc=private, no-store auth=get-session[4206-4399] convex/token[4388-4572]
+slow4g_cpu4 main /dashboard/events run3 ttfb=153 htmlEnd=183 hyd=4228 content=4752 fcp=4964 lcp=4964 final=/dashboard/events cc=- auth=get-session[4204-4384] convex/token[4393-4563] convex/token[4581-4780]
+slow4g_cpu4 v1 /dashboard/events run3 ttfb=211 htmlEnd=235 hyd=4318 content=4680 fcp=4888 lcp=4888 final=/dashboard/events cc=private, no-store auth=get-session[4289-4540]
+slow4g_cpu4 v2 /dashboard/events run3 ttfb=153 htmlEnd=357 hyd=4230 content=4557 fcp=4760 lcp=4760 final=/dashboard/events cc=private, no-store auth=get-session[4211-4392] convex/token[4402-4586]
+slow4g_cpu4 main /dashboard/events run4 ttfb=154 htmlEnd=185 hyd=4247 content=4883 fcp=5104 lcp=5104 final=/dashboard/events cc=- auth=get-session[4225-4474] convex/token[4484-4692] convex/token[4710-4955]
+slow4g_cpu4 v1 /dashboard/events run4 ttfb=245 htmlEnd=273 hyd=4380 content=4820 fcp=5044 lcp=5044 final=/dashboard/events cc=private, no-store auth=get-session[4350-4608]
+slow4g_cpu4 v2 /dashboard/events run4 ttfb=154 htmlEnd=381 hyd=4261 content=4651 fcp=4864 lcp=4864 final=/dashboard/events cc=private, no-store auth=get-session[4229-4548] convex/token[4425-4803]
+slow3g_cpu6 main /dashboard run0 ttfb=404 htmlEnd=502 hyd=16221 content=17700 fcp=17940 lcp=17940 final=/dashboard cc=- auth=get-session[16215-16644] convex/token[16665-17123] convex/token[17192-17601]
+slow3g_cpu6 v1 /dashboard run0 ttfb=404 htmlEnd=507 hyd=16235 content=17176 fcp=17412 lcp=17412 final=/dashboard cc=private, no-store auth=get-session[16201-16614]
+slow3g_cpu6 v2 /dashboard run0 ttfb=402 htmlEnd=508 hyd=16184 content=17256 fcp=17464 lcp=17464 final=/dashboard cc=private, no-store auth=get-session[16176-16585] convex/token[16685-17128]
+slow3g_cpu6 main /dashboard run1 ttfb=402 htmlEnd=503 hyd=16248 content=17799 fcp=18040 lcp=18040 final=/dashboard cc=- auth=get-session[16240-16677] convex/token[16698-17157] convex/token[17221-17633]
+slow3g_cpu6 v1 /dashboard run1 ttfb=405 htmlEnd=507 hyd=16244 content=17249 fcp=17500 lcp=17500 final=/dashboard cc=private, no-store auth=get-session[16198-16615]
+slow3g_cpu6 v2 /dashboard run1 ttfb=406 htmlEnd=508 hyd=16213 content=17495 fcp=17716 lcp=17716 final=/dashboard cc=private, no-store auth=get-session[16174-16583] convex/token[16685-17094]
+slow3g_cpu6 main /dashboard run2 ttfb=407 htmlEnd=507 hyd=16171 content=17492 fcp=17732 lcp=17732 final=/dashboard cc=- auth=get-session[16148-16554] convex/token[16573-17007] convex/token[17072-17485]
+slow3g_cpu6 v1 /dashboard run2 ttfb=403 htmlEnd=508 hyd=16205 content=17125 fcp=17340 lcp=17340 final=/dashboard cc=private, no-store auth=get-session[16175-16585]
+slow3g_cpu6 v2 /dashboard run2 ttfb=403 htmlEnd=508 hyd=16180 content=17066 fcp=17300 lcp=17300 final=/dashboard cc=private, no-store auth=get-session[16144-16553] convex/token[16653-17064]
+slow3g_cpu6 main /dashboard run3 ttfb=403 htmlEnd=507 hyd=16178 content=17549 fcp=17780 lcp=17780 final=/dashboard cc=- auth=get-session[16157-16587] convex/token[16601-17037] convex/token[17101-17514]
+slow3g_cpu6 v1 /dashboard run3 ttfb=404 htmlEnd=508 hyd=16221 content=17119 fcp=17328 lcp=17328 final=/dashboard cc=private, no-store auth=get-session[16186-16620]
+slow3g_cpu6 v2 /dashboard run3 ttfb=402 htmlEnd=508 hyd=16176 content=17064 fcp=17288 lcp=17288 final=/dashboard cc=private, no-store auth=get-session[16146-16554] convex/token[16652-17065]
+slow3g_cpu6 main /dashboard run4 ttfb=402 htmlEnd=505 hyd=16164 content=17649 fcp=17884 lcp=17884 final=/dashboard cc=- auth=get-session[16157-16588] convex/token[16604-17038] convex/token[17105-17515]
+slow3g_cpu6 v1 /dashboard run4 ttfb=406 htmlEnd=506 hyd=16244 content=17258 fcp=17496 lcp=17496 final=/dashboard cc=private, no-store auth=get-session[16252-16735]
+slow3g_cpu6 v2 /dashboard run4 ttfb=405 htmlEnd=508 hyd=16244 content=17382 fcp=17596 lcp=17596 final=/dashboard cc=private, no-store auth=get-session[16206-16614] convex/token[16714-17158]
+slow3g_cpu6 main /dashboard/events run0 ttfb=405 htmlEnd=508 hyd=16103 content=17394 fcp=17640 lcp=17640 final=/dashboard/events cc=- auth=get-session[16078-16496] convex/token[16513-16944] convex/token[17012-17425]
+slow3g_cpu6 v1 /dashboard/events run0 ttfb=404 htmlEnd=507 hyd=16084 content=17926 fcp=18128 lcp=18128 final=/dashboard/events cc=private, no-store auth=get-session[16077-16495]
+slow3g_cpu6 v2 /dashboard/events run0 ttfb=407 htmlEnd=507 hyd=16075 content=16954 fcp=17168 lcp=17168 final=/dashboard/events cc=private, no-store auth=get-session[16068-16505] convex/token[16595-17004]
+slow3g_cpu6 main /dashboard/events run1 ttfb=406 htmlEnd=508 hyd=16075 content=17488 fcp=17728 lcp=17728 final=/dashboard/events cc=- auth=get-session[16065-16586] convex/token[16604-17064] convex/token[17132-17786]
+slow3g_cpu6 v1 /dashboard/events run1 ttfb=405 htmlEnd=507 hyd=16241 content=17187 fcp=17416 lcp=17416 final=/dashboard/events cc=private, no-store auth=get-session[16233-16737]
+slow3g_cpu6 v2 /dashboard/events run1 ttfb=403 htmlEnd=506 hyd=16049 content=16925 fcp=17160 lcp=17160 final=/dashboard/events cc=private, no-store auth=get-session[16041-17278] convex/token[16566-17909]
+slow3g_cpu6 main /dashboard/events run2 ttfb=407 htmlEnd=507 hyd=16825 content=19713 fcp=19932 lcp=19932 final=/dashboard/events cc=- auth=get-session[16717-17608] convex/token[17632-18536] convex/token[18606-19585]
+slow3g_cpu6 v1 /dashboard/events run2 ttfb=415 htmlEnd=536 hyd=16313 content=17622 fcp=17848 lcp=17848 final=/dashboard/events cc=private, no-store auth=get-session[16269-17397]
+slow3g_cpu6 v2 /dashboard/events run2 ttfb=409 htmlEnd=549 hyd=16164 content=17186 fcp=17416 lcp=17416 final=/dashboard/events cc=private, no-store auth=get-session[16156-16587] convex/token[16687-17183]
+slow3g_cpu6 main /dashboard/events run3 ttfb=416 htmlEnd=537 hyd=16053 content=17559 fcp=17788 lcp=17788 final=/dashboard/events cc=- auth=get-session[16046-16646] convex/token[16662-17153] convex/token[17222-17757]
+slow3g_cpu6 v1 /dashboard/events run3 ttfb=455 htmlEnd=563 hyd=16130 content=16958 fcp=17184 lcp=17184 final=/dashboard/events cc=private, no-store auth=get-session[16097-16528]
+slow3g_cpu6 v2 /dashboard/events run3 ttfb=405 htmlEnd=506 hyd=16047 content=16898 fcp=17124 lcp=17124 final=/dashboard/events cc=private, no-store auth=get-session[16009-16444] convex/token[16532-16944]
+slow3g_cpu6 main /dashboard/events run4 ttfb=407 htmlEnd=503 hyd=16069 content=17458 fcp=17664 lcp=17664 final=/dashboard/events cc=- auth=get-session[16060-16498] convex/token[16519-16975] convex/token[17044-17514]
+slow3g_cpu6 v1 /dashboard/events run4 ttfb=405 htmlEnd=508 hyd=16114 content=16999 fcp=17212 lcp=17212 final=/dashboard/events cc=private, no-store auth=get-session[16071-16768]
+slow3g_cpu6 v2 /dashboard/events run4 ttfb=403 htmlEnd=509 hyd=16035 content=16907 fcp=17124 lcp=17124 final=/dashboard/events cc=private, no-store auth=get-session[16028-16467] convex/token[16565-17246]
+
+MEDIANS
+slow4g_cpu4 /dashboard main                   n=5 ttfb=154 hyd=4309 content=5381 fcp=5592 lcp=5592 hyd->content=1045
+slow4g_cpu4 /dashboard v1                     n=5 ttfb=254 hyd=4421 content=4871 fcp=5096 lcp=5096 hyd->content=442
+slow4g_cpu4 /dashboard v2                     n=5 ttfb=154 hyd=4326 content=4787 fcp=5016 lcp=5016 hyd->content=460
+slow4g_cpu4 /dashboard/events main            n=5 ttfb=154 hyd=4250 content=4993 fcp=5216 lcp=5216 hyd->content=743
+slow4g_cpu4 /dashboard/events v1              n=5 ttfb=245 hyd=4380 content=4820 fcp=5044 lcp=5044 hyd->content=367
+slow4g_cpu4 /dashboard/events v2              n=5 ttfb=154 hyd=4246 content=4592 fcp=4796 lcp=4796 hyd->content=346
+slow3g_cpu6 /dashboard main                   n=5 ttfb=403 hyd=16178 content=17649 fcp=17884 lcp=17884 hyd->content=1479
+slow3g_cpu6 /dashboard v1                     n=5 ttfb=404 hyd=16235 content=17176 fcp=17412 lcp=17412 hyd->content=941
+slow3g_cpu6 /dashboard v2                     n=5 ttfb=403 hyd=16184 content=17256 fcp=17464 lcp=17464 hyd->content=1072
+slow3g_cpu6 /dashboard/events main            n=5 ttfb=407 hyd=16075 content=17488 fcp=17728 lcp=17728 hyd->content=1413
+slow3g_cpu6 /dashboard/events v1              n=5 ttfb=405 hyd=16130 content=17187 fcp=17416 lcp=17416 hyd->content=947
+slow3g_cpu6 /dashboard/events v2              n=5 ttfb=405 hyd=16049 content=16925 fcp=17160 lcp=17160 hyd->content=877

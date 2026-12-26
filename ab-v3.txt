@@ -1,0 +1,29 @@
+slow4g_cpu4 main /dashboard run0 ttfb=165 htmlEnd=197 hyd=4246 content=4883 fcp=5104 lcp=5104 final=/dashboard cc=- auth=get-session[4251-4441] convex/token[4451-4629] convex/token[4639-5057]
+slow4g_cpu4 v1 /dashboard run0 ttfb=260 htmlEnd=288 hyd=4395 content=4791 fcp=5016 lcp=5016 final=/dashboard cc=private, no-store auth=get-session[4370-4617]
+slow4g_cpu4 v3 /dashboard run0 ttfb=154 htmlEnd=357 hyd=4286 content=4976 fcp=5212 lcp=5212 final=/dashboard cc=private, no-store auth=get-session[4259-4511]
+slow4g_cpu4 main /dashboard run1 ttfb=153 htmlEnd=182 hyd=4276 content=5385 fcp=5592 lcp=5592 final=/dashboard cc=- auth=get-session[4260-4735] convex/token[4746-5117] convex/token[5143-5485]
+slow4g_cpu4 v1 /dashboard run1 ttfb=234 htmlEnd=258 hyd=4370 content=4761 fcp=4988 lcp=4988 final=/dashboard cc=private, no-store auth=get-session[4343-4571]
+slow4g_cpu4 v3 /dashboard run1 ttfb=159 htmlEnd=312 hyd=4339 content=5032 fcp=5264 lcp=5264 final=/dashboard cc=private, no-store auth=get-session[4311-4775]
+slow4g_cpu4 main /dashboard run2 ttfb=156 htmlEnd=191 hyd=4297 content=5702 fcp=5940 lcp=5940 final=/dashboard cc=- auth=get-session[4301-4653] convex/token[4669-5343] convex/token[5369-6882]
+slow4g_cpu4 v1 /dashboard run2 ttfb=704 htmlEnd=734 hyd=4898 content=5432 fcp=5664 lcp=5664 final=/dashboard cc=private, no-store auth=get-session[4864-5218]
+slow4g_cpu4 v3 /dashboard run2 ttfb=157 htmlEnd=328 hyd=4340 content=5093 fcp=5304 lcp=5304 final=/dashboard cc=private, no-store auth=get-session[4315-4568]
+slow4g_cpu4 main /dashboard run3 ttfb=153 htmlEnd=184 hyd=4262 content=4958 fcp=5164 lcp=5164 final=/dashboard cc=- auth=get-session[4243-4452] convex/token[4463-4699] convex/token[4724-4932]
+slow4g_cpu4 v1 /dashboard run3 ttfb=172 htmlEnd=198 hyd=4255 content=4647 fcp=4884 lcp=4884 final=/dashboard cc=private, no-store auth=get-session[4259-4437]
+slow4g_cpu4 v3 /dashboard run3 ttfb=152 htmlEnd=184 hyd=4283 content=4797 fcp=5008 lcp=5008 final=/dashboard cc=private, no-store auth=get-session[4260-4549]
+slow4g_cpu4 main /dashboard run4 ttfb=155 htmlEnd=190 hyd=4241 content=5179 fcp=5412 lcp=5412 final=/dashboard cc=- auth=get-session[4245-4674] convex/token[4688-4892] convex/token[4918-5140]
+slow4g_cpu4 v1 /dashboard run4 ttfb=188 htmlEnd=214 hyd=4300 content=4696 fcp=4924 lcp=4924 final=/dashboard cc=private, no-store auth=get-session[4280-4460]
+slow4g_cpu4 v3 /dashboard run4 ttfb=153 htmlEnd=193 hyd=4292 content=4733 fcp=4952 lcp=4952 final=/dashboard cc=private, no-store auth=get-session[4270-4482]
+slow4g_cpu4 main /dashboard/events run0 ttfb=153 htmlEnd=183 hyd=4199 content=4805 fcp=5024 lcp=5024 final=/dashboard/events cc=- auth=get-session[4204-4428] convex/token[4438-4623] convex/token[4641-4841]
+slow4g_cpu4 v1 /dashboard/events run0 ttfb=219 htmlEnd=243 hyd=4288 content=4621 fcp=4828 lcp=4828 final=/dashboard/events cc=private, no-store auth=get-session[4266-4451]
+slow4g_cpu4 v3 /dashboard/events run0 ttfb=153 htmlEnd=190 hyd=4199 content=4534 fcp=4760 lcp=4760 final=/dashboard/events cc=private, no-store auth=get-session[4203-4377]
+slow4g_cpu4 main /dashboard/events run1 ttfb=152 htmlEnd=175 hyd=4189 content=4730 fcp=4936 lcp=4936 final=/dashboard/events cc=- auth=get-session[4194-4368] convex/token[4378-4556] convex/token[4581-4759]
+slow4g_cpu4 v1 /dashboard/events run1 ttfb=169 htmlEnd=200 hyd=4212 content=4554 fcp=4760 lcp=4760 final=/dashboard/events cc=private, no-store auth=get-session[4216-4376]
+page.goto: Target page, context or browser has been closed
+Call log:
+  - navigating to "https://localhost:4751/dashboard/events", waiting until "load"
+
+    at /Users/jamesblair/Projects/huia/.claude/worktrees/agent-af3cf6340a8f215d2/.perf/measure-auth.cjs:20:15 {
+  log: [
+    '  - navigating to "https://localhost:4751/dashboard/events", waiting until "load"'
+  ]
+}

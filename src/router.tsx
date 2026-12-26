@@ -18,10 +18,15 @@ function quietConvexHttpClient() {
 /**
  * Create a TanStack Router instance wired with a per-request Convex QueryClient, SSR query integration, and client route preloading.
  *
+ * Server renders skip Convex's consistent queries: those first fetch a snapshot timestamp (`/api/query_ts`), one more serial round trip on every page that queries Convex.
+ * Each query reads its own snapshot, so two queries of one render can disagree until the browser's subscription brings live data.
+ *
  * @returns Configured TanStack Router instance.
  */
 export function getRouter() {
-  const convexQueryClient = new ConvexQueryClient(convex);
+  const convexQueryClient = new ConvexQueryClient(convex, {
+    dangerouslyUseInconsistentQueriesDuringSSR: true,
+  });
 
   if (import.meta.env.SSR) convexQueryClient.serverHttpClient = quietConvexHttpClient();
 

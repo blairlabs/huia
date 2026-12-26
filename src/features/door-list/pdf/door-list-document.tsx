@@ -340,9 +340,9 @@ function SessionCell({
 /**
  * Render the door-list PDF with checkbox columns for each session and an appendix for answers too long for their column.
  *
- * The header and footer are the Page `layout`, which paginates in one pass. Rows and appendix notes are direct page
- * children: the paginator cannot split a column tens of thousands of points tall
- * (https://github.com/diegomura/react-pdf/issues/3611).
+ * The header and footer are the Page `layout`, so react-pdf does not lay out the remaining rows again after each page.
+ * Rows and appendix notes are direct page children: the paginator cannot split a column tens of thousands of points
+ * tall (https://github.com/diegomura/react-pdf/issues/3611).
  */
 export function DoorListPdfDocument({
   eventName,

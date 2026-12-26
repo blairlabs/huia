@@ -63,17 +63,15 @@ export function CardTitle({
   });
 }
 
-/** Main body container inside `Card` supporting `"default"` and compact `"sm"` vertical padding. */
+/** Main body container inside `Card`. */
 export function CardPanel({
   className,
-  size = "default",
   render,
   ...props
-}: useRender.ComponentProps<"div"> & { size?: "default" | "sm" }): React.ReactElement {
+}: useRender.ComponentProps<"div">): React.ReactElement {
   const defaultProps = {
     className: cn(
       "flex-1 p-6 in-[[data-slot=card]:has(>[data-slot=card-header]:not(.border-b))]:pt-0 in-[[data-slot=card]:has(>[data-slot=card-footer]:not(.border-t))]:pb-0",
-      size === "sm" && "py-4",
       className,
     ),
     "data-slot": "card-panel",

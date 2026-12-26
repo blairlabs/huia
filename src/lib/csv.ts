@@ -53,6 +53,11 @@ export function buildCsv(data: unknown[][]): string {
   return Papa.unparse(data, { escapeFormulae: FORMULA_TRIGGER });
 }
 
+/** Removes the apostrophe `buildCsv` puts before a formula trigger. */
+function unescapeFormula(cell: string): string {
+  return cell.startsWith("'") && FORMULA_TRIGGER.test(cell.slice(1)) ? cell.slice(1) : cell;
+}
+
 /** Formats headers and rows as CSV text, prepending `headers` unless `options.includeHeader` is `false`. */
 export function buildCsvTable(
   headers: readonly string[],
@@ -91,7 +96,7 @@ export function normalizeCsvHeader(value: string) {
 }
 
 /**
- * Parses a CSV `File` into `ParsedCsv`, skipping empty lines/rows.
+ * Parses a CSV `File` into `ParsedCsv`, skipping empty lines/rows and undoing `buildCsv`'s formula escaping in data cells.
  *
  * @returns The parsed CSV, or fails with `CsvUnreadable` when the browser cannot read the file, `CsvHeaderMissing` when the file has no header row (including an empty or whitespace-only file), or `CsvMalformed` when PapaParse reports a malformed row or file. A defect thrown while handling the parsed rows or a read failure rejects the promise.
  */
@@ -193,7 +198,9 @@ function parsedCsvResult(
   return Result.succeed({
     filename: file.name,
     headers,
-    rows: rows.filter((row) => row.some((cell) => (cell ?? "").trim() !== "")),
+    rows: rows
+      .filter((row) => row.some((cell) => (cell ?? "").trim() !== ""))
+      .map((row) => row.map(unescapeFormula)),
   });
 }
 

@@ -33,7 +33,9 @@ export class DashboardLoadTimeoutError extends Data.TaggedError("DashboardLoadTi
 }> {}
 
 /** Starts a dashboard load session on `context` and returns a cleanup callback that aborts in-flight loads and removes cached queries loaded during that session. */
-export function startDashboardLoads(context: RouterContext) {
+export function startDashboardLoads(
+  context: Pick<RouterContext, "queryClient" | "dashboardLoads">,
+) {
   const session = new AbortController();
   const loadedFunctions = new Set<unknown>();
   context.dashboardLoads.session = session.signal;

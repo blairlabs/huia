@@ -2,9 +2,12 @@ import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { QueryClient } from "@tanstack/react-query";
 import { ConvexQueryClient } from "@convex-dev/react-query";
 import { ConvexHttpClient } from "convex/browser";
+import { Redacted } from "effect";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { convex } from "@/lib/convex";
 import { env } from "@/lib/env";
+import { receivePageConvexToken } from "@/lib/page-convex-token";
+import type { PageConvexToken } from "@/lib/page-convex-token";
 import { preloadRouteComponents } from "@/lib/preload-route-components";
 import type { RouterContext } from "@/lib/router-context";
 import type { PublicCover } from "@/components/public/public-cover-styles";
@@ -13,6 +16,15 @@ import { routeTree } from "@/routeTree.gen";
 /** Client for server renders that does not copy a Convex function's own log lines into the web server's logs, as `ConvexHttpClient` does by default. */
 function quietConvexHttpClient() {
   return new ConvexHttpClient(env.VITE_CONVEX_URL, { logger: false });
+}
+
+/** Reveals the token of a page being rendered, for the page to stream to the browser of the session it belongs to. */
+async function revealPageConvexToken(
+  pending: Promise<Redacted.Redacted | undefined>,
+): Promise<string | undefined> {
+  const token = await pending;
+
+  return token && Redacted.value(token);
 }
 
 /**
@@ -43,9 +55,17 @@ export function getRouter() {
 
   convexQueryClient.connect(queryClient);
 
+  const pageConvexToken: PageConvexToken = {};
+
   const router = createTanStackRouter({
     routeTree,
-    context: { queryClient, dashboardLoads: {} } satisfies RouterContext,
+    context: { queryClient, pageConvexToken, dashboardLoads: {} } satisfies RouterContext,
+    dehydrate: () => ({
+      convexToken: pageConvexToken.pending && revealPageConvexToken(pageConvexToken.pending),
+    }),
+    hydrate: async ({ convexToken }) => {
+      if (convexToken) pageConvexToken.value = await receivePageConvexToken(convexToken);
+    },
     notFoundMode: "root",
     scrollRestoration: true,
     defaultPreload: "intent",

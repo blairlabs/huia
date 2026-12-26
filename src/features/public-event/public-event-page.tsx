@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { notFound } from "@tanstack/react-router";
-import { Button } from "@/components/ui/button";
 import { Container, Row, Stack } from "@/components/layout";
 import { Text } from "@/components/text";
 import { TextLink } from "@/components/text-link";
@@ -18,7 +17,7 @@ import { hasRichTextContent } from "@/shared/rich-text-plain-text";
 import { formatTicketPrice } from "@/shared/money";
 import { formatEventDates } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { RegistrationRail } from "@/features/public-event/registration-rail";
+import { RegisterButton, RegistrationRail } from "@/features/public-event/registration-rail";
 import { usePreviewEvent, usePublicEvent } from "@/features/public-event/use-public-event";
 import type { PublicEvent } from "@/features/public-event/use-public-event";
 import type { PublicEventAvailability } from "@/features/public-event/public-event";
@@ -91,6 +90,20 @@ function PublicEventView({
 
   const registerRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
+  const focusFormPending = useRef(false);
+
+  /** Focuses the form's first field, or the error's button if the form failed to download. */
+  function focusFirstFormField(): boolean {
+    const field = formRef.current?.querySelector("input");
+
+    (field ?? formRef.current?.querySelector("button"))?.focus({ preventScroll: true });
+
+    return field !== undefined && field !== null;
+  }
+
+  function focusFormOnceShown() {
+    if (focusFormPending.current) focusFormPending.current = !focusFirstFormField();
+  }
 
   function openRegistration(event: MouseEvent<HTMLButtonElement>) {
     const skipAnimation = event.detail === 0;
@@ -99,7 +112,7 @@ function PublicEventView({
       setInstant(skipAnimation);
       setRegistering(true);
     });
-    formRef.current?.querySelector("input")?.focus({ preventScroll: true });
+    focusFormPending.current = !focusFirstFormField();
 
     const rail = railRef.current;
 
@@ -116,6 +129,7 @@ function PublicEventView({
   }
 
   function closeRegistration(event: MouseEvent<HTMLButtonElement>) {
+    focusFormPending.current = false;
     flushSync(() => {
       setInstant(event.detail === 0);
       setRegistering(false);
@@ -154,6 +168,7 @@ function PublicEventView({
               onRegister={openRegistration}
               onBack={closeRegistration}
               onVerifyingChange={setVerifying}
+              onFormShown={focusFormOnceShown}
               registerRef={registerRef}
               formRef={formRef}
             />
@@ -249,9 +264,7 @@ function MobileRegisterBar({
             {formatEventDates(event, org.timeZone)}
           </Text>
         </Stack>
-        <Button size="lg" onClick={onRegister}>
-          Register
-        </Button>
+        <RegisterButton onClick={onRegister} />
       </Row>
     </div>
   );

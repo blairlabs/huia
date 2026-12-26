@@ -1,6 +1,5 @@
 import { useId } from "react";
 import type { ChangeEvent, ComponentProps, KeyboardEvent, ReactNode } from "react";
-import type { JSONContent } from "@tiptap/react";
 import {
   useCommitOnBlur,
   useDebouncedSave,
@@ -10,9 +9,7 @@ import type { FieldSaveOptions } from "@/components/settings/auto-save-hooks";
 import { useAutoSave } from "@/components/settings/auto-save-state";
 import type { SaveCompletion } from "@/components/settings/auto-save-state";
 import { InlineFieldError } from "@/components/forms/field-errors";
-import { DatePicker } from "@/components/date-picker";
 import { Row } from "@/components/layout";
-import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 import { Button } from "@/components/ui/button";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { Input } from "@/components/ui/input";
@@ -254,78 +251,6 @@ export function AutoSaveSelect<TValue extends string>({
         ))}
       </SelectPopup>
     </Select>
-  );
-}
-
-/** Date picker bound to the auto-save context that validates and commits immediately on selection with inline error display. */
-export function AutoSaveDate({
-  id,
-  value,
-  onSave,
-  errorLabel,
-  validate,
-  min,
-}: FieldSaveOptions<string> & { id?: string; value: string; min?: string }) {
-  const errorId = useId();
-
-  const { draft, error, change, commit } = useCommitOnBlur(value, {
-    onSave,
-    errorLabel,
-    validate,
-  });
-
-  return (
-    <div className="flex w-full flex-col gap-1.5">
-      <DatePicker
-        id={id}
-        size="sm"
-        value={draft}
-        min={min}
-        invalid={Boolean(error)}
-        onValueChange={(next) => {
-          change(next);
-          void commit(next);
-        }}
-      />
-      <InlineFieldError id={errorId} message={error} />
-    </div>
-  );
-}
-
-/** Rich text editor bound to the auto-save context that compares serialized content and saves debounced changes with inline error display. */
-export function AutoSaveRichText({
-  value,
-  onSave,
-  errorLabel,
-  validate,
-  disabled,
-  "aria-labelledby": ariaLabelledBy,
-}: FieldSaveOptions<JSONContent | undefined> & {
-  value: JSONContent | undefined;
-  disabled?: boolean;
-  "aria-labelledby"?: string;
-}) {
-  const errorId = useId();
-
-  const { draft, error, change } = useDebouncedSave(value, {
-    onSave,
-    errorLabel,
-    validate,
-    equals: (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null),
-  });
-
-  return (
-    <div className="flex w-full flex-col gap-1.5">
-      <RichTextEditor
-        value={draft}
-        onChange={change}
-        disabled={disabled}
-        invalid={Boolean(error)}
-        aria-labelledby={ariaLabelledBy}
-        aria-describedby={error ? errorId : undefined}
-      />
-      <InlineFieldError id={errorId} message={error} />
-    </div>
   );
 }
 

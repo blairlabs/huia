@@ -3,6 +3,9 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { readRegistrationCounts } from "@/convex/lib/registrationCounts";
+import { retryWriteConflicts } from "@/convex/lib/writeConflicts";
 import schema from "@/convex/schema";
 import {
   insertDiscountCode,
@@ -12,6 +15,7 @@ import {
   insertVerificationCode,
   nextSubmissionKey,
 } from "@/convex/test/huiaFixtures.testHelper";
+import { itemAt } from "@/shared/item-at-test-helper";
 import {
   VERIFICATION_CODE_REJECTION_MESSAGES,
   VERIFICATION_CODE_TTL_MS,
@@ -97,6 +101,96 @@ function paidCheckoutArgs(
     ...code,
   };
 }
+
+/**
+ * Submit through `retryWriteConflicts` when the first attempt commits and is then reported as a write conflict.
+ * Convex only reports a conflict for a mutation it did not commit, so this is the worst case a retry could face.
+ */
+async function submitCommittedThenConflicting<T>(submit: () => Promise<T>) {
+  const outcomes: T[] = [];
+
+  vi.useFakeTimers({ now: Date.now(), shouldAdvanceTime: true });
+
+  const answer = await retryWriteConflicts(async () => {
+    outcomes.push(await submit());
+
+    if (outcomes.length === 1) {
+      throw new Error("Data changed while this mutation was being run");
+    }
+
+    return itemAt(outcomes, 1);
+  });
+
+  return { answer, committed: itemAt(outcomes, 0) };
+}
+
+async function storedSubmissions(t: Awaited<ReturnType<typeof setUp>>["t"], eventId: Id<"events">) {
+  return await t.run(async (ctx) => ({
+    registrations: (await ctx.db.query("registrations").take(5)).length,
+    checkouts: (await ctx.db.query("checkoutSessions").take(5)).length,
+    waitlistEntries: (await ctx.db.query("waitlistEntries").take(5)).length,
+    counts: await readRegistrationCounts(ctx, eventId),
+  }));
+}
+
+test("a write-conflict retry of a committed registration for the last seat returns that ticket, not Full or a second registration", async () => {
+  const { t, event, code } = await setUp({ capacity: 1 });
+
+  const { answer, committed } = await submitCommittedThenConflicting(
+    async () =>
+      await t.mutation(internal.registrations.completeRegistration, {
+        eventSlug: event.slug,
+        attendeeName: "Ana Ngata",
+        attendeeEmail: EMAIL,
+        answers: {},
+        allowlistRevision: null,
+        ...code,
+      }),
+  );
+
+  expect(committed).toMatchObject({ kind: "registered" });
+  expect(answer).toEqual(committed);
+  await expect(storedSubmissions(t, event._id)).resolves.toMatchObject({
+    registrations: 1,
+    counts: { registeredCount: 1, heldCount: 0 },
+  });
+});
+
+test("a write-conflict retry of a committed checkout for the last seat keeps one checkout and one seat hold", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  const { t, event, code } = await setUp({ ticketPriceCents: 2_500, capacity: 1 });
+  const args = paidCheckoutArgs(event.slug, code);
+
+  const { answer, committed } = await submitCommittedThenConflicting(
+    async () => await t.mutation(internal.checkouts.lifecycle.prepare, args),
+  );
+
+  expect(committed).toMatchObject({ kind: "paid" });
+  expect(answer).toEqual(committed);
+  await expect(storedSubmissions(t, event._id)).resolves.toMatchObject({
+    checkouts: 1,
+    counts: { registeredCount: 0, heldCount: 1 },
+  });
+});
+
+test("a write-conflict retry of a committed waitlist join returns the same entry", async () => {
+  const { t, event, code } = await setUp({ status: "waitlist" });
+
+  const { answer, committed } = await submitCommittedThenConflicting(
+    async () =>
+      await t.mutation(internal.waitlist.completeJoin, {
+        eventSlug: event.slug,
+        name: "Ana",
+        email: EMAIL,
+        allowlistRevision: null,
+        ...code,
+      }),
+  );
+
+  expect(committed).toMatchObject({ kind: "joined", alreadyJoined: false });
+  expect(answer).toEqual(committed);
+  await expect(storedSubmissions(t, event._id)).resolves.toMatchObject({ waitlistEntries: 1 });
+});
 
 test("a replayed checkout with fields shown out of ID order returns the same checkout", async () => {
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");

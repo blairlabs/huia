@@ -182,48 +182,6 @@ export function ComboboxItem({
   );
 }
 
-/** Horizontal divider between combobox items or groups, hidden when rendered last. */
-export function ComboboxSeparator({
-  className,
-  ...props
-}: ComboboxPrimitive.Separator.Props): React.ReactElement {
-  return (
-    <ComboboxPrimitive.Separator
-      className={cn("mx-2 my-1 h-px bg-border last:hidden", className)}
-      data-slot="combobox-separator"
-      {...props}
-    />
-  );
-}
-
-/** Container grouping related combobox items with top spacing between adjacent groups. */
-export function ComboboxGroup({
-  className,
-  ...props
-}: ComboboxPrimitive.Group.Props): React.ReactElement {
-  return (
-    <ComboboxPrimitive.Group
-      className={cn("[[role=group]+&]:mt-1.5", className)}
-      data-slot="combobox-group"
-      {...props}
-    />
-  );
-}
-
-/** Heading label for a `ComboboxGroup`. */
-export function ComboboxGroupLabel({
-  className,
-  ...props
-}: ComboboxPrimitive.GroupLabel.Props): React.ReactElement {
-  return (
-    <ComboboxPrimitive.GroupLabel
-      className={cn("px-2 py-1.5 font-medium text-muted-foreground text-xs", className)}
-      data-slot="combobox-group-label"
-      {...props}
-    />
-  );
-}
-
 /** Empty-state message container displayed inside the popup when no combobox items match. */
 export function ComboboxEmpty({
   className,
@@ -240,17 +198,6 @@ export function ComboboxEmpty({
     />
   );
 }
-
-/** Row of combobox items in a grid listbox; enable `grid` on the root. */
-export function ComboboxRow({
-  className,
-  ...props
-}: ComboboxPrimitive.Row.Props): React.ReactElement {
-  return <ComboboxPrimitive.Row className={className} data-slot="combobox-row" {...props} />;
-}
-
-/** Displays the currently selected value of the combobox. */
-export const ComboboxValue: typeof ComboboxPrimitive.Value = ComboboxPrimitive.Value;
 
 /** Scrollable list container wrapping combobox items inside a `ScrollArea` with fade and gutter support. */
 export function ComboboxList({
@@ -278,32 +225,3 @@ export function ComboboxClear({
 }: ComboboxPrimitive.Clear.Props): React.ReactElement {
   return <ComboboxPrimitive.Clear className={className} data-slot="combobox-clear" {...props} />;
 }
-
-/** Live status message region inside the combobox popup, collapsed when empty. */
-export function ComboboxStatus({
-  className,
-  ...props
-}: ComboboxPrimitive.Status.Props): React.ReactElement {
-  return (
-    <ComboboxPrimitive.Status
-      className={cn(
-        "px-3 py-2 font-medium text-muted-foreground text-xs empty:m-0 empty:p-0",
-        className,
-      )}
-      data-slot="combobox-status"
-      {...props}
-    />
-  );
-}
-
-/** Declarative collection wrapper for rendering dynamic combobox item lists. */
-export const ComboboxCollection: typeof ComboboxPrimitive.Collection = ComboboxPrimitive.Collection;
-
-/** Helper that normalizes item arrays into Base UI combobox item definitions. */
-export const createComboboxItems: typeof ComboboxPrimitive.createItems =
-  ComboboxPrimitive.createItems;
-
-/** Hook providing locale-aware item filtering utilities for combobox inputs. */
-export const useComboboxFilter: typeof ComboboxPrimitive.useFilter = ComboboxPrimitive.useFilter;
-
-export { ComboboxPrimitive };

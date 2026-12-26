@@ -64,5 +64,3 @@ export function AccordionPanel({
     </AccordionPrimitive.Panel>
   );
 }
-
-export { AccordionPrimitive };

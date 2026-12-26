@@ -30,13 +30,6 @@ export function FieldLabel({
   );
 }
 
-/** Inline flex wrapper for pairing an individual control and label inside a `Field`. */
-export function FieldItem({ className, ...props }: FieldPrimitive.Item.Props): React.ReactElement {
-  return (
-    <FieldPrimitive.Item className={cn("flex", className)} data-slot="field-item" {...props} />
-  );
-}
-
 /** Muted helper text linked to its parent `Field` control. */
 export function FieldDescription({
   className,
@@ -64,11 +57,3 @@ export function FieldError({
     />
   );
 }
-
-/** Base UI field control primitive that wires validation and accessibility attributes to an input. */
-export const FieldControl: typeof FieldPrimitive.Control = FieldPrimitive.Control;
-
-/** Render-prop primitive exposing the parent `Field` validation state. */
-export const FieldValidity: typeof FieldPrimitive.Validity = FieldPrimitive.Validity;
-
-export { FieldPrimitive };

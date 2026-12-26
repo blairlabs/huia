@@ -4,10 +4,6 @@ import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
-/** Re-export of `TooltipPrimitive.createHandle` for coordinating shared or detached tooltip triggers. */
-export const TooltipCreateHandle: typeof TooltipPrimitive.createHandle =
-  TooltipPrimitive.createHandle;
-
 /** Context provider coordinating delay and open transitions across descendant `Tooltip` instances. */
 export const TooltipProvider: typeof TooltipPrimitive.Provider = TooltipPrimitive.Provider;
 
@@ -65,5 +61,3 @@ export function TooltipPopup({
     </TooltipPrimitive.Portal>
   );
 }
-
-export { TooltipPrimitive };

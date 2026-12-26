@@ -23,5 +23,3 @@ export function FieldsetLegend({
     />
   );
 }
-
-export { FieldsetPrimitive };

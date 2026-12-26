@@ -6,9 +6,6 @@ import { createContext, useContext, useState } from "react";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
-/** Creates an imperative handle for opening or controlling a `Menu` from outside its root. */
-export const MenuCreateHandle: typeof MenuPrimitive.createHandle = MenuPrimitive.createHandle;
-
 const AnchoredMenuMotionContext = createContext(false);
 
 type MenuMotionState = {
@@ -317,23 +314,6 @@ export function MenuSeparator({
   );
 }
 
-/** Right-aligned `<kbd>` badge displaying a keyboard shortcut hint inside a menu item. */
-export function MenuShortcut({
-  className,
-  ...props
-}: React.ComponentProps<"kbd">): React.ReactElement {
-  return (
-    <kbd
-      className={cn(
-        "ms-auto font-medium font-sans text-muted-foreground/72 text-xs tracking-widest",
-        className,
-      )}
-      data-slot="menu-shortcut"
-      {...props}
-    />
-  );
-}
-
 /** Root container for a nested submenu within a parent `Menu`. */
 export function MenuSub(props: MenuPrimitive.SubmenuRoot.Props): React.ReactElement {
   return (
@@ -394,5 +374,3 @@ export function MenuSubPopup({
     />
   );
 }
-
-export { MenuPrimitive };

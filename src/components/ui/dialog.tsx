@@ -214,5 +214,3 @@ export function DialogPanel({
     </ScrollArea>
   );
 }
-
-export { DialogPrimitive };

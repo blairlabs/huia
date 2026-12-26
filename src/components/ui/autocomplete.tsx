@@ -153,48 +153,6 @@ export function AutocompleteItem({
   );
 }
 
-/** Horizontal divider between autocomplete items or groups, hidden when rendered last. */
-export function AutocompleteSeparator({
-  className,
-  ...props
-}: AutocompletePrimitive.Separator.Props): React.ReactElement {
-  return (
-    <AutocompletePrimitive.Separator
-      className={cn("mx-2 my-1 h-px bg-border last:hidden", className)}
-      data-slot="autocomplete-separator"
-      {...props}
-    />
-  );
-}
-
-/** Logical group container for related autocomplete items. */
-export function AutocompleteGroup({
-  className,
-  ...props
-}: AutocompletePrimitive.Group.Props): React.ReactElement {
-  return (
-    <AutocompletePrimitive.Group
-      className={cn("[[role=group]+&]:mt-1.5", className)}
-      data-slot="autocomplete-group"
-      {...props}
-    />
-  );
-}
-
-/** Heading label displayed above an `AutocompleteGroup`. */
-export function AutocompleteGroupLabel({
-  className,
-  ...props
-}: AutocompletePrimitive.GroupLabel.Props): React.ReactElement {
-  return (
-    <AutocompletePrimitive.GroupLabel
-      className={cn("px-2 py-1.5 font-medium text-muted-foreground text-xs", className)}
-      data-slot="autocomplete-group-label"
-      {...props}
-    />
-  );
-}
-
 /** Empty-state placeholder shown when no autocomplete items match the query. */
 export function AutocompleteEmpty({
   className,
@@ -211,19 +169,6 @@ export function AutocompleteEmpty({
     />
   );
 }
-
-/** Row of autocomplete items in a grid listbox; enable `grid` on the root. */
-export function AutocompleteRow({
-  className,
-  ...props
-}: AutocompletePrimitive.Row.Props): React.ReactElement {
-  return (
-    <AutocompletePrimitive.Row className={className} data-slot="autocomplete-row" {...props} />
-  );
-}
-
-/** Displays the current autocomplete value from Base UI's root context. */
-export const AutocompleteValue: typeof AutocompletePrimitive.Value = AutocompletePrimitive.Value;
 
 /** Scrollable list wrapper rendering `AutocompletePrimitive.List` inside a `ScrollArea`. */
 export function AutocompleteList({
@@ -277,10 +222,6 @@ export function AutocompleteStatus({
   );
 }
 
-/** Renders a dynamic collection of autocomplete items within the popup. */
-export const AutocompleteCollection: typeof AutocompletePrimitive.Collection =
-  AutocompletePrimitive.Collection;
-
 /** Interactive trigger control that opens or toggles the autocomplete popup. */
 export function AutocompleteTrigger({
   className,
@@ -297,9 +238,3 @@ export function AutocompleteTrigger({
     </AutocompletePrimitive.Trigger>
   );
 }
-
-/** Hook returning locale-aware string filtering helpers for autocomplete items. */
-export const useAutocompleteFilter: typeof AutocompletePrimitive.useFilter =
-  AutocompletePrimitive.useFilter;
-
-export { AutocompletePrimitive };

@@ -2,10 +2,6 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 import type React from "react";
 import { cn } from "@/lib/utils";
 
-/** Factory for imperative handles controlling an `AlertDialog` outside its trigger. */
-export const AlertDialogCreateHandle: typeof AlertDialogPrimitive.createHandle =
-  AlertDialogPrimitive.createHandle;
-
 /** Root alert dialog component wrapping `@base-ui/react/alert-dialog` `Root`. */
 export const AlertDialog: typeof AlertDialogPrimitive.Root = AlertDialogPrimitive.Root;
 
@@ -150,5 +146,3 @@ export function AlertDialogDescription({
 export function AlertDialogClose(props: AlertDialogPrimitive.Close.Props): React.ReactElement {
   return <AlertDialogPrimitive.Close data-slot="alert-dialog-close" {...props} />;
 }
-
-export { AlertDialogPrimitive };

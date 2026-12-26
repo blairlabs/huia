@@ -4,10 +4,6 @@ import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
-/** Creates an imperative handle for opening or controlling a `Popover` from outside its root. */
-export const PopoverCreateHandle: typeof PopoverPrimitive.createHandle =
-  PopoverPrimitive.createHandle;
-
 /** Root popover container managing open state and trigger/popup association. */
 export const Popover: typeof PopoverPrimitive.Root = PopoverPrimitive.Root;
 
@@ -115,5 +111,3 @@ export function PopoverDescription({
     />
   );
 }
-
-export { PopoverPrimitive };

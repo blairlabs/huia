@@ -62,10 +62,16 @@ export const CONFIRMATION_RESEND_DAILY_LIMIT = 5;
 export const CHECKOUT_ATTEMPTS_READ_LIMIT = 100;
 
 /**
- * Maximum completed Checkout rows requested for one Event's revenue summary. A separate byte
- * limit can shorten the read; the summary flags when it only covers part of the result.
+ * Maximum completed Checkout rows read for the revenue summary of an Event with no stored total. A
+ * separate byte limit can shorten the read; the summary flags when it only covers part of the result.
  */
 export const REVENUE_CHECKOUT_READ_LIMIT = 2_000;
+
+/**
+ * Maximum completed Checkout rows read, once, to start an Event's stored revenue total. The same
+ * byte limit applies; an Event past either limit gets no stored total.
+ */
+export const REVENUE_START_READ_LIMIT = 10_000;
 
 /** Stripe Checkout's custom message character budget, including the refund policy URL prefix. */
 export const STRIPE_CUSTOM_TEXT_MAX_CHARS = 1200;

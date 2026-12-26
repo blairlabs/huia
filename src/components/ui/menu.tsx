@@ -8,57 +8,28 @@ import { cn } from "@/lib/utils";
 
 const AnchoredMenuMotionContext = createContext(false);
 
-type MenuMotionState = {
-  controlledOpen: boolean | undefined;
-  animate: boolean;
-  request?: { open: boolean; animate: boolean };
-};
-
 /** Root menu container that optionally animates pointer-triggered opens when `animated` is enabled. */
 export function Menu<Payload>({
   animated = false,
-  open: controlledOpen,
-  onOpenChange,
   ...props
-}: MenuPrimitive.Root.Props<Payload> & { animated?: boolean }): React.ReactElement {
-  const [menuMotion, setMenuMotion] = useState<MenuMotionState>({ controlledOpen, animate: false });
-
-  if (animated && (menuMotion.request || menuMotion.controlledOpen !== controlledOpen)) {
-    const acceptedRequest =
-      menuMotion.request?.open === controlledOpen ? menuMotion.request : undefined;
-
-    const programmaticOpen = controlledOpen === true && menuMotion.controlledOpen !== true;
-
-    setMenuMotion({
-      controlledOpen,
-      animate: acceptedRequest?.animate ?? (!programmaticOpen && menuMotion.animate),
-    });
-  }
+}: Omit<MenuPrimitive.Root.Props<Payload>, "open" | "onOpenChange"> & {
+  animated?: boolean;
+}): React.ReactElement {
+  const [animate, setAnimate] = useState(false);
 
   function handleOpenChange(open: boolean, details: MenuPrimitive.Root.ChangeEventDetails) {
-    onOpenChange?.(open, details);
-
     const { event, reason } = details;
 
-    if (details.isCanceled || (!open && reason !== "item-press")) return;
+    if (!open && reason !== "item-press") return;
 
-    const animate =
-      open && reason === "trigger-press" && event instanceof MouseEvent && event.detail > 0;
-
-    if (controlledOpen === undefined) {
-      setMenuMotion({ controlledOpen, animate });
-    } else {
-      setMenuMotion({ controlledOpen, animate: menuMotion.animate, request: { open, animate } });
-    }
+    setAnimate(
+      open && reason === "trigger-press" && event instanceof MouseEvent && event.detail > 0,
+    );
   }
 
   return (
-    <AnchoredMenuMotionContext value={animated && menuMotion.animate}>
-      <MenuPrimitive.Root
-        {...props}
-        open={controlledOpen}
-        onOpenChange={animated ? handleOpenChange : onOpenChange}
-      />
+    <AnchoredMenuMotionContext value={animate}>
+      <MenuPrimitive.Root {...props} onOpenChange={animated ? handleOpenChange : undefined} />
     </AnchoredMenuMotionContext>
   );
 }

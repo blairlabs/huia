@@ -45,7 +45,10 @@ const HELPER_USER = {
   name: "Hal Helper",
 };
 
-let jwksTestSequence = 0;
+/** A JWKS URL no other test app has used. Better Auth caches each JWKS by URL for the life of the worker, which later test files share and which `vi.resetModules` does not clear, so a reused URL would verify tokens against another app's keys. */
+function uniqueJwksUrl(): string {
+  return `${APP_URL}/api/auth/convex/jwks?instance=${crypto.randomUUID()}`;
+}
 
 /** Adapts an identity-bound Convex test app or `withIdentity` client to the classified MCP caller interface without changing authentication. */
 function toMcpConvexCaller(
@@ -157,8 +160,7 @@ export async function createMcpTestHelper(): Promise<McpTestHelper> {
     createHttpHandler(options = {}) {
       const configuredAppUrl = options.appUrl ?? APP_URL;
       const originalFetch = globalThis.fetch;
-      jwksTestSequence += 1;
-      const jwksUrl = `${APP_URL}/api/auth/convex/jwks?instance=${jwksTestSequence}`;
+      const jwksUrl = uniqueJwksUrl();
 
       const verifyFactory = createBetterAuthMcpVerifier({
         appUrl: configuredAppUrl,

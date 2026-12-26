@@ -2,7 +2,7 @@
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
 import { it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { beforeEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
 import {
@@ -50,6 +50,10 @@ function trackingStream(chunks: readonly Uint8Array[]) {
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 /** Ends a fake response's body when its request is aborted, as closing the real connection does. */

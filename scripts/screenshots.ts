@@ -4,7 +4,6 @@ import { Console, Data, Effect, FileSystem, Schedule } from "effect";
 import { Command } from "effect/cli";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { chromium, errors } from "playwright-core";
 import type { Browser, BrowserContextOptions, Page } from "playwright-core";
 import { seedOrg, seedUsers } from "../convex/dev/seedFixtures.ts";
 import { shouldNeverHappen } from "../shared/defects.ts";
@@ -24,6 +23,9 @@ type Screenshot = {
   outputs: readonly string[];
   prepare?(page: Page): Effect.Effect<void, ScreenshotCaptureError>;
 };
+
+/** Loads Playwright only once the script needs a browser. Its bundled graceful-fs patches `fs` for the whole process when it loads, so a test that imports this script for `answers` would hand that patch to every later test file in its worker. */
+const loadPlaywright = () => import("playwright-core");
 
 const ANSWER_TIMEOUT = "2 seconds";
 const READY_TIMEOUT = "3 minutes";
@@ -67,16 +69,18 @@ const normalizeSeedOrgAvatar = Effect.fnUntraced(function* (page: Page) {
 
   yield* Effect.promise(() => avatar.waitFor({ state: "visible", timeout: 10_000 })).pipe(
     Effect.catchDefect((cause) =>
-      cause instanceof errors.TimeoutError
-        ? Effect.fail(
-            new ScreenshotCaptureError({
-              operation: "normalizeSeedOrgAvatar",
-              reason: "AvatarNotFound",
-              message: `Could not find the ${seedOrg.name} sidebar fallback avatar for capture. Check that the seed organisation loaded and retry.`,
-              cause,
-            }),
-          )
-        : Effect.die(cause),
+      Effect.flatMap(Effect.promise(loadPlaywright), ({ errors }) =>
+        cause instanceof errors.TimeoutError
+          ? Effect.fail(
+              new ScreenshotCaptureError({
+                operation: "normalizeSeedOrgAvatar",
+                reason: "AvatarNotFound",
+                message: `Could not find the ${seedOrg.name} sidebar fallback avatar for capture. Check that the seed organisation loaded and retry.`,
+                cause,
+              }),
+            )
+          : Effect.die(cause),
+      ),
     ),
   );
 
@@ -228,7 +232,15 @@ const resetDatabase = Effect.fnUntraced(function* () {
  */
 const launchBrowser = Effect.acquireRelease(
   Effect.tryPromise({
-    try: () => chromium.launch({ channel: "chrome", handleSIGINT: false, handleSIGTERM: false }),
+    try: async () => {
+      const { chromium } = await loadPlaywright();
+
+      return await chromium.launch({
+        channel: "chrome",
+        handleSIGINT: false,
+        handleSIGTERM: false,
+      });
+    },
     catch: (cause) =>
       new ScreenshotSetupError({
         operation: "launchBrowser",

@@ -1,0 +1,242 @@
+diff --git a/convex/analytics.ts b/convex/analytics.ts
+index b0ca25d9..0b2ee8e9 100644
+--- a/convex/analytics.ts
++++ b/convex/analytics.ts
+@@ -2,6 +2,7 @@ import { countRegistrations } from "@/shared/seats";
+ import { v } from "convex/values";
+ import { getEventWithMembership } from "@/convex/lib/events";
+ import { memberQuery } from "@/convex/lib/functions";
++import { REGISTRATION_DAY_SHARDS } from "@/convex/lib/registrationDays";
+ import { DAY_MS, REGISTRATION_DAYS_WINDOW } from "@/shared/registration-days";
+ 
+ /** Return Registration count, Check-in count, and attendance rate (0 when empty) for an Event, or `null` if inaccessible. */
+@@ -24,7 +25,7 @@ export const forEvent = memberQuery({
+   },
+ });
+ 
+-/** Return daily Registration counts for the organisation over the configured registration history window ending on `today`. */
++/** Return daily Registration counts for the organisation over the configured registration history window ending on `today`, summing each day's rows: one per shard, plus one unsharded row written before the rollup was sharded. */
+ export const dailyRegistrationsForOrg = memberQuery({
+   permission: "analytics:read",
+   args: { today: v.number() },
+@@ -33,14 +34,18 @@ export const dailyRegistrationsForOrg = memberQuery({
+ 
+     const rows = await ctx.db
+       .query("registrationDays")
+-      .withIndex("by_org_and_day", (q) =>
++      .withIndex("by_org_and_day_and_shard", (q) =>
+         q
+           .eq("orgId", orgId)
+           .gt("day", today - REGISTRATION_DAYS_WINDOW * DAY_MS)
+           .lte("day", today),
+       )
+-      .take(REGISTRATION_DAYS_WINDOW);
++      .take(REGISTRATION_DAYS_WINDOW * (REGISTRATION_DAY_SHARDS + 1));
+ 
+-    return rows.map(({ day, count }) => ({ day, count }));
++    const counts = new Map<number, number>();
++
++    for (const { day, count } of rows) counts.set(day, (counts.get(day) ?? 0) + count);
++
++    return [...counts].map(([day, count]) => ({ day, count }));
+   },
+ });
+diff --git a/convex/events/lifecycle.ts b/convex/events/lifecycle.ts
+index ff7fe02a..e142ebfd 100644
+--- a/convex/events/lifecycle.ts
++++ b/convex/events/lifecycle.ts
+@@ -161,12 +161,7 @@ export const cascadeDelete = internalMutation({
+ 
+     await Promise.all(regs.map((reg) => ctx.db.delete("registrations", reg._id)));
+ 
+-    await countRegistrationDays(
+-      ctx,
+-      event.orgId,
+-      regs.map((reg) => reg.createdDay),
+-      -1,
+-    );
++    await countRegistrationDays(ctx, event.orgId, regs, -1);
+ 
+     const tickets = await ctx.db
+       .query("tickets")
+diff --git a/convex/lib/registrationDays.ts b/convex/lib/registrationDays.ts
+index ea5d5899..14874e30 100644
+--- a/convex/lib/registrationDays.ts
++++ b/convex/lib/registrationDays.ts
+@@ -1,7 +1,25 @@
+-import type { Id } from "@/convex/_generated/dataModel";
++import type { Doc, Id } from "@/convex/_generated/dataModel";
+ import type { MutationCtx } from "@/convex/_generated/server";
+ import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
+ 
++/**
++ * Number of `registrationDays` rows one Organisation day's count is split across.
++ * Every Registration in the Organisation writes its day's count, so a single row per day made concurrent Registrations on different Events conflict and fail.
++ */
++export const REGISTRATION_DAY_SHARDS = 16;
++
++/** Return the `registrationDays` shard a Registration counts in: a 32-bit FNV-1a hash of its id, so deleting it decrements the row its insert incremented. */
++export function registrationDayShard(registrationId: Id<"registrations">): number {
++  let hash = 0x81_1c_9d_c5;
++
++  for (let index = 0; index < registrationId.length; index += 1) {
++    hash ^= registrationId.charCodeAt(index);
++    hash = Math.imul(hash, 0x01_00_01_93);
++  }
++
++  return (hash >>> 0) % REGISTRATION_DAY_SHARDS;
++}
++
+ /** Return the UTC-midnight millisecond timestamp for the calendar day of `instant` in the Organisation's Time zone (defaulting to `DEFAULT_TIME_ZONE`). */
+ export async function registrationDayAt(
+   ctx: MutationCtx,
+@@ -13,32 +31,82 @@ export async function registrationDayAt(
+   return todayInTimeZone(org?.timeZone ?? DEFAULT_TIME_ZONE, instant);
+ }
+ 
+-/** Adjust daily `registrationDays` rollup counts for `orgId` by `delta` for each entry in `days`, deleting rows whose count drops to zero or below. */
++/** Adjust the daily `registrationDays` rollup for `orgId` by `delta` for each of `registrations`, in the shard of each Registration, deleting rows whose count drops to zero. */
+ export async function countRegistrationDays(
+   ctx: MutationCtx,
+   orgId: Id<"organizations">,
+-  days: ReadonlyArray<number>,
++  registrations: ReadonlyArray<Pick<Doc<"registrations">, "_id" | "createdDay">>,
+   delta: 1 | -1,
+ ): Promise<void> {
+-  const deltas = new Map<number, number>();
++  const changes = new Map<string, { day: number; shard: number; change: number }>();
+ 
+-  for (const day of days) deltas.set(day, (deltas.get(day) ?? 0) + delta);
++  for (const { _id, createdDay } of registrations) {
++    const shard = registrationDayShard(_id);
++    const key = `${createdDay}:${shard}`;
++    const entry = changes.get(key) ?? { day: createdDay, shard, change: 0 };
+ 
+-  for (const [day, change] of deltas) {
++    entry.change += delta;
++    changes.set(key, entry);
++  }
++
++  for (const { day, shard, change } of changes.values()) {
+     const row = await ctx.db
+       .query("registrationDays")
+-      .withIndex("by_org_and_day", (q) => q.eq("orgId", orgId).eq("day", day))
++      .withIndex("by_org_and_day_and_shard", (q) =>
++        q.eq("orgId", orgId).eq("day", day).eq("shard", shard),
++      )
+       .unique();
+ 
+-    if (!row) {
+-      if (change > 0) await ctx.db.insert("registrationDays", { orgId, day, count: change });
++    if (change > 0) {
++      if (row) await ctx.db.patch("registrationDays", row._id, { count: row.count + change });
++      else await ctx.db.insert("registrationDays", { orgId, day, shard, count: change });
+ 
+       continue;
+     }
+ 
+-    const count = row.count + change;
++    const remaining = await takeFromRow(ctx, row, -change);
++
++    if (remaining > 0) await takeFromOtherShards(ctx, orgId, day, remaining);
++  }
++}
++
++/** Subtract up to `amount` from `row`'s count, deleting it at zero, and return how much is left to subtract. */
++async function takeFromRow(
++  ctx: MutationCtx,
++  row: Doc<"registrationDays"> | null,
++  amount: number,
++): Promise<number> {
++  if (!row) return amount;
++
++  const taken = Math.min(row.count, amount);
++
++  if (row.count > taken)
++    await ctx.db.patch("registrationDays", row._id, { count: row.count - taken });
++  else await ctx.db.delete("registrationDays", row._id);
++
++  return amount - taken;
++}
++
++/**
++ * Subtract `amount` from the other rows of `day`. A Registration counted before the rollup was sharded is in the day's row with no `shard`,
++ * so deleting it finds nothing in its own shard; taking the count from the day's other rows keeps the day's total exact.
++ */
++async function takeFromOtherShards(
++  ctx: MutationCtx,
++  orgId: Id<"organizations">,
++  day: number,
++  amount: number,
++): Promise<void> {
++  let remaining = amount;
++
++  const rows = await ctx.db
++    .query("registrationDays")
++    .withIndex("by_org_and_day_and_shard", (q) => q.eq("orgId", orgId).eq("day", day))
++    .take(REGISTRATION_DAY_SHARDS + 1);
++
++  for (const row of rows) {
++    if (remaining === 0) return;
+ 
+-    if (count > 0) await ctx.db.patch("registrationDays", row._id, { count });
+-    else await ctx.db.delete("registrationDays", row._id);
++    remaining = await takeFromRow(ctx, row, remaining);
+   }
+ }
+diff --git a/convex/lib/registrations.ts b/convex/lib/registrations.ts
+index 84f308b6..6e1e2b55 100644
+--- a/convex/lib/registrations.ts
++++ b/convex/lib/registrations.ts
+@@ -505,7 +505,7 @@ export async function insertRegistrationWithTicket(
+     updatedAt: now,
+   });
+ 
+-  await countRegistrationDays(ctx, args.event.orgId, [createdDay], 1);
++  await countRegistrationDays(ctx, args.event.orgId, [{ _id: registrationId, createdDay }], 1);
+ 
+   const accessToken = randomToken();
+ 
+diff --git a/convex/registrations.ts b/convex/registrations.ts
+index 22970c27..f253e3ee 100644
+--- a/convex/registrations.ts
++++ b/convex/registrations.ts
+@@ -995,7 +995,7 @@ export const remove = memberMutation({
+       sessionCheckIns.set(sessionId, (sessionCheckIns.get(sessionId) ?? 0) + 1);
+     }
+ 
+-    await countRegistrationDays(ctx, event.orgId, [reg.createdDay], -1);
++    await countRegistrationDays(ctx, event.orgId, [reg], -1);
+ 
+     const counts = eventCountsAfterDeletes(event, {
+       registrations: reg.capacityReleasedAt === undefined ? 1 : 0,
+@@ -1065,12 +1065,7 @@ export const removeMany = bulkMemberMutation({
+       }
+     }
+ 
+-    await countRegistrationDays(
+-      ctx,
+-      event.orgId,
+-      registrations.map((reg) => reg.createdDay),
+-      -1,
+-    );
++    await countRegistrationDays(ctx, event.orgId, registrations, -1);
+ 
+     const counts = eventCountsAfterDeletes(event, {
+       registrations: registrations.filter((reg) => reg.capacityReleasedAt === undefined).length,
+diff --git a/convex/tables/events.ts b/convex/tables/events.ts
+index e42618d2..337a06eb 100644
+--- a/convex/tables/events.ts
++++ b/convex/tables/events.ts
+@@ -173,8 +173,10 @@ export const eventTables = {
+   registrationDays: defineTable({
+     orgId: v.id("organizations"),
+     day: v.number(),
++    /** Set on every row written since the rollup was sharded (see `registrationDayShard`); readers sum a day's rows whatever their shard. */
++    shard: v.optional(v.number()),
+     count: v.number(),
+-  }).index("by_org_and_day", ["orgId", "day"]),
++  }).index("by_org_and_day_and_shard", ["orgId", "day", "shard"]),
+ 
+   discountCodes: defineTable({
+     eventId: v.id("events"),

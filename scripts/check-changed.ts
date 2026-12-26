@@ -14,9 +14,11 @@ import { acquireMachineLock } from "./lib/machineLock.ts";
 import { runCommand } from "./lib/runCommand.ts";
 import {
   defaultConcurrency,
+  forEachByWeight,
   positiveIntegerFromEnv,
   positiveNumberFromEnv,
 } from "./lib/stepBudget.ts";
+import type { StepWeight } from "./lib/stepBudget.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CODE = /\.[cm]?[jt]sx?$/u;
@@ -34,7 +36,7 @@ const CACHE = path.join(ROOT, "node_modules/.cache/check-changed.json");
 const LOCK = path.join(tmpdir(), "huia-check-changed.lock");
 const REPO_FILES_PATHSPEC = ["--", ".", ":(exclude).repos"] as const;
 
-type Step = { name: string; args: ReadonlyArray<string> };
+type Step = { name: string; weight: StepWeight; args: ReadonlyArray<string> };
 
 type Outcome = "pass" | "FAIL" | "TIMEOUT";
 
@@ -368,11 +370,13 @@ const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
     ),
   );
 
-  yield* Console.log(`check:changed: up to ${concurrency} steps at once`);
+  yield* Console.log(
+    `check:changed: up to ${concurrency} heavy steps at once, light steps one at a time beside them`,
+  );
 
-  const results = yield* Effect.forEach(steps, (step) => runStep(step, timeoutSeconds), {
-    concurrency,
-  });
+  const results = yield* forEachByWeight(steps, concurrency, (step) =>
+    runStep(step, timeoutSeconds),
+  );
 
   const failed = results.some((result) => result.outcome !== "pass");
   const summary = ["check:changed summary"];
@@ -383,7 +387,7 @@ const runPlannedSteps = Effect.fn("runPlannedSteps")(function* ({
 
   if (results.some((result) => result.outcome === "TIMEOUT")) {
     summary.push(
-      "  TIMEOUT means the step was killed, not that it failed. Raise CHECK_CHANGED_TIMEOUT or lower CHECK_CHANGED_CONCURRENCY.",
+      "  TIMEOUT means the step was killed, not that it failed. Raise CHECK_CHANGED_TIMEOUT or lower CHECK_CHANGED_CONCURRENCY, which limits the heavy steps.",
     );
   }
 
@@ -500,11 +504,13 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
   if (configChanged) {
     steps.push({
       name: "format (all files; config changed)",
+      weight: "light",
       args: ["vp", "fmt", "--check", ".", "!**/_generated/**", "!**/routeTree.gen.ts"],
     });
   } else if (formatted.length > 0) {
     steps.push({
       name: `format (${formatted.length} files)`,
+      weight: "light",
       args: ["vp", "fmt", "--check", ...formatted],
     });
   }
@@ -518,6 +524,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
       steps.push(
         {
           name: "lint and typecheck (all files; a type change can break any file)",
+          weight: "heavy",
           args: [
             "effect-tsgo",
             "vp",
@@ -528,14 +535,20 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
         },
         {
           name: "test (all files; a subset is not faster at this size)",
+          weight: "heavy",
           args: ["vp", "test", "run"],
         },
-        { name: "typecheck:anti-slop", args: ["tsc", "-p", ANTI_SLOP_TSCONFIG, "--noEmit"] },
+        {
+          name: "typecheck:anti-slop",
+          weight: "light",
+          args: ["tsc", "-p", ANTI_SLOP_TSCONFIG, "--noEmit"],
+        },
       );
 
       if (reactDoctorScope === "changed") {
         steps.push({
           name: "react doctor (new issues since the base)",
+          weight: "light",
           args: [
             "react-doctor",
             "--scope",
@@ -552,6 +565,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
         yield* writeReactDoctorFiles(reactDoctorFilesPath, present);
         steps.push({
           name: "react doctor (changed files, excluding .repos)",
+          weight: "light",
           args: [
             "react-doctor",
             "--scope",
@@ -569,7 +583,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
     }
 
     if (addedOrDeleted || configChanged) {
-      steps.push({ name: "fallow dead-code", args: ["fallow", "dead-code"] });
+      steps.push({ name: "fallow dead-code", weight: "light", args: ["fallow", "dead-code"] });
     } else {
       skipped.push("fallow: no file added or deleted");
     }
@@ -590,6 +604,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
   if (landingChanged) {
     steps.push({
       name: "landing page",
+      weight: "heavy",
       args: ["pnpm", "-C", "site", "build"],
     });
   }

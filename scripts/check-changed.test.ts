@@ -188,15 +188,15 @@ describe.concurrent("check:changed", () => {
     const repo = createRepo(HANGING_STEP);
     repo.write("example.ts", "export const value = 1;\n");
     const run = repo.start();
-    await vi.waitFor(() => expect(repo.logged()).toHaveLength(2), WAIT);
+    await vi.waitFor(() => expect(repo.logged()).toHaveLength(3), WAIT);
 
-    expect(repo.logged().filter(groupIsRunning)).toHaveLength(2);
+    expect(repo.logged().filter(groupIsRunning)).toHaveLength(3);
     expect(existsSync(repo.lock)).toBe(true);
 
     run.child.kill(signal);
 
     expect(await run.exited).toBe(code);
-    expect(repo.logged()).toHaveLength(2);
+    expect(repo.logged()).toHaveLength(3);
     expect(repo.logged().filter(groupIsRunning)).toEqual([]);
     expect(readdirSync(repo.temp)).toEqual([]);
   });
@@ -266,7 +266,7 @@ describe.concurrent("check:changed", () => {
 describe("check:changed, timed runs", () => {
   it("a failed step exits 1, shows its output, lets the others finish within CHECK_CHANGED_CONCURRENCY and is not cached", async () => {
     const repo = createRepo(
-      `echo start >> "$LOG"; sleep 0.2; echo end >> "$LOG"
+      `echo "start $3 $4" >> "$LOG"; sleep 0.2; echo "end $3 $4" >> "$LOG"
 case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac`,
     );
 
@@ -290,16 +290,20 @@ case "$3 $4 $5" in "effect-tsgo vp lint") printf 'one\\ntwo' >&2; exit 3 ;; esac
     ]);
     expect(repo.cached()).toBe(false);
 
-    let running = 0;
-    let peak = 0;
+    const running = { heavy: 0, all: 0 };
+    const peak = { heavy: 0, all: 0 };
 
     for (const line of repo.logged()) {
-      running += line === "start" ? 1 : -1;
-      peak = Math.max(peak, running);
+      const change = line.startsWith("start ") ? 1 : -1;
+      running.all += change;
+
+      if (/ (?:effect-tsgo vp|vp test)$/u.test(line)) running.heavy += change;
+      peak.heavy = Math.max(peak.heavy, running.heavy);
+      peak.all = Math.max(peak.all, running.all);
     }
 
     expect(repo.logged()).toHaveLength(12);
-    expect(peak).toBe(2);
+    expect(peak).toEqual({ heavy: 2, all: 3 });
   });
 
   it("a step that runs too long is killed with everything it started", async () => {

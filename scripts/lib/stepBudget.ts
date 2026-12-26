@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { Data, Result } from "effect";
+import { Data, Effect, Result, Semaphore } from "effect";
 
 const GiB = 1024 ** 3;
 
@@ -7,6 +7,32 @@ const GiB = 1024 ** 3;
 export function defaultConcurrency(cores: number, availableBytes: number): number {
   return Math.max(1, Math.min(Math.floor(cores / 2), Math.floor(availableBytes / (6 * GiB))));
 }
+
+/**
+ * How much memory a step needs. A heavy step, such as lint or the test suite, takes 2 GB or more and counts against the budget from `defaultConcurrency`. A light step, such as format or fallow, peaks under 300 MB and runs beside the heavy ones.
+ */
+export type StepWeight = "heavy" | "light";
+
+/**
+ * Run `run` on each step, with up to `heavyConcurrency` heavy steps at once and the light steps one at a time beside them.
+ *
+ * @returns The results in the order of `steps`.
+ */
+export const forEachByWeight = Effect.fnUntraced(function* <
+  S extends { readonly weight: StepWeight },
+  A,
+  E,
+  R,
+>(steps: ReadonlyArray<S>, heavyConcurrency: number, run: (step: S) => Effect.Effect<A, E, R>) {
+  const lanes = {
+    heavy: yield* Semaphore.make(heavyConcurrency),
+    light: yield* Semaphore.make(1),
+  };
+
+  return yield* Effect.forEach(steps, (step) => lanes[step.weight].withPermit(run(step)), {
+    concurrency: "unbounded",
+  });
+});
 
 /** Failure returned when an environment variable that must hold a positive number holds something else. */
 export class InvalidEnvNumberError extends Data.TaggedError("InvalidEnvNumberError")<{

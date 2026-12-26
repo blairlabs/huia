@@ -1,7 +1,10 @@
-import { Result } from "effect";
+import { it } from "@effect/vitest";
+import { Effect, Fiber, Result } from "effect";
+import { TestClock } from "effect/testing";
 import { expect, test } from "vite-plus/test";
 import {
   defaultConcurrency,
+  forEachByWeight,
   positiveIntegerFromEnv,
   positiveNumberFromEnv,
   InvalidEnvNumberError,
@@ -17,6 +20,41 @@ test("the budget is one step per two cores and per 6 GiB, whichever is lower", (
   expect(defaultConcurrency(12, 32 * GiB)).toBe(5);
   expect(defaultConcurrency(4, 64 * GiB)).toBe(2);
 });
+
+it.effect("light steps run one at a time beside the heavy steps, which keep to the budget", () =>
+  Effect.gen(function* () {
+    const steps = [
+      { name: "format", weight: "light" },
+      { name: "lint", weight: "heavy" },
+      { name: "test", weight: "heavy" },
+      { name: "react doctor", weight: "light" },
+      { name: "fallow", weight: "light" },
+      { name: "landing page", weight: "heavy" },
+    ] as const;
+
+    const running = { heavy: 0, light: 0 };
+    const peak = { heavy: 0, light: 0, total: 0 };
+
+    const fiber = yield* Effect.forkChild(
+      forEachByWeight(steps, 1, (step) =>
+        Effect.gen(function* () {
+          running[step.weight] += 1;
+          peak[step.weight] = Math.max(peak[step.weight], running[step.weight]);
+          peak.total = Math.max(peak.total, running.heavy + running.light);
+          yield* Effect.sleep("1 second");
+          running[step.weight] -= 1;
+
+          return step.name;
+        }),
+      ),
+    );
+
+    yield* TestClock.adjust("6 seconds");
+
+    expect(yield* Fiber.join(fiber)).toEqual(steps.map((step) => step.name));
+    expect(peak).toEqual({ heavy: 1, light: 1, total: 2 });
+  }),
+);
 
 test("an unset or empty variable uses the fallback", () => {
   expect(positiveIntegerFromEnv("BUDGET", 4, {})).toEqual(Result.succeed(4));

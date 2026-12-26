@@ -18,6 +18,7 @@ import {
   nextSubmissionKey,
 } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
+import { seededRandom } from "@/convex/test/seededRandom.testHelper";
 import { hasAnyTicketCheckIn } from "@/shared/check-in-sessions";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 
@@ -117,19 +118,6 @@ async function leftoverCountRows(ctx: QueryCtx, eventId: Id<"events">): Promise<
   ]);
 
   return checkIns.length + registrations.length;
-}
-
-/** A small deterministic PRNG (mulberry32), so a failing seed replays exactly. */
-function seededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-
-  return () => {
-    state = (state + 0x6d_2b_79_f5) >>> 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
-
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
-  };
 }
 
 type TrackedEvent = { id: Id<"events">; slug: string; paid: boolean; label: string };

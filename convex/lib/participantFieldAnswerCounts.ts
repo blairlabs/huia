@@ -105,12 +105,17 @@ export async function incrementFieldAnswerCountsFromValues(
   await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(ctx, fieldValues, 1));
 }
 
-/** Decrement `participantFields` answer and option counts for all present values in `fieldValues`. */
-export async function decrementFieldAnswerCountsFromValues(
+/** Build per-field `FieldAnswerDelta` entries for a Registration whose answers change from `before` to `after`. Merge several Registrations' deltas with `mergeFieldAnswerDeltas` to write each `participantFields` record once. */
+export function answerCountDeltasFromChange(
   ctx: MutationCtx,
-  fieldValues: FieldValues,
-) {
-  await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromValues(ctx, fieldValues, -1));
+  before: FieldValues,
+  after: FieldValues,
+): Map<Id<"participantFields">, FieldAnswerDelta> {
+  const deltas = answerCountDeltasFromValues(ctx, before, -1);
+
+  mergeFieldAnswerDeltas(deltas, answerCountDeltasFromValues(ctx, after, 1));
+
+  return deltas;
 }
 
 /** Reconcile `participantFields` answer and option counts for the diff between `before` and `after` `FieldValues`. */
@@ -119,11 +124,5 @@ export async function syncFieldAnswerCountsOnUpdate(
   before: FieldValues,
   after: FieldValues,
 ) {
-  const deltas = answerCountDeltasFromValues(ctx, before, -1);
-
-  for (const [rawFieldId, answer] of Object.entries(after)) {
-    addAnswerDelta(ctx, deltas, rawFieldId, answer.value, 1);
-  }
-
-  await applyFieldAnswerCountDeltas(ctx, deltas);
+  await applyFieldAnswerCountDeltas(ctx, answerCountDeltasFromChange(ctx, before, after));
 }

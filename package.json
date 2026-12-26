@@ -14,7 +14,7 @@
     "build": "vp build .",
     "preview": "vp preview",
     "lint": "effect-tsgo vp lint --deny-warnings --report-unused-disable-directives-severity=error",
-    "format": "vp fmt . '!**/_generated/**' '!**/routeTree.gen.ts'",
+    "format": "vp fmt .",
     "check": "pnpm lint && pnpm format --check",
     "check:changed": "node scripts/check-changed.ts",
     "check:worker": "node scripts/check-worker.ts",

@@ -96,14 +96,6 @@ async function purgeSessionBatch(
   };
 }
 
-/** Return `session` with a new name, keeping the Check-in count it may hold from before counts moved to `eventCheckInCounts`. */
-function renamedSession(
-  session: Doc<"events">["checkInSessions"][number],
-  name: string,
-): Doc<"events">["checkInSessions"][number] {
-  return { ...session, name };
-}
-
 function markSessionDeleting(
   sessions: Doc<"events">["checkInSessions"],
   sessionId: string,
@@ -168,7 +160,9 @@ export const rename = zMemberMutation({
 
     await ctx.db.patch("events", eventId, {
       checkInSessions: event.checkInSessions.map((entry) =>
-        entry.id === sessionId ? renamedSession(entry, name) : entry,
+        entry.id === sessionId
+          ? { id: entry.id, name, checkedInCount: entry.checkedInCount }
+          : entry,
       ),
       updatedAt: Date.now(),
     });

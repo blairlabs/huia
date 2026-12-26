@@ -1,0 +1,36 @@
+import { convexTest } from "convex-test";
+import { expect, test } from "vite-plus/test";
+import { api, internal } from "@/convex/_generated/api";
+import schema from "@/convex/schema";
+import { insertEvent } from "@/convex/events/edit";
+import { insertAdmin, insertOrganization, insertRegistration } from "@/convex/test/huiaFixtures.testHelper";
+import { insertRegistrationWithTicket } from "@/convex/lib/registrations";
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+test.each([1,2,3,4,5,6])("fuzz %i", async (seed) => {
+  let s = seed * 7919; const rnd = (n: number) => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return (s >>> 8) % n; };
+  const t: any = convexTest(schema, modules);
+  const { orgId, events, as } = await t.run(async (ctx: any) => {
+    const org: any = await insertOrganization(ctx); const orgId = org._id ?? org.organization?._id ?? org;
+    const { user } = await insertAdmin(ctx, orgId);
+    const events = []; for (let i = 0; i < 4; i++) events.push(await insertEvent(ctx, { orgId, name: `E${i}`, status: "open" } as any));
+    // counted before sharding: one unsharded row
+    let day = 0; for (let i = 0; i < 30; i++) { const event = await ctx.db.get("events", events[i % 4]); day = (await insertRegistration(ctx, { event })).registration.createdDay; }
+    await ctx.db.insert("registrationDays", { orgId, day, count: 30 });
+    return { orgId, events, as: user.subject };
+  });
+  const admin = t.withIdentity({ subject: as });
+  const state = () => t.run(async (ctx: any) => ({ regs: await ctx.db.query("registrations").collect(), rows: await ctx.db.query("registrationDays").collect() }));
+  const live = [...events];
+  for (let step = 0; step < 60; step++) {
+    const { regs } = await state(); const op = rnd(10);
+    if (op < 5) await t.run(async (ctx: any) => { const id = live[rnd(live.length)]; const event = await ctx.db.get("events", id); await insertRegistrationWithTicket(ctx, { event, name: "P", email: `p${step}@example.com`, fieldValues: {}, sendConfirmationEmail: false }); });
+    else if (op < 8 && regs.length) await admin.mutation(api.registrations.remove, { registrationId: regs[rnd(regs.length)]._id });
+    else if (op < 9 && regs.length) { const e = regs[rnd(regs.length)].eventId; await admin.mutation(api.registrations.removeMany, { registrationIds: regs.filter((r: any) => r.eventId === e).slice(0, 1 + rnd(8)).map((r: any) => r._id) }); }
+    else if (live.length > 1 && rnd(4) === 0) await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: live.pop() });
+    const after = await state();
+    expect(after.rows.reduce((a: number, r: any) => a + r.count, 0)).toBe(after.regs.length);
+    expect(after.rows.every((r: any) => r.count > 0)).toBe(true);
+  }
+  while (live.length) await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: live.pop() });
+  expect((await state()).rows).toEqual([]);
+});

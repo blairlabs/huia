@@ -1,0 +1,19 @@
+import { v } from "convex/values";
+import { internalMutation, internalQuery } from "@/convex/_generated/server";
+import { insertEvent } from "@/convex/events/edit";
+import { confirmRegistration } from "@/convex/lib/registrations";
+import { DEFAULT_TIME_ZONE } from "@/shared/time-zone";
+import { FALLBACK_COUNTRY } from "@/shared/phone";
+export const setup = internalMutation({ args: { n: v.number() }, handler: async (ctx, { n }) => {
+  const orgId = await ctx.db.insert("organizations", { name: "Bench", timeZone: DEFAULT_TIME_ZONE, country: FALLBACK_COUNTRY, links: [], updatedAt: Date.now() } as any);
+  const events = [];
+  for (let i = 0; i < n; i += 1) events.push(await insertEvent(ctx, { orgId, name: `Bench ${orgId} ${i}`, status: "open" } as any));
+  return { orgId, events };
+}});
+export const register = internalMutation({ args: { eventId: v.id("events"), mode: v.string(), key: v.string() }, handler: async (ctx, { eventId, mode, key }) => {
+  (globalThis as any).__mode = mode; (globalThis as any).__shards = mode === "s8" ? 8 : 16;
+  const event = (await ctx.db.get("events", eventId))!;
+  await confirmRegistration(ctx, { event, name: "Bench", email: `${key}@example.com`, fieldValues: {} });
+}});
+export const totals = internalQuery({ args: { orgId: v.id("organizations") }, handler: async (ctx, { orgId }) =>
+  (await ctx.db.query("registrationDays").withIndex("by_org_and_day", (q) => q.eq("orgId", orgId)).take(100)).map((r) => ({ shard: r.shard, count: r.count })) });

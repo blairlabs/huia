@@ -1,0 +1,40 @@
+--- a/convex/lib/registrationDays.ts
++++ b/convex/lib/registrationDays.ts
+@@ -17,7 +17,7 @@
+     hash = Math.imul(hash, 0x01_00_01_93);
+   }
+ 
+-  return (hash >>> 0) % REGISTRATION_DAY_SHARDS;
++  return (hash >>> 0) % ((globalThis as any).__shards ?? REGISTRATION_DAY_SHARDS);
+ }
+ 
+ /** Return the UTC-midnight millisecond timestamp for the calendar day of `instant` in the Organisation's Time zone (defaulting to `DEFAULT_TIME_ZONE`). */
+@@ -38,6 +38,17 @@
+   registrations: ReadonlyArray<Pick<Doc<"registrations">, "_id" | "createdDay">>,
+   delta: 1 | -1,
+ ): Promise<void> {
++  const mode = (globalThis as any).__mode;
++  if (mode === "none") return;
++  if (mode === "base") {
++    for (const r of registrations) {
++      const row = await ctx.db.query("registrationDays").withIndex("by_org_and_day", (q) => q.eq("orgId", orgId).eq("day", r.createdDay)).unique();
++      if (!row) { if (delta > 0) await ctx.db.insert("registrationDays", { orgId, day: r.createdDay, count: 1 }); }
++      else if (row.count + delta > 0) await ctx.db.patch("registrationDays", row._id, { count: row.count + delta });
++      else await ctx.db.delete("registrationDays", row._id);
++    }
++    return;
++  }
+   const changes = new Map<string, { day: number; shard: number; change: number }>();
+ 
+   for (const { _id, createdDay } of registrations) {
+--- a/convex/tables/events.ts
++++ b/convex/tables/events.ts
+@@ -176,7 +176,7 @@
+     /** Set on every row written since the rollup was sharded (see `registrationDayShard`); readers sum a day's rows whatever their shard. */
+     shard: v.optional(v.number()),
+     count: v.number(),
+-  }).index("by_org_and_day_and_shard", ["orgId", "day", "shard"]),
++  }).index("by_org_and_day_and_shard", ["orgId", "day", "shard"]).index("by_org_and_day", ["orgId", "day"]),
+ 
+   discountCodes: defineTable({
+     eventId: v.id("events"),

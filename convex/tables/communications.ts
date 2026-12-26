@@ -52,6 +52,8 @@ export const communicationTables = {
         number: v.number(),
         deliveryIds: v.array(v.id("emailDeliveries")),
         nextCursor: v.union(v.string(), v.null()),
+        /** Set once recovery has sent a stalled batch again, so a second stall finishes it instead. */
+        resumed: v.optional(v.boolean()),
       }),
     ),
     updatedAt: v.number(),

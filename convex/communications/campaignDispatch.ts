@@ -449,6 +449,43 @@ export const finishCampaignBatch = internalMutation({
   },
 });
 
+/**
+ * Resume a stalled Campaign batch by scheduling `sendBatch` again, or finish the batch if it already stalled once after resuming.
+ *
+ * Skips a Campaign updated within the stall window, because an earlier sweep may have resumed the batch after this call was scheduled.
+ * Resuming cannot email anyone twice, even if the first `sendBatch` is still running: a hand-off only takes a pending delivery, and moves it on in the same transaction.
+ */
+export const recoverCampaignBatch = internalMutation({
+  args: { campaignId: v.id("emailCampaigns"), batchNumber: v.number() },
+  handler: async (ctx, { campaignId, batchNumber }) => {
+    const campaign = await ctx.db.get("emailCampaigns", campaignId);
+    const batch = campaign?.activeBatch;
+
+    if (!campaign || batch?.number !== batchNumber) return;
+
+    const now = Date.now();
+
+    if (campaign.updatedAt >= now - STALLED_BATCH_MS) return;
+
+    if (batch.resumed) {
+      await applyCampaignEvent(ctx, campaign, { type: "batch-finished", now, batch });
+
+      return;
+    }
+
+    await ctx.db.patch("emailCampaigns", campaignId, {
+      activeBatch: { ...batch, resumed: true },
+      updatedAt: now,
+    });
+
+    await ctx.scheduler.runAfter(0, internal.communications.campaignSend.sendBatch, {
+      campaignId,
+      batchNumber,
+      deliveryIds: batch.deliveryIds,
+    });
+  },
+});
+
 /** Load Campaign template content, Event branding, Participant Field options, and pending Registration recipients for a send batch, returning `null` if any parent record is missing. */
 export const batchSendData = internalQuery({
   args: {
@@ -845,9 +882,9 @@ export const reconcileQueuedDeliveries = internalMutation({
 });
 
 /**
- * Finish active Campaign batches whose `sending` state has not updated within the stall window so dispatch can resume.
+ * Recover active Campaign batches whose `sending` state has not updated within the stall window, so their unsent emails go out and dispatch can continue.
  *
- * Pages through every stalled Campaign, scheduling itself for the next page, so Campaigns it skips because they have no active batch cannot hide the ones behind them. Each batch is finished in its own transaction, because a page of full batches exceeds Convex's transaction limits and one that fails must not stop the others.
+ * Pages through every stalled Campaign, scheduling itself for the next page, so Campaigns it skips because they have no active batch cannot hide the ones behind them. Each batch is recovered in its own transaction, because finishing a page of full batches exceeds Convex's transaction limits and one that fails must not stop the others.
  */
 export const recoverStalledCampaigns = internalMutation({
   args: { cutoff: v.optional(v.number()), cursor: v.optional(v.string()) },
@@ -868,7 +905,7 @@ export const recoverStalledCampaigns = internalMutation({
 
       await ctx.scheduler.runAfter(
         0,
-        internal.communications.campaignDispatch.finishCampaignBatch,
+        internal.communications.campaignDispatch.recoverCampaignBatch,
         { campaignId: campaign._id, batchNumber: campaign.activeBatch.number },
       );
       campaignsScheduled += 1;

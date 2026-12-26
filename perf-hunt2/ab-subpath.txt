@@ -1,0 +1,24 @@
+### after round 1 load: 15.30 8.81 6.16
+exec events/queries:getPublic {"exec":{"n":40,"p50":68.38,"p90":229.87,"max":337.12},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1897,"p90":1897,"max":1897}}
+exec tickets:getByAccessToken {"exec":{"n":40,"p50":31.11,"p90":174.32,"max":313.99},"docs":{"n":40,"p50":4,"p90":4,"max":4},"readBytes":{"n":40,"p50":1941,"p90":1950,"max":1953}}
+exec lib/functionGuards:resolveTicketByAccessToken {"exec":{"n":40,"p50":15.82,"p90":81.61,"max":153.58},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1418,"p90":1427,"max":1430}}
+exec ticketActions:issueRollingQrPayload {"exec":{"n":40,"p50":105.36,"p90":246.95,"max":323.02},"docs":{"n":40,"p50":0,"p90":0,"max":0},"readBytes":{"n":40,"p50":0,"p90":0,"max":0}}
+exec registrations:searchForCheckIn {"exec":{"n":40,"p50":86.48,"p90":308.51,"max":377.16},"docs":{"n":40,"p50":44,"p90":44,"max":44},"readBytes":{"n":40,"p50":15033,"p90":15176,"max":15240}}
+### before round 1 load: 18.64 10.28 6.78
+exec events/queries:getPublic {"exec":{"n":40,"p50":48.8,"p90":160.38,"max":339.02},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1897,"p90":1897,"max":1897}}
+exec tickets:getByAccessToken {"exec":{"n":40,"p50":37.32,"p90":55.63,"max":265.95},"docs":{"n":40,"p50":4,"p90":4,"max":4},"readBytes":{"n":40,"p50":1941,"p90":1950,"max":1953}}
+exec lib/functionGuards:resolveTicketByAccessToken {"exec":{"n":40,"p50":37.87,"p90":65.73,"max":283.2},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1418,"p90":1427,"max":1430}}
+exec ticketActions:issueRollingQrPayload {"exec":{"n":40,"p50":75.31,"p90":119.54,"max":482.15},"docs":{"n":40,"p50":0,"p90":0,"max":0},"readBytes":{"n":40,"p50":0,"p90":0,"max":0}}
+exec registrations:searchForCheckIn {"exec":{"n":40,"p50":50.91,"p90":89.89,"max":525.99},"docs":{"n":40,"p50":44,"p90":44,"max":44},"readBytes":{"n":40,"p50":15033,"p90":15176,"max":15240}}
+### after round 2 load: 15.74 10.27 6.88
+exec events/queries:getPublic {"exec":{"n":40,"p50":18.51,"p90":29.7,"max":67.65},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1897,"p90":1897,"max":1897}}
+exec tickets:getByAccessToken {"exec":{"n":40,"p50":6.51,"p90":8.99,"max":25.05},"docs":{"n":40,"p50":4,"p90":4,"max":4},"readBytes":{"n":40,"p50":1941,"p90":1950,"max":1953}}
+exec lib/functionGuards:resolveTicketByAccessToken {"exec":{"n":40,"p50":4.83,"p90":6.25,"max":8.1},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1418,"p90":1427,"max":1430}}
+exec ticketActions:issueRollingQrPayload {"exec":{"n":40,"p50":21.34,"p90":29.44,"max":63.21},"docs":{"n":40,"p50":0,"p90":0,"max":0},"readBytes":{"n":40,"p50":0,"p90":0,"max":0}}
+exec registrations:searchForCheckIn {"exec":{"n":40,"p50":25.17,"p90":30.69,"max":53.73},"docs":{"n":40,"p50":44,"p90":44,"max":44},"readBytes":{"n":40,"p50":15033,"p90":15176,"max":15240}}
+### before round 2 load: 13.65 10.08 6.87
+exec events/queries:getPublic {"exec":{"n":40,"p50":68.2,"p90":173.97,"max":417.16},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1897,"p90":1897,"max":1897}}
+exec tickets:getByAccessToken {"exec":{"n":40,"p50":53.21,"p90":92.2,"max":204.6},"docs":{"n":40,"p50":4,"p90":4,"max":4},"readBytes":{"n":40,"p50":1941,"p90":1950,"max":1953}}
+exec lib/functionGuards:resolveTicketByAccessToken {"exec":{"n":40,"p50":48.76,"p90":78.18,"max":121.91},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1418,"p90":1427,"max":1430}}
+exec ticketActions:issueRollingQrPayload {"exec":{"n":40,"p50":97.75,"p90":175.67,"max":427.75},"docs":{"n":40,"p50":0,"p90":0,"max":0},"readBytes":{"n":40,"p50":0,"p90":0,"max":0}}
+exec registrations:searchForCheckIn {"exec":{"n":40,"p50":45,"p90":81.68,"max":223.89},"docs":{"n":40,"p50":44,"p90":44,"max":44},"readBytes":{"n":40,"p50":15033,"p90":15176,"max":15240}}

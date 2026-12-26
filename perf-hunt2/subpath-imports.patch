@@ -1,0 +1,1011 @@
+diff --git a/convex/allowlist.ts b/convex/allowlist.ts
+index a6f7c24b..83988cc8 100644
+--- a/convex/allowlist.ts
++++ b/convex/allowlist.ts
+@@ -1,5 +1,6 @@
+ import { v } from "convex/values";
+-import { Effect, Match } from "effect";
++import * as Effect from "effect/Effect";
++import * as Match from "effect/Match";
+ import { internal } from "@/convex/_generated/api";
+ import { internalMutation, internalQuery } from "@/convex/_generated/server";
+ import { memberAction, memberMutation, memberQuery } from "@/convex/lib/functions";
+diff --git a/convex/auth.config.ts b/convex/auth.config.ts
+index 227ac230..66313ad4 100644
+--- a/convex/auth.config.ts
++++ b/convex/auth.config.ts
+@@ -1,6 +1,6 @@
+ import { getAuthConfigProvider } from "@convex-dev/better-auth/auth-config";
+ import type { AuthConfig, AuthProvider } from "convex/server";
+-import { Result } from "effect";
++import * as Result from "effect/Result";
+ import { env } from "@/convex/_generated/server";
+ import { appUrlFrom } from "@/convex/lib/appUrl";
+ import { parseStaticJwks } from "@/convex/lib/mcpSigningKeys";
+diff --git a/convex/auth.ts b/convex/auth.ts
+index ef4bcf6e..506d6f07 100644
+--- a/convex/auth.ts
++++ b/convex/auth.ts
+@@ -9,7 +9,7 @@ import { betterAuth } from "better-auth/minimal";
+ import { genericOAuth } from "better-auth/plugins/generic-oauth";
+ import { jwt } from "better-auth/plugins/jwt";
+ import { v } from "convex/values";
+-import { Result } from "effect";
++import * as Result from "effect/Result";
+ import { z } from "zod";
+ import { components, internal } from "@/convex/_generated/api";
+ import type { DataModel } from "@/convex/_generated/dataModel";
+diff --git a/convex/authKeys.ts b/convex/authKeys.ts
+index 433a5906..c92c93f6 100644
+--- a/convex/authKeys.ts
++++ b/convex/authKeys.ts
+@@ -1,4 +1,4 @@
+-import { Effect } from "effect";
++import * as Effect from "effect/Effect";
+ import { internalAction } from "@/convex/_generated/server";
+ import { createAuth } from "@/convex/auth";
+ import { runConvexAction } from "@/convex/lib/actionRuntime";
+diff --git a/convex/badges.ts b/convex/badges.ts
+index 82aa6a58..8cf8b499 100644
+--- a/convex/badges.ts
++++ b/convex/badges.ts
+@@ -1,5 +1,5 @@
+ import { ConvexError, v } from "convex/values";
+-import { Result } from "effect";
++import * as Result from "effect/Result";
+ import type { Doc, Id } from "@/convex/_generated/dataModel";
+ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+ import { normalizeBadgeConfig, saveTemplateArgsSchema } from "@/shared/badge-config";
+diff --git a/convex/betterAuth/oauthGrants.ts b/convex/betterAuth/oauthGrants.ts
+index b5c7c73f..638cf8ad 100644
+--- a/convex/betterAuth/oauthGrants.ts
++++ b/convex/betterAuth/oauthGrants.ts
+@@ -1,6 +1,6 @@
+ import { v } from "convex/values";
+ import type { Infer } from "convex/values";
+-import { Result } from "effect";
++import * as Result from "effect/Result";
+ import { z } from "zod";
+ import { internal } from "@/convex/betterAuth/_generated/api";
+ import type { Doc } from "@/convex/betterAuth/_generated/dataModel";
+diff --git a/convex/checkouts/actions.ts b/convex/checkouts/actions.ts
+index bf934ff5..c3a3bd64 100644
+--- a/convex/checkouts/actions.ts
++++ b/convex/checkouts/actions.ts
+@@ -5,7 +5,10 @@ import type { ObjectType } from "convex/values";
+ import type { FunctionReturnType } from "convex/server";
+ import { api, internal } from "@/convex/_generated/api";
+ import type { Stripe } from "stripe";
+-import { Data, Effect, Match, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import { completePaidSession, isPaidSession } from "@/convex/checkouts/stripeCompletion";
+ import { internalAction, env } from "@/convex/_generated/server";
+ import type { ActionCtx } from "@/convex/_generated/server";
+diff --git a/convex/checkouts/lifecycle.ts b/convex/checkouts/lifecycle.ts
+index 424a7f32..71044c6d 100644
+--- a/convex/checkouts/lifecycle.ts
++++ b/convex/checkouts/lifecycle.ts
+@@ -1,6 +1,7 @@
+ import { v, ConvexError } from "convex/values";
+ import type { Infer } from "convex/values";
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { internal } from "@/convex/_generated/api";
+ import type { Doc, Id } from "@/convex/_generated/dataModel";
+ import { env, internalMutation, internalQuery } from "@/convex/_generated/server";
+diff --git a/convex/checkouts/receipts.ts b/convex/checkouts/receipts.ts
+index 4fa6fd83..8f94a9ac 100644
+--- a/convex/checkouts/receipts.ts
++++ b/convex/checkouts/receipts.ts
+@@ -1,7 +1,8 @@
+ "use node";
+ 
+ import { ConvexError, v } from "convex/values";
+-import { Effect, Match } from "effect";
++import * as Effect from "effect/Effect";
++import * as Match from "effect/Match";
+ import { internal } from "@/convex/_generated/api";
+ import { runConvexAction } from "@/convex/lib/actionRuntime";
+ import { memberAction, ticketAction } from "@/convex/lib/functions";
+diff --git a/convex/checkouts/stripe.ts b/convex/checkouts/stripe.ts
+index e923c834..2607c74d 100644
+--- a/convex/checkouts/stripe.ts
++++ b/convex/checkouts/stripe.ts
+@@ -1,5 +1,13 @@
+ import { Stripe } from "stripe";
+-import { Context, Data, Effect, Layer, Match, Predicate, Redacted, Result, Schema } from "effect";
++import * as Context from "effect/Context";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
++import * as Layer from "effect/Layer";
++import * as Match from "effect/Match";
++import * as Predicate from "effect/Predicate";
++import * as Redacted from "effect/Redacted";
++import * as Result from "effect/Result";
++import * as Schema from "effect/Schema";
+ import { env } from "@/convex/_generated/server";
+ import { parseEmulatorUrl } from "@/convex/lib/emulatorUrl";
+ import { isLocalDeployment } from "@/convex/lib/localMode";
+diff --git a/convex/checkouts/stripeCompletion.ts b/convex/checkouts/stripeCompletion.ts
+index c1eb2f26..075433a6 100644
+--- a/convex/checkouts/stripeCompletion.ts
++++ b/convex/checkouts/stripeCompletion.ts
+@@ -1,5 +1,6 @@
+ import type Stripe from "stripe";
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { internal } from "@/convex/_generated/api";
+ import type { ActionCtx } from "@/convex/_generated/server";
+ import { stripeObjectId } from "@/convex/checkouts/stripe";
+diff --git a/convex/checkouts/stripeWebhook.ts b/convex/checkouts/stripeWebhook.ts
+index 24ac7863..6b75f797 100644
+--- a/convex/checkouts/stripeWebhook.ts
++++ b/convex/checkouts/stripeWebhook.ts
+@@ -1,7 +1,7 @@
+ "use node";
+ 
+ import type Stripe from "stripe";
+-import { Effect } from "effect";
++import * as Effect from "effect/Effect";
+ import { v } from "convex/values";
+ import type { Infer } from "convex/values";
+ import { internal } from "@/convex/_generated/api";
+diff --git a/convex/checkouts/transitions.ts b/convex/checkouts/transitions.ts
+index 0da48ecb..51052644 100644
+--- a/convex/checkouts/transitions.ts
++++ b/convex/checkouts/transitions.ts
+@@ -16,7 +16,7 @@ import {
+ } from "@/convex/checkouts/state";
+ import type { CheckoutEffect, CheckoutEvent, CheckoutState } from "@/convex/checkouts/state";
+ import { casesHandled, shouldNeverHappen } from "@/shared/defects";
+-import { Result } from "effect";
++import * as Result from "effect/Result";
+ 
+ /** A Checkout transition that was applied or ignored; callers guard every event a Checkout's state would refuse. */
+ export type CommittedCheckoutTransition = CommittedTransition<
+diff --git a/convex/communications/campaignDispatch.ts b/convex/communications/campaignDispatch.ts
+index 278a2557..f232ff73 100644
+--- a/convex/communications/campaignDispatch.ts
++++ b/convex/communications/campaignDispatch.ts
+@@ -1,5 +1,6 @@
+ import { v } from "convex/values";
+-import { Match, Result } from "effect";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import { vOnEmailEventArgs } from "@convex-dev/resend";
+ import type { EmailEvent, EmailStatus } from "@convex-dev/resend";
+ import { internal } from "@/convex/_generated/api";
+diff --git a/convex/communications/campaignSend.ts b/convex/communications/campaignSend.ts
+index 3374c341..4e44a24a 100644
+--- a/convex/communications/campaignSend.ts
++++ b/convex/communications/campaignSend.ts
+@@ -1,6 +1,8 @@
+ "use node";
+ 
+-import { Data, Effect, Match } from "effect";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
++import * as Match from "effect/Match";
+ import { ConvexError, v } from "convex/values";
+ import type { FunctionReturnType } from "convex/server";
+ import { internal } from "@/convex/_generated/api";
+diff --git a/convex/communications/campaigns.ts b/convex/communications/campaigns.ts
+index 5aa7debf..039383a8 100644
+--- a/convex/communications/campaigns.ts
++++ b/convex/communications/campaigns.ts
+@@ -1,6 +1,7 @@
+ import { countRegistrations } from "@/shared/seats";
+ import { ConvexError, v } from "convex/values";
+-import { Match, Result } from "effect";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import { paginationOptsValidator } from "convex/server";
+ import { paginator } from "convex-helpers/server/pagination";
+ import { zodToConvex } from "convex-helpers/server/zod4";
+diff --git a/convex/communications/emails.ts b/convex/communications/emails.ts
+index 81eb4c13..6ac46626 100644
+--- a/convex/communications/emails.ts
++++ b/convex/communications/emails.ts
+@@ -1,6 +1,7 @@
+ "use node";
+ 
+-import { Effect, Match } from "effect";
++import * as Effect from "effect/Effect";
++import * as Match from "effect/Match";
+ import { ConvexError, v } from "convex/values";
+ import type { Infer, ObjectType } from "convex/values";
+ import { internal } from "@/convex/_generated/api";
+diff --git a/convex/dev/seed.ts b/convex/dev/seed.ts
+index 4f19e9ca..a1e60867 100644
+--- a/convex/dev/seed.ts
++++ b/convex/dev/seed.ts
+@@ -1,5 +1,6 @@
+ import { ConvexError, v } from "convex/values";
+-import { Effect, Result } from "effect";
++import * as Effect from "effect/Effect";
++import * as Result from "effect/Result";
+ import { z } from "zod";
+ import { components, internal } from "@/convex/_generated/api";
+ import type { Doc, Id, TableNames } from "@/convex/_generated/dataModel";
+diff --git a/convex/events/lifecycle.ts b/convex/events/lifecycle.ts
+index ff7fe02a..a201d03b 100644
+--- a/convex/events/lifecycle.ts
++++ b/convex/events/lifecycle.ts
+@@ -1,4 +1,5 @@
+-import { Match, Result } from "effect";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import { applyCheckoutEvent } from "@/convex/checkouts/transitions";
+ import { v, ConvexError } from "convex/values";
+ import { internal } from "@/convex/_generated/api";
+diff --git a/convex/geocoding.ts b/convex/geocoding.ts
+index 7e9c8c96..6d9a58b9 100644
+--- a/convex/geocoding.ts
++++ b/convex/geocoding.ts
+@@ -1,5 +1,7 @@
+ import { ConvexError, v } from "convex/values";
+-import { Effect, Match, Result } from "effect";
++import * as Effect from "effect/Effect";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import { runConvexAction } from "@/convex/lib/actionRuntime";
+ import { memberAction } from "@/convex/lib/functions";
+ import { normalisePlaceQuery, rankPlacesByCountry } from "@/convex/lib/geo";
+diff --git a/convex/http.ts b/convex/http.ts
+index f94edfce..63e56f94 100644
+--- a/convex/http.ts
++++ b/convex/http.ts
+@@ -1,4 +1,4 @@
+-import { Effect } from "effect";
++import * as Effect from "effect/Effect";
+ import { httpRouter } from "convex/server";
+ import { httpAction } from "@/convex/_generated/server";
+ import type { ActionCtx } from "@/convex/_generated/server";
+diff --git a/convex/lib/actionRuntime.ts b/convex/lib/actionRuntime.ts
+index 931e9651..a8184c2b 100644
+--- a/convex/lib/actionRuntime.ts
++++ b/convex/lib/actionRuntime.ts
+@@ -1,5 +1,7 @@
+ import { ConvexError } from "convex/values";
+-import { Effect, Layer, Result } from "effect";
++import * as Effect from "effect/Effect";
++import * as Layer from "effect/Layer";
++import * as Result from "effect/Result";
+ import type { HttpClient } from "effect/http";
+ import type { AllowlistClient } from "@/convex/lib/allowlistClient";
+ import { allowlistClientLayerWithoutDependencies } from "@/convex/lib/allowlistClient";
+diff --git a/convex/lib/allowlist.ts b/convex/lib/allowlist.ts
+index e950cbfd..9b64aaeb 100644
+--- a/convex/lib/allowlist.ts
++++ b/convex/lib/allowlist.ts
+@@ -1,4 +1,4 @@
+-import { Effect } from "effect";
++import * as Effect from "effect/Effect";
+ import { internal } from "@/convex/_generated/api";
+ import type { Doc, Id } from "@/convex/_generated/dataModel";
+ import type { ActionCtx, MutationCtx, QueryCtx } from "@/convex/_generated/server";
+diff --git a/convex/lib/allowlistClient.ts b/convex/lib/allowlistClient.ts
+index b1fe4ee1..7469ee85 100644
+--- a/convex/lib/allowlistClient.ts
++++ b/convex/lib/allowlistClient.ts
+@@ -1,4 +1,7 @@
+-import { Context, Data, Effect, Layer } from "effect";
++import * as Context from "effect/Context";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
++import * as Layer from "effect/Layer";
+ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+ import type { HttpClientError, HttpClientResponse } from "effect/http";
+ import type { AllowlistEndpoint } from "@/convex/lib/allowlist";
+diff --git a/convex/lib/altcha.ts b/convex/lib/altcha.ts
+index fb6a5653..ac3b1782 100644
+--- a/convex/lib/altcha.ts
++++ b/convex/lib/altcha.ts
+@@ -1,7 +1,8 @@
+ import { createChallenge, randomInt, verifySolution } from "altcha-lib";
+ import { deriveKey } from "altcha-lib/algorithms/web/pbkdf2";
+ import type { Challenge } from "altcha-lib/types";
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { z } from "zod";
+ import type { MutationCtx } from "@/convex/_generated/server";
+ import { parseJson } from "@/shared/json";
+diff --git a/convex/lib/appUrl.ts b/convex/lib/appUrl.ts
+index 154a98c0..c226e034 100644
+--- a/convex/lib/appUrl.ts
++++ b/convex/lib/appUrl.ts
+@@ -1,4 +1,5 @@
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { env } from "@/convex/_generated/server";
+ import { isLocalDeployment } from "@/convex/lib/localMode";
+ 
+diff --git a/convex/lib/authUsers.ts b/convex/lib/authUsers.ts
+index aad3d10a..8e277f59 100644
+--- a/convex/lib/authUsers.ts
++++ b/convex/lib/authUsers.ts
+@@ -1,4 +1,5 @@
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { z } from "zod";
+ import { components } from "@/convex/_generated/api";
+ import type { MutationCtx } from "@/convex/_generated/server";
+diff --git a/convex/lib/checkIn.ts b/convex/lib/checkIn.ts
+index 33d978b7..9952f9c3 100644
+--- a/convex/lib/checkIn.ts
++++ b/convex/lib/checkIn.ts
+@@ -1,4 +1,6 @@
+-import { Data, Match, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import type { Doc, Id } from "@/convex/_generated/dataModel";
+ import type { MutationCtx } from "@/convex/_generated/server";
+ import {
+diff --git a/convex/lib/commitTransition.ts b/convex/lib/commitTransition.ts
+index 9bc039dd..507912ea 100644
+--- a/convex/lib/commitTransition.ts
++++ b/convex/lib/commitTransition.ts
+@@ -1,4 +1,5 @@
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import type {
+   AppliedTransition,
+   IgnoredTransition,
+diff --git a/convex/lib/confirmationResends.ts b/convex/lib/confirmationResends.ts
+index 0fd47dab..9ce4b1ed 100644
+--- a/convex/lib/confirmationResends.ts
++++ b/convex/lib/confirmationResends.ts
+@@ -1,7 +1,10 @@
+ import { appendAuditEntry, auditActorValidator } from "@/convex/lib/auditLog";
+ import { ConvexError, v } from "convex/values";
+ import type { Infer } from "convex/values";
+-import { Data, Effect, Match, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import { internal } from "@/convex/_generated/api";
+ import type { Id } from "@/convex/_generated/dataModel";
+ import { internalMutation } from "@/convex/_generated/server";
+diff --git a/convex/lib/emulatorUrl.ts b/convex/lib/emulatorUrl.ts
+index 630f85d5..d2c7cfd7 100644
+--- a/convex/lib/emulatorUrl.ts
++++ b/convex/lib/emulatorUrl.ts
+@@ -1,4 +1,5 @@
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ 
+ /** Parsed connection details extracted from a local emulator URL. */
+ export type EmulatorEndpoint = {
+diff --git a/convex/lib/functions.ts b/convex/lib/functions.ts
+index c5c358fb..74ae8184 100644
+--- a/convex/lib/functions.ts
++++ b/convex/lib/functions.ts
+@@ -1,7 +1,7 @@
+ import { ConvexError, v } from "convex/values";
+ import type { ObjectType, PropertyValidators, Validator, Value } from "convex/values";
+ import { z } from "zod";
+-import { Predicate } from "effect";
++import * as Predicate from "effect/Predicate";
+ import {
+   customAction,
+   customCtx,
+diff --git a/convex/lib/geo.ts b/convex/lib/geo.ts
+index 8e738245..2690892f 100644
+--- a/convex/lib/geo.ts
++++ b/convex/lib/geo.ts
+@@ -1,4 +1,7 @@
+-import { Data, Option, Result, Schema } from "effect";
++import * as Data from "effect/Data";
++import * as Option from "effect/Option";
++import * as Result from "effect/Result";
++import * as Schema from "effect/Schema";
+ import type { Coordinates } from "@/shared/coordinates";
+ import {
+   PLACE_CANDIDATE_LIMIT,
+diff --git a/convex/lib/images.ts b/convex/lib/images.ts
+index ecec5614..3fd3e751 100644
+--- a/convex/lib/images.ts
++++ b/convex/lib/images.ts
+@@ -1,4 +1,6 @@
+-import { Data, Match, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import type { Id } from "@/convex/_generated/dataModel";
+ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+ import {
+diff --git a/convex/lib/jwks.ts b/convex/lib/jwks.ts
+index 122469f6..fe0f9754 100644
+--- a/convex/lib/jwks.ts
++++ b/convex/lib/jwks.ts
+@@ -1,6 +1,7 @@
+ import { SECOND, RateLimiter } from "@convex-dev/rate-limiter";
+ import type { RateLimitReturns } from "@convex-dev/rate-limiter";
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { components } from "@/convex/_generated/api";
+ import type { ActionCtx } from "@/convex/_generated/server";
+ import { writeLog } from "@/convex/lib/log";
+diff --git a/convex/lib/log.testHelper.ts b/convex/lib/log.testHelper.ts
+index 6d010615..3927113a 100644
+--- a/convex/lib/log.testHelper.ts
++++ b/convex/lib/log.testHelper.ts
+@@ -1,5 +1,6 @@
+ import { inspect } from "node:util";
+-import { Predicate, Result } from "effect";
++import * as Predicate from "effect/Predicate";
++import * as Result from "effect/Result";
+ import { onTestFinished, vi } from "vite-plus/test";
+ import type { MockInstance } from "vite-plus/test";
+ import { z } from "zod";
+diff --git a/convex/lib/mcpSigningKeys.ts b/convex/lib/mcpSigningKeys.ts
+index 7c175444..f7e3fb30 100644
+--- a/convex/lib/mcpSigningKeys.ts
++++ b/convex/lib/mcpSigningKeys.ts
+@@ -1,6 +1,7 @@
+ import type { GenericEndpointContext } from "@better-auth/core";
+ import type { Jwk, JwtOptions } from "better-auth/plugins/jwt";
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { z } from "zod";
+ import { shouldNeverHappen } from "@/shared/defects";
+ import { parseJson } from "@/shared/json";
+diff --git a/convex/lib/memberships.ts b/convex/lib/memberships.ts
+index a1c1d194..7abca9f2 100644
+--- a/convex/lib/memberships.ts
++++ b/convex/lib/memberships.ts
+@@ -1,4 +1,5 @@
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { components } from "@/convex/_generated/api";
+ import type { Doc, Id } from "@/convex/_generated/dataModel";
+ import type { MutationCtx } from "@/convex/_generated/server";
+diff --git a/convex/lib/oidc.ts b/convex/lib/oidc.ts
+index 912d3b9f..53bb998a 100644
+--- a/convex/lib/oidc.ts
++++ b/convex/lib/oidc.ts
+@@ -1,4 +1,5 @@
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { env } from "@/convex/_generated/server";
+ import { isLocalDeployment } from "@/convex/lib/localMode";
+ import { LOCAL_AUTH_CLIENT_ID } from "@/shared/local-auth";
+diff --git a/convex/lib/outboundHttp.ts b/convex/lib/outboundHttp.ts
+index 3c1b9b06..c4768531 100644
+--- a/convex/lib/outboundHttp.ts
++++ b/convex/lib/outboundHttp.ts
+@@ -1,4 +1,12 @@
+-import { Cause, Clock, Data, Effect, Exit, Layer, Match, Option, Stream } from "effect";
++import * as Cause from "effect/Cause";
++import * as Clock from "effect/Clock";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
++import * as Exit from "effect/Exit";
++import * as Layer from "effect/Layer";
++import * as Match from "effect/Match";
++import * as Option from "effect/Option";
++import * as Stream from "effect/Stream";
+ import { constTrue } from "effect/Function";
+ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientError } from "effect/http";
+ import type { HttpClientResponse } from "effect/http";
+diff --git a/convex/lib/placeSearch.ts b/convex/lib/placeSearch.ts
+index d5387aa0..51a7195d 100644
+--- a/convex/lib/placeSearch.ts
++++ b/convex/lib/placeSearch.ts
+@@ -1,4 +1,7 @@
+-import { Context, Data, Effect, Layer } from "effect";
++import * as Context from "effect/Context";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
++import * as Layer from "effect/Layer";
+ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+ import { buildPlaceSearchUrl, parsePlaceResults } from "@/convex/lib/geo";
+ import type { PhotonResponseError, PlaceCandidate } from "@/convex/lib/geo";
+diff --git a/convex/lib/protectedFetch.ts b/convex/lib/protectedFetch.ts
+index 953136f0..4b9895f5 100644
+--- a/convex/lib/protectedFetch.ts
++++ b/convex/lib/protectedFetch.ts
+@@ -1,7 +1,12 @@
+ "use node";
+ 
+ import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
+-import { Context, Data, Effect, Layer, Option, Schema } from "effect";
++import * as Context from "effect/Context";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
++import * as Layer from "effect/Layer";
++import * as Option from "effect/Option";
++import * as Schema from "effect/Schema";
+ import { constTrue } from "effect/Function";
+ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+ import type { Headers, HttpClientError, HttpClientResponse } from "effect/http";
+diff --git a/convex/lib/protectedImageFetch.ts b/convex/lib/protectedImageFetch.ts
+index b8416268..ece94ed0 100644
+--- a/convex/lib/protectedImageFetch.ts
++++ b/convex/lib/protectedImageFetch.ts
+@@ -1,6 +1,7 @@
+ "use node";
+ 
+-import { Data, Effect } from "effect";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
+ import type { Headers } from "effect/http";
+ import { OUTBOUND_USER_AGENT } from "@/convex/lib/outboundUserAgent";
+ import { ProtectedFetch } from "@/convex/lib/protectedFetch";
+diff --git a/convex/lib/publicSubmissions.ts b/convex/lib/publicSubmissions.ts
+index 8c7d5238..590db7f3 100644
+--- a/convex/lib/publicSubmissions.ts
++++ b/convex/lib/publicSubmissions.ts
+@@ -1,5 +1,6 @@
+ import { RateLimiter, MINUTE } from "@convex-dev/rate-limiter";
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { components } from "@/convex/_generated/api";
+ import type { Id } from "@/convex/_generated/dataModel";
+ import type { MutationCtx } from "@/convex/_generated/server";
+diff --git a/convex/lib/registrations.ts b/convex/lib/registrations.ts
+index 84f308b6..65343616 100644
+--- a/convex/lib/registrations.ts
++++ b/convex/lib/registrations.ts
+@@ -1,6 +1,8 @@
+ import { listActiveParticipantFields, listParticipantFields } from "@/convex/lib/participantFields";
+ import { ConvexError } from "convex/values";
+-import { Data, Match, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import { internal } from "@/convex/_generated/api";
+ import type { Doc, Id } from "@/convex/_generated/dataModel";
+ import type { MutationCtx, QueryCtx } from "@/convex/_generated/server";
+diff --git a/convex/lib/resend.ts b/convex/lib/resend.ts
+index 0e9736a7..c670bb4b 100644
+--- a/convex/lib/resend.ts
++++ b/convex/lib/resend.ts
+@@ -1,6 +1,7 @@
+ import { Resend } from "@convex-dev/resend";
+ import type { EmailId, EmailStatus } from "@convex-dev/resend";
+-import { Effect, Result } from "effect";
++import * as Effect from "effect/Effect";
++import * as Result from "effect/Result";
+ import { components, internal } from "@/convex/_generated/api";
+ import type { Doc, Id } from "@/convex/_generated/dataModel";
+ import { env } from "@/convex/_generated/server";
+diff --git a/convex/lib/resendApi.ts b/convex/lib/resendApi.ts
+index 1bf55e45..fcdc48d5 100644
+--- a/convex/lib/resendApi.ts
++++ b/convex/lib/resendApi.ts
+@@ -1,14 +1,12 @@
+-import {
+-  Context,
+-  Effect,
+-  Layer,
+-  Option,
+-  Predicate,
+-  Redacted,
+-  Result,
+-  Schedule,
+-  Schema,
+-} from "effect";
++import * as Context from "effect/Context";
++import * as Effect from "effect/Effect";
++import * as Layer from "effect/Layer";
++import * as Option from "effect/Option";
++import * as Predicate from "effect/Predicate";
++import * as Redacted from "effect/Redacted";
++import * as Result from "effect/Result";
++import * as Schedule from "effect/Schedule";
++import * as Schema from "effect/Schema";
+ import { HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
+ import type { HttpClientResponse } from "effect/http";
+ import { env } from "@/convex/_generated/server";
+diff --git a/convex/lib/resendErrors.ts b/convex/lib/resendErrors.ts
+index b016d2ca..9cc5ecd7 100644
+--- a/convex/lib/resendErrors.ts
++++ b/convex/lib/resendErrors.ts
+@@ -1,5 +1,5 @@
+ import type { EmailId } from "@convex-dev/resend";
+-import { Data } from "effect";
++import * as Data from "effect/Data";
+ 
+ /** Failure returned when email delivery or Resend webhook configuration is missing or invalid. */
+ export class EmailConfigError extends Data.TaggedError("EmailConfigError")<{
+diff --git a/convex/lib/totp.ts b/convex/lib/totp.ts
+index 0598c165..42a9ef3e 100644
+--- a/convex/lib/totp.ts
++++ b/convex/lib/totp.ts
+@@ -1,4 +1,5 @@
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { TOTP_STEP_MS } from "@/convex/lib/totpConstants";
+ import { constantTimeStringEqual } from "@/shared/constant-time-string-equal";
+ 
+diff --git a/convex/lib/verificationCodeRequests.ts b/convex/lib/verificationCodeRequests.ts
+index 4c9fa57d..1a84fbff 100644
+--- a/convex/lib/verificationCodeRequests.ts
++++ b/convex/lib/verificationCodeRequests.ts
+@@ -1,7 +1,8 @@
+ import { isValidIP, normalizeIP } from "@better-auth/core/utils/ip";
+ import type { FunctionArgs, FunctionReturnType } from "convex/server";
+ import { ConvexError } from "convex/values";
+-import { Data, Effect } from "effect";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
+ import { internal } from "@/convex/_generated/api";
+ import type { ActionCtx } from "@/convex/_generated/server";
+ import { requireAuthSecret } from "@/convex/auth";
+diff --git a/convex/lib/verificationCodes.ts b/convex/lib/verificationCodes.ts
+index f4f4acdc..90c7055e 100644
+--- a/convex/lib/verificationCodes.ts
++++ b/convex/lib/verificationCodes.ts
+@@ -1,6 +1,7 @@
+ import { DAY, HOUR, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
+ import type { Infer } from "convex/values";
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { components } from "@/convex/_generated/api";
+ import { sha256Hex } from "@/convex/lib/sha256";
+ import { constantTimeStringEqual } from "@/shared/constant-time-string-equal";
+diff --git a/convex/mcpImageFetch.ts b/convex/mcpImageFetch.ts
+index 9cb6f6c2..3b7cbe3e 100644
+--- a/convex/mcpImageFetch.ts
++++ b/convex/mcpImageFetch.ts
+@@ -1,7 +1,8 @@
+ "use node";
+ 
+ import { ConvexError, v } from "convex/values";
+-import { Effect, Match } from "effect";
++import * as Effect from "effect/Effect";
++import * as Match from "effect/Match";
+ import type { Id } from "@/convex/_generated/dataModel";
+ import { internalAction } from "@/convex/_generated/server";
+ import { runConvexAction } from "@/convex/lib/actionRuntime";
+diff --git a/convex/mcpImages.ts b/convex/mcpImages.ts
+index ce31497a..ecad80c5 100644
+--- a/convex/mcpImages.ts
++++ b/convex/mcpImages.ts
+@@ -1,6 +1,7 @@
+ import { ConvexError, v } from "convex/values";
+ import type { Infer } from "convex/values";
+-import { Data, Effect } from "effect";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
+ import { internal } from "@/convex/_generated/api";
+ import type { Id } from "@/convex/_generated/dataModel";
+ import type { ActionCtx } from "@/convex/_generated/server";
+diff --git a/convex/memberships.ts b/convex/memberships.ts
+index 810ba413..4745efed 100644
+--- a/convex/memberships.ts
++++ b/convex/memberships.ts
+@@ -1,7 +1,8 @@
+ import { memberMutation, memberQuery, publicQuery } from "@/convex/lib/functions";
+ import schema from "@/convex/schema";
+ import { v, ConvexError } from "convex/values";
+-import { Match, Result } from "effect";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import type { Doc, Id } from "@/convex/_generated/dataModel";
+ import type { QueryCtx } from "@/convex/_generated/server";
+ import { getCurrentMembership } from "@/convex/lib/auth";
+diff --git a/convex/notifications/delivery.ts b/convex/notifications/delivery.ts
+index 4475de84..2f03ca42 100644
+--- a/convex/notifications/delivery.ts
++++ b/convex/notifications/delivery.ts
+@@ -1,4 +1,7 @@
+-import { Clock, Effect, Predicate, Result } from "effect";
++import * as Clock from "effect/Clock";
++import * as Effect from "effect/Effect";
++import * as Predicate from "effect/Predicate";
++import * as Result from "effect/Result";
+ import { v } from "convex/values";
+ import type { Infer } from "convex/values";
+ import { internal } from "@/convex/_generated/api";
+diff --git a/convex/notifications/emailSend.ts b/convex/notifications/emailSend.ts
+index 3defeef8..42ba15ac 100644
+--- a/convex/notifications/emailSend.ts
++++ b/convex/notifications/emailSend.ts
+@@ -1,6 +1,9 @@
+ "use node";
+ 
+-import { Clock, Effect, Match, Result } from "effect";
++import * as Clock from "effect/Clock";
++import * as Effect from "effect/Effect";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import { v } from "convex/values";
+ import type { Infer } from "convex/values";
+ import { internal } from "@/convex/_generated/api";
+diff --git a/convex/notifications/manage.ts b/convex/notifications/manage.ts
+index 5f8fbe7b..abdd3f45 100644
+--- a/convex/notifications/manage.ts
++++ b/convex/notifications/manage.ts
+@@ -1,6 +1,7 @@
+ import { appendAuditEntry, auditActor } from "@/convex/lib/auditLog";
+ import { ConvexError, v } from "convex/values";
+-import { Data, Effect } from "effect";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
+ import type { Infer } from "convex/values";
+ import { internal } from "@/convex/_generated/api";
+ import type { Doc, Id } from "@/convex/_generated/dataModel";
+diff --git a/convex/notifications/notificationHttp.ts b/convex/notifications/notificationHttp.ts
+index b97dfd7f..28894102 100644
+--- a/convex/notifications/notificationHttp.ts
++++ b/convex/notifications/notificationHttp.ts
+@@ -1,18 +1,16 @@
+-import {
+-  Clock,
+-  Context,
+-  Data,
+-  Duration,
+-  Effect,
+-  Layer,
+-  Match,
+-  Option,
+-  Predicate,
+-  Ref,
+-  Result,
+-  Schedule,
+-  Schema,
+-} from "effect";
++import * as Clock from "effect/Clock";
++import * as Context from "effect/Context";
++import * as Data from "effect/Data";
++import * as Duration from "effect/Duration";
++import * as Effect from "effect/Effect";
++import * as Layer from "effect/Layer";
++import * as Match from "effect/Match";
++import * as Option from "effect/Option";
++import * as Predicate from "effect/Predicate";
++import * as Ref from "effect/Ref";
++import * as Result from "effect/Result";
++import * as Schedule from "effect/Schedule";
++import * as Schema from "effect/Schema";
+ import {
+   FetchHttpClient,
+   Headers,
+diff --git a/convex/oauthClientMetadata.ts b/convex/oauthClientMetadata.ts
+index ed3b54c5..4608a555 100644
+--- a/convex/oauthClientMetadata.ts
++++ b/convex/oauthClientMetadata.ts
+@@ -1,6 +1,6 @@
+ "use node";
+ 
+-import { Effect } from "effect";
++import * as Effect from "effect/Effect";
+ import { internalAction } from "@/convex/_generated/server";
+ import { runConvexAction } from "@/convex/lib/actionRuntime";
+ import {
+diff --git a/convex/organizations.ts b/convex/organizations.ts
+index c804a30b..4fe0b4cc 100644
+--- a/convex/organizations.ts
++++ b/convex/organizations.ts
+@@ -1,7 +1,7 @@
+ import { paginationOptsValidator } from "convex/server";
+ import { z } from "zod";
+ import { v, ConvexError } from "convex/values";
+-import { Result } from "effect";
++import * as Result from "effect/Result";
+ import { components } from "@/convex/_generated/api";
+ import type { Doc, Id } from "@/convex/_generated/dataModel";
+ import { internalMutation } from "@/convex/_generated/server";
+diff --git a/convex/participantFields.ts b/convex/participantFields.ts
+index 637197fe..898b6790 100644
+--- a/convex/participantFields.ts
++++ b/convex/participantFields.ts
+@@ -1,5 +1,6 @@
+ import { ConvexError, v } from "convex/values";
+-import { Match, Result } from "effect";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import { paginationOptsValidator } from "convex/server";
+ import { internal } from "@/convex/_generated/api";
+ import { internalMutation } from "@/convex/_generated/server";
+diff --git a/convex/registrations.ts b/convex/registrations.ts
+index 22970c27..82133f96 100644
+--- a/convex/registrations.ts
++++ b/convex/registrations.ts
+@@ -4,7 +4,9 @@ import { isEventFull, spotsRemaining } from "@/shared/seats";
+ import { isActiveParticipantField } from "@/shared/participant-field-state";
+ import { orgCountry } from "@/shared/phone";
+ import { v, ConvexError } from "convex/values";
+-import { Data, Effect, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Effect from "effect/Effect";
++import * as Result from "effect/Result";
+ import { parseJson } from "@/shared/json";
+ import { paginationOptsValidator } from "convex/server";
+ import { z } from "zod";
+diff --git a/convex/setup.ts b/convex/setup.ts
+index 24a89981..cefdb9ec 100644
+--- a/convex/setup.ts
++++ b/convex/setup.ts
+@@ -1,6 +1,8 @@
+ import { hashPassword } from "better-auth/crypto";
+ import { ConvexError, v } from "convex/values";
+-import { Effect, Match, Result } from "effect";
++import * as Effect from "effect/Effect";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import { z } from "zod";
+ import { internal } from "@/convex/_generated/api";
+ import { internalAction, internalMutation } from "@/convex/_generated/server";
+diff --git a/convex/test/mcpOAuth.testHelper.ts b/convex/test/mcpOAuth.testHelper.ts
+index 17aeff43..08567b8b 100644
+--- a/convex/test/mcpOAuth.testHelper.ts
++++ b/convex/test/mcpOAuth.testHelper.ts
+@@ -1,4 +1,4 @@
+-import { Result } from "effect";
++import * as Result from "effect/Result";
+ import { z } from "zod";
+ import { internal } from "@/convex/_generated/api";
+ import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
+diff --git a/convex/ticketActions.ts b/convex/ticketActions.ts
+index 8ccccf89..60e0ec05 100644
+--- a/convex/ticketActions.ts
++++ b/convex/ticketActions.ts
+@@ -1,5 +1,6 @@
+ import { ConvexError, v } from "convex/values";
+-import { Clock, Effect } from "effect";
++import * as Clock from "effect/Clock";
++import * as Effect from "effect/Effect";
+ import { runConvexAction } from "@/convex/lib/actionRuntime";
+ import {
+   answerConfirmationResendFailure,
+diff --git a/convex/tickets.ts b/convex/tickets.ts
+index 204963cb..4befc693 100644
+--- a/convex/tickets.ts
++++ b/convex/tickets.ts
+@@ -1,6 +1,6 @@
+ import { listParticipantFields } from "@/convex/lib/participantFields";
+ import { v, ConvexError } from "convex/values";
+-import { Result } from "effect";
++import * as Result from "effect/Result";
+ import type { Doc, Id } from "@/convex/_generated/dataModel";
+ import type { MutationCtx } from "@/convex/_generated/server";
+ import type { MemberContext } from "@/convex/lib/auth";
+diff --git a/convex/verificationCodeEmail.ts b/convex/verificationCodeEmail.ts
+index cbd947ba..eba39fbd 100644
+--- a/convex/verificationCodeEmail.ts
++++ b/convex/verificationCodeEmail.ts
+@@ -1,6 +1,6 @@
+ "use node";
+ 
+-import { Effect } from "effect";
++import * as Effect from "effect/Effect";
+ import { v } from "convex/values";
+ import { internalAction } from "@/convex/_generated/server";
+ import {
+diff --git a/convex/verificationCodes.ts b/convex/verificationCodes.ts
+index 67b1f176..160f81b6 100644
+--- a/convex/verificationCodes.ts
++++ b/convex/verificationCodes.ts
+@@ -1,5 +1,6 @@
+ import { ConvexError, v } from "convex/values";
+-import { Match, Result } from "effect";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import { internal } from "@/convex/_generated/api";
+ import { internalMutation } from "@/convex/_generated/server";
+ import { publicMutation } from "@/convex/lib/functions";
+diff --git a/convex/waitlist.ts b/convex/waitlist.ts
+index 9ea32814..fc03ec9a 100644
+--- a/convex/waitlist.ts
++++ b/convex/waitlist.ts
+@@ -42,7 +42,8 @@ import { runConvexAction } from "@/convex/lib/actionRuntime";
+ import { allowlistGate, runWithAllowlist } from "@/convex/lib/allowlist";
+ import type { AllowlistRefusal } from "@/shared/allowlist";
+ import type { VerificationCodeRejected } from "@/convex/lib/verificationCodes";
+-import { Match, Result } from "effect";
++import * as Match from "effect/Match";
++import * as Result from "effect/Result";
+ import { sendEmail } from "@/convex/lib/resend";
+ import { writeLog } from "@/convex/lib/log";
+ import {
+diff --git a/shared/allowlist.ts b/shared/allowlist.ts
+index 16a5c205..8e97739e 100644
+--- a/shared/allowlist.ts
++++ b/shared/allowlist.ts
+@@ -1,4 +1,4 @@
+-import { Result } from "effect";
++import * as Result from "effect/Result";
+ import { z } from "zod";
+ import { parseJson } from "@/shared/json";
+ import { httpsLinkSchema } from "@/shared/organization-links";
+diff --git a/shared/badge-config.ts b/shared/badge-config.ts
+index bb24c099..817d7178 100644
+--- a/shared/badge-config.ts
++++ b/shared/badge-config.ts
+@@ -1,4 +1,5 @@
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { z } from "zod";
+ import type { RefinementCtx } from "zod";
+ import { zid } from "convex-helpers/server/zod4";
+diff --git a/shared/color.ts b/shared/color.ts
+index b22da654..261e4c9c 100644
+--- a/shared/color.ts
++++ b/shared/color.ts
+@@ -1,4 +1,5 @@
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ import { ACCENT_DARK_FOREGROUND, ACCENT_LIGHT_FOREGROUND } from "@/shared/design-colors";
+ 
+ /** sRGB channels on the 0–255 scale. */
+diff --git a/shared/effect-line-logger.ts b/shared/effect-line-logger.ts
+index a0333843..0f84caca 100644
+--- a/shared/effect-line-logger.ts
++++ b/shared/effect-line-logger.ts
+@@ -1,4 +1,9 @@
+-import { Array as Arr, Cause, Effect, Logger, Predicate, References } from "effect";
++import * as Arr from "effect/Array";
++import * as Cause from "effect/Cause";
++import * as Effect from "effect/Effect";
++import * as Logger from "effect/Logger";
++import * as Predicate from "effect/Predicate";
++import * as References from "effect/References";
+ import type { Layer, LogLevel as EffectLogLevel } from "effect";
+ import { errorLogFields } from "@/shared/error-log-fields";
+ import { isLogValue } from "@/shared/log-line";
+diff --git a/shared/effect-tracing.ts b/shared/effect-tracing.ts
+index 0a343a9d..5d7b3dc6 100644
+--- a/shared/effect-tracing.ts
++++ b/shared/effect-tracing.ts
+@@ -1,4 +1,4 @@
+-import { Layer } from "effect";
++import * as Layer from "effect/Layer";
+ import type { HttpClient } from "effect/http";
+ import { OtlpExporter, OtlpSerialization, OtlpTracer } from "effect/observability";
+ 
+diff --git a/shared/error-log-fields.ts b/shared/error-log-fields.ts
+index 725eb727..142aa48e 100644
+--- a/shared/error-log-fields.ts
++++ b/shared/error-log-fields.ts
+@@ -1,4 +1,4 @@
+-import { Predicate } from "effect";
++import * as Predicate from "effect/Predicate";
+ import type { LogFields } from "@/shared/log-line";
+ import { scrubText } from "@/shared/scrub-text";
+ 
+diff --git a/shared/json.ts b/shared/json.ts
+index 2f33591f..0b11ff4c 100644
+--- a/shared/json.ts
++++ b/shared/json.ts
+@@ -1,4 +1,5 @@
+-import { Data, Result } from "effect";
++import * as Data from "effect/Data";
++import * as Result from "effect/Result";
+ 
+ /** Recursive TypeScript representation of any valid JSON value. */
+ export type JsonValue =
+diff --git a/shared/participant-answers.ts b/shared/participant-answers.ts
+index f752569f..a1abf2b9 100644
+--- a/shared/participant-answers.ts
++++ b/shared/participant-answers.ts
+@@ -1,5 +1,5 @@
+ import { z } from "zod";
+-import { Predicate } from "effect";
++import * as Predicate from "effect/Predicate";
+ import type { RefinementCtx } from "zod";
+ import type { Doc } from "@/convex/_generated/dataModel";
+ import { casesHandled } from "@/shared/defects";

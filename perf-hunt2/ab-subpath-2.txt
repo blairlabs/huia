@@ -1,0 +1,28 @@
+### after round 1 load: 8.71 10.35 8.19
+exec events/queries:getPublic {"exec":{"n":40,"p50":73.15,"p90":123.92,"max":177.41},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1897,"p90":1897,"max":1897}}
+exec tickets:getByAccessToken {"exec":{"n":40,"p50":15.83,"p90":49.39,"max":106.4},"docs":{"n":40,"p50":4,"p90":4,"max":4},"readBytes":{"n":40,"p50":1941,"p90":1950,"max":1953}}
+exec lib/functionGuards:resolveTicketByAccessToken {"exec":{"n":40,"p50":12.49,"p90":24.48,"max":82.86},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1418,"p90":1427,"max":1430}}
+exec ticketActions:issueRollingQrPayload {"exec":{"n":40,"p50":51.19,"p90":106.03,"max":145.85},"docs":{"n":40,"p50":0,"p90":0,"max":0},"readBytes":{"n":40,"p50":0,"p90":0,"max":0}}
+exec tickets:checkInByTicketId {"exec":{"n":40,"p50":20.4,"p90":61.67,"max":112.1},"docs":{"n":40,"p50":21,"p90":21,"max":21},"readBytes":{"n":40,"p50":9340,"p90":9356,"max":9356}}
+exec registrations:searchForCheckIn {"exec":{"n":40,"p50":102.38,"p90":144.72,"max":201.62},"docs":{"n":40,"p50":44,"p90":44,"max":44},"readBytes":{"n":40,"p50":15121,"p90":15240,"max":15240}}
+### before round 1 load: 18.09 12.67 9.13
+exec events/queries:getPublic {"exec":{"n":40,"p50":57.66,"p90":117.96,"max":424.27},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1897,"p90":1897,"max":1897}}
+exec tickets:getByAccessToken {"exec":{"n":40,"p50":45.49,"p90":77.03,"max":207.08},"docs":{"n":40,"p50":4,"p90":4,"max":4},"readBytes":{"n":40,"p50":1941,"p90":1950,"max":1953}}
+exec lib/functionGuards:resolveTicketByAccessToken {"exec":{"n":40,"p50":40.81,"p90":70.82,"max":126.43},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1418,"p90":1427,"max":1430}}
+exec ticketActions:issueRollingQrPayload {"exec":{"n":40,"p50":86.67,"p90":193.97,"max":342.24},"docs":{"n":40,"p50":0,"p90":0,"max":0},"readBytes":{"n":40,"p50":0,"p90":0,"max":0}}
+exec tickets:checkInByTicketId {"exec":{"n":40,"p50":45.41,"p90":101.24,"max":218.9},"docs":{"n":40,"p50":21,"p90":21,"max":21},"readBytes":{"n":40,"p50":9340,"p90":9356,"max":9356}}
+exec registrations:searchForCheckIn {"exec":{"n":40,"p50":63.7,"p90":106.56,"max":666.7},"docs":{"n":40,"p50":44,"p90":44,"max":44},"readBytes":{"n":40,"p50":15121,"p90":15240,"max":15240}}
+### after round 2 load: 17.70 13.08 9.40
+exec events/queries:getPublic {"exec":{"n":40,"p50":50.9,"p90":173.69,"max":210.68},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1897,"p90":1897,"max":1897}}
+exec tickets:getByAccessToken {"exec":{"n":40,"p50":16.76,"p90":69.06,"max":263.39},"docs":{"n":40,"p50":4,"p90":4,"max":4},"readBytes":{"n":40,"p50":1941,"p90":1950,"max":1953}}
+exec lib/functionGuards:resolveTicketByAccessToken {"exec":{"n":40,"p50":10.59,"p90":17.52,"max":66.73},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1418,"p90":1427,"max":1430}}
+exec ticketActions:issueRollingQrPayload {"exec":{"n":40,"p50":54.65,"p90":175.08,"max":243.12},"docs":{"n":40,"p50":0,"p90":0,"max":0},"readBytes":{"n":40,"p50":0,"p90":0,"max":0}}
+exec tickets:checkInByTicketId {"exec":{"n":40,"p50":21.1,"p90":104.45,"max":252.1},"docs":{"n":40,"p50":21,"p90":21,"max":21},"readBytes":{"n":40,"p50":9340,"p90":9356,"max":9356}}
+exec registrations:searchForCheckIn {"exec":{"n":40,"p50":90.93,"p90":228.04,"max":301.21},"docs":{"n":40,"p50":44,"p90":44,"max":44},"readBytes":{"n":40,"p50":15121,"p90":15240,"max":15240}}
+### before round 2 load: 23.22 15.09 10.30
+exec events/queries:getPublic {"exec":{"n":40,"p50":79.99,"p90":125.58,"max":141.07},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1897,"p90":1897,"max":1897}}
+exec tickets:getByAccessToken {"exec":{"n":40,"p50":55.96,"p90":117.6,"max":210.1},"docs":{"n":40,"p50":4,"p90":4,"max":4},"readBytes":{"n":40,"p50":1941,"p90":1950,"max":1953}}
+exec lib/functionGuards:resolveTicketByAccessToken {"exec":{"n":40,"p50":55.51,"p90":109.11,"max":268.85},"docs":{"n":40,"p50":3,"p90":3,"max":3},"readBytes":{"n":40,"p50":1418,"p90":1427,"max":1430}}
+exec ticketActions:issueRollingQrPayload {"exec":{"n":40,"p50":114.95,"p90":184.65,"max":353.59},"docs":{"n":40,"p50":0,"p90":0,"max":0},"readBytes":{"n":40,"p50":0,"p90":0,"max":0}}
+exec tickets:checkInByTicketId {"exec":{"n":40,"p50":64.38,"p90":111.57,"max":346.69},"docs":{"n":40,"p50":21,"p90":21,"max":21},"readBytes":{"n":40,"p50":9340,"p90":9364,"max":9364}}
+exec registrations:searchForCheckIn {"exec":{"n":40,"p50":79.08,"p90":150.1,"max":166.47},"docs":{"n":40,"p50":44,"p90":44,"max":44},"readBytes":{"n":40,"p50":15121,"p90":15240,"max":15240}}

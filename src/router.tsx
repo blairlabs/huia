@@ -1,22 +1,16 @@
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { QueryClient } from "@tanstack/react-query";
 import { ConvexQueryClient } from "@convex-dev/react-query";
-import { ConvexHttpClient } from "convex/browser";
 import { Redacted } from "effect";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { convex } from "@/lib/convex";
-import { env } from "@/lib/env";
 import { receivePageConvexToken } from "@/lib/page-convex-token";
 import type { PageConvexToken } from "@/lib/page-convex-token";
 import { preloadRouteComponents } from "@/lib/preload-route-components";
 import type { RouterContext } from "@/lib/router-context";
+import { quietConvexHttpClient } from "@/lib/server-convex-client";
 import type { PublicCover } from "@/components/public/public-cover-styles";
 import { routeTree } from "@/routeTree.gen";
-
-/** Client for server renders that does not copy a Convex function's own log lines into the web server's logs, as `ConvexHttpClient` does by default. */
-function quietConvexHttpClient() {
-  return new ConvexHttpClient(env.VITE_CONVEX_URL, { logger: false });
-}
 
 /** Reveals the token of a page being rendered, for the page to stream to the browser of the session it belongs to. */
 async function revealPageConvexToken(

@@ -1,0 +1,62 @@
+import { Data, Effect } from "effect";
+import { ConvexError } from "convex/values";
+import { api } from "@/convex/_generated/api";
+import { quietConvexHttpClient } from "@/lib/server-convex-client";
+import { serverErrorFields, writeServerLog } from "@/lib/server-log";
+
+/** Longest a Ticket page's answer stays open for its first Rolling QR code. */
+const PAGE_QR_DEADLINE = "2 seconds";
+
+/** Failure when Convex gives a Ticket page being rendered no Rolling QR code: `Refused` for a Ticket that may not have one, such as a suspended Ticket, and `Unavailable` for any other failed request. */
+class PageRollingQrError extends Data.TaggedError("PageRollingQrError")<{
+  readonly operation: "startPageRollingQr";
+  readonly reason: "Refused" | "Unavailable";
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+function pageRollingQrError(cause: unknown): PageRollingQrError {
+  return new PageRollingQrError({
+    operation: "startPageRollingQr",
+    reason: cause instanceof ConvexError ? "Refused" : "Unavailable",
+    message: "Convex issued no Rolling QR code for a Ticket page. Check the Convex logs.",
+    cause,
+  });
+}
+
+function logMissingQr(cause: unknown): undefined {
+  writeServerLog("warn", "Ticket page rendered without a Rolling QR code", {
+    ...serverErrorFields(cause),
+    route: "/t/$token",
+    operation: "startPageRollingQr",
+  });
+}
+
+/**
+ * Starts issuing the first Rolling QR code of a Ticket page being rendered, for the page to stream
+ * to the browser, so the code shows before the page's JavaScript has loaded and connected to Convex.
+ *
+ * @returns A promise that never rejects for a failed request: the code, or `undefined` when the
+ * Ticket has none to show, Convex refuses, or no answer comes within two seconds. The browser then
+ * issues the code itself. A missing code is logged unless Convex refused or the Ticket is already
+ * checked in.
+ */
+export async function startPageRollingQr(accessToken: string): Promise<string | undefined> {
+  return await Effect.runPromise(
+    Effect.tryPromise({
+      try: async () =>
+        await quietConvexHttpClient().action(api.ticketActions.issueRollingQrPayload, {
+          accessToken,
+        }),
+      catch: pageRollingQrError,
+    }).pipe(
+      Effect.timeout(PAGE_QR_DEADLINE),
+      Effect.map(({ payload }) => payload ?? undefined),
+      Effect.catchTags({
+        PageRollingQrError: (error) =>
+          Effect.sync(() => (error.reason === "Refused" ? undefined : logMissingQr(error))),
+        TimeoutError: (error) => Effect.sync(() => logMissingQr(error)),
+      }),
+    ),
+  );
+}

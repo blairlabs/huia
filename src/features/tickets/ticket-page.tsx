@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { Suspense, use, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, notFound } from "@tanstack/react-router";
 import { useAction } from "convex/react";
 import { Result } from "effect";
 import { useQuery } from "@tanstack/react-query";
-import { convexQuery } from "@convex-dev/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { EllipsisIcon, MailIcon, ReceiptIcon } from "lucide-react";
 import { openUrlInClickTab } from "@/lib/open-click-tab";
@@ -46,9 +46,17 @@ import type { CheckInScan } from "@/features/tickets/check-in-scan";
 import { initialRollingQrState } from "@/features/tickets/rolling-qr";
 import type { RollingQrState } from "@/features/tickets/rolling-qr";
 import { refreshRollingQr } from "@/features/tickets/rolling-qr-loader";
+import { usePageRollingQr } from "@/features/tickets/use-page-rolling-qr";
+import type { PageRollingQr } from "@/features/tickets/use-page-rolling-qr";
+import { ticketByAccessTokenQuery } from "@/features/tickets/queries";
 import { confirmationResendNotice } from "@/features/tickets/confirmation-resend";
 
 type TicketData = NonNullable<FunctionReturnType<typeof api.tickets.getByAccessToken>>;
+
+type TicketPageProps = {
+  token: string;
+  pageQr: PageRollingQr;
+};
 
 const QR_SIZE = 208;
 
@@ -61,7 +69,34 @@ function RollingQrPlaceholder({ retrying }: { retrying: boolean }) {
   );
 }
 
-function RollingTicketQr({ accessToken }: { accessToken: string }) {
+function TicketQrCode({ payload }: { payload: string }) {
+  return (
+    <QRCode
+      aria-label="Ticket QR code"
+      value={payload}
+      fallback={<RollingQrPlaceholder retrying />}
+      size={QR_SIZE}
+      fgColor="var(--qr-ink)"
+      bgColor="var(--qr-paper)"
+    />
+  );
+}
+
+function StreamedQrCode({
+  pageQr,
+  placeholder,
+}: {
+  pageQr: NonNullable<PageRollingQr>;
+  placeholder: ReactNode;
+}) {
+  const payload = use(pageQr);
+
+  return payload === undefined ? placeholder : <TicketQrCode payload={payload} />;
+}
+
+/** Shows the Ticket's Rolling QR code and keeps it fresh. Until the browser has issued its first code, it shows the one streamed with the page. */
+function RollingTicketQr({ accessToken, pageQr }: { accessToken: string; pageQr: PageRollingQr }) {
+  const firstQr = usePageRollingQr(pageQr);
   const issueRollingQrPayload = useAction(api.ticketActions.issueRollingQrPayload);
   const [qr, setQr] = useState<RollingQrState>(initialRollingQrState);
 
@@ -79,16 +114,15 @@ function RollingTicketQr({ accessToken }: { accessToken: string }) {
     return () => controller.abort();
   }, [accessToken, issueRollingQrPayload]);
 
-  if (qr.kind === "ready") {
+  if (qr.kind === "ready") return <TicketQrCode payload={qr.payload} />;
+
+  if (qr.kind === "loading" && firstQr) {
+    const placeholder = <RollingQrPlaceholder retrying={false} />;
+
     return (
-      <QRCode
-        aria-label="Ticket QR code"
-        value={qr.payload}
-        fallback={<RollingQrPlaceholder retrying />}
-        size={QR_SIZE}
-        fgColor="var(--qr-ink)"
-        bgColor="var(--qr-paper)"
-      />
+      <Suspense fallback={placeholder}>
+        <StreamedQrCode pageQr={firstQr} placeholder={placeholder} />
+      </Suspense>
     );
   }
 
@@ -114,10 +148,12 @@ function useCheckInScan(checkedInAt: number | null): CheckInScan {
 
 function TicketCode({
   accessToken,
+  pageQr,
   checkedInAt,
   timeZone,
 }: {
   accessToken: string;
+  pageQr: PageRollingQr;
   checkedInAt: number | null;
   timeZone: string;
 }) {
@@ -136,7 +172,7 @@ function TicketCode({
         className="ticket-scan-code rounded-2xl p-3 [--qr-ink:var(--foreground)] [--qr-paper:var(--card)]"
       >
         {showCode ? (
-          <RollingTicketQr key={scan.qrGeneration} accessToken={accessToken} />
+          <RollingTicketQr key={scan.qrGeneration} accessToken={accessToken} pageQr={pageQr} />
         ) : (
           <div className="size-[208px]" />
         )}
@@ -253,7 +289,7 @@ function TicketMenu({ token, data }: { token: string; data: TicketData }) {
   );
 }
 
-function TicketView({ token, data }: { token: string; data: TicketData }) {
+function TicketView({ token, data, pageQr }: TicketPageProps & { data: TicketData }) {
   const { registration, event, org, checkedInAt } = data;
 
   return (
@@ -292,6 +328,7 @@ function TicketView({ token, data }: { token: string; data: TicketData }) {
                     ) : (
                       <TicketCode
                         accessToken={token}
+                        pageQr={pageQr}
                         checkedInAt={checkedInAt}
                         timeZone={org.timeZone}
                       />
@@ -340,14 +377,15 @@ function TicketView({ token, data }: { token: string; data: TicketData }) {
 
 /**
  * Renders the private Ticket page at `/t/$token`, showing a skeleton while loading and the router's
- * not-found when the token does not resolve.
+ * not-found when the token does not resolve. `pageQr` is the first Rolling QR code, streamed by a
+ * server render.
  */
-export function TicketPage({ token }: { token: string }) {
-  const { data } = useQuery(convexQuery(api.tickets.getByAccessToken, { accessToken: token }));
+export function TicketPage({ token, pageQr }: TicketPageProps) {
+  const { data } = useQuery(ticketByAccessTokenQuery(token));
 
   if (data === undefined) return <TicketSkeleton />;
 
   if (data === null) throw notFound();
 
-  return <TicketView token={token} data={data} />;
+  return <TicketView token={token} data={data} pageQr={pageQr} />;
 }

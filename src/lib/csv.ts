@@ -46,11 +46,14 @@ export type CsvParseError = CsvUnreadable | CsvMalformed | CsvHeaderMissing;
 
 const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
 
+/** Line ending between CSV rows; join separately built chunks of one file with it, because the parser accepts only one line ending per file. */
+export const CSV_LINE_ENDING = "\r\n";
+
 /** Serialises rows to CSV text, escaping leading formula-trigger characters (`=`, `+`, `-`, `@`, tab, CR) and returning `""` for empty input. */
 export function buildCsv(data: unknown[][]): string {
   if (data.length === 0) return "";
 
-  return Papa.unparse(data, { escapeFormulae: FORMULA_TRIGGER });
+  return Papa.unparse(data, { escapeFormulae: FORMULA_TRIGGER, newline: CSV_LINE_ENDING });
 }
 
 /** Formats headers and rows as CSV text, prepending `headers` unless `options.includeHeader` is `false`. */

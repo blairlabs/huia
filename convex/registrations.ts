@@ -992,7 +992,7 @@ export const remove = memberMutation({
     const wasFull = await readIsEventFull(ctx, event);
 
     await countCheckIns(ctx, event._id, await deleteRegistration(ctx, reg));
-    await countRegistrationDays(ctx, event.orgId, [reg.createdDay], -1);
+    await countRegistrationDays(ctx, event.orgId, [reg], -1);
 
     await addRegistrationCounts(ctx, event._id, removedRegistrationCounts([reg]));
 
@@ -1047,13 +1047,7 @@ export const removeMany = bulkMemberMutation({
     }
 
     await countCheckIns(ctx, event._id, removedCheckIns);
-
-    await countRegistrationDays(
-      ctx,
-      event.orgId,
-      registrations.map((reg) => reg.createdDay),
-      -1,
-    );
+    await countRegistrationDays(ctx, event.orgId, registrations, -1);
 
     await addRegistrationCounts(ctx, event._id, removedRegistrationCounts(registrations));
 

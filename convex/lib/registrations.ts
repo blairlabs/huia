@@ -30,7 +30,11 @@ import { shouldNeverHappen } from "@/shared/defects";
 import { incrementFieldAnswerCountsFromValues } from "@/convex/lib/participantFieldAnswerCounts";
 import { randomToken } from "@/shared/random-token";
 import { addRegistrationCounts, readIsEventFull } from "@/convex/lib/registrationCounts";
-import { countRegistrationDays, registrationDayAt } from "@/convex/lib/registrationDays";
+import {
+  countRegistrationDays,
+  pickRegistrationDayShard,
+  registrationDayAt,
+} from "@/convex/lib/registrationDays";
 import {
   registrationNotificationKinds,
   scheduleRegistrationNotifications,
@@ -505,6 +509,7 @@ export async function insertRegistrationWithTicket(
 }> {
   const now = Date.now();
   const createdDay = await registrationDayAt(ctx, args.event.orgId, now);
+  const createdDayShard = pickRegistrationDayShard();
 
   const registrationId = await ctx.db.insert("registrations", {
     eventId: args.event._id,
@@ -513,10 +518,11 @@ export async function insertRegistrationWithTicket(
     ...personIndexFields(args.name, args.email, fieldValuesSearchText(args.fieldValues)),
     fieldValues: args.fieldValues,
     createdDay,
+    createdDayShard,
     updatedAt: now,
   });
 
-  await countRegistrationDays(ctx, args.event.orgId, [createdDay], 1);
+  await countRegistrationDays(ctx, args.event.orgId, [{ createdDay, createdDayShard }], 1);
 
   const accessToken = randomToken();
 

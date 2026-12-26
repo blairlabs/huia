@@ -1523,3 +1523,150 @@ test("recovering a stalled batch mid-send fails that batch once and sends every 
     dispatchedCount: 150,
   });
 });
+
+/** Seeds a sending Campaign whose body repeats a text Participant Field's answer `repeats` times, with one Participant per answer. */
+async function setUpAnswerCampaign(
+  answers: string[],
+  repeats: number,
+  options?: Parameters<typeof convexTest>[2],
+) {
+  const t = convexTest(schema, modules, options);
+
+  const campaignId = await t.run(async (ctx) => {
+    const org = await insertOrganization(ctx);
+    const { user } = await insertAdmin(ctx, org._id);
+    const event = await insertEvent(ctx, { orgId: org._id });
+
+    const fieldId = await ctx.db.insert("participantFields", {
+      eventId: event._id,
+      key: "note",
+      label: "Note",
+      type: "textarea",
+      filledBy: "participant",
+      required: false,
+      order: 0,
+      answerCount: answers.length,
+      optionAnswerCounts: {},
+      optionsRevision: 1,
+      updatedAt: Date.now(),
+    });
+
+    for (const [index, answer] of answers.entries()) {
+      await insertRegistration(ctx, {
+        event,
+        email: `participant${index}@example.com`,
+        fieldValues: {
+          [fieldId]: { labelSnapshot: "Note", typeSnapshot: "textarea", value: answer },
+        },
+      });
+    }
+
+    const insertedCampaignId = await ctx.db.insert("emailCampaigns", {
+      eventId: event._id,
+      subject: "Event update",
+      fields: [{ _id: fieldId, key: "note", label: "Note" }],
+      status: "scheduled",
+      createdByUserId: user._id,
+      recipientCount: 0,
+      batchesStarted: 0,
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("emailCampaignBodies", {
+      campaignId: insertedCampaignId,
+      eventId: event._id,
+      body: richTextDoc("{{ note }} ".repeat(repeats)),
+    });
+
+    return insertedCampaignId;
+  });
+
+  await t.mutation(internal.communications.campaignDispatch.dispatch, {
+    campaignId,
+    cursor: null,
+  });
+
+  return { t, campaignId, deliveries: await deliveriesFor(t, campaignId) };
+}
+
+function sendBatchFor(
+  t: TestConvex<typeof schema>,
+  campaignId: Doc<"emailCampaigns">["_id"],
+  deliveries: Doc<"emailDeliveries">[],
+) {
+  return t.action(internal.communications.campaignSend.sendBatch, {
+    campaignId,
+    batchNumber: 1,
+    deliveryIds: deliveries.map((delivery) => delivery._id),
+  });
+}
+
+test("a chunk that fails on its last email rolls back, and the fallback sends every email once", async () => {
+  useDevOutbox();
+
+  /** The dev outbox schedules two simulated events per email, so a chunk of three exceeds this limit only when its last email is added, while each email alone fits. */
+  const { t, campaignId, deliveries } = await setUpAnswerCampaign(["One", "Two", "Three"], 1, {
+    transactionLimits: { functionsScheduled: 5 },
+  });
+
+  await sendBatchFor(t, campaignId, deliveries);
+
+  const recipients = await outboxRecipients(t);
+
+  expect(recipients.toSorted()).toEqual([
+    "participant0@example.com",
+    "participant1@example.com",
+    "participant2@example.com",
+  ]);
+  expect(
+    (await deliveriesFor(t, campaignId)).every((delivery) => delivery.status === "queued"),
+  ).toBe(true);
+  expect(await readCampaign(t, campaignId)).toMatchObject({ status: "sent", dispatchedCount: 3 });
+});
+
+test("a defect on one email of a chunk fails only that email, and the rest are sent once", async () => {
+  useDevOutbox();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+
+  /** 600 copies of a 2,000-character answer render past the 1 MiB document limit, so storing that email throws. */
+  const { t, campaignId, deliveries } = await setUpAnswerCampaign(
+    ["Short note", "x".repeat(2000), "Another note"],
+    600,
+  );
+
+  await expect(sendBatchFor(t, campaignId, deliveries)).rejects.toThrow("too large");
+
+  expect((await outboxRecipients(t)).toSorted()).toEqual([
+    "participant0@example.com",
+    "participant2@example.com",
+  ]);
+  expect(await deliveriesFor(t, campaignId)).toMatchObject([
+    { status: "queued" },
+    { status: "failed", error: "Send failed" },
+    { status: "queued" },
+  ]);
+  expect(await readCampaign(t, campaignId)).toMatchObject({ status: "sent", dispatchedCount: 2 });
+});
+
+test("a send retried after part of its batch was handed off sends each remaining email once", async () => {
+  useDevOutbox();
+
+  const { t, campaignId, deliveries } = await setUpAnswerCampaign(
+    ["One", "Two", "Three", "Four", "Five"],
+    1,
+  );
+
+  /** The first chunk committed before the action died. */
+  await t.mutation(internal.communications.campaignDispatch.enqueueDeliveries, {
+    campaignId,
+    emails: renderedEmails(deliveries.slice(0, 2)),
+  });
+  await sendBatchFor(t, campaignId, deliveries);
+  await sendBatchFor(t, campaignId, deliveries);
+
+  const recipients = await outboxRecipients(t);
+
+  expect(recipients).toHaveLength(5);
+  expect(new Set(recipients).size).toBe(5);
+  expect(await readCampaign(t, campaignId)).toMatchObject({ status: "sent", dispatchedCount: 5 });
+});

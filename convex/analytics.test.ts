@@ -138,13 +138,13 @@ test("daily registrations count each Registration on its day and drop deleted on
 
   await registerOnce(t, eventId, "second@example.com");
 
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([
+  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, {})).toEqual([
     { day: today, count: 2 },
   ]);
 
   await asAdmin.mutation(api.registrations.remove, { registrationId: first });
 
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([
+  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, {})).toEqual([
     { day: today, count: 1 },
   ]);
 });
@@ -168,7 +168,7 @@ test("daily registrations spread one day over shards and stay exact through a bu
   );
 
   expect(new Set(rows.map((row) => row.shard)).size).toBeGreaterThan(1);
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([
+  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, {})).toEqual([
     { day: today, count: 12 },
   ]);
 
@@ -176,7 +176,7 @@ test("daily registrations spread one day over shards and stay exact through a bu
     registrationIds: registrationIds.slice(0, 7),
   });
 
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([
+  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, {})).toEqual([
     { day: today, count: 5 },
   ]);
 });
@@ -200,7 +200,7 @@ test("deleting a Registration counted before sharding takes it from the day's un
 
   await registerOnce(t, eventId, "sharded@example.com");
 
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([
+  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, {})).toEqual([
     { day: today, count: 3 },
   ]);
 
@@ -214,24 +214,39 @@ test("deleting a Registration counted before sharding takes it from the day's un
   ]);
 });
 
-test("daily registrations only cover the last 60 days", async () => {
+test("daily registrations cover the 60 days the overview shows, even with a day ahead of today, and stop there", async () => {
   const { t, orgId, asAdmin } = await setUpOrganization();
   const today = todayInTimeZone(DEFAULT_TIME_ZONE);
 
   await t.run(async (ctx) => {
-    await ctx.db.insert("registrationDays", { orgId, day: today - 60 * DAY_MS, count: 4 });
-    await ctx.db.insert("registrationDays", { orgId, day: today - 59 * DAY_MS, count: 3 });
-    await ctx.db.insert("registrationDays", { orgId, day: today + DAY_MS, count: 9 });
+    for (let daysAgo = -1; daysAgo <= 65; daysAgo += 1) {
+      for (let shard = 0; shard < REGISTRATION_DAY_SHARDS; shard += 1) {
+        await ctx.db.insert("registrationDays", {
+          orgId,
+          day: today - daysAgo * DAY_MS,
+          shard,
+          count: 1,
+        });
+      }
+    }
   });
 
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([
-    { day: today - 59 * DAY_MS, count: 3 },
-  ]);
+  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, {})).toEqual(
+    Array.from({ length: 61 }, (_, index) => ({
+      day: today + DAY_MS - index * DAY_MS,
+      count: REGISTRATION_DAY_SHARDS,
+    })),
+  );
+});
+
+test("a page opened before the deploy, which still sends its day, gets its daily registrations", async () => {
+  const { asAdmin } = await setUpOrganization();
+
+  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today: 0 })).toEqual([]);
 });
 
 test("deleting an Event removes its Registrations from the daily counts", async () => {
   const { t, orgId, asAdmin } = await setUpOrganization();
-  const today = todayInTimeZone(DEFAULT_TIME_ZONE);
 
   const eventId = await t.run(
     async (ctx) => await insertEvent(ctx, { orgId, name: "Meetup", status: "open" }),
@@ -241,13 +256,13 @@ test("deleting an Event removes its Registrations from the daily counts", async 
   await asAdmin.mutation(api.events.lifecycle.remove, { eventId });
   await t.finishAllScheduledFunctions(() => {});
 
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([]);
+  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, {})).toEqual([]);
 });
 
 test("daily registrations require an Admin of the Organisation", async () => {
   const { t } = await setUpOrganization();
 
-  await expect(t.query(api.analytics.dailyRegistrationsForOrg, { today: 0 })).rejects.toThrow(
+  await expect(t.query(api.analytics.dailyRegistrationsForOrg, {})).rejects.toThrow(
     "You do not have access to this organisation",
   );
 });
@@ -276,7 +291,7 @@ test("a Registration is removed from the day it was counted on after the time zo
   });
   await asAdmin.mutation(api.registrations.remove, { registrationId });
 
-  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([
+  expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, {})).toEqual([
     { day: today - DAY_MS, count: 5 },
   ]);
 });

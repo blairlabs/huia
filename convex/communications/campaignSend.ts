@@ -10,6 +10,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { internalAction } from "@/convex/_generated/server";
 import type { ActionCtx } from "@/convex/_generated/server";
 import { renderBroadcastEmail } from "@/convex/communications/emails/broadcast";
+import { handOffChunker } from "@/convex/communications/campaignHandOff";
 import { runConvexAction } from "@/convex/lib/actionRuntime";
 import type { EmailBrand } from "@/convex/lib/emailBrand";
 import type { MemberContext } from "@/convex/lib/auth";
@@ -73,33 +74,6 @@ function failDeliveries(
 
 type RenderedEmail = Awaited<ReturnType<typeof renderRecipient>>;
 
-/** HTML bytes per hand-off mutation: the Resend component stores each email's HTML, and this keeps the transaction well under Convex's 16 MiB write limit even for long Campaign bodies. */
-const HAND_OFF_HTML_BYTES = 4 * 1024 * 1024;
-
-/** Splits rendered emails into hand-off chunks of at most `HAND_OFF_HTML_BYTES` of HTML; a typical batch of 100 is one chunk. */
-function handOffChunks(emails: RenderedEmail[]): RenderedEmail[][] {
-  const chunks: RenderedEmail[][] = [];
-  let chunk: RenderedEmail[] = [];
-  let chunkBytes = 0;
-
-  for (const email of emails) {
-    const bytes = new TextEncoder().encode(email.html).byteLength;
-
-    if (chunk.length > 0 && chunkBytes + bytes > HAND_OFF_HTML_BYTES) {
-      chunks.push(chunk);
-      chunk = [];
-      chunkBytes = 0;
-    }
-
-    chunk.push(email);
-    chunkBytes += bytes;
-  }
-
-  if (chunk.length > 0) chunks.push(chunk);
-
-  return chunks;
-}
-
 /** Answers a defect as a `defect` result holding it as an `Error`, so one recipient cannot stop the batch. */
 function catchRecipientDefect<A>(effect: Effect.Effect<A>) {
   return effect.pipe(
@@ -149,6 +123,12 @@ const failDefectiveRecipient = Effect.fnUntraced(function* (
   yield* failDeliveries(ctx, [deliveryId], "Send failed");
 });
 
+/** What handing off one chunk did: the deliveries to render again, and the first defect to rethrow once the batch is done. */
+type HandOffResult = {
+  staleDeliveryIds: Id<"emailDeliveries">[];
+  firstDefect: Error | undefined;
+};
+
 /**
  * Hands off one chunk of rendered emails in a single mutation. If one email's defect rolls the chunk back, hands off each email alone so only that email's delivery fails.
  *
@@ -158,7 +138,7 @@ const handOffChunk = Effect.fnUntraced(function* (
   ctx: ActionCtx,
   campaignId: Id<"emailCampaigns">,
   chunk: RenderedEmail[],
-) {
+): Effect.fn.Return<HandOffResult> {
   const chunkResult = yield* enqueueEmails(ctx, campaignId, chunk);
 
   switch (chunkResult.kind) {
@@ -193,7 +173,7 @@ const handOffChunk = Effect.fnUntraced(function* (
 });
 
 /**
- * Renders and enqueues every delivery in a Campaign batch, handing off the rendered emails in one mutation per chunk.
+ * Renders and enqueues every delivery in a Campaign batch, handing off each chunk of rendered emails in one mutation as soon as it is full, so the action never holds more than one chunk's HTML.
  *
  * @throws Dies with the first recipient's defect after trying every recipient, or with the rejection when loading the batch or failing a delivery rejects.
  */
@@ -231,15 +211,21 @@ const queueBatchEmails = Effect.fn("queueBatchEmails")(
         break;
       }
 
-      const rendered: RenderedEmail[] = [];
+      const chunker = handOffChunker<RenderedEmail>();
+      const handOffs: HandOffResult[] = [];
 
       for (const recipient of data.recipients) {
         const result = yield* renderRecipientEmail(data, recipient);
 
         switch (result.kind) {
-          case "rendered":
-            rendered.push(result.email);
+          case "rendered": {
+            const full = chunker.add(result.email);
+
+            if (full) handOffs.push(yield* handOffChunk(ctx, campaignId, full));
+
             break;
+          }
+
           case "defect":
             firstDefect ??= result.defect;
             yield* failDefectiveRecipient(ctx, recipient.deliveryId, result.defect);
@@ -249,14 +235,13 @@ const queueBatchEmails = Effect.fn("queueBatchEmails")(
         }
       }
 
-      const stale: Id<"emailDeliveries">[] = [];
+      const last = chunker.close();
 
-      for (const chunk of handOffChunks(rendered)) {
-        const handedOff = yield* handOffChunk(ctx, campaignId, chunk);
+      if (last) handOffs.push(yield* handOffChunk(ctx, campaignId, last));
 
-        stale.push(...handedOff.staleDeliveryIds);
-        firstDefect ??= handedOff.firstDefect;
-      }
+      for (const handOff of handOffs) firstDefect ??= handOff.firstDefect;
+
+      const stale = handOffs.flatMap((handOff) => handOff.staleDeliveryIds);
 
       remaining = stale;
     }

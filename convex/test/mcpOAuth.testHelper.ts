@@ -1,6 +1,12 @@
+/// <reference types="vite/client" />
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { Result } from "effect";
+import { vi } from "vite-plus/test";
 import { z } from "zod";
 import { internal } from "@/convex/_generated/api";
+import schema from "@/convex/schema";
+import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
+import { convexTest } from "@/convex/test/convexTest.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import { clientIpHeaderName } from "@/shared/auth";
 import { parseJson } from "@/shared/json";
@@ -56,8 +62,7 @@ export const tokenResponse = z.object({
   expires_in: z.number(),
 });
 
-/** Environment variable map stubbed during MCP OAuth test runs. */
-export const MCP_TEST_ENV = {
+const MCP_TEST_ENV = {
   APP_URL,
   CONVEX_CLOUD_URL: "http://127.0.0.1:3210",
   CONVEX_SITE_URL,
@@ -65,6 +70,26 @@ export const MCP_TEST_ENV = {
   AUTH_PROXY_SECRET: SECRET,
   JWKS: "",
 };
+
+const convexModules = import.meta.glob([
+  "/convex/**/*.ts",
+  "!/convex/**/*.test.ts",
+  "!/convex/betterAuth/**",
+]);
+
+const betterAuthModules = import.meta.glob("/convex/betterAuth/**/*.ts");
+
+/** Stubs the MCP OAuth environment and creates a Convex test app with the rate limiter and Better Auth registered. */
+export function createMcpOAuthApp(): TestConvexApp {
+  for (const [name, value] of Object.entries(MCP_TEST_ENV)) vi.stubEnv(name, value);
+
+  const t = convexTest(schema, convexModules);
+
+  registerRateLimiter(t);
+  registerBetterAuth(t, betterAuthModules);
+
+  return t;
+}
 
 function expectStatus(response: Response, status: number, step: string): void {
   if (response.status !== status) {

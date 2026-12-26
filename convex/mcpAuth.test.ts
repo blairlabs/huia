@@ -1,46 +1,24 @@
-/// <reference types="vite/client" />
-import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
-import { convexTest } from "@/convex/test/convexTest.testHelper";
-import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api, components, internal } from "@/convex/_generated/api";
 import { createAuthConfig } from "@/convex/auth.config";
 import { JWKS_PATH } from "@/convex/lib/jwks";
-import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 import { insertAdmin, insertOrganization } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import {
   APP_URL,
   CLIENT_METADATA,
   CONVEX_SITE_URL,
-  MCP_TEST_ENV,
   claimsOf,
   connectAssistant,
+  createMcpOAuthApp,
 } from "@/convex/test/mcpOAuth.testHelper";
 
-const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
-
-const authModules = import.meta.glob("./betterAuth/**/*.ts");
-
 const providerAudience = z.object({ issuer: z.string(), applicationID: z.string() });
-
-beforeEach(() => {
-  for (const [name, value] of Object.entries(MCP_TEST_ENV)) vi.stubEnv(name, value);
-});
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
-
-function setUp(): TestConvexApp {
-  const t = convexTest(schema, modules);
-
-  registerRateLimiter(t);
-  registerBetterAuth(t, authModules);
-
-  return t;
-}
 
 async function servedKeyIds(t: TestConvexApp): Promise<string[]> {
   const response = await t.fetch(JWKS_PATH);
@@ -77,7 +55,7 @@ async function sessionJwt(t: TestConvexApp, cookie: string): Promise<string> {
 }
 
 test("an MCP client discovers the authorization server from the protected resource metadata", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   await t.run(insertOrganization);
 
   const resource = await t.fetch("/.well-known/oauth-protected-resource/mcp");
@@ -103,7 +81,7 @@ test("an MCP client discovers the authorization server from the protected resour
 });
 
 test("an MCP access token carries only the MCP provider's issuer and audience, and a session JWT only the session provider's", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const { cookie, tokens } = await connectAssistant(t);
   const token = tokens.access_token;
   const session = await sessionJwt(t, cookie);
@@ -117,7 +95,7 @@ test("an MCP access token carries only the MCP provider's issuer and audience, a
 });
 
 test("with a static JWKS, MCP access tokens are signed with the static key, not a newer one in the database", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const [staticKey] = await t.action(internal.authKeys.getLatestJwks, {});
 
   vi.stubEnv("JWKS", JSON.stringify([staticKey]));
@@ -151,7 +129,7 @@ test.each([
     },
   ],
 ])("dynamic registration refuses %s", async (_label, metadata) => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   await t.run(insertOrganization);
 
   const response = await t.fetch("/api/auth/oauth2/register", {
@@ -165,7 +143,7 @@ test.each([
 });
 
 test("a signed-in person can't reach the Better Auth routes Huia keeps off: client editing (it could set a back-channel logout URL), the JWT plugin's session token, and consent editing (it would skip Huia's revocation cleanup)", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const { cookie } = await connectAssistant(t);
 
   const consentId = await t.run(async (ctx) => {
@@ -200,6 +178,7 @@ test("a signed-in person can't reach the Better Auth routes Huia keeps off: clie
 
 test("without an app URL outside local mode, Convex trusts only session JWTs", () => {
   vi.stubEnv("APP_URL", "");
+  vi.stubEnv("CONVEX_SITE_URL", CONVEX_SITE_URL);
   vi.stubEnv("CONVEX_CLOUD_URL", "https://deployment.convex.cloud");
 
   expect(createAuthConfig().providers).toHaveLength(1);
@@ -218,7 +197,7 @@ function mcpCaller(t: TestConvexApp, subject: string, scope: string) {
 }
 
 test("an MCP token granted read can read through a member query but can't change anything", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const { caller } = await connectAssistant(t, "read offline_access");
 
   await expect(caller.query(api.organizations.get, {})).resolves.toMatchObject({});
@@ -232,7 +211,7 @@ test("an MCP token granted read can read through a member query but can't change
 });
 
 test("an MCP token granted manage can read and change what the person's role allows, and the change is logged against the person via the assistant", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const { caller, tokens } = await connectAssistant(t, "manage offline_access");
 
   await expect(caller.query(api.organizations.get, {})).resolves.toMatchObject({});
@@ -255,7 +234,7 @@ test("an MCP token granted manage can read and change what the person's role all
 });
 
 test("a DPoP-bound MCP token is refused, because Convex can't check the proof of possession", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const subject = await adminSubject(t);
 
   const caller = t.withIdentity({
@@ -271,7 +250,7 @@ test("a DPoP-bound MCP token is refused, because Convex can't check the proof of
 });
 
 test("an MCP token from Huia's issuer with malformed claims is a defect, not a grant check", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const subject = await adminSubject(t);
 
   const caller = t.withIdentity({ issuer: `${APP_URL}/api/auth`, subject, scope: 42 });
@@ -282,7 +261,7 @@ test("an MCP token from Huia's issuer with malformed claims is a defect, not a g
 });
 
 test("a static JWKS without private keys stops Better Auth with a defect naming the variable", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const [latestKey] = await t.action(internal.authKeys.getLatestJwks, {});
 
   vi.stubEnv("JWKS", JSON.stringify([{ id: latestKey?.id, publicKey: latestKey?.publicKey }]));
@@ -293,7 +272,7 @@ test("a static JWKS without private keys stops Better Auth with a defect naming 
 });
 
 test("an MCP token granted neither scope can't read the organisation", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const subject = await adminSubject(t);
 
   await expect(mcpCaller(t, subject, "openid").query(api.organizations.get, {})).rejects.toThrow(
@@ -302,7 +281,7 @@ test("an MCP token granted neither scope can't read the organisation", async () 
 });
 
 test("a session JWT carries no scope and keeps the person's full role", async () => {
-  const t = setUp();
+  const t = createMcpOAuthApp();
   const subject = await adminSubject(t);
   const caller = t.withIdentity({ issuer: CONVEX_SITE_URL, subject });
 

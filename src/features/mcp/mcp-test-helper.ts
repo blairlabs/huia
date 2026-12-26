@@ -1,21 +1,16 @@
-/// <reference types="vite/client" />
-import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
-import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { Effect, Result } from "effect";
 import { expect, vi } from "vite-plus/test";
 import { z } from "zod";
 import { api, internal } from "@/convex/_generated/api";
-import schema from "@/convex/schema";
-import { registerBetterAuth } from "@/convex/test/betterAuth.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import {
   APP_URL,
-  MCP_TEST_ENV,
   authorizationCode,
   callerFor,
   claimsOf,
+  createMcpOAuthApp,
   exchangeCode,
   registerClient,
   signIn,
@@ -33,14 +28,6 @@ import type { AnyMcpToolDefinition } from "@/features/mcp/mcp-tool-helpers";
 import { itemAt } from "@/shared/item-at-test-helper";
 import { parseJson } from "@/shared/json";
 import type { MembershipRole } from "@/shared/permissions";
-
-const convexModules = import.meta.glob([
-  "/convex/**/*.ts",
-  "!/convex/**/*.test.ts",
-  "!/convex/betterAuth/**",
-]);
-
-const betterAuthModules = import.meta.glob("/convex/betterAuth/**/*.ts");
 
 const HELPER_USER = {
   email: "helper@example.com",
@@ -124,13 +111,7 @@ async function ensureHelperCookie(t: TestConvexApp): Promise<string> {
 
 /** Stubs the MCP environment, creates a fresh Convex test app with an Admin session, and returns a helper that lazily creates the Helper session on first use. */
 export async function createMcpTestHelper(): Promise<McpTestHelper> {
-  for (const [name, value] of Object.entries(MCP_TEST_ENV)) {
-    vi.stubEnv(name, value);
-  }
-
-  const t = convexTest(schema, convexModules);
-  registerBetterAuth(t, betterAuthModules);
-  registerRateLimiter(t);
+  const t = createMcpOAuthApp();
   const adminCookie = await signInAdmin(t);
   let helperCookie: string | undefined;
 

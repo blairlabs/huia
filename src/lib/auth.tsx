@@ -1,15 +1,30 @@
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { ConvexBetterAuthProvider } from "@convex-dev/better-auth/react";
+import { useRouteContext } from "@tanstack/react-router";
 import { useConvexAuth, useMutation } from "convex/react";
+import { Redacted } from "effect";
 import { api } from "@/convex/_generated/api";
 import { authClient } from "@/lib/auth-client";
 import { convex } from "@/lib/convex";
 
-/** Provides Convex Better Auth context and ensures authenticated users have a corresponding `users` record. */
+/**
+ * Provides Convex Better Auth context and ensures authenticated users have a corresponding `users`
+ * record. A dashboard page's server render streams its Convex token, which authenticates the Convex
+ * client straight after hydration instead of after a session request and a token request.
+ */
 export function AppAuthProvider({ children }: { children: ReactNode }) {
+  const initialToken = useRouteContext({
+    from: "__root__",
+    select: (context) => context.pageConvexToken.value,
+  });
+
   return (
-    <ConvexBetterAuthProvider client={convex} authClient={authClient}>
+    <ConvexBetterAuthProvider
+      client={convex}
+      authClient={authClient}
+      initialToken={initialToken && Redacted.value(initialToken)}
+    >
       <EnsureUser>{children}</EnsureUser>
     </ConvexBetterAuthProvider>
   );

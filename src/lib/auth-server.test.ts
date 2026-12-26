@@ -1,7 +1,8 @@
 import { inspect } from "node:util";
-import { Option, Result } from "effect";
+import { Option, Redacted, Result } from "effect";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { serverLogLines } from "@/lib/server-log-test-helper";
+import { CLIENT_IP_HEADER } from "@/shared/auth";
 import { itemAt } from "@/shared/item-at-test-helper";
 
 const APP_URL = "http://localhost:3000";
@@ -11,10 +12,16 @@ vi.stubEnv("VITE_APP_URL", APP_URL);
 
 vi.stubEnv("VITE_CONVEX_URL", "https://happy-animal-123.convex.cloud");
 
-const { proxyAuthRequest, proxyVerificationCodeRequest, requireConvexSiteUrl, ServerConfigError } =
-  await import("@/lib/auth-server");
+const {
+  proxyAuthRequest,
+  proxyVerificationCodeRequest,
+  requireConvexSiteUrl,
+  startPageConvexToken,
+  ServerConfigError,
+} = await import("@/lib/auth-server");
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -251,6 +258,118 @@ test("a 5xx from Convex that is too long or never ends is logged without its Req
     expect(stopped).toHaveBeenCalledOnce();
     logged.mockRestore();
   }
+});
+
+const SESSION_COOKIE = "better-auth.session_token=session.signature";
+
+function pageRequest(cookie?: string) {
+  return new Request(`${APP_URL}/dashboard/events`, cookie ? { headers: { cookie } } : {});
+}
+
+test("a page request without a session cookie gets no Convex token and never reaches Convex", () => {
+  vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+  const upstream = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", upstream);
+
+  expect(startPageConvexToken(pageRequest("theme=dark"), "203.0.113.30")).toBeUndefined();
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+test("a page request with a session cookie gets the Convex token through the auth proxy, without extending the session", async () => {
+  vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+
+  const upstream = vi.fn<typeof fetch>(() =>
+    Promise.resolve(Response.json({ token: "header.payload.signature" })),
+  );
+
+  vi.stubGlobal("fetch", upstream);
+
+  const token = await startPageConvexToken(pageRequest(SESSION_COOKIE), "203.0.113.30");
+
+  expect(token && Redacted.value(token)).toBe("header.payload.signature");
+  expect(inspect(token)).not.toContain("payload");
+
+  const [url, init] = itemAt(upstream.mock.calls, 0);
+  const headers = new Headers(init?.headers);
+
+  expect(url).toBe(`${CONVEX_SITE_URL}/api/auth/convex/token?disableRefresh=true`);
+  expect(headers.get("cookie")).toBe(SESSION_COOKIE);
+  expect(headers.get(CLIENT_IP_HEADER)).toBe("203.0.113.30");
+});
+
+test("a page request whose session Convex refuses gets no Convex token, and nothing is logged", async () => {
+  const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(() =>
+      Promise.resolve(Response.json({ code: "UNAUTHORIZED" }, { status: 401 })),
+    ),
+  );
+
+  await expect(
+    startPageConvexToken(pageRequest(SESSION_COOKIE), undefined),
+  ).resolves.toBeUndefined();
+  expect(logged).not.toHaveBeenCalled();
+});
+
+test.for([
+  {
+    failure: "Convex cannot be reached",
+    answer: () => Promise.reject(new TypeError("fetch failed")),
+    reason: "Convex did not answer a page's token request",
+  },
+  {
+    failure: "Convex answers with a server error",
+    answer: () => Promise.resolve(new Response("eyJsecret", { status: 500 })),
+    reason: "status 500 and no token",
+  },
+  {
+    failure: "Convex answers with something other than a token",
+    answer: () => Promise.resolve(new Response("eyJsecret is not JSON")),
+    reason: "status 200 and no token",
+  },
+])(
+  "a page request gets no Convex token when $failure, and one warning without the answer is logged",
+  async ({ answer, reason }) => {
+    const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(answer));
+
+    await expect(
+      startPageConvexToken(pageRequest(SESSION_COOKIE), undefined),
+    ).resolves.toBeUndefined();
+
+    const lines = serverLogLines(logged);
+
+    expect(lines).toEqual([
+      expect.objectContaining({
+        level: "warn",
+        message: "Page rendered without a Convex token",
+        operation: "pageConvexToken",
+      }),
+    ]);
+    expect(JSON.stringify(lines)).toContain(reason);
+    expect(JSON.stringify(lines)).not.toContain("eyJsecret");
+  },
+);
+
+test("a page request gets no Convex token when Convex has not answered within two seconds", async () => {
+  vi.useFakeTimers();
+  const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.stubEnv("VITE_CONVEX_SITE_URL", CONVEX_SITE_URL);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(() => new Promise(() => {})),
+  );
+
+  const token = startPageConvexToken(pageRequest(SESSION_COOKIE), undefined);
+  await vi.advanceTimersByTimeAsync(2000);
+
+  await expect(token).resolves.toBeUndefined();
+  expect(serverLogLines(logged)).toEqual([
+    expect.objectContaining({ errorNames: ["TimeoutError"] }),
+  ]);
 });
 
 test("a proxy secret that cannot name a header fails the server load without printing the secret", async () => {

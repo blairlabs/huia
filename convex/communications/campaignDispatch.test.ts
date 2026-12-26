@@ -1646,11 +1646,11 @@ test("a chunk that fails on its last email rolls back, and the fallback sends ev
   expect(await readCampaign(t, campaignId)).toMatchObject({ status: "sent", dispatchedCount: 3 });
 });
 
-test("a defect on one email of a chunk fails only that email, and the rest are sent once", async () => {
+test("an email too large to store fails alone, and its neighbours are sent once", async () => {
   useDevOutbox();
   vi.spyOn(console, "error").mockImplementation(() => {});
 
-  /** 600 copies of a 2,000-character answer render past the 1 MiB document limit, so storing that email throws. */
+  /** 600 copies of a 2,000-character answer render past the 1 MiB document limit, so that email gets its own chunk and storing it throws. */
   const { t, campaignId, deliveries } = await setUpAnswerCampaign(
     ["Short note", "x".repeat(2000), "Another note"],
     600,

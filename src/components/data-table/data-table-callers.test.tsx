@@ -315,7 +315,13 @@ async function mountTable<P>(
   const rowInputs = (position: number): DataTableRowInputs => {
     const row = itemAt(table().getRowModel().rows, position);
 
-    return { row, position, cells: row.getVisibleCells(), stateKey: tableStateKey(table()) };
+    return {
+      row,
+      position,
+      selected: row.getIsSelected(),
+      cells: row.getVisibleCells(),
+      stateKey: tableStateKey(table()),
+    };
   };
 
   return {
@@ -438,14 +444,14 @@ describe("participants table", () => {
     await table.unmount();
   });
 
-  it("re-renders rows when the selection or the visible columns change", async () => {
+  it("re-renders the selected row, and every row when the visible columns change", async () => {
     const table = await mount();
 
     expect(
       await table.rowsRendered(() =>
         act(() => table.table().setRowSelection({ "registration-0": true })),
       ),
-    ).toEqual(BOTH);
+    ).toEqual(FIRST_ONLY);
     expect(itemAt(table.table().getRowModel().rows, 0).getIsSelected()).toBe(true);
     expect(
       await table.rowsRendered(() =>
@@ -492,7 +498,7 @@ describe("waitlist table", () => {
     expect(table.cellMarkup("joinedAt")).not.toBe(before);
     expect(
       await table.rowsRendered(() => act(() => table.table().setRowSelection({ "entry-0": true }))),
-    ).toEqual(BOTH);
+    ).toEqual(FIRST_ONLY);
 
     const notified = page([{ ...waitlistEntry(0), notifiedAt: 1 }, waitlistEntry(1)]);
 
@@ -529,7 +535,7 @@ describe("payments table", () => {
       await table.rowsRendered(() =>
         act(() => table.table().setRowSelection({ "checkout-0": true })),
       ),
-    ).toEqual(BOTH);
+    ).toEqual(FIRST_ONLY);
 
     const repriced = page([{ ...payment(0), amountCents: 3000 }, payment(1)]);
 
@@ -621,7 +627,7 @@ describe("discount codes table", () => {
     expect(await table.rowsRendered(() => table.setResult(TIME_ZONE_QUERY, UTC))).toEqual(BOTH);
     expect(
       await table.rowsRendered(() => act(() => table.table().setRowSelection({ "code-0": true }))),
-    ).toEqual(BOTH);
+    ).toEqual(FIRST_ONLY);
 
     const deactivated = [{ ...discountCode(0), active: false }, itemAt(codes, 1)];
 

@@ -119,6 +119,7 @@
     "eslint-plugin-react-you-might-not-need-an-effect": "1.4.0",
     "eslint-plugin-regexp": "3.3.3",
     "fallow": "^3.59.0",
+    "happy-dom": "21.0.4",
     "jsqr": "1.4.0",
     "oxlint": "1.98.0",
     "playwright-core": "1.66.1",

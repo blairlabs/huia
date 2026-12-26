@@ -7,6 +7,7 @@ import { Redacted } from "effect";
 import { api } from "@/convex/_generated/api";
 import { authClient } from "@/lib/auth-client";
 import { convex } from "@/lib/convex";
+import { reloadPageWhenRestored } from "@/lib/restored-page";
 
 /**
  * Provides Convex Better Auth context and ensures authenticated users have a corresponding `users`
@@ -35,7 +36,10 @@ function EnsureUser({ children }: { children: ReactNode }): ReactNode {
   const ensureCurrent = useMutation(api.users.ensureCurrent);
 
   useEffect(() => {
-    if (isAuthenticated) void ensureCurrent();
+    if (!isAuthenticated) return;
+
+    void ensureCurrent();
+    reloadPageWhenRestored();
   }, [isAuthenticated, ensureCurrent]);
 
   return children;

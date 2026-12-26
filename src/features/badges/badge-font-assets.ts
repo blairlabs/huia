@@ -138,7 +138,7 @@ export const BADGE_FONTS: [BadgeFontDefinition, ...BadgeFontDefinition[]] = [
 export const BADGE_EMOJI_FONT_FAMILY = "Noto Emoji";
 
 const CJK_TEXT =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u;
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3001-\u303F\uFF00-\uFFEF]/u;
 
 /**
  * All fallback badge font definitions in render precedence order. The browser preview tries each in

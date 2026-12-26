@@ -34,7 +34,7 @@ export type BadgeTextMetrics = {
  * styles whose stack was not loaded are rejected.
  */
 export type BadgeTextMeasurer = {
-  /** Replaces what no badge font can draw with `[?]`, keeping line breaks. */
+  /** Replaces what no badge font can draw with `[?]` and other whitespace with plain spaces, keeping line breaks. */
   drawableText: (text: string, style: BadgeFontStyle) => string;
   /** `drawableText` on one trimmed line. */
   printableText: (text: string, style: BadgeFontStyle) => string;
@@ -144,6 +144,7 @@ function isDrawable(stack: StackFont[], grapheme: string): boolean {
 function hasUncoveredText(stack: StackFont[], texts: string[], pattern: RegExp): boolean {
   return texts.some(
     (text) =>
+      !ASCII_TEXT.test(text) &&
       pattern.test(text) &&
       splitGraphemes(text.normalize("NFC")).some(
         (grapheme) => pattern.test(grapheme) && !isDrawable(stack, grapheme),
@@ -154,9 +155,9 @@ function hasUncoveredText(stack: StackFont[], texts: string[], pattern: RegExp):
 function drawableGrapheme(stack: StackFont[], grapheme: string): string {
   if (LINE_BREAK.test(grapheme)) return "\n";
 
-  if (isDrawable(stack, grapheme)) return grapheme;
-
   if (WHITESPACE.test(grapheme)) return " ";
+
+  if (isDrawable(stack, grapheme)) return grapheme;
 
   const visible = Array.from(grapheme)
     .filter((char) => !INVISIBLE.test(char))

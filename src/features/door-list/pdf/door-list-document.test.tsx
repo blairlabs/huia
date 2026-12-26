@@ -224,6 +224,7 @@ describe("door-list PDF document", () => {
         ["דוד", "דוד", ["Noto Sans Hebrew"]],
         ["Nguyễn", "Nguyễn", ["Geist", "Geist Vietnamese", "Geist"]],
         [`Sam 🎉${family}`, `Sam 🎉${family}`, ["Geist", "Noto Emoji"]],
+        ["Sam\u3000山田", "Sam 山田", ["Geist", "Noto Sans SC"]],
         ["Ann नमस्ते", "Ann [?]", ["Geist"]],
         ["Ko မောင်မောင်", "Ko [?]", ["Geist"]],
       ];

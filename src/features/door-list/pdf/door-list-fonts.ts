@@ -27,7 +27,7 @@ function doorListTexts(props: DoorListPdfDocumentProps): string[] {
     ...props.fields.map((field) => field.label),
     ...props.participants.flatMap((participant) => [
       participant.attendeeName,
-      participant.attendeeEmail,
+      ...(props.includeEmail ? [participant.attendeeEmail] : []),
       ...props.fields.map((field) =>
         formatDoorListAnswer(participant.fieldValues[field._id]?.value, field.options),
       ),

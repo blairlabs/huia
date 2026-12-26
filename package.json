@@ -26,7 +26,6 @@
     "test": "vp test run",
     "fallow": "fallow dead-code",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
-    "doctor": "react-doctor",
     "screenshots": "node scripts/screenshots.ts",
     "sync:repos": "node scripts/sync-repos.ts",
     "bench:qr": "node scripts/bench-qr-decoder.ts"
@@ -121,8 +120,8 @@
     "fallow": "^3.59.0",
     "jsqr": "1.4.0",
     "oxlint": "1.98.0",
+    "oxlint-plugin-react-doctor": "0.9.23",
     "playwright-core": "1.66.1",
-    "react-doctor": "0.9.23",
     "traits": "^0.6.1",
     "typescript": "7.1.2",
     "vite": "catalog:",

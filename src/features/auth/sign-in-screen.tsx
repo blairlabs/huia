@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate } from "@tanstack/react-router";
+import { Navigate, useHydrated } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { useConvexAuth } from "convex/react";
@@ -21,13 +21,18 @@ import { OIDC_PROVIDER_ID } from "@/shared/auth";
 /**
  * Sign-in screen offering configured OIDC alongside email and password; when continuing an AI
  * assistant authorization it stays on screen after sign-in instead of redirecting to the dashboard.
+ * When `signedOut`, the page request had no session cookie, so the form shows without waiting for
+ * auth state, including in the server render. It stays disabled until hydration, which would clear
+ * anything typed before it.
  */
 export function SignInScreen({
   redirectError,
   continuesAuthorization,
+  signedOut,
 }: {
   redirectError: string | undefined;
   continuesAuthorization: boolean;
+  signedOut: boolean;
 }) {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const [signedInHere, setSignedInHere] = useState(false);
@@ -35,12 +40,15 @@ export function SignInScreen({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
+  const hydrated = useHydrated();
 
   const [error, setError] = useState<string | null>(
     redirectError ? signInErrorMessage(redirectError, undefined) : null,
   );
 
-  if (isLoading || options === undefined) return <PageLoading label="Loading sign-in" />;
+  if ((isLoading && !signedOut) || options === undefined) {
+    return <PageLoading label="Loading sign-in" />;
+  }
 
   if (continuesAuthorization && signedInHere) {
     return <PageLoading label="Continuing to the AI assistant" />;
@@ -104,7 +112,7 @@ export function SignInScreen({
         ) : null}
         {options.oidc ? (
           <>
-            <Button size="lg" onClick={() => void signInWithOidc()}>
+            <Button size="lg" disabled={!hydrated} onClick={() => void signInWithOidc()}>
               Continue with {options.oidc.name}
             </Button>
             <Separator />
@@ -124,6 +132,7 @@ export function SignInScreen({
                 type="email"
                 autoComplete="username"
                 required
+                disabled={!hydrated}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -135,6 +144,7 @@ export function SignInScreen({
                 type="password"
                 autoComplete="current-password"
                 required
+                disabled={!hydrated}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
@@ -143,6 +153,7 @@ export function SignInScreen({
               size="lg"
               variant={options.oidc ? "outline" : "default"}
               pending={pending}
+              disabled={!hydrated}
               pendingLabel="Signing in…"
             >
               Sign in with password

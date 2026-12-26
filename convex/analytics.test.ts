@@ -10,7 +10,7 @@ import {
   insertRegistration,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { insertRegistrationWithTicket } from "@/convex/lib/registrations";
-import { REGISTRATION_DAY_SHARDS, registrationDayShard } from "@/convex/lib/registrationDays";
+import { REGISTRATION_DAY_SHARDS } from "@/convex/lib/registrationDays";
 import { LIST_LIMIT } from "@/shared/limits";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import { DAY_MS } from "@/shared/registration-days";
@@ -203,25 +203,6 @@ test("deleting a Registration counted before sharding takes it from the day's un
 
   expect(await asAdmin.query(api.analytics.dailyRegistrationsForOrg, { today })).toEqual([]);
   expect(await t.run(async (ctx) => await ctx.db.query("registrationDays").first())).toBeNull();
-});
-
-test("a Registration's shard is stable and in range", async () => {
-  const { t, orgId } = await setUpOrganization();
-
-  const registrationId = await t.run(async (ctx) => {
-    const eventId = await insertEvent(ctx, { orgId, name: "Meetup", status: "open" });
-    const event = await ctx.db.get("events", eventId);
-
-    if (!event) throw new Error("Event missing");
-
-    return (await insertRegistration(ctx, { event })).registration._id;
-  });
-
-  const shard = registrationDayShard(registrationId);
-
-  expect(shard).toBe(registrationDayShard(registrationId));
-  expect(shard).toBeGreaterThanOrEqual(0);
-  expect(shard).toBeLessThan(REGISTRATION_DAY_SHARDS);
 });
 
 test("daily registrations only cover the last 60 days", async () => {

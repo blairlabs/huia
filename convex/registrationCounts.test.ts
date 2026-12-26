@@ -6,7 +6,11 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import { holdSeat, releaseSeat } from "@/convex/checkouts/seatHold";
-import { readRegistrationCounts } from "@/convex/lib/registrationCounts";
+import {
+  addRegistrationCounts,
+  readRegistrationCounts,
+  withRegistrationCounts,
+} from "@/convex/lib/registrationCounts";
 import {
   insertAdmin,
   insertEvent,
@@ -125,6 +129,34 @@ test("an Event whose Registration counts were stored on it before keeps Capacity
   await register(t, event.slug, 3);
   await register(t, event.slug, 4);
   await expect(register(t, event.slug, 5)).rejects.toThrow("This event is full");
+});
+
+test("passing an Event whose counts are already filled in can't count its stored counts twice", async () => {
+  const { t, event } = await setUp(10);
+
+  await t.run(async (ctx) => {
+    await ctx.db.patch("events", event._id, { registeredCount: 2, heldCount: 1 });
+  });
+  await register(t, event.slug, 1);
+
+  const counts = await t.run(async (ctx) => {
+    const stored = await ctx.db.get("events", event._id);
+
+    if (!stored) throw new Error("Event missing");
+
+    const once = await withRegistrationCounts(ctx, stored);
+    const twice = await withRegistrationCounts(ctx, once);
+
+    await addRegistrationCounts(ctx, once._id, { heldCount: -1 });
+
+    return {
+      once: await readRegistrationCounts(ctx, once._id),
+      twice: { registeredCount: twice.registeredCount, heldCount: twice.heldCount },
+    };
+  });
+
+  expect(counts.twice).toEqual({ registeredCount: 3, heldCount: 1 });
+  expect(counts.once).toEqual({ registeredCount: 3, heldCount: 0, releasedRegistrationCount: 0 });
 });
 
 test("counts never go below zero, and deleting an Event deletes its counts row", async () => {

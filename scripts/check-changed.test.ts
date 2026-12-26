@@ -61,7 +61,9 @@ function createRepo(pnpm: string) {
   chmodSync(path.join(bin, "pnpm"), 0o755);
   writeFileSync(log, "");
 
-  const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"));
+  const inherited = Object.entries(process.env).filter(
+    ([name]) => !name.startsWith("GIT_") && name !== "HUIA_MACHINE_LOCK_HELD",
+  );
 
   const env: NodeJS.ProcessEnv = {
     ...Object.fromEntries(inherited),
@@ -204,13 +206,16 @@ describe.concurrent("check:changed", () => {
   it("a run waits for the one holding the lock, then checks", async () => {
     const repo = createRepo("exit 0");
     repo.write("NOTES.md", "one\n");
-    writeFileSync(repo.lock, JSON.stringify({ pid: process.pid, label: "/other/worktree" }));
+    writeFileSync(
+      repo.lock,
+      JSON.stringify({ pid: process.pid, label: "vp test run in /other/worktree" }),
+    );
 
     const run = repo.start();
-    await vi.waitFor(() => expect(run.output()).toContain("waiting for the run in"), WAIT);
+    await vi.waitFor(() => expect(run.output()).toContain("check:changed: waiting for"), WAIT);
 
     expect(run.output()).toContain(
-      `check:changed: waiting for the run in /other/worktree (pid ${process.pid}); two at once exhaust memory.\n`,
+      `check:changed: waiting for vp test run in /other/worktree (pid ${process.pid}); two at once exhaust memory.\n`,
     );
     expect(run.output()).not.toContain("> format");
 
@@ -219,6 +224,18 @@ describe.concurrent("check:changed", () => {
     expect(await run.exited).toBe(0);
     expect(run.output()).toContain("> format (1 files)  pass");
     expect(existsSync(repo.lock)).toBe(false);
+  });
+
+  it("a run whose parent holds the lock checks at once, as waiting for the parent would deadlock", async () => {
+    const repo = createRepo("exit 0");
+    repo.write("NOTES.md", "one\n");
+    writeFileSync(repo.lock, JSON.stringify({ pid: process.pid, label: "vp test run in /here" }));
+
+    const run = repo.start(["HEAD"], { HUIA_MACHINE_LOCK_HELD: "1" });
+
+    expect(await run.exited).toBe(0);
+    expect(run.output()).not.toContain("waiting for");
+    expect(run.output()).toContain("> format (1 files)  pass");
   });
 
   it("a failed run writes all its output before it exits, even to a slow reader", async () => {

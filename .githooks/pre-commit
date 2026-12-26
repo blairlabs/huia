@@ -53,6 +53,8 @@ if [ ${#format[@]} -gt 0 ] && ! pnpm exec vp fmt --check --no-error-on-unmatched
   exit 1
 fi
 
+# Lint directly, not through scripts/run-heavy.ts: a commit should not wait minutes behind
+# another worktree's check:changed, and this lints only the staged files.
 if [ ${#code[@]} -gt 0 ] && ! pnpm exec effect-tsgo vp lint --deny-warnings --no-error-on-unmatched-pattern "${code[@]}"; then
   echo "pre-commit: lint failed. Reproduce with: pnpm exec effect-tsgo vp lint --no-error-on-unmatched-pattern ${code[*]}" >&2
   exit 1

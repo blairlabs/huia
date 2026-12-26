@@ -30,44 +30,68 @@ import { sortOrderSchema } from "@/shared/table-page";
 import { todayInTimeZone } from "@/shared/time-zone";
 import { toPublicEventOrg } from "@/convex/organizations";
 
-/** Lists up to the capped read limit of Events for the member's Organisation, excluding Drafts and `previewToken` unless `events:read-drafts` is granted, and without the Check-in counts the Event document stored before `eventCheckInCounts`. */
+/** Event fields a dashboard Events table shows. The counts are declared as numbers, not picked from the stored Event, so an Event whose counts could be missing fails typecheck instead of showing blanks. */
+type EventTableFields = Pick<
+  Doc<"events">,
+  | "_id"
+  | "name"
+  | "status"
+  | "startDate"
+  | "endDate"
+  | "startTime"
+  | "endTime"
+  | "capacity"
+  | "waitlistCount"
+> & { registeredCount: number; heldCount: number };
+
+/** Picks the fields a dashboard Events table shows by name, so a subscribed table is not sent descriptions, preview tokens or fields added to Events later. */
+function eventTableRow(event: EventTableFields): EventTableFields {
+  return {
+    _id: event._id,
+    name: event.name,
+    status: event.status,
+    ...eventSchedule(event),
+    capacity: event.capacity,
+    registeredCount: event.registeredCount,
+    waitlistCount: event.waitlistCount,
+    heldCount: event.heldCount,
+  };
+}
+
+/** Lists up to the capped read limit of the member's Organisation Events with only the fields the Events table shows, excluding Drafts unless `events:read-drafts` is granted. */
 export const listForOrg = memberQuery({
   permission: "events:read",
   args: {},
   handler: async (ctx) => {
     const orgId = ctx.org._id;
 
-    const canReadDrafts = ctx.can("events:read-drafts");
-
     const list = toCappedList(
-      await (canReadDrafts
-        ? ctx.db
+      ctx.can("events:read-drafts")
+        ? await ctx.db
             .query("events")
             .withIndex("by_org", (q) => q.eq("orgId", orgId))
             .order("desc")
             .take(CAPPED_LIST_READ_LIMIT)
-        : ctx.db
+        : await ctx.db
             .query("events")
             .withIndex("by_org_is_public_last_day_sort", (q) =>
               q.eq("orgId", orgId).eq("isPublic", true),
             )
             .order("desc")
-            .take(CAPPED_LIST_READ_LIMIT)),
+            .take(CAPPED_LIST_READ_LIMIT),
     );
 
-    const counted = (
-      await withEachRegistrationCounts(
-        ctx,
-        list.rows,
-        CAPPED_LIST_READ_LIMIT * REGISTRATION_COUNT_SHARDS,
-      )
-    ).map(withoutStoredCheckInCounts);
+    const counted = await withEachRegistrationCounts(
+      ctx,
+      list.rows,
+      CAPPED_LIST_READ_LIMIT * REGISTRATION_COUNT_SHARDS,
+    );
 
-    return { ...list, rows: canReadDrafts ? counted : counted.map(withoutPreviewToken) };
+    return { ...list, rows: counted.map(eventTableRow) };
   },
 });
 
-/** Returns a paginated page of Organisation Events optionally filtered by status, each with its Check-in count (at most `CHECK_IN_COUNT_SHARDS` rows per Event), returning an empty page if Drafts are requested without `events:read-drafts`. */
+/** Returns a paginated page of Organisation Event summaries for the MCP `list_events` tool, optionally filtered by status, each with its Check-in count (at most `CHECK_IN_COUNT_SHARDS` rows per Event), returning an empty page if Drafts are requested without `events:read-drafts`. */
 export const listPage = memberQuery({
   permission: "events:read",
   args: {
@@ -119,10 +143,17 @@ export const listPage = memberQuery({
           readCheckInCounts(ctx, event._id),
         ]);
 
-        const countless = withoutStoredCheckInCounts(counted);
-        const visible = canReadDrafts ? countless : withoutPreviewToken(countless);
-
-        return { ...visible, checkedInCount };
+        return {
+          ...eventTableRow(counted),
+          _creationTime: event._creationTime,
+          slug: event.slug,
+          isPublic: event.isPublic,
+          publishedAt: event.publishedAt,
+          location: event.location,
+          ticketPriceCents: event.ticketPriceCents,
+          checkedInCount,
+          updatedAt: event.updatedAt,
+        };
       }),
     );
 
@@ -165,19 +196,7 @@ export const workingSetForOrg = memberQuery({
       ),
     );
 
-    const events = selected.map((event) => ({
-      _id: event._id,
-      name: event.name,
-      status: event.status,
-      startDate: event.startDate,
-      endDate: event.endDate,
-      startTime: event.startTime,
-      endTime: event.endTime,
-      capacity: event.capacity,
-      registeredCount: event.registeredCount,
-      waitlistCount: event.waitlistCount,
-      heldCount: event.heldCount,
-    }));
+    const events = selected.map(eventTableRow);
 
     const hasEvents =
       events.length > 0 ||

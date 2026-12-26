@@ -178,6 +178,81 @@ test("helpers only see non-draft events and never receive preview tokens", async
   expect(visible && "previewToken" in visible).toBe(false);
 });
 
+test("event lists return only the fields their callers use, even to admins", async () => {
+  const { t, publicEvent, draftEvent, asAdmin, asHelper } = await setUpHelperScenario();
+
+  const shown = {
+    name: "Shown",
+    startDate: 1,
+    endDate: 2,
+    startTime: 3,
+    endTime: 4,
+    capacity: 40,
+    registeredCount: 5,
+    waitlistCount: 6,
+    heldCount: 7,
+  };
+
+  const summarized = {
+    publishedAt: 8,
+    location: "Town hall",
+    ticketPriceCents: 9,
+    updatedAt: 10,
+  };
+
+  await t.run(async (ctx) => {
+    for (const event of [publicEvent, draftEvent]) {
+      await ctx.db.patch("events", event._id, {
+        ...shown,
+        ...summarized,
+        description: { type: "doc", content: [] },
+        contactEmail: "events@example.com",
+        waitlistConfirmationText: "Thanks",
+        latitude: 1,
+        longitude: 2,
+        checkedInCount: 11,
+        releasedRegistrationCount: 1,
+      });
+    }
+
+    await ctx.db.patch("events", draftEvent._id, { previewToken: "secret-preview" });
+  });
+
+  const tableRow = (event: typeof publicEvent) => ({
+    _id: event._id,
+    status: event.status,
+    ...shown,
+    registeredCount: shown.registeredCount + 1,
+  });
+
+  const summaryRow = (event: typeof publicEvent) => ({
+    ...tableRow(event),
+    ...summarized,
+    _creationTime: event._creationTime,
+    slug: event.slug,
+    isPublic: event.isPublic,
+    checkedInCount: 11,
+  });
+
+  const firstPage = { order: "desc", paginationOpts: { numItems: 10, cursor: null } } as const;
+  const adminList = await asAdmin.query(api.events.queries.listForOrg, {});
+  const adminPage = await asAdmin.query(api.events.queries.listPage, firstPage);
+  const helperList = await asHelper.query(api.events.queries.listForOrg, {});
+  const helperPage = await asHelper.query(api.events.queries.listPage, firstPage);
+
+  for (const event of [publicEvent, draftEvent]) {
+    expect(adminList.rows.find((row) => row._id === event._id)).toStrictEqual(tableRow(event));
+    expect(adminPage.page.find((row) => row._id === event._id)).toStrictEqual(summaryRow(event));
+  }
+
+  expect(helperList.rows.find((row) => row._id === publicEvent._id)).toStrictEqual(
+    tableRow(publicEvent),
+  );
+  expect(helperPage.page.find((row) => row._id === publicEvent._id)).toStrictEqual(
+    summaryRow(publicEvent),
+  );
+});
+
 test("check-in manual lookup returns only name, email, active-session state, and restriction state", async () => {
   const { t, publicEvent, draftEvent, publicReg, helper, asHelper } = await setUpHelperScenario();
 

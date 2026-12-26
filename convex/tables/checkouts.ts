@@ -86,14 +86,20 @@ export const checkoutTables = {
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["eventId"] }),
 
   /**
-   * One row per Event that has taken money: the sum of `amountCents` over its completed Checkouts,
-   * kept in step by the Checkout completion transition so revenue reads one document. A separate
-   * table keeps this write off the `events` document every Event page subscribes to.
+   * One row per Event with a completed Checkout: `paidCents` is the sum of `amountCents` over its
+   * completed Checkouts created at or before `countedThrough`, or over all of them once
+   * `countedThrough` is absent. `countRevenueStep` advances `countedThrough` a page at a time; Checkout
+   * completion adds to `paidCents` only inside the counted range. A separate table keeps these writes
+   * off the `events` document every Event page subscribes to.
    */
   eventRevenue: defineTable({
     eventId: v.id("events"),
     paidCents: v.number(),
+    countedThrough: v.optional(v.number()),
   }).index("by_event", ["eventId"]),
+
+  /** Marks that every Event that predates `eventRevenue` has had its revenue count started. */
+  eventRevenueSweeps: defineTable({ finishedAt: v.number() }),
 
   paymentDisputes: defineTable({
     stripeDisputeId: v.string(),

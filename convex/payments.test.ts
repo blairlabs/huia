@@ -3,7 +3,7 @@ import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
 import schema from "@/convex/schema";
 import { itemAt } from "@/shared/item-at-test-helper";
 import { SESSION_ATTACH_LEASE_MS } from "@/shared/limits";
@@ -153,6 +153,7 @@ test("revenue sums what completed checkouts paid", async () => {
 
   expect(await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id })).toEqual({
     paidCents: 3_750,
+    capped: false,
   });
 });
 
@@ -466,30 +467,59 @@ test("the dispute badge follows the most recently updated dispute within a statu
   });
 });
 
-async function scannedPaidCents(t: TestConvexApp, eventId: Id<"events">) {
+async function revenueLedger(t: TestConvexApp, eventId: Id<"events">) {
   return await t.run(async (ctx) => {
+    const row = await ctx.db
+      .query("eventRevenue")
+      .withIndex("by_event", (q) => q.eq("eventId", eventId))
+      .unique();
+
     let paidCents = 0;
+    let countedCents = 0;
 
     const completed = ctx.db
       .query("checkoutSessions")
       .withIndex("by_event_and_status", (q) => q.eq("eventId", eventId).eq("status", "completed"));
 
-    for await (const row of completed) paidCents += row.amountCents;
+    for await (const paid of completed) {
+      paidCents += paid.amountCents;
 
-    return paidCents;
+      if (row?.countedThrough === undefined || paid._creationTime <= row.countedThrough) {
+        countedCents += paid.amountCents;
+      }
+    }
+
+    return { row, paidCents, countedCents };
   });
 }
 
+/** Checks the stored total against a scan of the counted range, and the query against a full scan. */
 async function expectRevenueMatchesScan(
   t: TestConvexApp,
   asAdmin: ReturnType<TestConvexApp["withIdentity"]>,
   eventId: Id<"events">,
 ) {
-  const { paidCents } = await asAdmin.query(api.payments.revenueForEvent, { eventId });
+  const { row, paidCents, countedCents } = await revenueLedger(t, eventId);
 
-  expect(paidCents).toBe(await scannedPaidCents(t, eventId));
+  expect(row?.paidCents ?? 0).toBe(row ? countedCents : 0);
+
+  expect(await asAdmin.query(api.payments.revenueForEvent, { eventId })).toEqual({
+    paidCents,
+    capped: false,
+  });
 
   return paidCents;
+}
+
+async function expectFullyCounted(t: TestConvexApp, eventId: Id<"events">, paidCents: number) {
+  const { row } = await revenueLedger(t, eventId);
+
+  expect(row?.paidCents).toBe(paidCents);
+  expect(row).not.toHaveProperty("countedThrough");
+}
+
+async function runScheduledFunctions(t: TestConvexApp) {
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
 }
 
 test("revenue counts a late payment once and leaves overflow refunds out", async () => {
@@ -614,50 +644,138 @@ test("revenue matches a scan of completed checkouts after every step of a mixed 
   }
 
   expect(statusesSeen).toEqual(new Set(["pending", "completed", "expired", "refunded"]));
+
+  await runScheduledFunctions(t);
+
+  await expectFullyCounted(t, event._id, await expectRevenueMatchesScan(t, asAdmin, event._id));
 });
 
-test("the revenue backfill totals completed checkouts, and running it again changes nothing", async () => {
+async function insertLegacyPayments(
+  t: TestConvexApp,
+  event: Doc<"events">,
+  count: number,
+  amountCents: (index: number) => number,
+) {
+  return await t.run(async (ctx) => {
+    let paidCents = 0;
+
+    for (let index = 0; index < count; index += 1) {
+      const email = `legacy-${nextSubmissionKey()}@example.com`;
+      const { registration } = await insertRegistration(ctx, { event, email });
+
+      paidCents += amountCents(index);
+      await ctx.db.insert("checkoutSessions", {
+        eventId: event._id,
+        attendeeName: "Legacy Participant",
+        attendeeEmail: email,
+        searchText: email,
+        fieldValues: {},
+        amountCents: amountCents(index),
+        status: "completed",
+        detail: {
+          kind: "completed",
+          registrationId: registration._id,
+          completedAt: Date.now(),
+          ticketHandoffOpen: false,
+        },
+        submissionKey: nextSubmissionKey(),
+        stripeExpiresAt: 0,
+        expiresAt: 0,
+        updatedAt: Date.now(),
+      });
+    }
+
+    return paidCents;
+  });
+}
+
+function legacyAmount(index: number) {
+  return 1_000 + (index % 7) * 125;
+}
+
+async function revenueRows(t: TestConvexApp) {
+  return await t.run(async (ctx) => await ctx.db.query("eventRevenue").take(10));
+}
+
+test("the sweep counts payments that predate the revenue total a page at a time while checkouts complete", async () => {
   const { t, event, asAdmin } = await seedPaidEvent();
 
-  await checkout(t, event.slug, "counted@example.com", { stripeSessionId: "cs_counted" });
-  await t.run(async (ctx) => {
-    const { registration } = await insertRegistration(ctx, { event, email: "old@example.com" });
-    await ctx.db.insert("checkoutSessions", {
-      eventId: event._id,
-      attendeeName: "Old Participant",
-      attendeeEmail: "old@example.com",
-      searchText: "old participant old@example.com",
-      fieldValues: {},
-      amountCents: 1_800,
-      status: "completed",
-      detail: {
-        kind: "completed",
-        registrationId: registration._id,
-        completedAt: Date.now(),
-        ticketHandoffOpen: false,
-      },
-      submissionKey: nextSubmissionKey(),
-      stripeExpiresAt: 0,
-      expiresAt: 0,
-      updatedAt: Date.now(),
-    });
+  const firstLegacyCents = await insertLegacyPayments(t, event, 500, legacyAmount);
+  const earlyId = await requireCheckout(t, event.slug, "early@example.com");
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: earlyId,
+    stripeSessionId: "cs_early",
   });
 
-  const emptyEventId = await t.run(
-    async (ctx) => (await insertEvent(ctx, { orgId: event.orgId, ticketPriceCents: 900 }))._id,
-  );
+  const legacyCents =
+    firstLegacyCents + (await insertLegacyPayments(t, event, 2_000, legacyAmount));
 
-  expect(
-    (await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id })).paidCents,
-  ).toBe(2_500);
+  vi.advanceTimersByTime(SESSION_ATTACH_LEASE_MS + 1);
 
-  for (let run = 0; run < 2; run += 1) {
-    await t.mutation(internal.checkouts.revenue.backfillEventRevenue, {});
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const lateId = await requireCheckout(t, event.slug, "late@example.com");
+  await t.mutation(internal.checkouts.lifecycle.attachSession, {
+    checkoutId: lateId,
+    stripeSessionId: "cs_late",
+  });
 
-    expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(4_300);
-    expect(await expectRevenueMatchesScan(t, asAdmin, emptyEventId)).toBe(0);
-  }
+  const uncounted = await asAdmin.query(api.payments.revenueForEvent, { eventId: event._id });
+
+  expect(uncounted.capped).toBe(true);
+  expect(uncounted.paidCents).toBeLessThan(legacyCents);
+
+  await t.mutation(internal.checkouts.revenue.sweepUncountedEvents, {});
+  expect(await revenueRows(t)).toEqual([
+    expect.objectContaining({ eventId: event._id, paidCents: 0, countedThrough: 0 }),
+  ]);
+
+  vi.runOnlyPendingTimers();
+  await t.finishInProgressScheduledFunctions();
+
+  const { row } = await revenueLedger(t, event._id);
+
+  expect(row?.countedThrough).toBeGreaterThan(0);
+  expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(legacyCents);
+
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_early" });
+  await t.mutation(internal.checkouts.lifecycle.complete, { stripeSessionId: "cs_late" });
+
+  expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(legacyCents + 5_000);
+
+  await runScheduledFunctions(t);
+
+  await expectFullyCounted(t, event._id, legacyCents + 5_000);
+  expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(legacyCents + 5_000);
+
+  await t.mutation(internal.checkouts.revenue.sweepUncountedEvents, {});
+  await runScheduledFunctions(t);
+
+  expect(await revenueRows(t)).toHaveLength(1);
+  expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(legacyCents + 5_000);
+});
+
+test("the first completion on an event without a revenue total starts its count, including earlier payments", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+  const legacyCents = await insertLegacyPayments(t, event, 30, () => 1_800);
+
+  await checkout(t, event.slug, "first@example.com", { stripeSessionId: "cs_first" });
+
+  expect((await revenueLedger(t, event._id)).row).toMatchObject({ countedThrough: 0 });
+  expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(legacyCents + 2_500);
+
+  await runScheduledFunctions(t);
+
+  await expectFullyCounted(t, event._id, legacyCents + 2_500);
+  expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(legacyCents + 2_500);
+});
+
+test("a free registration starts the count of a free event", async () => {
+  const { t, event, asAdmin } = await seedPaidEvent();
+
+  await checkout(t, event.slug, "free@example.com", { discountCode: "FREE" });
+  await runScheduledFunctions(t);
+
+  await expectFullyCounted(t, event._id, 0);
+  expect(await expectRevenueMatchesScan(t, asAdmin, event._id)).toBe(0);
 });
 
 test("a duplicated event starts with no revenue and a deleted event leaves no revenue row", async () => {
@@ -672,17 +790,11 @@ test("a duplicated event starts with no revenue and a deleted event leaves no re
 
   expect(await asAdmin.query(api.payments.revenueForEvent, { eventId: duplicateId })).toEqual({
     paidCents: 0,
+    capped: false,
   });
 
   await t.mutation(internal.events.lifecycle.cascadeDelete, { eventId: event._id });
+  await runScheduledFunctions(t);
 
-  expect(
-    await t.run(
-      async (ctx) =>
-        await ctx.db
-          .query("eventRevenue")
-          .withIndex("by_event", (q) => q.eq("eventId", event._id))
-          .unique(),
-    ),
-  ).toBeNull();
+  expect(await revenueRows(t)).toEqual([]);
 });

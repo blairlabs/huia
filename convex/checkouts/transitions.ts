@@ -7,7 +7,7 @@ import {
   scheduleEventNotification,
 } from "@/convex/notifications/notificationTriggers";
 import { releaseSeat } from "@/convex/checkouts/seatHold";
-import { addEventRevenue } from "@/convex/checkouts/revenue";
+import { countCompletedCheckout } from "@/convex/checkouts/revenue";
 import { commitTransition } from "@/convex/lib/commitTransition";
 import type { CommittedTransition } from "@/convex/lib/commitTransition";
 import {
@@ -81,8 +81,8 @@ async function runEffect(
       }
 
       return;
-    case "addEventRevenue":
-      await addEventRevenue(ctx, effect.eventId, checkout.amountCents);
+    case "countRevenue":
+      await countCompletedCheckout(ctx, checkout);
 
       return;
     case "scheduleHoldRelease":

@@ -89,7 +89,7 @@ export type CheckoutEffect =
   | { type: "releaseSeat"; eventId: Id<"events"> }
   | { type: "releaseDiscountUse"; discountCodeId: Id<"discountCodes"> }
   | { type: "consumeDiscountUse"; discountCodeId: Id<"discountCodes"> }
-  | { type: "addEventRevenue"; eventId: Id<"events"> }
+  | { type: "countRevenue" }
   | { type: "scheduleHoldRelease"; checkoutId: Id<"checkoutSessions">; at: number }
   | { type: "scheduleTicketHandoffClose"; checkoutId: Id<"checkoutSessions">; delayMs: number }
   | {
@@ -268,7 +268,7 @@ function completeCheckout(
   }
 
   effects.push(
-    { type: "addEventRevenue", eventId: state.eventId },
+    { type: "countRevenue" },
     {
       type: "scheduleTicketHandoffClose",
       checkoutId: state.checkoutId,

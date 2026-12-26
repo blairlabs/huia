@@ -127,6 +127,7 @@ export function EventStats({
           label="Revenue"
           value={revenue ? centsToPrice(revenue.paidCents) : undefined}
           format={NZD_STAT_FORMAT}
+          suffix={revenue?.capped ? "+" : undefined}
           loading={isRevenueLoading}
         />
       ) : null}

@@ -8,7 +8,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { env } from "@/convex/_generated/server";
 import type { QueryCtx } from "@/convex/_generated/server";
 import schema from "@/convex/schema";
-import { eventPaidCents } from "@/convex/checkouts/revenue";
+import { eventRevenue } from "@/convex/checkouts/revenue";
 import { stripePaymentDashboardUrl } from "@/convex/checkouts/stripeDashboard";
 import { requireEventWithMembership } from "@/convex/lib/events";
 import {
@@ -248,13 +248,13 @@ export const exportByIds = memberQuery({
   },
 });
 
-/** Returns the total `amountCents` paid by an Event's completed Checkouts, from its `eventRevenue` row. */
+/** Returns the total `amountCents` paid by an Event's completed Checkouts, with `capped: true` while an uncounted Event's total covers only part of them. */
 export const revenueForEvent = memberQuery({
   permission: "payments:read",
   args: { eventId: v.id("events") },
   handler: async (ctx, { eventId }) => {
     await requireEventWithMembership(ctx, eventId);
 
-    return { paidCents: await eventPaidCents(ctx, eventId) };
+    return await eventRevenue(ctx, eventId);
   },
 });

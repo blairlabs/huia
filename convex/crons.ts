@@ -78,4 +78,11 @@ crons.interval(
   {},
 );
 
+crons.interval(
+  "count revenue of events that predate the revenue total",
+  { hours: 1 },
+  internal.checkouts.revenue.sweepUncountedEvents,
+  {},
+);
+
 export default crons;

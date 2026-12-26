@@ -28,6 +28,8 @@ import {
 } from "@/convex/checkouts/transitions";
 import { deriveCheckoutState, discountUseToConsume } from "@/convex/checkouts/state";
 import { holdSeat } from "@/convex/checkouts/seatHold";
+import { shouldNeverHappen } from "@/shared/defects";
+import { countCompletedCheckout } from "@/convex/checkouts/revenue";
 import { stripePaymentDashboardUrl } from "@/convex/checkouts/stripeDashboard";
 import { requireEventWithMembership, requirePublicEventBySlug } from "@/convex/lib/events";
 import { isOpenStatus } from "@/shared/event-status";
@@ -468,7 +470,7 @@ async function completeFreeCheckout(
 
   if (price.resolvedCode) await reserveResolvedDiscount(ctx, price.resolvedCode);
 
-  await ctx.db.insert("checkoutSessions", {
+  const checkoutId = await ctx.db.insert("checkoutSessions", {
     eventId: draft.event._id,
     attendeeName: draft.name,
     attendeeEmail: draft.email,
@@ -488,6 +490,12 @@ async function completeFreeCheckout(
     expiresAt: now + CHECKOUT_TTL_MS,
     updatedAt: now,
   });
+
+  await countCompletedCheckout(
+    ctx,
+    (await ctx.db.get("checkoutSessions", checkoutId)) ??
+      shouldNeverHappen("A free Checkout vanished in the transaction that inserted it"),
+  );
 
   return accessToken;
 }

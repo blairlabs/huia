@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import path from "node:path";
 import { Console, Data, Effect, FileSystem, Result } from "effect";
 import { seedUsers } from "../../convex/dev/seedFixtures.ts";

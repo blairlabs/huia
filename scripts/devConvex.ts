@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import path from "node:path";
 import { Effect } from "effect";
 import { exitWith, exitWithRecordedCode, runScript } from "./lib/cli.ts";

@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { createServer } from "node:http";
 import { NodeHttpServer } from "@effect/platform-node";
 import { Console, Data, Effect } from "effect";

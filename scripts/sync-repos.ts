@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import path from "node:path";
 import { Console, Data, Effect, Exit, FileSystem, Result, Schema } from "effect";
 import { Command, Flag } from "effect/cli";

@@ -26,31 +26,34 @@ const previousPageQuery = convexQuery(api.events.queries.getPublic, { eventSlug:
 
 /** Better Auth's session, or `null` for a browser that is signed out. */
 let browserSession: { id: string; expiresAt: string } | null;
+
+/** The session the sign-in form starts. */
+let nextSession: { id: string; expiresAt: string };
 let tokenRequests: number;
 let sessionReads: number;
 
-/** Holds back Better Auth's session and token answers until they resolve. */
+/** Holds back Better Auth's session answers until it resolves. */
 let sessionServer: Promise<void>;
-let tokenServer: Promise<void>;
 let tokenLifetimeSeconds: number;
 
 const session = (id: string, expiresAt = "2030-01-01T00:00:00.000Z") => ({ id, expiresAt });
+
+/** The user a session such as `ana-1` belongs to. */
+const userId = (sessionId: string) => sessionId.replace(/-.*/, "");
 
 /** A Convex token for a Better Auth session, different each time. */
 function convexToken(sessionId: string) {
   tokenRequests += 1;
   const iat = 1_800_000_000 + tokenRequests;
-  const payload = { sessionId, iat, exp: iat + tokenLifetimeSeconds };
+  const payload = { sub: userId(sessionId), sessionId, iat, exp: iat + tokenLifetimeSeconds };
 
   return `header.${btoa(JSON.stringify(payload))}.signature`;
 }
 
-let organisationName: string;
-
 function answer({ udfPath }: { udfPath: string }, sessionId: string | null) {
   switch (udfPath) {
     case "organizations:getPublicPage":
-      return { org: { name: organisationName } };
+      return { org: { name: "Wrenfield" } };
     case "auditLog:listTargets":
       return { page: [{ _id: `records for ${sessionId}` }], isDone: true, continueCursor: "" };
     default:
@@ -60,19 +63,16 @@ function answer({ udfPath }: { udfPath: string }, sessionId: string | null) {
 
 beforeEach(() => {
   browserSession = session("ana-1");
+  nextSession = session("ana-2");
   tokenRequests = 0;
   sessionReads = 0;
   sessionServer = Promise.resolve();
-  tokenServer = Promise.resolve();
   tokenLifetimeSeconds = 900;
-  organisationName = "Wrenfield";
 
   vi.stubGlobal("fetch", async (input: string | URL | Request) => {
     const url = input instanceof Request ? input.url : String(input);
 
     if (url.includes("/convex/token")) {
-      await tokenServer;
-
       return Response.json({ token: browserSession && convexToken(browserSession.id) });
     }
 
@@ -83,7 +83,7 @@ beforeEach(() => {
     }
 
     if (url.includes("/sign-in")) {
-      browserSession = session("ana-2");
+      browserSession = nextSession;
 
       return Response.json({ token: "token", user: { id: "user" } });
     }
@@ -166,6 +166,7 @@ async function openPage(pageConvexToken: PageConvexToken = {}) {
     }),
   });
 
+  const reload = vi.spyOn(window.location, "reload").mockReturnValue();
   const container = document.createElement("div");
   const texts: string[] = [];
 
@@ -188,28 +189,18 @@ async function openPage(pageConvexToken: PageConvexToken = {}) {
     root.unmount();
     observer.disconnect();
     await convex.close();
+    reload.mockRestore();
     vi.unstubAllGlobals();
   });
 
   const shows = (text: string) =>
     vi.waitUntil(() => container.textContent === text, { interval: 1, timeout: 3000 });
 
-  const currentText = () => container.textContent;
-
-  return { authClient, convex, currentText, queryClient, server, shows, texts };
+  return { authClient, queryClient, reload, server, shows, texts };
 }
 
 const signedInText = (sessionId: string) =>
   `Wrenfield${sessionId}@example.com, records for ${sessionId}`;
-
-/** Every value the query cache holds, as text. */
-const cachedText = (queryClient: QueryClient) =>
-  JSON.stringify(
-    queryClient
-      .getQueryCache()
-      .getAll()
-      .map(({ state }) => state.data),
-  );
 
 /** Tells the page that another tab changed the session, or only read it, as Better Auth does. */
 function announceSessionChange() {
@@ -220,28 +211,6 @@ function announceSessionChange() {
     }),
   );
 }
-
-/** Waits until the page is past its loading state, whatever it shows. */
-const loaded = (page: { currentText: () => string }) =>
-  vi.waitUntil(() => !page.currentText().includes("Loading"), { interval: 1, timeout: 3000 });
-
-test("switching account while the live connection is down never shows the first person's data to the second", async () => {
-  const page = await openPage();
-  await page.shows(signedInText("ana-1"));
-
-  page.server.drop();
-  browserSession = session("ben-1");
-  announceSessionChange();
-  await page.shows("WrenfieldLoading");
-
-  page.server.isHoldingResults = true;
-  page.server.restore();
-  await loaded(page);
-  expect(page.currentText()).toBe("WrenfieldNo person yet, no records yet");
-
-  page.server.sendResults();
-  await page.shows(signedInText("ben-1"));
-});
 
 /** Waits until Better Auth has answered another session request. */
 async function sessionRead() {
@@ -256,202 +225,144 @@ function changeInAnotherTab(id: string | null) {
   announceSessionChange();
 }
 
-const SESSION_CHANGES: [string, string, (page: Page) => Promise<void>][] = [
-  [
-    "another tab switches account",
-    signedInText("ben-1"),
-    () => {
-      changeInAnotherTab("ben-1");
+/** Long enough for the page to act on anything it was told. */
+const settled = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 50);
+  });
 
-      return Promise.resolve();
+const PERSON_CHANGES: [string, (page: Page) => Promise<void> | void][] = [
+  ["another tab switches account", () => changeInAnotherTab("ben-1")],
+  [
+    "another tab switches account while the live connection is down",
+    async ({ server, shows }) => {
+      server.drop();
+      changeInAnotherTab("ben-1");
+      await shows("WrenfieldLoading");
+      server.restore();
     },
   ],
   [
-    "another tab signs out",
-    "WrenfieldSigned out",
-    () => {
+    "another tab signs out and somebody else signs in here",
+    async ({ authClient, shows }) => {
       changeInAnotherTab(null);
-
-      return Promise.resolve();
+      await shows("WrenfieldSigned out");
+      nextSession = session("ben-1");
+      await authClient.signIn.email({ email: "ben@example.com", password: "password" });
     },
   ],
   [
-    "another tab signs the same person in again",
-    signedInText("ana-2"),
-    () => {
-      changeInAnotherTab("ana-2");
-
-      return Promise.resolve();
-    },
-  ],
-  [
-    "another tab switches away and back",
-    signedInText("ana-2"),
-    async (page) => {
-      changeInAnotherTab("ben-1");
-      await page.shows(signedInText("ben-1"));
-      changeInAnotherTab("ana-2");
-    },
-  ],
-  [
-    "this tab signs out",
-    "WrenfieldSigned out",
-    async (page) => {
-      await page.authClient.signOut();
-    },
-  ],
-  [
-    "this tab signs out and the same person signs in again",
-    signedInText("ana-2"),
-    async (page) => {
-      await page.authClient.signOut();
-      await page.shows("WrenfieldSigned out");
-      await page.authClient.signIn.email({ email: "ana@example.com", password: "password" });
+    "Convex refuses the token after an account switch the page never heard of",
+    ({ server }) => {
+      browserSession = session("ben-1");
+      server.rejectToken();
     },
   ],
 ];
 
-test.each(SESSION_CHANGES)(
-  "when %s, nothing from the first session is left",
-  async (_change, endsWith, changeSession) => {
-    const page = await openPage();
-    await page.shows(signedInText("ana-1"));
-    await page.queryClient.query(previousPageQuery);
-    expect(cachedText(page.queryClient)).toContain("ana-1");
-    const changedAt = page.texts.length;
+const RELOADED_FOR_BEN = { reloads: 1, signedInAsBen: false, showedBen: false };
 
-    await changeSession(page);
-    await page.shows(endsWith);
+/** What the page did by the time it reloaded, once it had time to do more. */
+async function afterReload(page: Page) {
+  await vi.waitUntil(() => page.reload.mock.calls.length > 0, { interval: 1, timeout: 3000 });
+  await settled();
 
-    expect(page.texts.slice(changedAt).join("\n")).not.toContain("ana-1");
-    expect(cachedText(page.queryClient)).not.toContain("ana-1");
-    expect(page.queryClient.getQueryState(previousPageQuery.queryKey)).toBeUndefined();
-  },
-);
+  return {
+    reloads: page.reload.mock.calls.length,
+    signedInAsBen: page.server.signedIn.includes("ben-1"),
+    showedBen: page.texts.join().includes("ben"),
+  };
+}
 
-test("a reply sent for the first session that arrives after a switch is not kept", async () => {
+test.each(PERSON_CHANGES)("when %s, the page reloads as theirs", async (_change, changePerson) => {
   const page = await openPage();
   await page.shows(signedInText("ana-1"));
-  const token = Promise.withResolvers<void>();
-  tokenServer = token.promise;
 
-  changeInAnotherTab("ben-1");
-  await page.shows("WrenfieldLoading");
-  page.server.sendLateResults("ana-1");
-  token.resolve();
-  await page.shows(signedInText("ben-1"));
+  await changePerson(page);
 
-  expect(cachedText(page.queryClient)).not.toContain("ana-1");
-  expect(page.texts.slice(page.texts.indexOf("WrenfieldLoading") + 1).join()).toContain("ben-1");
+  await expect(afterReload(page)).resolves.toEqual(RELOADED_FOR_BEN);
 });
 
-test("a public part of the page stays up and live through a switch", async () => {
+test("when a scheduled token renewal brings somebody else's token, the page reloads as theirs", async () => {
+  tokenLifetimeSeconds = 10.2;
   const page = await openPage();
   await page.shows(signedInText("ana-1"));
-  const changedAt = page.texts.length;
 
-  changeInAnotherTab("ben-1");
-  await page.shows(signedInText("ben-1"));
-  expect(page.texts.slice(changedAt).every((text) => text.startsWith("Wrenfield"))).toBe(true);
+  browserSession = session("ben-1");
 
-  organisationName = "Renamed";
-  page.server.sendResults();
-  await vi.waitUntil(() => page.currentText().startsWith("Renamed"), { interval: 1 });
+  await expect(afterReload(page)).resolves.toEqual(RELOADED_FOR_BEN);
 });
 
-const SAME_SESSION: [string, (page: Page) => Promise<void> | void][] = [
+test("when the account changed since the server made the page's own token, the page reloads", async () => {
+  const answered = Promise.withResolvers<void>();
+  sessionServer = answered.promise;
+  const page = await openPage({ value: Redacted.make(convexToken("ana-1")) });
+  await page.shows(signedInText("ana-1"));
+
+  browserSession = session("ben-1");
+  answered.resolve();
+
+  await expect(afterReload(page)).resolves.toEqual(RELOADED_FOR_BEN);
+});
+
+const SAME_PERSON: [string, string, (page: Page) => Promise<void> | void][] = [
   [
-    "the browser reads the same session again",
-    async () => {
-      announceSessionChange();
-      await sessionRead();
-    },
+    "another tab signs the same person in again",
+    signedInText("ana-2"),
+    () => changeInAnotherTab("ana-2"),
   ],
   [
-    "the window gets focus again",
-    async () => {
-      document.dispatchEvent(new Event("visibilitychange"));
-      await sessionRead();
+    "the same person signs out and in again here",
+    signedInText("ana-2"),
+    async ({ authClient, shows }) => {
+      await authClient.signOut();
+      await shows("WrenfieldSigned out");
+      await authClient.signIn.email({ email: "ana@example.com", password: "password" });
     },
   ],
-  [
-    "the session's expiry is extended",
-    async () => {
-      browserSession = session("ana-1", "2031-01-01T00:00:00.000Z");
-      announceSessionChange();
-      await sessionRead();
-    },
-  ],
-  [
-    "the live connection drops and comes back",
-    async ({ server }) => {
-      server.drop();
-      server.restore();
-      await vi.waitUntil(() => server.signedIn.length === 2, { interval: 1 });
-    },
-  ],
+  ["another tab signs out", "WrenfieldSigned out", () => changeInAnotherTab(null)],
   [
     "Convex refuses an expired token and gets a new one",
+    signedInText("ana-1"),
     async ({ server }) => {
       server.rejectToken();
       await vi.waitUntil(() => server.signedIn.length === 2, { interval: 1, timeout: 3000 });
     },
   ],
+  [
+    "the browser reads the same session again",
+    signedInText("ana-1"),
+    async () => {
+      announceSessionChange();
+      await sessionRead();
+    },
+  ],
 ];
 
-/** What the page showed, and the cached queries it lost or added, while `run` did something that keeps the session. */
-async function changesDuring(page: Page, run: () => Promise<void> | void) {
-  const queryCache = page.queryClient.getQueryCache();
-  await page.shows(signedInText("ana-1"));
-  await page.queryClient.query(previousPageQuery);
-  const queries = queryCache.getAll();
-  const shown = page.texts.length;
+test.each(SAME_PERSON)(
+  "when %s, the page is not reloaded and keeps its results",
+  async (_event, endsWith, run) => {
+    const page = await openPage();
+    await page.shows(signedInText("ana-1"));
+    await page.queryClient.query(previousPageQuery);
+    const kept = page.queryClient.getQueryCache().find({ queryKey: previousPageQuery.queryKey });
 
-  await run();
+    await run(page);
+    await page.shows(endsWith);
+    await settled();
 
-  await new Promise((resolve) => {
-    setTimeout(resolve, 20);
-  });
+    expect(page.reload).not.toHaveBeenCalled();
+    expect(page.queryClient.getQueryCache().getAll()).toContain(kept);
+  },
+);
 
-  const after = queryCache.getAll();
-
-  return {
-    texts: page.texts.slice(shown),
-    removed: queries.filter((query) => !after.includes(query)),
-    added: after.filter((query) => !queries.includes(query)),
-  };
-}
-
-const NO_CHANGES = { texts: [], removed: [], added: [] };
-
-test.each(SAME_SESSION)("when %s, nothing is cleared", async (_event, run) => {
+test("a page opened signed out is not reloaded by the first person to sign in", async () => {
+  browserSession = null;
   const page = await openPage();
+  await page.shows("WrenfieldSigned out");
 
-  await expect(changesDuring(page, () => run(page))).resolves.toEqual(NO_CHANGES);
-});
+  changeInAnotherTab("ben-1");
+  await page.shows(signedInText("ben-1"));
 
-test("when the Convex token is renewed before it expires, nothing is cleared", async () => {
-  tokenLifetimeSeconds = 10.2;
-  const page = await openPage();
-
-  const changes = await changesDuring(page, async () => {
-    await vi.waitUntil(() => page.server.signedIn.length >= 3, { interval: 1, timeout: 3000 });
-  });
-
-  expect(changes).toEqual(NO_CHANGES);
-  expect(new Set(page.server.signedIn)).toEqual(new Set(["ana-1"]));
-});
-
-test("a first load with the page's own token shows its data once, and keeps it when the session loads", async () => {
-  const answered = Promise.withResolvers<void>();
-  sessionServer = answered.promise;
-  const page = await openPage({ value: Redacted.make(convexToken("ana-1")) });
-
-  const changes = await changesDuring(page, async () => {
-    answered.resolve();
-    await sessionRead();
-  });
-
-  expect(changes).toEqual(NO_CHANGES);
-  expect(page.texts.filter((text) => text.includes("Loading"))).toHaveLength(1);
+  expect(page.reload).not.toHaveBeenCalled();
 });

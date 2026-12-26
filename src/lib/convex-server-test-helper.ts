@@ -46,8 +46,6 @@ function encodedTimestamp(timestamp: number) {
  * Stands in for Convex's sync server, so a test can run the real Convex client: it answers every
  * subscription with `answer` for the session the connection is signed in with, and again whenever
  * that session changes. Stub the returned `WebSocket` as the global, and steer it through `server`.
- *
- * While `isHoldingResults` is set, it accepts tokens but leaves queries unanswered until `sendResults`.
  */
 export function fakeConvexServer(answer: (query: Query, session: ServerSession) => Value) {
   const connections = new Set<Connection>();
@@ -55,7 +53,6 @@ export function fakeConvexServer(answer: (query: Query, session: ServerSession) 
 
   const server = {
     isDown: false,
-    isHoldingResults: false,
     /** The sessions the server was told to sign in, in order. */
     signedIn,
     drop() {
@@ -66,15 +63,6 @@ export function fakeConvexServer(answer: (query: Query, session: ServerSession) 
     restore() {
       server.isDown = false;
       window.dispatchEvent(new Event("online"));
-    },
-    sendResults() {
-      server.isHoldingResults = false;
-
-      for (const connection of connections) connection.transition();
-    },
-    /** Delivers the answers for `session` to the subscriptions the server still knows, as a reply sent before the connection's session changed does. */
-    sendLateResults(session: ServerSession) {
-      for (const connection of connections) connection.transition({}, session);
     },
     /** Refuses the token the connection signed in with, as the server does once it has expired. */
     rejectToken() {
@@ -163,24 +151,19 @@ export function fakeConvexServer(answer: (query: Query, session: ServerSession) 
       });
     }
 
-    transition(change: Partial<Connection["version"]> = {}, lateSession?: ServerSession) {
+    transition(change: Partial<Connection["version"]>) {
       this.sent += 1;
       const startVersion = this.version;
       const endVersion = { ...startVersion, ...change, ts: encodedTimestamp(this.sent) };
       this.version = endVersion;
 
-      const session = lateSession === undefined ? this.session : lateSession;
-
-      const modifications =
-        server.isHoldingResults && lateSession === undefined
-          ? []
-          : [...this.queries].map(([queryId, query]) => ({
-              type: "QueryUpdated",
-              queryId,
-              value: convexToJson(answer(query, session)),
-              logLines: [],
-              journal: null,
-            }));
+      const modifications = [...this.queries].map(([queryId, query]) => ({
+        type: "QueryUpdated",
+        queryId,
+        value: convexToJson(answer(query, this.session)),
+        logLines: [],
+        journal: null,
+      }));
 
       const data = JSON.stringify({ type: "Transition", startVersion, endVersion, modifications });
 

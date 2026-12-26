@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Effect, Result } from "effect";
 import { notFound } from "@tanstack/react-router";
 import { useSelector } from "@tanstack/react-form";
@@ -13,12 +13,12 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { PageLoading } from "@/components/page-loading";
 import { SettingsGroup, SettingsSection } from "@/components/settings/settings-layout";
 import { ContentPage } from "@/components/content-page";
 import { Text } from "@/components/text";
 import { FIRST_TABLE_PAGE, participantsListQuery } from "@/features/events/event-table-queries";
+import { BadgePreview } from "@/features/badges/badge-preview";
 import { BadgesCustomizer } from "@/features/badges/badges-customizer";
 import { generateBadgePdfBlob } from "@/features/badges/pdf/generate-pdf";
 import { normalizeBadgeExportConfig } from "@/features/badges/export-config";
@@ -43,12 +43,6 @@ import { asId } from "@/shared/ids";
 import { countRegistrations } from "@/shared/seats";
 import { useExclusiveTask } from "@/hooks/use-exclusive-task";
 import { parseValidated } from "@/lib/schema-validator";
-
-const BadgePreview = lazy(() =>
-  import("@/features/badges/badge-preview").then((m) => ({
-    default: m.BadgePreview,
-  })),
-);
 
 type Template = FunctionReturnType<typeof api.badges.getTemplate>;
 
@@ -248,19 +242,11 @@ function BadgesEditor({
                 />
                 <form.Subscribe selector={(state) => state.values}>
                   {(liveConfig) => (
-                    <Suspense
-                      fallback={
-                        <div className="mx-auto flex aspect-[110/150] w-full max-w-sm items-center justify-center">
-                          <Spinner className="delayed-reveal size-4 text-muted-foreground motion-reduce:animate-none" />
-                        </div>
-                      }
-                    >
-                      <BadgePreview
-                        branding={brandingFor(liveConfig)}
-                        config={liveConfig}
-                        participant={previewParticipant}
-                      />
-                    </Suspense>
+                    <BadgePreview
+                      branding={brandingFor(liveConfig)}
+                      config={liveConfig}
+                      participant={previewParticipant}
+                    />
                   )}
                 </form.Subscribe>
               </div>

@@ -111,6 +111,37 @@ it.effect("fontkit parse failures return a typed invalid-font error with the cau
   }),
 );
 
+it.effect("the font reader starts downloading before a font has arrived", () =>
+  Effect.gen(function* () {
+    const events: string[] = [];
+
+    const loadMeasurer = createBadgeFontLoader(
+      () =>
+        Effect.promise(async () => {
+          await new Promise((resolve) => {
+            setTimeout(resolve, 5);
+          });
+          events.push("font arrived");
+
+          return new Uint8Array();
+        }),
+      () => {
+        events.push("reader requested");
+
+        return Promise.resolve({
+          create: () => {
+            throw new Error("empty font");
+          },
+        });
+      },
+    );
+
+    yield* Effect.flip(loadMeasurer(requests()));
+
+    expect(events.indexOf("reader requested")).toBeLessThan(events.indexOf("font arrived"));
+  }),
+);
+
 it.effect(
   "unexpected defects from a font byte loader reject instead of becoming typed failures",
   () =>

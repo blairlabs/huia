@@ -51,7 +51,7 @@ function SpotsMeter({ event }: { event: PublicEvent["event"] }) {
 }
 
 /**
- * Large Register button. Once it has hydrated, the Registration form starts downloading, so it
+ * Renders the large Register button. Once it has hydrated, the Registration form starts downloading, so it
  * downloads after the page's own code rather than competing with it.
  */
 export function RegisterButton({

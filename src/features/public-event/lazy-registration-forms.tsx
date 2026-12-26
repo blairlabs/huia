@@ -65,7 +65,7 @@ function OnShown({ onShown }: { onShown: () => void }) {
   return null;
 }
 
-/** A new lazy component per attempt, because React.lazy keeps a failed download for good. */
+/** Creates a new lazy component per attempt, because React.lazy keeps a failed download for good. */
 function lazyComponent<P extends object>(loader: FormLoader<P>) {
   return lazy(async () => ({ default: await loader.load() }));
 }
@@ -111,7 +111,7 @@ function LazyForm<P extends object>({
 }
 
 /**
- * The Registration form, downloaded on first render unless `preloadRegistrationForm` got it first.
+ * Renders the Registration form, downloaded on first render unless `preloadRegistrationForm` got it first.
  * `onShown` runs once the form is on screen, which can be after a download.
  */
 export function LazyRegistrationForm({
@@ -122,8 +122,8 @@ export function LazyRegistrationForm({
 }
 
 /**
- * The Waitlist form, which the server renders with the page. The server's form stays on screen until
- * its code has downloaded. A Suspense boundary alone would replace it with the spinner, because the
+ * Renders the Waitlist form, which is in the server render of the page. The server's form stays on
+ * screen until its code has downloaded. A Suspense boundary alone would replace it with the spinner, because the
  * signed-in state above it changes just after the page hydrates.
  */
 export function LazyWaitlistForm(props: ComponentProps<typeof LoadedWaitlistForm>) {

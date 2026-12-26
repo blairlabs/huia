@@ -1,16 +1,20 @@
 import { Data } from "effect";
 import type { ComponentType } from "react";
 
-/** A form's code failed to download, usually because the connection dropped. */
+/** Failure to download a form's code, usually because the connection dropped. */
 export class FormDownloadError extends Data.TaggedError("FormDownloadError")<{
   readonly cause: unknown;
 }> {}
 
-/** Downloads a form component once and remembers it, so a later render need not wait. */
+/** Loader that downloads a form component once and remembers it, so a later render need not wait. */
 export type FormLoader<P> = {
   /** The form, once a download has finished. */
   readonly loaded: () => ComponentType<P> | undefined;
-  /** Downloads the form, or rejects with `FormDownloadError`; a later call after a failure tries again. */
+  /**
+   * Downloads the form. A later call after a failure tries again.
+   *
+   * @throws {FormDownloadError} When the download fails, because `React.lazy` needs a rejection.
+   */
   readonly load: () => Promise<ComponentType<P>>;
   /** Hands over the form from a chunk that imports it statically, so it renders without a download. */
   readonly provide: (component: ComponentType<P>) => void;

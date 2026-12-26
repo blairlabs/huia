@@ -163,8 +163,13 @@ function publicEventCard(event: Doc<"events">) {
  * deterministic; it can be any instant in that day, such as `publicEventsNow()`.
  */
 export const listPublicEvents = publicQuery({
-  args: { paginationOpts: paginationOptsValidator, now: v.number() },
-  handler: async (ctx, { paginationOpts, now }) => {
+  args: {
+    paginationOpts: paginationOptsValidator,
+    now: v.optional(v.number()),
+    /** Deprecated UTC-midnight day, used as-is without `now`. It exists only for tabs loaded before `now` replaced it; remove it in a later release. */
+    today: v.optional(v.number()),
+  },
+  handler: async (ctx, { paginationOpts, now, today: legacyToday }) => {
     if (paginationOpts.numItems > PUBLIC_EVENT_PAGE_SIZE) {
       throw new ConvexError(
         `Cannot load more than ${PUBLIC_EVENT_PAGE_SIZE} public events at once`,
@@ -175,7 +180,9 @@ export const listPublicEvents = publicQuery({
 
     if (!org) return emptyPage<never>();
 
-    const today = todayInTimeZone(org.timeZone, now);
+    const today = now === undefined ? legacyToday : todayInTimeZone(org.timeZone, now);
+
+    if (today === undefined) throw new ConvexError("Pass `now` to list public events");
 
     const page = await ctx.db
       .query("events")

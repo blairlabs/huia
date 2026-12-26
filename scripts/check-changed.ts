@@ -26,6 +26,12 @@ const DOCS = /(?:^|\/)(?:docs|\.agents|\.claude\/skills)\/|\.md$/u;
 const CONFIG =
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|vitest\.config\.ts|tsconfig\.json|convex\/tsconfig\.json|shared\/tsconfig\.json|tools\/oxlint\/tsconfig\.anti-slop\.json|\.fallowrc\.json|doctor\.config\.jsonc)$/u;
 
+/**
+ * Files outside the module graph `vp test related` walks: test setup, generated Convex code, the schema every Convex test loads, and code that tests reach by spawning a process or reading from disk. A spawned script's imports are outside the graph too, so `shared/`, `convex/dev/` and `convex/lib/stripeApiVersion.ts`, which the scripts import, also run every test, as do `src/routes/__root.tsx` and `convex/betterAuth/schema.ts`, which tests read as text. A change to one runs every test, as does a change to any file that is neither code nor docs, because a test can read it from disk, as tests read `src/styles.css` and the workflows.
+ */
+const TESTS_ALL =
+  /^(?:convex\/test\/|convex\/_generated\/|convex\/schema\.ts$|convex\/dev\/|convex\/lib\/stripeApiVersion\.ts$|convex\/betterAuth\/schema\.ts$|src\/routes\/__root\.tsx$|shared\/|scripts\/|deploy\/|tools\/)|(?:testHelper|test-helper)[^/]*$/u;
+
 const FORMAT_IGNORED =
   /^\.agents\/|^\.claude\/skills\/|^tools\/oxlint\/anti-slop\/|_generated\/|^src\/routeTree\.gen\.ts$|^site\/pnpm-lock\.yaml$/u;
 
@@ -497,6 +503,29 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
   const steps: Step[] = [];
   const skipped: string[] = [];
 
+  /** `vp test related` cannot find the tests that import a deleted file, so a deletion runs every test. */
+  const codeDeleted = statuses.some((line) => line.startsWith("D\t") && CODE.test(line.slice(2)));
+
+  const testsAll =
+    configChanged ||
+    convexFileAddedOrDeleted ||
+    codeDeleted ||
+    files.some((file) => TESTS_ALL.test(file) || !(CODE.test(file) || DOCS.test(file)));
+
+  const testStep: Step = testsAll
+    ? { name: "test (all files)", args: ["vp", "test", "run"] }
+    : {
+        name: "test (related to changed files)",
+        args: [
+          "vp",
+          "test",
+          "related",
+          "--run",
+          "--passWithNoTests",
+          ...present.filter((file) => CODE.test(file)),
+        ],
+      };
+
   if (configChanged) {
     steps.push({
       name: "format (all files; config changed)",
@@ -526,10 +555,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (ref: string) {
             "--report-unused-disable-directives-severity=error",
           ],
         },
-        {
-          name: "test (all files; a subset is not faster at this size)",
-          args: ["vp", "test", "run"],
-        },
+        testStep,
         { name: "typecheck:anti-slop", args: ["tsc", "-p", ANTI_SLOP_TSCONFIG, "--noEmit"] },
       );
 

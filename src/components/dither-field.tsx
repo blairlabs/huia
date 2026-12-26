@@ -7,7 +7,7 @@ import { shouldNeverHappen } from "@/shared/defects";
 const FRAME_MS = 50;
 const PIXEL_SIZE = 3;
 
-/** Resolves an opaque CSS colour to one pixel, in the byte order `ImageData` uses. */
+/** Resolves a CSS colour to one opaque pixel, in the byte order `ImageData` uses. */
 function resolvePixel(color: string): number {
   const canvas = document.createElement("canvas");
 
@@ -18,7 +18,10 @@ function resolvePixel(color: string): number {
   if (!context) return 0;
   context.fillStyle = color;
   context.fillRect(0, 0, 1, 1);
-  const [pixel] = new Uint32Array(context.getImageData(0, 0, 1, 1).data.buffer);
+  const { data } = context.getImageData(0, 0, 1, 1);
+
+  data[3] = 255;
+  const [pixel] = new Uint32Array(data.buffer);
 
   return pixel ?? shouldNeverHappen("Expected a 1x1 image to hold one pixel");
 }
@@ -49,13 +52,17 @@ export function DitherField({
     let lastDrawn = 0;
     let onScreen = true;
 
+    /** Fits the canvas to its box, which clears it. Returns false if it already fits, leaving the picture alone. */
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
+      const width = Math.max(1, Math.ceil(rect.width / PIXEL_SIZE));
+      const height = Math.max(1, Math.ceil(rect.height / PIXEL_SIZE));
 
-      canvas.width = Math.max(1, Math.ceil(rect.width / PIXEL_SIZE));
-      canvas.height = Math.max(1, Math.ceil(rect.height / PIXEL_SIZE));
+      if (paint && canvas.width === width && canvas.height === height) return false;
 
-      const { width, height } = canvas;
+      canvas.width = width;
+      canvas.height = height;
+
       const image = context.createImageData(width, height);
       const pixels = new Uint32Array(image.data.buffer);
       const drawFrame = createDitherFrame({ width, height, focusX, focusY });
@@ -64,6 +71,8 @@ export function DitherField({
         drawFrame(pixels, color, time / 4000);
         context.putImageData(image, 0, 0);
       };
+
+      return true;
     };
 
     const draw = (time: number) => paint?.(time);
@@ -78,8 +87,7 @@ export function DitherField({
     };
 
     const resizeObserver = new ResizeObserver(() => {
-      resize();
-      draw(performance.now());
+      if (resize()) draw(performance.now());
     });
 
     const visibilityObserver = new IntersectionObserver((entries) => {

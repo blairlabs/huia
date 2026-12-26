@@ -324,7 +324,7 @@ const syncRepo = Effect.fn("syncRepo")(function* (
       operation: "ensureOwnTarget",
       reason: "LinkedTarget",
       prefix,
-      message: `Refusing to replace ${prefix} because .repos links to the main checkout's copy, which setup-worktree.sh shares with linked worktrees. Run \`pnpm sync:repos\` in the main checkout, or run \`rm .repos && git sparse-checkout disable\` here and retry.`,
+      message: `Refusing to replace ${prefix} because .repos links to the main checkout's copy, which setup-worktree.sh shares with linked worktrees. Run \`rm .repos && git sparse-checkout disable\` here and retry.`,
     });
   }
 

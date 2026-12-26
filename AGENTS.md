@@ -37,7 +37,7 @@ Huia is event registration and ticketing for one organisation: each deployment r
 - Scripts: Effect programs on `@effect/platform-node`, with `effect/cli` where they take arguments. `scripts/lib/cli.ts` runs them; each script maps its failure tags to exit codes with `exitWith`.
 - Tests: new tests of Effect programs use `it.effect` from `@effect/vitest`, which starts its clock at 0, or `it.live` where the program needs the real clock.
 - Branch on Convex `kind` unions with a `switch` ending in `casesHandled`.
-- Effect is v4, not the v3 most examples show: read `.repos/effect/LLMS.md` and check APIs against `.repos/effect/packages/effect/src` and its tests. `.repos/effect` and `.repos/alchemy` are read-only reference; import from the installed `effect` package, and run `pnpm sync:repos` after changing its version. In a linked worktree `scripts/setup-worktree.sh` makes `.repos` a symlink to the main checkout's copy, so run `pnpm sync:repos` there.
+- Effect is v4, not the v3 most examples show: read `.repos/effect/LLMS.md` and check APIs against `.repos/effect/packages/effect/src` and its tests. `.repos/effect` and `.repos/alchemy` are read-only reference; import from the installed `effect` package, and run `pnpm sync:repos` after changing its version. In a linked worktree `scripts/setup-worktree.sh` makes `.repos` a symlink to the main checkout's copy; to sync from the worktree, first run `rm .repos && git sparse-checkout disable` there.
 
 ## Workflow
 

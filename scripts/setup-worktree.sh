@@ -30,7 +30,7 @@ share_reference_repos() {
   git sparse-checkout set --no-cone '/*' '!/.repos/' || return 1
   git config --worktree sparse.expectFilesOutsideOfPatterns true || return 1
   ln -s "$main_checkout/.repos" .repos || return 1
-  echo "setup-worktree: .repos links to the main checkout's copy; run 'pnpm sync:repos' there."
+  echo "setup-worktree: .repos links to the main checkout's copy; before 'pnpm sync:repos' here, run 'rm .repos && git sparse-checkout disable'."
 }
 
 if ! share_reference_repos; then

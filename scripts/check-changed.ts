@@ -439,7 +439,12 @@ const planTests = Effect.fn("planTests")(function* ({
 
   const readers = yield* filesNaming(present, ["*.test.ts", "*.test.tsx", ":(exclude).repos"]);
 
-  const scriptImports = yield* filesNaming(code, ["scripts", "tools", ":(exclude)*.test.ts"]);
+  const scriptImports = yield* filesNaming(code, [
+    "scripts",
+    "tools",
+    ":(exclude)*.test.ts",
+    ":(exclude)*.test.tsx",
+  ]);
 
   const scriptTests =
     code.some((file) => SCRIPT_TESTS.test(file)) || scriptImports.length > 0

@@ -156,10 +156,15 @@ function publicEventCard(event: Doc<"events">) {
   };
 }
 
-/** Paginates public non-Draft Events ending on or after `today` (undated Events last), ordered ascending by last day and enriched with card details and images; rejects pages above `PUBLIC_EVENT_PAGE_SIZE`. */
+/**
+ * Paginates public non-Draft Events ending on or after the Organisation's calendar day at `now`
+ * (undated Events last), ordered ascending by last day and enriched with card details and images;
+ * rejects pages above `PUBLIC_EVENT_PAGE_SIZE`. The caller passes `now` so the query stays
+ * deterministic; it can be any instant in that day, such as `publicEventsNow()`.
+ */
 export const listPublicEvents = publicQuery({
-  args: { paginationOpts: paginationOptsValidator, today: v.number() },
-  handler: async (ctx, { paginationOpts, today }) => {
+  args: { paginationOpts: paginationOptsValidator, now: v.number() },
+  handler: async (ctx, { paginationOpts, now }) => {
     if (paginationOpts.numItems > PUBLIC_EVENT_PAGE_SIZE) {
       throw new ConvexError(
         `Cannot load more than ${PUBLIC_EVENT_PAGE_SIZE} public events at once`,
@@ -169,6 +174,8 @@ export const listPublicEvents = publicQuery({
     const org = await ctx.db.query("organizations").first();
 
     if (!org) return emptyPage<never>();
+
+    const today = todayInTimeZone(org.timeZone, now);
 
     const page = await ctx.db
       .query("events")

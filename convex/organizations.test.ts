@@ -455,3 +455,44 @@ test("the Event feed lists upcoming non-draft Events by publish time, falling ba
     { slug: "legacy", status: "closed", publishedAt: legacyCreatedAt },
   ]);
 });
+
+const december2026 = (date: number) => Date.UTC(2026, 11, date);
+
+test("public Events start from the organisation's calendar day at `now`, either side of local midnight", async () => {
+  const aucklandMidnight = Date.UTC(2026, 11, 26, 11);
+  const utcMidnight = december2026(27);
+
+  const cases = [
+    { timeZone: "Pacific/Auckland", now: aucklandMidnight - 1, slugs: ["dec-26", "dec-27"] },
+    { timeZone: "Pacific/Auckland", now: aucklandMidnight, slugs: ["dec-27"] },
+    { timeZone: "Pacific/Auckland", now: utcMidnight - 1, slugs: ["dec-27"] },
+    { timeZone: "UTC", now: aucklandMidnight, slugs: ["dec-26", "dec-27"] },
+    { timeZone: "UTC", now: utcMidnight - 1, slugs: ["dec-26", "dec-27"] },
+    { timeZone: "UTC", now: utcMidnight, slugs: ["dec-27"] },
+  ];
+
+  for (const { timeZone, now, slugs } of cases) {
+    const t = convexTest(schema, modules);
+
+    await t.run(async (ctx) => {
+      const org = await insertOrganization(ctx);
+      await ctx.db.patch("organizations", org._id, { timeZone });
+
+      for (const date of [25, 26, 27]) {
+        const event = await insertEvent(ctx, { orgId: org._id, slug: `dec-${date}` });
+        await ctx.db.patch("events", event._id, { lastDaySort: december2026(date) });
+      }
+    });
+
+    const page = await t.query(api.organizations.listPublicEvents, {
+      paginationOpts: { numItems: 10, cursor: null },
+      now,
+    });
+
+    expect({ timeZone, now, slugs: page.page.map((event) => event.slug) }).toEqual({
+      timeZone,
+      now,
+      slugs,
+    });
+  }
+});

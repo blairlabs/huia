@@ -264,6 +264,25 @@ function ParticipantRowDialogs({
   );
 }
 
+/** Returns whether two field lists give the same columns: their answer counts change on every registration, the columns don't. */
+function sameFieldColumns(
+  earlier: readonly ParticipantField[],
+  next: readonly ParticipantField[],
+): boolean {
+  return (
+    earlier.length === next.length &&
+    earlier.every((field, index) => {
+      const nextField = next[index];
+
+      return (
+        field._id === nextField?._id &&
+        field.label === nextField.label &&
+        field.options === nextField.options
+      );
+    })
+  );
+}
+
 function buildFieldColumns(
   fields: ParticipantField[],
 ): ColumnDef<DataTableFeatures, Registration>[] {
@@ -615,18 +634,19 @@ export function ParticipantsDataTable({
           }),
   });
 
+  const columnFields = useStableValue(fields, sameFieldColumns);
   const columnSessions = useStableValue(event.checkInSessions, sameCheckInColumns);
 
   const columns = useMemo(
     () => [
       selectionColumn<Registration>(),
       ...buildSortableColumns(timeZone, searching, queryState.hasCheckInFilter),
-      ...buildFieldColumns(fields),
+      ...buildFieldColumns(columnFields),
       ticketValidityColumn,
       ...buildCheckInColumns(columnSessions),
       actionsColumn,
     ],
-    [timeZone, searching, queryState.hasCheckInFilter, fields, columnSessions],
+    [timeZone, searching, queryState.hasCheckInFilter, columnFields, columnSessions],
   );
 
   const actionsContext = useMemo<ParticipantActionsContextValue>(

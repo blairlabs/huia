@@ -379,7 +379,7 @@ describe("participants table", () => {
       [listQuery, page(rows)],
     ]);
 
-  it("skips every row when only check-in counts on the event change", async () => {
+  it("skips every row when only check-in and answer counts change", async () => {
     const table = await mount();
 
     const counted = {
@@ -390,9 +390,13 @@ describe("participants table", () => {
       ),
     };
 
-    expect(await table.rowsRendered(() => table.rerender({ ...props, event: counted }))).toEqual(
-      NEITHER,
-    );
+    const answered = [{ ...FIELD, answerCount: 2, optionAnswerCounts: { veg: 2 } }];
+
+    expect(
+      await table.rowsRendered(() =>
+        table.rerender({ ...props, event: counted, fields: answered }),
+      ),
+    ).toEqual(NEITHER);
 
     await table.unmount();
   });

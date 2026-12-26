@@ -646,6 +646,28 @@ export const enqueueDeliveries = internalMutation({
   },
 });
 
+/**
+ * Hand off one rendered Campaign email, for a `sendBatch` action that was already running when `enqueueDeliveries` was deployed: it keeps its old code but calls the deployed mutations, so without this its remaining emails would fail.
+ *
+ * Delete this once a release containing `enqueueDeliveries` has been deployed.
+ */
+export const enqueueDelivery = internalMutation({
+  args: renderedCampaignEmail.fields,
+  handler: async (ctx, email) => {
+    const outcome = await handOffCampaignEmail(ctx, email);
+
+    if (outcome === "stale") return { kind: "stale" as const };
+
+    if (outcome === "handed-off") {
+      const delivery = await ctx.db.get("emailDeliveries", email.deliveryId);
+
+      if (delivery) await countHandedOffDeliveries(ctx, delivery.campaignId, 1);
+    }
+
+    return { kind: "done" as const };
+  },
+});
+
 /** Transition any still-pending deliveries in `deliveryIds` to `failed` with `error` and notify once per Campaign. */
 export const failDeliveries = internalMutation({
   args: { deliveryIds: v.array(v.id("emailDeliveries")), error: v.string() },

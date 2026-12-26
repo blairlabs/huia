@@ -39,6 +39,7 @@ import { useCrossPageSelection } from "@/components/data-table/use-cross-page-se
 import { useCsvExport } from "@/hooks/use-csv-export";
 import { useOrgTimeZone } from "@/hooks/use-org-time-zone";
 import { useSearchTermInput } from "@/hooks/use-search-term-input";
+import { useStableValue } from "@/hooks/use-stable-value";
 import { EMPTY_TABLE_ROWS, useTablePage } from "@/hooks/use-table-page";
 import type { ParticipantsSearch } from "@/features/participants/participants-search";
 import { BulkDeleteDialog } from "@/components/bulk-delete-dialog";
@@ -323,6 +324,24 @@ function buildCheckInColumns(
   });
 }
 
+/** Returns whether two session lists give the same check-in columns: their counts change on every check-in, the columns don't. */
+function sameCheckInColumns(
+  earlier: readonly CheckInSession[],
+  next: readonly CheckInSession[],
+): boolean {
+  return (
+    earlier.length === next.length &&
+    earlier.every((session, index) => {
+      const nextSession = next[index];
+
+      return (
+        session.id === nextSession?.id &&
+        checkInSessionLabel(session) === checkInSessionLabel(nextSession)
+      );
+    })
+  );
+}
+
 type ParticipantActionsContextValue = {
   onPrint: (reg: Registration) => void;
   printingRegistrationId: Id<"registrations"> | null;
@@ -586,16 +605,18 @@ export function ParticipantsDataTable({
           }),
   });
 
+  const columnSessions = useStableValue(event.checkInSessions, sameCheckInColumns);
+
   const columns = useMemo(
     () => [
       selectionColumn<Registration>(),
       ...buildSortableColumns(timeZone, searching, queryState.hasCheckInFilter),
       ...buildFieldColumns(fields),
       ticketValidityColumn,
-      ...buildCheckInColumns(event.checkInSessions),
+      ...buildCheckInColumns(columnSessions),
       actionsColumn,
     ],
-    [timeZone, searching, queryState.hasCheckInFilter, fields, event.checkInSessions],
+    [timeZone, searching, queryState.hasCheckInFilter, fields, columnSessions],
   );
 
   const actionsContext = useMemo<ParticipantActionsContextValue>(

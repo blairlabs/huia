@@ -1,5 +1,5 @@
-import { act, createContext, isValidElement, use } from "react";
-import type { JSXElementConstructor, PropsWithChildren, ReactNode } from "react";
+import { act, createContext, use } from "react";
+import type { PropsWithChildren, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -21,10 +21,10 @@ import { DiscountCodesDataTable } from "@/features/discount-codes/discount-codes
 import type { DiscountCode } from "@/features/discount-codes/discount-code-types";
 import { ParticipantsDataTable } from "@/features/participants/participants-table";
 import { WaitlistDataTable } from "@/features/waitlist/waitlist-table";
+import { requireProps } from "@/lib/element-props-test-helper";
 import { renderHook } from "@/lib/render-hook-test-helper";
 import { BULK_ACTION_BATCH_SIZE } from "@/lib/run-batched";
 import { toast } from "@/lib/toast";
-import { shouldNeverHappen } from "@/shared/defects";
 import { asId } from "@/shared/ids";
 
 const IDS = Array.from({ length: BULK_ACTION_BATCH_SIZE + 2 }, (_, index) => `row-${index}`);
@@ -69,31 +69,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-
-/** The props of the first `type` element in a component's output, without rendering its children. */
-function findProps<P>(node: ReactNode, type: JSXElementConstructor<P>): P | undefined {
-  if (Array.isArray(node)) {
-    const siblings: readonly ReactNode[] = node;
-
-    for (const child of siblings) {
-      const props = findProps(child, type);
-
-      if (props) return props;
-    }
-
-    return undefined;
-  }
-
-  if (isValidElement<P>(node) && node.type === type) return node.props;
-
-  return isValidElement<{ children?: ReactNode }>(node)
-    ? findProps(node.props.children, type)
-    : undefined;
-}
-
-function requireProps<P>(node: ReactNode, type: JSXElementConstructor<P>): P {
-  return findProps(node, type) ?? shouldNeverHappen(`Expected a ${type.name}`);
-}
 
 const RouteContent = createContext<ReactNode>(null);
 

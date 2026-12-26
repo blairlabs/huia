@@ -5,7 +5,7 @@ const FALLBACK_FONT_FAMILIES = badgeFontFamiliesPdf(LATIN_FONT_FAMILY);
 const PRINTABLE_ASCII = /^[\u0020-\u007E]*$/u;
 
 /**
- * Font stack for one string. Plain ASCII renders in Geist alone, which has
+ * Returns the font stack for one string. Plain ASCII renders in Geist alone, which has
  * every ASCII glyph; anything else gets the fallback stack. react-pdf queues a
  * font load per family for every text node, so giving the stack to every node
  * overflows `Promise.all` once a door list reaches about 10,000 participants.

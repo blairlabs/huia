@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
     fontWeight: 700,
     marginBottom: mmToPt(2),
   },
-  /** Space above, not below: the paginator drops a margin at the top of a page but carries a bottom margin over a break. */
+  /** Space above, not below: at a page break the paginator leaves a top margin behind but carries a bottom margin over. */
   appendixItem: {
     marginTop: mmToPt(3),
   },

@@ -50,7 +50,7 @@ export const fieldValues = v.record(
 export const checkInSessionValidator = v.object({
   id: v.string(),
   name: v.string(),
-  /** The session's Check-in count from before counts moved to `eventCheckInCounts`; never written now. Read counts with `readCheckInCounts`, which adds this. */
+  /** The session's Check-in count from before counts moved to `eventCheckInCounts`; never written now. Read counts with `readCheckInCounts`, which adds this; drop once live documents are cleared. */
   checkedInCount: v.optional(v.number()),
   deletingAt: v.optional(v.number()),
 });
@@ -100,7 +100,7 @@ export const eventTables = {
     activeCheckInSessionId: v.string(),
     releasedRegistrationCount: v.optional(v.number()),
     registeredCount: v.number(),
-    /** The Event's unique Check-in count from before counts moved to `eventCheckInCounts`; never written now. Read counts with `readCheckInCounts`, which adds this. */
+    /** The Event's unique Check-in count from before counts moved to `eventCheckInCounts`; never written now. Read counts with `readCheckInCounts`, which adds this; drop once live documents are cleared. */
     checkedInCount: v.optional(v.number()),
     waitlistCount: v.number(),
     heldCount: v.number(),

@@ -1,4 +1,5 @@
 import { paginationOptsValidator } from "convex/server";
+import { readSpotsRemaining } from "@/convex/lib/registrationCounts";
 import { z } from "zod";
 import { v, ConvexError } from "convex/values";
 import { Result } from "effect";
@@ -43,7 +44,6 @@ import {
   PUBLIC_EVENT_EXCERPT_MAX_CHARS,
   PUBLIC_EVENT_PAGE_SIZE,
 } from "@/shared/limits";
-import { spotsRemaining } from "@/shared/seats";
 import { richTextExcerpt } from "@/shared/rich-text-plain-text";
 import { eventSchedule } from "@/shared/event-schedule";
 import { orgCountry } from "@/shared/phone";
@@ -143,7 +143,7 @@ export const getPublicPage = publicQuery({
   },
 });
 
-function publicEventCard(event: Doc<"events">) {
+async function publicEventCard(ctx: QueryCtx, event: Doc<"events">) {
   return {
     _id: event._id,
     slug: event.slug,
@@ -151,7 +151,7 @@ function publicEventCard(event: Doc<"events">) {
     ...eventSchedule(event),
     location: event.location,
     ticketPriceCents: event.ticketPriceCents,
-    spotsRemaining: spotsRemaining(event),
+    spotsRemaining: await readSpotsRemaining(ctx, event),
     excerpt: richTextExcerpt(event.description, PUBLIC_EVENT_EXCERPT_MAX_CHARS),
   };
 }
@@ -182,7 +182,7 @@ export const listPublicEvents = publicQuery({
       ...page,
       page: await Promise.all(
         page.page.map(async (event) =>
-          Object.assign(publicEventCard(event), await publicEventImage(ctx, event)),
+          Object.assign(await publicEventCard(ctx, event), await publicEventImage(ctx, event)),
         ),
       ),
     };
@@ -221,7 +221,7 @@ export const getEventFeed = publicQuery({
       },
       events: await Promise.all(
         events.map(async (event) =>
-          Object.assign(publicEventCard(event), {
+          Object.assign(await publicEventCard(ctx, event), {
             imageUrl: await eventImageUrl(ctx, event),
             status: event.status,
             publishedAt: event.publishedAt ?? event._creationTime,

@@ -1,4 +1,5 @@
 import { disputeStatusLabels } from "@/shared/payment-disputes";
+import type { RegistrationCounts } from "@/convex/lib/registrationCounts";
 import type { DisputeStatus } from "@/shared/payment-disputes";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { v } from "convex/values";
@@ -56,9 +57,26 @@ export type NotificationMessageField = NotificationMessage["fields"][number];
 /** Subset of Event fields and schedule metadata used to populate Notification messages. */
 export type NotificationEventSummary = Pick<
   Doc<"events">,
-  "name" | "registeredCount" | "waitlistCount" | "heldCount" | "capacity" | "status"
+  "name" | "waitlistCount" | "capacity" | "status"
 > &
-  EventScheduleEdit & { location?: string | null };
+  EventScheduleEdit & {
+    location?: string | null;
+    counts?: Pick<RegistrationCounts, "registeredCount" | "heldCount">;
+  };
+
+const COUNTED_KINDS: ReadonlySet<NotificationEventType> = new Set<NotificationEventType>([
+  "registration.created",
+  "registration.deleted",
+  "registration.imported",
+  "payment.received",
+  "event.full",
+  "event.space_available",
+]);
+
+/** Report whether a kind's message shows Registration counts, so the Event summary for any other kind is built without reading them. */
+export function showsRegistrationCounts(kind: NotificationEventType): boolean {
+  return COUNTED_KINDS.has(kind);
+}
 
 /** Safe domain facts used to build a Notification message without exposing emails, Participant Field answers, or Ticket links. */
 export type NotificationFacts = {
@@ -100,7 +118,11 @@ function eventFields(event: NotificationEventSummary): NotificationMessageField[
 }
 
 function registrationFields(event: NotificationEventSummary): NotificationMessageField[] {
-  return [...eventFields(event), field("Registrations", String(event.registeredCount), true)];
+  const { counts } = event;
+
+  if (!counts) return eventFields(event);
+
+  return [...eventFields(event), field("Registrations", String(counts.registeredCount), true)];
 }
 
 function waitlistFields(event: NotificationEventSummary): NotificationMessageField[] {
@@ -126,23 +148,19 @@ function checkedInFields(
 }
 
 function fullFields(event: NotificationEventSummary): NotificationMessageField[] {
-  return [
-    ...eventFields(event),
-    field("Registrations", String(event.registeredCount), true),
-    field("Capacity", String(event.capacity), true),
-  ];
+  return [...registrationFields(event), field("Capacity", String(event.capacity), true)];
 }
 
 function spaceAvailableFields(event: NotificationEventSummary): NotificationMessageField[] {
-  return [
-    ...eventFields(event),
-    field(
-      "Spots left",
-      String(Math.max(0, event.capacity - event.registeredCount - event.heldCount)),
-      true,
-    ),
-    field("Capacity", String(event.capacity), true),
-  ];
+  const { counts, capacity } = event;
+  const fields = eventFields(event);
+
+  if (counts) {
+    const spotsLeft = Math.max(0, capacity - counts.registeredCount - counts.heldCount);
+    fields.push(field("Spots left", String(spotsLeft), true));
+  }
+
+  return [...fields, field("Capacity", String(capacity), true)];
 }
 
 /** Builds a channel-agnostic, safe Notification message from domain facts, truncating text fields to channel limits and defaulting the timestamp to now. */

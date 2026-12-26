@@ -16,6 +16,7 @@ import {
   insertAdmin,
   insertRegistration,
   richTextDoc,
+  eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import { buildVariableMap } from "@/shared/template-variables";
 import { itemAt } from "@/shared/item-at-test-helper";
@@ -116,7 +117,7 @@ test("each registration gets its own pending delivery", async () => {
 
   const state = await t.run(async (ctx) => ({
     campaign: await ctx.db.get("emailCampaigns", campaignId),
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
   }));
 
   expect(state.campaign?.status).toBe("sending");

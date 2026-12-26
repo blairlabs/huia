@@ -3,6 +3,8 @@ import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "@/convex/test/convexTest.testHelper";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { api, internal } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { readRegistrationCounts } from "@/convex/lib/registrationCounts";
 import schema from "@/convex/schema";
 import {
   insertDiscountCode,
@@ -65,9 +67,9 @@ test("a replayed waitlist join returns the same entry without a second write", a
   );
 });
 
-test("a replayed paid checkout returns the same checkout without a second one", async () => {
+test("a replayed paid checkout for the last seat returns the same checkout without a second one", async () => {
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
-  const { t, event, code } = await setUp({ ticketPriceCents: 2_500 });
+  const { t, event, code } = await setUp({ ticketPriceCents: 2_500, capacity: 1 });
 
   const args = paidCheckoutArgs(event.slug, code);
 
@@ -81,6 +83,7 @@ test("a replayed paid checkout returns the same checkout without a second one", 
   expect(await t.run(async (ctx) => (await ctx.db.query("checkoutSessions").take(5)).length)).toBe(
     1,
   );
+  expect(await seatCounts(t, event._id)).toMatchObject({ registeredCount: 0, heldCount: 1 });
 });
 
 function paidCheckoutArgs(
@@ -97,6 +100,29 @@ function paidCheckoutArgs(
     ...code,
   };
 }
+
+async function seatCounts(t: Awaited<ReturnType<typeof setUp>>["t"], eventId: Id<"events">) {
+  return await t.run(async (ctx) => await readRegistrationCounts(ctx, eventId));
+}
+
+test("a replayed registration for the last seat returns that ticket, not Full or a second registration", async () => {
+  const { t, event, code } = await setUp({ capacity: 1 });
+
+  const args = {
+    eventSlug: event.slug,
+    attendeeName: "Ana Ngata",
+    attendeeEmail: EMAIL,
+    answers: {},
+    ...code,
+  };
+
+  const first = await t.action(api.registrations.register, args);
+  expect(first).toMatchObject({ kind: "registered" });
+
+  await expect(t.action(api.registrations.register, args)).resolves.toEqual(first);
+  expect(await seatCounts(t, event._id)).toMatchObject({ registeredCount: 1, heldCount: 0 });
+  expect(await t.run(async (ctx) => (await ctx.db.query("registrations").take(5)).length)).toBe(1);
+});
 
 test("a replayed checkout with fields shown out of ID order returns the same checkout", async () => {
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");

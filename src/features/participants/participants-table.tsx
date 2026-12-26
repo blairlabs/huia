@@ -13,7 +13,8 @@ import type {
 } from "@tanstack/react-table";
 import { MailIcon, PrinterIcon, UsersIcon, TicketIcon, BanIcon, UploadIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { Id } from "@/convex/_generated/dataModel";
+import type { EventWithRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { TicketStatusBadge } from "@/features/tickets/ticket-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -439,7 +440,7 @@ function emptyMatchCopy(canNext: boolean, pageNumber: number) {
 
 /** The filtered row count when known, subscribing to Check-in counts only for a filter that needs them. */
 function useParticipantPageTotal(
-  event: Doc<"events">,
+  event: EventWithRegistrationCounts,
   checkIn: CheckInFilter | undefined,
   sessionCheckIn: SessionCheckInFilter | undefined,
 ): number | null {
@@ -474,7 +475,7 @@ function ParticipantsCheckInFilter({
   sessionCheckIn,
   onSearchChange,
 }: {
-  event: Doc<"events">;
+  event: EventWithRegistrationCounts;
   searching: boolean;
   checkIn: CheckInFilter | undefined;
   sessionCheckIn: SessionCheckInFilter | undefined;
@@ -517,7 +518,10 @@ function ParticipantsCheckInFilter({
   );
 }
 
-function resolveParticipantsQueryState(event: Doc<"events">, search: ParticipantsSearch) {
+function resolveParticipantsQueryState(
+  event: EventWithRegistrationCounts,
+  search: ParticipantsSearch,
+) {
   const multiSession = isMultiSessionEvent(event);
   const sort = search.sort ?? "registered";
   const order = search.order ?? "desc";
@@ -543,7 +547,7 @@ export function ParticipantsDataTable({
   search,
   onSearchChange,
 }: {
-  event: Doc<"events">;
+  event: EventWithRegistrationCounts;
   fields: ParticipantField[];
   fieldsLoading: boolean;
   search: ParticipantsSearch;

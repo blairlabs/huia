@@ -20,6 +20,7 @@ import {
   nextSubmissionKey,
   registerVerified,
   prepareVerified,
+  eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 
@@ -230,7 +231,7 @@ test("update refuses a capacity below the people already registered or checking 
     capacity: 3,
   });
 
-  const updated = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  const updated = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(updated?.capacity).toBe(3);
 });
 
@@ -240,7 +241,7 @@ test("a paid checkout holds a seat, expiry frees it, and completion converts it"
   const prepared = await prepare(t, event.slug, "ana@example.com");
   expect(prepared.kind).toBe("paid");
 
-  const held = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  const held = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(held?.heldCount).toBe(1);
 
   await expect(prepare(t, event.slug, "bea@example.com")).rejects.toThrow("This event is full");
@@ -248,7 +249,7 @@ test("a paid checkout holds a seat, expiry frees it, and completion converts it"
   vi.setSystemTime(new Date(Date.now() + CHECKOUT_TTL_MS + 60_000));
   await t.mutation(internal.checkouts.lifecycle.sweepExpired, {});
 
-  const released = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  const released = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(released?.heldCount).toBe(0);
 
   const second = await prepare(t, event.slug, "bea@example.com");
@@ -267,7 +268,7 @@ test("a paid checkout holds a seat, expiry frees it, and completion converts it"
   expect(accessTokenOf(completed)).toBeTruthy();
 
   const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
     checkout: await ctx.db.get("checkoutSessions", second.checkoutId),
     registrations: await ctx.db.query("registrations").collect(),
   }));
@@ -292,7 +293,7 @@ test("completion without a hold registers when a seat is free", async () => {
 
   expect(accessTokenOf(completed)).toBeTruthy();
 
-  const eventAfter = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  const eventAfter = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(eventAfter?.registeredCount).toBe(2);
 });
 
@@ -313,7 +314,7 @@ test("completion without a hold refunds an overflow payment instead of overselli
   expect(completed).toEqual({ kind: "refunded" });
 
   const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
     checkout: await ctx.db.get("checkoutSessions", checkoutId),
     registrations: await ctx.db.query("registrations").collect(),
     scheduled: (await ctx.db.system.query("_scheduled_functions").collect()).filter(
@@ -344,7 +345,7 @@ test("a superseding resubmission does not double-hold or block on its own hold",
   const second = await prepare(t, event.slug, "ana@example.com", submissionKey, "Ana N. Ngata");
   expect(second.kind).toBe("paid");
 
-  const held = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  const held = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(held?.heldCount).toBe(1);
 
   await expect(prepare(t, event.slug, "bea@example.com")).rejects.toThrow("This event is full");
@@ -371,7 +372,7 @@ test("lapsed holds are reclaimed before declaring the Event full", async () => {
   expect(registered.accessToken).toBeTruthy();
 
   const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
     checkout: await ctx.db.get("checkoutSessions", checkoutId),
   }));
 
@@ -401,7 +402,7 @@ test("importBatch stops at capacity and reports the rest as full", async () => {
   expect(result.failed).toHaveLength(1);
   expect(result.failed[0]?.reason).toBe("Event is full");
 
-  const after = await t.run(async (ctx) => await ctx.db.get("events", event._id));
+  const after = await t.run(async (ctx) => await eventWithCounts(ctx, event._id));
   expect(after?.registeredCount).toBe(2);
 });
 
@@ -440,7 +441,7 @@ test("markProcessing keeps a hold through the sweep and lazy reclamation", async
 
   const held = await t.run(async (ctx) => ({
     checkout: await ctx.db.get("checkoutSessions", checkoutId),
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
   }));
 
   expect(held.checkout?.status).toBe("pending");
@@ -503,7 +504,7 @@ test("raising an unlimited Event to a limit leaves live unheld checkouts to comp
   expect(second).toEqual({ kind: "refunded" });
 
   const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
     registrations: await ctx.db.query("registrations").collect(),
   }));
 
@@ -590,7 +591,7 @@ test("a lapsed hold is released at its expiry and frees the public spot", async 
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 
   const released = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
     checkout: await ctx.db.get("checkoutSessions", checkoutId),
   }));
 
@@ -626,7 +627,7 @@ test("markProcessing moves the scheduled release past the async-payment window",
 
   const held = await t.run(async (ctx) => ({
     checkout: await ctx.db.get("checkoutSessions", checkoutId),
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
   }));
 
   expect(held.checkout?.status).toBe("pending");
@@ -636,7 +637,7 @@ test("markProcessing moves the scheduled release past the async-payment window",
 
   const released = await t.run(async (ctx) => ({
     checkout: await ctx.db.get("checkoutSessions", checkoutId),
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
   }));
 
   expect(released.checkout?.status).toBe("expired");
@@ -774,7 +775,7 @@ test("a live hold on a full Event is refunded, releasing the Seat hold and the r
   expect(completed).toEqual({ kind: "refunded" });
 
   const state = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", event._id),
+    event: await eventWithCounts(ctx, event._id),
     checkout: await ctx.db.get("checkoutSessions", checkoutId),
     code: await ctx.db.get("discountCodes", codeId),
     registrations: await ctx.db.query("registrations").collect(),

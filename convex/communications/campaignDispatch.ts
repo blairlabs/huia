@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { readRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { Match, Result } from "effect";
 import { vOnEmailEventArgs } from "@convex-dev/resend";
 import type { EmailEvent, EmailStatus } from "@convex-dev/resend";
@@ -156,7 +157,7 @@ export async function countCampaignAudience(
   suppressionCountLimit = CAMPAIGN_SUPPRESSION_COUNT_LIMIT,
   suppressedRegistrationCountLimit = CAMPAIGN_SUPPRESSED_REGISTRATION_COUNT_LIMIT,
 ): Promise<number> {
-  const registrationTotal = countRegistrations(event);
+  const registrationTotal = countRegistrations(await readRegistrationCounts(ctx, event._id));
 
   const suppressions = await ctx.db.query("emailSuppressions").take(suppressionCountLimit + 1);
 

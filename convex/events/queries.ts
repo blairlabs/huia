@@ -1,4 +1,10 @@
 import { paginationOptsValidator } from "convex/server";
+import {
+  REGISTRATION_COUNT_SHARDS,
+  readSpotsRemaining,
+  withEachRegistrationCounts,
+  withRegistrationCounts,
+} from "@/convex/lib/registrationCounts";
 import { v } from "convex/values";
 import { paginator } from "convex-helpers/server/pagination";
 import { zodToConvex } from "convex-helpers/server/zod4";
@@ -15,7 +21,6 @@ import { CAPPED_LIST_READ_LIMIT, toCappedList } from "@/shared/capped-list";
 import { imageStoragePreview } from "@/convex/lib/images";
 import { publicEventImage } from "@/convex/lib/eventImages";
 import { LIST_LIMIT } from "@/shared/limits";
-import { spotsRemaining } from "@/shared/seats";
 import { countOwnSeatHolds } from "@/shared/checkout-attempt";
 import { listActiveParticipantFields } from "@/convex/lib/participantFields";
 import { OVERVIEW_WORKING_SET_LIMIT, selectOverviewWorkingSet } from "@/convex/lib/orgOverview";
@@ -30,32 +35,33 @@ export const listForOrg = memberQuery({
   handler: async (ctx) => {
     const orgId = ctx.org._id;
 
-    if (ctx.can("events:read-drafts")) {
-      const list = toCappedList(
-        await ctx.db
-          .query("events")
-          .withIndex("by_org", (q) => q.eq("orgId", orgId))
-          .order("desc")
-          .take(CAPPED_LIST_READ_LIMIT),
-      );
-
-      return { ...list, rows: list.rows.map(withoutStoredCheckInCounts) };
-    }
+    const canReadDrafts = ctx.can("events:read-drafts");
 
     const list = toCappedList(
-      await ctx.db
-        .query("events")
-        .withIndex("by_org_is_public_last_day_sort", (q) =>
-          q.eq("orgId", orgId).eq("isPublic", true),
-        )
-        .order("desc")
-        .take(CAPPED_LIST_READ_LIMIT),
+      await (canReadDrafts
+        ? ctx.db
+            .query("events")
+            .withIndex("by_org", (q) => q.eq("orgId", orgId))
+            .order("desc")
+            .take(CAPPED_LIST_READ_LIMIT)
+        : ctx.db
+            .query("events")
+            .withIndex("by_org_is_public_last_day_sort", (q) =>
+              q.eq("orgId", orgId).eq("isPublic", true),
+            )
+            .order("desc")
+            .take(CAPPED_LIST_READ_LIMIT)),
     );
 
-    return {
-      ...list,
-      rows: list.rows.map((event) => withoutPreviewToken(withoutStoredCheckInCounts(event))),
-    };
+    const counted = (
+      await withEachRegistrationCounts(
+        ctx,
+        list.rows,
+        CAPPED_LIST_READ_LIMIT * REGISTRATION_COUNT_SHARDS,
+      )
+    ).map(withoutStoredCheckInCounts);
+
+    return { ...list, rows: canReadDrafts ? counted : counted.map(withoutPreviewToken) };
   },
 });
 
@@ -106,9 +112,13 @@ export const listPage = memberQuery({
 
     const page = await Promise.all(
       result.page.map(async (event) => {
-        const countless = withoutStoredCheckInCounts(event);
+        const [counted, { checkedInCount }] = await Promise.all([
+          withRegistrationCounts(ctx, event),
+          readCheckInCounts(ctx, event._id),
+        ]);
+
+        const countless = withoutStoredCheckInCounts(counted);
         const visible = canReadDrafts ? countless : withoutPreviewToken(countless);
-        const { checkedInCount } = await readCheckInCounts(ctx, event._id);
 
         return { ...visible, checkedInCount };
       }),
@@ -148,7 +158,13 @@ export const workingSetForOrg = memberQuery({
         : Promise.resolve([]),
     ]);
 
-    const events = selectOverviewWorkingSet([...notEnded, ...drafts], now).map((event) => ({
+    const selected = await Promise.all(
+      selectOverviewWorkingSet([...notEnded, ...drafts], now).map((event) =>
+        withRegistrationCounts(ctx, event),
+      ),
+    );
+
+    const events = selected.map((event) => ({
       _id: event._id,
       name: event.name,
       status: event.status,
@@ -189,7 +205,7 @@ export const getById = memberQuery({
 
     if (!event) return null;
 
-    const countless = withoutStoredCheckInCounts(event);
+    const countless = withoutStoredCheckInCounts(await withRegistrationCounts(ctx, event));
     const visibleEvent = ctx.can("events:read-drafts") ? countless : withoutPreviewToken(countless);
     const image = await imageStoragePreview(ctx, event.bannerStorageId, event.name, "Event image");
 
@@ -225,6 +241,9 @@ function toPublicEvent(event: Doc<"events">) {
   const {
     previewToken: _preview,
     checkedInCount: _legacyCheckedInCount,
+    registeredCount: _legacyRegisteredCount,
+    heldCount: _legacyHeldCount,
+    releasedRegistrationCount: _legacyReleasedCount,
     checkInSessions: _sessions,
     activeCheckInSessionId: _active,
     ...rest
@@ -245,8 +264,10 @@ async function publicEventPayload(
     (field) => field.filledBy !== "admin",
   );
 
-  const remaining = spotsRemaining(event);
-  const ownSeatHolds = await countOwnSeatHolds(ctx, event._id, submissionKey);
+  const [remaining, ownSeatHolds] = await Promise.all([
+    readSpotsRemaining(ctx, event),
+    countOwnSeatHolds(ctx, event._id, submissionKey),
+  ]);
 
   return {
     event: {

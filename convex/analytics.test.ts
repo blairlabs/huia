@@ -6,6 +6,7 @@ import schema from "@/convex/schema";
 import { insertEvent } from "@/convex/events/edit";
 import { insertAdmin, insertOrganization } from "@/convex/test/huiaFixtures.testHelper";
 import { insertRegistrationWithTicket } from "@/convex/lib/registrations";
+import { addRegistrationCounts } from "@/convex/lib/registrationCounts";
 import { LIST_LIMIT } from "@/shared/limits";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/shared/time-zone";
 import { DAY_MS } from "@/shared/registration-days";
@@ -81,7 +82,7 @@ async function registerOnce(
       sendConfirmationEmail: false,
     });
 
-    await ctx.db.patch("events", eventId, { registeredCount: event.registeredCount + 1 });
+    await addRegistrationCounts(ctx, event._id, { registeredCount: 1 });
 
     return registrationId;
   });

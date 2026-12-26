@@ -103,6 +103,7 @@ import type * as lib_protectedHttpsTransport from "../lib/protectedHttpsTranspor
 import type * as lib_protectedImageFetch from "../lib/protectedImageFetch.js";
 import type * as lib_publicSubmissions from "../lib/publicSubmissions.js";
 import type * as lib_receiptLookup from "../lib/receiptLookup.js";
+import type * as lib_registrationCounts from "../lib/registrationCounts.js";
 import type * as lib_registrationDays from "../lib/registrationDays.js";
 import type * as lib_registrations from "../lib/registrations.js";
 import type * as lib_reorder from "../lib/reorder.js";
@@ -120,6 +121,7 @@ import type * as lib_users from "../lib/users.js";
 import type * as lib_verificationCodeRequests from "../lib/verificationCodeRequests.js";
 import type * as lib_verificationCodes from "../lib/verificationCodes.js";
 import type * as lib_waitlistEmails from "../lib/waitlistEmails.js";
+import type * as lib_writeConflicts from "../lib/writeConflicts.js";
 import type * as lib_zodMutations from "../lib/zodMutations.js";
 import type * as mcp from "../mcp.js";
 import type * as mcpImageFetch from "../mcpImageFetch.js";
@@ -139,6 +141,7 @@ import type * as notifications_notificationHttp from "../notifications/notificat
 import type * as notifications_notificationLimits from "../notifications/notificationLimits.js";
 import type * as notifications_notificationMessage from "../notifications/notificationMessage.js";
 import type * as notifications_notificationTriggers from "../notifications/notificationTriggers.js";
+import type * as notifications_registrationNotification from "../notifications/registrationNotification.js";
 import type * as notifications_targets from "../notifications/targets.js";
 import type * as oauthClientMetadata from "../oauthClientMetadata.js";
 import type * as oauthGrants from "../oauthGrants.js";
@@ -267,6 +270,7 @@ declare const fullApi: ApiFromModules<{
   "lib/protectedImageFetch": typeof lib_protectedImageFetch;
   "lib/publicSubmissions": typeof lib_publicSubmissions;
   "lib/receiptLookup": typeof lib_receiptLookup;
+  "lib/registrationCounts": typeof lib_registrationCounts;
   "lib/registrationDays": typeof lib_registrationDays;
   "lib/registrations": typeof lib_registrations;
   "lib/reorder": typeof lib_reorder;
@@ -284,6 +288,7 @@ declare const fullApi: ApiFromModules<{
   "lib/verificationCodeRequests": typeof lib_verificationCodeRequests;
   "lib/verificationCodes": typeof lib_verificationCodes;
   "lib/waitlistEmails": typeof lib_waitlistEmails;
+  "lib/writeConflicts": typeof lib_writeConflicts;
   "lib/zodMutations": typeof lib_zodMutations;
   mcp: typeof mcp;
   mcpImageFetch: typeof mcpImageFetch;
@@ -303,6 +308,7 @@ declare const fullApi: ApiFromModules<{
   "notifications/notificationLimits": typeof notifications_notificationLimits;
   "notifications/notificationMessage": typeof notifications_notificationMessage;
   "notifications/notificationTriggers": typeof notifications_notificationTriggers;
+  "notifications/registrationNotification": typeof notifications_registrationNotification;
   "notifications/targets": typeof notifications_targets;
   oauthClientMetadata: typeof oauthClientMetadata;
   oauthGrants: typeof oauthGrants;

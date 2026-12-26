@@ -9,6 +9,7 @@ import {
   insertEvent,
   insertOrganization,
   insertRegistration,
+  eventWithCounts,
 } from "@/convex/test/huiaFixtures.testHelper";
 import type { TestConvexApp } from "@/convex/test/huiaFixtures.testHelper";
 import { itemAt } from "@/shared/item-at-test-helper";
@@ -48,7 +49,7 @@ test("removeMany deletes each registration once and updates the event counts", a
   });
 
   const { event, remaining } = await t.run(async (ctx) => ({
-    event: await ctx.db.get("events", eventId),
+    event: await eventWithCounts(ctx, eventId),
     remaining: await ctx.db.query("registrations").collect(),
   }));
 

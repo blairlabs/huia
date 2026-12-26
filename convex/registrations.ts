@@ -1,6 +1,6 @@
 import type { FunctionArgs, PaginationOptions, PaginationResult } from "convex/server";
 import { auditActor } from "@/convex/lib/auditLog";
-import { isEventFull, spotsRemaining } from "@/shared/seats";
+import { spotsRemaining } from "@/shared/seats";
 import { isActiveParticipantField } from "@/shared/participant-field-state";
 import { orgCountry } from "@/shared/phone";
 import { v, ConvexError } from "convex/values";
@@ -34,11 +34,16 @@ import { verificationCodeSchema } from "@/shared/verification-code";
 import type { MemberContext } from "@/convex/lib/auth";
 import { countRegistrationDays } from "@/convex/lib/registrationDays";
 import { countCheckIns } from "@/convex/lib/checkInCounts";
+import {
+  addRegistrationCounts,
+  readIsEventFull,
+  removedRegistrationCounts,
+  withRegistrationCounts,
+} from "@/convex/lib/registrationCounts";
 import type { TicketCheckInCountChange } from "@/convex/lib/checkInCounts";
 import { listParticipantFields } from "@/convex/lib/participantFields";
 import {
   assertOrgOwnership,
-  eventCountsAfterDeletes,
   getEventWithMembership,
   requireEventWithMembership,
   requirePublicEventBySlug,
@@ -812,7 +817,8 @@ export const importBatch = bulkMemberMutation({
 
     const countedEvent = event.capacity > 0 ? await reclaimLapsedHolds(ctx, event._id) : event;
 
-    let seatsLeft = countedEvent ? (spotsRemaining(countedEvent) ?? Number.POSITIVE_INFINITY) : 0;
+    const counted = countedEvent ? await withRegistrationCounts(ctx, countedEvent) : null;
+    let seatsLeft = counted ? (spotsRemaining(counted) ?? Number.POSITIVE_INFINITY) : 0;
 
     for (const row of rows) {
       const rejectRow = (reason: string) => {
@@ -950,27 +956,20 @@ export const importBatch = bulkMemberMutation({
 
     if (imported > 0) {
       const latestEvent = countedEvent ?? event;
-      const wasFull = isEventFull(latestEvent);
+      const wasFull = await readIsEventFull(ctx, latestEvent);
 
-      const counts = {
-        registeredCount: event.registeredCount + created.length,
-        updatedAt: Date.now(),
-      };
-
-      await ctx.db.patch("events", event._id, counts);
+      await addRegistrationCounts(ctx, latestEvent._id, { registeredCount: created.length });
       await applyFieldAnswerCountDeltas(ctx, fieldDeltas);
-
-      const updatedEvent = { ...latestEvent, ...counts };
 
       await scheduleEventNotification(ctx, {
         orgId: event.orgId,
         kind: "registration.imported",
-        event: updatedEvent,
+        event: latestEvent,
         count: imported,
         url: eventDashboardUrl(event._id, "participants"),
       });
 
-      await notifyCapacityChange(ctx, updatedEvent, wasFull);
+      await notifyCapacityChange(ctx, latestEvent, wasFull);
     }
 
     return {
@@ -990,29 +989,22 @@ export const remove = memberMutation({
   args: { registrationId: v.id("registrations") },
   handler: async (ctx, { registrationId }) => {
     const { reg, event } = await requireOrganiserForRegistration(ctx, registrationId);
-    const wasFull = isEventFull(event);
+    const wasFull = await readIsEventFull(ctx, event);
 
     await countCheckIns(ctx, event._id, await deleteRegistration(ctx, reg));
     await countRegistrationDays(ctx, event.orgId, [reg.createdDay], -1);
 
-    const counts = eventCountsAfterDeletes(event, {
-      registrations: reg.capacityReleasedAt === undefined ? 1 : 0,
-      releasedRegistrations: reg.capacityReleasedAt === undefined ? 0 : 1,
-    });
-
-    await ctx.db.patch("events", event._id, counts);
-
-    const updated = { ...event, ...counts };
+    await addRegistrationCounts(ctx, event._id, removedRegistrationCounts([reg]));
 
     await scheduleEventNotification(ctx, {
       orgId: event.orgId,
       kind: "registration.deleted",
-      event: updated,
+      event,
       person: reg.attendeeName,
       url: eventDashboardUrl(event._id, "participants"),
     });
 
-    await notifyCapacityChange(ctx, updated, wasFull);
+    await notifyCapacityChange(ctx, event, wasFull);
   },
 });
 
@@ -1043,7 +1035,7 @@ export const removeMany = bulkMemberMutation({
     if (!firstRegistration) return;
 
     const event = await requireEventWithMembership(ctx, firstRegistration.eventId);
-    const wasFull = isEventFull(event);
+    const wasFull = await readIsEventFull(ctx, event);
     const removedCheckIns: TicketCheckInCountChange[] = [];
 
     for (const reg of registrations) {
@@ -1063,26 +1055,18 @@ export const removeMany = bulkMemberMutation({
       -1,
     );
 
-    const counts = eventCountsAfterDeletes(event, {
-      registrations: registrations.filter((reg) => reg.capacityReleasedAt === undefined).length,
-      releasedRegistrations: registrations.filter((reg) => reg.capacityReleasedAt !== undefined)
-        .length,
-    });
-
-    await ctx.db.patch("events", event._id, counts);
-
-    const updated = { ...event, ...counts };
+    await addRegistrationCounts(ctx, event._id, removedRegistrationCounts(registrations));
 
     await scheduleEventNotification(ctx, {
       orgId: event.orgId,
       kind: "registration.deleted",
-      event: updated,
+      event,
       person: registrations.length === 1 ? firstRegistration.attendeeName : undefined,
       count: registrations.length,
       url: eventDashboardUrl(event._id, "participants"),
     });
 
-    await notifyCapacityChange(ctx, updated, wasFull);
+    await notifyCapacityChange(ctx, event, wasFull);
   },
 });
 

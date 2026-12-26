@@ -4,7 +4,7 @@ import { toast, toastError } from "@/lib/toast";
 import { closestCenter } from "@dnd-kit/core";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, horizontalListSortingStrategy } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { CSS, useCombinedRefs } from "@dnd-kit/utilities";
 import { ImagePlusIcon, XIcon } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -28,9 +28,18 @@ function sponsorLogoCount(count: number) {
 }
 
 function SortableSponsorLogo({ logo, onRemove }: { logo: SponsorLogo; onRemove: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: logo.storageId,
-  });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: logo.storageId });
+
+  /** With the tile as the activator, the keyboard sensor ignores keys pressed on the Remove button inside it. */
+  const tileRef = useCombinedRefs(setNodeRef, setActivatorNodeRef);
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -39,7 +48,7 @@ function SortableSponsorLogo({ logo, onRemove }: { logo: SponsorLogo; onRemove: 
 
   return (
     <div
-      ref={setNodeRef}
+      ref={tileRef}
       style={style}
       className={cn(
         "group relative size-16 cursor-grab rounded-lg border bg-muted/30 touch-none active:cursor-grabbing",

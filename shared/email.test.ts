@@ -5,6 +5,8 @@ describe("isValidEmail", () => {
   it("accepts ordinary addresses", () => {
     expect(isValidEmail("a@example.com")).toBe(true);
     expect(isValidEmail("first.last+tag@mail.example.co.nz")).toBe(true);
+    expect(isValidEmail("o'brien@example.com")).toBe(true);
+    expect(isValidEmail("zoë@māori.example")).toBe(true);
   });
 
   it("rejects addresses without a local part, domain, or dot", () => {
@@ -22,6 +24,18 @@ describe("isValidEmail", () => {
       "a@example.",
     ]) {
       expect(isValidEmail(email)).toBe(false);
+    }
+  });
+
+  it("rejects angle brackets and other address delimiters on either side of the @", () => {
+    for (const delimiter of '<>()[]",:;\\') {
+      for (const email of [
+        `a${delimiter}@example.com`,
+        `a@exam${delimiter}ple.com`,
+        `a@example.com${delimiter}`,
+      ]) {
+        expect(isValidEmail(email)).toBe(false);
+      }
     }
   });
 

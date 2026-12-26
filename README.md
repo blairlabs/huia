@@ -14,7 +14,7 @@ Event registration and ticketing for your organisation.
 
 ## Get running
 
-Install Node.js 24 or later and pnpm, then:
+Install Node.js 24.2 or later and pnpm, then:
 
 ```bash
 pnpm install

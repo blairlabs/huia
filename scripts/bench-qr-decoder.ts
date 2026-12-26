@@ -5,7 +5,7 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import type { ReaderOptions } from "zxing-wasm/reader";
-import { Config, Data, Effect, FileSystem, Schema } from "effect";
+import { Config, Console, Data, Effect, FileSystem, Schema } from "effect";
 import { Command } from "effect/cli";
 import { shouldNeverHappen } from "../shared/defects.ts";
 import { exitWith, runCommandLine, runScript } from "./lib/cli.ts";
@@ -22,14 +22,16 @@ const ZXING_OPTIONS: ReaderOptions = {
   tryHarder: true,
 };
 
-class BenchQrConfigError extends Data.TaggedError("BenchQrConfigError")<{
+/** `BENCH_QR_ITERATIONS` is not a positive integer; `message` names the variable and the problem. */
+export class BenchQrConfigError extends Data.TaggedError("BenchQrConfigError")<{
   readonly operation: "readIterations";
   readonly reason: "InvalidConfig";
   readonly message: string;
   readonly cause: unknown;
 }> {}
 
-const readIterations = Config.schema(
+/** Reads the samples per case from `BENCH_QR_ITERATIONS`, 120 when unset. */
+export const readIterations = Config.schema(
   Schema.Int.check(Schema.isGreaterThan(0)),
   "BENCH_QR_ITERATIONS",
 ).pipe(
@@ -73,7 +75,8 @@ type BenchmarkCase = {
 
 type Decoder = (frame: Frame) => string | null | Promise<string | null>;
 
-type BenchmarkRow = {
+/** One decoder's timings on one benchmark case, in milliseconds. */
+export type BenchmarkRow = {
   decoder: string;
   caseName: string;
   decoded: boolean;
@@ -275,33 +278,37 @@ function formatMs(value: number) {
   return value.toFixed(2);
 }
 
-function printTable(rows: BenchmarkRow[]) {
-  console.log("| decoder | case | decoded | mean ms | p50 ms | p95 ms |");
-  console.log("| --- | --- | --- | ---: | ---: | ---: |");
-
-  for (const row of rows) {
-    console.log(
-      `| ${row.decoder} | ${row.caseName} | ${row.decoded ? "yes" : "no"} | ${formatMs(row.meanMs)} | ${formatMs(row.p50Ms)} | ${formatMs(row.p95Ms)} |`,
-    );
-  }
+function tableLines(rows: readonly BenchmarkRow[]) {
+  return [
+    "| decoder | case | decoded | mean ms | p50 ms | p95 ms |",
+    "| --- | --- | --- | ---: | ---: | ---: |",
+    ...rows.map(
+      (row) =>
+        `| ${row.decoder} | ${row.caseName} | ${row.decoded ? "yes" : "no"} | ${formatMs(row.meanMs)} | ${formatMs(row.p50Ms)} | ${formatMs(row.p95Ms)} |`,
+    ),
+  ];
 }
 
-function printSummary(rows: BenchmarkRow[]) {
-  console.log("\n| decoder | positive cases decoded | positive mean ms | blank mean ms |");
-  console.log("| --- | ---: | ---: | ---: |");
+function summaryLines(rows: readonly BenchmarkRow[]) {
+  return [
+    "| decoder | positive cases decoded | positive mean ms | blank mean ms |",
+    "| --- | ---: | ---: | ---: |",
+    ...[...new Set(rows.map((row) => row.decoder))].map((decoder) => {
+      const decoderRows = rows.filter((row) => row.decoder === decoder);
+      const positiveRows = decoderRows.filter((row) => row.caseName !== "blank frame");
+      const blankRow = decoderRows.find((row) => row.caseName === "blank frame");
 
-  for (const decoder of new Set(rows.map((row) => row.decoder))) {
-    const decoderRows = rows.filter((row) => row.decoder === decoder);
-    const positiveRows = decoderRows.filter((row) => row.caseName !== "blank frame");
-    const blankRow = decoderRows.find((row) => row.caseName === "blank frame");
+      const positiveMean =
+        positiveRows.reduce((total, row) => total + row.meanMs, 0) / positiveRows.length;
 
-    const positiveMean =
-      positiveRows.reduce((total, row) => total + row.meanMs, 0) / positiveRows.length;
+      return `| ${decoder} | ${positiveRows.filter((row) => row.decoded).length}/${positiveRows.length} | ${formatMs(positiveMean)} | ${formatMs(blankRow?.meanMs ?? 0)} |`;
+    }),
+  ];
+}
 
-    console.log(
-      `| ${decoder} | ${positiveRows.filter((row) => row.decoded).length}/${positiveRows.length} | ${formatMs(positiveMean)} | ${formatMs(blankRow?.meanMs ?? 0)} |`,
-    );
-  }
+/** Formats benchmark rows as the Markdown report the script prints: one row per decoder and case, a blank line, then one summary row per decoder. */
+export function formatBenchmarkReport(rows: readonly BenchmarkRow[]): string {
+  return [...tableLines(rows), "", ...summaryLines(rows)].join("\n");
 }
 
 const prepareZxing = Effect.fn("prepareZxing")(function* () {
@@ -331,35 +338,39 @@ async function benchmarkRow(
   return { decoder: decoderName, caseName: name, decoded, ...timing };
 }
 
+/** Loads ZXing, then times both decoders on every benchmark case with `iterations` samples each. */
+export const runQrDecoderBenchmark = Effect.fn("runQrDecoderBenchmark")(function* (
+  iterations: number,
+) {
+  yield* prepareZxing();
+
+  const cases = benchmarkCases();
+
+  const decoders: [string, Decoder][] = [
+    ["jsQR (before)", decodeWithJsqr],
+    ["ZXing WASM (after)", decodeWithZxing],
+  ];
+
+  const rows: BenchmarkRow[] = [];
+
+  for (const [decoderName, decoder] of decoders) {
+    for (const benchmarkCase of cases) {
+      rows.push(
+        yield* Effect.promise(() => benchmarkRow(decoderName, decoder, benchmarkCase, iterations)),
+      );
+    }
+  }
+
+  return rows;
+});
+
 const benchQrDecoder = Command.make(
   "bench-qr-decoder",
   {},
   Effect.fn(function* () {
-    const iterations = yield* readIterations;
+    const rows = yield* runQrDecoderBenchmark(yield* readIterations);
 
-    yield* prepareZxing();
-
-    const cases = benchmarkCases();
-
-    const decoders: [string, Decoder][] = [
-      ["jsQR (before)", decodeWithJsqr],
-      ["ZXing WASM (after)", decodeWithZxing],
-    ];
-
-    const rows: BenchmarkRow[] = [];
-
-    for (const [decoderName, decoder] of decoders) {
-      for (const benchmarkCase of cases) {
-        rows.push(
-          yield* Effect.promise(() =>
-            benchmarkRow(decoderName, decoder, benchmarkCase, iterations),
-          ),
-        );
-      }
-    }
-
-    printTable(rows);
-    printSummary(rows);
+    yield* Console.log(formatBenchmarkReport(rows));
   }),
 ).pipe(
   Command.withDescription(
@@ -367,6 +378,8 @@ const benchQrDecoder = Command.make(
   ),
 );
 
-runScript(
-  runCommandLine(benchQrDecoder).pipe(Effect.catchTags({ BenchQrConfigError: exitWith(1) })),
-);
+if (import.meta.main) {
+  runScript(
+    runCommandLine(benchQrDecoder).pipe(Effect.catchTags({ BenchQrConfigError: exitWith(1) })),
+  );
+}
